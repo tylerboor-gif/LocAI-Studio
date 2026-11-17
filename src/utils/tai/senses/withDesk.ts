@@ -28,7 +28,7 @@ export function withDesk<T extends TaiResponder>(responder: T, desk: Pick<DeskSe
       }
       // v6.8.7.4 D4: the look is the turn's job; its insides are unchanged.
       let busy: JobBusy | null = null;
-      const looked = deskPreScreen(text, fact) !== 'object' ? true : await asTurnJob(context, { kind: 'desk-look', title: 'Looking at what you’re showing me', input: text },
+      const looked = deskPreScreen(text, fact) !== 'object' ? true : await asTurnJob(context, { kind: 'desk-look', title: 'Looking at what you’re showing me', input: text, turnOnly: true },
         signal => desk.look('object', text, 'demonstrative', undefined, signal), { result: ok => (ok ? 'Looked.' : 'Could not look.') }).catch(e => { if (e instanceof JobBusy) { busy = e; return false; } throw e; });
       if (busy) { const line = busyLine(busy); context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'job', reason: 'A look while a job you asked for is running: LocAI said so; one heavy job at a time.' }); context.onText?.(line); return line; }
       if (!looked) {

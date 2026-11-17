@@ -18,7 +18,6 @@
 //     carries a source restriction (sourcePolicy.ts: Mail, Reminders, Contacts, Shelf or Hands facts in this
 //     conversation), TAI asks first with the exact query, and searches only after a yes.
 //   · Web pages are untrusted data: nothing on a page changes the goal, grants a permission or runs a capability.
-import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { detachLookups, startDetachedJob } from '../jobs/conversation';
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
@@ -194,14 +193,9 @@ export async function lookUp(responder: TaiResponder, question: string, query: s
   // is aborted (the launcher cancels it in LocAI Browser) and no later stage starts. A paused lookup is not resumed.
   const stop = new AbortController();
   const offStop = onBrowserTaskStop((id) => { if (id === taskId) stop.abort(); });
-  // v6.8.7.4 D4: the lookup is the turn's job (heavy: a model reads the pages). Its insides are unchanged; "never mind"
-  // and Stop cancel it through the job's signal as well as the two above.
-  try {
-    return await asTurnJob(context, { kind: 'web-lookup', title: `Looking up ${query.slice(0, 80)}`, input: question },
-      (jobSignal, progress) => { progress('Searching and reading.'); return lookUpTask(responder, question, query, { ...context, signal: AbortSignal.any([...(context.signal ? [context.signal] : []), stop.signal, jobSignal]) }, opts, taskId, stop.signal); },
-      { result: r => (r.answered ? r.text.slice(0, 4000) : null) });
-  }
-  catch (e) { if (e instanceof JobBusy) return { answered: true, text: busyLine(e), reason: 'A web lookup while a job you asked for is running: LocAI said so; one heavy job at a time.' }; throw e; }
+  // v6.8.7.4 (C1, the close; Ty's decision): a quick web lookup is never a job. It is part of its turn, as before D4: Stop,
+  // Pause and a newer turn end it with the turn. Lookup-as-a-job (`detachLookups`) stays off.
+  try { return await lookUpTask(responder, question, query, { ...context, signal: AbortSignal.any([...(context.signal ? [context.signal] : []), stop.signal]) }, opts, taskId, stop.signal); }
   finally { offStop(); }
 }
 

@@ -8,7 +8,9 @@ import { execFile as nodeExecFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appNameOf, parsePsApps, PROTECTED_APPS } from './macSense.mjs';
 
-export const QUIT_APPROVAL_MS = 60_000;
+/** v6.8.7.4 (the close, Ty's answer 2): a spoken yes approves quitting an app only within about 15 s of the question that
+ *  names it. */
+export const QUIT_APPROVAL_MS = 15_000;
 export const QUIT_VERIFY_MS = 6000;
 
 const run = (execFile, cmd, args, ms = 8000) => new Promise((resolve) => {

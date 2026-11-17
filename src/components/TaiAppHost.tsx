@@ -1,7 +1,7 @@
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
 import { taiJobs, registerJobRerun } from '../utils/tai/jobs/client';
-import { startStanding, sayWhenQuiet, registerSuggestionHost, type StandingHost } from '../utils/tai/standing/live';
+import { startStanding, sayWhenQuiet, countSaid, registerSuggestionHost, type StandingHost } from '../utils/tai/standing/live';
 import { startJobDelivery } from '../utils/tai/jobs/conversation';
 import { TaiJobsBadge } from './TaiJobs';
 import { noteUnheardCause } from '../utils/tai/telemetry/turnTimings';
@@ -326,8 +326,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       activity: () => activityList({ limit: 200 }),
       // v6.8.7.3 D4: a Say automation speaks in TAI's current voice, with or without a conversation open.
       // v6.8.7.4 Gate 6: through the same turn rules as a reply (never over Ty or TAI; a Stop drops it; not while taking minutes).
-      say: (text, o) => sayWhenQuiet(standingHostRef.current, () => sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') }),
-        () => ({ outcome: 'stopped' as const, heard: '' }), () => ({ outcome: 'unavailable' as const, heard: '', detail: 'TAI was taking minutes' })),
+      // v6.8.7.4 (R3, the close): counted by the heartbeat's speaking-up counters like every other spoken line.
+      say: async (text, o) => { const r = await sayWhenQuiet(standingHostRef.current, () => sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') }),
+        () => ({ outcome: 'stopped' as const, heard: '' }), () => ({ outcome: 'unavailable' as const, heard: '', detail: 'TAI was taking minutes' })); void countSaid(text, r.outcome); return r; },
     });
   }, []);
   /* v6.8.7.4 Gate 6: Today's "Make today's brief": the same reads and on-device writing as the brief automation, only when asked. */

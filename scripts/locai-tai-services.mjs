@@ -220,7 +220,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const objectsDir = () => envValue('LOCAI_TAI_OBJECTS_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-objects-')) : objectsDirFor(selfRoot));
   const objectStore = () => (objects ??= createObjectStore({ dir: objectsDir(), now }));
   let notice = null;
-  const noticeQueue = () => (notice ??= createNoticeQueue({ decide: noticeDecide, store: memoryStore(), now, log, idleMs: Number(envValue('LOCAI_TAI_NOTICE_IDLE_MS')) || 20_000 }));
+  // v6.8.7.4 (the close, Ty's answer 5): noticing runs on Apple's on-device model, so it waits only under critical pressure.
+  const noticeQueue = () => (notice ??= createNoticeQueue({ decide: noticeDecide, store: memoryStore(), now, log, idleMs: Number(envValue('LOCAI_TAI_NOTICE_IDLE_MS')) || 20_000, held: () => standing.governor.heldNow('apple') }));
   async function memoryNoticing(url, req, json) {
     const p = url.pathname.slice('/tai/memory/'.length);
     if (!['session-ended', 'session-active', 'notice-status', 'notice-now'].includes(p)) return false;

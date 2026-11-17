@@ -115,6 +115,9 @@ export function voiceStartMetrics(records) {
     m[`${p}BrainStillWriting`] = v.filter((x) => x.brainStillWriting === true).length;
     m[`${p}QwenWritingAtSynth`] = v.filter((x) => x.qwenWritingAtSynth === true).length;
     m[`${p}BehindAck`] = v.filter((x) => x.behindAckMs > 100).length;
+    // C2 (the close): how the first piece was cut. `break`: at its first natural break (a comma, a colon, a dash), so the voice
+    // did not wait for a whole first sentence.
+    for (const c of ['break', 'sentence', 'size', 'end']) m[`${p}FirstCut${c[0].toUpperCase()}${c.slice(1)}`] = v.filter((x) => x.firstCut === c).length;
     // Request to sound, split by whether the model was still writing when the voice was asked (the contention question).
     put(m, `${p}SoundWhileWritingMedianMs`, median(v.filter((x) => x.brainStillWriting === true).map((x) => x.requestToSoundMs)));
     put(m, `${p}SoundAfterWritingMedianMs`, median(v.filter((x) => x.brainStillWriting === false).map((x) => x.requestToSoundMs)));

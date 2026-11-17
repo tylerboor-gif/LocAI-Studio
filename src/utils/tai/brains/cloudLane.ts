@@ -254,7 +254,9 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
       if (!may.allowed) { context.onRoute?.({ answeredBy: 'none', cloudHeld: may.reason }); return null; }
       if ((await laneReadiness('apple-cloud', deps)).readiness !== 'ready') return null;
       // v6.8.7.4 D4: the escalation is the turn's job (Apple's private cloud counts as heavy). Its insides are unchanged.
-      try { return await asTurnJob(context, { kind: 'private-cloud', title: 'Asking Apple’s private cloud', input: text }, signal => runCloudLane('apple-cloud', text, { ...context, signal: context.signal ? AbortSignal.any([context.signal, signal]) : signal }, { trigger: 'auto', deps }), { result: () => 'Answered.' }); }
+      // C1 (the close): it runs on the job's own signal, so the turn ending releases it (it goes on and its answer is
+      // delivered); only "never mind" and Stop end it. Its result is the answer itself.
+      try { return await asTurnJob(context, { kind: 'private-cloud', title: 'Asking Apple’s private cloud', input: text }, signal => runCloudLane('apple-cloud', text, { ...context, signal }, { trigger: 'auto', deps }), { result: a => String(a ?? '').trim().slice(0, 4000) || null }); }
       catch (e) {
         if (e instanceof JobBusy) { context.onRoute?.({ answeredBy: 'none', cloudHeld: `Not sent to Apple's private cloud: ${busyLine(e)}` }); return null; }
         if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;

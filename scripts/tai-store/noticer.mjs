@@ -167,12 +167,17 @@ export async function saveEpisode(session, { decide, store, signal = null }) {
 /**
  * The idle queue: sessions wait `idleMs` after they end, and yield while a conversation is live (setActive(true)).
  * One session at a time; an interrupted session is retried from its start (store.put de-duplicates what was kept).
+ * v6.8.7.4 (the close, Ty's answer 5): `held()` is the memory governor for work on Apple's on-device model. Noticing runs
+ * under memory pressure "warning" and waits only under "critical" (looked at again every `heldRecheckMs`).
  */
-export function createNoticeQueue({ decide, store, now = () => Date.now(), idleMs = 20_000, log = () => {}, schedule = setTimeout }) {
+export const NOTICE_HELD_RECHECK_MS = 15_000;
+export function createNoticeQueue({ decide, store, now = () => Date.now(), idleMs = 20_000, log = () => {}, schedule = setTimeout, held = () => false, heldRecheckMs = NOTICE_HELD_RECHECK_MS }) {
   const queue = []; let active = false, running = null, abort = null, timer = null; const reports = [];
   const kick = (delay) => { if (timer || running) return; timer = schedule(() => { timer = null; void run(); }, delay); timer?.unref?.(); };
   async function run() {
     if (running || active || !queue.length) return;
+    let wait = false; try { wait = held() === true; } catch { wait = false; }
+    if (wait) { kick(heldRecheckMs); return; }
     const session = queue[0]; abort = new AbortController();
     running = (async () => {
       const noticed = await noticeSession(session, { decide, store, now, signal: abort.signal });

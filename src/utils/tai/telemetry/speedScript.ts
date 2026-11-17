@@ -19,12 +19,16 @@ import script from '../../../../scripts/probe/onit-script.json';
 import { openNow } from '../../launcherPool';
 import { loadHandoverNote } from '../memory/handoverNote';
 
-export type SpeedScriptPart = 'speed' | 'continuity';
+/** `thinking` (v6.8.7.4, the close): the speed part's light and thinking sentences only, in their order (each thinking
+ *  sentence still follows a light one, so it is a fresh question, not a follow-up): about two minutes. */
+export type SpeedScriptPart = 'speed' | 'continuity' | 'thinking';
 export interface SpeedScriptTurn { id: string; kind: 'light' | 'thinking' | 'follow-up' | 'apple-may-refuse' | 'continuity-lead' | 'second-conversation'; part: SpeedScriptPart; text: string }
 export const SPEED_SCRIPT: readonly SpeedScriptTurn[] = script.turns as SpeedScriptTurn[];
-export const speedScriptPart = (part: SpeedScriptPart): readonly SpeedScriptTurn[] => SPEED_SCRIPT.filter(t => t.part === part);
+export const speedScriptPart = (part: SpeedScriptPart): readonly SpeedScriptTurn[] => (part === 'thinking'
+  ? SPEED_SCRIPT.filter(t => t.part === 'speed' && (t.kind === 'light' || t.kind === 'thinking'))
+  : SPEED_SCRIPT.filter(t => t.part === part));
 /** What Ty is told before he presses the button. Not timed on a Mac yet: the first receipt's `durationMs` replaces these. */
-export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed: 'about five minutes', continuity: 'two to seven minutes: it waits for TAI to write his note between the two conversations' };
+export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed: 'about five minutes', continuity: 'two to seven minutes: it waits for TAI to write his note between the two conversations', thinking: 'about two minutes' };
 
 /** What the TAI host offers: the composer's own typed turn, and what the reply under way has done so far. */
 export interface SpeedScriptHost {

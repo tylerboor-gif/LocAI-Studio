@@ -11,6 +11,11 @@
 //   3. Jobs Ty asked for outrank an automation's, which outrank the heartbeat's.
 //   4. "Never mind" cancels the current job. Stop cancels every job (house rule 3). Nothing restarts by itself after
 //      either, and nothing re-runs silently after a launcher restart: an unfinished job Ty asked for is offered again.
+//   5. v6.8.7.4 (C1, the close): a conversation turn never ends a job. Only "never mind" and Stop do. When the turn a
+//      job belongs to ends without either (a newer sentence, Ty talking over the reply, the conversation ending), the
+//      job leaves that turn: it is held while a turn is in progress (rule 2), resumes afterwards, and its result is
+//      delivered like any job Ty asked for (said when the conversation is quiet, else a card). The turn that was waiting
+//      on it stops waiting (`JobReleased`).
 //
 // Wrap, don't rewrite: a job is a function the queue calls with a signal and a way to say its progress. What the
 // function does inside is unchanged. This module has no model, no network and no UI; persistence, the clock and the
@@ -32,15 +37,25 @@ export interface Job {
   input?: string;
   /** part of the turn that asked (the turn itself says the result); false for a job that outlives its turn */
   inTurn?: boolean;
-  /** why it was cancelled: `never-mind`, `owner-stop`, `turn-ended` (its turn was stopped or replaced) */
+  /** why it was cancelled: `never-mind`, `owner-stop` (C1, the close: a turn ending no longer cancels a job) */
   why?: string;
+  /** C1 (the close): how many turns held it: it was stopped and put back for a turn, or a turn kept it from starting */
+  held?: number;
+  /** C1 (the close): it outlived the turn that started it (that turn ended first); its result is delivered */
+  released?: boolean;
+  /** C1: its result means something only to the turn that asked (a look): released, it is a card, never said */
+  turnOnly?: boolean;
 }
 export interface JobSpec {
   kind: string; title: string; origin: JobOrigin; heavy: boolean;
   sessionId?: string | null; turnId?: string | null; input?: string; restricted?: boolean;
   /** the conversation turn is waiting on this work: it is the turn, so it takes the heavy slot now */
   inTurn?: boolean;
-  /** the turn's own signal (Stop, a newer turn): aborting it cancels the job */
+  /** C1: its result means something only to that turn (Job.turnOnly) */
+  turnOnly?: boolean;
+  /** the turn's own signal (Stop, a newer turn). C1 (the close): aborting it releases the job from the turn (it goes on,
+   *  and is delivered); only "never mind" and Stop (`cancel`, `stopAll`) cancel it. The work itself must use only the
+   *  job's own signal (`JobControl.signal`). */
   signal?: AbortSignal;
 }
 export interface JobControl { signal: AbortSignal; job: Readonly<Job>; progress(line: string): void; activity(entryId: string): void }
@@ -49,6 +64,8 @@ export interface JobHandle<T> { job: Readonly<Job>; done: Promise<T> }
 
 /** The job was cancelled ("never mind", Stop, its turn ended) or stopped to let a turn go first. */
 export class JobCancelled extends Error { constructor(readonly why: string) { super(`Job cancelled: ${why}`); this.name = 'AbortError'; } }
+/** C1 (the close): the turn that was waiting on this job ended first. The job goes on and is delivered; only the wait ends. */
+export class JobReleased extends Error { constructor(readonly jobId: string) { super('The turn ended; the job goes on.'); this.name = 'AbortError'; } }
 /** A heavy job Ty asked for is running, so the turn's own heavy work cannot start (rule 1). `title` is that job's. */
 export class JobBusy extends Error { constructor(readonly title: string, readonly jobId: string) { super(`Still working on ${title}.`); this.name = 'JobBusy'; } }
 
@@ -75,7 +92,11 @@ export interface JobQueueDeps {
 }
 /** How soon held idle work is looked at again. */
 export const IDLE_HELD_RECHECK_MS = 15_000;
-interface Entry<T = unknown> { job: Job; spec: JobSpec; run: JobRun<T>; ac: AbortController | null; resolve: (v: T) => void; reject: (e: unknown) => void; result?: (v: T) => string | null; pauses: number; unlink?: () => void; settled: boolean }
+interface Entry<T = unknown> { job: Job; spec: JobSpec; run: JobRun<T>; ac: AbortController | null; resolve: (v: T) => void; reject: (e: unknown) => void; result?: (v: T) => string | null; pauses: number; unlink?: () => void; settled: boolean;
+  /** C1: the turn that waited on it ended; its waiter has been told (JobReleased) */
+  releasedWaiter?: boolean;
+  /** C1: the turn (by its number) that last held it, so one turn counts once */
+  heldBy?: number }
 
 export interface JobQueue {
   /** Queue a job (or start it now when the rules allow). `result`: the plain text kept as the job's result. */
@@ -88,7 +109,8 @@ export interface JobQueue {
   /** Stop: every queued and running job ends as cancelled. */
   stopAll(why?: string): number;
   jobs(): Job[]; get(id: string): Job | null;
-  /** The heavy job Ty asked for that is in progress (running, or put back while he talks) and not part of a turn, if any. */
+  /** The heavy job Ty asked for that is in progress (running, or put back while he talks) and not part of a turn, if any
+   *  (a job released from its turn counts). */
   running(o?: { sessionId?: string | null }): Job | null;
   /** Update a finished or waiting job on the board (seen, delivered, dismissed). */
   mark(id: string, patch: Partial<Pick<Job, 'seen' | 'delivered' | 'state' | 'progress' | 'offeredAgain'>>): Job | null;
@@ -106,7 +128,9 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
   const board = new Map<string, Job>();              // every job known, newest last
   const turns = new Set<string>();
   const listeners = new Set<() => void>();
-  let version = 0, lastTurnEnd = -Infinity, wake: unknown = null;
+  let version = 0, lastTurnEnd = -Infinity, wake: unknown = null, turnSeq = 0;
+  /** C1: a turn holds this job (once per turn). Returns whether it was newly held. */
+  const holdMark = (e: Entry) => { if (e.heldBy === turnSeq) return false; e.heldBy = turnSeq; e.job.held = (e.job.held ?? 0) + 1; return true; };
 
   const changed = (job: Job) => {
     board.set(job.id, job);
@@ -129,6 +153,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     else if (state === 'failed') { e.job.error = String((o.error as Error)?.message ?? o.error ?? 'failed').slice(0, 300); e.job.progress = ''; }
     else { e.job.why = o.why ?? 'cancelled'; e.job.progress = o.why === 'owner-stop' ? 'Stopped.' : o.why === 'never-mind' ? 'Cancelled.' : ''; }
     changed(e.job);
+    // C1: a released job's waiter was already told (JobReleased); these calls are then no-ops and the result stays on the job.
     if (state === 'done') e.resolve(o.value as T); else e.reject(state === 'cancelled' ? new JobCancelled(o.why ?? 'cancelled') : o.error);
     pump();
   }
@@ -147,10 +172,22 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       else finish(e, 'failed', { error: err });
     });
   }
+  /** C1 (the close): the job's turn ended without "never mind" or Stop. The job leaves the turn and goes on: held while a
+   *  turn is in progress (rule 2: stopped and put back), resumed afterwards, delivered when done. */
+  function release(e: Entry) {
+    if (e.settled || e.releasedWaiter) return;
+    e.releasedWaiter = true; e.unlink?.(); e.unlink = undefined;
+    e.spec = { ...e.spec, inTurn: false, signal: undefined };
+    delete e.job.inTurn; e.job.released = true; e.job.delivered = null; e.job.seen = false;
+    try { e.reject(new JobReleased(e.job.id)); } catch { /* the waiter is gone */ }
+    if (e.job.state === 'running' && e.job.heavy && turns.size) pause(e);   // rule 2: a turn is in progress
+    else changed(e.job);
+    pump();
+  }
   /** Stop a running job that is not part of the turn and put it back in the queue. */
   function pause(e: Entry) {
     const ac = e.ac; e.ac = null; e.pauses++;
-    e.job.state = 'queued'; e.job.startedAt = null; e.job.progress = 'Waiting while you talk.';
+    e.job.state = 'queued'; e.job.startedAt = null; e.job.progress = 'Waiting while you talk.'; holdMark(e);
     changed(e.job);
     try { ac?.abort(PAUSED_FOR_TURN); } catch { /* the run tidies itself */ }
   }
@@ -166,7 +203,10 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       .sort((a, b) => Number(!!b.spec.inTurn) - Number(!!a.spec.inTurn) || RANK[a.job.origin] - RANK[b.job.origin] || a.job.createdAt - b.job.createdAt);
     for (const e of queued) {
       if (e.spec.inTurn) { start(e); return; }                      // the turn's own work
-      if (turns.size) return;                                       // rule 2: a turn is in progress
+      if (turns.size) {                                             // rule 2: a turn is in progress
+        for (const q of queued) if (!q.spec.inTurn && holdMark(q)) { q.job.progress = 'Waiting while you talk.'; changed(q.job); }
+        return;
+      }
       const quiet = now() - lastTurnEnd, need = e.pauses >= MAX_PAUSES ? LONG_QUIET_MS : IDLE_AFTER_TURN_MS;
       if (quiet < need) { wake = set(() => { wake = null; pump(); }, need - quiet); return; }
       if (e.job.origin === 'heartbeat' && deps.mayStartIdle && !deps.mayStartIdle(e.job)) { wake = set(() => { wake = null; pump(); }, IDLE_HELD_RECHECK_MS); return; }
@@ -178,7 +218,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     submit<T>(spec: JobSpec, run: JobRun<T>, opts: { result?: (v: T) => string | null } = {}): JobHandle<T> {
       const job: Job = { id: newId(), kind: spec.kind, title: spec.title.slice(0, 200), state: 'queued', progress: '', result: null, origin: spec.origin, heavy: spec.heavy,
         createdAt: now(), startedAt: null, endedAt: null, sessionId: spec.sessionId ?? null, turnId: spec.turnId ?? null, activityIds: [], error: null, delivered: null, seen: false, offeredAgain: false,
-        restricted: spec.restricted === true, ...(spec.input ? { input: spec.input.slice(0, 400) } : {}), ...(spec.inTurn ? { inTurn: true } : {}) };
+        restricted: spec.restricted === true, ...(spec.input ? { input: spec.input.slice(0, 400) } : {}), ...(spec.inTurn ? { inTurn: true } : {}), ...(spec.turnOnly ? { turnOnly: true } : {}) };
       let resolve!: (v: T) => void, reject!: (e: unknown) => void;
       const done = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
       done.catch(() => undefined);   // a job nobody awaits never becomes an unhandled rejection
@@ -191,7 +231,9 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       entries.set(job.id, e as Entry);
       changed(job);
       if (spec.signal) {
-        const onAbort = () => queue.cancel(job.id, 'turn-ended');
+        // C1 (the close): the turn ending releases the job; it never cancels it. A turn already over before the job was
+        // asked for (an aborted signal) asks for nothing: the job is not started.
+        const onAbort = () => release(e as Entry);
         if (spec.signal.aborted) { queue.cancel(job.id, 'turn-ended'); return { job, done }; }
         spec.signal.addEventListener('abort', onAbort, { once: true });
         e.unlink = () => spec.signal!.removeEventListener('abort', onAbort);
@@ -202,8 +244,10 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       return { job, done };
     },
     turnBegan(token) {
+      if (!turns.size) turnSeq++;                                     // a new spell of talking (overlapping turns are one)
       turns.add(token);
       for (const r of heavyRunning()) if (!r.spec.inTurn) pause(r);   // rule 2
+      for (const q of entries.values()) if (q.job.state === 'queued' && q.job.heavy && !q.spec.inTurn && holdMark(q)) { q.job.progress = 'Waiting while you talk.'; changed(q.job); }
     },
     turnEnded(token) { if (turns.delete(token)) { lastTurnEnd = now(); if (!turns.size) pump(); } },
     get turnActive() { return turns.size > 0; },

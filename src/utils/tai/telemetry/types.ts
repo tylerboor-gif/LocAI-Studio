@@ -52,7 +52,9 @@ export interface TaiTurnRecord {
    *  to the first request to the voice (the first sentence being written); `behindAck`: of that, spent waiting for the
    *  acknowledgment line to finish; `requestToSound`: the voice's own start; `firstSentenceChars`: the first sentence's
    *  length; `brainStillWriting`: the model was still writing when the voice was asked; `engine`: who synthesised. */
-  voiceStart?: { wordsToRequestMs?: number; behindAckMs?: number; requestToSoundMs?: number; firstSentenceChars?: number; brainStillWriting?: boolean; engine?: string; queueWaitMs?: number; synthFirstAudioMs?: number; qwenWritingAtSynth?: boolean; prefetched?: boolean };
+  voiceStart?: { wordsToRequestMs?: number; behindAckMs?: number; requestToSoundMs?: number; firstSentenceChars?: number; brainStillWriting?: boolean; engine?: string; queueWaitMs?: number; synthFirstAudioMs?: number; qwenWritingAtSynth?: boolean; prefetched?: boolean;
+    /** v6.8.7.4 C2 (the close): how the first piece was cut: at a natural break, a sentence end, the size bound, or the end. */
+    firstCut?: 'sentence' | 'break' | 'size' | 'end' };
   /** v6.8.7.4 D1.3: which rule closed Ty's spoken turn, after how much silence (ms). Absent for typed turns. */
   finish?: { rule: 'complete-request' | 'default'; silenceMs: number; early?: { partials: number; held: number; qualified: boolean; finalQualified: boolean; sinceChangeMs: number | null; ambient?: true } };
   route: (Omit<TaiTurnRoute, 'apple' | 'answeredBy'>) | null;

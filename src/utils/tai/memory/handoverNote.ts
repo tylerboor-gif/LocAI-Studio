@@ -229,9 +229,13 @@ export const handoverStats = { scheduled: 0, written: 0, failed: 0, lastBy: null
  */
 export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: AbortSignal) => Promise<boolean | void>;
   /** v6.8.7.4 D4: the queue this runs on as a job (default: TAI's own; null: run directly, no job). */
-  jobs?: Pick<JobQueue, 'submit'> | null } = {}): Promise<HandoverNote | null> {
+  jobs?: Pick<JobQueue, 'submit'> | null;
+  /** v6.8.7.4 (the close): Ty pressed "Rewrite now". The job is one he asked for: it does not wait for two idle minutes
+   *  or the governor (TAI's own idle work does), a turn holds it and it resumes, and its result is delivered. */
+  asked?: boolean } = {}): Promise<HandoverNote | null> {
   handoverStats.scheduled++;
-  if (inFlight) { again = true; return inFlight; }
+  // The close: "Rewrite now" never joins TAI's own pass, which may be waiting for two idle minutes; it is a job of its own.
+  if (inFlight && !deps.asked) { again = true; return inFlight; }
   const pass = async (signal: AbortSignal | undefined, say?: (line: string) => void): Promise<HandoverNote | null> => {
     let note: HandoverNote | null = null;
     do {
@@ -251,7 +255,7 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
   // it never starts while a conversation turn is in progress and is put back if one begins; its insides are unchanged.
   const queue = deps.jobs === undefined ? taiJobs : deps.jobs;
   const running = queue
-    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: 'Writing my note for next time', origin: 'heartbeat', heavy: true, signal: deps.signal },
+    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: 'Writing my note for next time', origin: deps.asked ? 'conversation' : 'heartbeat', heavy: true, signal: deps.signal },
         ctl => pass(ctl.signal, ctl.progress), { result: n => (n ? `Note written (${n.by === 'apple-model' ? "Apple's on-device model" : 'template'}).` : 'Nothing to write yet.') }).done.catch(() => null)
     : pass(deps.signal);
   inFlight = running.finally(() => { inFlight = null; });

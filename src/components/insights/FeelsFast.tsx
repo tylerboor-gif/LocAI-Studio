@@ -78,9 +78,10 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
       <ButtonRow>
         {running ? <Button variant="secondary" onClick={() => stop.current?.abort()} data-ins-speed-check-stop>Stop the speed check</Button>
           : <><Button variant="secondary" onClick={() => start('speed')} data-ins-speed-check-start>Run the speed check</Button>
+            <Button variant="quiet" onClick={() => start('thinking')} data-ins-thinking-check-start>Thinking turns only</Button>
             <Button variant="quiet" onClick={() => start('continuity')} data-ins-continuity-check-start>Run the continuity check</Button></>}
       </ButtonRow>
-      <p className="ins-fine" role="status">{!run ? `Speed check: TAI starts answering ${speedScriptPart('speed').length} short fixed questions out loud; after each answer begins he stops, waits until Qwen has re-read the conversation, and goes on (${PART_ESTIMATE.speed}). Continuity check: two questions in two conversations (${PART_ESTIMATE.continuity}). The times land here.`
+      <p className="ins-fine" role="status">{!run ? `Speed check: TAI starts answering ${speedScriptPart('speed').length} short fixed questions out loud; after each answer begins he stops, waits until Qwen has re-read the conversation, and goes on (${PART_ESTIMATE.speed}). Thinking turns only: the check’s ${speedScriptPart('thinking').length} light and thinking questions (${PART_ESTIMATE.thinking}). Continuity check: two questions in two conversations (${PART_ESTIMATE.continuity}). The times land here.`
         : running ? (run.reason ?? `Question ${Math.min(run.done + 1, run.total)} of ${run.total}…`)
         : run.state === 'finished' ? `Done: ${run.done} of ${run.total} questions answered.${took(run.elapsedMs)}`
         : run.state === 'stopped' ? `Stopped after ${run.done} of ${run.total} questions.` : `Stopped after ${run.done} of ${run.total}: ${run.reason ?? 'TAI could not answer.'}`}</p>

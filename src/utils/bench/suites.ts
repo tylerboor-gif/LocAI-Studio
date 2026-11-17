@@ -287,6 +287,7 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6874-whats-running.tsx',
   'tests/mounted-ui/v6874-today.tsx',                 // Gate 6 (D6): Today, mounted on the real beat, board and jobs
   'tests/mounted-ui/v6874-allowed.tsx',               // Gate 6 (D6): What TAI may do without asking, each row on its own existing setting
+  'tests/live-session/v6874-close.ts',                 // the close: C1 jobs, C2 voice start, C3/C4 heartbeat, answers 2 and 5, R3
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

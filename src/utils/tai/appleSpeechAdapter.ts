@@ -26,7 +26,10 @@ import type { TaiTurnOrigin } from './senses/lookDirect';
 import type { TaiAudioFormat, TaiSessionMode } from './sessionProtocol';
 import type { TaiAdapterConnectContext, TaiVoice, TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureResponder, type TaiResponder } from './responder';
-import { SpeechSegments } from './speechSegments';
+import { SpeechSegments, type FirstCut } from './speechSegments';
+/** v6.8.7.4 (C2, the close): a streamed reply's first piece may end at its first natural break once it has this many
+ *  characters, so the voice starts without waiting for a whole long first sentence. */
+export const FIRST_BREAK_MIN_CHARS = 24;
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
 import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
 import { lookState } from './senses/look';
@@ -156,7 +159,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
      *  answer's first sound queues behind it). */
     ack?: AckHandle; endedAt?: number; ackPlaying?: Promise<void>;
     /** Checkpoint A (C6): when the model's first words arrived, and whether it has finished writing. */
-    firstTextAt?: number; textDone?: boolean; voiceAskedAt?: number };
+    firstTextAt?: number; textDone?: boolean; voiceAskedAt?: number;
+    /** C2 (the close): how the streamed reply's first piece was cut (a natural break, a sentence end, the size bound). */
+    firstCut?: () => FirstCut | null };
   let reply: Reply | null = null;
   let wakeAcknowledgment: Promise<boolean> | null = null;
   let acknowledgedEpoch: number | null = null;
@@ -347,7 +352,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       markTurn(j.turnId, 'voiceRequest');   // v6.8.7.4 D0: the first request to the voice for this reply
       if (j.voiceAskedAt == null) {   // Checkpoint A (C6): the first sentence's request, and what was true when it was made
         j.voiceAskedAt = now();
-        noteVoiceStart(j.turnId, { ...(j.firstTextAt != null ? { wordsToRequestMs: j.voiceAskedAt - j.firstTextAt } : {}), firstSentenceChars: spoken.text.length, brainStillWriting: !j.textDone, engine: generated ? engineOfVoice(voiceId) : 'apple' });
+        noteVoiceStart(j.turnId, { ...(j.firstTextAt != null ? { wordsToRequestMs: j.voiceAskedAt - j.firstTextAt } : {}), firstSentenceChars: spoken.text.length, brainStillWriting: !j.textDone, engine: generated ? engineOfVoice(voiceId) : 'apple', ...(j.firstCut?.() ? { firstCut: j.firstCut()! } : {}) });
       }
       void command({ cmd: generated ? 'speakGenerated' : 'speak', utteranceId, text: spoken.text, replyId: j.id, ...(captureAmbient ? { ambientTurnId: j.turnId } : {}), ...(final ? { final: true } : {}),
         ...voiceFields(generated) }).catch(err => { cleanup(); reject(err); });
@@ -491,7 +496,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       clock: { now, set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) } });
     j.abort.signal.addEventListener('abort', () => j.ack?.cancel(), { once: true });   // Stop, talking over, a newer turn
     emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' || opts.mode === 'macgpt' ? { speechSource: 'apple-native' as const } : {}) });
-    const buffer = new SpeechSegments(isGeneratedVoice(voiceId) ? 400 : 1800);
+    const buffer = new SpeechSegments(isGeneratedVoice(voiceId) ? 400 : 1800, { firstBreakMinChars: FIRST_BREAK_MIN_CHARS });
+    j.firstCut = () => buffer.firstCut;
     let queued: Promise<void> = Promise.resolve();
     j.texts = [];
     const enqueue = (segments: string[], last = false) => {

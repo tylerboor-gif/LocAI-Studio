@@ -5,8 +5,8 @@
 // (senses/hostFirst.ts). The model answers from that reading only.
 //
 // Quitting an app is a Commit (house rule 2): TAI asks every time and names the app; the launcher binds the approval to
-// that one app for a minute; only a plain yes on the next turn of the same conversation quits it, gracefully. Anything
-// else drops it. LocAI's own parts and the Finder are never offered. "Quit" is said only when the app is really gone.
+// that one app for about 15 seconds (Ty's answer 2, the close); only a plain yes on the next turn of the same
+// conversation, within that time, quits it, gracefully. Anything else, or a yes after it, drops it. LocAI's own parts and the Finder are never offered. "Quit" is said only when the app is really gone.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
 import { macReading, quitAsk, quitConfirm, quitDecline } from './client';
@@ -28,6 +28,10 @@ export function quitRequest(text: string): string | null {
   return app && !/^(it|that|this|everything|all|now)$/i.test(app) ? app : null;
 }
 const YES = /^(yes|yeah|yep|yup|sure|ok|okay|do it|go ahead|quit it|please do|yes please)\b[.! ]*$/i;
+const NO = /^(no|nope|don't|do not|leave it|never mind|cancel)\b/i;
+/** Ty's answer 2 (the close): a spoken yes counts only within about this long of the question that names the app. A "no"
+ *  needs no window: it changes nothing. */
+export const QUIT_YES_WINDOW_MS = 15_000;
 
 export const MAC_READ_INSTRUCTION = 'Answer from this reading only, in plain spoken sentences, in a few sentences. Name apps only as they are listed here. Say what is probably slowing the Mac and what would help. You may offer to quit one app that is not part of LocAI; never say you quit, closed or changed anything.';
 
@@ -43,6 +47,11 @@ export function withMacSense<T extends TaiResponder>(responder: T, deps: { now?:
     const say = (line: string, reason: string, intent = 'mac') => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent, reason } as TaiTurnRoute); context.onText?.(line); return line; };
     // ── Ty's answer to "Quit …?" ──
     const p = pending; pending = null;
+    if (p && p.sessionId === session && now() >= p.until) {   // after the window: a yes no longer approves anything
+      void quitDecline(p.approvalId).catch(() => undefined);
+      if (YES.test(text.trim())) return say(`That yes came too late for me to quit ${p.app}. Ask me again if you still want it closed.`, `A yes more than ${Math.round(QUIT_YES_WINDOW_MS / 1000)} s after the question: ${p.app} stayed open; nothing happened.`, 'commit');
+      if (NO.test(text.trim())) return say(`Okay, I'll leave ${p.app} open.`, `You said no: ${p.app} was not quit.`, 'commit');
+    }
     if (p && p.sessionId === session && now() < p.until) {
       if (YES.test(text.trim())) {
         const r = await quitConfirm(p.approvalId, p.app).catch(() => null);
@@ -51,7 +60,7 @@ export function withMacSense<T extends TaiResponder>(responder: T, deps: { now?:
           : say(`${p.app} is still open. It may be asking you to save something.`, `${p.app} was asked to quit after your yes and is still running.`, 'commit');
       }
       void quitDecline(p.approvalId).catch(() => undefined);
-      if (/^(no|nope|don't|do not|leave it|never mind|cancel)\b/i.test(text.trim())) return say(`Okay, I'll leave ${p.app} open.`, `You said no: ${p.app} was not quit.`, 'commit');
+      if (NO.test(text.trim())) return say(`Okay, I'll leave ${p.app} open.`, `You said no: ${p.app} was not quit.`, 'commit');
       context.onRoute?.({ tier: 'rules', reason: `Not a yes: ${p.app} was not quit.` } as TaiTurnRoute);
     }
     // ── "Quit Safari" ──
@@ -60,7 +69,7 @@ export function withMacSense<T extends TaiResponder>(responder: T, deps: { now?:
       const a = await quitAsk(app).catch(() => null);
       if (!a) return say('I could not check which apps are running just now.', 'The Mac sense did not answer.');
       if (a.ok) {
-        pending = { approvalId: a.approvalId, app: a.app, sessionId: session, until: Math.min(a.expiresAt, now() + 60_000) };
+        pending = { approvalId: a.approvalId, app: a.app, sessionId: session, until: Math.min(a.expiresAt, now() + QUIT_YES_WINDOW_MS) };
         return say(`Quit ${a.app}? It will close the way its own Quit does, and it may ask you to save first. Say yes to quit it.`, `TAI asked before quitting ${a.app} (a Commit: it needs your yes, for this app only).`, 'commit');
       }
       if (a.code === 'protected') return say(a.app === 'Finder' ? 'I never quit the Finder.' : `I won't quit ${a.app ?? 'that'}: it is part of LocAI.`, 'A protected app is never quit.');

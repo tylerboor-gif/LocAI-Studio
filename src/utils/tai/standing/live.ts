@@ -16,7 +16,7 @@ import { memoryList } from '../memory/client';
 import { scribing } from '../scribe/scribeSession';
 import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
-import { decideSpeakUp, notificationText, type SpeakUpKind } from './speakUp';
+import { decideSpeakUp, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
 import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
 export interface StandingHost {
@@ -118,21 +118,34 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     void hb.start();
   }, o.startDelayMs ?? STANDING_START_DELAY_MS);
   (startTimer as { unref?: () => void }).unref?.();
+  // C3 (the close): a page coming back into view or getting focus (after the Mac wakes) looks at the clock at once.
+  const nudge = () => { try { if (typeof document === 'undefined' || document.visibilityState !== 'hidden') hb.nudge(); } catch { /* best effort */ } };
+  const doc = typeof document !== 'undefined' ? document : null, win = typeof window !== 'undefined' ? window : null;
+  doc?.addEventListener('visibilitychange', nudge); win?.addEventListener('focus', nudge); win?.addEventListener('pageshow', nudge);
   // A job Ty asked for that finishes outside a conversation is offered to speak up (Important: only when he is at the Mac).
   const said = new Set<string>();
   const offJobs = taiJobs.subscribe(() => {
     const c = host.conversation();
     setConversationLive(c.live);
-    for (const j of taiJobs.jobs()) if (j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !said.has(j.id) && !c.live && j.result) {
+    for (const j of taiJobs.jobs()) if (j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !said.has(j.id) && !c.live && j.result) {
       said.add(j.id);
       void speakUp(host, `About ${j.title.slice(0, 60)}: ${j.result.slice(0, 200)}`, 'job-finished', { key: `job:${j.id}` });
     }
   });
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { clearTimeout(startTimer); hb.stop(); offJobs(); clearInterval(live); };
+  return () => { clearTimeout(startTimer); hb.stop(); offJobs(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
 }
 
+/** v6.8.7.4 (R3, the close): Ty's own Say automation is one of the speaking-up cases ("a reminder or Say that Ty set"),
+ *  so it is counted like every other line TAI speaks up with: `spoke` and a board note "TAI said this: you set it" when it
+ *  was spoken, `droppedByStop` when a Stop dropped it. Before, it went straight to the voice and the heartbeat's counters
+ *  never saw it (Ty's onit-b-heartbeat run: spoken, never counted). `outcome` is how the say ended. */
+export async function countSaid(text: string, outcome: string, deps: { count?: (name: string) => unknown; note?: (n: { kind: 'notice'; text: string; why: string }) => Promise<unknown> } = {}): Promise<void> {
+  const count = deps.count ?? standingCount, note = deps.note ?? boardNote;
+  if (outcome === 'spoken') { count('spoke'); await Promise.resolve(note({ kind: 'notice', text: text.slice(0, 240), why: `TAI said this: ${speaksFor({ setting: 'important', kind: 'set-by-ty', atMac: true })}` })).catch(() => undefined); }
+  else if (outcome === 'stopped') count('droppedByStop');
+}
 /** A Say automation Ty set: spoken through the same turn rules (never over Ty or TAI's reply: it waits; a Stop after it
  *  was due drops it; never while taking minutes). The speak-up setting does not silence Ty's own Say (his instruction). */
 export async function sayWhenQuiet<R>(host: Pick<StandingHost, 'conversation' | 'lastStopAt'>, say: () => Promise<R>, stopped: () => R, held: () => R, wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<R> {

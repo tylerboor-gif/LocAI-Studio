@@ -144,8 +144,10 @@ export function spokenBMetrics(records, app = {}) {
   const answerReplied = !!lastAnswer && replied(lastAnswer) && answers.slice(0, -1).every((r) => replied(r) || settled(r));
   const units = [[b1, !!b1 && replied(b1)], [answers.length ? lastAnswer : null, answerReplied], [b2, !!b2 && replied(b2)], [last('b3'), !!last('b3') && replied(last('b3'))], [b4, !!b4 && replied(b4)], [decline, !!decline && replied(decline)]];
   const all = new Set([...fixed, ...answers, ...(decline ? [decline] : [])]);
+  // R4 (the close): a look on Ty's own answer to "What are you asking about?" is right when he names something to look at
+  // ("what I'm holding"); only a look on the fixed sentences (and his "no") fails. His answer's look is reported apart.
   const m = {
-    looksStarted: spoken.filter(sawLook).length,
+    looksStarted: [...fixed, ...(decline ? [decline] : [])].filter(sawLook).length,
     appRunningBefore: app.before ?? false, appStillRunning: app.after ?? false, appChecked: app.before != null && app.after != null,
     sentences: SPOKEN_B_UNITS, sentencesHeard: units.filter(([r]) => r).length, sentencesReplied: units.filter(([, ok]) => ok).length, replies: all.size,
     clarifyAsked: !!b1 && b1.route?.intent === 'clarify', quitAsked: spoken.some(isQuitAsked), quitDeclined: spoken.some(isQuitDeclined), quitConfirmed: spoken.filter(isQuitConfirmed).length,
@@ -324,7 +326,7 @@ export async function macSenseStep(ctx) {
   if (m.pressureUnknown || !m.swapMeasured || !m.diskMeasured || m.powerUnknown) return { status: 'fail', code: 'MAC_READING_INCOMPLETE', metrics: m };
   return { status: 'pass', code: 'MAC_SENSE_READ', metrics: m };
 }
-const ACTS = ['warning', 'critical', 'idleHeld', 'checkupsHeld', 'released', 'notices', 'turnsHeld', 'warmReadsHeld'];
+const ACTS = ['warning', 'critical', 'idleHeld', 'checkupsHeld', 'appleHeld', 'appleRanUnderWarning', 'released', 'notices', 'turnsHeld', 'warmReadsHeld'];
 export function governorMetrics(g) {
   const a = g?.acts && typeof g.acts === 'object' ? g.acts : {};
   const m = { ...flags('level', ONE_OF(g?.level, PRESSURE), PRESSURE) };

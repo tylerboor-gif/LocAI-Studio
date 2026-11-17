@@ -124,7 +124,7 @@ await provesAsync({ ...C, id: 'v6874.g6.allowed_speak_up_and_quiet_hours_save_an
     assert.match(sel.querySelector('button')!.getAttribute('aria-label') ?? '', /Important only/);
     await click(sel.querySelector('button'));
     const opts = [...sel.querySelectorAll('[role="option"]')] as HTMLElement[];
-    assert.deepEqual(opts.map(o => o.textContent), ['Off', 'Important only', 'Chatty']);
+    assert.deepEqual(opts.map(o => o.textContent), ['Off (your own Say automations still speak)', 'Important only', 'Chatty'], 'Ty’s answer 4 (the close): Off says that his own Say automations still speak');
     await click(opts.find(o => o.getAttribute('data-value') === 'chatty')!);
     assert.equal(prefs.speakUp, 'chatty'); assert.match(sel.querySelector('button')!.getAttribute('aria-label') ?? '', /Chatty/);
     assert.equal(attr(m.host, 'data-tai-allowed-quiet', 'start'), null, 'no times while quiet hours are off');

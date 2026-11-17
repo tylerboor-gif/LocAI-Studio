@@ -15,7 +15,7 @@ export async function applyIdleWorkPref(): Promise<void> {
   try { const p = await standingPrefsGet(); setIdleWorkAllowed(p.idleWork !== false); } catch { /* the launcher is not reachable: the default (on) stands */ }
 }
 
-const SPEAK_OPTIONS = [{ value: 'off', label: 'Off' }, { value: 'important', label: 'Important only' }, { value: 'chatty', label: 'Chatty' }] as const;
+const SPEAK_OPTIONS = [{ value: 'off', label: 'Off (your own Say automations still speak)' }, { value: 'important', label: 'Important only' }, { value: 'chatty', label: 'Chatty' }] as const;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 type ConsentId = 'calendar-read' | 'reminders-read' | 'mail-read';
 const READ_IDS: readonly ConsentId[] = ['calendar-read', 'reminders-read', 'mail-read'];

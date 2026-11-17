@@ -145,3 +145,43 @@ test('Gate 6: the standing state keeps a Mail line only as a count, a marker onl
   const raw = readFileSync(join(dir, 'standing-state.json'), 'utf8');
   assert.doesNotMatch(raw, /Sam|lunch/);
 });
+
+/* ── v6.8.7.4 the close: Ty's answer 5 (the governor) and answer 2 (the quit window) ── */
+import { holds, WORK_KINDS } from './governor.mjs';
+import { createNoticeQueue } from '../tai-store/noticer.mjs';
+
+test('answer 5: work on Apple\'s on-device model (the note, noticing) runs under warning and waits only under critical; Qwen\'s work and check-ups nobody asked for wait under warning', async () => {
+  assert.deepEqual(WORK_KINDS, ['idle', 'checkup', 'apple']);
+  for (const [level, apple, idle] of [['normal', false, false], ['unknown', false, false], ['warning', false, true], ['critical', true, true]]) {
+    assert.equal(holds(level, 'apple'), apple, `apple at ${level}`); assert.equal(holds(level, 'idle'), idle, `idle at ${level}`); assert.equal(holds(level, 'checkup'), idle, `checkup at ${level}`);
+  }
+  let p = 'warning';
+  const g = createGovernor({ readPressure: async () => p });
+  assert.equal((await g.mayRunHeavyIdle('apple')).ok, true); assert.equal((await g.mayRunHeavyIdle('idle')).ok, false); assert.equal((await g.mayRunHeavyIdle('checkup')).ok, false);
+  assert.equal(g.heldNow('apple'), false);
+  const a = g.state().acts; assert.deepEqual([a.appleRanUnderWarning, a.appleHeld, a.idleHeld, a.checkupsHeld], [2, 0, 1, 1]);
+  p = 'critical'; await g.refresh(true);
+  assert.equal(g.heldNow('apple'), true); assert.equal(g.state().acts.appleHeld, 1);
+  // The launcher's idle answer for each kind (the page's note job asks with kind=apple).
+  let level = 'warning';
+  const svc = createStandingService({ prefsDir: mkdtempSync(join(tmpdir(), 'locai-close-')), health: { sample: async () => ({ memoryPressure: level }) }, platform: 'linux', guardRequest: () => ({ ok: true }), readBoundedJson: async () => ({ body: {} }) });
+  assert.doesNotMatch((await svc.idleCheck('apple')).why ?? '', /memory pressure/, 'warning: the note may run (it still waits for an idle Mac)');
+  assert.match((await svc.idleCheck('idle')).why ?? '', /memory pressure is warning/);
+  level = 'critical'; await svc.governor.refresh(true);
+  assert.match((await svc.idleCheck('apple')).why ?? '', /memory pressure is critical/);
+});
+
+test('answer 5: noticing waits while the governor holds Apple\'s on-device work, and runs once it does not', async () => {
+  let held = true; const timers = []; const decided = [];
+  const q = createNoticeQueue({ decide: async () => { decided.push(1); return { values: {} }; }, store: { put: async () => ({}), list: async () => [] }, idleMs: 1, held: () => held, heldRecheckMs: 5,
+    schedule: (fn, ms) => { const t = { fn, ms, unref() {} }; timers.push(t); return t; } });
+  q.enqueue({ sessionId: 's1', mode: 'qwen-apple', startedAt: 1, turns: [{ id: 'u1', role: 'user', text: 'I will send the invoice on Friday.' }] });
+  timers.shift().fn(); await new Promise((r) => setImmediate(r));
+  assert.equal(decided.length, 0, 'held: nothing read'); assert.equal(timers.at(-1)?.ms, 5, 'looked at again later');
+  held = false; timers.shift().fn(); await q.idle();
+  assert.ok(decided.length >= 1, 'released: it runs');
+});
+
+test('answer 2: the launcher\'s approval for a quit lasts about 15 seconds', async () => {
+  assert.equal(QUIT_APPROVAL_MS, 15_000);
+});

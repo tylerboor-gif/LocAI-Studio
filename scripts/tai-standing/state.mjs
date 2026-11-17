@@ -39,7 +39,8 @@ export function sanitizeState(raw, now = Date.now()) {
   const dismissals = {};
   for (const [k, v] of Object.entries(r.dismissals && typeof r.dismissals === 'object' ? r.dismissals : {})) if (/^[\w-]{1,40}$/.test(k) && Array.isArray(v)) dismissals[k] = v.filter((x) => num(x) != null).slice(-10);
   return {
-    heartbeat: { lastBeatAt: num(hb.lastBeatAt), lastReason: REASONS.includes(hb.lastReason) ? hb.lastReason : null, beats: Math.max(0, Math.floor(num(hb.beats) ?? 0)) },
+    // C3 (the close): `gapMs`, how long the page saw no clock before the last wake beat (a number only).
+    heartbeat: { lastBeatAt: num(hb.lastBeatAt), lastReason: REASONS.includes(hb.lastReason) ? hb.lastReason : null, beats: Math.max(0, Math.floor(num(hb.beats) ?? 0)), gapMs: num(hb.gapMs) != null ? Math.max(0, Math.round(hb.gapMs)) : null },
     mailMarker: typeof r.mailMarker === 'string' && !Number.isNaN(Date.parse(r.mailMarker)) ? new Date(r.mailMarker).toISOString() : null,
     loops: (Array.isArray(r.loops) ? r.loops : []).map(sanitizeLoop).filter(Boolean).slice(-LOOPS_MAX),
     dismissals,

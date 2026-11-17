@@ -22,7 +22,9 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
   if (!isStage(stage) || (sha !== undefined && !isSha(sha)) || (issueArg !== undefined && !/^\d+$/.test(issueArg))) { log(USAGE); return 2; }
   const interactive = !!prompt || (process.stdin.isTTY && process.stdout.isTTY);
   let rl = null;
-  const ask = prompt ?? (interactive ? async q => { rl ??= createInterface({ input: process.stdin, output: process.stdout }); return rl.question(`${q} `); } : null);
+  // v6.8.7.4 (R1, the close): a step's question can be cancelled (its `signal`): a step that times out takes its question
+  // with it, so the terminal is free for the next step and for "Post it?".
+  const ask = prompt ?? (interactive ? async (q, o = {}) => { rl ??= createInterface({ input: process.stdin, output: process.stdout }); return rl.question(`${q} `, o.signal ? { signal: o.signal } : {}); } : null);
   try {
     let entry, path;
     if (has('resend')) {
@@ -48,7 +50,7 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
       let kept = null;
       ({ entry, path, keptUnposted: kept } = await produceReceipt({
         root, stage, expectedCommit: sha ?? null, issue: issueArg ? Number(issueArg) : null,
-        ask: has('no-ask') ? null : ask,
+        ask: has('no-ask') ? null : ask, out: { write: (t) => log(String(t).replace(/\n$/, '')) },
         onResult: (r, def) => { log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`); if (r.status !== 'pass') for (const [k, v] of Object.entries(r.detail ?? {})) log(`          ${k}: ${v}`); },
       }));
       if (kept) log(`The earlier unposted result was kept: ${kept.slice(root.length + 1)}`);

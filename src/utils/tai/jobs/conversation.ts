@@ -136,7 +136,9 @@ export function deliveryLine(job: Pick<Job, 'title' | 'result' | 'state' | 'erro
 export async function deliverJob(job: Job, deps: DeliveryDeps): Promise<'spoken' | 'board'> {
   const queue = deps.queue ?? taiJobs, c = deps.conversation();
   const sameTalk = c.live && (job.sessionId == null ? !job.restricted : job.sessionId === c.sessionId);
-  if (sameTalk && !c.replyActive && !c.ownerSpeaking) {
+  // C1 (the close): a job released from its turn whose result meant something only to that turn (a look) is a card.
+  const sayable = !(job.turnOnly && job.state === 'done');
+  if (sameTalk && sayable && !c.replyActive && !c.ownerSpeaking) {
     const said = await deps.say(deliveryLine(job)).catch(() => false);
     if (said) { jobStats.deliveredSpoken++; queue.mark(job.id, { delivered: 'spoken', seen: true }); return 'spoken'; }
   }

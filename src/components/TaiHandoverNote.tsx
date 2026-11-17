@@ -31,7 +31,7 @@ export function TaiHandoverNote({ deps = {}, note: given, reload }: { note?: Han
     const lines = note.sections[k].flatMap((l, j) => { if (j !== i) return [l]; const n = f(l); return n ? [n] : []; });
     void save({ ...note, sections: { ...note.sections, [k]: lines } });
   };
-  const rewrite = async () => { setBusy(true); try { await (deps.rewrite ?? (() => scheduleHandoverNote({ idle: async () => undefined })))(); } finally { setBusy(false); await refresh(); } };
+  const rewrite = async () => { setBusy(true); try { await (deps.rewrite ?? (() => scheduleHandoverNote({ idle: async () => undefined, asked: true })))(); } finally { setBusy(false); await refresh(); } };
   return (
     <Surface data-tai-handover>
       <SurfaceHead title="TAI's note to himself" help="What TAI starts each conversation with: a few things about you, what's in progress and your last few conversations. Kept on this Mac."

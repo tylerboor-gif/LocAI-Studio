@@ -4,7 +4,7 @@
 // $0, no model, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { createJobQueue, JobBusy, JobCancelled, IDLE_AFTER_TURN_MS, LONG_QUIET_MS, MAX_PAUSES, PAUSED_FOR_TURN, type Job, type JobQueue } from '../../src/utils/tai/jobs/queue';
+import { createJobQueue, JobBusy, JobCancelled, JobReleased, IDLE_AFTER_TURN_MS, LONG_QUIET_MS, MAX_PAUSES, PAUSED_FOR_TURN, type Job, type JobQueue } from '../../src/utils/tai/jobs/queue';
 import { withJobs, replacePromise, mayOpenPromise, deliverJob, deliveryLine, startDetachedJob, startJobDelivery, jobStats, resetJobStatsForTests, NEVER_MIND, ASKS_ABOUT_JOB, PROMISE, NO_PROMISE_LINE } from '../../src/utils/tai/jobs/conversation';
 import { asTurnJob, busyLine } from '../../src/utils/tai/jobs/inTurn';
 import { scheduleHandoverNote } from '../../src/utils/tai/memory/handoverNote';
@@ -112,13 +112,17 @@ await provesAsync({ ...C, id: 'v6874.d4.never_mind_and_stop', sourceRef: 'jobs/q
   assert.deepEqual([state(q, h.job.id), q.get(h.job.id)!.why, lookup.seen.aborted.length >= 1, asked.length, jobStats.neverMind], ['cancelled', 'never-mind', true, 0, 1], 'the job is cancelled, its work is told to stop, and no model answered');
   await assert.rejects(h.done, (e: unknown) => e instanceof JobCancelled);
   assert.equal(await r.respond('never mind', ctx('u2')), 'ok', 'with no job it is an ordinary remark for the model');
-  // The turn's own job: "never mind" is a new turn, which has already stopped the reply it replaced and its job.
+  // The turn's own job: "never mind" is a new turn, which has already ended the reply it replaced. C1 (the close, Ty's
+  // rule): that ending released the job from its turn (it goes on); only "never mind" ends it.
   const ac = new AbortController(), look = work(true);
   const inTurn = asTurnJob({ currentTurnId: 'u3', sessionId: 's1', signal: ac.signal }, { kind: 'desk-look', title: 'Looking at your desk' }, signal => look.run({ signal }), { queue: q });
   inTurn.catch(() => undefined);
+  const lookId = q.jobs().find(j => j.kind === 'desk-look' && j.turnId === 'u3')!.id;
   ac.abort();
-  await assert.rejects(inTurn, (e: unknown) => e instanceof JobCancelled);
-  assert.equal(await r.respond('never mind', ctx('u4')), 'Okay, I stopped looking at your desk.', 'the job that sentence just stopped is the one Ty means');
+  await assert.rejects(inTurn, (e: unknown) => e instanceof JobReleased, 'the turn stops waiting');
+  assert.notEqual(state(q, lookId), 'cancelled', 'a turn ending never cancels a job');
+  assert.equal(await r.respond('never mind', ctx('u4')), 'Okay, I stopped looking at your desk.', 'the job that sentence stops is the one Ty means');
+  assert.deepEqual([state(q, lookId), q.get(lookId)!.why], ['cancelled', 'never-mind']);
   // Stop: everything, queued and running, and nothing restarts.
   const a = work(1), b = work(1);
   const ha = q.submit({ kind: 'k', title: 'A', origin: 'conversation', heavy: true }, a.run), hb = q.submit({ kind: 'k', title: 'B', origin: 'heartbeat', heavy: true }, b.run);

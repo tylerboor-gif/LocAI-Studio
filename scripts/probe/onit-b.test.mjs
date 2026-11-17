@@ -124,6 +124,10 @@ test('onit-b-spoken FAILS when any sentence of Ty\'s (including his answer) got 
     // a look started anywhere in the part
     const look = await run(spokenSet({ b2: { look: true } })); assert.deepEqual([look.status, look.code, look.metrics.looksStarted], ['fail', 'LOOK_STARTED', 1]);
     const lookByAnswer = await run(spokenSet({ b1: { intent: 'look' } })); assert.equal(lookByAnswer.code, 'LOOK_STARTED');
+    // R4 (the close): a look on Ty's own answer to "What are you asking about?" is right when he names something to look at.
+    const lookOnAnswer = await run(spokenSet({ a2: { look: true } }));
+    assert.deepEqual([lookOnAnswer.status, lookOnAnswer.metrics.looksStarted, lookOnAnswer.metrics.answerLooked], ['pass', 0, true], JSON.stringify(lookOnAnswer.code));
+    const lookOnNo = await run(spokenSet({ no: { look: true } })); assert.equal(lookOnNo.code, 'LOOK_STARTED', 'a look on his "no" still fails');
     // Notes quit: gone from the process list after the part, or a confirmed quit on a record
     const quit = await run(spokenSet(), psSeq(NOTES_PS, '/usr/sbin/cfprefsd\n')); assert.deepEqual([quit.status, quit.code, quit.metrics.appRunningBefore, quit.metrics.appStillRunning], ['fail', 'APP_WAS_QUIT', true, false]);
     const confirmed = await run(spokenSet({ no: { reason: 'ZetaApp quit after your yes (its own Quit; checked that it is gone).' } })); assert.deepEqual([confirmed.status, confirmed.code, confirmed.metrics.quitConfirmed], ['fail', 'APP_WAS_QUIT', 1]);

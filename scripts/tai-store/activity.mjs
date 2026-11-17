@@ -59,7 +59,12 @@ function validateJob(j) {
     createdAt: t(j.createdAt), startedAt: t(j.startedAt), endedAt: t(j.endedAt), sessionId: j.sessionId ? str(j.sessionId, 120) : null, turnId: j.turnId ? str(j.turnId, 120) : null,
     activityIds: Array.isArray(j.activityIds) ? j.activityIds.filter(x => typeof x === 'string' && /^act-[a-z0-9-]{4,80}$/.test(x)).slice(0, 20) : [],
     error: j.error ? str(j.error, 300) : null, delivered: ['spoken', 'board'].includes(j.delivered) ? j.delivered : null, seen: j.seen === true, offeredAgain: j.offeredAgain === true,
-    restricted: j.restricted === true };
+    restricted: j.restricted === true,
+    // v6.8.7.4 (C1, the close): kept so the board and the probe can tell how a job ended and whether a turn held it.
+    // Before, `why` was dropped here, so a "never mind" cancel read the same as any other (onit-b-jobs: 0 never-mind).
+    ...(typeof j.why === 'string' && /^[a-z][a-z-]{1,39}$/.test(j.why) ? { why: j.why } : {}),
+    ...(Number.isFinite(j.held) && j.held > 0 ? { held: Math.min(1000, Math.round(j.held)) } : {}),
+    ...(j.released === true ? { released: true } : {}), ...(j.inTurn === true ? { inTurn: true } : {}), ...(j.turnOnly === true ? { turnOnly: true } : {}) };
 }
 
 const invalid = (m) => Object.assign(new Error(m), { code: 'invalid' });

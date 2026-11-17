@@ -33,13 +33,13 @@ export const governorState = (fresh = false) => call<GovernorState>(`governor${f
 /* The jobs queue asks synchronously whether TAI's own heavy work may start (jobs/queue.ts `mayStartIdle`). The answer is
    the governor's level as last read here; a read older than 15 s is refreshed in the background (the queue looks again). */
 let governorCache: { level: GovernorState['level']; at: number } | null = null, governorReading = false;
-export function governorAllowsIdle(now = Date.now()): boolean {
+export function governorAllowsIdle(now = Date.now(), kind: 'idle' | 'apple' = 'idle'): boolean {
   if ((!governorCache || now - governorCache.at > 15_000) && !governorReading) {
     governorReading = true;
     void governorState().then(s => { governorCache = { level: s.level, at: Date.now() }; }, () => { governorCache = { level: 'unknown', at: Date.now() }; }).finally(() => { governorReading = false; });
   }
   const l = governorCache?.level ?? 'unknown';
-  return l === 'normal' || l === 'unknown';
+  return kind === 'apple' ? l !== 'critical' : l === 'normal' || l === 'unknown';
 }
 
 export type QuitAsk = { ok: true; approvalId: string; app: string; expiresAt: number } | { ok: false; code: 'which-app' | 'not-running' | 'protected' | 'apps-hidden'; app?: string; candidates?: string[] };
@@ -50,31 +50,38 @@ export const quitDecline = (approvalId: string) => call<{ ok: boolean }>('quit/d
 /* ── Gate 6: the standing state (kept on this Mac by the launcher), the board, and the launcher's half of "idle" ── */
 export interface OpenLoop { id: string; what: string; owner: 'tai' | 'ty'; due: number | null; from: 'job' | 'noticed' | 'minutes' | 'unfinished-job'; ref: string | null; state: 'open' | 'done'; createdAt: number; closedAt?: number }
 export interface BoardNote { id: string; at: number; kind: 'since' | 'spoke' | 'notice' | 'governor' | 'mail' | 'suggestion'; text: string; why?: string }
-export interface StandingState { counts?: Record<string, number>; heartbeat: { lastBeatAt: number | null; lastReason: 'start-up' | 'wake' | 'timer' | null; beats: number }; mailMarker: string | null; loops: OpenLoop[]; dismissals: Record<string, number[]>; board: BoardNote[] }
+export interface StandingState { counts?: Record<string, number>; heartbeat: { lastBeatAt: number | null; lastReason: 'start-up' | 'wake' | 'timer' | null; beats: number; gapMs?: number | null }; mailMarker: string | null; loops: OpenLoop[]; dismissals: Record<string, number[]>; board: BoardNote[] }
 export const standingStateGet = () => call<StandingState>('state');
 export const standingStatePatch = (p: Partial<Pick<StandingState, 'heartbeat' | 'mailMarker' | 'loops' | 'dismissals'>>) => call<StandingState>('state', p);
 export const boardNote = (n: Omit<BoardNote, 'id' | 'at'> & { at?: number }) => call<BoardNote>('board', n);
 export interface IdleCheck { ok: boolean; macIdleMs: number | null; pressure: string; power: { source: string; batteryPercent: number | null }; why?: string }
-export const idleCheck = () => call<IdleCheck>('idle');
+/** `apple`: work on Apple's on-device model (the handover note), which the governor holds only under critical pressure. */
+export type IdleKind = 'idle' | 'apple';
+export const idleCheck = (kind: IdleKind = 'idle') => call<IdleCheck>(kind === 'apple' ? 'idle?kind=apple' : 'idle');
+/** The kind of TAI's own heavy work a job is (v6.8.7.4, the close, Ty's answer 5): the handover note runs on Apple's
+ *  on-device model; everything else of his (Qwen's work, the brief) is `idle`. */
+export const idleKindOf = (jobKind: string): IdleKind => (jobKind === 'handover-note' ? 'apple' : 'idle');
 
 /* Heavy idle work (the handover note, memory noticing, building the brief, re-warming) runs only with no conversation,
    the Mac idle two minutes, memory pressure normal, and on power or above 30% battery. The page knows the first; the
    launcher the rest (`idle`). The jobs queue asks synchronously: the launcher's answer as last read here (15 s). */
 let conversationLive = false;
 export function setConversationLive(on: boolean): void { conversationLive = on; }
-let idleCache: { ok: boolean; at: number } | null = null, idleReading = false;
+const idleCache: Partial<Record<IdleKind, { ok: boolean; at: number }>> = {}; const idleReading: Partial<Record<IdleKind, boolean>> = {};
 /** "Idle work" in What TAI may do without asking: off, TAI's own heavy work never starts by itself. */
 let idleWorkOn = true;
 export function setIdleWorkAllowed(on: boolean): void { idleWorkOn = on; }
-export function heavyIdleAllowed(now = Date.now()): boolean {
+export function heavyIdleAllowed(now = Date.now(), kind: IdleKind = 'idle'): boolean {
   if (conversationLive || !idleWorkOn) return false;
-  if ((!idleCache || now - idleCache.at > 15_000) && !idleReading) {
-    idleReading = true;
-    void idleCheck().then(r => { idleCache = { ok: r.ok, at: Date.now() }; }, () => { idleCache = { ok: governorAllowsIdle(), at: Date.now() }; }).finally(() => { idleReading = false; });
+  const c = idleCache[kind];
+  if ((!c || now - c.at > 15_000) && !idleReading[kind]) {
+    idleReading[kind] = true;
+    void idleCheck(kind).then(r => { idleCache[kind] = { ok: r.ok, at: Date.now() }; }, () => { idleCache[kind] = { ok: governorAllowsIdle(Date.now(), kind), at: Date.now() }; }).finally(() => { idleReading[kind] = false; });
   }
-  return idleCache ? idleCache.ok : governorAllowsIdle(now);
+  const cur = idleCache[kind];
+  return cur ? cur.ok : governorAllowsIdle(now, kind);
 }
-export function resetStandingClientForTests(): void { conversationLive = false; idleWorkOn = true; idleCache = null; idleReading = false; governorCache = null; governorReading = false; }
+export function resetStandingClientForTests(): void { conversationLive = false; idleWorkOn = true; for (const k of ['idle', 'apple'] as const) { delete idleCache[k]; delete idleReading[k]; } governorCache = null; governorReading = false; }
 
 /** Add one to a standing counter (counts only; the probe reads them). Never fails a caller. */
 export const standingCount = (name: string) => { void call('count', { name }).catch(() => undefined); };

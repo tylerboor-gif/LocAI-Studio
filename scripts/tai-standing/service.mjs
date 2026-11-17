@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readMacSense, macSenseText } from './macSense.mjs';
-import { createGovernor } from './governor.mjs';
+import { createGovernor, WORK_KINDS } from './governor.mjs';
 import { createQuitApp } from './quitApp.mjs';
 import { createStandingState } from './state.mjs';
 import { execFile as nodeExecFile } from 'node:child_process';
@@ -62,12 +62,12 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
   const run = (cmd, args) => new Promise((resolve) => { try { exec(cmd, args, { timeout: 3000, maxBuffer: 1 << 20 }, (err, out) => resolve(err ? '' : String(out ?? ''))); } catch { resolve(''); } });
   /** Gate 6: may heavy idle work run now (the launcher's half: the Mac idle two minutes, memory normal, on power or above
    *  30% battery)? The page adds the other half: no conversation. */
-  async function idleCheck() {
+  async function idleCheck(kind = 'idle') {
     const [hid, batt, level] = await Promise.all([platform === 'darwin' ? run('ioreg', ['-c', 'IOHIDSystem', '-d', '4']) : Promise.resolve(''), platform === 'darwin' ? run('pmset', ['-g', 'batt']) : Promise.resolve(''), governor.refresh()]);
     const macIdleMs = parseHidIdle(hid), power = parsePower(batt);
     const why = [];
     if (macIdleMs == null) why.push('how long the Mac has been idle is not measured'); else if (macIdleMs < IDLE_MIN_MS) why.push('you used the Mac in the last two minutes');
-    if (level === 'warning' || level === 'critical') { why.push(`memory pressure is ${level}`); governor.heldNow('idle'); }
+    if (governor.heldNow(kind)) why.push(`memory pressure is ${level}`);   // `apple` work waits only under critical (Ty's answer 5)
     if (power.source === 'battery' && (power.batteryPercent ?? 0) <= BATTERY_MIN_PERCENT) why.push(`the battery is at ${power.batteryPercent ?? '?'}%`);
     return { ok: why.length === 0, macIdleMs, pressure: level, power, ...(why.length ? { why: `Waiting: ${why.join('; ')}.` } : {}) };
   }
@@ -91,7 +91,7 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
       if (p === 'prefs') { json(200, mutating ? prefs.save(body) : prefs.load()); return true; }
       if (p === 'mac' && !mutating) { const r = await sense(); json(200, { ...r, text: macSenseText(r) }); return true; }
       if (p === 'governor' && !mutating) { await governor.refresh(url.searchParams.get('fresh') === '1'); json(200, governor.state()); return true; }
-      if (p === 'governor/may-run' && mutating) { json(200, await governor.mayRunHeavyIdle(body.kind === 'checkup' ? 'checkup' : 'idle')); return true; }
+      if (p === 'governor/may-run' && mutating) { json(200, await governor.mayRunHeavyIdle(WORK_KINDS.includes(body.kind) ? body.kind : 'idle')); return true; }
       if (p === 'quit/ask' && mutating) {
         if (!prefs.load().seeApps) { json(409, { ok: false, code: 'apps-hidden', error: 'Let TAI see which apps are running is off.' }); return true; }
         json(200, await quit.ask(String(body.app ?? '').slice(0, 80))); return true;
@@ -99,7 +99,7 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
       if (p === 'state') { json(200, mutating ? state.patch(body) : state.load()); return true; }
       if (p === 'board' && mutating) { const b = state.note(body); json(b ? 200 : 422, b ?? { error: 'Not kept: a board note needs text, and a Mail note is a count only.' }); return true; }
       if (p === 'count' && mutating) { const c = state.count(String(body.name ?? '')); json(c ? 200 : 422, c ?? { error: 'Unknown counter.' }); return true; }
-      if (p === 'idle' && !mutating) { json(200, await idleCheck()); return true; }
+      if (p === 'idle' && !mutating) { json(200, await idleCheck(url.searchParams.get('kind') === 'apple' ? 'apple' : 'idle')); return true; }
       if (p === 'quit/confirm' && mutating) { json(200, await quit.confirm(String(body.approvalId ?? ''), typeof body.app === 'string' ? body.app : undefined)); return true; }
       if (p === 'quit/decline' && mutating) { json(200, { ok: true, declined: quit.decline(String(body.approvalId ?? '')) }); return true; }
       json(404, { error: 'Unknown standing route.' }); return true;
