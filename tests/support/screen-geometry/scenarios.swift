@@ -20,5 +20,11 @@ let crop = windowCropOnDisplay(window: CGRect(x: -1500, y: 300, width: 400, heig
 let edge = windowCropOnDisplay(window: CGRect(x: 3300, y: 100, width: 400, height: 800), display: main)
 row("G4-crop-in-display-points", crop == CGRect(x: 420, y: 100, width: 400, height: 860) && edge == CGRect(x: 3300, y: 100, width: 140, height: 800)
     && windowCropOnDisplay(window: CGRect(x: 5000, y: 0, width: 10, height: 10), display: main) == nil, ["crop": "\(String(describing: crop))"])
-row("G5-preferred-mirroring-window", preferredWindowIndex(frames: [CGRect(x: 9000, y: 0, width: 900, height: 900), CGRect(x: 10, y: 10, width: 100, height: 80), CGRect(x: 50, y: 50, width: 420, height: 900)], displays: displays) == 2
-    && preferredWindowIndex(frames: [CGRect(x: 9000, y: 0, width: 900, height: 900)], displays: displays) == nil)
+// Grid modernization (2026-11-17): Apple Swift 6.4.2 on macOS rejected a CGRect(x:y:width:height:) written inside an
+// array literal here ("argument passed to call that takes no arguments", sandbox runs 43740736827 and 43743421101).
+// The frames are now named first, exactly as `main`, `left` and `displays` above are, which that compiler accepted.
+// Same three windows, same two checks.
+let offDisplay = CGRect(x: 9000, y: 0, width: 900, height: 900), small = CGRect(x: 10, y: 10, width: 100, height: 80), large = CGRect(x: 50, y: 50, width: 420, height: 900)
+let mirrorFrames = [offDisplay, small, large], onlyOffDisplay = [offDisplay]
+row("G5-preferred-mirroring-window", preferredWindowIndex(frames: mirrorFrames, displays: displays) == 2
+    && preferredWindowIndex(frames: onlyOffDisplay, displays: displays) == nil)
