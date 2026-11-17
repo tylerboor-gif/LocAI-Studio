@@ -1,36 +1,25 @@
-# v6.8.7.4 — On It (Gates 0–4 built; corrective round 2 after Checkpoint A2 built; stopped for Ty's probe parts)
+# v6.8.7.4 — On It (Gates 0–6 built; correctives through round 3; stopped for Ty's `onit-b` parts)
 
 **IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156`
-(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. The candidate is the branch tip.
+(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. **The candidate is the branch tip.**
 
 - **Gate 0 (measure first):** built; Ty's `onit-0` passed on `55821685`.
-- **Gates 1–3 (the floor, Qwen stops re-reading, continuity):** built; Ty ran `onit-a` on `0333ebb6` (18 pass, 3 fail,
-  4 not run, issue #101). It proved: light turns 1.4 s to first sound (target 3.0), Qwen's reading 1.0–1.7 s, the
-  check-up no worse in the new prompt layout, all Swift compiling, a thread carried after 55 minutes. It showed as not
-  good: thinking answers 9.6 s, a desk look that took about 38 s to refuse with no picture, voice start 4 s on Qwen's
-  turns, missing and repeated acknowledgments. Finish-detection, cut-offs and conversation starts were not measured.
-- **Checkpoint A correctives (C1–C9) and probe repairs (P1–P6):** built, **Linux-verified only**. Report:
-  [CHECKPOINT_A_CORRECTIVES](docs/build-contract/v6.8.7.4/CHECKPOINT_A_CORRECTIVES.md). Three items ship a measurement
-  and no fix because no cause is named yet: where the desk picture's time goes, the voice's 4 s start, and the line Ty
-  heard four times.
-- **Gate 4 (jobs):** built, **Linux-verified only**. Report: [GATE_4](docs/build-contract/v6.8.7.4/GATE_4.md). A slow
-  answer as a job of its own is built and switched off; camera and screen looks, browser tasks, minutes, memory noticing
-  and the morning brief are not wrapped as jobs yet.
-- **Checkpoint A2:** Ty ran the six `onit-a-*` parts on `0f664d19` (issue #101). Holding: one reply per spoken
-  sentence, no restarts or repeats; warm reads ran; voice synthesis 75 ms; Qwen's head start is a gain (9.2 s against
-  17.5 s). Not good: the browser held launcher requests 4.9–5.7 s typically (10.8 s worst); the desk look still got no
-  picture; a sentence that mentioned the desk started a camera; "What is that?" was answered from the earlier
-  conversation; light first sound 4.5 s; no acknowledgment on slow thinking turns; the continuity part failed (the
-  second conversation started too soon); the check-up's scores and `fm`'s error were lost.
-- **Corrective round 2 (R1–R7) and probe repairs (Q1–Q6):** built, **Linux-verified only**. Report:
-  [CHECKPOINT_A2_CORRECTIVES](docs/build-contract/v6.8.7.4/CHECKPOINT_A2_CORRECTIVES.md). Fixed with a named cause: the
-  look rule (R1), the clarifying question and its model-read reply (R2), the carried thread answering a contextless
-  question (R3), the page's own held connections (R4: the always-on polls give way during a conversation; the
-  six-connection stall was reproduced in Chromium on Linux). The desk picture (R5) and the memory limit rest on R4.
-  **Measurement only, no fix:** why no acknowledgment played (R6), why "What is that?" did not close early (R7), a
-  4.4 s call inside the native app, and how much of the routing wait is the model.
-- **No time in this build is proven on Ty's Mac.** No Swift file changed after `0333ebb6`.
-- **Stopped. Ty runs six probe parts** (commands in [RESUME](RESUME.md)). Gates 5–7 are not started. The test grid is
+- **Gates 1–3 (the floor, Qwen stops re-reading, continuity):** built; `onit-a` on `0333ebb6`, `0f664d19` and `c4e3f88d`.
+- **Checkpoint A correctives, Gate 4 (jobs), corrective round 2:** built; reports in the build folder.
+- **What `c4e3f88d` showed (six parts, issue #101):** met: desk look (acknowledgment 1.7 s, picture 1.5 s, answer 8.5 s),
+  light turn 2.5 s, thinking acknowledgment 1.2 s, follow-up first sound 1.2 s, acknowledgments, the thread and the note,
+  no held browser requests. Missed: thinking answer 6.0 s (target 5), Qwen reading 3.5 s with 512 tokens reused (36%),
+  the spoken part found 1 of 5 sentences. Native app calls 1.8 s typical.
+- **Corrective round 3 (K1–K5, probe repairs Q1–Q4):** built, **Linux-verified only**.
+  [Report](docs/build-contract/v6.8.7.4/CORRECTIVES_ROUND_3.md). Named and fixed: swallowed speech (K1: LocAI's early close
+  off; words after a reply began are a new turn; LocAI and LocAI Voice agree on the turn boundary; proven in Apple's
+  open-source Swift on Linux in the turn-engine simulation), the camera on a question (K2), Qwen's prompt reuse (K3: a
+  cut-short reply was written differently from the warm read). Measured only: native call time (K4). The transcript sheet (K5).
+- **Gate 5 (TAI knows his Mac):** built, **Linux-verified only**. [Report](docs/build-contract/v6.8.7.4/GATE_5.md).
+- **Gate 6 (the standing layer):** built, **Linux-verified only**. [Report](docs/build-contract/v6.8.7.4/GATE_6.md).
+- **No time in this build is proven on Ty's Mac.** Swift changed in this round (LocAI Voice's turn engine and the shared
+  broker's receipts); Ty's `native-apps-build` and `evals-package-build` cover the build.
+- **Stopped. Ty runs nine `onit-b` parts** (commands in [RESUME](RESUME.md)). Gate 7 is not started. The test grid is
   not touched by this build and was not dispatched.
 
 # v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
