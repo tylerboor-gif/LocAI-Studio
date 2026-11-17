@@ -1,5 +1,12 @@
 // LocAI v6.8.6 owner-Mac round 3 — Linux simulation of Senses/ScreenGeometry.swift (assembled by
 // scripts/tai-native/screen-geometry-sim.mjs). Global points, top-left origin, as SCWindow.frame / SCDisplay.frame.
+// Grid modernization (2026-11-17): with Apple Swift 6.4.2 and the Command Line Tools (the sandbox Mac), this top-level
+// driver does not see CoreGraphics' CGRect initializers through Foundation: every CGRect(x:y:width:height:) and
+// CGRect.null was rejected ("argument passed to call that takes no arguments"), and with `import CoreGraphics` the
+// same line was accepted (screen-geometry diagnostic run 44171154867). Linux has no CoreGraphics module, hence the check.
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 func emit(_ o: [String: Any]) { let d = try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]); print(String(decoding: d, as: UTF8.self)) }
 func row(_ id: String, _ ok: Bool, _ extra: [String: Any] = [:]) { var r = extra; r["scenario"] = id; r["correct"] = ok; emit(r) }
@@ -20,11 +27,5 @@ let crop = windowCropOnDisplay(window: CGRect(x: -1500, y: 300, width: 400, heig
 let edge = windowCropOnDisplay(window: CGRect(x: 3300, y: 100, width: 400, height: 800), display: main)
 row("G4-crop-in-display-points", crop == CGRect(x: 420, y: 100, width: 400, height: 860) && edge == CGRect(x: 3300, y: 100, width: 140, height: 800)
     && windowCropOnDisplay(window: CGRect(x: 5000, y: 0, width: 10, height: 10), display: main) == nil, ["crop": "\(String(describing: crop))"])
-// Grid modernization (2026-11-17): Apple Swift 6.4.2 on macOS rejected a CGRect(x:y:width:height:) written inside an
-// array literal here ("argument passed to call that takes no arguments", sandbox runs 43740736827 and 43743421101).
-// The frames are now named first, exactly as `main`, `left` and `displays` above are, which that compiler accepted.
-// Same three windows, same two checks.
-let offDisplay = CGRect(x: 9000, y: 0, width: 900, height: 900), small = CGRect(x: 10, y: 10, width: 100, height: 80), large = CGRect(x: 50, y: 50, width: 420, height: 900)
-let mirrorFrames = [offDisplay, small, large], onlyOffDisplay = [offDisplay]
-row("G5-preferred-mirroring-window", preferredWindowIndex(frames: mirrorFrames, displays: displays) == 2
-    && preferredWindowIndex(frames: onlyOffDisplay, displays: displays) == nil)
+row("G5-preferred-mirroring-window", preferredWindowIndex(frames: [CGRect(x: 9000, y: 0, width: 900, height: 900), CGRect(x: 10, y: 10, width: 100, height: 80), CGRect(x: 50, y: 50, width: 420, height: 900)], displays: displays) == 2
+    && preferredWindowIndex(frames: [CGRect(x: 9000, y: 0, width: 900, height: 900)], displays: displays) == nil)
