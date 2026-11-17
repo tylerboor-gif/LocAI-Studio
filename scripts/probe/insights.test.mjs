@@ -33,6 +33,14 @@ test('evals-package-build: NOT RUN off macOS', async () => {
   assert.deepEqual(await evalsBuild({ platform: 'linux' }), { status: 'not-run', code: 'PLATFORM' });
 });
 
+// Grid modernization (2026-11-17): a Mac with only the Command Line Tools (the sandbox VM) cannot build the package's
+// tests; that is NOT RUN with its reason, before any build is attempted. A Mac with Xcode still builds and is graded.
+test('evals-package-build: NOT RUN (needs full Xcode) with only the Command Line Tools', async () => {
+  const r = await evalsBuild({ platform: 'darwin', root: '/nonexistent' }, { chooseToolchain: () => ({ developerDir: null, basis: 'command-line-tools-only', selected: '/Library/Developer/CommandLineTools' }) });
+  assert.equal(r.status, 'not-run'); assert.equal(r.code, 'NEEDS_FULL_XCODE');
+  assert.equal(r.metrics.xcodeUsed, false); assert.match(r.detail.why, /full Xcode.*check-up probe/);
+});
+
 // v6.8.7.2 insights-a — the Evaluations probe: Apple three judged samples through Apple's framework, then Qwen.
 import { run as insightsEvals } from './probes/insights-evals.mjs';
 const evalsLauncher = (over = {}) => {

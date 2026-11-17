@@ -6,12 +6,17 @@ import { join } from 'node:path';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { chooseDeveloperDir, swiftEnv } from '../../tai-native/toolchain.mjs';
-export async function run(ctx) {
+export async function run(ctx, { chooseToolchain = chooseDeveloperDir } = {}) {
   if (ctx.platform !== 'darwin') return { status: 'not-run', code: 'PLATFORM' };
   const pkg = join(ctx.root ?? process.cwd(), 'scripts', 'tai-native', 'evals');
   const t0 = Date.now();
   // The same toolchain the launcher uses for check-ups: an installed Xcode when xcode-select points at the Command Line Tools.
-  const tc = chooseDeveloperDir();
+  const tc = chooseToolchain();
+  // Grid modernization (2026-11-17, Ty's instruction): the package's tests need full Xcode (Swift Testing's macros and
+  // Apple's Evaluations framework); the Command Line Tools have neither. On a Mac with only the Command Line Tools (the
+  // sandbox VM) this step is NOT RUN, never a pass or a fail, the way Swift-only tests are without Swift. It counts on
+  // Ty's Mac, which has Xcode: the `ci` stage here and the check-up probe (onit-b-checkup).
+  if (tc.basis === 'command-line-tools-only') return { status: 'not-run', code: 'NEEDS_FULL_XCODE', metrics: { ms: Date.now() - t0, toolchainBasis: tc.basis, xcodeUsed: false }, detail: { why: "needs full Xcode; runs in Ty's check-up probe" } };
   const r = await new Promise((resolve) => execFile('swift', ['build', '--build-tests', '--package-path', pkg], { timeout: 840_000, maxBuffer: 16 * 1024 * 1024, env: swiftEnv() }, (err, stdout, stderr) => resolve({ err, out: `${stdout}\n${stderr}` })));
   const ms = Date.now() - t0;
   const toolchain = { toolchainBasis: tc.basis, xcodeUsed: !!tc.developerDir || tc.basis === 'xcode-selected' };
