@@ -66,9 +66,17 @@ if (positional.length && !matchedFiles.length) {
   console.error('UNQUALIFIED: requested test filter matched zero files; no PASS is claimed.');
   process.exit(UNQUALIFIED_EXIT);
 }
+/* Grid modernization (2026-11-17): a native simulation that does not pass no longer stops the grid before any test runs
+   (attempt 2 stopped this way, run 43738723676). Every simulation is tried, each failure is printed with its evidence and
+   recorded in summary.json (`nativePreflight`), the run's exit is a failure, and the grid's verify step refuses it.
+   Metadata problems (a wrong test inventory) still stop here. */
+let nativePreflight = null;
 if (release) {
   const { runPreflight } = await import('./preflight.mjs');
-  await runPreflight({ native: true });
+  const receipt = await runPreflight({ native: true, collectNative: true });
+  const failed = receipt.native.filter(r => r.status === 'FAIL');
+  nativePreflight = { status: failed.length ? 'FAIL' : 'PASS', simulations: receipt.native.map(r => ({ simulation: r.simulation, status: r.status, compiler: r.compiler, error: r.error })) };
+  for (const r of failed) console.error(`\nNATIVE PREFLIGHT FAIL (blocking; the grid continues so every test still reports): ${r.error}`);
 }
 
 const full = has('full');
@@ -103,8 +111,9 @@ if (!enhanced) {
   }
   if (failed.length) console.log(`\nBench suites: FAILED ${failed.join(', ')}`);
   if (unqualified.length) console.log(`\nBench suites: UNQUALIFIED (empty) ${unqualified.join(', ')}`);
-  if (!failed.length && !unqualified.length) console.log(`\nBench suites: all ${ran} files in ${suites.length} suites passed.`);
-  process.exit(failed.length ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0);
+  if (nativePreflight?.status === 'FAIL') console.log(`\nBench suites: NATIVE PREFLIGHT FAILED ${nativePreflight.simulations.filter(x => x.status === 'FAIL').map(x => x.simulation).join(', ')} (blocking)`);
+  else if (!failed.length && !unqualified.length) console.log(`\nBench suites: all ${ran} files in ${suites.length} suites passed.`);
+  process.exit(failed.length || nativePreflight?.status === 'FAIL' ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0);
 }
 
 // ── Gate A enhanced path ─────────────────────────────────────────────────────
@@ -118,6 +127,7 @@ if (reportDir) mkdirSync(join(reportDir, 'logs'), { recursive: true });
 const gitOut = (a) => { const r = spawnSync('git', a, { encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
 const changed = impacted ? changedFiles('.', since ?? 'HEAD') : null;
 const meta = {
+  nativePreflight: nativePreflight ?? undefined,
   runner: RUNNER_VERSION, startedAt: new Date().toISOString(), commit: gitOut(['rev-parse', 'HEAD']), dirty: (gitOut(['status', '--porcelain']) ?? '') !== '',
   treeHash: treeHash('.'), env, argv, mode: { impacted, since: since ?? (impacted ? 'HEAD' : null), reusePasses, compileCache, analyzeOnly, noCache, timeoutMs },
   changed: impacted ? changed : undefined, knownNondeterministic: KNOWN_NONDETERMINISTIC,
@@ -167,7 +177,7 @@ const writeReceipt = (done) => {
   if (done) writeFileSync(join(reportDir, 'done.json'), JSON.stringify({ exit: exitCode(), counts }, null, 1));
 };
 const totals = () => rows.reduce((t, r) => ({ compileMs: t.compileMs + (r.compileMs ?? 0), runMs: t.runMs + (r.runMs ?? 0), totalMs: t.totalMs + (r.totalMs ?? 0) }), { compileMs: 0, runMs: 0, totalMs: 0 });
-const exitCode = () => (counts.FAILED || counts.UNKNOWN || counts.NOT_RUN) ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0;
+const exitCode = () => (counts.FAILED || counts.UNKNOWN || counts.NOT_RUN || nativePreflight?.status === 'FAIL') ? 1 : unqualified.length ? UNQUALIFIED_EXIT : 0;
 const wall0 = Date.now();
 
 if (impacted) {
@@ -271,10 +281,11 @@ for (const x of rows.filter(x => x.environmentSuspect)) console.log(`  environme
 if (stopReason) console.log(`\nBench suites: STOPPED EARLY — ${stopReason}. NOT RUN ${notRunFiles.length}: ${notRunFiles.slice(0, 20).join(', ')}${notRunFiles.length > 20 ? ' …' : ''}`);
 const unknownFiles = rows.filter(r => r.status === 'UNKNOWN').map(r => r.file);
 console.log(`\nEXECUTED ${counts.EXECUTED} (PASS ${counts.PASSED}${counts.FLAKY ? `, ${counts.FLAKY} flaky` : ''}${counts.NOT_RUN_MACOS ? ` · ${NOT_RUN_MACOS_LABEL} ${counts.NOT_RUN_MACOS}` : ''}) · REUSED ${counts.REUSED} · SKIPPED (not claimed) ${counts.SKIPPED} · FAILED ${counts.FAILED} · UNKNOWN ${counts.UNKNOWN} · NOT RUN ${counts.NOT_RUN}${analyzeOnly ? ` · ANALYZED ${counts.ANALYZED} (not executed, not claimed)` : ''} · wall ${Math.round(meta.wallMs / 1000)} s`);
+if (nativePreflight?.status === 'FAIL') console.log(`\nBench suites: NATIVE PREFLIGHT FAILED ${nativePreflight.simulations.filter(x => x.status === 'FAIL').map(x => x.simulation).join(', ')} (blocking)`);
 if (failedFiles.length) console.log(`\nBench suites: FAILED ${failedFiles.join(', ')}`);
 if (unknownFiles.length) console.log(`\nBench suites: UNKNOWN (signal/timeout, no verdict) ${unknownFiles.join(', ')}`);
 if (unqualified.length) console.log(`\nBench suites: UNQUALIFIED (empty) ${unqualified.join(', ')}`);
-if (!failedFiles.length && !unknownFiles.length && !notRunFiles.length && !unqualified.length && !analyzeOnly) {
+if (!failedFiles.length && !unknownFiles.length && !notRunFiles.length && !unqualified.length && !analyzeOnly && nativePreflight?.status !== 'FAIL') {
   console.log(counts.REUSED || counts.SKIPPED
     ? `\nBench suites: ${counts.PASSED} executed passed · ${counts.REUSED} reused (fingerprint-identical prior PASS) · ${counts.SKIPPED} skipped (not claimed). This is a development gate, not a full qualification.`
     : counts.NOT_RUN_MACOS

@@ -2,12 +2,18 @@
 # simulation (the one native preflight check that failed in milestone attempt 2, run 43738723676) on the self-hosted
 # sandbox runner, and prints the toolchain and the exact compiler output the preflight used to discard.
 # It fires only when this file changes, or by hand. It tests nothing else and changes nothing.
+# Grid modernization (2026-11-17): it also runs all eight native simulations exactly as the grid's preflight does
+# (`node scripts/preflight.mjs --collect-native`), and fires when a simulation, its Swift scenario files or the preflight
+# change, so a Swift change is compiled by the sandbox's own toolchain before Ty starts a grid. Still NOT qualification.
 name: LocAI screen-geometry diagnostic (sandbox, NOT qualification)
 on:
   workflow_dispatch:
   push:
     paths:
       - '.github/workflows/screen-geometry-diagnostic.yml'
+      - 'tests/support/**/*.swift'
+      - 'scripts/tai-native/*-sim.mjs'
+      - 'scripts/preflight.mjs'
 permissions:
   contents: read
 jobs:
@@ -46,3 +52,13 @@ jobs:
         if: always()
         shell: bash
         run: node scripts/tai-native/screen-geometry-sim.mjs 2>&1 | tail -c 6000
+      - name: All eight native simulations, as the grid's preflight runs them (each failure with its compiler output)
+        if: always()
+        shell: bash
+        run: |
+          set +e; set -uo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 || { echo '::error::npm ci failed (the preflight needs esbuild and typescript)'; exit 1; }
+          node scripts/preflight.mjs --collect-native 2>&1 | tee /tmp/native-preflight-diagnostic.txt
+          code=${PIPESTATUS[0]}
+          { echo '### all native simulations (not qualification)'; echo; echo '```'; grep -E '"simulation"|"status"|PREFLIGHT_NATIVE|error:' /tmp/native-preflight-diagnostic.txt | tail -c 6000; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
