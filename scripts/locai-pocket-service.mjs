@@ -451,5 +451,12 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     }
     return false;
   }
-  return { handle, status, voices, readiness, warm, noteAppTrace, isWarm, synthesize, measure, setIdleMinutes, setKeepWarm, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
+  /** v6.8.7.4 Gate 5 (the memory governor, critical pressure): the voice model is unloaded now if nothing is speaking and
+   *  "Keep TAI ready" is off, exactly as the idle unload does later. Nothing is deleted; it loads again when next needed. */
+  async function releaseIdle() {
+    if (active || settings.keepWarm) return [];
+    clearTimeout(idleTimer); await backend.unload().catch(() => undefined); warmed.clear(); unwarmed.clear();
+    return ['voice model'];
+  }
+  return { handle, status, voices, readiness, warm, noteAppTrace, isWarm, synthesize, measure, setIdleMinutes, setKeepWarm, releaseIdle, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
 }

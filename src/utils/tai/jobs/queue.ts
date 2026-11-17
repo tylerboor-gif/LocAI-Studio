@@ -69,7 +69,12 @@ export interface JobQueueDeps {
   /** keep the job's row (the launcher's store). Never awaited; a failure never fails a job. */
   persist?: (job: Job) => unknown;
   newId?: () => string;
+  /** v6.8.7.4 Gate 5 (the memory governor): may TAI's own heavy work (the heartbeat's) start now? Asked only for that
+   *  work: a turn, its own work and anything Ty asked for or set up are never held. Absent: always. */
+  mayStartIdle?: (job: Job) => boolean;
 }
+/** How soon held idle work is looked at again. */
+export const IDLE_HELD_RECHECK_MS = 15_000;
 interface Entry<T = unknown> { job: Job; spec: JobSpec; run: JobRun<T>; ac: AbortController | null; resolve: (v: T) => void; reject: (e: unknown) => void; result?: (v: T) => string | null; pauses: number; unlink?: () => void; settled: boolean }
 
 export interface JobQueue {
@@ -164,6 +169,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       if (turns.size) return;                                       // rule 2: a turn is in progress
       const quiet = now() - lastTurnEnd, need = e.pauses >= MAX_PAUSES ? LONG_QUIET_MS : IDLE_AFTER_TURN_MS;
       if (quiet < need) { wake = set(() => { wake = null; pump(); }, need - quiet); return; }
+      if (e.job.origin === 'heartbeat' && deps.mayStartIdle && !deps.mayStartIdle(e.job)) { wake = set(() => { wake = null; pump(); }, IDLE_HELD_RECHECK_MS); return; }
       start(e); return;
     }
   }

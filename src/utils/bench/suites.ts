@@ -282,6 +282,8 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6874-round2.ts',                // corrective round 2 (after Checkpoint A2): R1-R4, Q1, Q2
   'tests/live-session/v6874-round3.ts',                // corrective round 3 (after the c4e3f88 receipts): K1-K4
   'tests/mounted-ui/v6874-transcript-sheet.tsx',      // corrective round 3 K5: the TAI transcript sheet and its export menu
+  'tests/live-session/v6874-gate5.ts',                 // Gate 5 (D5): the Mac sense, quitting with a yes, the memory governor
+  'tests/mounted-ui/v6874-whats-running.tsx',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

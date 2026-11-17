@@ -4,6 +4,7 @@
 // Live values refresh once a second ONLY while this tab is visible: the timer is cleared the moment it is hidden or
 // unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
 import { FeelsFastCard } from './FeelsFast';
+import { useWhatsRunning } from './WhatsRunning';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PccQuotaLine } from '../PccQuotaLine';
 import { Button, ButtonRow, Disclosure, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
@@ -131,6 +132,7 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
 
 // ── the tab ──
 export function InsightsHealth({ summary, error, model, range, visible, context }: InsightsTabProps) {
+  const whats = useWhatsRunning(visible);
   const [focus, setFocus] = useState<ModelChoice>(context?.model ?? model);
   useEffect(() => { setFocus(model); }, [model]);
   useEffect(() => { if (context?.model) setFocus(context.model); }, [context]);
@@ -196,6 +198,8 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
       </Surface>
 
       <FeelsFastCard visible={visible} />
+
+      {whats.card}
 
       <Surface data-ins-health-speed>
         <SurfaceHead title="Speed, per model" help="From your own turns in this period" />
@@ -264,8 +268,10 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
   const side = (
     <>
+      {whats.setting}
+
       <Surface data-ins-health-running>
-        <SurfaceHead title="What's running" help="LocAI's own parts only" />
+        <SurfaceHead title="LocAI's own parts" help="What LocAI itself is running" />
         {sample ? (
           <ReadoutGrid>
             {PROCESSES.map(([key, label]) => {

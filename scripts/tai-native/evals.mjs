@@ -91,7 +91,7 @@ export function planRun(skills, { skillIds, subjects, size }, dir) {
   return steps;
 }
 
-export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', fingerprint = async () => null, voiceActive = () => false } = {}) {
+export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false } = {}) {
   const DIR = evalsDirFor(selfRoot);
   let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
   const skillsList = () => (loaded ??= loadSkills(DIR));
@@ -206,6 +206,8 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       qwenInstructions = { label: qi.label, text: qi.text };
     }
     if (voiceActive()) return { code: 409, body: { error: 'TAI is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
+    // v6.8.7.4 Gate 5 (the memory governor): a check-up nobody asked for waits while memory is under pressure. One Ty starts runs.
+    if (body?.startedBy === 'idle' && idleHeld()) return { code: 409, body: { error: 'Memory is under pressure; TAI\'s own check-up waits until it is normal.', code: 'memory-pressure' } };
     const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,

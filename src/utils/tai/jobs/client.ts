@@ -4,6 +4,7 @@
 // restart the rows still open are put back on the board. Nothing is started from a row: a job Ty asked for that LocAI's
 // restart interrupted comes back as "waiting on you" and runs again only when he says so.
 import { createJobQueue, type Job, type JobQueue } from './queue';
+import { heavyIdleAllowed } from '../standing/client';
 
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
@@ -24,7 +25,7 @@ export async function jobsList(o: { open?: boolean; limit?: number } = {}): Prom
 }
 
 /** TAI's one job queue. A row that cannot be written never fails a job (the board still shows it for this session). */
-export const taiJobs: JobQueue = createJobQueue({ persist: job => jobPut(job).catch(() => undefined) });
+export const taiJobs: JobQueue = createJobQueue({ persist: job => jobPut(job).catch(() => undefined), mayStartIdle: () => heavyIdleAllowed() });   // Gates 5–6: TAI's own heavy work waits for the governor and for idle time
 
 let loaded: Promise<void> | null = null;
 /** After a start: the jobs still open in the store come back to the board (idempotent). */

@@ -31,6 +31,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
+import { createStandingService } from './tai-standing/service.mjs';
 import { createPocketService, isPocketVoiceId } from './locai-pocket-service.mjs';
 import { createNativeServices } from './tai-native/services.mjs';
 import { endOfToday } from './tai-native/consent.mjs';
@@ -176,7 +177,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const evalsEngine = envValue('LOCAI_TAI_EVALS_ENGINE') === 'fixture' || native.mode === 'fixture' || platform !== 'darwin' ? 'fixture' : 'swift';
   const health = createHealthSampler({ supervisor: native.supervisor, qwen, telemetry: telemetryStore, platform });
   // v6.8.7.3 D2: the memory skills ask Apple's model the same way noticing does (noticeDecide, below; read at run time).
-  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), log, voiceActive: () => voiceLive, telemetry: telemetryStore, sampleNow: (x) => health.record(x) });
+  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x) });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;
@@ -238,6 +239,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      removed; what remains of its service is the fallback log (locai-speech-fallbacks.mjs). */
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createSpeechFallbackLog({ now });
+  /* v6.8.7.4 Gates 5–6: TAI's standing layer (the Mac sense, the memory governor, quitting an app; the heartbeat's state).
+     Its preferences sit beside the appearance file; in fixture mode a temporary folder. */
+  const standingPids = () => { const out = [process.pid]; try { for (const a of Object.values(native.supervisor?.status?.()?.apps ?? {})) if (Number.isInteger(a?.pid)) out.push(a.pid); } catch { /* none */ }
+    try { const q = qwen?.pid?.(); if (Number.isInteger(q)) out.push(q); } catch { /* none */ } return out; };
+  const standing = createStandingService({ prefsDir: envValue('LOCAI_TAI_PREFERENCES_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-standing-')) : appearanceDirFor(selfRoot)),
+    health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });
@@ -989,6 +996,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
+    if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
     // v6.8.7.2 D4/D10: one live hardware sample for the Health tab while it is visible (read when asked; not stored).
     if (url.pathname === '/tai/insights/health') {
       const g = guardRequest(req); if (!g.ok) { json(g.code, { error: g.error }); return true; }

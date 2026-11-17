@@ -1,0 +1,74 @@
+// ── standing/client.ts (v6.8.7.4 Gates 5 and 6) — the page's side of TAI's standing layer ──
+// Short calls to the launcher's `/tai/standing/*` routes (scripts/tai-standing/service.mjs). None holds a connection open.
+// Everything stays on this Mac.
+type Fetch = typeof fetch;
+let fetchImpl: Fetch = (...a) => fetch(...a);
+export function setStandingTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); governorCache = null; }
+const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+
+async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const r = await fetchImpl(`/launcher/tai/standing/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: HEADERS, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(signal ? { signal } : {}) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(String((out as { error?: string })?.error ?? `TAI standing HTTP ${r.status}`)), { code: (out as { code?: string })?.code ?? `http-${r.status}` });
+  return out as T;
+}
+
+export type SpeakUp = 'off' | 'important' | 'chatty';
+export interface StandingPrefs { seeApps: boolean; speakUp: SpeakUp; quietHours?: { start: string; end: string } | null }
+export const standingPrefsGet = () => call<StandingPrefs>('prefs');
+export const standingPrefsSave = (patch: Partial<StandingPrefs>) => call<StandingPrefs>('prefs', patch);
+
+export interface MacApp { name?: string; bytes?: number; percent?: number; processes: number; ours: boolean; protected: boolean }
+export interface MacReading {
+  at: number; ms: number; seeApps: boolean; memoryPressure: string; thermalState: string; lowPowerMode: boolean | null;
+  totalMemBytes: number | null; availableMemBytes: number | null; swapUsedBytes: number | null; swapTotalBytes: number | null; freeDiskBytes: number | null;
+  power: { source: 'ac' | 'battery' | 'unknown'; batteryPercent: number | null; charging: boolean | null };
+  appsCounted: number; topByMemory: MacApp[]; topByCpu: MacApp[]; appsHidden?: string; text?: string;
+}
+export const macReading = (signal?: AbortSignal) => call<MacReading>('mac', undefined, signal);
+
+export interface GovernorState { level: 'normal' | 'warning' | 'critical' | 'unknown'; since: number; readAt: number | null; acts: Record<string, number> }
+export const governorState = (fresh = false) => call<GovernorState>(`governor${fresh ? '?fresh=1' : ''}`);
+
+/* The jobs queue asks synchronously whether TAI's own heavy work may start (jobs/queue.ts `mayStartIdle`). The answer is
+   the governor's level as last read here; a read older than 15 s is refreshed in the background (the queue looks again). */
+let governorCache: { level: GovernorState['level']; at: number } | null = null, governorReading = false;
+export function governorAllowsIdle(now = Date.now()): boolean {
+  if ((!governorCache || now - governorCache.at > 15_000) && !governorReading) {
+    governorReading = true;
+    void governorState().then(s => { governorCache = { level: s.level, at: Date.now() }; }, () => { governorCache = { level: 'unknown', at: Date.now() }; }).finally(() => { governorReading = false; });
+  }
+  const l = governorCache?.level ?? 'unknown';
+  return l === 'normal' || l === 'unknown';
+}
+
+export type QuitAsk = { ok: true; approvalId: string; app: string; expiresAt: number } | { ok: false; code: 'which-app' | 'not-running' | 'protected' | 'apps-hidden'; app?: string; candidates?: string[] };
+export const quitAsk = (app: string) => call<QuitAsk>('quit/ask', { app }).catch((e: { code?: string }) => (e?.code === 'apps-hidden' ? { ok: false, code: 'apps-hidden' } as QuitAsk : Promise.reject(e)));
+export const quitConfirm = (approvalId: string, app: string) => call<{ ok: boolean; code?: string; app?: string; quit?: boolean; stillOpen?: boolean }>('quit/confirm', { approvalId, app });
+export const quitDecline = (approvalId: string) => call<{ ok: boolean }>('quit/decline', { approvalId });
+
+/* ── Gate 6: the standing state (kept on this Mac by the launcher), the board, and the launcher's half of "idle" ── */
+export interface OpenLoop { id: string; what: string; owner: 'tai' | 'ty'; due: number | null; from: 'job' | 'noticed' | 'minutes' | 'unfinished-job'; ref: string | null; state: 'open' | 'done'; createdAt: number; closedAt?: number }
+export interface BoardNote { id: string; at: number; kind: 'since' | 'spoke' | 'notice' | 'governor' | 'mail' | 'suggestion'; text: string; why?: string }
+export interface StandingState { heartbeat: { lastBeatAt: number | null; lastReason: 'start-up' | 'wake' | 'timer' | null; beats: number }; mailMarker: string | null; loops: OpenLoop[]; dismissals: Record<string, number[]>; board: BoardNote[] }
+export const standingStateGet = () => call<StandingState>('state');
+export const standingStatePatch = (p: Partial<Pick<StandingState, 'heartbeat' | 'mailMarker' | 'loops' | 'dismissals'>>) => call<StandingState>('state', p);
+export const boardNote = (n: Omit<BoardNote, 'id' | 'at'> & { at?: number }) => call<BoardNote>('board', n);
+export interface IdleCheck { ok: boolean; macIdleMs: number | null; pressure: string; power: { source: string; batteryPercent: number | null }; why?: string }
+export const idleCheck = () => call<IdleCheck>('idle');
+
+/* Heavy idle work (the handover note, memory noticing, building the brief, re-warming) runs only with no conversation,
+   the Mac idle two minutes, memory pressure normal, and on power or above 30% battery. The page knows the first; the
+   launcher the rest (`idle`). The jobs queue asks synchronously: the launcher's answer as last read here (15 s). */
+let conversationLive = false;
+export function setConversationLive(on: boolean): void { conversationLive = on; }
+let idleCache: { ok: boolean; at: number } | null = null, idleReading = false;
+export function heavyIdleAllowed(now = Date.now()): boolean {
+  if (conversationLive) return false;
+  if ((!idleCache || now - idleCache.at > 15_000) && !idleReading) {
+    idleReading = true;
+    void idleCheck().then(r => { idleCache = { ok: r.ok, at: Date.now() }; }, () => { idleCache = { ok: governorAllowsIdle(), at: Date.now() }; }).finally(() => { idleReading = false; });
+  }
+  return idleCache ? idleCache.ok : governorAllowsIdle(now);
+}
+export function resetStandingClientForTests(): void { conversationLive = false; idleCache = null; idleReading = false; governorCache = null; governorReading = false; }
