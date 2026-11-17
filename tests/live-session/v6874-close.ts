@@ -4,7 +4,7 @@
 // Real modules with a fake clock and a scripted launcher. $0, no Mac, no model.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { createJobQueue, JobReleased, IDLE_AFTER_TURN_MS, type Job } from '../../src/utils/tai/jobs/queue';
+import { createJobQueue, JobReleased, IDLE_AFTER_TURN_MS, PUT_BACK_FOR_OWNER, WAIT_LINE, type Job } from '../../src/utils/tai/jobs/queue';
 import { asTurnJob } from '../../src/utils/tai/jobs/inTurn';
 import { deliverJob, startJobDelivery, withJobs, resetJobStatsForTests } from '../../src/utils/tai/jobs/conversation';
 import { scheduleHandoverNote } from '../../src/utils/tai/memory/handoverNote';
@@ -207,4 +207,51 @@ await provesAsync({ ...C, id: 'v6874.close.r3_a_say_automation_is_counted_as_you
   assert.deepEqual(counts, ['spoke', 'droppedByStop']); assert.equal(notes.length, 1, 'only a line really spoken is noted as said');
 });
 
-finishEvidenceSuite('v6.8.7.4 the close — C1 jobs, C2 voice start, C3/C4 heartbeat, answers 2 and 5, R3');
+/* ── J1 (the last corrective): "Rewrite now" never waits behind TAI's own note pass; a waiting job says why ── */
+await provesAsync({ ...C, id: 'v6874.close.j1_rewrite_now_is_never_held_by_tais_own_note_pass', sourceRef: 'jobs/queue pump (rule 6: putBackFor) ← memory/handoverNote.scheduleHandoverNote (TAI’s own pass, then { asked })' }, async () => {
+  const { q } = queueFixture();
+  // TAI's own pass after a conversation: it holds the heavy slot while it waits for the noticer to be idle. With a voice
+  // conversation open the noticer is "active", so that wait (noticerIdle) runs its full five minutes: here, until aborted.
+  const ownSeen: string[] = [];
+  const own = scheduleHandoverNote({ jobs: q, list: async () => [], get: async () => null, put: async (n: unknown) => n, decide: null,
+    idle: (signal?: AbortSignal) => new Promise<boolean>(res => { signal?.addEventListener('abort', () => { ownSeen.push(String(signal.reason)); res(false); }, { once: true }); }) } as never);
+  own.catch(() => undefined);
+  const byOrigin = (o: Job['origin']) => q.jobs().find(x => x.kind === 'handover-note' && x.origin === o);
+  assert.deepEqual([byOrigin('heartbeat')!.state, byOrigin('heartbeat')!.progress], ['running', 'Waiting until the Mac is idle.'], 'TAI’s own pass is running, and only waiting');
+  // Ty presses "Rewrite now" (TaiHandoverNote: no idle wait). Before J1 it sat "Waiting" with no reason for up to five minutes.
+  const asked = scheduleHandoverNote({ jobs: q, asked: true, list: async () => [], get: async () => null, put: async (n: unknown) => n, decide: null, idle: async () => undefined } as never);
+  const mine = byOrigin('conversation')!;
+  assert.equal(mine.state === 'running' || mine.state === 'done', true, `Ty’s job starts at once (was: ${mine.state} · ${mine.progress || 'no reason'})`);
+  const theirs = byOrigin('heartbeat')!;
+  assert.deepEqual([theirs.state, theirs.waitReason, theirs.progress, ownSeen], ['queued', 'heavy-job', WAIT_LINE.heavyJob('Writing my note for next time'), [PUT_BACK_FOR_OWNER]], 'TAI’s own pass is stopped and put back, and says why it waits');
+  assert.equal((await asked)?.by, 'template', 'Ty’s note is written');
+  await tick(); assert.equal(byOrigin('conversation')!.state, 'done');
+});
+
+await provesAsync({ ...C, id: 'v6874.close.j1_a_waiting_job_says_why_it_waits_and_the_store_keeps_it', sourceRef: 'jobs/queue waiting() → Job.waitReason + progress → persist; TaiJobs line = state word · progress' }, async () => {
+  let t = 1_000_000; const timers: Array<{ at: number; fn: () => void; id: number }> = []; let seq = 0, idleOk = false; const rows: Job[] = [];
+  const q = createJobQueue({ now: () => t, set: (fn, ms) => { const id = ++seq; timers.push({ at: t + ms, fn, id }); return id; }, clear: id => { const i = timers.findIndex(x => x.id === id); if (i >= 0) timers.splice(i, 1); },
+    persist: j => { rows.push(j); }, mayStartIdle: () => idleOk });
+  const advance = (ms: number) => { t += ms; for (const x of timers.filter(x => x.at <= t).sort((a, b) => a.at - b.at)) { timers.splice(timers.indexOf(x), 1); x.fn(); } };
+  const why = (id: string) => { const j = q.get(id)!; return [j.state, j.waitReason ?? null, j.progress]; };
+  const a = work('a'), b = work('b'), h = work('h');
+  const ja = q.submit({ kind: 'k', title: 'Looking up ferry times', origin: 'conversation', heavy: true }, a.run);
+  const jb = q.submit({ kind: 'k', title: 'Second', origin: 'conversation', heavy: true }, b.run);
+  assert.deepEqual(why(jb.job.id), ['queued', 'heavy-job', 'Waiting for “Looking up ferry times” to finish.'], 'behind another heavy job, named');
+  q.turnBegan('t1');
+  assert.deepEqual([why(ja.job.id), why(jb.job.id)], [['queued', 'turn', WAIT_LINE.turn], ['queued', 'turn', WAIT_LINE.turn]], 'while Ty or TAI talks (the running one is put back too)');
+  q.turnEnded('t1');
+  assert.deepEqual(why(jb.job.id), ['queued', 'quiet', WAIT_LINE.quiet], 'a moment after Ty spoke');
+  advance(IDLE_AFTER_TURN_MS);
+  assert.deepEqual([why(ja.job.id), why(jb.job.id)], [['running', null, ''], ['queued', 'heavy-job', 'Waiting for “Looking up ferry times” to finish.']], 'running: its reason is gone; the other names it again');
+  a.release(); await ja.done; await tick();
+  assert.deepEqual(why(jb.job.id), ['running', null, '']);
+  b.release(); await jb.done;
+  const jh = q.submit({ kind: 'handover-note', title: 'Writing my note for next time', origin: 'heartbeat', heavy: true }, h.run);
+  assert.deepEqual(why(jh.job.id), ['queued', 'idle', WAIT_LINE.idle], 'TAI’s own work waits for the Mac to be idle');
+  idleOk = true; advance(15_000);
+  assert.equal(q.get(jh.job.id)!.state, 'running'); h.release(); await jh.done;
+  assert.ok(rows.some(r => r.id === jb.job.id && r.waitReason === 'quiet'), 'every reason reaches the row the launcher keeps (the probe reads it)');
+});
+
+finishEvidenceSuite('v6.8.7.4 the close — C1 jobs, C2 voice start, C3/C4 heartbeat, answers 2 and 5, R3, J1');

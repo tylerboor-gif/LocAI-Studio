@@ -55,19 +55,49 @@ test('R2: a silent step says what it is doing at least every 30 s (not while Ty\
 /* ── onit-close-jobs ── */
 const job = (o = {}) => ({ id: 'job-a1b2', kind: 'handover-note', origin: 'conversation', state: 'done', createdAt: T + 1000, startedAt: T + 5000, endedAt: T + 20_000, delivered: 'spoken', held: 1, ...o });
 const rec = (at, o = {}) => ({ turnId: `t${at}`, at, answeredBy: 'apple', stages: { turnStart: at + 10, firstAudioOut: at + 1500, turnEnd: at + 4000 }, outcome: { delivery: 'heard' }, text: { prompt: o.prompt ?? 'What time is it?', response: 'never read' } });
-test('onit-close-jobs: held by a turn, resumed, done and delivered passes; a turn that ends the job fails; counts only', () => {
-  const m = K.closeJobsMetrics([job()], [rec(T + 2000)]);
+test('onit-close-jobs: done and delivered passes, held or not; a turn that ends the job fails; a waiting job is named by its card\'s reason; counts only', () => {
+  const m = K.closeJobsMetrics(job(), [rec(T + 2000)], { since: T });
   assert.deepEqual(K.closeJobsVerdict(m), { status: 'pass', code: 'HELD_RESUMED_AND_SAID' });
-  assert.deepEqual([m.jobHeld, m.turnsDuringJob, m.turnsDuringJobAnswered, m.timeAskDuringJob, m.jobMs], [1, 1, 1, true, 19_000]);
-  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics([job({ delivered: 'board' })], [rec(T + 2000)])).code, 'HELD_RESUMED_AND_ON_THE_BOARD');
-  assert.deepEqual(K.closeJobsVerdict(K.closeJobsMetrics([job({ state: 'cancelled', why: 'turn-ended', delivered: null })], [rec(T + 2000)])), { status: 'fail', code: 'A_TURN_ENDED_THE_JOB' }, 'C1');
-  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics([job({ state: 'cancelled', why: 'never-mind' })], [rec(T + 2000)])).code, 'CANCELLED_BY_NEVER_MIND');
-  assert.deepEqual(K.closeJobsVerdict(K.closeJobsMetrics([job({ state: 'queued', endedAt: null, delivered: null })], [rec(T + 2000)])), { status: 'fail', code: 'HELD_AND_NEVER_RESUMED' });
-  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics([job({ delivered: null })], [rec(T + 2000)])).code, 'RESULT_NOT_DELIVERED');
-  assert.deepEqual(K.closeJobsVerdict(K.closeJobsMetrics([job({ held: 0 })], [rec(T + 30_000)])), { status: 'not-run', code: 'JOB_ENDED_BEFORE_A_TURN' }, 'finished before he spoke: nothing was tested');
-  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics([], [rec(T + 2000)])).code, 'NO_NOTE_JOB_FOUND');
-  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics([job({ origin: 'heartbeat' })], [])).code, 'NO_JOB_TURNS_FOUND', 'TAI\'s own note is not the one Ty asked for');
-  assert.doesNotMatch(JSON.stringify(m), /never read|What time/);
+  assert.deepEqual([m.jobHeld, m.turnsDuringJob, m.turnsDuringJobAnswered, m.timeAskDuringJob, m.jobMs, m.jobBeforePart], [1, 1, 1, true, 19_000, false]);
+  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics(job({ delivered: 'board' }), [rec(T + 2000)])).code, 'HELD_RESUMED_AND_ON_THE_BOARD');
+  assert.deepEqual(K.closeJobsVerdict(K.closeJobsMetrics(job({ held: 0 }), [])), { status: 'pass', code: 'WRITTEN_AND_SAID' }, 'J1: Ty need not talk; a hold is reported, not required');
+  assert.deepEqual(K.closeJobsVerdict(K.closeJobsMetrics(job({ state: 'cancelled', why: 'turn-ended', delivered: null }), [rec(T + 2000)])), { status: 'fail', code: 'A_TURN_ENDED_THE_JOB' }, 'C1');
+  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics(job({ state: 'cancelled', why: 'never-mind' }), [rec(T + 2000)])).code, 'CANCELLED_BY_NEVER_MIND');
+  const waiting = job({ state: 'queued', endedAt: null, delivered: null, waitReason: 'heavy-job', progress: 'Waiting for “Writing my note for next time” to finish.' });
+  const wm = K.closeJobsMetrics(waiting, [], { reasons: ['heavy-job', 'heavy-job'], ownPassRunningAtStart: true, checks: 13 });
+  assert.deepEqual(K.closeJobsVerdict(wm, waiting), { status: 'fail', code: 'STILL_WAITING_FOR_ANOTHER_JOB' }, 'J1: named by the reason on its card');
+  assert.deepEqual([wm.waitedForAnotherJob, wm.waitedWhileYouTalk, wm.ownPassRunningAtStart, wm.checks], [true, false, true, 13]);
+  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics(job({ state: 'queued', endedAt: null }), []), job({ state: 'queued' })).code, 'STILL_WAITING_NO_REASON_GIVEN');
+  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics(job({ state: 'queued', endedAt: null }), []), job({ state: 'queued', waitReason: 'turn' })).code, 'STILL_WAITING_WHILE_YOU_TALK');
+  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics(job({ state: 'running', endedAt: null }), [])).code, 'STILL_WRITING_AFTER_THREE_MINUTES');
+  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics(job({ delivered: null }), [rec(T + 2000)])).code, 'RESULT_NOT_DELIVERED');
+  assert.equal(K.closeJobsVerdict(K.closeJobsMetrics(null, [rec(T + 2000)])).code, 'NO_REWRITE_JOB_FOUND');
+  assert.equal(K.pickNoteJob([job({ origin: 'heartbeat' })], T), null, 'TAI\'s own note is not the one Ty asked for');
+  assert.equal(K.pickNoteJob([job({ createdAt: T - 60_000, state: 'queued' })], T)?.state, 'queued', 'J1: a "Rewrite now" still waiting from before the part is seen');
+  assert.equal(K.pickNoteJob([job({ createdAt: T - 60_000 })], T), null, 'a finished one from before is not');
+  assert.equal(K.cardLine(waiting), 'Waiting · Waiting for “Writing my note for next time” to finish.');
+  assert.doesNotMatch(JSON.stringify(wm), /never read|What time|Writing my note/);
+});
+
+test('onit-close-jobs: one y, a line every 15 s with the job\'s state and its card, never more than three minutes', async () => {
+  let t = T, asks = 0; const lines = [];
+  const rows = (at) => {
+    const own = { id: 'job-own1', kind: 'handover-note', origin: 'heartbeat', title: 'Writing my note for next time', heavy: true, createdAt: T - 90_000, state: 'running', progress: 'Waiting until the Mac is idle.' };
+    if (at < T + 10_000) return [own];
+    const mine = { id: 'job-mine', kind: 'handover-note', origin: 'conversation', title: 'Writing my note for next time', heavy: true, createdAt: T + 10_000, state: 'queued', waitReason: 'heavy-job', progress: 'Waiting for “Writing my note for next time” to finish.' };
+    return [own, mine];
+  };
+  const fetchImpl = async (url) => ({ ok: true, status: 200, json: async () => (String(url).includes('/tai/activity/jobs') ? { jobs: rows(t) } : String(url).includes('/tai/telemetry/turns') ? { turns: [] } : {}) });
+  const ctx = { now: () => t, sleep: async (ms) => { t += ms; }, out: { write: (x) => lines.push(String(x)) }, silent: true, fetchImpl, ask: async () => { asks++; t += 20_000; return 'y'; } };
+  const r = await K.closeJobsStep(ctx);
+  assert.deepEqual([r.status, r.code], ['fail', 'STILL_WAITING_FOR_ANOTHER_JOB']);
+  assert.equal(asks, 1);
+  const checks = lines.filter((l) => /^\[\d+ s\]/.test(l));
+  assert.equal(checks.length, 13, `0, 15, … 180 s: ${checks.length}`);
+  assert.ok(r.metrics.waitedMs <= K.JOBS_LIMIT_MS, 'never more than three minutes after the y');
+  assert.match(checks[0], /^\[0 s\] Writing my note for next time: Waiting · Waiting for “Writing my note for next time” to finish\.  \(state queued, waiting: heavy-job\)/);
+  assert.match(lines.join('\n'), /running now: Writing my note for next time \(Working · Waiting until the Mac is idle\.\)/);
+  assert.equal(r.metrics.ownPassRunningAtStart, true);
 });
 
 /* ── onit-close-heartbeat ── */

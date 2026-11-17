@@ -16,6 +16,11 @@
 //      job leaves that turn: it is held while a turn is in progress (rule 2), resumes afterwards, and its result is
 //      delivered like any job Ty asked for (said when the conversation is quiet, else a card). The turn that was waiting
 //      on it stops waiting (`JobReleased`).
+//   6. v6.8.7.4 (J1, the last corrective): TAI's own heavy work never holds a job Ty asked for. Rule 3 only ordered the
+//      queue, so TAI's own note pass, once running, kept the one heavy slot while it waited up to five minutes for the Mac
+//      to be idle (never, while a conversation is open), and "Rewrite now" sat in "Waiting" behind it. Now it is stopped
+//      and put back, and starts again afterwards. A queued job always says why it waits (`waitReason`, and its progress
+//      line on the board): a turn, another heavy job (named), a quiet moment after Ty spoke, or the Mac being idle.
 //
 // Wrap, don't rewrite: a job is a function the queue calls with a signal and a way to say its progress. What the
 // function does inside is unchanged. This module has no model, no network and no UI; persistence, the clock and the
@@ -45,7 +50,15 @@ export interface Job {
   released?: boolean;
   /** C1: its result means something only to the turn that asked (a look): released, it is a card, never said */
   turnOnly?: boolean;
+  /** J1: why a queued job is waiting (a fixed code; its progress line says it in words). Absent once it runs. */
+  waitReason?: JobWaitReason;
 }
+/** J1: why a queued job waits. `turn`: Ty or TAI is talking. `heavy-job`: another heavy job has the one heavy slot.
+ *  `quiet`: a moment after Ty last spoke. `idle`: TAI's own work waits for the Mac to be idle (and the governor). */
+export type JobWaitReason = 'turn' | 'heavy-job' | 'quiet' | 'idle';
+export const JOB_WAIT_REASONS: readonly JobWaitReason[] = ['turn', 'heavy-job', 'quiet', 'idle'];
+export const WAIT_LINE = { turn: 'Waiting while you talk.', quiet: 'Waiting for a quiet moment after you spoke.', idle: 'Waiting until the Mac is idle.',
+  heavyJob: (title: string) => `Waiting for “${title}” to finish.` } as const;
 export interface JobSpec {
   kind: string; title: string; origin: JobOrigin; heavy: boolean;
   sessionId?: string | null; turnId?: string | null; input?: string; restricted?: boolean;
@@ -70,6 +83,8 @@ export class JobReleased extends Error { constructor(readonly jobId: string) { s
 export class JobBusy extends Error { constructor(readonly title: string, readonly jobId: string) { super(`Still working on ${title}.`); this.name = 'JobBusy'; } }
 
 export const PAUSED_FOR_TURN = 'paused-for-turn';
+/** J1: TAI's own heavy work was stopped and put back because a job Ty asked for is waiting. */
+export const PUT_BACK_FOR_OWNER = 'put-back-for-your-job';
 /** After a turn ends, idle heavy work waits this long before it starts (Ty may be about to speak again). */
 export const IDLE_AFTER_TURN_MS = 1500;
 /** A job put back for a turn this many times stays queued until the conversation has been quiet for longer. */
@@ -131,6 +146,8 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
   let version = 0, lastTurnEnd = -Infinity, wake: unknown = null, turnSeq = 0;
   /** C1: a turn holds this job (once per turn). Returns whether it was newly held. */
   const holdMark = (e: Entry) => { if (e.heldBy === turnSeq) return false; e.heldBy = turnSeq; e.job.held = (e.job.held ?? 0) + 1; return true; };
+  /** J1: a queued job says why it waits (written only when the reason or its line changes). */
+  const waiting = (e: Entry, why: JobWaitReason, line: string) => { if (e.job.waitReason === why && e.job.progress === line) return; e.job.waitReason = why; e.job.progress = line; changed(e.job); };
 
   const changed = (job: Job) => {
     board.set(job.id, job);
@@ -159,7 +176,8 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
   }
   function start<T>(e: Entry<T>) {
     const ac = e.ac = new AbortController();
-    e.job.state = 'running'; e.job.startedAt = now(); e.job.progress ||= '';
+    e.job.state = 'running'; e.job.startedAt = now();
+    if (e.job.waitReason) { delete e.job.waitReason; e.job.progress = ''; } else e.job.progress ||= '';   // J1: why it waited is over
     changed(e.job);
     const ctl: JobControl = { signal: ac.signal, job: e.job,
       progress: line => { if (e.ac === ac && !e.settled) { e.job.progress = String(line).slice(0, 200); changed(e.job); } },
@@ -189,9 +207,16 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
   /** Stop a running job that is not part of the turn and put it back in the queue. */
   function pause(e: Entry) {
     const ac = e.ac; e.ac = null; e.pauses++;
-    e.job.state = 'queued'; e.job.startedAt = null; e.job.progress = 'Waiting while you talk.'; holdMark(e);
+    e.job.state = 'queued'; e.job.startedAt = null; e.job.progress = WAIT_LINE.turn; e.job.waitReason = 'turn'; holdMark(e);
     changed(e.job);
     try { ac?.abort(PAUSED_FOR_TURN); } catch { /* the run tidies itself */ }
+  }
+  /** J1: stop TAI's own running heavy job and put it back, because a job Ty asked for is waiting for the slot. */
+  function putBackFor(e: Entry, owner: Entry) {
+    const ac = e.ac; e.ac = null;
+    e.job.state = 'queued'; e.job.startedAt = null; e.job.progress = WAIT_LINE.heavyJob(owner.job.title); e.job.waitReason = 'heavy-job';
+    changed(e.job);
+    try { ac?.abort(PUT_BACK_FOR_OWNER); } catch { /* the run tidies itself */ }
   }
   function pump() {
     if (wake != null) { clear(wake); wake = null; }
@@ -200,19 +225,26 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     // The turn's own work never waits on itself: a lookup that asks for a look, or goes up to the private cloud, is one
     // turn doing one thing after another (the outer step is waiting on the inner one), so each starts when it is asked for.
     for (const e of [...entries.values()]) if (e.job.state === 'queued' && e.job.heavy && e.spec.inTurn) start(e);
-    if (heavyRunning().length) return;
     const queued = [...entries.values()].filter(e => e.job.state === 'queued' && e.job.heavy)
       .sort((a, b) => Number(!!b.spec.inTurn) - Number(!!a.spec.inTurn) || RANK[a.job.origin] - RANK[b.job.origin] || a.job.createdAt - b.job.createdAt);
+    if (!queued.length) return;
+    // Rule 6 (J1): TAI's own heavy work never holds a job Ty asked for.
+    const owner = queued.find(q => !q.spec.inTurn && q.job.origin === 'conversation');
+    if (owner) for (const r of heavyRunning()) if (!r.spec.inTurn && r.job.origin === 'heartbeat') putBackFor(r, owner);
+    const busy = heavyRunning()[0];
+    if (busy) { for (const q of queued) if (turns.size) waiting(q, 'turn', WAIT_LINE.turn); else waiting(q, 'heavy-job', WAIT_LINE.heavyJob(busy.job.title)); return; }
     for (const e of queued) {
       if (e.spec.inTurn) { start(e); return; }                      // the turn's own work
       if (turns.size) {                                             // rule 2: a turn is in progress
-        for (const q of queued) if (!q.spec.inTurn && holdMark(q)) { q.job.progress = 'Waiting while you talk.'; changed(q.job); }
+        for (const q of queued) if (!q.spec.inTurn) { holdMark(q); waiting(q, 'turn', WAIT_LINE.turn); }
         return;
       }
       const quiet = now() - lastTurnEnd, need = e.pauses >= MAX_PAUSES ? LONG_QUIET_MS : IDLE_AFTER_TURN_MS;
-      if (quiet < need) { wake = set(() => { wake = null; pump(); }, need - quiet); return; }
-      if (e.job.origin === 'heartbeat' && deps.mayStartIdle && !deps.mayStartIdle(e.job)) { wake = set(() => { wake = null; pump(); }, IDLE_HELD_RECHECK_MS); return; }
-      start(e); return;
+      if (quiet < need) { for (const q of queued) waiting(q, 'quiet', WAIT_LINE.quiet); wake = set(() => { wake = null; pump(); }, need - quiet); return; }
+      if (e.job.origin === 'heartbeat' && deps.mayStartIdle && !deps.mayStartIdle(e.job)) { for (const q of queued) waiting(q, 'idle', WAIT_LINE.idle); wake = set(() => { wake = null; pump(); }, IDLE_HELD_RECHECK_MS); return; }
+      start(e);
+      for (const q of queued) if (q !== e) waiting(q, 'heavy-job', WAIT_LINE.heavyJob(e.job.title));
+      return;
     }
   }
 
@@ -249,7 +281,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       if (!turns.size) turnSeq++;                                     // a new spell of talking (overlapping turns are one)
       turns.add(token);
       for (const r of heavyRunning()) if (!r.spec.inTurn && !r.job.turnOnly) pause(r);   // rule 2 (a released look finishes)
-      for (const q of entries.values()) if (q.job.state === 'queued' && q.job.heavy && !q.spec.inTurn && holdMark(q)) { q.job.progress = 'Waiting while you talk.'; changed(q.job); }
+      for (const q of entries.values()) if (q.job.state === 'queued' && q.job.heavy && !q.spec.inTurn) { holdMark(q); waiting(q, 'turn', WAIT_LINE.turn); }
     },
     turnEnded(token) { if (turns.delete(token)) { lastTurnEnd = now(); if (!turns.size) pump(); } },
     get turnActive() { return turns.size > 0; },

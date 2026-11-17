@@ -84,7 +84,9 @@ await provesAsync({ ...C, id: 'v6874.d4.the_turns_own_work_takes_the_heavy_slot_
   q.turnEnded('t');
   // Order in the queue: Ty's, then an automation's, then the heartbeat's.
   const { q: q3 } = fixture(); const first = work(1);
-  const head = q3.submit({ kind: 'k', title: 'Running', origin: 'heartbeat', heavy: true }, first.run);
+  // J1 (the last corrective): a running job of TAI's own is now put back for one Ty asked for (v6874-close.ts), so the job
+  // already running here is an automation's: the order of the queue is what this checks.
+  const head = q3.submit({ kind: 'k', title: 'Running', origin: 'automation', heavy: true }, first.run);
   const hb = q3.submit({ kind: 'k', title: 'Heartbeat', origin: 'heartbeat', heavy: true }, work(1).run);
   const au = q3.submit({ kind: 'k', title: 'Automation', origin: 'automation', heavy: true }, work(1).run);
   const ty = q3.submit({ kind: 'k', title: 'Ty asked', origin: 'conversation', heavy: true }, work(1).run);

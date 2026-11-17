@@ -1,4 +1,4 @@
-# v6.8.7.4 — On It (Gates 0–6 built; final corrections built; candidate for the close, stopped for Ty's `onit-close` parts)
+# v6.8.7.4 — On It (Gates 0–6 built; final corrections and the last corrective built; candidate for the close, stopped for Ty's one `onit-close-jobs` re-run)
 
 **IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156`
 (the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. **The candidate is the branch tip** (named in
@@ -7,21 +7,21 @@ the session report; nothing is pushed after it).
 - **Gate 0 (measure first):** built; Ty's `onit-0` passed on `55821685`.
 - **Gates 1–3 (the floor, Qwen stops re-reading, continuity):** built; `onit-a` on `0333ebb6`, `0f664d19` and `c4e3f88d`.
 - **Checkpoint A correctives, Gate 4 (jobs), corrective rounds 2 and 3, Gate 5 (TAI knows his Mac), Gate 6 (the standing
-  layer):** built; reports in the build folder.
-- **What `940bfeea` showed (eight `onit-b` receipts on issue #101, the heartbeat's results relayed):** settled: spoken
-  (6 of 6), continuity, check-up, desk (1.7 s / 8.8 s), the Mac sense, the governor; Qwen reuses 82% (read 1.8 s);
-  follow-up 3.2 s; light 3.0 s. Missed: thinking answer 6.1 s (target 5); replies never heard 15.3% for the week. The
-  jobs part: a turn ended a job. The heartbeat: no wake beat after a three-minute sleep; the start-up beat counted
-  beside the previous beat's reason; the probe runner's limits counted Ty's waiting and an orphaned question blocked the
-  post.
-- **Final corrections (C1–C6, probe runner R1–R5):** built, **Linux-verified only**.
-  [Report](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md). Named and fixed: a turn ending a job (C1: the machinery now
-  releases, holds and resumes it; only "never mind" or Stop end one; a quick lookup is never a job), the voice waiting for a
-  whole first sentence (C2), the missed wake (C3), the beat's state order (C4), Ty's answers 2, 4 and 5 (C5), `fm` and the
-  private cloud recorded (C6), the probe runner (R1–R5). The close probe `onit-close` has four parts.
-- **No time in this build is proven on Ty's Mac.** No Swift changed in this round.
-- **Stopped. Ty runs four `onit-close` parts** (commands in [RESUME](RESUME.md)). Gate 7 is not started (a separate
-  session does it after Ty's probes). The test grid is not touched by this build and was not dispatched.
+  layer):** built; reports in the build folder. `onit-b` on `940bfeea` settled spoken, continuity, check-up, desk, the Mac
+  sense, the governor, light and follow-up.
+- **Final corrections (C1–C6, probe runner R1–R5):** built. Ty's `onit-close` on `f435c808` (issue #101): thinking answer
+  **3.95 s** (target 5 s, met), acknowledgment 1.2 s, Qwen read 1.8 s (accepted as is), heartbeat start-up, wake and speak
+  pass, `fm` on-device 1.0 s. **Only jobs failed:** "Rewrite now" stuck on "Waiting" over five minutes; the probe saw no job.
+- **The last corrective (J1; grid items G10, G9, G8, G5):** built, **Linux-verified only**.
+  [Report](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md#the-last-corrective-2026-11-17-after-tys-onit-close-receipts-on-f435c808).
+  Cause named from the code: TAI's own note pass held the one heavy slot while it waited up to five minutes for the Mac to
+  be idle, and nothing put it back for a job Ty asked for. Fixed (queue rule 6); a waiting job's card says why, and the
+  probe reads it. `onit-close-jobs` rewritten (one y, a line every 15 s, three minutes at most). `node scripts/preflight.mjs`
+  passes (G10); the macOS 27 readiness check counts three flagged blocks (G9); the persona registry passes (G8); the
+  barge-in energy-gate scenarios say ordinary words and report the command path as handled (G5: needs Swift, **not run
+  here**). Grid question 4 is carried to the post-Hub Desk build.
+- **Stopped. Ty runs one part, `onit-close-jobs`** (command in [RESUME](RESUME.md)). Gate 7 is not started. The milestone
+  grid was not dispatched; the grid-modernization branch is untouched.
 
 # v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
 

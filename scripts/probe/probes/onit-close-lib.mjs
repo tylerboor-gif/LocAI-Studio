@@ -10,7 +10,7 @@ import { launcher, sleep as realSleep } from './launcher-client.mjs';
 import { kindStep } from './onit-a-lib.mjs';
 import { ownerPart, askOwner, FM_PATHS } from './onit-a-parts-lib.mjs';
 import { loadScript, readTurns, scriptTurns } from './onit-lib.mjs';
-import { ownerStart, replied, heartbeatMetrics, whyKind } from './onit-b-lib.mjs';
+import { replied, heartbeatMetrics, whyKind } from './onit-b-lib.mjs';
 import { median } from '../../tai-store/turn-measures.mjs';
 
 const nowOf = (ctx) => (ctx.now ?? Date.now)();
@@ -56,70 +56,102 @@ export async function closeThinkingStep(ctx) {
   return r;
 }
 
-/* ── part: onit-close-jobs (C1) ──
+/* ── part: onit-close-jobs (C1, J1) ──
  *  The job: TAI's note for next time, which Ty asks for with "Rewrite now" (a job he asked for: heavy, Apple's on-device
- *  model, long enough to talk over). No web lookup (Ty's decision: a quick lookup is never a job). The rule under test: a
- *  turn holds the job (it stops, or waits to start) and the job resumes afterwards and is delivered; only "never mind" and
- *  Stop end one. Counts from the jobs table and the turn records only; the note's text is never read. */
-export const ASK_CLOSE_JOBS = 'Jobs (about two minutes). Turn the Desk Lab off and start a voice conversation with TAI. Open TAI\'s Memory, find "TAI\'s note for next time" and press "Rewrite now", and straight away say out loud: "What time is it?". TAI answers the time; the note waits while you talk and carries on afterwards. Then wait, without talking: TAI says when the note is written ("About writing my note for next time: …"), or it appears as a card in Today.';
+ *  model). J1 (the last corrective): on f435c80 it sat on "Waiting" for over five minutes with a voice conversation open,
+ *  because TAI's own note pass held the one heavy slot while it waited for the Mac to be idle; and this part saw no job,
+ *  because it looked only at rows created after its question. Now: one instruction and one y. The launcher cannot start
+ *  the job (the queue and the note's writer live in LocAI's page), so Ty presses one button. Every 15 s the part prints
+ *  the job's own state and the line on its card, and it never waits more than three minutes in all. Ty may talk or not:
+ *  whether a turn held the job is reported, not required. Only "never mind" and Stop end a job (C1). Counts from the jobs
+ *  table and the turn records only; the note's text and job titles are printed here, never posted. */
+export const ASK_CLOSE_JOBS = 'Jobs (about three minutes). Start a voice conversation with TAI and leave it on. In LocAI open TAI\'s Memory and press "Rewrite now" on TAI\'s note to himself. Then answer y here. Nothing else to time: talk to TAI or don\'t. For up to three minutes this prints what the job\'s card says every 15 seconds; TAI says when the note is written ("About writing my note for next time: …"), or it becomes a card.';
 export const NOTE_KIND = 'handover-note';
+export const JOBS_EVERY_MS = 15_000, JOBS_LIMIT_MS = 180_000;
 const TIME_ASK = /\bwhat time is it\b/i;
-/** Pure: the jobs part's numbers. `jobs`: rows created since the part began; `records`: turn records since then. */
-export function closeJobsMetrics(jobs, records) {
-  const js = (Array.isArray(jobs) ? jobs : []).filter((j) => j && j.kind === NOTE_KIND && j.origin === 'conversation').sort((a, b) => a.createdAt - b.createdAt);
-  const job = js.at(-1) ?? null;
+const OPEN_STATES = ['queued', 'running', 'waiting-on-you'];
+/** The words on the job's card (TaiJobs.tsx: the state's word, then its progress line, which says why a queued job waits). */
+export const JOB_STATE_WORD = Object.freeze({ queued: 'Waiting', running: 'Working', 'waiting-on-you': 'Waiting on you', done: 'Done', failed: 'Didn’t finish', cancelled: 'Cancelled' });
+export const cardLine = (j) => `${JOB_STATE_WORD[j?.state] ?? String(j?.state ?? '?')}${j?.progress ? ` · ${j.progress}` : ''}`;
+export const WAIT_REASON_KEY = Object.freeze({ turn: 'waitedWhileYouTalk', 'heavy-job': 'waitedForAnotherJob', quiet: 'waitedForQuiet', idle: 'waitedForIdle' });
+/** Which "Rewrite now" job is Ty's: the newest of his note jobs made since the part began, or one still open from before. */
+export function pickNoteJob(jobs, since) {
+  const mine = (Array.isArray(jobs) ? jobs : []).filter((j) => j && j.kind === NOTE_KIND && j.origin === 'conversation' && (Number(j.createdAt) >= since || OPEN_STATES.includes(j.state)));
+  return mine.sort((a, b) => a.createdAt - b.createdAt).at(-1) ?? null;
+}
+/** Pure: the jobs part's numbers. `job`: Ty's note job (pickNoteJob); `records`: turn records since the part began;
+ *  `seen`: what the 15 s checks saw (wait reasons, whether TAI's own note pass was running when Ty answered). */
+export function closeJobsMetrics(job, records, seen = {}) {
   const rs = (Array.isArray(records) ? records : []).filter(Boolean).sort((a, b) => a.at - b.at);
   const startOf = (r) => r.stages?.turnStart ?? r.stages?.speechEnd ?? r.at, endOf = (r) => r.stages?.turnEnd ?? startOf(r);
   const during = job ? rs.filter((r) => startOf(r) <= (job.endedAt ?? Infinity) && endOf(r) >= job.createdAt) : [];
+  const reasons = new Set(Array.isArray(seen.reasons) ? seen.reasons : []);
   const m = {
-    jobsAsked: js.length, jobFound: !!job,
-    jobDone: job?.state === 'done', jobFailed: job?.state === 'failed', jobCancelled: job?.state === 'cancelled', jobStillOpen: !!job && ['queued', 'running', 'waiting-on-you'].includes(job.state),
+    jobFound: !!job, jobBeforePart: !!job && !!seen.since && job.createdAt < seen.since,
+    jobDone: job?.state === 'done', jobFailed: job?.state === 'failed', jobCancelled: job?.state === 'cancelled', jobStillOpen: !!job && OPEN_STATES.includes(job.state),
+    jobStillWaiting: job?.state === 'queued', jobStillWriting: job?.state === 'running', jobOfferedAgain: job?.state === 'waiting-on-you',
     jobHeld: Math.max(0, Math.round(num(job?.held) ?? 0)), jobDelivered: !!job && (job.delivered === 'spoken' || job.delivered === 'board'),
     jobDeliveredSpoken: job?.delivered === 'spoken', jobDeliveredBoard: job?.delivered === 'board',
     jobCancelledNeverMind: job?.state === 'cancelled' && job.why === 'never-mind', jobCancelledByStop: job?.state === 'cancelled' && job.why === 'owner-stop',
     turnsDuringJob: during.length, turnsDuringJobAnswered: during.filter(replied).length,
-    timeAskFound: rs.some((r) => TIME_ASK.test(String(r.text?.prompt ?? ''))), timeAskDuringJob: during.some((r) => TIME_ASK.test(String(r.text?.prompt ?? ''))),
-    turns: rs.length,
+    timeAskDuringJob: during.some((r) => TIME_ASK.test(String(r.text?.prompt ?? ''))), turns: rs.length,
+    ownPassRunningAtStart: seen.ownPassRunningAtStart === true, checks: Math.max(0, Math.round(num(seen.checks) ?? 0)),
   };
+  for (const [code, key] of Object.entries(WAIT_REASON_KEY)) m[key] = reasons.has(code);
+  m.waitedWithNoReason = reasons.has('none');
   put(m, 'jobMs', job?.endedAt != null && job.createdAt != null ? job.endedAt - job.createdAt : null);
   put(m, 'jobRanMs', job?.endedAt != null && job.startedAt != null ? job.endedAt - job.startedAt : null);
+  put(m, 'firstStartMs', seen.firstStartAt != null && job?.createdAt != null ? seen.firstStartAt - job.createdAt : null);
   return m;
 }
-export function closeJobsVerdict(m) {
-  if (!m.jobFound) return { status: 'not-run', code: m.timeAskFound ? 'NO_NOTE_JOB_FOUND' : 'NO_JOB_TURNS_FOUND' };
+const STILL_WAITING = Object.freeze({ turn: 'STILL_WAITING_WHILE_YOU_TALK', 'heavy-job': 'STILL_WAITING_FOR_ANOTHER_JOB', quiet: 'STILL_WAITING_FOR_A_QUIET_MOMENT', idle: 'STILL_WAITING_FOR_IDLE' });
+/** `job`: the row as last read, so a job still waiting is named by the reason on its card. */
+export function closeJobsVerdict(m, job = null) {
+  if (!m.jobFound) return { status: 'not-run', code: 'NO_REWRITE_JOB_FOUND' };
   if (m.jobCancelled && !m.jobCancelledNeverMind && !m.jobCancelledByStop) return { status: 'fail', code: 'A_TURN_ENDED_THE_JOB' };
   if (m.jobCancelled) return { status: 'not-run', code: m.jobCancelledByStop ? 'STOPPED_BY_TY' : 'CANCELLED_BY_NEVER_MIND' };
   if (m.jobFailed) return { status: 'fail', code: 'JOB_FAILED' };
-  if (m.jobStillOpen) return { status: 'fail', code: m.jobHeld ? 'HELD_AND_NEVER_RESUMED' : 'JOB_NEVER_FINISHED' };
+  if (m.jobOfferedAgain) return { status: 'not-run', code: 'LOCAI_RESTARTED_DURING_THE_JOB' };
+  if (m.jobStillWriting) return { status: 'fail', code: 'STILL_WRITING_AFTER_THREE_MINUTES' };
+  if (m.jobStillWaiting) return { status: 'fail', code: STILL_WAITING[job?.waitReason] ?? 'STILL_WAITING_NO_REASON_GIVEN' };
   if (!m.jobDelivered) return { status: 'fail', code: 'RESULT_NOT_DELIVERED' };
   if (m.turnsDuringJobAnswered < m.turnsDuringJob) return { status: 'fail', code: 'TURN_DURING_JOB_UNANSWERED' };
-  if (!m.turnsDuringJob || !m.jobHeld) return { status: 'not-run', code: 'JOB_ENDED_BEFORE_A_TURN' };
-  return { status: 'pass', code: m.jobDeliveredSpoken ? 'HELD_RESUMED_AND_SAID' : 'HELD_RESUMED_AND_ON_THE_BOARD' };
+  const said = m.jobDeliveredSpoken;
+  return { status: 'pass', code: m.jobHeld ? (said ? 'HELD_RESUMED_AND_SAID' : 'HELD_RESUMED_AND_ON_THE_BOARD') : (said ? 'WRITTEN_AND_SAID' : 'WRITTEN_AND_ON_THE_BOARD') };
 }
-const jobsSince = async (ctx, since, open = false) => { const r = await launcher(ctx, `/tai/activity/jobs?limit=100${open ? '&open=1' : ''}`); return r.ok && Array.isArray(r.body?.jobs) ? r.body.jobs.filter((j) => Number(j.createdAt) >= since) : r.notRunning ? null : []; };
+const readJobs = async (ctx) => { const r = await launcher(ctx, '/tai/activity/jobs?limit=100'); return r.ok && Array.isArray(r.body?.jobs) ? r.body.jobs : r.notRunning ? null : []; };
+const ownPassRunning = (jobs) => (jobs ?? []).some((j) => j.kind === NOTE_KIND && j.origin === 'heartbeat' && j.state === 'running');
+const otherHeavy = (jobs, id) => (jobs ?? []).filter((j) => j.id !== id && j.heavy && j.state === 'running').map((j) => `${j.title} (${cardLine(j)})`).join('; ');
+/** One instruction, one y; then every 15 s the job's state and its card's line, for at most three minutes in all. */
 export async function closeJobsStep(ctx) {
-  const p = await ownerStart(ctx, 'close-jobs', ASK_CLOSE_JOBS); if (p.out) return p.out;
-  const extra = { waitedForJobMs: 0, waitedForDeliveryMs: 0, rereadLastRun: p.reread };
-  if (!p.reread) {
-    // R2: the job's end (bounded), then its delivery (TAI waits for a quiet moment to say it; bounded).
-    const end = await waitFor(ctx, 'TAI\'s note to be written', ctx.jobWaitMs ?? 180_000, async () => {
-      const js = await jobsSince(ctx, p.since); if (js == null) return { ok: true, gone: true };
-      const notes = js.filter((j) => j.kind === NOTE_KIND && j.origin === 'conversation');
-      return { ok: notes.length > 0 && notes.every((j) => !['queued', 'running', 'waiting-on-you'].includes(j.state)) };
-    });
-    extra.waitedForJobMs = Math.round(end.waitedMs);
-    const said = await waitFor(ctx, 'TAI to say the note is written (or put it on Today)', ctx.deliveryWaitMs ?? 75_000, async () => {
-      const js = await jobsSince(ctx, p.since); if (js == null) return { ok: true };
-      const done = js.filter((j) => j.kind === NOTE_KIND && j.origin === 'conversation' && j.state === 'done');
-      return { ok: !done.length || done.every((j) => j.delivered === 'spoken' || j.delivered === 'board') };
-    });
-    extra.waitedForDeliveryMs = Math.round(said.waitedMs);
+  const ping = await launcher(ctx, '/tai/telemetry/retention');
+  if (ping.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
+  const since = nowOf(ctx);
+  const a = String(await askOwner(ctx, `${ASK_CLOSE_JOBS} Answer y once you have pressed it, or s to skip.`) ?? '').trim().toLowerCase();
+  if (!yes(a)) return { status: 'not-run', code: 'OWNER_SKIPPED' };
+  const t0 = nowOf(ctx), every = ctx.jobsEveryMs ?? JOBS_EVERY_MS, limit = ctx.jobsLimitMs ?? JOBS_LIMIT_MS;
+  const seen = { since, reasons: [], checks: 0, ownPassRunningAtStart: false, firstStartAt: null };
+  let job = null;
+  for (let first = true; ; first = false) {
+    const jobs = await readJobs(ctx);
+    if (jobs == null) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+    if (first) seen.ownPassRunningAtStart = ownPassRunning(jobs);
+    job = pickNoteJob(jobs, since); seen.checks++;
+    const at = Math.round((nowOf(ctx) - t0) / 1000);
+    if (job) {
+      if (job.state === 'queued') seen.reasons.push(job.waitReason ?? 'none');
+      if (job.state === 'running' && seen.firstStartAt == null) seen.firstStartAt = job.startedAt ?? nowOf(ctx);
+      const others = job.state === 'queued' ? otherHeavy(jobs, job.id) : '';
+      say(ctx, `[${at} s] ${job.title}: ${cardLine(job)}  (state ${job.state}${job.waitReason ? `, waiting: ${job.waitReason}` : ''}${job.held ? `, held ${job.held}` : ''}${job.delivered ? `, delivered: ${job.delivered}` : ''})${others ? `\n        running now: ${others}` : ''}`);
+    } else say(ctx, `[${at} s] No "Rewrite now" job yet.${ownPassRunning(jobs) ? ' TAI\'s own note pass is running.' : ''}`);
+    const settled = job && !OPEN_STATES.includes(job.state) && (job.state !== 'done' || job.delivered === 'spoken' || job.delivered === 'board');
+    if (settled || nowOf(ctx) - t0 >= limit) break;
+    await sleepOf(ctx)(Math.min(every, Math.max(0, limit - (nowOf(ctx) - t0))));
   }
   const read = await readTurns(ctx, 300); if (read.notRun) return read.notRun;
-  const jobs = await jobsSince(ctx, p.since);
-  if (jobs == null) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
-  const m = { ...closeJobsMetrics(jobs, read.turns.filter((r) => r.at >= p.since)), ...extra };
-  return { ...closeJobsVerdict(m), metrics: m };
+  const m = { ...closeJobsMetrics(job, read.turns.filter((r) => r.at >= since), seen), waitedMs: Math.round(nowOf(ctx) - t0) };
+  return { ...closeJobsVerdict(m, job), metrics: m };
 }
 
 /* ── part: onit-close-heartbeat (C3, C4, R1–R3) ──

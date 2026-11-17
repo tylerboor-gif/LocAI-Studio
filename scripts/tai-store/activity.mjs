@@ -47,6 +47,8 @@ const MIGRATIONS = [
    anything. */
 export const JOB_STATES = Object.freeze(['queued', 'running', 'waiting-on-you', 'done', 'failed', 'cancelled']);
 export const JOB_ORIGINS = Object.freeze(['conversation', 'heartbeat', 'automation']);
+/** v6.8.7.4 (J1): why a queued job waits, as the page's queue says it (jobs/queue.ts JOB_WAIT_REASONS). */
+export const JOB_WAIT_REASONS = Object.freeze(['turn', 'heavy-job', 'quiet', 'idle']);
 const MAX_JOBS = 2000, JOB_KEEP_DAYS = 30;
 function validateJob(j) {
   if (!j || typeof j !== 'object') throw invalid('A job is an object.');
@@ -64,7 +66,9 @@ function validateJob(j) {
     // Before, `why` was dropped here, so a "never mind" cancel read the same as any other (onit-b-jobs: 0 never-mind).
     ...(typeof j.why === 'string' && /^[a-z][a-z-]{1,39}$/.test(j.why) ? { why: j.why } : {}),
     ...(Number.isFinite(j.held) && j.held > 0 ? { held: Math.min(1000, Math.round(j.held)) } : {}),
-    ...(j.released === true ? { released: true } : {}), ...(j.inTurn === true ? { inTurn: true } : {}), ...(j.turnOnly === true ? { turnOnly: true } : {}) };
+    ...(j.released === true ? { released: true } : {}), ...(j.inTurn === true ? { inTurn: true } : {}), ...(j.turnOnly === true ? { turnOnly: true } : {}),
+    // v6.8.7.4 (J1): why a queued job waits, so the probe reads what the card says (the line itself is `progress`).
+    ...(JOB_WAIT_REASONS.includes(j.waitReason) ? { waitReason: j.waitReason } : {}) };
 }
 
 const invalid = (m) => Object.assign(new Error(m), { code: 'invalid' });

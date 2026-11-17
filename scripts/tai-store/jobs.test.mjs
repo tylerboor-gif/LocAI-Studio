@@ -57,3 +57,16 @@ test('an activity entry can name its job', () => {
     store.close();
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('J1: why a queued job waits is kept, so the probe reads what its card says; an unknown reason is dropped', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-jobs-'));
+  try {
+    const store = createActivityStore({ dir, now: () => 5000 });
+    const w = store.jobPut(job({ state: 'queued', progress: 'Waiting for “Writing my note for next time” to finish.', waitReason: 'heavy-job' }));
+    assert.deepEqual([w.state, w.waitReason, w.progress], ['queued', 'heavy-job', 'Waiting for “Writing my note for next time” to finish.']);
+    const r = store.jobPut(job({ state: 'running', progress: '' }));
+    assert.equal('waitReason' in r, false, 'running: the reason is gone from the row');
+    assert.equal('waitReason' in store.jobPut(job({ state: 'queued', waitReason: 'because' })), false);
+    store.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

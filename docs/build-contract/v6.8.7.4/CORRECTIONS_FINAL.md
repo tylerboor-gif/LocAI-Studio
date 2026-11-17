@@ -78,3 +78,92 @@ test was weakened. Gate 7 (the documentation of the close) is not done here; a s
 ## Verification (Linux)
 
 See `RESUME.md` › Escalations for the runs on the candidate's code.
+
+---
+
+# The last corrective (2026-11-17, after Ty's `onit-close` receipts on `f435c808`)
+
+Ty's answers to the round's questions 1–3: **accepted as recommended** ("Rewrite now" is a job Ty asked for; the voice
+starts at the first natural break; a job whose turn is talked over is finished and delivered).
+
+## What the close showed on `f435c808` (issue #101, and the planner's relay)
+
+| Part | Result |
+|---|---|
+| `onit-close-speed` | Thinking answer **3.95 s** (target 5 s, **met**); acknowledgment 1.2 s (met); Qwen reading his prompt 1.8 s (target 1.5 s; **accepted as is**). The first spoken piece was cut at a natural break on 5 of 5 Qwen turns (median 58 characters). |
+| `onit-close-heartbeat` | Start-up beat, wake beat and speaking up: pass. |
+| `onit-close-week` | `fm` on-device answer in 1.0 s. |
+| `onit-close-jobs` | **NOT RUN, `NO_JOB_TURNS_FOUND`**: no "Rewrite now" job in the jobs table (`jobsAsked 0`), 1 turn, no time question; it waited 180 s. On Ty's Mac, with a voice conversation open, "Rewrite now" left "Writing my note for next time" on **Waiting** for over five minutes, twice. In `onit-b-continuity` (`940bfeea`) the note step also waited its full 300 s and found only a 29-minute-old note. |
+
+## J1 — the one product fix (house rule 15: the cause first)
+
+**Which hypothesis.** Not the first. The second, in part, and a product cause beside it:
+
+1. *A turn token that never ends* — **not supported by the code.** Both places that begin a turn
+   (`appleSpeechAdapter.ts` `speakReply`, `jobs/conversation.ts` `withJobs`) end it in a `finally`. Every wait between
+   them is bounded (each spoken piece 90 s, the acknowledgment's guard, the previous reply's settle) except the brain's own
+   answer, and a hung answer is a silent TAI; every other turn of the close was answered. A job held by a turn also says
+   "Waiting while you talk." on its card, which is not what Ty saw.
+2. *The product cause, named from the code:* **TAI's own note pass held the one heavy slot while it only waited.** After
+   a conversation ends TAI rewrites his note as his own work (origin `heartbeat`). Once it starts it is a *running* heavy
+   job for as long as it waits for the Mac-side noticer to be idle (`noticerIdle`, up to five minutes). With a voice
+   conversation open the noticer reports `active`, so that wait always runs the full five minutes and then writes
+   nothing. The queue's rule 3 ("jobs Ty asked for outrank the heartbeat's") only **ordered** the queue: nothing put a
+   running job of TAI's own back for one Ty asked for. So "Rewrite now" sat on "Waiting", with **no reason on its card**,
+   for up to five minutes, behind a job with the same title. This fits the five-minute waits and the continuity step's
+   full 300 s. **Check output naming it** (the new test with the real note code, run against `f435c808`'s queue):
+   `FAIL v6874.close.j1_rewrite_now_is_never_held_by_tais_own_note_pass — Ty's job starts at once (was: queued · no reason)`.
+3. *Why the probe saw nothing:* it reads the page's jobs only through the launcher's table, and it counted only note
+   jobs **created after its question appeared**. A "Rewrite now" pressed before that and still waiting (the button stays
+   disabled, "Rewriting…", while it waits, so it cannot be pressed again) was invisible to it, and it could not say why a
+   job waited. Which of these Ty's run was is not provable from the receipt; the re-run prints it.
+
+**The change (one rule, plus what the planner asked for).**
+
+| | What changed | Where |
+|---|---|---|
+| Rule 6 | TAI's own heavy work never holds a job Ty asked for: when one is waiting, a running heavy job of TAI's own is stopped and put back (it starts again afterwards). A turn still comes first. | `src/utils/tai/jobs/queue.ts` |
+| The card says why | A queued job always carries why it waits, as a fixed code (`waitReason`: `turn`, `heavy-job`, `quiet`, `idle`) and in words on its card's line: "Waiting while you talk.", "Waiting for "…" to finish." (the job named), "Waiting for a quiet moment after you spoke.", "Waiting until the Mac is idle." Once it runs, the reason is gone. | `jobs/queue.ts`; the board shows it unchanged (`TaiJobs.tsx`: state word · progress) |
+| The probe reads it | The launcher's jobs table keeps `waitReason` (an unknown value is dropped). | `scripts/tai-store/activity.mjs` |
+
+## The re-run: `onit-close-jobs`, rewritten
+
+- **One instruction, one y, about three minutes.** Start a voice conversation, press **Rewrite now** in TAI › Memory,
+  answer y. Nothing to time: Ty may talk to TAI or not. Whether a turn held the job is reported (`jobHeld`), not required.
+- **The launcher cannot start the job** (the queue and the note's writer live in LocAI's page; the launcher has no way to
+  ask the page to do something, and building one is not a corrective), so it is **one button press**.
+- **Every 15 s** it prints the job's own state and the line on its card (and, while it waits, the heavy job running).
+- **Never more than three minutes in all** after the y; then it reads the turns and posts.
+- It sees a "Rewrite now" still waiting from before the part (`jobBeforePart`), and whether TAI's own note pass was
+  running when Ty answered (`ownPassRunningAtStart`).
+- Verdicts: pass `WRITTEN_AND_SAID` / `WRITTEN_AND_ON_THE_BOARD` (or `HELD_RESUMED_AND_…` when a turn held it). A job
+  still waiting at three minutes fails **named by its card's reason**: `STILL_WAITING_WHILE_YOU_TALK`,
+  `STILL_WAITING_FOR_ANOTHER_JOB`, `STILL_WAITING_FOR_A_QUIET_MOMENT`, `STILL_WAITING_FOR_IDLE`,
+  `STILL_WAITING_NO_REASON_GIVEN`; or `STILL_WRITING_AFTER_THREE_MINUTES`, `RESULT_NOT_DELIVERED`, `A_TURN_ENDED_THE_JOB`.
+  No job at all: `NO_REWRITE_JOB_FOUND`.
+
+## Grid items on this branch (one each)
+
+| | Item | Done |
+|---|---|---|
+| G10 | Grid question 10: the metadata preflight stopped on three undeclared claims | `v6874.g6_allowed`, `v6874.g6_today`, `v6874.g5_whats_running` added to `SUITE_INTENT["mounted-ui"]` (`planIntent.ts`). `node scripts/preflight.mjs`: **`PREFLIGHT_METADATA_PASS`** (495 tests). |
+| G9 | Grid question 9: `v686-macos27-readiness` counted one `#if LOCAI_SDK_27` block | `AppleModelModule.swift` has **three** (the context size and token counts; the picture trial's two). The check counts directives (a comment naming one is not a block) and takes the grid branch's own `#else` check word for word. Passes. Merging the grid branch after this one conflicts in this one file (simulated); the resolution is this branch's version, which is the grid's file plus the count. |
+| G8 | Grid question 8: instruction senders with no registry entry | `noticer.mjs` and `pickup-routing-cost.mjs` already had entries; `src/utils/tai/senses/pointingAsk.ts` (this build's) did not and now does. The routing-cost probe takes its light instruction from `persona.ts` (Apple's compact rendering, bundled the way it already takes the router's) and carries no "You are TAI" of its own. `tai-persona-registry`: **passes** (was 2 failures). |
+| G5 | Grid question 5: two "known limit still reproduces" checks failed because the limit is fixed | The energy-gate scenarios `S8-music-in-room-*` and `Y3-stereo-voice-on-channel-1` now say ordinary words ("how about reverb", which only the energy gate can carry); new `S8-music-in-room-60s-says-wait` and `Y3-stereo-voice-on-channel-1-says-wait` report the command-word path as **handled** (asserted correct). **Not run here:** the simulation needs Swift, and installing Apple's Linux Swift was refused in this session; the JS twin of the rule (`interruption-words.mjs`) agrees (ordinary three words: not carried; "wait …": command). The grid or the sandbox runs it. |
+| Q4 | Grid question 4: desk routing for "Where do I start?" | **Carried to the post-Hub Desk build** (recorded; nothing changed here). |
+
+## Tests whose expectations followed this round (none weakened or removed)
+
+- `v6874-jobs.ts`: the queue-order check's already-running job is now an automation's (a running job of TAI's own is
+  put back for one Ty asked for, rule 6, which `v6874-close.ts` proves).
+- `onit-close.test.mjs`: the jobs part as rewritten (a job that finished without a turn holding it now passes; a waiting
+  job is named by its reason).
+- `tai-voice-bargein.ts`, `v686-macos27-readiness.ts`: G5 and G9 above.
+
+## What was not done
+
+- The page writes each job row to the launcher without waiting, so two writes can in principle land out of order; nothing
+  in the receipts points to it, so it is not changed. The 15 s lines would show it (the card and the line would differ).
+- C1's hold by a turn is report-only on the Mac in this re-run (Ty no longer times a sentence); the Linux tests prove it.
+- The share of replies never heard is unchanged (see above).
+

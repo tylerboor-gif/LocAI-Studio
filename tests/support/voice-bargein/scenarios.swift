@@ -224,15 +224,20 @@ do {
 // ── v6.8.5 voice closure (owner loop C round 3: Blue Yeti Pro over USB, headphones; 87/87 refusals "well under the
 // threshold", no owner level ever learned) — the capture path modelled: device channels → converter → recognizer.
 // Which of these is the owner's Mac is NOT known off the Mac; each is a case the gate must handle.
+// v6.8.7.4 (grid question 5): `ordinary` makes the interruption ordinary words ("how about reverb": three words, no
+// command, nothing TAI said), which only the energy gate can carry. Since v6.8.7.3 a recognised command ("wait …") stops
+// TAI even when the energy gate refuses, so a scenario that measures the energy gate's limits says ordinary words.
+let commandInterruption = ["wait", "wait hold on", "wait hold on a second"], ordinaryInterruption = ["how", "how about", "how about reverb"]
+func interruptionHeard(at: Double, _ said: [String]) -> [Heard] { [Heard(at: at + 600, text: said[0], final: false), Heard(at: at + 900, text: said[1], final: false), Heard(at: at + 1400, text: said[2], final: true)] }
 func yeti(_ id: String, _ summary: String, level: Float, device: DeviceModel, ambient: Float = 0.001, echo: Float = 0, interrupt: Bool = true,
-          tuning: [String: Double] = [:], words: Bool = true) -> Scenario {
+          tuning: [String: Double] = [:], words: Bool = true, ordinary: Bool = false) -> Scenario {
     var s = Scenario(id: id, summary: summary, expectBargeIn: interrupt && words, expectFinals: interrupt && words ? 2 : 1)
     s.ambient = ambient; s.echoRms = echo; s.device = device; s.tuning = tuning
     s.owner = [Burst(from: 0, to: 2500, rms: level, syllabic: true)]; s.heard = questionHeard; s.replyAt = questionClosed + 800; s.sentences = tips
     let at = s.replyAt + 1200
     if interrupt {
         s.owner.append(Burst(from: at, to: at + 1300, rms: level, syllabic: true))
-        if words { s.heard += [Heard(at: at + 600, text: "wait", final: false), Heard(at: at + 900, text: "wait hold on", final: false), Heard(at: at + 1400, text: "wait hold on a second", final: true)] }
+        if words { s.heard += interruptionHeard(at: at, ordinary ? ordinaryInterruption : commandInterruption) }
     }
     s.endAt = at + 4000
     return s
@@ -240,7 +245,9 @@ func yeti(_ id: String, _ summary: String, level: Float, device: DeviceModel, am
 let stereo = DeviceModel(channels: 2, voiceGain: [1, 1], dc: [0, 0])
 scenarios.append((yeti("Y1-mono-normal", "Mono device, normal speech (0.03 RMS, syllabic).", level: 0.03, device: DeviceModel()), false))
 scenarios.append((yeti("Y2-stereo-equal-channels", "Stereo device, the voice equal on both channels; the converter keeps channel 0.", level: 0.03, device: stereo), false))
-scenarios.append((yeti("Y3-stereo-voice-on-channel-1", "Stereo device, the voice on channel 1 only (channel 0 carries room noise); the converter mixes, so the recognizer hears the voice.", level: 0.03,
+scenarios.append((yeti("Y3-stereo-voice-on-channel-1", "Stereo device, the voice on channel 1 only (channel 0 carries room noise); the converter mixes, so the recognizer hears the voice. Ordinary words: only the energy gate can carry them.", level: 0.03,
+                       device: DeviceModel(channels: 2, voiceGain: [0, 1], noise: [0.002, 0.001], dc: [0, 0], mix: .mixesChannels), ordinary: true), false))
+scenarios.append((yeti("Y3-stereo-voice-on-channel-1-says-wait", "As Y3-stereo-voice-on-channel-1, but the owner says wait, hold on: the command words carry it whatever the energy gate says.", level: 0.03,
                        device: DeviceModel(channels: 2, voiceGain: [0, 1], noise: [0.002, 0.001], dc: [0, 0], mix: .mixesChannels)), false))
 scenarios.append((yeti("Y3-stereo-voice-on-channel-0", "Stereo device, the voice on channel 0 only; the converter keeps channel 0.", level: 0.03,
                        device: DeviceModel(channels: 2, voiceGain: [1, 0], noise: [0.001, 0.002], dc: [0, 0])), false))
@@ -302,18 +309,24 @@ do {   // a retune while the owner is mid-interruption waits; the decision in pr
 
 // S8 — known limit: steady music in the room at half the owner's speaking level, playing for 5 s and for 60 s before
 // the question. Neither listener separates speech from music in this gate (M9's sound classifier serves ambient
-// listening); with long-running music both thresholds converge on the music level.
-for preRoll in [5000.0, 60000] {
-    var s = Scenario(id: "S8-music-in-room-\(Int(preRoll / 1000))s", summary: "Music in the room for \(Int(preRoll / 1000)) s before the question; the owner interrupts at normal level.", expectBargeIn: true, expectFinals: 2)
+// listening); with long-running music both thresholds converge on the music level. The owner says ordinary words, so
+// only the energy gate can carry them (v6.8.7.4, grid question 5). The `-says-wait` scenario is the command-word path,
+// which since v6.8.7.3 stops TAI whatever the energy gate says: handled, not a limit.
+let musicCases: [(preRoll: Double, said: [String], limit: Bool)] = [(preRoll: 5000, said: ordinaryInterruption, limit: true), (preRoll: 60000, said: ordinaryInterruption, limit: true),
+                                                                    (preRoll: 60000, said: commandInterruption, limit: false)]
+for (preRoll, said, limit) in musicCases {
+    let suffix = limit ? "" : "-says-wait"
+    let how = limit ? "with ordinary words" : "saying wait, hold on"
+    var s = Scenario(id: "S8-music-in-room-\(Int(preRoll / 1000))s\(suffix)", summary: "Music in the room for \(Int(preRoll / 1000)) s before the question; the owner interrupts at normal level \(how).", expectBargeIn: true, expectFinals: 2)
     s.ambient = 0.03
     s.owner = [Burst(from: preRoll, to: preRoll + 2500, rms: 0.06)]
     s.heard = questionHeard.map { Heard(at: $0.at + preRoll, text: $0.text, final: $0.final) }
     s.replyAt = preRoll + questionClosed + 800; s.sentences = tips
     let at = s.replyAt + 1200
     s.owner.append(Burst(from: at, to: at + 1300, rms: 0.06))
-    s.heard += [Heard(at: at + 600, text: "wait", final: false), Heard(at: at + 900, text: "wait hold on", final: false), Heard(at: at + 1400, text: "wait hold on a second", final: true)]
+    s.heard += interruptionHeard(at: at, said)
     s.endAt = at + 4000
-    scenarios.append((s, true))
+    scenarios.append((s, limit))
 }
 
 func json(_ v: Any) -> String { String(data: try! JSONSerialization.data(withJSONObject: v, options: [.sortedKeys]), encoding: .utf8)! }
