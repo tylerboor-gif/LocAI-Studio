@@ -25,7 +25,7 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
-  {version:'v6.8.7.4',date:'Nov 17, 2026',label:'On It · Gate 7, the close · Owner-accepted exceptions recorded · Candidate, not released',changes:[
+  {version:'v6.8.7.4',date:'Nov 17, 2026',label:'On It · Gate 7, the close · Owner smoke: exceptions recorded (owner-accepted after onit-close on Ty’s Mac) · Qualification in progress · Candidate, not released',changes:[
     {type:'✨',text:'TAI answers sooner, and tells you he is working. A thinking question gets a short spoken line (“Thinking about that.”) at 1.2 seconds (target 2) and the real answer at 4.0 seconds (target 5). Before, the answer took 11 seconds.'},
     {type:'✨',text:'A follow-up question gets its first sound at 1.2 seconds and its answer at 3.2 seconds (target 4).'},
     {type:'✨',text:'A look at the desk is acknowledged at 1.7 seconds (target 2.5) and answered at 8.8 seconds (target 10). Before, it took 55 to 85 seconds.'},
