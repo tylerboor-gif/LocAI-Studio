@@ -13,6 +13,8 @@ const str = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const REASONS = ['start-up', 'wake', 'timer'];
 const LOOP_FROM = ['job', 'noticed', 'minutes', 'unfinished-job'];
+/** Counts only, for the probe (onit-b): beats by reason, what speaking up did, notifications shown and opened. */
+export const COUNTERS = Object.freeze(['beatsStartUp', 'beatsWake', 'beatsTimer', 'spoke', 'boarded', 'droppedByStop', 'notificationsShown', 'notificationsOpened', 'suggestionsAccepted', 'suggestionsDismissed', 'loopsClosed']);
 /** A Mail line on the board is a count and nothing else. */
 export const MAIL_COUNT_LINE = /^\d{1,4} new emails? since [\w :.,-]{1,40}\.?$/;
 
@@ -42,6 +44,7 @@ export function sanitizeState(raw, now = Date.now()) {
     loops: (Array.isArray(r.loops) ? r.loops : []).map(sanitizeLoop).filter(Boolean).slice(-LOOPS_MAX),
     dismissals,
     board: (Array.isArray(r.board) ? r.board : []).map((b) => sanitizeBoardItem(b, now)).filter(Boolean).slice(-BOARD_MAX),
+    counts: Object.fromEntries(COUNTERS.map((k) => [k, Math.max(0, Math.floor(num(r.counts?.[k]) ?? 0))])),
   };
 }
 
@@ -65,6 +68,8 @@ export function createStandingState({ dir, now = () => Date.now() }) {
     load,
     /** Merge the given parts (heartbeat, mailMarker, loops, dismissals); each is checked. */
     patch(p) { const cur = load(); return write(sanitizeState({ ...cur, ...Object.fromEntries(Object.entries(p ?? {}).filter(([k]) => ['heartbeat', 'mailMarker', 'loops', 'dismissals'].includes(k))) }, now())); },
+    /** Add one to a known counter. */
+    count(name) { if (!COUNTERS.includes(name)) return null; const cur = load(); return write({ ...cur, counts: { ...cur.counts, [name]: (cur.counts[name] ?? 0) + 1 } }).counts; },
     /** One note on the board (refused when it is Mail text). */
     note(item) { const b = sanitizeBoardItem(item, now()); if (!b) return null; const cur = load(); write({ ...cur, board: [...cur.board, b].slice(-BOARD_MAX) }); return b; },
   };

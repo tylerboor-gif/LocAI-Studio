@@ -17,7 +17,7 @@ import { scribing } from '../scribe/scribeSession';
 import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
 import { decideSpeakUp, notificationText, type SpeakUpKind } from './speakUp';
-import { boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
+import { standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
 export interface StandingHost {
   /** Say one line through the Say path (sayAloud). Resolves to how it ended. */
@@ -45,8 +45,8 @@ function notify(text: string, host: StandingHost): void {
   try {
     const N = (globalThis as { Notification?: typeof Notification }).Notification;
     if (!N || N.permission !== 'granted') return;
-    const n = new N('TAI', { body: text });
-    n.onclick = () => { try { window.focus(); } catch { /* not focusable */ } host.openToday(); n.close(); };
+    const n = new N('TAI', { body: text }); standingCount('notificationsShown');
+    n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } host.openToday(); n.close(); };
   } catch { /* notifications are best effort */ }
 }
 
@@ -58,16 +58,16 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
   if (kind === 'job-finished') { const i = await idleCheck().catch(() => null); atMac = i?.macIdleMs != null ? i.macIdleMs < 120_000 : false; }
   for (let tries = 0; ; tries++) {
     const stop = host.lastStopAt();
-    if (stop != null && stop >= asked) return 'dropped';   // Stop after it was asked: never spoken (house rule 3)
+    if (stop != null && stop >= asked) { standingCount('droppedByStop'); return 'dropped'; }   // Stop after it was asked: never spoken (house rule 3)
     const c = host.conversation();
     const d = decideSpeakUp({ setting: p.speakUp, kind, quiet: p.quietHours ?? null, at: new Date(), scribing: scribing(), replyActive: c.live && c.replyActive, ownerSpeaking: c.live && c.ownerSpeaking, atMac, dueInMin: o.dueInMin, fromMail: o.fromMail });
     if (d.act === 'wait' && tries < SPEAK_TRIES) { await wait(SPEAK_WAIT_MS); continue; }
     if (d.act === 'speak') {
       const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TAI' }).catch(() => 'unavailable')) === 'spoken';
-      if (ok) { await boardNote({ kind: 'notice', text, why: `TAI said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
+      if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TAI said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
     }
     await boardNote({ kind: o.fromMail ? 'mail' : 'notice', text: o.fromMail ? notificationText(text, true, o.mailCount).replace(' Open Today in LocAI to see more.', '') : text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
-    notify(notificationText(text, !!o.fromMail, o.mailCount), host);
+    standingCount('boarded'); notify(notificationText(text, !!o.fromMail, o.mailCount), host);
     return 'board';
   }
 }
@@ -84,6 +84,7 @@ export function startStanding(host: StandingHost): () => void {
   let idleSince: number | null = null;
   const beat = async (reason: BeatReason, since: number | null) => {
     const now = Date.now();
+    standingCount(reason === 'start-up' ? 'beatsStartUp' : reason === 'wake' ? 'beatsWake' : 'beatsTimer');
     const comingBack = reason === 'wake' || reason === 'start-up';
     lastSummary = await runBeat(reason, since, now, {
       state: () => standingStateGet(),
@@ -119,5 +120,39 @@ export function startStanding(host: StandingHost): () => void {
     }
   });
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
+  (live as { unref?: () => void }).unref?.();
   return () => { hb.stop(); offJobs(); clearInterval(live); };
+}
+
+/** A Say automation Ty set: spoken through the same turn rules (never over Ty or TAI's reply: it waits; a Stop after it
+ *  was due drops it; never while taking minutes). The speak-up setting does not silence Ty's own Say (his instruction). */
+export async function sayWhenQuiet<R>(host: Pick<StandingHost, 'conversation' | 'lastStopAt'>, say: () => Promise<R>, stopped: () => R, held: () => R, wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<R> {
+  const asked = Date.now();
+  for (let tries = 0; tries < SPEAK_TRIES; tries++) {
+    const c = host.conversation();
+    if (!(c.live && (c.replyActive || c.ownerSpeaking))) break;
+    await wait(SPEAK_WAIT_MS);
+  }
+  const stop = host.lastStopAt();
+  if (stop != null && stop >= asked) return stopped();
+  if (scribing()) return held();
+  return say();
+}
+
+/* Suggestions: one tap. Each uses a capability that already exists. */
+export interface SuggestionHost { submitTyped(text: string): unknown }
+let suggestionHost: SuggestionHost | null = null;
+export function registerSuggestionHost(h: SuggestionHost | null) { suggestionHost = h; }
+export async function acceptSuggestion(s: import('./board').Suggestion): Promise<boolean> {
+  const { rerunJob } = await import('../jobs/client');
+  const { closeLoop } = await import('./board');
+  standingCount('suggestionsAccepted');
+  if (s.action.kind === 'quit-app') { suggestionHost?.submitTyped(`Quit ${s.action.app}`); return !!suggestionHost; }   // TAI still asks for a yes
+  if (s.action.kind === 'rerun-job') return rerunJob(s.action.jobId);
+  const st = await standingStateGet(); await standingStatePatch({ loops: closeLoop(st.loops, s.action.loopId, Date.now()) }); return true;
+}
+export async function dismissSuggestionKind(kind: string): Promise<void> {
+  const { dismissSuggestion } = await import('./board');
+  standingCount('suggestionsDismissed');
+  const st = await standingStateGet(); await standingStatePatch({ dismissals: dismissSuggestion(st.dismissals, kind, Date.now()) });
 }

@@ -283,7 +283,10 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6874-round3.ts',                // corrective round 3 (after the c4e3f88 receipts): K1-K4
   'tests/mounted-ui/v6874-transcript-sheet.tsx',      // corrective round 3 K5: the TAI transcript sheet and its export menu
   'tests/live-session/v6874-gate5.ts',                 // Gate 5 (D5): the Mac sense, quitting with a yes, the memory governor
+  'tests/live-session/v6874-gate6.ts',                 // Gate 6 (D6): heartbeat, beat, loops, suggestions, speaking up
   'tests/mounted-ui/v6874-whats-running.tsx',
+  'tests/mounted-ui/v6874-today.tsx',                 // Gate 6 (D6): Today, mounted on the real beat, board and jobs
+  'tests/mounted-ui/v6874-allowed.tsx',               // Gate 6 (D6): What TAI may do without asking, each row on its own existing setting
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

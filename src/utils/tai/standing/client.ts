@@ -14,7 +14,7 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
 }
 
 export type SpeakUp = 'off' | 'important' | 'chatty';
-export interface StandingPrefs { seeApps: boolean; speakUp: SpeakUp; quietHours?: { start: string; end: string } | null }
+export interface StandingPrefs { seeApps: boolean; speakUp: SpeakUp; quietHours?: { start: string; end: string } | null; idleWork?: boolean }
 export const standingPrefsGet = () => call<StandingPrefs>('prefs');
 export const standingPrefsSave = (patch: Partial<StandingPrefs>) => call<StandingPrefs>('prefs', patch);
 
@@ -50,7 +50,7 @@ export const quitDecline = (approvalId: string) => call<{ ok: boolean }>('quit/d
 /* ── Gate 6: the standing state (kept on this Mac by the launcher), the board, and the launcher's half of "idle" ── */
 export interface OpenLoop { id: string; what: string; owner: 'tai' | 'ty'; due: number | null; from: 'job' | 'noticed' | 'minutes' | 'unfinished-job'; ref: string | null; state: 'open' | 'done'; createdAt: number; closedAt?: number }
 export interface BoardNote { id: string; at: number; kind: 'since' | 'spoke' | 'notice' | 'governor' | 'mail' | 'suggestion'; text: string; why?: string }
-export interface StandingState { heartbeat: { lastBeatAt: number | null; lastReason: 'start-up' | 'wake' | 'timer' | null; beats: number }; mailMarker: string | null; loops: OpenLoop[]; dismissals: Record<string, number[]>; board: BoardNote[] }
+export interface StandingState { counts?: Record<string, number>; heartbeat: { lastBeatAt: number | null; lastReason: 'start-up' | 'wake' | 'timer' | null; beats: number }; mailMarker: string | null; loops: OpenLoop[]; dismissals: Record<string, number[]>; board: BoardNote[] }
 export const standingStateGet = () => call<StandingState>('state');
 export const standingStatePatch = (p: Partial<Pick<StandingState, 'heartbeat' | 'mailMarker' | 'loops' | 'dismissals'>>) => call<StandingState>('state', p);
 export const boardNote = (n: Omit<BoardNote, 'id' | 'at'> & { at?: number }) => call<BoardNote>('board', n);
@@ -63,12 +63,18 @@ export const idleCheck = () => call<IdleCheck>('idle');
 let conversationLive = false;
 export function setConversationLive(on: boolean): void { conversationLive = on; }
 let idleCache: { ok: boolean; at: number } | null = null, idleReading = false;
+/** "Idle work" in What TAI may do without asking: off, TAI's own heavy work never starts by itself. */
+let idleWorkOn = true;
+export function setIdleWorkAllowed(on: boolean): void { idleWorkOn = on; }
 export function heavyIdleAllowed(now = Date.now()): boolean {
-  if (conversationLive) return false;
+  if (conversationLive || !idleWorkOn) return false;
   if ((!idleCache || now - idleCache.at > 15_000) && !idleReading) {
     idleReading = true;
     void idleCheck().then(r => { idleCache = { ok: r.ok, at: Date.now() }; }, () => { idleCache = { ok: governorAllowsIdle(), at: Date.now() }; }).finally(() => { idleReading = false; });
   }
   return idleCache ? idleCache.ok : governorAllowsIdle(now);
 }
-export function resetStandingClientForTests(): void { conversationLive = false; idleCache = null; idleReading = false; governorCache = null; governorReading = false; }
+export function resetStandingClientForTests(): void { conversationLive = false; idleWorkOn = true; idleCache = null; idleReading = false; governorCache = null; governorReading = false; }
+
+/** Add one to a standing counter (counts only; the probe reads them). Never fails a caller. */
+export const standingCount = (name: string) => { void call('count', { name }).catch(() => undefined); };

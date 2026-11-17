@@ -1,6 +1,7 @@
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
 import { taiJobs, registerJobRerun } from '../utils/tai/jobs/client';
+import { startStanding, sayWhenQuiet, registerSuggestionHost, type StandingHost } from '../utils/tai/standing/live';
 import { startJobDelivery } from '../utils/tai/jobs/conversation';
 import { TaiJobsBadge } from './TaiJobs';
 import { noteUnheardCause } from '../utils/tai/telemetry/turnTimings';
@@ -96,6 +97,10 @@ import { TaiVoiceDelivery } from './TaiVoiceDelivery';
 import { TaiPocketVoices } from './TaiPocketVoices';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
+import { TaiToday } from './TaiToday';
+import { TaiAllowed, applyIdleWorkPref } from './TaiAllowed';
+import { buildMorningBrief, type MorningBrief } from '../utils/tai/triggers/brief';
+import { dispatchCapability } from '../utils/tai/capabilities/dispatch';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
 import { hostFacts, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
 import { configureScribe, useScribeState, sayHostLine } from '../utils/tai/scribe/scribeSession';
@@ -105,7 +110,7 @@ import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
-import { sayAloud, sayingNow, stopSaying } from '../utils/tai/triggers/sayAloud';
+import { sayAloud, sayingNow, stopSaying, lastSayStopAt } from '../utils/tai/triggers/sayAloud';
 import { TaiSayingNow } from './TaiSayingNow';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
 import { BrowserLiveView } from './BrowserLiveView';
@@ -320,9 +325,29 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       compose: async (prompt, signal) => { brain ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return brain.respond(prompt, { turnIndex: 0, history: [], signal } as never); },
       activity: () => activityList({ limit: 200 }),
       // v6.8.7.3 D4: a Say automation speaks in TAI's current voice, with or without a conversation open.
-      say: (text, o) => sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') }),
+      // v6.8.7.4 Gate 6: through the same turn rules as a reply (never over Ty or TAI; a Stop drops it; not while taking minutes).
+      say: (text, o) => sayWhenQuiet(standingHostRef.current, () => sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') }),
+        () => ({ outcome: 'stopped' as const, heard: '' }), () => ({ outcome: 'unavailable' as const, heard: '', detail: 'TAI was taking minutes' })),
     });
   }, []);
+  /* v6.8.7.4 Gate 6: Today's "Make today's brief": the same reads and on-device writing as the brief automation, only when asked. */
+  const briefBrain = useRef<ReturnType<typeof createAppleBrain> | null>(null);
+  const buildBriefNow = useCallback((): Promise<MorningBrief> => buildMorningBrief({ dispatch: dispatchCapability, turnId: `today-brief-${Date.now()}`, now: new Date(), weather: null,
+    activity: () => activityList({ limit: 200 }),
+    compose: async (prompt, signal) => { briefBrain.current ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return briefBrain.current.respond(prompt, { turnIndex: 0, history: [], signal } as never); } }), []);
+  /* The saved "Idle work" choice reaches the jobs queue as soon as TAI's host mounts. */
+  useEffect(() => { void applyIdleWorkPref(); }, []);
+  /* v6.8.7.4 Gate 6: the standing layer while LocAI is open (the heartbeat, speaking up, the board, suggestions). */
+  const standingHostRef = useRef<StandingHost>({ say: async () => 'unavailable', sayInConversation: async () => false, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => lastSayStopAt(), openToday: () => {} });
+  standingHostRef.current = {
+    say: async (text, o) => (await sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') })).outcome,
+    sayInConversation: text => sayHostLine(text),
+    conversation: () => { const s = controller.getSnapshot(), last = s.turns.at(-1); return { live: !!s.sessionId && !ENDED.includes(s.state), replyActive: replyInProgress(s), ownerSpeaking: !!last && last.role === 'user' && last.status !== 'final' }; },
+    lastStopAt: () => lastSayStopAt(),
+    openToday: () => facts.requestView?.('tai-today'),
+  };
+  useEffect(() => { registerSuggestionHost({ submitTyped: (t: string) => submitTyped(t) }); return () => registerSuggestionHost(null); }, [submitTyped]);
+  useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday() }) : undefined), [taiMounted]);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
@@ -691,6 +716,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
             <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · rehearsal sessions are listed in the session rail.' : 'Off · only real conversations are listed.'}</p>
           </Disclosure></section></>}
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={effectiveVoiceFor(preferredMode)} onUse={id => chooseVoice(preferredMode, id)} /></>}
+        today={<TaiToday buildBrief={buildBriefNow} />}
+        allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />}
         capabilities={<><TaiCapabilitiesWorkspace /><section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><Disclosure lazy title="Vision" hint="What TAI looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></Disclosure></section></>}
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiBoard id="activity" panels={[
           { id: 'conversations', title: 'Conversations', span: 4, content: (<section className="tai-activity-col" data-tai-activity-conversations aria-labelledby="tai-activity-conv-h">

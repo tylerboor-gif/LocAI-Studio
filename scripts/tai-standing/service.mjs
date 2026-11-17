@@ -15,7 +15,7 @@ import { parsePower } from './macSense.mjs';
 
 export const STANDING_SCHEMA = 'locai-tai-standing/1';
 export const SPEAK_UP = Object.freeze(['off', 'important', 'chatty']);
-export const DEFAULT_STANDING_PREFS = Object.freeze({ seeApps: true, speakUp: 'important', quietHours: null });
+export const DEFAULT_STANDING_PREFS = Object.freeze({ seeApps: true, speakUp: 'important', quietHours: null, idleWork: true });
 const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
 /** Gate 6: heavy idle work waits for this much time since Ty last used the keyboard or mouse. */
 export const IDLE_MIN_MS = 120_000;
@@ -29,6 +29,7 @@ export function sanitizeStandingPrefs(raw) {
   return {
     seeApps: typeof r.seeApps === 'boolean' ? r.seeApps : DEFAULT_STANDING_PREFS.seeApps,
     speakUp: SPEAK_UP.includes(r.speakUp) ? r.speakUp : DEFAULT_STANDING_PREFS.speakUp,
+    idleWork: typeof r.idleWork === 'boolean' ? r.idleWork : DEFAULT_STANDING_PREFS.idleWork,
     quietHours: r.quietHours && typeof r.quietHours === 'object' && HHMM.test(r.quietHours.start) && HHMM.test(r.quietHours.end) && r.quietHours.start !== r.quietHours.end ? { start: r.quietHours.start, end: r.quietHours.end } : null,
   };
 }
@@ -97,6 +98,7 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
       }
       if (p === 'state') { json(200, mutating ? state.patch(body) : state.load()); return true; }
       if (p === 'board' && mutating) { const b = state.note(body); json(b ? 200 : 422, b ?? { error: 'Not kept: a board note needs text, and a Mail note is a count only.' }); return true; }
+      if (p === 'count' && mutating) { const c = state.count(String(body.name ?? '')); json(c ? 200 : 422, c ?? { error: 'Unknown counter.' }); return true; }
       if (p === 'idle' && !mutating) { json(200, await idleCheck()); return true; }
       if (p === 'quit/confirm' && mutating) { json(200, await quit.confirm(String(body.approvalId ?? ''), typeof body.app === 'string' ? body.app : undefined)); return true; }
       if (p === 'quit/decline' && mutating) { json(200, { ok: true, declined: quit.decline(String(body.approvalId ?? '')) }); return true; }

@@ -21,7 +21,7 @@ export interface HeartbeatDeps {
   /** One beat. `since`: the previous beat (null on the very first), so a beat after sleep catches up from there. */
   beat(reason: BeatReason, since: number | null): Promise<unknown> | unknown;
 }
-const realClock: HeartbeatClock = { now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) };
+const realClock: HeartbeatClock = { now: () => Date.now(), set: (fn, ms) => { const t = setTimeout(fn, ms); (t as { unref?: () => void }).unref?.(); return t; }, clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) };   // never keeps a process alive
 
 export function createHeartbeat(d: HeartbeatDeps) {
   const clock = d.clock ?? realClock;
