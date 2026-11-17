@@ -1,20 +1,114 @@
 # Grid modernization: RESUME
 
-Branch `claude/grid-modernization`, from `main` `2cb96156` (v6.8.7.3). Runs in parallel with the v6.8.7.4 close and
-touches no file that branch changed. Ty merges v6.8.7.4 first, then this branch, then starts the grid on `main`.
+Branch `claude/grid-modernization`, from `main` `2cb96156` (v6.8.7.3). It runs alongside the v6.8.7.4 close and touches no
+file that branch changed (`git diff --name-only main...origin/claude/locai-v6-8-7-4-gate-0-546rz2`). Ty merges v6.8.7.4
+first, then this branch, then starts the grid on `main`.
 
-**Status:** in progress (not ready to run).
+**Status:** in progress. A full local grid (Linux, Node 24, Swift 6.0.3) is running; its results and the run instructions follow when it ends.
 
 ## The runs, one cause each
 
-Read with `node scripts/grid-diagnose.mjs --run <id>` (or a log saved with `gh run view <id> --log`).
+Read with `node scripts/grid-diagnose.mjs --run <id>`, or with a log saved by `gh run view <id> --log`.
 
 | Run | What | Cause | Kind |
 |---|---|---|---|
-| 43734884754 | Milestone grid attempt 1 (`main` `25e25e69`, sandbox) | pip had no ready-made Pillow wheel for Python 3.15 and tried to compile it. Nothing was tested. | Environment (fixed in v6.8.7.3) |
-| 43738723676 | Milestone grid attempt 2 (`61ed832a`, sandbox) | Native preflight: the screen-geometry simulation did not compile. That build's preflight dropped the compiler output, so this log alone cannot say why. | (see the next row) |
-| 43740736827, 43743421101 | Screen-geometry diagnostic (`f6baa6e6`, `main` `2cb96156`, sandbox) | Swift 6.4.2 rejects `tests/support/screen-geometry/scenarios.swift` lines 23–24: `error: argument passed to call that takes no arguments` at each `CGRect(x:y:width:height:)` written inside an array literal. No error in the product file `ScreenGeometry.swift`. | Test code |
+| 43734884754 | Milestone grid attempt 1 (`main` `25e25e69`, sandbox) | pip had no ready-made Pillow wheel for Python 3.15, tried to compile it and failed. Nothing was tested. | Environment, fixed in v6.8.7.3 |
+| 43738723676 | Milestone grid attempt 2 (`61ed832a`, sandbox) | Native preflight: the screen-geometry simulation did not compile. That build's preflight dropped the compiler output, so this log alone cannot say why; the next row does. | See next row |
+| 43740736827, 43743421101 | Screen-geometry diagnostic (`f6baa6e6`; `main` `2cb96156`; sandbox) | Apple Swift 6.4.2 rejects `tests/support/screen-geometry/scenarios.swift` lines 23–24: `error: argument passed to call that takes no arguments` at each `CGRect(x:y:width:height:)` written inside an array literal. No error in the product file `ScreenGeometry.swift`. | Test code, **fixed** |
 
-**There is no third milestone-grid run.** `gh run list --workflow milestone-full-grid.yml` ends at attempt 2. The run
-that "failed differently" after attempt 2 is the screen-geometry diagnostic (above), which fired on the push and on the
-merge to `main`; it was the first log to carry the compiler's own error.
+**There is no third milestone-grid run.** `gh run list --workflow milestone-full-grid.yml` ends at attempt 2. The runs
+that "failed differently" after attempt 2 are the two screen-geometry diagnostic runs above. They fired on the push and on
+the merge to `main`, and were the first logs to carry the compiler's own error.
+
+Earlier grid for comparison: run 43072103525 (2026-11-11, `d6603f98`, GitHub Linux, Swift 6.4.2) ran to the end, 419 of
+421 passed, 21 minutes in all.
+
+## What changed on this branch
+
+1. `scripts/grid-diagnose.mjs` (+ test): names the one cause a run stopped on, with the evidence lines (house rule 15).
+2. `tests/support/screen-geometry/scenarios.swift`: the G5 window frames are named before the array, in the form the same
+   file already uses and Swift 6.4.2 accepted. Same windows, same checks. One change.
+3. The grid no longer stops before any test when a native simulation fails. Every simulation is tried and each failure is
+   recorded with its compiler output; the run fails and the verify step lists it, but all tests still run and report
+   (`scripts/preflight.mjs` `collectNative`, `scripts/run-suites.mjs`, `milestone-full-grid.yml`). Metadata problems
+   still stop it.
+4. The screen-geometry diagnostic also runs all eight native simulations and fires when Swift scenario files, a
+   simulation or the preflight change, so the sandbox compiles a Swift change before Ty starts a grid.
+5. `tai-native-rail.tsx` builds again: it mounts the production panels the retired wrapper held.
+6. `tai-vision-evidence.tsx`: the private-cloud quota read is not counted as a capture.
+7. Documentation: `docs/TESTING.md` (milestone lane on `locai-sandbox`, diagnosis), `docs/TEST_DISPOSITION.md` ("Where
+   tests run, and the known failures").
+
+## Verified (Linux container; never owner-Mac acceptance)
+
+- Linux Swift 6.0.3: screen-geometry 5 of 5; `node scripts/preflight.mjs --native` passes all 8 simulations.
+- A stand-in failing compiler: 8 simulations recorded FAIL with evidence, the selected test still ran, exit 1, and the
+  verify step (lifted from the workflow) refused the run. With real Swift: PASS, and the verify step accepted it.
+- `grid-diagnose` on the five real logs names each cause as above; 7 of 7 tests pass. `modernization-preflight.test.mjs` 13 of 13.
+- Swift 6.4.2 on the sandbox: **not yet seen.** The diagnostic workflow fires on this branch's Swift change when the
+  sandbox VM is on; its run is the receipt.
+- Full local grid: running.
+
+## What cannot run on the sandbox Mac
+
+Nothing in the grid. The grid runs `tests/` and needs Node 24, a Python with a ready-made Pillow 11.3.0 and `swiftc`.
+The sandbox has all three. What needs **Apple Intelligence**, a **camera** or **full Xcode** is a probe step, run on Ty's
+Mac by the probe stages: `evals-package-build` (full Xcode's `TestingMacros` plugin), the `knowing`, `ready`, `hands`,
+`insights`, `pickup` and `onit` stages (Apple's model), and the `desk-*`, `pickup-*` and `hands-*` stages (camera and the real
+desk). Details: `docs/TEST_DISPOSITION.md`, "Where tests run".
+
+## The quick lane: why it escalates on every large change
+
+Measured on the v6.8.7.4 tip `940bfeea`:
+
+- **It plans against `origin/main`, not against the push.** Both the sandbox's `ci-quick-lane` probe and
+  `lightweight-qualification.yml` compare the whole branch with `main`. So the selection grows with every gate: 308 changed
+  files select 249 tests, 1,011 s against the 240 s budget (E4). The 104 protected tests run and 145 are deferred.
+- **Registering a new test touches `suites.ts`, which is an E1 "broad" file.** Most gates add a test, so most branches
+  carry E1 from their first gate.
+- **Mac probe scripts have no tests.** 44 UNCOVERED, nearly all `scripts/probe/probes/*.mjs`, which the probe kit runs on
+  Ty's Mac.
+- Planned **per push** (each commit against its parent), the same branch mostly fits: of its last 12 commits, 9 plan at
+  8–195 s with no E4, and 7 have no escalation at all. E1 comes on the 4 that edit `suites.ts`, and E4 on 3 of those
+  (512–785 s). One more is UNCOVERED by probe scripts alone.
+
+## Questions for Ty
+
+1. **Mark four Swift tests so Linux skips them.** `v686-iphone-senses`, `tai-voice-yield`, `v687-hands-rules` and
+   `tai-voice-bargein` compile Swift but are not in `REQUIRES_SWIFT_TESTS`. Without Swift they FAIL instead of NOT RUN
+   (needs macOS), and the sandbox's Swift-only step never runs them. That is how the screen-geometry error reached the grid
+   unseen. **Recommendation:** yes; a three-line change to `src/utils/bench/suites.ts` after v6.8.7.4 merges (that branch
+   changes the file).
+2. **Remove five checks of Grok-template files that were never in this repository?** `brand-check` (3) and
+   `write-atomic` (1) pin the wording of `.grok/skills/og/…` and an archived AGENTS file; `grok-pwa-plugin` (1) asserts a
+   Nitro `serverDir` line `vite.config.ts` never had. They fail in every fresh clone. **Recommendation:** yes, remove
+   those five checks (house rule 13); keep the rest of each file. `with-app-env` (3) and `check-auth-invariant` (1) need
+   the developer's own git-ignored `.grok/app-env.json`. **Recommendation:** rewrite them to use a temporary workspace,
+   because `with-app-env` test 6 also fails on a Mac whose file holds provider keys. Nothing removed until you say yes.
+3. **`tai-vision-evidence`, the rest of the camera-look case.** After this branch's fix it stops where it opens the manual
+   Look diagnostics through "TAI Diagnostics", retired in v6.8.7.2; the pane is now under TAI Tuning › What TAI can do ›
+   Vision. On the v6.8.7.4 tip it stops earlier, on the new prompt layout. **Recommendation:** rewrite the navigation and
+   the prompt check right after v6.8.7.4 merges (`TaiAppHost.tsx` is that branch's). Until then it fails in the grid.
+4. **`v6873-desk-routing`: a product bug, not the test.** Since `c058a6f1` the desk decision is only asked for turns the
+   conversation pre-screen flags, and "What is this?" and "Where do I start?" are not flagged, so no desk look is taken.
+   This is the likely reason "Where do I start?" was never seen working on your Mac. **Recommendation:** with the desk live,
+   a question (ending "?", or starting with what, where, which) gets the desk decision. It fails the same way on the
+   v6.8.7.4 tip, and the code (`hybridBrain.ts`, `router/conversation.ts`) is that branch's; fix it there or right after
+   the merge, then confirm with `desk2-where-to-start`.
+5. **`tai-voice-bargein`: two "known limit still reproduces" checks now fail because the limit is fixed.** Since `5e8f6cd7`
+   a recognised "wait …" stops TAI even when the energy gate refuses, so music in the room and a voice on channel 1 now
+   interrupt correctly. **Recommendation:** keep measuring the energy gate's limits by giving those scenarios ordinary
+   (non-command) speech, and report the command-word path as handled. The file and its scenarios are the v6.8.7.4
+   branch's.
+6. **The quick lane.** **Recommendation, no change made:** (a) plan each push against the commit before it (the pushed
+   "before"), keeping `origin/main` for the pull request; (b) treat a `suites.ts` change that only adds entries to a
+   regression list as "a test was registered", not E1; (c) count `scripts/probe/probes/*.mjs` as covered by the probe kit,
+   not UNCOVERED. Each changes the selection, so each needs your yes.
+7. **The first sandbox grid will not be green** (questions 3–5 and any rows below). Do you want those named in
+   `KNOWN_FAILING` (executed, reported, not blocking) for that run, or fixed first? **Recommendation:** fix 4 and 5 on the
+   v6.8.7.4 branch if it is still open; otherwise list them as known failures with the question number, so one grid run
+   gives the whole picture.
+
+## When the grid is ready
+
+Not yet: written when the local grid ends.

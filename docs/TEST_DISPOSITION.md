@@ -2,6 +2,11 @@
 
 > v6.8.7 recovery: both #102 vision tests return to blocking status. Their launcher fixtures omitted `/tai/triggers/notices` and returned `{ok:true}`; the trigger wrapper failed before any look. Supplying the real empty `{notices:[]}` response restores all existing capture, hash-binding, Stop and retention assertions. Focused production-mounted checks pass; historical 404/411 evidence stays unchanged. The original disposition below is historical where it calls these tests held.
 
+> Grid modernization (2026-11-17, branch `claude/grid-modernization`): where each test can run and the known failures,
+> one cause each, are in [Where tests run, and the known failures](#where-tests-run-and-the-known-failures-grid-modernization-2026-11-17)
+> at the end of this page. No test was removed, held or weakened; the questions for Ty are in
+> `docs/build-contract/grid-modernization/RESUME.md`.
+
 # Test disposition and execution tiers (v6.8.6.4 Gate 2, reissue 1)
 
 **Status: APPROVED by Ty at Owner Stop A (2026-11-07), including the 13 deletions and the tiers. Carried out in Gate 3:**
@@ -623,3 +628,68 @@ Each section heading counts the test files in the tree at v6.8.7.3 (457 in all),
 | `remote-lane-ui.tsx` | Keep | Change-impact | — | 0.5 s | Protects: mounted real publication status and retry. |
 | `remote-lane.ts` | Keep | Change-impact | Security, Governor | 4.4 s | Protects: real helper checkpoint publishes and recovers; publication failure not verification failure; execution latch actual entrypoints. |
 | `surface-handoffs.ts` | Keep | Change-impact | — | 0.5 s | Protects: explicit request matrix; draft with provenance and review gate; structured repair request. |
+
+## Where tests run, and the known failures (grid modernization, 2026-11-17)
+
+### Where tests run
+
+| Place | Swift | Apple Intelligence | Camera | Full Xcode | What runs there |
+|---|---|---|---|---|---|
+| Claude's Linux container | not installed (a builder can add Linux Swift) | no | no | no | The quick lane. Swift files report NOT RUN. |
+| GitHub's hosted Linux runner | yes | no | no | no | Nothing now: the hosted Actions budget is used up. |
+| **Sandbox Mac** (`locai-sandbox`, a Tart VM, 8 GB) | Apple Swift 6.4.2, Command Line Tools | no | no | no | `sandbox-ci` on every `claude/**` push; the screen-geometry diagnostic (all eight native simulations) when Swift changes; **the milestone grid**, started by Ty with runner `locai-sandbox`. |
+| Ty's Mac | yes | yes | yes | yes | The probe stages (`docs/PROBE_KIT.md`). |
+
+**Everything in the milestone grid can run on the sandbox Mac.** The grid runs `tests/` only. It needs Node 24, a Python
+with a ready-made Pillow 11.3.0 (the Qwen-fixture tests) and `swiftc` (the native preflight and the Swift-compiling
+tests). No grid test uses Apple Intelligence, a camera or full Xcode: those are scripted there.
+
+**What cannot run on the sandbox Mac, and where it runs instead (Ty's Mac, probe stages):**
+- **Full Xcode:** `evals-package-build` (in both `ci` and `sandbox-ci`). The LocAIEvals package's tests need the
+  `TestingMacros` compiler plugin, which only full Xcode has. On the sandbox it fails with `plugin for module 'TestingMacros'
+  not found` and `xcodeUsed: false` (owner-accepted, v6.8.7.3 exception 11). It counts on Ty's Mac `ci` stage.
+- **Apple Intelligence** (Apple's on-device model, its private cloud, Evaluations): the `knowing`, `ready`, `hands`,
+  `afm-native-context`, `insights`, `pickup` and `onit` stages.
+- **Camera and the real desk:** the `desk-*`, `pickup-*` and `hands-*` stages.
+- **Ty at the keyboard, the running app, notifications:** `locai-launcher` and `capture-shield-gallery` in `ci`, and every stage
+  that asks him a question.
+
+### Script tests that fail in every fresh checkout (not Linux-specific)
+
+The five "Linux-only" script tests are not about Linux. Each reads a file from the Grok app template this project started
+from, and that file is not in this repository. So they fail in any fresh clone: the Linux container, GitHub's runner and the
+sandbox Mac alike. None is in the milestone grid (it runs `tests/` only); they run in the quick lane when a change selects
+them. Measured on `main` `2cb96156`.
+
+| File | Failing | Cause | Whose fault | Needs |
+|---|---|---|---|---|
+| `scripts/brand-check.test.mjs` | 3 of 29 | They read `.grok/skills/og/SKILL.md` and `docs/archive/retired-in-v6.8.1/AGENTS_root_legacy.md` and pin their wording. Neither file has ever been in this repository's history. | The test's (paperwork, house rule 13) | Ty's yes to remove the three wording checks (question 2) |
+| `scripts/write-atomic.test.mjs` | 1 of 11 | Reads `.grok/skills/og/` (`SKILL.md` and `references/`), never in this repository. | The test's (paperwork) | Same |
+| `scripts/grok-pwa-plugin.test.mjs` | 1 of 47 | Asserts `vite.config.ts` has `serverDir: "./server"` (the template's Nitro wiring). This repository's `vite.config.ts` has never had it. | The test's (template drift) | Ty's yes to drop that one assertion |
+| `scripts/with-app-env.test.mjs` | 3 of 12 | Read the developer's own `.grok/app-env.json`, which is git-ignored because it may hold provider keys. A fresh checkout has none. | The environment's | A set-up workspace (Ty's Mac). Note: one of them expects the file to be exactly `{"VITE_AUTH_ENABLED":"false"}`, so it would also fail on a Mac whose file holds keys |
+| `scripts/check-auth-invariant.test.mjs` | 1 of 11 | Same file: "the build side resolves the template's shipped app-env" | The environment's | Same |
+
+### Swift-compiling tests the Linux skip does not cover yet
+
+Four tests compile a Swift simulation but are not in `REQUIRES_SWIFT_TESTS`, so without `swiftc` they FAIL instead of
+reporting NOT RUN (needs macOS), and the sandbox's "Swift-only test files" step never runs them. That is how the
+screen-geometry compile error reached the grid unseen: `v686-iphone-senses.ts` is its only test.
+
+| File | Simulation | Linux Swift 6.0.3 on `main` |
+|---|---|---|
+| `tests/live-session/v686-iphone-senses.ts` | screen-geometry | PASS |
+| `tests/live-session/tai-voice-yield.ts` | bargein | PASS |
+| `tests/live-session/v687-hands-rules.ts` | hands rules | PASS |
+| `tests/live-session/tai-voice-bargein.ts` | bargein | FAIL, see below |
+
+Adding them is a change to `src/utils/bench/suites.ts`, which the v6.8.7.4 branch also changes, so it waits for Ty (question 1).
+
+### Inherited failures
+
+| File | Case | Cause | State |
+|---|---|---|---|
+| `tests/mounted-ui/tai-native-rail.tsx` | did not build | v6.8.7.2 (`bdd881f8`, D9) retired the `TaiNativeRail` wrapper; its panels moved to Insights › Health. | **Fixed:** mounts the same production panels directly; every behaviour assertion kept. The wrapper's lazy-read check is tested in `v6872-insights-health.tsx`. Passes on `main` and on the v6.8.7.4 tip. |
+| `tests/mounted-ui/tai-vision-evidence.tsx` | `v6851.c.one_camera_look_inspected_confirmed_answered_and_graded` | (1) Since v6.8.7.3 D1 the conversation shows the private-cloud quota line, which reads `privateCloud.quota` through the native bridge; "the clarification captures nothing" counted every native call. (2) Then: the manual Look diagnostics moved (v6.8.7.2 D9 retired TAI Diagnostics; it now sits under TAI Tuning › What TAI can do › Vision). | (1) **Fixed** (that one read is not counted; looks, consents and every other call still are). (2) Open, question 3. On the v6.8.7.4 tip it stops earlier, on the new prompt layout (`LOOK (this reply only)`). |
+| `tests/live-session/v6873-desk-routing.ts` | `nothing_indicated_no_look_and_one_decision`, `decision_desk_takes_a_desk_look_and_answer_by_number_highlights` | **Product, not the test.** Since `c058a6f1` (after Ty's desk-2 run) the desk decision is asked only for turns the conversation pre-screen flags, and its question words have no plain "what is" or "where". So "What is this?" and "Where do I start?" never reach the desk decision and no desk look is taken. This is likely why "Where do I start?" was never seen working on Ty's Mac. | Open, question 4. The code is in `hybridBrain.ts` and `router/conversation.ts`, both changed on the v6.8.7.4 branch; it fails the same way on that tip. |
+| `tests/live-session/tai-voice-bargein.ts` | `v685.gate_b.scripted_reproduction`, `v685.closure.aligned_gate_capture_paths` | Since `5e8f6cd7` (v6.8.7.3 Checkpoint A, recognition-led interruption) a recognised "wait …" stops TAI even when the energy gate refuses. So the music-in-the-room scenario and the channel-0 measurement now interrupt correctly, and the test's "this known limit still reproduces" checks fail. Passed in the last full grid (run 43072103525, `d6603f98`, before that commit). | Open, question 5. The file is changed on the v6.8.7.4 branch, and it fails the same way on that tip. |
+

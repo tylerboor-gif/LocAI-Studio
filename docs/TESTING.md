@@ -50,13 +50,16 @@ The selector is `scripts/quick-lane.mjs`. Its data:
 
 It selects a test when the test itself changed, when the change touches a file the test imports directly (including through `tests/support/` helpers), or when it touches a path the test reads by name. A test that walks a whole folder, such as `src`, is also selected, but that doesn't count as coverage of the file, so E2 can still apply. Script tests (`scripts/**/*.test.mjs`) run with `node --test` and are selected by import.
 
-**Swift simulations:** about ten live-session tests compile Swift. Without `swiftc` (for example in Claude Code's Linux container) they report NOT RUN, which counts as a failure, never a pass. GitHub's Linux runner has Swift.
+**Swift simulations:** about fourteen live-session tests compile Swift. Without `swiftc` (for example in Claude Code's Linux container) they report NOT RUN, which counts as a failure, never a pass; the ten listed in `REQUIRES_SWIFT_TESTS` are reported NOT RUN (needs macOS) instead. GitHub's Linux runner and the sandbox Mac have Swift. A Swift change is compiled by the sandbox's own toolchain on push by the screen-geometry diagnostic workflow (all eight simulations), before a grid is started.
 
 ## Milestone lane (on purpose only)
 
-All Keep and Rewrite tests, plus the held tests, run uncached on GitHub against one exact commit:
+All Keep and Rewrite tests, plus the held tests, run uncached against one exact commit:
 
 - Workflow **"LocAI milestone full grid (manual only, NOT release)"** (`.github/workflows/milestone-full-grid.yml`). Start it by hand with the 40-character SHA and `AUTHORIZE_FULL_GRID`.
+- **Runner:** GitHub's hosted Actions budget is used up, so choose **`locai-sandbox`** (the self-hosted sandbox Mac; the VM must be on). It has Node 24, a Python with a ready-made Pillow, and Apple's Swift 6.4.2 from the Command Line Tools, which is everything the grid needs. It has no Apple Intelligence, no camera and no full Xcode. No grid test needs those: they are probe steps on Ty's Mac (see `TEST_DISPOSITION.md`, "Where tests run").
+- **Before any test,** the grid compiles and runs the eight native Swift simulations. If one does not pass, the run is marked failed and the verify step lists it, but every test still runs and reports (grid modernization, 2026-11-17; before that, one failed simulation stopped the run with nothing tested).
+- **When a run fails,** `node scripts/grid-diagnose.mjs --run <run id>` reads its log and names the step that failed and why, in one line, with the evidence lines. It reads logs only.
 - It's required at least once per build on the candidate SHA before the merge decision, once per build, after all escalations are batched.
 - Held tests (`HELD_TESTS`, issue #102) and named known failures (`KNOWN_FAILING`) are executed and reported, but they don't block while listed. Everything else must pass.
 - A green milestone run is automated evidence only. Mac, device and paid-provider checks are separate; the probe kit (`docs/PROBE_KIT.md`) covers the Mac.
