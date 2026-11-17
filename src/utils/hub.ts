@@ -5429,8 +5429,11 @@ export async function readJobOutputFile(job: HubJob, path: string): Promise<{ ok
 /** Map a set of check results onto the outcome's verifier field. */
 export function verifierVerdict(results: CheckResult[]): 'passed' | 'failed' | 'skipped' {
   if (!results.length) return 'skipped';
+  /* v6.8.7.5 Gate 0 (F2) — one rule: a real failure wins over an inconclusive check beside it. Before this, any
+     inconclusive result turned a real failed check into "succeeded, unverified". */
+  if (results.some(r => !r.passed && !r.inconclusive)) return 'failed';
   if (results.some(r => r.inconclusive)) return 'skipped';
-  return results.every(r => r.passed) ? 'passed' : 'failed';
+  return 'passed';
 }
 
 /** Pure mapping used by production settlement and deterministic fixtures. */

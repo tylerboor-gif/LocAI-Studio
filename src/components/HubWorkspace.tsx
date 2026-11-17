@@ -101,6 +101,7 @@ import { freezeBuildPlanText, stageBuildPlan } from '../utils/bench/buildPlanInt
 import { IntegrationBatchCards, useIntegrationBatchRunner } from './IntegrationBatchCard';
 import { describeCoverage } from '../utils/hubClaimCoverage';
 import { jobActions, jobBlockers, runnableTasks } from '../utils/hubJobActions';
+import { watchHubEdge } from '../utils/hubEdge';
 import { healDiscard, healExport, healPackage, healStageFromPath, healStageRoot, healDownloadUrl } from '../utils/healClient';
 import { buildFromPlanIncompleteReason } from '../utils/candidatePackage';
 
@@ -240,6 +241,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   useIntegrationBatchRunner(engine, jobs, jobsReady, presets.roles, catalogs);
   const [projects, , projectsReady] = useSharedProjects();
   const ledger = useSyncExternalStore(subscribeLedger, getLedger, getLedger);
+  /* v6.8.7.5 Gate 0 (F1) — the bottom-edge row the hub-0 probe reads (numbers and flags only). */
+  useEffect(()=>active?watchHubEdge():undefined,[active]);
   useEffect(()=>{if(!active||!jobsReady||typeof requestAnimationFrame==='undefined')return;let second:number|undefined;const frame=requestAnimationFrame(()=>{second=requestAnimationFrame(hubFirstUsefulFrame);});return()=>{cancelAnimationFrame(frame);if(second!==undefined)cancelAnimationFrame(second);};},[active,jobsReady]);
   const [activeId, setActiveId] = useState('');
   const [view, setView] = useState<'team' | 'board' | 'crew' | 'ledger'>('board');

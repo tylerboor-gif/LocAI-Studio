@@ -20,8 +20,21 @@ import { gradePlan } from './planGrading';
 import { PERMANENT_SUITES, releaseManifest, RELEASE_MANIFESTS } from './suites';
 import { SUITE_INTENT } from './planIntent';
 
-/** The release the Bench qualifies by default: the newest manifest. */
-export const CURRENT_BENCH_RELEASE = RELEASE_MANIFESTS[RELEASE_MANIFESTS.length - 1].version;
+/** Numeric dotted-version order: 6.8.10 is newer than 6.8.9, and 6.8.7 is newer than 6.8.6.6. */
+export function compareReleaseVersions(a: string, b: string): number {
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/** The release the Bench qualifies by default: the newest manifest by version. v6.8.7.5 Gate 0 (F11): the list is not
+ *  kept in order (newest-first, then older blocks appended), so its last entry was 6.7.4, not the newest. */
+export const CURRENT_BENCH_RELEASE = RELEASE_MANIFESTS
+  .map(m => m.version)
+  .reduce((newest, v) => (compareReleaseVersions(v, newest) > 0 ? v : newest));
 
 /** §12 — the lanes, and what each one is FOR. Data only; no execution here. */
 export const BENCH_LANES: BenchLane[] = [

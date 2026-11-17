@@ -759,7 +759,8 @@
     "onit-close-hb-wake": {"title": "Heartbeat after sleep for the close (about three and a half minutes): Ty sleeps the Mac about two and a half minutes and wakes it; a wake beat must follow, with the gap that made it (C3)", "kind": "module", "module": "scripts/probe/probes/onit-close-hb-wake.mjs", "platform": "darwin", "timeoutSec": 900},
     "onit-close-hb-notification": {"title": "A notification opening Today for the close (under a minute): Ty clicks a TAI notification if one was shown; NOT RUN if none was", "kind": "module", "module": "scripts/probe/probes/onit-close-hb-notification.mjs", "platform": "darwin", "timeoutSec": 300},
     "onit-close-fm": {"title": "One on-device fm call (report only, C6): `fm respond` on LocAI's own fixed sentence, with Apple's on-device model. The private cloud is no longer asked for here: Apple allows it to fm only from the Terminal app, and the shortcut stays the route", "kind": "module", "module": "scripts/probe/probes/onit-close-fm.mjs", "platform": "darwin", "timeoutSec": 180, "detail": true},
-    "onit-typed-output": { "title": "Qwen's 'Follows instructions exactly': the old wording against the new one on the same five messages (harness or model?)", "kind": "module", "module": "scripts/probe/probes/onit-typed-output.mjs", "platform": "darwin", "timeoutSec": 900, "detail": true }
+    "onit-typed-output": { "title": "Qwen's 'Follows instructions exactly': the old wording against the new one on the same five messages (harness or model?)", "kind": "module", "module": "scripts/probe/probes/onit-typed-output.mjs", "platform": "darwin", "timeoutSec": 900, "detail": true },
+    "hub-edge": { "title": "Hub bottom edge (about one minute): Ty opens a job in Hub › Mission Control and answers y; the probe reads the page's own row for this commit. The Hub, its page and the jobs column must reach the window's bottom (within 1 px). Pixels and true/false only", "kind": "module", "module": "scripts/probe/probes/hub-edge.mjs", "platform": "any", "timeoutSec": 180 }
   },
   "stages": {
     "foundations-a": [
@@ -1120,6 +1121,7 @@
     "onit-close-speed": ["kit-self-check", "locai-launcher", "onit-close-thinking", "onit-a-voice-start", "onit-a-qwen-cache", "onit-a-load"],
     "onit-close-jobs": ["kit-self-check", "locai-launcher", "onit-close-jobs", "onit-a-load"],
     "onit-close-heartbeat": ["kit-self-check", "locai-launcher", "onit-b-heartbeat-state", "onit-close-hb-start", "onit-close-hb-speak", "onit-close-hb-wake", "onit-close-hb-notification", "onit-b-heartbeat-silence"],
-    "onit-close-week": ["kit-self-check", "locai-launcher", "onit-week", "onit-week-waits", "onit-a-cut-offs", "onit-a-starts", "onit-a-head-start", "onit-b-mac-governor", "onit-b-mac-idle", "onit-close-fm"]
+    "onit-close-week": ["kit-self-check", "locai-launcher", "onit-week", "onit-week-waits", "onit-a-cut-offs", "onit-a-starts", "onit-a-head-start", "onit-b-mac-governor", "onit-b-mac-idle", "onit-close-fm"],
+    "hub-0": ["kit-self-check", "locai-launcher", "hub-edge"]
   }
 }

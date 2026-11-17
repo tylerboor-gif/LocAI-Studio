@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert';
 import { readdirSync, statSync } from 'node:fs';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 import { PERMANENT_SUITES, RELEASE_MANIFESTS, releaseManifest, releaseManifestProblems, suiteForTestPath } from '../../src/utils/bench/suites';
-import { BENCH_CASES, casesForLanes, CURRENT_BENCH_RELEASE } from '../../src/utils/bench/report';
+import { BENCH_CASES, casesForLanes, CURRENT_BENCH_RELEASE, compareReleaseVersions } from '../../src/utils/bench/report';
 import { BENCH_PROFILES } from '../../src/utils/bench/profiles';
 
 const testDirs = readdirSync('tests').filter(d => d !== 'support' && statSync(`tests/${d}`).isDirectory());
@@ -22,8 +22,10 @@ proves({ claim: 'bench.release_manifest', id: 'v6666.b.manifest_valid', evidence
   const m = releaseManifest('6.6.6.6')!;
   assert.ok(m, 'v6.6.6.6 manifest exists');
   assert.deepEqual(releaseManifestProblems(m, testFiles), []);
-  /* v6.6.6.8 — the current release is the NEWEST manifest (never hard-coded here). */
-  assert.equal(CURRENT_BENCH_RELEASE, RELEASE_MANIFESTS[RELEASE_MANIFESTS.length - 1].version);
+  /* v6.6.6.8 — the current release is the NEWEST manifest (never hard-coded here). v6.8.7.5 Gate 0 (F11): newest by
+     version, not the list's last entry; the list is not kept in order. */
+  for (const other of RELEASE_MANIFESTS) assert.ok(compareReleaseVersions(CURRENT_BENCH_RELEASE, other.version) >= 0, `${CURRENT_BENCH_RELEASE} is at least ${other.version}`);
+  assert.ok(compareReleaseVersions('6.8.10', '6.8.9') > 0 && compareReleaseVersions('6.8.7', '6.8.6.6') > 0 && compareReleaseVersions('6.8.7', '6.8.7') === 0);
   for (const m of RELEASE_MANIFESTS) assert.deepEqual(releaseManifestProblems(m, testFiles), [], `manifest ${m.version} is valid`);
   // A manifest names only NEW regressions; retained contracts come from suites.
   assert.ok(m.newRegressions.every(r => !/v666\d/.test(r)));
