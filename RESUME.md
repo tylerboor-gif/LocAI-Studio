@@ -1,6 +1,6 @@
 # v6.8.7.5 — Bring It Home
 
-**IN PROGRESS · Gate 1 done (pushed), Gate 2 next (same or fresh Fable session) · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
+**IN PROGRESS · Gate 1 done (pushed), Gate 2 next (fresh Fable session) · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
 
@@ -11,7 +11,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 
 ## Next steps
 
-1. **Gate 2**, with the planner's kickoff (same or fresh Fable session). No owner checkpoint after Gate 1.
+1. **Gate 2**, in a fresh Fable session with the planner's kickoff. No owner checkpoint after Gate 1.
 2. **Ty:** Checkpoint 0 (Gate 0's Hub edge) is still open, five minutes, steps in [GATE_0](docs/build-contract/v6.8.7.5/GATE_0.md#checkpoint-0-ty-5-minutes).
 
 ## Questions for Ty
@@ -38,3 +38,4 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - Never read `src/utils/hub.ts` whole.
 - `npm ci --ignore-scripts`; `git fetch --unshallow origin` for the quick lane.
 - Ty pulls in GitHub Desktop; never ask him to check out a commit.
+- Gate 2 starts from: `hubCommands(engine)` for every button; `jobThread(job, { roleId | taskId })` for the entries; `waitingOnOwner(job)` for every "Waiting on you" mark; `askOwnerOffer` for the tool-list note. Making Job the default tab will move mounted tests that expect the Board first.
