@@ -116,7 +116,11 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await say('TAI, visual analysis');
     await until(() => /Screen or camera\?/.test(host.textContent ?? ''), 'TAI asked which source');
     assert.equal(lookState().phase, 'clarifying'); assert.equal(sheet(), null, 'the question opens nothing');
-    assert.equal(calls.filter(c => /\/tai\/native\/(look|consent\/grant|invoke)/.test(c.path)).length, 0, 'the clarification captures nothing');
+    // Grid modernization (2026-11-17): since v6.8.7.3 D1 the conversation shows Apple's private-cloud quota line, which
+    // reads privateCloud.quota through the native bridge. That read captures nothing, so it is not counted here; every
+    // other native call (a look, a consent, any other invoke) still is.
+    const pccQuotaRead = (c: { path: string; body?: unknown }) => c.path === '/tai/native/invoke' && (c.body as { module?: string; op?: string } | undefined)?.module === 'privateCloud' && (c.body as { op?: string }).op === 'quota';
+    assert.equal(calls.filter(c => /\/tai\/native\/(look|consent\/grant|invoke)/.test(c.path) && !pccQuotaRead(c)).length, 0, 'the clarification captures nothing');
     assert.equal(horizon.state.visionStage, 'none');
     // v6.8.5.3 Gate B: the typed answer IS the authorization — one grant, one capture, the automatic SHA binding and one
     // local analysis on this turn. No selection pane and no "Show TAI this image" card.
