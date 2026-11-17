@@ -45,7 +45,9 @@ export interface TaiTurnRecord {
    *  its line), `cancelled`, `waiting`/`postponed` (the reply ended before the deadline). */
   ackState?: string;
   /** Checkpoint A (C1/C3/C4): where launcher calls spent their time during this turn (telemetry/pageLoad.ts). Numbers only. */
-  load?: { calls: number; pageWorstMs?: number; launcherWorstMs?: number; nativeWorstMs?: number; lagWorstMs?: number; fetches?: number; stalledWorstMs?: number; firstByteWorstMs?: number; openWorst?: number; openKinds?: Record<string, number>; slowOp?: string; stalledNativeMs?: number; stalledStoreMs?: number; stalledModelMs?: number };
+  load?: { calls: number; pageWorstMs?: number; launcherWorstMs?: number; nativeWorstMs?: number; lagWorstMs?: number; fetches?: number; stalledWorstMs?: number; firstByteWorstMs?: number; openWorst?: number; openKinds?: Record<string, number>; slowOp?: string; stalledNativeMs?: number; stalledStoreMs?: number; stalledModelMs?: number;
+    /** Corrective round 3 (K4): the slowest call's wait for the app's main thread, and the turn's calls by name. */
+    slowQueuedMs?: number; ops?: Array<{ op: string; pageMs: number; launcherMs?: number; nativeMs?: number; queuedMs?: number }> };
   /** Checkpoint A (C6): the voice's start for this reply, in parts (ms). `wordsToRequest`: Qwen's or Apple's first words
    *  to the first request to the voice (the first sentence being written); `behindAck`: of that, spent waiting for the
    *  acknowledgment line to finish; `requestToSound`: the voice's own start; `firstSentenceChars`: the first sentence's
@@ -63,12 +65,14 @@ export interface TaiTurnRecord {
     /** v6.8.7.4 D2: characters in the system message's fixed and slow layers, and in the final user message. */
     promptLayers?: { fixedChars: number; slowChars: number; turnChars: number };
     /** Checkpoint A (C5): the warm read before this request (sessionProtocol.ts `warmRead`). */
-    warmRead?: { state: string; history?: boolean; ms?: number; boundaryTokens?: number; agoMs?: number } } | null;
+    warmRead?: { state: string; history?: boolean; ms?: number; boundaryTokens?: number; agoMs?: number; differs?: { kind: string; message: number; offset: number } } } | null;
   outcome: { reaskedWithin30s: boolean; ownerCorrection: boolean; ownerCorrectionBasis?: 'phrase-heuristic'; ownerRating: number | null; cancelledByBargeIn: boolean; delivery: string; endedBy: string | null;
     /** v6.8.7.4 D0: set only when the reply ended interrupted or cancelled. */
     unheardReason?: UnheardReason;
     /** v6.8.7.4 D1.3: Ty's turn was closed and then reopened by a late transcript revision (a cut-off). */
-    cutOff?: true };
+    cutOff?: true;
+    /** Corrective round 3 (K1): what became of a late revision of Ty's turn (restarted, kept, or its new words a new turn). */
+    lateRevision?: string };
   resources: { app: 'voice' | 'senses'; residentBytes: number; memoryPressure: string; thermalState: string } | null;
   /** v6.8.7.4 D3: on a conversation's first turn record: whether it carried on the last conversation (within four hours of its
    *  end) or started fresh, the gap, how many earlier turns came along, and the handover note it started with. */

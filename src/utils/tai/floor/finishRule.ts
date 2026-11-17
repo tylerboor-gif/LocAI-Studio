@@ -32,3 +32,30 @@ export function finishSilenceMs(text: string, tuned: CloseDelays = DEFAULT_CLOSE
   const caps = [tuned.partialTurnDelayMs, tuned.finalTurnDelayMs].filter(n => Number.isFinite(n) && n > 0);
   return Math.min(COMPLETE_REQUEST_SILENCE_MS, ...caps);
 }
+
+/** Corrective round 3 (K1, Ty's decision 2026-11-16): LocAI's own early close is OFF for now. In Ty's session
+ *  tai-mwjxxavm-p1504q LocAI closed "What is that?" after 350 ms while LocAI Voice kept the same turn open, so what he said
+ *  next arrived as revisions of a turn already answered and was dropped. Turns close on Ty's tuned delays (LocAI Voice's
+ *  own close). The rule above is kept, switched off; `setEarlyClose` turns it back on (tests of the rule itself). */
+let earlyCloseOn = false;
+export const earlyCloseEnabled = (): boolean => earlyCloseOn;
+export function setEarlyClose(on: boolean): void { earlyCloseOn = on; }
+
+const normWord = (t: string) => t.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9']+/g, '').replace(/'/g, '');
+/** K1: the words of `revised` that come after everything already answered (`answered`), as written; '' when the revision
+ *  adds no words (a re-recognition of the same request). The answered words are found as a common start; when the
+ *  recognizer re-heard one of them differently ("what is" → "what's"), the last answered word marks where the new words
+ *  begin; failing both, the count of answered words does. */
+export function wordsBeyond(answered: string, revised: string): string {
+  const a = answered.split(/\s+/).map(normWord).filter(Boolean);
+  const tokens = revised.trim().split(/\s+/).filter(t => normWord(t)), r = tokens.map(normWord);
+  if (!a.length || r.length <= a.length - 1) return '';
+  let k = 0; while (k < a.length && k < r.length && a[k] === r[k]) k++;
+  let cut = a.length;
+  if (k < a.length) {
+    const last = a[a.length - 1];
+    const at = r.lastIndexOf(last, Math.min(r.length - 1, a.length + 1));
+    cut = at >= Math.max(0, a.length - 3) ? at + 1 : a.length;
+  }
+  return cut < tokens.length ? tokens.slice(cut).join(' ') : '';
+}

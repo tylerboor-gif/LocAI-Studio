@@ -16,6 +16,7 @@ import { resolveOrigin } from '../origin/turnOrigin';
 import { loadHandoverNote, type LoadedNote } from './handoverNote';
 import { resolveThread, THREAD_INTO_MODES, type CarriedThread, type ThreadDeps } from './thread';
 import { noteNextTopic, topicLine } from './recallTopic';
+import { announceConversationNote } from './conversationNote';
 
 export interface ContinuityDeps extends ThreadDeps {
   loadNote?: () => Promise<LoadedNote | null>;
@@ -48,7 +49,7 @@ export function prepareConversation(sessionId: string, mode: TaiSessionMode | st
   conversations.set(sessionId, c);
   if (conversations.size > MAX) conversations.delete(conversations.keys().next().value!);
   const conv = c;
-  const note = (deps.loadNote ?? (() => loadHandoverNote()))().catch(() => null).then(n => { if (!conv.frozen) conv.note = n; });
+  const note = (deps.loadNote ?? (() => loadHandoverNote()))().catch(() => null).then(n => { if (!conv.frozen) { conv.note = n; if (THREAD_INTO_MODES.has(mode)) announceConversationNote(n?.qwen); } });   // K3: Qwen re-warms with this note
   const thread = (THREAD_INTO_MODES.has(mode) ? resolveThread(sessionId, deps) : Promise.resolve({ thread: null, prior: null }))
     .catch(() => ({ thread: null, prior: null }))
     .then(({ thread: t, prior }) => {

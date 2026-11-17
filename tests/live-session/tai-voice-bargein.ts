@@ -184,6 +184,19 @@ else {
     assert.deepEqual(get('S9-final-closed-then-same-audio-revised').turnTexts, ['show me the three biggest files in downloads'], 'a final-closed turn re-reported with more words stays one turn');
   });
 
+  // v6.8.7.4 corrective round 3 (K1, Ty's session tai-mwjxxavm-p1504q): after TAI's reply to a turn began, more words
+  // reported as an extension of that turn were absorbed into it (and LocAI dropped them). Now they are the next turn.
+  proves({ claim: undefined as never, id: 'v6874.k1.words_after_answered_turn_are_next_turn', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): VoiceTurnEngine absorbLateResult (responseStarted) + withoutCarried; scenarios K1`, detail: 'scripted recognizer results; not the owner Mac' }, () => {
+    const rows = sim.rows as Array<{ scenario: string; listener: string; correct: boolean; turnTexts: string[]; responseTexts: string[] }>;
+    const get = (id: string) => { const r = rows.find(x => x.scenario === id && x.listener === 'voice-turn-engine'); assert.ok(r, id); return r!; };
+    for (const id of ['K1-words-after-answered-turn-with-audio-ranges', 'K1-words-after-answered-turn']) {
+      const r = get(id);
+      assert.deepEqual(r.turnTexts, ['what is that', 'the thing on my screen'], `${id}: two turns; the second without the answered words`);
+      assert.deepEqual(r.responseTexts, ['what is that', 'the thing on my screen'], `${id}: each gets its own reply`);
+      assert.equal(r.correct, true, id);
+    }
+  });
+
   // v6.8.5 voice closure (owner loop C round 3: Blue Yeti Pro over USB, headphones, 87/87 refusals well under the
   // threshold, no owner level ever measured). Scenarios model device channels → converter → recognizer.
   proves({ claim: ['v685.voice_closure_aligned_gate'], id: 'v685.closure.aligned_gate_capture_paths', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): SignalMeter levels of the recognizer's buffer → VoiceTurnEngine.energy; Y1–Y11 capture-path scenarios`, detail: 'scripted capture paths; which one the owner\'s Mac has is measured only there' }, () => {

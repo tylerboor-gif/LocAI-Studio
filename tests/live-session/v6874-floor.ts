@@ -11,7 +11,7 @@ import { createTurnRecorder } from '../../src/utils/tai/telemetry/turnRecorder';
 import { resetTurnTimingsForTests, timedWait, waitsInFlight, noteUnheardCause, recentUnheardCause, setTurnTimingClockForTests } from '../../src/utils/tai/telemetry/turnTimings';
 import { ACK_LINES, ACK_DEADLINE_MS, ACK_LIGHT_DEADLINE_MS, chooseAckLine, noteAckSpoken, resetAcknowledgmentForTests, scheduleAcknowledgment, type AckClock } from '../../src/utils/tai/floor/acknowledgment';
 import { createAckVoiceBank } from '../../src/utils/tai/floor/ackVoice';
-import { COMPLETE_REQUEST_SILENCE_MS, finishSilenceMs } from '../../src/utils/tai/floor/finishRule';
+import { COMPLETE_REQUEST_SILENCE_MS, finishSilenceMs, setEarlyClose, earlyCloseEnabled, wordsBeyond } from '../../src/utils/tai/floor/finishRule';
 import { conversationStartRecord } from '../../src/utils/tai/floor/conversationStart';
 import { registerEarlyWork, resetEarlyStartForTests } from '../../src/utils/tai/floor/earlyStart';
 import { beginTurnFloor, noteTurnDoing, noteTurnPath, resetTurnFloorForTests, type TurnFloorState } from '../../src/utils/tai/floor/turnFloor';
@@ -111,7 +111,7 @@ proves({ claim: undefined as never, id: 'v6874.d1_9.conversation_start_record', 
 });
 
 // ── the scripted LocAI Voice helper ──
-type Cmd = { at: number; cmd: string; utteranceId?: string; text?: string; replyId?: string };
+type Cmd = { at: number; cmd: string; utteranceId?: string; text?: string; replyId?: string; turnId?: string; why?: string };
 let push: (e: HelperEvent) => void = () => {};
 const cmds: Cmd[] = [], events: Array<{ at: number; type: string; utteranceId?: string }> = [];
 const playing = new Map<string, { timers: Array<ReturnType<typeof setTimeout>>; started: boolean }>();
@@ -119,14 +119,15 @@ let startDelay = 20, speakMs = 120, ackMs = 120;
 // The fake launcher's kept acknowledgment audio: a line is "synthesised" once per voice at warm-up (after warmMs), then replayed.
 const kept = new Map<string, Set<string>>(), synthesised: Array<{ voiceId: string; text: string }> = [];
 let warmMs = 150;
+let boundaryCapable = true;   // round 3 (K1): this LocAI Voice takes LocAI's turn boundaries
 const send = (e: HelperEvent) => { events.push({ at: Date.now(), type: e.type, utteranceId: e.utteranceId as string | undefined }); push(e); };
 const bridge: SpeechBridge = {
   get: async () => ({ ok: true, status: 200, body: { running: true, ready: true } }),
   post: async (path, body) => {
     const b = (body ?? {}) as Record<string, unknown>;
     if (path === '/tai/speech/command') {
-      cmds.push({ at: Date.now(), cmd: String(b.cmd), utteranceId: b.utteranceId as string | undefined, text: b.text as string | undefined, replyId: b.replyId as string | undefined });
-      if (b.cmd === 'hello') setTimeout(() => send({ type: 'ready', transcriberAvailable: true, fixture: true }), 1);
+      cmds.push({ at: Date.now(), cmd: String(b.cmd), utteranceId: b.utteranceId as string | undefined, text: b.text as string | undefined, replyId: b.replyId as string | undefined, turnId: b.turnId as string | undefined, why: b.why as string | undefined });
+      if (b.cmd === 'hello') setTimeout(() => send({ type: 'ready', transcriberAvailable: true, fixture: true, ...(boundaryCapable ? { turnBoundary: 1 } : {}) }), 1);
       if (b.cmd === 'start') setTimeout(() => send({ type: 'micStarted' }), 1);
       if (b.cmd === 'ackPrepare') {
         const v = String(b.voiceId), lines = b.lines as string[], have = kept.get(v) ?? new Set<string>();
@@ -161,7 +162,7 @@ const responder: TaiResponder = {
 const records: TaiTurnRecord[] = [], decisions: Array<Record<string, unknown>> = [];
 const recorder = createTurnRecorder({ queue: r => { const i = records.findIndex(x => x.turnId === r.turnId); if (i >= 0) records[i] = r; else records.push(r); }, queueDecision: d => decisions.push(d) });
 async function session(voiceId: string | null = null) {
-  resetTurnTimingsForTests(); setTurnTimingClockForTests(null); resetTurnFloorForTests(); resetAcknowledgmentForTests(); resetEarlyStartForTests();
+  resetTurnTimingsForTests(); setTurnTimingClockForTests(null); resetTurnFloorForTests(); resetAcknowledgmentForTests(); resetEarlyStartForTests(); setEarlyClose(false);
   cmds.length = 0; events.length = 0; asked.length = 0; records.length = 0; decisions.length = 0; replyDelay = 0; stubborn = 0; startDelay = 20; speakMs = 120; ackMs = 120; onAsk = () => {};
   const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder, speechTimeoutMs: 5000 }) }, observe: (e, s) => recorder.observe(e, s) });
   await c.start('qwen-local', { voiceId }); await sleep(10);
@@ -219,7 +220,7 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.no_ack_when_answe
 });
 
 await provesAsync({ claim: undefined as never, id: 'v6874.d1_3.complete_request_closes_after_short_silence', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.onPartial → finishSilenceMs → closeOnCompleteRequest; onFinal absorbs LocAI Voice\'s own close on the same words' }, async () => {
-  const c = await session();
+  const c = await session(); setEarlyClose(true);   // round 3 (K1): the rule is off by default; this proves it when on
   const q = 'What is the capital of France?';
   push({ type: 'partial', turnId: 'apple-u1', text: q, cumulative: true });
   await sleep(COMPLETE_REQUEST_SILENCE_MS - 120);
@@ -245,7 +246,7 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_3.complete_request_
 });
 
 await provesAsync({ claim: undefined as never, id: 'v6874.d1_3.cut_off_counted_and_reply_restarted', evidence: 'production-behavior', sourceRef: 'appleSpeechAdapter.onFinal late revision → noteTurnCutOff + speakReply(late-revision) → turnRecorder cutOff/unheardReason' }, async () => {
-  const c = await session();
+  const c = await session(); setEarlyClose(true);   // round 3 (K1): the rule is off by default; this proves it when on
   replyDelay = 800;
   push({ type: 'partial', turnId: 'apple-u1', text: 'What is the weather like today', cumulative: true });
   await until(() => asked.length === 1, 'closed early and asked');
@@ -419,7 +420,7 @@ await provesAsync({ claim: undefined as never, id: 'v6874.cpa.c2.short_pointing_
   for (const t of ["What's this?", 'whats this', 'what is that', 'Who is that?', 'what are these', 'where does this go']) assert.ok(shortPointingQuestion(t), t);
   for (const t of ['What', 'Whats', 'this', 'what time', 'remind me about this', 'what is the weather like in this town today then']) assert.ok(!shortPointingQuestion(t), t);
   assert.equal(finishSilenceMs("What's this"), COMPLETE_REQUEST_SILENCE_MS, 'two words that lack nothing: the short silence, not Ty’s 2.2 s');
-  const c = await session();
+  const c = await session(); setEarlyClose(true);   // round 3 (K1): the rule is off by default; this proves it when on
   const t0 = Date.now();
   push({ type: 'partial', turnId: 'apple-u1', text: "What's this", cumulative: true });
   await until(() => asked.length === 1, 'closed on the short question', 1500);
@@ -479,6 +480,73 @@ await provesAsync({ claim: undefined as never, id: 'v6874.cpa.c7.ack_record_matc
   await c.interrupt('stop-control');
   await until(() => records.length === 2, 'second record', 3000);
   assert.deepEqual([records[1].ack?.doing, records[1].ack?.heard], ['thinking', false], 'asked for, never reported as sounding: recorded as such');
+  await c.stop();
+});
+
+
+// ── Corrective round 3 (K1): Ty's session tai-mwjxxavm-p1504q. LocAI closed "What is that?" after 350 ms, LocAI Voice kept
+// the same turn open, and everything he said next arrived as revisions of a turn already answered and was dropped. ──
+proves({ claim: undefined as never, id: 'v6874.k1.words_beyond_what_was_answered', evidence: 'production-behavior', sourceRef: 'floor/finishRule.wordsBeyond' }, () => {
+  assert.equal(wordsBeyond('What is that?', 'What is that the thing on my screen'), 'the thing on my screen');
+  assert.equal(wordsBeyond('What is that', "What's that the screen"), 'the screen', 'a re-heard answered word ("what is" → "what\'s")');
+  assert.equal(wordsBeyond('What is that', 'what is that?'), '', 'the same words again: nothing new');
+  assert.equal(wordsBeyond('What is that', 'What is this'), '', 'a re-wording of the same request: nothing new');
+  assert.equal(wordsBeyond('What is that', 'What'), '');
+  assert.equal(wordsBeyond('', 'anything at all'), '');
+  assert.equal(wordsBeyond('What is that the thing on my screen', 'What is that the thing on my screen. What is the capital of France?'), 'What is the capital of France?', 'measured from everything said so far');
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.k1.early_close_off_turns_close_on_tys_delay', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'floor/finishRule.earlyCloseEnabled (off) → appleSpeechAdapter.onPartial: no closeOnCompleteRequest; LocAI Voice\'s own close' }, async () => {
+  const c = await session();
+  assert.equal(earlyCloseEnabled(), false, 'Ty\'s decision: off');
+  push({ type: 'partial', turnId: 'apple-u1', text: 'What is that', cumulative: true });
+  await sleep(COMPLETE_REQUEST_SILENCE_MS + 400);
+  assert.equal(users(c)[0]?.status, 'partial', 'a complete short question is not closed by LocAI');
+  assert.equal(asked.length, 0); assert.ok(!cmds.some(x => x.cmd === 'turnBoundary'), 'LocAI closed nothing, so it names no boundary');
+  push({ type: 'final', turnId: 'apple-u1', text: 'What is that', provisional: false, timing: { closedOn: 'final', partialTurnDelayMs: 2200, finalTurnDelayMs: 2200 } });
+  await until(() => asked.length === 1, 'answered on LocAI Voice\'s close');
+  await until(() => records.length === 1, 'record');
+  assert.equal(records[0].finish?.rule, 'default');
+  await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.k1.words_after_reply_began_are_a_new_turn', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.onFinal late revision → wordsBeyond → new turn (respond); ttsStarted → turnBoundary answered' }, async () => {
+  const c = await session();
+  speakMs = 400;
+  const final = (text: string) => push({ type: 'final', turnId: 'apple-u1', text, provisional: false, timing: { closedOn: 'final', partialTurnDelayMs: 2200, finalTurnDelayMs: 2200 } });
+  final('What is that?');
+  await until(() => replies(c)[0]?.delivery === 'playing', 'TAI is answering');
+  await until(() => cmds.some(x => x.cmd === 'turnBoundary'), 'LocAI names the boundary at the answer\'s first sound');
+  assert.deepEqual(cmds.filter(x => x.cmd === 'turnBoundary').map(x => [x.turnId, x.why]), [['apple-u1', 'answered']]);
+  // An older LocAI Voice (or the recognizer anyway) reports what he said next as more words of the answered turn.
+  final('What is that? The thing on my screen');
+  await until(() => asked.length === 2, 'the new words get their own reply');
+  assert.deepEqual(asked, ['What is that?', 'The thing on my screen'], 'never dropped; never the answered words again');
+  const u = users(c);
+  assert.equal(u[0].text, 'What is that?', 'the answered turn is unchanged');
+  assert.equal(u[1].id, 'apple-u1-l1'); assert.equal(u[1].text, 'The thing on my screen');
+  // The same words once more: nothing new, nothing asked.
+  await until(settled(c), 'answered'); final('What is that? The thing on my screen.');
+  await sleep(200); assert.equal(asked.length, 2);
+  // More words again, measured from everything said so far.
+  final('What is that? The thing on my screen. What is the capital of France?');
+  await until(() => asked.length === 3, 'the third sentence is answered too');
+  assert.equal(asked[2], 'What is the capital of France?');
+  await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.k1.boundary_only_to_a_voice_that_takes_it', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter ready.turnBoundary → sendTurnBoundary; closeOnCompleteRequest → closed' }, async () => {
+  boundaryCapable = false;
+  try {
+    const c = await session();
+    await c.submitTyped('Say something please friend'); await until(() => replies(c)[0]?.delivery === 'heard', 'heard');
+    assert.ok(!cmds.some(x => x.cmd === 'turnBoundary'), 'an older LocAI Voice is sent nothing it would refuse');
+    await c.stop();
+  } finally { boundaryCapable = true; }
+  const c = await session(); setEarlyClose(true);
+  push({ type: 'partial', turnId: 'apple-u1', text: 'What is the capital of France?', cumulative: true });
+  await until(() => asked.length === 1, 'closed early by LocAI (switched on)');
+  assert.deepEqual(cmds.filter(x => x.cmd === 'turnBoundary').map(x => [x.turnId, x.why])[0], ['apple-u1', 'closed'], 'LocAI Voice is told at once, so it starts a new turn');
   await c.stop();
 });
 

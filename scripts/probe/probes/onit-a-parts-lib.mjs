@@ -6,11 +6,11 @@
 // code and numbers or true/false only.
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync, accessSync, constants as fsConstants, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launcher } from './launcher-client.mjs';
-import { loadScript, readTurns, scriptTurns, setScriptSince, getScriptSince } from './onit-lib.mjs';
+import { loadScript, readTurns, scriptTurns, setScriptSince, getScriptSince, warmDifferenceMetrics } from './onit-lib.mjs';
 import { kindStep, deskLookStep as deskLookRead, ASK_LOOK } from './onit-a-lib.mjs';
 import { checkupLayoutsStep as checkupRun, loadCheckupInstructions } from './onit-a-qwen-lib.mjs';
 import { pngOf } from './onit-a-apple-picture-pictures.mjs';
@@ -84,6 +84,7 @@ export function warmReadMetrics(records) {
   put(m, 'backToBackCachedSharePct', median(back)); put(m, 'afterPauseCachedSharePct', median(paused));
   put(m, 'backToBackReadMedianMs', median(backRead)); put(m, 'afterPauseReadMedianMs', median(pausedRead));
   put(m, 'warmReadMedianMs', median(q.map((r) => r.qwen.warmRead?.ms)));
+  Object.assign(m, warmDifferenceMetrics(q));   // R-K3
   return m;
 }
 export async function warmReadStep(ctx) {
@@ -96,6 +97,7 @@ export async function warmReadStep(ctx) {
   const st = await launcher(ctx, '/tai/local/status');
   const p = st.ok ? st.body?.primeStats : null;
   if (p && typeof p === 'object') for (const k of ['asked', 'read', 'remembered', 'yielded', 'refusedBusy', 'refusedNotReady', 'failed', 'systemOnly', 'withHistory', 'workerStarts']) put(m, `launcher${k[0].toUpperCase()}${k.slice(1)}`, Number(p[k]));
+  for (const [k, v] of Object.entries(w)) if (/^differs/.test(k)) m[`week${k[0].toUpperCase()}${k.slice(1)}`] = v;   // R-K3, the week's
   m.launcherCountsRead = !!p;
   if (!m.qwenTurns && !w.qwenTurns) return { status: 'not-run', code: 'NO_QWEN_TURNS', metrics: m };
   const ran = (m.warmRead + m.warmRemembered) > 0 || (p && (p.read + p.remembered) > 0);
@@ -171,6 +173,27 @@ export async function headStartStep(ctx) {
   return { status: 'pass', code: headStartCode(m), metrics: m };
 }
 
+/** R-K4: the turn records' native calls by name (`load.ops`): for the five names seen most often, how many, the app's own time
+ *  (median and worst), how long they waited for the app's main thread (median) and the page's time (median). An op name is a
+ *  code identifier ('senses.appleModel.decide'); its dots become camel case so it is a metric key ('opSensesAppleModelDecide…'). */
+export const opKey = (op) => `op${String(op).split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('').slice(0, 28)}`;
+export function opMetrics(records, top = 5) {
+  const by = new Map();
+  for (const r of records) for (const o of Array.isArray(r?.load?.ops) ? r.load.ops : []) {
+    if (!o || typeof o.op !== 'string' || !/^[A-Za-z][A-Za-z0-9._-]{0,59}$/.test(o.op)) continue;
+    if (!by.has(o.op)) by.set(o.op, []);
+    by.get(o.op).push(o);
+  }
+  const m = { opNames: by.size }, used = new Set();
+  for (const [op, xs] of [...by.entries()].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1)).slice(0, top)) {
+    const k = opKey(op); if (used.has(k)) continue; used.add(k);
+    m[`${k}Count`] = xs.length;
+    const native = xs.map((x) => x.nativeMs).filter(Number.isFinite);
+    put(m, `${k}NativeMedianMs`, median(native)); if (native.length) put(m, `${k}NativeWorstMs`, Math.max(...native));
+    put(m, `${k}QueuedMedianMs`, median(xs.map((x) => x.queuedMs))); put(m, `${k}PageMedianMs`, median(xs.map((x) => x.pageMs)));
+  }
+  return m;
+}
 /** C1/C3/C4: where launcher calls spent their time during the turns of this part. Pure. */
 export function loadMetrics(records) {
   const l = records.map((r) => r.load).filter((x) => x && typeof x === 'object');
@@ -188,7 +211,8 @@ export function loadMetrics(records) {
   const routed = records.filter((r) => Number.isFinite(r.route?.decideMs));
   if (routed.length) { m.routedByModel = routed.length; put(m, 'routeModelMedianMs', median(routed.map((r) => r.route.decideMs))); put(m, 'routeWaitMedianMs', median(routed.map((r) => (Array.isArray(r.waits) ? r.waits.find((w) => w?.name === 'routing-decision')?.ms : null) ?? r.route.routeMs))); }
   // R5/R6: the browser's longest hold by what was being asked for (a native call, the stores, a model or the voice).
-  for (const k of ['stalledNativeMs', 'stalledStoreMs', 'stalledModelMs']) { const xs = l.map((x) => x[k]).filter(Number.isFinite); if (xs.length) { put(m, k.replace(/Ms$/, 'MedianMs'), median(xs)); put(m, k.replace(/Ms$/, 'WorstMs'), Math.max(...xs)); } }
+  for (const k of ['stalledNativeMs', 'stalledStoreMs', 'stalledModelMs', 'slowQueuedMs']) { const xs = l.map((x) => x[k]).filter(Number.isFinite); if (xs.length) { put(m, k.replace(/Ms$/, 'MedianMs'), median(xs)); put(m, k.replace(/Ms$/, 'WorstMs'), Math.max(...xs)); } }
+  Object.assign(m, opMetrics(records));   // R-K4
   return m;
 }
 /** Names where the slowest call went: this page's thread, the browser's queue, the launcher, or the native app. */
@@ -232,7 +256,9 @@ export function spokenMetrics(records, starts = []) {
   const by = new Map();
   for (const r of [...spoken].sort((a, b) => a.at - b.at)) { const id = spokenMatch(r.text?.prompt); if (id) { if (!by.has(id)) by.set(id, []); by.get(id).push(r); } }
   const all = [...by.values()].flat(), last = [...by.values()].map((rs) => rs[rs.length - 1]);
-  const m = { sentences: SPOKEN.length, sentencesHeard: by.size, replies: all.length, repliesPerSentenceMax: by.size ? Math.max(...[...by.values()].map((rs) => rs.length)) : 0 };
+  // A sentence got a reply when one of its turns made a first sound, or was delivered (heard, or as text).
+  const replied = [...by.values()].filter((rs) => rs.some((r) => Number.isFinite(firstSoundMs(r)) || r.outcome?.delivery === 'heard' || r.outcome?.delivery === 'text-only')).length;
+  const m = { sentences: SPOKEN.length, sentencesHeard: by.size, sentencesReplied: replied, replies: all.length, repliesPerSentenceMax: by.size ? Math.max(...[...by.values()].map((rs) => rs.length)) : 0 };
   m.finishCompleteRequest = last.filter((r) => r.finish?.rule === 'complete-request').length; m.finishDefault = last.filter((r) => r.finish?.rule === 'default').length;
   const waitOf = (r) => (Array.isArray(r.waits) ? r.waits.find((w) => w?.name === 'end-of-speech-delay')?.ms : null) ?? r.finish?.silenceMs ?? null;
   put(m, 'finishMedianMs', median(last.map(waitOf))); put(m, 'finishWorstMs', worstTenth(last.map(waitOf)));
@@ -274,7 +300,10 @@ export async function spokenStep(ctx) {
   if (m.sentence4Looked) return { status: 'fail', code: 'DESK_SENTENCE_STARTED_A_LOOK', metrics: m };
   if (m.pointingLooked) return { status: 'fail', code: 'POINTING_QUESTION_STARTED_A_LOOK', metrics: m };
   if (by1(m) && !m.pointingAsked) return { status: 'fail', code: 'POINTING_QUESTION_NOT_ASKED_ABOUT', metrics: m };
-  const code = m.sentencesHeard < SPOKEN.length ? 'SOME_SENTENCES_NOT_FOUND' : m.cutOffs || m.restarts ? 'MEASURED_WITH_CUT_OFFS' : !m.answerFound ? 'MEASURED_NO_ANSWER_TO_THE_QUESTION_FOUND' : !m.starts ? 'MEASURED_NO_START_RECORDED' : 'MEASURED';
+  // Q4: a sentence with no reply, or not found at all, is a FAIL (it used to pass with SOME_SENTENCES_NOT_FOUND at 1 of 5).
+  if (m.sentencesHeard < SPOKEN.length) return { status: 'fail', code: 'SOME_SENTENCES_NOT_FOUND', metrics: m };
+  if (m.sentencesReplied < m.sentencesHeard) return { status: 'fail', code: 'SOME_SENTENCES_NO_REPLY', metrics: m };
+  const code = m.cutOffs || m.restarts ? 'MEASURED_WITH_CUT_OFFS' : !m.answerFound ? 'MEASURED_NO_ANSWER_TO_THE_QUESTION_FOUND' : !m.starts ? 'MEASURED_NO_START_RECORDED' : 'MEASURED';
   return { status: 'pass', code, metrics: m };
 }
 
@@ -326,46 +355,89 @@ export const PCC_MAX_CALLS = 2;
  *  error text and left the tool's input open). Now: the tool by its full path when it is there, its input closed (a
  *  command-line tool that finds an open pipe on its input may wait on it or refuse), and the first line it wrote to its
  *  error output kept. A launch that fails at once is tried once more inside a terminal (`script`), which is how it runs
- *  for Ty. Still at most two calls a run. */
-const FM_PATHS = ['/usr/bin/fm', '/usr/local/bin/fm', '/opt/homebrew/bin/fm'];
+ *  for Ty. Still at most two fm calls a run.
+ *
+ *  Corrective round 3 (Q2), the receipt of c4e3f88 (FM_DID_NOT_ANSWER, fmAtUsrBin false, exit -1 twice in 67 ms, no terminal
+ *  retry, no error text, while `which fm` printed /usr/bin/fm): the step ran its calls through `ctx.exec`. Under the kit that
+ *  is `spawnSync` (kit.mjs defaultExec), whose result has `status` and `stdout` and none of the `{ ms, code, chars, error }`
+ *  this step reads, and whose third argument (the 90 000 ms) is an options object, not a time. So `fm` was never looked for
+ *  (`ctx.exec` set skips the existsSync search: fmAtUsrBin false), `code` was undefined (not ENOENT, not 0: exit -1),
+ *  `ms` was undefined (no textMs, and `undefined < 3000` is false: no terminal retry), `error` was undefined (no detail).
+ *  The calls did run, through the PATH, and the receipt could not say what they did. The step now runs its own `run` unless a
+ *  test hands it `ctx.fmRun`, and records what it saw of the tool (`fmFacts`) beside whatever the calls report. */
+export const FM_PATHS = ['/usr/bin/fm', '/usr/local/bin/fm', '/opt/homebrew/bin/fm'];
 const firstLine = (x) => String(x ?? '').split('\n').map((l) => l.trim()).find(Boolean)?.slice(0, 160) ?? '';
-const run = (cmd, args, ms) => new Promise((resolve) => {
+const run = (cmd, args, ms, { keepOut = false } = {}) => new Promise((resolve) => {
   const t0 = Date.now(); let out = '', err = '', done = false, child;
-  const end = (code, extra = {}) => { if (done) return; done = true; clearTimeout(timer); resolve({ ms: Date.now() - t0, code, chars: out.trim().length, error: firstLine(err) || extra.error || '', ...(extra.signal ? { signal: extra.signal } : {}) }); };
+  const end = (code, extra = {}) => { if (done) return; done = true; clearTimeout(timer); resolve({ ms: Date.now() - t0, code, chars: out.trim().length, error: firstLine(err) || extra.error || '', ...(extra.signal ? { signal: extra.signal } : {}), ...(extra.errno ? { errno: extra.errno } : {}), ...(keepOut ? { out: firstLine(out) } : {}), ...(err ? { stderrFirst: firstLine(err) } : {}) }); };
   const timer = setTimeout(() => { try { child?.kill('SIGKILL'); } catch { /* gone */ } end('TIMEOUT'); }, ms);
   try {
     child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (d) => { if (out.length < 1 << 20) out += d; }); child.stderr.on('data', (d) => { if (err.length < 1 << 16) err += d; });
-    child.on('error', (e) => end(e?.code === 'ENOENT' ? 'ENOENT' : 'SPAWN_FAILED', { error: String(e?.code ?? e?.message ?? e) }));
+    child.on('error', (e) => end(e?.code === 'ENOENT' ? 'ENOENT' : 'SPAWN_FAILED', { error: String(e?.code ?? e?.message ?? e), errno: String(e?.code ?? 'unknown') }));
     child.on('close', (code, signal) => end(Number.isInteger(code) ? code : 'KILLED', signal ? { signal: String(signal), error: `ended by ${signal}` } : {}));
-  } catch (e) { end('SPAWN_FAILED', { error: String(e?.code ?? e?.message ?? e) }); }
+  } catch (e) { end('SPAWN_FAILED', { error: String(e?.code ?? e?.message ?? e), errno: String(e?.code ?? 'unknown') }); }
 });
 const exitOf = (r) => (typeof r.code === 'number' ? r.code : -1);
-/** At most two calls a run, on LocAI's own fixed sentence and one synthetic picture. Ty's words and pictures are never sent. */
+const errnoOf = (e) => String(e?.code ?? 'ERR');
+const classOf = (real) => (real === '/usr/bin/fm' ? 'same-path' : real.startsWith('/usr/bin/') ? 'usr-bin' : real.startsWith('/System/') ? 'system' : /^(\/usr\/local\/|\/opt\/homebrew\/)/.test(real) ? 'local-or-brew' : 'other');
+/** Q2: what this process can see of /usr/bin/fm, as booleans and short codes: existsSync, lstat type, realpath class,
+ *  access(X_OK) and its errno, whether /usr/bin is on this process's PATH, and what `/usr/bin/which fm` says from in here.
+ *  Never throws; calls no fm. `ctx.fs`, `ctx.env` and `ctx.whichRun` let tests stand in for the machine. */
+export async function fmFacts(ctx = {}) {
+  const fs = ctx.fs ?? { existsSync, lstatSync, realpathSync, accessSync, X_OK: fsConstants.X_OK };
+  const path = '/usr/bin/fm', metrics = {}, detail = {};
+  let exists = false; try { exists = !!fs.existsSync(path); } catch { exists = false; }
+  metrics.fmExists = exists;
+  let type = 'none';
+  try { const st = fs.lstatSync(path); type = st.isSymbolicLink() ? 'symlink' : st.isFile() ? 'file' : 'other'; } catch (e) { type = e?.code === 'ENOENT' ? 'none' : `error-${errnoOf(e)}`; }
+  detail.fmType = type; metrics.fmIsSymlink = type === 'symlink'; metrics.fmIsFile = type === 'file';
+  try { detail.fmRealpath = classOf(String(fs.realpathSync(path))); } catch (e) { detail.fmRealpath = `unresolvable-${errnoOf(e)}`; }
+  try { fs.accessSync(path, fs.X_OK ?? fsConstants.X_OK); metrics.fmExecutable = true; detail.fmAccess = 'OK'; } catch (e) { metrics.fmExecutable = false; detail.fmAccess = errnoOf(e); }
+  const onPath = String((ctx.env ?? process.env).PATH ?? '').split(':').includes('/usr/bin');
+  metrics.usrBinOnPath = onPath;
+  let which = null; try { which = await (ctx.whichRun ?? run)('/usr/bin/which', ['fm'], 5000, { keepOut: true }); } catch { which = null; }
+  if (which) {
+    metrics.whichExit = exitOf(which); metrics.whichFound = which.code === 0 && !!which.out;
+    detail.whichResult = which.code === 0 ? (which.out || '(empty)') : `${typeof which.code === 'number' ? `exit ${which.code}` : which.code}${which.errno ? ` ${which.errno}` : ''}${which.error ? `: ${which.error}` : ''}`;
+  } else { metrics.whichFound = false; detail.whichResult = 'could not run /usr/bin/which'; }
+  return { metrics, detail, whichPath: which?.code === 0 && /^\/[\w./-]+\/fm$/.test(which.out ?? '') ? which.out : null };
+}
+/** One call's facts for the receipt: how it ended, the spawn error's errno, the signal, and the first line of its stderr. */
+const callFacts = (detail, prefix, r) => {
+  detail[`${prefix}End`] = typeof r.code === 'number' ? `exit ${r.code}` : String(r.code ?? 'no-code');
+  if (r.errno) detail[`${prefix}Errno`] = r.errno;
+  if (r.signal) detail[`${prefix}Signal`] = r.signal;
+  const first = r.stderrFirst || r.error; if (first) detail[`${prefix}Stderr`] = first;
+};
+/** At most two fm calls a run, on LocAI's own fixed sentence and one synthetic picture. Ty's words and pictures are never sent. */
 export async function pccStep(ctx) {
-  if ((ctx.platform ?? process.platform) !== 'darwin' && !ctx.exec) return { status: 'not-run', code: 'PLATFORM' };
-  const exec = ctx.exec ?? run, m = { calls: 0, maxCalls: PCC_MAX_CALLS }, detail = {};
-  const fm = ctx.exec ? 'fm' : (FM_PATHS.find((x) => existsSync(x)) ?? 'fm');
+  if ((ctx.platform ?? process.platform) !== 'darwin' && !ctx.fmRun) return { status: 'not-run', code: 'PLATFORM' };
+  const exec = ctx.fmRun ?? run, m = { calls: 0, maxCalls: PCC_MAX_CALLS };
+  const facts = ctx.fmRun && !ctx.fs && !ctx.whichRun ? { metrics: {}, detail: {}, whichPath: null } : await fmFacts(ctx);
+  Object.assign(m, facts.metrics);
+  const detail = { ...facts.detail };
+  const fm = ctx.fmRun ? 'fm' : (FM_PATHS.find((x) => existsSync(x)) ?? facts.whichPath ?? 'fm');
   m.fmAtUsrBin = fm === '/usr/bin/fm';
   let text = await exec(fm, ['respond', '--model', 'pcc', PCC_SENTENCE], 90_000); m.calls++;
-  if (text.code === 'ENOENT') return { status: 'not-run', code: 'FM_NOT_FOUND', metrics: m };
+  callFacts(detail, 'text', text);
+  if (text.code === 'ENOENT') return { status: 'not-run', code: 'FM_NOT_FOUND', metrics: m, detail };
   m.textAnswered = text.code === 0 && text.chars > 0; put(m, 'textMs', text.ms); m.textExit = exitOf(text); if (text.code === 'TIMEOUT') m.textTimedOut = true;
   if (text.code === 'SPAWN_FAILED') m.textCouldNotStart = true;
-  if (!m.textAnswered && text.error) detail.textError = text.error;
   let pty = false;
   if (!m.textAnswered && text.ms < 3000 && text.code !== 'TIMEOUT') {
     // It ended at once without an answer: once more, inside a terminal. This is the run's second and last call.
     pty = true;
     const again = await exec('/usr/bin/script', ['-q', '/dev/null', fm, 'respond', '--model', 'pcc', PCC_SENTENCE], 90_000); m.calls++;
     m.textInTerminalAnswered = again.code === 0 && again.chars > 0; put(m, 'textInTerminalMs', again.ms); m.textInTerminalExit = exitOf(again);
-    if (!m.textInTerminalAnswered && again.error) detail.textInTerminalError = again.error;
+    callFacts(detail, 'textInTerminal', again);
   }
   const file = join(tmpdir(), `locai-pcc-${process.pid}.png`);
   if (!pty) try {
     writeFileSync(file, Buffer.from(pngOf('red-circle')));
     const pic = await exec(fm, ['respond', '--model', 'pcc', '--image', file, PCC_PICTURE_QUESTION], 90_000); m.calls++;
     m.pictureAnswered = pic.code === 0 && pic.chars > 0; put(m, 'pictureMs', pic.ms); m.pictureExit = exitOf(pic); if (pic.code === 'TIMEOUT') m.pictureTimedOut = true;
-    if (!m.pictureAnswered && pic.error) detail.pictureError = pic.error;
+    callFacts(detail, 'picture', pic);
   } catch { m.pictureAnswered = false; } finally { try { rmSync(file, { force: true }); } catch { /* temp file */ } }
   else m.pictureSkippedForSecondTry = true;
   // Beside it: the existing route (the Shortcut LocAI runs), from the last seven days of Ty's own turns. Times only.
@@ -378,8 +450,8 @@ export async function pccStep(ctx) {
   }
   if (m.textAnswered) return { status: 'pass', code: m.pictureAnswered ? 'MEASURED_TEXT_AND_PICTURE' : 'MEASURED_TEXT_ONLY', metrics: m };
   if (m.textInTerminalAnswered) return { status: 'pass', code: 'MEASURED_TEXT_ONLY_INSIDE_A_TERMINAL', metrics: m };
-  // Report only, and it did not answer: not run, with the tool's own first error line (scrubbed by the kit).
-  return { status: 'not-run', code: 'FM_DID_NOT_ANSWER', metrics: m, ...(Object.keys(detail).length ? { detail } : {}) };
+  // Report only, and it did not answer: not run, with what this process saw and the tool's own first error line (scrubbed by the kit).
+  return { status: 'not-run', code: 'FM_DID_NOT_ANSWER', metrics: m, detail };
 }
 
 /** How many turns each of the speed check's figures rests on, by what LocAI did with each turn (the Health card's rule). */

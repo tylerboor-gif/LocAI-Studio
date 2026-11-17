@@ -98,3 +98,46 @@ test('the check-up instructions are read from the app\'s own export through esbu
     assert.deepEqual(await loadCheckupInstructions(dir), { old: 'Fixed part. Old.', new: 'New. Fixed part.' });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ── Corrective round 3 (Q1): a check-up already running is waited for, not refused ──
+test('Q1: the check-up step waits for a check-up already running (says so, every 30 s), then runs; a bound ends it as NOT RUN with a code', async () => {
+  const row = (skillId, subject, passed, instructions) => ({ skillId, subject, summary: { passed, samples: 5 }, ...(instructions ? { instructions } : {}) });
+  const oldRows = PERSONA_SKILLS.map((id) => row(id, 'qwen', 4, 'production-old')), newRows = PERSONA_SKILLS.map((id) => row(id, 'qwen', 4, 'production-new'));
+  const text = async () => ({ old: 'PERSONA TEXT old', new: 'PERSONA TEXT new' });
+  let said = ''; const out = { write: (s) => { said += s; } };
+  // Another check-up holds the slot for the first several status reads; the start then says busy once more (a race), then goes.
+  let statusReads = 0, runs = 0, started = 0;
+  const fetchImpl = fetchWith({
+    '/tai/evals/status': () => ({ engine: 'swift', running: ++statusReads <= 7 ? { runId: 'theirs', state: 'running' } : null }),
+    '/tai/evals/run': () => { runs++; return runs === 1 ? { status: 409, body: { error: 'A check-up is already running.', code: 'busy', runId: 'theirs' } } : { runId: `run${++started}` }; },
+    '/tai/evals/progress': { state: 'done' },
+    '/tai/evals/result': (_b, u) => ({ results: u.includes('run1') ? oldRows : newRows }),
+  });
+  const base = { root: ROOT, platform: 'darwin', pollMs: 1, busyPollMs: 10_000, busySayMs: 30_000, sleep: async () => undefined, out, fetchImpl, checkupInstructions: text };
+  const r = await checkupLayoutsStep(base);
+  assert.deepEqual([r.status, r.code, started], ['pass', 'CHECKUP_NEW_AT_LEAST_OLD', 2], 'it waited, then ran both halves');
+  assert.match(said, /Waiting for the check-up already running to finish \(0 s so far/);
+  assert.match(said, /\(30 s so far/, 'and says how long it has waited about every 30 s');
+  assert.match(said, /has finished \(waited 60 s in all\)/);
+  assert.ok(r.metrics.waitedForRunningCheckupMs >= 60_000, 'the wait is on the receipt in milliseconds');
+  noText(r);
+  // Never free: the 20-minute bound (here 60 s) ends it NOT RUN, naming the bound, without starting anything.
+  let started2 = 0; said = '';
+  const stuck = await checkupLayoutsStep({ ...base, busyWaitMs: 60_000, fetchImpl: fetchWith({ '/tai/evals/status': { engine: 'swift', running: { runId: 'theirs' } }, '/tai/evals/run': () => { started2++; return { runId: 'x' }; } }) });
+  assert.deepEqual([stuck.status, stuck.code, stuck.metrics.waitedMs, stuck.metrics.waitLimitMs, started2], ['not-run', 'OLD_CHECKUP_WAIT_TIMED_OUT', 60_000, 60_000, 0]);
+  assert.match(said, /Gave up waiting for the check-up already running after 60 s/);
+  // The default bound is twenty minutes.
+  const { CHECKUP_WAIT_MAX_MS } = await import('./probes/insights-lib.mjs');
+  assert.equal(CHECKUP_WAIT_MAX_MS, 20 * 60_000);
+  // LocAI going away while waiting is NOT RUN, not a hang.
+  const gone = await checkupLayoutsStep({ ...base, fetchImpl: async () => { throw Object.assign(new Error('x'), { cause: { code: 'ECONNREFUSED' } }); } });
+  assert.equal(gone.code, 'LOCAI_NOT_RUNNING');
+});
+
+test('R-K3 in the cache step: the warm read\'s difference by kind sits beside the cached figures', () => {
+  const r = (i, differs) => ({ turnId: `w${i}`, at: T + i, sessionId: 's', qwen: { cachedPromptTokens: 100, promptTokens: 200, promptReadMs: 900, warmRead: { state: 'read', differs } } });
+  const found = [{ id: 'a', kind: 'thinking', record: r(1, { kind: 'none', message: 0, offset: 0 }) }, { id: 'b', kind: 'thinking', record: r(2, { kind: 'earlier-owner', message: 3, offset: 120 }) }, { id: 'c', kind: 'thinking', record: r(3, { kind: 'earlier-owner', message: 3, offset: 140 }) }];
+  const { metrics } = qwenCacheMetrics(found, found.map((f) => f.record));
+  assert.deepEqual([metrics.differsRecorded, metrics.differsNone, metrics.differsEarlierOwner, metrics.differsEarlierOwnerOffsetMedian, metrics.differsThisTurn, metrics.laterCachedTokensMedian], [3, 1, 2, 130, 0, 100]);
+  assert.ok(Object.keys(metrics).length <= 64);
+});

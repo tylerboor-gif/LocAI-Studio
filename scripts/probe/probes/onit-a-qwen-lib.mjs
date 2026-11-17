@@ -5,9 +5,9 @@ import { createRequire } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launcher } from './launcher-client.mjs';
-import { getScriptSince, loadScript, readTurns, scriptTurns } from './onit-lib.mjs';
+import { getScriptSince, loadScript, readTurns, scriptTurns, warmDifferenceMetrics } from './onit-lib.mjs';
 import { TARGETS, isLook, median } from '../../tai-store/turn-measures.mjs';
-import { startRun, pollUntil, cancelRun, q, empty } from './insights-lib.mjs';
+import { startRun, pollUntil, cancelRun, q, empty, waitForIdleCheckup, sleepFor } from './insights-lib.mjs';
 
 const put = (m, k, v) => { if (v != null && Number.isFinite(v)) m[k] = Math.round(v); };
 const nowOf = (ctx) => (ctx.now ?? Date.now)();
@@ -58,6 +58,7 @@ export function qwenCacheMetrics(found, all) {
   if (read != null) m.readTargetMet = read <= TARGETS.qwenPromptReadMs;
   // The generation receipt's layer sizes, when the turn record carries them (characters, never text).
   const layers = qwenFound.map((t) => t.record.qwen.promptLayers ?? t.record.promptLayers).filter((x) => x && typeof x === 'object');
+  Object.assign(m, warmDifferenceMetrics(qwenFound.map((t) => t.record)));   // R-K3: what differed between the warm read and the turn
   m.promptLayersOnRecord = layers.length > 0;
   if (layers.length) for (const k of ['fixedChars', 'slowChars', 'turnChars']) put(m, `${k}Median`, median(layers.map((x) => num(x[k]))));
   const code = later.length && !m.laterTurnsWithCache ? 'LATER_TURNS_UNCACHED' : !m.firstTurnWarm ? 'FIRST_TURN_COLD' : m.readTargetMet === false ? 'READ_TARGET_MISSED' : 'CACHE_WARM_FROM_FIRST_TURN';
@@ -134,8 +135,15 @@ export function compareLayouts(oldRows, newRows, appleRows = []) {
     : dropped.length ? 'CHECKUP_NEW_WORSE' : 'CHECKUP_NEW_AT_LEAST_OLD';
   return { metrics: m, code, dropped };
 }
-async function runCheckup(ctx, body) {
-  const s = await startRun(ctx, body);
+async function runCheckup(ctx, body, budget = { spentMs: 0 }) {
+  // A check-up already running (Ty's own, or the previous half of this step still winding down) is waited out, not refused.
+  let s;
+  for (let tries = 0; ; tries++) {
+    const w = await waitForIdleCheckup(ctx, budget); if (w.out) return { out: w.out };
+    s = await startRun(ctx, body);
+    if (s.out?.code === 'RUN_BUSY' && tries < 50) { await sleepFor(ctx, ctx.pollMs ?? 2000); continue; }   // someone took the slot between the status read and the start: wait again (the shared bound still applies)
+    break;
+  }
   if (s.out) return { out: s.out };
   const { p, timedOut } = await pollUntil(ctx, s.runId, (x) => x.state !== 'running', ctx.deadlineMs ?? 1_700_000);   // two runs inside the step's hour
   if (timedOut || !p) { await cancelRun(ctx, s.runId); return { out: { status: 'fail', code: 'CHECKUP_TIMEOUT' } }; }
@@ -152,12 +160,12 @@ export async function checkupLayoutsStep(ctx) {
   if (status.body.engine !== 'swift') return { status: 'fail', code: 'ENGINE_NOT_SWIFT', metrics: { engineIsSwift: false } };
   const text = await (ctx.checkupInstructions ?? loadCheckupInstructions)(ctx.root);
   if (text.error) return { status: 'not-run', code: text.error };
-  const t0 = Date.now();
-  const first = await runCheckup(ctx, { subjects: ['apple', 'qwen'], size: 'quick', qwenInstructions: { label: 'production-old', text: text.old } });
+  const t0 = Date.now(), budget = { spentMs: 0 };
+  const first = await runCheckup(ctx, { subjects: ['apple', 'qwen'], size: 'quick', qwenInstructions: { label: 'production-old', text: text.old } }, budget);
   if (first.out) return { ...first.out, code: `OLD_${first.out.code}` };
-  const second = await runCheckup(ctx, { subjects: ['qwen'], skills: [...PERSONA_SKILLS], size: 'quick', qwenInstructions: { label: 'production-new', text: text.new } });
+  const second = await runCheckup(ctx, { subjects: ['qwen'], skills: [...PERSONA_SKILLS], size: 'quick', qwenInstructions: { label: 'production-new', text: text.new } }, budget);
   if (second.out) return { ...second.out, code: `NEW_${second.out.code}` };
   const { metrics, code } = compareLayouts(first.rows, second.rows, first.rows);
-  metrics.durationMs = Date.now() - t0; metrics.oldChars = text.old.length; metrics.newChars = text.new.length;
+  metrics.durationMs = Date.now() - t0; if (budget.spentMs) metrics.waitedForRunningCheckupMs = budget.spentMs; metrics.oldChars = text.old.length; metrics.newChars = text.new.length;
   return { status: code === 'CHECKUP_NEW_AT_LEAST_OLD' ? 'pass' : 'fail', code, metrics };
 }

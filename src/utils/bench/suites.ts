@@ -280,6 +280,8 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6874-jobs-board.tsx',             // D4: the jobs board and the Mini TAI badge
   'tests/live-session/v6874-checkpoint-a.ts',          // Checkpoint A correctives C1-C7
   'tests/live-session/v6874-round2.ts',                // corrective round 2 (after Checkpoint A2): R1-R4, Q1, Q2
+  'tests/live-session/v6874-round3.ts',                // corrective round 3 (after the c4e3f88 receipts): K1-K4
+  'tests/mounted-ui/v6874-transcript-sheet.tsx',      // corrective round 3 K5: the TAI transcript sheet and its export menu
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

@@ -72,6 +72,9 @@ const VERBS = {
   },
   /* v6.8.5 Gate B: no more sentences follow for this reply. The legacy helper has no such verb; it is answered there without forwarding. */
   replyEnd: (c) => { if (typeof c.replyId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.replyId)) throw new Error('replyEnd needs a short replyId'); return { replyId: c.replyId, ...(typeof c.ambientTurnId === 'string' && /^[\w.:-]{1,80}$/.test(c.ambientTurnId) ? { ambientTurnId: c.ambientTurnId } : {}) }; },
+  /* v6.8.7.4 round 3 (K1): where a spoken turn ends, as LocAI decided it (its reply began, or LocAI closed it). LocAI Voice
+     then never revises that turn with later words. The legacy helper has no such verb; it is answered there without forwarding. */
+  turnBoundary: (c) => { if (typeof c.turnId !== 'string' || !/^[\w.:~-]{1,80}$/.test(c.turnId)) throw new Error('turnBoundary needs a short turnId'); return { turnId: c.turnId, why: c.why === 'closed' ? 'closed' : 'answered' }; },
   interrupt: (c) => ({ cause: c.cause === 'stop-control' ? 'stop-control' : 'interrupt' }),
   bargeIn: (c) => ({ enabled: c.enabled !== false }),
   interruptionDiagnostics: (c) => { if (typeof c.enabled !== 'boolean') throw new Error('diagnostics needs an explicit boolean'); return { enabled: c.enabled }; },
@@ -823,7 +826,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       try {
         const out = await native.supervisor.invoke('voice', 'voice', verb, fields, { deadlineMs: 5000 });
         if (ambientStart) armAmbientTimer(); else if (verb === 'stop') clearAmbient();
-        return { code: 202, body: { ok: true, ...(verb === 'scribeStatus' ? { status: out?.result ?? null } : {}) } };
+        // K4 (round 3): the call's own times (numbers only), so the page can say where a LocAI Voice operation spent them.
+        const rc = out?.receipt, num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined);
+        const receipt = rc ? Object.fromEntries(Object.entries({ ms: num(rc.ms), queuedMs: num(rc.queuedMs), roundTripMs: num(rc.roundTripMs) }).filter(([, v]) => v !== undefined)) : null;
+        return { code: 202, body: { ok: true, ...(verb === 'scribeStatus' ? { status: out?.result ?? null } : {}), ...(receipt && Object.keys(receipt).length ? { receipt } : {}) } };
       }
       catch (e) { return { code: e.code === 'invalid' || e.code === 'bad-speak' ? 422 : 409, body: { error: e.message, code: e.code } }; }
     },
@@ -884,7 +890,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!build) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
     let fields;
     try { fields = build(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
-    if (verb === 'replyEnd' || verb === 'interruptionPolicy') return { code: 202, body: { ok: true, forwarded: false } };
+    if (verb === 'replyEnd' || verb === 'interruptionPolicy' || verb === 'turnBoundary') return { code: 202, body: { ok: true, forwarded: false } };
     if (verb === 'speakGenerated' || verb === 'ttsPrefetch' || verb === 'ackPrepare' || verb === 'ackSpeak') return { code: 409, body: { error: 'Qwen3-TTS voices need LocAI Voice; the legacy speech helper does not play generated audio.' } };   // v6.8.3 helper: unchanged comparison path
     if (verb === 'start' && fields.ambient) return { code: 409, body: { error: 'Ambient listening needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
     if (SCRIBE_VERBS.has(verb)) return { code: 409, body: { error: 'Taking minutes needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };

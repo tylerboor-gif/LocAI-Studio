@@ -16,7 +16,10 @@
 
 import { openWorst } from '../../launcherPool';
 
-export interface HopSample { at: number; pageMs: number; roundTripMs: number | null; nativeMs: number | null; op?: string }
+export interface HopSample { at: number; pageMs: number; roundTripMs: number | null; nativeMs: number | null; op?: string; queuedMs?: number | null }
+/** Corrective round 3 (K4): one native call of a turn, by name: the page's, the launcher's and the app's time, and how long
+ *  the app's main thread kept it waiting before its work began (the rest of the app's time is the work). */
+export interface OpSample { op: string; pageMs: number; launcherMs?: number; nativeMs?: number; queuedMs?: number }
 /** What one turn's window shows. Absent numbers were not measurable (no native call, no Resource Timing). */
 export interface TurnLoad {
   /** native calls that finished in the window, and the slowest as the page saw it, with that call's launcher and native share */
@@ -32,6 +35,8 @@ export interface TurnLoad {
   /** R5/R6: the slowest native call by name (module.op), and the browser's longest hold for the requests of a desk
    *  look, of a model decision or reply, and of the stores (memory, notices, the note). */
   slowOp?: string; stalledNativeMs?: number; stalledStoreMs?: number; stalledModelMs?: number;
+  /** K4: the slowest call's wait for the app's main thread, and up to twelve of the turn's calls by name (slowest first). */
+  slowQueuedMs?: number; ops?: OpSample[];
 }
 
 const MAX = 400, LAG_EVERY_MS = 200;
@@ -40,11 +45,11 @@ const lags: Array<{ at: number; ms: number }> = [];
 let timer: ReturnType<typeof setInterval> | null = null, expected = 0;
 
 /** One native call finished (nativeClient.ts). `pageMs`: from the page's request to its result. */
-export function noteNativeHop(pageMs: number, receipt: { ms?: number; roundTripMs?: number } | null | undefined, at: number = Date.now(), op?: string): void {
+export function noteNativeHop(pageMs: number, receipt: { ms?: number; roundTripMs?: number; queuedMs?: number } | null | undefined, at: number = Date.now(), op?: string): void {
   try {
     if (!Number.isFinite(pageMs) || pageMs < 0) return;
     const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
-    hops.push({ at, pageMs: Math.round(pageMs), roundTripMs: n(receipt?.roundTripMs), nativeMs: n(receipt?.ms), ...(op ? { op: op.slice(0, 60) } : {}) });
+    hops.push({ at, pageMs: Math.round(pageMs), roundTripMs: n(receipt?.roundTripMs), nativeMs: n(receipt?.ms), ...(op ? { op: op.slice(0, 60) } : {}), ...(n(receipt?.queuedMs) != null ? { queuedMs: n(receipt?.queuedMs) } : {}) });
     if (hops.length > MAX) hops.splice(0, hops.length - MAX);
   } catch { /* measuring never breaks a call */ }
 }
@@ -71,7 +76,8 @@ export function turnLoad(from: number, to: number, perf: { timeOrigin?: number; 
     const mine = hops.filter(h => inWin(h.at));
     const out: TurnLoad = { calls: mine.length };
     const worst = mine.reduce<HopSample | null>((a, h) => (!a || h.pageMs > a.pageMs ? h : a), null);
-    if (worst) { out.pageWorstMs = worst.pageMs; if (worst.op) out.slowOp = worst.op; if (worst.roundTripMs != null) out.launcherWorstMs = worst.roundTripMs; if (worst.nativeMs != null) out.nativeWorstMs = worst.nativeMs; }
+    if (worst) { out.pageWorstMs = worst.pageMs; if (worst.op) out.slowOp = worst.op; if (worst.roundTripMs != null) out.launcherWorstMs = worst.roundTripMs; if (worst.nativeMs != null) out.nativeWorstMs = worst.nativeMs; if (worst.queuedMs != null) out.slowQueuedMs = worst.queuedMs; }
+    if (mine.length) out.ops = [...mine].sort((a, b) => b.pageMs - a.pageMs).slice(0, 12).map(h => ({ op: h.op ?? 'unnamed', pageMs: h.pageMs, ...(h.roundTripMs != null ? { launcherMs: h.roundTripMs } : {}), ...(h.nativeMs != null ? { nativeMs: h.nativeMs } : {}), ...(h.queuedMs != null ? { queuedMs: h.queuedMs } : {}) }));
     const lag = lags.filter(l => inWin(l.at));
     if (timer) out.lagWorstMs = lag.reduce((m, l) => Math.max(m, l.ms), 0);
     if (perf?.getEntriesByType && typeof perf.timeOrigin === 'number') {

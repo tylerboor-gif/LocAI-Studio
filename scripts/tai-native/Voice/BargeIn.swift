@@ -541,17 +541,53 @@ final class VoiceTurnEngine {
 
     private func cumulative() -> String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
 
+    /// v6.8.7.4 round 3 (K1, Ty's session tai-mwjxxavm-p1504q): the words of a turn TAI already answered that the recognizer
+    /// still repeats at the start of its results. They are not part of the new turn; only what follows them is.
+    private var carriedPrefix: [String] = []
+    private func withoutCarried(_ text: String) -> String {
+        guard !carriedPrefix.isEmpty else { return text }
+        let tokens = text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var need = carriedPrefix[...], i = 0
+        while i < tokens.count, !need.isEmpty {
+            let w = words(tokens[i])
+            if w.isEmpty { i += 1; continue }
+            guard need.starts(with: w) else { break }
+            need = need.dropFirst(w.count); i += 1
+        }
+        if i == tokens.count && !need.isEmpty { return "" }   // only the answered words again, so far: nothing new yet
+        guard need.isEmpty else { return text }                 // not the answered words after all: all of it is new
+        return tokens[i...].joined(separator: " ")
+    }
+
+    /// v6.8.7.4 round 3 (K1): LocAI says where a turn ends, so both sides agree. The boundary is decided here, in
+    /// `closeTurn` (Ty's tuned silence) and `absorbLateResult` (whether later words revise a closed turn). LocAI sends
+    /// `answered` when TAI's reply to a turn first sounds and `closed` when it closed a turn itself. Either way, a turn
+    /// still open under that id is closed now and LocAI Voice starts a new one, and the closed turn is marked answered:
+    /// words that extend it from now on are a new turn, never a revision of the old one that the reply would swallow.
+    func turnBoundary(turnId id: String, why: String) {
+        guard !id.isEmpty else { return }
+        bump("turnBoundary.\(why == "closed" ? "closed" : "answered")")
+        if id == turnId && !cumulative().trimmingCharacters(in: .whitespaces).isEmpty {
+            turnTimer?.cancel(); turnTimer = nil
+            bump("turnBoundary.closedOpenTurn")
+            closeTurn()
+        }
+        if lastClosed?.turnId == id { lastClosed?.responseStarted = true }
+    }
+
     func newTurn() {
         turnLevelSum = 0; turnLevelN = 0
         turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false
         turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = ""; turnEpisodeId = nil; turnAudioEnd = nil
         turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false; turnBeganInPlayback = false
+        carriedPrefix = []
     }
 
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
     func result(text: String, isFinal: Bool, audioStart: Double? = nil, audioEnd: Double? = nil) {
         let t = now()
         if absorbLateResult(text: text, isFinal: isFinal, audioStart: audioStart, audioEnd: audioEnd, at: t) { return }
+        let text = withoutCarried(text)
         if finalized.isEmpty && volatile.isEmpty && !turnHeard && turnRevision == 0 { turnBeganInPlayback = playbackActive(at: t) }
         lastResultAt = t
         if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
@@ -593,9 +629,14 @@ final class VoiceTurnEngine {
         } else {
             // Without audio ranges: within the window, a final with the same words, or the same words followed by more.
             // Provisional words that only repeat the turn mean the owner is speaking again.
-            sameAudio = t - closed.at <= tuning.lateFinalWindowMs && ((isFinal && sameWords) || extends)
+            // K1: once TAI's reply to the closed turn has begun, more words are the owner's next turn, not a revision.
+            sameAudio = t - closed.at <= tuning.lateFinalWindowMs && ((isFinal && sameWords) || (extends && !closed.responseStarted))
         }
-        guard sameAudio else { settleClosed("next-turn"); lastClosed = nil; return false }
+        guard sameAudio else {
+            // K1: a new turn that the recognizer still reports with the answered words in front: those words are dropped.
+            if closed.responseStarted && extends { carriedPrefix = closedWords; bump("answeredWordsDropped") }
+            settleClosed("next-turn"); lastClosed = nil; return false
+        }
         lastClosed?.at = t
         if sameWords || (!extends && heard.count <= closedWords.count && looksLikeEcho(text, spoken: closed.text)) {
             bump("lateResultsAbsorbed")

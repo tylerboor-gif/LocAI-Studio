@@ -4,7 +4,8 @@ import {HubSheet} from './HubMissionControlUI';
 import {useEffect,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {taiHistoryIndex,subscribeTaiHistory,transcriptStoreVersion,loadTaiTranscript,setTaiHistoryPreferences,deleteTaiTranscripts,reviewTaiTranscript,taiTranscriptRecord,type TaiHistoryIndex,type TaiTranscriptRecord} from '../utils/tai/transcriptStore';
 import {downloadTaiTranscript} from '../utils/tai/transcriptExport';
-import {transcriptLines,type TaiSessionV1,type TaiSessionMode} from '../utils/tai/sessionProtocol';
+import {transcriptLines,routeChip,speechLabel,CLOUD_DESTINATION_COPY,type TaiSessionV1,type TaiSessionMode,type TaiTurnV1} from '../utils/tai/sessionProtocol';
+import {Surface,Disclosure} from './ui';
 import {TRANSPORT_LABEL} from '../utils/tai/host';
 import {TaiVisionInspect} from './TaiVisionEvidence';
 import {SourcePills} from './tai/TaiConversation';
@@ -43,17 +44,50 @@ export function TaiTranscriptHistory({session,saveStatus,flush,current}:{session
   </section>;
 }
 
+/** Who answered, in plain words for Ty (no routing arrows or internal names). Empty when the turn does not say. */
+function answeredByPhrase(t:TaiTurnV1):string{
+  if(t.role!=='assistant')return '';
+  const apple='Apple\u2019s on-device model';
+  const cloud=t.route?.cloud;
+  if(t.route?.answeredBy==='cloud'&&cloud?.state==='answered')return `answered by ${cloud.destination?CLOUD_DESTINATION_COPY[cloud.destination]:cloud.shortcut??'a cloud model'}`;
+  if(t.source==='gemini-live')return `answered by ${t.model?.resolved??t.model?.requested??'Gemini Live'}`;
+  if(t.source==='qwen-local'||t.route?.answeredBy==='qwen'||t.route?.answeredBy==='apple-then-qwen')return 'answered by Qwen';
+  if(t.source==='qwen-apple')return `answered by Qwen and ${apple}`;
+  if(t.source==='apple-intelligence'||t.route?.answeredBy==='apple')return `answered by ${apple}`;
+  if(t.source==='macgpt')return 'answered by MacGPT';
+  return '';
+}
+/** What happened to the reply, in plain words. */
+function deliveryPhrase(t:TaiTurnV1):string{
+  if(t.role!=='assistant')return '';
+  return t.delivery==='interrupted'?(t.heardText?'cut off \u00b7 only the part heard is shown':'cut off \u00b7 nothing reported heard'):t.delivery==='cancelled'?'cancelled before it was spoken':t.delivery==='playing'?'speaking\u2026':t.delivery==='heard'?'spoken':t.delivery==='text-only'?'shown as text':'written, not yet spoken';
+}
+/** Timings and the routing record, kept out of the way behind a Disclosure. */
+function timingLines(t:TaiTurnV1):string[]{
+  if(t.role!=='assistant')return [];
+  const lines=[routeChip(t.route)];
+  if(t.source==='qwen-local'||t.source==='qwen-apple'||t.source==='apple-intelligence'||t.source==='macgpt'||t.route?.answeredBy==='cloud')lines.push(t.speechSource==='none'?'text only':speechLabel(t));
+  if(t.stopLatencyMs!=null)lines.push(`stopped ${t.stopLatencyMs} ms after the request`);
+  return lines.filter(Boolean);
+}
+
 /** The read-only transcript popover. Shared by the TAI conversation history and the Decision Lab turn log, so a turn can be
- *  opened in its conversation. `focusTurnId` marks the line that belongs to that telemetry turn (the reply's responseId). */
+ *  opened in its conversation. `focusTurnId` marks the line that belongs to that telemetry turn (the reply's responseId).
+ *  One header (the sheet's own), centred, turns as a conversation: Ty's on the right, TAI's on the left. */
 export function TaiTranscriptSheet({record,session,exportChoice,onClose,onDelete,focusTurnId}:{record:TaiTranscriptRecord|null;session:TaiSessionV1;exportChoice?:ReactNode;onClose:()=>void;onDelete?:()=>void;focusTurnId?:string}) {
   const [inspect,setInspect]=useState<string|null>(null);
   const target=record?.session??session,reviewed=record?reviewTaiTranscript(record):session;
-  return <HubSheet title="TAI transcript" subtitle={`${record?"Retained conversation":"Current conversation"} · read-only · no connection or replay`} wide onClose={onClose}><div className="tai-history-review" data-tai-export-session={target.sessionId}>
-      <header className="tai-review-heading"><strong>{record?'Retained conversation':'Current conversation'}</strong><small>{TRANSPORT_LABEL[target.mode]??target.mode} · {new Date(target.startedAt).toLocaleString()}</small></header>
-      {record&&<p className="tai-fine">Review only · no live connection or automatic replay. {reviewed.error?.reason}</p>}
-      {exportChoice}<ol className="tai-transcript" aria-label="Reviewed transcript">{transcriptLines(reviewed).map(l=>{const turn=reviewed.turns.find(t=>t.id===l.id);const here=!!focusTurnId&&(turn?.id===focusTurnId||(turn as {responseId?:string}|undefined)?.responseId===focusTurnId);return <li key={l.id} aria-current={here?'true':undefined} data-focus-turn={here?'true':undefined}><strong className="tai-review-speaker">{l.label}</strong><span>{l.text||'(Nothing reported heard)'}</span><small>{l.note}</small>{turn?.role==='assistant'&&<SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId}/>}{turn?.role==='assistant'&&turn.generationReceipt?.image&&<button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={()=>setInspect(turn.responseId)}>◉ View vision evidence</button>}</li>;})}</ol>
+  return <HubSheet title="TAI transcript" subtitle={`${record?"Retained conversation":"Current conversation"} \u00b7 ${TRANSPORT_LABEL[target.mode]??target.mode} \u00b7 ${new Date(target.startedAt).toLocaleString()} \u00b7 read-only \u00b7 no connection or replay`} wide className="tai-transcript-sheet" onClose={onClose}><div className="tai-history-review" data-tai-export-session={target.sessionId}>
+      {record&&<p className="tai-fine">Review only \u00b7 no live connection or automatic replay. {reviewed.error?.reason}</p>}
+      {exportChoice&&<div className="tai-review-actions">{exportChoice}</div>}<ol className="tai-transcript" aria-label="Reviewed transcript">{transcriptLines(reviewed).map(l=>{const turn=reviewed.turns.find(t=>t.id===l.id);const here=!!focusTurnId&&(turn?.id===focusTurnId||(turn as {responseId?:string}|undefined)?.responseId===focusTurnId);
+        const ty=l.who==='You',detail=turn?(ty?l.note:[answeredByPhrase(turn),deliveryPhrase(turn)].filter(Boolean).join(' \u00b7 ')):l.note,timings=turn?timingLines(turn):[];
+        return <li key={l.id} className={`tai-turn ${ty?'tai-turn--ty':'tai-turn--tai'}`} data-speaker={ty?'ty':'tai'} aria-current={here?'true':undefined} data-focus-turn={here?'true':undefined}>
+          <Surface as="div" level={ty?2:1} className="tai-turn-bubble"><strong className="tai-review-speaker">{l.label}</strong><span className="tai-turn-text">{l.text||'(Nothing reported heard)'}</span>{detail&&<small className="tai-turn-detail">{detail}</small>}
+          {timings.length>0&&<Disclosure title="Timings" lazy className="tai-turn-timings">{timings.map((x,i)=><small key={i} className="tai-turn-detail">{x}</small>)}</Disclosure>}
+          {turn?.role==='assistant'&&<SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId}/>}{turn?.role==='assistant'&&turn.generationReceipt?.image&&<button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={()=>setInspect(turn.responseId)}>\u25c9 View vision evidence</button>}</Surface>
+        </li>;})}</ol>
       {inspect&&<TaiVisionInspect session={reviewed} responseId={inspect} onClose={()=>setInspect(null)}/>}
-      <details><summary>Generated text, delivery and full provenance</summary><pre>{JSON.stringify(record??taiTranscriptRecord(session),null,2)}</pre></details>
+      <Disclosure title="Generated text, delivery and full provenance" lazy><pre>{JSON.stringify(record??taiTranscriptRecord(session),null,2)}</pre></Disclosure>
       {onDelete&&<button type="button" className="locai-pill danger" onClick={onDelete}>Delete this transcript</button>}
     </div></HubSheet>;
 }

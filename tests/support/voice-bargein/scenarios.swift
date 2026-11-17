@@ -112,6 +112,25 @@ for withRanges in [true, false] {
     s.endAt = 13000
     scenarios.append((s, false))
 }
+// K1 — v6.8.7.4 corrective round 3, Ty's session tai-mwjxxavm-p1504q: "What is that?" was answered (TAI asked what he
+// meant); the recognizer kept the same recognition going and reported his answer as more words of the answered turn
+// ("what is that the thing on my screen"). The engine reopened the answered turn and LocAI dropped the words. Once TAI's
+// reply to a turn has begun, words that extend it are the next turn, and the answered words in front are not repeated.
+for withRanges in [true, false] {
+    var k = Scenario(id: withRanges ? "K1-words-after-answered-turn-with-audio-ranges" : "K1-words-after-answered-turn",
+                     summary: "Headphones. The owner's question closes and TAI answers; after the answer he says more, and the recognizer reports it with the answered words in front\(withRanges ? " (results carry audio ranges)" : "").",
+                     expectBargeIn: false, expectFinals: 2)
+    k.expectTexts = ["what is that", "the thing on my screen"]
+    k.owner = [Burst(from: 0, to: 1200, rms: 0.06), Burst(from: 4600, to: 6500, rms: 0.06)]
+    k.heard = [Heard(at: 900, text: "what is that", final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 1.1 : nil),
+               Heard(at: 1300, text: "what is that", final: true, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 1.2 : nil),
+               Heard(at: 5200, text: "what is that the thing", final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 5.1 : nil),
+               Heard(at: 6100, text: "what is that the thing on my screen", final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 6.0 : nil),
+               Heard(at: 6700, text: "what is that the thing on my screen", final: true, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 6.4 : nil)]
+    k.replyAt = 2400; k.sentences = [("What are you asking about?", 1500)]
+    k.endAt = 11000
+    scenarios.append((k, false))
+}
 // S9 guards — the closed-on-provisional turn whose final simply arrives (one turn, one reply); a genuinely new request
 // after it (new audio) is still its own turn; a turn closed on a final whose audio the recognizer re-reports with more
 // words (the BargeIn.swift hypothesis: no late-result association when nothing was volatile) stays one turn.

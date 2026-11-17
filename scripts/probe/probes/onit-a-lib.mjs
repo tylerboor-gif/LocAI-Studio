@@ -7,7 +7,7 @@
 // module in scripts/probe/probes/, list it in probe-list.json under `probes` and in the `onit-a` stage, and add a fixture
 // test to scripts/probe/onit-a.test.mjs.
 import { launcher } from './launcher-client.mjs';
-import { getScriptSince, loadScript, readTurns, scriptTurns, turnMetrics, setScriptSince } from './onit-lib.mjs';
+import { getScriptSince, loadScript, readTurns, scriptTurns, turnMetrics, setScriptSince, neverHeardCounts, lateRevisionCounts } from './onit-lib.mjs';
 import { ASK as SPEED_CHECK_ASK } from './onit-turns.mjs';
 import { turnKind, TARGETS, RULES, ackMs, answerMs, firstSoundMs, finishMs, hadAck, isLight, isLook, median, replacedBeforeSoundOf, unheardOf, waitedOnRouting, worstTenth } from '../../tai-store/turn-measures.mjs';
 
@@ -128,6 +128,7 @@ export function cutOffMetrics(script, week) {
   const fin = (xs, p, m) => { m[`${p}Turns`] = xs.length; m[`${p}CutOffs`] = xs.filter((r) => r.outcome?.cutOff === true).length;
     m[`${p}FinishCompleteRequest`] = xs.filter((r) => r.finish?.rule === 'complete-request').length; m[`${p}FinishDefault`] = xs.filter((r) => r.finish?.rule === 'default').length; };
   const m = {}; fin(script, 'script', m); fin(week, 'week', m);
+  Object.assign(m, lateRevisionCounts(script, 'script'), lateRevisionCounts(week, 'week'));   // R-K1
   const f = week.map(finishMs); put(m, 'weekFinishMedianMs', median(f)); put(m, 'weekFinishWorstTenthMs', worstTenth(f));
   put(m, 'weekCompleteSilenceMedianMs', median(week.filter((r) => r.finish?.rule === 'complete-request').map((r) => r.finish.silenceMs)));
   return { metrics: m, code: judge(m, [{ name: 'finish', target: TARGETS.finishCompleteMs, value: median(f), required: true, under: true }]) };
@@ -173,10 +174,10 @@ export async function refuseStep(ctx) {
 export function unheardMetrics(script, week) {
   const m = {};
   const side = (xs, p) => {
-    const u = unheardOf(xs);
-    m[`${p}Turns`] = xs.length; m[`${p}NeverHeard`] = u.n; m[`${p}ReplacedBeforeSound`] = u.replacedBeforeSound;
-    if (u.share != null) m[`${p}NeverHeardPct`] = Math.round(u.share * 1000) / 10;
-    for (const [why, n] of Object.entries(u.reasons)) m[`${p}${cap(why)}`] = n;
+    const u = neverHeardCounts(xs);   // the one shared rule (onit-lib.mjs), the same as onit-week's
+    m[`${p}Turns`] = xs.length; m[`${p}NeverHeard`] = u.neverHeard; m[`${p}ScriptEnded`] = u.scriptEnded; m[`${p}ReplacedBeforeSound`] = u.replacedBeforeSound;
+    if (u.pct != null) m[`${p}NeverHeardPct`] = u.pct;
+    for (const [why, n] of Object.entries(u.reasons)) m[`${p}${why}`] = n;
     const rp = replacedBeforeSoundOf(xs);
     m[`${p}ReplacedCount`] = rp.count; put(m, `${p}ReplacedCostMedianMs`, rp.costMedianMs); put(m, `${p}ReplacedDelayMedianMs`, rp.delayMedianMs); m[`${p}ReplacedDelayedOver1s`] = rp.delayedOver1s;
     return u;

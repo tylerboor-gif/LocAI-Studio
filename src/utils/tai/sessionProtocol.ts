@@ -76,7 +76,9 @@ export interface TaiLocalGenerationReceipt {
    *  `remembered` (already held), `yielded` (a turn arrived), `refused` (Qwen was busy or not ready), `failed`, `pending`
    *  (still running when the turn came) or `none` (none was asked for). `history`: it covered the conversation so far,
    *  not only the fixed text. `agoMs`: how long before this request it ended. */
-  warmRead?: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending' | 'none'; history?: boolean; ms?: number; boundaryTokens?: number; agoMs?: number };
+  warmRead?: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending' | 'none'; history?: boolean; ms?: number; boundaryTokens?: number; agoMs?: number;
+    /** Corrective round 3 (K3): where this request first differed from that warm read (qwenResponder.warmDifference). */
+    differs?: { kind: string; message: number; offset: number } };
   cachedPromptTokens?: number;
   historyBudgetDropped?: number;
   /** v6.8.6.5 Gate 4a (R64-06): the history turn ids the WORKER actually kept after its token trim (the final prompt), and
@@ -188,7 +190,7 @@ export interface TaiVoiceTiming {
   closedOn: 'provisional' | 'final' | 'settled'; partialTurnDelayMs?: number; finalTurnDelayMs?: number; appliedRevision?: number; pending?: boolean;
   settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
   /** A revision that arrived after TAI's reply had already begun and was applied by restarting it (or not, and why). */
-  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress';
+  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress' | 'new-turn';
 }
 
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the

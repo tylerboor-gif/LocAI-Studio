@@ -73,8 +73,10 @@ Corrective round 2 (after Checkpoint A2): a saved result that was never posted i
 new one as `…unposted-<n>.json`, and the next run offers to post it first); a passing check-up's scores are kept with its
 marker and come back with `PROMPT_UNCHANGED_SINCE_PASS`; the speed check waits after every answer for the voice and
 Qwen's warm read, then two seconds; the continuity check waits for TAI's note between its two conversations;
-`onit-a-load` reports how many connections the page held open to the launcher and of what kind; `onit-a-spoken` covers
+`onit-a-load` reports how many connections the page held open to the launcher and of what kind, and the five most common native calls by name (`op<Name>Count`, `op<Name>NativeMedianMs`, `op<Name>NativeWorstMs`, `op<Name>QueuedMedianMs` = wait for the app's main thread, `op<Name>PageMedianMs`); `onit-a-spoken` covers
 the clarifying question and fails if the desk sentence starts a look; `onit-a-pcc` posts `fm`'s first error line.
+
+Corrective round 3: the check-up step waits for a running check-up (`/tai/evals/status`, a line every ~30 s, NOT RUN `…CHECKUP_WAIT_TIMED_OUT` after 20 minutes; `waitedMs`, `waitLimitMs`). `onit-a-pcc` runs `fm` itself and posts `fmExists`, `fmIsSymlink`, `fmIsFile`, `fmExecutable`, `usrBinOnPath`, `whichFound`, `whichExit`, `fmAtUsrBin` and, for each call, how it ended (errno, signal, first error line, scrubbed), even when not run. `onit-a-spoken` now fails with `SOME_SENTENCES_NOT_FOUND` or `SOME_SENTENCES_NO_REPLY` when any sentence is missing or unanswered.
 
 ## What it posts, and what it never posts
 
@@ -235,9 +237,9 @@ v6.8.7.4 Owner Checkpoint A. Same method as `onit-0`: the probes read LocAI's ow
 - `onit-a-follow-up`: the follow-ups: first sound by 4 s, and Qwen reading its prompt within 1.5 s.
 - `onit-turns-waits`: every named wait in those turns (median and worst tenth per name).
 - `onit-a-ack`: the acknowledgment played on slow answers and not on quick ones (counts).
-- `onit-a-cut-offs`: turns reopened by a late transcript revision, and which rule closed each turn (speed check and seven days; a complete sentence under 1 s).
+- `onit-a-cut-offs`: turns reopened by a late transcript revision, and which rule closed each turn (speed check and seven days; a complete sentence under 1 s); late-revision outcomes by kind (`script…`/`week…LateRevisionRecorded`, `…NewTurn`, `…KeptReplyAudible`, `…Restarted`, `…KeptLookInProgress`).
 - `onit-a-apple-refuses`: the two questions Apple's model is known to refuse: who answered each and whether each got an answer sound (no dead end).
-- `onit-a-unheard`: replies never heard, by reason (under 10%; replies replaced before any sound counted apart).
+- `onit-a-unheard`: replies never heard, by reason (under 10%; replies replaced before any sound counted apart); replies the speed check ended on purpose counted apart as `scriptEnded` (also in `onit-week`, one shared rule).
 - `onit-a-starts`: conversation starts over seven days: answered, or ended before a reply and by what.
 - `onit-week`, `onit-week-waits`: the seven-day figures, as in `onit-0`.
 - `onit-a-desk-look`: asks Ty for one desk look ("what is this?") and reports acknowledgment by 2.5 s, answer by 10 s and each named wait.
@@ -245,7 +247,7 @@ v6.8.7.4 Owner Checkpoint A. Same method as `onit-0`: the probes read LocAI's ow
 
 **Gate 2 (Qwen stops re-reading):**
 
-- `onit-a-qwen-cache`: over the speed check's Qwen turns. The conversation's first Qwen turn: did it start from the prefix cache (`firstTurnWarm`, `firstTurnCachedTokens`; the warm-up "prime" read the instructions ahead). Every later Qwen turn: median cached and prompt tokens, the cached share, and the median prompt reading time against 1.5 s. Plus the settings that ran (`checkpointIntervalTokens`, `checkpointEntries`, whether either was configured, `primeHistoryOn`), whether the prefix cache and its warm cancellation passed their probes at load (`prefixCacheEnabled`, `warmAbort`), and what priming did (`primeRuns`, `primeRemembered`, `primeYielded`, `primeSystemOnly`, `primeWithHistory`, `lastPrimeTokens`, `lastPrimeBoundaryTokens`, `lastPrimeExact`). When the turn record carries the prompt's layer sizes, `fixedCharsMedian`, `slowCharsMedian`, `turnCharsMedian` (`promptLayersOnRecord` says whether it did).
+- `onit-a-qwen-cache`: over the speed check's Qwen turns. The conversation's first Qwen turn: did it start from the prefix cache (`firstTurnWarm`, `firstTurnCachedTokens`; the warm-up "prime" read the instructions ahead). Every later Qwen turn: median cached and prompt tokens, the cached share, and the median prompt reading time against 1.5 s. Plus the settings that ran (`checkpointIntervalTokens`, `checkpointEntries`, whether either was configured, `primeHistoryOn`), whether the prefix cache and its warm cancellation passed their probes at load (`prefixCacheEnabled`, `warmAbort`), and what priming did (`primeRuns`, `primeRemembered`, `primeYielded`, `primeSystemOnly`, `primeWithHistory`, `lastPrimeTokens`, `lastPrimeBoundaryTokens`, `lastPrimeExact`). Where each Qwen turn's prompt first differs from the warm read before it: `differsRecorded` and, per kind (`none`, `system-fixed`, `system-slow`, `earlier-owner`, `earlier-reply`, `this-turn`), `differs<Kind>` and `differs<Kind>OffsetMedian`. When the turn record carries the prompt's layer sizes, `fixedCharsMedian`, `slowCharsMedian`, `turnCharsMedian` (`promptLayersOnRecord` says whether it did).
 - `onit-a-follow-up-shadow` (report only): the speed check's second block (three thinking questions, each followed by a "shadowed" follow-up: the routing decision runs alongside, unused). Qwen's first-words median on plain follow-ups against shadowed ones (`shadowCostMs`), the decision's median time, how many decisions arrived before Qwen's first words, and how many would have said Apple.
 - `onit-a-qwen-picture-cache` (report only): picture turns cannot reuse the text prefix in mlx-vlm 0.7.8 (its cache key includes the picture, and a reused start must contain the picture), so this reports that, with the week's look turns' reading time and token counts for comparison.
 - `insights-hardware-sample`, `evals-package-build`: as in `onit-0`.

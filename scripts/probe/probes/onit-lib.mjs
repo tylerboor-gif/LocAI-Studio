@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launcher } from './launcher-client.mjs';
+import { unheardOf, SCRIPT_ENDED } from '../../tai-store/turn-measures.mjs';
 
 export const median = (xs) => { const a = xs.filter(Number.isFinite).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
 export const worstTenth = (xs) => { const a = xs.filter(Number.isFinite).sort((p, q) => p - q); return a.length ? a[Math.min(a.length - 1, Math.ceil(a.length * 0.9) - 1)] : null; };
@@ -40,6 +41,50 @@ const SPLITS = [['toRouteStartMs', 'start', 'routeStart'], ['routingMs', 'routeS
 const REASONS = ['owner-stop', 'talked-over', 'replaced', 'desk-event', 'error', 'conversation-ended', 'unknown'];
 const beforeMs = (r) => (Array.isArray(r.waits) ? r.waits.filter((w) => (w.phase === 'before-routing' || w.phase === 'before-reply') && !['routing-decision', 'web-follow-up', 'end-of-speech-delay'].includes(w.name)).reduce((n, w) => n + (Number.isFinite(w.ms) ? w.ms : 0), 0) : null);
 
+/** ONE rule for "never heard", used by onit-week (turnMetrics) and onit-a-unheard (unheardMetrics), the same one Health uses
+ *  (turn-measures.mjs `unheardOf`): a reply the speed check ended on purpose after its first sound (`script-ended`) was heard and is
+ *  counted apart (`scriptEnded`); a reply replaced before any sound is counted apart too (`replacedBeforeSound`) and is left out of
+ *  both the count and the total. Returns { neverHeard, of, scriptEnded, replacedBeforeSound, pct?, share, reasons: { <camel reason>: n } }. */
+export function neverHeardCounts(records) {
+  const rs = Array.isArray(records) ? records : [];
+  const u = unheardOf(rs);
+  const out = { neverHeard: u.n, of: u.of, scriptEnded: rs.filter((r) => (r?.outcome?.delivery === 'interrupted' || r?.outcome?.delivery === 'cancelled') && r.outcome?.unheardReason === SCRIPT_ENDED).length, replacedBeforeSound: u.replacedBeforeSound, share: u.share, reasons: {} };
+  if (u.share != null) out.pct = Math.round(u.share * 1000) / 10;
+  for (const [why, n] of Object.entries(u.reasons)) out.reasons[cap(why)] = n;
+  return out;
+}
+
+/** R-K1: how a late revision of Ty's words was handled for this turn. The turn record's user turn carries it at
+ *  transcriptionReceipt.voiceTiming.lateRevision; read there first, then where a flattened record would keep it. null when not recorded. */
+export const LATE_REVISIONS = Object.freeze(['new-turn', 'kept-reply-audible', 'restarted', 'kept-look-in-progress']);
+export function lateRevisionOf(r) {
+  const v = r?.outcome?.lateRevision ?? r?.transcriptionReceipt?.voiceTiming?.lateRevision ?? r?.voiceTiming?.lateRevision ?? r?.finish?.lateRevision ?? null;
+  return LATE_REVISIONS.includes(v) ? v : null;
+}
+/** Counts per late-revision outcome (`<p>LateRevision<Kind>`), how many records say anything (`<p>LateRevisionRecorded`). */
+export function lateRevisionCounts(records, p) {
+  const m = {}, rs = Array.isArray(records) ? records : [];
+  m[`${p}LateRevisionRecorded`] = rs.filter((r) => lateRevisionOf(r)).length;
+  for (const k of LATE_REVISIONS) m[`${p}LateRevision${cap(k)}`] = rs.filter((r) => lateRevisionOf(r) === k).length;
+  return m;
+}
+
+/** R-K3: what differed between the warm read's prompt and the turn's own (qwen.warmRead.differs = { kind, message, offset }).
+ *  A count per kind (all six, so a zero is seen) and the median offset for each kind present. Keys: `<p>Differs<Kind>`, `<p>Differs<Kind>OffsetMedian`. */
+export const WARM_DIFFERS = Object.freeze(['none', 'system-fixed', 'system-slow', 'earlier-owner', 'earlier-reply', 'this-turn']);
+export function warmDifferenceMetrics(records, p = '') {
+  const m = {}, key = (k) => `${p}${p ? 'Differs' : 'differs'}${cap(k)}`;
+  const d = (Array.isArray(records) ? records : []).map((r) => r?.qwen?.warmRead?.differs).filter((x) => x && typeof x === 'object' && WARM_DIFFERS.includes(x.kind));
+  m[`${p}${p ? 'DiffersRecorded' : 'differsRecorded'}`] = d.length;
+  if (!d.length) return m;
+  for (const k of WARM_DIFFERS) {
+    const xs = d.filter((x) => x.kind === k);
+    m[key(k)] = xs.length;
+    const off = median(xs.map((x) => x.offset)); if (off != null && Number.isFinite(off)) m[`${key(k)}OffsetMedian`] = Math.round(off);
+  }
+  return m;
+}
+
 /** Numbers for a set of turn records (one kind of the speed check, or any other set). */
 export function turnMetrics(records) {
   const m = { turns: records.length };
@@ -50,9 +95,10 @@ export function turnMetrics(records) {
   put(m, 'beforeRoutingMedianMs', median(records.map(beforeMs))); put(m, 'beforeRoutingWorstTenthMs', worstTenth(records.map(beforeMs)));
   m.withWaits = records.filter((r) => Array.isArray(r.waits)).length;
   for (const who of ['apple', 'qwen', 'apple-then-qwen', 'cloud', 'none']) m[`by${cap(who)}`] = records.filter((r) => r.answeredBy === who).length;
-  const unheard = records.filter((r) => r.outcome?.delivery === 'interrupted' || r.outcome?.delivery === 'cancelled');
-  m.neverHeard = unheard.length; m.textOnly = records.filter((r) => r.outcome?.delivery === 'text-only').length;
-  for (const why of REASONS) { const n = unheard.filter((r) => r.outcome?.unheardReason === why).length; if (n) m[`unheard${cap(why)}`] = n; }
+  const nh = neverHeardCounts(records);
+  m.neverHeard = nh.neverHeard; m.neverHeardOf = nh.of; m.scriptEnded = nh.scriptEnded; m.replacedBeforeSound = nh.replacedBeforeSound; if (nh.pct != null) m.neverHeardPct = nh.pct;
+  for (const [why, n] of Object.entries(nh.reasons)) m[`unheard${why}`] = n;
+  m.textOnly = records.filter((r) => r.outcome?.delivery === 'text-only').length;
   const q = records.filter((r) => r.qwen);
   m.qwenTurns = q.length;
   put(m, 'qwenPromptTokensMedian', median(q.map((r) => r.qwen.promptTokens))); put(m, 'qwenPromptReadMedianMs', median(q.map((r) => r.qwen.promptReadMs)));

@@ -24,6 +24,7 @@
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { nativeInvoke } from '../nativeClient';
 import { shortPointingQuestion } from '../floor/finishRule';
+import { completeRequest } from '../router/conversation';
 import { noteTurnDoing, noteTurnPath } from '../floor/turnFloor';
 import { timedWait } from '../telemetry/turnTimings';
 import { lookClarificationAnswer, lookClarifying, lookFor, lookRequest, orderLookFor } from './look';
@@ -44,10 +45,31 @@ export function pointsOutside(text: string): boolean {
   return /\b(this|that|these|those)\b/.test(t);
 }
 
+/** Corrective round 3 (K2), the guard: words that point at something a camera or the screen could show (this, that,
+ *  here, there) or name a hand, the screen or a window, the desk or a camera. It is a guard, never a trigger: it turns
+ *  nothing on by itself. Pure. */
+export function pointsAtOne(text: string): boolean {
+  const t = ` ${text.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z' ]+/g, ' ')} `;
+  return /\b(this|that|these|those|here|there|hand|hands|holding|hold|held|screen|window|monitor|display|desk|table|camera|pointing|point|front of)\b/.test(t);
+}
+/** A reply that is itself a question (a question mark, or it opens with a question word). Pure. */
+export function isQuestion(text: string): boolean {
+  const t = text.toLowerCase().replace(/[‘’]/g, "'").trim();
+  return /\?\s*$/.test(t) || /^(what|what's|who|who's|where|where's|when|why|how|which|is|are|am|can|could|do|does|did|would|should|will|shall)\b/.test(t);
+}
+/** K2: a camera or the screen turns on from a reply only when the reply points at one. A plain answer ("the little brass
+ *  thing I just picked up") is read by the model; a reply that is a question of its own and points at nothing never turns
+ *  a sense on, whatever the model read. */
+export const replyMayTurnOnASense = (text: string): boolean => !isQuestion(text) || pointsAtOne(text);
+/** K2: a reply that is a complete question of its own, about nothing in front of him, is not an answer to the pending
+ *  question: the pending question ends and the reply is answered as itself. Ty's session tai-mwjxxavm-p1504q: his answer
+ *  was lost (K1), and "What is the capital of France?" was taken as the answer, read as "holding", and the camera came on. */
+export const endsPendingQuestion = (text: string): boolean => completeRequest(text) && !pointsAtOne(text);
+
 export const POINTING_REPLY_SCHEMA = Object.freeze({ name: 'TaiPointingReply', fields: [
   { name: 'refers_to', kind: 'enum', choices: [...POINTING_REFERS], description: 'What the owner\'s earlier question was about, judged from his reply. holding: something in his hands or in front of the camera. screen: something on his Mac\'s screen. pointing: something on his desk, or that he is pointing at. last-reply: something TAI said just before. nothing: he dropped it, changed the subject, or it is still not clear.' },
 ] } as const);
-export const POINTING_REPLY_INSTRUCTIONS = 'The owner asked TAI, LocAI\'s assistant, a question that did not say what it was about, and TAI asked what he meant. Read the owner\'s reply and return only what the question was about. Do not answer the question. Choose "nothing" when unsure.';
+export const POINTING_REPLY_INSTRUCTIONS = 'The owner asked TAI, LocAI\'s assistant, a question that did not say what it was about, and TAI asked what he meant. Read the owner\'s reply and return only what the question was about. Do not answer the question. If the reply is a new question or about something else, choose "nothing". Choose "nothing" when unsure.';
 export const POINTING_ABOUT_SCHEMA = Object.freeze({ name: 'TaiPointingAbout', fields: [
   { name: 'about_last_reply', kind: 'boolean', description: 'True only if the owner\'s question is clearly about something in TAI\'s last reply. False if it could be about something he is looking at, holding or pointing at, or if unsure.' },
 ] } as const);
@@ -110,6 +132,11 @@ export function withPointingAsk<T extends TaiResponder>(responder: T, deps: Poin
         justAsked = { sessionId: session, until: now() + POINTING_ASK_TTL_MS };
         // The guard and the obvious cases: LocAI's existing rules. A look he asks for in so many words is his request as it stands.
         if (lookRequest(text)) return responder.respond(text, context);
+        // K2: a question of its own is not an answer. The pending question ends; this one is answered normally.
+        if (endsPendingQuestion(text)) {
+          context.onRoute?.({ tier: 'rules', reason: `A new question, not an answer to “${POINTING_ASK_LINE}”: the earlier question was dropped and nothing was looked at.` } as import('../sessionProtocol').TaiTurnRoute);
+          return responder.respond(text, context);
+        }
         const rule = lookClarificationAnswer(text);
         if (rule === 'cancel') return say('Okay.', 'You dropped the question TAI asked about; nothing was looked at.');
         let refers: PointingRefersTo = rule === 'screen' ? 'screen' : rule === 'camera' ? 'holding' : 'nothing', by = rule ? 'rule' : 'model';
@@ -117,6 +144,8 @@ export function withPointingAsk<T extends TaiResponder>(responder: T, deps: Poin
           noteTurnPath(id, 'slow');
           try { refers = await timedWait(id, 'pointing-read', reader.refersTo({ question: p.question, reply: text, lastReply: p.lastReply, senses: senses() }, context.signal)); }
           catch (e) { if (context.signal?.aborted) throw e; refers = 'nothing'; by = 'model-unavailable'; }
+          // K2, the guard: a camera or the screen turns on only when the reply points at one.
+          if ((refers === 'holding' || refers === 'screen' || refers === 'pointing') && !replyMayTurnOnASense(text)) { refers = 'nothing'; by = 'model-guarded'; }
         }
         if (refers === 'holding' || refers === 'screen' || refers === 'pointing') {
           const label = LOOK_LABEL[refers];
