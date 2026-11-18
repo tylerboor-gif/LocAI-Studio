@@ -1,9 +1,9 @@
 # v6.8.7.5 — Bring It Home
 
-**IN PROGRESS · Gates 4, 5, 6a, 6b and 6c done; owner checks for 6a and 6b pending; next Gate 7 (not started) · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
+**IN PROGRESS · Gates 4, 5, 6a, 6b, 6c and 7 done; owner checks for 6a and 6b pending; Checkpoint 3 (the paid self-build run) is next and is Ty's · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
-Gate 6c is done on this branch (code commit `1d59bae4` plus its docs commit). Checkpoint 3 (the next paid Hub run) will produce the `openHub` and `launcherWaitWorstMs` numbers.
+Gate 7 is done on this branch (code commits `a9e6ac11` to `da16086e`, plus its docs commit). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
 
 Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BUILD_PLAN_2026-11-17.md) ·
 [GATE_0](docs/build-contract/v6.8.7.5/GATE_0.md) (what changed, the measurements, test results, Checkpoint 0) ·
@@ -16,20 +16,25 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md) (Checkpoint 2 fixes: checks isolated, one-turn reviewer, one time limit, viewer cost, model ids, Expand, box first, run the checks again) ·
 [GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md) (packs, the remote lane and provider copies: code map, packs, default pack under the cap, one writer at a time; delete the provider's copy, Antigravity decision, retention line) ·
 [GATE_6C](docs/build-contract/v6.8.7.5/GATE_6C.md) (a running Hub job crowds the polls; Hub provider streams counted; launcher wait on the hub-chess receipt) ·
+[GATE_7](docs/build-contract/v6.8.7.5/GATE_7.md) (issue to draft PR as one conversation: Fix with the Hub, one consent sheet, receipts and draft PR in the thread, Stop at the provider, Checkpoint 3) ·
 [v6.8.7.4 RESUME as it closed](docs/build-contract/v6.8.7.4/RESUME_AT_CLOSE.md).
 
 ## Next steps
 
 1. **Owner check for 6a** on the Mac: [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md).
 2. **Owner check for 6b** on the Mac: [GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md).
-3. **Gate 7** in a fresh session (not started).
+3. **Checkpoint 3** (the paid self-build run) on the Mac: see [GATE_7](docs/build-contract/v6.8.7.5/GATE_7.md).
+4. **Gate 8** in a fresh session (not started).
 
 ## Questions for Ty
 
 - (a) Saved revisions without a "capabilities" list keep their model access in the viewer. Keep that, or switch it off?
 - (b) was answered by Gate 6a item 10: the box is now the first screen.
 - (c) Delete a finished task's runtime too (container; Claude session, environment and files), at the cost of the existing "reuse the runtime" promise? Today it is deleted when LocAI retires it; deleting after every run broke five protected tests on reuse and crash recovery.
-- (d) The provider delete paths need one check against the provider docs on a machine that can reach them; a wrong one shows "provider copy not deleted".
+- (d) OpenAI `DELETE /responses/{id}` and `/containers/{id}` and Claude `DELETE /v1/sessions/{id}` are confirmed; the Gemini delete addresses for a stored interaction and an agent environment are still unconfirmed against Google's reference.
+- (e) Stop on an OpenAI Hosted Shell run now deletes its container, because that request has no cancel address. A reopened job starts in a fresh container (it would have anyway). Keep?
+- (f) Approving the consent sheet also approves hosted runtime whose price LocAI cannot bound in advance (the sheet says so). The old screen left that to a separate setting. Keep it on the sheet?
+- (g) A ticket job's crew drops read-only workers, because in the remote lane every worker task is a remote gate that needs a writer. A checker that reads the result without running a gate would need a lane change. Leave for a later gate?
 
 ## Answered by Ty (2026-11-18)
 
@@ -55,6 +60,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - **Gate 6a:** quick lane ESCALATED and one file failed, since moved: E1, E2, E3, E4 (1243 s over 240 s; 112 changed files; 215 ran, 213 deferred). `tests/recovery-review/discard-draft.tsx` failed (box-first screen); moved after the lane, it and all 8 `recovery-review` files pass alone. Wide run before the registration: all related files pass; tsc, design check pass; probe tests 343/343. Details in GATE_6A.
 - **Gate 6b:** quick lane ESCALATED (UNCOVERED, E1, E4) after slice B; no file failed. See GATE_6B.
 - **Gate 6c:** quick lane ESCALATED (UNCOVERED, E1, E4; 141 changed files; 216 ran, 221 deferred); no file failed. See GATE_6C.
+- **Gate 7:** quick lane ESCALATED (UNCOVERED, E1, E4; 155 changed files; 217 ran, 224 deferred); no file failed. See GATE_7.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 
@@ -65,4 +71,4 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - `npm ci --ignore-scripts`; `git fetch --unshallow origin` for the quick lane.
 - Ty pulls in GitHub Desktop; never ask him to check out a commit.
 - Do not rebuild the thread or the shell (`hubShell.ts`, `HubShell.tsx`, `HubJobSettings.tsx`): the screen calls `hubCommands` only; `HubThreadView` is the one conversation component.
-- New logic lives in `hubBrief`, `hubSize`, `hubCapabilitySheet`, `hubPlanCheck`, `hubProof`, `hubSelfCheck`, `artifactReplay`, `acceptanceSettle`, `hubReviewer`, `hubSelectable`, `hubRecheck`, `hubBoxDefaults`, `runtimeSpendRow`; `hub.ts` and `HubWorkspace.tsx` take hooks only.
+- New logic lives in `hubBrief`, `hubSize`, `hubCapabilitySheet`, `hubPlanCheck`, `hubProof`, `hubSelfCheck`, `artifactReplay`, `acceptanceSettle`, `hubReviewer`, `hubSelectable`, `hubRecheck`, `hubBoxDefaults`, `runtimeSpendRow`, `hubBuild`, `hubBuildThread`; `hub.ts` and `HubWorkspace.tsx` take hooks only.

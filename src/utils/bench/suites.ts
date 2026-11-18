@@ -309,6 +309,8 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6875-gate6b.tsx',                 // Gate 6b: what a remote check receives, folder toggles
   'tests/provider-wire/v6875-provider-copy.ts',        // Gate 6b: provider copy deleted after the result; a failed delete shows
   'tests/hub-execution/v6875-gate6c.ts',               // Gate 6c: a Hub provider stream crowds; each Hub request counted from send to settle; launcher wait numbers only
+  'tests/hub-execution/v6875-gate7.ts',                // Gate 7: issue to draft PR as one conversation; Stop ends the provider run
+  'tests/mounted-ui/v6875-gate7.tsx',                  // Gate 7: the consent sheet on screen
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
