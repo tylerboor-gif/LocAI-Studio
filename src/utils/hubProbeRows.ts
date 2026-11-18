@@ -11,6 +11,9 @@ import { putBenchRun } from './tai/telemetry/client';
 import type { HubJob } from './hub';
 import type { RuntimeReceipt } from './artifactRuntimeHost';
 import { decisionTask } from './hubNextStep';
+import { proofCounts } from './hubProof';
+import { planCheck, liveNeeds } from './hubPlanCheck';
+import { briefLines } from './hubBrief';
 
 export const HUB_TALK_SUITE = 'hub-talk';
 export const HUB_HOST_SUITE = 'hub-host';
@@ -84,6 +87,85 @@ export function hostRow(receipts: readonly RuntimeReceipt[]): HostRow {
     outcomes: [...new Set(sorted.map(r => `${r.capability} · ${codeOf(r) || stateOf(r)}`))].slice(0, 8).join(', '),
   };
 }
+
+// ── v6.8.7.5 Gate 5 — stage hub-chess (parts build and play) and the first-open counts ──
+export const HUB_BUILD_SUITE = 'hub-build';
+export const HUB_PLAY_SUITE = 'hub-play';
+export const HUB_OPEN_SUITE = 'hub-open';
+
+/** One job that started from a brief, as counts and flags. Never the ask, a question, an answer or a file. */
+export interface BuildRow {
+  fromBrief: boolean; briefLines: number; questionsAsked: number; questionsAnswered: number;
+  tasks: number; tasksDone: number; repairs: number; planCheckOk: boolean;
+  go: number; steer: number; notesDeliveredOnce: number;
+  /** Models the result calls that the crew does not include, and your answer at Go. */
+  liveModels: number; liveApproved: boolean; liveDeclined: boolean;
+  criteria: number; provenLive: number; rehearsed: number; reviewed: number; notProven: number; failedOrNotRun: number;
+  finished: boolean; stopped: boolean; pausedForDecision: boolean; accepted: boolean;
+  /** The most launcher connections held at one moment during the run, and what they were (Gate 10 reads these). */
+  openWorst: number; openEvents: number; openReply: number; openDesk: number; openPoll: number; openWarm: number; openCall: number;
+}
+
+/** Pure. `open` is the page's own connection sample for the run (launcherPool.openWorst). */
+export function buildRow(job: HubJob, open: { total: number; kinds: Record<string, number> } | null = null): BuildRow {
+  const talk = talkRow(job);
+  const proof = proofCounts(job);
+  const check = planCheck(job);
+  const needs = liveNeeds(job);
+  const kind = (k: string) => Math.max(0, Math.round(Number(open?.kinds?.[k]) || 0));
+  return {
+    fromBrief: !!job.brief, briefLines: job.brief ? briefLines(job.brief).length : 0,
+    questionsAsked: job.brief?.questions.length ?? 0, questionsAnswered: job.brief?.questions.filter(q => !!q.answer).length ?? 0,
+    tasks: talk.tasks, tasksDone: talk.tasksDone, repairs: job.tasks.filter(t => !!t.repairOfTaskId).length, planCheckOk: !!check?.ok,
+    go: talk.go, steer: talk.steer, notesDeliveredOnce: talk.notesDeliveredOnce,
+    liveModels: needs.length, liveApproved: job.liveProof?.decision === 'approved', liveDeclined: job.liveProof?.decision === 'declined',
+    criteria: job.acceptanceContract?.criteria.length ?? 0,
+    provenLive: proof['proven-live'], rehearsed: proof.rehearsed, reviewed: proof.reviewed, notProven: proof['not-proven'], failedOrNotRun: proof.other,
+    finished: talk.finished, stopped: talk.stopped, pausedForDecision: talk.pausedForDecision,
+    accepted: (job.events ?? []).some(e => e.type === 'artifact.accepted'),
+    openWorst: Math.max(0, Math.round(open?.total ?? 0)), openEvents: kind('events'), openReply: kind('reply'), openDesk: kind('desk'), openPoll: kind('poll'), openWarm: kind('warm'), openCall: kind('call'),
+  };
+}
+
+/** What the open artifact asked the host for while you used it, as counts. Pure. */
+export interface PlayRow {
+  receipts: number;
+  /** Model calls that reached a provider and completed (the other side moved). */
+  liveModelCompleted: number; modelRefused: number; modelFailed: number;
+  stateSaved: number; stateRead: number; undeclared: number; permissionDenied: number;
+}
+export function playRow(receipts: readonly RuntimeReceipt[]): PlayRow {
+  const done = (r: RuntimeReceipt) => r.states.some(s => s.state === 'completed');
+  const model = receipts.filter(r => r.capability === 'model.invoke');
+  return {
+    receipts: receipts.length,
+    liveModelCompleted: model.filter(r => done(r) && r.dispatched).length,
+    modelRefused: model.filter(r => r.states.at(-1)?.state === 'denied').length,
+    modelFailed: model.filter(r => ['failed', 'timed-out'].includes(r.states.at(-1)?.state ?? '')).length,
+    stateSaved: receipts.filter(r => r.capability === 'state.write' && done(r)).length,
+    stateRead: receipts.filter(r => r.capability === 'state.read' && done(r)).length,
+    undeclared: receipts.filter(r => r.error?.code === 'undeclared').length,
+    permissionDenied: receipts.filter(r => r.error?.code === 'permission-denied').length,
+  };
+}
+
+/** The first five seconds of an artifact's open, as counts (the Gate 3b Hold: first-open flicker). Measure only. */
+export interface OpenRow { firstOpen: boolean; windowMs: number; stageHeightChanges: number; frameSizeReports: number; scrollbarToggles: number; lastStageHeight: number }
+export const OPEN_WINDOW_MS = 5000;
+export function openCounter(now: () => number = () => Date.now(), windowMs = OPEN_WINDOW_MS) {
+  const t0 = now();
+  let heights = 0, reports = 0, toggles = 0, lastH: number | undefined, lastBar: boolean | undefined;
+  const within = () => now() - t0 <= windowMs;
+  return {
+    stageHeight(h: number) { if (!within() || !Number.isFinite(h)) return; if (lastH !== undefined && h !== lastH) heights++; lastH = h; },
+    sizeReport() { if (within()) reports++; },
+    scrollbar(shown: boolean) { if (!within()) return; if (lastBar !== undefined && shown !== lastBar) toggles++; lastBar = shown; },
+    row(firstOpen: boolean): OpenRow { return { firstOpen, windowMs, stageHeightChanges: heights, frameSizeReports: reports, scrollbarToggles: toggles, lastStageHeight: Math.round(lastH ?? 0) }; },
+  };
+}
+const opened = new Set<string>();
+/** True the first time this artifact revision is opened in this run of the app. */
+export function isFirstOpen(key: string): boolean { if (opened.has(key)) return false; opened.add(key); return true; }
 
 type Store = (run: Record<string, unknown>) => Promise<unknown>;
 

@@ -5,6 +5,7 @@ import {connectRuntimePort} from './runtimeDeps';
 import {validateRuntimeManifest} from './runtimeAuthority';
 import {safeDiagnostic} from './runtimeContract';
 import {parseStructuredObject,StructuredProtocolError} from './hubStructuredProtocol';
+import {judgeCriterion} from './hubProof';
 
 export type AcceptanceStatus='PASS'|'FAIL'|'BLOCKED'|'NOT EXERCISED'|'INVALID'|'UNVERIFIED';
 export type AcceptanceStep =
@@ -179,17 +180,31 @@ function observerProgram(steps:AcceptanceStep[],start:number,token:string):strin
     browser renders it (collapsed). The artifact's bytes are untouched; a real text mismatch still FAILS. */
  const norm=(t)=>String(t).replace(/\\s+/g,' ').trim();
  const visibleText=(el)=>{const c=el.cloneNode(true);c.querySelectorAll('script,style,noscript,template,[data-locai-injected],[data-locai-runtime]').forEach(n=>n.remove());return norm(c.textContent||'');};
+ /* v6.8.7.5 Gate 5 (5.6, C4) — THE DRIVER WAITS LIKE A PERSON. It used to start the moment window.locai.ready resolved and
+    assert with no wait, so a page that reads its saved state on start-up lost the first clicks and failed its first
+    assertion on "Reading saved state…". Now: after a load (and after each reload) steps begin only when the page has
+    settled (no host call in flight and the DOM quiet for a moment); a click or a type waits for its control to exist and
+    be enabled; an assertion is retried until it holds or the limit passes (the script's own withinMs still wins). Every
+    wait is finite. */
+ const patience=${ACCEPTANCE_LIMITS.patienceMs},quiet=120,sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+ const settled=async()=>{const until=Date.now()+patience;let last=Date.now();const mo=typeof MutationObserver==='function'?new MutationObserver(function(){last=Date.now();}):null;
+  if(mo)mo.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});
+  try{while(Date.now()<until){const busy=window.locai&&typeof window.locai.pending==='function'&&window.locai.pending()>0;if(!busy&&Date.now()-last>=quiet)break;await sleep(20);}}finally{if(mo)mo.disconnect();}};
+ const usable=(el)=>!el.disabled&&el.getAttribute('aria-disabled')!=='true';
+ const control=async(s,i)=>{const until=Date.now()+patience;for(;;){const el=document.querySelectorAll(s.selector)[0];if(el&&usable(el))return el;
+  if(Date.now()>=until)throw new Error(el?'step '+i+': control stayed disabled ('+s.selector+')':'step '+i+': expected element '+s.selector+' is missing');await sleep(20);}};
  addEventListener('load',function(){Promise.resolve(window.locai&&window.locai.ready).then(async function(){
- try{for(let i=start;i<steps.length;i++){const s=steps[i];
+ try{await settled();for(let i=start;i<steps.length;i++){const s=steps[i];
  if(s.op==='reload'){send({reload:i+1,observations});return;}
- if(s.op==='wait'){await new Promise(r=>setTimeout(r,s.ms));continue;}
- let nodes;try{nodes=document.querySelectorAll(s.selector);}catch(e){send({status:'INVALID',detail:'Invalid approved CSS selector at step '+i,observations});return;}const el=nodes[0];
- if(!el&&!(s.op==='assert'&&s.property==='count'&&s.expected===0))throw new Error('step '+i+': expected element '+s.selector+' is missing');
- if(s.op==='click'){el.click();await new Promise(r=>setTimeout(r,0));}
- if(s.op==='type'){el.value=s.value;const E=document.defaultView.Event;el.dispatchEvent(new E('input',{bubbles:true}));el.dispatchEvent(new E('change',{bubbles:true}));await new Promise(r=>setTimeout(r,0));}
+ if(s.op==='wait'){await sleep(s.ms);continue;}
+ try{document.querySelectorAll(s.selector);}catch(e){send({status:'INVALID',detail:'Invalid approved CSS selector at step '+i,observations});return;}
+ if(s.op==='click'){const el=await control(s,i);el.click();await sleep(0);}
+ if(s.op==='type'){const el=await control(s,i);el.value=s.value;const E=document.defaultView.Event;el.dispatchEvent(new E('input',{bubbles:true}));el.dispatchEvent(new E('change',{bubbles:true}));await sleep(0);}
  if(s.op==='assert'){const want=(s.property==='text'&&typeof s.expected==='string'?norm(s.expected):s.expected);const look=()=>{const ns=document.querySelectorAll(s.selector),e=ns[0];return s.property==='count'?ns.length:!e?undefined:s.property==='text'?visibleText(e):s.property==='attribute'?e.getAttribute(s.attribute):s.property==='checked'?!!e.checked:e.value;};
- let observed=look();const until=Date.now()+(typeof s.withinMs==='number'?s.withinMs:0);while(observed!==want&&Date.now()<until){await new Promise(r=>setTimeout(r,10));observed=look();}
- observations.push({step:i,observed});if(observed!==want){send({status:'FAIL',detail:'step '+i+': observed state differs from approved expectation',observations});return;}}
+ let observed=look();const until=Date.now()+(typeof s.withinMs==='number'?s.withinMs:patience);while(observed!==want&&Date.now()<until){await sleep(10);observed=look();}
+ observations.push({step:i,observed});
+ if(observed===undefined&&s.property!=='count'){send({status:'FAIL',detail:'step '+i+': expected element '+s.selector+' is missing',observations});return;}
+ if(observed!==want){send({status:'FAIL',detail:'step '+i+': observed state differs from approved expectation',observations});return;}}
  }send({status:'PASS',detail:'Independent host driver observed every approved assertion',observations});}
  catch(e){send({status:'FAIL',detail:String(e&&e.message||e),observations});}
  });});})();</script>`;
@@ -221,7 +236,9 @@ export async function observeArtifactCriterion(a:{files:Array<{name:string;text:
  }
  return {status:'BLOCKED',detail:'No observable assertion followed the reload.',observations};
 }
-export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;files:Array<{name:string;text:string}>;entry:string;artifactFingerprint:string;contractFingerprint?:string;previousResults?:AcceptanceResult[];deps:RuntimeDeps;signal?:AbortSignal;blocked?:string;review?:(criterion:AcceptanceCriterion)=>Promise<{status:AcceptanceStatus;detail:string}>}):Promise<AcceptanceResult[]>{
+export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;files:Array<{name:string;text:string}>;entry:string;artifactFingerprint:string;contractFingerprint?:string;previousResults?:AcceptanceResult[];deps:RuntimeDeps;signal?:AbortSignal;blocked?:string;review?:(criterion:AcceptanceCriterion)=>Promise<{status:AcceptanceStatus;detail:string}>;
+ /** v6.8.7.5 Gate 5 — models the plan names that could not be called here: not selectable on your accounts, or you chose to go without live proof. */
+ live?:{unavailable:string[];declined:string[]}}):Promise<AcceptanceResult[]>{
  const manifestFile=a.files.find(f=>f.name==='locai.runtime.json');const manifest=manifestFile?validateRuntimeManifest(manifestFile.text):undefined;
  const session=openRuntimeSession({artifactId:`acceptance:${a.artifactFingerprint}`,revision:0,title:'Approved artifact acceptance',request:manifest?.ok?manifest.manifest:undefined,stateCapabilities:manifest?.manifest?.capabilities??[]});
  const results:AcceptanceResult[]=[];
@@ -232,7 +249,7 @@ export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;fi
   const previous=!invalid&&!limit&&a.contractFingerprint?[...(a.previousResults??[])].reverse().find(r=>r.criterionId===c.id&&r.contractFingerprint===a.contractFingerprint&&r.artifactFingerprint===a.artifactFingerprint&&(r.status==='PASS'||r.status==='FAIL')):undefined;
   if(previous&&!a.signal?.aborted&&!a.blocked){results.push(previous);continue;}
   const receiptStart=runtimeReceipts(session.artifactId,session.revision).length;
-  let r:Pick<AcceptanceResult,'status'|'detail'|'observations'>;
+  let r:Pick<AcceptanceResult,'status'|'detail'|'observations'|'proof'>;
   if(a.signal?.aborted)r={status:'BLOCKED',detail:'Verification stopped by the owner.'};
   else if(invalid)r={status:'INVALID',detail:`Test contract defect: ${invalid}. Revise and reconcile the plan; artifact bytes were not judged.`};
   else if(limit)r={status:'UNVERIFIED',detail:limit};
@@ -259,6 +276,10 @@ export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;fi
    if(providerSide.length){const e=providerSide.at(-1)!.error!;r={...r,status:'BLOCKED',detail:`Runtime provider call failed (${e.failureClass??e.code}${e.failureClass&&e.failureClass!==e.code?` · ${e.code}`:''}); artifact behavior was not judged. ${r.detail}`};}
    else if(runtimeCalls.length)r={...r,detail:`Provider call(s) completed (${runtimeCalls.length}); artifact behavior failed: ${r.detail}`};
   }
+  /* v6.8.7.5 Gate 5 — judged from what the HOST recorded while this criterion ran (hubProof.ts): a call the manifest does
+     not list fails it in plain words; a live-dependent criterion is not passed on rehearsal alone; a pass says whether it
+     was rehearsed or proven live. */
+  r={...r,...judgeCriterion(c,r,observedReceipts,a.live)};
   results.push({...r,runtimeReceipts:observedReceipts,criterionId:c.id,at:Date.now(),artifactFingerprint:a.artifactFingerprint,contractFingerprint:a.contractFingerprint,boundary:(globalThis as {__LOCAI_EMULATED_BROWSER__?:boolean}).__LOCAI_EMULATED_BROWSER__?'production observer · emulated DOM':'production isolated iframe observer'});
  }}finally{endRuntimeSession(session.id,'closed');}
  return results;

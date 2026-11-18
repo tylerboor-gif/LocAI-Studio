@@ -2,7 +2,7 @@
 // The Job tab is first and default; the same thread component is the Peek (worker popover, Task Inspector), the Dock
 // (beside the Board) and the Room (Crew tab); the three send buttons call hubCommands; a member's question shows
 // "Waiting on you" everywhere it should and resumes on the answer; Esc closes the peek and focus returns. $0.
-import { scriptedEngine, role, until } from '../support/fixtures';
+import { scriptedEngine, role, until, openTeam } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -55,7 +55,7 @@ await provesAsync({ claim: 'v6875.hub.job_tab_first', id: 'v6875.gate2.job_tab_d
   const root = await mount(scriptedEngine({}).deps);
   try {
     const tabs = root.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && String(n.props.className).includes('hub-tab'));
-    assert.deepEqual(tabs.map(t => text(t.children)), ['Job', 'Board', 'Crew', 'Ledger', 'Team'], 'Job first; Team trails until it becomes a sheet');
+    assert.deepEqual(tabs.map(t => text(t.children)), ['Job', 'Board', 'Crew', 'Ledger'], 'Job first; Team is a sheet now (Gate 4), no longer a tab');
     assert.equal(tab(root, 'Job').props['aria-selected'], true, 'Job is the default tab');
     const thread = threads(root, 'job')[0];
     assert.ok(thread, 'the Job tab is the whole conversation');
@@ -76,8 +76,8 @@ await provesAsync({ claim: 'v6875.hub.job_tab_first', id: 'v6875.gate2.job_tab_d
     await click(to[1]);
     assert.equal(within(threads(root, 'job')[0], 'data-thread-reply')[0].findByType('textarea').props['aria-label'], 'Message to Writer');
     assert.equal(root.root.findAll(n => n.type === 'select' || (n.type === 'input' && n.props.type === 'checkbox')).length, 0, 'no dropdowns on the Job tab');
-    // The Team tab's contents stay reachable.
-    await click(by(root, 'data-open-team')[0]);
+    // The Team editor stays reachable (v6.8.7.5 Gate 4: as a sheet, from More › Team).
+    await openTeam(root);
     assert.equal(threads(root, 'job').length, 0);
     assert.ok(root.root.findAll(n => (n.type === 'input' || n.type === 'textarea') && n.props.value === 'Writer').length > 0, 'the crew editor is on screen');
     assert.equal(J(j.id).thread, undefined, 'looking changes nothing');

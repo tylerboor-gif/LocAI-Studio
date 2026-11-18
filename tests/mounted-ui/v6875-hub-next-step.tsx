@@ -124,9 +124,10 @@ await provesAsync({ claim: 'v6875b.job_panel', id: 'v6875.gate3b.rail_job_panel'
 });
 
 await provesAsync({ claim: 'v6875b.job_panel', id: 'v6875.gate3b.strip_rule_and_approved_setup', evidence: ['production-mount', 'production-behavior'], sourceRef: 'HubWorkspace banner showStageStrip; HubJobPanel Approved setup → Retained setup sheet' }, async () => {
-  const big = job('Three tasks', { status: 'planned', tasks: [task('A'), task('B'), task('C')] });
+  /* Gate 4 — size decides (hubSize.ts): the strip belongs to a large job (a code job), not to a task count. */
+  const big = job('Code job', { status: 'planned', codeJob: { mode: 'fix' } as never, tasks: [task('A'), task('B'), task('C')] });
   let m = await mount([big]);
-  try { assert.ok(document.querySelector('[data-job-progress] .hub-stages.is-compact'), 'three tasks: the stage strip shows'); } finally { await m.close(); }
+  try { assert.ok(document.querySelector('[data-job-progress] .hub-stages.is-compact'), 'a code job: the stage strip shows'); } finally { await m.close(); }
   const ran = job('Small finished', { status: 'done', consentAt: 1, startedAt: 1, tasks: [task('A', { status: 'done', startedAt: 1, finishedAt: 2 })] });
   m = await mount([ran]);
   try {

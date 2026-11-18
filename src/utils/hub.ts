@@ -2,6 +2,8 @@ import { openHubTurn, askOwnerOffer, DEFAULT_MAX_TOOL_ROUNDS } from './hubThread
 import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
 import { planCheckBlockers } from './hubPlanCheck';
+import { liveAllowance, liveProofSeat } from './hubProof';
+import { checkMyWorkSchema, offersSelfCheck, selfChecker } from './hubSelfCheck';
 import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from './hubStartupMetrics';
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
 import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
@@ -3261,7 +3263,9 @@ async function runHubWorkerTurnInner(
   const requestMessages=role.provider==='gemini'&&geminiHistory.length
     ? [...geminiHistory.flatMap(t=>[{role:'user' as const,content:t.user},{role:'assistant' as const,content:t.assistant}]),{role:'user' as const,content:continueText}]
     : [{role:'user' as const,content:firstContent},...(prior?[{role:'assistant' as const,content:prior},{role:'user' as const,content:continueText}]:[])];
-  const requestFileTools=options.sourceBlind||consumesAudio&&role.provider==='gpt'?undefined:turn.tools(toolsForRole(job,role));
+  /* v6.8.7.5 Gate 5 — check_my_work: a producer may run its task's own free checks inside the turn (hubSelfCheck.ts). */
+  const selfCheck=!options.sourceBlind&&task&&offersSelfCheck(job,role,task,traceKind)?selfChecker(()=>selfCheckTask(job.id,task.id,signal)):null;
+  const requestFileTools=options.sourceBlind||consumesAudio&&role.provider==='gpt'?undefined:turn.tools([...(toolsForRole(job,role)??[]),...(selfCheck?[checkMyWorkSchema()]:[])]);
   // Reserve all assembled text and schema bytes, uncached, before allocating output.
   // Serialized keys/punctuation are included conservatively even where not billed.
   const inputTokenUpperBound=4*JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model}).length+256;
@@ -3371,7 +3375,9 @@ async function runHubWorkerTurnInner(
       if(owner)await assertJobLease(owner.lease);
       signal.throwIfAborted();
       patchTask({ activity: name });
+      const checking = turn.isAskOwner(name) ? null : selfCheck?.(name) ?? null;
       const out = turn.isAskOwner(name) ? await turn.askOwner(String(args.question ?? ''), signal)
+        : checking ? await checking
         : await fileToolFor(job, role, task ?? { id: 'plan', title: 'planning', detail: '', roleId: role.id, status: 'doing', dependsOn: [], createdBy: 'lead', order: 0, spendUsd: 0 })(name, args);
       const detail = Object.entries(args).map(([k, v]) => `${k}: ${String(v).slice(0, 60)}`).join(' · ');
       patchTask({
@@ -5540,6 +5546,14 @@ const zeroCostVerification = new Set<string>();
 /** Re-verify SAVED output with deterministic checks only: host-script acceptance, scripts, file checks. Criteria that need
  *  a model reviewer — and any artifact runtime model call — are reported as "needs a paid reviewer turn", never dispatched.
  *  The producing worker is never re-run. */
+/** v6.8.7.5 Gate 5 — check_my_work: the task's checks, free (no reviewer, no live model) and unrecorded, against the workspace now. */
+const selfCheckRuns = new Set<string>();
+export async function selfCheckTask(jobId: string, taskId: string, signal?: AbortSignal): Promise<CheckResult[]> {
+  const already = zeroCostVerification.has(jobId);
+  zeroCostVerification.add(jobId); selfCheckRuns.add(jobId);
+  try { return await runTaskChecks(jobId, taskId, signal); }
+  finally { selfCheckRuns.delete(jobId); if (!already) zeroCostVerification.delete(jobId); }
+}
 export async function verifySavedOutput(jobId: string, taskId: string, signal?: AbortSignal): Promise<boolean> {
   zeroCostVerification.add(jobId);
   try { return await verifyAndSettleTask(jobId, taskId, { signal, emitOutcome: false }); }
@@ -5597,12 +5611,20 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         state:async a=>{const k=`${a.artifactId}:${a.revision}`;if(a.capability==='state.read')return {ok:true,value:state.get(k)??null};state.set(k,(a.payload as {value?:unknown}).value);return {ok:true,value:true};},
         recordSpend:()=>{}, // The actual Hub broker/sender owns money and receipts.
       });
-      live.policy=()=>({...DEFAULT_HOST_POLICY,models:job.roles.filter(r=>r.resource!=='ollama').map(r=>r.model),tools:[]});
-      live.providerOf=model=>{const seat=job.roles.find(r=>r.model===model);return seat?registryKeyFor(seat.provider):undefined;};
-      live.requestPermission=async p=>p.capability==='model.invoke'&&!!job.roles.find(r=>`${registryKeyFor(r.provider)}/${r.model}`===p.target)&&!!job.consentAt?{decision:'session'}:{decision:'deny'};
+      /* v6.8.7.5 Gate 5 (5.2, C2) — the host used to allow only the crew's own models, so a result that calls another model
+         could never be proven. Models you approved at Go ("Proving this live will call …, at most $0.25") that Squad can
+         select join the allowed list, under that limit. Anything else is refused and reads "not proven", never a pass. */
+      const allowance=liveAllowance(job),liveSeats=allowance.allowed.map(liveProofSeat);
+      live.policy=()=>({...DEFAULT_HOST_POLICY,models:[...job.roles.filter(r=>r.resource!=='ollama').map(r=>r.model),...liveSeats.map(r=>r.model)],tools:[]});
+      live.providerOf=model=>{const seat=job.roles.find(r=>r.model===model)??liveSeats.find(r=>r.model===model);return seat?registryKeyFor(seat.provider):undefined;};
+      live.requestPermission=async p=>{
+        if(p.capability!=='model.invoke'||!job.consentAt)return {decision:'deny'};
+        if(job.roles.find(r=>`${registryKeyFor(r.provider)}/${r.model}`===p.target))return {decision:'session'};
+        return liveSeats.some(r=>`${registryKeyFor(r.provider)}/${r.model}`===p.target)?{decision:'session',maxSpendUsd:allowance.maxUsd}:{decision:'deny'};
+      };
       live.invokeModel=async a=>{
         if(zeroCostVerification.has(jobId))throw Object.assign(new Error('Artifact model call not run during $0 verification of saved output.'),{requestSent:false});
-        const role=job.roles.find(r=>r.model===a.model&&registryKeyFor(r.provider)===a.provider);
+        const role=job.roles.find(r=>r.model===a.model&&registryKeyFor(r.provider)===a.provider)??liveSeats.find(r=>r.model===a.model&&registryKeyFor(r.provider)===a.provider);
         if(!role||!engine)throw new Error('No approved connected Hub seat can execute this verification model request.');
         /* v6.7.9.1 §0B.6 — the production credential gate applies to Runtime II
            calls too: an unconfigured seat is refused before dispatch, typed. */
@@ -5612,7 +5634,7 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         const response=await runHubWorkerTurn(engine,current,{...role,tools:{},canWrite:false},null,a.messages.filter(m=>m.role==='system').map(m=>m.content).join('\n'),a.messages.filter(m=>m.role!=='system').map(m=>m.content).join('\n'),signal?AbortSignal.any([signal,a.signal]):a.signal,'review',{sourceBlind:true,maxOutputTokens:a.maxOutputTokens,extraBudget:a.budget,economicTask:task});
         return {text:response.text,usd:response.usd};
       };
-      let evidence=await verifyArtifactAcceptance({contract,files,entry:effectiveChecks(job,task).find((c):c is Extract<TaskCheck,{kind:'interactive-web'}>=>c.kind==='interactive-web')?.entry??'index.html',artifactFingerprint,contractFingerprint:await sha256Hex(JSON.stringify(contract)),previousResults:job.acceptanceEvidence,deps:live,signal,blocked:sourceBlocker,
+      let evidence=await verifyArtifactAcceptance({contract,files,entry:effectiveChecks(job,task).find((c):c is Extract<TaskCheck,{kind:'interactive-web'}>=>c.kind==='interactive-web')?.entry??'index.html',artifactFingerprint,contractFingerprint:await sha256Hex(JSON.stringify(contract)),previousResults:job.acceptanceEvidence,deps:live,signal,blocked:sourceBlocker,live:{unavailable:allowance.unavailable,declined:allowance.declined},
         review:async criterion=>{
           if(zeroCostVerification.has(jobId))return {status:'BLOCKED',detail:`${criterion.id}: needs a paid reviewer turn — not run during $0 verification of saved output.`};
           const role=job.roles.find(r=>r.kind==='lead')??job.roles.find(r=>r.id!==task.roleId&&r.resource!=='ollama')??job.roles.find(r=>r.id===task.roleId);
@@ -5638,7 +5660,7 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
       }
       signal?.throwIfAborted();const owner=controllers.get(jobId);if(owner)await assertJobLease(owner.lease);
       const artifactRevisions=jobArtifactRecords(jobs.find(j=>j.id===jobId)!).map(r=>({id:r.id,revision:r.revision,contentHash:r.contentHash}));
-      patchJob(jobId,j=>({acceptanceEvidence:[...(j.acceptanceEvidence??[]),...evidence.filter(r=>!(j.acceptanceEvidence??[]).some(old=>old.at===r.at&&old.criterionId===r.criterionId&&old.artifactFingerprint===r.artifactFingerprint&&old.contractFingerprint===r.contractFingerprint)).map(r=>({...r,artifactRevisions}))]}));
+      if(!selfCheckRuns.has(jobId))patchJob(jobId,j=>({acceptanceEvidence:[...(j.acceptanceEvidence??[]),...evidence.filter(r=>!(j.acceptanceEvidence??[]).some(old=>old.at===r.at&&old.criterionId===r.criterionId&&old.artifactFingerprint===r.artifactFingerprint&&old.contractFingerprint===r.contractFingerprint)).map(r=>({...r,artifactRevisions}))]}));
       results.push(...evidence.map(r=>({kind:'acceptance' as const,target:r.criterionId,passed:r.status==='PASS'||!contract.criteria.find(c=>c.id===r.criterionId)?.required,detail:`${r.criterionId} ${r.status}: ${r.detail}`,...(['BLOCKED','NOT EXERCISED','INVALID','UNVERIFIED'].includes(r.status)?{inconclusive:'unavailable' as const}:{})})));
       continue;
     }
@@ -5733,7 +5755,7 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
           results.push({ kind: 'interactive-web', passed: rt.passed, target: 'runtime bridge', detail: rt.detail, ...(rt.inconclusive ? { inconclusive: 'unavailable' as const } : {}) });
           // v6.7 §15.5 — keep the STRUCTURED, scrubbed evidence on the task so diagnostics and repair can show exactly what happened.
           const summary = runtimeEvidenceSummary(rt);
-          if (summary) patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, runtimeEvidence: summary } : t) }));
+          if (summary && !selfCheckRuns.has(job.id)) patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, runtimeEvidence: summary } : t) }));
         }
       }
     } else if (check.kind === 'artifact' || check.kind === 'project-file') {

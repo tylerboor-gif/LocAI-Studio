@@ -17,6 +17,7 @@ import { hubCommands, type HubCommands } from '../utils/hubCommands';
 import { jobThread, midTurnRoleIds, waitingOnOwner, type SayMode, type ThreadEntry, type ThreadEntryStatus, type ThreadFilter } from '../utils/hubThread';
 import { defaultRecipient, foldPassingChecks, passedLine, sendReason, verificationDecision, type VerificationDecision } from '../utils/hubNextStep';
 import { NextRing } from './HubShell';
+import { PROOF_WORD, PROOF_MEANING } from '../utils/hubProof';
 import { Button, Surface, TextArea } from './ui';
 
 export type ThreadSize = 'job' | 'room' | 'dock' | 'peek';
@@ -55,7 +56,7 @@ function FoldedText({ text, id }: { text: string; id: string }) {
   );
 }
 
-function Entry({ job, entry, onAnswer, onOpenPrompt, next, body }: { job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
+function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch }: { onWatch?: (criterionId: string) => void; job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
   const [answer, setAnswer] = useState('');
   const [problem, setProblem] = useState<string>();
   const oneLine = entry.kind === 'check' || entry.kind === 'acceptance';
@@ -65,7 +66,8 @@ function Entry({ job, entry, onAnswer, onOpenPrompt, next, body }: { job: HubJob
       <div className="hub-thread-line">
         <span className="hub-thread-who">{who(job, entry.from)}</span>
         <span className="hub-thread-title">{entry.title}</span>
-        {entry.status && <span className={`hub-thread-status st-${entry.status}`} data-thread-status={entry.status}>{STATUS_WORD[entry.status]}</span>}
+        {/* Gate 5 — a passed check says HOW it passed: Rehearsed (stand-in host, $0) or Proven live (your real accounts). */}
+        {entry.status && <span className={`hub-thread-status st-${entry.status}`} data-thread-status={entry.status} data-proof={entry.evidence?.proof} title={entry.evidence?.proof ? PROOF_MEANING[entry.evidence.proof] : undefined}>{entry.evidence?.proof ? PROOF_WORD[entry.evidence.proof] : STATUS_WORD[entry.status]}</span>}
         {oneLine && entry.text && <span className="hub-thread-detail" title={entry.text}>{entry.text.split('\n')[0]}</span>}
         {entry.promptRef && onOpenPrompt && <Button variant="quiet" size="sm" data-thread-prompt={entry.promptRef.taskId} title="Exactly what LocAI told this member for this task." onClick={() => onOpenPrompt(entry.promptRef!.taskId)}>Prompt</Button>}
       </div>
@@ -75,6 +77,7 @@ function Entry({ job, entry, onAnswer, onOpenPrompt, next, body }: { job: HubJob
         </div>
       )}
       {body ?? (!oneLine && entry.text && <FoldedText text={entry.text} id={entry.id} />)}
+      {!!entry.evidence?.lines.length && <CheckEvidence evidence={entry.evidence} onWatch={onWatch} />}
       {entry.kind === 'question' && entry.status === 'waiting' && (
         <div className="hub-thread-answer" data-thread-answer={entry.id}>
           <TextArea width="full" rows={2} aria-label={`Your answer to ${who(job, entry.from)}`} placeholder="Your answer…" value={answer} onChange={e => setAnswer(e.target.value)}
@@ -87,8 +90,23 @@ function Entry({ job, entry, onAnswer, onOpenPrompt, next, body }: { job: HubJob
   );
 }
 
+/* Gate 5 — under one acceptance line: its steps and what the host observed; "Watch this check" replays it in the open viewer. */
+function CheckEvidence({ evidence, onWatch }: { evidence: NonNullable<ThreadEntry['evidence']>; onWatch?: (criterionId: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const mark = { done: '·', held: '✓', differed: '✕', stopped: '✕', 'not-reached': '–' } as const;
+  return (
+    <div className="hub-thread-evidence" data-check-evidence={evidence.criterionId}>
+      <Button variant="quiet" size="sm" aria-expanded={open} data-evidence-toggle onClick={() => setOpen(o => !o)}>{open ? 'Hide the steps' : `Show the ${evidence.lines.length} step${evidence.lines.length === 1 ? '' : 's'}`}</Button>
+      {evidence.canWatch && onWatch && <Button variant="quiet" size="sm" data-watch-check={evidence.criterionId} title="Replay this check in the artifact, one step at a time, at a speed you can follow. It does not change the result." onClick={() => onWatch(evidence.criterionId)}>Watch this check</Button>}
+      {open && <ol className="hub-evidence">{evidence.lines.map(l => (
+        <li key={l.step} data-evidence-step={l.state}><span className="hub-evidence-step">{mark[l.state]} {l.step}. {l.text}</span>{(l.observed || l.state === 'not-reached' || l.state === 'stopped') && <span className="hub-evidence-seen">{l.observed ?? (l.state === 'stopped' ? 'stopped here' : 'not reached')}</span>}</li>
+      ))}</ol>}
+    </div>
+  );
+}
+
 /* Gate 3b — two or more passing checks in a row read as one line; Show lists them. */
-function PassedChecks({ job, entries, onOpenPrompt }: { job: HubJob; entries: ThreadEntry[]; onOpenPrompt?: (taskId: string) => void }) {
+function PassedChecks({ job, entries, onOpenPrompt, onWatch }: { job: HubJob; entries: ThreadEntry[]; onOpenPrompt?: (taskId: string) => void; onWatch?: (criterionId: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="hub-thread-entry k-passed st-pass" data-thread-entry="passed" data-passed-count={entries.length}>
@@ -97,7 +115,7 @@ function PassedChecks({ job, entries, onOpenPrompt }: { job: HubJob; entries: Th
         <span className="hub-thread-title">{passedLine(entries.length)}</span>
         <Button variant="quiet" size="sm" aria-expanded={open} data-passed-toggle onClick={() => setOpen(o => !o)}>{open ? 'Hide' : 'Show'}</Button>
       </div>
-      {open && <ol className="hub-thread-list is-nested">{entries.map(e => <Entry key={e.id} job={job} entry={e} onAnswer={() => undefined} onOpenPrompt={onOpenPrompt} />)}</ol>}
+      {open && <ol className="hub-thread-list is-nested">{entries.map(e => <Entry key={e.id} job={job} entry={e} onAnswer={() => undefined} onOpenPrompt={onOpenPrompt} onWatch={onWatch} />)}</ol>}
     </li>
   );
 }
@@ -125,7 +143,7 @@ export function DecisionCard({ job, decision, commands, onOpenArtifact }: { job:
   );
 }
 
-export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onUnpin, onOpenPrompt, onOpenArtifact, renderPlan }: {
+export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onUnpin, onOpenPrompt, onOpenArtifact, renderPlan, onWatchCheck }: {
   job: HubJob; engine: HubEngineDeps; size: ThreadSize;
   /** Everyone ({}), one member ({ roleId }) or one task ({ taskId }). */
   scope?: ThreadFilter; title?: string;
@@ -138,6 +156,8 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
   onOpenArtifact?: (artifactId: string) => void;
   /** Gate 4 — small and medium jobs: the current plan arrives as one reply (plan, cost, crew, plan check, Go). */
   renderPlan?: () => ReactNode;
+  /** Gate 5 — "Watch this check": replay one acceptance check in the open viewer. */
+  onWatchCheck?: (criterionId: string) => void;
 }) {
   const commands = useMemo(() => hubCommands(engine), [engine]);
   const midTurn = midTurnRoleIds(job.id);
@@ -188,8 +208,8 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
       {size === 'peek' && all.length > entries.length && <p className="hub-thread-earlier">{all.length - entries.length} earlier {all.length - entries.length === 1 ? 'entry' : 'entries'}. Pin this conversation to read all of it.</p>}
       <ol className="hub-thread-list" aria-live="polite">
         {items.map(it => it.kind === 'passed'
-          ? <PassedChecks key={it.id} job={job} entries={it.entries} onOpenPrompt={onOpenPrompt} />
-          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
+          ? <PassedChecks key={it.id} job={job} entries={it.entries} onOpenPrompt={onOpenPrompt} onWatch={onWatchCheck} />
+          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
         {!entries.length && <li className="hub-thread-empty">Nothing said here yet.</li>}
         {decision && <DecisionCard job={job} decision={decision} commands={commands} onOpenArtifact={onOpenArtifact} />}
       </ol>

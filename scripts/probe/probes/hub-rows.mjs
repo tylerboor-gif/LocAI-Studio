@@ -46,6 +46,12 @@ export async function askAndRead(ctx, { suite, ask, ready, waitingFor }) {
   return { row, rows: read.rows.length, waitedMs: Math.round(nowOf(ctx) - t0) };
 }
 
+/** v6.8.7.5 Gate 5 — the newest row of another suite for this commit, without asking again (null when there is none). */
+export async function newestRow(ctx, suite, pick = () => true) {
+  const read = await readRows(ctx, suite, nowOf(ctx) - (ctx.lookBackMs ?? LOOK_BACK_MS));
+  return read.rows.filter(r => pick(r.metrics)).at(-1) ?? null;
+}
+
 /** The common not-run answers, or null to carry on. */
 export function notRunOf(r) {
   if (r.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };

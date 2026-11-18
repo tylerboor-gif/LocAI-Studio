@@ -44,3 +44,12 @@
 .hub-evidence .hub-evidence-seen { min-width: 0; overflow-wrap: anywhere; }
 .hub-proof { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--ui-glass-border, var(--border)); color: var(--text); white-space: nowrap; }
 .hub-proof.p-not-proven { color: var(--text-dim); }
+
+/* Team as a sheet, in place under the sticky row. */
+.hub-team-sheet.is-anchored { position: static; width: auto; max-width: none; max-height: none; margin: 0 0 12px; }
+
+/* "Watch this check": the step being replayed, named above the page. */
+.artifact-replay { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 10px; margin: 0 0 6px; font-size: 12.5px; border: 1px solid var(--ui-glass-border, var(--border)); border-radius: 8px; }
+.artifact-replay [data-replay-step] { flex: 1 1 auto; min-width: 0; color: var(--text-dim); overflow-wrap: anywhere; }
+.hub-thread-evidence { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+.hub-thread-evidence .hub-evidence { flex: 1 1 100%; }

@@ -104,6 +104,15 @@ export async function openMore(renderer: { root: { findAll: (pred: (n: { type: u
   await act(async () => { (button.props.onClick as () => void)(); });
 }
 
+/** v6.8.7.5 Gate 4 — Team is a sheet, not a tab: More › Team opens the same editor in place. */
+export async function openTeam(renderer: Parameters<typeof openMore>[0]): Promise<void> {
+  const { act } = await import('react');
+  await openMore(renderer);
+  const item = renderer.root.findAll(n => n.type === 'button' && n.props['data-more-action'] === 'team')[0];
+  if (!item) throw new Error('openTeam: More has no Team item (the job has no crew)');
+  await act(async () => { (item.props.onClick as () => void)(); });
+}
+
 /** The same for a react-dom mount. The sheet portals into the document, so query `document` afterwards. */
 export async function openMoreDom(scope: ParentNode = document): Promise<void> {
   const { act } = await import('react');

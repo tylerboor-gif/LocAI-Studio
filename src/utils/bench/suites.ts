@@ -300,6 +300,9 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v6875-hub-next-step.ts',        // Gate 3b: one next step, the Job panel rows, the thread's shape, talk row end state
   'tests/mounted-ui/v6875-hub-next-step.tsx',          // Gate 3b: the corrective in the real Hub with the rail
   'tests/artifact-runtime/v6875-artifact-stage.tsx',   // Gate 3b: full-window Expand, permission over the artifact, one frame load per open
+  'tests/hub-execution/v6875-say-it.ts',               // Gate 4: the brief, two questions, size, the crew, the capability sheet, the plan check
+  'tests/mounted-ui/v6875-say-it.tsx',                 // Gate 4: one sticky row, the brief box, the plan as one reply, Team as a sheet, Decide in place
+  'tests/artifact-runtime/v6875-prove-it.ts',          // Gate 5: rehearsed or proven live, consent, the manifest, host records, the patient driver, check_my_work
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

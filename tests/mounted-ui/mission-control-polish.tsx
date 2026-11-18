@@ -1,10 +1,11 @@
 // v6.6.6.4 reissue — Mission Control polish, on the real mounted Hub + BannerSlot.
 import '../support/setup';
-import { heldEngine, role, until, openBoardTab, openMore } from '../support/fixtures';
+import { heldEngine, role, until, openBoardTab, openMore, openMoreDom, openTeam } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
+import { createRoot } from 'react-dom/client';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { ensureJobsLoaded, setJobs, getJobs, newJob, planJob, runJob, approvePlanRevision, isJobPlanning, jobActivity, stopJob, type HubTask, type HubEngineDeps } from '../../src/utils/hub';
@@ -22,7 +23,8 @@ const crew = () => [role('lead', 'anthropic', 'claude-sonnet-5', { kind: 'lead',
 
 await provesAsync({ claim: 'mission.polish', id: 'v6664r.v.header_order', evidence: 'production-mount', sourceRef: 'src/components/HubWorkspace.tsx mc-identity order' }, async () => {
   const j = newJob('Tickets (3)', '', 'x', { output: 'job' } as never); j.roles = crew();
-  /* v6.8.7.5 Gate 3b — the stage strip shows for a code job or more than two tasks. */
+  /* v6.8.7.5 Gate 4 — the stage strip belongs to large jobs (hubSize.ts), so this fixture is a code job. */
+  j.codeJob = { mode: 'fix' } as never;
   j.tasks = ['a', 'b', 'c'].map((id, order) => ({ id, title: id, detail: 'x', roleId: j.roles[0].id, status: 'todo' as const, dependsOn: [], createdBy: 'lead' as const, order, spendUsd: 0 }));
   setJobs([j]);
   const r = await mount({ onSpend: () => {}, getConnections: () => [], runTurn: async () => {} } as unknown as HubEngineDeps);
@@ -32,8 +34,7 @@ await provesAsync({ claim: 'mission.polish', id: 'v6664r.v.header_order', eviden
   assert.deepEqual(order, ['title', 'where', 'state', 'stages'], 'Job title → Standalone → state, then stages');
   assert.match(textOf(kids[1]), /Standalone/);
   // Team view: the redundant disclosure is gone, the working controls remain.
-  const teamTab = r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && textOf(n) === 'Team')[0];
-  await act(async () => { teamTab.props.onClick(); }); await settle();
+  await openTeam(r); await settle();   // v6.8.7.5 Gate 4 — Team is a sheet (More › Team), not a tab
   assert.equal(byAttr(r, 'data-model-controls').length, 0, 'no Capabilities / controls disclosure on crew cards');
   assert.ok(byAttr(r, 'data-model-controls-live').length >= 1, 'the working model controls are still there');
   r.unmount();
@@ -53,10 +54,17 @@ await provesAsync({ claim: 'mission.polish', id: 'v6664r.v.lead_planning_everywh
   const leadLane = byAttr(r, 'data-lead-lane-planning');
   assert.equal(leadLane.length, 1); assert.match(leadLane[0].props.className, /\bis-planning\b/);
   // Team: the Lead card itself.
-  const teamTab = r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && textOf(n) === 'Team')[0];
-  await act(async () => { teamTab.props.onClick(); }); await settle();
-  const cards = r.root.findAll(n => n.type === 'div' && typeof n.props.className === 'string' && /\bhub-role\b/.test(n.props.className) && /\bis-lead\b/.test(n.props.className));
-  assert.match(cards[0].props.className, /\bis-planning\b/, 'the Lead card is raised while planning');
+  /* v6.8.7.5 Gate 4 — Team is a sheet (the tab is gone); More › Team opens the same editor. The sheet portals into the
+     document, so the Lead card is read from a react-dom mount of the same planning job. */
+  const host = document.createElement('div'); document.body.appendChild(host); const dom = createRoot(host);
+  try {
+    await act(async () => dom.render(<><BannerSlot /><HubWorkspace engine={eng.deps} catalogs={{} as never} connections={[]} active /></>)); await settle();
+    await openMoreDom(host);
+    await act(async () => (document.querySelector('[data-more-action="team"]') as HTMLButtonElement).click()); await settle();
+    const card = document.querySelector('.hub-role.is-lead');
+    assert.ok(card, 'the Team editor shows the Lead card');
+    assert.match(card!.className, /\bis-planning\b/, 'the Lead card is raised while planning');
+  } finally { await act(async () => dom.unmount()); host.remove(); }
   stopJob(j.id); await plan.catch(() => {}); await settle();
   assert.equal(byAttr(r, 'data-lead-lane-planning').length, 0, 'and drops the state when planning ends');
   r.unmount();
@@ -91,6 +99,6 @@ provesStatic({ claim: 'mission.polish', id: 'v6664r.v.css_invariants', sourceRef
 
 await provesAsync({claim:'corrective.07',id:'corrective.mission.navigation_left_actions_right',evidence:['production-mount','production-behavior'],sourceRef:'HubWorkspace actual command header parent/sibling ordering and live navigation'},async()=>{
  const j=newJob('Command layout','','Deliver',{output:'job'});j.roles=crew();setJobs([j]);const r=await mount({onSpend:()=>{},getConnections:()=>[],runTurn:async()=>{}} as unknown as HubEngineDeps);
- const nav=r.root.findByProps({'data-mission-navigation':true});const commands=r.root.findByProps({'data-mission-actions':true});assert.equal(nav.parent,commands.parent);assert.equal(nav.parent!.type,'header');const children=nav.parent!.children.filter((n):n is N=>typeof n!=='string');assert.ok(children.indexOf(nav)<children.indexOf(commands));/* v6.8.7.5 Gate 2 — Job is first and default; Team trails until it becomes a sheet. */assert.deepEqual(nav.findAllByType('button').map(textOf),['Job','Board','Crew','Ledger','Team']);/* v6.8.7.5 Gate 3 — the commands are the one primary and More; Diagnostics is in the More sheet. */assert.match(textOf(commands),/More/);await openMore(r);assert.match(textOf(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-more-sheet']!==undefined)[0]),/Diagnostics/);assert.doesNotMatch(textOf(nav),/Diagnostics|Archive/);await act(async()=>nav.findAllByType('button')[2].props.onClick());assert.equal(nav.findAllByType('button')[2].props['aria-selected'],true);await act(async()=>r.unmount());
+ const nav=r.root.findByProps({'data-mission-navigation':true});const commands=r.root.findByProps({'data-mission-actions':true});assert.equal(nav.parent,commands.parent);assert.equal(nav.parent!.type,'header');const children=nav.parent!.children.filter((n):n is N=>typeof n!=='string');assert.ok(children.indexOf(nav)<children.indexOf(commands));/* v6.8.7.5 Gate 4 — Job is first and default; Team is a sheet now, not a tab. */assert.deepEqual(nav.findAllByType('button').map(textOf),['Job','Board','Crew','Ledger']);/* v6.8.7.5 Gate 3 — the commands are the one primary and More; Diagnostics is in the More sheet. */assert.match(textOf(commands),/More/);await openMore(r);assert.match(textOf(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-more-sheet']!==undefined)[0]),/Diagnostics/);assert.doesNotMatch(textOf(nav),/Diagnostics|Archive/);await act(async()=>nav.findAllByType('button')[2].props.onClick());assert.equal(nav.findAllByType('button')[2].props['aria-selected'],true);await act(async()=>r.unmount());
 });
 finishEvidenceSuite('v6.6.6.4 reissue — Mission Control polish');

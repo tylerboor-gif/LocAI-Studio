@@ -96,7 +96,8 @@ proves({ claim: 'v6875b.job_panel', id: 'v6875.gate3b.panel_rows', evidence: 'pr
   const live = jobPanel(job('L', { status: 'running', tasks: [task('A', { status: 'doing', title: 'Build it' }), task('B')] }), ['w']);
   assert.deepEqual(live.crew[1], { roleId: 'w', name: 'Writer', icon: 'W', doing: 'Working on “Build it”', live: true, waiting: false });
   assert.equal(showStageStrip(job('two', { tasks: [task('A'), task('B')] })), false, 'two tasks: no strip');
-  assert.equal(showStageStrip(job('three', { tasks: [task('A'), task('B'), task('C')] })), true);
+  /* Gate 4 — size decides (hubSize.ts): the strip belongs to large jobs (code, build-from-plan), not to a task count. */
+  assert.equal(showStageStrip(job('three', { tasks: [task('A'), task('B'), task('C')] })), false, 'three tasks, not a code job: no strip');
   assert.equal(showStageStrip(job('repairs do not count', { tasks: [task('A'), task('B'), task('B-r', { repairOfTaskId: 'B' })] })), false);
   assert.equal(showStageStrip(job('code', { tasks: [task('A')], codeJob: {} as never })), true, 'a code job always shows it');
 });

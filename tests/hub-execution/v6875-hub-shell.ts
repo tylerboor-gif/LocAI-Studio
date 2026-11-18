@@ -57,8 +57,8 @@ proves({ claim: 'v6875.hub.one_primary_action', id: 'v6875.gate3.more_sheet', ev
   assert.ok(ids(approved).includes('stop-scheduled'), 'Stop for approved work that has not started is in More');
   assert.ok(ids(approved).includes('revise-plan') && ids(approved).includes('revise-setup'));
   const done = job('Done', { status: 'done', consentAt: 1, tasks: [task('A', { status: 'done' })], summary: 'All good.' });
-  assert.deepEqual(ids(done, { canArchive: true }), ['chain', 'lead-review', 'diagnostics', 'archive']);
-  assert.deepEqual(ids({ ...done, archivedAt: 5 }), ['chain', 'lead-review', 'diagnostics', 'unarchive']);
+  assert.deepEqual(ids(done, { canArchive: true }), ['chain', 'lead-review', 'team', 'diagnostics', 'archive']);   // Gate 4: Team is a sheet, reached from More
+  assert.deepEqual(ids({ ...done, archivedAt: 5 }), ['chain', 'lead-review', 'team', 'diagnostics', 'unarchive']);
   assert.ok(ids(job('Never ran', { status: 'planned', tasks: [task('A')] }), { neverRun: true }).includes('start-over'));
   const stopped = moreActions(job('Stopped', { status: 'stopped', consentAt: 1, ownerStoppedAt: 2, tasks: [task('A')] }), jobActions(job('x')), { running: false, planning: false, neverRun: false, historical: false, canArchive: false, primary: 'reopen', anyAccepted: false });
   assert.ok(stopped.filter(i => i.id === 'revise-plan').every(i => !i.enabled && /Reopen/.test(i.reason ?? '')), 'a disabled item says why');

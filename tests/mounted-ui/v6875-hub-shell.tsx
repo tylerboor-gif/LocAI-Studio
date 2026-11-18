@@ -102,7 +102,7 @@ await provesAsync({ claim: 'v6875.hub.one_primary_action', id: 'v6875.gate3.more
   try {
     await openMoreDom(m.host);
     const sheet = document.querySelector('[data-more-sheet]')!;
-    assert.deepEqual([...sheet.querySelectorAll('[data-more-action]')].map(b => b.getAttribute('data-more-action')), ['chain', 'diagnostics', 'archive']);
+    assert.deepEqual([...sheet.querySelectorAll('[data-more-action]')].map(b => b.getAttribute('data-more-action')), ['chain', 'team', 'diagnostics', 'archive']);   // Gate 4: Team is a sheet, reached from More
     await click(byText(sheet, 'Archive'));
     assert.ok(J(done.id).archivedAt, 'Archive went through hubCommands.archive');
     assert.equal(document.querySelector('[data-more-sheet]'), null, 'picking closes the sheet');
@@ -124,8 +124,12 @@ await provesAsync({ claim: 'v6875.hub.needs_you_strip', id: 'v6875.gate3.needs_y
   const m = await mount([quiet, plan, asked, result]);
   try {
     const strip = m.host.querySelector('[data-needs-you]')!;
-    assert.ok(strip, 'Needs you is at the top of Mission Control');
-    assert.deepEqual([...strip.querySelectorAll('[data-need]')].map(b => b.getAttribute('data-need')), ['question', 'plan', 'result']);
+    assert.ok(strip, 'Needs you is on Mission Control\'s sticky row');
+    /* Gate 4 — the pills sit on the sticky row; the selected job's pill leads, the others keep their order after it. */
+    const kinds = [...strip.querySelectorAll('[data-need]')].map(b => b.getAttribute('data-need'));
+    assert.deepEqual([...kinds].sort(), ['plan', 'question', 'result']);
+    assert.ok(strip.querySelector('[data-need]')!.hasAttribute('data-need-mine'), 'the selected job\'s pill comes first');
+    assert.deepEqual(kinds.filter(k => k !== strip.querySelector('[data-need]')!.getAttribute('data-need')), ['question', 'plan', 'result'].filter(k => k !== strip.querySelector('[data-need]')!.getAttribute('data-need')));
     assert.match(strip.textContent!, /Asked job · 1 question waiting/); assert.match(strip.textContent!, /Plan job · plan waiting for Go/); assert.match(strip.textContent!, /Result job · result waiting for your judgement/);
     assert.doesNotMatch(strip.textContent!, /Quiet job/);
     await click(strip.querySelector('[data-need="plan"]'));

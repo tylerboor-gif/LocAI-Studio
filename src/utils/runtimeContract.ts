@@ -8,9 +8,9 @@
 //     no owner prompt, no provider, $0. Production sandbox = hidden sandboxed
 //     iframe; tests inject a Node vm sandbox. No function shortcut exists.
 
-import { openRuntimeSession, runtimeReceipts, endRuntimeSession, type RuntimeDeps, type RuntimeSession, type JsonSchemaLite } from './artifactRuntimeHost';
+import { openRuntimeSession, runtimeReceipts, runtimeInFlight, endRuntimeSession, type RuntimeDeps, type RuntimeSession, type JsonSchemaLite } from './artifactRuntimeHost';
 import { connectRuntimePort, createStubRuntimeDeps } from './runtimeDeps';
-import { RUNTIME_MANIFEST_FILE, validateRuntimeManifest, requiredCapabilityErrors, type RuntimeCapability, type RuntimeRequestManifest } from './runtimeAuthority';
+import { RUNTIME_MANIFEST_FILE, MISSING_CAPABILITIES_LIST, validateRuntimeManifest, requiredCapabilityErrors, type RuntimeCapability, type RuntimeRequestManifest } from './runtimeAuthority';
 import { RUNTIME_GUEST_SHIM } from './artifactRuntimeGuest';
 import { usedRuntimeCapabilities, declaredStateCapabilities } from './runtimeCapabilityUsage';
 import type { DeclarableCapability } from './artifactCapabilities';
@@ -125,6 +125,21 @@ export interface RuntimeVerification {
   inconclusive?: true;
 }
 
+/** Give the host a moment to record calls the page made on its own (start-up reads and saves), bounded. */
+async function hostSettled(sessionId: string): Promise<void> {
+  await new Promise(res => setTimeout(res, 30));
+  const until = Date.now() + 2000;
+  while (runtimeInFlight(sessionId) > 0 && Date.now() < until) await new Promise(res => setTimeout(res, 20));
+}
+
+/** Calls the host refused as undeclared, in plain words (the same sentences the acceptance check uses). */
+function hostRefusalLines(receipts: ReturnType<typeof runtimeReceipts>): string[] {
+  const caps = [...new Set(receipts.filter(x => x.error?.code === 'undeclared').map(x => x.capability))];
+  return caps.map(c => c === 'state.read' || c === 'state.write'
+    ? `the page tried to ${c === 'state.write' ? 'save' : 'read'} its state, but its ${RUNTIME_MANIFEST_FILE} does not list "${c}" under "capabilities", so the host refused`
+    : `the page asked the host for ${c}, but its ${RUNTIME_MANIFEST_FILE} does not list it, so the host refused`);
+}
+
 /** Verify a Runtime II artifact through the real bridge on the deterministic stub host. */
 export async function verifyRuntimeBridge(files: Array<{ name: string; text: string }>, entry = 'index.html', timeoutMs = 8000, required: { capabilities: DeclarableCapability[]; models?: string[] } = { capabilities: [] }): Promise<RuntimeVerification> {
   /* v6.6.6.9 reissue A2 — FAIL CLOSED: a present-but-invalid manifest, or a
@@ -139,7 +154,20 @@ export async function verifyRuntimeBridge(files: Array<{ name: string; text: str
   const stateCapabilities = declaredStateCapabilities(files);
   const stateErrors = needed.filter(c => (c === 'state.read' || c === 'state.write') && !stateCapabilities.includes(c)).map(c => `Required capability ${c} is not declared in locai.runtime.json capabilities.`);
   const text = files.find(f => f.name === RUNTIME_MANIFEST_FILE)?.text;
-  if (text === undefined && !needed.length) return { applies: false, passed: true, detail: 'No Runtime II capabilities requested.', exercised: [], providerCalls: 0 };
+  /* v6.8.7.5 Gate 5 (5.4, C1) — JUDGE BY WHAT THE HOST RECORDED, NOT BY SOURCE TEXT. The scan above is a hint: it found
+     nothing in a page that called the host through a helper, locai().state.write(…). With no manifest and nothing found,
+     the page is still run on the stand-in host; any call it makes is refused (nothing is declared) and that refusal is
+     the finding. A page that asks the host for nothing is, as before, not a Runtime II artifact. */
+  if (text === undefined && !needed.length) {
+    const probe = openRuntimeSession({ artifactId: `verify:${Math.random().toString(36).slice(2, 10)}`, revision: 0, stateCapabilities: [], title: 'Runtime II verification' });
+    const ran = await runner({ files, entry, session: probe, deps: createStubRuntimeDeps({ models: [], files: { artifact: {} } }).deps, timeoutMs });
+    await hostSettled(probe.id);
+    endRuntimeSession(probe.id, 'closed');
+    const asked = [...new Set(runtimeReceipts(probe.artifactId, 0).map(x => x.capability))];
+    if (!asked.length || /no browser sandbox available/i.test(ran.error ?? '')) return { applies: false, passed: true, detail: 'No Runtime II capabilities requested.', exercised: [], providerCalls: 0 };
+    return { applies: true, passed: false, exercised: [], providerCalls: 0, runner: runnerKind, deterministicStub: true,
+      detail: `Runtime II manifest: the page asked the host for ${asked.join(', ')} but has no ${RUNTIME_MANIFEST_FILE}, so the host refused. ${MISSING_CAPABILITIES_LIST}` };
+  }
   if (text === undefined) return { applies: true, passed: false, detail: 'Runtime II manifest: locai.runtime.json is missing.', exercised: [], providerCalls: 0 };
   const v = validateRuntimeManifest(text);
   const reqErr = v.ok ? requiredCapabilityErrors(v.manifest, { ...required, capabilities: hostNeeded }) : [];
@@ -151,8 +179,12 @@ export async function verifyRuntimeBridge(files: Array<{ name: string; text: str
   const session = openRuntimeSession({ artifactId: `verify:${Math.random().toString(36).slice(2, 10)}`, revision: 0, request, stateCapabilities, title: 'Runtime II verification' });
   const usedRunner = runnerKind;
   const r = await runner({ files, entry, session, deps, timeoutMs });
+  await hostSettled(session.id);
   endRuntimeSession(session.id, 'closed');
   const receipts = runtimeReceipts(session.artifactId, 0);
+  /* v6.8.7.5 Gate 5 (5.4) — every call the host refused because the manifest does not list it, whoever made it (the
+     self-test or the page's own start-up code) and however it was written. */
+  const refused = hostRefusalLines(receipts);
 
   /* THE SELF-TEST, on its own terms. Five different things used to read as one sentence. */
   const val = r.value as { exercised?: DeclarableCapability[]; __locaiNotRegistered?: boolean; skipped?: boolean; reason?: unknown } | undefined;
@@ -204,6 +236,7 @@ export async function verifyRuntimeBridge(files: Array<{ name: string; text: str
     ...(val?.exercised ?? []).filter(c => !requested.includes(c)).map(c => `Self-test claims undeclared capability ${safeDiagnostic(c)}.`),
     ...evidence.filter(e => e.outcome !== 'completed' && !spendBlocked(e)).map(capLine),
     receipts.some(x => x.error?.code === 'malformed-request') ? 'a malformed runtime request was sent' : '',
+    ...refused,
   ].filter(Boolean);
   if (!problems.length && blocked.length) return {
     applies: true, passed: false, inconclusive: true, exercised, request, providerCalls: log.providerFetches,

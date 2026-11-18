@@ -20,6 +20,7 @@
 
 import type { HubJob, HubRole, HubTask } from './hub';
 import { requestAttention, clearAttention } from './attention';
+import { evidenceLines, proofOf, type EvidenceLine, type Proof } from './hubProof';
 
 // ── What is stored ─────────────────────────────────────────────────────────
 
@@ -283,6 +284,8 @@ export interface ThreadEntry {
   promptRef?: { taskId: string; chars: number };
   /** The stored message behind a note, question, answer or side entry. */
   message?: HubThreadMessage;
+  /** v6.8.7.5 Gate 5 — one acceptance line: how it was proven, its steps and what the host observed, and whether it can be replayed. */
+  evidence?: { criterionId: string; proof?: Proof; lines: EvidenceLine[]; canWatch: boolean };
 }
 
 export interface ThreadFilter { roleId?: string; taskId?: string }
@@ -356,8 +359,11 @@ export function jobThread(job: HubJob | null | undefined, filter: ThreadFilter =
 
   for (const [i, r] of (job.acceptanceEvidence ?? []).entries()) {
     const criterion = job.acceptanceContract?.criteria.find(c => c.id === r.criterionId);
-    const seen = (r.observations ?? []).map(o => `Step ${o.step}: ${typeof o.observed === 'string' ? o.observed : JSON.stringify(o.observed ?? null)}`.slice(0, 240));
-    out.push({ id: `acceptance:${r.criterionId}:${r.at}:${i}`, at: r.at, kind: 'acceptance', from: 'locai', title: criterion?.statement ?? r.criterionId, text: [r.detail, ...seen].filter(Boolean).join('\n'), status: r.status === 'PASS' ? 'pass' : r.status === 'FAIL' ? 'fail' : 'not-run' });
+    const lines = evidenceLines(criterion?.script, r);
+    /* Gate 5 — only the latest result per criterion can be watched (it is the one the files on disk match). */
+    const latest = !(job.acceptanceEvidence ?? []).some(x => x.criterionId === r.criterionId && x.at > r.at);
+    out.push({ id: `acceptance:${r.criterionId}:${r.at}:${i}`, at: r.at, kind: 'acceptance', from: 'locai', title: criterion?.statement ?? r.criterionId, text: r.detail, status: r.status === 'PASS' ? 'pass' : r.status === 'FAIL' ? 'fail' : 'not-run',
+      evidence: { criterionId: r.criterionId, proof: proofOf(r), lines, canWatch: latest && lines.length > 0 } });
   }
   if (job.closingReview) {
     const c = job.closingReview;

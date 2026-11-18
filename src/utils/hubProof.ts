@@ -14,8 +14,8 @@
 //      live-dependent criterion not proven.
 //   3. The words the conversation, the result and the Ledger use.
 
-import type { HubJob } from './hub';
-import type { AcceptanceCriterion, AcceptanceResult, AcceptanceStatus } from './artifactAcceptance';
+import type { HubJob, HubRole } from './hub';
+import type { AcceptanceCriterion, AcceptanceResult, AcceptanceStatus, AcceptanceStep } from './artifactAcceptance';
 import { liveNeeds } from './hubPlanCheck';
 import { RUNTIME_MANIFEST_FILE } from './runtimeAuthority';
 
@@ -86,6 +86,15 @@ export function liveAllowance(job: Pick<HubJob, 'hostAbilities' | 'roles' | 'liv
     maxUsd: consent?.maxUsd ?? LIVE_PROOF_MAX_USD,
     unavailable: needs.filter(n => !n.selectable).map(n => n.model),
     declined: callable.filter(n => !approved.has(n.model)).map(n => n.model),
+  };
+}
+
+/** A seat that exists only to make an approved live-proof call: no tools, no writing, its own wallet capped at the limit you approved. */
+export function liveProofSeat(a: { model: string; provider: string }): HubRole {
+  return {
+    id: `live-proof:${a.model}`, name: `Live proof (${a.model})`, icon: '◇', kind: 'worker',
+    provider: (a.provider === 'openai' ? 'gpt' : a.provider) as HubRole['provider'], model: a.model,
+    ceilingUsd: LIVE_PROOF_MAX_USD, canWrite: false, tools: {}, brief: 'Answers one call made by the finished page during live proof.',
   };
 }
 
@@ -169,4 +178,49 @@ export function proofCounts(job: Pick<HubJob, 'acceptanceEvidence'>): Record<Pro
 export function proofSummary(job: Pick<HubJob, 'acceptanceEvidence'>): string {
   const c = proofCounts(job);
   return [c['proven-live'] ? `${c['proven-live']} proven live` : '', c.rehearsed ? `${c.rehearsed} rehearsed` : '', c.reviewed ? `${c.reviewed} passed by a reviewer` : '', c['not-proven'] ? `${c['not-proven']} not proven` : '', c.other ? `${c.other} failed or not run` : ''].filter(Boolean).join(' · ');
+}
+
+// ── 4. Evidence: the steps of one check and what the host observed ───────────
+export interface EvidenceLine {
+  step: number;
+  /** "Click #move", "Check the text of #status is “Your turn”". */
+  text: string;
+  /** What the host saw at an assertion, in words. */
+  observed?: string;
+  state: 'done' | 'held' | 'differed' | 'stopped' | 'not-reached';
+}
+
+const quote = (v: unknown) => typeof v === 'string' ? `“${v}”` : String(v);
+
+export function stepWords(s: AcceptanceStep): string {
+  switch (s.op) {
+    case 'click': return `Click ${s.selector}`;
+    case 'type': return `Type ${quote(s.value)} into ${s.selector}`;
+    case 'reload': return 'Reload the page';
+    case 'wait': return `Wait ${s.ms} ms`;
+    case 'assert': return s.property === 'count' ? `Check there ${s.expected === 1 ? 'is' : 'are'} ${s.expected} of ${s.selector}`
+      : s.property === 'attribute' ? `Check ${s.attribute} of ${s.selector} is ${quote(s.expected)}`
+        : s.property === 'checked' ? `Check ${s.selector} is ${s.expected ? 'ticked' : 'not ticked'}`
+          : `Check the ${s.property} of ${s.selector} is ${quote(s.expected)}`;
+  }
+}
+
+/** Each step of a host-script check with what the host observed, in order. Empty for criteria without a script. */
+export function evidenceLines(script: readonly AcceptanceStep[] | undefined, r: Pick<AcceptanceResult, 'status' | 'detail' | 'observations' | 'proof'>): EvidenceLine[] {
+  if (!script?.length) return [];
+  const seen = new Map((r.observations ?? []).map(o => [o.step, o.observed]));
+  const ran = r.status === 'PASS' || r.proof !== undefined || seen.size > 0 || /step \d+/.test(r.detail);
+  if (!ran) return script.map((s, i) => ({ step: i + 1, text: stepWords(s), state: 'not-reached' as const }));
+  const stoppedAt = r.status === 'PASS' || r.proof ? -1 : Number(/step (\d+)/.exec(r.detail)?.[1] ?? (seen.size ? Math.max(...seen.keys()) : -1));
+  const norm = (v: unknown) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : v;
+  return script.map((s, i) => {
+    const base = { step: i + 1, text: stepWords(s) };
+    if (stoppedAt >= 0 && i > stoppedAt) return { ...base, state: 'not-reached' as const };
+    if (s.op === 'assert' && seen.has(i)) {
+      const observed = seen.get(i);
+      const held = norm(observed) === norm(s.expected);
+      return { ...base, observed: observed === undefined ? 'nothing there' : `saw ${quote(observed)}`, state: held ? 'held' as const : 'differed' as const };
+    }
+    return { ...base, state: i === stoppedAt ? 'stopped' as const : 'done' as const };
+  });
 }

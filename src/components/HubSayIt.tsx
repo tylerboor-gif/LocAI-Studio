@@ -8,7 +8,8 @@
 // Every button that acts on a job calls hubCommands. Words and decisions come from utils/hubBrief.ts, hubSize.ts,
 // hubPlanCheck.ts and hubProof.ts; this file decides nothing.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useEscape } from '../utils/hubUiHelpers';
 import type { HubJob } from '../utils/hub';
 import type { HubCommands } from '../utils/hubCommands';
 import { crewLine, type PickedCrew } from '../utils/hubBrief';
@@ -108,5 +109,22 @@ export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReas
       {canGo && !goEnabled && goReason && (!check || check.ok) && <p className="hub-thread-why" data-plan-go-why>{goReason}</p>}
       {problem && <p className="hub-thread-problem" role="status" data-plan-problem>{problem}</p>}
     </Surface>
+  );
+}
+
+/**
+ * The Team editor as a sheet. It opens in place under the sticky row (the job's tabs and next step stay where they are),
+ * from the crew line's "change" and from More › Team. Esc or ✕ closes it.
+ */
+export function TeamSheet({ jobName, onClose, children }: { jobName: string; onClose: () => void; children: ReactNode }) {
+  useEscape(onClose);
+  return (
+    <section className="hub-sheet hub-team-sheet is-anchored" role="dialog" aria-label="Team" data-team-sheet>
+      <header className="hub-sheet-head">
+        <div><strong>Team</strong><div className="hub-fine">{jobName} · who does what, on which model, with what ceiling and tools</div></div>
+        <button type="button" className="btn btn-ghost hub-sheet-x" onClick={onClose} aria-label="Close">✕</button>
+      </header>
+      <div className="hub-sheet-body">{children}</div>
+    </section>
   );
 }

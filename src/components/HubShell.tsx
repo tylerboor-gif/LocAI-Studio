@@ -320,7 +320,7 @@ export function JobStatePill({ children }: { children: ReactNode }) {
     <ContextChip id="job-state" tone={top.tone} label={label} count={sections.length === 1 ? top.count : undefined} defaultOpen={sections.some(x => x.props.defaultOpen)} size={sections.some(x => x.props.size === 'form') ? 'form' : 'standard'}>
       <div className="hub-state-sections" data-job-state={ranked.map(x => x.props.id).join(' ')}>
         {ranked.map(x => (
-          <section key={x.props.id} className={`hub-state-section tone-${x.props.tone}`} data-state-section={x.props.id}>
+          <section key={x.props.id} className={`hub-state-section tone-${x.props.tone}`} data-state-section={x.props.id} data-context-chip={x.props.id}>
             {sections.length > 1 && <h4 className="hub-state-h">{x.props.label}{x.props.count ? ` · ${x.props.count}` : ''}</h4>}
             {x.props.children}
           </section>

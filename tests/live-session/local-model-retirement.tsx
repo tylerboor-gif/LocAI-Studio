@@ -1,7 +1,7 @@
 // v6.8.3.3 Gate E — GOV-03 (#14): Laya retired from active use. v6.8.7.2 (D13): LocAI no longer uses Ollama, so the Hub offers no local seat.
 // $0: every launcher response below is a stub; no model runs, nothing is downloaded, no provider is called.
 import '../support/setup';
-import { role } from '../support/fixtures';
+import { role, openTeam } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -33,7 +33,7 @@ await provesAsync({ claim: ['v6833.ollama.no_paid_substitute'], id: 'v6833.e.hub
   const noEngine = { onSpend: () => {}, getConnections: () => [], runTurn: async () => {} } as unknown as HubEngineDeps;
   let r!: TestRenderer.ReactTestRenderer;
   await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active /></>); }); await settle();
-  await act(async () => { r.root.findAll(n => n.type === 'button' && textOf(n) === 'Team')[0]?.props.onClick(); }); await settle();
+  await openTeam(r); await settle();   // v6.8.7.5 Gate 4 — Team is a sheet (More › Team), not a tab
   assert.equal(r.root.findAll(n => n.type === 'button' && /Ollama|Local Scribe/.test(textOf(n))).length, 0, 'the Hub offers no local worker button');
   assert.equal(r.root.findAll(n => n.props?.['data-add-local-scribe'] !== undefined).length, 0, 'no way to add a local Scribe seat');
   assert.equal(chats(), 0);

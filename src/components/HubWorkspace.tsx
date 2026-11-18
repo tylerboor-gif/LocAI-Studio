@@ -10,14 +10,17 @@ import {HubSpendStatus} from './HubSpendStatus';
 import {WorkerInspector} from './HubWorkerInspector';
 import { HubThreadView, WaitingMark } from './HubThreadView';
 import { JobHeadline, JobPrimary, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
-import { BriefBox, PlanReply } from './HubSayIt';
+import { BriefBox, PlanReply, TeamSheet } from './HubSayIt';
 import { pickCrew } from '../utils/hubBrief';
 import { planCheck } from '../utils/hubPlanCheck';
 import { jobSize } from '../utils/hubSize';
+import { requestReplay } from '../utils/artifactReplay';
+import { proofSummary } from '../utils/hubProof';
 import { JobSettingsSheet } from './HubJobSettings';
 import { jobShell, needsYou, type MoreId, type NeedItem } from '../utils/hubShell';
 import { hubCommands } from '../utils/hubCommands';
-import { talkRow, probeRowWriter, HUB_TALK_SUITE, type TalkRow } from '../utils/hubProbeRows';
+import { talkRow, probeRowWriter, HUB_TALK_SUITE, type TalkRow, buildRow, HUB_BUILD_SUITE, type BuildRow } from '../utils/hubProbeRows';
+import { openWorst } from '../utils/launcherPool';
 import { waitingOnOwner, midTurnRoleIds } from '../utils/hubThread';
 import { HubJobPanel, type SettingsSection } from './HubJobPanel';
 import { nextStep, jobPanel, showStageStrip } from '../utils/hubNextStep';
@@ -346,6 +349,14 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
     return undefined;
   };
+  /* Gate 5 — "Watch this check": open the result and replay the check's steps in the viewer at human speed. */
+  const watchCheck = (criterionId: string) => {
+    const script = job?.acceptanceContract?.criteria.find(c => c.id === criterionId)?.script;
+    const artifactId = shell?.resultArtifactId ?? (job ? jobArtifactRecords(job)[0]?.id : undefined);
+    if (!job || !script?.length || !artifactId) return;
+    openStage(artifactId);
+    requestReplay(artifactId, job.acceptanceContract!.criteria.find(c => c.id === criterionId)!.statement, script);
+  };
   /* Gate 4 — a result that can only be accepted despite a warning: the Accept step opens "Accept anyway" in place. */
   const acceptWarning = (() => {
     if (!job || !shell?.resultArtifactId || running || planning) return null;
@@ -357,6 +368,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const writeTalk = useMemo(() => probeRowWriter<TalkRow>(HUB_TALK_SUITE), []);
   /* The hub-1 probe's row: only for a job you have talked to (a note or an Ask now), so merely opening a job writes nothing. */
   useEffect(() => { if (active && job?.thread?.length) writeTalk(talkRow(job)); }, [active, job, writeTalk]);
+  /* v6.8.7.5 Gate 5 — the hub-chess probe's build row: a job that started from a brief, as counts and flags, with the most
+     launcher connections held at one moment during its run. */
+  const writeBuild = useMemo(() => probeRowWriter<BuildRow>(HUB_BUILD_SUITE), []);
+  useEffect(() => { if (active && job?.brief && job.tasks.length) writeBuild(buildRow(job, openWorst(job.startedAt ?? job.createdAt, Date.now()))); }, [active, job, writeBuild]);
   const pickMore = (id: MoreId) => {
     if (!job) return;
     const done = (r: { ok: boolean; reason?: string }) => { if (!r.ok && r.reason) window.alert(r.reason); return r.ok; };
@@ -375,7 +390,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         break;
       case 'chain': setSheet({ kind: 'follow-up', mode: 'chain' }); break;
       case 'lead-review': setSheet({ kind: 'lead-review' }); break;
-      case 'team': setSheet({ kind: 'team' }); break;
+      case 'team': setOpenArtifactId(null); setSheet({ kind: 'team' }); break;
       case 'diagnostics': setSheet({ kind: 'diagnostics' }); break;
       case 'archive': done(commands.archive(job.id)); break;
       case 'unarchive': done(commands.unarchive(job.id)); break;
@@ -731,7 +746,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           title={r.title}
           revision={r.revision}
           builder={r.model}
-          verifier={detChecks ? `${detChecks}${vvLine}` : vvLine ? vvLine.slice(3) : undefined}
+          verifier={[detChecks ? `${detChecks}${vvLine}` : vvLine ? vvLine.slice(3) : undefined, proofSummary(job) || undefined].filter(Boolean).join(' · ') || undefined}
           spend={spendLine(job, owner?.id) ?? artifactLineageSpend(job, owner?.id)}
           state={r.acceptance === 'accepted' && job.ownerVerificationExceptions?.some(e=>e.artifactId===r.id&&e.revision===r.revision) ? 'Owner accepted · verification exceptions' : r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
           runnable
@@ -1208,8 +1223,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 </div>
                 {stageTab !== 'artifact' && <JobSideViews job={job} side={stageTab} onOpenTask={id => { setOpenArtifactId(null); setView('board'); setRequestedTaskId(id); }} />}
               </section>
+            ) : sheet?.kind === 'team' ? (
+              /* v6.8.7.5 Gate 4 — Team is a sheet, opened in place under the sticky row (the crew line's “change”, More › Team). */
+              <TeamSheet jobName={job.name} onClose={() => setSheet(null)}><Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} /></TeamSheet>
             ) : <>
-            {view === 'job' && <HubThreadView job={job} engine={engine} size="job" title="Conversation" onOpenPrompt={id => openTaskPrompt(job, id)} onOpenArtifact={openStage}
+            {view === 'job' && <HubThreadView job={job} engine={engine} size="job" title="Conversation" onOpenPrompt={id => openTaskPrompt(job, id)} onOpenArtifact={openStage} onWatchCheck={watchCheck}
               renderPlan={jobSize(job) === 'large' ? undefined : () => <PlanReply job={job} size={jobSize(job)} check={planCheck(job)} commands={commands} canGo={shell?.primary?.kind === 'go'} goEnabled={!!shell?.primary?.enabled} goReason={shell?.primary?.reason}
                 estimate={jobEstShort(job)} onChangeCrew={() => setSheet({ kind: 'team' })} onOpenBoard={() => { setOpenArtifactId(null); setView('board'); }} />} />}
             {view === 'board' && <Board catalogs={catalogs} connections={connections} job={job} engine={engine} project={project} running={running || planning} requestedTaskId={requestedTaskId} onTaskOpened={() => setRequestedTaskId(null)} onOpenArtifact={openStage} artifactInspectorOpen={!!inspector} onTaskInspectorOpen={()=>setInspector(null)} />}
@@ -1227,7 +1245,6 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             {sheet?.kind === 'checks' && <HubSheet title="Checks" subtitle={job.name} onClose={() => setSheet(null)}>{job.acceptanceContract ? <AcceptanceContractPanel job={job} /> : <p className="hub-fine">This job has no success criteria yet. Each task’s checks appear in the conversation as they run.</p>}</HubSheet>}
             {sheet?.kind === 'spend-details' && <HubSheet title="Spend details" subtitle={job.name} onClose={() => setSheet(null)}><HubSpendStatus job={job} open /></HubSheet>}
             {sheet?.kind === 'job-settings' && <JobSettingsSheet section={sheet.section} job={job} project={project} allProjects={projects} engine={engine} catalogs={catalogs as unknown as Record<string, Array<{ id: string }>>} connections={connections} onClose={() => setSheet(null)} />}
-            {sheet?.kind === 'team' && <HubSheet title="Team" subtitle={`${job.name} · who does what, on which model, with what ceiling and tools`} onClose={() => setSheet(null)}><div data-team-sheet><Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} /></div></HubSheet>}
             {sheet?.kind === 'lead-review' && <LeadReviewSheet job={job} onClose={() => setSheet(null)} />}
             {sheet?.kind === 'send-back' && <SendBackSheet job={job} commands={commands} artifactId={shell?.resultArtifactId} onClose={() => setSheet(null)} />}
 
@@ -1246,8 +1263,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 onClose={() => setSheet(null)}
                 onCreated={id => { selectJob(id); setSheet({ kind: 'team' }); }} />
             )}
-            {view === 'crew' && <CrewRoom job={job} engine={engine} />}
-            {view === 'ledger' && <Ledger job={job} />}
+            {view === 'crew' && sheet?.kind !== 'team' && <CrewRoom job={job} engine={engine} />}
+            {view === 'ledger' && sheet?.kind !== 'team' && <Ledger job={job} />}
           </>
         )}
       </section>
@@ -3015,6 +3032,8 @@ function Ledger({ job }: { job: HubJob }) {
             </div>
           ))}
           {!byTask.length && <div className="hub-empty small">No tasks yet.</div>}
+          {/* v6.8.7.5 Gate 5 — what the money bought, in the two words: rehearsed ($0, stand-in host) or proven live (your accounts). */}
+          {proofSummary(job) && <div className="hub-fine" style={{ marginTop: 8 }} data-ledger-proof>Success criteria: {proofSummary(job)}.</div>}
           <div className="hub-fine" style={{ marginTop: 8 }}>Job total {spendTruthLabel(jobSpendTruth(job))} against an estimate of {fmtUsd(job.estimate.job)}{job.estimate.job && !jobSpendTruth(job).unresolved ? ` (${Math.round((job.totalUsd / job.estimate.job) * 100)}%)` : ''}.</div>
         </div>
         <div>

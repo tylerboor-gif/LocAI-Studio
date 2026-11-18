@@ -762,7 +762,9 @@
     "onit-typed-output": { "title": "Qwen's 'Follows instructions exactly': the old wording against the new one on the same five messages (harness or model?)", "kind": "module", "module": "scripts/probe/probes/onit-typed-output.mjs", "platform": "darwin", "timeoutSec": 900, "detail": true },
     "hub-edge": { "title": "Hub bottom edge (about one minute): Ty opens a job in Hub › Mission Control and answers y; the probe reads the page's own row for this commit. The Hub, its page and the jobs column must reach the window's bottom (within 1 px). Pixels and true/false only", "kind": "module", "module": "scripts/probe/probes/hub-edge.mjs", "platform": "any", "timeoutSec": 180 },
     "hub-talk": { "title": "Hub conversation (under a minute, after Checkpoint 1's job): Ty selects the job he just ran and answers y; the probe reads the page's own counts for this commit: Go, Steer now, Ask now and Accept used, notes delivered, questions answered. Counts only", "kind": "module", "module": "scripts/probe/probes/hub-talk.mjs", "platform": "any", "timeoutSec": 240 },
-    "hub-host": { "title": "Artifact Host line (about one minute): Ty opens the old chess artifact, tries e2 to e4 and answers y; the probe reads what the page asked the host for and the host's outcome code (expected state.write · undeclared). Codes and counts only", "kind": "module", "module": "scripts/probe/probes/hub-host.mjs", "platform": "any", "timeoutSec": 240 }
+    "hub-host": { "title": "Artifact Host line (about one minute): Ty opens the old chess artifact, tries e2 to e4 and answers y; the probe reads what the page asked the host for and the host's outcome code (expected state.write · undeclared). Codes and counts only", "kind": "module", "module": "scripts/probe/probes/hub-host.mjs", "platform": "any", "timeoutSec": 240 },
+    "hub-chess-build": { "title": "Hub job from one sentence (under a minute, after Checkpoint 2's job): Ty selects the job he made from \"What do you want?\" and answers y; the probe reads the page's own counts for this commit: brief lines, questions asked and answered, plan check, Go, live proof approved or declined, criteria proven live, rehearsed and not proven, and the most launcher connections held during the run. Counts and true/false only", "kind": "module", "module": "scripts/probe/probes/hub-chess-build.mjs", "platform": "any", "timeoutSec": 240 },
+    "hub-chess-play": { "title": "Play the result (about two minutes): Ty opens the artifact, plays three moves letting the other side reply, and answers y; the probe reads what the page asked the host for. It passes only if a live model call completed. It also reports the viewer's first-open counts (stage height changes, frame size reports, scrollbar toggles in the first five seconds). Counts only", "kind": "module", "module": "scripts/probe/probes/hub-chess-play.mjs", "platform": "any", "timeoutSec": 300 }
   },
   "stages": {
     "foundations-a": [
@@ -1125,6 +1127,7 @@
     "onit-close-heartbeat": ["kit-self-check", "locai-launcher", "onit-b-heartbeat-state", "onit-close-hb-start", "onit-close-hb-speak", "onit-close-hb-wake", "onit-close-hb-notification", "onit-b-heartbeat-silence"],
     "onit-close-week": ["kit-self-check", "locai-launcher", "onit-week", "onit-week-waits", "onit-a-cut-offs", "onit-a-starts", "onit-a-head-start", "onit-b-mac-governor", "onit-b-mac-idle", "onit-close-fm"],
     "hub-0": ["kit-self-check", "locai-launcher", "hub-edge"],
-    "hub-1": ["kit-self-check", "locai-launcher", "hub-talk", "hub-host"]
+    "hub-1": ["kit-self-check", "locai-launcher", "hub-talk", "hub-host"],
+    "hub-chess": ["kit-self-check", "locai-launcher", "hub-chess-build", "hub-chess-play"]
   }
 }

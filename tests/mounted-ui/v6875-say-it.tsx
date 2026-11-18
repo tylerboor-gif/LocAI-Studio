@@ -70,7 +70,7 @@ await provesAsync({ claim: 'v6875.say_it.one_sticky_row', id: 'v6875.gate4.stick
     const order = [...head.children].map(c => c.matches('[role="tablist"]') ? 'tabs' : c.matches('[data-context-chips]') ? 'state' : c.matches('.hub-needs-you') ? 'needs' : c.matches('[data-primary-row]') ? 'actions' : c.tagName);
     assert.deepEqual(order, ['tabs', 'state', 'needs', 'actions'], 'left to right: tabs · state pill · Needs you · primary and More');
     assert.deepEqual([...head.querySelectorAll('[role="tablist"] [role="tab"]')].map(t => t.firstChild!.textContent!.trim()), ['Job', 'Board', 'Crew', 'Ledger'], 'the trailing Team tab is gone');
-    const pills = head.querySelectorAll('[data-context-chip]');
+    const pills = head.querySelectorAll('details[data-context-chip]');   // each section keeps its own id inside the one pill
     assert.equal(pills.length, 1, 'ONE state pill for this job');
     assert.equal(pills[0].getAttribute('data-context-chip'), 'job-state');
     const sections = [...pills[0].querySelectorAll('[data-state-section]')].map(x => x.getAttribute('data-state-section'));
