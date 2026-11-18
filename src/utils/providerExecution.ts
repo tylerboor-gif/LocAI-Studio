@@ -53,7 +53,7 @@ const arr = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const str = (v: unknown): string => typeof v === 'string' ? v : '';
 const numeric = (v: unknown): number | undefined => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
 interface EnvironmentState {
-  id: string; interactionId?: string; model: string; environmentId: string;
+  id: string; interactionId?: string; /** every stored interaction of this environment, oldest first (Gate 7 item 0: deleted with the runtime) */ interactionChain?: string[]; model: string; environmentId: string;
   createdAt: number; policyHash: string; inputHash: string;
   listCost?: number; inputTokens?: number; outputTokens?: number; activeSeconds?: number;
   cancellationUnconfirmed?: boolean; environmentRef?:string; agentRef?:string; uploads?:ExecutionUploadMapping[];
@@ -283,7 +283,7 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
       backgroundActive = true;
       const environmentId = str(result.environment_id) || str(result.environment) || str(obj(result.environment).id);
       if (!environmentId && !state) throw new Error('Antigravity returned no environment identity');
-      state = { ...makeState(environmentId || state!.id), interactionId: str(result.id) };
+      state = { ...makeState(environmentId || state!.id), interactionId: str(result.id), interactionChain: [...(state?.interactionChain ?? (state?.interactionId ? [state.interactionId] : [])), str(result.id)].filter((v, i, a) => v && a.indexOf(v) === i).slice(-500) };
     } else if (spec.id === 'anthropic-code') {
       const blocks: Json[] = [{ type: 'text', text: `${scope}\n${r.prompt}` }];
       for (const file of r.files) blocks.push({ type: 'container_upload', file_id: await upload('/files', file) });

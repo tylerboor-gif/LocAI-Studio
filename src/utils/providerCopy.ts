@@ -35,13 +35,16 @@ export const copyLabel = (c: Pick<ProviderCopy, 'kind'>) => LABEL[c.kind];
 
 /** The copies one completed run left, from what providerExecution already holds. Per-run objects first, runtime last.
  *  `runtime: false` keeps the runtime (container, session, environment, uploaded files) for a scope that is reused. */
-export function providerCopiesOf(environmentId: string, ids: { responseId?: string; runtimeId?: string; interactionId?: string; environmentRef?: string; fileIds?: string[] }, runtime = true): ProviderCopy[] {
+export function providerCopiesOf(environmentId: string, ids: { responseId?: string; runtimeId?: string; interactionId?: string; interactionIds?: string[]; environmentRef?: string; fileIds?: string[] }, runtime = true): ProviderCopy[] {
   const out: ProviderCopy[] = [];
-  const RUNTIME = new Set<ProviderCopyKind>(['openai-container', 'anthropic-session', 'anthropic-file', 'anthropic-environment', 'gemini-environment']);
+  /* v6.8.7.5 Gate 7 item 0 — a Gemini stored interaction is part of the runtime: the next run in the same environment
+     continues from it (previous_interaction_id) and LocAI checks it still exists before reuse. Deleting it after each
+     run made the second run find it gone and retire the whole environment. It is deleted when the runtime is retired. */
+  const RUNTIME = new Set<ProviderCopyKind>(['openai-container', 'anthropic-session', 'anthropic-file', 'anthropic-environment', 'gemini-environment', 'gemini-interaction']);
   const add = (kind: ProviderCopyKind, id?: string) => { if (id && (runtime || !RUNTIME.has(kind)) && !out.some(c => c.kind === kind && c.id === id)) out.push({ kind, id }); };
   if (environmentId === 'openai-shell') { add('openai-response', ids.responseId); add('openai-container', ids.runtimeId); }
   else if (environmentId === 'anthropic-managed') { add('anthropic-session', ids.runtimeId); for (const f of ids.fileIds ?? []) add('anthropic-file', f); add('anthropic-environment', ids.environmentRef); }
-  else if (environmentId === 'gemini-antigravity') { add('gemini-interaction', ids.interactionId); add('gemini-environment', ids.runtimeId); }
+  else if (environmentId === 'gemini-antigravity') { for (const i of [...(ids.interactionIds ?? [])].reverse()) add('gemini-interaction', i); add('gemini-interaction', ids.interactionId); add('gemini-environment', ids.runtimeId); }
   return out;
 }
 
@@ -72,8 +75,8 @@ export function providerCopyLine(rec: ProviderCopyRecord | null | undefined): st
 }
 
 /**
- * providerExecution's hook after "deliverables saved to LocAI": delete this run's own copies (the stored response or
- * interaction), keep the record beside the delivery, and show a failure. The RUNTIME (container, session, environment,
+ * providerExecution's hook after "deliverables saved to LocAI": delete this run's own copy (the OpenAI stored
+ * response; a Gemini stored interaction belongs to the runtime, see providerCopiesOf), keep the record beside the delivery, and show a failure. The RUNTIME (container, session, environment,
  * uploaded files) is kept while its scope may reuse it (existing promises: a reused session reserves no new container;
  * crash/stop/resume keeps runtime ownership); it is deleted when LocAI retires it (deleteRetiredRuntime). Never throws:
  * a delete problem must not turn a delivered result into a failure.
@@ -94,9 +97,9 @@ export async function deleteCopiesAfterUse(environmentId: string, ids: Parameter
 
 /** When LocAI retires a runtime (a dirty dispatch, or the provider reports it stale), delete it at the provider. The
  *  record goes into the retired runtime's own lineage entry; a failure is reported and shown, never retried. */
-export async function deleteRetiredRuntime(environmentId: string, old: { id: string; environmentRef?: string; uploads?: Array<{ providerFileId: string }> }, send: (path: string) => Promise<number>,
+export async function deleteRetiredRuntime(environmentId: string, old: { id: string; interactionId?: string; interactionChain?: string[]; environmentRef?: string; uploads?: Array<{ providerFileId: string }> }, send: (path: string) => Promise<number>,
   report: (rec: ProviderCopyRecord) => void, warn: (line: string) => void): Promise<ProviderCopyRecord | null> {
-  const copies = providerCopiesOf(environmentId, { runtimeId: old.id, environmentRef: old.environmentRef, fileIds: (old.uploads ?? []).map(u => u.providerFileId) });
+  const copies = providerCopiesOf(environmentId, { runtimeId: old.id, interactionId: old.interactionId, interactionIds: old.interactionChain, environmentRef: old.environmentRef, fileIds: (old.uploads ?? []).map(u => u.providerFileId) });
   if (!copies.length) return null;
   const rec = await deleteProviderCopies(environmentId, copies, send);
   try { report(rec); } catch { /* display only */ }
