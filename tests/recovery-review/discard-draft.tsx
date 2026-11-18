@@ -23,11 +23,13 @@ const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children
 const byAttr = (r: R, attr: string) => r.root.findAll(n => typeof n.type === 'string' && n.props[attr] !== undefined);
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 40)); });
 const noEngine = { onSpend: () => {}, getConnections: () => [], runTurn: async () => {} } as unknown as HubEngineDeps;
-async function mount(): Promise<R> {
+async function mount(seed?: unknown): Promise<R> {
   let r!: R;
-  await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active /></>); });
+  await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active {...(seed ? { seed: seed as never } : {})} /></>); });
   await settle(); return r;
 }
+/* v6.8.7.5 Gate 6a — with no jobs the box is the first screen; the hand set-up is "Set it up by hand". */
+async function byHand(r: R): Promise<void> { await act(async () => r.root.findAll(n => n.type === 'button' && n.props['data-brief-by-hand'] !== undefined)[0].props.onClick()); await settle(); }
 const draftJob = (name: string): HubJob => {
   const j = newJob(name, '', 'A goal that never ran.', { output: 'job' } as never);
   j.roles = [role('lead', 'anthropic', 'claude-sonnet-5', { kind: 'lead', canWrite: false })];
@@ -37,7 +39,8 @@ const draftJob = (name: string): HubJob => {
 await provesAsync({ claim: 'hub.discard_draft', id: 'v6666.i.initial_composer', evidence: 'production-mount', sourceRef: 'HubWorkspace.tsx composer banner Discard draft → clearPendingHubSeed' }, async () => {
   setJobs([]);
   rememberPendingHubSeed({ name: 'Handoff from Work Queue', goal: 'fix it' } as never);
-  const r = await mount();
+  /* Gate 6a: with no jobs the box is first, so the initial never-run composer is the one a handoff opens. */
+  const r = await mount({ name: 'Handoff from Work Queue', goal: 'fix it' });
   const btn = byAttr(r, 'data-discard-draft');
   assert.equal(btn.length, 1, 'Discard draft is offered on the INITIAL never-run composer');
   assert.equal(btn[0].props['data-discard-scope'], 'composer');
@@ -68,15 +71,16 @@ await provesAsync({ claim: 'hub.discard_draft', id: 'v6666.i.saved_draft_no_resu
 
 await provesAsync({ claim: 'hub.standalone_sources', id: 'v6666.i.standalone_no_project_selected', evidence: 'production-mount', sourceRef: 'HubWorkspace Composer Sources & context (no Project)' }, async () => {
   setJobs([]); setProjects([]);
-  const r = await mount();
+  const r = await mount(); await byHand(r);
   const tab = byAttr(r, 'data-source-tab').find(n => n.props['data-source-tab'] === 'project')!;
   assert.equal(textOf(tab), 'Project files · none', 'the Project tab says there is nothing');
   assert.equal(byAttr(r, 'data-no-project').length, 1, 'an explicit Standalone / no-Project state, not a "project has no files" message');
   assert.ok(!r.root.findAll(n => typeof n.type === 'string' && n.props['data-inventory'] === 'project-files').length, 'no Project file chips can look selected');
   r.unmount();
   // With a Project, the normal inventory returns.
-  const p = newProject('Real project'); p.files = [{ name: 'notes.md', text: 'x' } as never]; setProjects([p]);
-  const r2 = await mount();
+  const p = newProject('Real project'); p.files = [{ name: 'notes.md', text: 'x' } as never]; setProjects([p]); setJobs([]);
+  /* Gate 6a: the unsaved composer with a Project available is the one a handoff opens (the box is first with no jobs). */
+  const r2 = await mount({ name: 'Handoff', goal: '' });
   assert.equal(textOf(byAttr(r2, 'data-source-tab').find(n => n.props['data-source-tab'] === 'project')!), 'Project files');
   assert.equal(byAttr(r2, 'data-no-project').length, 0);
   r2.unmount();

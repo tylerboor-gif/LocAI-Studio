@@ -19,7 +19,6 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 
 1. **Owner check for 6a** on the Mac (chess re-check): [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md).
 2. **Gate 6b**, in a fresh session (not started).
-3. Before that: move `tests/recovery-review/discard-draft.tsx` for the box-first screen (it fails after Gate 6a item 10; see GATE_6A).
 
 ## Questions for Ty
 
@@ -47,7 +46,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - **Gate 3:** quick lane ESCALATED, E1, E3, E4 (683 s over 240 s; 61 changed files; 215 ran, 73 deferred). All that ran passed; 21 related files ran alone, all pass; probe tests 130/130, quick-lane tests 17/17; tsc and design check pass. Details in GATE_3.
 - **Gate 3b:** quick lane ESCALATED, E1, E3, E4 (698 s over 240 s; 71 changed files; 215 ran, 76 deferred). No file failed; 12 related files and all bench-integrity files ran alone, all exit 0; probe tests 337/337; tsc and design check pass. Sandbox CI run for `f982117c` was still queued. Details in GATE_3B.
 - **Gates 4-5:** quick lane ESCALATED, E1, E2, E3, E4 (719 s over 240 s; 97 changed files; 215 ran, 83 deferred). Every test that ran passed; only the known Swift NOT RUN lines fail. 207 of 207 related files passed on their own; probe tests 343/343; tsc and design check pass. Sandbox CI on the tip showed success (read only, not release). Details in GATE_4 and GATE_5.
-- **Gate 6a:** quick lane ESCALATED and one file FAILED: E1, E2, E3, E4 (1243 s over 240 s; 112 changed files; 215 ran, 213 deferred). `tests/recovery-review/discard-draft.tsx` fails (two cases, also alone; box-first screen, test not yet moved). Wide run before the registration: all related files pass; tsc, design check pass; probe tests 343/343. Details in GATE_6A.
+- **Gate 6a:** quick lane ESCALATED and one file failed, since moved: E1, E2, E3, E4 (1243 s over 240 s; 112 changed files; 215 ran, 213 deferred). `tests/recovery-review/discard-draft.tsx` failed (box-first screen); moved after the lane, it and all 8 `recovery-review` files pass alone. Wide run before the registration: all related files pass; tsc, design check pass; probe tests 343/343. Details in GATE_6A.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 
