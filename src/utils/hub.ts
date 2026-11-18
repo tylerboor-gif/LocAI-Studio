@@ -28,6 +28,7 @@ import {hydrateBudgets,subscribeBudgets,recoverOwnedBudgetRequests,recoverBudget
 import { containedExecutionCopies,containedAcceptanceSnapshot } from './containedExecution';
 import { isRemoteLaneJob, remoteExecutionCopies, remoteLaneProblem, isRemoteLaneEnvironment, REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment, type RemoteExecutionCopies } from './remoteCodeJob';
 import { healRemoteEnroll, healRemoteStatus } from './healClient';
+import { writerMayStart } from './hubWriterLock';
 import { fileBytes, type ExecutionFile } from './executionFiles';
 import { verifyExecutionOutputs } from './executionVerification';
 import { billingReceiptFields } from './billingReceipt';
@@ -4433,6 +4434,7 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
           continue;
         }
         if (picked.some(p => resolveExecutionSeat(snapshot,p)?.id === role.id)) continue;
+        if (!writerMayStart(snapshot, role, [...busy].map(id => snapshot.roles.find(r => r.id === id)))) continue;   // C1: one writer at a time (hubWriterLock)
         picked.push(t);
         busy.add(role.id); // reserve the actual seat before the async turn starts
       }

@@ -26,13 +26,12 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BROAD_TRIGGERS, CRITICAL_TRIGGERS } from './test-impact.mjs';
+import { CODE, SCAN_ROOTS, stripComments, listFiles as listFilesIn, buildGraph as buildGraphIn, directInputs, transitiveInputs } from './import-graph.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BUDGET_MS = 240_000;
 export const DEFAULT_TEST_MS = 5_000;
-const CODE = /\.(ts|tsx|mts|mjs|js|cjs|jsx|css)$/;
 const CODE_ROOTS = /^(src|scripts|tests|server|migrations|public)\//;
-const SCAN_ROOTS = ['src', 'scripts', 'tests', 'server'];
 
 /** Modules whose change also runs every protected test that reaches them (E3). */
 export const PROTECTED_MODULES = [
@@ -44,51 +43,10 @@ export const PROTECTED_MODULES = [
   /(^|\/)[^/]*(egress|consent|approval|credential|keychain|Consent|Approval|Credential|Egress)[^/]*$/,
 ];
 
-// ── import graph (no bundler: static specifiers only; non-literal imports are the runner's job) ──────────────────
-const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|@import\s+(?:url\()?)['"]([^'"\n]+)['"]/g;
-const EXT = ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '.cjs', '.jsx', '/index.ts', '/index.tsx', '/index.mjs', '/index.js'];
-const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
-
-export function listFiles(root = ROOT, dirs = SCAN_ROOTS) {
-  const out = [];
-  const walk = d => { if (!existsSync(join(root, d))) return; for (const n of readdirSync(join(root, d))) { if (n === 'node_modules' || n.startsWith('.')) continue; const r = `${d}/${n}`; const st = statSync(join(root, r)); if (st.isDirectory()) walk(r); else if (CODE.test(n)) out.push(r); } };
-  for (const d of dirs) walk(d);
-  return out.sort();
-}
-
-export function buildGraph(root = ROOT, files = listFiles(root)) {
-  const set = new Set(files), edges = new Map(), text = new Map();
-  const resolveSpec = (from, spec) => {
-    if (!spec.startsWith('.')) return null;
-    const base = relative(root, resolve(root, dirname(from), spec)).replace(/\\/g, '/');
-    for (const e of EXT) if (set.has(base + e)) return base + e;
-    return null;
-  };
-  for (const f of files) {
-    const src = readFileSync(join(root, f), 'utf8');
-    text.set(f, src);
-    edges.set(f, [...new Set([...src.matchAll(SPEC)].map(m => resolveSpec(f, m[1])).filter(Boolean))]);
-  }
-  return { edges, text, files: set };
-}
-
-/** Files a test uses directly: its own imports, plus everything reached through tests/support helpers. */
-export function directInputs(graph, test) {
-  const out = new Set(), seen = new Set([test]), queue = [...(graph.edges.get(test) ?? [])];
-  while (queue.length) {
-    const f = queue.shift(); if (seen.has(f)) continue; seen.add(f); out.add(f);
-    if (f.startsWith('tests/support/')) queue.push(...(graph.edges.get(f) ?? []));
-  }
-  return out;
-}
-
-export function transitiveInputs(graph, test, memo = new Map()) {
-  if (memo.has(test)) return memo.get(test);
-  const out = new Set(), stack = [...(graph.edges.get(test) ?? [])];
-  while (stack.length) { const f = stack.pop(); if (out.has(f)) continue; out.add(f); stack.push(...(graph.edges.get(f) ?? [])); }
-  memo.set(test, out);
-  return out;
-}
+// ── import graph: scripts/import-graph.mjs (one graph, shared with the code map); ROOT is the default root here ──
+export const listFiles = (root = ROOT, dirs = SCAN_ROOTS) => listFilesIn(root, dirs);
+export const buildGraph = (root = ROOT, files = listFiles(root)) => buildGraphIn(root, files);
+export { directInputs, transitiveInputs };
 
 /** Repository paths a test names in string literals (comments stripped): 'docs/x.md', 'src/styles', join('scripts','tai-native') …
  *  A bare top folder ('src', 'scripts', …) counts only where the test walks it (readdirSync/walk/files/glob). */

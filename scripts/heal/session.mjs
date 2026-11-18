@@ -22,6 +22,7 @@ import { wsDelete, wsEdit, wsList, wsMove, wsRead, wsWrite } from './tools.mjs';
 import { candidateName, exportCandidate, safeZipName } from './exportZip.mjs';
 import { sha256 } from './common.mjs';
 import { remoteLaneOf, dependencyPlan } from './remote-lane.mjs';
+export { packView, savePackChoice } from './remote-lane.mjs';
 export { enrollRemoteLane, buildSourceTransfer, ingestRemoteCheckpoint, recoverRemoteLane, remoteLaneStatus, latestRemoteReceipt, remoteLaneOf, localExecutionActive, REMOTE_ENVIRONMENTS } from './remote-lane.mjs';
 /* v6.8.4.3 D1 — a remote-verified job is refused here before the runner is reached (the runner refuses again). */
 const REMOTE_REFUSAL = 'Local execution is refused for a remote-verified job. Its checks run only in the approved provider-hosted environment; see its remote verification receipts.';

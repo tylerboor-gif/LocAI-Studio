@@ -1,4 +1,5 @@
 import {IssueJobPublishing} from './IssueJobPublishing';
+import { HubPackList } from './HubPackList';
 // ── HubCodeJobUI.tsx (v6.6.3) — contained code job surfaces ──────────────────
 // · RoundtableSourcePicker — choose a Roundtable session and exact files (e.g. BUILD_PLAN.md) as job sources
 // · CodeWorkspacePanel     — source, staging, offline dependencies, verification profile, target version
@@ -229,6 +230,7 @@ export function CodeWorkspacePanel({ job, readOnly }: { job: HubJob; readOnly: b
       )}
       {busy && <div className="hub-fine">Working ({busy})…</div>}
       {message && <div className="hub-fine" role="status">{message}</div>}
+      {code.mode === 'fix' && status?.staged && <HubPackList jobId={job.id} />}
       <IssueJobPublishing job={job}/>
     </div>
   );

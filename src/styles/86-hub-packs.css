@@ -1,0 +1,6 @@
+/* ── 86-hub-packs.css (v6.8.7.5 Gate 6b) — the pack's folder list and the lane's retention line ── */
+.hub-pack-list { margin-top: 10px; }
+.hub-pack-folders { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.hub-pack-folder { display: grid; grid-template-columns: auto minmax(8rem, 1fr) auto; align-items: center; gap: 10px; }
+.hub-pack-folder > span:nth-child(2) { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.86em; overflow-wrap: anywhere; }
+.hub-retention { margin: 6px 0; }

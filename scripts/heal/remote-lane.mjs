@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { buildManifest, manifestFingerprintEntries } from './manifest.mjs';
 import { sha256, isExcludedRel, SECRET_FILE } from './common.mjs';
 import { inspectZip } from './intake.mjs';
+import { buildPack, insidePack, TOOL_ENTRIES } from './codeMap.mjs';
 
 export const REMOTE_LANE_FILE = 'remote-lane.json';
 export const REMOTE_LANE = 'remote-verified';
@@ -53,9 +54,11 @@ export function currentBuildFolder(repo) {
   for (const e of readdirSync(root, { withFileTypes: true })) { const v = e.isDirectory() ? versionOf(e.name) : null; if (v && (!best || newerVersion(v, best.v))) best = { name: e.name, v }; }
   return best?.name ?? null;
 }
-/** What a transfer carries, given the build folder kept for it (null: no build folder travels). */
-export const transferredFor = keep => rel => !TRANSFER_EXCLUDED_PREFIXES.some(p => rel.startsWith(p))
-  && (!rel.startsWith(BUILD_CONTRACT_PREFIX) || (keep != null && rel.startsWith(`${BUILD_CONTRACT_PREFIX}${keep}/`)));
+/** What a transfer carries, given the build folder kept for it (null: no build folder travels) and, from v6.8.7.5
+ *  Gate 6b, the prefixes its PACK leaves out (scripts/heal/codeMap.mjs). A pack only ever narrows the transfer. */
+export const transferredFor = (keep, packExcluded = []) => rel => !TRANSFER_EXCLUDED_PREFIXES.some(p => rel.startsWith(p))
+  && (!rel.startsWith(BUILD_CONTRACT_PREFIX) || (keep != null && rel.startsWith(`${BUILD_CONTRACT_PREFIX}${keep}/`)))
+  && !packExcluded.some(p => rel.startsWith(p));
 /** The prefix list the remote verifier applies: the fixed exclusions plus every entry under docs/build-contract/ but the kept one. */
 export function transferExcludedPrefixes(repo, keep) {
   const root = join(repo, BUILD_CONTRACT_PREFIX);
@@ -83,7 +86,7 @@ function writeJsonAtomic(path, value) {
 }
 /** Fingerprint of exactly the transferred subset; the remote verify script computes the identical value. A transfer
  *  issued before v6.8.7.3 records no build folder, so none travels (null), as when it was issued. */
-export const subsetFingerprint = (files, keep = null) => sha256(JSON.stringify(manifestFingerprintEntries(files, transferredFor(keep))));
+export const subsetFingerprint = (files, keep = null, packExcluded = []) => sha256(JSON.stringify(manifestFingerprintEntries(files, transferredFor(keep, packExcluded))));
 const fullFingerprint = files => sha256(JSON.stringify(manifestFingerprintEntries(files)));
 
 // ── Lane marker (one-way latch) ────────────────────────────────────────────
@@ -170,6 +173,38 @@ function requireLane(ws) {
   if (lane.lane === 'corrupt') fail('The remote-lane marker is unreadable; refusing.');
   return lane;
 }
+// ── Pack (v6.8.7.5 Gate 6b) ────────────────────────────────────────────────
+/** The owner's pack choice for this job: { touches, omit, add }. It sits beside repo/, never inside it. */
+const packPath = ws => join(ws.dir, 'pack.json');
+export const loadPackChoice = ws => readJson(packPath(ws));
+/** Save a pack choice. It only narrows what a transfer sends, so it needs no native dialog (like enrolment). */
+export function savePackChoice(ws, { touches = [], omit = [], add = [] } = {}) {
+  const clean = v => (Array.isArray(v) ? v : []).map(String).filter(p => p.length < 512 && !p.includes('..') && !p.startsWith('/')).slice(0, 400);
+  const choice = { schema: 1, touches: clean(touches), omit: clean(omit), add: clean(add), savedAt: Date.now() };
+  writeJsonAtomic(packPath(ws), choice);
+  return choice;
+}
+/**
+ * The pack a transfer of this staged copy sends. A saved choice always applies. Without one, the whole transferred
+ * tree goes as before while it fits the cap; when it does not, the DEFAULT pack does (everything but scripts/probe/
+ * and scripts/tai-native/, plus what kept code imports from them).
+ */
+export function packForTransfer(ws, { keep = currentBuildFolder(ws.repo), manifest = buildManifest(ws.repo) } = {}) {
+  const transferred = transferredFor(keep), choice = loadPackChoice(ws);
+  if (!choice) {
+    let entries = TOOL_ENTRIES, bytes = 0;
+    for (const [rel, meta] of Object.entries(manifest.files)) if (transferred(rel)) { entries++; bytes += meta.size; }
+    if (entries <= SOURCE_TRANSFER_LIMITS.maxEntries && bytes <= SOURCE_TRANSFER_LIMITS.maxTotalBytes) return null;
+  }
+  return buildPack(ws.repo, { ...(choice ?? {}), transferred, manifest });
+}
+/** What the next transfer of this job would send, for the owner's folder list (the launcher's heal/pack route). */
+export function packView(ws) {
+  if (!existsSync(ws.manifest)) fail('Stage the contained source before building a pack.', 'PACK_NOT_STAGED');
+  const keep = currentBuildFolder(ws.repo), manifest = buildManifest(ws.repo);
+  const pack = packForTransfer(ws, { keep, manifest }) ?? buildPack(ws.repo, { transferred: transferredFor(keep), manifest, leftOutFolders: [] });
+  return { ok: true, pack, choice: loadPackChoice(ws) };
+}
 function packageScripts(repoDir) { return readJson(join(repoDir, 'package.json'), {})?.scripts ?? {}; }
 
 // ── Source transfer (D1) ───────────────────────────────────────────────────
@@ -187,19 +222,21 @@ export function buildSourceTransfer(ws, { gate, scripts = [] } = {}) {
   const state = loadState(ws);
   if (state.pending) fail('A checkpoint ingest is pending recovery; recover it before issuing a new transfer.', 'REMOTE_PENDING');
 
-  const keep = currentBuildFolder(ws.repo), transferred = transferredFor(keep);
-  const onTheWay = rel => keep != null && `${BUILD_CONTRACT_PREFIX}${keep}/`.startsWith(rel + '/');
-  const scan=(dir,prefix='')=>{for(const name of readdirSync(dir)){const rel=prefix+name;if(!(transferred(rel+'/')||onTheWay(rel))||isExcludedRel(rel))continue;const abs=join(dir,name),st=lstatSync(abs);if(st.isSymbolicLink()||(!st.isFile()&&!st.isDirectory()))fail('Source contains a symbolic link or special file.','TRANSFER_UNSAFE');if(st.isDirectory())scan(abs,rel+'/');}};scan(ws.repo);
+  const keep = currentBuildFolder(ws.repo);
   const manifest = buildManifest(ws.repo);
+  const pack = packForTransfer(ws, { keep, manifest }), packExcluded = pack?.excluded ?? [];
+  const transferred = transferredFor(keep, packExcluded), reachable = transferredFor(keep);
+  const onTheWay = rel => keep != null && `${BUILD_CONTRACT_PREFIX}${keep}/`.startsWith(rel + '/');
+  const scan=(dir,prefix='')=>{for(const name of readdirSync(dir)){const rel=prefix+name;if(!(reachable(rel+'/')||onTheWay(rel))||isExcludedRel(rel))continue;const abs=join(dir,name),st=lstatSync(abs);if(st.isSymbolicLink()||(!st.isFile()&&!st.isDirectory()))fail('Source contains a symbolic link or special file.','TRANSFER_UNSAFE');if(st.isDirectory())scan(abs,rel+'/');}};scan(ws.repo);
   const previous=state.transfers[gate];
-  if(previous){if(previous.transferFingerprint!==subsetFingerprint(manifest.files,previous.buildFolder??null)||(previous.buildFolder??null)!==keep||JSON.stringify(previous.scripts)!==JSON.stringify(scripts))fail('Gate identity already issued for different source/checks. Use a new gate.','CHECKPOINT_CONFLICT');const bytes=readFileSync(previous.path);if(sha256(bytes)!==previous.sha256)fail('Issued transfer was modified.','TRANSFER_TAMPERED');return {ok:true,gate,name:previous.name,base64:bytes.toString('base64'),sha256:previous.sha256,bytes:bytes.length,output:previous.output,measurement:previous.measurement,dependencyPlan:dependencyPlan(ws.repo),readme:previous.readme};}
+  if(previous){if(previous.transferFingerprint!==subsetFingerprint(manifest.files,previous.buildFolder??null,previous.pack?.excluded??[])||JSON.stringify(previous.pack?.excluded??[])!==JSON.stringify(packExcluded)||(previous.buildFolder??null)!==keep||JSON.stringify(previous.scripts)!==JSON.stringify(scripts))fail('Gate identity already issued for different source/checks. Use a new gate.','CHECKPOINT_CONFLICT');const bytes=readFileSync(previous.path);if(sha256(bytes)!==previous.sha256)fail('Issued transfer was modified.','TRANSFER_TAMPERED');return {ok:true,gate,name:previous.name,base64:bytes.toString('base64'),sha256:previous.sha256,bytes:bytes.length,output:previous.output,measurement:previous.measurement,dependencyPlan:dependencyPlan(ws.repo),readme:previous.readme};}
 
   const zip = new AdmZip();
-  const measurement = { entries: 0, expandedBytes: 0, compressedBytes: 0, largest: [], excludedByContract: 0, disclosedKeyShapes: [], limits: SOURCE_TRANSFER_LIMITS };
+  const measurement = { entries: 0, expandedBytes: 0, compressedBytes: 0, largest: [], excludedByContract: 0, excludedByPack: 0, disclosedKeyShapes: [], limits: SOURCE_TRANSFER_LIMITS, pack: pack ? { kind: pack.kind, files: pack.files, count: pack.count, bytes: pack.bytes, wholeEntries: pack.whole.entries } : null };
   const files = {};
   const realRepo = realpathSync(ws.repo);
   for (const [rel, meta] of Object.entries(manifest.files)) {
-    if (!transferred(rel)) { measurement.excludedByContract++; continue; }
+    if (!transferred(rel)) { if (reachable(rel)) measurement.excludedByPack++; else measurement.excludedByContract++; continue; }
     if (SECRET_FILE.test(rel)) fail(`Refused: ${rel} looks like a credential file and can never leave the Mac.`, 'TRANSFER_SECRET');
     const abs = join(ws.repo, rel);
     if (lstatSync(abs).isSymbolicLink() || relative(realRepo, realpathSync(abs)).startsWith('..')) fail(`Refused: ${rel} resolves outside the contained copy.`);
@@ -220,9 +257,10 @@ export function buildSourceTransfer(ws, { gate, scripts = [] } = {}) {
   if (!plan.ok) fail(plan.detail, 'TRANSFER_DEPENDENCIES');
   const transfer = {
     schema: 1, lane: REMOTE_LANE, jobId: ws.jobId, gate, transferId, createdAt: Date.now(),
-    scripts, excludedPrefixes: transferExcludedPrefixes(ws.repo, keep), buildFolder: keep,
+    scripts, excludedPrefixes: [...transferExcludedPrefixes(ws.repo, keep), ...packExcluded], buildFolder: keep,
     baseFingerprint: fullFingerprint(readJson(ws.manifest).files),
-    transferFingerprint: subsetFingerprint(manifest.files, keep),
+    transferFingerprint: subsetFingerprint(manifest.files, keep, packExcluded),
+    pack: pack ? { kind: pack.kind, touches: pack.touches, dirs: pack.dirs } : null,
     files, install: { command: plan.installCommand, allowedDomains: plan.allowedDomains },
     output: `locai-checkpoint-${gate}.zip`,
   };
@@ -245,7 +283,7 @@ export function buildSourceTransfer(ws, { gate, scripts = [] } = {}) {
   const path = join(remoteDir(ws), 'transfers', `${gate}-${transferId}.zip`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, buffer);
-  const record = { transferId, name, path, sha256: sha256(buffer), bytes: buffer.length, transferFingerprint: transfer.transferFingerprint, buildFolder: keep, baseFingerprint: transfer.baseFingerprint, scripts, output: transfer.output, createdAt: transfer.createdAt,measurement,readme:remoteLaneReadme(transfer) };
+  const record = { transferId, name, path, sha256: sha256(buffer), bytes: buffer.length, transferFingerprint: transfer.transferFingerprint, buildFolder: keep, pack: pack ? { kind: pack.kind, touches: pack.touches, excluded: packExcluded, dirs: pack.dirs } : null, baseFingerprint: transfer.baseFingerprint, scripts, output: transfer.output, createdAt: transfer.createdAt,measurement,readme:remoteLaneReadme(transfer) };
   state.transfers[gate] = record;
   saveState(ws, state);
   return { ok: true, gate, name, base64: buffer.toString('base64'), sha256: record.sha256, bytes: record.bytes, output: transfer.output, measurement, dependencyPlan: plan, readme: remoteLaneReadme(transfer) };
@@ -282,7 +320,9 @@ function safeRel(rel, transferred) {
 function entryBytes(entry){const size=entry.header.size;if(!Number.isSafeInteger(size)||size<0||size>CHECKPOINT_LIMITS.maxEntryBytes||(entry.header.flags&1))fail('Checkpoint compression or size refused.','CHECKPOINT_LIMIT');const compressed=entry.getCompressedData();let data;try{if(entry.header.method===0)data=compressed;else if(entry.header.method===8)data=inflateRawSync(compressed,{maxOutputLength:Math.max(1,size)});else fail('Unsupported compression.','CHECKPOINT_INVALID');}catch{fail('Checkpoint expansion refused.','CHECKPOINT_LIMIT');}if(data.length!==size)fail('Checkpoint actual size mismatch.','CHECKPOINT_INVALID');let crc=0xffffffff;for(const b of data){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}if(((crc^0xffffffff)>>>0)!==entry.header.crc)fail('Checkpoint CRC mismatch.','CHECKPOINT_INVALID');return data;}
 /** Parse and fully validate a checkpoint archive WITHOUT touching the workspace. */
 function readCheckpoint(buffer, issued, issuedFiles) {
-  const transferred = transferredFor(issued.buildFolder ?? null);
+  const transferred = transferredFor(issued.buildFolder ?? null, issued.pack?.excluded ?? []);
+  const existing = new Set(Object.keys(issuedFiles));
+  const inPack = rel => !issued.pack || insidePack(issued.pack, rel, existing);
   const inspected = inspectZip(buffer, CHECKPOINT_LIMITS);
   if (!inspected.ok) fail(`Checkpoint archive refused: ${inspected.error}`, 'CHECKPOINT_INVALID');
   if (inspected.stripPrefix) fail('Checkpoint archive must not be wrapped in a top-level folder.', 'CHECKPOINT_INVALID');
@@ -295,10 +335,14 @@ function readCheckpoint(buffer, issued, issuedFiles) {
   const changed = Array.isArray(cp.changed) ? cp.changed : fail('checkpoint.json lacks a changed list.', 'CHECKPOINT_INVALID');
   const deleted = Array.isArray(cp.deleted) ? cp.deleted : fail('checkpoint.json lacks a deleted list.', 'CHECKPOINT_INVALID');
   if(new Set(changed).size!==changed.length||new Set(deleted).size!==deleted.length)fail('Duplicate checkpoint path.','CHECKPOINT_INVALID');
+  // v6.8.7.5 Gate 6b: with a pack, a file the remote run wrote outside it (which the checks ran with, and LocAI would not
+  // receive) refuses the checkpoint. A helper that does not report `outside` is refused for a pack too.
+  if (issued.pack && !(Array.isArray(cp.outside) && cp.outside.length === 0)) fail(`Checkpoint refused: the remote run wrote outside this job's pack (${Array.isArray(cp.outside) ? cp.outside.slice(0, 5).join(', ') : 'not reported'}).`, 'CHECKPOINT_OUTSIDE_PACK');
   if (changed.length + deleted.length > 1000) fail('Checkpoint changes more than 1,000 paths.', 'CHECKPOINT_LIMIT');
   const writes = new Map();
   for (const rel of changed) {
     if (!safeRel(rel, transferred)) fail(`Checkpoint path refused: ${rel}`, 'CHECKPOINT_FORBIDDEN');
+    if (!inPack(rel)) fail(`Checkpoint path refused: ${rel} is outside this job's pack.`, 'CHECKPOINT_OUTSIDE_PACK');
     const entry = byName.get(`files/${rel}`);
     if (!entry) fail(`Checkpoint declares ${rel} but carries no bytes for it.`, 'CHECKPOINT_INVALID');
     const data = entryBytes(entry);
@@ -351,7 +395,7 @@ export function ingestRemoteCheckpoint(ws, { gate, base64, provenance = {} } = {
   if (!issued) fail(`No transfer was issued for gate ${gate}.`, 'CHECKPOINT_UNKNOWN_GATE');
   if(!GATE.test(String(gate??'')))fail('Invalid checkpoint gate.','CHECKPOINT_UNKNOWN_GATE');
   const issuedFiles = transferFiles(issued);
-  const keep = issued.buildFolder ?? null, transferred = transferredFor(keep);
+  const keep = issued.buildFolder ?? null, packExcluded = issued.pack?.excluded ?? [], transferred = transferredFor(keep, packExcluded);
   let buffer, zipPath;
   if (resuming) {
     if (!state.pending || state.pending.gate !== gate) fail('Nothing to recover for this gate.', 'REMOTE_NOTHING_PENDING');
@@ -378,14 +422,14 @@ export function ingestRemoteCheckpoint(ws, { gate, base64, provenance = {} } = {
   let parsed;try{parsed=readCheckpoint(buffer,{...issued,gate,jobId:ws.jobId},issuedFiles);const touched=[...parsed.writes.keys(),...parsed.deleted];for(const path of touched){if(DEPENDENCY_PATH.test(path)&&authorization?.dependencyChanges!==true)fail('Dependency/build change requires explicit native authorization.','CHECKPOINT_DEPENDENCY');if(authorization&&!authorization.allowedPaths.some(p=>p.endsWith('/')?path.startsWith(p):p===path))fail('Checkpoint exceeds owner-approved paths.','CHECKPOINT_FORBIDDEN');}}catch(e){state.rejected=[...(state.rejected??[]),{gate,sha256:sha256(buffer),zipPath,code:e.code??'CHECKPOINT_INVALID',at:Date.now()}];state.pending=null;saveState(ws,state);throw e;}
   // The contained copy must still be exactly what was transferred (no local edits in between),
   // unless we are resuming a half-applied checkpoint.
-  const before = subsetFingerprint(buildManifest(ws.repo).files, keep);
+  const before = subsetFingerprint(buildManifest(ws.repo).files, keep, packExcluded);
   if (!resuming && before !== issued.transferFingerprint) { state.pending = null; saveState(ws, state); fail('The contained copy changed after the transfer was issued; refusing to apply.', 'CHECKPOINT_CONFLICT'); }
   // Bind BEFORE writing: the post-apply fingerprint is computed from the issued
   // transfer + the checkpoint bytes. An unbound checkpoint is never applied.
   const expected = Object.fromEntries(Object.entries(issuedFiles).map(([rel, hash]) => [rel, { hash }]));
   for (const [rel, data] of parsed.writes) expected[rel] = { hash: sha256(data) };
   for (const rel of parsed.deleted) delete expected[rel];
-  const expectedSubset = subsetFingerprint(expected, keep);
+  const expectedSubset = subsetFingerprint(expected, keep, packExcluded);
   const scriptsOk = parsed.receipt.results.length===issued.scripts.length&&new Set(parsed.receipt.results.map(r=>r.script)).size===issued.scripts.length && parsed.receipt.results.every(r => r.exitCode === 0) && issued.scripts.every(s => parsed.receipt.results.some(r => r.script === s));
   const stable = parsed.receipt.preHash === parsed.receipt.postHash;
   const bound = stable && parsed.receipt.postHash === expectedSubset;
@@ -405,7 +449,7 @@ export function ingestRemoteCheckpoint(ws, { gate, base64, provenance = {} } = {
   state.pending.phase = 'applying'; saveState(ws, state);
   applyToRepo(ws, parsed.writes, parsed.deleted);
   const after = buildManifest(ws.repo);
-  const subset = subsetFingerprint(after.files, keep);
+  const subset = subsetFingerprint(after.files, keep, packExcluded);
   if (subset !== expectedSubset) fail('The contained copy does not match the bound checkpoint after applying; recovery is required.', 'CHECKPOINT_APPLY_MISMATCH');
   const receipt = {
     wip:parsed.cp.wip===true,lane: REMOTE_LANE, evidenceClass: 'remote-model-environment', gate, transferId: issued.transferId,

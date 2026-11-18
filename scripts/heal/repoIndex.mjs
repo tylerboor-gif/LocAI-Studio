@@ -26,7 +26,7 @@ function terms(text) {
   return [...out];
 }
 
-function jsFacts(text) {
+export function jsFacts(text) {
   const imports = [...text.matchAll(/(?:import\s[^'"]*?from\s*|import\s*\(\s*|require\(\s*)['"]([^'"]+)['"]/g)].map(m => m[1]);
   const exports = [...text.matchAll(/export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|interface|type|enum)\s+([A-Za-z_$][\w$]*)/g)].map(m => m[1]);
   const symbols = [];
