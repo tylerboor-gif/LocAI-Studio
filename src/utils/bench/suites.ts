@@ -295,6 +295,8 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v6875-hub-edge.ts',             // Gate 0: the Hub bottom-edge measurement and its telemetry row
   'tests/hub-execution/v6875-conversation-engine.ts',  // Gate 1: steer, queued note, ask_owner, Stop, commands, derived thread
   'tests/mounted-ui/v6875-hub-thread.tsx',             // Gate 2: the conversation on screen (Job tab, send modes, Waiting on you, peek/dock/room)
+  'tests/hub-execution/v6875-hub-shell.ts',            // Gate 3: the shell's words, one next step, More, Needs you, Host line, probe rows
+  'tests/mounted-ui/v6875-hub-shell.tsx',              // Gate 3: the shell in the real Hub (no rail, one primary, More, Needs you, Ledger tab, Host line)
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

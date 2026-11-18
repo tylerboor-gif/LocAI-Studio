@@ -14,6 +14,7 @@ import { attemptSummary, resumeContinuityReason, type ReplacementCandidate } fro
 import { PRISTINE_WORKSPACE_FINGERPRINT } from '../utils/hubCodeJob';
 import { fmtUsd } from '../utils/hubCost';
 import { HubSheet } from './HubMissionControlUI';
+import { Segmented } from './ui';
 
 const ago = (at?: number) => {
   if (!at) return 'never';
@@ -66,6 +67,14 @@ export function crewStatusLine(job: HubJob, active: { taskId: string; title: str
   return waiting ? `${waiting} task(s) waiting for a worker` : 'No worker active.';
 }
 
+/* v6.8.7.5 Gate 3 — segmented buttons, not a dropdown (Build crew now sits in the Job settings sheet). */
+function RecoveryPolicyChoice({ job, policy }: { job: HubJob; policy: string }) {
+  type P = 'ask' | 'resume-same' | 'cost-aware' | 'auto-same-or-cheaper';
+  const tabs: Array<{ id: P; label: string }> = [{ id: 'ask', label: 'Ask me' }, { id: 'resume-same', label: 'Resume same worker' }, { id: 'cost-aware', label: 'Cost-aware failover' }];
+  if (policy === 'auto-same-or-cheaper') tabs.push({ id: 'auto-same-or-cheaper', label: 'Legacy policy (normalized to Cost-aware)' });
+  return <Segmented<P> label="If a worker stops" tabs={tabs} value={policy as P} onChange={v => { if (v !== 'auto-same-or-cheaper') patchJob(job.id, j => ({ settings: { ...j.settings, buildCrew: { ...buildCrewOf(j.settings), recoveryPolicy: v } } })); }} />;
+}
+
 export function BuildCrewPanel({ job, engine, catalogs, connections }: {
   job: HubJob;
   engine: HubEngineDeps;
@@ -111,12 +120,9 @@ export function BuildCrewPanel({ job, engine, catalogs, connections }: {
       <div className="crew-panel">
         <div className="hub-kicker">Build Crew</div>
         <span className="hub-fine">Work becomes resumable once this job runs: each task gets a worker lease, durable checkpoints and attempt history.</span>
-        <label className="hub-rail-row" title={RECOVERY_POLICY_HELP}><span>If a worker stops</span>
-          <select value={policy} onChange={e => patchJob(job.id, j => ({ settings: { ...j.settings, buildCrew:{...buildCrewOf(j.settings),recoveryPolicy:e.target.value as 'ask'|'resume-same'|'cost-aware'} } }))}>
-            <option value="ask">Ask me</option>
-            <option value="resume-same">Resume same worker</option><option value="cost-aware">Cost-aware failover</option>{policy==='auto-same-or-cheaper' && <option value="auto-same-or-cheaper">Legacy policy (normalized to Cost-aware)</option>}
-          </select>
-        </label>
+        <div className="hub-rail-row" title={RECOVERY_POLICY_HELP}><span>If a worker stops</span>
+          <RecoveryPolicyChoice job={job} policy={policy} />
+        </div>
       </div>
     );
   }
@@ -130,13 +136,10 @@ export function BuildCrewPanel({ job, engine, catalogs, connections }: {
         {ledger.totalUsd ? ` · ${spendTruthLabel(jobSpendTruth(job))}` : ''}
       </div>
       {ledger.attentionReason && <div className="hub-fine">Checkpoint: {ledger.attentionReason}</div>}
-      <label className="hub-rail-row" title={RECOVERY_POLICY_HELP}>
+      <div className="hub-rail-row" title={RECOVERY_POLICY_HELP}>
         <span>If a worker stops</span>
-        <select value={policy} onChange={e => patchJob(job.id, j => ({ settings: { ...j.settings, buildCrew:{...buildCrewOf(j.settings),recoveryPolicy:e.target.value as 'ask'|'resume-same'|'cost-aware'} } }))}>
-          <option value="ask">Ask me</option>
-          <option value="resume-same">Resume same worker</option><option value="cost-aware">Cost-aware failover</option>{policy==='auto-same-or-cheaper' && <option value="auto-same-or-cheaper">Legacy policy (normalized to Cost-aware)</option>}
-        </select>
-      </label>
+        <RecoveryPolicyChoice job={job} policy={policy} />
+      </div>
       {waiting.map(t => {
         /* v6.6.4.2 — the panel asks the SAME authority Resume and Auto ask, so
            a task the engine would refuse is never offered as resumable here. */

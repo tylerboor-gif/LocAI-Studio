@@ -4,17 +4,29 @@
 // asked for, the target, the outcome code). It is the probe-first step for chess: the host's refusal is on screen and
 // in a numbers-and-codes row (suite `hub-host`) that `npm run probe -- --stage hub-1` reads.
 
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { runtimeReceipts, runtimeSession, subscribeRuntimeHost, runtimeHostVersion } from '../utils/artifactRuntimeHost';
 import { hostLines } from '../utils/hubShell';
 import { hostRow, probeRowWriter, HUB_HOST_SUITE, type HostRow } from '../utils/hubProbeRows';
+
+/** How often the line re-reads the receipts: the host records a receipt without notifying the screen. */
+export const HOST_LINE_EVERY_MS = 1_000;
 
 export function ArtifactHostLine({ sessionId }: { sessionId: string | null }) {
   const version = useSyncExternalStore(subscribeRuntimeHost, runtimeHostVersion, runtimeHostVersion);
   const write = useMemo(() => probeRowWriter<HostRow>(HUB_HOST_SUITE), []);
   const s = sessionId ? runtimeSession(sessionId) : undefined;
+  /* The newest receipt's id: the host keeps only the last 200 per revision, so a count alone can stand still. */
+  const newest = () => (s ? runtimeReceipts(s.artifactId, s.revision).filter(r => r.sessionId === s.id).at(-1)?.requestId ?? '' : '');
+  const [seen, setSeen] = useState('');
+  useEffect(() => {
+    if (!s) return;
+    const t = setInterval(() => setSeen(newest()), HOST_LINE_EVERY_MS);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s?.id]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const receipts = useMemo(() => (s ? runtimeReceipts(s.artifactId, s.revision).filter(r => r.sessionId === s.id) : []), [s?.id, version]);
+  const receipts = useMemo(() => (s ? runtimeReceipts(s.artifactId, s.revision).filter(r => r.sessionId === s.id) : []), [s?.id, version, seen]);
   useEffect(() => { if (s && receipts.length) write(hostRow(receipts)); }, [s, receipts, write]);
   if (!s) return null;
   const lines = hostLines(receipts);
