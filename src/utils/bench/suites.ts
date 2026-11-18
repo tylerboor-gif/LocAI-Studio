@@ -297,6 +297,9 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6875-hub-thread.tsx',             // Gate 2: the conversation on screen (Job tab, send modes, Waiting on you, peek/dock/room)
   'tests/hub-execution/v6875-hub-shell.ts',            // Gate 3: the shell's words, one next step, More, Needs you, Host line, probe rows
   'tests/mounted-ui/v6875-hub-shell.tsx',              // Gate 3: the shell in the real Hub (no rail, one primary, More, Needs you, Ledger tab, Host line)
+  'tests/hub-execution/v6875-hub-next-step.ts',        // Gate 3b: one next step, the Job panel rows, the thread's shape, talk row end state
+  'tests/mounted-ui/v6875-hub-next-step.tsx',          // Gate 3b: the corrective in the real Hub with the rail
+  'tests/artifact-runtime/v6875-artifact-stage.tsx',   // Gate 3b: full-window Expand, permission over the artifact, one frame load per open
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
