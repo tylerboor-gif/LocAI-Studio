@@ -19,6 +19,7 @@ import { defaultRecipient, foldPassingChecks, passedLine, sendReason, verificati
 import { NextRing } from './HubShell';
 import { PROOF_WORD, PROOF_MEANING } from '../utils/hubProof';
 import { Button, Surface, TextArea } from './ui';
+import { isFollowingBuild } from '../utils/hubBuild';
 
 export type ThreadSize = 'job' | 'room' | 'dock' | 'peek';
 const PEEK_ENTRIES = 4;
@@ -56,11 +57,12 @@ function FoldedText({ text, id }: { text: string; id: string }) {
   );
 }
 
-function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch }: { onWatch?: (criterionId: string) => void; job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
+function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch, onOpenDraftPr }: { /** Gate 7 — ask again for the draft pull request after its dialog was refused. */ onOpenDraftPr?: () => Promise<string | undefined>; onWatch?: (criterionId: string) => void; job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
   const [answer, setAnswer] = useState('');
   const [problem, setProblem] = useState<string>();
   const oneLine = entry.kind === 'check' || entry.kind === 'acceptance';
   const send = () => { const reason = onAnswer(entry.id, answer); setProblem(reason); if (!reason) setAnswer(''); };
+  const [asking, setAsking] = useState(false);
   return (
     <li className={`hub-thread-entry k-${entry.kind} ${entry.from === 'owner' ? 'from-owner' : ''} ${entry.status ? `st-${entry.status}` : ''}`} data-thread-entry={entry.kind} data-entry-status={entry.status}>
       <div className="hub-thread-line">
@@ -78,6 +80,14 @@ function Entry({ job, entry, onAnswer, onOpenPrompt, next, body, onWatch }: { on
       )}
       {body ?? (!oneLine && entry.text && <FoldedText text={entry.text} id={entry.id} />)}
       {!!entry.evidence?.lines.length && <CheckEvidence evidence={entry.evidence} onWatch={onWatch} />}
+      {/* Gate 7 — the draft pull request opens in GitHub; LocAI never merges it. */}
+      {entry.link && <a className="hub-thread-link" data-thread-link={entry.kind} href={entry.link.href} target="_blank" rel="noreferrer">{entry.link.label}</a>}
+      {entry.action === 'open-draft-pr' && onOpenDraftPr && !job.build?.pr && (
+        <div className="hub-thread-answer">
+          <Button variant="secondary" size="sm" data-open-draft-pr disabled={asking} title="Prepare the draft pull request again. macOS shows its exact title and body for your approval; nothing is merged." onClick={() => { setAsking(true); void onOpenDraftPr().then(reason => { setProblem(reason); setAsking(false); }); }}>{asking ? 'Waiting for the macOS dialog…' : 'Open draft PR…'}</Button>
+          {problem && <span className="hub-thread-problem" role="status">{problem}</span>}
+        </div>
+      )}
       {entry.kind === 'question' && entry.status === 'waiting' && (
         <div className="hub-thread-answer" data-thread-answer={entry.id}>
           <TextArea width="full" rows={2} aria-label={`Your answer to ${who(job, entry.from)}`} placeholder="Your answer…" value={answer} onChange={e => setAnswer(e.target.value)}
@@ -162,6 +172,8 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
   onWatchCheck?: (criterionId: string) => void;
 }) {
   const commands = useMemo(() => hubCommands(engine), [engine]);
+  const [prAsking, setPrAsking] = useState(false);
+  const [prProblem, setPrProblem] = useState<string>();
   const midTurn = midTurnRoleIds(job.id);
   const all = jobThread(job, scope);
   const entries = size === 'peek' ? all.slice(-PEEK_ENTRIES) : all;
@@ -211,9 +223,20 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
       <ol className="hub-thread-list" aria-live="polite">
         {items.map(it => it.kind === 'passed'
           ? <PassedChecks key={it.id} job={job} entries={it.entries} onOpenPrompt={onOpenPrompt} onWatch={onWatchCheck} />
-          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
+          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenDraftPr={async () => { const r = await commands.openDraftPr(job.id); return r.ok ? undefined : r.reason; }} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
         {!entries.length && <li className="hub-thread-empty">Nothing said here yet.</li>}
         {decision && <DecisionCard job={job} decision={decision} commands={commands} onOpenArtifact={onOpenArtifact} />}
+        {/* Gate 7 — LocAI was restarted, or the run ended unwatched: the draft pull request is asked for here, never opened unasked. */}
+        {size === 'job' && job.build?.grant && !job.build.pr && !isJobBusy(job.id) && !isFollowingBuild(job.id) && job.tasks.some(t => t.status === 'done' || t.status === 'review') && !job.build.events.some(e => e.kind === 'pr-refused') && (
+          <li className="hub-thread-entry k-build" data-thread-entry="build" data-build-pr-offer>
+            <div className="hub-thread-line"><span className="hub-thread-who">LocAI</span><span className="hub-thread-title">Draft pull request</span></div>
+            <div className="hub-thread-answer">
+              <Button variant="secondary" size="sm" data-open-draft-pr disabled={prAsking} title="Read the remote check receipts again and, if the last one passed and pushed, prepare the draft pull request. macOS shows its exact title and body for your approval; nothing is merged."
+                onClick={() => { setPrAsking(true); void commands.openDraftPr(job.id).then(r => { setPrProblem(r.ok ? undefined : r.reason); setPrAsking(false); }); }}>{prAsking ? 'Waiting…' : 'Open draft PR…'}</Button>
+              {prProblem && <span className="hub-thread-problem" role="status">{prProblem}</span>}
+            </div>
+          </li>
+        )}
       </ol>
       {to ? (
         <div className="hub-thread-reply" data-thread-reply>

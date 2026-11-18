@@ -107,3 +107,31 @@ export async function deleteRetiredRuntime(environmentId: string, old: { id: str
   if (line) warn(line);
   return rec;
 }
+
+// ── v6.8.7.5 Gate 7 item 4 — what a Stop did at the provider, and what is left there ──
+//
+// Stop ends LocAI's request. What the provider then holds differs by environment, so it is recorded and said plainly:
+//   OpenAI Hosted Shell   — this request has no cancel address, so LocAI deletes the container the run works in. That
+//                           ends the run. A stored response of the interrupted request, if OpenAI made one, has no id
+//                           LocAI ever received.
+//   Claude Managed Agent  — LocAI sends the session an interrupt and reads its status back. The session, its
+//                           environment and the uploaded files stay, for the reopened job to reuse.
+export interface ProviderStopRecord {
+  environmentId: string; at: number;
+  action: 'runtime-deleted' | 'interrupt-sent' | 'request-closed';
+  /** The provider confirmed the run ended (the delete succeeded, or the session reads idle). */
+  confirmed: boolean;
+  /** Copies still with the provider that LocAI holds an id for. */
+  left: ProviderCopy[];
+  copy?: ProviderCopyRecord;
+}
+export function providerStopLine(r: ProviderStopRecord): string {
+  const left = r.left.length ? r.left.map(c => `${copyLabel(c)} ${c.id}`).join(', ') : '';
+  if (r.action === 'runtime-deleted') return r.confirmed
+    ? 'Stopped at OpenAI: LocAI closed the request and deleted the container the run was working in, which ends the run. Left at OpenAI: nothing LocAI holds an id for. If OpenAI stored a response for the interrupted request, it stays there for 30 days by default. A reopened job starts in a fresh container.'
+    : `Stop: LocAI closed the request, but the container could not be deleted (${r.copy?.attempts.find(a => !a.deleted)?.error ?? 'no answer'}). Left at OpenAI: ${left}. It may still be running the last command until OpenAI expires it. LocAI deletes it when the job next runs; you can delete it in the OpenAI console now.`;
+  if (r.action === 'interrupt-sent') return r.confirmed
+    ? `Stopped at Anthropic: LocAI interrupted the session and it reads idle. Left at Anthropic: ${left}. A reopened job reuses them; LocAI deletes them when it retires the session.`
+    : `Stop: LocAI sent the interrupt, but Anthropic did not confirm the session stopped. Left at Anthropic: ${left}. It may still be running and billing. Check it in the Anthropic console; the job cannot use this session again until its state is known.`;
+  return `Stop: LocAI closed the request. This provider was not asked to cancel.${left ? ` Left with the provider: ${left}.` : ''}`;
+}

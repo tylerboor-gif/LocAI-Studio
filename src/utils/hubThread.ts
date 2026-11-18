@@ -21,6 +21,7 @@
 import type { HubJob, HubRole, HubTask } from './hub';
 import { requestAttention, clearAttention } from './attention';
 import { evidenceLines, proofOf, type EvidenceLine, type Proof } from './hubProof';
+import { buildThreadEntries } from './hubBuildThread';
 
 // ── What is stored ─────────────────────────────────────────────────────────
 
@@ -263,7 +264,9 @@ export function answerQuestion(store: ThreadStore, jobId: string, questionId: st
 
 // ── The derived timeline ───────────────────────────────────────────────────
 
-export type ThreadEntryKind = 'brief' | 'plan' | 'approval' | 'turn' | 'check' | 'acceptance' | 'repair' | 'review' | 'decision' | 'note' | 'question' | 'answer' | 'side';
+/* v6.8.7.5 Gate 7 adds, for a job started from a ticket: 'build' (staging, a step that was not done), 'receipt' (a remote
+   check receipt), 'diff' (the diff summary), 'pr' (the draft pull request) and 'provider' (a copy not deleted, a Stop). */
+export type ThreadEntryKind = 'brief' | 'plan' | 'approval' | 'turn' | 'check' | 'acceptance' | 'repair' | 'review' | 'decision' | 'note' | 'question' | 'answer' | 'side' | 'build' | 'receipt' | 'diff' | 'pr' | 'provider';
 export type ThreadEntryStatus = 'pass' | 'fail' | 'not-run' | 'working' | 'done' | 'blocked' | 'stopped' | 'waiting' | 'steering' | 'queued' | 'delivered' | 'answered' | 'closed';
 
 export interface ThreadEntry {
@@ -286,6 +289,9 @@ export interface ThreadEntry {
   message?: HubThreadMessage;
   /** v6.8.7.5 Gate 5 — one acceptance line: how it was proven, its steps and what the host observed, and whether it can be replayed. */
   evidence?: { criterionId: string; proof?: Proof; lines: EvidenceLine[]; canWatch: boolean };
+  /** Gate 7 — a link out (the draft pull request), and the one thing the owner can do from this line. */
+  link?: { href: string; label: string };
+  action?: 'open-draft-pr';
 }
 
 export interface ThreadFilter { roleId?: string; taskId?: string }
@@ -369,6 +375,9 @@ export function jobThread(job: HubJob | null | undefined, filter: ThreadFilter =
     const c = job.closingReview;
     out.push({ id: `review:${c.at}`, at: c.at, kind: 'review', from: lead?.id ?? 'locai', roleId: lead?.id, title: `Lead review · ${c.outcome === 'achieved' ? 'achieved' : c.outcome === 'needs-repair' ? 'needs repair' : 'blocked'}`, text: [c.summary, ...c.defects.map(d => `• ${d}`)].filter(Boolean).join('\n'), status: c.outcome === 'achieved' ? 'pass' : 'fail' });
   }
+
+  /* Gate 7 — a ticket job's own lines, and any task's provider lines (a copy not deleted, what a Stop left). */
+  out.push(...buildThreadEntries(job));
 
   for (const m of job.thread ?? []) {
     const name = roleName(m.roleId);

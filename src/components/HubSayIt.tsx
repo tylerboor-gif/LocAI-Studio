@@ -16,6 +16,8 @@ import { crewLine, type PickedCrew } from '../utils/hubBrief';
 import type { PlanCheck } from '../utils/hubPlanCheck';
 import type { JobSize } from '../utils/hubSize';
 import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
+import { buildConsentNeeded } from '../utils/hubBuild';
+import { showBuildSheet } from './HubBuildSheet';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
 
 export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults }: {
@@ -99,7 +101,12 @@ export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReas
   const roleName = (id: string) => job.roles.find(r => r.id === id)?.name ?? id;
   const list = <ol className="hub-plan-tasks" data-plan-tasks>{tasks.map(t => <li key={t.id}><strong>{t.title}</strong> <span className="hub-plan-who">{roleName(t.roleId)}</span></li>)}</ol>;
   const offer = canGo ? liveProofOffer(job) : null;
-  const go = (liveProof?: boolean) => { const r = commands.go(job.id, liveProof === undefined ? {} : { liveProof }); setProblem(r.ok ? undefined : r.reason); if (r.ok) setAsking(false); };
+  const go = (liveProof?: boolean) => {
+    const r = commands.go(job.id, liveProof === undefined ? {} : { liveProof });
+    /* Gate 7 — a ticket job: Go opens the one consent sheet; nothing is approved or sent by this press. */
+    if (r.needsBuildConsent) { setProblem(undefined); setAsking(false); showBuildSheet(job.id); return; }
+    setProblem(r.ok ? undefined : r.reason); if (r.ok) setAsking(false);
+  };
   const fix = async () => { setFixing(true); const r = await commands.fixPlan(job.id); setFixing(false); setProblem(r.ok ? undefined : r.reason); };
   return (
     <Surface level={2} as="div" className="hub-plan-reply" data-plan-reply={size}>
@@ -110,7 +117,7 @@ export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReas
       {canGo && asking && offer ? <LiveProofAsk offer={offer} onAnswer={go} onBack={() => setAsking(false)} /> : (
         <ButtonRow>
           {canGo && <Button variant="primary" size="sm" data-plan-go disabled={!goEnabled || (!!check && !check.ok)} title={check && !check.ok ? 'The plan check found a problem. Ask the Lead to fix it first.' : goReason ?? 'Approve this plan and run it.'}
-            onClick={() => (offer ? setAsking(true) : go())}>Go · {estimate}</Button>}
+            onClick={() => (offer && !buildConsentNeeded(job) ? setAsking(true) : go())}>Go · {estimate}</Button>}
           {canGo && check && !check.ok && <Button variant="secondary" size="sm" data-plan-fix disabled={fixing} title="A paid Lead turn: the failed lines are sent to the Lead, which returns a corrected plan." onClick={() => void fix()}>{fixing ? 'Asking the Lead…' : 'Ask the Lead to fix it'}</Button>}
           {size === 'medium' && <Button variant="quiet" size="sm" data-plan-board onClick={onOpenBoard}>Open the Board</Button>}
         </ButtonRow>

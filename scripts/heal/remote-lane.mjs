@@ -465,7 +465,9 @@ export function ingestRemoteCheckpoint(ws, { gate, base64, provenance = {} } = {
     provenance: state.pending.provenance, ingestedAt: Date.now(),
   };
   writeJsonAtomic(join(ws.run, receiptId), receipt);
-  state.checkpoints.push({ gate, receiptId, receiptSha256:sha256(readFileSync(join(ws.run,receiptId))), checkpointSha256: receipt.checkpointSha256,wip:receipt.wip,state:receipt.wip?'wip-unpublished':receipt.passed?'verified-unpublished':'failed', candidateFingerprint: receipt.publisherCandidateFingerprint, passed: receipt.passed, applied: true, at: receipt.ingestedAt });
+  state.checkpoints.push({ gate, receiptId, receiptSha256:sha256(readFileSync(join(ws.run,receiptId))), checkpointSha256: receipt.checkpointSha256,wip:receipt.wip,state:receipt.wip?'wip-unpublished':receipt.passed?'verified-unpublished':'failed', candidateFingerprint: receipt.publisherCandidateFingerprint, passed: receipt.passed, applied: true, at: receipt.ingestedAt,
+    /* v6.8.7.5 Gate 7 — counts only, for the job's conversation: what ran and how it ended, how many files the checkpoint changed. */
+    checks: { scripts: receipt.results.map(r => r.script), passed: receipt.results.filter(r => r.ok).length, failed: receipt.results.filter(r => !r.ok).length }, changed: receipt.changed.length + receipt.deleted.length });
   state.pending = null;
   saveState(ws, state);
   return { ok: true, receiptId, ...receipt };

@@ -4,6 +4,7 @@
 // and the "Needs you" strip. Every button that acts on a job calls `hubCommands`; buttons that only open a sheet or a
 // view say so through their callback. The words and the choice of next step come from utils/hubShell.ts.
 
+import { showBuildSheet } from './HubBuildSheet';
 import { Children, isValidElement, useState, type ReactElement, type ReactNode } from 'react';
 import type { HubJob } from '../utils/hub';
 import type { HubCommands } from '../utils/hubCommands';
@@ -148,6 +149,8 @@ export function GoInPlace({ job, commands, disabled, title, label }: { job: HubJ
   const press = (liveProof?: boolean) => {
     const r = commands.go(job.id, liveProof === undefined ? {} : { liveProof });
     if (r.needsLiveProofAnswer) { setAsk(r.needsLiveProofAnswer); return; }
+    /* Gate 7 — a ticket job: Go opens the one consent sheet; nothing is approved or sent by this press. */
+    if (r.needsBuildConsent) { setAsk(undefined); showBuildSheet(job.id); return; }
     setAsk(undefined); alertIfRefused(r);
   };
   if (!ask) return <MissionActionButton className="btn btn-primary" data-approve-plan data-primary-action="go" disabled={disabled} title={title} onClick={() => press()}>{label}</MissionActionButton>;

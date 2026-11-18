@@ -1,0 +1,122 @@
+// ── HubBuildSheet.tsx (v6.8.7.5 Gate 7) — THE ONE CONSENT SHEET AT GO ────────────────────────────────────────────────
+//
+// For a job started from a GitHub ticket, Go opens this sheet instead of the separate steps it replaces (make a code job,
+// stage, pick checks, enable the lane, authorize publishing). It shows which provider runs it, the pack as the existing
+// tick-list with its count against the cap and its size, what that provider keeps, the checks, the paths a checkpoint may
+// change, and the spend limit. Switching the approval on records exactly what is shown; changing the provider, the pack
+// or anything else switches it off again (house rule 2). Approve calls hubCommands.approveBuild and nothing else.
+//
+// The native macOS dialogs (the publishing grant now, the draft pull request later) are raised by the launcher, unchanged.
+// Words and decisions come from utils/hubBuild.ts; this file decides nothing.
+
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { HubJob } from '../utils/hub';
+import type { HubCommands } from '../utils/hubCommands';
+import { agreeSheet, changeSheet, chooseLane, disagreeSheet, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, type LaneInputs, type SheetFacts, type SheetState } from '../utils/hubBuild';
+import { useEscape } from '../utils/hubUiHelpers';
+import { HubPackList } from './HubPackList';
+import { Button, ButtonRow, Segmented, Toggle } from './ui';
+
+/* Which job's sheet is open. The two Go buttons (the plan reply and the sticky row) open it; the Hub page renders it. */
+let openFor: string | null = null;
+const listeners = new Set<() => void>();
+const emit = () => { for (const fn of [...listeners]) fn(); };
+export function showBuildSheet(jobId: string | null): void { openFor = jobId; emit(); }
+export function useBuildSheetJob(): string | null {
+  return useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => openFor, () => openFor);
+}
+
+const AMOUNTS = [2, 5, 10, 20];
+
+export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob; commands: HubCommands; inputs: LaneInputs; onClose: () => void }) {
+  const [facts, setFacts] = useState<SheetFacts | null>(null);
+  const [state, setState] = useState<SheetState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  useEscape(() => { if (!busy) onClose(); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per job; the pack list reports its own changes
+  useEffect(() => { let live = true; void loadSheetFacts(job.id, inputs).then(f => { if (!live) return; setFacts(f); setState(f.sheet ? openSheet(f.sheet) : null); }); return () => { live = false; }; }, [job.id]);
+
+  const head = (
+    <header className="hub-sheet-head">
+      <div><strong>Before this job leaves your Mac</strong><div className="hub-fine">{job.name} · issue #{job.build?.ticket.number}</div></div>
+      <button type="button" className="btn btn-ghost hub-sheet-x" onClick={onClose} disabled={busy} aria-label="Close">✕</button>
+    </header>
+  );
+  if (!facts) return <section className="hub-sheet hub-build-sheet is-anchored" role="dialog" aria-label="Consent" data-build-sheet>{head}<div className="hub-sheet-body"><p className="hub-fine" role="status">Reading what would be sent…</p></div></section>;
+  if (!facts.ok || !state) return <section className="hub-sheet hub-build-sheet is-anchored" role="dialog" aria-label="Consent" data-build-sheet>{head}<div className="hub-sheet-body"><p role="alert" data-build-sheet-problem>{facts.reason ?? 'The sheet could not be read.'}</p></div></section>;
+
+  const sheet = state.sheet, lines = sheetLines(sheet, facts.pack), agreed = isAgreed(state, job), fixed = facts.confirmOnly;
+  const amounts = [...new Set([...AMOUNTS, sheet.spendLimitUsd])].sort((a, b) => a - b);
+  const set = (next: SheetState) => { setState(next); setProblem(undefined); };
+  const approve = async () => {
+    setBusy(true); setProblem(undefined);
+    const r = await commands.approveBuild(job.id, state);
+    setBusy(false);
+    if (r.ok) { onClose(); return; }
+    /* Whatever was refused, the approval does not carry over: the sheet is read again. */
+    setState(disagreeSheet(state)); setProblem(r.reason);
+  };
+  return (
+    <section className="hub-sheet hub-build-sheet is-anchored wide" role="dialog" aria-label="Consent" data-build-sheet>
+      {head}
+      <div className="hub-sheet-body">
+        {fixed && <p className="hub-fine" role="status" data-build-sheet-fixed>The plan changed since you approved. The publishing grant is fixed as you approved it; this only approves the plan now shown under the same grant.</p>}
+        <div className="hub-build-row" data-build-provider>
+          <span className="hub-build-label">Who runs it</span>
+          <Segmented label="Provider" tabs={facts.lanes.map(l => ({ id: l.id, label: l.label }))} value={sheet.environmentId}
+            onChange={id => { const lane = facts.lanes.find(l => l.id === id); if (lane && !busy && !fixed) set(chooseLane(state, lane)); }} />
+          <p className="hub-fine" data-build-provider-line>{lines.provider}</p>
+          {facts.lanes.filter(l => !l.enabled).map(l => <p key={l.id} className="hub-fine" data-build-lane-off={l.id}>{l.reason}</p>)}
+        </div>
+        <div className="hub-build-row" data-build-pack>
+          <span className="hub-build-label">What is sent</span>
+          <p className="hub-fine" data-build-pack-line>{lines.pack}</p>
+          <HubPackList jobId={job.id} disabled={busy || fixed} onChange={view => setState(s => (s && view.ok && view.pack && JSON.stringify(sheetPack(s, view).sheet.pack) !== JSON.stringify(s.sheet.pack) ? sheetPack(s, view) : s))} />
+        </div>
+        <div className="hub-build-row">
+          <span className="hub-build-label">What the provider keeps</span>
+          <p className="hub-fine hub-retention" data-retention>{lines.retention}</p>
+        </div>
+        <div className="hub-build-row" data-build-checks>
+          <span className="hub-build-label">Checks</span>
+          <p className="hub-fine" data-build-checks-line>{lines.checks}</p>
+          <ul className="hub-pack-folders">
+            {facts.scripts.map(name => (
+              <li key={name} className="hub-pack-folder">
+                <Toggle checked={sheet.checks.includes(name)} disabled={busy || fixed} label={`Run ${name} in each remote check`}
+                  onChange={on => set(changeSheet(state, { checks: on ? [...sheet.checks, name] : sheet.checks.filter(c => c !== name) }))} />
+                <span>{name}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="hub-build-row" data-build-paths>
+          <span className="hub-build-label">What may change</span>
+          <p className="hub-fine" data-build-paths-line>{lines.paths}</p>
+          <div className="hub-consent-row hub-fine">
+            <Toggle checked={sheet.dependencyChanges} disabled={busy || fixed} label="Allow dependency and build file changes" onChange={on => set(changeSheet(state, { dependencyChanges: on }))} />{' '}
+            Allow dependency and build file changes. These run on your Mac when you install or build, so review them before pulling.
+          </div>
+        </div>
+        <div className="hub-build-row" data-build-spend>
+          <span className="hub-build-label">Spend limit</span>
+          <Segmented label="Spend limit" tabs={amounts.map(a => ({ id: String(a), label: `$${a}` }))} value={String(sheet.spendLimitUsd)} onChange={id => { if (!busy && !fixed) set(changeSheet(state, { spendLimitUsd: Number(id) })); }} />
+          <p className="hub-fine" data-build-spend-line>{lines.spend}</p>
+        </div>
+        <div className="hub-consent-row hub-fine" data-build-agree>
+          <Toggle checked={agreed} disabled={busy} label="I approve exactly what this sheet shows" onChange={on => set(on ? agreeSheet(state, job) : disagreeSheet(state))} />{' '}
+          {lines.send}
+        </div>
+        {!fixed && <p className="hub-fine" data-build-dialogs>After you approve, macOS shows the publishing grant for your approval. When the job’s last remote check passes, macOS shows the draft pull request’s title and body. LocAI opens drafts only: it never merges and never closes the issue.</p>}
+        {problem && <p role="alert" className="hub-thread-problem" data-build-sheet-problem>{problem}</p>}
+      </div>
+      <footer className="hub-sheet-foot">
+        <Button variant="quiet" disabled={busy} onClick={onClose}>Not now</Button>
+        <ButtonRow>
+          <Button variant="primary" data-build-approve disabled={busy || !agreed || !sheet.checks.length} title={!agreed ? 'Switch on “I approve exactly what this sheet shows” first.' : !sheet.checks.length ? 'Choose at least one check.' : 'Record this approval, ask macOS for the publishing grant, then run the plan.'} onClick={() => void approve()}>{busy ? 'Waiting for the macOS dialog…' : 'Approve and Go'}</Button>
+        </ButtonRow>
+      </footer>
+    </section>
+  );
+}

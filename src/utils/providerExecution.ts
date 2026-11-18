@@ -1,7 +1,7 @@
 import { newExecutionProvenance, captureShellCalls, sealExecutionManifest, saveExecutionProvenance, type ExecutionProvenance } from './executionProvenance';
 import {OutputAllowanceError} from './hubOutputRequirement';
 import {provisioningJournal,retireProvisioning} from './executionProvisioning';
-import {deleteCopiesAfterUse,deleteRetiredRuntime,type ProviderCopyRecord} from './providerCopy';
+import {deleteCopiesAfterUse,deleteRetiredRuntime,providerCopiesOf,type ProviderCopyRecord,type ProviderStopRecord} from './providerCopy';
 /** The provider transport for deleting a retired runtime (same base path and auth as its read-only validation). */
 const retiredSend=(r:{provider:string;key:string})=>async(path:string)=>{const prefix=r.provider==='openai'?'/openai/v1':r.provider==='anthropic'?'/anthropic/v1':'/gemini/v1beta';const auth:Record<string,string>=r.provider==='openai'?{Authorization:`Bearer ${r.key}`}:r.provider==='gemini'?{'x-goog-api-key':r.key}:{'x-api-key':r.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','anthropic-beta':'managed-agents-2026-04-01,files-api-2025-04-14'};return (await fetch(prefix+path,{method:'DELETE',headers:auth,signal:AbortSignal.timeout(15000)})).status;};
 import { executionResponseError, executionTerminalError, ProviderExecutionError } from './providerExecutionError';
@@ -43,6 +43,9 @@ export interface ExecutionRequest {
   onReservation?: (reservation: ExecutionReservation) => void;
   onWarning?: (warning: string, retry: () => Promise<void>) => void;
   onProviderCopy?: (rec: ProviderCopyRecord) => void;
+  /** v6.8.7.5 Gate 7 item 4 — set by a caller whose Stop must end the run at the provider (the Hub's remote lane). With it,
+   *  an aborted Hosted Shell dispatch deletes its container, and every aborted hosted run reports what is left there. */
+  onStopped?: (rec: ProviderStopRecord) => void;
 }
 const completedImportRetries=new Map<string,()=>Promise<void>>();
 export function rememberCompletedImportRetry(id:string,retry:()=>Promise<void>) {completedImportRetries.set(id,retry);}
@@ -488,6 +491,23 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
       } catch { state.cancellationUnconfirmed = true; }
     }
     if (state && r.signal.aborted && ['openai-shell','anthropic-code'].includes(spec.id)) state.cancellationUnconfirmed = true;
+    /* v6.8.7.5 Gate 7 item 4 — Stop ends the run at the provider and says what is left there. Only for a caller that asks
+       (onStopped), and only when this run was cut short: a completed run is never touched here. */
+    if (state && r.signal.aborted && !completed && r.onStopped) {
+      try {
+        const old = state;
+        if (spec.id === 'openai-shell' && old.dispatchInFlight) {
+          const copy = await deleteRetiredRuntime(spec.id, old, retiredSend(r), rec => r.onProviderCopy?.(rec), line => r.onStatus?.(line));
+          const confirmed = !!copy && copy.notDeleted === 0;
+          if (confirmed) { await idbPutStrict(`${stateKey}:retired:${Date.now()}`, JSON.stringify({ ...old, retiredAt: Date.now(), retiredReason: 'owner-stop', providerCopy: copy })); await idbDelete(stateKey); state = undefined; }
+          r.onStopped({ environmentId: spec.id, at: Date.now(), action: 'runtime-deleted', confirmed, left: confirmed ? [] : providerCopiesOf(spec.id, { runtimeId: old.id }), ...(copy ? { copy } : {}) });
+        } else if (spec.id === 'anthropic-managed' && backgroundActive) {
+          r.onStopped({ environmentId: spec.id, at: Date.now(), action: 'interrupt-sent', confirmed: !old.cancellationUnconfirmed, left: providerCopiesOf(spec.id, { runtimeId: old.id, environmentRef: old.environmentRef, fileIds: (old.uploads ?? []).map(u => u.providerFileId) }) });
+        } else {
+          r.onStopped({ environmentId: spec.id, at: Date.now(), action: 'request-closed', confirmed: false, left: providerCopiesOf(spec.id, { runtimeId: old.id, interactionId: old.interactionId, interactionIds: old.interactionChain, environmentRef: old.environmentRef, fileIds: (old.uploads ?? []).map(u => u.providerFileId) }) });
+        }
+      } catch { /* reporting a Stop never replaces the Stop */ }
+    }
     if (state?.dispatchInFlight && completed) delete state.dispatchInFlight; // only a clean completion clears the ambiguity mark
     try { if (state) await idbPutStrict(stateKey, JSON.stringify(state)); }
     finally { activeScopes.delete(stateKey); }

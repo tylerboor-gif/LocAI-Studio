@@ -1,3 +1,4 @@
+import { requestTicketJob } from './utils/hubBuild';
 import {ResearchTargetPill} from './components/ResearchTargetPill';
 import { GeminiTierNotice } from './components/GeminiTierNotice';
 import {snapshotResearch,researchDraft,researchHubSeed} from './utils/researchTarget';
@@ -2110,6 +2111,13 @@ export default function App() {
     if (req.destination === 'roundtable') {
       setPendingHandoff('roundtable', req);
       transitionRef.current('roundtable', 'roundtable');
+      return;
+    }
+    if (req.destination === 'hub' && req.start === 'fix-with-hub') {
+      /* v6.8.7.5 Gate 7 — no preset and no hand set-up on this route: the Hub page starts an ordinary job whose brief is the issue. */
+      if (req.ticketIds.length !== 1 || !req.repoRootId) throw new Error('Fix with the Hub takes one ticket and its repository.');
+      requestTicketJob({ ticketId: req.ticketIds[0], rootId: req.repoRootId });
+      transitionRef.current('hub', 'hub');
       return;
     }
     if (req.destination === 'hub') {

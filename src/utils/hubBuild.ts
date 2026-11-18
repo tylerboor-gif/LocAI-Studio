@@ -1,0 +1,401 @@
+// ── hubBuild.ts (v6.8.7.5 Gate 7) — ISSUE TO DRAFT PR AS ONE CONVERSATION ──────────────────────────────────────────
+//
+// A ticket job is an ordinary Hub job whose brief is the issue. Nothing here is a job type, a preset or a phrase list:
+//   · the brief        — the issue's title and body are the ask; its checklist, if it has one, the acceptance lines;
+//   · the code job     — the job is created on the ticket's repository and its fixed copy is staged as part of starting;
+//   · one consent sheet at Go — which provider runs it, the pack (count against the cap, size), what the provider
+//     keeps, the checks, the paths a checkpoint may change, and the spend limit. The approval is bound to exactly what
+//     the sheet shows (house rule 2): `agree` records the sheet's fingerprint, any change clears it, and `approveBuild`
+//     recomputes it from the launcher's own answer before anything is enrolled or granted;
+//   · the two native macOS dialogs (the publishing grant, the draft PR) are raised by the launcher exactly as before;
+//   · what happens is recorded on `job.build` and shown in the conversation in the order it happened: remote check
+//     receipts, the diff summary, the draft PR link. The ticket moves to Review when the draft PR exists.
+//
+// The Hub never merges, never marks a PR ready and never writes a closing keyword: this file calls only `authorize`,
+// `preview-pr` and `approve-pr` on the launcher's publisher, which opens DRAFT pull requests and refuses closing words.
+
+import { getJobs, patchJob, logJob, planFingerprint, setCodeJobRemoteLane, subscribeJobs, isJobBusy, type HubJob, type HubRole } from './hub';
+import type { Ticket } from './tickets';
+import { markTicketReviewPr } from './tickets';
+import { healApproveProfile, healDiff, healRemoteStatus, healStageRoot, healStatus, type HealStatus, type RemoteLaneStatus } from './healClient';
+import { githubPublisherAction, GITHUB_REPOSITORY } from './githubClient';
+import { REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment } from './remoteCodeJob';
+import { laneRetentionLine, remoteLaneMissing } from './remoteLaneAdmission';
+import { executionEnvironmentSpec } from './executionEnvironment';
+import { loadPack, packCountLine, type Pack, type PackView } from './hubPacks';
+import { registryKeyFor } from './providerNames';
+import { defaultTextModel } from './modelDefaults';
+
+export type { BuildTicketRef, BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
+import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
+
+export const PR_TARGET = 'main';
+export const GRANT_HOURS = 8;
+
+const jobOf = (jobId: string): HubJob | undefined => getJobs().find(j => j.id === jobId);
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
+const usd = (n: number) => `$${n.toFixed(2)}`;
+function note(jobId: string, event: Omit<BuildEvent, 'at'>, patch: Partial<HubBuildRecord> = {}): void {
+  patchJob(jobId, j => (j.build ? { build: { ...j.build, ...patch, events: [...j.build.events, { ...event, at: Date.now() }].slice(-200) } } : {}));
+}
+
+// ── 1. The brief is the issue ──────────────────────────────────────────────────────────────────────────────────────
+
+/** GitHub task-list items anywhere in the body: "- [ ] text" / "* [x] text". */
+export function issueChecklist(body: string): string[] {
+  return [...body.matchAll(/^\s*[-*+]\s+\[[ xX]\]\s+(.+?)\s*$/gm)].map(m => m[1]).filter(Boolean);
+}
+/**
+ * The ask is the issue's title and body. The acceptance lines are its checklist when it has one; otherwise the lines of
+ * its "## Acceptance" section (what ＋ Ticket writes), which the ticket projection already carries.
+ */
+export function ticketBrief(ticket: Pick<Ticket, 'title' | 'description' | 'acceptance' | 'reproduction'>): { ask: string; acceptance: string[]; name: string } {
+  const body = ticket.description ?? '';
+  const checklist = issueChecklist(body);
+  const acceptance = checklist.length ? checklist : (ticket.acceptance ?? []).map(a => a.replace(/^\[[ xX]\]\s*/, '').trim()).filter(Boolean);
+  /* The acceptance lines are shown once, as acceptance: drop the section and the task-list lines from the ask. */
+  const prose = body.replace(/(?:^|\n)## Acceptance\n[\s\S]*?(?=\n## |$)/, '').replace(/^\s*[-*+]\s+\[[ xX]\]\s+.+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  return { ask: [ticket.title.trim(), prose].filter(Boolean).join('\n\n'), acceptance, name: ticket.title.trim().slice(0, 60) };
+}
+
+/** Which tickets "Fix with the Hub" can start a job from, and why not. One ticket per job for now. */
+export function fixWithHubOffer(tickets: readonly Pick<Ticket, 'id' | 'github' | 'awaitingOwnerReview' | 'status'>[], rootId: string | undefined): { enabled: boolean; reason?: string; many?: boolean } {
+  if (!tickets.length) return { enabled: false, reason: 'Select a ticket first.' };
+  if (tickets.length > 1) return { enabled: false, many: true, reason: 'Fix with the Hub takes one ticket per job for now. For several tickets, use Repair with Hub (the older bundle flow, set up by hand).' };
+  const t = tickets[0];
+  if (!t.github) return { enabled: false, reason: 'Only a ticket that is a GitHub issue can become a draft pull request. Publish this draft first.' };
+  if (t.awaitingOwnerReview) return { enabled: false, reason: 'Review and confirm this draft ticket first.' };
+  if (['closed', 'resolved', 'wont-fix'].includes(t.status)) return { enabled: false, reason: 'This ticket is already settled.' };
+  if (!rootId) return { enabled: false, reason: 'Choose the repository first (the Repository chip above the list).' };
+  return { enabled: true };
+}
+
+/** The new job's first record. hubCommands.start puts it on the job with the code-job state. */
+export function newBuildRecord(ticket: Pick<Ticket, 'id' | 'title' | 'github'>, rootId: string): HubBuildRecord {
+  return { ticket: { id: ticket.id, number: ticket.github?.number ?? 0, title: ticket.title }, rootId, receipts: [], events: [] };
+}
+
+/** Stage the fixed copy of the ticket's repository as part of starting. The original is never written. */
+export async function stageBuildCopy(jobId: string): Promise<{ ok: boolean; reason?: string }> {
+  const job = jobOf(jobId);
+  if (!job?.build || !job.codeJob) return { ok: false, reason: 'This job was not started from a ticket.' };
+  let r: Record<string, unknown>;
+  try { r = await healStageRoot(jobId, job.build.rootId, true); } catch (e) { r = { ok: false, error: message(e) }; }
+  if (r.ok === false) {
+    const reason = `The repository copy could not be staged: ${String(r.error ?? 'no answer from the launcher')}.`;
+    patchJob(jobId, j => ({ codeJob: { ...j.codeJob!, staging: { startedAt: j.codeJob?.staging?.startedAt ?? Date.now(), error: reason } } }));
+    note(jobId, { kind: 'problem', text: `${reason} Nothing was sent anywhere.`, ok: false });
+    return { ok: false, reason };
+  }
+  const files = Number(r.files ?? 0);
+  patchJob(jobId, j => ({ codeJob: { ...j.codeJob!, staging: undefined, staged: { at: Date.now(), baseFingerprint: String(r.baseFingerprint ?? r.fingerprint ?? ''), files, label: j.build!.rootId } } }));
+  note(jobId, { kind: 'staged', text: `Staged a fixed copy of the repository (${files.toLocaleString('en-US')} files). The original is not written. Nothing has left this Mac.`, ok: true });
+  return { ok: true };
+}
+
+/* The Work Queue asks; the Hub page, which holds the engine and the crew, starts the job through hubCommands.start. */
+export interface TicketJobRequest { ticketId: string; rootId: string }
+let pendingTicketJob: TicketJobRequest | null = null;
+const ticketJobListeners = new Set<() => void>();
+export function requestTicketJob(req: TicketJobRequest): void { pendingTicketJob = req; for (const fn of [...ticketJobListeners]) fn(); }
+export function takeTicketJobRequest(): TicketJobRequest | null { const r = pendingTicketJob; pendingTicketJob = null; return r; }
+export function subscribeTicketJobRequests(fn: () => void): () => void { ticketJobListeners.add(fn); return () => { ticketJobListeners.delete(fn); }; }
+
+// ── 2. The consent sheet ───────────────────────────────────────────────────────────────────────────────────────────
+
+const LANE_LABEL: Record<RemoteLaneEnvironment, string> = { 'openai-shell': 'OpenAI Hosted Shell', 'anthropic-managed': 'Claude Managed Agent' };
+export const laneLabel = (id: string) => LANE_LABEL[id as RemoteLaneEnvironment] ?? id;
+const SPEAKER: Record<string, string> = { openai: 'gpt', anthropic: 'claude' };
+
+export interface LaneChoice { id: RemoteLaneEnvironment; label: string; enabled: boolean; reason?: string; writer?: { provider: string; model: string } }
+export interface LaneInputs {
+  connections: ReadonlyArray<{ id: string; connected?: boolean; credentialPresent?: boolean; configComplete?: boolean }>;
+  catalogs: Record<string, Array<{ id: string }> | undefined>;
+}
+/** The lanes remoteLaneAdmission admits, each with the model that would write and whether its provider is connected. */
+export function buildLanes(inputs: LaneInputs, job?: Pick<HubJob, 'roles' | 'codeJob'>): LaneChoice[] {
+  const enrolled = job?.codeJob?.remote?.environmentId;
+  return REMOTE_LANE_ENVIRONMENTS.filter(id => remoteLaneMissing(id).length === 0).map(id => {
+    const provider = executionEnvironmentSpec(id)!.provider, speaker = SPEAKER[provider] ?? provider;
+    const conn = inputs.connections.find(c => c.id === provider);
+    const usable = !!conn && (conn.connected ?? (!!conn.credentialPresent && conn.configComplete !== false));
+    const seated = job?.roles.find(r => r.kind !== 'lead' && r.canWrite && registryKeyFor(r.provider) === provider) ?? (job?.roles.length === 1 && registryKeyFor(job.roles[0].provider) === provider ? job.roles[0] : undefined);
+    const model = seated?.model ?? defaultTextModel(speaker, inputs.catalogs[speaker] ?? []);
+    const reason = enrolled && enrolled !== id ? `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.`
+      : !usable ? `${laneLabel(id)} needs a connected ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} account (Settings › Providers).`
+        : !model ? `No ${provider === 'openai' ? 'OpenAI' : 'Anthropic'} text model is available to do the writing.` : undefined;
+    return { id, label: laneLabel(id), enabled: !reason, ...(reason ? { reason } : {}), ...(model ? { writer: { provider: speaker, model } } : {}) };
+  });
+}
+
+/** Folders of the pack a checkpoint may change. A checkpoint can only write inside the pack; credential and workflow folders are never offered. */
+export function allowedPathsOf(pack: Pick<Pack, 'folders'>): string[] {
+  return [...new Set(pack.folders.filter(f => f.ticked && f.path && !f.path.startsWith('.') && !f.path.startsWith('docs/qualification')).map(f => `${f.path.replace(/\/+$/, '')}/`))].sort().slice(0, 100);
+}
+const packFacts = (view: PackView): BuildSheet['pack'] => ({ count: view.pack!.count, cap: view.pack!.cap.maxEntries, bytes: view.pack!.bytes, omit: [...(view.choice?.omit ?? [])].sort(), add: [...(view.choice?.add ?? [])].sort() });
+
+export interface SheetFacts { ok: boolean; reason?: string; lanes: LaneChoice[]; pack?: Pack; view?: PackView; sheet?: BuildSheet; /** The checks offered as switches: the launcher's proposal for this copy, and any already chosen. */ scripts: string[]; confirmOnly: boolean }
+/** Read what the sheet shows from the launcher and the job. Nothing is sent, enrolled or approved here. */
+export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise<SheetFacts> {
+  const job = jobOf(jobId);
+  const lanes = buildLanes(inputs, job);
+  const none = (reason: string): SheetFacts => ({ ok: false, reason, lanes, scripts: [], confirmOnly: false });
+  if (!job?.build) return none('This job was not started from a ticket.');
+  if (!job.codeJob?.staged) return none(job.codeJob?.staging?.error ?? 'The repository copy is still being staged.');
+  let view: PackView, status: HealStatus;
+  try { [view, status] = await Promise.all([loadPack(jobId), healStatus(jobId)]); } catch (e) { return none(`The local launcher is not reachable. ${message(e)}`); }
+  if (!view.ok || !view.pack) return none(`The pack could not be read: ${view.error ?? 'no answer from the launcher'}.`);
+  const available = (status.scripts?.scripts ?? []).filter(s => s.status === 'available').map(s => s.name);
+  const prior = job.build.consent;
+  const lane = lanes.find(l => l.id === (prior?.environmentId ?? job.codeJob?.remote?.environmentId) && l.enabled) ?? lanes.find(l => l.enabled && l.writer && job.roles.some(r => r.canWrite && r.provider === l.writer!.provider)) ?? lanes.find(l => l.enabled);
+  if (!lane?.writer) return { ...none(lanes.map(l => l.reason).filter(Boolean).join(' ') || 'No provider can run a remote check.'), pack: view.pack, view };
+  const checks = (prior?.checks ?? job.codeJob.profile?.required ?? status.profile?.required ?? status.scripts?.proposal.required ?? []).filter(s => available.includes(s)).slice(0, 12);
+  const scripts = [...new Set([...checks, ...(status.scripts?.proposal.required ?? []), ...(status.scripts?.proposal.advisory ?? [])])].filter(s => available.includes(s)).slice(0, 12);
+  const target = job.settings.jobCeilingUsd > 0 ? job.settings.jobCeilingUsd : 5;
+  const sheet: BuildSheet = {
+    environmentId: lane.id, writer: lane.writer, pack: packFacts(view), checks,
+    allowedPaths: prior?.allowedPaths ?? allowedPathsOf(view.pack), spendLimitUsd: prior?.spendLimitUsd ?? target, hours: prior?.hours ?? GRANT_HOURS, dependencyChanges: prior?.dependencyChanges ?? false,
+  };
+  /* A grant already exists (the plan changed, or the job was stopped and reopened): the grant is fixed, so the sheet restates it and only re-binds your approval to the plan now shown. */
+  return { ok: true, lanes, pack: view.pack, view, sheet, scripts, confirmOnly: !!job.build.grant };
+}
+
+function fnv(text: string): string {
+  let a = 0x811c9dc5, b = 0x01000193;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b + c, 0x85ebca6b) >>> 0; }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+}
+/** One value for "exactly what the sheet shows", with the plan it was shown beside. */
+export function sheetFingerprint(sheet: BuildSheet, planFp: string): string {
+  return fnv(JSON.stringify([sheet.environmentId, sheet.writer.provider, sheet.writer.model, sheet.pack.count, sheet.pack.cap, sheet.pack.bytes, sheet.pack.omit, sheet.pack.add,
+    [...sheet.checks].sort(), [...sheet.allowedPaths].sort(), sheet.spendLimitUsd, sheet.hours, sheet.dependencyChanges, fnv(planFp)]));
+}
+/** The plan the sheet is shown beside. The writer's seat is left out: choosing the provider on the sheet sets it. */
+export function sheetPlanFingerprint(job: HubJob): string {
+  return planFingerprint({ ...job, roles: job.roles.map(r => (r.canWrite ? { ...r, provider: 'writer' as never, model: 'writer' } : r)) });
+}
+
+/** The sheet as the owner holds it: what is shown, and the fingerprint they agreed to (null until they switch it on). */
+export interface SheetState { sheet: BuildSheet; agreed: string | null }
+export const openSheet = (sheet: BuildSheet): SheetState => ({ sheet, agreed: null });
+export const agreeSheet = (s: SheetState, job: HubJob): SheetState => ({ ...s, agreed: sheetFingerprint(s.sheet, sheetPlanFingerprint(job)) });
+export const disagreeSheet = (s: SheetState): SheetState => ({ ...s, agreed: null });
+/** Any change to what is shown clears the approval: the provider, the pack, the checks, the limit. */
+export const changeSheet = (s: SheetState, patch: Partial<BuildSheet>): SheetState => ({ sheet: { ...s.sheet, ...patch }, agreed: null });
+export const chooseLane = (s: SheetState, lane: LaneChoice): SheetState => (lane.enabled && lane.writer ? changeSheet(s, { environmentId: lane.id, writer: lane.writer }) : s);
+export const sheetPack = (s: SheetState, view: PackView): SheetState => (view.ok && view.pack ? changeSheet(s, { pack: packFacts(view), allowedPaths: allowedPathsOf(view.pack) }) : s);
+export const isAgreed = (s: SheetState, job: HubJob): boolean => !!s.agreed && s.agreed === sheetFingerprint(s.sheet, sheetPlanFingerprint(job));
+
+/** The sheet's sentences. One place, so the screen and the tests read the same words. */
+export function sheetLines(sheet: BuildSheet, pack?: Pack): { provider: string; pack: string; retention: string; checks: string; paths: string; spend: string; send: string } {
+  return {
+    provider: `${laneLabel(sheet.environmentId)} runs it · ${sheet.writer.model} writes`,
+    pack: pack ? packCountLine(pack) : `${sheet.pack.count.toLocaleString('en-US')} of ${sheet.pack.cap.toLocaleString('en-US')} entries`,
+    retention: laneRetentionLine(sheet.environmentId),
+    checks: sheet.checks.length ? `Each remote check runs: ${sheet.checks.join(', ')}` : 'Choose at least one check: a remote check with nothing to run proves nothing.',
+    paths: `A checkpoint may change files under: ${sheet.allowedPaths.join(' ') || 'nothing'}.${sheet.dependencyChanges ? ' Dependency and build files are allowed.' : ' Dependency and build files (package.json, the lockfile, scripts/, server/, build configs) are refused.'}`,
+    spend: `Spend limit ${usd(sheet.spendLimitUsd)}, recorded on the grant, which ends after ${sheet.hours} hours. Provider-side limits are best effort, not a hard cap: approving also approves hosted runtime whose price LocAI cannot bound in advance.`,
+    send: `I approve sending the ticked folders of this job's copy to ${laneLabel(sheet.environmentId)}. Never sent: .git, credential files, qualification evidence, archives, owner evidence and attachments. One-way: after this, LocAI refuses to run this job's code on this Mac.`,
+  };
+}
+
+/** Why Go must show the sheet first, or null. Asked only when a fresh approval is being given. */
+export function buildConsentNeeded(job: HubJob): string | null {
+  if (!job.build) return null;
+  if (!job.codeJob?.staged) return job.codeJob?.staging?.error ?? 'The repository copy is still being staged.';
+  const c = job.build.consent;
+  if (!c || !job.build.grant) return 'Approve what leaves this Mac first: the provider, the pack, what the provider keeps and the spend limit.';
+  if (c.planFingerprint !== sheetPlanFingerprint(job)) return 'The plan changed after you approved what leaves this Mac. Look at the sheet again.';
+  return null;
+}
+
+/**
+ * Approve the sheet: bind the approval, then do the separate steps it replaces, in order. Each step that touches another
+ * system says so in the conversation. The publishing grant's native macOS dialog is raised by the launcher inside
+ * `authorize`; a refusal leaves no branch and no pull request.
+ */
+export async function approveBuild(jobId: string, state: SheetState): Promise<{ ok: boolean; reason?: string }> {
+  const job = jobOf(jobId);
+  const refuse = (reason: string, kind: BuildEventKind = 'problem') => { if (jobOf(jobId)?.build) note(jobId, { kind, text: reason, ok: false }); return { ok: false, reason }; };
+  if (!job?.build) return { ok: false, reason: 'This job was not started from a ticket.' };
+  if (isJobBusy(jobId)) return { ok: false, reason: 'The job is already working.' };
+  if (!job.codeJob?.staged) return { ok: false, reason: 'The repository copy is not staged yet.' };
+  const sheet = state.sheet, planFp = sheetPlanFingerprint(job);
+  if (!state.agreed || state.agreed !== sheetFingerprint(sheet, planFp)) return { ok: false, reason: 'What the sheet shows changed after you approved it. Read it again and approve what is shown now.' };
+  if (!sheet.checks.length) return { ok: false, reason: 'Choose at least one check for the remote gate.' };
+  if (!sheet.allowedPaths.length) return { ok: false, reason: 'Nothing is ticked that a checkpoint could change.' };
+  /* The launcher's own answer for what would be sent, read again now: the approval covers that and nothing else. */
+  const view = await loadPack(jobId);
+  if (!view.ok || !view.pack) return { ok: false, reason: `The pack could not be read: ${view.error ?? 'no answer from the launcher'}.` };
+  if (view.pack.overCap) return { ok: false, reason: 'The pack is over the limit. Untick a folder first.' };
+  const now = packFacts(view);
+  if (JSON.stringify(now) !== JSON.stringify(sheet.pack)) return { ok: false, reason: `What would be sent changed after you approved it (now ${packCountLine(view.pack)}). Read the sheet again.` };
+  const enrolled = job.codeJob.remote?.environmentId;
+  if (enrolled && enrolled !== sheet.environmentId) return { ok: false, reason: `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.` };
+  const lineSet = sheetLines(sheet, view.pack);
+  const consent = { ...sheet, fingerprint: state.agreed, planFingerprint: planFp, approvedAt: Date.now() };
+
+  if (job.build.grant) {
+    /* The grant is fixed and already approved in its own dialog; only the plan it runs under is new. */
+    if (job.build.consent && (['environmentId', 'checks', 'allowedPaths', 'spendLimitUsd', 'dependencyChanges'] as const).some(k => JSON.stringify(job.build!.consent![k]) !== JSON.stringify(sheet[k])))
+      return { ok: false, reason: 'The publishing grant for this job is already fixed. To change the provider, the checks, the paths or the limit, start a new job from the ticket.' };
+    note(jobId, { kind: 'consent', text: `You approved the changed plan under the same grant. ${lineSet.provider}. ${lineSet.pack}.`, ok: true }, { consent });
+    return { ok: true };
+  }
+
+  /* The provider shown is the provider that writes: seat the writer on it before the plan is approved. */
+  const provider = executionEnvironmentSpec(sheet.environmentId)!.provider;
+  patchJob(jobId, j => ({
+    roles: j.roles.map((r: HubRole) => (r.canWrite && (r.kind !== 'lead' || j.roles.length === 1) && registryKeyFor(r.provider) !== provider ? { ...r, provider: sheet.writer.provider as HubRole['provider'], model: sheet.writer.model } : r)),
+    settings: { ...j.settings, execution: { ...j.settings.execution, environmentId: sheet.environmentId, allowUnknownCost: true } },
+  }));
+  note(jobId, { kind: 'consent', text: `You approved: ${lineSet.provider}. ${lineSet.pack}. ${lineSet.checks}. Spend limit ${usd(sheet.spendLimitUsd)}.`, ok: true }, { consent });
+
+  try {
+    const profile = await healApproveProfile(jobId, sheet.checks, []);
+    if (!profile.ok) return refuse(`The checks could not be set: ${(profile.problems ?? []).join(' ') || 'the launcher refused them'}. Nothing was sent.`);
+    patchJob(jobId, j => ({ codeJob: { ...j.codeJob!, profile: { required: sheet.checks, advisory: [], approvedAt: Date.now(), networkPolicy: 'offline' } } }));
+  } catch (e) { return refuse(`The checks could not be set: ${message(e)}. Nothing was sent.`); }
+
+  if (!enrolled) {
+    const lane = await setCodeJobRemoteLane(jobId, { environmentId: sheet.environmentId, scripts: sheet.checks, sourceEgressApproved: true, issue: job.build.ticket.number || null }).catch(e => ({ ok: false, error: message(e) }));
+    if (!lane.ok) return refuse(`${laneLabel(sheet.environmentId)} could not be enrolled: ${lane.error ?? 'refused'}. Nothing was sent.`);
+  }
+
+  const current = jobOf(jobId) ?? job;
+  try {
+    const expiresAt = Date.now() + Math.min(24, Math.max(1, sheet.hours)) * 3600000 - 60000;
+    const grant = await githubPublisherAction<{ branch?: string; authorization?: { branch?: string } }>({
+      action: 'authorize', jobId, repository: GITHUB_REPOSITORY, mode: 'checkpoints', ownerApproved: true, scripts: sheet.checks, issue: job.build.ticket.number, baseSHA: 'staged-head',
+      allowedPaths: sheet.allowedPaths, spendLimitUSD: sheet.spendLimitUsd, egress: 'remote-provider-source', environmentId: sheet.environmentId, dependencyChanges: sheet.dependencyChanges, expiresAt,
+      contract: `${current.name}\n\nIssue #${job.build.ticket.number}: ${job.build.ticket.title}\n\n${current.goal}\n\nPlan ${fnv(planFp)}\n${current.planText ?? ''}`.slice(0, 120000),
+    });
+    const branch = grant?.branch ?? grant?.authorization?.branch ?? `locai/issue-${job.build.ticket.number}-job-${jobId}`;
+    note(jobId, { kind: 'grant', text: `Publishing grant approved in the macOS dialog. Passed remote checks push to ${branch} only, until ${new Date(expiresAt).toLocaleTimeString()}.`, ok: true }, { grant: { at: Date.now(), branch, expiresAt } });
+  } catch (e) {
+    return refuse(`The publishing grant was not approved (${message(e)}). Nothing was published: no branch and no pull request exist for this job, and no code was sent. Press Go to be asked again.`, 'grant-refused');
+  }
+  return { ok: true };
+}
+
+// ── 3. What happened, in order ─────────────────────────────────────────────────────────────────────────────────────
+
+const receiptOf = (c: NonNullable<RemoteLaneStatus['checkpoints']>[number], scripts: string[]): BuildReceipt => ({
+  gate: c.gate, at: c.at, passed: c.passed, wip: !!c.wip, applied: c.applied !== false, scripts: c.checks?.scripts ?? scripts,
+  checksPassed: c.checks?.passed ?? (c.passed ? scripts.length : 0), checksFailed: c.checks?.failed ?? 0, changed: c.changed ?? 0, publication: c.publication?.state ?? 'not published', ...(c.publication?.sha ? { sha: c.publication.sha } : {}),
+});
+export function receiptLine(r: BuildReceipt): string {
+  const ran = r.scripts.length ? r.scripts.join(', ') : 'no declared check';
+  const verdict = !r.applied ? 'refused: the returned files did not match what the remote check verified' : r.wip ? 'incomplete (work in progress)' : r.passed ? 'passed' : 'failed';
+  return `Remote check ${r.gate}: ran ${ran}; ${verdict} (${r.checksPassed} passed, ${r.checksFailed} failed); ${r.changed} file${r.changed === 1 ? '' : 's'} changed; ${r.publication === 'pushed' ? `pushed${r.sha ? ` as ${r.sha.slice(0, 10)}` : ''}` : `not pushed (${r.publication})`}.`;
+}
+
+/** Read the launcher's receipts for this job and record the new ones, in the order they were ingested. */
+export async function recordRemoteReceipts(jobId: string): Promise<BuildReceipt[]> {
+  const job = jobOf(jobId);
+  if (!job?.build || job.codeJob?.lane !== 'remote-verified') return [];
+  let status: RemoteLaneStatus;
+  try { status = await healRemoteStatus(jobId); } catch { return job.build.receipts; }
+  const scripts = job.codeJob.remote?.scripts ?? [];
+  const all = (status.checkpoints ?? []).map(c => receiptOf(c, status.transfers?.[c.gate]?.scripts ?? scripts)).sort((a, b) => a.at - b.at);
+  const known = new Map(job.build.receipts.map(r => [`${r.gate}:${r.at}`, r]));
+  for (const r of all) {
+    const old = known.get(`${r.gate}:${r.at}`);
+    if (old && old.publication === r.publication) continue;
+    note(jobId, { kind: 'receipt', gate: r.gate, ok: r.passed && r.applied && !r.wip, text: receiptLine(r) }, { receipts: all });
+  }
+  return all;
+}
+
+/** The diff summary: files changed, lines added and removed, read from the launcher's diff of the copy against its base. */
+export async function recordDiffSummary(jobId: string): Promise<HubBuildRecord['diff'] | undefined> {
+  const job = jobOf(jobId);
+  if (!job?.build) return undefined;
+  let d: Awaited<ReturnType<typeof healDiff>>;
+  try { d = await healDiff(jobId); } catch { return job.build.diff; }
+  if (!d.ok || !d.totals) return job.build.diff;
+  const diff = { at: Date.now(), files: d.totals.files, added: d.totals.adds, removed: d.totals.dels };
+  if (job.build.diff && job.build.diff.files === diff.files && job.build.diff.added === diff.added && job.build.diff.removed === diff.removed) return job.build.diff;
+  note(jobId, { kind: 'diff', ok: true, text: `Diff: ${diff.files} file${diff.files === 1 ? '' : 's'} changed, ${diff.added} line${diff.added === 1 ? '' : 's'} added, ${diff.removed} removed.` }, { diff });
+  return diff;
+}
+
+interface PrPreview { previewId: string; title: string; body: string; target: string }
+interface PrResult { number?: number; url?: string; html_url?: string; status?: string; draft?: boolean }
+/** May a draft PR be opened now, and why not. */
+export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reason?: string } {
+  const b = job?.build;
+  if (!b) return { enabled: false, reason: 'This job was not started from a ticket.' };
+  if (b.pr) return { enabled: false, reason: 'The draft pull request already exists.' };
+  if (!b.grant) return { enabled: false, reason: 'There is no publishing grant for this job yet.' };
+  if (isJobBusy(job!.id)) return { enabled: false, reason: 'The job is still working.' };
+  const last = b.receipts.at(-1);
+  if (!last) return { enabled: false, reason: 'No remote check has returned yet.' };
+  if (!(last.passed && last.applied && !last.wip && last.publication === 'pushed')) return { enabled: false, reason: 'The last remote check did not pass and push, so there is nothing to propose.' };
+  return { enabled: true };
+}
+
+/**
+ * Open the DRAFT pull request for the job's branch, targeting main. The launcher shows the exact title and body in its
+ * native macOS dialog; refusing it opens nothing. The ticket moves to Review once the draft exists.
+ */
+export async function openDraftPr(jobId: string): Promise<{ ok: boolean; reason?: string; url?: string }> {
+  const job = jobOf(jobId), offer = draftPrOffer(job);
+  if (!job?.build || !offer.enabled) return { ok: false, reason: offer.reason };
+  const b = job.build;
+  let preview: PrPreview;
+  try { preview = await githubPublisherAction<PrPreview>({ action: 'preview-pr', jobId, target: PR_TARGET, title: b.ticket.title.slice(0, 200) }); }
+  catch (e) { const reason = `The draft pull request could not be prepared: ${message(e)}. Nothing was opened.`; note(jobId, { kind: 'problem', text: reason, ok: false }); return { ok: false, reason }; }
+  let pr: PrResult;
+  try { pr = await githubPublisherAction<PrResult>({ action: 'approve-pr', previewId: preview.previewId, ownerApproved: true }); }
+  catch (e) {
+    const reason = `The draft pull request was not approved (${message(e)}). No pull request was opened. The checkpoints stay on ${b.grant!.branch}.`;
+    note(jobId, { kind: 'pr-refused', text: reason, ok: false });
+    return { ok: false, reason };
+  }
+  const number = Number(pr.number ?? 0), url = String(pr.url ?? pr.html_url ?? `https://github.com/${GITHUB_REPOSITORY}/pull/${number}`);
+  note(jobId, { kind: 'pr', ok: true, url, text: `Draft pull request #${number} is open against ${PR_TARGET}. Read the diff in GitHub; you review and merge it there, and you close the issue.` },
+    { pr: { at: Date.now(), number, url, draft: true, target: PR_TARGET, branch: b.grant!.branch } });
+  markTicketReviewPr(b.ticket.id, { number, url, at: Date.now() });
+  note(jobId, { kind: 'review', ok: true, text: `Ticket #${b.ticket.number} moved to Review.` });
+  logJob(jobId, { kind: 'info', text: `Draft pull request #${number} opened for issue #${b.ticket.number}. Not merged, not marked ready, issue not closed.` });
+  return { ok: true, url };
+}
+
+/** After a run ends: the receipts, the diff summary, then the draft PR when the last check passed and pushed. */
+export async function settleBuild(jobId: string): Promise<void> {
+  if (!jobOf(jobId)?.build?.grant) return;
+  await recordRemoteReceipts(jobId);
+  const job = jobOf(jobId);
+  if (!job?.build || isJobBusy(jobId)) return;
+  if (job.build.receipts.length) await recordDiffSummary(jobId);
+  if (job.ownerStoppedAt || job.build.pr) return;
+  /* Asked once per passed checkpoint: a refused dialog is not raised again behind your back ("Open draft PR" asks again). */
+  const last = job.build.receipts.at(-1);
+  const refusedSince = last && job.build.events.some(e => e.kind === 'pr-refused' && e.at >= last.at);
+  if (draftPrOffer(jobOf(jobId)).enabled && !refusedSince) await openDraftPr(jobId);
+}
+
+const followers = new Map<string, () => void>();
+/** Follow a ticket job while it runs: receipts as tasks end, and the closing steps when the run ends. In memory only. */
+export function followBuild(jobId: string): void {
+  if (followers.has(jobId)) return;
+  let seen = '', working = false, again = false, everBusy = false;
+  const tick = async () => {
+    if (working) { again = true; return; }
+    working = true;
+    try {
+      const job = jobOf(jobId);
+      if (!job?.build) { stop(); return; }
+      const busy = isJobBusy(jobId);
+      const mark = `${busy}:${job.tasks.map(t => `${t.status}${t.attempts ?? 0}`).join(',')}`;
+      if (busy) everBusy = true;
+      /* Go returns before the run registers as working: keep following until it has been seen working once. */
+      if (mark !== seen) { seen = mark; if (busy) await recordRemoteReceipts(jobId); else if (everBusy) { await settleBuild(jobId); stop(); } }
+    } finally { working = false; if (again) { again = false; void tick(); } }
+  };
+  const unsubscribe = subscribeJobs(() => void tick());
+  function stop() { unsubscribe(); followers.delete(jobId); }
+  followers.set(jobId, stop);
+}
+export const isFollowingBuild = (jobId: string): boolean => followers.has(jobId);

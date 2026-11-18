@@ -31,6 +31,6 @@ export function remoteLaneMissing(id: string): string[] {
 const RETENTION: Record<string, string> = {
   'openai-shell': 'OpenAI keeps the code and the results: stored responses for 30 days by default, and the container while LocAI may reuse it. LocAI deletes each stored response once it has the result, and the container when it retires it.',
   'anthropic-managed': 'Anthropic keeps the code and the results in the managed session until it is deleted. LocAI deletes the session, its environment and the uploaded files when it retires the session.',
-  'gemini-antigravity': 'Google keeps the code and the results: stored interactions for 55 days by default on paid accounts, and the agent environment while LocAI may reuse it. LocAI deletes each stored interaction once it has the result, and the environment when it retires it.',
+  'gemini-antigravity': 'Google keeps the code and the results: stored interactions for 55 days by default on paid accounts, and the agent environment while LocAI may reuse it. LocAI deletes the stored interactions and the environment when it retires the environment; a later run in the same environment continues from them.',
 };
 export const laneRetentionLine = (id: string): string => `${RETENTION[id] ?? 'LocAI does not know how long this provider keeps the code.'} A shorter retention set in the provider's console also applies; LocAI cannot see that setting.`;

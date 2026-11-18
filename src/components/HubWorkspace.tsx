@@ -36,6 +36,8 @@ import { ExecutionControl } from './ExecutionControl';
 import { setPreviewScope } from '../utils/preview';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
+import { subscribeTicketJobRequests, takeTicketJobRequest } from '../utils/hubBuild';
+import { HubBuildSheet, showBuildSheet, useBuildSheetJob } from './HubBuildSheet';
 import { defaultTextModel } from '../utils/modelDefaults';
 /* ── HubWorkspace (v6.1) — Hub Rev. 2 ────────────────────────────────────────
    The loop is visible: Start → Team → Plan → Approve → Run → Review, as a stage
@@ -356,6 +358,20 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
     return undefined;
   };
+  /* v6.8.7.5 Gate 7 — "Fix with the Hub" in the Work Queue: start an ordinary job whose brief is the issue, here where the
+     engine and the crew are. One hook; the logic is hubCommands.start and hubBuild.ts. */
+  const buildSheetJob = useBuildSheetJob();
+  useEffect(() => {
+    const take = () => {
+      const req = takeTicketJobRequest(); if (!req) return;
+      const r = commands.start({ ticket: req, roles: pickedCrew.roles, settings: boxDefaultSettings() });
+      if (!r.ok || !r.jobId) { if (typeof window !== 'undefined') window.alert(r.reason ?? 'The job could not be started from that ticket.'); return; }
+      setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
+    };
+    take();
+    return subscribeTicketJobRequests(take);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the setters are stable; the crew is read when a request arrives
+  }, [commands, pickedCrew]);
   /* Gate 5 — "Watch this check": open the result and replay the check's steps in the viewer at human speed. */
   const watchCheck = (criterionId: string) => {
     const script = job?.acceptanceContract?.criteria.find(c => c.id === criterionId)?.script;
@@ -1251,6 +1267,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 </div>
                 {stageTab !== 'artifact' && <JobSideViews job={job} side={stageTab} onOpenTask={id => { setOpenArtifactId(null); setView('board'); setRequestedTaskId(id); }} />}
               </section>
+            ) : buildSheetJob === job.id && job.build ? (
+              /* v6.8.7.5 Gate 7 — the one consent sheet at Go for a job started from a ticket. */
+              <HubBuildSheet job={job} commands={commands} inputs={{ connections, catalogs: catalogs as never }} onClose={() => showBuildSheet(null)} />
             ) : sheet?.kind === 'team' ? (
               /* v6.8.7.5 Gate 4 — Team is a sheet, opened in place under the sticky row (the crew line's “change”, More › Team). */
               <TeamSheet jobName={job.name} onClose={() => setSheet(null)}><Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} /></TeamSheet>

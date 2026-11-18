@@ -16,6 +16,8 @@ export interface ExecutionBinding {
   onWarning?: (warning: string, retry: () => Promise<void>) => void;
   /** v6.8.7.5 Gate 6b — what happened to the provider's copy after LocAI saved the result. */
   onProviderCopy?: (rec: import('./providerCopy').ProviderCopyRecord) => void;
+  /** v6.8.7.5 Gate 7 — what a Stop did at the provider and what is left there. */
+  onStopped?: (rec: import('./providerCopy').ProviderStopRecord) => void;
   importFiles: (files: ExecutionFile[]) => Promise<void>;
 }
 export async function executeBinding(binding: ExecutionBinding | undefined, args: { provider: ProviderKey; model: string; key: string; surface: 'hub'|'projects'|'roundtable'; actionId: string; budget?: BudgetInput; system: string; messages: Array<{ content: unknown }>; signal: AbortSignal; onChunk: (text: string) => void; onReceipt?: (usage: UsageReceipt) => void; onStatus?: (status: string) => void }): Promise<boolean> {
