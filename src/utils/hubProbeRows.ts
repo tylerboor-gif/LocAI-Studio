@@ -107,10 +107,27 @@ export interface BuildRow {
   /** Gate 6c: Hub provider streams open at that moment, and the longest a launcher request waited in the browser before
    *  it was sent during the run (ms; 0 when nothing waited or nothing was measured). */
   openHub: number; launcherWaitWorstMs: number;
+  /** Gate 7 (stage hub-build) — a job started from a ticket. Counts and flags only; never the issue, the plan or a path.
+   *  writingOverlaps: pairs of writing tasks whose turns overlapped in time (one writer at a time means 0). */
+  fromTicket: boolean; issueNumber: number; consentApproved: boolean; grantApproved: boolean; writingOverlaps: number;
+  remoteChecksPassed: number; remoteChecksFailed: number; lastRemoteCheckPushed: boolean; packEntries: number; packCap: number;
+  providerCopiesDeleted: number; providerCopiesNotDeleted: number; stoppedAtProvider: number; stopUnconfirmed: number;
+  diffFiles: number; diffAdded: number; diffRemoved: number; prExists: boolean; prNumber: number; prDraft: boolean; prTargetsMain: boolean; ticketInReview: boolean;
+}
+
+/** Pairs of writing tasks whose recorded turns overlapped in time. Pure. */
+export function writingOverlaps(job: Pick<HubJob, 'tasks' | 'roles'>): number {
+  const spans = job.tasks.filter(t => job.roles.find(r => r.id === (t.workerOverride?.executionRoleId ?? t.roleId))?.canWrite && t.startedAt && t.finishedAt && t.finishedAt > t.startedAt)
+    .map(t => [t.startedAt as number, t.finishedAt as number]);
+  let n = 0;
+  for (let i = 0; i < spans.length; i++) for (let k = i + 1; k < spans.length; k++) if (spans[i][0] < spans[k][1] && spans[k][0] < spans[i][1]) n++;
+  return n;
 }
 
 /** Pure. `open` is the page's own connection sample for the run (launcherPool.openWorst). */
-export function buildRow(job: HubJob, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null): BuildRow {
+export function buildRow(job: HubJob, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null, ticketInReview = false): BuildRow {
+  const b = job.build, last = b?.receipts.at(-1);
+  const copies = job.tasks.map(t => t.providerCopy).filter(c => !!c), stops = job.tasks.map(t => t.providerStop).filter(s => !!s);
   const talk = talkRow(job);
   const proof = proofCounts(job);
   const check = planCheck(job);
@@ -128,6 +145,14 @@ export function buildRow(job: HubJob, open: { total: number; kinds: Record<strin
     accepted: (job.events ?? []).some(e => e.type === 'artifact.accepted'),
     openWorst: Math.max(0, Math.round(open?.total ?? 0)), openEvents: kind('events'), openReply: kind('reply'), openDesk: kind('desk'), openPoll: kind('poll'), openWarm: kind('warm'), openCall: kind('call'),
     openHub: kind('hub'), launcherWaitWorstMs: Math.max(0, Math.round(Number(launcherWaitMs) || 0)),
+    fromTicket: !!b, issueNumber: b?.ticket.number ?? 0, consentApproved: !!b?.consent, grantApproved: !!b?.grant, writingOverlaps: writingOverlaps(job),
+    remoteChecksPassed: b?.receipts.filter(r => r.passed && r.applied && !r.wip).length ?? 0, remoteChecksFailed: b?.receipts.filter(r => !(r.passed && r.applied && !r.wip)).length ?? 0,
+    lastRemoteCheckPushed: !!last && last.passed && last.applied && !last.wip && last.publication === 'pushed',
+    packEntries: b?.consent?.pack.count ?? 0, packCap: b?.consent?.pack.cap ?? 0,
+    providerCopiesDeleted: copies.reduce((n, c) => n + c!.deleted, 0), providerCopiesNotDeleted: copies.reduce((n, c) => n + c!.notDeleted, 0),
+    stoppedAtProvider: stops.length, stopUnconfirmed: stops.filter(s => !s!.confirmed).length,
+    diffFiles: b?.diff?.files ?? 0, diffAdded: b?.diff?.added ?? 0, diffRemoved: b?.diff?.removed ?? 0,
+    prExists: !!b?.pr, prNumber: b?.pr?.number ?? 0, prDraft: b?.pr?.draft === true, prTargetsMain: b?.pr?.target === 'main', ticketInReview,
   };
 }
 

@@ -20,6 +20,7 @@ import { ensureJobsLoaded, getJobs, isJobBusy } from '../../src/utils/hub';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { agreeSheet, changeSheet, chooseLane, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, ticketBrief, fixWithHubOffer } from '../../src/utils/hubBuild';
 import { jobThread } from '../../src/utils/hubThread';
+import { buildRow } from '../../src/utils/hubProbeRows';
 import { applyGitHubTicket, ensureTicketsLoaded, getTickets } from '../../src/utils/tickets';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
@@ -208,6 +209,19 @@ try {
       assert.equal(thread.find(e => e.kind === 'diff')!.text, 'Diff: 1 file changed, 1 line added, 1 removed.');
       assert.ok(pr.link?.href, 'the draft PR line carries its link');
       for (const e of thread) assert.ok(!CLOSING.test(`${e.title} ${e.text ?? ''}`), `no closing keyword in the conversation: ${e.title}`);
+
+      /* The page's numbers-and-flags row for stage hub-build (what the probe reads on the Mac). */
+      const row = buildRow(J(), { total: 3, kinds: { hub: 1, poll: 2 } }, 12, true);
+      assert.deepEqual([row.fromTicket, row.issueNumber, row.consentApproved, row.grantApproved, row.writingOverlaps, row.remoteChecksPassed, row.remoteChecksFailed, row.lastRemoteCheckPushed, row.packEntries, row.packCap, row.providerCopiesDeleted, row.providerCopiesNotDeleted, row.prExists, row.prDraft, row.prTargetsMain, row.finished, row.openHub],
+        [true, 27, true, true, 0, 1, 0, true, 8, 2000, 1, 0, true, true, true, true, 1]);
+      assert.ok(Object.values(row).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers and flags only');
+      /* A Stop recorded on a task, and a copy the provider kept, each appear as a line. */
+      const withStop = { ...J(), tasks: J().tasks.map(t => ({ ...t, providerStop: { environmentId: 'anthropic-managed', at: Date.now(), action: 'interrupt-sent' as const, confirmed: false, left: [{ kind: 'anthropic-session' as const, id: 'sesn_1' }] },
+        providerCopy: { environmentId: 'openai-shell', deleted: 0, notDeleted: 1, attempts: [{ kind: 'openai-response' as const, id: 'resp_9', deleted: false, error: 'HTTP 500', at: Date.now() }] } })) };
+      const providerLines = jobThread(withStop).filter(e => e.kind === 'provider');
+      assert.deepEqual(providerLines.map(e => e.title).sort(), ['Provider copy not deleted', 'Stopped at the provider']);
+      assert.match(providerLines.find(e => e.title === 'Stopped at the provider')!.text!, /did not confirm the session stopped\. Left at Anthropic: Claude managed session sesn_1/);
+      assert.match(providerLines.find(e => e.title === 'Provider copy not deleted')!.text!, /^Provider copy not deleted: OpenAI stored response resp_9 \(HTTP 500\)/);
 
       /* The ticket moved to Review when the draft PR existed; it is not closed or resolved. */
       const t = getTickets().find(x => x.id === ticket.id)!;
