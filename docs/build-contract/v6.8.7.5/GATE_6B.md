@@ -1,6 +1,6 @@
-# v6.8.7.5 Gate 6b - report (packs and the remote lane)
+# v6.8.7.5 Gate 6b - report (packs, the remote lane, provider copies)
 
-**Verdict: Gate 6b slice A is built and verified on Linux: there is a code map with no model in it, a pack is a task-sized selection from that map, the remote lane now fits under its entry cap with a default pack, checkpoints may write only inside the pack, and a code job lets only one writing seat run at a time. Slice B is still in progress. NOT RELEASED · NOT QUALIFIED · Linux-verified only; no real provider call; nothing here is owner-Mac acceptance.** Start tip `1cb26c03` (Gate 6a). Slice A code commit `1a879bfb`.
+**Verdict: Gate 6b is built and verified on Linux, in two slices. Slice A: a code map with no model in it, packs, the remote lane under its entry cap with a default pack, checkpoints write only inside the pack, one writing seat at a time. Slice B: LocAI now deletes the provider's copy of a run (the stored response or interaction after the result is saved; the runtime when LocAI retires it), a failed delete is shown and never retried, Antigravity stays out of the remote lane by a capability check, and every lane's consent sheet says what the provider keeps. NOT RELEASED · NOT QUALIFIED · Linux-verified only; no real provider call; nothing here is owner-Mac acceptance.** Start tip `1cb26c03` (Gate 6a). Slice A code commit `1a879bfb` (report `7d540731`). Slice B code commit `58fdda0d`.
 
 ## Slice A - what changed, by item
 
@@ -50,7 +50,7 @@
 - Lane verdict line: `FAIL: tests/live-session/tai-senses.ts`. That file fails here for reasons outside this change: no Swift toolchain (`NOT RUN: Swift toolchain missing`) and Spotlight does not index the hidden worktree folder. It fails the same way run alone. It is the known macOS-only file; `tests/live-session/v686-mic.ts` also logs NOT RUN. No other file failed.
 - `npx tsc -b --pretty false`: exit 0. Design rules: PASS. Probe tests (`node --test scripts/probe/*.test.mjs`): 343 of 343 pass. `npm run check:artifacts`: OK.
 
-## Not verified
+## Not verified (slice A)
 
 - A live remote run (Checkpoint 3, after Gate 7).
 - Anything on the Mac.
@@ -58,6 +58,65 @@
 - The quick lane did not run the two new tests or `codeMap.test.mjs` (deferred by E4); they were run alone, not in the lane.
 - Note on `/context`: the builder cannot run `/context` from inside the session (it is a CLI command, not a tool), and the rule forbids estimating, so the 60% stop rule was not invoked and slice B continues in this session.
 
-## Slice B
+## Slice B - what changed, by item
 
-In progress in the same session; this section is filled in when slice B is pushed.
+**B1. Deleting the provider's copy.**
+- What existed first: nothing in `src/utils` deleted anything at a provider. The one path the brief described (`providerExecution.ts`, the stale-runtime and ambiguous-dispatch branches) only retired LocAI's own saved record of an old container, environment or session. The provider kept it.
+- What happens now (new `src/utils/providerCopy.ts`; hooks in `providerExecution.ts`, `executionBinding.ts`, `hub.ts`):
+  - Once LocAI has saved the result ("deliverables saved to LocAI"), the run's own stored copy is deleted: the OpenAI stored response, the Gemini stored interaction.
+  - When LocAI retires a runtime (the stale and ambiguous-dispatch branches), the runtime is deleted at the provider: the OpenAI container; the Claude managed session, its environment and the uploaded files; the Gemini agent environment.
+  - Each copy gets one DELETE. A 2xx, 404 or 410 counts as deleted. Anything else is recorded (beside the delivery in IndexedDB under `<deliveryKey>:provider-copy`, and on the retired runtime's lineage record), reported to the Hub task (`task.providerCopy`) and shown as a job-log line: "Provider copy not deleted: <what> <id> (<reason>). It stays with the provider until you delete it there." It is never retried. A failed delete never turns a delivered result into a failure.
+- Why runtimes are not deleted right after each run: this was tried first and broke five existing protected tests in the Hub surface: "a reused session does not reserve a new container" (`corrective.execution.runtime_once`, money), "a cleanly completed runtime is reused" (`corrective.6.6`), and three provisioning-recovery cases (`hub.lifecycle.crash_stop_resume_ownership`). The plan and the code disagree, so the safer reading was taken (delete when LocAI retires the runtime) and the question goes to Ty (c).
+- The delete paths are the resource paths LocAI already reads (`GET /containers/{id}`, `/sessions/{id}`, `/environments/{id}`, `/interactions/{id}`, plus `/responses/{id}` and `/files/{id}`) sent as DELETE. They were NOT confirmed against provider documentation: a research helper could not reach platform.openai.com, docs.anthropic.com or aistudio.google.com from the build machine. A path a provider does not offer fails visibly as "provider copy not deleted", never as deleted. Question (d).
+- Moved test: `tests/provider-wire/execution-environments.ts` (Antigravity fixture). Its fixture matched URLs without the method, so the new DELETE of the stored interaction was counted as a poll read and the later cancel was never reached. The fixture now answers DELETE first; every assertion is unchanged.
+
+**B2. Antigravity decision.** See the section below.
+
+**B3. What the provider keeps, on the consent sheet.** Every lane's consent sheet (`src/components/IssueJobPublishing.tsx`, before enrolling and once enrolled) carries a retention line from `laneRetentionLine`:
+- OpenAI: "OpenAI keeps the code and the results: stored responses for 30 days by default, and the container while LocAI may reuse it. LocAI deletes each stored response once it has the result, and the container when it retires it."
+- Anthropic: "Anthropic keeps the code and the results in the managed session until it is deleted. LocAI deletes the session, its environment and the uploaded files when it retires the session."
+- Each ends "A shorter retention set in the provider's console also applies; LocAI cannot see that setting." Gemini's line (55 days on paid accounts) exists for when it qualifies.
+- The line says what LocAI actually does; it does not claim "deletes after use" for the runtime.
+- Since the screen was touched, it follows the house rules: the native environment dropdown is now a segmented choice, the consent checkbox is a Toggle, and choosing another provider clears the consent so the approval stays bound to the provider shown (rule 2). The design allowlist shrank by 2.
+
+## Antigravity decision
+
+Antigravity stays OUT of the remote lane, and not because of retention. The lane's capability contract (what `hubExecutionContract` asks of a remote-verified job: shell, Node, file read and write, package install, export, and network limited to an allowlist LocAI sets) and its input (one ZIP archive) were checked against the registry in `executionEnvironment.ts` by new `src/utils/remoteLaneAdmission.ts`. Antigravity lacks exactly two:
+1. Network limited to an allowlist LocAI sets (its network is provider-managed).
+2. Binary file input (the source transfer is one ZIP archive; it accepts source and text files only).
+
+Ty's rule on retention (make it private if possible, otherwise allow) was therefore not needed. The comment in `scripts/heal/remote-lane.mjs` now says this. OpenAI Hosted Shell and Claude Managed Agent meet the contract.
+
+## New tests (slice B)
+
+- `tests/provider-wire/v6875-provider-copy.ts` (4 proofs): the copies per environment; a failed delete recorded, shown and not retried, on a substituted transport; on the wire through `runProviderExecution`, the stored interaction deleted only after LocAI has the output, then a 500 on delete shown and saved with the result still completed; a retired runtime deleted with a 503 shown. Registered in `V6875_REGRESSIONS`.
+- `tests/mounted-ui/v6875-gate6b.tsx` gained 2 proofs: the consent sheet shows each lane's retention line, no native dropdown, and switching provider clears consent; Antigravity admission computed from the contract.
+
+## Test results (slice B, Linux)
+
+- Run by the builder before this bookkeeping: all new proofs pass; `execution-environments`, `hosted-shell-export`, `execution-delivery`, `managed-provisioning-recovery`, `remote-lane-hosted`, `task-scoped-execution`, `v6821-execution-provenance`, `execution-recovery`, `execution-cost-composition`, `workspace-recovery`, `remote-lane-ui`, `remote-lane`, `v6875-gate6a` pass.
+- Run alone in the bookkeeping pass, all exit 0: `v6875-provider-copy.ts`, `v6875-gate6b.tsx`, `v6875-gate6b.ts` (hub-execution), `execution-environments.ts`; `node --test scripts/heal/codeMap.test.mjs` 5 of 5.
+- **Quick lane** (`npm run test:quick`, against `origin/main`, with the registration): 139 changed files, 25 always-on, 216 change-impact selected, selection 1275 s against the 240 s budget (E4), ran 216, deferred 220. Verdict: `ESCALATED: the tests that ran passed, but this change needs a milestone run (UNCOVERED, E1, E4). Not a pass.` Escalation codes: E1 `src/utils/bench/suites.ts` (it plans against `origin/main`, and this build's diff to it includes earlier non-registration edits); E2 for `scripts/heal/repoIndex.mjs`, `scripts/import-graph.mjs`, `scripts/probe/probes/hub-rows.mjs`, `HubJobPanel.tsx`, `HubJobSettings.tsx`, `HubPackList.tsx`, `HubSayIt.tsx`, `HubShell.tsx`, `src/utils/acceptanceSettle.ts` (432 transitive), `src/utils/hubBoxDefaults.ts`; E3 for `src/utils/budgetErrors.ts` and `src/utils/hub.ts` (265 protected tests); E4 as above; UNCOVERED `scripts/heal/remote-verify/verify.mjs`. No file failed. `tests/live-session/tai-senses.ts` and `v686-mic.ts` logged NOT RUN (no Swift toolchain; need macOS). The new provider-copy test was deferred ("test file changed") and was run alone, above.
+- `npx tsc -b --pretty false`: exit 0. Design rules: PASS. Probe tests: 343 of 343. `npm run check:artifacts`: OK.
+
+## Questions for Ty
+
+- (c) Delete a finished task's runtime too (container; Claude session, environment and files), at the cost of the existing "reuse the runtime" promise? Today it is deleted when LocAI retires it; deleting after every run broke five protected tests on reuse and crash recovery.
+- (d) The delete paths need one check against the provider docs on a machine that can reach them; a wrong one shows "provider copy not deleted".
+
+## Not verified (slice B, with slice A above)
+
+- A live remote run (Checkpoint 3, after Gate 7).
+- A real provider delete.
+- Anything on the Mac.
+- The look in a real window.
+- Note on `/context`: the builder could not run `/context` from inside the session, so the stop rule was not invoked and both slices ran in one session.
+
+## Owner check
+
+```
+OWNER CHECK (no spend, about 3 minutes)
+ 1. GitHub Desktop › this branch › Pull origin. Quit and restart LocAI. VM off.
+ 2. Hub › ＋ New job › Set it up by hand › Create job. Then More › Team › Make contained code job › Stage copy (LocAI). Under the code workspace, the panel "What a remote check receives" shows the pre-ticked folder list. Ty should see a line like "1,855 of 2,000 entries · 21.6 MB" (the count against 2,000 and the size), with "scripts/probe" and "scripts/tai-native" showing only part of their files. Nothing is sent.
+ 3. Work › any GitHub ticket › Repair with Hub, then in that job More › Team › Make contained code job › Stage copy › "Branch publishing · local lane BLOCKED". With "OpenAI Hosted Shell" chosen, the line under the consent switch reads "OpenAI keeps the code and the results: stored responses for 30 days by default, … LocAI cannot see that setting." Choose "Claude Managed Agent": it reads "Anthropic keeps the code and the results in the managed session until it is deleted. …" and the consent switch turns Off. Do not press "Enable remote-verified lane".
+```
