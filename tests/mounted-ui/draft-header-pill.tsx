@@ -18,7 +18,8 @@ const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children
 const noEngine = { onSpend: () => {}, getConnections: () => [], runTurn: async () => {} } as unknown as HubEngineDeps;
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
-async function mount(): Promise<R> { let r!: R; await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active /></>); }); await settle(); return r; }
+/* v6.8.7.5 Gate 6a — with no jobs the box is the first screen; the draft is "Set it up by hand". */
+async function mount(): Promise<R> { let r!: R; await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active /></>); }); await settle(); const byHand = r.root.findAll(n => n.type === 'button' && n.props['data-brief-by-hand'] !== undefined)[0]; if (byHand) { await act(async () => byHand.props.onClick()); await settle(); } return r; }
 const banner = (r: R) => r.root.findAll(n => n.type === 'div' && !!n.props && typeof n.props.className === 'string' && n.props.className.includes('mc-compose'))[0];
 
 await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_actions_in_pill', evidence: 'production-mount', sourceRef: 'HubWorkspace draft banner DraftHeaderActions ← Composer publishComposerActions' }, async () => {
@@ -46,9 +47,10 @@ await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_actions
   assert.equal(ready.props['data-draft-ready'], 'ready', 'a goal + the default crew make the draft creatable');
   {
     assert.match(String(ready.props.title), /^Crew: \d+ roles · Files: \d+ · Planning projection: /, 'the summary rides as the chip tooltip (reissue relabelled "Estimated cost" → "Planning projection"; this assertion was left stale)');
-    const before = getJobs().length;
+    /* v6.8.7.5 Gate 6a — "Set it up by hand" already saved the draft; Create job turns that draft into the job. */
+    const draftId = getJobs().find(j => j.status === 'draft')!.id;
     await act(async () => { g2.findAll(n => n.type === 'button' && n.props['data-draft-action'] === 'create')[0].props.onClick(); }); await settle();
-    assert.equal(getJobs().length, before + 1, 'Create job → in the header creates the job');
+    assert.equal(getJobs().find(j => j.id === draftId)?.goal, 'Build a tiny site.', 'Create job → in the header creates the job');
   }
   r.unmount();
 });
