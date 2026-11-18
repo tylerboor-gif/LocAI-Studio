@@ -4,9 +4,9 @@
 // sheet opened from the header's one-line summary. Same transitions as the rail (an edit after approval makes the plan
 // stale and clears approval; history stays read-only). Choices are segmented buttons, chips and switches: no dropdowns.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  patchJob, isHistoricalJob, refreshEstimate, repoStatus, bindJobToProject, isStandaloneJob, STANDALONE_OPTION_LABEL,
+  recoveryCoverageFor, recoveryOwnerState, taskRecoveryPresentation, patchJob, isHistoricalJob, refreshEstimate, repoStatus, bindJobToProject, isStandaloneJob, STANDALONE_OPTION_LABEL,
   updateJobSpendCeiling, updateJobUnknownSpend, armFullSend, disarmFullSend, fullSendState, type HubJob, type HubEngineDeps, type JobSettings,
 } from '../utils/hub';
 import { listMemory } from '../utils/memoryTool';
@@ -19,6 +19,23 @@ import { BuildCrewPanel } from './HubBuildCrew';
 import { SpendingPosture } from './SpendingPosture';
 import { ExecutionControl } from './ExecutionControl';
 import { Field, Segmented, SettingRow, Toggle } from './ui';
+import type { SettingsSection } from './HubJobPanel';
+
+/* v6.8.7.5 Gate 3b — recovery advice is a neutral note, not an alarm: "No compatible worker — Lead is read-only" says
+   what recovery could do if a worker stopped. Nothing has failed, so nothing here is amber. */
+export function RecoveryNote({ job, catalogs, connections }: { job: HubJob; catalogs: Record<string, Array<{ id: string }>>; connections: ProviderConnection[] }) {
+  const coverage = recoveryCoverageFor(job, { catalogs, connections } as never);
+  const states = coverage.map(c => ({ c, o: recoveryOwnerState(c), current: taskRecoveryPresentation(job.tasks.find(t => t.id === c.taskId)!) }));
+  if (!states.length) return null;
+  return (
+    <div className="hub-note" role="note" data-recovery-note>
+      <strong>If a worker stops</strong>
+      <ul>{states.map(({ c, o, current }) => (
+        <li key={c.taskId} data-recovery-state={current?.state ?? o.state}>{job.tasks.find(t => t.id === c.taskId)?.title ?? c.taskId} · {current?.label ?? o.label} — {current?.reason ?? o.reason}</li>
+      ))}</ul>
+    </div>
+  );
+}
 
 /* Every owner edit goes through here: completed or archived history is read-only. */
 function editJob(id: string, fn: (j: HubJob) => Partial<HubJob>): void {
@@ -37,10 +54,17 @@ export function standaloneSourcePolicyDescription(containedLabel?: string): stri
 const PARALLEL = [1, 2, 3, 4, 5] as const;
 type SourcePolicy = NonNullable<JobSettings['sourcePolicy']>;
 
-export function JobSettingsSheet({ job, project, allProjects, engine, catalogs, connections, onClose }: {
+export function JobSettingsSheet({ job, project, allProjects, engine, catalogs, connections, onClose, section }: {
   job: HubJob; engine: HubEngineDeps; catalogs: Record<string, Array<{ id: string }>>; connections: ProviderConnection[];
   project: ChatProject | null; allProjects: ChatProject[]; onClose: () => void;
+  /** Gate 3b — the section the rail row asked for; the sheet opens scrolled to it. */
+  section?: SettingsSection;
 }) {
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = section ? body.current?.querySelector(`[data-settings-section="${section}"]`) as HTMLElement | null : null;
+    el?.scrollIntoView?.({ block: 'start' });
+  }, [section]);
   const [mem, setMem] = useState<Array<{ path: string; chars: number }>>([]);
   const [rootList, setRootList] = useState<Array<{ id: string; label: string }> | null>(null);
   useEffect(() => { if (job.settings.output === 'repo') void repoStatus().then(r => setRootList(r.roots ?? null)); }, [job.settings.output]);
@@ -69,10 +93,9 @@ export function JobSettingsSheet({ job, project, allProjects, engine, catalogs, 
   const policy: SourcePolicy | 'none' = project ? (s.sourcePolicy ?? 'selected') : 'none';
   return (
     <HubSheet title="Job settings" subtitle={job.name} onClose={onClose} wide className="hub-job-settings">
-      <div data-job-settings-sheet>
-        <BuildCrewPanel job={job} engine={engine} catalogs={catalogs} connections={connections} />
+      <div data-job-settings-sheet data-settings-focus={section ?? ''} ref={body}>
         <fieldset className="hub-readonly-scope hub-settings-fields" disabled={readOnly}>
-          <h3 className="hub-settings-h">How it runs</h3>
+          <h3 className="hub-settings-h" data-settings-section="runs">How it runs</h3>
           <SettingRow label="Project" help="Which project this crew works in. Standalone keeps the job's own files only."
             control={<div className="hub-chips" role="radiogroup" aria-label="Project" data-rail-project-binding={standalone ? '' : job.projectId}>
               {allProjects.map(p => <button key={p.id} type="button" role="radio" aria-checked={!standalone && job.projectId === p.id} className={`hub-chip ${!standalone && job.projectId === p.id ? 'on' : ''}`} onClick={() => bindProject(p.id)}>{p.name}</button>)}
@@ -89,7 +112,7 @@ export function JobSettingsSheet({ job, project, allProjects, engine, catalogs, 
           <SettingRow label="Review" help={REVIEW_POLICY_HINT[reviewPolicyOf(s)]}
             control={<Segmented<ReviewPolicy> label="Review" tabs={(['final-output', 'every-task', 'off'] as const).map(p => ({ id: p, label: REVIEW_POLICY_LABEL[p] }))} value={reviewPolicyOf(s)} onChange={p => set(withReviewPolicy(p))} />} />
 
-          <h3 className="hub-settings-h">Spending</h3>
+          <h3 className="hub-settings-h" data-settings-section="spending">Spending</h3>
           <SpendingPosture fullSend={s.fullSend} state={fullSendState(job)} ceilingUsd={s.jobCeilingUsd} legacyUnknownApproved={!!s.allowUnknownSpend}
             locked={!!job.consentAt && !job.planStale && !!job.approvedPlanFingerprint}
             posture={s.spendPosture} onPosture={spendPosture => patchJob(job.id, j => ({ settings: { ...j.settings, spendPosture } }))}
@@ -131,6 +154,10 @@ export function JobSettingsSheet({ job, project, allProjects, engine, catalogs, 
             </div>
           )}
         </fieldset>
+        {/* Outside the read-only fieldset, as before: resuming a stopped worker is not a settings edit. */}
+        <h3 className="hub-settings-h" data-settings-section="crew">Crew and recovery</h3>
+        <BuildCrewPanel job={job} engine={engine} catalogs={catalogs} connections={connections} />
+        <RecoveryNote job={job} catalogs={catalogs} connections={connections} />
       </div>
     </HubSheet>
   );

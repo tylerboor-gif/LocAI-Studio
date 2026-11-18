@@ -10,6 +10,7 @@
 import { putBenchRun } from './tai/telemetry/client';
 import type { HubJob } from './hub';
 import type { RuntimeReceipt } from './artifactRuntimeHost';
+import { decisionTask } from './hubNextStep';
 
 export const HUB_TALK_SUITE = 'hub-talk';
 export const HUB_HOST_SUITE = 'hub-host';
@@ -21,6 +22,8 @@ export interface TalkRow {
   notesDeliveredOnce: number;
   memberQuestions: number; memberAnswered: number; memberOpen: number;
   tasks: number; tasksDone: number; finished: boolean; benchmark: boolean;
+  /** v6.8.7.5 Gate 3b — the job's end state: stopped (by you or the scheduler), or paused for your verification decision. */
+  stopped: boolean; pausedForDecision: boolean;
 }
 
 /** The conversation counts for one job. Pure. */
@@ -53,6 +56,8 @@ export function talkRow(job: HubJob): TalkRow {
     tasksDone: planned.filter(t => t.status === 'done').length,
     finished: job.status === 'done' || (!!planned.length && planned.every(t => t.status === 'done')),
     benchmark: !!job.benchmarkId,
+    stopped: job.status === 'stopped',
+    pausedForDecision: !!decisionTask(job),
   };
 }
 

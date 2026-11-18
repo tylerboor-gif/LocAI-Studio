@@ -50,9 +50,12 @@ await provesAsync({ claim: ['v6875.hub.rail_dissolved', 'v6875.hub.job_settings_
     assert.equal(m.rail.querySelector('[data-job-settings-sheet]'), null, 'the settings rail carries no job settings');
     assert.doesNotMatch(m.rail.textContent ?? '', /Job settings|Build crew|Spending posture/, 'the job rail is gone');
     assert.equal(document.querySelector('[data-job-status-sentence]')?.textContent, 'Plan ready · waiting for your Go');
-    const summary = document.querySelector('[data-open-job-settings]')!;
-    assert.match(summary.textContent!, /^Advisory · target \$2(\.00)? · one at a time · review at the end$/);
-    await click(summary);
+    /* Gate 3b — the header's one-line summary moved into the right rail's Job panel, one row per section (same facts). */
+    const row = (id: string) => m.rail.querySelector(`[data-open-job-settings="${id}"]`)!;
+    assert.equal(m.host.querySelector('[data-open-job-settings]'), null, 'the header carries no settings one-liner');
+    assert.match(row('spending').textContent!, /Advisory · target \$2(\.00)?$/);
+    assert.match(row('runs').textContent!, /One at a time · review at the end$/);
+    await click(row('spending'));
     const sheet = document.querySelector('[data-job-settings-sheet]')!;
     assert.ok(sheet, 'the summary opens the Job settings sheet');
     assert.equal(sheet.querySelectorAll('select').length, 0, 'no dropdowns in the sheet');
@@ -62,7 +65,7 @@ await provesAsync({ claim: ['v6875.hub.rail_dissolved', 'v6875.hub.job_settings_
     const review = sheet.querySelector('[role="radiogroup"][aria-label="Review"]')!;
     await click([...review.querySelectorAll('button')].find(b => b.textContent === 'Every task'));
     assert.equal(J(j.id).settings.reviewPolicy, 'every-task', 'the segmented choice is the same setting');
-    assert.match(document.querySelector('[data-open-job-settings]')!.textContent!, /review every task$/, 'the summary follows');
+    assert.match(row('runs').textContent!, /review every task$/, 'the summary follows');
     const parallel = sheet.querySelector('[role="radiogroup"][aria-label="Roles at once"]')!;
     await click([...parallel.querySelectorAll('button')].find(b => b.textContent === '3'));
     assert.equal(J(j.id).settings.maxParallel, 3);

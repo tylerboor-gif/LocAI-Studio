@@ -12,10 +12,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { HubEngineDeps, HubJob, HubRole } from '../utils/hub';
-import { executionRoleForTask } from '../utils/hub';
-import { hubCommands } from '../utils/hubCommands';
-import { jobThread, waitingOnOwner, type SayMode, type ThreadEntry, type ThreadEntryStatus, type ThreadFilter } from '../utils/hubThread';
-import { Button, TextArea } from './ui';
+import { executionRoleForTask, isJobBusy } from '../utils/hub';
+import { hubCommands, type HubCommands } from '../utils/hubCommands';
+import { jobThread, midTurnRoleIds, waitingOnOwner, type SayMode, type ThreadEntry, type ThreadEntryStatus, type ThreadFilter } from '../utils/hubThread';
+import { defaultRecipient, foldPassingChecks, passedLine, sendReason, verificationDecision, type VerificationDecision } from '../utils/hubNextStep';
+import { NextRing } from './HubShell';
+import { Button, Surface, TextArea } from './ui';
 
 export type ThreadSize = 'job' | 'room' | 'dock' | 'peek';
 const PEEK_ENTRIES = 4;
@@ -53,7 +55,7 @@ function FoldedText({ text, id }: { text: string; id: string }) {
   );
 }
 
-function Entry({ job, entry, onAnswer, onOpenPrompt }: { job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void }) {
+function Entry({ job, entry, onAnswer, onOpenPrompt, next }: { job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean }) {
   const [answer, setAnswer] = useState('');
   const [problem, setProblem] = useState<string>();
   const oneLine = entry.kind === 'check' || entry.kind === 'acceptance';
@@ -77,7 +79,7 @@ function Entry({ job, entry, onAnswer, onOpenPrompt }: { job: HubJob; entry: Thr
         <div className="hub-thread-answer" data-thread-answer={entry.id}>
           <TextArea width="full" rows={2} aria-label={`Your answer to ${who(job, entry.from)}`} placeholder="Your answer…" value={answer} onChange={e => setAnswer(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
-          <Button variant="primary" size="sm" data-thread-answer-send onClick={send}>Answer</Button>
+          <NextRing on={!!next} kind="answer"><Button variant="primary" size="sm" data-thread-answer-send onClick={send}>Answer</Button></NextRing>
           {problem && <span className="hub-thread-problem" role="status">{problem}</span>}
         </div>
       )}
@@ -85,7 +87,45 @@ function Entry({ job, entry, onAnswer, onOpenPrompt }: { job: HubJob; entry: Thr
   );
 }
 
-export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onUnpin, onOpenPrompt }: {
+/* Gate 3b — two or more passing checks in a row read as one line; Show lists them. */
+function PassedChecks({ job, entries, onOpenPrompt }: { job: HubJob; entries: ThreadEntry[]; onOpenPrompt?: (taskId: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="hub-thread-entry k-passed st-pass" data-thread-entry="passed" data-passed-count={entries.length}>
+      <div className="hub-thread-line">
+        <span className="hub-thread-who">LocAI</span>
+        <span className="hub-thread-title">{passedLine(entries.length)}</span>
+        <Button variant="quiet" size="sm" aria-expanded={open} data-passed-toggle onClick={() => setOpen(o => !o)}>{open ? 'Hide' : 'Show'}</Button>
+      </div>
+      {open && <ol className="hub-thread-list is-nested">{entries.map(e => <Entry key={e.id} job={job} entry={e} onAnswer={() => undefined} onOpenPrompt={onOpenPrompt} />)}</ol>}
+    </li>
+  );
+}
+
+/* Gate 3b — the job paused because its checks failed: the thread ends with your three choices. */
+export function DecisionCard({ job, decision, commands, onOpenArtifact }: { job: HubJob; decision: VerificationDecision; commands: HubCommands; onOpenArtifact?: (artifactId: string) => void }) {
+  const [problem, setProblem] = useState<string>();
+  const act = (r: { ok: boolean; reason?: string }) => setProblem(r.ok ? undefined : r.reason);
+  return (
+    <li className="hub-thread-entry k-decision" data-decision-card={decision.taskId} tabIndex={-1}>
+      <Surface level={2} as="div" className="hub-decision">
+      <div className="hub-decision-sentence" role="status">{decision.sentence}.</div>
+      <div className="hub-decision-actions" role="group" aria-label="Your decision">
+        <Button variant="primary" size="sm" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
+          onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</Button>
+        <Button variant="secondary" size="sm" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
+          onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</Button>
+        {decision.artifactId && onOpenArtifact && <Button variant="quiet" size="sm" data-decision="open" onClick={() => onOpenArtifact(decision.artifactId!)}>Open artifact</Button>}
+      </div>
+      {(!decision.repair.enabled && decision.repair.reason) && <p className="hub-thread-why" data-decision-why>{decision.repair.reason}</p>}
+      {(!decision.acceptAnyway.enabled && decision.acceptAnyway.reason) && <p className="hub-thread-why" data-decision-why>{decision.acceptAnyway.reason}</p>}
+      {problem && <p className="hub-thread-problem" role="status">{problem}</p>}
+      </Surface>
+    </li>
+  );
+}
+
+export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onUnpin, onOpenPrompt, onOpenArtifact }: {
   job: HubJob; engine: HubEngineDeps; size: ThreadSize;
   /** Everyone ({}), one member ({ roleId }) or one task ({ taskId }). */
   scope?: ThreadFilter; title?: string;
@@ -94,17 +134,21 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
   /** Dock only: put the right column back. */
   onUnpin?: () => void;
   onOpenPrompt?: (taskId: string) => void;
+  /** Gate 3b — the decision card's Open artifact. */
+  onOpenArtifact?: (artifactId: string) => void;
 }) {
   const commands = useMemo(() => hubCommands(engine), [engine]);
+  const midTurn = midTurnRoleIds(job.id);
   const all = jobThread(job, scope);
   const entries = size === 'peek' ? all.slice(-PEEK_ENTRIES) : all;
   const lead = job.roles.find(r => r.kind === 'lead') ?? (job.roles.length === 1 ? job.roles[0] : undefined);
   const scopedTask = scope.taskId ? job.tasks.find(t => t.id === scope.taskId) : undefined;
-  /* Who the reply box talks to: the member this thread belongs to, else the Lead (the owner can pick someone else). */
+  /* Who the reply box talks to: the member this thread belongs to, else whoever is mid-turn, else the Lead (the owner
+     can pick someone else). Gate 3b. */
   const fixed = scope.roleId ?? (scopedTask ? executionRoleForTask(job, scopedTask) : undefined);
   const [picked, setPicked] = useState<string>();
   useEffect(() => setPicked(undefined), [job.id, scope.roleId, scope.taskId]);
-  const toId = fixed ?? (picked && job.roles.some(r => r.id === picked) ? picked : lead?.id);
+  const toId = fixed ?? (picked && job.roles.some(r => r.id === picked) ? picked : defaultRecipient(job, midTurn) ?? lead?.id);
   const to: HubRole | undefined = job.roles.find(r => r.id === toId);
 
   const [text, setText] = useState('');
@@ -124,6 +168,10 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
     else { if (mode === 'ask') setText(t => t || text); setNotice(r.reason); }
   };
   const answer = (questionId: string, value: string) => commands.answer(job.id, questionId, value).reason;
+  const items = foldPassingChecks(entries);
+  const nextQuestion = waitingOnOwner(job).questions[0]?.id;
+  const everyone = !scope.roleId && !scope.taskId;
+  const decision = everyone && (size === 'job' || size === 'room') ? verificationDecision(job, { busy: isJobBusy(job.id) }) : null;
 
   return (
     <section className={`hub-thread size-${size}`} data-hub-thread={size} data-thread-scope={scope.taskId ? `task:${scope.taskId}` : scope.roleId ? `member:${scope.roleId}` : 'everyone'} aria-label={title ?? 'Conversation'}>
@@ -137,8 +185,11 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
       )}
       {size === 'peek' && all.length > entries.length && <p className="hub-thread-earlier">{all.length - entries.length} earlier {all.length - entries.length === 1 ? 'entry' : 'entries'}. Pin this conversation to read all of it.</p>}
       <ol className="hub-thread-list" aria-live="polite">
-        {entries.map(e => <Entry key={e.id} job={job} entry={e} onAnswer={answer} onOpenPrompt={onOpenPrompt} />)}
+        {items.map(it => it.kind === 'passed'
+          ? <PassedChecks key={it.id} job={job} entries={it.entries} onOpenPrompt={onOpenPrompt} />
+          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} />)}
         {!entries.length && <li className="hub-thread-empty">Nothing said here yet.</li>}
+        {decision && <DecisionCard job={job} decision={decision} commands={commands} onOpenArtifact={onOpenArtifact} />}
       </ol>
       {to ? (
         <div className="hub-thread-reply" data-thread-reply>
@@ -162,6 +213,11 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
               );
             })}
           </div>
+          {/* Gate 3b — a greyed button says why in plain words, beside the buttons, always (not only on hover). */}
+          {(() => {
+            const why = MODES.map(m => ({ m, r: sendReason(job, to.id, m.mode, midTurn, state.say(to.id, m.mode)) })).filter(x => x.r);
+            return why.length ? <div className="hub-thread-why" data-thread-why>{why.map(({ m, r }) => <p key={m.mode} data-thread-why-mode={m.mode}><strong>{m.label}:</strong> {r}</p>)}</div> : null;
+          })()}
           {notice && <p className="hub-thread-notice" role="status" data-thread-notice>{notice}</p>}
         </div>
       ) : <p className="hub-thread-earlier">Add a crew to talk to it.</p>}

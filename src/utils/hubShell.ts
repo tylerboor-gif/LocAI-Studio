@@ -26,6 +26,7 @@ import { canArchiveJob } from './hubMissionControl';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
 import { spendingAuthority } from './fullSendAuthority';
 import type { ChatProject } from './projectChat';
+import { decisionTask, verificationDecision, type VerificationDecision } from './hubNextStep';
 
 // ── The header's status sentence ─────────────────────────────────────────────
 export interface StatusFacts {
@@ -94,7 +95,7 @@ export function jobSettingsSummary(job: Pick<HubJob, 'settings'>): string {
 // ── The one next step ────────────────────────────────────────────────────────
 export type PrimaryKind =
   | 'stop' | 'cancel-planning' | 'reopen' | 'save-plan' | 'plan-again'
-  | 'go' | 'run' | 'run-blocked' | 'review-task' | 'accept-task' | 'review-result' | 'accept-result' | 'open-result' | 'plan';
+  | 'go' | 'run' | 'run-blocked' | 'decide' | 'review-task' | 'accept-task' | 'review-result' | 'accept-result' | 'open-result' | 'plan';
 
 export interface PrimaryAction { kind: PrimaryKind; enabled: boolean; reason?: string; taskId?: string }
 
@@ -126,6 +127,8 @@ export function primaryAction(job: HubJob, actions: JobActions, c: PrimaryContex
       ? { kind: 'run', enabled: actions.go.enabled, reason: actions.go.reason }
       : { kind: 'run-blocked', enabled: false, reason: actions.run.reason };
   }
+  /* Gate 3b — checks failed and the job is paused on your call: the step is "Decide" (the thread's decision card). */
+  if (job.status !== 'done' && c.review?.kind === 'review-verification') return { kind: 'decide', enabled: true, taskId: c.review.taskId };
   if (job.status !== 'done' && c.review) return { kind: c.review.kind === 'accept' ? 'accept-task' : 'review-task', enabled: true, taskId: c.review.taskId };
   if (actions.accept.available) return c.resultOpen || !c.hasResult
     ? { kind: 'accept-result', enabled: actions.accept.enabled, reason: actions.accept.reason }
@@ -179,7 +182,7 @@ export function moreActions(job: HubJob, actions: JobActions, c: MoreContext): M
 }
 
 // ── "Needs you" across all jobs ──────────────────────────────────────────────
-export type NeedKind = 'question' | 'plan' | 'result';
+export type NeedKind = 'question' | 'plan' | 'decision' | 'result';
 export interface NeedItem { jobId: string; jobName: string; kind: NeedKind; count: number }
 
 const RESULT_PHASES: ReadonlySet<JobPhase> = new Set(['needs-review', 'review-required']);
@@ -194,11 +197,12 @@ export function needsYou(jobs: readonly HubJob[], phaseOf: (job: HubJob) => JobP
     if (questions) out.push({ jobId: job.id, jobName: job.name, kind: 'question', count: questions });
     const phase = phaseOf(job);
     if (phase === 'awaiting-approval' && !job.planStale && !job.consentAt && job.tasks.length) out.push({ jobId: job.id, jobName: job.name, kind: 'plan', count: 1 });
+    if (decisionTask(job)) { out.push({ jobId: job.id, jobName: job.name, kind: 'decision', count: 1 }); continue; }
     if (RESULT_PHASES.has(phase) && (job.finalReview?.artifactIds.length || job.tasks.some(t => t.status === 'review') || phase === 'review-required')) {
       out.push({ jobId: job.id, jobName: job.name, kind: 'result', count: Math.max(1, job.finalReview?.artifactIds.length ?? 0, job.tasks.filter(t => t.status === 'review').length) });
     }
   }
-  const order: Record<NeedKind, number> = { question: 0, plan: 1, result: 2 };
+  const order: Record<NeedKind, number> = { question: 0, plan: 1, decision: 2, result: 3 };
   return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
@@ -262,6 +266,8 @@ export interface JobShell {
     noLead: boolean; direct: boolean; blockers: number; reviewLabel?: string; reviewTitle?: string; resumed: boolean;
   };
   verifyTaskId?: string;
+  /** Gate 3b — the job is paused on a verification decision. */
+  decision: VerificationDecision | null;
 }
 
 export function jobShell(job: HubJob, project: ChatProject | null, actions: JobActions, rt: { running: boolean; planning: boolean; phase: JobPhase; openArtifactId: string | null; contextArtifactId?: string | null }): JobShell {
@@ -289,14 +295,16 @@ export function jobShell(job: HubJob, project: ChatProject | null, actions: JobA
   const reviewRecords = jobReviewRecords(job);
   const truth = jobSpendTruth(job);
   const fs = job.settings.fullSend && !job.settings.fullSend.disarmedAt ? job.settings.fullSend : undefined;
-  return {
-    primary, more, verifyTaskId, resultArtifactId,
-    sentence: jobStatusSentence(job, rt.phase, {
+  const decision = verificationDecision(job, { busy: rt.running || rt.planning });
+  const sentence = jobStatusSentence(job, rt.phase, {
       results: reviewRecords.length ? { total: reviewRecords.length, verified: reviewRecords.filter(r => r.verification === 'pass').length, accepted: reviewRecords.filter(r => r.acceptance === 'accepted').length } : undefined,
       spend: job.totalUsd || truth.unresolved ? spendTruthLabel(truth) : undefined,
       questions: waitingOnOwner(job).questions.length,
       blocked: job.tasks.filter(t => t.status === 'blocked').length,
-    }),
+    });
+  return {
+    primary, more, verifyTaskId, resultArtifactId, decision,
+    sentence: decision && !rt.running && !rt.planning ? `Waiting for your decision · ${decision.sentence}` : sentence,
     summary: jobSettingsSummary(job),
     labels: {
       fullSend: fs ? (fs.uncapped ? ' · 🤘 Full Send (no hard stop)' : ' · 🤘 Full Send') : '',

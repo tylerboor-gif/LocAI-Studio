@@ -15,13 +15,15 @@ import {
   getJobs, setJobs, newJob, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
   stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob,
   isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
-  acceptTask, verifySavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
+  acceptTask, acceptDespiteWarning, verifySavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
   type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
 } from './hub';
 import { jobActions, sayAction, type JobActions, type JobActionState, type JobRuntime } from './hubJobActions';
 import { addThreadMessage, answerQuestion, midTurnRoleIds, waitingOnOwner, type SayMode } from './hubThread';
 import { estimateTurn, formatUsd } from './hubCost';
 import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
+import { requestScopedRepair } from './hubRepair';
+import { verificationDecision } from './hubNextStep';
 
 export interface CommandResult { ok: boolean; reason?: string }
 export interface StartBrief { goal: string; name?: string; projectId?: string; settings?: Partial<JobSettings>; roles?: HubRole[] }
@@ -219,6 +221,31 @@ export function hubCommands(deps: HubEngineDeps) {
     return { ok: true };
   }
 
+  /* ── v6.8.7.5 Gate 3b — the decision card's two choices when checks failed. ── */
+
+  /** Queue a scoped repair for the failing checks and run it under the approved plan (paid). Refused at the repair limit. */
+  function repairAgain(jobId: string, taskId: string): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const d = verificationDecision(job, { busy: isJobBusy(jobId) });
+    if (!d || d.taskId !== taskId) return refuse('Nothing is waiting for a repair decision.');
+    if (!d.repair.enabled) return refuse(d.repair.reason ?? 'A repair cannot start right now.');
+    if (!requestScopedRepair(jobId, taskId)) return refuse('The repair could not be queued.');
+    if (canContinueJob(jobId)) void runJob(deps, jobId);
+    return { ok: true };
+  }
+
+  /** Accept the output although its checks failed. The failed checks stay on the record; approved work continues. */
+  function acceptAnyway(jobId: string, taskId: string): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const d = verificationDecision(job, { busy: isJobBusy(jobId) });
+    if (!d || d.taskId !== taskId) return refuse('Nothing is waiting for your decision.');
+    if (!d.acceptAnyway.enabled) return refuse(d.acceptAnyway.reason ?? 'This cannot be accepted right now.');
+    acceptDespiteWarning(jobId, taskId);
+    if (jobOf(jobId)?.tasks.find(t => t.id === taskId)?.status !== 'done') return refuse('That task cannot be accepted right now.');
+    if (canContinueJob(jobId)) void runJob(deps, jobId);
+    return { ok: true };
+  }
+
   const reviseSetup = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToDraft(jobId) : refuse(GONE));
   const revisePlan = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToPlan(jobId) : refuse(GONE));
   const startOver = (jobId: string): CommandResult => (resetScratchJobToDraft(jobId) ? { ok: true } : refuse('Only a job that has never run can start over.'));
@@ -227,7 +254,7 @@ export function hubCommands(deps: HubEngineDeps) {
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
   return { state, start, go, revise, say, askEstimate, answer, stop, reopen, accept, sendBack,
-    plan, savePlan, acceptOne, verifySaved, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive };
+    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive };
 }
 
 export type HubCommands = ReturnType<typeof hubCommands>;

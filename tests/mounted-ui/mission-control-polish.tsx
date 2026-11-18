@@ -22,6 +22,8 @@ const crew = () => [role('lead', 'anthropic', 'claude-sonnet-5', { kind: 'lead',
 
 await provesAsync({ claim: 'mission.polish', id: 'v6664r.v.header_order', evidence: 'production-mount', sourceRef: 'src/components/HubWorkspace.tsx mc-identity order' }, async () => {
   const j = newJob('Tickets (3)', '', 'x', { output: 'job' } as never); j.roles = crew();
+  /* v6.8.7.5 Gate 3b — the stage strip shows for a code job or more than two tasks. */
+  j.tasks = ['a', 'b', 'c'].map((id, order) => ({ id, title: id, detail: 'x', roleId: j.roles[0].id, status: 'todo' as const, dependsOn: [], createdBy: 'lead' as const, order, spendUsd: 0 }));
   setJobs([j]);
   const r = await mount({ onSpend: () => {}, getConnections: () => [], runTurn: async () => {} } as unknown as HubEngineDeps);
   const id = byAttr(r, 'data-job-title-status')[0];

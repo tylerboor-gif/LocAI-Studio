@@ -15,14 +15,19 @@ import { TextArea } from './ui';
 import { useEscape } from '../utils/hubUiHelpers';
 
 // ── The header's status sentence and settings summary ────────────────────────
-export function JobHeadline({ sentence, summary, onOpenSettings }: { sentence: string; summary: string; onOpenSettings: () => void }) {
+/* Gate 3b — the settings one-liner moved to the right rail's Job panel; the header keeps the status sentence. */
+export function JobHeadline({ sentence }: { sentence: string }) {
   return (
     <div className="hub-headline" data-job-headline>
       <span className="hub-headline-status" role="status" data-job-status-sentence>{sentence}</span>
-      <button type="button" className="hub-headline-settings" data-open-job-settings onClick={onOpenSettings}
-        title="Job settings: crew, how it runs and how it spends. Opens a sheet.">{summary}</button>
     </div>
   );
+}
+
+/** Gate 3b — the pulsing ring around the single next thing to click (a steady outline under reduced motion). */
+export function NextRing({ on, kind, children }: { on: boolean; kind?: string; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  return <span className="hub-next is-next" data-next-step={kind}>{children}</span>;
 }
 
 // ── The one primary action ───────────────────────────────────────────────────
@@ -53,11 +58,18 @@ export interface PrimaryHooks {
   resultArtifactId?: string;
   /** The open control for the result, which knows whether its bytes can be shown (Review / Open artifact). */
   openControl?: (label: string) => ReactNode;
+  /** Gate 3b — "Decide": take the owner to the thread's decision card. */
+  onDecide?: () => void;
 }
 
 const alertIfRefused = (r: { ok: boolean; reason?: string }) => { if (!r.ok && r.reason && typeof window !== 'undefined') window.alert(r.reason); };
 
-export function JobPrimary({ job, action, labels, commands, hooks }: { job: HubJob; action: PrimaryAction | null; labels: PrimaryLabels; commands: HubCommands; hooks: PrimaryHooks }) {
+export function JobPrimary({ pulse = false, ...props }: { job: HubJob; action: PrimaryAction | null; labels: PrimaryLabels; commands: HubCommands; hooks: PrimaryHooks; pulse?: boolean }) {
+  const button = primaryButton(props);
+  return button ? <NextRing on={pulse} kind={props.action?.kind}>{button}</NextRing> : null;
+}
+
+function primaryButton({ job, action, labels, commands, hooks }: { job: HubJob; action: PrimaryAction | null; labels: PrimaryLabels; commands: HubCommands; hooks: PrimaryHooks }) {
   if (!action) return null;
   const off = !action.enabled;
   switch (action.kind) {
@@ -78,7 +90,8 @@ export function JobPrimary({ job, action, labels, commands, hooks }: { job: HubJ
       return <MissionActionButton className="btn btn-primary" data-approve-plan data-primary-action="go" disabled={off}
         title={action.reason ? `Approval blocked: ${action.reason}` : `Approve this plan and run it under standing consent. ${labels.jobEst} at list price.`}
         onClick={() => alertIfRefused(commands.go(job.id))}>
-        {labels.approvalBlockers ? `Approve & run · ${labels.approvalBlockers} blocker${labels.approvalBlockers === 1 ? '' : 's'}` : `✓ Approve & run · ${labels.jobEst}${labels.fullSend}`}
+        {/* Gate 3b — the button says what the status says: "Plan ready · waiting for your Go" → "Go · est $0.24". */}
+        {labels.approvalBlockers ? `Go · ${labels.approvalBlockers} blocker${labels.approvalBlockers === 1 ? '' : 's'} first` : `Go · ${labels.jobEst}${labels.fullSend}`}
       </MissionActionButton>;
     case 'run':
       return <MissionActionButton className="btn btn-primary" data-run-job data-primary-action="go" disabled={off}
@@ -90,6 +103,9 @@ export function JobPrimary({ job, action, labels, commands, hooks }: { job: HubJ
       return <MissionActionButton className="btn btn-ghost" data-run-blocked data-primary-action="go" disabled title={action.reason}>
         {labels.blockers ? `Resolve ${labels.blockers} blocked task${labels.blockers === 1 ? '' : 's'}` : 'Nothing to run'}
       </MissionActionButton>;
+    case 'decide':
+      return <MissionActionButton className="btn btn-primary" data-decide data-primary-action="decide" title="The checks failed and the job is paused on your call: repair again, accept anyway, or open the artifact."
+        onClick={() => hooks.onDecide?.()}>Decide</MissionActionButton>;
     case 'accept-task':
       return <MissionActionButton className="btn btn-primary" data-review-action="accept" data-primary-action="accept" title={labels.reviewTitle}
         onClick={() => alertIfRefused(commands.acceptOne(job.id, action.taskId!))}>{labels.reviewLabel ?? 'Accept'}</MissionActionButton>;
@@ -200,16 +216,18 @@ export function SendBackSheet({ job, commands, artifactId, onClose }: { job: Hub
 const NEED_WORDS: Record<NeedItem['kind'], (n: number) => string> = {
   question: n => `${n} question${n === 1 ? '' : 's'} waiting`,
   plan: () => 'plan waiting for Go',
+  decision: () => 'checks failed · your call',
   result: n => `${n === 1 ? 'result' : `${n} results`} waiting for your judgement`,
 };
 
-export function NeedsYouStrip({ items, onOpen }: { items: NeedItem[]; onOpen: (item: NeedItem) => void }) {
+export function NeedsYouStrip({ items, onOpen, pulse }: { items: NeedItem[]; onOpen: (item: NeedItem) => void; pulse?: { jobId: string; kind: NeedItem['kind'] } | null }) {
   if (!items.length) return null;
   return (
     <nav className="hub-needs-you" aria-label="Needs you" data-needs-you={items.length}>
       <span className="hub-needs-you-h">Needs you</span>
       {items.map(item => (
-        <button key={`${item.jobId}:${item.kind}`} type="button" className={`hub-chip hub-need k-${item.kind}`} data-need={item.kind} data-need-job={item.jobId} onClick={() => onOpen(item)}>
+        <button key={`${item.jobId}:${item.kind}`} type="button" className={`hub-chip hub-need k-${item.kind}${pulse && pulse.jobId === item.jobId && pulse.kind === item.kind ? ' is-next' : ''}`} data-need={item.kind}
+          data-need-next={pulse && pulse.jobId === item.jobId && pulse.kind === item.kind ? '' : undefined} data-need-job={item.jobId} onClick={() => onOpen(item)}>
           <strong>{item.jobName}</strong> · {NEED_WORDS[item.kind](item.count)}
         </button>
       ))}

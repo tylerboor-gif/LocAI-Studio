@@ -6,7 +6,7 @@ import { ARTIFACT_SANDBOX } from '../utils/interactiveArtifact';
 import { ArtifactHostLine } from './ArtifactHostLine';
 import { openRuntimeSession, endRuntimeSession, runtimeSession } from '../utils/artifactRuntimeHost';
 import { connectRuntimePort, denyPendingForSession, productionRuntimeDeps, setRuntimeLifecycleReporter } from '../utils/runtimeDeps';
-import { RuntimeSessionPanel } from './RuntimePanel';
+import { RuntimeSessionPanel, RuntimePermissionOverlay } from './RuntimePanel';
 import { loadArtifactSnapshot } from '../utils/artifactSnapshots';
 import { recordExecution } from '../utils/telemetry';
 import { useEscape, usePinnedArtifactFiles } from '../utils/hubUiHelpers';
@@ -114,6 +114,9 @@ export function ArtifactViewer({
     connectRuntimePort(session, port1, liveRuntimeDeps(manifest), (msg, transfer) => win.postMessage(msg, '*', transfer), port2);
     setBoot(b => ({ ...b, handshake: true }));
   };
+  /* v6.8.7.5 Gate 3b — Expand is a full-window sheet; Esc (or Collapse) closes it and focus returns to Expand. */
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const collapse = () => { setExpanded(false); window.setTimeout(() => expandButton.current?.focus({ preventScroll: true }), 0); };
   const [frameError,setFrameError] = useState('');
   const [exportError, setExportError] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -196,7 +199,7 @@ export function ArtifactViewer({
   }
   const Evidence = headerSummary ? 'details' : 'div';
   return (
-    <section ref={viewer} className={`artifact-viewer${expanded ? ' is-expanded' : ''}`} role="dialog" aria-label={manifest.title} data-artifact-expanded={expanded} data-artifact-ready={ready} data-artifact-preview-state={frameError?'render-error':ready?'ready':'loading'}>
+    <section ref={viewer} className={`artifact-viewer${expanded ? ' is-expanded' : ''}`} role="dialog" aria-modal={expanded || undefined} data-artifact-sheet={expanded ? 'full-window' : undefined} aria-label={manifest.title} data-artifact-expanded={expanded} data-artifact-ready={ready} data-artifact-preview-state={frameError?'render-error':ready?'ready':'loading'}>
       {headerSummary && <div className="artifact-viewer-summary">{headerSummary}</div>}
       <header className={`artifact-viewer-head${headerSummary ? ' has-summary' : ''}`}>
         <Evidence className={headerSummary ? 'artifact-viewer-evidence' : undefined}>
@@ -222,7 +225,7 @@ export function ArtifactViewer({
         <div className="artifact-viewer-actions">
           {showPackageExport&&<button className="btn btn-ghost" disabled={!pinnedView.pinned || exporting} data-artifact-download onClick={async () => { if (!record) return; setExporting(true); setExportError(''); try { const blob = await artifactPackage(record); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${record.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0,80) || 'LocAI-artifact'}-r${record.revision}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (e) { setExportError(String(e)); } finally { setExporting(false); } }}>Download package</button>}
           {/* C1 — Expand is always available: it FILLS the workspace (overflow or not). */}
-          {<button className="btn btn-ghost" data-artifact-expand data-artifact-overflowing={overflowing} onClick={() => { if (!expanded) { const owner=viewer.current?.closest('.hub-main'); if(owner) owner.scrollTop=0; } setExpanded(v => !v); }} title={expanded?"Restore the previous stage size":"Fill the central workspace"}>{expanded ? 'Collapse' : 'Expand'}</button>}
+          {<button ref={expandButton} className="btn btn-ghost" data-artifact-expand data-artifact-overflowing={overflowing} aria-expanded={expanded} onClick={() => { if (expanded) { collapse(); return; } const owner=viewer.current?.closest('.hub-main'); if(owner) owner.scrollTop=0; setExpanded(true); }} title={expanded?"Back to the stage (Esc)":"Open the artifact in a full-window sheet"}>{expanded ? 'Collapse' : 'Expand'}</button>}
           <button className="btn btn-ghost" onClick={() => { setBoot({ loaded: false, handshake: false, sized: false }); setContentH(null); setFrameError(''); setTick(n => n + 1); }} title="Reload the sandboxed document">Reload</button>
           {!hideClose && <button className="btn btn-ghost" onClick={onClose} title="Close artifact (Esc)">✕ Close</button>}
         </div>
@@ -230,9 +233,13 @@ export function ArtifactViewer({
       {!gate.allowed && <div className="hub-fine" role="status" data-preview-gated>{gate.reason}</div>}
       {frameError && <p role="alert" data-artifact-render-error>{frameError} Reload the preview to try again; saved output and verification are retained.</p>}
       {loaderVisible && srcdoc && <div className="artifact-boot" role="status" aria-live="polite" data-artifact-boot>Loading artifact…</div>}
+      {expanded && <ExpandedEscape onCollapse={collapse} />}
+      <div className="artifact-stage-box" data-artifact-stage-box>
+      {/* v6.8.7.5 Gate 3b — a permission request from the page sits at the stage's top edge, over the artifact. */}
+      <RuntimePermissionOverlay sessionId={runtimeSessionId} />
       <iframe
         ref={frame}
-        style={{ height, opacity: ready ? 1 : 0, pointerEvents: ready ? 'auto' : 'none' }}
+        style={{ height: expanded ? undefined : height, opacity: ready ? 1 : 0, pointerEvents: ready ? 'auto' : 'none' }}
         inert={!ready}
         tabIndex={ready ? 0 : -1}
         aria-hidden={!ready}
@@ -246,14 +253,21 @@ export function ArtifactViewer({
         referrerPolicy="no-referrer"
         className="artifact-frame"
       />
+      </div>
       {exportError && <p role="alert">{exportError}</p>}
       <ArtifactHostLine sessionId={runtimeSessionId} />
-      <RuntimeSessionPanel sessionId={runtimeSessionId} />
+      <RuntimeSessionPanel sessionId={runtimeSessionId} prompts={false} />
       <footer className="artifact-viewer-files">
         {manifest.files.map(name => <span key={name}>{name}</span>)}
       </footer>
     </section>
   );
+}
+
+/** While the full-window sheet is open, Esc collapses it (the newest Escape handler wins) instead of closing the artifact. */
+function ExpandedEscape({ onCollapse }: { onCollapse: () => void }) {
+  useEscape(onCollapse);
+  return null;
 }
 
 export function ArtifactResultCard({

@@ -37,7 +37,7 @@ const ctx = (fetchImpl, answers = ['y'], extra = {}) => {
 };
 const numbersAndFlags = m => Object.values(m).every(v => typeof v === 'number' || typeof v === 'boolean');
 
-test('talk passes when Go, Steer now, Ask now and Accept were used and every note was delivered', async () => {
+test('talk passes when Go, Steer now and Ask now were used and a steer note was delivered once', async () => {
   const { c, asked, said } = ctx(standIn('hub-talk', [[TALK]]).fetchImpl);
   const r = await talk.run(c);
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'TALK_COMPLETE');
@@ -52,13 +52,23 @@ test('talk names the missing step', () => {
   assert.equal(c({ steer: 0, notesSent: 0, notesDelivered: 0, notesDeliveredOnce: 0 }), 'NO_STEER');
   assert.equal(c({ ask: 0, askReplied: 0 }), 'NO_ASK');
   assert.equal(c({ askReplied: 0, askFailed: 1 }), 'ASK_NOT_ANSWERED');
-  assert.equal(c({ notesUndelivered: 1 }), 'NOTE_NOT_DELIVERED');
+  /* Gate 3b — the pass rule is go >= 1, steer >= 1, notesDeliveredOnce >= 1 and askReplied >= ask >= 1. */
+  assert.equal(c({ notesDeliveredOnce: 0 }), 'NOTE_NOT_DELIVERED');
   assert.equal(c({ go: 0 }), 'NO_GO');
-  assert.equal(c({ accept: 0 }), 'JOB_NOT_FINISHED');
   assert.equal(talk.classifyTalk(null).code, 'NO_TALK_ROW');
 });
 
-test('talk waits for the accepted job and says what it waits for', async () => {
+test('talk does not need an accepted job: finished, stopped or paused for a decision is ready; accept is a metric', () => {
+  const r = m => talk.classifyTalk({ metrics: { ...TALK, ...m } });
+  assert.equal(r({ accept: 0 }).code, 'TALK_COMPLETE'); assert.equal(r({ accept: 0 }).metrics.accept, 0);
+  assert.equal(r({ finished: false, accept: 0, stopped: true }).code, 'TALK_COMPLETE');
+  assert.equal(r({ finished: false, accept: 0, pausedForDecision: true }).code, 'TALK_COMPLETE');
+  assert.equal(r({ finished: false, accept: 0, pausedForDecision: true }).metrics.pausedForDecision, true);
+  assert.equal(r({ finished: false }).code, 'JOB_NOT_ENDED', 'a job still working is not ready');
+  assert.equal(r({ notesUndelivered: 1, notesSent: 2 }).code, 'TALK_COMPLETE', 'a queued note left undelivered by a stop does not fail the check');
+});
+
+test('talk waits for the job to end and says what it waits for', async () => {
   const s = standIn('hub-talk', [[], [{ ...TALK, finished: false, accept: 0 }], [TALK]]);
   let t = 0;
   const { c, said } = ctx(s.fetchImpl, ['y'], { waitMs: 60_000, sayEveryMs: 0, now: () => (t += 5_000) });
