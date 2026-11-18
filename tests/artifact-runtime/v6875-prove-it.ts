@@ -194,10 +194,12 @@ await provesAsync({ claim: 'v6875.prove_it.live_proof_consent', id: 'v6875.gate5
   const eng = scriptedEngine({ tasks: { 'Write the note': () => 'done' } });
   const cmd = hubCommands(eng.deps);
 
-  const id = make('Live', [outside.model, 'kimi-k3', 'model-nobody-sells-9']);
+  /* Gate 6a (item 5): a plan that names a model no account can select is blocked by the plan check before Go, so the
+     consent path is shown with selectable models only; the unselectable case is checked below. */
+  const id = make('Live', [outside.model, 'kimi-k3']);
   const offer = liveProofOffer(J(id))!;
   assert.equal(offer.sentence, `Proving this live will call ${outside.model}, at most $${LIVE_PROOF_MAX_USD.toFixed(2)}.`);
-  assert.deepEqual([offer.callable, offer.unavailable], [[outside.model], ['model-nobody-sells-9']], 'the crew’s own model is not listed; a model Squad cannot select is named as unavailable');
+  assert.deepEqual([offer.callable, offer.unavailable], [[outside.model], []], 'the crew’s own model is not listed');
   const first = cmd.go(id);
   assert.equal(first.ok, false, 'Go does not start until you have answered');
   assert.equal(first.needsLiveProofAnswer, offer.sentence, 'Go shows it');
@@ -207,7 +209,7 @@ await provesAsync({ claim: 'v6875.prove_it.live_proof_consent', id: 'v6875.gate5
   assert.deepEqual([J(id).liveProof!.decision, J(id).liveProof!.models, J(id).liveProof!.maxUsd, J(id).liveProof!.planFingerprint === fingerprint], ['approved', [outside.model], LIVE_PROOF_MAX_USD, true], 'the answer is bound to the plan it was shown with');
   const allowed = liveAllowance(J(id));
   assert.deepEqual(allowed.allowed.map(a => a.model), [outside.model], 'approved and selectable in Squad: it joins the acceptance host’s allowed list');
-  assert.deepEqual([allowed.unavailable, allowed.declined, allowed.maxUsd], [['model-nobody-sells-9'], [], LIVE_PROOF_MAX_USD]);
+  assert.deepEqual([allowed.unavailable, allowed.declined, allowed.maxUsd], [[], [], LIVE_PROOF_MAX_USD]);
   assert.deepEqual(liveAllowance({ ...J(id), approvedPlanFingerprint: 'another plan' }).allowed, [], 'a consent given for another plan does not stand');
   await until(() => J(id).tasks[0].status === 'done', 'ran');
 
@@ -220,9 +222,10 @@ await provesAsync({ claim: 'v6875.prove_it.live_proof_consent', id: 'v6875.gate5
   assert.deepEqual(cmd.go(none), { ok: true }, 'a result that calls only the crew’s models needs no extra answer');
   const gone = make('Unavailable only', ['model-nobody-sells-9']);
   assert.match(liveProofOffer(J(gone))!.sentence, /which isn’t available on your accounts\. It can be built, but it cannot be proven live\./);
-  assert.deepEqual(cmd.go(gone, { liveProof: true }), { ok: true });
-  assert.equal(J(gone).liveProof!.decision, 'declined', 'approving a model that cannot be called approves nothing');
-  await until(() => [no, none, gone].every(x => J(x).tasks[0].status === 'done'), 'the others ran');
+  const blocked = cmd.go(gone, { liveProof: true });
+  assert.equal(blocked.ok, false, 'Gate 6a: a model no account can select blocks Go (the plan check asks the Lead to fix it)');
+  assert.equal(J(gone).consentAt, undefined, 'nothing was approved');
+  await until(() => [no, none].every(x => J(x).tasks[0].status === 'done'), 'the others ran');
 });
 
 await provesAsync({ claim: 'v6875.prove_it.check_my_work', id: 'v6875.gate5.producer_checks_its_own_work_three_times_free', evidence: 'production-behavior', sourceRef: 'hubSelfCheck.selfChecker ← hub.ts runHubWorkerTurn (tool offer and dispatch) → selfCheckTask → runTaskChecks' }, async () => {
