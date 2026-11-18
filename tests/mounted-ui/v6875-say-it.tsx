@@ -10,7 +10,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { BannerSlot } from '../../src/components/TipsSlot';
-import { ensureJobsLoaded, setJobs, getJobs, newJob, type HubEngineDeps, type HubJob, type HubTask } from '../../src/utils/hub';
+import { ensureJobsLoaded, setJobs, getJobs, newJob, isJobBusy, type HubEngineDeps, type HubJob, type HubTask } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { newDefaultPosture } from '../../src/utils/spendPosture';
 import { heldEngine, role, until, connections } from '../support/fixtures';
@@ -160,10 +160,49 @@ await provesAsync({ claim: 'v6875.say_it.brief_box', id: 'v6875.gate4.new_job_op
     await click(document.querySelector('.hub-sheet-x'));
     await click(m.host.querySelector('[data-plan-reply] [data-plan-go]'));
     await until(() => !!J(made.id).consentAt, 'one Go approved the plan');
+    await until(() => !isJobBusy(made.id) && J(made.id).tasks[0].status !== 'todo', 'the approved run finished before the next case replaces the jobs'); await settle(60);
     await click([...m.host.querySelectorAll('button')].find(b => b.textContent === '＋ New job'));
     await click(m.host.querySelector('[data-brief-by-hand]'));
     assert.ok(getJobs().some(j => j.name === 'Untitled job'), '"Set it up by hand" starts the older draft');
     assert.ok(document.querySelector('[data-draft-compose]'), 'and shows the composer');
+  } finally { await m.close(); }
+});
+
+await provesAsync({ claim: 'v6875.say_it.questions_on_screen', id: 'v6875.gate4.lead_questions_appear_in_the_thread_and_answers_continue_planning', evidence: ['production-mount', 'production-behavior'], sourceRef: 'HubThreadView Entry (question → Answer) → hubCommands.answer → hubBrief.answerBriefQuestion → planJob' }, async () => {
+  let turn = 0;
+  const engine = {
+    onSpend: () => {}, getConnections: () => CONNECTIONS,
+    runTurn: async (a: Parameters<HubEngineDeps['runTurn']>[0]) => {
+      const first = (a as { messages?: Array<{ content: unknown }> }).messages?.[0]?.content; const user = typeof first === 'string' ? first : '';
+      let reply = 'done';
+      if (/Produce a plan as JSON ONLY/.test(user)) reply = turn++ === 0 ? JSON.stringify({ questions: ['Formal or friendly?', 'How long?'] })
+        : JSON.stringify({ tasks: [{ title: 'Write the note', detail: 'Friendly, short.', role: /\[(r_[^\]]+)\] — GPT/.exec(user)?.[1] ?? 'writer', dependsOn: [] }], acceptanceCriteria: [{ id: 'c1', statement: 'The note is friendly and short.', evidenceKind: 'content', verification: 'Read it.', required: true, mechanism: 'reviewer', covers: [1] }] });
+      (a as { onCost?: (n: number) => void }).onCost?.(0.001); (a as { onChunk?: (s: string) => void }).onChunk?.(reply); (a as { onFinishReason?: (s: string) => void }).onFinishReason?.('stop');
+    },
+  };
+  const m = await mount([plannedJob('Existing')], engine);
+  try {
+    await click([...m.host.querySelectorAll('button')].find(b => b.textContent === '＋ New job'));
+    await type(m.host.querySelector('[data-brief-ask]'), 'Write me a welcome note.');
+    await click(m.host.querySelector('[data-brief-start]'));
+    await until(() => (getJobs()[1]?.brief?.questions.length ?? 0) === 2, 'the Lead asked two questions');
+    await settle(60);
+    const made = () => getJobs()[1];
+    assert.equal(document.querySelector('[data-draft-compose]'), null, 'the job stays in its conversation, not the hand set-up');
+    const waiting = () => [...m.host.querySelectorAll('[data-thread-entry="question"][data-entry-status="waiting"]')];
+    assert.deepEqual(waiting().map(q => q.querySelector('.hub-thread-text')!.textContent), ['Formal or friendly?', 'How long?'], 'the questions appear in the thread');
+    assert.ok(waiting()[0].querySelector('.is-next'), 'the first Answer is the one next step');
+    assert.match(m.host.querySelector('[data-job-sticky-header] [data-need-mine]')!.textContent!, /2 questions waiting/);
+    await type(waiting()[0].querySelector('textarea'), 'Friendly.');
+    await click(waiting()[0].querySelector('[data-thread-answer-send]'));
+    assert.equal(waiting().length, 1); assert.equal(made().tasks.length, 0, 'planning waits for the second answer');
+    await type(waiting()[0].querySelector('textarea'), 'Two sentences.');
+    await click(waiting()[0].querySelector('[data-thread-answer-send]'));
+    await until(() => made().status === 'planned', 'planning continued with the answers');
+    await settle(60);
+    assert.ok(made().goal.includes('Asked “Formal or friendly?”: Friendly.'));
+    assert.ok(m.host.querySelector('[data-plan-reply] [data-plan-go]'), 'the plan arrives as one reply with one Go');
+    assert.equal(m.host.querySelector('[data-plan-check]')!.getAttribute('data-plan-check'), 'pass');
   } finally { await m.close(); }
 });
 

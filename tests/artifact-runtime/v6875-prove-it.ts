@@ -16,6 +16,7 @@ import { judgeCriterion, liveProofOffer, liveAllowance, proofSummary, evidenceLi
 import { manifestTextForAbilities } from '../../src/utils/hubCapabilitySheet';
 import { CHECK_MY_WORK_TOOL, MAX_SELF_CHECKS_PER_TURN, offersSelfCheck, selfCheckReport } from '../../src/utils/hubSelfCheck';
 import { jobThread } from '../../src/utils/hubThread';
+import { requestReplay, continueReplay, stopReplay, currentReplay, subscribeReplay, replayProgram, replayStepText, REPLAY_STEP_MS } from '../../src/utils/artifactReplay';
 import { modelRoster } from '../../src/utils/hubRoster';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { ensureJobsLoaded, setJobs, getJobs, newJob, planFingerprint, type HubJob, type HubTask } from '../../src/utils/hub';
@@ -59,8 +60,8 @@ document.getElementById('ask').addEventListener('click',function(){document.getE
 ];
 const ASK_SCRIPT: AcceptanceStep[] = [{ op: 'click', selector: '#ask' }, { op: 'assert', selector: '#asked', property: 'text', expected: 'yes' }];
 
-const acceptance = (files: Array<{ name: string; text: string }>, c: AcceptanceContract, opts: { models?: string[]; live?: { unavailable: string[]; declined: string[] } } = {}) =>
-  verifyArtifactAcceptance({ contract: c, files, entry: 'index.html', artifactFingerprint: `${contentHashOf(files)}:${Math.random()}`, contractFingerprint: `c:${Math.random()}`, deps: createStubRuntimeDeps({ models: opts.models ?? [] }).deps, live: opts.live });
+const acceptance = (files: Array<{ name: string; text: string }>, c: AcceptanceContract, opts: { models?: string[]; live?: { unavailable: string[]; declined: string[] }; modelReply?: () => Promise<string> } = {}) =>
+  verifyArtifactAcceptance({ contract: c, files, entry: 'index.html', artifactFingerprint: `${contentHashOf(files)}:${Math.random()}`, contractFingerprint: `c:${Math.random()}`, deps: createStubRuntimeDeps({ models: opts.models ?? [], ...(opts.modelReply ? { modelReply: opts.modelReply } : {}) }).deps, live: opts.live });
 
 await provesAsync({ claim: 'v6875.prove_it.driver_waits_like_a_person', id: 'v6875.gate5.slow_start_page_passes_and_never_enabled_fails', evidence: 'production-behavior', sourceRef: 'artifactAcceptance.observerProgram (settled / control / assertion retry) ← verifyArtifactAcceptance, emulated DOM' }, async () => {
   const browser = installEmulatedBrowser();
@@ -80,6 +81,11 @@ await provesAsync({ claim: 'v6875.prove_it.driver_waits_like_a_person', id: 'v68
     assert.equal(stuck.status, 'FAIL');
     assert.match(stuck.detail, /control stayed disabled/, 'a page that never enables its control fails in those words');
     assert.ok(Date.now() - t0 < 8000, 'the wait is finite');
+    /* A model that takes 2.5 s to answer: the driver keeps waiting while the host call is in flight, as a person would. */
+    const slowModel = () => new Promise<string>(res => setTimeout(() => res('Nf6'), 2500));
+    const [answered] = await acceptance(askPage('grok-4.7'), contract([{ id: 'reply', evidenceKind: 'runtime', script: [{ op: 'click', selector: '#ask' }, { op: 'assert', selector: '#reply', property: 'text', expected: 'Reply: Nf6' }] }]), { models: ['grok-4.7'], modelReply: slowModel });
+    assert.equal(answered.status, 'PASS', `an assertion waits for a model call in flight (${answered.detail})`);
+    assert.equal(answered.proof, 'proven-live', 'and a pass that rode a completed model call says so');
     const [gone] = await acceptance(slow, contract([{ id: 'missing', script: [{ op: 'click', selector: '#nope' }, { op: 'assert', selector: '#n', property: 'text', expected: '1' }] }]));
     assert.match(gone.detail, /expected element #nope is missing/);
   } finally { browser.restore(); }
@@ -250,6 +256,25 @@ await provesAsync({ claim: 'v6875.prove_it.check_my_work', id: 'v6875.gate5.prod
   assert.equal(offersSelfCheck({ codeJob: undefined }, { canWrite: false }, { checks: [{ kind: 'acceptance' }] }, 'worker'), false, 'a read-only member has nothing to fix');
   assert.equal(offersSelfCheck({ codeJob: undefined }, { canWrite: true }, { checks: [] }, 'worker'), false);
   assert.match(selfCheckReport([{ kind: 'acceptance', passed: false, target: 'c1', detail: 'needs a reviewer', inconclusive: 'unavailable' } as never], 2), /^All 0 free checks pass\. 1 could not run here/);
+});
+
+proves({ claim: 'v6875.prove_it.watch_this_check', id: 'v6875.gate5.watch_replays_the_check_steps_at_human_speed', evidence: 'production-behavior', sourceRef: 'artifactReplay.requestReplay / continueReplay / replayProgram' }, () => {
+  const seen: number[] = [];
+  const off = subscribeReplay(() => seen.push(currentReplay()?.offset ?? -1));
+  const steps: AcceptanceStep[] = [{ op: 'click', selector: '#plus' }, { op: 'reload' }, { op: 'assert', selector: '#n', property: 'text', expected: '1' }];
+  const req = requestReplay('art-1', 'The count survives a reload', steps);
+  assert.deepEqual([currentReplay()?.artifactId, currentReplay()?.offset, currentReplay()?.steps.length], ['art-1', 0, 3]);
+  const program = replayProgram(req);
+  assert.match(program, /data-locai-injected="replay"/);
+  assert.ok(program.includes(JSON.stringify(req.token)) && program.includes('"#plus"'), 'the page-side program carries the check’s own steps');
+  assert.ok(REPLAY_STEP_MS >= 600, 'a speed a person can follow');
+  assert.equal(replayStepText(req, 0), 'Click #plus'); assert.equal(replayStepText(req, 2), 'Check the text of #n is “1”');
+  continueReplay('someone-else', 2); assert.equal(currentReplay()!.offset, 0, 'only the current replay can continue');
+  continueReplay(req.token, 2); assert.equal(currentReplay()!.offset, 2, 'a reload step continues after itself');
+  assert.match(replayProgram(currentReplay()!), /start=2/);
+  stopReplay(); assert.equal(currentReplay(), null);
+  off();
+  assert.deepEqual(seen, [0, 2, -1], 'the viewer hears each change');
 });
 
 proves({ claim: 'v6875.prove_it.one_page_api', id: 'v6875.gate5.benchmark_goals_name_the_current_page_api', evidence: 'production-behavior', sourceRef: 'data/benchmarks.ts launch.goal (tiny-stateful-website)' }, () => {

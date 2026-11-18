@@ -191,7 +191,8 @@ const COLUMNS: Array<{ id: TaskStatus; label: string; tip: string }> = [
 export function historicalRecoveryContext(job:HubJob):boolean{return !!job.objectiveDisposition?.includes('rejected')||job.tasks.some(t=>!!t.holdpoint||['failed','rejected','blocked'].includes(t.finalOutcome??'')||['blocked','failed'].includes(t.status))||!!job.recoveryLog?.some(e=>e.kind==='recovery');}
 type Stage = 'draft' | 'team' | 'plan' | 'approve' | 'run' | 'review' | 'complete';
 export function shouldResumeHubDraft(job: HubJob): boolean {
-  return job.status==='draft' && !job.tasks.length && !job.archivedAt && !job.ownerStoppedAt && !jobHasExecuted(job) && deriveJobPhase(job,{running:isJobRunning(job.id),planning:isJobPlanning(job.id)})==='draft';
+  /* v6.8.7.5 Gate 4 — a job that started from the box lives in its conversation (the Lead's questions, the plan reply), never in the hand set-up. */
+  return !job.brief && job.status==='draft' && !job.tasks.length && !job.archivedAt && !job.ownerStoppedAt && !jobHasExecuted(job) && deriveJobPhase(job,{running:isJobRunning(job.id),planning:isJobPlanning(job.id)})==='draft';
 }
 
 export function stageForPhase(phase: JobPhase): Stage {

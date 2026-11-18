@@ -66,7 +66,9 @@ export function briefPromptBlock(brief: HubBrief, opts: { mayAsk: boolean }): st
     'Every numbered line must be covered by at least one success criterion. On each criterion add "covers":[<line numbers>] naming the brief lines it proves.',
     opts.mayAsk
       ? `If, and only if, you cannot plan without a fact only the owner has, reply with {"questions":["…"]} INSTEAD of a plan: at most ${MAX_BRIEF_QUESTIONS} short questions, each answerable in a sentence. You get one such reply; after the answers you must plan. Do not ask what you can reasonably decide yourself.`
-      : brief.questions.length ? 'The owner has answered your questions (they are in the goal). Plan now; do not ask again.' : '',
+      : !brief.questions.length ? ''
+        : openBriefQuestions(brief).length ? 'The owner has not answered every question. Plan now on your best reading, say what you assumed in the task details, and do not ask again.'
+          : 'The owner has answered your questions (they are in the goal). Plan now; do not ask again.',
   ].filter(Boolean).join('\n');
 }
 

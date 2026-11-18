@@ -46,7 +46,12 @@ export const ACCEPTANCE_ASSERT_PROPERTIES=['text','value','count','checked','att
 export const ACCEPTANCE_LIMITS={maxSteps:40,maxWaitMs:1500,totalWaitMs:5000,maxReloads:2,
  /** v6.8.7.5 Gate 5 — how long the driver itself waits, like a person would: for the page to settle after a load, for a
   *  control to exist and be enabled, and for an assertion to hold. Not charged to the script's own wait budget. */
- patienceMs:1500} as const;
+ patienceMs:1500,
+ /** While the page is waiting on the host (a model call in flight), the driver keeps waiting, as a person watching a
+  *  spinner would: a live model can take many seconds. Still finite. */
+ hostWaitMs:45000,
+ /** The backstop for one loaded frame. Every wait inside it is shorter. */
+ frameMs:75000} as const;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const kinds=['structural','behavioral','persistence','runtime','network','content','quality','other'];
 /** v6.8 §4.1 — verifier/reviewer replies cross the ONE Hub structured boundary.
@@ -186,13 +191,18 @@ function observerProgram(steps:AcceptanceStep[],start:number,token:string):strin
     settled (no host call in flight and the DOM quiet for a moment); a click or a type waits for its control to exist and
     be enabled; an assertion is retried until it holds or the limit passes (the script's own withinMs still wins). Every
     wait is finite. */
- const patience=${ACCEPTANCE_LIMITS.patienceMs},quiet=120,sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+ const patience=${ACCEPTANCE_LIMITS.patienceMs},hostWait=${ACCEPTANCE_LIMITS.hostWaitMs},quiet=120,sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
  const settled=async()=>{const until=Date.now()+patience;let last=Date.now();const mo=typeof MutationObserver==='function'?new MutationObserver(function(){last=Date.now();}):null;
   if(mo)mo.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});
   try{while(Date.now()<until){const busy=window.locai&&typeof window.locai.pending==='function'&&window.locai.pending()>0;if(!busy&&Date.now()-last>=quiet)break;await sleep(20);}}finally{if(mo)mo.disconnect();}};
  const usable=(el)=>!el.disabled&&el.getAttribute('aria-disabled')!=='true';
- const control=async(s,i)=>{const until=Date.now()+patience;for(;;){const el=document.querySelectorAll(s.selector)[0];if(el&&usable(el))return el;
-  if(Date.now()>=until)throw new Error(el?'step '+i+': control stayed disabled ('+s.selector+')':'step '+i+': expected element '+s.selector+' is missing');await sleep(20);}};
+ const hostBusy=()=>!!(window.locai&&typeof window.locai.pending==='function'&&window.locai.pending()>0);
+ /* Wait for ok(): give up after \`limit\` ms of the host being idle, or after hostWait ms in all. A call in flight (a live
+    model thinking) keeps the wait open; when it lands the page gets \`limit\` ms more to show the result. */
+ const waitFor=async(ok,limit,extend)=>{const t0=Date.now();let idleAt=t0;for(;;){if(ok())return true;const now=Date.now();if(extend&&hostBusy())idleAt=now;
+  if(now-t0>=hostWait||(now-idleAt>=limit&&now-t0>=limit))return false;await sleep(15);}};
+ const control=async(s,i)=>{let el;const ok=await waitFor(function(){el=document.querySelectorAll(s.selector)[0];return !!el&&usable(el);},patience,true);if(ok)return el;
+  throw new Error(el?'step '+i+': control stayed disabled ('+s.selector+')':'step '+i+': expected element '+s.selector+' is missing');};
  addEventListener('load',function(){Promise.resolve(window.locai&&window.locai.ready).then(async function(){
  try{await settled();for(let i=start;i<steps.length;i++){const s=steps[i];
  if(s.op==='reload'){send({reload:i+1,observations});return;}
@@ -201,9 +211,9 @@ function observerProgram(steps:AcceptanceStep[],start:number,token:string):strin
  if(s.op==='click'){const el=await control(s,i);el.click();await sleep(0);}
  if(s.op==='type'){const el=await control(s,i);el.value=s.value;const E=document.defaultView.Event;el.dispatchEvent(new E('input',{bubbles:true}));el.dispatchEvent(new E('change',{bubbles:true}));await sleep(0);}
  if(s.op==='assert'){const want=(s.property==='text'&&typeof s.expected==='string'?norm(s.expected):s.expected);const look=()=>{const ns=document.querySelectorAll(s.selector),e=ns[0];return s.property==='count'?ns.length:!e?undefined:s.property==='text'?visibleText(e):s.property==='attribute'?e.getAttribute(s.attribute):s.property==='checked'?!!e.checked:e.value;};
- let observed=look();const until=Date.now()+(typeof s.withinMs==='number'?s.withinMs:patience);while(observed!==want&&Date.now()<until){await sleep(10);observed=look();}
+ let observed=look();const own=typeof s.withinMs==='number';await waitFor(function(){observed=look();return observed===want;},own?s.withinMs:patience,!own);
  observations.push({step:i,observed});
- if(observed===undefined&&s.property!=='count'){send({status:'FAIL',detail:'step '+i+': expected element '+s.selector+' is missing',observations});return;}
+ if(s.property!=='count'&&!document.querySelector(s.selector)){send({status:'FAIL',detail:'step '+i+': expected element '+s.selector+' is missing',observations});return;}
  if(observed!==want){send({status:'FAIL',detail:'step '+i+': observed state differs from approved expectation',observations});return;}}
  }send({status:'PASS',detail:'Independent host driver observed every approved assertion',observations});}
  catch(e){send({status:'FAIL',detail:String(e&&e.message||e),observations});}
@@ -225,7 +235,7 @@ export async function observeArtifactCriterion(a:{files:Array<{name:string;text:
    const finish=(r:Parameters<typeof resolve>[0])=>{if(done)return;done=true;clearTimeout(timer);window.removeEventListener('message',receive);a.signal?.removeEventListener('abort',abort);for(const c of channels){c.port1.close();c.port2.close();}frame.remove();resolve(r);};
    const abort=()=>finish({status:'BLOCKED',detail:'Verification stopped by the owner.'});
    const receive=(e:MessageEvent)=>{if(e.source!==frame.contentWindow||e.data?.type!=='locai-acceptance-observed'||e.data.token!==token)return;finish(e.data);};
-   const timer=setTimeout(()=>finish({status:'BLOCKED',detail:'Independent interaction verification timed out.'}),12000);
+   const timer=setTimeout(()=>finish({status:'BLOCKED',detail:'Independent interaction verification timed out.'}),ACCEPTANCE_LIMITS.frameMs);
    window.addEventListener('message',receive);a.signal?.addEventListener('abort',abort,{once:true});
    frame.addEventListener('load',()=>{const channel=new MessageChannel();channels.push(channel);connectRuntimePort(a.session,channel.port1,a.deps,(msg,ports)=>frame.contentWindow?.postMessage(msg,'*',ports),channel.port2);},{once:true});
    document.body.appendChild(frame);
