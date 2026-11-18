@@ -1,8 +1,9 @@
 # v6.8.7.5 — Bring It Home
 
-**IN PROGRESS · Gates 4, 5, 6a and 6b done; owner checks for 6a and 6b next, then Gate 6c · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
+**IN PROGRESS · Gates 4, 5, 6a, 6b and 6c done; owner checks for 6a and 6b pending; next Gate 7 (not started) · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
+Gate 6c is done on this branch (code commit `1d59bae4` plus its docs commit). Checkpoint 3 (the next paid Hub run) will produce the `openHub` and `launcherWaitWorstMs` numbers.
 
 Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BUILD_PLAN_2026-11-17.md) ·
 [GATE_0](docs/build-contract/v6.8.7.5/GATE_0.md) (what changed, the measurements, test results, Checkpoint 0) ·
@@ -14,13 +15,14 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 [GATE_5](docs/build-contract/v6.8.7.5/GATE_5.md) (Prove it: rehearsed or proven live, consent, manifest, patient driver, check_my_work, hub-chess probe) ·
 [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md) (Checkpoint 2 fixes: checks isolated, one-turn reviewer, one time limit, viewer cost, model ids, Expand, box first, run the checks again) ·
 [GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md) (packs, the remote lane and provider copies: code map, packs, default pack under the cap, one writer at a time; delete the provider's copy, Antigravity decision, retention line) ·
+[GATE_6C](docs/build-contract/v6.8.7.5/GATE_6C.md) (a running Hub job crowds the polls; Hub provider streams counted; launcher wait on the hub-chess receipt) ·
 [v6.8.7.4 RESUME as it closed](docs/build-contract/v6.8.7.4/RESUME_AT_CLOSE.md).
 
 ## Next steps
 
 1. **Owner check for 6a** on the Mac: [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md).
 2. **Owner check for 6b** on the Mac: [GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md).
-3. **Gate 6c** in a fresh session (not started).
+3. **Gate 7** in a fresh session (not started).
 
 ## Questions for Ty
 
@@ -52,6 +54,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - **Gates 4-5:** quick lane ESCALATED, E1, E2, E3, E4 (719 s over 240 s; 97 changed files; 215 ran, 83 deferred). Every test that ran passed; only the known Swift NOT RUN lines fail. 207 of 207 related files passed on their own; probe tests 343/343; tsc and design check pass. Sandbox CI on the tip showed success (read only, not release). Details in GATE_4 and GATE_5.
 - **Gate 6a:** quick lane ESCALATED and one file failed, since moved: E1, E2, E3, E4 (1243 s over 240 s; 112 changed files; 215 ran, 213 deferred). `tests/recovery-review/discard-draft.tsx` failed (box-first screen); moved after the lane, it and all 8 `recovery-review` files pass alone. Wide run before the registration: all related files pass; tsc, design check pass; probe tests 343/343. Details in GATE_6A.
 - **Gate 6b:** quick lane ESCALATED (UNCOVERED, E1, E4) after slice B; no file failed. See GATE_6B.
+- **Gate 6c:** quick lane ESCALATED (UNCOVERED, E1, E4; 141 changed files; 216 ran, 221 deferred); no file failed. See GATE_6C.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 
