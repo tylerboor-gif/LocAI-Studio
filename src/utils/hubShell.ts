@@ -24,6 +24,7 @@ import {
 import { effectiveChecks } from './hubLifecycle';
 import { canArchiveJob } from './hubMissionControl';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
+import { spendingAuthority } from './fullSendAuthority';
 import type { ChatProject } from './projectChat';
 
 // ── The header's status sentence ─────────────────────────────────────────────
@@ -76,13 +77,14 @@ export function jobStatusSentence(job: Pick<HubJob, 'tasks' | 'objectiveDisposit
 // ── The Job settings summary ─────────────────────────────────────────────────
 const REVIEW_WORDS = { 'final-output': 'review at the end', 'every-task': 'review every task', off: 'no review' } as const;
 
-export function jobSettingsSummary(settings: HubJob['settings']): string {
-  const posture = settings.spendPosture;
-  const mode = posture ? (posture.mode === 'hard' ? 'Hard stop' : 'Advisory') : settings.jobCeilingUsd > 0 ? 'Hard stop' : 'Advisory';
-  const target = posture?.targetUsd ?? settings.jobCeilingUsd ?? 0;
+/** The settings summary. Advisory or Hard stop is what the broker enforces (spendingAuthority), not a guess. */
+export function jobSettingsSummary(job: Pick<HubJob, 'settings'>): string {
+  const settings = job.settings;
+  const authority = spendingAuthority(job as HubJob);
+  const target = authority.targetUsd;
   const parallel = Math.max(1, settings.maxParallel || 1);
   return [
-    mode,
+    authority.knownCeilingMode === 'hard' ? 'Hard stop' : 'Advisory',
     target > 0 ? `target ${fmtUsd(target)}` : 'no target',
     parallel === 1 ? 'one at a time' : `${parallel} at once`,
     REVIEW_WORDS[reviewPolicyOf(settings)],
@@ -295,7 +297,7 @@ export function jobShell(job: HubJob, project: ChatProject | null, actions: JobA
       questions: waitingOnOwner(job).questions.length,
       blocked: job.tasks.filter(t => t.status === 'blocked').length,
     }),
-    summary: jobSettingsSummary(job.settings),
+    summary: jobSettingsSummary(job),
     labels: {
       fullSend: fs ? (fs.uncapped ? ' · 🤘 Full Send (no hard stop)' : ' · 🤘 Full Send') : '',
       approvalBlockers: blockers.length, runnable: runnableEstimate(job), planRange: planRange(job), noLead, direct,
