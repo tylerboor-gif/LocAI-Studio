@@ -128,9 +128,12 @@ export function buildLanes(inputs: LaneInputs, job?: Pick<HubJob, 'roles' | 'cod
   });
 }
 
-/** Folders of the pack a checkpoint may change. A checkpoint can only write inside the pack; credential and workflow folders are never offered. */
-export function allowedPathsOf(pack: Pick<Pack, 'folders'>): string[] {
-  return [...new Set(pack.folders.filter(f => f.ticked && f.path && !f.path.startsWith('.') && !f.path.startsWith('docs/qualification')).map(f => `${f.path.replace(/\/+$/, '')}/`))].sort().slice(0, 100);
+/** What a checkpoint may change: the pack's ticked folders, and its top-level files by name. A checkpoint can only write
+ *  inside the pack; hidden folders (credentials, workflows) and qualification evidence are never offered. */
+export function allowedPathsOf(pack: Pick<Pack, 'folders' | 'entries'>): string[] {
+  const folders = pack.folders.filter(f => f.ticked && f.path && !f.path.startsWith('.') && !f.path.startsWith('docs/qualification')).map(f => `${f.path.replace(/\/+$/, '')}/`);
+  const top = pack.folders.some(f => f.ticked && !f.path) ? pack.entries.map(e => e.path).filter(p => !p.includes('/') && !p.startsWith('.')) : [];
+  return [...new Set([...folders, ...top])].sort().slice(0, 100);
 }
 const packFacts = (view: PackView): BuildSheet['pack'] => ({ count: view.pack!.count, cap: view.pack!.cap.maxEntries, bytes: view.pack!.bytes, omit: [...(view.choice?.omit ?? [])].sort(), add: [...(view.choice?.add ?? [])].sort() });
 
@@ -150,7 +153,8 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   const lane = lanes.find(l => l.id === (prior?.environmentId ?? job.codeJob?.remote?.environmentId) && l.enabled) ?? lanes.find(l => l.enabled && l.writer && job.roles.some(r => r.canWrite && r.provider === l.writer!.provider)) ?? lanes.find(l => l.enabled);
   if (!lane?.writer) return { ...none(lanes.map(l => l.reason).filter(Boolean).join(' ') || 'No provider can run a remote check.'), pack: view.pack, view };
   const checks = (prior?.checks ?? job.codeJob.profile?.required ?? status.profile?.required ?? status.scripts?.proposal.required ?? []).filter(s => available.includes(s)).slice(0, 12);
-  const scripts = [...new Set([...checks, ...(status.scripts?.proposal.required ?? []), ...(status.scripts?.proposal.advisory ?? [])])].filter(s => available.includes(s)).slice(0, 12);
+  /* Offered as switches: what is chosen, then the launcher's proposal for this copy, then its other scripts, twelve at most. */
+  const scripts = [...new Set([...checks, ...(status.scripts?.proposal.required ?? []), ...(status.scripts?.proposal.advisory ?? []), ...available])].filter(s => available.includes(s)).slice(0, 12);
   const target = job.settings.jobCeilingUsd > 0 ? job.settings.jobCeilingUsd : 5;
   const sheet: BuildSheet = {
     environmentId: lane.id, writer: lane.writer, pack: packFacts(view), checks,

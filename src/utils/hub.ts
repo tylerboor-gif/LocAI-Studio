@@ -1623,7 +1623,9 @@ export function isHistoricalJob(job: HubJob): boolean {
   return job.status === 'done' && !job.finalReview?.artifactIds.length;
 }
 /* v6.8.7.5 Gate 1 — `thread` is additive like `log`: the owner may still ask a member "why did you do it that way?" after the job settles. */
-const HISTORY_WRITABLE = new Set<keyof HubJob>(['archivedAt', 'events', 'log', 'recoveryLog', 'totalUsd', 'spendByRole', 'spendEvidence', 'updatedAt', 'thread']);
+const HISTORY_WRITABLE = new Set<keyof HubJob>(['archivedAt', 'events', 'log', 'recoveryLog', 'totalUsd', 'spendByRole', 'spendEvidence', 'updatedAt', 'thread',
+  /* v6.8.7.5 Gate 7 — a ticket job's record of what happened after the run ended: the diff summary and the draft pull request. It changes no task, evidence or spend. */
+  'build']);
 let historyRefusals = 0;
 /** How many history mutations were refused this session (diagnostics/tests). */
 export function historyRefusalCount(): number { return historyRefusals; }

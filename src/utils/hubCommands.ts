@@ -106,6 +106,9 @@ export function hubCommands(deps: HubEngineDeps) {
     if (stored) job.brief = stored;
     job.roles = brief.roles ?? [];
     if (ticket && input.ticket) {
+      /* In the remote lane every worker task is a remote gate, and a gate needs a member that may write. A read-only
+         checker cannot run one, so a ticket job's crew is the Lead and the members that write. */
+      job.roles = job.roles.filter(r => r.kind === 'lead' || r.canWrite);
       /* The same state "Make contained code job" set by hand, on the ticket's repository; the copy is staged below, before planning. */
       job.ticketIds = [ticket.id];
       job.codeJob = { mode: 'fix', source: { kind: 'root', rootId: input.ticket.rootId }, staging: { startedAt: Date.now() } };

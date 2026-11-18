@@ -198,6 +198,7 @@ export function __useLegacyTicketFixture():void {legacyFixture=true;}
 export const isLegacyTicketFixture=()=>legacyFixture;
 export function useTicketSyncError():string {return useSyncExternalStore(subscribeTickets,()=>syncError,()=>syncError);}
 const LINK_FIELDS=['reviewPr','routes','diagnoses','evidence','attachmentIds','repoRootId','repoSnapshotId','jobId','workplanId','taskIds','artifactIds','context','diagnosisPolicy','diagnosisModel','attachmentEgress','sourceRefs','origin','expected','proposedDirection','unresolvedQuestions','resolution','resolutionEvidence','resolutionHistory'] as const;
+const reviewWhileDraftPr=(t:Ticket):Ticket=>t.reviewPr&&['backlog','planned','partial','in-progress','reopened'].includes(t.status)?{...t,status:'review'}:t;
 function localLinks(t:Ticket):Partial<Ticket>{const out:Partial<Ticket>={};for(const k of LINK_FIELDS)Object.assign(out,{[k]:t[k]});return out;}
 
 let tickets: Ticket[] = [];
@@ -344,7 +345,8 @@ export function setTickets(next: Ticket[] | ((prev: Ticket[]) => Ticket[])): voi
   else {
     const protectedRows=tickets.filter(t=>t.github||t.localKind==='orphan');
     const protectedMap=new Map(protectedRows.map(t=>[t.id,t]));
-    tickets=[...protectedRows.map(previous=>({...previous,...localLinks(proposed.find(t=>t.id===previous.id)??previous)})),...proposed.filter(t=>!protectedMap.has(t.id)).map(t=>({...t,github:undefined,localKind:'unsent' as const,status:'draft' as const,awaitingOwnerReview:true}))];
+    /* v6.8.7.5 Gate 7 — GitHub owns a GitHub ticket's state, so a local change cannot set its status. One local fact does move it: a draft pull request a Hub job opened (reviewPr) reads Review while the issue is open. */
+    tickets=[...protectedRows.map(previous=>reviewWhileDraftPr({...previous,...localLinks(proposed.find(t=>t.id===previous.id)??previous)})),...proposed.filter(t=>!protectedMap.has(t.id)).map(t=>({...t,github:undefined,localKind:'unsent' as const,status:'draft' as const,awaitingOwnerReview:true}))];
   }
   emit(); persist();
 }
