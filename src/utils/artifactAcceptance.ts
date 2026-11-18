@@ -1,6 +1,7 @@
 import {composeSrcdoc,ARTIFACT_SANDBOX} from './interactiveArtifact';
 import {RUNTIME_GUEST_SHIM} from './artifactRuntimeGuest';
-import {openRuntimeSession,endRuntimeSession,type RuntimeDeps,type RuntimeSession,runtimeReceipts,runtimeInFlight,type RuntimeReceipt,RUNTIME_MAX_TIMEOUT_MS} from './artifactRuntimeHost';
+import {openRuntimeSession,endRuntimeSession,type RuntimeDeps,type RuntimeSession,runtimeReceipts,type RuntimeReceipt,RUNTIME_DEFAULT_TIMEOUT_MS} from './artifactRuntimeHost';
+import {settleCheckCalls} from './acceptanceSettle';
 import {connectRuntimePort} from './runtimeDeps';
 import {validateRuntimeManifest} from './runtimeAuthority';
 import {safeDiagnostic} from './runtimeContract';
@@ -48,8 +49,9 @@ export const ACCEPTANCE_LIMITS={maxSteps:40,maxWaitMs:1500,totalWaitMs:5000,maxR
   *  control to exist and be enabled, and for an assertion to hold. Not charged to the script's own wait budget. */
  patienceMs:1500,
  /** While the page is waiting on the host (a model call in flight), the driver keeps waiting, as a person watching a
-  *  spinner would: a live model can take many seconds. Still finite. */
- hostWaitMs:45000,
+  *  spinner would: a live model can take many seconds. Still finite. v6.8.7.5 Gate 6a: the SAME number as the host's own
+  *  limit for one call (artifactRuntimeHost.RUNTIME_DEFAULT_TIMEOUT_MS), so the two never disagree. */
+ hostWaitMs:RUNTIME_DEFAULT_TIMEOUT_MS,
  /** The backstop for one loaded frame. Every wait inside it is shorter. */
  frameMs:75000} as const;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -247,17 +249,29 @@ export async function observeArtifactCriterion(a:{files:Array<{name:string;text:
  return {status:'BLOCKED',detail:'No observable assertion followed the reload.',observations};
 }
 export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;files:Array<{name:string;text:string}>;entry:string;artifactFingerprint:string;contractFingerprint?:string;previousResults?:AcceptanceResult[];deps:RuntimeDeps;signal?:AbortSignal;blocked?:string;review?:(criterion:AcceptanceCriterion)=>Promise<{status:AcceptanceStatus;detail:string}>;
+ /** v6.8.7.5 Gate 6a — every reviewer criterion this run will judge, in ONE turn (hubReviewer.ts). Preferred over `review`. */
+ reviewBatch?:(criteria:AcceptanceCriterion[])=>Promise<Map<string,{status:AcceptanceStatus;detail:string}>>;
  /** v6.8.7.5 Gate 5 — models the plan names that could not be called here: not selectable on your accounts, or you chose to go without live proof. */
  live?:{unavailable:string[];declined:string[]}}):Promise<AcceptanceResult[]>{
  const manifestFile=a.files.find(f=>f.name==='locai.runtime.json');const manifest=manifestFile?validateRuntimeManifest(manifestFile.text):undefined;
- const session=openRuntimeSession({artifactId:`acceptance:${a.artifactFingerprint}`,revision:0,title:'Approved artifact acceptance',request:manifest?.ok?manifest.manifest:undefined,stateCapabilities:manifest?.manifest?.capabilities??[]});
+ /* v6.8.7.5 Gate 6a — EACH CHECK OWNS ITS HOST SESSION. One session used to serve every criterion, so a call the last click
+    of one check started was still running when the next check began: its receipt landed in the next check's slice and the
+    next check's identical first request was refused as a silent re-send. Now each check opens its own session, does not end
+    while a call it started is in flight (settleCheckCalls: wait, then cancel and record), and the next one starts clean. */
+ const openCheckSession=()=>openRuntimeSession({artifactId:`acceptance:${a.artifactFingerprint}`,revision:0,title:'Approved artifact acceptance',request:manifest?.ok?manifest.manifest:undefined,stateCapabilities:manifest?.manifest?.capabilities??[]});
  const results:AcceptanceResult[]=[];
- try{for(const c of a.contract.criteria){
-  let invalid:string|undefined;
-  if(c.mechanism==='host-script')try{validateAcceptanceScript(c.script,c.id);}catch(e){invalid=safeDiagnostic(e);}
+ const invalidOf=(c:AcceptanceCriterion)=>{if(c.mechanism!=='host-script')return undefined;try{validateAcceptanceScript(c.script,c.id);return undefined;}catch(e){return safeDiagnostic(e);}};
+ const previousOf=(c:AcceptanceCriterion)=>!invalidOf(c)&&!acceptanceObservabilityLimit(c)&&a.contractFingerprint&&!a.signal?.aborted&&!a.blocked?[...(a.previousResults??[])].reverse().find(r=>r.criterionId===c.id&&r.contractFingerprint===a.contractFingerprint&&r.artifactFingerprint===a.artifactFingerprint&&(r.status==='PASS'||r.status==='FAIL')):undefined;
+ /* The reviewer criteria this run will judge, asked together the first time one is reached. */
+ const toReview=a.contract.criteria.filter(c=>c.mechanism==='reviewer'&&!c.machineUnavailable&&!acceptanceObservabilityLimit(c)&&!previousOf(c));
+ let reviewed:Promise<Map<string,{status:AcceptanceStatus;detail:string}>>|undefined;
+ for(const c of a.contract.criteria){
+  const session=openCheckSession();
+  try{
+  const invalid=invalidOf(c);
   const limit=acceptanceObservabilityLimit(c);
-  const previous=!invalid&&!limit&&a.contractFingerprint?[...(a.previousResults??[])].reverse().find(r=>r.criterionId===c.id&&r.contractFingerprint===a.contractFingerprint&&r.artifactFingerprint===a.artifactFingerprint&&(r.status==='PASS'||r.status==='FAIL')):undefined;
-  if(previous&&!a.signal?.aborted&&!a.blocked){results.push(previous);continue;}
+  const previous=previousOf(c);
+  if(previous){results.push(previous);continue;}
   const receiptStart=runtimeReceipts(session.artifactId,session.revision).length;
   let r:Pick<AcceptanceResult,'status'|'detail'|'observations'|'proof'>;
   if(a.signal?.aborted)r={status:'BLOCKED',detail:'Verification stopped by the owner.'};
@@ -265,16 +279,13 @@ export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;fi
   else if(limit)r={status:'UNVERIFIED',detail:limit};
   else if(c.mechanism==='owner'||c.machineUnavailable)r={status:'NOT EXERCISED',detail:c.machineUnavailable??c.ownerDisclosure??'Owner judgment required.'};
   else if(a.blocked)r={status:'BLOCKED',detail:a.blocked};
+  else if(c.mechanism==='reviewer'&&a.reviewBatch){reviewed??=a.reviewBatch(toReview);r=(await reviewed).get(c.id)??{status:'BLOCKED',detail:'The reviewer returned no verdict for this criterion.'};}
   else if(c.mechanism==='reviewer')r=a.review?await a.review(c):{status:'BLOCKED',detail:'Budgeted criterion reviewer unavailable.'};
   else try{r=await observeArtifactCriterion({files:a.files,entry:a.entry,criterion:c,session,deps:a.deps,signal:a.signal});}catch(e){r={status:'BLOCKED',detail:safeDiagnostic(e)};}
-  /* v6.7.9.1 §0B.6 — never judge or close the session while this criterion's
-     dispatched runtime call is still in flight (bounded provider retry/backoff):
-     wait, bounded by the host's own runtime timeout, for its terminal receipt. */
-  if(r.status==='FAIL'&&c.mechanism==='host-script'&&!a.signal?.aborted){
-   const until=Date.now()+RUNTIME_MAX_TIMEOUT_MS;
-   const pending=()=>runtimeInFlight(session.id)>0;
-   while(pending()&&Date.now()<until&&!a.signal?.aborted)await new Promise(res=>setTimeout(res,50));
-  }
+  /* v6.7.9.1 §0B.6, v6.8.7.5 Gate 6a — never judge or close a check while a host call it started is in flight, whatever
+     the page showed: wait for its receipt (bounded by the host's own limit), else cancel it and record that. */
+  const settled=await settleCheckCalls(session.id,a.signal);
+  if(settled.cancelled)r={...r,detail:`${r.detail} A host call this check started was still running after ${Math.round(settled.waitedMs/1000)} s; it was cancelled and is recorded below.`};
   const observedReceipts=runtimeReceipts(session.artifactId,session.revision).slice(receiptStart).filter(r=>r.sessionId===session.id).map(({requestId,sessionId,capability,target,authority,dispatched,states,spendUsd,schemaStatus,error,delivered})=>({requestId,sessionId,capability,target,authority,dispatched,states,spendUsd,schemaStatus,error,delivered}));
   /* v6.7.9.1 §0B.5/§0B.6 — provider truth and artifact truth are separate.
      A failed observation while a model/tool call of this criterion failed on
@@ -291,6 +302,7 @@ export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;fi
      was rehearsed or proven live. */
   r={...r,...judgeCriterion(c,r,observedReceipts,a.live)};
   results.push({...r,runtimeReceipts:observedReceipts,criterionId:c.id,at:Date.now(),artifactFingerprint:a.artifactFingerprint,contractFingerprint:a.contractFingerprint,boundary:(globalThis as {__LOCAI_EMULATED_BROWSER__?:boolean}).__LOCAI_EMULATED_BROWSER__?'production observer · emulated DOM':'production isolated iframe observer'});
- }}finally{endRuntimeSession(session.id,'closed');}
+  }finally{endRuntimeSession(session.id,'closed');}
+ }
  return results;
 }

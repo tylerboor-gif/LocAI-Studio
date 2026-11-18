@@ -224,3 +224,20 @@ export function evidenceLines(script: readonly AcceptanceStep[] | undefined, r: 
     return { ...base, state: i === stoppedAt ? 'stopped' as const : 'done' as const };
   });
 }
+
+// ── 5. A declared model no check called (v6.8.7.5 Gate 6a) ───────────────────
+/** Models the plan's host abilities name that no check's host record shows a call to (latest result per criterion). */
+export function uncalledModels(job: Pick<HubJob, 'acceptanceEvidence' | 'hostAbilities'>): string[] {
+  const named = [...new Set(job.hostAbilities?.models ?? [])];
+  if (!named.length || !job.acceptanceEvidence?.length) return [];
+  const latest = new Map<string, AcceptanceResult>();
+  for (const r of job.acceptanceEvidence) { const prev = latest.get(r.criterionId); if (!prev || r.at >= prev.at) latest.set(r.criterionId, r); }
+  const called = new Set([...latest.values()].flatMap(r => (r.runtimeReceipts ?? []).filter(c => c.capability === 'model.invoke').map(refusedModel)));
+  return named.filter(m => !called.has(m));
+}
+
+/** One line, or empty: "No check called grok-4.7, which the plan says the result calls." */
+export function uncalledModelsLine(job: Pick<HubJob, 'acceptanceEvidence' | 'hostAbilities'>): string {
+  const m = uncalledModels(job);
+  return m.length ? `No check called ${m.join(', ')}, which the plan says the result calls.` : '';
+}

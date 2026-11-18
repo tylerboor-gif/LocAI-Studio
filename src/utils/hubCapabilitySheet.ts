@@ -20,6 +20,7 @@ import { ACCEPTANCE_LIMITS, ACCEPTANCE_STEP_OPS, ACCEPTANCE_ASSERT_PROPERTIES } 
 import { MAX_PLAN_TASKS } from './hubPlanContract';
 import { toolsFor } from './toolCapabilities';
 import { registryKeyFor } from './providerNames';
+import { selectableModelIds } from './hubSelectable';
 
 // ── What a plan says its result will ask the host for ───────────────────────
 export interface HostAbilities {
@@ -143,7 +144,9 @@ export function leadSheet(job: Pick<HubJob, 'roles' | 'settings' | 'codeJob'>, o
     '  mechanism "owner": only the owner can judge it. It MUST carry "ownerDisclosure" saying why a machine cannot.',
     '  evidenceKind "runtime" means the criterion holds only if a live model or tool call really happened (for example "the model replies with a move"). LocAI will not pass it on a rehearsal.',
     '  A page that loads is not proof that it works. Do not call a structural check proof of behaviour.',
-    'HOST ABILITIES. If the result is a web page that saves its state, calls a model, searches the web or reads its own files, say so with top-level "hostAbilities":{"saveState":true|false,"models":["<exact model id the owner named>"],"webSearch":true|false,"readFiles":true|false}. LocAI builds the page\'s permission file from it and hands it to the producer; a model the crew does not include is listed for the owner before Go. Omit hostAbilities when the result needs none.',
+    'HOST ABILITIES. If the result is a web page that saves its state, calls a model, searches the web or reads its own files, say so with top-level "hostAbilities":{"saveState":true|false,"models":["<exact id from SELECTABLE MODELS>"],"webSearch":true|false,"readFiles":true|false}. LocAI builds the page\'s permission file from it and hands it to the producer; a model the crew does not include is listed for the owner before Go. Omit hostAbilities when the result needs none.',
+    /* v6.8.7.5 Gate 6a — the Lead is told the ids it may name (the same test the plan check applies). */
+    `SELECTABLE MODELS (exact ids the owner's accounts can call; a page may call only these; match the owner's words to one of them): ${selectableModelIds().join(', ') || 'none right now'}.`,
     'SEATS (assign tasks by role id):',
     ...job.roles.map(seatLine),
     `LIMITS. A page gets at most ${DEFAULT_HOST_POLICY.maxCallsPerSession} host calls and $${DEFAULT_HOST_POLICY.maxSpendUsd.toFixed(2)} per session. A check script has at most ${ACCEPTANCE_LIMITS.maxSteps} steps.`,

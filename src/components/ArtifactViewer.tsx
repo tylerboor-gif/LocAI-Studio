@@ -10,7 +10,8 @@ import { openRuntimeSession, endRuntimeSession, runtimeSession } from '../utils/
 import { connectRuntimePort, denyPendingForSession, productionRuntimeDeps, setRuntimeLifecycleReporter } from '../utils/runtimeDeps';
 import { RuntimeSessionPanel, RuntimePermissionOverlay } from './RuntimePanel';
 import { loadArtifactSnapshot } from '../utils/artifactSnapshots';
-import { recordExecution } from '../utils/telemetry';
+import { ownerPlayLedgerRow } from '../utils/runtimeSpendRow';
+import { recordLedger } from '../utils/ledger';
 import { useEscape, usePinnedArtifactFiles } from '../utils/hubUiHelpers';
 import type { ChatProject } from '../utils/projectChat';
 import { standaloneInteractiveRecords, type HubJob } from '../utils/hub';
@@ -235,7 +236,11 @@ export function ArtifactViewer({
   const Evidence = headerSummary ? 'details' : 'div';
   return (
     <section ref={viewer} className={`artifact-viewer${expanded ? ' is-expanded' : ''}`} role="dialog" aria-modal={expanded || undefined} data-artifact-sheet={expanded ? 'full-window' : undefined} aria-label={manifest.title} data-artifact-expanded={expanded} data-artifact-ready={ready} data-artifact-preview-state={frameError?'render-error':ready?'ready':'loading'}>
-      {headerSummary && <div className="artifact-viewer-summary">{headerSummary}</div>}
+      {/* v6.8.7.5 Gate 6a — the full-window sheet is the artifact. In it the frame was the only part allowed to shrink, so the
+          revision summary, the Runtime II panel (up to eight receipts) and the file list kept their height and the page got
+          what was left: 168 px of a 900 px window, measured with the app's CSS in Chromium. They stay on the stage; the sheet
+          keeps only the header (Collapse, Reload) and the one-line host status, and the frame fills the rest. */}
+      {headerSummary && !expanded && <div className="artifact-viewer-summary">{headerSummary}</div>}
       <header className={`artifact-viewer-head${headerSummary ? ' has-summary' : ''}`}>
         <Evidence className={headerSummary ? 'artifact-viewer-evidence' : undefined}>
           {headerSummary && <summary>Revision evidence · r{manifest.revision}</summary>}
@@ -296,10 +301,10 @@ export function ArtifactViewer({
       </div>
       {exportError && <p role="alert">{exportError}</p>}
       <ArtifactHostLine sessionId={runtimeSessionId} />
-      <RuntimeSessionPanel sessionId={runtimeSessionId} prompts={false} />
-      <footer className="artifact-viewer-files">
+      {!expanded && <RuntimeSessionPanel sessionId={runtimeSessionId} prompts={false} />}
+      {!expanded && <footer className="artifact-viewer-files">
         {manifest.files.map(name => <span key={name}>{name}</span>)}
-      </footer>
+      </footer>}
     </section>
   );
 }
@@ -368,6 +373,7 @@ function liveRuntimeDeps(manifest: import('../utils/interactiveArtifact').Intera
       const r = await handleArtifactStateRequest({ request: { protocol: ARTIFACT_BRIDGE_PROTOCOL, type: 'request', requestId: `rt${Date.now().toString(36)}`, capability: a.capability, payload: a.payload } as never, manifest, artifactId: a.artifactId, revision: a.revision });
       return { ok: r.ok, value: r.value, error: r.error };
     },
-    recordSpend: r => { recordExecution({ surface: 'artifact-runtime', provider: r.provider, model: r.model, usd: r.usd, spendClassification: r.usd == null ? 'unknown' : 'measured', jobId: `artifact:${r.artifactId}`, taskId: `r${r.revision}` } as never); },
+    /* v6.8.7.5 Gate 6a — a ledger row (which also records telemetry), filed under the job that made the artifact. */
+    recordSpend: r => { recordLedger(ownerPlayLedgerRow(r)); },
   });
 }

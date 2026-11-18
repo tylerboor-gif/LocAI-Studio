@@ -13,6 +13,7 @@ import { makeBrief, briefGoal, briefLines, readLeadQuestions, readBriefCoverage,
 import { sizeFromFacts, jobSize, sizeFacts } from '../../src/utils/hubSize';
 import { showStageStrip } from '../../src/utils/hubNextStep';
 import { planCheck, fixRequest, fileCollisions, liveNeeds } from '../../src/utils/hubPlanCheck';
+import { selectableModelIds } from '../../src/utils/hubSelectable';
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestForAbilities, manifestTextForAbilities } from '../../src/utils/hubCapabilitySheet';
 import { validateRuntimeManifest } from '../../src/utils/runtimeAuthority';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -36,7 +37,11 @@ function leadEngine(replies: unknown[]) {
       let reply = 'done';
       if (/HOST CRITERIA/.test(user)) { prompts.verifier.push(user); reply = JSON.stringify({ scripts: [{ steps: [{ op: 'click', selector: '#go' }, { op: 'assert', selector: '#out', property: 'text', expected: 'ok' }] }] }); }
       else if (/Produce a plan as JSON ONLY|PROTOCOL REPAIR/.test(user)) { prompts.plan.push(user); const next = queue.shift(); reply = typeof next === 'string' ? next : JSON.stringify(next ?? { tasks: [] }); }
-      else if (/CRITERION:/.test(user) && /ARTIFACT:/.test(user)) reply = JSON.stringify({ status: 'PASS', detail: 'fixture reviewer' });
+      else if (/CRITERION:/.test(user) && /ARTIFACT:/.test(user)) {
+        /* Gate 6a: one reviewer turn judges every reviewer criterion, verdicts first. */
+        const ids = (JSON.parse(user.split('\n').find(l => l.startsWith('EACH CRITERION: '))!.slice(16)) as Array<{ id: string }>).map(c => c.id);
+        reply = JSON.stringify({ verdicts: Object.fromEntries(ids.map(i => [i, 'PASS'])), details: Object.fromEntries(ids.map(i => [i, 'fixture reviewer'])) });
+      }
       else if (/The crew finished/.test(user)) reply = '{"outcome":"achieved","summary":"ok","defects":[],"checks":[]}';
       else prompts.task.push(user);
       (a as { onCost?: (n: number) => void }).onCost?.(0.001); (a as { onChunk?: (s: string) => void }).onChunk?.(reply); (a as { onFinishReason?: (s: string) => void }).onFinishReason?.('stop');
@@ -198,11 +203,15 @@ proves({ claim: 'v6875.say_it.plan_check_lines', id: 'v6875.gate4.plan_check_lin
   assert.deepEqual(bad.lines[3].details, ['index.html: “A” and “B”']);
   assert.deepEqual(bad.failed.map(l => l.id), ['criteria', 'dependencies', 'seats', 'files']);
   const live = planCheck({ ...base, tasks: [t('A')], acceptanceContract: { ...base.acceptanceContract!, criteria: [{ ...base.acceptanceContract!.criteria[0], mechanism: 'reviewer' }] }, hostAbilities: { saveState: true, models: ['kimi-k2.6', 'model-nobody-sells-9'], webSearch: false, readFiles: false } })!;
-  assert.equal(live.ok, true, 'a live need is listed, never a failure');
+  /* Gate 6a: a named model no account can select is a failed line (it blocks Go); only selectable ones are live needs. */
+  assert.equal(live.ok, false, 'a model that is not selectable fails the check');
   assert.deepEqual(live.live, [{ model: 'model-nobody-sells-9', selectable: false }], 'only models the crew does not include');
-  const line = live.lines.find(l => l.id === 'live')!;
-  assert.match(line.text, /The result calls model-nobody-sells-9, which is not on this crew\. Go will ask you before proving that live/);
-  assert.match(line.details[0], /isn’t available on your accounts/);
+  assert.match(live.lines.find(l => l.id === 'models')!.text, /model-nobody-sells-9, which is not a model your accounts can select/);
+  assert.equal(live.lines.find(l => l.id === 'live'), undefined, 'and it is not offered for live proof');
+  const selectableOutside = selectableModelIds().find(m => !crew().some(r => r.model === m))!;
+  const consent = planCheck({ ...base, tasks: [t('A')], acceptanceContract: { ...base.acceptanceContract!, criteria: [{ ...base.acceptanceContract!.criteria[0], mechanism: 'reviewer' }] }, hostAbilities: { saveState: true, models: [selectableOutside], webSearch: false, readFiles: false } })!;
+  assert.equal(consent.ok, true, 'a selectable live need is listed, never a failure');
+  assert.match(consent.lines.find(l => l.id === 'live')!.text, new RegExp(`The result calls ${selectableOutside.replace(/[.]/g, '\\.')}, which is not on this crew\\. Go will ask you before proving that live`));
   assert.deepEqual(liveNeeds({ roles: crew(), hostAbilities: undefined }), []);
 });
 

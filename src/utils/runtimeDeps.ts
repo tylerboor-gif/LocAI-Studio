@@ -131,7 +131,7 @@ export function productionRuntimeDeps(io: {
   readArtifactFile(artifactId: string, revision: number, path: string): Promise<{ text: string } | null>;
   readWorkspaceFile(jobId: string | undefined, path: string): Promise<{ text: string } | null>;
   state(a: { capability: 'state.read' | 'state.write'; payload: unknown; artifactId: string; revision: number }): Promise<{ ok: boolean; value?: unknown; error?: string }>;
-  recordSpend(r: { provider: string; model: string; usd: number | null; artifactId: string; revision: number; benchmarkId?: string }): void;
+  recordSpend: RuntimeDeps['recordSpend'];
 }): RuntimeDeps {
   const mime = (p: string) => (p.endsWith('.json') ? 'application/json' : /\.(md|txt|csv|html?|css|js)$/i.test(p) ? 'text/plain' : 'application/octet-stream');
   return {

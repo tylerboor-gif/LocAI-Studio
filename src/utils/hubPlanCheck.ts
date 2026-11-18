@@ -13,9 +13,9 @@
 import type { HubJob, HubTask, PlanApprovalBlocker } from './hub';
 import { validateTaskDependencies, assignmentCapabilityProblems, expectationOf } from './hub';
 import { uncoveredLines } from './hubBrief';
-import { modelRoster } from './hubRoster';
+import { selectableRosterEntry } from './hubSelectable';
 
-export type PlanCheckId = 'brief' | 'criteria' | 'dependencies' | 'seats' | 'files' | 'live';
+export type PlanCheckId = 'brief' | 'criteria' | 'dependencies' | 'seats' | 'files' | 'models' | 'live';
 export interface PlanCheckLine { id: PlanCheckId; ok: boolean; text: string; details: string[] }
 /** A model the finished result calls that no crew seat runs. */
 export interface LiveNeed { model: string; provider?: string; selectable: boolean }
@@ -28,9 +28,8 @@ export function liveNeeds(job: Pick<HubJob, 'hostAbilities' | 'roles'>): LiveNee
   const crew = new Set(job.roles.filter(r => r.resource !== 'ollama').map(r => r.model));
   const outside = (job.hostAbilities?.models ?? []).filter(m => !crew.has(m));
   if (!outside.length) return [];
-  const roster = modelRoster();
   return outside.map(model => {
-    const entry = roster.find(e => e.model === model && e.status === 'selectable' && e.surfaces.includes('squad'));
+    const entry = selectableRosterEntry(model);
     return { model, ...(entry ? { provider: entry.provider } : {}), selectable: !!entry };
   });
 }
@@ -107,11 +106,20 @@ export function planCheck(job: HubJob): PlanCheck | null {
     ? { id: 'files', ok: false, text: `${plural(clashes.length, 'pair')} of tasks would write the same file at the same time`, details: clashes.map(c => `${c.path}: “${c.a}” and “${c.b}”`) }
     : { id: 'files', ok: true, text: 'No two tasks write the same file at the same time', details: [] });
 
+  /* v6.8.7.5 Gate 6a — a model the result calls must be one your accounts can select. A name that is not (a typo, a model
+     you have no account for) is a failed line: Go is blocked and the Lead is asked to fix it, never a passing note. */
+  const unknown = [...new Set(job.hostAbilities?.models ?? [])].filter(m => !selectableRosterEntry(m));
+  if (unknown.length) lines.push({
+    id: 'models', ok: false,
+    text: `The result calls ${unknown.join(', ')}, which ${unknown.length === 1 ? 'is' : 'are'} not a model your accounts can select`,
+    details: unknown.map(m => `${m}: use an exact id from the selectable list, or drop the call.`),
+  });
   const live = liveNeeds(job);
-  if (live.length) lines.push({
+  const consent = live.filter(l => l.selectable);
+  if (consent.length) lines.push({
     id: 'live', ok: true,
-    text: `The result calls ${live.map(l => l.model).join(', ')}, which ${live.length === 1 ? 'is' : 'are'} not on this crew. Go will ask you before proving that live`,
-    details: live.filter(l => !l.selectable).map(l => `${l.model} isn’t available on your accounts, so what depends on it will stay not proven.`),
+    text: `The result calls ${consent.map(l => l.model).join(', ')}, which ${consent.length === 1 ? 'is' : 'are'} not on this crew. Go will ask you before proving that live`,
+    details: [],
   });
 
   const failed = lines.filter(l => !l.ok);
@@ -127,11 +135,11 @@ export function fixRequest(check: PlanCheck): string {
   ].filter(Boolean).join('\n');
 }
 
-/** The plan check's failed lines that nothing else blocks approval for: brief coverage and files written at once. */
+/** The plan check's failed lines that nothing else blocks approval for: brief coverage, files written at once, and a model no account can select. */
 export function planCheckBlockers(job: HubJob): PlanApprovalBlocker[] {
   const check = planCheck(job);
   if (!check) return [];
-  return check.failed.filter(l => l.id === 'brief' || l.id === 'files').map(l => ({
+  return check.failed.filter(l => l.id === 'brief' || l.id === 'files' || l.id === 'models').map(l => ({
     id: `plan-check:${l.id}`, kind: 'plan-check' as const, message: `${l.text}. ${l.details.join(' ')}`.trim(),
     resolver: 'plan-check' as const, resolverLabel: 'Ask the Lead to fix it', ownerResolvable: true,
   }));

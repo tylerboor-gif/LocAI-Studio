@@ -177,7 +177,9 @@ export function DecideInPlace({ job, commands, decision, warning, onOpenArtifact
     onClick={() => setOpen(true)}>Decide</MissionActionButton>;
   return (
     <span className="hub-decide-row" role="group" aria-label="Your decision" data-decide-choices>
-      {decision && <MissionActionButton className="btn btn-primary" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
+      {decision?.recheck && <MissionActionButton className="btn btn-primary" data-decision="recheck" disabled={!decision.recheck.enabled} title={decision.recheck.reason ?? 'A check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). Run the unjudged checks again on the saved output; paid.'}
+        onClick={() => act(commands.recheck(job.id, decision.taskId))}>Run the checks again · {decision.recheck.estimate}</MissionActionButton>}
+      {decision && <MissionActionButton className={decision.recheck ? 'btn btn-ghost' : 'btn btn-primary'} data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
         onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</MissionActionButton>}
       {decision && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
         onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</MissionActionButton>}

@@ -7,9 +7,12 @@
    and the fresh-state rule. Reads only store snapshots; writes only on clicks. */
 import { useState, useSyncExternalStore } from 'react';
 import { runtimePermissions, subscribeRuntimePermissions, answerRuntimePermission, type PendingPermission } from '../utils/runtimeDeps';
+import { formatUsd } from '../utils/hubCost';
 import { runtimeSession, runtimeReceipts, sessionGrants, revokeRuntimeGrant, subscribeRuntimeHost, runtimeHostVersion } from '../utils/artifactRuntimeHost';
 
 const usd = (n: number) => (Number.isFinite(n) ? `$${n.toFixed(2)}` : 'host maximum');
+/* v6.8.7.5 Gate 6a — money SPENT uses the Hub's own format: an amount under one cent shows its digits, never "$0.00". */
+const spent = (n: number) => formatUsd(n);
 
 export function RuntimePermissionCard({ p }: { p: PendingPermission }) {
   const [limit, setLimit] = useState('');
@@ -63,7 +66,7 @@ export function RuntimeSessionPanel({ sessionId, prompts = true }: { sessionId: 
   return (
     <section className="rt-panel" aria-label="Artifact Runtime II" data-runtime-panel>
       {prompts && mine.map(p => <RuntimePermissionCard key={p.id} p={p} />)}
-      <div className="rt-panel-h"><strong>Runtime II</strong> <span className="hub-fine">requests {requested.join(', ') || 'nothing host-mediated'} · spent {usd(s.spentUsd)} this session</span></div>
+      <div className="rt-panel-h"><strong>Runtime II</strong> <span className="hub-fine">requests {requested.join(', ') || 'nothing host-mediated'} · spent {spent(s.spentUsd)} this session</span></div>
       <p className="hub-fine" data-rt-fresh>Each revision starts with fresh runtime state and no permissions. Nothing carries over from an earlier revision.</p>
       {grants.length > 0 && (
         <ul className="rt-grants">{grants.map(g => (
@@ -76,7 +79,7 @@ export function RuntimeSessionPanel({ sessionId, prompts = true }: { sessionId: 
       {receipts.length > 0 && (
         <ol className="rt-receipts">{receipts.map(r => (
           <li key={r.requestId} data-rt-receipt={r.requestId} data-status={r.states.at(-1)?.state}>
-            <b>{r.capability}</b> {r.target ? `→ ${r.target}` : ''} · {r.states.at(-1)?.state}{r.error ? ` · ${r.error.code}: ${r.error.reason}` : ''}{r.spendUsd != null ? ` · ${usd(r.spendUsd)}` : ''}{r.revokedDuringFlight ? ' · dispatched before you revoked' : ''}
+            <b>{r.capability}</b> {r.target ? `→ ${r.target}` : ''} · {r.states.at(-1)?.state}{r.error ? ` · ${r.error.code}: ${r.error.reason}` : ''}{r.spendUsd != null ? ` · ${spent(r.spendUsd)}` : ''}{r.revokedDuringFlight ? ' · dispatched before you revoked' : ''}
           </li>
         ))}</ol>
       )}

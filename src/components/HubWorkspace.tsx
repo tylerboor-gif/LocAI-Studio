@@ -2,6 +2,7 @@ import {hubFirstUsefulFrame} from '../utils/hubStartupMetrics';
 import type { ChatProject } from '../utils/projectChat';
 import { HubBatchWork } from './HubBatchWork';
 import { newDefaultPosture, DEFAULT_HUB_TARGET_USD } from '../utils/spendPosture';
+import { boxDefaultSettings, boxDefaultsLine } from '../utils/hubBoxDefaults';
 import { workerFitness } from '../utils/hub';
 import {capabilityState} from '../utils/modelProfile';
 import {jobSpendTruth,spendTruthLabel,rowSpendEvidence,attemptSpendTruth} from '../utils/hubSpendTruth';
@@ -15,7 +16,7 @@ import { pickCrew } from '../utils/hubBrief';
 import { planCheck } from '../utils/hubPlanCheck';
 import { jobSize } from '../utils/hubSize';
 import { requestReplay } from '../utils/artifactReplay';
-import { proofSummary } from '../utils/hubProof';
+import { proofSummary, uncalledModelsLine } from '../utils/hubProof';
 import { JobSettingsSheet } from './HubJobSettings';
 import { jobShell, needsYou, type MoreId, type NeedItem } from '../utils/hubShell';
 import { hubCommands } from '../utils/hubCommands';
@@ -263,6 +264,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [view, setView] = useState<'job' | 'board' | 'crew' | 'ledger'>('job');
   /* v6.8.7.5 Gate 4 — ＋ New job opens one box, "What do you want?". The older composer is "Set it up by hand". */
   const [briefing, setBriefing] = useState(false);
+  /* v6.8.7.5 Gate 6a — the box's settings: a never-run draft made only when you press "change"; Start makes it the job. */
+  const [boxDraftId, setBoxDraftId] = useState<string | null>(null);
+  const [boxSettingsOpen, setBoxSettingsOpen] = useState(false);
   const [composing, setComposing] = useState(false);
   const [newJobMode, setNewJobMode] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -345,8 +349,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const pickedCrew = useMemo(() => pickCrew({ presets: presets.roles, catalogs: catalogs as never, connections }), [presets.roles, catalogs, connections]);
   const startFromBrief = (ask: string, acceptance: string) => {
     if (seed) onSeedConsumed?.();
-    const r = commands.start({ ask, acceptance, roles: pickedCrew.roles, settings: { maxParallel: 1, reviewPolicy: 'final-output', jobCeilingUsd: DEFAULT_HUB_TARGET_USD, spendPosture: newDefaultPosture(DEFAULT_HUB_TARGET_USD) } });
+    const boxDraft = boxDraftId ? jobs.find(j => j.id === boxDraftId) : undefined;
+    const r = commands.start({ ask, acceptance, roles: pickedCrew.roles, ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
     if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
+    setBoxDraftId(null); setBoxSettingsOpen(false);
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
     return undefined;
   };
@@ -417,6 +423,21 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   }, [active, phase, activeId]);
   const stage = (neverRun && preRunStage) ? preRunStage : stageForPhase(phase);
   const noJobs = jobsReady && jobs.length === 0;
+  /* v6.8.7.5 Gate 6a — the box is open after ＋ New job, and is the first screen when there are no jobs at all. */
+  const boxOpen = briefing || (noJobs && !composing);
+  const boxDraftJob = boxDraftId ? jobs.find(j => j.id === boxDraftId) ?? null : null;
+  const closeBox = () => {
+    if (boxDraftId) void clearDraft(boxDraftId);
+    setBoxDraftId(null); setBoxSettingsOpen(false); setBriefing(false);
+  };
+  const openBoxSettings = () => {
+    if (!boxDraftJob) {
+      const draft = newJobForProject('New job', null, '', boxDefaultSettings());
+      setJobs(prev => [...prev, draft]);
+      setBoxDraftId(draft.id);
+    }
+    setNewJobMode(true); setBriefing(true); setBoxSettingsOpen(true);
+  };
   const blockedTasks = job?.tasks.filter(t => t.status === 'blocked') ?? [];
   /* v6.8.3.3 #6 — status pills derive from ONE place so a fact is shown once (presentation only; semantics unchanged). */
   const showBlockedChip = !running && blockedTasks.length > 0;
@@ -539,7 +560,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
      chip + compact stages on the row beside the "Mission Control" heading, the
      accepted scoreboard unchanged beneath. Replaces the sticky title row, the
      spend/metadata line and the full-width stage row. */
-  usePublishBanner('hub', job && !composing && !noJobs ? (
+  usePublishBanner('hub', boxOpen ? null : job && !composing && !noJobs ? (
     <div className="mc-compose" data-mission-compose>
       <div className="mc-identity" data-job-title-status>
         <input className="mc-job-title" value={job.name} aria-label="Job name" title="Rename the job" onChange={e => patchJob(job.id, { name: e.target.value })} />
@@ -747,7 +768,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           title={r.title}
           revision={r.revision}
           builder={r.model}
-          verifier={[detChecks ? `${detChecks}${vvLine}` : vvLine ? vvLine.slice(3) : undefined, proofSummary(job) || undefined].filter(Boolean).join(' · ') || undefined}
+          verifier={[detChecks ? `${detChecks}${vvLine}` : vvLine ? vvLine.slice(3) : undefined, proofSummary(job) || undefined, uncalledModelsLine(job) || undefined].filter(Boolean).join(' · ') || undefined}
           spend={spendLine(job, owner?.id) ?? artifactLineageSpend(job, owner?.id)}
           state={r.acceptance === 'accepted' && job.ownerVerificationExceptions?.some(e=>e.artifactId===r.id&&e.revision===r.revision) ? 'Owner accepted · verification exceptions' : r.acceptance === 'accepted' ? `Accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : artifactStageLabel(readiness, policy)}
           runnable
@@ -842,10 +863,16 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         {/* v6.6.6.5 Gate H — the legacy full-width draft strip is gone; drafts use the compact header-row lifecycle (banner). */}
         {/* v6.8.7.5 Gate 4 — nothing sits above a selected job's sticky row: the "Needs you" pills are ON it, and the batch
             cards and local notices follow it. With no job selected there is no row, so the pills lead the page. */}
-        {(briefing || composing || noJobs || !job) && <NeedsYouStrip items={needs} onOpen={openNeed} />}
-        {(briefing || composing || noJobs || !job) && <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />}
-        {briefing ? (
-          <BriefBox crew={pickedCrew} onStart={startFromBrief} onByHand={() => { setBriefing(false); beginDraft(); }} onCancel={jobs.length ? () => setBriefing(false) : undefined} />
+        {/* Gate 6a — while the box is open nothing that belongs to another job shows above it. */}
+        {!boxOpen && (composing || noJobs || !job) && <NeedsYouStrip items={needs} onOpen={openNeed} />}
+        {!boxOpen && (composing || noJobs || !job) && <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />}
+        {boxOpen ? (
+          <>
+          <BriefBox crew={pickedCrew} onStart={startFromBrief} onByHand={() => { closeBox(); beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
+            defaults={boxDefaultsLine(boxDraftJob?.settings ?? boxDefaultSettings(), boxDraftJob?.projectId ? projects.find(p => p.id === boxDraftJob.projectId)?.name ?? null : null)}
+            onChangeDefaults={openBoxSettings} />
+          {boxSettingsOpen && boxDraftJob && <JobSettingsSheet job={boxDraftJob} project={projects.find(p => p.id === boxDraftJob.projectId) ?? null} allProjects={projects} engine={engine} catalogs={catalogs as unknown as Record<string, Array<{ id: string }>>} connections={connections} onClose={() => setBoxSettingsOpen(false)} />}
+          </>
         ) : (composing || noJobs || !job) ? (
           <Composer key={`${draftId ?? `seed:${seed?.name ?? "new"}`}:${composerNonce}`} projects={projects} presets={presets.jobs} rolePresets={presets.roles} catalogs={catalogs} connections={connections} jobs={jobs} seed={seed ?? null}
             draft={draftId ? jobs.find(j => j.id === draftId) ?? null : null}
@@ -1273,7 +1300,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           (unchanged), then the compact Independent Batch work section (collapsed by default, present in every state). */}
       {settingsRailEl && active && createPortal(<>
         {/* v6.8.7.5 Gate 3b — the selected job's panel leads the rail (it takes the place of the generic tab note). */}
-        {job && shell && panelRows && !composing && !noJobs && <HubJobPanel rows={panelRows} sentence={shell.sentence}
+        {job && shell && panelRows && !composing && !noJobs && !boxOpen && <HubJobPanel rows={panelRows} sentence={shell.sentence}
           primary={<JobPrimary pulse={nextUp?.target === 'primary'} job={job} action={shell.primary} labels={{ jobEst: jobEstShort(job), ...shell.labels }} commands={commands} hooks={{
             onDecide: goToDecision, decision: shell.decision, acceptWarning, onOpenArtifact: openStage,
             onShowBoard: () => { setOpenArtifactId(null); setView('board'); },
@@ -3035,6 +3062,7 @@ function Ledger({ job }: { job: HubJob }) {
           {!byTask.length && <div className="hub-empty small">No tasks yet.</div>}
           {/* v6.8.7.5 Gate 5 — what the money bought, in the two words: rehearsed ($0, stand-in host) or proven live (your accounts). */}
           {proofSummary(job) && <div className="hub-fine" style={{ marginTop: 8 }} data-ledger-proof>Success criteria: {proofSummary(job)}.</div>}
+          {uncalledModelsLine(job) && <div className="hub-fine" data-uncalled-models>{uncalledModelsLine(job)}</div>}
           <div className="hub-fine" style={{ marginTop: 8 }}>Job total {spendTruthLabel(jobSpendTruth(job))} against an estimate of {fmtUsd(job.estimate.job)}{job.estimate.job && !jobSpendTruth(job).unresolved ? ` (${Math.round((job.totalUsd / job.estimate.job) * 100)}%)` : ''}.</div>
         </div>
         <div>

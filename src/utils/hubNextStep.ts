@@ -27,6 +27,7 @@ import { fmtUsd } from './hubCost';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
 import { spendingAuthority } from './fullSendAuthority';
 import { showsStages } from './hubSize';
+import { recheckOffer, type RecheckOffer } from './hubRecheck';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -41,6 +42,8 @@ export interface VerificationDecision {
   repair: { enabled: boolean; reason?: string; estimate: string };
   acceptAnyway: { enabled: boolean; reason?: string };
   artifactId?: string;
+  /** v6.8.7.5 Gate 6a — present when a check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). */
+  recheck?: RecheckOffer;
 }
 
 /** The task waiting for your decision because its checks failed or could not run, if any. */
@@ -67,12 +70,14 @@ export function verificationDecision(job: HubJob, opts: { busy?: boolean } = {})
     : repairs >= maxRepairs ? `The repair limit is reached (${repairs} of ${maxRepairs}). Revise the plan, or raise the repair limit in Job settings.`
       : undefined;
   const code = isCodeChangeProducer(job, t);
+  const recheck = recheckOffer(job, t.id, opts);
   return {
     taskId: t.id, failed, notRun, total: checks.length, repairs, maxRepairs, sentence,
     repair: { enabled: !repairReason, reason: repairReason, estimate: typeof est === 'number' && est > 0 ? `est ${fmtUsd(est)}` : 'estimate pending' },
     acceptAnyway: code ? { enabled: false, reason: 'A code change’s required checks cannot be accepted away. Repair it or revise the plan.' }
       : opts.busy ? { enabled: false, reason: 'The job is still working.' } : { enabled: true },
     artifactId: t.producedArtifactIds?.[0] ?? t.verifiedArtifactIds?.[0],
+    ...(recheck ? { recheck } : {}),
   };
 }
 

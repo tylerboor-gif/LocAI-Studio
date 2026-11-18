@@ -129,7 +129,9 @@ export function DecisionCard({ job, decision, commands, onOpenArtifact }: { job:
       <Surface level={2} as="div" className="hub-decision">
       <div className="hub-decision-sentence" role="status">{decision.sentence}.</div>
       <div className="hub-decision-actions" role="group" aria-label="Your decision">
-        <Button variant="primary" size="sm" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
+        {decision.recheck && <Button variant="primary" size="sm" data-decision="recheck" disabled={!decision.recheck.enabled} title={decision.recheck.reason ?? 'A check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). Run the unjudged checks again on the saved output; paid.'}
+          onClick={() => act(commands.recheck(job.id, decision.taskId))}>Run the checks again · {decision.recheck.estimate}</Button>}
+        <Button variant={decision.recheck ? 'secondary' : 'primary'} size="sm" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
           onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</Button>
         <Button variant="secondary" size="sm" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
           onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</Button>

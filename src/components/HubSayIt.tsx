@@ -18,8 +18,11 @@ import type { JobSize } from '../utils/hubSize';
 import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
 
-export function BriefBox({ crew, onStart, onByHand, onCancel }: {
+export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults }: {
   crew: PickedCrew;
+  /** Gate 6a — what the job will use (Standalone, tasks at a time, spending), stated in one line; "change" opens the job settings. */
+  defaults?: string;
+  onChangeDefaults?: () => void;
   /** Starts the job; returns a reason when it could not. */
   onStart: (ask: string, acceptance: string) => string | undefined;
   onByHand: () => void;
@@ -33,11 +36,12 @@ export function BriefBox({ crew, onStart, onByHand, onCancel }: {
   return (
     <Surface className="hub-brief" data-brief-box aria-labelledby="hub-brief-title">
       <SurfaceHead id="hub-brief-title" title="What do you want?" help="Say it in a sentence. The Lead may ask up to two questions, then replies with a plan, its cost and one Go. Nothing is spent on work until you press Go." />
-      <TextArea width="full" rows={3} autoFocus aria-labelledby="hub-brief-title" data-brief-ask placeholder="Build me a chess game I can play against Grok." value={ask} onChange={e => setAsk(e.target.value)}
+      <TextArea width="full" rows={3} autoFocus aria-labelledby="hub-brief-title" data-brief-ask placeholder="Make a one-page site for my bakery with our opening hours and a contact form." value={ask} onChange={e => setAsk(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ask.trim()) { e.preventDefault(); start(); } }} />
       <label className="hub-brief-label" htmlFor="hub-brief-acceptance">How will you know it is right? <span className="hub-brief-optional">Optional · one per line</span></label>
-      <TextArea id="hub-brief-acceptance" width="full" rows={2} data-brief-acceptance placeholder={'I can play a full game\nGrok answers within a few seconds'} value={acceptance} onChange={e => setAcceptance(e.target.value)} />
+      <TextArea id="hub-brief-acceptance" width="full" rows={2} data-brief-acceptance placeholder={'The opening hours are easy to find\nThe form says when a message was sent'} value={acceptance} onChange={e => setAcceptance(e.target.value)} />
       <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}. You can change the crew when the plan arrives.`}</p>
+      {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
       <ButtonRow>
         <Button variant="primary" data-brief-start disabled={!ask.trim() || !crew.roles.length} title={!crew.roles.length ? crew.problem : !ask.trim() ? 'Say what you want first.' : 'Create the job and ask the Lead for a plan. Planning is a small paid turn; no work runs until you press Go.'} onClick={start}>Start</Button>
         <Button variant="quiet" data-brief-by-hand title="Choose the Project, files, crew and settings yourself before planning." onClick={onByHand}>Set it up by hand</Button>
@@ -86,7 +90,12 @@ export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReas
   const [problem, setProblem] = useState<string>();
   const [fixing, setFixing] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
   const tasks = job.tasks.filter(t => !t.repairOfTaskId);
+  /* Gate 6a — answer the plan in words before Go: a paid Lead turn through revise, its cost shown before sending. */
+  const replyCost = canGo ? commands.reviseEstimate(job.id) : null;
+  const send = async () => { setSending(true); const r = await commands.revise(job.id, reply); setSending(false); setProblem(r.ok ? undefined : r.reason); if (r.ok) setReply(''); };
   const roleName = (id: string) => job.roles.find(r => r.id === id)?.name ?? id;
   const list = <ol className="hub-plan-tasks" data-plan-tasks>{tasks.map(t => <li key={t.id}><strong>{t.title}</strong> <span className="hub-plan-who">{roleName(t.roleId)}</span></li>)}</ol>;
   const offer = canGo ? liveProofOffer(job) : null;
@@ -107,6 +116,15 @@ export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReas
         </ButtonRow>
       )}
       {canGo && !goEnabled && goReason && (!check || check.ok) && <p className="hub-thread-why" data-plan-go-why>{goReason}</p>}
+      {canGo && !asking && (
+        <div className="hub-plan-answer" data-plan-answer>
+          <TextArea width="full" rows={2} aria-label="Reply to the plan" data-plan-answer-text placeholder="Say what should change in this plan." value={reply} onChange={e => setReply(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && reply.trim() && !sending) { e.preventDefault(); void send(); } }} />
+          <ButtonRow>
+            <Button variant="secondary" size="sm" data-plan-answer-send disabled={!reply.trim() || sending} title="A paid Lead turn: the Lead reads your reply and returns a revised plan. Nothing runs until you press Go." onClick={() => void send()}>{sending ? 'Asking the Lead…' : `Send to the Lead · ${replyCost?.label ?? 'estimate pending'}`}</Button>
+          </ButtonRow>
+        </div>
+      )}
       {problem && <p className="hub-thread-problem" role="status" data-plan-problem>{problem}</p>}
     </Surface>
   );
