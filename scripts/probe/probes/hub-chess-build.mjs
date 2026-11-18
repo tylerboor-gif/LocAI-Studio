@@ -1,14 +1,16 @@
 // v6.8.7.5 Gate 5 — stage hub-chess, part `build`: after Ty starts a job from the one box ("What do you want?"), presses Go
 // and it ends, read the Hub page's numbers-and-flags row for that job (suite `hub-build`, src/utils/hubProbeRows.ts
 // buildRow). Counts and flags only: never the ask, a question, an answer or a file. It also carries the most launcher
-// connections held at one moment during the run (openWorst and what they were), for Gate 10.
+// connections held at one moment during the run (openWorst and what they were), for Gate 10. Gate 6c adds openHub (the
+// Hub's own provider streams at that moment) and launcherWaitWorstMs (the longest a launcher request waited in the
+// browser before it was sent). They are reported, never judged: no pass or fail turns on them.
 import { askAndRead, notRunOf, say, count } from './hub-rows.mjs';
 
 export const SUITE = 'hub-build';
 export const OWNER_TIME = 'Expected owner time: under a minute (after the job in Checkpoint 2).';
 export const ASK = 'Build: in LocAI open Hub › Mission Control › the job you just made from "What do you want?", so it is selected. It can be finished, stopped or waiting for your decision. Answer y when it is showing.';
 
-const COUNTS = ['briefLines', 'questionsAsked', 'questionsAnswered', 'tasks', 'tasksDone', 'repairs', 'go', 'steer', 'notesDeliveredOnce', 'liveModels', 'criteria', 'provenLive', 'rehearsed', 'reviewed', 'notProven', 'failedOrNotRun', 'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall'];
+const COUNTS = ['briefLines', 'questionsAsked', 'questionsAnswered', 'tasks', 'tasksDone', 'repairs', 'go', 'steer', 'notesDeliveredOnce', 'liveModels', 'criteria', 'provenLive', 'rehearsed', 'reviewed', 'notProven', 'failedOrNotRun', 'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs'];
 const FLAGS = ['fromBrief', 'planCheckOk', 'liveApproved', 'liveDeclined', 'finished', 'stopped', 'pausedForDecision', 'accepted'];
 
 export const ended = m => m?.finished === true || m?.stopped === true || m?.pausedForDecision === true;

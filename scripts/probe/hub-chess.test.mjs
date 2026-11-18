@@ -11,7 +11,7 @@ import { loadProbeList, KIT_ROOT } from './kit.mjs';
 const identity = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) };
 const BUILD = { fromBrief: true, briefLines: 1, questionsAsked: 1, questionsAnswered: 1, tasks: 2, tasksDone: 2, repairs: 0, planCheckOk: true, go: 1, steer: 1, notesDeliveredOnce: 1,
   liveModels: 1, liveApproved: true, liveDeclined: false, criteria: 6, provenLive: 1, rehearsed: 4, reviewed: 1, notProven: 0, failedOrNotRun: 0,
-  finished: true, stopped: false, pausedForDecision: false, accepted: false, openWorst: 4, openEvents: 1, openReply: 1, openDesk: 0, openPoll: 1, openWarm: 0, openCall: 1 };
+  finished: true, stopped: false, pausedForDecision: false, accepted: false, openWorst: 4, openEvents: 1, openReply: 1, openDesk: 0, openPoll: 1, openWarm: 0, openCall: 1, openHub: 2, launcherWaitWorstMs: 4200 };
 const PLAY = { receipts: 9, liveModelCompleted: 3, modelRefused: 0, modelFailed: 0, stateSaved: 4, stateRead: 1, undeclared: 0, permissionDenied: 0 };
 const OPEN = { firstOpen: true, windowMs: 5000, stageHeightChanges: 3, frameSizeReports: 7, scrollbarToggles: 2, lastStageHeight: 640 };
 
@@ -47,6 +47,7 @@ test('build passes for a job that started from the box, passed its plan check an
   assert.match(said[0], /Expected owner time/);
   assert.ok(numbersAndFlags(r.metrics), 'numbers and flags only');
   assert.equal(r.metrics.openWorst, 4); assert.equal(r.metrics.openEvents, 1); assert.equal(r.metrics.openCall, 1);
+  assert.equal(r.metrics.openHub, 2); assert.equal(r.metrics.launcherWaitWorstMs, 4200, 'Gate 6c: the Hub streams and the longest launcher wait are reported');
   assert.deepEqual(sanitizeResult('hub-chess-build', r).metrics, r.metrics, 'nothing is dropped by the receipt');
 });
 
@@ -104,4 +105,11 @@ test('the stage is listed: kit, launcher, then build and play', () => {
   const { list } = loadProbeList(KIT_ROOT);
   assert.deepEqual(list.stages['hub-chess'], ['kit-self-check', 'locai-launcher', 'hub-chess-build', 'hub-chess-play']);
   for (const id of ['hub-chess-build', 'hub-chess-play']) { assert.equal(list.probes[id].kind, 'module'); assert.match(list.probes[id].title, /Counts/); }
+});
+
+test('Gate 6c: the Hub stream count and the launcher wait are reported, never judged', () => {
+  const c = m => build.classifyBuild({ metrics: { ...BUILD, ...m } });
+  assert.equal(c({ openWorst: 6, openPoll: 4, openHub: 3, launcherWaitWorstMs: 60_000 }).status, 'pass', 'a crowded run with a long wait still passes on its own terms');
+  const old = c({ openHub: undefined, launcherWaitWorstMs: undefined });
+  assert.equal(old.status, 'pass'); assert.deepEqual([old.metrics.openHub, old.metrics.launcherWaitWorstMs], [0, 0], 'a row from before Gate 6c reads 0');
 });

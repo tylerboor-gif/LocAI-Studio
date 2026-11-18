@@ -104,10 +104,13 @@ export interface BuildRow {
   finished: boolean; stopped: boolean; pausedForDecision: boolean; accepted: boolean;
   /** The most launcher connections held at one moment during the run, and what they were (Gate 10 reads these). */
   openWorst: number; openEvents: number; openReply: number; openDesk: number; openPoll: number; openWarm: number; openCall: number;
+  /** Gate 6c: Hub provider streams open at that moment, and the longest a launcher request waited in the browser before
+   *  it was sent during the run (ms; 0 when nothing waited or nothing was measured). */
+  openHub: number; launcherWaitWorstMs: number;
 }
 
 /** Pure. `open` is the page's own connection sample for the run (launcherPool.openWorst). */
-export function buildRow(job: HubJob, open: { total: number; kinds: Record<string, number> } | null = null): BuildRow {
+export function buildRow(job: HubJob, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null): BuildRow {
   const talk = talkRow(job);
   const proof = proofCounts(job);
   const check = planCheck(job);
@@ -124,6 +127,7 @@ export function buildRow(job: HubJob, open: { total: number; kinds: Record<strin
     finished: talk.finished, stopped: talk.stopped, pausedForDecision: talk.pausedForDecision,
     accepted: (job.events ?? []).some(e => e.type === 'artifact.accepted'),
     openWorst: Math.max(0, Math.round(open?.total ?? 0)), openEvents: kind('events'), openReply: kind('reply'), openDesk: kind('desk'), openPoll: kind('poll'), openWarm: kind('warm'), openCall: kind('call'),
+    openHub: kind('hub'), launcherWaitWorstMs: Math.max(0, Math.round(Number(launcherWaitMs) || 0)),
   };
 }
 

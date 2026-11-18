@@ -21,7 +21,7 @@ import { JobSettingsSheet } from './HubJobSettings';
 import { jobShell, needsYou, type MoreId, type NeedItem } from '../utils/hubShell';
 import { hubCommands } from '../utils/hubCommands';
 import { talkRow, probeRowWriter, HUB_TALK_SUITE, type TalkRow, buildRow, HUB_BUILD_SUITE, type BuildRow } from '../utils/hubProbeRows';
-import { openWorst } from '../utils/launcherPool';
+import { openWorst, launcherWaitWorst } from '../utils/launcherPool';
 import { waitingOnOwner, midTurnRoleIds } from '../utils/hubThread';
 import { HubJobPanel, type SettingsSection } from './HubJobPanel';
 import { nextStep, jobPanel, showStageStrip } from '../utils/hubNextStep';
@@ -376,9 +376,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   /* The hub-1 probe's row: only for a job you have talked to (a note or an Ask now), so merely opening a job writes nothing. */
   useEffect(() => { if (active && job?.thread?.length) writeTalk(talkRow(job)); }, [active, job, writeTalk]);
   /* v6.8.7.5 Gate 5 — the hub-chess probe's build row: a job that started from a brief, as counts and flags, with the most
-     launcher connections held at one moment during its run. */
+     launcher connections held at one moment during its run (Gate 6c: and the longest a launcher request waited to be sent). */
   const writeBuild = useMemo(() => probeRowWriter<BuildRow>(HUB_BUILD_SUITE), []);
-  useEffect(() => { if (active && job?.brief && job.tasks.length) writeBuild(buildRow(job, openWorst(job.startedAt ?? job.createdAt, Date.now()))); }, [active, job, writeBuild]);
+  useEffect(() => { if (active && job?.brief && job.tasks.length) { const from = job.startedAt ?? job.createdAt, to = Date.now(); writeBuild(buildRow(job, openWorst(from, to), launcherWaitWorst(from, to))); } }, [active, job, writeBuild]);
   const pickMore = (id: MoreId) => {
     if (!job) return;
     const done = (r: { ok: boolean; reason?: string }) => { if (!r.ok && r.reason) window.alert(r.reason); return r.ok; };

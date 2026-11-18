@@ -16,13 +16,21 @@
 //   2. `pollHoldMs`: while a conversation or the Desk Lab holds a stream, the always-on polls stop holding a connection
 //      (they ask and get an answer at once, then ask again a second later). With nothing else open they hold as before.
 // Nothing is delayed, retried or reordered by the count.
+//
+// v6.8.7.5 Gate 6c — a Hub run crowds too. Ty's hub-chess receipt (b06f9924): six held at once during a Hub run, poll 4
+// and call 2, while events, reply and desk were 0. A running Hub job was none of the crowding kinds, so the four
+// always-on polls (capture shield, automation runner, Remote's inbox and Stop) kept their long holds for the whole run,
+// and the Hub's own provider streams (/openai, /anthropic, … on the same host) were not counted at all. Now each Hub
+// provider request (worker, Lead, reviewer: hub.ts runHubWorkerTurn → deps.runTurn) is held open as `hub` until it
+// settles, and `hub` crowds. `launcherWaitWorst` keeps the longest time the browser held a /launcher request before
+// sending it (Resource Timing, seen by an observer so a long run is not cut off by the browser's entry buffer).
 
-export type HeldKind = 'events' | 'reply' | 'desk' | 'poll' | 'warm' | 'call';
-/** A stream of one of these kinds means the page is in use for a conversation or the desk: polls give way. */
-const CROWDING: ReadonlySet<HeldKind> = new Set<HeldKind>(['events', 'reply', 'desk']);
+export type HeldKind = 'events' | 'reply' | 'desk' | 'poll' | 'warm' | 'call' | 'hub';
+/** A stream of one of these kinds means the page is in use for a conversation, the desk or a Hub run: polls give way. */
+const CROWDING: ReadonlySet<HeldKind> = new Set<HeldKind>(['events', 'reply', 'desk', 'hub']);
 export interface OpenSample { at: number; total: number; kinds: Partial<Record<HeldKind, number>> }
 
-const open: Record<HeldKind, number> = { events: 0, reply: 0, desk: 0, poll: 0, warm: 0, call: 0 };
+const open: Record<HeldKind, number> = { events: 0, reply: 0, desk: 0, poll: 0, warm: 0, call: 0, hub: 0 };
 const log: OpenSample[] = [];
 const waiters = new Set<() => void>();
 const MAX = 600;
@@ -43,6 +51,7 @@ function changed() {
 /** A request of this kind is open from now until the returned function is called (once). */
 export function holdOpen(kind: HeldKind): () => void {
   let done = false;
+  watchLauncherWaits();
   try { open[kind]++; changed(); } catch { /* counting never breaks a request */ }
   return () => { if (done) return; done = true; try { open[kind] = Math.max(0, open[kind] - 1); changed(); } catch { /* same */ } };
 }
@@ -51,10 +60,10 @@ export async function whileOpen<T>(kind: HeldKind, work: () => Promise<T>): Prom
   const release = holdOpen(kind);
   try { return await work(); } finally { release(); }
 }
-/** A conversation's or the Desk Lab's stream is open. */
+/** A conversation's, the Desk Lab's or a Hub run's stream is open. */
 export const crowded = (): boolean => { for (const k of CROWDING) if (open[k] > 0) return true; return false; };
 /** How long an always-on poll may ask the launcher to hold its request: `longMs` when nothing else is open, 0 while a
- *  conversation or the Desk Lab holds a stream (the poll then asks again after `QUICK_POLL_GAP_MS`). */
+ *  conversation, the Desk Lab or a Hub run holds a stream (the poll then asks again after `QUICK_POLL_GAP_MS`). */
 export const pollHoldMs = (longMs: number): number => (crowded() ? 0 : longMs);
 export const QUICK_POLL_GAP_MS = 1000;
 /** Called when the page becomes crowded: a poll that is already holding a connection may give it back now. */
@@ -74,4 +83,43 @@ export function openWorst(from: number, to: number): OpenSample | null {
     return worst && worst.total > 0 ? worst : null;
   } catch { return null; }
 }
-export function resetLauncherPoolForTests(): void { for (const k of Object.keys(open) as HeldKind[]) open[k] = 0; log.length = 0; waiters.clear(); }
+
+// ── Gate 6c: how long the browser held a /launcher request before sending it (requestStart − fetchStart), numbers only ──
+interface WaitEntry { name?: string; startTime?: number; fetchStart?: number; requestStart?: number }
+type Observer = { observe(o: { type: string; buffered?: boolean }): void; disconnect(): void };
+type ObserverCtor = new (cb: (list: { getEntries(): unknown[] }) => void) => Observer;
+const waits: Array<{ at: number; ms: number }> = [];
+const WAITS_MAX = 2000;
+let waitObserver: Observer | null = null;
+/** One Resource Timing entry. Only /launcher requests whose send time the browser shows are kept; a wait under 1 ms is
+ *  not kept (nothing was queued), so the record stays short when the page is not crowded. */
+export function noteLauncherWait(e: WaitEntry, timeOrigin: number): void {
+  try {
+    if (typeof e?.name !== 'string' || !e.name.includes('/launcher/') || !(Number(e.requestStart) > 0)) return;
+    const ms = Math.round(Number(e.requestStart) - Number(e.fetchStart ?? e.startTime));
+    if (!Number.isFinite(ms) || ms < 1) return;
+    waits.push({ at: Math.round(timeOrigin + Number(e.startTime)), ms });
+    if (waits.length > WAITS_MAX) waits.splice(0, waits.length - WAITS_MAX);
+  } catch { /* measuring never breaks a request */ }
+}
+/** Start watching, once. Costs one observer callback per finished request; changes no request. */
+export function watchLauncherWaits(env: { PerformanceObserver?: unknown; performance?: { timeOrigin?: number } } = typeof window !== 'undefined' ? window as never : {}): void {
+  if (waitObserver) return;
+  try {
+    const Ctor = env.PerformanceObserver as ObserverCtor | undefined, origin = env.performance?.timeOrigin;
+    if (typeof Ctor !== 'function' || typeof origin !== 'number') return;
+    waitObserver = new Ctor(list => { for (const e of list.getEntries()) noteLauncherWait(e as WaitEntry, origin); });
+    waitObserver.observe({ type: 'resource', buffered: true });
+  } catch { waitObserver = null; }
+}
+/** The longest a /launcher request that started in [from, to] (epoch ms) waited in the browser before it was sent.
+ *  0: requests were seen and none waited; null: nothing was measured. */
+export function launcherWaitWorst(from: number, to: number): number | null {
+  try {
+    if (!waitObserver && !waits.length) return null;
+    let worst = 0;
+    for (const w of waits) if (w.at >= from && w.at <= to && w.ms > worst) worst = w.ms;
+    return worst;
+  } catch { return null; }
+}
+export function resetLauncherPoolForTests(): void { for (const k of Object.keys(open) as HeldKind[]) open[k] = 0; log.length = 0; waiters.clear(); waits.length = 0; try { waitObserver?.disconnect(); } catch { /* same */ } waitObserver = null; }
