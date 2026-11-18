@@ -71,8 +71,12 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
         </div>
         <div className="hub-build-row" data-build-pack>
           <span className="hub-build-label">What is sent</span>
-          <p className="hub-fine" data-build-pack-line>{lines.pack}</p>
-          <HubPackList jobId={job.id} disabled={busy || fixed} onChange={view => setState(s => (s && view.ok && view.pack && JSON.stringify(sheetPack(s, view).sheet.pack) !== JSON.stringify(s.sheet.pack) ? sheetPack(s, view) : s))} />
+          <HubPackList jobId={job.id} disabled={busy || fixed} onChange={view => {
+            if (!view.ok || !view.pack) return;
+            /* The count line always shows the pack as it is now; a pack that differs from the one approved clears the approval. */
+            setFacts(f => (f ? { ...f, pack: view.pack, view } : f));
+            setState(s => (s && JSON.stringify(sheetPack(s, view).sheet.pack) !== JSON.stringify(s.sheet.pack) ? sheetPack(s, view) : s));
+          }} />
         </div>
         <div className="hub-build-row">
           <span className="hub-build-label">What the provider keeps</span>
