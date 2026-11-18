@@ -1,6 +1,6 @@
 # v6.8.7.5 — Bring It Home
 
-**IN PROGRESS · Gate 2 done (pushed), Gate 3 next (Opus, planner's kickoff) · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
+**IN PROGRESS · Gate 3 done (pushed), Gate 4 next · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
 
@@ -8,11 +8,13 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 [GATE_0](docs/build-contract/v6.8.7.5/GATE_0.md) (what changed, the measurements, test results, Checkpoint 0) ·
 [GATE_1](docs/build-contract/v6.8.7.5/GATE_1.md) (the conversation engine, test results, escalation) ·
 [GATE_2](docs/build-contract/v6.8.7.5/GATE_2.md) (the conversation on screen, test results, Holds) ·
+[GATE_3](docs/build-contract/v6.8.7.5/GATE_3.md) (the shell, Hold closed, test results) ·
 [v6.8.7.4 RESUME as it closed](docs/build-contract/v6.8.7.4/RESUME_AT_CLOSE.md).
 
 ## Next steps
 
-1. **Gate 3**, in an Opus session with the planner's kickoff. No owner checkpoint after Gate 2.
+1. **Checkpoint 1** (Ty, about 10 minutes, `hub-1` probe stage).
+2. **Gate 4**, in a fresh session with the planner's kickoff.
 
 ## Answered by Ty (2026-11-18)
 
@@ -23,7 +25,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 
 ## Holds
 
-- `tests/provider-wire/runtime-ii-network-edge.tsx` `runtime_edge.fault_budget` fails, also on Gate 0 tip `a2c5d190`; possibly Gate 0's two-sends retry rule (F3), unconfirmed.
+- None. The `runtime-ii-network-edge` Hold was closed in Gate 3 (Item 0).
 
 ## Escalations for the one milestone run
 
@@ -31,6 +33,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - **E3/E4:** `src/utils/hub.ts` changed, so 265 protected tests were selected; over budget, the changed test files and many protected tests were deferred. The builder ran the three changed test files and `v6821-canary-closeout.ts` alone: all pass.
 - **Gate 1:** quick lane ESCALATED again, E1 (suites.ts registration), E3 (hub.ts, 265 protected tests selected), E4 (656 s over 240 s budget; 214 ran, 68 deferred). All that ran passed; the new test and 14 related tests passed alone; tsc passes. Details in GATE_1.
 - **Gate 2:** quick lane ESCALATED, E1, E3 (hub.ts from Gate 1), E4 (661 s over 240 s; 214 ran, 69 deferred). All that ran passed; the new test and 46 related tests ran alone, all pass except the Hold (the new test was intermittent, then fixed: 15 of 15 alone); tsc and design check pass. Details in GATE_2.
+- **Gate 3:** quick lane ESCALATED, E1, E3, E4 (683 s over 240 s; 61 changed files; 215 ran, 73 deferred). All that ran passed; 21 related files ran alone, all pass; probe tests 130/130, quick-lane tests 17/17; tsc and design check pass. Details in GATE_3.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 
@@ -40,4 +43,4 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - Never read `src/utils/hub.ts` whole.
 - `npm ci --ignore-scripts`; `git fetch --unshallow origin` for the quick lane.
 - Ty pulls in GitHub Desktop; never ask him to check out a commit.
-- Gate 3 must not rebuild the thread: the screen calls `hubCommands` only; `HubThreadView` is the one conversation component.
+- Gate 4 must not rebuild the thread or the shell (`hubShell.ts`, `HubShell.tsx`, `HubJobSettings.tsx`): the screen calls `hubCommands` only; `HubThreadView` is the one conversation component.

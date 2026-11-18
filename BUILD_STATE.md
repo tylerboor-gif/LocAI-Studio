@@ -1,4 +1,4 @@
-# v6.8.7.5 — Bring It Home (IN PROGRESS · Gates 0-2 done · NOT RELEASED · NOT QUALIFIED)
+# v6.8.7.5 — Bring It Home (IN PROGRESS · Gates 0-3 done · NOT RELEASED · NOT QUALIFIED)
 
 Base `main` at `073dae0b`; branch `claude/ecstatic-hopper-n3rktv`. Linux-verified only; nothing is owner-Mac accepted. Details: `docs/build-contract/v6.8.7.5/GATE_0.md`.
 
@@ -8,7 +8,8 @@ Base `main` at `073dae0b`; branch `claude/ecstatic-hopper-n3rktv`. Linux-verifie
 - F11 (half): `CURRENT_BENCH_RELEASE` is the newest manifest by version (6.8.7).
 - New `hub-0` probe stage (`src/utils/hubEdge.ts`, `scripts/probe/probes/hub-edge.mjs`) for the Mac check.
 - Gate 1 (conversation engine, Linux-verified only, not released, not qualified): `hubCommands`, `hubThread` (steer, queued note, `ask_owner`, derived thread), explicit `maxToolRounds`, attention reason `question`; hooks in `hub.ts`. New test `tests/hub-execution/v6875-conversation-engine.ts` passes; quick lane ESCALATED (E1, E3/E4, 68 deferred); tsc passes. No live provider turn. Details: `docs/build-contract/v6.8.7.5/GATE_1.md`.
-- Gate 2 (conversation on screen, Linux-verified only, not released, not qualified; no real window, light or dark look): `HubThreadView` in four placements (Job tab default, peek, dock, room), "Waiting on you" marks, tabs Job/Board/Crew/Ledger/Team. Quick lane ESCALATED (E1, E3, E4, 69 deferred); tsc and design check pass. Hold: `runtime-ii-network-edge` `fault_budget` fails (also on Gate 0 tip). Details: `docs/build-contract/v6.8.7.5/GATE_2.md`.
+- Gate 2 (conversation on screen, Linux-verified only, not released, not qualified; no real window, light or dark look): `HubThreadView` in four placements (Job tab default, peek, dock, room), "Waiting on you" marks, tabs Job/Board/Crew/Ledger/Team. Quick lane ESCALATED (E1, E3, E4, 69 deferred); tsc and design check pass. Hold: `runtime-ii-network-edge` `fault_budget` fails (also on Gate 0 tip) (closed in Gate 3). Details: `docs/build-contract/v6.8.7.5/GATE_2.md`.
+- Gate 3 (the shell, Linux-verified only, not released, not qualified; no real window, light or dark look): job right rail replaced by a Job settings sheet, one primary action plus a More sheet, a Needs you strip, an artifact Host line, Ledger subscription moved to its tab; probe stage `hub-1`. Quick lane ESCALATED (E1, E3, E4, 73 deferred); tsc and design check pass. Hold closed: `runtime-ii-network-edge` (a `spend-policy` denial now reads inconclusive). Details: `docs/build-contract/v6.8.7.5/GATE_3.md`.
 - Gate 0 tests: quick lane ESCALATED (E1 suites.ts, E3/E4 hub.ts, over budget); everything that ran passed; probe script tests 124/124; not run (macOS): tai-senses, v686-mic.
 
 # Previous build — v6.8.7.4 — On It (closed; merged into main before 073dae0b)
