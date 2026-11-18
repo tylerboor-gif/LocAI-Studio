@@ -24,7 +24,9 @@ import { buildPack, insidePack, TOOL_ENTRIES } from './codeMap.mjs';
 
 export const REMOTE_LANE_FILE = 'remote-lane.json';
 export const REMOTE_LANE = 'remote-verified';
-/** Environments whose registered capabilities cover shell + Node + package install. Antigravity is excluded until its store:true retention is resolved. */
+/** Environments whose registered capabilities cover the lane's contract (src/utils/remoteLaneAdmission.ts). v6.8.7.5 Gate 6b:
+ *  Antigravity stays out because it lacks two capabilities, not because of retention: an allowlist network LocAI sets
+ *  (its network is provider-managed) and binary file input (the transfer is one ZIP archive). */
 export const REMOTE_ENVIRONMENTS = Object.freeze(['openai-shell', 'anthropic-managed']);
 
 /**

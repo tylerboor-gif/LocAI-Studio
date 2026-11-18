@@ -4,3 +4,4 @@
 .hub-pack-folder { display: grid; grid-template-columns: auto minmax(8rem, 1fr) auto; align-items: center; gap: 10px; }
 .hub-pack-folder > span:nth-child(2) { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.86em; overflow-wrap: anywhere; }
 .hub-retention { margin: 6px 0; }
+.hub-consent-row { display: flex; align-items: flex-start; gap: 10px; }

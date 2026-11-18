@@ -5,6 +5,8 @@ import { getTickets } from '../utils/tickets';
 import { githubPublisherAction, GITHUB_REPOSITORY } from '../utils/githubClient';
 import { healRemoteStatus, healRemoteRecover, healRemotePublish, type RemoteLaneStatus } from '../utils/healClient';
 import { REMOTE_LANE_ENVIRONMENTS, isRemoteLaneJob, type RemoteLaneEnvironment } from '../utils/remoteCodeJob';
+import { laneRetentionLine } from '../utils/remoteLaneAdmission';
+import { Segmented, Toggle } from './ui';
 
 /* v6.8.4.3 D3 — issue-linked branch publishing.
    Local lane: stays BLOCKED (its runner is not an OS sandbox).
@@ -69,18 +71,17 @@ export function IssueJobPublishing({ job }: { job: HubJob }) {
     return <section className="github-job-publisher hub-field" aria-label="Issue job publishing">
       <strong>Branch publishing · local lane BLOCKED</strong>
       <p role="status">This job verifies on this Mac inside a Node guard that is not an OS sandbox, so it cannot publish. A <em>remote-verified</em> job runs all building and checks in a provider-hosted environment; LocAI only receives files and treats them as data.</p>
-      <label className="hub-fine">Environment{' '}
-        <select value={env} onChange={e => setEnv(e.target.value as RemoteLaneEnvironment)} disabled={busy}>
-          {REMOTE_LANE_ENVIRONMENTS.map(id => <option key={id} value={id}>{ENV_LABEL[id]}</option>)}
-        </select>
-      </label>
+      {/* v6.8.7.5 Gate 6b: a segmented choice, not a native dropdown; choosing another provider clears the consent below,
+          so the approval stays bound to the provider shown (house rule 2). */}
+      <Segmented label="Environment" tabs={REMOTE_LANE_ENVIRONMENTS.map(id => ({ id, label: ENV_LABEL[id] }))} value={env} onChange={id => { if (!busy) { setEnv(id); setEgress(false); } }} />
       <label className="hub-fine">Focused checks per gate (package scripts, comma-separated){' '}
         <input value={scripts} onChange={e => setScripts(e.target.value)} disabled={busy} placeholder="typecheck, test:focused" />
       </label>
-      <label className="hub-fine">
-        <input type="checkbox" checked={egress} onChange={e => setEgress(e.target.checked)} disabled={busy} />{' '}
-        I approve sending this job's source code to {ENV_LABEL[env]}. Excluded: .git, credential files, qualification evidence, archives, owner evidence and attachments. Provider usage is billed under this job's existing spending authority; container limits are best-effort, not hard dollar caps.
-      </label>
+      <div className="hub-fine hub-consent-row">
+        <Toggle checked={egress} onChange={setEgress} disabled={busy} label={`Send this job's source code to ${ENV_LABEL[env]}`} />{' '}
+        I approve sending this job's source code to {ENV_LABEL[env]}: the folders ticked under “What a remote check receives”. Never sent: .git, credential files, qualification evidence, archives, owner evidence and attachments. Provider usage is billed under this job's existing spending authority; container limits are best-effort, not hard dollar caps.
+      </div>
+      <p className="hub-fine hub-retention" data-retention>{laneRetentionLine(env)}</p>
       <p className="hub-fine">One-way: once enabled, LocAI refuses to run this job's code on this Mac.</p>
       <button className="btn btn-primary" disabled={busy || !egress || !scriptList.length}
         onClick={() => void run(async () => { const r = await setCodeJobRemoteLane(job.id, { environmentId: env, scripts: scriptList, sourceEgressApproved: true, issue }); if (!r.ok) throw new Error(r.error); })}>
@@ -95,6 +96,7 @@ export function IssueJobPublishing({ job }: { job: HubJob }) {
   const active = record && !record.revoked && record.authorization.expiresAt > loadedAt;
   return <section className="github-job-publisher hub-field" aria-label="Issue job publishing">
     <strong>Branch publishing · remote-verified ({ENV_LABEL[r.environmentId]})</strong>
+    <p className="hub-fine hub-retention" data-retention>{laneRetentionLine(r.environmentId)}</p>
     <p className="hub-fine">Checks per gate: {r.scripts.join(', ')} · dependency egress: {r.allowedDomains.join(', ') || 'none'}{plan?.skippedInstallScripts?.length ? ` · ${plan.skippedInstallScripts.length} package install scripts are skipped remotely (${plan.skippedInstallScripts.map(p => p.name).join(', ')})` : ''}. Remote receipts are evidence from the provider environment, not qualification.</p>
     {status?.pending && <p role="status">A checkpoint ({status.pending.gate}) was interrupted while {status.pending.phase}.{' '}
       <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void run(async () => { const x = await healRemoteRecover(job.id); if (!x.ok) throw new Error(x.error ?? 'Recovery failed'); })}>Recover from saved checkpoint</button></p>}

@@ -75,6 +75,7 @@ await provesAsync({claim:'execution.environment_wires',id:'v672.execution.anthro
 await provesAsync({claim:['execution.environment_wires','execution.environment.gemini_antigravity_preserved','owner.01.04'],id:'v672.execution.antigravity_roundtrip_reuse_cancel',evidence:['production-callsite','wire-request','production-behavior'],sourceRef:'runProviderExecution agent, filesystem copy, model receipt and cancellation'},async()=>{
   const calls:Array<{url:string;body?:Record<string,unknown>}>=[];let failPoll=false;let imported=0;let savedInteractionReads=0;
   globalThis.fetch=async(input,init)=>{const url=String(input),body=typeof init?.body==='string'?JSON.parse(init.body):undefined;calls.push({url,body});
+    if(init?.method==='DELETE')return json({deleted:true});   // v6.8.7.5 Gate 6b: the stored interaction is deleted once LocAI has the result; not a poll read
     if(url.endsWith(':cancel'))return json({status:'cancelled'});
     if(url.endsWith('/interactions'))return json({id:'ag_interaction',environment_id:'ag_environment',status:failPoll?'running':'completed',usage:{total_input_tokens:20,total_output_tokens:4},outputs:[{type:'text',text:'Done'}]});
     if(url.endsWith('/ag_environment'))return json({id:'ag_environment',status:'active'});
