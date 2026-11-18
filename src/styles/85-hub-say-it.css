@@ -1,0 +1,46 @@
+/* ── 85-hub-say-it.css (v6.8.7.5 Gates 4–5) — the brief box, the plan as one reply, the one sticky row ──
+   Theme variables only; the blocks come from 78-ui-blocks.css. */
+
+/* The brief box. */
+.hub-brief { display: flex; flex-direction: column; gap: 10px; max-width: 46rem; padding: 16px 18px; }
+.hub-brief-label { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.hub-brief-optional { font-weight: 400; color: var(--text-dim); margin-left: 6px; }
+.hub-brief-crew { margin: 0; font-size: 12.5px; color: var(--text-dim); }
+.hub-brief-problem { margin: 0; font-size: 12.5px; color: var(--danger, #b3261e); }
+
+/* The plan, its cost, the crew, the plan check and one Go, as one reply in the conversation. */
+.hub-plan-reply { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; margin-top: 6px; min-width: 0; }
+.hub-plan-tasks { margin: 0; padding-left: 20px; font-size: 13px; }
+.hub-plan-tasks li { margin: 2px 0; overflow-wrap: anywhere; }
+.hub-plan-who { color: var(--text-dim); font-size: 12px; margin-left: 4px; }
+.hub-plan-facts, .hub-plan-crew { margin: 0; font-size: 12.5px; color: var(--text); }
+.hub-plan-check { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.hub-plan-check li { display: flex; gap: 6px; align-items: baseline; color: var(--text-dim); }
+.hub-plan-check li.is-bad { color: var(--text); font-weight: 600; }
+.hub-plan-check-mark { flex: 0 0 auto; width: 1em; }
+.hub-plan-check li.is-bad .hub-plan-check-mark { color: var(--danger, #b3261e); }
+.hub-plan-check-detail { display: block; font-weight: 400; color: var(--text-dim); margin: 2px 0 0; }
+.hub-live-ask { display: flex; flex-direction: column; gap: 6px; }
+.hub-live-sentence { margin: 0; font-size: 13px; font-weight: 650; }
+
+/* ONE sticky row: tabs · one state pill · "Needs you" pills · the primary action · More. */
+.hub-actions-bar .hub-head > .hub-needs-you { order: 1; margin: 0; flex: 0 1 auto; min-width: 0; }
+.hub-actions-bar .hub-head > .mc-chips { flex: 0 1 auto; }
+.hub-actions-bar .hub-head > .hub-head-r { order: 2; }
+.hub-need[data-need-mine] { font-weight: 600; }
+.hub-state-sections { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.hub-state-section + .hub-state-section { border-top: 1px solid var(--border); padding-top: 10px; }
+.hub-state-h { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); }
+
+/* Decide and the live-proof question open in place on the row. */
+.hub-decide-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: flex-end; }
+.hub-decide-why { flex: 1 1 100%; text-align: right; font-size: 12px; color: var(--text-dim); }
+.hub-decide-row [data-live-proof-sentence] { color: var(--text); font-weight: 650; font-size: 12.5px; }
+
+/* Evidence under one acceptance line: its steps and what the host observed. */
+.hub-evidence { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--text-dim); display: flex; flex-direction: column; gap: 2px; }
+.hub-evidence li { display: flex; gap: 8px; min-width: 0; }
+.hub-evidence .hub-evidence-step { flex: 0 0 auto; color: var(--text); }
+.hub-evidence .hub-evidence-seen { min-width: 0; overflow-wrap: anywhere; }
+.hub-proof { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--ui-glass-border, var(--border)); color: var(--text); white-space: nowrap; }
+.hub-proof.p-not-proven { color: var(--text-dim); }

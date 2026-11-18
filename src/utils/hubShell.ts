@@ -148,7 +148,7 @@ export function runnableEstimate(job: HubJob): { count: number; label: string } 
 // ── The "More" sheet ─────────────────────────────────────────────────────────
 export type MoreId =
   | 'stop-scheduled' | 'regenerate' | 'verify-saved' | 'send-back' | 'revise-setup' | 'revise-plan' | 'start-over'
-  | 'discard-draft' | 'chain' | 'diagnostics' | 'archive' | 'unarchive' | 'lead-review';
+  | 'discard-draft' | 'chain' | 'diagnostics' | 'archive' | 'unarchive' | 'lead-review' | 'team';
 
 export interface MoreItem { id: MoreId; enabled: boolean; reason?: string }
 
@@ -175,6 +175,8 @@ export function moreActions(job: HubJob, actions: JobActions, c: MoreContext): M
   if (actions.clearDraft.available) out.push({ id: 'discard-draft', enabled: actions.clearDraft.enabled, reason: actions.clearDraft.reason });
   if (settled && (job.status === 'done' || c.historical || c.anyAccepted)) out.push({ id: 'chain', enabled: true });
   if (job.summary) out.push({ id: 'lead-review', enabled: true });
+  /* Gate 4 — Team is a sheet (the tab is gone); it is always reachable from here. */
+  if (job.roles.length) out.push({ id: 'team', enabled: true });
   out.push({ id: 'diagnostics', enabled: true });
   if (job.archivedAt) out.push({ id: 'unarchive', enabled: true });
   else if (c.canArchive && job.status !== 'running') out.push({ id: 'archive', enabled: true });

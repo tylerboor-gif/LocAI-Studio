@@ -32,9 +32,20 @@ export interface AcceptanceContract {
  approvedAt?:number;approvedRevision?:number;
 }
 export interface AcceptanceResult {criterionId:string;status:AcceptanceStatus;detail:string;
+ /** v6.8.7.5 Gate 5 — how a host-script pass was earned: on the stand-in host at $0 (rehearsed), against your real accounts
+  *  (proven live), or not at all because a live model it depends on was not called (not proven; never a PASS). hubProof.ts. */
+ proof?:'rehearsed'|'proven-live'|'not-proven';
  /** v6.8.2.1 — the OWNER's explicit judgment on an INCONCLUSIVE (BLOCKED / NOT EXERCISED) criterion. The status is never
   *  rewritten to PASS; readiness treats it as a recorded owner override instead of an automated verdict. Never for FAIL. */
  ownerJudgment?:{decision:'accept-unverified';at:number;note:string};observations?:Array<{step:number;observed?:unknown}>;at:number;artifactFingerprint:string;contractFingerprint?:string;boundary:string;runtimeReceipts?:Array<Pick<RuntimeReceipt,'requestId'|'sessionId'|'capability'|'target'|'authority'|'dispatched'|'states'|'spendUsd'|'schemaStatus'|'error'|'delivered'>>;artifactRevisions?:Array<{id:string;revision:number;contentHash?:string}>;sourceEvidence?:{authority:'contained-copy';fingerprint:string;files:Array<{path:string;sha256:string}>;changes:Array<{path:string;kind:string;beforeHash:string|null;afterHash:string|null}>}}
+/** v6.8.7.5 Gate 4 — the driver's vocabulary and limits, stated once. The validator below enforces them and the capability
+ * sheet (hubCapabilitySheet.ts) tells the check-writing turn the same values. */
+export const ACCEPTANCE_STEP_OPS=['click','type','assert','wait','reload'] as const;
+export const ACCEPTANCE_ASSERT_PROPERTIES=['text','value','count','checked','attribute'] as const;
+export const ACCEPTANCE_LIMITS={maxSteps:40,maxWaitMs:1500,totalWaitMs:5000,maxReloads:2,
+ /** v6.8.7.5 Gate 5 — how long the driver itself waits, like a person would: for the page to settle after a load, for a
+  *  control to exist and be enabled, and for an assertion to hold. Not charged to the script's own wait budget. */
+ patienceMs:1500} as const;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const kinds=['structural','behavioral','persistence','runtime','network','content','quality','other'];
 /** v6.8 §4.1 — verifier/reviewer replies cross the ONE Hub structured boundary.
@@ -58,17 +69,17 @@ export function validateAcceptanceCriteria(raw:unknown):AcceptanceCriterion[]{
  });
 }
 export function validateAcceptanceScript(raw:unknown,id:string):AcceptanceStep[]{
- if(!Array.isArray(raw)||!raw.length||raw.length>40)throw new Error(`${id}: host script must have 1–40 bounded steps.`);
+ if(!Array.isArray(raw)||!raw.length||raw.length>ACCEPTANCE_LIMITS.maxSteps)throw new Error(`${id}: host script must have 1–${ACCEPTANCE_LIMITS.maxSteps} bounded steps.`);
  let assertions=0,wait=0;
  const steps=raw.map(v=>{
-  if(!object(v)||!['click','type','assert','wait','reload'].includes(String(v.op)))throw new Error(`${id}: unsupported verifier operation.`);
+  if(!object(v)||!(ACCEPTANCE_STEP_OPS as readonly string[]).includes(String(v.op)))throw new Error(`${id}: unsupported verifier operation.`);
   if(['click','type','assert'].includes(String(v.op))&&(typeof v.selector!=='string'||!v.selector.trim()||v.selector.length>300))throw new Error(`${id}: DOM operation requires a bounded selector.`);
   if(v.op==='type'&&(typeof v.value!=='string'||v.value.length>4000))throw new Error(`${id}: type needs a bounded value.`);
-  if(v.op==='wait'){if(typeof v.ms!=='number'||!Number.isFinite(v.ms)||v.ms<0||v.ms>1500)throw new Error(`${id}: wait exceeds its bound.`);wait+=v.ms;}
+  if(v.op==='wait'){if(typeof v.ms!=='number'||!Number.isFinite(v.ms)||v.ms<0||v.ms>ACCEPTANCE_LIMITS.maxWaitMs)throw new Error(`${id}: wait exceeds its bound.`);wait+=v.ms;}
   if(v.op==='assert'){
    assertions++;
-   if(v.withinMs!==undefined){if(typeof v.withinMs!=='number'||!Number.isFinite(v.withinMs)||v.withinMs<0||v.withinMs>1500)throw new Error(`${id}: assertion wait exceeds its bound.`);wait+=v.withinMs;}
-   if(!['text','value','count','checked','attribute'].includes(String(v.property))||String(v.expected).length>4000)throw new Error(`${id}: invalid observable assertion.`);
+   if(v.withinMs!==undefined){if(typeof v.withinMs!=='number'||!Number.isFinite(v.withinMs)||v.withinMs<0||v.withinMs>ACCEPTANCE_LIMITS.maxWaitMs)throw new Error(`${id}: assertion wait exceeds its bound.`);wait+=v.withinMs;}
+   if(!(ACCEPTANCE_ASSERT_PROPERTIES as readonly string[]).includes(String(v.property))||String(v.expected).length>4000)throw new Error(`${id}: invalid observable assertion.`);
    if(v.property==='count'&&(typeof v.expected!=='number'||!Number.isSafeInteger(v.expected)||v.expected<0))throw new Error(`${id}: count expects a finite nonnegative integer, never a quoted string.`);
    if(v.property==='checked'&&typeof v.expected!=='boolean')throw new Error(`${id}: checked expects a boolean.`);
    if(['text','value','attribute'].includes(String(v.property))&&typeof v.expected!=='string')throw new Error(`${id}: ${v.property} expects a string.`);
@@ -79,7 +90,7 @@ export function validateAcceptanceScript(raw:unknown,id:string):AcceptanceStep[]
   }
   return v as unknown as AcceptanceStep;
  });
- if(!assertions||wait>5000||steps.filter(s=>s.op==='reload').length>2)throw new Error(`${id}: script must assert host-observed state within finite wait/reload limits.`);
+ if(!assertions||wait>ACCEPTANCE_LIMITS.totalWaitMs||steps.filter(s=>s.op==='reload').length>ACCEPTANCE_LIMITS.maxReloads)throw new Error(`${id}: script must assert host-observed state within finite wait/reload limits.`);
  return steps;
 }
 /** v6.8 §4.5 — the criteria the source-blind verifier writes scripts for, in host order.

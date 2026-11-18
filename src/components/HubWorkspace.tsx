@@ -9,7 +9,11 @@ import {HubAttemptEvidence} from './HubAttemptEvidence';
 import {HubSpendStatus} from './HubSpendStatus';
 import {WorkerInspector} from './HubWorkerInspector';
 import { HubThreadView, WaitingMark } from './HubThreadView';
-import { JobHeadline, JobPrimary, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip } from './HubShell';
+import { JobHeadline, JobPrimary, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
+import { BriefBox, PlanReply } from './HubSayIt';
+import { pickCrew } from '../utils/hubBrief';
+import { planCheck } from '../utils/hubPlanCheck';
+import { jobSize } from '../utils/hubSize';
 import { JobSettingsSheet } from './HubJobSettings';
 import { jobShell, needsYou, type MoreId, type NeedItem } from '../utils/hubShell';
 import { hubCommands } from '../utils/hubCommands';
@@ -252,7 +256,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   useEffect(()=>{if(!active||!jobsReady||typeof requestAnimationFrame==='undefined')return;let second:number|undefined;const frame=requestAnimationFrame(()=>{second=requestAnimationFrame(hubFirstUsefulFrame);});return()=>{cancelAnimationFrame(frame);if(second!==undefined)cancelAnimationFrame(second);};},[active,jobsReady]);
   const [activeId, setActiveId] = useState('');
   /* v6.8.7.5 Gate 2 — the Job tab (the whole conversation) is first and default. Team stays reachable until Gate 4 makes it a sheet. */
-  const [view, setView] = useState<'job' | 'team' | 'board' | 'crew' | 'ledger'>('job');
+  const [view, setView] = useState<'job' | 'board' | 'crew' | 'ledger'>('job');
+  /* v6.8.7.5 Gate 4 — ＋ New job opens one box, "What do you want?". The older composer is "Set it up by hand". */
+  const [briefing, setBriefing] = useState(false);
   const [composing, setComposing] = useState(false);
   const [newJobMode, setNewJobMode] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -263,7 +269,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [contextArtifactId, setContextArtifactId] = useState<string | null>(null);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   /* v6.6.2 — shared surfaces: one sheet slot, one inspector drawer. */
-  const [sheet, setSheet] = useState<null | { kind: 'approval-resolver'; blocker: PlanApprovalBlocker } | { kind: 'verification-exceptions'; artifactId:string } | { kind: 'draft-history' } | { kind: 'diagnostics' } | { kind: 'regenerate' } | { kind: 'revise-intent'; reconcile?: string[] } | { kind: 'spend' } | { kind: 'follow-up'; mode: 'chain' | 'revision'; artifactId?: string } | { kind: 'job-settings'; section?: SettingsSection } | { kind: 'member'; roleId: string } | { kind: 'spend-details' } | { kind: 'checks' } | { kind: 'more' } | { kind: 'lead-review' } | { kind: 'send-back' }>(null);
+  const [sheet, setSheet] = useState<null | { kind: 'approval-resolver'; blocker: PlanApprovalBlocker } | { kind: 'verification-exceptions'; artifactId:string } | { kind: 'draft-history' } | { kind: 'diagnostics' } | { kind: 'regenerate' } | { kind: 'revise-intent'; reconcile?: string[] } | { kind: 'spend' } | { kind: 'follow-up'; mode: 'chain' | 'revision'; artifactId?: string } | { kind: 'job-settings'; section?: SettingsSection } | { kind: 'member'; roleId: string } | { kind: 'spend-details' } | { kind: 'checks' } | { kind: 'more' } | { kind: 'lead-review' } | { kind: 'send-back' } | { kind: 'team' }>(null);
   const [inspector, setInspector] = useState<null | { artifactId: string; tab: InspectorTab }>(null);
   const [crewFocus,setCrewFocus]=useState<string|null>(null);
   const [claimFocus,setClaimFocus]=useState<string|null>(null);
@@ -331,6 +337,23 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const nextUp = job && shell && !composing ? nextStep(job, shell.primary) : null;
   const panelRows = job && !composing ? jobPanel(job, midTurnRoleIds(job.id)) : null;
   const goToDecision = () => { setOpenArtifactId(null); setView('job'); window.setTimeout(() => { const el = document.querySelector('[data-decision-card]') as HTMLElement | null; el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); el?.focus?.({ preventScroll: true }); }, 40); };
+  /* v6.8.7.5 Gate 4 — the crew picks itself (Squad order and your own cost history); Start creates the job and begins planning. */
+  const pickedCrew = useMemo(() => pickCrew({ presets: presets.roles, catalogs: catalogs as never, connections }), [presets.roles, catalogs, connections]);
+  const startFromBrief = (ask: string, acceptance: string) => {
+    if (seed) onSeedConsumed?.();
+    const r = commands.start({ ask, acceptance, roles: pickedCrew.roles, settings: { maxParallel: 1, reviewPolicy: 'final-output', jobCeilingUsd: DEFAULT_HUB_TARGET_USD, spendPosture: newDefaultPosture(DEFAULT_HUB_TARGET_USD) } });
+    if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
+    setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
+    return undefined;
+  };
+  /* Gate 4 — a result that can only be accepted despite a warning: the Accept step opens "Accept anyway" in place. */
+  const acceptWarning = (() => {
+    if (!job || !shell?.resultArtifactId || running || planning) return null;
+    const rec = jobArtifactRecords(job).find(r => r.id === shell.resultArtifactId);
+    if (!rec || rec.acceptance === 'accepted') return null;
+    const readiness = artifactReviewReadiness(job, rec, { running: false });
+    return readiness.canAcceptDespiteWarning && !readiness.ready ? { artifactId: rec.id, reasons: readiness.reasons } : null;
+  })();
   const writeTalk = useMemo(() => probeRowWriter<TalkRow>(HUB_TALK_SUITE), []);
   /* The hub-1 probe's row: only for a job you have talked to (a note or an Ask now), so merely opening a job writes nothing. */
   useEffect(() => { if (active && job?.thread?.length) writeTalk(talkRow(job)); }, [active, job, writeTalk]);
@@ -352,6 +375,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         break;
       case 'chain': setSheet({ kind: 'follow-up', mode: 'chain' }); break;
       case 'lead-review': setSheet({ kind: 'lead-review' }); break;
+      case 'team': setSheet({ kind: 'team' }); break;
       case 'diagnostics': setSheet({ kind: 'diagnostics' }); break;
       case 'archive': done(commands.archive(job.id)); break;
       case 'unarchive': done(commands.unarchive(job.id)); break;
@@ -388,6 +412,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     setInspector(null); setSheet(null); setPlanNotice([]); setStageTab('artifact'); setView('job');
   };
   const selectJob = (id: string) => {
+    setBriefing(false);
     const selected=jobs.find(j=>j.id===id),resume=!!selected&&shouldResumeHubDraft(selected);
     setNewJobMode(false); setComposing(resume);setDraftId(resume?id:null); setActiveId(id);
     setOpenArtifactId(null); setInspector(null); setRequestedTaskId(null); setPlanNotice([]);
@@ -396,7 +421,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     if(!blocker.ownerResolvable)return;
     setOpenArtifactId(null); setComposing(false); setPreRunStage('approve');
     if(blocker.resolver==='claims'){setView('board');setClaimFocus(blocker.claimId??null);return;}
-    if(blocker.resolver==='crew'){setView('team');setCrewFocus(blocker.roleId??null);return;}
+    if(blocker.resolver==='plan-check'){void commands.fixPlan(job!.id).then(r=>{if(!r.ok&&r.reason)setPlanNotice([r.reason]);});return;}
+    if(blocker.resolver==='crew'){setSheet({ kind: 'team' });setCrewFocus(blocker.roleId??null);return;}
     setSheet({kind:'approval-resolver',blocker});
   };
   const openStage = (artifactId: string) => { setOpenArtifactId(artifactId); setStageTab('artifact'); };
@@ -406,11 +432,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       setPreRunStage(s);
       if (s === 'draft') { setDraftId(job.id); setComposing(true); return; }
       setComposing(false); setDraftId(null);
-      setView(s === 'team' ? 'team' : 'board');
+      if (s === 'team') setSheet({ kind: 'team' }); else setView('board');
       return;
     }
     if(s==='draft'){setSheet({kind:'draft-history'});return;}
-    if (s === 'team') setView('team');
+    if (s === 'team') setSheet({ kind: 'team' });
     else if (s === 'review') setView(job.summary ? 'board' : 'ledger');
     else setView('board');
   };
@@ -436,7 +462,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         </div>
       );
     }
-    if (which === 'team') {
+    if (sheet?.kind === 'team') {
       return (
         <div className="hub-tips">
           <div className="hub-tips-h">The crew</div>
@@ -489,7 +515,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         </ul>
       </div>
     );
-  }, [composing, noJobs, view]);
+  }, [composing, noJobs, view, sheet?.kind]);
   usePublishTips(`hub:${composing || noJobs ? 'new' : view}`, tips, active);
   /* v6.1.2 — the scoreboard rides the title row beside "Hub" and the tips pill.
      Published, not rendered here, because that row belongs to StudioRail. */
@@ -685,7 +711,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       }
       if (seed.files.length) void appendJobMemory(j.id, 'Seeded files from handoff.');
     }
-    setNewJobMode(false); setActiveId(j.id); setDraftId(null); setComposing(false); setView('team');
+    setNewJobMode(false); setActiveId(j.id); setDraftId(null); setComposing(false); setView('job'); setSheet({ kind: 'team' });
     onSeedConsumed?.();
   }, [presets.roles, catalogs, onSeedConsumed, draftId, jobs, seed]);
 
@@ -735,11 +761,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             {readiness.reasons[0]}
             {readiness.reasons.length > 1 && <details className="hub-reasons-more" data-readiness-more><summary>{readiness.reasons.length - 1} more reason{readiness.reasons.length === 2 ? '' : 's'}</summary>{readiness.reasons.slice(1).join(' ')}</details>}
             {!readiness.canAcceptWithExceptions && !ownerExceptionFinalization(job,r).eligible && settledRun && <ExceptionEligibilityWhy job={job} artifact={r} />}
-            {readiness.canAcceptDespiteWarning && settledRun && (
-              <button className="btn btn-ghost" style={{ marginLeft: 8 }} onClick={() => {
-                if (window.confirm(`Accept ${r.title} despite: ${readiness.reasons.join(' ')}\n\nThe warning stays on the record.`)) acceptArtifact(job.id, r.id, { despiteWarning: true });
-              }}>Accept despite warning</button>
-            )}
+            {/* Gate 4 — “Accept despite warning” left this header: Decide, on the sticky row, opens the choices in place. */}
           </div>
         )}
         {accepted && followUpsOf(job.id).length > 0 && <div className="hub-fine" style={{ margin: '2px 0 6px 4px' }}>Follow-ups: {followUpsOf(job.id).map(f => <button key={f.id} className="btn btn-ghost hub-link" onClick={() => selectJob(f.id)}>{f.name}</button>)}</div>}
@@ -752,7 +774,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   return (
     <div className={`hub ${active ? '' : 'hub-inactive'}`} data-workspace-root="hub">
       <aside className="hub-jobs">
-        <button className="btn btn-primary" style={{ width: '100%', marginBottom: 8 }} onClick={beginDraft} title="Create a persistent draft, then configure its goal, Project, crew and settings.">＋ New job</button>
+        <button className="btn btn-primary" style={{ width: '100%', marginBottom: 8 }} onClick={() => { setOpenArtifactId(null); setInspector(null); setSheet(null); setBriefing(true); }} title="Say what you want in one box. The crew, the plan and its cost come back as one reply.">＋ New job</button>
         <div className="hub-kicker">Jobs <Tip text="A job is one goal, one project, one crew. Never-run drafts can be deleted; executed jobs are archived, never deleted, so their artifacts, spend and evidence stay inspectable." /></div>
         {(() => {
           const groups = groupJobsForRail(jobs);
@@ -802,30 +824,20 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
 
       <section className="hub-main" data-workspace-scroll>
         {/* v6.6.6.5 Gate H — the legacy full-width draft strip is gone; drafts use the compact header-row lifecycle (banner). */}
-        <NeedsYouStrip items={needs} onOpen={openNeed} pulse={job && nextUp?.need ? { jobId: job.id, kind: nextUp.need } : null} />
-        <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />
-        {(composing || noJobs || !job) ? (
+        {/* v6.8.7.5 Gate 4 — nothing sits above a selected job's sticky row: the "Needs you" pills are ON it, and the batch
+            cards and local notices follow it. With no job selected there is no row, so the pills lead the page. */}
+        {(briefing || composing || noJobs || !job) && <NeedsYouStrip items={needs} onOpen={openNeed} />}
+        {(briefing || composing || noJobs || !job) && <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />}
+        {briefing ? (
+          <BriefBox crew={pickedCrew} onStart={startFromBrief} onByHand={() => { setBriefing(false); beginDraft(); }} onCancel={jobs.length ? () => setBriefing(false) : undefined} />
+        ) : (composing || noJobs || !job) ? (
           <Composer key={`${draftId ?? `seed:${seed?.name ?? "new"}`}:${composerNonce}`} projects={projects} presets={presets.jobs} rolePresets={presets.roles} catalogs={catalogs} connections={connections} jobs={jobs} seed={seed ?? null}
             draft={draftId ? jobs.find(j => j.id === draftId) ?? null : null}
             onCreate={createFromComposer} onCancel={jobs.length ? () => {
               setDraftId(null); setComposing(false); onSeedConsumed?.();
-            } : undefined} onEditTeam={() => { setDraftId(null); setComposing(false); setView('team'); setPreRunStage('team'); }} onNavigate={onNavigate} />
+            } : undefined} onEditTeam={() => { setDraftId(null); setComposing(false); setSheet({ kind: 'team' }); setPreRunStage('team'); }} onNavigate={onNavigate} />
         ) : (
           <>
-            {job.workContext?.repairBundle && !job.codeJob?.staged && (
-              <div className="hub-preflight" role="status" data-repair-staging>
-                <strong>{job.codeJob?.staging?.error ? 'Contained staging blocked' : 'Staging Repair Bundle repository…'}</strong>
-                <span>{job.codeJob?.staging?.error ?? 'Plan stays disabled until the fixed copy is ready. The original repository is never written.'}</span>
-                <small>{job.workContext.repairBundle.selectedTicketIds.length} ticket{job.workContext.repairBundle.selectedTicketIds.length === 1 ? '' : 's'} · repository {job.workContext.repairBundle.repoRootId}</small>
-              </div>
-            )}
-            {preflightHubJob(job, project).length > 0 && (
-              <details className="hub-preflight is-disclosure">
-                <summary>Local preflight · {preflightHubJob(job, project).length} requirement{preflightHubJob(job, project).length===1?'':'s'} · provider calls blocked</summary>
-                {preflightHubJob(job, project).map(issue => <span key={issue.code}>{issue.message}</span>)}
-                <small>No provider call will run until these are resolved.</small>
-              </details>
-            )}
             <div className="hub-job-sticky hub-actions-bar" data-job-sticky-header>
             <header className="hub-head" data-job-actions>
               {/* v6.6.6.4 Gate B — the former full-width bands, as compact chips.
@@ -842,51 +854,28 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     {v === 'crew' && job.tasks.some(t => t.status === 'doing') && <span className="hub-tab-live" aria-hidden />}
                   </button>
                 ))}
-              {/* Team stays a tab, last and quieter, until Gate 4 turns it into a sheet. */}<button type="button" role="tab" aria-selected={view === 'team'} className={`hub-tab hub-tab-team ${view === 'team' && !openArtifactId ? 'active' : ''}`} data-open-team onClick={() => { setOpenArtifactId(null); setView('team'); }} title="Roles: who does what, on which model, with what ceiling and tools">Team</button>
+{/* Gate 4 — Team is a sheet now, opened from the crew line's “change” (and from More). */}
               </nav>
-              <div className="hub-head-r" data-mission-actions data-primary-row>
-                {/* v6.8.7.5 Gate 3 — ONE primary action, the single next step; everything else is in More. Both call hubCommands. */}
-                {shell && <JobPrimary pulse={nextUp?.target === 'primary'} job={job} action={shell.primary} labels={{ jobEst: jobEstShort(job), ...shell.labels }} commands={commands} hooks={{
-                  onDecide: goToDecision,
-                  onShowBoard: () => { setOpenArtifactId(null); setView('board'); },
-                  onReviewTask: id => { setView('board'); setRequestedTaskId(id); },
-                  onOpenResult: () => { if (shell.resultArtifactId) openStage(shell.resultArtifactId); },
-                  onSaved: r => { setPlanNotice(r.ok ? [] : r.problems ?? []); if (r.reconcile) setSheet({ kind: 'revise-intent', reconcile: r.reconcile }); },
-                  onReopened: () => { setView('board'); setPreRunStage('plan'); },
-                  resultArtifactId: shell.resultArtifactId,
-                  openControl: label => { const rec = jobArtifactRecords(job).find(r => r.id === shell.resultArtifactId); return rec ? <HubArtifactOpen job={job} project={project} record={rec} label={label} onOpen={() => openStage(rec.id)} /> : null; },
-                }} />}
-                {shell && <MoreButton count={shell.more.length + (jobArtifactRecords(job).length ? 1 : 0)} onOpen={() => setSheet({ kind: 'more' })} />}
-                {sheet?.kind === 'more' && shell && (() => {
-              const records = jobArtifactRecords(job);
-              const record = records.find(r => r.id === (openArtifactId ?? contextArtifactId)) ?? records[0];
-              return <MoreSheet jobName={job.name} items={shell.more} onPick={pickMore} onClose={() => setSheet(null)} result={record ? (
-                <div className="hub-artifact-context" data-contextual-artifact-actions={record.id}>
-                  {records.length > 1 && <div className="hub-chips" role="radiogroup" aria-label="Artifact action target">{records.map(r => (
-                    <button key={r.id} type="button" role="radio" aria-checked={r.id === record.id} className={`hub-chip ${r.id === record.id ? 'on' : ''}`} disabled={!!openArtifactId} onClick={() => setContextArtifactId(r.id)}>{r.title} · r{r.revision}</button>
-                  ))}</div>}
-                  {renderArtifactResult(record, true, false)}
-                </div>) : undefined} />;
-            })()}
-              </div>
-              {/* v6.8.3.3 #5 — ONE toolbar row: navigation · context pills · commands. The pills sit between the tabs and
-                  the commands (flex order puts commands last) and the row wraps gracefully when narrow. */}
+              {/* v6.8.7.5 Gate 4 — ONE sticky row, left to right: the tabs · ONE state pill for this job · the "Needs you" pills
+                  (this job's first, pulsing; other jobs' after) · the primary action · More. Every fact that used to be its own
+                  pill is a section of the one state pill. */}
               <div className="hub-head-l mc-chips" data-context-chips>
+                <JobStatePill>
                 {/* v6.6.6.9 final recovery A3 — "Needs review" is ACTIONABLE: the owner decides before any Lead review. */}
                 {phase === 'needs-review' && job.finalReview && (
-                  <ContextChip id="owner-decision" size="form" tone="review" label="Needs your review" defaultOpen>
+                  <StateSection id="owner-decision" size="form" tone="review" label="Needs your review" defaultOpen>
                     <OwnerDecisionPanel hideOpenAction job={job} engine={engine} artifactOpen={!!openArtifactId} onOpenArtifact={id => setOpenArtifactId(id)} />
-                  </ContextChip>
+                  </StateSection>
                 )}
                 {/* v6.8.3.3 #6 — the locked-review explanation lives in the Blocked pill (same panel, same facts) instead of a
                     second, default-open pill over the result card. It keeps its own pill only when Blocked is not shown. */}
                 {reviewLocked && !showBlockedChip && (
-                  <ContextChip id="review-locked" tone="review" label="Owner review locked until verification passes">
+                  <StateSection id="review-locked" tone="review" label="Owner review locked until verification passes">
                     <OwnerReviewLockedPanel job={job} />
-                  </ContextChip>
+                  </StateSection>
                 )}
                 {phase === 'review-required' && job.closingReviewDeferred && (
-                  <ContextChip id="review-deferred" tone="review" label="Closing review not run" defaultOpen>
+                  <StateSection id="review-deferred" tone="review" label="Closing review not run" defaultOpen>
                     <div className="mc-pop-body" data-review-deferred>
                       <p className="hub-fine">{job.closingReviewDeferred.reason}</p>
                       <div className="wq-actions">
@@ -894,17 +883,17 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                         <button type="button" className="btn btn-ghost btn-sm" data-accept-without-review onClick={() => acceptWithoutClosingReview(job.id)}>Accept without review</button>
                       </div>
                     </div>
-                  </ContextChip>
+                  </StateSection>
                 )}
                 {phase === 'review-required' && job.closingReview && (
-                  <ContextChip id="review-required" size="form" tone="review" label="Review required" count={job.closingReview.defects.length} defaultOpen>
+                  <StateSection id="review-required" size="form" tone="review" label="Review required" count={job.closingReview.defects.length} defaultOpen>
                     <ReviewRequiredPanel job={job} onReturnToPlan={() => { const r = returnJobToPlan(job.id); if (!r.ok) { window.alert(r.reason); return; } setComposing(false); setView('board'); setPreRunStage('plan'); }} />
-                  </ContextChip>
+                  </StateSection>
                 )}
                 {/* v6.8.7.5 Gate 3b — the readiness row (spent, plan summary, Acceptance, Recovery, Spend details) moved to the
                     right rail's Job panel: Next step (with any approval blockers), Checks, Money, Job settings. */}
                 {showBlockedChip && (
-                  <ContextChip id="blocked" tone="danger" label={`${blockedTasks.length} blocked${reviewLocked ? ' · review locked' : ''}`}>
+                  <StateSection id="blocked" tone="danger" label={`${blockedTasks.length} blocked${reviewLocked ? ' · review locked' : ''}`}>
                   {reviewLocked && <OwnerReviewLockedPanel job={job} />}
                   {(() => {
               /* ── §2.5/§4.6 — ACTIONS BY BLOCKER CLASS ────────────────────
@@ -949,7 +938,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                         onClick={() => setSheet({ kind: 'spend' })}>Review spend ceiling</button>
                     )}
                     {infos.some(b => b.resolution === 'team') && (
-                      <button className="btn btn-ghost" data-blocker-action="team" onClick={() => { setComposing(false); setView('team'); }}>Fix the crew</button>
+                      <button className="btn btn-ghost" data-blocker-action="team" onClick={() => { setComposing(false); setSheet({ kind: 'team' }); }}>Fix the crew</button>
                     )}
                     {infos.some(b => b.resolution === 'source') && (
                       <button className="btn btn-ghost" data-blocker-action="source" onClick={() => { setComposing(true); setDraftId(job.id); }}>Stage the source</button>
@@ -970,10 +959,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 </div>
               );
             })()}
-                  </ContextChip>
+                  </StateSection>
                 )}
                 {job.planStale && job.tasks.length > 0 && !running && !planning && (
-                  <ContextChip id="plan-edited" tone="warn" label="Plan edited · not approved">
+                  <StateSection id="plan-edited" tone="warn" label="Plan edited · not approved">
                   {(() => {
               const live = planProblems(job).map(p => p.message);
               const shown = live.length ? live : planNotice;
@@ -985,10 +974,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 </div>
               );
             })()}
-                  </ContextChip>
+                  </StateSection>
                 )}
                 {((job.planWarnings ?? []).length + (job.planRepairs ?? []).length + (job.planNormalizations ?? []).length + (!job.consentAt ? assignmentCapabilityNotes(job).length : 0)) > 0 && (
-                  <ContextChip id="plan-corrections" tone="info" label="Plan corrections" count={(job.planWarnings ?? []).length + (job.planRepairs ?? []).length + (job.planNormalizations ?? []).length + (!job.consentAt ? assignmentCapabilityNotes(job).length : 0)}>
+                  <StateSection id="plan-corrections" tone="info" label="Plan corrections" count={(job.planWarnings ?? []).length + (job.planRepairs ?? []).length + (job.planNormalizations ?? []).length + (!job.consentAt ? assignmentCapabilityNotes(job).length : 0)}>
             {/* v6.6.6.4 Gate F — structured reassignments + non-blocking notes. */}
             {((job.planNormalizations ?? []).length > 0 || (!job.consentAt && assignmentCapabilityNotes(job).length > 0)) && (
               <div className="mc-pop-section hub-normalizations" data-plan-normalizations>
@@ -1033,10 +1022,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 </span>
               </div>
             )}
-                  </ContextChip>
+                  </StateSection>
                 )}
                 {(!running && !planning && diagnoseHubState(job).some(f => f.severity === 'error')) && (
-                  <ContextChip id="state-check" tone="danger" label="State check">
+                  <StateSection id="state-check" tone="danger" label="State check">
             {(() => {
               const findings = !running && !planning ? diagnoseHubState(job).filter(f => f.severity === 'error') : [];
               return findings.length ? (
@@ -1047,18 +1036,45 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 </div>
               ) : null;
             })()}
-                  </ContextChip>
+                  </StateSection>
                 )}
                 {/* v6.8.3.3 #6 — one representation per fact: blocked tasks are already the Blocked pill's content, so this pill
                     lists only what Blocked does not (results ready for review, pending write/memory approvals). */}
                 {jobAttentionActive(job) && attentionTasks.length > 0 && (
-                  <ContextChip id="attention" tone="warn" label="Needs your attention" count={attentionTasks.length > 1 ? attentionTasks.length : undefined}>
+                  <StateSection id="attention" tone="warn" label="Needs your attention" count={attentionTasks.length > 1 ? attentionTasks.length : undefined}>
             {<div className="mc-pop-body hub-attention-list" role="status">
               <strong>Needs your attention</strong>
               {attentionTasks.map(t => <span key={t.id} style={{ display: 'inline-flex', gap: 4 }}><button className="btn btn-ghost" onClick={() => { setView('board'); setRequestedTaskId(t.id); }}>{job.roles.find(r => r.id === t.roleId)?.name ?? 'Worker'}: {t.title} · {t.verification === 'failed' ? 'verification failed' : t.verification === 'skipped' ? 'verification inconclusive' : t.status === 'review' ? 'result ready' : t.status === 'blocked' ? 'blocked' : 'approval decision'}</button>{t.status === 'review' && t.verification !== 'failed' && t.verification !== 'skipped' && <button className="btn btn-primary" onClick={() => acceptAndContinue(engine, job.id, t.id)}>Accept &amp; continue</button>}</span>)}
             </div>}
-                  </ContextChip>
+                  </StateSection>
                 )}
+                              </JobStatePill>
+              </div>
+              <NeedsYouStrip items={needs} onOpen={openNeed} jobId={job.id} pulse={nextUp?.need ? { jobId: job.id, kind: nextUp.need } : null} />
+              <div className="hub-head-r" data-mission-actions data-primary-row>
+                {/* v6.8.7.5 Gate 3 — ONE primary action, the single next step; everything else is in More. Both call hubCommands. */}
+                {shell && <JobPrimary pulse={nextUp?.target === 'primary'} job={job} action={shell.primary} labels={{ jobEst: jobEstShort(job), ...shell.labels }} commands={commands} hooks={{
+                  onDecide: goToDecision, decision: shell.decision, acceptWarning, onOpenArtifact: openStage,
+                  onShowBoard: () => { setOpenArtifactId(null); setView('board'); },
+                  onReviewTask: id => { setView('board'); setRequestedTaskId(id); },
+                  onOpenResult: () => { if (shell.resultArtifactId) openStage(shell.resultArtifactId); },
+                  onSaved: r => { setPlanNotice(r.ok ? [] : r.problems ?? []); if (r.reconcile) setSheet({ kind: 'revise-intent', reconcile: r.reconcile }); },
+                  onReopened: () => { setView('board'); setPreRunStage('plan'); },
+                  resultArtifactId: shell.resultArtifactId,
+                  openControl: label => { const rec = jobArtifactRecords(job).find(r => r.id === shell.resultArtifactId); return rec ? <HubArtifactOpen job={job} project={project} record={rec} label={label} onOpen={() => openStage(rec.id)} /> : null; },
+                }} />}
+                {shell && <MoreButton count={shell.more.length + (jobArtifactRecords(job).length ? 1 : 0)} onOpen={() => setSheet({ kind: 'more' })} />}
+                {sheet?.kind === 'more' && shell && (() => {
+              const records = jobArtifactRecords(job);
+              const record = records.find(r => r.id === (openArtifactId ?? contextArtifactId)) ?? records[0];
+              return <MoreSheet jobName={job.name} items={shell.more} onPick={pickMore} onClose={() => setSheet(null)} result={record ? (
+                <div className="hub-artifact-context" data-contextual-artifact-actions={record.id}>
+                  {records.length > 1 && <div className="hub-chips" role="radiogroup" aria-label="Artifact action target">{records.map(r => (
+                    <button key={r.id} type="button" role="radio" aria-checked={r.id === record.id} className={`hub-chip ${r.id === record.id ? 'on' : ''}`} disabled={!!openArtifactId} onClick={() => setContextArtifactId(r.id)}>{r.title} · r{r.revision}</button>
+                  ))}</div>}
+                  {renderArtifactResult(record, true, false)}
+                </div>) : undefined} />;
+            })()}
               </div>
             </header>
             </div>
@@ -1067,6 +1083,21 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 so a queued request is visible from Team/Board/Crew/Ledger alike
                 rather than only from the Board tab where repo writes used to
                 live. Clearing the queue clears the top-bar attention state. */}
+            <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />
+            {job.workContext?.repairBundle && !job.codeJob?.staged && (
+              <div className="hub-preflight" role="status" data-repair-staging>
+                <strong>{job.codeJob?.staging?.error ? 'Contained staging blocked' : 'Staging Repair Bundle repository…'}</strong>
+                <span>{job.codeJob?.staging?.error ?? 'Plan stays disabled until the fixed copy is ready. The original repository is never written.'}</span>
+                <small>{job.workContext.repairBundle.selectedTicketIds.length} ticket{job.workContext.repairBundle.selectedTicketIds.length === 1 ? '' : 's'} · repository {job.workContext.repairBundle.repoRootId}</small>
+              </div>
+            )}
+            {preflightHubJob(job, project).length > 0 && (
+              <details className="hub-preflight is-disclosure">
+                <summary>Local preflight · {preflightHubJob(job, project).length} requirement{preflightHubJob(job, project).length===1?'':'s'} · provider calls blocked</summary>
+                {preflightHubJob(job, project).map(issue => <span key={issue.code}>{issue.message}</span>)}
+                <small>No provider call will run until these are resolved.</small>
+              </details>
+            )}
             <ApprovalTray job={job} engine={engine} />
             {/* v6.8 §4.9 — the plain "N tasks · est · ceiling · Unknown execution" line was removed: the status/pill row above carries the same facts and their popovers. */}
 
@@ -1178,8 +1209,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 {stageTab !== 'artifact' && <JobSideViews job={job} side={stageTab} onOpenTask={id => { setOpenArtifactId(null); setView('board'); setRequestedTaskId(id); }} />}
               </section>
             ) : <>
-            {view === 'job' && <HubThreadView job={job} engine={engine} size="job" title="Conversation" onOpenPrompt={id => openTaskPrompt(job, id)} onOpenArtifact={openStage} />}
-            {view === 'team' && <Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} />}
+            {view === 'job' && <HubThreadView job={job} engine={engine} size="job" title="Conversation" onOpenPrompt={id => openTaskPrompt(job, id)} onOpenArtifact={openStage}
+              renderPlan={jobSize(job) === 'large' ? undefined : () => <PlanReply job={job} size={jobSize(job)} check={planCheck(job)} commands={commands} canGo={shell?.primary?.kind === 'go'} goEnabled={!!shell?.primary?.enabled} goReason={shell?.primary?.reason}
+                estimate={jobEstShort(job)} onChangeCrew={() => setSheet({ kind: 'team' })} onOpenBoard={() => { setOpenArtifactId(null); setView('board'); }} />} />}
             {view === 'board' && <Board catalogs={catalogs} connections={connections} job={job} engine={engine} project={project} running={running || planning} requestedTaskId={requestedTaskId} onTaskOpened={() => setRequestedTaskId(null)} onOpenArtifact={openStage} artifactInspectorOpen={!!inspector} onTaskInspectorOpen={()=>setInspector(null)} />}
             </>}
             {/* v6.8.3.1 HU-15 — standalone jobs inspect too (the old `&& project` made these actions dead). */}
@@ -1195,6 +1227,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             {sheet?.kind === 'checks' && <HubSheet title="Checks" subtitle={job.name} onClose={() => setSheet(null)}>{job.acceptanceContract ? <AcceptanceContractPanel job={job} /> : <p className="hub-fine">This job has no success criteria yet. Each task’s checks appear in the conversation as they run.</p>}</HubSheet>}
             {sheet?.kind === 'spend-details' && <HubSheet title="Spend details" subtitle={job.name} onClose={() => setSheet(null)}><HubSpendStatus job={job} open /></HubSheet>}
             {sheet?.kind === 'job-settings' && <JobSettingsSheet section={sheet.section} job={job} project={project} allProjects={projects} engine={engine} catalogs={catalogs as unknown as Record<string, Array<{ id: string }>>} connections={connections} onClose={() => setSheet(null)} />}
+            {sheet?.kind === 'team' && <HubSheet title="Team" subtitle={`${job.name} · who does what, on which model, with what ceiling and tools`} onClose={() => setSheet(null)}><div data-team-sheet><Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} /></div></HubSheet>}
             {sheet?.kind === 'lead-review' && <LeadReviewSheet job={job} onClose={() => setSheet(null)} />}
             {sheet?.kind === 'send-back' && <SendBackSheet job={job} commands={commands} artifactId={shell?.resultArtifactId} onClose={() => setSheet(null)} />}
 
@@ -1211,7 +1244,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               <FollowUpSheet job={job} kind={sheet.mode}
                 artifact={sheet.artifactId && project ? projectInteractiveArtifacts(project).find(a => a.id === sheet.artifactId) : undefined}
                 onClose={() => setSheet(null)}
-                onCreated={id => { setSheet(null); selectJob(id); setView('team'); }} />
+                onCreated={id => { selectJob(id); setSheet({ kind: 'team' }); }} />
             )}
             {view === 'crew' && <CrewRoom job={job} engine={engine} />}
             {view === 'ledger' && <Ledger job={job} />}
@@ -1224,7 +1257,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         {/* v6.8.7.5 Gate 3b — the selected job's panel leads the rail (it takes the place of the generic tab note). */}
         {job && shell && panelRows && !composing && !noJobs && <HubJobPanel rows={panelRows} sentence={shell.sentence}
           primary={<JobPrimary pulse={nextUp?.target === 'primary'} job={job} action={shell.primary} labels={{ jobEst: jobEstShort(job), ...shell.labels }} commands={commands} hooks={{
-            onDecide: goToDecision,
+            onDecide: goToDecision, decision: shell.decision, acceptWarning, onOpenArtifact: openStage,
             onShowBoard: () => { setOpenArtifactId(null); setView('board'); },
             onReviewTask: id => { setView('board'); setRequestedTaskId(id); },
             onOpenResult: () => { if (shell.resultArtifactId) openStage(shell.resultArtifactId); },

@@ -10,7 +10,7 @@
 // from the same place (hubJobActions via `commands.state`). This file decides
 // nothing about what is allowed.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { HubEngineDeps, HubJob, HubRole } from '../utils/hub';
 import { executionRoleForTask, isJobBusy } from '../utils/hub';
 import { hubCommands, type HubCommands } from '../utils/hubCommands';
@@ -55,7 +55,7 @@ function FoldedText({ text, id }: { text: string; id: string }) {
   );
 }
 
-function Entry({ job, entry, onAnswer, onOpenPrompt, next }: { job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean }) {
+function Entry({ job, entry, onAnswer, onOpenPrompt, next, body }: { job: HubJob; entry: ThreadEntry; onAnswer: (questionId: string, text: string) => string | undefined; onOpenPrompt?: (taskId: string) => void; next?: boolean; /** Gate 4 — a richer body for this entry (the current plan as one reply). */ body?: ReactNode }) {
   const [answer, setAnswer] = useState('');
   const [problem, setProblem] = useState<string>();
   const oneLine = entry.kind === 'check' || entry.kind === 'acceptance';
@@ -74,7 +74,7 @@ function Entry({ job, entry, onAnswer, onOpenPrompt, next }: { job: HubJob; entr
           {entry.chips.map((c, i) => <span key={i} className={`hub-thread-chip ${c.ok ? '' : 'bad'}`} data-thread-chip={c.label} title={`${c.detail || c.label}${c.ok ? '' : ' — did not succeed'}`}>{c.label}</span>)}
         </div>
       )}
-      {!oneLine && entry.text && <FoldedText text={entry.text} id={entry.id} />}
+      {body ?? (!oneLine && entry.text && <FoldedText text={entry.text} id={entry.id} />)}
       {entry.kind === 'question' && entry.status === 'waiting' && (
         <div className="hub-thread-answer" data-thread-answer={entry.id}>
           <TextArea width="full" rows={2} aria-label={`Your answer to ${who(job, entry.from)}`} placeholder="Your answer…" value={answer} onChange={e => setAnswer(e.target.value)}
@@ -125,7 +125,7 @@ export function DecisionCard({ job, decision, commands, onOpenArtifact }: { job:
   );
 }
 
-export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onUnpin, onOpenPrompt, onOpenArtifact }: {
+export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onUnpin, onOpenPrompt, onOpenArtifact, renderPlan }: {
   job: HubJob; engine: HubEngineDeps; size: ThreadSize;
   /** Everyone ({}), one member ({ roleId }) or one task ({ taskId }). */
   scope?: ThreadFilter; title?: string;
@@ -136,6 +136,8 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
   onOpenPrompt?: (taskId: string) => void;
   /** Gate 3b — the decision card's Open artifact. */
   onOpenArtifact?: (artifactId: string) => void;
+  /** Gate 4 — small and medium jobs: the current plan arrives as one reply (plan, cost, crew, plan check, Go). */
+  renderPlan?: () => ReactNode;
 }) {
   const commands = useMemo(() => hubCommands(engine), [engine]);
   const midTurn = midTurnRoleIds(job.id);
@@ -187,7 +189,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
       <ol className="hub-thread-list" aria-live="polite">
         {items.map(it => it.kind === 'passed'
           ? <PassedChecks key={it.id} job={job} entries={it.entries} onOpenPrompt={onOpenPrompt} />
-          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} />)}
+          : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
         {!entries.length && <li className="hub-thread-empty">Nothing said here yet.</li>}
         {decision && <DecisionCard job={job} decision={decision} commands={commands} onOpenArtifact={onOpenArtifact} />}
       </ol>

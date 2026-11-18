@@ -1,6 +1,6 @@
 // ── hubCommands.ts (v6.8.7.5 Gate 1) — THE ONE WAY TO ACT ON A JOB ───────────
 //
-// start · go · revise · say · answer · stop · reopen · accept · sendBack.
+// start · go · revise · say · answer · stop · reopen · accept · sendBack · fixPlan.
 //
 // Every command returns `{ ok, reason }` and wraps a function that already
 // exists in hub.ts. The screen (Gates 2–3) and TAI (Gate 8) call nothing else,
@@ -12,7 +12,7 @@
 // work is under way.
 
 import {
-  getJobs, setJobs, newJob, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
+  getJobs, setJobs, newJob, newJobForProject, planFingerprint, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
   stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob,
   isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
   acceptTask, acceptDespiteWarning, verifySavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
@@ -24,9 +24,13 @@ import { estimateTurn, formatUsd } from './hubCost';
 import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
 import { requestScopedRepair } from './hubRepair';
 import { verificationDecision } from './hubNextStep';
+import { makeBrief, briefGoal, answerBriefQuestion, type HubBrief } from './hubBrief';
+import { planCheck, fixRequest } from './hubPlanCheck';
+import { liveProofOffer, liveProofConsent } from './hubProof';
 
 export interface CommandResult { ok: boolean; reason?: string }
-export interface StartBrief { goal: string; name?: string; projectId?: string; settings?: Partial<JobSettings>; roles?: HubRole[] }
+/** A job starts from one box. `ask` (with optional plain `acceptance` lines) is the brief; `goal` is the older hand-written form. */
+export interface StartBrief { ask?: string; acceptance?: string | readonly string[]; goal?: string; name?: string; projectId?: string; settings?: Partial<JobSettings>; roles?: HubRole[] }
 
 const refuse = (reason: string): CommandResult => ({ ok: false, reason });
 const jobOf = (jobId: string): HubJob | undefined => getJobs().find(j => j.id === jobId);
@@ -75,9 +79,13 @@ export function hubCommands(deps: HubEngineDeps) {
 
   /** A new job from a brief. With a Lead on the crew, planning starts; nothing runs until `go`. */
   function start(brief: StartBrief): CommandResult & { jobId?: string; planning?: boolean } {
-    const goal = brief.goal.trim();
+    const stored: HubBrief | undefined = brief.ask?.trim() ? makeBrief(brief.ask, brief.acceptance) : undefined;
+    const goal = stored ? briefGoal(stored) : (brief.goal ?? '').trim();
     if (!goal) return refuse('Say what you want made first.');
-    const job = newJob(brief.name?.trim() || goal.split('\n')[0].slice(0, 60), brief.projectId ?? '', goal, brief.settings);
+    const name = brief.name?.trim() || (stored?.ask ?? goal).split('\n')[0].slice(0, 60);
+    /* A job with no Project is born Standalone (its files live in its own workspace), exactly as ＋ New job always made it. */
+    const job = brief.projectId ? newJob(name, brief.projectId, goal, brief.settings) : newJobForProject(name, null, goal, brief.settings);
+    if (stored) job.brief = stored;
     job.roles = brief.roles ?? [];
     setJobs(prev => [...prev, job]);
     const canPlan = job.roles.some(r => r.kind === 'lead') || job.roles.length === 1;
@@ -86,10 +94,17 @@ export function hubCommands(deps: HubEngineDeps) {
   }
 
   /** Approve the plan shown and start it, or continue approved work. */
-  function go(jobId: string): CommandResult {
+  function go(jobId: string, opts: { liveProof?: boolean } = {}): CommandResult & { needsLiveProofAnswer?: string } {
     const job = jobOf(jobId); if (!job) return refuse(GONE);
     const action = state(jobId).actions.go;
     if (!action.enabled) return refuse(action.reason ?? 'This job cannot start right now.');
+    /* Gate 5 — when the result calls a model the crew does not include, Go first shows the sentence and takes your answer.
+       The answer is recorded against the exact plan it was shown with (house rule 2); approving a plan never implies it. */
+    if (!job.consentAt) {
+      const offer = liveProofOffer(job);
+      if (offer && opts.liveProof === undefined) return { ok: false, reason: offer.sentence, needsLiveProofAnswer: offer.sentence };
+      if (offer) setJobs(prev => prev.map(j => j.id === jobId ? { ...j, liveProof: liveProofConsent(offer, opts.liveProof === true, planFingerprint(j)) } : j));
+    }
     if (!job.consentAt && !approvePlanRevision(jobId)) return refuse(planApprovalBlockers(jobOf(jobId) ?? job)[0]?.message ?? 'The plan could not be approved.');
     void runJob(deps, jobId);
     return { ok: true };
@@ -152,6 +167,13 @@ export function hubCommands(deps: HubEngineDeps) {
   }
 
   function answer(jobId: string, questionId: string, text: string): CommandResult {
+    /* Gate 4 — one of the Lead's questions about the brief: record the answer, and when none is left open, planning continues. */
+    const briefAnswer = answerBriefQuestion(hubThreadStore, jobId, questionId, text);
+    if (briefAnswer) {
+      if (!briefAnswer.ok) return refuse(briefAnswer.reason ?? 'That answer could not be sent.');
+      if (briefAnswer.remaining === 0 && !isJobBusy(jobId)) void planJob(deps, jobId);
+      return { ok: true };
+    }
     const r = answerQuestion(hubThreadStore, jobId, questionId, text);
     return r.ok ? { ok: true } : refuse(r.reason ?? 'That answer could not be sent.');
   }
@@ -246,6 +268,14 @@ export function hubCommands(deps: HubEngineDeps) {
     return { ok: true };
   }
 
+  /* ── v6.8.7.5 Gate 4 — the plan check's "Ask the Lead to fix it": the failed lines go through `revise`. ── */
+  async function fixPlan(jobId: string): Promise<CommandResult> {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const check = planCheck(job);
+    if (!check || check.ok) return refuse('The plan check found nothing to fix.');
+    return revise(jobId, fixRequest(check));
+  }
+
   const reviseSetup = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToDraft(jobId) : refuse(GONE));
   const revisePlan = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToPlan(jobId) : refuse(GONE));
   const startOver = (jobId: string): CommandResult => (resetScratchJobToDraft(jobId) ? { ok: true } : refuse('Only a job that has never run can start over.'));
@@ -254,7 +284,7 @@ export function hubCommands(deps: HubEngineDeps) {
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
   return { state, start, go, revise, say, askEstimate, answer, stop, reopen, accept, sendBack,
-    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive };
+    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, fixPlan, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive };
 }
 
 export type HubCommands = ReturnType<typeof hubCommands>;

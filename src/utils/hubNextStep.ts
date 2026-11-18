@@ -9,7 +9,7 @@
 //   sendReason           — the plain-words reason a send button is greyed
 //   foldPassingChecks    — runs of passing checks become one line ("11 checks passed · Show")
 //   jobPanel             — the right rail's Job panel rows: crew, checks, money, settings, files
-//   showStageStrip       — whether the Draft › … › Complete strip is worth its row (Gate 4 replaces this with real sizes)
+//   showStageStrip       — whether the Draft › … › Complete strip is shown (Gate 4: large jobs only, from hubSize.ts)
 //
 // Availability still comes from jobActions (hubJobActions.ts) and the repair rules (hubRepair.ts); nothing here decides
 // what is allowed, it only reads it.
@@ -26,6 +26,7 @@ import { isCodeChangeProducer, reviewPolicyOf } from './hubLifecycle';
 import { fmtUsd } from './hubCost';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
 import { spendingAuthority } from './fullSendAuthority';
+import { showsStages } from './hubSize';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -215,8 +216,7 @@ export function jobPanel(job: HubJob, midTurn: readonly string[]): JobPanelRows 
 }
 
 // ── The stage strip ──────────────────────────────────────────────────────────
-/** A non-code job with two tasks or fewer does not need Draft › Team › Plan › Approve › Run › Review › Complete. */
-export function showStageStrip(job: Pick<HubJob, 'tasks' | 'codeJob' | 'settings'>): boolean {
-  if (job.codeJob || job.settings.output === 'repo') return true;
-  return job.tasks.filter(t => !t.repairOfTaskId).length > 2;
+/** v6.8.7.5 Gate 4 — size decides (hubSize.ts): the Draft › … › Complete strip belongs to large jobs (code jobs, build-from-plan). */
+export function showStageStrip(job: Pick<HubJob, 'tasks' | 'estimate' | 'codeJob' | 'settings' | 'repairContext'>): boolean {
+  return showsStages(job);
 }

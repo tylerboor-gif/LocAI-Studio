@@ -1,4 +1,7 @@
 import { openHubTurn, askOwnerOffer, DEFAULT_MAX_TOOL_ROUNDS } from './hubThread';
+import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
+import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
+import { planCheckBlockers } from './hubPlanCheck';
 import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from './hubStartupMetrics';
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
 import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
@@ -31,7 +34,7 @@ import { benchmarkAdapterById } from './benchmarkAdapters';
 import './benchmarkAdapters/index';
 import { manifestDrift } from './bench/buildManifest';
 import { renderRepairRequest, renderRoundtableHandoff } from './handoffEnvelope';
-import { RUNTIME_II_AUTHORING_CONTRACT, verifyRuntimeBridge, runtimeEvidenceSummary, safeDiagnostic } from './runtimeContract';
+import { verifyRuntimeBridge, runtimeEvidenceSummary, safeDiagnostic } from './runtimeContract';
 import { parseRuntimeManifest, RUNTIME_MANIFEST_FILE, canonicalManifestText, validateRuntimeManifest } from './runtimeAuthority';
 import { estimateLabel, MIN_EMPIRICAL_SAMPLES, type CostEstimate, type EmpiricalRange } from './costEstimate';
 import { closingReviewEvidence, classifyReviewDefects, applyClosingReviewPolicy, type ReviewArtifact, type ReviewContract } from './closingReviewPolicy';
@@ -552,6 +555,13 @@ export interface PlanRepair {
 }
 
 export interface HubJob {
+  /** v6.8.7.5 Gate 4 — the brief the job started from (hubBrief.ts): the ask, plain acceptance lines, the Lead's questions and
+   *  your answers, and which success criterion covers each line. Absent on a job set up by hand. */
+  brief?: import('./hubBrief').HubBrief;
+  /** v6.8.7.5 Gate 4 — what the plan says the finished page asks the host for (hubCapabilitySheet.ts). */
+  hostAbilities?: import('./hubCapabilitySheet').HostAbilities;
+  /** v6.8.7.5 Gate 5 — your answer, at Go, to "prove this live" for models outside the crew (hubProof.ts). Bound to the plan shown. */
+  liveProof?: import('./hubProof').LiveProofConsent;
   /** v6.8.7.5 Gate 1 — only what exists nowhere else: owner notes, member questions, answers, side replies (hubThread.ts). */
   thread?: import('./hubThread').HubThreadMessage[];
   acceptanceContract?:AcceptanceContract;
@@ -713,7 +723,7 @@ export interface HubJob {
 export type HubEventType =
   | 'plan.started' | 'plan.ready' | 'plan.approved' | 'plan.failed' | 'plan.saved' | 'plan.revision-opened'
   /* v6.6.6.6 Gate H4 — the timeline begins at creation + Lead planning. */
-  | 'job.created' | 'plan.cancelled' | 'plan.normalized' | 'plan.awaiting-approval'
+  | 'job.created' | 'plan.cancelled' | 'plan.normalized' | 'plan.awaiting-approval' | 'plan.questions'
   | 'review.started' | 'review.settled' | 'review.rejected-by-owner' | 'job.completed' | 'job.stopped'
   | 'job.archived' | 'job.unarchived' | 'job.follow-up-created' | 'job.review-required' | 'job.review-overridden'
   | 'task.repair-queued'
@@ -1632,7 +1642,7 @@ export function logJob(id: string, entry: Omit<JobLogEntry, 'at'>): void {
 
 // ── Estimates ────────────────────────────────────────────────────────────────
 
-const SPEAKER_LABEL: Record<Speaker, string> = {
+export const SPEAKER_LABEL: Record<Speaker, string> = {
   xai: 'Grok', gpt: 'GPT', gemini: 'Gemini', kimi: 'Kimi', anthropic: 'Claude',
   deepseek: 'DeepSeek', zai: 'GLM', alibaba: 'Qwen',
 };
@@ -2345,9 +2355,9 @@ export function claimCoverageFor(job: HubJob) {
  * would let an owner edit a task's claims after planning and approve against a
  * stale count.
  */
-export type ApprovalResolver = 'claims' | 'crew' | 'execution' | 'verification' | 'repair';
+export type ApprovalResolver = 'claims' | 'crew' | 'execution' | 'verification' | 'repair' | 'plan-check';
 export type PlanApprovalBlocker = {
-  id:string; kind:'claim-coverage'|'assignment-capability'|'execution-capability'|'verification-authority'|'repair-ticket-mapping';
+  id:string; kind:'claim-coverage'|'assignment-capability'|'execution-capability'|'verification-authority'|'repair-ticket-mapping'|'plan-check';
   message:string; taskId?:string; roleId?:string; claimId?:string; ticketId?:string;
   requiredCapabilities?:string[]; resolver:ApprovalResolver; resolverLabel:string; ownerResolvable:boolean;
 };
@@ -2382,6 +2392,8 @@ export function planApprovalBlockers(job: HubJob): PlanApprovalBlocker[] {
     const omitted = selected.filter(id => !mapped.has(id));
     for(const ticketId of omitted) blockers.push({id:`repair:${ticketId}`,kind:'repair-ticket-mapping',message:`Selected Repair Bundle ticket ${ticketId} has no mapped work.`,ticketId,resolver:'repair',resolverLabel:'Map repair ticket',ownerResolvable:true});
   }
+  /* v6.8.7.5 Gate 4 — the plan check's own lines (brief coverage, files written at the same time). */
+  blockers.push(...planCheckBlockers(job));
   return blockers;
 }
 
@@ -3476,12 +3488,12 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
     ? '\nAn Audio Clip Source is attached. Set "requiresAudio": true ONLY on each task that must receive those bytes; omit it from every other task.'
     : '';
   const ticketShape = job.workContext?.repairBundle ? ',"ticketIds":["<selected ticket id>"]' : '';
-  const user = `GOAL:\n${job.goal}${codeNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Each task must be doable by one role in one turn. Read-only roles get read-only tasks. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval.\n\nOptionally add "verify" to a task when its result can be checked DETERMINISTICALLY. Allowed shapes only:
-{"script":"typecheck"} — allowlisted package script
-{"projectFile":"NAME.md","contains":"text"} — Project file exists / text contract
-{"artifact":"path/in/workspace.txt"} — job workspace file
-{"interactiveWeb":true,"entry":"index.html"} — one multi-file web artifact (benchmark-specific verifiers are attached by LocAI from the job's benchmark, never requested in a plan). An artifact that needs a model, web search or a file declares it in locai.runtime.json and calls window.locai (Artifact Runtime II; the host asks the owner and enforces spend) — plan it into the producer task
-Do not invent shell commands or other kinds. Omit "verify" when nothing a machine can check.`;
+  /* v6.8.7.5 Gate 4 — the capability sheet (hubCapabilitySheet.ts) states the plan shape, the check kinds, the criteria
+     rules, host abilities, seats and limits ONCE. The hand-written hints that said the same things here are gone. */
+  const outputContract = planStructuredOutputFor(lead.provider, lead.model);
+  const mayAsk = !job.pendingPlanRevision && mayAskQuestions(job.brief) && outputContract.strategy === 'strict-json-prompt';
+  const briefBlock = job.brief ? `\n\n${briefPromptBlock(job.brief, { mayAsk })}` : '';
+  const user = `GOAL:\n${job.goal}${codeNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"behavioral","verification":"how it is checked","required":true,"mechanism":"host-script"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
 
   /* ── §5.2 — HOW DO WE ASK FOR JSON ON *THIS* ROUTE? ──────────────────────
      Provider-native structured output is used only where LocAI's ACTUAL Hub
@@ -3498,8 +3510,6 @@ Do not invent shell commands or other kinds. Omit "verify" when nothing a machin
     requestAttention('hub', 'blocked', 'A repair job is not bound to its candidate or plan');
     return;
   }
-
-  const outputContract = planStructuredOutputFor(lead.provider, lead.model);
 
   /* ── §7.3 — BUILD FROM PLAN: THE LEAD GETS THE PLAN, NOT A SUMMARY ───────
      When the job carries a frozen build plan, the Lead is handed the exact
@@ -3538,7 +3548,7 @@ Do not invent shell commands or other kinds. Omit "verify" when nothing a machin
   const revisionContext = job.pendingPlanRevision
     ? `\n\nOWNER REVISION REQUEST (revise the whole semantic plan coherently from the current GOAL and owner instruction; return JSON {goal: the complete revised goal, tasks: the complete revised tasks, acceptanceCriteria: the complete revised criteria}, keeping criterion ids whose meaning is unchanged):\n${job.pendingPlanRevision.instruction}\n\nCURRENT PLAN:\n${JSON.stringify(job.tasks.filter(t=>!isRepairHelper(t)).map(t=>({title:t.title,detail:t.detail,role:t.roleId,dependsOn:t.dependsOn.map(d=>job.tasks.find(x=>x.id===d)?.title??d),executionRequirements:t.executionRequirements})))}\n\nCURRENT ACCEPTANCE CRITERIA (written for goal: ${JSON.stringify(job.acceptanceContract?.goal ?? '')}):\n${JSON.stringify((job.acceptanceContract?.criteria??[]).map(c=>({id:c.id,statement:c.statement,mechanism:c.mechanism})))}`
     : '';
-  const planPrompt = `${user}${audioAssignmentBrief(job)}${repairContext}${workContext}${repairRequest}${rtHandoff}${planContext}${revisionContext}\n\n${STRICT_JSON_INSTRUCTION}\nAlso include acceptanceCriteria: normally 3–8 concrete goal-derived criteria, each {id,statement,evidenceKind,verification,required,mechanism}. evidenceKind is structural/behavioral/persistence/runtime/network/content/quality/other. mechanism is host-script for DOM click/type/reload/state assertions, reviewer for content/quality evidence, or owner for a criterion a machine cannot exercise. Owner criteria MUST include ownerDisclosure explaining that limitation. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity. If omitted, LocAI freezes the selected model response allowance or execution resource allowance before wallet shaping. Do not call structural validity proof of behavioral correctness. Do not generate scripts from artifact source; a separate source-blind verifier turn writes them before approval.`;
+  const planPrompt = `${user}${audioAssignmentBrief(job)}${repairContext}${workContext}${repairRequest}${rtHandoff}${planContext}${revisionContext}\n\n${STRICT_JSON_INSTRUCTION}`;
 
   let rawReply = '';
   let turnUsd = 0;
@@ -3557,8 +3567,7 @@ Do not invent shell commands or other kinds. Omit "verify" when nothing a machin
     turnUsd += r.usd;
     return r;
   };
-  const acceptanceInstruction = 'Also include acceptanceCriteria: normally 3–8 concrete goal-derived criteria, each {id,statement,evidenceKind,verification,required,mechanism}. evidenceKind is structural/behavioral/persistence/runtime/network/content/quality/other. mechanism is host-script for DOM click/type/reload/state assertions, reviewer for content/quality evidence, or owner for a criterion a machine cannot exercise. Owner criteria MUST include ownerDisclosure explaining that limitation.';
-  const planExpectation = `${user}\nRole ids on this crew: ${job.roles.map(r => r.id).join(', ')}.${job.pendingPlanRevision ? '\nThis is a plan REVISION: the object must also carry "goal" (the complete revised goal).' : ''}\n${STRICT_JSON_INSTRUCTION}\n${acceptanceInstruction}`;
+  const planExpectation = `${user}\nRole ids on this crew: ${job.roles.map(r => r.id).join(', ')}.${job.pendingPlanRevision ? '\nThis is a plan REVISION: the object must also carry "goal" (the complete revised goal).' : ''}\n${STRICT_JSON_INSTRUCTION}`;
   type PlanStage =
     | { ok: true; recovery: Extract<ReturnType<typeof recoverPlanJsonImpl>, { ok: true }>; validation: ReturnType<typeof validateHubPlanImpl>; criteria: ReturnType<typeof validateAcceptanceCriteria> }
     | { ok: false; phase: ProtocolPhase; failureStage: PlanAttemptFailure['stage']; problems: string[]; validation?: ReturnType<typeof validateHubPlanImpl>; recoveryMethod?: PlanAttemptFailure['recoveryMethod'] };
@@ -3605,6 +3614,17 @@ Do not invent shell commands or other kinds. Omit "verify" when nothing a machin
     const first = await planTurn(planPrompt, { stage: 'planning' });
     /* ⚠️ §5.4 — THE PAID REPLY IS HELD OUTSIDE THE TRY FROM HERE ON. */
     rawReply = first.text;
+    /* v6.8.7.5 Gate 4 — the Lead's first reply may be up to two questions instead of a plan. They go into the conversation;
+       planning continues when you have answered (hubCommands.answer). The paid turn is on the receipt either way. */
+    const asked = mayAsk ? readLeadQuestions(first.text) : null;
+    if (asked) {
+      recordAttempt(protocolAttemptRecord({ stage: protocolStage, attempt: 'initial', provider: lead.provider, model: lead.model, roleId: lead.id, usd: first.usd, economicRequestIds: first.requests?.map(r => r.id), providerRequestIds: first.requests?.flatMap(r => r.providerRequestId ? [r.providerRequestId] : []), outcome: 'accepted', normalization: 'questions', raw: first.text }));
+      patchJob(jobId, { status: 'draft', planText: first.text, planFailure: undefined });
+      recordLeadQuestions(hubThreadStore, jobId, lead.id, asked);
+      emitHubEvent(jobId, 'plan.questions', { reason: `${asked.length} question${asked.length === 1 ? '' : 's'}` });
+      logJob(jobId, { kind: 'info', roleId: lead.id, text: `${lead.name} asked ${asked.length === 1 ? 'a question' : `${asked.length} questions`} before planning. Answer in the conversation; planning continues with your answers.` });
+      return;
+    }
     let plan = readPlan(first.text);
     recordAttempt(protocolAttemptRecord({ stage: protocolStage, attempt: 'initial', provider: lead.provider, model: lead.model, roleId: lead.id, usd: first.usd, economicRequestIds: first.requests?.map(r => r.id), providerRequestIds: first.requests?.flatMap(r => r.providerRequestId ? [r.providerRequestId] : []), outcome: plan.ok ? 'accepted' : 'rejected', ...(plan.ok ? { normalization: plan.recovery.method } : { phase: plan.phase, error: plan.problems.join(' ').slice(0, 1000), repairAttempted: true }), raw: first.text }));
     let planRepair: PlanAttemptFailure['repair'] = { attempted: false, result: 'not-attempted' };
@@ -3649,7 +3669,7 @@ Do not invent shell commands or other kinds. Omit "verify" when nothing a machin
     if(hostCriteria.length){
       const blindRole={...(job.roles.find(r=>/V&V|QA/i.test(r.name)&&!r.canWrite)??lead),canWrite:false,tools:{}};
       const verifierSystem='You are an independent source-blind acceptance verifier. You have only the goal and criteria, never artifact source. Return bounded interaction scripts, not artifact code.';
-      const verifierExpectation=`GOAL: ${job.goal}\nHOST CRITERIA (in order, ${hostCriteria.length}): ${JSON.stringify(hostCriteria.map((c,i)=>({position:i+1,statement:c.statement,verification:c.verification,evidenceKind:c.evidenceKind})))}\nReturn ONLY JSON {"scripts":[{"steps":[...]}]} with EXACTLY ${hostCriteria.length} script${hostCriteria.length===1?'':'s'}, one per host criterion, in the SAME ORDER as listed. Do not include criterion ids; LocAI binds each script to its criterion by position. Each script needs 1–40 steps with at least one assert. Allowed steps: {op:"click",selector}, {op:"type",selector,value}, {op:"assert",selector,property:"text|value|count|checked|attribute",expected,attribute?}, {op:"wait",ms:0..1500} (total <=5000), {op:"reload"} (max two). PROPERTY TYPES: count expects a finite nonnegative integer JSON number (never a quoted string); checked expects boolean; text/value/attribute expect strings. PREVIEW ASSEMBLY: local CSS links become style[data-locai-inline] and local script src tags become inline script[data-locai-inline]. Native manifest/reference/syntax checks grade original files. DOM labels/counts never prove canvas motion/pixels or syntax. Disclose visual/environment limits for independent owner review; never invent a PASS. Use stable semantic DOM selectors determined from the goal and requested controls; these form part of the producer contract. No eval, arbitrary JavaScript, source-specific oracle or artifact self-test. Exact assertions must grade the requested state, never an artifact 'success' flag.`;
+      const verifierExpectation=`GOAL: ${job.goal}\nHOST CRITERIA (in order, ${hostCriteria.length}): ${JSON.stringify(hostCriteria.map((c,i)=>({position:i+1,statement:c.statement,verification:c.verification,evidenceKind:c.evidenceKind})))}\nReturn ONLY JSON {"scripts":[{"steps":[...]}]} with EXACTLY ${hostCriteria.length} script${hostCriteria.length===1?'':'s'}, one per host criterion, in the SAME ORDER as listed. Do not include criterion ids; LocAI binds each script to its criterion by position.\n${checkWriterSheet()}`;
       const by={provider:blindRole.provider,model:blindRole.model,at:Date.now(),artifactSeen:false as const};
       const verifierTurn=async(prompt:string,operation:{stage:string;parent?:string;reason?:string})=>{const r=await runHubWorkerTurn(deps,job,blindRole,null,verifierSystem,prompt,ctrl.signal,'planning',{sourceBlind:true,protocolJson:true,operation});turnUsd+=r.usd;return r;};
       const bindVerifier=(reply:string):{ok:true;contract:AcceptanceContract;normalization:string}|{ok:false;phase:ProtocolPhase;error:string}=>{
@@ -3806,6 +3826,10 @@ Do not invent shell commands or other kinds. Omit "verify" when nothing a machin
     patchJob(jobId, {
       goal: job.goal, acceptanceContract,acceptanceEvidence:undefined,
       status: tasks.length ? 'planned' : 'draft', tasks, planText: text, planStale: false,
+      /* v6.8.7.5 Gate 4 — which criterion covers each brief line, and what the page will ask the host for. A new plan
+         always needs a new answer about live proof (Gate 5). */
+      ...(job.brief ? { brief: { ...job.brief, coverage: readBriefCoverage(recovery.value, briefLines(job.brief).length) } } : {}),
+      hostAbilities: readHostAbilities(recovery.value), liveProof: undefined,
       pendingPlanRevision: undefined,
       planSemanticBasis: planSemanticBasis({ ...job, tasks }),
       ...(job.pendingPlanRevision ? { planRevision: (job.planRevision ?? 0) + 1 } : {}),
@@ -4098,10 +4122,10 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         '- JavaScript must parse; no framework, npm, ES module imports or remote resources;',
         '- load scripts with a classic <script src="…"> at the end of <body> (or with defer).',
         'Read the existing files first, then write or edit what is needed so the pieces work together.',
-        /* v6.6.6.8 AR2 — the Runtime II contract is part of the artifact contract the producer SEES. */
-        RUNTIME_II_AUTHORING_CONTRACT,
-        /* reissue A1 — the benchmark-OWNED canonical manifest, as exact JSON (not prose). */
-        ...(() => { const m = benchmarkRuntimeRequirement(benchmarkForJob(j)).manifest; return m ? [`REQUIRED ${RUNTIME_MANIFEST_FILE} — write EXACTLY this JSON (the current capability-keyed contract; a "requests" array is rejected):\n${canonicalManifestText(m as never)}`] : []; })(),
+        /* v6.8.7.5 Gate 4/5 — the one page API and the EXACT locai.runtime.json text ("capabilities" included), from the
+           capability sheet. The text is built from the plan's host abilities for every job; an active benchmark's own
+           manifest wins for that benchmark. */
+        (() => { const m = benchmarkRuntimeRequirement(benchmarkForJob(j)).manifest; return hostSheet(j.hostAbilities, m ? canonicalManifestText(m as never) : usesHost(j.hostAbilities) ? manifestTextForAbilities(j.hostAbilities!) : undefined); })(),
         checks.length ? `Declared checks: ${checks.map(describeCheck).join('; ')}.` : '',
       ].filter(Boolean).join('\n'));
     }
