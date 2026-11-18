@@ -1,6 +1,6 @@
 # v6.8.7.5 — Bring It Home
 
-**IN PROGRESS · Gates 4, 5 and 6a done; Checkpoint 2 re-check on the Mac next, then Gate 6b in a fresh session · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
+**IN PROGRESS · Gates 4, 5, 6a and 6b slice A done; 6b slice B in progress · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
 
@@ -13,12 +13,13 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 [GATE_4](docs/build-contract/v6.8.7.5/GATE_4.md) (Say it: one sticky row, the brief, questions, size, crew, capability sheet, plan check) ·
 [GATE_5](docs/build-contract/v6.8.7.5/GATE_5.md) (Prove it: rehearsed or proven live, consent, manifest, patient driver, check_my_work, hub-chess probe) ·
 [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md) (Checkpoint 2 fixes: checks isolated, one-turn reviewer, one time limit, viewer cost, model ids, Expand, box first, run the checks again) ·
+[GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md) (packs and the remote lane, slice A: code map, packs, default pack under the cap, one writer at a time) ·
 [v6.8.7.4 RESUME as it closed](docs/build-contract/v6.8.7.4/RESUME_AT_CLOSE.md).
 
 ## Next steps
 
-1. **Owner check for 6a** on the Mac (chess re-check): [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md).
-2. **Gate 6b**, in a fresh session (not started).
+1. **Gate 6b slice B** (in progress, same session).
+2. **Owner check for 6a and 6b** on the Mac: [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md), [GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md).
 
 ## Questions for Ty
 
