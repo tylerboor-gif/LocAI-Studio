@@ -303,6 +303,8 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v6875-say-it.ts',               // Gate 4: the brief, two questions, size, the crew, the capability sheet, the plan check
   'tests/mounted-ui/v6875-say-it.tsx',                 // Gate 4: one sticky row, the brief box, the plan as one reply, Team as a sheet, Decide in place
   'tests/artifact-runtime/v6875-prove-it.ts',          // Gate 5: rehearsed or proven live, consent, the manifest, host records, the patient driver, check_my_work
+  'tests/hub-execution/v6875-gate6a.ts',               // Gate 6a: checks isolated, one-turn reviewer, one time limit, viewer cost row, selectable ids, uncalled model, run the checks again
+  'tests/mounted-ui/v6875-gate6a.tsx',                 // Gate 6a: reply to the plan, Expand, box first, box defaults
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
