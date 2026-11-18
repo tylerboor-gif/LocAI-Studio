@@ -129,6 +129,9 @@ export interface RuntimeVerification {
   applies: boolean; passed: boolean; detail: string; exercised: DeclarableCapability[]; request?: RuntimeRequestManifest; providerCalls: number;
   /** v6.7 — the evidence boundary and the specific truth behind `detail`. Always a deterministic stub host, $0. */
   runner?: RunnerKind; selfTest?: SelfTestOutcome; selfTestDetail?: string; evidence?: CapabilityEvidence[]; deterministicStub?: true;
+  /** v6.8.7.5 Gate 3 — set when the ONLY problem is a host spend-policy denial: the call was blocked before the provider, so the
+      artifact's behavior was not judged. Inconclusive, never a failed artifact. */
+  inconclusive?: true;
 }
 
 /** Verify a Runtime II artifact through the real bridge on the deterministic stub host. */
@@ -201,12 +204,22 @@ export async function verifyRuntimeBridge(files: Array<{ name: string; text: str
       default: return '';
     }
   };
+  /* v6.8.7.5 Gate 3 — a host denial with code spend-policy happens before any provider call: the artifact's behavior was
+     not judged, so it is inconclusive (as the acceptance check already records it), not a failure. Only that code. */
+  const spendBlocked = (e: CapabilityEvidence) => e.outcome === 'denied' && e.code === 'spend-policy';
+  const blocked = evidence.filter(spendBlocked).map(e => `${e.capability} was blocked before the provider call by the host's spend policy (code spend-policy); artifact behavior was not judged`);
   const problems = [
     selfTestLine[selfTest],
     ...(val?.exercised ?? []).filter(c => !requested.includes(c)).map(c => `Self-test claims undeclared capability ${safeDiagnostic(c)}.`),
-    ...evidence.filter(e => e.outcome !== 'completed').map(capLine),
+    ...evidence.filter(e => e.outcome !== 'completed' && !spendBlocked(e)).map(capLine),
     receipts.some(x => x.error?.code === 'malformed-request') ? 'a malformed runtime request was sent' : '',
   ].filter(Boolean);
+  if (!problems.length && blocked.length) return {
+    applies: true, passed: false, inconclusive: true, exercised, request, providerCalls: log.providerFetches,
+    runner: usedRunner, selfTest, selfTestDetail: selfTestDetail || undefined, evidence, deterministicStub: true,
+    detail: `Runtime II bridge inconclusive: ${blocked.join('; ')}. [runner: ${usedRunner}]`,
+  };
+  if (blocked.length) problems.push(...blocked);
   return {
     applies: true, passed: !problems.length, exercised, request, providerCalls: log.providerFetches,
     runner: usedRunner, selfTest, selfTestDetail: selfTestDetail || undefined, evidence, deterministicStub: true,

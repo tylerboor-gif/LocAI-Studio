@@ -5706,7 +5706,7 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
         const rt = await verifyRuntimeBridge(files, entry, 8000, need);
         emitHubEvent(job.id, 'runtime.verify-finished', { taskId: task.id, reason: `hidden verification · runner ${rt.runner ?? 'unknown'} · self-test ${rt.selfTest ?? 'n/a'} · ${rt.passed ? 'passed' : rt.detail.slice(0, 420)}` });
         if (rt.applies) {
-          results.push({ kind: 'interactive-web', passed: rt.passed, target: 'runtime bridge', detail: rt.detail });
+          results.push({ kind: 'interactive-web', passed: rt.passed, target: 'runtime bridge', detail: rt.detail, ...(rt.inconclusive ? { inconclusive: 'unavailable' as const } : {}) });
           // v6.7 §15.5 — keep the STRUCTURED, scrubbed evidence on the task so diagnostics and repair can show exactly what happened.
           const summary = runtimeEvidenceSummary(rt);
           if (summary) patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, runtimeEvidence: summary } : t) }));
