@@ -1,0 +1,65 @@
+/* ── 82-hub-thread.css (v6.8.7.5 Gate 2) — the conversation on screen ─────────
+   One thread component in four placements: Job tab, Room (Crew), Dock (beside
+   the Board) and Peek (worker popover, Task Inspector). Colours come from the
+   theme variables only, so light and dark both follow. */
+
+.hub-thread { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.hub-thread.size-job { max-width: 880px; padding: 4px 2px 12px; }
+.hub-thread.size-room { flex: 1 1 auto; }
+.hub-thread.size-dock { height: 100%; }
+.hub-thread.size-dock .hub-thread-list, .hub-thread.size-room .hub-thread-list { flex: 1 1 auto; overflow: auto; max-height: 52vh; }
+.hub-thread.size-peek .hub-thread-list { max-height: 34vh; overflow: auto; }
+
+.hub-thread-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hub-thread-heading { margin: 0; font-size: 14px; font-weight: 650; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-thread-earlier, .hub-thread-empty, .hub-thread-notice { margin: 0; font-size: 12px; color: var(--text-dim); list-style: none; }
+.hub-thread-notice { color: var(--text); }
+
+.hub-thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hub-thread-entry { padding: 6px 10px; border-left: 2px solid var(--ui-glass-border); border-radius: 0 var(--ui-radius-sm) var(--ui-radius-sm) 0; min-width: 0; }
+.hub-thread-entry.from-owner { border-left-color: var(--ui-accent); background: color-mix(in srgb, var(--ui-accent) 7%, transparent); }
+.hub-thread-entry.k-question.st-waiting { border-left-color: var(--amber, #c98a1b); background: color-mix(in srgb, var(--amber, #c98a1b) 10%, transparent); }
+.hub-thread-entry.k-check, .hub-thread-entry.k-acceptance { padding-top: 2px; padding-bottom: 2px; }
+
+.hub-thread-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; font-size: 12.5px; }
+.hub-thread-who { font-weight: 650; flex: 0 0 auto; }
+.hub-thread-title { color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.hub-thread-detail { color: var(--text-dim); flex: 1 1 12ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-thread-status { flex: 0 0 auto; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--ui-glass-border); color: var(--text-dim); }
+.hub-thread-status.st-pass, .hub-thread-status.st-done, .hub-thread-status.st-delivered, .hub-thread-status.st-answered { color: var(--green, #2f9e5b); }
+.hub-thread-status.st-fail, .hub-thread-status.st-blocked { color: var(--red); }
+.hub-thread-status.st-waiting { color: var(--amber, #c98a1b); border-color: currentColor; font-weight: 650; }
+
+.hub-thread-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.hub-thread-chip { font-size: 11px; font-family: var(--mono, ui-monospace, monospace); padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text-dim); }
+.hub-thread-chip.bad { color: var(--red); text-decoration: line-through; }
+
+.hub-thread-text { margin-top: 4px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.hub-thread-more { margin-left: 6px; }
+
+.hub-thread-answer, .hub-thread-reply { display: flex; flex-direction: column; gap: 6px; }
+.hub-thread-answer { margin-top: 6px; align-items: flex-start; }
+.hub-thread-reply { border-top: 1px solid var(--ui-glass-border); padding-top: 10px; }
+.hub-thread-to, .hub-thread-send { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hub-thread-to-label { font-size: 12px; color: var(--text-dim); }
+.hub-thread-problem { font-size: 12px; color: var(--red); }
+
+/* "Waiting on you" — the same mark on the member, the task, the Crew tab and the job list. */
+.hub-waiting { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 650; line-height: 1; padding: 3px 7px; border-radius: 999px; white-space: nowrap; color: var(--amber, #c98a1b); border: 1px solid currentColor; background: color-mix(in srgb, var(--amber, #c98a1b) 12%, transparent); }
+.hub-waiting.in-tab, .hub-waiting.in-lane, .hub-waiting.in-list { margin-left: 6px; }
+.hub-waiting.in-task { margin: 3px 0; }
+
+/* The Room: members on the left, the selected conversation on the right. */
+.hub-room { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 16px; }
+.hub-room-members { display: flex; flex-direction: column; gap: 4px; }
+.hub-room-member { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: var(--ui-radius-sm); padding: 7px 9px; cursor: pointer; }
+.hub-room-member:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.hub-room-member.active { border-color: var(--ui-glass-border); background: color-mix(in srgb, var(--tint, var(--ui-accent)) 12%, transparent); }
+.hub-room-member:focus-visible, .hub-tab-team:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.hub-room-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) { .hub-room { grid-template-columns: 1fr; } .hub-room-members { flex-direction: row; flex-wrap: wrap; } .hub-room-member { width: auto; } }
+
+/* Peek: the conversation on the popover's face; Settings swaps the face. */
+.hub-face-switch { display: flex; justify-content: flex-end; margin: 6px 0; }
+.hub-tab-team { margin-left: 10px; opacity: 0.8; }
+.hub-side.has-dock { display: flex; flex-direction: column; }

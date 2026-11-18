@@ -8,6 +8,8 @@ import {jobSpendTruth,spendTruthLabel,rowSpendEvidence,attemptSpendTruth} from '
 import {HubAttemptEvidence} from './HubAttemptEvidence';
 import {HubSpendStatus} from './HubSpendStatus';
 import {WorkerInspector} from './HubWorkerInspector';
+import { HubThreadView, WaitingMark } from './HubThreadView';
+import { waitingOnOwner } from '../utils/hubThread';
 import {executionEnvironments} from '../utils/executionEnvironment';
 import {retryCompletedImport} from '../utils/providerExecution';
 import { ProviderStoreTool } from './ProviderStoreTool';
@@ -245,7 +247,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   useEffect(()=>active?watchHubEdge():undefined,[active]);
   useEffect(()=>{if(!active||!jobsReady||typeof requestAnimationFrame==='undefined')return;let second:number|undefined;const frame=requestAnimationFrame(()=>{second=requestAnimationFrame(hubFirstUsefulFrame);});return()=>{cancelAnimationFrame(frame);if(second!==undefined)cancelAnimationFrame(second);};},[active,jobsReady]);
   const [activeId, setActiveId] = useState('');
-  const [view, setView] = useState<'team' | 'board' | 'crew' | 'ledger'>('board');
+  /* v6.8.7.5 Gate 2 — the Job tab (the whole conversation) is first and default. Team stays reachable until Gate 4 makes it a sheet. */
+  const [view, setView] = useState<'job' | 'team' | 'board' | 'crew' | 'ledger'>('job');
   const [composing, setComposing] = useState(false);
   const [newJobMode, setNewJobMode] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -263,7 +266,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [stageTab, setStageTab] = useState<'artifact' | 'wbs' | 'timeline' | 'log'>('artifact');
   const [planNotice, setPlanNotice] = useState<string[]>([]);
   const [showArchive, setShowArchive] = useState(false);
-  useEffect(() => {setPreRunStage(null);setView('board');},[activeId]);
+  useEffect(() => {setPreRunStage(null);setView('job');},[activeId]);
   useEffect(() => {
     const selected=jobs.find(j=>j.id===activeId);
     if(active && !newJobMode && selected && shouldResumeHubDraft(selected)){setDraftId(selected.id);setComposing(true);}
@@ -343,7 +346,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const applySelection = (next: MissionControlSelection) => {
     setActiveId(next.activeId); setDraftId(next.draftId); setComposing(next.composing); setNewJobMode(next.newJobMode);
     setPreRunStage(next.preRunStage as Stage | null); setRequestedTaskId(next.requestedTaskId); setOpenArtifactId(next.openArtifactId);
-    setInspector(null); setSheet(null); setPlanNotice([]); setStageTab('artifact'); setView('board');
+    setInspector(null); setSheet(null); setPlanNotice([]); setStageTab('artifact'); setView('job');
   };
   const selectJob = (id: string) => {
     const selected=jobs.find(j=>j.id===id),resume=!!selected&&shouldResumeHubDraft(selected);
@@ -719,6 +722,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               <div key={j.id} className={`hub-job ${j.id === activeId && !newJobMode ? 'active' : ''} ${j.archivedAt ? 'archived' : ''}`} onClick={() => selectJob(j.id)} title={`${j.goal.slice(0, 160)}${j.goal.length > 160 ? '…' : ''}`}>
                 <span className={`hub-dot s-${ph}`} aria-hidden />
                 <span className="hub-job-name">{j.name}</span>
+                {waitingOnOwner(j).any && <WaitingMark className="in-list" />}
                 {draftClearBlockers(j).length === 0 && (
                   <button className="hub-job-x" data-discard-draft-rail title="Discard draft — this never-run draft is deleted and does not come back" onClick={e => {
                     e.stopPropagation();
@@ -785,16 +789,18 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               {/* v6.6.6.4 Gate B — the former full-width bands, as compact chips.
                   Each popover holds the SAME content and actions the band had. */}
               <nav className="hub-tabs" role="tablist" aria-label="Mission navigation" data-mission-navigation>
-                {(['team', 'board', 'crew', 'ledger'] as const).map(v => (
+                {(['job', 'board', 'crew', 'ledger'] as const).map(v => (
                   <button key={v} role="tab" aria-selected={view === v} className={`hub-tab ${view === v && !openArtifactId ? 'active' : ''}`} onClick={() => { setOpenArtifactId(null); setView(v); }}
-                    title={v === 'team' ? 'Roles: who does what, on which model, with what ceiling and tools'
+                    title={v === 'job' ? 'The whole conversation, in order: the brief, the plan, every turn, every check and everything you said'
                       : v === 'board' ? 'The work: tasks by role and status, dependencies, timeline, log'
                         : v === 'crew' ? 'The room: exactly what each member was told and what they are saying, as it happens'
                           : 'The money: every charge, per role and per task, against the estimate'}>
-                    {v === 'team' ? 'Team' : v === 'board' ? 'Board' : v === 'crew' ? 'Crew' : 'Ledger'}
+                    {v === 'job' ? 'Job' : v === 'board' ? 'Board' : v === 'crew' ? 'Crew' : 'Ledger'}
+                    {v === 'crew' && waitingOnOwner(job).any && <WaitingMark count={waitingOnOwner(job).questions.length} className="in-tab" />}
                     {v === 'crew' && job.tasks.some(t => t.status === 'doing') && <span className="hub-tab-live" aria-hidden />}
                   </button>
                 ))}
+              <button type="button" className={`hub-tab hub-tab-team ${view === 'team' && !openArtifactId ? 'active' : ''}`} data-open-team aria-pressed={view === 'team'} onClick={() => { setOpenArtifactId(null); setView('team'); }} title="Roles: who does what, on which model, with what ceiling and tools">Team</button>
               </nav>
               <div className="hub-head-r" data-mission-actions>
                 {/* v6.6.6.4 Gate C — only a never-run draft; the reason it is
@@ -1264,6 +1270,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 {stageTab !== 'artifact' && <JobSideViews job={job} side={stageTab} onOpenTask={id => { setOpenArtifactId(null); setView('board'); setRequestedTaskId(id); }} />}
               </section>
             ) : <>
+            {view === 'job' && <HubThreadView job={job} engine={engine} size="job" title="Conversation" onOpenPrompt={id => openTaskPrompt(job, id)} />}
             {view === 'team' && <Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} />}
             {view === 'board' && <Board catalogs={catalogs} connections={connections} job={job} engine={engine} project={project} running={running || planning} requestedTaskId={requestedTaskId} onTaskOpened={() => setRequestedTaskId(null)} onOpenArtifact={openStage} artifactInspectorOpen={!!inspector} onTaskInspectorOpen={()=>setInspector(null)} />}
             </>}
@@ -1291,7 +1298,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 onClose={() => setSheet(null)}
                 onCreated={id => { setSheet(null); selectJob(id); setView('team'); }} />
             )}
-            {view === 'crew' && <CrewRoom job={job} />}
+            {view === 'crew' && <CrewRoom job={job} engine={engine} />}
             {view === 'ledger' && <Ledger job={job} ledger={ledger} />}
           </>
         )}
@@ -2510,8 +2517,19 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
    prompt plus the reply, and both are now kept on the task (hub.ts roleTurn).
    Nothing here is new information the app did not already have — it was being
    thrown away. */
-function CrewRoom({ job }: { job: HubJob }) {
+/** The exact turn LocAI assembled for a task, opened from a thread entry. */
+function openTaskPrompt(job: HubJob, taskId: string): void {
+  const t = job.tasks.find(x => x.id === taskId);
+  if (t?.prompt) openPreview({ kind: 'file', title: `What ${job.roles.find(r => r.id === executionRoleForTask(job, t))?.name ?? 'the member'} was told · ${t.title}`, name: `${t.title} prompt.md`, text: t.prompt, source: 'assembled by LocAI' });
+}
+
+function CrewRoom({ job, engine }: { job: HubJob; engine: HubEngineDeps }) {
   const [openPrompt, setOpenPrompt] = useState<string | null>(null);
+  /* v6.8.7.5 Gate 2 — the Room: "Everyone" plus one row per member on the left, the selected thread on the right. */
+  const [thread, setThread] = useState<string>('everyone');
+  useEffect(() => setThread('everyone'), [job.id]);
+  const member = job.roles.find(r => r.id === thread);
+  const waitingRoles = waitingOnOwner(job).roleIds;
   const [, tick] = useState(0);
   const anyRunning = job.tasks.some(t => t.status === 'doing');
   useEffect(() => {
@@ -2523,13 +2541,25 @@ function CrewRoom({ job }: { job: HubJob }) {
   if (!job.roles.length) return <div className="hub-empty">No roles yet — build the crew on Team.</div>;
 
   return (
-    <div className="hub-crew">
+    <div className="hub-crew" data-crew-room>
+      <div className="hub-room">
+        <nav className="hub-room-members" aria-label="Crew conversations">
+          <button type="button" className={`hub-room-member ${!member ? 'active' : ''}`} aria-pressed={!member} data-room-thread="everyone" onClick={() => setThread('everyone')}><span className="hub-room-name">Everyone</span>{waitingRoles.length > 0 && <WaitingMark />}</button>
+          {job.roles.map(r => (
+            <button key={r.id} type="button" className={`hub-room-member ${member?.id === r.id ? 'active' : ''}`} aria-pressed={member?.id === r.id} data-room-thread={r.id} style={{ ['--tint' as string]: tintOf(r.provider) }} onClick={() => setThread(r.id)}>
+              <span className="hub-role-icon">{r.icon}</span><span className="hub-room-name">{r.name}</span>
+              {waitingRoles.includes(r.id) ? <WaitingMark /> : job.tasks.some(t => t.status === 'doing' && executionRoleForTask(job, t) === r.id) && <span className="hub-pulse" aria-label="working" />}
+            </button>
+          ))}
+        </nav>
+        <HubThreadView job={job} engine={engine} size="room" scope={member ? { roleId: member.id } : {}} title={member ? `${member.icon} ${member.name}` : 'Everyone'} onOpenPrompt={id => openTaskPrompt(job, id)} />
+      </div>
       <div className="hub-kicker">
         The room
         <Tip text="Every member's turn, as it happens: exactly what the app told them, what they are saying, and every tool call they made. Nobody here talks to anybody else directly — the Lead writes the tasks and the app assembles each turn from them." />
       </div>
       <div className="hub-crew-cols">
-        {job.roles.map(r => {
+        {job.roles.filter(r => !member || r.id === member.id).map(r => {
           const mine = job.tasks.filter(t => executionRoleForTask(job,t) === r.id).sort((a, b) => a.order - b.order);
           const active = mine.find(t => t.status === 'doing');
           return (
@@ -2627,6 +2657,11 @@ function CrewRoom({ job }: { job: HubJob }) {
 // ── Board ────────────────────────────────────────────────────────────────────
 export function Board({ job, engine, project, running, requestedTaskId, onTaskOpened, onOpenArtifact, artifactInspectorOpen=false, onTaskInspectorOpen, catalogs={}, connections=[] }: { artifactInspectorOpen?:boolean; onTaskInspectorOpen?:()=>void; catalogs?:Record<string,Array<{id:string}>>;connections?:ProviderConnection[];job: HubJob; engine: HubEngineDeps; project: ReturnType<typeof useSharedProjects>[0][number] | null; running: boolean; requestedTaskId?: string | null; onTaskOpened?: () => void; onOpenArtifact?: (id: string) => void }) {
   const [openWorker,setOpenWorker]=useState<string|null>(null);
+  /* v6.8.7.5 Gate 2 — a pinned conversation takes the Board's right column; the Task Inspector opens on its conversation. */
+  const [dock,setDock]=useState<{roleId?:string;taskId?:string}|null>(null);
+  const [taskFace,setTaskFace]=useState<'thread'|'settings'>('thread');
+  useEffect(()=>setDock(null),[job.id]);
+  const waitingOn=waitingOnOwner(job);
   const [goalExpanded,setGoalExpanded]=useState(false);
   useEffect(()=>setGoalExpanded(false),[job.id]);
   const [drag, setDrag] = useState<string | null>(null);
@@ -2641,6 +2676,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
     return () => window.clearInterval(h);
   }, [anyDoing]);
   const [openTask, setOpenTask] = useState<string | null>(null);
+  useEffect(()=>setTaskFace('thread'),[openTask]);
   useEffect(()=>{if(artifactInspectorOpen)setOpenTask(null);},[artifactInspectorOpen]);
   /* v6.8.2.1 — Escape closes the Task Inspector (only the inspector). */
   /* v6.8.3.1 HU-16 — the inspector is a viewport-contained drawer (never anchored to the board's bottom): focus moves
@@ -2710,7 +2746,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
       )}
       <PlanFlow job={job} onOpenTask={openTaskInspector} tint={role => role ? (role.resource === 'ollama' ? 'var(--text-dim)' : tintOf(role.provider)) : 'var(--text-dim)'} />
       <div className="hub-board-body">
-        {openWorker&&job.roles.find(r=>r.id===openWorker)&&<WorkerInspector catalogs={catalogs} connections={connections} job={job} role={job.roles.find(r=>r.id===openWorker)!} selectedTask={t??undefined} onClose={()=>setOpenWorker(null)}/>}
+        {openWorker&&job.roles.find(r=>r.id===openWorker)&&<WorkerInspector catalogs={catalogs} connections={connections} job={job} role={job.roles.find(r=>r.id===openWorker)!} selectedTask={t??undefined} engine={engine} onPin={()=>{setDock({roleId:openWorker});setOpenWorker(null);}} onClose={()=>setOpenWorker(null)}/>}
         <div className="hub-lanes">
           <div className="hub-lane-head" style={{ gridTemplateColumns: `170px repeat(${columns.length}, minmax(150px, 1fr))` }}>
             <div className="hub-lane-role hub-kicker">Role ⇩ / status ⇨ <Tip text="Rows are roles, columns are status. Drag a card across rows to reassign it, across columns to change its status. Each card shows its estimate until it runs." /></div>
@@ -2719,7 +2755,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
           {job.roles.map(r => (
             <div key={r.id} className={`hub-lane ${r.kind === 'lead' && isJobPlanning(job.id) ? 'is-planning' : ''}`} data-lead-lane-planning={r.kind === 'lead' && isJobPlanning(job.id) ? 'true' : undefined} style={{ ['--tint' as string]: tintOf(r.provider), gridTemplateColumns: `170px repeat(${columns.length}, minmax(150px, 1fr))` }}>
               <div className="hub-lane-role" title={`${r.name} — ${(r.resource === 'ollama' ? 'Retired local' : labelOf(r.provider))} ${r.model || '(no model)'}`}>
-                <button type="button" className="hub-worker-trigger" data-worker-card={r.id} aria-expanded={openWorker===r.id} onClick={()=>setOpenWorker(x=>x===r.id?null:r.id)}><span className="hub-role-icon">{r.icon}</span><span><span className="hub-lane-name">{r.name}</span><span className="hub-lane-model">{(r.resource==='ollama'?'Ollama':labelOf(r.provider))} · {r.model||'no model'}</span><span className="hub-worker-environments" title={executionEnvironments(registryKeyFor(r.provider),r.model,'hub').map(e=>e.label).join(' / ')||'No execution environment'}>{executionEnvironments(registryKeyFor(r.provider),r.model,'hub').length?'◈ Execution available':'Model context'}</span></span></button>
+                <button type="button" className="hub-worker-trigger" data-worker-card={r.id} aria-expanded={openWorker===r.id} onClick={()=>setOpenWorker(x=>x===r.id?null:r.id)}><span className="hub-role-icon">{r.icon}</span><span><span className="hub-lane-name">{r.name}</span>{waitingOn.roleIds.includes(r.id)&&<WaitingMark className="in-lane"/>}<span className="hub-lane-model">{(r.resource==='ollama'?'Ollama':labelOf(r.provider))} · {r.model||'no model'}</span><span className="hub-worker-environments" title={executionEnvironments(registryKeyFor(r.provider),r.model,'hub').map(e=>e.label).join(' / ')||'No execution environment'}>{executionEnvironments(registryKeyFor(r.provider),r.model,'hub').length?'◈ Execution available':'Model context'}</span></span></button>
                 <button className="btn btn-ghost hub-add" onClick={() => addTask(r.id)} title="Add a task to this role by hand">＋</button>
               </div>
               {columns.map(c => (
@@ -2727,6 +2763,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
                   {job.tasks.filter(x => executionRoleForTask(job,x) === r.id && x.status === c.id).sort((a, b) => a.order - b.order).map(x => (
                     <LaneTaskCard key={x.id} jobId={job.id} task={x} className={`hub-task s-${x.status} ${drag === x.id ? 'dragging' : ''}`} draggable onDragStart={() => setDrag(x.id)} onDragEnd={() => setDrag(null)} onClick={() => openTaskInspector(x.id)} role="button" tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openTaskInspector(x.id);}}} title={x.detail || x.title}>
                       <div className="hub-task-title">{x.title}</div>
+                      {waitingOn.taskIds.includes(x.id)&&<WaitingMark className="in-task"/>}
                       <div className="hub-task-meta">
                         {x.workerOverride && <span className="hub-status" data-recovery-worker title={`Logical owner stays ${job.roles.find(o=>o.id===x.roleId)?.name??x.roleId}; this execution attempt uses ${x.workerOverride.provider}/${x.workerOverride.model}.`}>recovery: {x.workerOverride.model}</span>}
                         {x.dependsOn.length > 0 && <span title={`Waits for: ${x.dependsOn.map(d => job.tasks.find(y => y.id === d)?.title ?? '?').join(', ')}`}>⇠{x.dependsOn.length}</span>}
@@ -2752,7 +2789,8 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
           {!job.roles.length && <div className="hub-empty">No roles yet — build the crew on Team.</div>}
         </div>
 
-        <aside className="hub-side">
+        <aside className={`hub-side ${dock?'has-dock':''}`}>
+          {dock ? <HubThreadView job={job} engine={engine} size="dock" scope={dock} title={dock.taskId?(job.tasks.find(x=>x.id===dock.taskId)?.title??'Task'):(job.roles.find(r=>r.id===dock.roleId)?.name??'Member')} onUnpin={()=>setDock(null)} onOpenPrompt={id=>openTaskPrompt(job,id)} /> : <>
           <JobOutputs job={job} onOpenPreview={onOpenArtifact} />
           <nav className="hub-tabs small">
             <button className={`hub-tab ${side === 'wbs' ? 'active' : ''}`} onClick={() => setSide('wbs')} title="Work breakdown: tasks under roles, with what each waits for.">WBS</button>
@@ -2761,6 +2799,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
           </nav>
           <JobSideViews job={job} side={side} onOpenTask={openTaskInspector} />
           {job.summary && (<div className="hub-summary hub-summary-ref"><div className="hub-kicker">Lead Review written</div><span className="hub-fine">{new Date(job.updatedAt).toLocaleString()}</span></div>)}
+          </>}
         </aside>
       </div>
 
@@ -2780,6 +2819,12 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
                 onClick={() => void (t.status === 'review' ? verifySavedOutput(job.id, t.id) : runJob(engine, job.id))}>{t.status === 'review' ? 'Verify existing output · $0' : 'Recover saved output'}</button>
             )}
           </div>
+          {/* v6.8.7.5 Gate 2 — the inspector opens on the task's conversation; its settings sit behind one button. */}
+          <div className="hub-face-switch" data-task-face={taskFace}>
+            <button type="button" className="btn btn-ghost btn-sm" data-face-toggle aria-pressed={taskFace==='settings'} onClick={()=>setTaskFace(f=>f==='thread'?'settings':'thread')}>{taskFace==='thread'?'Settings':'Conversation'}</button>
+          </div>
+          {taskFace==='thread' && <HubThreadView job={job} engine={engine} size="peek" scope={{taskId:t.id}} onPin={()=>{setDock({taskId:t.id});setOpenTask(null);}} onOpenPrompt={id=>openTaskPrompt(job,id)} />}
+          {taskFace==='settings' && <>
           {/* v6.6.6.4 Gate E — the last attempt's parameter receipt: what was
               asked, what the resolver actually sent, and what was dropped. */}
           {/* v6.7.9.2 §3.14 — the default inspector is owner-relevant (what, who, waits for, expected result,
@@ -2880,6 +2925,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
             }}>Open artifact</button>}
             <button className="btn btn-ghost" disabled={isHistoricalJob(job)} onClick={() => { editJob(job.id, j => ({ tasks: j.tasks.filter(x => x.id !== t.id), ...staleAfterEdit(j) })); refreshEstimate(job.id); setOpenTask(null); }} title="Remove this task from the plan">Delete task</button>
           </div>
+          </>}
         </aside>
       )}
     </div>
