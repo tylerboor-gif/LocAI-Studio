@@ -7,7 +7,7 @@ import {ArtifactInspector} from '../../src/components/HubMissionControlUI';
 import {ensureJobsLoaded,setJobs,newJob,getJobs,type HubEngineDeps} from '../../src/utils/hub';
 import {ensureProjectsLoaded,setProjects} from '../../src/utils/projectStore';
 import {interactiveRef,defaultManifest,encodeManifestNote} from '../../src/utils/interactiveArtifact';
-import {role,openBoardTab} from '../support/fixtures';
+import {role,openBoardTab,openMore} from '../support/fixtures';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 let network=0,turns=0;globalThis.fetch=(async()=>{network++;throw new Error('no network');}) as typeof fetch;
 await ensureJobsLoaded();await ensureProjectsLoaded();setProjects([]);
@@ -20,15 +20,15 @@ await provesAsync({claim:'v6834.d.inspectors',id:'v6834.d.actual_workspace_task_
  await openBoardTab(root);
  const taskCard=()=>root.root.findAll(n=>typeof n.type==='string'&&String(n.props.className).startsWith('hub-task s-'))[0];
  const taskPanels=()=>root.root.findAll(n=>n.type==='aside'&&n.props.className==='hub-task-inspector');
- const inspect=()=>root.root.findAllByType('button').find(b=>text(b.children)==='Inspect files')!;
+ /* v6.8.7.5 Gate 3 — the artifact's actions (Inspect files…) are in the job's More sheet. */const inspect=async()=>{await openMore(root);return root.root.findAllByType('button').find(b=>text(b.children)==='Inspect files')!;};
  const snapshot=JSON.stringify(getJobs()[0].artifacts);
  try{
   await act(async()=>taskCard().props.onClick());assert.equal(taskPanels().length,1);
-  await act(async()=>inspect().props.onClick());assert.equal(taskPanels().length,0);assert.equal(root.root.findAllByType(ArtifactInspector).length,1);assert.equal(root.root.findByType(Board).props.artifactInspectorOpen,true);
+  {const b=await inspect();await act(async()=>b.props.onClick());}assert.equal(taskPanels().length,0);assert.equal(root.root.findAllByType(ArtifactInspector).length,1);assert.equal(root.root.findByType(Board).props.artifactInspectorOpen,true);
   for(const tab of ['Verification','Lineage']){await act(async()=>root.root.findAll(n=>n.type==='button'&&n.props.role==='tab'&&text(n.children)===tab)[0].props.onClick());assert.equal(taskPanels().length,0);assert.equal(root.root.findAllByType(ArtifactInspector).length,1);}
   const node={};let prevented=false;await act(async()=>taskCard().props.onKeyDown({target:node,currentTarget:node,key:'Enter',preventDefault(){prevented=true;}}));assert.equal(prevented,true);assert.equal(root.root.findAllByType(ArtifactInspector).length,0);assert.equal(taskPanels().length,1);
   await act(async()=>taskPanels()[0].findByProps({'aria-label':'Close task inspector'}).props.onClick());assert.equal(taskPanels().length,0);
-  await act(async()=>inspect().props.onClick());const close=root.root.findByProps({'aria-label':'Close inspector'});assert.equal(close.props.className,'hub-inspector-close');await act(async()=>close.props.onClick());assert.equal(root.root.findAllByType(ArtifactInspector).length,0);
+  {const b=await inspect();await act(async()=>b.props.onClick());}const close=root.root.findByProps({'aria-label':'Close inspector'});assert.equal(close.props.className,'hub-inspector-close');await act(async()=>close.props.onClick());assert.equal(root.root.findAllByType(ArtifactInspector).length,0);
   assert.equal(JSON.stringify(getJobs()[0].artifacts),snapshot);assert.equal(getJobs()[0].tasks[0].spendUsd,0);assert.equal(network,0);assert.equal(turns,0);
  }finally{await act(async()=>root.unmount());}
 });

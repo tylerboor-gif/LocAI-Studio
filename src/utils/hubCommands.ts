@@ -15,11 +15,13 @@ import {
   getJobs, setJobs, newJob, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
   stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob,
   isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
+  acceptTask, verifySavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
   type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
 } from './hub';
 import { jobActions, sayAction, type JobActions, type JobActionState, type JobRuntime } from './hubJobActions';
 import { addThreadMessage, answerQuestion, midTurnRoleIds, waitingOnOwner, type SayMode } from './hubThread';
 import { estimateTurn, formatUsd } from './hubCost';
+import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
 
 export interface CommandResult { ok: boolean; reason?: string }
 export interface StartBrief { goal: string; name?: string; projectId?: string; settings?: Partial<JobSettings>; roles?: HubRole[] }
@@ -187,7 +189,45 @@ export function hubCommands(deps: HubEngineDeps) {
     return { ok: true };
   }
 
-  return { state, start, go, revise, say, askEstimate, answer, stop, reopen, accept, sendBack };
+  /* ── v6.8.7.5 Gate 3 — the rest of the shell's buttons. Each wraps the function the header called before. ── */
+
+  /** A paid Lead turn that plans (or re-plans) the job. Nothing runs until `go`. */
+  function plan(jobId: string): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    if (isJobBusy(jobId)) return refuse('The job is already working.');
+    void planJob(deps, jobId);
+    return { ok: true };
+  }
+
+  /** Keep exactly the edited plan. No Lead call; approval is needed again. */
+  function savePlan(jobId: string): CommandResult & { problems?: string[]; reconcile?: string[] } {
+    if (!jobOf(jobId)) return refuse(GONE);
+    const r = savePlanEdits(jobId);
+    return { ok: r.ok, ...(r.ok ? {} : { reason: r.problems[0]?.message ?? 'The plan could not be saved.' }), problems: r.problems.map(p => p.message), ...(r.needsReconcile ? { reconcile: r.needsReconcile.reasons } : {}) };
+  }
+
+  /** Accept one task's result that is waiting for your review. */
+  function acceptOne(jobId: string, taskId: string): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    return acceptTask(jobId, taskId) ? { ok: true } : refuse('That task cannot be accepted right now.');
+  }
+
+  /** Re-run the deterministic checks on saved output. No model is called. */
+  function verifySaved(jobId: string, taskId: string): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    void verifySavedOutput(jobId, taskId);
+    return { ok: true };
+  }
+
+  const reviseSetup = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToDraft(jobId) : refuse(GONE));
+  const revisePlan = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToPlan(jobId) : refuse(GONE));
+  const startOver = (jobId: string): CommandResult => (resetScratchJobToDraft(jobId) ? { ok: true } : refuse('Only a job that has never run can start over.'));
+  const discardDraft = (jobId: string): Promise<CommandResult> => clearDraft(jobId);
+  const archive = (jobId: string): CommandResult => (archiveJob(jobId) ? { ok: true } : refuse('Only a finished job that is not working can be archived.'));
+  const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
+
+  return { state, start, go, revise, say, askEstimate, answer, stop, reopen, accept, sendBack,
+    plan, savePlan, acceptOne, verifySaved, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive };
 }
 
 export type HubCommands = ReturnType<typeof hubCommands>;

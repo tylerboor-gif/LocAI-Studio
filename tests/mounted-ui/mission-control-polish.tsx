@@ -1,6 +1,6 @@
 // v6.6.6.4 reissue — Mission Control polish, on the real mounted Hub + BannerSlot.
 import '../support/setup';
-import { heldEngine, role, until, openBoardTab } from '../support/fixtures';
+import { heldEngine, role, until, openBoardTab, openMore } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
@@ -89,6 +89,6 @@ provesStatic({ claim: 'mission.polish', id: 'v6664r.v.css_invariants', sourceRef
 
 await provesAsync({claim:'corrective.07',id:'corrective.mission.navigation_left_actions_right',evidence:['production-mount','production-behavior'],sourceRef:'HubWorkspace actual command header parent/sibling ordering and live navigation'},async()=>{
  const j=newJob('Command layout','','Deliver',{output:'job'});j.roles=crew();setJobs([j]);const r=await mount({onSpend:()=>{},getConnections:()=>[],runTurn:async()=>{}} as unknown as HubEngineDeps);
- const nav=r.root.findByProps({'data-mission-navigation':true});const commands=r.root.findByProps({'data-mission-actions':true});assert.equal(nav.parent,commands.parent);assert.equal(nav.parent!.type,'header');const children=nav.parent!.children.filter((n):n is N=>typeof n!=='string');assert.ok(children.indexOf(nav)<children.indexOf(commands));/* v6.8.7.5 Gate 2 — Job is first and default; Team trails until it becomes a sheet. */assert.deepEqual(nav.findAllByType('button').map(textOf),['Job','Board','Crew','Ledger','Team']);assert.match(textOf(commands),/Diagnostics/);assert.doesNotMatch(textOf(nav),/Diagnostics|Archive/);await act(async()=>nav.findAllByType('button')[2].props.onClick());assert.equal(nav.findAllByType('button')[2].props['aria-selected'],true);await act(async()=>r.unmount());
+ const nav=r.root.findByProps({'data-mission-navigation':true});const commands=r.root.findByProps({'data-mission-actions':true});assert.equal(nav.parent,commands.parent);assert.equal(nav.parent!.type,'header');const children=nav.parent!.children.filter((n):n is N=>typeof n!=='string');assert.ok(children.indexOf(nav)<children.indexOf(commands));/* v6.8.7.5 Gate 2 — Job is first and default; Team trails until it becomes a sheet. */assert.deepEqual(nav.findAllByType('button').map(textOf),['Job','Board','Crew','Ledger','Team']);/* v6.8.7.5 Gate 3 — the commands are the one primary and More; Diagnostics is in the More sheet. */assert.match(textOf(commands),/More/);await openMore(r);assert.match(textOf(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-more-sheet']!==undefined)[0]),/Diagnostics/);assert.doesNotMatch(textOf(nav),/Diagnostics|Archive/);await act(async()=>nav.findAllByType('button')[2].props.onClick());assert.equal(nav.findAllByType('button')[2].props['aria-selected'],true);await act(async()=>r.unmount());
 });
 finishEvidenceSuite('v6.6.6.4 reissue — Mission Control polish');

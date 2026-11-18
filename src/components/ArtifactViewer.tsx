@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { emitHubEvent, artifactPreviewAllowed } from '../utils/hub';
 import { RUNTIME_GUEST_SHIM } from '../utils/artifactRuntimeGuest';
 import { ARTIFACT_SANDBOX } from '../utils/interactiveArtifact';
+import { ArtifactHostLine } from './ArtifactHostLine';
 import { openRuntimeSession, endRuntimeSession, runtimeSession } from '../utils/artifactRuntimeHost';
 import { connectRuntimePort, denyPendingForSession, productionRuntimeDeps, setRuntimeLifecycleReporter } from '../utils/runtimeDeps';
 import { RuntimeSessionPanel } from './RuntimePanel';
@@ -246,6 +247,7 @@ export function ArtifactViewer({
         className="artifact-frame"
       />
       {exportError && <p role="alert">{exportError}</p>}
+      <ArtifactHostLine sessionId={runtimeSessionId} />
       <RuntimeSessionPanel sessionId={runtimeSessionId} />
       <footer className="artifact-viewer-files">
         {manifest.files.map(name => <span key={name}>{name}</span>)}

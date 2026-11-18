@@ -8,7 +8,7 @@
 // relabels it Complete. Proven through the action authority AND the mounted Hub,
 // with the closing-review case driven by the REAL engine held mid-request.
 import '../support/setup';
-import { role, heldEngine, until } from '../support/fixtures';
+import { role, heldEngine, until, openMore } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -86,7 +86,8 @@ async function mount(engine: HubEngineDeps = noEngine): Promise<R> {
   await settle();
   return r;
 }
-const stops = (r: R) => byAttr(r, 'data-stop-job').length;
+/* v6.8.7.5 Gate 3 — a live job's Stop is the header's primary; Stop for approved work that has not started is in the More sheet. Count both. */
+const stops = async (r: R) => { await openMore(r); return byAttr(r, 'data-stop-job').length + byAttr(r, 'data-stop-scheduled').length; };
 const textOf = (n: TestRenderer.ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
 
 await provesAsync({ claim: 'ui.button_honesty', id: 'v6666.h.mounted_passive_states', evidence: 'production-mount', sourceRef: 'src/components/HubWorkspace.tsx action bar ← jobActions' }, async () => {
@@ -96,7 +97,7 @@ await provesAsync({ claim: 'ui.button_honesty', id: 'v6666.h.mounted_passive_sta
   ] as const) {
     setJobs([j]);
     const r = await mount();
-    assert.equal(stops(r), wantStop, `${j.name}: ${wantStop ? 'one Stop' : 'no Stop'}`);
+    assert.equal(await stops(r), wantStop, `${j.name}: ${wantStop ? 'one Stop' : 'no Stop'}`);
     if (wantState) assert.equal(byAttr(r, 'data-mission-state')[0]?.props['data-mission-state'], wantState, `${j.name}: state chip`);
     if (j === approvedPending) assert.equal(byAttr(r, 'data-run-job').length, 1, 'Stop sits beside Run, never replacing it');
     if (j === paused) assert.match(textOf(byAttr(r, 'data-run-job')[0]), /Resume/, 'Paused offers Resume');
@@ -117,13 +118,13 @@ await provesAsync({ claim: 'ui.button_honesty', id: 'v6666.h.active_closing_revi
   assert.equal(isJobRunning(base.id), true, 'the closing review runs under the live controller');
   assert.equal(jobActions(getJobs().find(x => x.id === base.id)!, { running: true }).stop.available, true);
   const r = await mount(eng.deps);
-  assert.equal(stops(r), 1, 'an ACTIVE closing-review request renders Stop');
+  assert.equal(await stops(r), 1, 'an ACTIVE closing-review request renders Stop');
   // The owner stops it — every task has settled, yet the provenance must survive.
   assert.equal(stopJobByOwner(base.id).ok, true);
   await run.catch(() => {}); await settle();
   const after = getJobs().find(x => x.id === base.id)!;
   assert.deepEqual([deriveJobPhase(after), missionState(after, deriveJobPhase(after), false, jobActivity(after.id)).label], ['stopped', 'Stopped by you'], 'owner Stop is never relabelled Complete');
-  assert.equal(stops(r), 0, 'and no Stop remains once it is stopped');
+  assert.equal(await stops(r), 0, 'and no Stop remains once it is stopped');
   r.unmount();
 });
 
@@ -143,7 +144,7 @@ await provesAsync({ claim: 'hub.action_visibility.lifecycle', id: 'v67.h.approve
     setJobs([j]); const r = await mount();
     assert.equal(byAttr(r, 'data-approve-plan').length, want.approve, `${label}: Approve Plan ${want.approve ? 'is' : 'is NOT'} offered`);
     assert.equal(byAttr(r, 'data-run-job').length, want.run, `${label}: Run/Resume ${want.run ? 'is' : 'is NOT'} offered`);
-    assert.equal(stops(r), want.stop, `${label}: Stop ${want.stop ? 'is' : 'is NOT'} offered`);
+    assert.equal(await stops(r), want.stop, `${label}: Stop ${want.stop ? 'is' : 'is NOT'} offered`);
     if (j === paused) assert.match(textOf(byAttr(r, 'data-run-job')[0]), /Resume/);
     r.unmount();
   }

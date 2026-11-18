@@ -95,3 +95,19 @@ export async function openBoardTab(renderer: { root: { findAll: (pred: (n: { typ
   if (!tab) { if (opts.ifPresent) return; throw new Error('openBoardTab: the Hub has no Board tab on screen'); }
   await act(async () => { (tab.props.onClick as () => void)(); });
 }
+
+/** v6.8.7.5 Gate 3 — every job action other than the one primary lives in the "More" sheet; open it. Test renderer. */
+export async function openMore(renderer: { root: { findAll: (pred: (n: { type: unknown; props: Record<string, unknown> }) => boolean) => Array<{ props: Record<string, unknown> }> } }): Promise<void> {
+  const { act } = await import('react');
+  const button = renderer.root.findAll(n => n.type === 'button' && n.props['data-open-more'] !== undefined)[0];
+  if (!button) throw new Error('openMore: the job header has no More button');
+  await act(async () => { (button.props.onClick as () => void)(); });
+}
+
+/** The same for a react-dom mount. The sheet portals into the document, so query `document` afterwards. */
+export async function openMoreDom(scope: ParentNode = document): Promise<void> {
+  const { act } = await import('react');
+  const button = scope.querySelector('[data-open-more]') as HTMLButtonElement | null;
+  if (!button) throw new Error('openMoreDom: the job header has no More button');
+  await act(async () => { button.click(); });
+}

@@ -10,7 +10,7 @@ import {ensureJobsLoaded,setJobs,getJobs,newJob,type HubJob,type HubEngineDeps} 
 import {ensureProjectsLoaded,setProjects} from '../../src/utils/projectStore';
 import {defaultManifest,contentHashOf,encodeManifestNote,stampArtifactNote} from '../../src/utils/interactiveArtifact';
 import {pinArtifactSnapshot} from '../../src/utils/artifactSnapshots';
-import {role,openBoardTab} from '../support/fixtures';
+import {role,openBoardTab,openMore,openMoreDom} from '../support/fixtures';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 const text=(n:any):string=>typeof n==='string'?n:Array.isArray(n)?n.map(text).join(''):n?text(n.children):'';
 const dir='tests/support/fixtures/tesseract-owner/';
@@ -50,18 +50,19 @@ await provesAsync({claim:['v6841.hub_artifact','hub.mission_composition','v6842.
     assert.equal(goal.querySelector('.hub-goal-line'),null,'expanded summary does not repeat the stored goal');
     assert.equal(goal.querySelector('[data-goal-readonly]')?.textContent,retainedGoal);assert.equal(goal.querySelectorAll('textarea').length,0,'historical goal is a single read-only presentation');
     await act(async()=>{goal.open=false;goal.dispatchEvent(browserEvent('toggle'));});assert.equal(goal.querySelector('[data-goal-readonly]'),null);
-    const actions=host.querySelector('[data-mission-actions] .artifact-card-actions')!;assert.equal(host.querySelectorAll('.artifact-card .artifact-card-actions').length,0,'result metadata does not own toolbar actions');assert.equal([...host.querySelectorAll('button')].filter(b=>b.textContent?.trim()==='Chain a job').length,1);assert.equal(actions.getAttribute('aria-label'),'Artifact actions');assert.ok([...actions.querySelectorAll('button')].every(b=>b.classList.contains('mission-action')));
+    /* v6.8.7.5 Gate 3 — the artifact's actions live in the More sheet; the header keeps one primary. */const closeMore=async()=>click(document.querySelector('.hub-more-sheet [aria-label="Close"]') as HTMLButtonElement);
+    await openMoreDom(host);const actions=document.querySelector('[data-more-sheet] .artifact-card-actions')!;assert.equal(host.querySelectorAll('.artifact-card .artifact-card-actions').length,0,'result metadata does not own toolbar actions');assert.equal([...document.querySelectorAll('button')].filter(b=>b.textContent?.trim()==='Chain a job').length,1);assert.equal(actions.getAttribute('aria-label'),'Artifact actions');assert.ok([...actions.querySelectorAll('button')].every(b=>b.classList.contains('mission-action')));await closeMore();
     await click(button('Open artifact'));assert.equal(host.querySelectorAll('.artifact-card').length,1,'selected card moves into preview, never duplicates');assert.ok(host.querySelector('.artifact-viewer-summary .artifact-card'));assert.equal(button('Open artifact'),undefined,'no open button within or alongside an already open stage');
     assert.equal(host.querySelector('[data-artifact-identity]')!.getAttribute('aria-label'),'Tesseract Instrument Mini · r3');
     const details=host.querySelector('.artifact-viewer-evidence')!;assert.equal(details.querySelector('summary')!.textContent,'Revision evidence · r3');assert.match(details.textContent!,/verification failed/);
     for(const [label,tab] of [['Inspect files','Files'],['Verification','Verification'],['Lineage','Lineage']]){
-      await click(button(label));const inspector=host.querySelector('[aria-label="Artifact inspector"]')!;assert.ok(inspector);assert.equal([...inspector.querySelectorAll('[role="tab"]')].find(t=>t.textContent===tab)!.getAttribute('aria-selected'),'true');await click(inspector.querySelector('[aria-label="Close inspector"]') as HTMLButtonElement);
+      await openMoreDom(host);await click(button(label));const inspector=host.querySelector('[aria-label="Artifact inspector"]')!;assert.ok(inspector);assert.equal([...inspector.querySelectorAll('[role="tab"]')].find(t=>t.textContent===tab)!.getAttribute('aria-selected'),'true');await click(inspector.querySelector('[aria-label="Close inspector"]') as HTMLButtonElement);if(document.querySelector('.hub-more-sheet'))await closeMore();
     }
     for(const label of ['Create revision','Chain a job']){
-      await click(button(label));const sheet=document.querySelector('.hub-sheet')!;assert.ok(sheet);assert.equal(getJobs().length,1,'opening a follow-up sheet never creates or executes work');await click(sheet.querySelector('[aria-label="Close"]') as HTMLButtonElement);
+      await openMoreDom(host);await click(button(label));const sheet=document.querySelector('.hub-sheet')!;assert.ok(sheet);assert.equal(getJobs().length,1,'opening a follow-up sheet never creates or executes work');await click(sheet.querySelector('[aria-label="Close"]') as HTMLButtonElement);
     }
     const frame=host.querySelector('iframe');assert.ok(frame);await click(host.querySelector('[data-artifact-expand]') as HTMLButtonElement);assert.ok(host.querySelector('[data-artifact-expanded="true"]'));
-    for(const tab of ['WBS','Timeline','Log','Artifact']){await click(button(tab,host.querySelector('[data-artifact-workspace-nav]')!));assert.equal(host.querySelector('iframe'),frame,'every stage tab retains exact iframe');assert.equal(button('Open artifact'),undefined);assert.equal([...host.querySelectorAll('button')].filter(b=>b.textContent?.trim()==='Chain a job').length,1);}
+    for(const tab of ['WBS','Timeline','Log','Artifact']){await click(button(tab,host.querySelector('[data-artifact-workspace-nav]')!));assert.equal(host.querySelector('iframe'),frame,'every stage tab retains exact iframe');assert.equal(button('Open artifact'),undefined);await openMoreDom(host);assert.equal([...document.querySelectorAll('button')].filter(b=>b.textContent?.trim()==='Chain a job').length,1);await closeMore();}
     await click(button('✕ Close artifact'));assert.ok(button('Open artifact'),'one open action returns after closing stage');
     assert.equal(JSON.stringify(getJobs()),before);assert.ok(exported.acceptance.evidence.every((e:any)=>e.status==='FAIL'));assert.equal(calls,0);
   }finally{await act(async()=>root.unmount());host.remove();}
@@ -82,8 +83,9 @@ await provesAsync({claim:'v6842.artifact_actions',id:'hub.context_actions_exact_
     const find=(label:string)=>r.root.findAll(n=>n.type==='button'&&n.children.join('')===label);
     if(variant!=='multiple')assert.equal(find('Open artifact').length,0,'no open affordance without genuine viewable bytes');
     else{
-      const select=r.root.findByProps({'aria-label':'Artifact action target'});
-      await act(async()=>select.props.onChange({target:{value:'second-retained-revision'}}));
+      /* v6.8.7.5 Gate 3 — the target is chosen with chips in the More sheet (no native select). */await openMore(r);
+      const chips=r.root.findAll(n=>n.type==='div'&&n.props['aria-label']==='Artifact action target')[0].findAll(n=>n.type==='button');assert.equal(chips.length,2,'one chip per retained revision');
+      const target=chips.find(c=>c.props['aria-checked']===false)!;await act(async()=>target.props.onClick());
       assert.equal(r.root.findAll(n=>n.type==='div'&&n.props['data-contextual-artifact-actions']==='second-retained-revision').length,1);
       assert.equal(find('Open artifact').length,1);assert.equal(find('Chain a job').length,1);
     }

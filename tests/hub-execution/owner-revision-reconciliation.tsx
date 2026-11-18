@@ -6,7 +6,7 @@ import '../support/setup';
 import {strict as assert} from 'node:assert';
 import {act} from 'react';
 import {createRoot} from 'react-dom/client';
-import {role,connections,until} from '../support/fixtures';
+import {role,connections,until,openMoreDom} from '../support/fixtures';
 import {ensureJobsLoaded,newJob,setJobs,getJobs,patchJob,planJob,approvePlanRevision,runJob,stopJobByOwner,isJobBusy,rememberHubCatalogs,planApprovalBlockers,acknowledgeAcceptanceJudgment,returnJobToPlan,revisePlanWithIntent,recoveryCoverageFor,planSemanticBasis,planFingerprint,type HubEngineDeps} from '../../src/utils/hub';
 import {savePlanEdits} from '../../src/utils/hubMissionControl';
 import {diagnoseHubState} from '../../src/utils/hubDiagnostics';
@@ -72,7 +72,7 @@ await provesAsync({claim:['v682.popover.adaptive_size','v682.popover.recovery.fo
   planReply=REVISED_PLAN;assert.equal(J(j.id).goal,G1,'goal remains the original until the owner revision response commits');
   const ownerHost=document.createElement('div');document.body.append(ownerHost);const ownerRoot=createRoot(ownerHost);
   await act(async()=>ownerRoot.render(<HubWorkspace engine={deps} catalogs={{} as never} connections={connections}/>));await act(async()=>{await new Promise(r=>setTimeout(r,30));});
-  const reviseButton=ownerHost.querySelector('[data-return-to-plan]') as HTMLButtonElement;assert.ok(reviseButton,'actual owner Revise plan action is reachable');await act(async()=>reviseButton.click());
+  /* v6.8.7.5 Gate 3 — Revise plan is in the job's More sheet (portalled into the document). */await openMoreDom(ownerHost);const reviseButton=document.querySelector('[data-return-to-plan]') as HTMLButtonElement;assert.ok(reviseButton,'actual owner Revise plan action is reachable');await act(async()=>reviseButton.click());
   const intent=document.querySelector('textarea[aria-label="What should change?"]')!;assert.ok(intent);assert.ok(document.querySelector('[data-revision-cost]'),'planning estimate is visible before submit');assert.equal(document.querySelector('[data-submit-revision]')!.getAttribute('disabled'),'');
   const props=Object.keys(intent).find(k=>k.startsWith('__reactProps'))!;await act(async()=>(intent as any)[props].onChange({target:{value:'The UI design task is authoring-only; keep offline isolation on final verification. Add keyboard speed controls.'}}));
   assert.equal(J(j.id).goal,G1,'opening and typing the intent never pre-patches the goal');await act(async()=>(document.querySelector('[data-submit-revision]') as HTMLButtonElement).click());await act(async()=>until(()=>!J(j.id).pendingPlanRevision&&!isJobBusy(j.id),'owner revision finished',15000));assert.equal(J(j.id).pendingPlanRevision,undefined);assert.equal(J(j.id).planFailure,undefined);
