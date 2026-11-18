@@ -1,6 +1,6 @@
 // v6.6.6.4 reissue — Mission Control polish, on the real mounted Hub + BannerSlot.
 import '../support/setup';
-import { heldEngine, role, until } from '../support/fixtures';
+import { heldEngine, role, until, openBoardTab } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
@@ -17,7 +17,7 @@ const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children
 const byAttr = (r: R, a: string) => r.root.findAll(n => typeof n.type === 'string' && n.props?.[a] !== undefined);
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
 const J = (id: string) => getJobs().find(j => j.id === id)!;
-async function mount(engine: HubEngineDeps) { let r!: R; await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={engine} catalogs={{} as never} connections={[]} active /></>); }); await settle(); return r; }
+async function mount(engine: HubEngineDeps) { let r!: R; await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={engine} catalogs={{} as never} connections={[]} active /></>); }); await settle(); await openBoardTab(r, { ifPresent: true }); return r; }
 const crew = () => [role('lead', 'anthropic', 'claude-sonnet-5', { kind: 'lead', canWrite: false }), role('a', 'kimi', 'kimi-k3'), role('b', 'kimi', 'kimi-k2.6')];
 
 await provesAsync({ claim: 'mission.polish', id: 'v6664r.v.header_order', evidence: 'production-mount', sourceRef: 'src/components/HubWorkspace.tsx mc-identity order' }, async () => {
@@ -89,6 +89,6 @@ provesStatic({ claim: 'mission.polish', id: 'v6664r.v.css_invariants', sourceRef
 
 await provesAsync({claim:'corrective.07',id:'corrective.mission.navigation_left_actions_right',evidence:['production-mount','production-behavior'],sourceRef:'HubWorkspace actual command header parent/sibling ordering and live navigation'},async()=>{
  const j=newJob('Command layout','','Deliver',{output:'job'});j.roles=crew();setJobs([j]);const r=await mount({onSpend:()=>{},getConnections:()=>[],runTurn:async()=>{}} as unknown as HubEngineDeps);
- const nav=r.root.findByProps({'data-mission-navigation':true});const commands=r.root.findByProps({'data-mission-actions':true});assert.equal(nav.parent,commands.parent);assert.equal(nav.parent!.type,'header');const children=nav.parent!.children.filter((n):n is N=>typeof n!=='string');assert.ok(children.indexOf(nav)<children.indexOf(commands));assert.deepEqual(nav.findAllByType('button').map(textOf),['Team','Board','Crew','Ledger']);assert.match(textOf(commands),/Diagnostics/);assert.doesNotMatch(textOf(nav),/Diagnostics|Archive/);await act(async()=>nav.findAllByType('button')[2].props.onClick());assert.equal(nav.findAllByType('button')[2].props['aria-selected'],true);await act(async()=>r.unmount());
+ const nav=r.root.findByProps({'data-mission-navigation':true});const commands=r.root.findByProps({'data-mission-actions':true});assert.equal(nav.parent,commands.parent);assert.equal(nav.parent!.type,'header');const children=nav.parent!.children.filter((n):n is N=>typeof n!=='string');assert.ok(children.indexOf(nav)<children.indexOf(commands));/* v6.8.7.5 Gate 2 — Job is first and default; Team trails until it becomes a sheet. */assert.deepEqual(nav.findAllByType('button').map(textOf),['Job','Board','Crew','Ledger','Team']);assert.match(textOf(commands),/Diagnostics/);assert.doesNotMatch(textOf(nav),/Diagnostics|Archive/);await act(async()=>nav.findAllByType('button')[2].props.onClick());assert.equal(nav.findAllByType('button')[2].props['aria-selected'],true);await act(async()=>r.unmount());
 });
 finishEvidenceSuite('v6.6.6.4 reissue — Mission Control polish');

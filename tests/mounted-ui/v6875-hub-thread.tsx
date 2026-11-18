@@ -55,7 +55,7 @@ await provesAsync({ claim: 'v6875.hub.job_tab_first', id: 'v6875.gate2.job_tab_d
   const root = await mount(scriptedEngine({}).deps);
   try {
     const tabs = root.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && String(n.props.className).includes('hub-tab'));
-    assert.deepEqual(tabs.map(t => text(t.children)), ['Job', 'Board', 'Crew', 'Ledger']);
+    assert.deepEqual(tabs.map(t => text(t.children)), ['Job', 'Board', 'Crew', 'Ledger', 'Team'], 'Job first; Team trails until it becomes a sheet');
     assert.equal(tab(root, 'Job').props['aria-selected'], true, 'Job is the default tab');
     const thread = threads(root, 'job')[0];
     assert.ok(thread, 'the Job tab is the whole conversation');

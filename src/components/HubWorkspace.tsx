@@ -800,7 +800,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     {v === 'crew' && job.tasks.some(t => t.status === 'doing') && <span className="hub-tab-live" aria-hidden />}
                   </button>
                 ))}
-              <button type="button" className={`hub-tab hub-tab-team ${view === 'team' && !openArtifactId ? 'active' : ''}`} data-open-team aria-pressed={view === 'team'} onClick={() => { setOpenArtifactId(null); setView('team'); }} title="Roles: who does what, on which model, with what ceiling and tools">Team</button>
+              {/* Team stays a tab, last and quieter, until Gate 4 turns it into a sheet. */}<button type="button" role="tab" aria-selected={view === 'team'} className={`hub-tab hub-tab-team ${view === 'team' && !openArtifactId ? 'active' : ''}`} data-open-team onClick={() => { setOpenArtifactId(null); setView('team'); }} title="Roles: who does what, on which model, with what ceiling and tools">Team</button>
               </nav>
               <div className="hub-head-r" data-mission-actions>
                 {/* v6.6.6.4 Gate C — only a never-run draft; the reason it is

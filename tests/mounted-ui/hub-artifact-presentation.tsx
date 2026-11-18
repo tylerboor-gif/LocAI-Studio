@@ -10,7 +10,7 @@ import {ensureJobsLoaded,setJobs,getJobs,newJob,type HubJob,type HubEngineDeps} 
 import {ensureProjectsLoaded,setProjects} from '../../src/utils/projectStore';
 import {defaultManifest,contentHashOf,encodeManifestNote,stampArtifactNote} from '../../src/utils/interactiveArtifact';
 import {pinArtifactSnapshot} from '../../src/utils/artifactSnapshots';
-import {role} from '../support/fixtures';
+import {role,openBoardTab} from '../support/fixtures';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 const text=(n:any):string=>typeof n==='string'?n:Array.isArray(n)?n.map(text).join(''):n?text(n.children):'';
 const dir='tests/support/fixtures/tesseract-owner/';
@@ -41,6 +41,7 @@ await provesAsync({claim:['v6841.hub_artifact','hub.mission_composition','v6842.
   const click=async(el:HTMLButtonElement|undefined)=>{assert.ok(el,'actual reachable control');assert.equal(el.disabled,false);await act(async()=>{el.dispatchEvent(browserEvent('click',{bubbles:true,cancelable:true}));});};
   await act(async()=>root.render(<HubWorkspace active engine={{onSpend(){},getConnections:()=>[],runTurn:async()=>{calls++;throw Error('No execution');}} as unknown as HubEngineDeps} catalogs={{} as never} connections={[]}/>));
   await act(async()=>{await new Promise(r=>setTimeout(r,40));});
+  /* v6.8.7.5 Gate 2 — the Job tab is the default; this test is about the Board. */await act(async()=>(host.querySelector('button[role="tab"][title^="The work:"]') as HTMLButtonElement).click());
   try{
     assert.equal(host.querySelectorAll('.artifact-card').length,1);assert.match(host.querySelector('.artifact-card')!.textContent!,/Owner accepted · verification exceptions/);assert.equal(button('Accept'),undefined);
     const goal=host.querySelector('[data-goal-compact]') as HTMLDetailsElement;assert.ok(goal);
@@ -77,7 +78,7 @@ await provesAsync({claim:'v6842.artifact_actions',id:'hub.context_actions_exact_
     }
     setJobs([j]);const before=JSON.stringify(getJobs());let r!:TestRenderer.ReactTestRenderer;
     await act(async()=>{r=TestRenderer.create(<HubWorkspace active engine={{onSpend(){},getConnections:()=>[],runTurn:async()=>{calls++;throw Error('No execution');}} as unknown as HubEngineDeps} catalogs={{} as never} connections={[]}/>);});
-    await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
+    await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});await openBoardTab(r);
     const find=(label:string)=>r.root.findAll(n=>n.type==='button'&&n.children.join('')===label);
     if(variant!=='multiple')assert.equal(find('Open artifact').length,0,'no open affordance without genuine viewable bytes');
     else{

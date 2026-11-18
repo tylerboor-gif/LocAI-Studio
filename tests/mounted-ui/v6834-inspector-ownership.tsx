@@ -7,7 +7,7 @@ import {ArtifactInspector} from '../../src/components/HubMissionControlUI';
 import {ensureJobsLoaded,setJobs,newJob,getJobs,type HubEngineDeps} from '../../src/utils/hub';
 import {ensureProjectsLoaded,setProjects} from '../../src/utils/projectStore';
 import {interactiveRef,defaultManifest,encodeManifestNote} from '../../src/utils/interactiveArtifact';
-import {role} from '../support/fixtures';
+import {role,openBoardTab} from '../support/fixtures';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 let network=0,turns=0;globalThis.fetch=(async()=>{network++;throw new Error('no network');}) as typeof fetch;
 await ensureJobsLoaded();await ensureProjectsLoaded();setProjects([]);
@@ -17,6 +17,7 @@ await provesAsync({claim:'v6834.d.inspectors',id:'v6834.d.actual_workspace_task_
  j.tasks=[{id:'task',title:'Fixture task',detail:'No execution',roleId:'worker',status:'todo',dependsOn:[],createdBy:'lead',order:0,spendUsd:0}];
  j.artifacts=[{id:'a',kind:'preview',ref:interactiveRef('job:'+j.id,'a'),title:'Fixture artifact',createdAt:1,lineage:{jobId:j.id,taskId:'task',roleId:'worker'},note:encodeManifestNote('state:pending acceptance:candidate',defaultManifest('Fixture artifact',['index.html']))}];setJobs([j]);
  let root!:TestRenderer.ReactTestRenderer;await act(async()=>{root=TestRenderer.create(<HubWorkspace engine={{onSpend(){},getConnections:()=>[],runTurn:async()=>{turns++;}} as unknown as HubEngineDeps} catalogs={{} as never} connections={[]} active/>,{createNodeMock:()=>({focus(){},scrollIntoView(){},contains(){return false;},isConnected:true,getBoundingClientRect(){return {top:0,left:0,width:0,height:0};}})});});await act(async()=>{await new Promise(r=>setTimeout(r,50));});
+ await openBoardTab(root);
  const taskCard=()=>root.root.findAll(n=>typeof n.type==='string'&&String(n.props.className).startsWith('hub-task s-'))[0];
  const taskPanels=()=>root.root.findAll(n=>n.type==='aside'&&n.props.className==='hub-task-inspector');
  const inspect=()=>root.root.findAllByType('button').find(b=>text(b.children)==='Inspect files')!;

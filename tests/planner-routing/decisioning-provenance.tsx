@@ -76,7 +76,7 @@ await provesAsync({ claim: 'decisioning.substitution_is_task_level', id: 'v6666.
   const li = r.root.findAll(x => typeof x.type === 'string' && x.props['data-normalization'] !== undefined)[0];
   assert.ok(li, 'the task-level substitution is visible in Plan corrections');
   assert.match(textOf(li), /Write the notes[\s\S]*gpt-audio-1\.5[\s\S]*→[\s\S]*kimi-k3[\s\S]*audio on every request/, 'requested → substitute → reason');
-  const team = r.root.findAll(x => x.type === 'button' && x.props.role === 'tab' && /Team|Crew/.test(textOf(x)))[0];
+  const team = r.root.findAll(x => x.type === 'button' && x.props.role === 'tab' && /Team/.test(textOf(x)))[0];
   if (team) await act(async () => { team.props.onClick(); });
   const bases = r.root.findAll(x => typeof x.type === 'string' && x.props['data-role-basis'] !== undefined).map(x => x.props['data-role-basis']);
   assert.ok(!bases.includes('capability-fallback'), 'no role card claims a capability fallback for a task-level substitution');
@@ -100,7 +100,7 @@ await provesAsync({ claim: 'decisioning.provenance', id: 'v6666.j.mounted_team',
   const noEngine = { onSpend: () => {}, getConnections: () => [], runTurn: async () => {} } as unknown as HubEngineDeps;
   await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active /></>); });
   const textOf = (n: TestRenderer.ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
-  const team = r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && /Team|Crew/.test(textOf(n)))[0];
+  const team = r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && /Team/.test(textOf(n)))[0];
   if (team) await act(async () => { team.props.onClick(); });
   await act(async () => { await new Promise(res => setTimeout(res, 30)); });
   const chips = r.root.findAll(n => typeof n.type === 'string' && n.props['data-role-basis'] !== undefined);

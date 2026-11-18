@@ -86,3 +86,12 @@ export function scriptedEngine(opts: { reviews?: string[]; tasks?: Record<string
   } as unknown as HubEngineDeps;
   return { deps, calls };
 }
+
+/** v6.8.7.5 Gate 2 — the Job tab is the Hub's default. A test about the Board selects the Board tab, as the owner would.
+ *  `ifPresent` is for shared mount helpers that also mount screens with no tab bar (no job, or a draft in the composer). */
+export async function openBoardTab(renderer: { root: { findAll: (pred: (n: { type: unknown; props: Record<string, unknown> }) => boolean) => Array<{ props: Record<string, unknown> }> } }, opts: { ifPresent?: boolean } = {}): Promise<void> {
+  const { act } = await import('react');
+  const tab = renderer.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && String(n.props.title ?? '').startsWith('The work:'))[0];
+  if (!tab) { if (opts.ifPresent) return; throw new Error('openBoardTab: the Hub has no Board tab on screen'); }
+  await act(async () => { (tab.props.onClick as () => void)(); });
+}

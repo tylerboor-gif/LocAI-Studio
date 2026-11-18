@@ -2,7 +2,7 @@
 // Hub-built site → exact artifact revision → sandbox preview → state
 // persistence / reopen / revision isolation. No deployment, no Interact.
 import '../support/setup';
-import { scriptedEngine, role, until, type ToolCall } from '../support/fixtures';
+import { scriptedEngine, role, until, openBoardTab, type ToolCall } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -137,6 +137,7 @@ await provesAsync({ claim: ['artifact.runtime_website_preview','hub.artifacts.si
   setJobs(prev => [...prev.filter(j => j.id !== jobId), J(jobId)]);
   await act(async () => { r = TestRenderer.create(<HubWorkspace engine={engine} catalogs={{} as never} connections={[]} active={false} />); });
   await act(async () => { await new Promise(res => setTimeout(res, 40)); });
+  await openBoardTab(r);
   const open = r.root.findAll(n => n.type === 'button' && n.props['data-open-preview'] === artifactId);
   assert.equal(open.length, 1, 'Open preview is offered on the Standalone job output');
   assert.equal(r.root.findAll(n=>n.type==='button'&&n.props['data-job-package']).length,1);

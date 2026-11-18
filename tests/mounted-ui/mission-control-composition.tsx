@@ -1,7 +1,7 @@
 // v6.6.6.4 Gate B — Mission Control composition, through the REAL mounted
 // HubWorkspace + the REAL BannerSlot it publishes into. $0 — no provider.
 import '../support/setup';
-import { heldEngine, role, until } from '../support/fixtures';
+import { heldEngine, role, until, openBoardTab } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import {createRoot} from 'react-dom/client';
@@ -30,6 +30,7 @@ async function mountWith(job: HubJob, engine: HubEngineDeps = noEngine): Promise
   let r!: R;
   await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={engine} catalogs={{} as never} connections={[]} active /></>, { createNodeMock: () => ({ focus() {}, scrollIntoView() {}, addEventListener() {}, removeEventListener() {}, contains: () => false, getBoundingClientRect: () => ({ top: 0, left: 0, width: 0, height: 0 }) }) }); });
   await settle();
+  await openBoardTab(r, { ifPresent: true });
   return r;
 }
 const task = (id: string, roleId: string, over: Partial<HubTask> = {}): HubTask => ({ id, title: id, detail: 'x', roleId, status: 'todo', dependsOn: [], createdBy: 'lead', order: 0, spendUsd: 0, ...over });
@@ -147,6 +148,7 @@ await provesAsync({claim:['execution.ui.per_worker_environment_truth','hub.plan.
  let r!:R;await act(async()=>{r=TestRenderer.create(<MountedBoard/>);});
  const clickWorker=async(id:string)=>act(async()=>byAttr(r,'data-worker-card',id)[0].props.onClick());
  await clickWorker('a');assert.equal(byAttr(r,'data-worker-inspector').length,1);assert.equal(byAttr(r,'data-worker-inspector')[0].props['data-worker-inspector'],'a');
+ /* v6.8.7.5 Gate 2 — the popover opens on the member's conversation; its settings are behind the Settings button. */await act(async()=>byAttr(r,'data-worker-inspector')[0].findByProps({'data-face-toggle':true}).props.onClick());
  assert.match(JSON.stringify(r.toJSON()),/advice only/);assert.equal(J(j.id).roles[0].tools.hostedShell,undefined);const chip=r.root.findAll(n=>n.type==='button'&&/shell/i.test(n.props.title??''))[0];assert.ok(chip);await act(async()=>chip.props.onClick());assert.equal(J(j.id).roles[0].tools.hostedShell,true);
  const taskCard=r.root.findAll(n=>n.props.className?.startsWith('hub-task s-')&&typeof n.type==='string')[0];await act(async()=>taskCard.props.onClick());assert.equal(byAttr(r,'data-worker-inspector').length,1);assert.equal(r.root.findAll(n=>n.type==='aside'&&n.props.className==='hub-task-inspector').length,1);
  await clickWorker('b');assert.equal(byAttr(r,'data-worker-inspector').length,1);assert.equal(byAttr(r,'data-worker-inspector')[0].props['data-worker-inspector'],'b');assert.match(JSON.stringify(r.toJSON()),/Antigravity/);assert.equal(r.root.findAll(n=>n.type==='aside'&&n.props.className==='hub-task-inspector').length,1);
