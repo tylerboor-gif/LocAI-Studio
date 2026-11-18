@@ -18,9 +18,9 @@ import { setHealTransport } from '../../src/utils/healClient';
 import { setGitHubTransportForTests } from '../../src/utils/githubClient';
 import { ensureJobsLoaded, getJobs, isJobBusy } from '../../src/utils/hub';
 import { hubCommands } from '../../src/utils/hubCommands';
-import { agreeSheet, changeSheet, chooseLane, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, ticketBrief, fixWithHubOffer } from '../../src/utils/hubBuild';
+import { agreeSheet, baseCheck, changeSheet, chooseLane, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, ticketBrief, fixWithHubOffer } from '../../src/utils/hubBuild';
 import { jobThread } from '../../src/utils/hubThread';
-import { buildRow } from '../../src/utils/hubProbeRows';
+import { buildRow, branchKey } from '../../src/utils/hubProbeRows';
 import { applyGitHubTicket, ensureTicketsLoaded, getTickets } from '../../src/utils/tickets';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
@@ -43,9 +43,11 @@ const oldFetch = globalThis.fetch;
 
 try {
   await provesAsync({ claim: undefined as never, id: 'v6875.gate7.ticket_to_draft_pr', evidence: ['production-callsite', 'wire-request', 'production-behavior'], sourceRef: 'WorkQueue offer → hubCommands.start({ticket}) → planJob → go → consent sheet (hubBuild) → approveBuild → production publisher (native seam) → runJob → remote gate → checkpoint push → draft PR → ticket Review' }, async () => {
-    let nativeCalls = 0, denyNative = true; const nativeKinds: string[] = [];
-    const f = publisherFixture({ production: true, native: (async (review: { kind?: string }) => { nativeCalls++; nativeKinds.push(String(review?.kind ?? 'grant')); if (denyNative) throw new Error('Owner declined'); }) as never });
-    f.git(f.remote, ['update-ref', 'refs/heads/main', f.baseSHA]);
+    let nativeCalls = 0, denyNative = true; const nativeKinds: string[] = [], nativeTargets: string[] = [];
+    const f = publisherFixture({ production: true, native: (async (review: { kind?: string }) => { nativeCalls++; nativeKinds.push(String(review?.kind ?? 'grant')); if ((review as { target?: string })?.target) nativeTargets.push(String((review as { target?: string }).target)); if (denyNative) throw new Error('Owner declined'); }) as never });
+    /* The job's source folder is on branch `baseline`, not main, and GitHub has `baseline` at the same commit. A `main` exists too, elsewhere. */
+    const elsewhere = f.git(f.remote, ['commit-tree', `${f.baseSHA}^{tree}`, '-p', f.baseSHA, '-m', 'main has moved on']);
+    f.git(f.remote, ['update-ref', 'refs/heads/main', elsewhere]);
     const coordinator = createRemoteCoordinator({ publisher: f.publisher, resolveJob: () => f.ws });
     let hubJobId = '', transfer: any, packOmit: string[] = [];
     const swap = (b: any) => ({ ...b, ...(b.jobId ? { jobId: f.ws.jobId } : {}) });
@@ -130,6 +132,7 @@ try {
       assert.equal(J().codeJob?.mode, 'fix'); assert.ok(J().codeJob?.staged, 'the copy was staged as part of starting');
       assert.deepEqual(J().brief?.acceptance, brief.acceptance);
       assert.deepEqual(J().roles.map(r => r.id), ['lead', 'builder'], 'a member that cannot write cannot run a remote gate');
+      assert.deepEqual([J().build?.base?.branch, J().build?.base?.head], ['baseline', f.baseSHA], 'the branch the copy was made from is recorded when it is staged');
 
       /* 2 — Go opens the sheet. Nothing is enrolled, granted or sent by that press. */
       const first = commands.go(hubJobId);
@@ -140,6 +143,8 @@ try {
       assert.equal(facts.ok, true, facts.reason);
       assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['openai-shell', true], ['anthropic-managed', true]], 'the lanes admission admits; Antigravity is not offered');
       const lines = sheetLines(facts.sheet!, facts.pack);
+      assert.equal(facts.base?.ok, true, facts.base?.line); assert.equal(facts.sheet!.target, 'baseline');
+      assert.equal(lines.target, 'The draft pull request will target baseline, the branch this job\'s copy was made from.');
       assert.equal(lines.provider, 'OpenAI Hosted Shell runs it · gpt-6-sol writes');
       assert.equal(lines.pack, '8 of 2,000 entries · 231 bytes');
       assert.match(lines.retention, /^OpenAI keeps the code and the results/);
@@ -167,6 +172,26 @@ try {
       packOmit = [];
       assert.equal(remoteLaneOf(f.ws.dir), null, 'a refused approval enrols nothing'); assert.equal(f.writes.length, 0);
 
+      /* The target branch must be on GitHub at the staged copy's commit, or the sheet says what to do and Go stays blocked. */
+      const blocked = async (label: string, line: RegExp) => {
+        const fx = await loadSheetFacts(hubJobId, inputs);
+        assert.equal(fx.base?.ok, false, label); assert.match(fx.base!.line, line, label);
+        const r = await commands.approveBuild(hubJobId, agreeSheet(changeSheet(openSheet(fx.sheet!), { checks: ['check'] }), J()));
+        assert.equal(r.ok, false, label); assert.match(r.reason!, line, label);
+        assert.equal(remoteLaneOf(f.ws.dir), null, `${label}: nothing is enrolled`); assert.equal(f.writes.length, 0); assert.equal(nativeCalls, 0, `${label}: no dialog is raised`);
+      };
+      f.git(f.remote, ['update-ref', 'refs/heads/baseline', elsewhere]);
+      await blocked('GitHub has commits the copy does not', /^Pull first: GitHub has commits on baseline that this job's copy does not/);
+      f.git(f.remote, ['update-ref', '-d', 'refs/heads/baseline']);
+      await blocked('the branch is not on GitHub', /^Push this branch first: baseline is not on GitHub yet/);
+      f.git(f.remote, ['update-ref', 'refs/heads/baseline', f.baseSHA]);
+      f.git(f.root, ['checkout', '--detach', '-q']);
+      await blocked('a detached HEAD', /not on a branch \(detached HEAD\)/);
+      f.git(f.root, ['checkout', '-q', 'baseline']);
+      assert.match(baseCheck({ at: 1, branch: 'b', head: 'a'.repeat(40) }, { branch: 'b', detached: false, head: 'a'.repeat(40), remoteTip: 'c'.repeat(40), relation: 'local-ahead' }).line, /^Push this branch first: this Mac has commits on b that GitHub does not/);
+      assert.match(baseCheck({ at: 1, branch: 'b', head: 'a'.repeat(40) }, { branch: 'b', detached: false, head: 'd'.repeat(40), remoteTip: 'd'.repeat(40), relation: 'same' }).line, /has moved since/);
+      assert.equal((await loadSheetFacts(hubJobId, inputs)).base?.ok, true, 'and it is clear again once GitHub matches');
+
       /* 3 — a refused native dialog leaves no branch and no pull request, and nothing runs. */
       const again = agreeSheet(chooseLane(claude, facts.lanes[0]), J());
       const refused = await commands.approveBuild(hubJobId, again);
@@ -192,7 +217,9 @@ try {
       assert.equal(build.receipts.length, 1);
       assert.deepEqual([build.receipts[0].passed, build.receipts[0].checksPassed, build.receipts[0].checksFailed, build.receipts[0].changed, build.receipts[0].publication], [true, 1, 0, 1, 'pushed']);
       assert.deepEqual([build.diff?.files, build.diff?.added, build.diff?.removed], [1, 1, 1]);
-      assert.equal(build.pr!.draft, true); assert.equal(build.pr!.target, 'main'); assert.equal(build.pr!.branch, `locai/issue-27-job-${f.ws.jobId}`);
+      assert.equal(build.pr!.draft, true); assert.equal(build.pr!.target, 'baseline', 'the draft PR targets the branch the copy was staged from, not main');
+      assert.deepEqual(nativeTargets, ['baseline'], 'the second macOS dialog names the real target branch');
+      assert.equal(f.git(f.remote, ['rev-parse', `refs/heads/${build.pr!.branch}^`]), f.baseSHA, 'the job branch holds one commit on top of the staged copy\'s commit: only the fix'); assert.equal(build.pr!.branch, `locai/issue-27-job-${f.ws.jobId}`);
       assert.equal(f.git(f.remote, ['show', `refs/heads/${build.pr!.branch}:index.js`]), 'console.log("LocAI stopped checking; the provider state is unknown");');
       assert.equal(f.writes.filter(w => w === 'POST /pulls').length, 1);
       assert.ok(!f.writes.some(w => w.includes('/merge') || w.includes('/issues/') || w.includes('ready_for_review')), 'never merges, never marks ready, never touches the issue');
@@ -212,9 +239,10 @@ try {
 
       /* The page's numbers-and-flags row for stage hub-build (what the probe reads on the Mac). */
       const row = buildRow(J(), { total: 3, kinds: { hub: 1, poll: 2 } }, 12, true);
-      assert.deepEqual([row.fromTicket, row.issueNumber, row.consentApproved, row.grantApproved, row.writingOverlaps, row.remoteChecksPassed, row.remoteChecksFailed, row.lastRemoteCheckPushed, row.packEntries, row.packCap, row.providerCopiesDeleted, row.providerCopiesNotDeleted, row.prExists, row.prDraft, row.prTargetsMain, row.finished, row.openHub],
+      assert.deepEqual([row.fromTicket, row.issueNumber, row.consentApproved, row.grantApproved, row.writingOverlaps, row.remoteChecksPassed, row.remoteChecksFailed, row.lastRemoteCheckPushed, row.packEntries, row.packCap, row.providerCopiesDeleted, row.providerCopiesNotDeleted, row.prExists, row.prDraft, row.prTargetsBase, row.finished, row.openHub],
         [true, 27, true, true, 0, 1, 0, true, 8, 2000, 1, 0, true, true, true, true, 1]);
       assert.ok(Object.values(row).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers and flags only');
+      assert.equal(row.baseBranchKey, branchKey('baseline'), 'the base branch travels as a number, never as its name');
       /* A Stop recorded on a task, and a copy the provider kept, each appear as a line. */
       const withStop = { ...J(), tasks: J().tasks.map(t => ({ ...t, providerStop: { environmentId: 'anthropic-managed', at: Date.now(), action: 'interrupt-sent' as const, confirmed: false, left: [{ kind: 'anthropic-session' as const, id: 'sesn_1' }] },
         providerCopy: { environmentId: 'openai-shell', deleted: 0, notDeleted: 1, attempts: [{ kind: 'openai-response' as const, id: 'resp_9', deleted: false, error: 'HTTP 500', at: Date.now() }] } })) };

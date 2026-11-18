@@ -112,8 +112,14 @@ export interface BuildRow {
   fromTicket: boolean; issueNumber: number; consentApproved: boolean; grantApproved: boolean; writingOverlaps: number;
   remoteChecksPassed: number; remoteChecksFailed: number; lastRemoteCheckPushed: boolean; packEntries: number; packCap: number;
   providerCopiesDeleted: number; providerCopiesNotDeleted: number; stoppedAtProvider: number; stopUnconfirmed: number;
-  diffFiles: number; diffAdded: number; diffRemoved: number; prExists: boolean; prNumber: number; prDraft: boolean; prTargetsMain: boolean; ticketInReview: boolean;
+  diffFiles: number; diffAdded: number; diffRemoved: number; prExists: boolean; prNumber: number; prDraft: boolean;
+  /** Gate 7 corrective — LocAI's record says the PR targets the branch the staged copy was made from. baseBranchKey is a number
+   *  made from that branch's name (no name leaves the Mac), so the probe can compare it with the PR's target on GitHub. */
+  prTargetsBase: boolean; baseBranchKey: number; ticketInReview: boolean;
 }
+
+/** A number from a branch name (FNV-1a, 32-bit). The probe computes the same number from the PR's target on GitHub. */
+export function branchKey(name: string): number { let h = 0x811c9dc5; for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0; return h; }
 
 /** Pairs of writing tasks whose recorded turns overlapped in time. Pure. */
 export function writingOverlaps(job: Pick<HubJob, 'tasks' | 'roles'>): number {
@@ -152,7 +158,7 @@ export function buildRow(job: HubJob, open: { total: number; kinds: Record<strin
     providerCopiesDeleted: copies.reduce((n, c) => n + c!.deleted, 0), providerCopiesNotDeleted: copies.reduce((n, c) => n + c!.notDeleted, 0),
     stoppedAtProvider: stops.length, stopUnconfirmed: stops.filter(s => !s!.confirmed).length,
     diffFiles: b?.diff?.files ?? 0, diffAdded: b?.diff?.added ?? 0, diffRemoved: b?.diff?.removed ?? 0,
-    prExists: !!b?.pr, prNumber: b?.pr?.number ?? 0, prDraft: b?.pr?.draft === true, prTargetsMain: b?.pr?.target === 'main', ticketInReview,
+    prExists: !!b?.pr, prNumber: b?.pr?.number ?? 0, prDraft: b?.pr?.draft === true, prTargetsBase: !!b?.pr && !!b.base?.branch && b.pr.target === b.base.branch, baseBranchKey: b?.base?.branch ? branchKey(b.base.branch) : 0, ticketInReview,
   };
 }
 

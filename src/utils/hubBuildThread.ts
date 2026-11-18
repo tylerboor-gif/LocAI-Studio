@@ -22,6 +22,8 @@ export interface BuildSheet {
   spendLimitUsd: number;
   hours: number;
   dependencyChanges: boolean;
+  /** The branch the draft pull request will target: the branch the staged copy was made from. */
+  target: string;
 }
 export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: boolean; applied: boolean; scripts: string[]; checksPassed: number; checksFailed: number; changed: number; publication: string; sha?: string }
 export type BuildEventKind = 'staged' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
@@ -29,6 +31,9 @@ export interface BuildEvent { at: number; kind: BuildEventKind; text: string; ga
 export interface HubBuildRecord {
   ticket: BuildTicketRef;
   rootId: string;
+  /** Gate 7 corrective — the branch the job's source folder was on when its copy was staged, and that HEAD. The draft PR
+   *  targets this branch; the grant's base is this commit. `branch` is null for a detached HEAD. */
+  base?: { at: number; branch: string | null; head: string };
   consent?: BuildSheet & { fingerprint: string; planFingerprint: string; approvedAt: number };
   grant?: { at: number; branch: string; expiresAt: number };
   receipts: BuildReceipt[];

@@ -29,7 +29,37 @@ import { defaultTextModel } from './modelDefaults';
 export type { BuildTicketRef, BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
 import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
 
-export const PR_TARGET = 'main';
+
+// ── The base branch (Gate 7 corrective) ────────────────────────────────────────────────────────────────────────────
+// The grant's base is the HEAD of the folder the copy was staged from. A draft PR into any other branch would carry
+// that branch's whole difference plus the fix, so the PR targets the branch the copy was made from, and only when
+// GitHub's tip of that branch is that same commit.
+export interface BaseRead { branch: string | null; detached: boolean; head: string; remoteTip: string | null; relation: 'same' | 'detached' | 'unusable' | 'not-on-github' | 'local-ahead' | 'github-has-more' }
+export const readBase = (jobId: string) => githubPublisherAction<BaseRead>({ action: 'base', jobId });
+export interface BaseCheck { ok: boolean; branch: string | null; head: string; line: string }
+/** May a draft PR be proposed against the staged copy's branch, and if not, what to do, in plain words. Pure. */
+export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null, problem?: string): BaseCheck {
+  const short = (sha: string) => sha.slice(0, 7);
+  if (!now) return { ok: false, branch: recorded?.branch ?? null, head: recorded?.head ?? '', line: `LocAI could not read this job's branch or GitHub (${problem ?? 'no answer'}). Check the connection and press Go again.` };
+  const no = (line: string): BaseCheck => ({ ok: false, branch: now.branch, head: now.head, line });
+  if (recorded && recorded.head !== now.head) return no(`The folder this job was staged from has moved since (it was at ${short(recorded.head)}, it is at ${short(now.head)}). Start a new job from the ticket so its copy matches.`);
+  if (recorded?.branch && now.branch && recorded.branch !== now.branch) return no(`The folder this job was staged from is now on ${now.branch}; the copy was made on ${recorded.branch}. Switch back to ${recorded.branch}, or start a new job from the ticket.`);
+  if (now.detached || !now.branch) return no('The folder this job was staged from is not on a branch (detached HEAD), so there is no branch a pull request could target. Switch to a branch in GitHub Desktop, then press Go again.');
+  if (now.relation === 'unusable') return no(`A pull request cannot target ${now.branch}. Switch to another branch and start a new job from the ticket.`);
+  if (now.relation === 'not-on-github') return no(`Push this branch first: ${now.branch} is not on GitHub yet (GitHub Desktop › Publish branch). Then press Go again.`);
+  if (now.relation === 'local-ahead') return no(`Push this branch first: this Mac has commits on ${now.branch} that GitHub does not (GitHub Desktop › Push origin). Then press Go again.`);
+  if (now.relation !== 'same') return no(`Pull first: GitHub has commits on ${now.branch} that this job's copy does not (GitHub Desktop › Pull origin). Then start a new job from the ticket so its copy matches.`);
+  return { ok: true, branch: now.branch, head: now.head, line: `The draft pull request will target ${now.branch}, the branch this job's copy was made from (at ${short(now.head)}; GitHub has the same commit).` };
+}
+async function checkBase(jobId: string): Promise<BaseCheck> {
+  let now: BaseRead | null = null, problem: string | undefined;
+  try { now = await readBase(jobId); } catch (e) { problem = message(e); }
+  const job = jobOf(jobId);
+  /* Recorded when the copy is staged. If that read failed then, the first good read is recorded now. */
+  if (now && job?.build && !job.build.base) patchJob(jobId, j => (j.build ? { build: { ...j.build, base: { at: Date.now(), branch: now!.branch, head: now!.head } } } : {}));
+  else if (now?.branch && job?.build?.base && !job.build.base.branch && job.build.base.head === now.head) patchJob(jobId, j => (j.build?.base ? { build: { ...j.build, base: { ...j.build.base, branch: now!.branch } } } : {}));
+  return baseCheck(job?.build?.base, now, problem);
+}
 export const GRANT_HOURS = 8;
 
 const jobOf = (jobId: string): HubJob | undefined => getJobs().find(j => j.id === jobId);
@@ -89,7 +119,11 @@ export async function stageBuildCopy(jobId: string): Promise<{ ok: boolean; reas
   }
   const files = Number(r.files ?? 0);
   patchJob(jobId, j => ({ codeJob: { ...j.codeJob!, staging: undefined, staged: { at: Date.now(), baseFingerprint: String(r.baseFingerprint ?? r.fingerprint ?? ''), files, label: j.build!.rootId } } }));
-  note(jobId, { kind: 'staged', text: `Staged a fixed copy of the repository (${files.toLocaleString('en-US')} files). The original is not written. Nothing has left this Mac.`, ok: true });
+  /* The branch the copy was made from, and its commit: the draft PR's target and the grant's base. */
+  let base: BaseRead | null = null;
+  try { base = await readBase(jobId); } catch { /* read again when the sheet opens */ }
+  note(jobId, { kind: 'staged', text: `Staged a fixed copy of the repository (${files.toLocaleString('en-US')} files)${base?.branch ? ` from branch ${base.branch}` : ''}. The original is not written. Nothing has left this Mac.`, ok: true },
+    base ? { base: { at: Date.now(), branch: base.branch, head: base.head } } : {});
   return { ok: true };
 }
 
@@ -137,7 +171,7 @@ export function allowedPathsOf(pack: Pick<Pack, 'folders' | 'entries'>): string[
 }
 const packFacts = (view: PackView): BuildSheet['pack'] => ({ count: view.pack!.count, cap: view.pack!.cap.maxEntries, bytes: view.pack!.bytes, omit: [...(view.choice?.omit ?? [])].sort(), add: [...(view.choice?.add ?? [])].sort() });
 
-export interface SheetFacts { ok: boolean; reason?: string; lanes: LaneChoice[]; pack?: Pack; view?: PackView; sheet?: BuildSheet; /** The checks offered as switches: the launcher's proposal for this copy, and any already chosen. */ scripts: string[]; confirmOnly: boolean }
+export interface SheetFacts { /** Gate 7 corrective — the target branch and whether GitHub's tip of it is the staged copy's commit; Approve is blocked while it is not. */ base?: BaseCheck; ok: boolean; reason?: string; lanes: LaneChoice[]; pack?: Pack; view?: PackView; sheet?: BuildSheet; /** The checks offered as switches: the launcher's proposal for this copy, and any already chosen. */ scripts: string[]; confirmOnly: boolean }
 /** Read what the sheet shows from the launcher and the job. Nothing is sent, enrolled or approved here. */
 export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise<SheetFacts> {
   const job = jobOf(jobId);
@@ -150,6 +184,7 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   if (!view.ok || !view.pack) return none(`The pack could not be read: ${view.error ?? 'no answer from the launcher'}.`);
   const available = (status.scripts?.scripts ?? []).filter(s => s.status === 'available').map(s => s.name);
   const prior = job.build.consent;
+  const base = await checkBase(jobId);
   const lane = lanes.find(l => l.id === (prior?.environmentId ?? job.codeJob?.remote?.environmentId) && l.enabled) ?? lanes.find(l => l.enabled && l.writer && job.roles.some(r => r.canWrite && r.provider === l.writer!.provider)) ?? lanes.find(l => l.enabled);
   if (!lane?.writer) return { ...none(lanes.map(l => l.reason).filter(Boolean).join(' ') || 'No provider can run a remote check.'), pack: view.pack, view };
   const checks = (prior?.checks ?? job.codeJob.profile?.required ?? status.profile?.required ?? status.scripts?.proposal.required ?? []).filter(s => available.includes(s)).slice(0, 12);
@@ -158,10 +193,10 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   const target = job.settings.jobCeilingUsd > 0 ? job.settings.jobCeilingUsd : 5;
   const sheet: BuildSheet = {
     environmentId: lane.id, writer: lane.writer, pack: packFacts(view), checks,
-    allowedPaths: prior?.allowedPaths ?? allowedPathsOf(view.pack), spendLimitUsd: prior?.spendLimitUsd ?? target, hours: prior?.hours ?? GRANT_HOURS, dependencyChanges: prior?.dependencyChanges ?? false,
+    allowedPaths: prior?.allowedPaths ?? allowedPathsOf(view.pack), spendLimitUsd: prior?.spendLimitUsd ?? target, hours: prior?.hours ?? GRANT_HOURS, dependencyChanges: prior?.dependencyChanges ?? false, target: base.branch ?? '',
   };
   /* A grant already exists (the plan changed, or the job was stopped and reopened): the grant is fixed, so the sheet restates it and only re-binds your approval to the plan now shown. */
-  return { ok: true, lanes, pack: view.pack, view, sheet, scripts, confirmOnly: !!job.build.grant };
+  return { ok: true, lanes, pack: view.pack, view, sheet, scripts, confirmOnly: !!job.build.grant, base };
 }
 
 function fnv(text: string): string {
@@ -172,7 +207,7 @@ function fnv(text: string): string {
 /** One value for "exactly what the sheet shows", with the plan it was shown beside. */
 export function sheetFingerprint(sheet: BuildSheet, planFp: string): string {
   return fnv(JSON.stringify([sheet.environmentId, sheet.writer.provider, sheet.writer.model, sheet.pack.count, sheet.pack.cap, sheet.pack.bytes, sheet.pack.omit, sheet.pack.add,
-    [...sheet.checks].sort(), [...sheet.allowedPaths].sort(), sheet.spendLimitUsd, sheet.hours, sheet.dependencyChanges, fnv(planFp)]));
+    [...sheet.checks].sort(), [...sheet.allowedPaths].sort(), sheet.spendLimitUsd, sheet.hours, sheet.dependencyChanges, sheet.target, fnv(planFp)]));
 }
 /** The plan the sheet is shown beside. The writer's seat is left out: choosing the provider on the sheet sets it. */
 export function sheetPlanFingerprint(job: HubJob): string {
@@ -191,8 +226,9 @@ export const sheetPack = (s: SheetState, view: PackView): SheetState => (view.ok
 export const isAgreed = (s: SheetState, job: HubJob): boolean => !!s.agreed && s.agreed === sheetFingerprint(s.sheet, sheetPlanFingerprint(job));
 
 /** The sheet's sentences. One place, so the screen and the tests read the same words. */
-export function sheetLines(sheet: BuildSheet, pack?: Pack): { provider: string; pack: string; retention: string; checks: string; paths: string; spend: string; send: string } {
+export function sheetLines(sheet: BuildSheet, pack?: Pack): { target: string; provider: string; pack: string; retention: string; checks: string; paths: string; spend: string; send: string } {
   return {
+    target: sheet.target ? `The draft pull request will target ${sheet.target}, the branch this job's copy was made from.` : 'There is no branch a draft pull request could target yet.',
     provider: `${laneLabel(sheet.environmentId)} runs it · ${sheet.writer.model} writes`,
     pack: pack ? packCountLine(pack) : `${sheet.pack.count.toLocaleString('en-US')} of ${sheet.pack.cap.toLocaleString('en-US')} entries`,
     retention: laneRetentionLine(sheet.environmentId),
@@ -234,6 +270,10 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
   if (view.pack.overCap) return { ok: false, reason: 'The pack is over the limit. Untick a folder first.' };
   const now = packFacts(view);
   if (JSON.stringify(now) !== JSON.stringify(sheet.pack)) return { ok: false, reason: `What would be sent changed after you approved it (now ${packCountLine(view.pack)}). Read the sheet again.` };
+  /* The target branch must be on GitHub at the staged copy's commit, read again now. */
+  const base = await checkBase(jobId);
+  if (!base.ok || !base.branch) return { ok: false, reason: base.line };
+  if (base.branch !== sheet.target) return { ok: false, reason: `The branch changed after you approved (the sheet showed ${sheet.target || 'no branch'}, it is now ${base.branch}). Read the sheet again.` };
   const enrolled = job.codeJob.remote?.environmentId;
   if (enrolled && enrolled !== sheet.environmentId) return { ok: false, reason: `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.` };
   const lineSet = sheetLines(sheet, view.pack);
@@ -270,7 +310,7 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
   try {
     const expiresAt = Date.now() + Math.min(24, Math.max(1, sheet.hours)) * 3600000 - 60000;
     const grant = await githubPublisherAction<{ branch?: string; authorization?: { branch?: string } }>({
-      action: 'authorize', jobId, repository: GITHUB_REPOSITORY, mode: 'checkpoints', ownerApproved: true, scripts: sheet.checks, issue: job.build.ticket.number, baseSHA: 'staged-head',
+      action: 'authorize', jobId, repository: GITHUB_REPOSITORY, mode: 'checkpoints', ownerApproved: true, scripts: sheet.checks, issue: job.build.ticket.number, baseSHA: base.head,
       allowedPaths: sheet.allowedPaths, spendLimitUSD: sheet.spendLimitUsd, egress: 'remote-provider-source', environmentId: sheet.environmentId, dependencyChanges: sheet.dependencyChanges, expiresAt,
       contract: `${current.name}\n\nIssue #${job.build.ticket.number}: ${job.build.ticket.title}\n\n${current.goal}\n\nPlan ${fnv(planFp)}\n${current.planText ?? ''}`.slice(0, 120000),
     });
@@ -340,15 +380,19 @@ export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reaso
 }
 
 /**
- * Open the DRAFT pull request for the job's branch, targeting main. The launcher shows the exact title and body in its
+ * Open the DRAFT pull request for the job's branch, targeting the branch the staged copy was made from. The launcher shows the exact title and body in its
  * native macOS dialog; refusing it opens nothing. The ticket moves to Review once the draft exists.
  */
 export async function openDraftPr(jobId: string): Promise<{ ok: boolean; reason?: string; url?: string }> {
   const job = jobOf(jobId), offer = draftPrOffer(job);
   if (!job?.build || !offer.enabled) return { ok: false, reason: offer.reason };
   const b = job.build;
+  /* The target is the branch you approved on the sheet; GitHub's tip of it must still be the copy's commit. */
+  const target = b.consent?.target || b.base?.branch || '';
+  const base = await checkBase(jobId);
+  if (!target || !base.ok || base.branch !== target) { const reason = `The draft pull request was not prepared. ${!target ? 'No target branch is recorded for this job.' : base.ok ? `The folder is on ${base.branch}, not ${target}.` : base.line}`; note(jobId, { kind: 'pr-refused', text: reason, ok: false }); return { ok: false, reason }; }
   let preview: PrPreview;
-  try { preview = await githubPublisherAction<PrPreview>({ action: 'preview-pr', jobId, target: PR_TARGET, title: b.ticket.title.slice(0, 200) }); }
+  try { preview = await githubPublisherAction<PrPreview>({ action: 'preview-pr', jobId, target, title: b.ticket.title.slice(0, 200) }); }
   catch (e) { const reason = `The draft pull request could not be prepared: ${message(e)}. Nothing was opened.`; note(jobId, { kind: 'problem', text: reason, ok: false }); return { ok: false, reason }; }
   let pr: PrResult;
   try { pr = await githubPublisherAction<PrResult>({ action: 'approve-pr', previewId: preview.previewId, ownerApproved: true }); }
@@ -358,8 +402,8 @@ export async function openDraftPr(jobId: string): Promise<{ ok: boolean; reason?
     return { ok: false, reason };
   }
   const number = Number(pr.number ?? 0), url = String(pr.url ?? pr.html_url ?? `https://github.com/${GITHUB_REPOSITORY}/pull/${number}`);
-  note(jobId, { kind: 'pr', ok: true, url, text: `Draft pull request #${number} is open against ${PR_TARGET}. Read the diff in GitHub; you review and merge it there, and you close the issue.` },
-    { pr: { at: Date.now(), number, url, draft: true, target: PR_TARGET, branch: b.grant!.branch } });
+  note(jobId, { kind: 'pr', ok: true, url, text: `Draft pull request #${number} is open against ${target}. Read the diff in GitHub; you review and merge it there, and you close the issue.` },
+    { pr: { at: Date.now(), number, url, draft: true, target, branch: b.grant!.branch } });
   markTicketReviewPr(b.ticket.id, { number, url, at: Date.now() });
   note(jobId, { kind: 'review', ok: true, text: `Ticket #${b.ticket.number} moved to Review.` });
   logJob(jobId, { kind: 'info', text: `Draft pull request #${number} opened for issue #${b.ticket.number}. Not merged, not marked ready, issue not closed.` });

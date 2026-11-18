@@ -11,9 +11,9 @@ import { loadProbeList, KIT_ROOT } from './kit.mjs';
 const identity = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) };
 const ROW = { fromBrief: true, fromTicket: true, issueNumber: 131, consentApproved: true, grantApproved: true, tasks: 2, tasksDone: 2, repairs: 0, go: 1, writingOverlaps: 0,
   remoteChecksPassed: 2, remoteChecksFailed: 0, lastRemoteCheckPushed: true, packEntries: 1855, packCap: 2000, providerCopiesDeleted: 2, providerCopiesNotDeleted: 0, stoppedAtProvider: 0, stopUnconfirmed: 0,
-  diffFiles: 2, diffAdded: 14, diffRemoved: 3, finished: true, stopped: false, pausedForDecision: false, prExists: true, prNumber: 140, prDraft: true, prTargetsMain: true, ticketInReview: true,
+  diffFiles: 2, diffAdded: 14, diffRemoved: 3, finished: true, stopped: false, pausedForDecision: false, prExists: true, prNumber: 140, prDraft: true, prTargetsBase: true, baseBranchKey: pr.branchKey('claude/ecstatic-hopper-n3rktv'), ticketInReview: true,
   openWorst: 5, openEvents: 0, openReply: 0, openDesk: 0, openPoll: 2, openWarm: 0, openCall: 1, openHub: 2, launcherWaitWorstMs: 310 };
-const PULL = { number: 140, state: 'open', draft: true, merged: false, base: { ref: 'main' }, head: { ref: 'locai/issue-131-job-job_abc123' }, title: 'Video: say what actually stopped', body: 'Issue #131\n\nSTOP FOR OWNER SMOKE', commits: 2, changed_files: 2, additions: 14, deletions: 3 };
+const PULL = { number: 140, state: 'open', draft: true, merged: false, base: { ref: 'claude/ecstatic-hopper-n3rktv' }, head: { ref: 'locai/issue-131-job-job_abc123' }, title: 'Video: say what actually stopped', body: 'Issue #131\n\nSTOP FOR OWNER SMOKE', commits: 2, changed_files: 2, additions: 14, deletions: 3 };
 
 function standIn(rows, o = {}) {
   const fetchImpl = async (url) => {
@@ -76,7 +76,7 @@ test('run reports a diagnosable failure as a failure with a code, never as not r
   assert.deepEqual([wrongJob.status, wrongJob.code], ['fail', 'JOB_NOT_FROM_A_TICKET']);
 });
 
-test('pr passes only for an open draft against main from the job branch with no closing keyword', async () => {
+test('pr passes only for an open draft against the recorded base branch, from the job branch, with no closing keyword', async () => {
   const { c, asked, said, lookups } = ctx(standIn([ROW]));
   const r = await pr.run(c);
   assert.deepEqual([r.status, r.code], ['pass', 'DRAFT_PR_READY_TICKET_IN_REVIEW']);
@@ -84,7 +84,7 @@ test('pr passes only for an open draft against main from the job branch with no 
   assert.match(said[0], /Expected owner time/);
   assert.deepEqual(lookups, ['/pulls/140'], 'ONE read-only GitHub lookup, for the pull request LocAI recorded for this commit');
   assert.ok(numbersAndFlags(r.metrics), 'numbers and flags only: no title, body or branch');
-  assert.deepEqual([r.metrics.prNumber, r.metrics.ghDraft, r.metrics.ghTargetsMain, r.metrics.ghHeadIsJobBranch, r.metrics.ghClosingKeyword, r.metrics.ghChangedFiles, r.metrics.ghAdditions, r.metrics.ghDeletions], [140, true, true, true, false, 2, 14, 3]);
+  assert.deepEqual([r.metrics.prNumber, r.metrics.ghDraft, r.metrics.ghTargetsBase, r.metrics.ghHeadIsJobBranch, r.metrics.ghClosingKeyword, r.metrics.ghChangedFiles, r.metrics.ghAdditions, r.metrics.ghDeletions], [140, true, true, true, false, 2, 14, 3]);
   assert.deepEqual(sanitizeResult('hub-build-pr', r).metrics, r.metrics);
 });
 
@@ -94,14 +94,18 @@ test('pr names what is wrong, with a code', async () => {
   assert.equal(failed({ fromTicket: false }), 'JOB_NOT_FROM_A_TICKET');
   assert.equal(failed({ prExists: false, prNumber: 0 }), 'NO_DRAFT_PR_RECORDED');
   assert.equal(failed({ prDraft: false }), 'RECORD_SAYS_NOT_A_DRAFT');
-  assert.equal(failed({ prTargetsMain: false }), 'RECORD_SAYS_TARGET_NOT_MAIN');
+  assert.equal(failed({ prTargetsBase: false }), 'RECORD_SAYS_TARGET_NOT_THE_BASE_BRANCH');
+  assert.equal(failed({ baseBranchKey: 0 }), 'NO_BASE_BRANCH_RECORDED');
   assert.equal(failed({}, null, 404), 'PR_NOT_FOUND_ON_GITHUB');
   assert.equal(failed({}, null, 401), 'GITHUB_LOOKUP_FAILED');
   assert.equal(c({}, null, 401).metrics.githubStatus, 401, 'the HTTP status is on the receipt');
   assert.equal(failed({}, { ...PULL, merged: true, state: 'closed' }), 'PR_ALREADY_MERGED');
   assert.equal(failed({}, { ...PULL, state: 'closed' }), 'PR_CLOSED');
   assert.equal(failed({}, { ...PULL, draft: false }), 'PR_NOT_A_DRAFT');
-  assert.equal(failed({}, { ...PULL, base: { ref: 'dev' } }), 'PR_TARGET_NOT_MAIN');
+  assert.equal(failed({}, { ...PULL, base: { ref: 'dev' } }), 'PR_TARGET_NOT_THE_BASE_BRANCH');
+  assert.equal(failed({}, { ...PULL, base: { ref: 'main' } }), 'PR_TARGET_NOT_THE_BASE_BRANCH', 'a pull request into main from a job staged on another branch is the fault this check exists for');
+  assert.equal(c({ baseBranchKey: pr.branchKey('main') }, { ...PULL, base: { ref: 'main' } }).status, 'pass', 'main is fine when the copy was staged from main');
+  assert.ok(typeof c({}).metrics.ghTargetsBase === 'boolean' && !Object.values(c({}).metrics).some(v => typeof v === 'string'), 'the branch name itself is never on the receipt');
   assert.equal(failed({}, { ...PULL, head: { ref: 'feature/other' } }), 'PR_NOT_FROM_THE_JOB_BRANCH');
   assert.equal(failed({}, { ...PULL, head: { ref: 'locai/issue-99-job-x' } }), 'PR_NOT_FROM_THE_JOB_BRANCH', 'another issue\'s branch is not this job\'s');
   for (const body of ['Fixes #131', 'this closes #131.', 'Resolved: #131', 'fix https://github.com/o/r/issues/131', 'Closes o/r#131'])
@@ -111,7 +115,7 @@ test('pr names what is wrong, with a code', async () => {
     assert.equal(c({}, { ...PULL, body }).status, 'pass', `not a closing keyword: ${body}`);
   assert.equal(c({ ticketInReview: false }).code, 'DRAFT_PR_READY');
   /* Through the stage: no recorded pull request is a FAIL and GitHub is not asked. */
-  const none = ctx(standIn([{ ...ROW, prExists: false, prNumber: 0, prDraft: false, prTargetsMain: false }]));
+  const none = ctx(standIn([{ ...ROW, prExists: false, prNumber: 0, prDraft: false, prTargetsBase: false }]));
   const r = await pr.run(none.c);
   assert.deepEqual([r.status, r.code, none.lookups.length], ['fail', 'NO_DRAFT_PR_RECORDED', 0]);
   /* A lookup that throws is a FAIL with a code, never a crash and never "not run". */

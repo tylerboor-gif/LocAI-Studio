@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { HubBuildSheet } from '../../src/components/HubBuildSheet';
 import { ensureJobsLoaded, setJobs, newJob, getJobs } from '../../src/utils/hub';
 import { setHealTransport } from '../../src/utils/healClient';
+import { setGitHubTransportForTests } from '../../src/utils/githubClient';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import type { Pack, PackView } from '../../src/utils/hubPacks';
 import type { SheetState } from '../../src/utils/hubBuild';
@@ -37,6 +38,9 @@ try {
       if (String(input).startsWith('/launcher/heal/pack') && init?.method === 'POST') { const body = JSON.parse(String(init.body)); view = { ok: true, choice: { ...body, savedAt: 2 }, pack: pack({ count: 1842, files: 1838, bytes: Math.round(21.4 * MB), folders: [folder('', 16, 16, 900_000), folder('docs', 0, 13, 0), folder('src/utils', 606, 606, 9 * MB)] }) }; }
       return new Response(JSON.stringify(view), { headers: { 'content-type': 'application/json' } });
     }) as typeof fetch;
+    /* The launcher's read of the job's branch and GitHub's tip of it. */
+    let base = { branch: 'claude/ecstatic-hopper-n3rktv', detached: false, head: 'a'.repeat(40), remoteTip: 'a'.repeat(40) as string | null, relation: 'same' };
+    setGitHubTransportForTests((async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/session') ? { ok: true, value: { capability: 'c', expiresAt: Date.now() + 60000 } } : { ok: true, value: base }), { headers: { 'content-type': 'application/json' } })) as typeof fetch);
     const approved: SheetState[] = []; let closed = 0;
     const commands = { approveBuild: async (_id: string, s: SheetState) => { approved.push(s); return { ok: true }; } } as never;
     const inputs = { connections: [{ id: 'openai', connected: true }, { id: 'anthropic', connected: true }], catalogs: { gpt: [{ id: 'gpt-6-sol' }], claude: [{ id: 'claude-sonnet-5' }] } };
@@ -51,6 +55,8 @@ try {
       await until(() => !!host.querySelector('[data-build-provider-line]'), 'the sheet shows');
       /* What Ty should see: provider, pack count and size, retention line, spend limit. */
       assert.equal(text('[data-build-provider-line]'), 'OpenAI Hosted Shell runs it · gpt-6-sol writes');
+      assert.match(text('[data-build-base-line]'), /^The draft pull request will target claude\/ecstatic-hopper-n3rktv, the branch this job's copy was made from \(at aaaaaaa; GitHub has the same commit\)\.$/);
+      assert.match(text('[data-build-dialogs]'), /title, body and target \(claude\/ecstatic-hopper-n3rktv\)/);
       assert.equal(text('[data-build-pack] [data-pack-count]'), '1,855 of 2,000 entries · 21.6 MB');
       assert.match(text('[data-retention]'), /^OpenAI keeps the code and the results: stored responses for 30 days by default/);
       assert.match(text('[data-build-spend-line]'), /^Spend limit \$2\.00, recorded on the grant, which ends after 8 hours\. Provider-side limits are best effort, not a hard cap/);
@@ -88,6 +94,18 @@ try {
       assert.deepEqual([approved[0].sheet.environmentId, approved[0].sheet.writer.model, approved[0].sheet.pack.count, approved[0].sheet.pack.omit, approved[0].sheet.checks, approved[0].sheet.spendLimitUsd, !!approved[0].agreed],
         ['anthropic-managed', 'claude-sonnet-5', 1842, ['docs'], ['typecheck'], 2, true]);
       assert.deepEqual(approved[0].sheet.allowedPaths, ['README.md', 'src/utils/'], 'a folder that is not sent cannot be changed');
-    } finally { await act(async () => { root.unmount(); }); host.remove(); globalThis.fetch = oldFetch; setHealTransport(null); }
+      assert.equal(approved[0].sheet.target, 'claude/ecstatic-hopper-n3rktv');
+
+      /* A branch whose tip on GitHub is not the copy's commit: the sheet says what to do, and neither the switch nor Approve can be used. */
+      base = { ...base, remoteTip: null, relation: 'not-on-github' };
+      await act(async () => { root.unmount(); });
+      const root2 = createRoot(host);
+      await act(async () => { root2.render(<HubBuildSheet job={getJobs()[0]} commands={commands} inputs={inputs} onClose={() => {}} />); });
+      await until(() => !!host.querySelector('[data-build-base-line]'), 'the sheet shows again');
+      assert.match(text('[data-build-base-line]'), /^Push this branch first: claude\/ecstatic-hopper-n3rktv is not on GitHub yet/);
+      assert.equal(host.querySelector('[data-build-base-line]')!.getAttribute('data-build-base-ok'), 'no');
+      assert.equal(agree().disabled, true); assert.equal(approve().disabled, true);
+      await act(async () => { root2.unmount(); });
+    } finally { host.remove(); globalThis.fetch = oldFetch; setHealTransport(null); setGitHubTransportForTests(null); }
   });
 } finally { finishEvidenceSuite('v6875-gate7 mounted'); }

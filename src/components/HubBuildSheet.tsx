@@ -47,6 +47,7 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
   if (!facts.ok || !state) return <section className="hub-sheet hub-build-sheet is-anchored" role="dialog" aria-label="Consent" data-build-sheet>{head}<div className="hub-sheet-body"><p role="alert" data-build-sheet-problem>{facts.reason ?? 'The sheet could not be read.'}</p></div></section>;
 
   const sheet = state.sheet, lines = sheetLines(sheet, facts.pack), agreed = isAgreed(state, job), fixed = facts.confirmOnly;
+  const baseOk = facts.base?.ok !== false && !!sheet.target;
   const amounts = [...new Set([...AMOUNTS, sheet.spendLimitUsd])].sort((a, b) => a - b);
   const set = (next: SheetState) => { setState(next); setProblem(undefined); };
   const approve = async () => {
@@ -62,6 +63,11 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
       {head}
       <div className="hub-sheet-body">
         {fixed && <p className="hub-fine" role="status" data-build-sheet-fixed>The plan changed since you approved. The publishing grant is fixed as you approved it; this only approves the plan now shown under the same grant.</p>}
+        <div className="hub-build-row" data-build-base>
+          <span className="hub-build-label">Where the pull request goes</span>
+          {/* Gate 7 corrective — the real target branch; while GitHub's tip of it is not the staged copy's commit, Approve stays off and this says what to do. */}
+          <p className={baseOk ? 'hub-fine' : 'hub-attention'} role={baseOk ? undefined : 'alert'} data-build-base-line data-build-base-ok={baseOk ? 'yes' : 'no'}>{facts.base?.line ?? lines.target}</p>
+        </div>
         <div className="hub-build-row" data-build-provider>
           <span className="hub-build-label">Who runs it</span>
           <Segmented label="Provider" tabs={facts.lanes.map(l => ({ id: l.id, label: l.label }))} value={sheet.environmentId}
@@ -109,16 +115,16 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
           <p className="hub-fine" data-build-spend-line>{lines.spend}</p>
         </div>
         <div className="hub-consent-row hub-fine" data-build-agree>
-          <Toggle checked={agreed} disabled={busy} label="I approve exactly what this sheet shows" onChange={on => set(on ? agreeSheet(state, job) : disagreeSheet(state))} />{' '}
+          <Toggle checked={agreed} disabled={busy || !baseOk} label="I approve exactly what this sheet shows" onChange={on => set(on ? agreeSheet(state, job) : disagreeSheet(state))} />{' '}
           {lines.send}
         </div>
-        {!fixed && <p className="hub-fine" data-build-dialogs>After you approve, macOS shows the publishing grant for your approval. When the job’s last remote check passes, macOS shows the draft pull request’s title and body. LocAI opens drafts only: it never merges and never closes the issue.</p>}
+        {!fixed && <p className="hub-fine" data-build-dialogs>After you approve, macOS shows the publishing grant for your approval. When the job’s last remote check passes, macOS shows the draft pull request’s title, body and target{sheet.target ? ` (${sheet.target})` : ''}. LocAI opens drafts only: it never merges and never closes the issue.</p>}
         {problem && <p role="alert" className="hub-thread-problem" data-build-sheet-problem>{problem}</p>}
       </div>
       <footer className="hub-sheet-foot">
         <Button variant="quiet" disabled={busy} onClick={onClose}>Not now</Button>
         <ButtonRow>
-          <Button variant="primary" data-build-approve disabled={busy || !agreed || !sheet.checks.length} title={!agreed ? 'Switch on “I approve exactly what this sheet shows” first.' : !sheet.checks.length ? 'Choose at least one check.' : 'Record this approval, ask macOS for the publishing grant, then run the plan.'} onClick={() => void approve()}>{busy ? 'Waiting for the macOS dialog…' : 'Approve and Go'}</Button>
+          <Button variant="primary" data-build-approve disabled={busy || !agreed || !sheet.checks.length || !baseOk} title={!baseOk ? facts.base?.line : !agreed ? 'Switch on “I approve exactly what this sheet shows” first.' : !sheet.checks.length ? 'Choose at least one check.' : 'Record this approval, ask macOS for the publishing grant, then run the plan.'} onClick={() => void approve()}>{busy ? 'Waiting for the macOS dialog…' : 'Approve and Go'}</Button>
         </ButtonRow>
       </footer>
     </section>
