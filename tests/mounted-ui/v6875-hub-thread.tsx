@@ -9,7 +9,7 @@ import TestRenderer from 'react-test-renderer';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { HubThreadView } from '../../src/components/HubThreadView';
 import { WorkerInspector } from '../../src/components/HubWorkerInspector';
-import { ensureJobsLoaded, setJobs, getJobs, newJob, approvePlanRevision, type HubJob, type HubTask } from '../../src/utils/hub';
+import { ensureJobsLoaded, setJobs, getJobs, newJob, approvePlanRevision, isJobBusy, type HubJob, type HubTask } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { ASK_OWNER_TOOL } from '../../src/utils/hubThread';
 import { getAttention } from '../../src/utils/attention';
@@ -128,6 +128,7 @@ await provesAsync({ claim: 'v6875.hub.thread_send_modes', id: 'v6875.gate2.send_
     const side = within(thread(), 'data-thread-entry', 'side');
     assert.deepEqual(side.map(e => text(e.findByProps({ className: 'hub-thread-title' }).children)), ['You asked Writer', 'Writer replied']);
     assert.deepEqual(J(j.id).thread!.slice(-2).map(m => m.kind), ['side-question', 'side-reply']);
+    await act(async () => { await until(() => !isJobBusy(j.id), 'the run to unwind before the next fixture replaces the job'); });
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -169,6 +170,7 @@ await provesAsync({ claim: 'v6875.hub.waiting_on_you_shown', id: 'v6875.gate2.qu
     assert.equal(root.root.findAll(n => n.props['data-waiting-on-you'] !== undefined).length, 0, 'every mark clears with the answer');
     assert.equal(getAttention().some(a => a.reason === 'question'), false);
     assert.deepEqual(within(threads(root, 'room')[0], 'data-thread-entry').map(e => e.props['data-thread-entry']).filter(k => k === 'question' || k === 'answer'), ['question', 'answer']);
+    await act(async () => { await until(() => !isJobBusy(j.id), 'the run to unwind before the next fixture replaces the job'); });
   } finally { await act(async () => root.unmount()); }
 });
 
