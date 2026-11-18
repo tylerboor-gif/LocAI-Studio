@@ -294,6 +294,7 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/provider-wire/v6875-gateway-retry.ts',        // F3: the gateway retry sends at most twice
   'tests/hub-execution/v6875-hub-edge.ts',             // Gate 0: the Hub bottom-edge measurement and its telemetry row
   'tests/hub-execution/v6875-conversation-engine.ts',  // Gate 1: steer, queued note, ask_owner, Stop, commands, derived thread
+  'tests/mounted-ui/v6875-hub-thread.tsx',             // Gate 2: the conversation on screen (Job tab, send modes, Waiting on you, peek/dock/room)
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
