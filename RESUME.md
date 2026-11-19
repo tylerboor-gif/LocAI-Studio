@@ -1,6 +1,6 @@
 # v6.8.7.5 — Bring It Home
 
-**IN PROGRESS · Gates 4, 5, 6a, 6b, 6c and 7 done; Gate 8 built and pushed, Checkpoint 4 pending · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
+**IN PROGRESS · Gates 4, 5, 6a, 6b, 6c and 7 done; Gate 8 built and pushed, Checkpoint 4 pending; Gate 9 built and Linux-verified, owner check pending · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
 Gate 7 and its two correctives are done on this branch (code commits `a9e6ac11` to `da16086e`, corrective commit `9cf703aa`, corrective 2 commit `6d84802a`, plus its docs commit). Gate 8 (TAI at the controls) is merged on top of corrective 2 and pushed, with Ty's corrections in (the routing decision for every unrecognized local turn, the measurement, the Stop wording); Checkpoint 4 is next (GATE_8). Open on it (GATE_8 › Verified where): `scripts/preflight.mjs` exits 1 for the build-wide undeclared v6875 claims (not new in this gate). The quick lane found one test broken by the new header label (`tests/mounted-ui/mission-control-polish.tsx`); it was moved and passes (see GATE_7). Gate 7 corrective 3 (one planning request with no tool schemas, one shared figure, Team and tabs fix, `plan-check`) is built and Linux-verified, not pushed; Ty must recheck tabs and Team on the Mac (see GATE_7 › Corrective 3). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
@@ -18,6 +18,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 [GATE_6C](docs/build-contract/v6.8.7.5/GATE_6C.md) (a running Hub job crowds the polls; Hub provider streams counted; launcher wait on the hub-chess receipt) ·
 [GATE_7](docs/build-contract/v6.8.7.5/GATE_7.md) (issue to draft PR as one conversation: Fix with the Hub, one consent sheet, receipts and draft PR in the thread, Stop at the provider, Checkpoint 3) ·
 [GATE_8](docs/build-contract/v6.8.7.5/GATE_8.md) (TAI at the controls: the Hub switch and two limits, start, Go rule, relay, answer, stop, one job two views, probe stage hub-tai, Checkpoint 4) ·
+[GATE_9](docs/build-contract/v6.8.7.5/GATE_9.md) (files on a job, the Roundtable writes the brief, second opinion, saved procedures, owner check) ·
 [v6.8.7.4 RESUME as it closed](docs/build-contract/v6.8.7.4/RESUME_AT_CLOSE.md).
 
 ## Next steps
@@ -26,6 +27,17 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 2. **Owner check for 6b** on the Mac: [GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md).
 3. **Checkpoint 3** (the paid self-build run) on the Mac: see [GATE_7](docs/build-contract/v6.8.7.5/GATE_7.md).
 4. **Gate 8** is built and pushed, merged on top of Gate 7 corrective 2: next is **Checkpoint 4** (steps in [GATE_8](docs/build-contract/v6.8.7.5/GATE_8.md)).
+5. **Gate 9 owner check** (no spend, about 5 minutes; also in [GATE_9](docs/build-contract/v6.8.7.5/GATE_9.md)):
+
+```
+Owner check (Gate 9) · no spend · about 5 minutes
+1. GitHub Desktop › this branch › Pull origin. Quit and restart LocAI.
+2. Hub › ＋ New job › "What do you want?" › Attach files… › choose one small text file (.txt, .md or .csv, under 256 KB). It is listed under the box with its size; the line beside the button states the limits. Drag a second text file onto the box: it joins the list. Press Remove beside it. Press Cancel. Nothing was created and nothing was sent.
+3. Hub › the job list › a job whose plan is waiting for Go › Job tab › the reply box at the bottom of the conversation › Attach files… › choose a harmless one-line text file › Attach to the job · held until Go. The conversation shows "You attached <file>", and the plan check in the plan reply shows "The crew may read the file you attached. Nothing is sent until you press Go." with its name, type and size. Do not press Go.
+   If no job is waiting for Go, seeing the plan check needs a new plan, which is a paid Lead turn (Hub › ＋ New job › type an ask › Attach files… › Start · plan est $…; the button shows the estimate). Skip it if you want no spend.
+4. Roundtable › a room whose last session has finished replies › Files (the tab beside Panel and Notes) › ⬢ Send to Hub. The sheet shows "Brief for the Hub" with What do you want?, How will you know it is right? and Open questions for the Lead filled in from the discussion. If the room's verdict line reads READY_FOR_HUB, it also has "Send to Hub as a brief", which opens the same sheet. Press Cancel: "Start in the Hub" would begin a paid planning turn.
+```
+
 
 ## Questions for Ty
 
@@ -53,6 +65,16 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 
 Decided by Ty (not questions): with the Hub's engine registered, every unrecognized local turn takes the routing decision, switch on or off, and a job is refused with "The Hub is switched off in What TAI can do." when off; the hub-tai probe measures speech-end-to-first-sound and the decision wait, on and off; TAI says "I’ve stopped talking; the job is still running." versus "I’ve stopped the job." (TAI's Stop still does not stop a Hub job).
 
+## Questions for Ty (Gate 9)
+
+- (G9a) Before Go, the Lead is told only how many files are attached and their total size, never their names. Should it see the names (still no content)?
+- (G9b) After Go, attaching in the thread lets the crew read the file at once (that press is the say-so). Keep, or always hold until a fresh Go?
+- (G9c) A held file attached in the thread cannot yet be removed from the screen (the command exists; there is no button). Add a Remove button?
+- (G9d) "Save how this was done" is drafted by a script from the job's record (free). Add an optional paid "Ask the Lead to polish it"?
+- (G9e) Saved procedures are offered only to jobs started from the box or a Roundtable brief, not to ticket jobs or jobs set up by hand. Keep?
+- (G9f) The second-opinion chips are each connected provider's default model only. Enough, or offer every model?
+- (G9g) The Roundtable sheet keeps the old "Open Hub draft" (hand set-up) beside "Start in the Hub". Keep or remove?
+
 ## Answered by Ty (2026-11-18)
 
 - The plan's six questions: all defaults accepted, including changes C1-C5.
@@ -79,6 +101,7 @@ Decided by Ty (not questions): with the Hub's engine registered, every unrecogni
 - **Gate 6c:** quick lane ESCALATED (UNCOVERED, E1, E4; 141 changed files; 216 ran, 221 deferred); no file failed. See GATE_6C.
 - **Gate 7 (with its correctives):** quick lane did not reach ESCALATED: it ended FAIL on `tests/mounted-ui/mission-control-polish.tsx` (`header_order` expects "Standalone", the header now says "Code job"; `per_crew_spend_kept` 0 !== 3). 172 changed files; 25 always-on; 217 ran, 227 deferred; codes UNCOVERED, E1, E2, E3, E4. No other file failed. The file was moved after the lane and passes alone; the lane was not re-run. See GATE_7.
 - **Gate 8:** quick lane vs `cfc910c9`: E4 (867 s over 240 s; 39 changed files; 216 ran, 108 deferred, the new gate 8 tests among them; run alone instead). Results on the corrected tip are in GATE_8 › Verified where. See GATE_8.
+- **Gate 9:** quick lane vs `origin/main` ESCALATED (UNCOVERED x3 in older scripts, E1, E4: 1360 s over 240 s; 225 changed files; 25 always-on; 219 ran, 237 deferred). No file failed; the three new test files were deferred by the lane and pass alone (9, 1, 2 proofs); design check and artifact check pass. See GATE_9.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 
@@ -89,4 +112,4 @@ Decided by Ty (not questions): with the Hub's engine registered, every unrecogni
 - `npm ci --ignore-scripts`; `git fetch --unshallow origin` for the quick lane.
 - Ty pulls in GitHub Desktop; never ask him to check out a commit.
 - Do not rebuild the thread or the shell (`hubShell.ts`, `HubShell.tsx`, `HubJobSettings.tsx`): the screen calls `hubCommands` only; `HubThreadView` is the one conversation component.
-- New logic lives in `hubBrief`, `hubSize`, `hubCapabilitySheet`, `hubPlanCheck`, `hubProof`, `hubSelfCheck`, `artifactReplay`, `acceptanceSettle`, `hubReviewer`, `hubSelectable`, `hubRecheck`, `hubBoxDefaults`, `runtimeSpendRow`, `hubBuild`, `hubBuildThread`, `hubToolResult`, `hubPlanBudget`, `hubPlanMap`, `hubRemoteCall`; `hub.ts` and `HubWorkspace.tsx` take hooks only.
+- New logic lives in `hubBrief`, `hubSize`, `hubCapabilitySheet`, `hubPlanCheck`, `hubProof`, `hubSelfCheck`, `artifactReplay`, `acceptanceSettle`, `hubReviewer`, `hubSelectable`, `hubRecheck`, `hubBoxDefaults`, `runtimeSpendRow`, `hubBuild`, `hubBuildThread`, `hubToolResult`, `hubPlanBudget`, `hubPlanMap`, `hubRemoteCall`, `hubJobFiles`, `hubJobExtras`, `hubSecondOpinion`, `hubProcedures`; `hub.ts` and `HubWorkspace.tsx` take hooks only.

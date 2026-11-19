@@ -318,6 +318,9 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v6875-gate8.ts',                // Gate 8: TAI at the controls: the switch, the two limits, start, Go, the never list, questions, one job two views
   'tests/live-session/v6875-gate8-router.ts',          // Gate 8: size decides: the routing decision, not the wording; rules only guard
   'tests/mounted-ui/v6875-gate8.tsx',                  // Gate 8: the Hub switch, the two limits and the Hub job row, on screen
+  'tests/hub-execution/v6875-gate9.ts',                // Gate 9: files on a job, second opinion, saved procedures
+  'tests/mounted-ui/v6875-gate9.tsx',                  // Gate 9: Attach files, second opinion and Save how this was done, on screen
+  'tests/surface-parity/v6875-roundtable-brief.tsx',   // Gate 9: the Roundtable writes the brief for the Hub
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
