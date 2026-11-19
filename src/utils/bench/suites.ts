@@ -313,6 +313,7 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v6875-gate7-planning.ts',
   'tests/provider-wire/v6875-hub-cache.ts',
   'tests/mounted-ui/v6875-gate7.tsx',                  // Gate 7: the consent sheet on screen
+  'tests/mounted-ui/v6875-gate7-tabs.tsx',             // Gate 7: tabs answer after Plan; a code job's Team sheet is the crew
   'tests/exact-models/v6875-effort-levels.tsx',        // Gate 8 item 0: every effort level has copy; Gemini still sends thinking_level "xhigh"
   'tests/hub-execution/v6875-gate8.ts',                // Gate 8: TAI at the controls: the switch, the two limits, start, Go, the never list, questions, one job two views
   'tests/live-session/v6875-gate8-router.ts',          // Gate 8: size decides: the routing decision, not the wording; rules only guard

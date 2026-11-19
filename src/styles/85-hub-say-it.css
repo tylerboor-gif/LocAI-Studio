@@ -47,6 +47,9 @@
 
 /* Team as a sheet, in place under the sticky row. */
 .hub-team-sheet.is-anchored { position: static; width: auto; max-width: none; max-height: none; margin: 0 0 12px; }
+/* The sheet is in the page's flow and taller than the window, and the job's row above it is sticky, transparent and on a higher
+   layer, so scrolling the sheet slid its text under the tabs. While the Team sheet is open the row scrolls with the page. */
+.hub-main:has(> .hub-team-sheet) > .hub-job-sticky { position: static; }
 
 /* "Watch this check": the step being replayed, named above the page. */
 .artifact-replay { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 10px; margin: 0 0 6px; font-size: 12.5px; border: 1px solid var(--ui-glass-border, var(--border)); border-radius: 8px; }

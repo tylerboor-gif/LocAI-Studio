@@ -267,7 +267,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   useEffect(()=>{if(!active||!jobsReady||typeof requestAnimationFrame==='undefined')return;let second:number|undefined;const frame=requestAnimationFrame(()=>{second=requestAnimationFrame(hubFirstUsefulFrame);});return()=>{cancelAnimationFrame(frame);if(second!==undefined)cancelAnimationFrame(second);};},[active,jobsReady]);
   const [activeId, setActiveId] = useState('');
   /* v6.8.7.5 Gate 2 — the Job tab (the whole conversation) is first and default. Team stays reachable until Gate 4 makes it a sheet. */
-  const [view, setView] = useState<'job' | 'board' | 'crew' | 'ledger'>('job');
+  const [view, setViewOnly] = useState<'job' | 'board' | 'crew' | 'ledger'>('job');
   /* v6.8.7.5 Gate 4 — ＋ New job opens one box, "What do you want?". The older composer is "Set it up by hand". */
   const [briefing, setBriefing] = useState(false);
   /* v6.8.7.5 Gate 6a — the box's settings: a never-run draft made only when you press "change"; Start makes it the job. */
@@ -290,7 +290,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [stageTab, setStageTab] = useState<'artifact' | 'wbs' | 'timeline' | 'log'>('artifact');
   const [planNotice, setPlanNotice] = useState<string[]>([]);
   const [showArchive, setShowArchive] = useState(false);
-  useEffect(() => {setPreRunStage(null);setView('job');},[activeId]);
+  /* Choosing a view always shows it. The Team sheet and the consent sheet at Go render in place of the view, so a view chosen
+     while one was open (a tab, Plan's "show the board") changed nothing on screen. Choosing a view now closes them first. */
+  const setView = (v: 'job' | 'board' | 'crew' | 'ledger') => { setSheet(s => (s?.kind === 'team' ? null : s)); if (buildSheetJob) showBuildSheet(null); setViewOnly(v); };
+  useEffect(() => {setPreRunStage(null);setViewOnly('job');},[activeId]);
   useEffect(() => {
     const selected=jobs.find(j=>j.id===activeId);
     if(active && !newJobMode && selected && shouldResumeHubDraft(selected)){setDraftId(selected.id);setComposing(true);}
@@ -367,7 +370,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const buildSheetJob = useBuildSheetJob();
   /* Gate 7 corrective 2 — a job on a staged copy made before the map existed: read its planning map (local, read only) so the
      estimate on Plan and on Retry planning is the honest one. */
-  useEffect(() => { if (job?.codeJob?.staged && !job.planMap && !isJobBusy(job.id)) void ensurePlanMap(job.id); }, [job?.id, job?.codeJob?.staged, job?.planMap]);
+  useEffect(() => { if (job?.codeJob?.staged && job.planMap?.excerpts == null && !isJobBusy(job.id)) void ensurePlanMap(job.id); }, [job?.id, job?.codeJob?.staged, job?.planMap]);
   useEffect(() => {
     const take = () => {
       const req = takeTicketJobRequest(); if (!req) return;
@@ -430,7 +433,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         break;
       case 'chain': setSheet({ kind: 'follow-up', mode: 'chain' }); break;
       case 'lead-review': setSheet({ kind: 'lead-review' }); break;
-      case 'team': setOpenArtifactId(null); setSheet({ kind: 'team' }); break;
+      case 'team': setOpenArtifactId(null); setCrewFocus(null); setSheet({ kind: 'team' }); break;
       case 'diagnostics': setSheet({ kind: 'diagnostics' }); break;
       case 'archive': done(commands.archive(job.id)); break;
       case 'unarchive': done(commands.unarchive(job.id)); break;
@@ -1348,7 +1351,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             openControl: label => { const rec = jobArtifactRecords(job).find(r => r.id === shell.resultArtifactId); return rec ? <HubArtifactOpen job={job} project={project} record={rec} label={label} onOpen={() => openStage(rec.id)} /> : null; },
           }} />}
           blockers={phase === 'awaiting-approval' && !job.planStale ? <ApprovalBlockerList blockers={planApprovalBlockers(job)} onResolve={resolveApproval} /> : undefined}
-          onMember={roleId => setSheet({ kind: 'member', roleId })}
+          /* A code job: a crew row opens the Team sheet on that member (model, ceiling, tools). Other jobs open the member's conversation. */
+          onMember={roleId => { if (job.codeJob) { setOpenArtifactId(null); setCrewFocus(roleId); setSheet({ kind: 'team' }); } else setSheet({ kind: 'member', roleId }); }}
+          memberTitle={job.codeJob ? name => `Open the Team sheet on ${name}: model, ceiling and tools` : undefined}
           onChecks={() => { const id = shell.resultArtifactId; if (id) setInspector({ artifactId: id, tab: 'verification' }); else setSheet({ kind: 'checks' }); }}
           money={<HubSpendStatus job={job} part="status" />}
           onMoney={() => setSheet({ kind: 'spend-details' })}
@@ -2451,7 +2456,9 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
   return (
     <div className="hub-teams">
       {isHistoricalJob(job) && <div className="hub-attention" role="status"><strong>Read-only history</strong><span className="hub-fine">This job ran and is kept as evidence. Use Create revision or Chain a job to change the crew.</span></div>}
-      <CodeWorkspacePanel job={job} readOnly={isHistoricalJob(job)} />
+      {/* A code job's Team sheet is the crew and nothing else. Source, staging, dependency and lane controls are not drawn here;
+          the lane is chosen on the consent sheet at Go. A job that is not a code job keeps the compact "Make contained code job" offer. */}
+      {!job.codeJob && <CodeWorkspacePanel job={job} readOnly={isHistoricalJob(job)} />}
       <fieldset className="hub-readonly-scope" disabled={isHistoricalJob(job)}>
       <div className="hub-kicker">The crew <Tip text="Each role binds one model, one dollar ceiling, one permission (may it write?) and the hosted tools its provider has for that model. Drag the ⋮⋮ handle to reorder. Exactly one role is the Lead." /></div>
       <div className="hub-roles">
@@ -2549,6 +2556,9 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
         </div>
       </div>
       </fieldset>
+      {/* Corrective 3 — a code job set up by hand (not from a ticket) has no consent sheet at Go, and it cannot run without
+          an approved check profile. Until that has another home, its workspace controls stay reachable here, BELOW the crew. */}
+      {job.codeJob && !job.build && <details className="hub-team-workspace" data-team-workspace><summary>Code workspace for this hand-made code job</summary><CodeWorkspacePanel job={job} readOnly={isHistoricalJob(job)} /></details>}
     </div>
   );
 }

@@ -10,7 +10,7 @@ import type { JobPanelRows } from '../utils/hubNextStep';
 
 export type SettingsSection = 'runs' | 'spending' | 'crew';
 
-export function HubJobPanel({ rows, sentence, primary, blockers, money, onMember, onChecks, onMoney, onSettings, onApprovedSetup, fileControl }: {
+export function HubJobPanel({ rows, sentence, primary, blockers, money, onMember, memberTitle, onChecks, onMoney, onSettings, onApprovedSetup, fileControl }: {
   rows: JobPanelRows;
   sentence: string;
   /** The header's primary action, rendered again here (same command, same availability). */
@@ -20,6 +20,8 @@ export function HubJobPanel({ rows, sentence, primary, blockers, money, onMember
   /** The job's spend status (settled against its limit), as the old readiness row showed it. */
   money?: ReactNode;
   onMember: (roleId: string) => void;
+  /** What a crew row's tooltip says when it does not open the member's conversation. */
+  memberTitle?: (name: string) => string;
   onChecks: () => void;
   onMoney: () => void;
   onSettings: (section: SettingsSection) => void;
@@ -41,7 +43,7 @@ export function HubJobPanel({ rows, sentence, primary, blockers, money, onMember
         <div className="hub-jp-h">Crew</div>
         {rows.crew.map(m => (
           <button key={m.roleId} type="button" className={`hub-jp-row${m.live ? ' is-live' : ''}${m.waiting ? ' is-waiting' : ''}`} data-jp-member={m.roleId}
-            title={`Open ${m.name}’s conversation`} onClick={() => onMember(m.roleId)}>
+            title={memberTitle ? memberTitle(m.name) : `Open ${m.name}’s conversation`} onClick={() => onMember(m.roleId)}>
             <span className="hub-jp-k">{m.icon ? `${m.icon} ` : ''}{m.name}</span><span className="hub-jp-v">{m.doing}</span>
           </button>
         ))}
