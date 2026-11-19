@@ -321,6 +321,9 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v6875-gate9.ts',                // Gate 9: files on a job, second opinion, saved procedures
   'tests/mounted-ui/v6875-gate9.tsx',                  // Gate 9: Attach files, second opinion and Save how this was done, on screen
   'tests/surface-parity/v6875-roundtable-brief.tsx',   // Gate 9: the Roundtable writes the brief for the Hub
+  'tests/model-discovery/v6875-gate10-model-check.tsx', // Gate 10 items 1-2: model lists checked at launch and every 4 hours; the pill stays quiet with its last check
+  'tests/pricing/v6875-gate10-cache-rates.ts',         // Gate 10 item 3: claude-sonnet-5 exact cache rates; estimate never under a first cache write
+  'tests/mounted-ui/v6875-gate10-candidate-speeds.tsx', // Gate 10 item 5: reading and writing speed per model in Decision Lab › Governor › Candidates
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

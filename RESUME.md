@@ -1,6 +1,7 @@
 # v6.8.7.5 — Bring It Home
 
 **IN PROGRESS · Gates 4, 5, 6a, 6b, 6c and 7 done; Gate 8 built and pushed, Checkpoint 4 pending; Gate 9 built and Linux-verified, owner check pending · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
+**Gate 10 (carried items): built, pushed and Linux-verified; the candidate is the tip of this branch; owner check pending; NOT RELEASED · NOT QUALIFIED.** Report: [GATE_10](docs/build-contract/v6.8.7.5/GATE_10.md).
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
 Gate 7 and its two correctives are done on this branch (code commits `a9e6ac11` to `da16086e`, corrective commit `9cf703aa`, corrective 2 commit `6d84802a`, plus its docs commit). Gate 8 (TAI at the controls) is merged on top of corrective 2 and pushed, with Ty's corrections in (the routing decision for every unrecognized local turn, the measurement, the Stop wording); Checkpoint 4 is next (GATE_8). Open on it (GATE_8 › Verified where): `scripts/preflight.mjs` exits 1 for the build-wide undeclared v6875 claims (not new in this gate). The quick lane found one test broken by the new header label (`tests/mounted-ui/mission-control-polish.tsx`); it was moved and passes (see GATE_7). Gate 7 corrective 3 (one planning request with no tool schemas, one shared figure, Team and tabs fix, `plan-check`) is built and Linux-verified, not pushed; Ty must recheck tabs and Team on the Mac (see GATE_7 › Corrective 3). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
@@ -19,6 +20,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 [GATE_7](docs/build-contract/v6.8.7.5/GATE_7.md) (issue to draft PR as one conversation: Fix with the Hub, one consent sheet, receipts and draft PR in the thread, Stop at the provider, Checkpoint 3) ·
 [GATE_8](docs/build-contract/v6.8.7.5/GATE_8.md) (TAI at the controls: the Hub switch and two limits, start, Go rule, relay, answer, stop, one job two views, probe stage hub-tai, Checkpoint 4) ·
 [GATE_9](docs/build-contract/v6.8.7.5/GATE_9.md) (files on a job, the Roundtable writes the brief, second opinion, saved procedures, owner check) ·
+[GATE_10](docs/build-contract/v6.8.7.5/GATE_10.md) (carried items: model lists checked every 4 hours, the quiet models pill, claude-sonnet-5 cache rates, Gemini environment delete path, check-up speeds, the Bench tests the candidate; owner check) ·
 [v6.8.7.4 RESUME as it closed](docs/build-contract/v6.8.7.4/RESUME_AT_CLOSE.md).
 
 ## Next steps
@@ -37,6 +39,16 @@ Owner check (Gate 9) · no spend · about 5 minutes
    If no job is waiting for Go, seeing the plan check needs a new plan, which is a paid Lead turn (Hub › ＋ New job › type an ask › Attach files… › Start · plan est $…; the button shows the estimate). Skip it if you want no spend.
 4. Roundtable › a room whose last session has finished replies › Files (the tab beside Panel and Notes) › ⬢ Send to Hub. The sheet shows "Brief for the Hub" with What do you want?, How will you know it is right? and Open questions for the Lead filled in from the discussion. If the room's verdict line reads READY_FOR_HUB, it also has "Send to Hub as a brief", which opens the same sheet. Press Cancel: "Start in the Hub" would begin a paid planning turn.
 ```
+
+6. **Gate 10 owner check** (also in [GATE_10](docs/build-contract/v6.8.7.5/GATE_10.md)):
+
+```
+OWNER CHECK (no spend, about 2 minutes)
+ 1. GitHub Desktop › this branch › Pull origin. Quit LocAI and start it again. Do not open the GPT space or Compare.
+ 2. Wait about 20 seconds on whatever space opens. In the top bar, just left of the ticket pill, the models pill is there. With nothing new it reads "Models" and "checked just now" (or "checked N min ago"), with no count. Hold the pointer over it: "No new models since you last looked · model lists checked …". If a provider's list could not be read, it also says "Could not read: <provider>". If something new arrived, it reads "New models" with a count, as before.
+ 3. Hub › Labs › Decision Lab › Governor › Candidates. Under the candidate cards, "Reading and writing speed" shows Qwen3.5-4B and Apple Intelligence, each with "Reading speed" and "Writing speed" side by side in tokens/s from the last 30 days. Apple's reading speed reads "Not measured: Apple reports no prompt token count." and Apple's writing speed is marked "estimate". Nothing is sent.
+```
+7. **Gate 11 (close) is a separate session; do not start it.**
 
 
 ## Questions for Ty
@@ -74,6 +86,12 @@ Decided by Ty (not questions): with the Hub's engine registered, every unrecogni
 - (G9e) Saved procedures are offered only to jobs started from the box or a Roundtable brief, not to ticket jobs or jobs set up by hand. Keep?
 - (G9f) The second-opinion chips are each connected provider's default model only. Enough, or offer every model?
 - (G9g) The Roundtable sheet keeps the old "Open Hub draft" (hand set-up) beside "Start in the Hub". Keep or remove?
+
+## Questions for Ty (Gate 10)
+
+- (G10i) claude-sonnet-5-5 cache read: Anthropic's page says $0.10/MTok; LocAI uses $0.20, so it over-states (the safe side). Correct it in a later change?
+- (G10j) Gemini: the interaction delete is still unconfirmed (Google's API description lists none), and the environment read there is `GET environments/{id}:get` where LocAI reads `GET /environments/{id}`. Check both against the reference page on a machine that can read it?
+- (G10k) Alibaba is left out of the scheduled model check (needs a chosen profile). Include it later?
 
 ## Answered by Ty (2026-11-18)
 
