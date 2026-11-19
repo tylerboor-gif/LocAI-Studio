@@ -5,18 +5,20 @@ Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-j
 - **Changed:** Mini TAI shows a line naming what TAI is doing (from his job board); the simulation line and Stop show only while a simulation runs. Accepted, rejected and stopped Hub jobs leave Today at once (Activity history still lists them until a restart); a rejected job now ends on TAI's side (it was read as "complete"). "Said by your automations" moved from Activity to What TAI can do > Automations; the Vision fold shows once, on Discover. Apple Cloud is one three-way control. Older switches on the Apple Cloud, MacGPT and What TAI can do panels are the shared Toggle.
 - **Verified on Linux:** typecheck; new `v688-u1` (mounted-ui 6 proofs, hub-execution 1); updated Gate 8, capability-surfaces and r2-corrections tests; preflight pass. `tests/hub-execution/v6875-gate8.ts` still fails the known way.
 - **Not verified:** anything on the Mac; the look in light and dark.
-- **Pre-push lane (before merging Gate S part 1):** PRE-PUSH PASS, boot check 62 views 0 failed, 117 test files (2 NOT RUN: need macOS), 292 left to sandbox-ci; for the milestone run: UNCOVERED scripts/boot-check.mjs, E1 src/utils/bench/suites.ts.
+- **Pre-push lane (after merging Gate S part 1):** PRE-PUSH PASS, boot check 62 views 0 failed, 168 test files (1 NOT RUN: needs macOS), 320 left to sandbox-ci; for the milestone run: UNCOVERED scripts/boot-check.mjs, E1 src/utils/bench/suites.ts.
 - **Not done:** the phrase table in `taiHub.ts` got one entry for rejected jobs; TAI's turn decision is otherwise untouched, for the later session that owns it.
 
-# v6.8.8 Gate S, part 1 - measure the Hub's job save (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
+# v6.8.8 Gate S, parts 1 and 2 - the Hub's job save (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Scope is Ty's one exception to "Hub work is cosmetic only": how jobs are saved and loaded. Details: `docs/build-contract/v6.8.8/GATE_S.md`.
 
 - **Cause (from the code):** Ty's `hub-tai` receipt (f99e2e5b) shows 88 freezes over 50 ms; the five longest (2.2 to 4.5 s) were an unnamed callback in `hub.ts`. `persist()` waited 250 ms after any job change, then serialised every stored job into one block on the main thread and wrote it.
-- **Changed (no behaviour change):** the save callback is a named function, `hubSaveJobsAfterChange`; `hubWriteJobsBlock()` times serialise, hand-over and commit; `idbWriteBatch` and `idbReadKeysAndPrefix` added to `idb.ts`; `src/utils/hubSaveStats.ts` writes a numbers-only `hub-save` row; probe stage `hub-save` (one free action, about 2 minutes, no spend). New tests `tests/hub-execution/v688-gateS.ts` (in `V688_REGRESSIONS`) and `scripts/probe/hub-save.test.mjs`.
-- **Verified on Linux:** typecheck, boot check (62 views), `v688-gateS` 2 of 2, `hub-save.test.mjs` 4 of 4, preflight `PREFLIGHT_METADATA_PASS`, pre-push quick lane PRE-PUSH PASS (153 files; 329 left to sandbox-ci). See GATE_S "Test results".
-- **Not verified:** anything on the Mac; whether the save is really the 2 to 4 s (the `hub-save` receipt and the next freezes record will name it).
-- **Not done:** part 2 (one stored record per job) is being built.
+- **Part 1 (pushed, `bf4fae4c`):** named save callback `hubSaveJobsAfterChange`; timed block write; `idbWriteBatch`, `idbReadKeysAndPrefix`; numbers-only `hub-save` row (`src/utils/hubSaveStats.ts`); probe stage `hub-save` (one free action, about 2 minutes, no spend).
+- **Part 2 (fix):** `src/utils/hubJobStore.ts`: one record per job (`hub:job:<id>`) plus a small index; a save writes only the changed jobs in one transaction; saves run in a chain and `flushJobs` still writes now; the old block is moved once, verified before it is deleted, crash-safe, downgrade-merged. Planning, running, checks, self-build, ticket jobs, the remote lane, the publisher and wallet loading untouched. Loading is not slower (23 ms vs 21 ms, 200 jobs, Linux); the Hub's start wait is wallet hydration (#53), not changed.
+- **Tests:** `tests/hub-execution/v688-gateS.ts` (in `V688_REGRESSIONS`; 9 claims, all pass), `scripts/probe/hub-save.test.mjs`. Three older tests read stored jobs through `readStoredJobsForTests()` now, same assertions.
+- **Verified on Linux:** part 1: typecheck, boot check, quick lane PRE-PUSH PASS, preflight pass. Part 2: `v688-gateS` 9 of 9 and the neighbouring tests; quick lane and boot check for part 2 are filled in at push (GATE_S).
+- **Not verified:** anything on the Mac; the real save time (expected: the size of the one changed job, a few ms, under 50 ms) and the one-time move's cost (2 to 4 s, once, in slices) come from the `hub-save` receipt.
+- **Not done:** showing the job list before wallets load (#53), out of scope.
 
 # v6.8.8 Block D step D1, part 2 - guided capture and the turntable (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D1 pending)
 

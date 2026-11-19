@@ -11,7 +11,7 @@ import {normalizeTaskExecutionIntent} from '../../src/utils/executionEnvironment
 import {proves,provesAsync,finishEvidenceSuite} from '../support/evidence';
 import {acquireJobLease,releaseJobLease,acquireOwnerFinalizationLease,validateJobLease,setJobStoppedIntent,jobLeaseKey} from '../../src/utils/hubOwnership';
 import {jobActions} from '../../src/utils/hubJobActions';
-import {idbGet} from '../../src/utils/idb';
+import { readStoredJobsForTests } from '../../src/utils/hubJobStore';
 import {getLedger,recordLedger} from '../../src/utils/ledger';
 await ensureJobsLoaded();
 const files=['index.html','style.css','app.js'].map(name=>({name,text:readFileSync(`tests/support/fixtures/tesseract-owner/${name}`,'utf8')}));
@@ -51,7 +51,7 @@ await provesAsync({claim:'artifact.expectation_contract',id:'v6833.owner_finaliz
  assert.equal(done.totalUsd,0.314);assert.equal(JSON.stringify(getLedger()),financialBefore);assert.equal(JSON.stringify(done.tasks.map(t=>t.checkResults)),raw);
  assert.equal(done.tasks[1].finalOutcome,'abandoned');assert.equal(done.tasks[2].finalOutcome,'abandoned');assert.equal(jobArtifactRecords(done)[0].verification,'fail');
  assert.deepEqual(done.ownerVerificationExceptions![0].retiredTaskIds,['repair','qa']);
- const stored=JSON.parse(String(await idbGet('hub:jobs')))[0];assert.equal(stored.objectiveDisposition,'accepted-with-exceptions','success is durably stored before returning');
+ const stored=(await readStoredJobsForTests())[0];assert.equal(stored.objectiveDisposition,'accepted-with-exceptions','success is durably stored before returning');
  const count=done.ownerVerificationExceptions!.length;
  assert.equal((await acceptArtifactWithExceptions(j.id,'artifact','Repeated click','',true)).ok,true);assert.equal(getJobs()[0].ownerVerificationExceptions!.length,count);
  assert.equal(await acquireJobLease(j.id),undefined,'owner-stop dispatch protection retained');

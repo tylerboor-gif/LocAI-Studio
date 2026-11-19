@@ -13,7 +13,7 @@ import { CHESS_ARTIFACT_FILES } from '../../src/data/chessArtifact';
 import { ensureJobsLoaded, setJobs, getJobs, newJob, planJob, runJob, approvePlanRevision, isJobBusy, BUILT_IN_JOB_PRESETS, BUILT_IN_ROLE_PRESETS, roleFromPreset, jobArtifactRecords, type HubJob } from '../../src/utils/hub';
 import { exportHubDiagnostics } from '../../src/utils/hubDiagnostics';
 import { listJobFiles } from '../../src/utils/jobFiles';
-import { idbGet } from '../../src/utils/idb';
+import { readStoredJobsForTests } from '../../src/utils/hubJobStore';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { vmRuntimeRunner } from '../support/runtimeSandbox';
 import { fixtureSeat } from '../support/canary';
@@ -97,7 +97,7 @@ await provesAsync({ claim: 'runtime.recovery', id: 'reissue.a.durable_before_ris
   let durableAtRiskyStep: { checkpoint: boolean; snapshotRecorded: boolean } | null = null;
   // The risky step "crashes the renderer": before failing, inspect what already reached STORAGE.
   setRuntimeSandboxRunner(async () => {
-    const stored = JSON.parse(String(await idbGet('hub:jobs'))) as HubJob[];
+    const stored = await readStoredJobsForTests();
     const t = stored.find(x => x.id === j.id)!.tasks[0];
     durableAtRiskyStep = { checkpoint: !!t.outputCheckpoint?.files.length, snapshotRecorded: !!t.outputCheckpoint?.artifactId };
     throw new Error('renderer crashed during runtime verification');

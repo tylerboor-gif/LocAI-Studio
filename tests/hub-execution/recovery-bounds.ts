@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {role,connections} from '../support/fixtures';
 import {ensureJobsLoaded,newJob,setJobs,getJobs,approvePlanRevision,recoveryCoverageFor,autoResumeDecision,automaticRecoveryProblem,flushJobs,type HubTask} from '../../src/utils/hub';
 import {ensureTaskLedger,acquireLease,interruptLease,saveLedger} from '../../src/utils/buildLedger';
-import {idbGet} from '../../src/utils/idb';
+import { readStoredJobsForTests } from '../../src/utils/hubJobStore';
 import {boundedRecoveryDelay,RECOVERY_WINDOW_MS} from '../../src/utils/hubRecoveryBounds';
 import {executionResponseError} from '../../src/utils/providerExecutionError';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
@@ -17,7 +17,7 @@ await provesAsync({claim:['hub.recovery.bounded_attempts','hub.recovery.bounded_
  const coverage=recoveryCoverageFor(getJobs()[0],{connections,catalogs})[0];assert.match(coverage.sameSeatRetry,/exhausted/);assert.deepEqual(coverage.eligibleAlternateSeats,['alternate']);
  const decision=autoResumeDecision(j.id,t.id,{connections,catalogs});assert.equal(decision.candidate?.executionRoleId,'alternate','class change cannot reset the exhausted seat');
  const now=Date.now();setJobs(prev=>prev.map(job=>({...job,tasks:job.tasks.map(task=>({...task,recoveryStartedAt:now-RECOVERY_WINDOW_MS,recoveryAttempts:{'worker:transport':1},recoveryNotBefore:now+600}))})));await flushJobs();
- const stored=JSON.parse(String(await idbGet('hub:jobs')));setJobs(stored);
+ const stored=(await readStoredJobsForTests());setJobs(stored);
  assert.equal(getJobs()[0].tasks[0].recoveryAttempts?.['worker:transport'],1,'counter persists through actual storage roundtrip');
  assert.match(automaticRecoveryProblem(getJobs()[0],getJobs()[0].tasks[0],'alternate',now)!,/Elapsed recovery limit/);
  assert.equal(recoveryCoverageFor(getJobs()[0],{connections,catalogs})[0].level,'None');assert.equal(autoResumeDecision(j.id,t.id,{connections,catalogs}).candidate,undefined,'elapsed boundary prevents automatic replacement too');
