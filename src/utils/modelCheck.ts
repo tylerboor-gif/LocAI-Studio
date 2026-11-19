@@ -78,7 +78,13 @@ export async function runModelCheck(jobs: ModelCheckJobs, opts: { now?: () => nu
  * added or removed later is honoured. Returns a stop function.
  */
 export function startModelChecks(getJobs: () => ModelCheckJobs, opts: { intervalMs?: number; launchDelayMs?: number; timers?: { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout; setInterval: typeof setInterval; clearInterval: typeof clearInterval } } = {}): () => void {
-  const t = opts.timers ?? { setTimeout, clearTimeout, setInterval, clearInterval };
+  // Wrappers, not the bare globals: a browser throws "Illegal invocation" when window.setTimeout is called as a member of another object.
+  const t = opts.timers ?? {
+    setTimeout: ((fn: () => void, ms?: number) => globalThis.setTimeout(fn, ms)) as typeof setTimeout,
+    clearTimeout: ((id?: ReturnType<typeof setTimeout>) => globalThis.clearTimeout(id)) as typeof clearTimeout,
+    setInterval: ((fn: () => void, ms?: number) => globalThis.setInterval(fn, ms)) as typeof setInterval,
+    clearInterval: ((id?: ReturnType<typeof setInterval>) => globalThis.clearInterval(id)) as typeof clearInterval,
+  };
   const run = () => { void runModelCheck(getJobs()); };
   const first = t.setTimeout(run, opts.launchDelayMs ?? MODEL_CHECK_LAUNCH_DELAY_MS);
   const every = t.setInterval(run, opts.intervalMs ?? MODEL_CHECK_INTERVAL_MS);

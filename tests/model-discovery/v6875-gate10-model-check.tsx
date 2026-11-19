@@ -98,4 +98,26 @@ await provesAsync({ claim: undefined as never, id: 'v6875.gate10.pill_stays_quie
   await act(async () => r.unmount());
 });
 
+// v6.8.7.5 corrective — the launch crash. With no substituted timers the scheduler must call the timer globals as plain
+// functions. A browser throws "Illegal invocation" when window.setTimeout is called with `this` set to another object;
+// Node allows it, so here the globals are replaced by ones that throw the same way.
+await provesAsync({ claim: undefined as never, id: 'v6875.gate10.default_timers_called_unbound', evidence: 'production-behavior', sourceRef: 'modelCheck.startModelChecks default timers (no opts.timers)' }, async () => {
+  const names = ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] as const;
+  const g = globalThis as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const real = Object.fromEntries(names.map(n => [n, g[n]])) as Record<(typeof names)[number], (...a: unknown[]) => unknown>;
+  const called: string[] = [];
+  try {
+    for (const n of names) {
+      g[n] = function (this: unknown, ...a: unknown[]) {
+        if (this !== undefined && this !== globalThis) throw new TypeError(`Illegal invocation (${n})`);
+        called.push(n);
+        return real[n].apply(globalThis, a);
+      };
+    }
+    const stop = startModelChecks(() => ({}));
+    stop();
+  } finally { for (const n of names) g[n] = real[n]; }
+  assert.deepEqual(called.sort(), [...names].sort(), 'all four timer globals were used, each called unbound');
+});
+
 finishEvidenceSuite('v6.8.7.5 Gate 10 — new models checked everywhere; the pill stays');
