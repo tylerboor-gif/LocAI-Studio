@@ -31,7 +31,7 @@ import type { PromptPreset } from '../utils/systemPrompts';
 import { SYSTEM_PRESETS } from '../types';
 import { presetsFor } from '../utils/systemPrompts';
 import type { ToolId } from '../types';
-import { effortFor, temperatureFor, EFFORT_COPY, type Effort } from '../utils/modelCapabilities';
+import { effortFor, temperatureFor, geminiEffort, EFFORT_COPY, type Effort } from '../utils/modelCapabilities';
 import { outputCapFor } from '../utils/modelContract';
 
 /** ToolId -> the field name Gemini's config has historically used. Kept as a
@@ -187,7 +187,9 @@ export function GeminiChatConfigPanel({
           const tp = temperatureFor('gemini', config.model);
           const pol = effortFor('gemini', config.model);
           const cap = outputCapFor('gemini', config.model);
-          const chosen = config.thinkingLevel && pol.levels.includes(config.thinkingLevel) ? config.thinkingLevel : undefined;
+          /* A level saved as "xhigh" by an older build is the same choice as 'extra'; the request honours it, so the rail shows it. */
+          const saved = config.thinkingLevel ? geminiEffort(config.thinkingLevel) : undefined;
+          const chosen = saved && pol.levels.includes(saved) ? saved : undefined;
           const shown = chosen ?? (pol.providerDefault && pol.providerDefault !== 'off' ? pol.providerDefault : undefined);
           return (
             <div style={{ marginBottom: 14 }}>

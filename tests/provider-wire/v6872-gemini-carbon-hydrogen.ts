@@ -71,10 +71,10 @@ try {
 
   await provesAsync({ claim: 'v6872.gemini.carbon_hydrogen', id: 'v6872.thinking_levels_and_turn_shape', evidence: ['wire-request', 'production-behavior'], sourceRef: 'modelCapabilities.effortFor + geminiTurn' }, async () => {
     assert.deepEqual(effortFor('gemini', CARBON).levels, ['low', 'medium', 'high']);
-    assert.deepEqual(effortFor('gemini', HYDROGEN).levels, ['low', 'medium', 'high', 'xhigh'], 'Hydrogen offers its four levels');
+    assert.deepEqual(effortFor('gemini', HYDROGEN).levels, ['low', 'medium', 'high', 'extra'], "Hydrogen offers its four levels; the fourth is 'extra' in LocAI and \"xhigh\" on the wire (v6.8.7.5)");
     assert.equal(effortFor('gemini', CARBON).providerDefault, 'medium');
     assert.equal(effortFor('gemini', HYDROGEN).providerDefault, 'high');
-    assert.ok(!effortFor('gemini', CARBON).levels.includes('xhigh' as never), 'Carbon has no xhigh');
+    assert.ok(!effortFor('gemini', CARBON).levels.includes('extra'), 'Carbon has no xhigh');
     // The full turn path: a stale shared temperature never reaches the wire.
     const c = capture();
     try {
