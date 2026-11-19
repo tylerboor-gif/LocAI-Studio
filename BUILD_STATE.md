@@ -1,3 +1,13 @@
+# v6.8.8 Gate S, part 1 - measure the Hub's job save (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
+
+Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Scope is Ty's one exception to "Hub work is cosmetic only": how jobs are saved and loaded. Details: `docs/build-contract/v6.8.8/GATE_S.md`.
+
+- **Cause (from the code):** Ty's `hub-tai` receipt (f99e2e5b) shows 88 freezes over 50 ms; the five longest (2.2 to 4.5 s) were an unnamed callback in `hub.ts`. `persist()` waited 250 ms after any job change, then serialised every stored job into one block on the main thread and wrote it.
+- **Changed (no behaviour change):** the save callback is a named function, `hubSaveJobsAfterChange`; `hubWriteJobsBlock()` times serialise, hand-over and commit; `idbWriteBatch` and `idbReadKeysAndPrefix` added to `idb.ts`; `src/utils/hubSaveStats.ts` writes a numbers-only `hub-save` row; probe stage `hub-save` (one free action, about 2 minutes, no spend). New tests `tests/hub-execution/v688-gateS.ts` (in `V688_REGRESSIONS`) and `scripts/probe/hub-save.test.mjs`.
+- **Verified on Linux:** see GATE_S "Test results" (filled at push). Preflight `PREFLIGHT_METADATA_PASS`.
+- **Not verified:** anything on the Mac; whether the save is really the 2 to 4 s (the `hub-save` receipt and the next freezes record will name it).
+- **Not done:** part 2 (one stored record per job) is being built.
+
 # v6.8.8 Block D step D1, part 1 - the cut-out (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D1 part 1 pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D1.md`.

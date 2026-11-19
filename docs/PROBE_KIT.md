@@ -95,6 +95,10 @@ Results: `onit-b-spoken` FAILS when any sentence of Ty's (including his answer) 
 
 Run any part with `npm run probe -- --stage <name> --sha $(git rev-parse HEAD)`.
 
+### hub-save (v6.8.8 Gate S)
+
+Stage `hub-save`: `kit-self-check`, `locai-launcher`, `hub-save-run` (`scripts/probe/probes/hub-save.mjs`; tests `scripts/probe/hub-save.test.mjs`). It reads the `hub-save` row the Hub's job store writes to LocAI's local telemetry store on loopback (`src/utils/hubSaveStats.ts`): how many jobs are stored and how many characters, per save the time to serialise, hand over and commit, the start-up read, the one-time move to one record per job, and long tasks. The row's freezes (script file and function names) ride along; the stage is marked `"freezes": true`. Ty does one free action: Hub › Mission Control › job list › Recent › ⌫ (Archive) on an old finished job (a flag; artifacts, spend, checks and history are kept; no model call), then answers `y`. About 2 minutes, no spend. Codes: pass `SAVES_MEASURED_ONE_BLOCK` or `SAVES_MEASURED_ONE_RECORD_PER_JOB`; fail `NO_SAVE_AFTER_YOUR_ACTION`, `SAVE_FAILED`; not run `LOCAI_NOT_RUNNING`, `OWNER_CHECK_NEEDED`, `OWNER_SKIPPED`. Numbers and codes only, never content, a name or an id. It reports; it does not judge.
+
 ## What it posts, and what it never posts
 
 It posts counts, timings, pass/fail, error codes, the commit and tree hashes, and the Mac facts (macOS version and build, chip, LocAI version).
