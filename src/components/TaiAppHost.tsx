@@ -3,7 +3,7 @@ import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
 import { taiJobs, registerJobRerun } from '../utils/tai/jobs/client';
 import { startStanding, sayWhenQuiet, countSaid, registerSuggestionHost, type StandingHost } from '../utils/tai/standing/live';
 import { startJobDelivery } from '../utils/tai/jobs/conversation';
-import { TaiJobsBadge } from './TaiJobs';
+import { TaiDoingLine, TaiJobsBadge } from './TaiJobs';
 import { noteUnheardCause } from '../utils/tai/telemetry/turnTimings';
 import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../utils/tai/floor/replySpeaking';
 import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
@@ -669,6 +669,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       <TaiLookConsent />
       <TaiCompanion
         dockBadge={<TaiJobsBadge />}
+        doing={<TaiDoingLine />}
         {...companion}
         active
         routeKey={`${space ?? ''}:${route ?? ''}`}
@@ -729,7 +730,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={effectiveVoiceFor(preferredMode)} onUse={id => chooseVoice(preferredMode, id)} /></>}
         today={<TaiToday buildBrief={buildBriefNow} />}
         allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />}
-        capabilities={<><TaiCapabilitiesWorkspace /><section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><Disclosure lazy title="Vision" hint="What TAI looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></Disclosure></section></>}
+        capabilities={<TaiCapabilitiesWorkspace vision={<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><Disclosure lazy title="Vision" hint="What TAI looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></Disclosure></section>} />}
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiBoard id="activity" panels={[
           { id: 'conversations', title: 'Conversations', span: 4, content: (<section className="tai-activity-col" data-tai-activity-conversations aria-labelledby="tai-activity-conv-h">
             <header className="ttune-card-head"><h3 id="tai-activity-conv-h">Conversations</h3><p>What you and TAI said, kept in this browser under your retention settings. Read, export or delete.</p></header>

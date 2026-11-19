@@ -321,8 +321,13 @@ try {
     const order: string[] = [];
     const walk = (n: TestRenderer.ReactTestInstance) => { if (typeof n.type === 'string') { if (n.props['data-tai-cloud-lane'] === 'apple-cloud') order.push('apple-cloud'); if (n.props['data-tai-ambient-setting'] !== undefined) order.push('ambient'); } for (const ch of n.children) if (typeof ch !== 'string') walk(ch); };
     walk(r.root); assert.deepEqual(order, ['apple-cloud', 'ambient'], 'directly beneath Apple Cloud');
+    /* v6.8.8 U1 (item 4): Apple Cloud's two switches are one three-way choice (Off; When I say "think harder"; When TAI
+       decides) over the same stored settings. Ambient listening keeps its switch, beneath it. */
     const switches = r.root.findAll(n => n.type === 'button' && n.props.role === 'switch').map(n => String(n.props['aria-label']).split(':')[0]);
-    assert.deepEqual(switches.slice(-3), ['Apple Cloud', 'Let TAI use Apple’s private cloud when he needs to', 'Ambient listening'], 'the accepted CapabilitySwitch treatment, in order');
+    assert.equal(switches.at(-1), 'Ambient listening', 'Ambient listening keeps the accepted CapabilitySwitch treatment');
+    assert.ok(!switches.includes('Apple Cloud') && !switches.includes('Let TAI use Apple’s private cloud when he needs to'), 'no Apple Cloud switches left');
+    const lane = r.root.find(n => n.props['data-tai-cloud-lane'] === 'apple-cloud');
+    assert.deepEqual(lane.findAll(n => n.type === 'button' && n.props.role === 'radio').map(n => n.children.join('')), ['Off', 'When I say “think harder”', 'When TAI decides'], 'one three-way choice for Apple Cloud');
     const amb = () => r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && String(n.props['aria-label']).startsWith('Ambient listening'))[0];
     assert.ok(r.root.findAll(n => n.props['data-tai-ambient-setup'] !== undefined).length >= 1, 'wake phrases and time stay one fold away');
     await act(async () => { r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Wake phrases')[0].props.onChange({ target: { value: 'Hey TAI, Computer' } }); });

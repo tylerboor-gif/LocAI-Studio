@@ -97,7 +97,7 @@ await provesAsync({ ...C, id: 'v6873.d4.say_saved_through_the_same_route_paused'
   assert.match(host.querySelector(`[data-trigger="${saved.id}"]`)?.textContent ?? '', /Say “Stand up”/);
 });
 
-await provesAsync({ ...C, id: 'v6873.d4.said_shows_in_tai_activity', sourceRef: 'TaiActionsWorkspace → TaiTriggerSaid (the trigger store’s run history for Say automations)' }, async () => {
+await provesAsync({ ...C, id: 'v6873.d4.said_shows_in_tai_activity', sourceRef: 'TaiTriggerSaid (the trigger store’s run history for Say automations); v6.8.8 U1: shown in What TAI can do › Automations (TaiTriggersPanel), no longer in TAI Activity' }, async () => {
   await act(async () => root.render(<TaiTriggerSaid />));
   await act(async () => { await settle(); });
   assert.equal(host.querySelector('[data-tai-trigger-said]'), null, 'nothing said yet: nothing shown');

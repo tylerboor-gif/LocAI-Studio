@@ -160,6 +160,10 @@ function StaticNet({ size = 260 }: { size?: number }) {
   );
 }
 
+/** v6.8.8 U1: a Hands simulation that is running (or waiting on Ty's approval mid-run). Finished, paused, taken over or
+ *  uncertain ones are in Activity history, not in TAI's status spot. */
+const HANDS_LIVE: readonly HandsPresence[] = ['preparing', 'observing', 'planning', 'acting', 'verifying', 'awaiting owner approval'];
+
 export interface TaiCompanionProps {
   /** v6.8.7.4 D4: a small badge shown with Mini TAI's controls (the host passes the count of finished jobs to look at). */
   dockBadge?: ReactNode;
@@ -167,6 +171,9 @@ export interface TaiCompanionProps {
    *  and its loop is paused. */
   active: boolean;
   hands?: { id: string; state: HandsPresence; detail: string; onStop: () => void };
+  /** v6.8.8 U1: one line for what TAI is doing now (host-built from his job board: a Hub job, a job of his own, a lookup).
+   *  Shown in the status spot whenever no Hands simulation is running. */
+  doing?: ReactNode;
   /** v6.8.7.1 D4: the live view of TAI's work in LocAI Browser, built by the host (no native imports here). */
   liveView?: ReactNode;
   /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
@@ -212,7 +219,7 @@ export interface TaiCompanionProps {
   routeKey?: string;
 }
 
-export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -485,8 +492,14 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   const working = hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state);
   const attention = hands && ['awaiting owner approval', 'owner takeover', 'paused/stopped', 'uncertain', 'failed', 'unavailable'].includes(hands.state);
   const runtime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
-  const handsStatus = hands && <span className="ui-note" role="status" data-tai-hands-state={hands.state} data-tai-hands-task={hands.id}>Simulation · {hands.state}</span>;
-  const handsStop = hands && <button type="button" className="locai-pill" disabled={['completed', 'paused/stopped', 'owner takeover', 'uncertain'].includes(hands.state)} onClick={hands.onStop}>Stop simulation</button>;
+  /* v6.8.8 U1 (item 1) — the status spot says what TAI is really doing. It showed the Hands simulation's line whenever the
+     host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
+     last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while he was doing real work. Now the
+     simulation line and its Stop show only while a simulation is running (or waiting on Ty's approval mid-run);
+     otherwise the spot carries the host's one line from TAI's job board. */
+  const handsLive = !!hands && HANDS_LIVE.includes(hands.state);
+  const handsStatus = handsLive ? <span className="ui-note tai-doing" role="status" data-tai-doing="simulation" data-tai-hands-state={hands!.state} data-tai-hands-task={hands!.id}>Simulation · {hands!.state}</span> : doing;
+  const handsStop = handsLive && <button type="button" className="locai-pill" onClick={hands!.onStop}>Stop simulation</button>;
   /* v6.8.5.3 Gate E reissue (E) — ambient listening whose microphone is really capturing is "hot": the photon ring shows
      it (restrained red + a 12 o'clock dot; horizon/dock ring), while his core stays calm — the strong red live-listening
      core is NOT reproduced. Armed with the microphone off is not hot. Text says the same thing (stage and Mini). */

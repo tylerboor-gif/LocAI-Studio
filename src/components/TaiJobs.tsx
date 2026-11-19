@@ -21,8 +21,14 @@ export function boardOrder(jobs: readonly Job[], limit = 12): Job[] {
 const when = (t: number | null) => (t ? new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '');
 const useJobs = (q: JobQueue) => { useSyncExternalStore(q.subscribe, () => q.version, () => q.version); return q.jobs(); };
 
-export function TaiJobs({ queue = taiJobs }: { queue?: JobQueue }) {
-  const jobs = boardOrder(useJobs(queue));
+/* v6.8.8 U1 (item 2, Ty's decision) — a Hub job Ty accepted, rejected or stopped leaves Today's list the moment it ends.
+   Its row ended on the board (done or cancelled, jobs/queue.ts `mirror`, the Hub's own state) and Today drew every row
+   on the board, finished ones too, until a restart cleared it (Gate 0b item 3). The row stays on the board, so Activity
+   history (TAI Activity › Actions) still lists it, as before; Today shows only what is still open on the Hub side. */
+const endedHubRow = (j: Job) => !!j.hub && (j.state === 'done' || j.state === 'cancelled');
+
+export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue; /** Activity history: also the Hub jobs Ty has ended */ history?: boolean }) {
+  const all = useJobs(queue), jobs = boardOrder(history ? all : all.filter(j => !endedHubRow(j)));
   useEffect(() => { if (queue === taiJobs) void loadOpenJobs(); }, [queue]);   // the jobs a restart interrupted, read when the board is shown
   return <Surface className="tai-jobs" aria-labelledby="tai-jobs-h" data-tai-jobs>
     <SurfaceHead id="tai-jobs-h" title="What TAI is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />
@@ -48,6 +54,26 @@ export function TaiJobs({ queue = taiJobs }: { queue?: JobQueue }) {
       </li>)}
     </ul>}
   </Surface>;
+}
+
+/* v6.8.8 U1 (item 1) — what TAI is doing now, in one line, from his own board: a Hub job he started and its state, a job of
+   his own, or a lookup a turn is waiting on. Mini TAI showed the Hands simulation's line here whenever one existed, even a
+   finished one ("Simulation · completed"), while the work he was really doing went unsaid. Pure. */
+export type DoingKind = 'hub' | 'lookup' | 'job';
+export function doingNow(jobs: readonly Job[]): { job: Job; kind: DoingKind; line: string; more: number } | null {
+  const rank = (j: Job) => j.state === 'running' ? (j.inTurn ? 0 : 1) : j.state === 'waiting-on-you' && j.hub ? 2 : j.state === 'queued' ? 3 : -1;
+  const open = jobs.filter(j => rank(j) >= 0).sort((a, b) => rank(a) - rank(b) || (b.startedAt ?? b.createdAt) - (a.startedAt ?? a.createdAt));
+  const job = open[0];
+  if (!job) return null;
+  const state = job.state === 'waiting-on-you' ? JOB_STATE_WORD[job.state] : job.progress.trim() || JOB_STATE_WORD[job.state];
+  const more = open.length - 1;
+  return { job, kind: job.hub ? 'hub' : job.inTurn ? 'lookup' : 'job', line: `${job.title} · ${state}${more ? ` · ${more} more` : ''}`, more };
+}
+/** Mini TAI's one line for what TAI is doing (nothing when nothing is open). */
+export function TaiDoingLine({ queue = taiJobs }: { queue?: JobQueue }) {
+  const d = doingNow(useJobs(queue));
+  if (!d) return null;
+  return <span className="ui-note tai-doing" role="status" data-tai-doing={d.kind} data-tai-doing-job={d.job.id} data-state={d.job.state} title={d.line}>{d.line}</span>;
 }
 
 /** The badge on Mini TAI: finished or offered jobs Ty has not looked at. Nothing when there are none. */

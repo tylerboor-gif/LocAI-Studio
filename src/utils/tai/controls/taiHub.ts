@@ -98,13 +98,17 @@ export function openAsks(job: HubJob): OpenAsk[] {
 }
 
 /** TAI's own reading of a job it started, from the Hub's. `state` is the TAI job state it shows as on Today. */
-export type TaiHubPhase = 'planning' | 'asking' | 'plan-ready' | 'working' | 'result' | 'accepted' | 'stopped' | 'held';
+export type TaiHubPhase = 'planning' | 'asking' | 'plan-ready' | 'working' | 'result' | 'accepted' | 'rejected' | 'stopped' | 'held';
 export interface TaiHubView { phase: TaiHubPhase; state: 'running' | 'waiting-on-you' | 'done' | 'cancelled'; line: string; asks: OpenAsk[];
   /** result only: something is up for Ty's decision (false: the crew finished and put nothing up to accept) */
   toAccept?: boolean }
 export function taiHubView(job: HubJob): TaiHubView {
   const v = host?.view(job) ?? { phase: 'draft' as JobPhase, needs: [] as NeedKind[] }, asks = openAsks(job), where = whereJob(job.name);
   if (jobAccepted(job) && (v.phase === 'complete' || job.status === 'done')) return { phase: 'accepted', state: 'done', line: 'Accepted by you.', asks: [] };
+  /* v6.8.8 U1 (item 2) — Ty rejected the result (hub.ts ownerReject: status done, disposition rejected). The Hub reads that
+     job as finished, so this view went on to "Waiting on you: the crew has finished its tasks…": the row never ended and
+     stayed under "What TAI is working on". It ended, by Ty's own decision. */
+  if (job.objectiveDisposition === 'rejected' && job.status === 'done') return { phase: 'rejected', state: 'cancelled', line: 'Rejected by you.', asks: [] };
   if (asks.length) return { phase: 'asking', state: 'waiting-on-you', line: `Waiting on you: ${asks[0].who} asks: “${asks[0].text.slice(0, 140)}”`, asks };
   if (v.phase === 'stopped') return { phase: 'stopped', state: 'cancelled', line: 'Stopped.', asks };
   // The start command said planning is under way; the Hub's record shows it a moment later. Until it does (or shows a
@@ -304,6 +308,7 @@ function reportLine(job: HubJob): string {
     case 'accepted': return `“${job.name}” is done: you accepted the result.${cost}`;
     case 'asking': return `“${job.name}” is waiting on you. ${v.asks[0].who} asks: “${v.asks[0].text}” Tell me your answer and I’ll pass it on.`;
     case 'stopped': return `“${job.name}” was stopped.${cost}`;
+    case 'rejected': return `“${job.name}” has ended: you rejected the result.${cost}`;
     case 'planning': return `I’ve started “${job.name}”: the Lead is still planning it.`;
     case 'working': return `“${job.name}” is under way. ${v.line}${cost}`;
     case 'plan-ready': { const r = goRule(job, { watched: watched.has(job.id), stoodDown: stoodDown.has(job.id) }); return `The plan for “${job.name}” is ready${r.estimateUsd != null ? ` and costs about ${usd(r.estimateUsd)}` : ''}. ${r.ok ? '' : r.reason ?? ''} It’s waiting on you: ${whereJob(job.name)} › Go.`.replace(/\s+/g, ' '); }
@@ -361,12 +366,12 @@ export function stopHubJob(job: HubJob): { ok: boolean; text: string } {
 
 /* ── the turn's side: the fact line the routing decision reads, and acting on what it decided (hubTurn.ts) ── */
 export const HUB_FACT_JOBS = 4;
-const PHASE_WORDS: Record<TaiHubPhase, string> = { planning: 'being planned', asking: 'waiting for the owner’s answer', 'plan-ready': 'plan ready, waiting for the owner', working: 'the crew is working', result: 'has a result, waiting for the owner’s decision', accepted: 'accepted', stopped: 'stopped', held: 'held, waiting for the owner' };
+const PHASE_WORDS: Record<TaiHubPhase, string> = { planning: 'being planned', asking: 'waiting for the owner’s answer', 'plan-ready': 'plan ready, waiting for the owner', working: 'the crew is working', result: 'has a result, waiting for the owner’s decision', accepted: 'accepted', rejected: 'rejected by the owner', stopped: 'stopped', held: 'held, waiting for the owner' };
 /** What the routing decision is told about the Hub: that it exists, and TAI's own jobs there, numbered. It goes only to
  *  the model on this Mac that takes the decision. Null without the Hub's engine. */
 export function hubFactLine(): HubFact | null {
   if (!host) return null;
-  const jobs = taiHubJobs().filter(j => { const p = taiHubView(j).phase; return p !== 'accepted' && p !== 'stopped' || Date.now() - j.updatedAt < 6 * 3600_000; }).slice(0, HUB_FACT_JOBS);
+  const jobs = taiHubJobs().filter(j => { const p = taiHubView(j).phase; return p !== 'accepted' && p !== 'rejected' && p !== 'stopped' || Date.now() - j.updatedAt < 6 * 3600_000; }).slice(0, HUB_FACT_JOBS);
   const base = 'The owner also has the Hub: a crew of models that makes things as a job, for work too large to answer in one reply.';
   if (!jobs.length) return { fact: `${base} Set work_size from the amount of work the message asks for.`, jobs: false, listed: [] };
   const list = jobs.map((j, i) => { const v = taiHubView(j); return `${i + 1}. “${j.name.slice(0, 80)}” (${PHASE_WORDS[v.phase]}${v.asks[0] ? `: “${v.asks[0].text.slice(0, 160)}”` : ''})`; }).join(' ');

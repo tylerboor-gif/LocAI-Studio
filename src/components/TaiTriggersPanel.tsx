@@ -121,6 +121,8 @@ export function TaiTriggersPanel() {
           </>}
         </Surface>
       </div>}</>) },
+      /* v6.8.8 U1 (item 3) — what Say automations said, with the automations (it was in TAI Activity). */
+      ...(saidRuns(v).length ? [{ id: 'said', title: 'Said by your automations', span: 12 as const, content: <TaiTriggerSaid view={v} /> }] : []),
     ]} />
   </section>;
 }
@@ -218,11 +220,12 @@ export function TaiTriggerApprovals({ triggerId, view, onChange }: { triggerId?:
   </Surface>;
 }
 
-/** v6.8.7.3 D4 — in TAI Activity: what Say automations said aloud (or why they didn't), newest first. */
-export function TaiTriggerSaid() {
-  const { v } = useTriggerView();
-  const sayIds = new Set((v?.triggers ?? []).filter(t => t.action.kind === 'say').map(t => t.id));
-  const runs = (v?.runs ?? []).filter(r => sayIds.has(r.triggerId)).slice(0, 10);
+const saidRuns = (v: api.TriggersView | null | undefined) => { const sayIds = new Set((v?.triggers ?? []).filter(t => t.action.kind === 'say').map(t => t.id)); return (v?.runs ?? []).filter(r => sayIds.has(r.triggerId)).slice(0, 10); };
+/** v6.8.7.3 D4 — what Say automations said aloud (or why they didn't), newest first. v6.8.8 U1: shown in What TAI can do ›
+ *  Automations (it was in TAI Activity); there it reads the panel's own view, so there is one read loop. */
+export function TaiTriggerSaid({ view }: { view?: api.TriggersView | null } = {}) {
+  const state = useTriggerView(view === undefined), v = view === undefined ? state.v : view;
+  const runs = saidRuns(v);
   const titleId = useId();
   if (!runs.length) return null;
   return <Surface level={2} data-tai-trigger-said aria-labelledby={titleId}>

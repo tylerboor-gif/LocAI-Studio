@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { TaiReadersPanel } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
+import { SettingRow, Toggle } from './ui';
 import type { TaiCapability } from '../utils/tai/contracts';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../utils/tai/capabilities/dispatch';
 import { appleToolEligible } from '../utils/tai/capabilities/appleTools';
@@ -55,12 +56,10 @@ export function TaiCapabilitiesView() {
       <span className="tai-chip is-passive">As of {new Date(snap.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>
       <button type="button" className="locai-pill tai-pill-tertiary" disabled={busy} onClick={() => void refresh()}>{busy ? 'Checking…' : 'Refresh'}</button>
     </header>
-    <label className="gp-switch tn-switch tai-capabilities-decide" data-switch-on={snap.letTaiDecide} data-tai-let-tai-decide={snap.letTaiDecide ? 'on' : 'off'}>
-      <input type="checkbox" role="switch" aria-label="Let TAI decide" checked={snap.letTaiDecide} onChange={e => setLetTaiDecide(e.target.checked)} />
-      <span className="gp-switch-track" aria-hidden />
-      <span><strong>Let TAI decide <span className="tn-switch-state" data-switch-state>{snap.letTaiDecide ? 'On' : 'Off'}</span></strong>
-        <small>{snap.letTaiDecide ? 'Apple Intelligence may look things up itself (calendar, files, projects, read-only shortcuts). Creating follows your Ask first / Run freely choices; sending and deleting always ask; nothing can spend.' : 'TAI acts only when you ask for something explicitly. Apple Intelligence gets no tools.'}</small></span>
-    </label>
+    {/* v6.8.8 U1 (item 5): the shared Toggle in place of the older raw-checkbox switch; the same stored setting. */}
+    <SettingRow className="tai-capabilities-decide" data-tai-let-tai-decide={snap.letTaiDecide ? 'on' : 'off'} label="Let TAI decide"
+      help={snap.letTaiDecide ? 'Apple Intelligence may look things up itself (calendar, files, projects, read-only shortcuts). Creating follows your Ask first / Run freely choices; sending and deleting always ask; nothing can spend.' : 'TAI acts only when you ask for something explicitly. Apple Intelligence gets no tools.'}
+      control={<Toggle label="Let TAI decide" checked={snap.letTaiDecide} onChange={setLetTaiDecide} />} />
     <ZeroEgressControls />
     <TaiReadersPanel onChanged={() => void refresh()} />
     {groups.map(([m, list]) => <div key={m} className="tai-capabilities-group" data-tai-capability-group={m}>
@@ -72,9 +71,7 @@ export function TaiCapabilitiesView() {
           <span className="tai-chip" data-state={c.readiness === 'ready' ? 'ready' : c.readiness === 'unknown' ? 'unknown' : 'missing'} title={c.readinessReason}>{READINESS[c.readiness]}</span>
           <span className="tai-chip is-passive" data-tai-capability-policy={c.approval.policy} title={c.approval.source}>{POLICY[c.approval.policy]}</span>
           {callable && <span className="tai-chip is-passive" data-tai-capability-callable>TAI can call it</span>}
-          {k ? <label className="gp-switch tn-switch tai-capability-switch" data-switch-on={c.enabled}>
-              <input type="checkbox" role="switch" aria-label={`${c.title} on or off`} checked={c.enabled} onChange={e => flip(c, e.target.checked)} />
-              <span className="gp-switch-track" aria-hidden /><span className="tn-switch-state" data-switch-state>{c.enabled ? 'On' : 'Off'}</span></label>
+          {k ? <Toggle className="tai-capability-switch" label={`${c.title} on or off`} checked={c.enabled} onChange={on => flip(c, on)} />
             : <span className="tai-chip is-passive" title="LocAI needs this one; it has no switch">Always on</span>}
         </div>
         <p className="tai-capability-facts">{where(c)} · {COST[c.cost.basis]}{c.verification ? ` · checked afterwards through ${c.verification.postcheck.capabilityId}` : ''}{c.approval.policy === 'refused' || c.readiness !== 'ready' ? ` · ${c.readiness !== 'ready' && c.readinessReason ? c.readinessReason : why(c.approval.source)}` : ''}</p>
@@ -96,12 +93,9 @@ export function ZeroEgressControls() {
         <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS })} data-tai-cloud-resolve="defaults">Use the defaults</button>
       </div>
     </div>}
-    <label className="gp-switch tn-switch tai-capabilities-decide" data-switch-on={p.zeroEgress} data-tai-zero-egress={p.zeroEgress ? 'on' : 'off'}>
-      <input type="checkbox" role="switch" aria-label="Zero-egress" checked={p.zeroEgress} onChange={e => saveCloudPrefs({ zeroEgress: e.target.checked })} />
-      <span className="gp-switch-track" aria-hidden />
-      <span><strong>Zero-egress <span className="tn-switch-state" data-switch-state>{p.zeroEgress ? 'On' : 'Off'}</span></strong>
-        <small>{p.zeroEgress ? 'Nothing TAI does leaves this Mac: no Apple Cloud, no MacGPT, no weather look-ups, and cloud voice sessions do not connect. Your other cloud settings are kept for when you turn this off.' : 'Off: your cloud settings below decide (Apple Cloud, MacGPT and approved look-ups).'}</small></span>
-    </label>
+    <SettingRow className="tai-capabilities-decide" data-tai-zero-egress={p.zeroEgress ? 'on' : 'off'} label="Zero-egress"
+      help={p.zeroEgress ? 'Nothing TAI does leaves this Mac: no Apple Cloud, no MacGPT, no weather look-ups, and cloud voice sessions do not connect. Your other cloud settings are kept for when you turn this off.' : 'Off: your cloud settings below decide (Apple Cloud, MacGPT and approved look-ups).'}
+      control={<Toggle label="Zero-egress" checked={p.zeroEgress} onChange={on => saveCloudPrefs({ zeroEgress: on })} />} />
   </>;
 }
 

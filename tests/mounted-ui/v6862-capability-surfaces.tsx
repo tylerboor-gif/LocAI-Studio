@@ -31,10 +31,9 @@ const q = (sel: string) => host.querySelector(sel) as HTMLElement | null;
 const qa = (sel: string) => Array.from(host.querySelectorAll(sel)) as HTMLElement[];
 const button = (label: string, within: ParentNode = host) => (Array.from(within.querySelectorAll('button')) as HTMLButtonElement[]).find(b => b.textContent?.trim() === label)!;
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 40)); });
-/** React's own handlers on a DOM node (linkedom has no editable select value or checkbox toggling). */
-const reactProps = (el: Element) => (el as unknown as Record<string, { onChange: (e: unknown) => unknown }>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
 const choose = async (sel: string, value: string) => { await act(async () => { (q(sel)!.querySelector('button') as HTMLButtonElement).click(); }); await act(async () => { (q(sel)!.querySelector(`[role="option"][data-value="${value}"]`) as HTMLElement).click(); }); };
-const toggle = (sel: string) => act(async () => { const el = q(sel) as HTMLInputElement; await reactProps(el).onChange({ target: { checked: !el.checked } }); });
+/** v6.8.8 U1 (item 5): What TAI can do's switches are the shared Toggle (a button, role="switch"). */
+const toggle = (sel: string) => act(async () => { const el = q(sel) as HTMLButtonElement; assert.ok(el, sel); assert.equal(el.getAttribute('role'), 'switch'); el.click(); });
 
 await provesAsync({ claim: ['v6862.verification'], id: 'v6862.e.chip_inside_turn_row', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiConversation renderTurnChip → TaiVerificationChip' }, async () => {
   resetVerificationForTests();
@@ -124,12 +123,12 @@ await provesAsync({ claim: ['v6862.capability_contract'], id: 'v6862.h0.what_tai
   const decide = q('[data-tai-let-tai-decide]')!;
   assert.equal(decide.getAttribute('data-tai-let-tai-decide'), 'on', 'Let TAI decide is on by default, at the top');
   assert.ok(q('[data-tai-capability="sense.calendar.read"] [data-tai-capability-callable]'), 'calendar read: TAI can call it');
-  await toggle('[data-tai-let-tai-decide] input'); await settle();
+  await toggle('[data-tai-let-tai-decide] [role="switch"]'); await settle();
   assert.equal(letTaiDecide(), false); assert.equal(q('[data-tai-let-tai-decide]')!.getAttribute('data-tai-let-tai-decide'), 'off'); assert.equal(qa('[data-tai-capability-callable]').length, 0, 'off: no tools at all');
-  await toggle('[data-tai-let-tai-decide] input'); await settle();
-  await toggle('[data-tai-capability="sense.calendar.read"] .tai-capability-switch input'); await settle();
+  await toggle('[data-tai-let-tai-decide] [role="switch"]'); await settle();
+  await toggle('[data-tai-capability="sense.calendar.read"] .tai-capability-switch'); await settle();
   assert.equal(q('[data-tai-capability="sense.calendar.read"]')!.getAttribute('data-enabled'), 'off'); assert.deepEqual(loadShortcutPrefs().capabilitiesOff, ['sense.calendar.read'], 'stored with TAI’s action approvals');
-  await toggle('[data-tai-capability="cloud.apple-cloud"] .tai-capability-switch input'); await settle();
+  await toggle('[data-tai-capability="cloud.apple-cloud"] .tai-capability-switch'); await settle();
   assert.equal(loadCloudPrefs().appleCloud, false, 'Apple Cloud’s switch is its existing setting');
   assert.match(q('[data-tai-capability="hub.escalate"]')!.textContent!, /Cannot run[\s\S]*not loaded in this window/, 'a refused row says why (v6.8.7.5 Gate 8: the Hub is real now, and off until switched on)');
   assert.match(q('[data-tai-capability="notes.read"]')!.textContent!, /Not set up[\s\S]*TAI Read Note/, 'an unready row says why');

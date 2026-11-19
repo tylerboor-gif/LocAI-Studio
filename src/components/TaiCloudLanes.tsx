@@ -5,11 +5,11 @@
  * folder through LocAI Senses; viewing settings never starts anything). Both lanes are $0 to LocAI with a daily limit.
  * v6.8.7.3 D1: Apple's own quota state is shown when this Mac can read it (otherwise LocAI's count of its own uses), and
  * one switch records the owner's standing permission for TAI to use Apple's private cloud by himself. Neither lane is
- * ever called "local" or "on-device".
+ * ever called "local" or "on-device". v6.8.8 U1: Apple Cloud's two switches are one three-way choice; MacGPT's switch is
+ * the shared Toggle.
  */
 import { useState, useSyncExternalStore } from 'react';
-import { CapabilitySwitch } from './CapabilitySwitch';
-import { SettingRow, Toggle } from './ui';
+import { Segmented, SettingRow, Toggle } from './ui';
 import { PccQuotaLine } from './PccQuotaLine';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { laneReadiness, LANE_COST_COPY, DESTINATION_COPY, LANE_DESTINATION } from '../utils/tai/brains/cloudLane';
@@ -31,20 +31,34 @@ export function LaneStatus({ lane }: { lane: CloudLane }) {
   </div>;
 }
 
+/* v6.8.8 U1 (item 4) — when TAI may use Apple Cloud, as one choice of three. It was two switches drawn in two styles (the
+   older CapabilitySwitch "Apple Cloud" and a Toggle "Let TAI use Apple's private cloud when he needs to") over the same two
+   stored settings. Those settings are unchanged underneath: Off is appleCloud off (autoEscalate is kept as Ty left it);
+   "think harder" is appleCloud on and autoEscalate off; "When TAI decides" is both on. Nothing Ty has set is lost. */
+export type AppleCloudUse = 'off' | 'think-harder' | 'tai-decides';
+export const APPLE_CLOUD_USE: ReadonlyArray<{ id: AppleCloudUse; label: string }> = [
+  { id: 'off', label: 'Off' }, { id: 'think-harder', label: 'When I say “think harder”' }, { id: 'tai-decides', label: 'When TAI decides' }];
+export const appleCloudUse = (p: { appleCloud: boolean; autoEscalate: boolean }): AppleCloudUse => !p.appleCloud ? 'off' : p.autoEscalate ? 'tai-decides' : 'think-harder';
+export const appleCloudPrefsFor = (use: AppleCloudUse): { appleCloud: boolean; autoEscalate?: boolean } =>
+  use === 'off' ? { appleCloud: false } : { appleCloud: true, autoEscalate: use === 'tai-decides' };
+const APPLE_CLOUD_HELP: Record<AppleCloudUse, string> = {
+  off: 'TAI never uses Apple Cloud.',
+  'think-harder': 'Only for a turn where you say “think harder”. Applies from your next turn.',
+  'tai-decides': 'Also when a question is too deep for this Mac or Qwen’s answer falls short; the reply says so. Applies from your next turn.',
+};
+
 /** Apple Cloud, on a local card (Qwen + Apple, Apple Intelligence, Qwen). */
 export function AppleCloudSettings() {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
-  const p = loadCloudPrefs();
+  const p = loadCloudPrefs(), use = appleCloudUse(p);
   return <div className="taui-model-section tai-cloud-lane" data-tai-cloud-lane="apple-cloud">
     <p className="field-label">Apple Cloud</p>
     <LaneStatus lane="apple-cloud" />
-    <CapabilitySwitch glyph="☁" label="Apple Cloud" blurb={`Deeper thinking in ${DESTINATION_COPY[LANE_DESTINATION['apple-cloud']]}, through your shortcut. Text only.`}
-      hint="Applies from your next turn. Say “think harder” to use it for one turn." on={p.appleCloud} onToggle={on => saveCloudPrefs({ appleCloud: on })} />
-    <SettingRow data-tai-cloud-auto label="Let TAI use Apple’s private cloud when he needs to"
-      help={p.appleCloud ? 'On: TAI reaches for it by himself when a question is too deep for this Mac or Qwen’s answer falls short, and the reply says so. Off: only when you say “think harder”. Mail and other private sources never go.' : 'Off while Apple Cloud is off.'}
-      control={<Toggle label="Let TAI use Apple’s private cloud when he needs to" checked={p.appleCloud && p.autoEscalate} disabled={!p.appleCloud} onChange={on => saveCloudPrefs({ autoEscalate: on })} />} />
+    <SettingRow data-tai-cloud-use={use} label="Use Apple Cloud"
+      help={APPLE_CLOUD_HELP[use]}
+      control={<Segmented label="Use Apple Cloud" tabs={APPLE_CLOUD_USE} value={use} onChange={next => saveCloudPrefs(appleCloudPrefsFor(next))} />} />
     <PccQuotaLine className="tai-fine taui-control-note" />
-    <p className="tai-fine taui-control-note">Apple Cloud receives TAI’s persona, his memory recall, this conversation (including what he has described seeing) and your turn. No images ever leave this Mac. {LANE_COST_COPY}.</p>
+    <p className="tai-fine taui-control-note">Deeper thinking in {DESTINATION_COPY[LANE_DESTINATION['apple-cloud']]}, through your shortcut. Text only: mail and other private sources never go. Apple Cloud receives TAI’s persona, his memory recall, this conversation (including what he has described seeing) and your turn. No images ever leave this Mac. {LANE_COST_COPY}.</p>
   </div>;
 }
 
@@ -55,8 +69,10 @@ export function MacGptSettings() {
   return <div className="taui-model-section tai-cloud-lane" data-tai-cloud-lane="macgpt">
     <p className="field-label">MacGPT</p>
     <LaneStatus lane="macgpt" />
-    <CapabilitySwitch glyph="⇄" label="Share memory and what TAI has seen with MacGPT" blurb={`Off: MacGPT gets TAI’s persona, the conversation and your turn, without memory or anything TAI saw. Destination: ${DESTINATION_COPY[LANE_DESTINATION.macgpt]}.`}
-      hint="Applies from your next turn. Images never leave this Mac either way." on={p.macgptShare} onToggle={on => saveCloudPrefs({ macgptShare: on })} />
-    <p className="tai-fine taui-control-note">Say “ask ChatGPT” in any local mode to use MacGPT for one turn. MacGPT is never chosen automatically. {LANE_COST_COPY}.</p>
+    {/* v6.8.8 U1 (item 5): the current Toggle in place of the older CapabilitySwitch; the same stored setting. */}
+    <SettingRow data-tai-macgpt-share label="Share memory and what TAI has seen with MacGPT"
+      help="Off: MacGPT gets TAI’s persona, the conversation and your turn, without memory or anything TAI saw. Applies from your next turn."
+      control={<Toggle label="Share memory and what TAI has seen with MacGPT" checked={p.macgptShare} onChange={on => saveCloudPrefs({ macgptShare: on })} />} />
+    <p className="tai-fine taui-control-note">Destination: {DESTINATION_COPY[LANE_DESTINATION.macgpt]}. Images never leave this Mac either way. Say “ask ChatGPT” in any local mode to use MacGPT for one turn. MacGPT is never chosen automatically. {LANE_COST_COPY}.</p>
   </div>;
 }
