@@ -35,6 +35,8 @@ import { createQwenResponder } from '../utils/tai/qwenResponder';
 import { liftCueOn, playLiftCue, setLiftCue } from '../utils/tai/senses/replicaCue';
 import { readDroppedImageText } from '../utils/tai/senses/vision';
 import { deskPresence } from '../utils/tai/senses/deskPresence';
+import { deskMeasureOn, setDeskMeasureOn } from '../utils/tai/senses/deskMeasure';
+import { liftMeasure } from '../utils/tai/senses/objectLift';
 import type { TrackedHand } from '../utils/tai/senses/deskLab';
 
 const SENSITIVITY = [{ value: '0.25', label: 'Strict' }, { value: '0.5', label: 'Normal' }, { value: '0.75', label: 'Loose' }];
@@ -133,6 +135,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   taiRef.current = tai;
   const [watch] = useState(() => new DeskWatch({ stage: replicas, sense: deskSense, record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics as unknown as Record<string, number | boolean>); } }));
   const [closeUp, setCloseUp] = useState(deskCloseUp), [phoneReady, setPhoneReady] = useState(closeUpReady), [liftSound, setLiftSound] = useState(liftCueOn);
+  const [measureSides, setMeasureSides] = useState(deskMeasureOn);   // v6.8.8 D0: off unless turned on
   const st = useSyncExternalStore(session.subscribe, session.state, session.state);
   const desk = useSyncExternalStore(watch.subscribe, watch.state, watch.state);
   const rs = useSyncExternalStore(replicas.subscribe, replicas.state, replicas.state);
@@ -191,6 +194,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   }), [session, watch, replicas]);
   useEffect(() => session.onDeskObject(o => watch.deskObject(o)), [session, watch]);
   useEffect(() => session.onDeskSide(o => { void watch.deskSide(o); }), [session, watch]);
+  useEffect(() => session.onDeskSideMeasure(m => { void watch.deskSideMeasure(m); }), [session, watch]);
   useEffect(() => { session.setCursor(() => replicas.cursor); return () => session.setCursor(null); }, [session, replicas]);
   // The old two-hand gestures only enlarge and shrink the camera view now; framing no longer lifts anything.
   useEffect(() => session.onGesture(action => {
@@ -235,9 +239,11 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     if (!chosen || !connected || compareAc.current) return;
     const corners = savedCorners(chosen.id);
     startedFor.current = chosen.id; setAreaNote(null); setDebugNote(null);
-    watch.start(corners); replicas.runStarted(chosen.id, closeUp, phoneReady ? 'warm' : 'on-demand');
+    // v6.8.8 D0: with the measuring switch on (and a close-up camera that is not the desk camera), each try also gets a close-up still measured
+    const measureCloseUp = measureSides && closeUp && closeUp.id !== chosen.id ? closeUp.id : null;
+    watch.start(corners, false, measureCloseUp ? restPalm2 => liftMeasure(measureCloseUp, restPalm2) : null); replicas.runStarted(chosen.id, closeUp, phoneReady ? 'warm' : 'on-demand');
     deskSense.setLive(true, looks.looker, (n, name) => watch.setName(n, name), () => looks.whyNot);   // D11: the desk is one of TAI's senses while this runs
-    void session.start(chosen, pageChoice, { corners });
+    void session.start(chosen, pageChoice, measureSides ? { corners, measureSides: true } : { corners });
   };
   const runCompare = async () => {
     const list = [compareA, compareB].map(id => cams.cameras?.find(c => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c);
@@ -380,6 +386,8 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
         <Button size="sm" variant="quiet" disabled={running || !!debugBusy || !debug?.clips} onClick={() => void replayClip()} data-desk-replay-clip>Replay the last clip</Button>
         <Button size="sm" variant="quiet" disabled={!!debugBusy || !debug || debug.snapshots + debug.clips === 0} onClick={() => void clearDebug()} data-desk-debug-clear>Clear</Button>
       </ButtonRow>
+      <SettingRow label="Measure held objects" help="For a probe. Off unless you turn it on. On, from the next Start: each closer view tried while you hold something is also measured, as numbers only, kept on this Mac. Nothing you see changes."
+        control={<Toggle label="Measure held objects" checked={measureSides} disabled={running} onChange={v => { setMeasureSides(v); setDeskMeasureOn(v); }} data-desk-measure-sides />} />
       <p className="ui-note" role="status" data-desk-debug-note>{debugNote ?? (debug ? `${debug.snapshots} of 20 snapshots · ${debug.clips} clip${debug.clips === 1 ? '' : 's'} saved` : 'Nothing saved yet.')}</p>
     </Surface>
   </>;

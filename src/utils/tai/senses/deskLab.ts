@@ -8,7 +8,7 @@
 // and when the camera disconnects, which is said and never replaced by another camera (the TAI12 rule).
 // The camera list is shared with Native capabilities (senses/cameraList.ts); the Desk Lab's choice is its own setting.
 import { launcherGet, launcherPost, nativeConsentGrant, nativeInvoke, NativeCallError } from '../nativeClient';
-import type { DeskCorners, DeskObjectInfo, DeskSideInfo, DeskSnapshot, DeskStatus } from './deskProtocol';
+import type { DeskCorners, DeskObjectInfo, DeskSideInfo, DeskSideMeasureInfo, DeskSnapshot, DeskStatus } from './deskProtocol';
 
 export type JointName = 'wrist' | 'thumbCMC' | 'thumbMP' | 'thumbIP' | 'thumbTip' | 'indexMCP' | 'indexPIP' | 'indexDIP' | 'indexTip' | 'middleMCP' | 'middlePIP' | 'middleDIP' | 'middleTip' | 'ringMCP' | 'ringPIP' | 'ringDIP' | 'ringTip' | 'littleMCP' | 'littlePIP' | 'littleDIP' | 'littleTip';
 export const JOINT_NAMES: readonly JointName[] = ['wrist', 'thumbCMC', 'thumbMP', 'thumbIP', 'thumbTip', 'indexMCP', 'indexPIP', 'indexDIP', 'indexTip', 'middleMCP', 'middlePIP', 'middleDIP', 'middleTip', 'ringMCP', 'ringPIP', 'ringDIP', 'ringTip', 'littleMCP', 'littlePIP', 'littleDIP', 'littleTip'];
@@ -38,7 +38,14 @@ export interface DeskRunOptions { deviceId: string; fps?: number; /** v6.8.7.3 D
   /** the marked work area (0–1 of the analysed frame): desk memory runs and frames carry `desk` */ corners?: DeskCorners | null;
   /** Apple's foreground mask has looked at one desk event's part of the picture */ onDeskObject?: (o: DeskObjectInfo) => void;
   /** D5 "more sides": one try at a closer view of a picked-up object */ onDeskSide?: (s: DeskSideInfo) => void;
+  /** v6.8.8 D0, the measuring switch (deskMeasure.ts): each try is also measured four ways. Off unless true; only sent with a work area */ measureSides?: boolean;
+  /** v6.8.8 D0: one try measured (only with `measureSides`) */ onDeskSideMeasure?: (m: DeskSideMeasureInfo) => void;
   /** play this clip from the exchange directory instead of opening the camera */ replayFile?: string }
+/** What `track` (or `replay`) is asked for. v6.8.8 D0: `desk.measure` only with the measuring switch on and a work
+ *  area; with it off the call is exactly what it was before. */
+export function deskTrackArgs(o: Pick<DeskRunOptions, 'deviceId' | 'fps' | 'preview' | 'corners' | 'replayFile' | 'measureSides'>): Record<string, unknown> {
+  return o.replayFile ? { file: o.replayFile } : { deviceId: o.deviceId, fps: o.fps ?? 30, preview: o.preview === true, ...(o.corners ? { desk: { corners: o.corners, ...(o.measureSides === true ? { measure: true } : {}) } } : {}) };
+}
 export function startDeskRun(o: DeskRunOptions): DeskRun {
   const ac = new AbortController();
   const abort = () => ac.abort();
@@ -50,14 +57,15 @@ export function startDeskRun(o: DeskRunOptions): DeskRun {
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
       const g = await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' });
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
-      const args = o.replayFile ? { file: o.replayFile } : { deviceId: o.deviceId, fps: o.fps ?? 30, preview: o.preview === true, ...(o.corners ? { desk: { corners: o.corners } } : {}) };
+      const args = deskTrackArgs(o);
       const out = await nativeInvoke<{ stopped?: string; frames?: number }>('senses', 'handPose', o.replayFile ? 'replay' : 'track', args, {
         consentRef: g.consentRef, deadlineMs: 600_000, signal: ac.signal, trace: false,
         onChunk: chunk => {
           if (ac.signal.aborted) return;
-          const c = chunk as { deskObject?: DeskObjectInfo; deskSide?: DeskSideInfo; seq?: number };
+          const c = chunk as { deskObject?: DeskObjectInfo; deskSide?: DeskSideInfo; deskSideMeasure?: DeskSideMeasureInfo; seq?: number };
           if (c.deskObject) { o.onDeskObject?.(c.deskObject); return; }
           if (c.deskSide) { o.onDeskSide?.(c.deskSide); return; }
+          if (c.deskSideMeasure) { o.onDeskSideMeasure?.(c.deskSideMeasure); return; }
           if (typeof c.seq !== 'number') return;
           frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() });
         },

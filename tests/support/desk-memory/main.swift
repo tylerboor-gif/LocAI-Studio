@@ -39,4 +39,18 @@ let back = DeskSides(object: 1, restArea: 40, x: 32, y: 32, tMs: 0)
 back.setDown(area: 300); let farBefore = back.ended
 back.setDown(area: 50)
 out.append("R \(farBefore) \(back.ended)")
+// v6.8.8 D0: the same grids measured (deskSideMeasure): the hand taken away by its capsules, then by a person mask that is
+// the hand's own area; and one grid where hand, arm and object are one instance reaching all four edges (skipped as the desk).
+let personHand = (0..<3600).map { inSideZone($0 % 60, $0 / 60) ? UInt8(1) : UInt8(0) }
+func qLine(_ q: DeskSideMeasure) -> String { "Q \(q.instances) \(q.grip) \(q.spanning) \(Int((q.largestHandShare * 100).rounded())) \(q.kept) \(q.reason.isEmpty ? "-" : q.reason) \(Int((q.ratio * 100).rounded()))" }
+for (x0, y0, x1, y1, hand) in [(0, 0, 0, 0, 1), (28, 22, 48, 40, 1), (26, 35, 58, 45, 1), (20, 2, 59, 58, 1), (34, 26, 40, 34, 1), (45, 5, 55, 15, 0), (30, 26, 36, 34, 0)] {
+    var g = [UInt8](repeating: 0, count: 60 * 60)
+    for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) { g[y * 60 + x] = UInt8(hand) } else if x >= x0 && x < x1 && y >= y0 && y < y1 { g[y * 60 + x] = 2 } } }
+    out.append(qLine(deskSideMeasure(labels: g, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: nil)))
+    out.append(qLine(deskSideMeasure(labels: g, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: personHand)))
+}
+var spans = [UInt8](repeating: 0, count: 60 * 60)
+for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) || (x < 10 && y >= 27 && y < 34) || x >= 30 { spans[y * 60 + x] = 1 } } }
+out.append(qLine(deskSideMeasure(labels: spans, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: nil)))
+out.append(qLine(deskSideMeasure(labels: spans, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: personHand)))
 print(out.joined(separator: "\n"))

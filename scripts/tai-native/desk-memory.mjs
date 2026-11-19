@@ -452,6 +452,61 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s) {
   return out;
 }
 
+/** v6.8.8 D0, measurement only (the Desk Lab's measuring switch; nothing the Desk Lab decides reads it). The same cut as
+ *  deskSideCut, counted step by step, with the hand taken away either by the capsules (`handMask` null: then `reason`,
+ *  `kept` and `ratio` equal deskSideCut's `reason`, `found` and `ratio`) or by a mask (lw*lh, non-zero = the hand: Apple's
+ *  person mask in DeskVision.swift deskMeasureSide). The grip is always the capsules widened. `instances`: instances in the
+ *  grid; `grip`: those reaching the grip; `spanning`: of those, the ones whose box spans the whole grid (skipped as the
+ *  desk); `largestHandShare`: the share of the largest instance's pixels inside the capsules, 2 places (-1 with no
+ *  instance). A grid or mask of the wrong size is 'no-mask'. Mirrored by DeskMemory.swift deskSideMeasure. */
+export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = null) {
+  const out = { instances: 0, grip: 0, spanning: 0, largestHandShare: -1, kept: false, reason: '', ratio: -1 };
+  if (!(lw > 0 && lh > 0) || labels.length !== lw * lh || (handMask && handMask.length !== lw * lh)) { out.reason = 'no-mask'; return out; }
+  const inCaps = new Uint8Array(lw * lh), touches = new Uint8Array(256), pixels = new Int32Array(256), capsPixels = new Int32Array(256);
+  const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
+  for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
+    const px = x + 0.5, py = y + 0.5, i = y * lw + x, n = labels[i];
+    let hand = false, grip = false;
+    for (const z of zones) {
+      const dx = z[2] - z[0], dy = z[3] - z[1], len2 = dx * dx + dy * dy, qx = px - z[0], qy = py - z[1];
+      const t = len2 > 0 ? Math.max(0, Math.min(1, (qx * dx + qy * dy) / len2)) : 0;
+      const ex = qx - t * dx, ey = qy - t * dy, d2 = ex * ex + ey * ey, g = z[4] * SIDES_GRIP;
+      if (d2 <= g * g) grip = true;
+      if (d2 <= z[4] * z[4]) { hand = true; break; }
+    }
+    if (hand) inCaps[i] = 1;
+    if (grip && n) touches[n] = 1;
+    if (n) { pixels[n]++; if (hand) capsPixels[n]++; if (x < ix0[n]) ix0[n] = x; if (x > ix1[n]) ix1[n] = x; if (y < iy0[n]) iy0[n] = y; if (y > iy1[n]) iy1[n] = y; }
+  }
+  let largest = 0;
+  for (let n = 1; n < 256; n++) if (pixels[n] > 0) { out.instances++; if (largest === 0 || pixels[n] > pixels[largest]) largest = n; }
+  if (largest > 0) out.largestHandShare = Math.round(capsPixels[largest] / pixels[largest] * 100) / 100;
+  const use = new Uint8Array(256);
+  let used = 0;
+  for (let n = 1; n < 256; n++) if (touches[n]) {
+    out.grip++;
+    if (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1) out.spanning++; else { use[n] = 1; used++; }
+  }
+  const mask = handMask ?? inCaps;
+  let count = 0, all = 0, x0 = lw, y0 = lh, x1 = -1, y1 = -1;
+  for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
+    const i = y * lw + x;
+    if (!use[labels[i]]) continue;
+    all++;
+    if (!mask[i]) { count++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  const area = count * s * s;
+  out.ratio = restArea > 0 ? Math.round(area / restArea * 100) / 100 : -1;
+  if (!used) { out.reason = 'no-foreground'; return out; }
+  const box = count > 0 ? [x0, y0, x1 + 1, y1 + 1] : [0, 0, 0, 0];
+  const short = Math.min(box[2] - box[0], box[3] - box[1]) * s;
+  if (area < restArea * SIDES_AREA_MIN) out.reason = all * s * s >= restArea * SIDES_AREA_MIN ? 'only-hand' : 'too-small';
+  else if (area > restArea * SIDES_AREA_MAX) out.reason = 'too-big';
+  else if (short < SIDES_SLIVER) out.reason = 'sliver';
+  else out.kept = true;
+  return out;
+}
+
 /* ── clips (D9): what desk memory saw, so it can run again on a saved clip ── */
 // "LDC1", u32 header length, header JSON { w, h, corners, count }, then per frame: f64 t (ms), u32 hands length,
 // hands JSON (the joints message's hands), w*h brightness bytes. Little-endian. Brightness grid and joints only.

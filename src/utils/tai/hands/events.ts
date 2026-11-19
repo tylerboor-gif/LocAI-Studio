@@ -2,7 +2,8 @@ import { putBenchRun } from '../telemetry/client';
 
 export type HandsEvent = 'intent' | 'receipt' | 'started' | 'observed' | 'proposed' | 'approved' | 'dispatch' | 'result' | 'reconciled' | 'mail' | 'paused' | 'step' | 'denied' | 'restored' | 'camera-request' | 'camera-on' | 'camera-off' | 'gesture-sample' | 'gesture-accepted'
   /* v6.8.7.3 D7, the replicator (numbers and flags only; the pickup-b probes read these) */ | 'replica-standby' | 'replica-lift' | 'replica-spot' | 'replica-gesture' | 'replica-look'
-  /* v6.8.7.3 Desk Lab rework (deskProtocol.ts DeskRecords; the desk-1 probes read these) */ | 'desk-calibrated' | 'desk-sample' | 'desk-relearn' | 'desk-object' | 'desk-select' | 'desk-lift' | 'desk-hold' | 'desk-debug' | 'desk-replay' | 'desk-tai' | 'desk-look' | 'desk-decision' | 'desk-highlight' | 'desk-side' | 'desk-name';
+  /* v6.8.7.3 Desk Lab rework (deskProtocol.ts DeskRecords; the desk-1 probes read these) */ | 'desk-calibrated' | 'desk-sample' | 'desk-relearn' | 'desk-object' | 'desk-select' | 'desk-lift' | 'desk-hold' | 'desk-debug' | 'desk-replay' | 'desk-tai' | 'desk-look' | 'desk-decision' | 'desk-highlight' | 'desk-side' | 'desk-name'
+  /* v6.8.8 D0, only with the Desk Lab's measuring switch on (desk-3-capture-measure reads it) */ | 'desk-side-measure';
 /* v6.8.7.4 D0: the two once-a-second readings (`gesture-sample`, `desk-sample`) used to be a stored row each: two rows a
  * second for as long as the Desk Lab ran (479 in one of Ty's sessions). They are now kept in the page and stored together
  * as one `sample-batch` row every ten seconds, and when the camera stops or the page is hidden. The probes that read them

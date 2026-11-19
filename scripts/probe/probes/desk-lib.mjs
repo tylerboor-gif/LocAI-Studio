@@ -31,6 +31,10 @@ const summaries = rows => of(rows, 'gesture-sample').filter(m => m.summary === t
  * first desk probe of this run began (same commit, same stage), not only since its own question. `own: true` keeps a
  * step to its own seconds (the measurements: shimmer, speed). */
 const stageBegan = new Map();
+/** v6.8.8 D0: the commits whose desk question was answered y, and from when that step read. A later step of the same
+ *  stage that asks nothing (desk3-capture-measure-closeup) reads from there; null when no question was answered y. */
+const confirmed = new Map();
+export const deskStageBegan = ctx => confirmed.get(ctx.identity?.commit ?? '') ?? null;
 /** Ask Ty, wait, read the rows. Returns { result } when the probe can't go on, else { rows }. Shared by every desk probe. */
 export async function askThenRead(ctx, ask, { since: from, own = false } = {}) {
   const ping = await launcher(ctx, '/tai/native/status');
@@ -40,6 +44,7 @@ export async function askThenRead(ctx, ask, { since: from, own = false } = {}) {
   if (!stageBegan.has(key)) stageBegan.set(key, asked);
   const since = from ?? (own ? asked : stageBegan.get(key));
   if (!yes(await ctx.ask(ask))) return { result: { status: 'not-run', code: 'OWNER_SKIPPED' } };
+  confirmed.set(key, since);
   await sleep(ctx.settleMs ?? SAMPLE_SETTLE_MS);
   const { rows, notRunning } = await deskRows(ctx, since);
   if (notRunning) return { result: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } };

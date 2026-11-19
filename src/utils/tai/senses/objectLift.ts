@@ -11,6 +11,7 @@
 // look path (look.ts: showCapture → confirmLook → the owner's turn). It is called only when a replica is enlarged.
 import { launcherPost, nativeConsentGrant, nativeInvoke, NativeCallError } from '../nativeClient';
 import { liftedCapture, type LookCapture } from './look';
+import type { DeskSideMeasureInfo } from './deskProtocol';
 
 export const DESK_LAB_PURPOSE = 'desk-lab';
 export type LiftMiss = 'no-hand' | 'no-object-near-hand' | 'only-the-hand' | 'no-clear-object' | 'vision-failed' | 'no-picture';
@@ -72,6 +73,15 @@ export async function spotObject(deviceId: string, aim: LiftAim, opts: { signal?
     const b = r.box;
     return r.found === true && b ? { found: true, box: { x: unit(b.x), y: unit(b.y), w: unit(b.w), h: unit(b.h) }, ms: Date.now() - t } : { found: false, ms: Date.now() - t };
   } catch { return { found: false, ms: Date.now() - t }; }
+}
+/** v6.8.8 D0, the Desk Lab's measuring switch: one still from the close-up camera measured four ways around the largest
+ *  hand in it (deskMeasure.ts). No picture is made or sent. `restPalm2`: the object's area at rest in square palm lengths,
+ *  from the desk camera's try. Never throws: a still that could not be taken is null. */
+export async function liftMeasure(deviceId: string, restPalm2: number, opts: { signal?: AbortSignal } = {}): Promise<{ hands: number; reason: string | null; measure: DeskSideMeasureInfo | null } | null> {
+  try {
+    const { result: r } = await nativeInvoke<RawLift & { measure?: DeskSideMeasureInfo }>('senses', 'objectLift', 'lift', { deviceId, boxOnly: true, measure: true, restPalm2 }, { consentRef: await grant(), deadlineMs: 15_000, signal: opts.signal, trace: false });
+    return { hands: Number(r.hands) || 0, reason: typeof r.reason === 'string' ? r.reason : null, measure: r.measure && typeof r.measure === 'object' ? r.measure : null };
+  } catch { return null; }
 }
 export function liftNumbers(r: LiftResult): LiftNumbers | null {
   if (!('stillMs' in r)) return null;

@@ -22,6 +22,9 @@
 // steady (DeskSides in DeskMemory.swift), up to four closer views are cut from the part of the picture around that hand
 // (deskFindSide) and held in memory like the at-rest pictures; each try sends `deskSide` {object, side, n, found, width,
 // height, bytes, and when found is false: reason, ratio}. A try that finds nothing adds nothing. Forgotten at Stop.
+// v6.8.8 D0 (measurement only): with `desk.measure: true` on the track call (the Desk Lab's measuring switch, off by
+// default) each try is also measured four ways after its own `deskSide` message, and one `deskSideMeasure` message
+// follows with numbers and reason codes only (DeskVision.swift deskMeasureSide). Without it nothing here changes.
 //   desk   {do: corners | relearn | point | snapshot | clip, …}  acts on the running track: mark the work area again,
 //          learn the desk again, find what Ty points at, report what desk memory sees now (grids at analysis size, for
 //          "Save what the Desk Lab saw"), or record ten seconds of brightness grids and joints to one file in the
@@ -110,6 +113,9 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     // more sides (D5): the picked-up object's tracker and the ids its views are kept under (200001 on)
     private var sides: DeskSides?
     private var sideId = 200000
+    /// v6.8.8 D0: the Desk Lab's measuring switch (`desk.measure` on the track call; set before the run starts, read on
+    /// `queue`). On: each try is also measured four ways after its own message (`deskSideMeasure`). Off: nothing changes.
+    var measureSides = false
     var onFrame: (([String: Any]) -> Void)?
     var onEnd: ((String) -> Void)?
     let deviceId: String
@@ -348,6 +354,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         let crop = CGRect(x: (hand.x0 - grow) * fx, y: (hand.y0 - grow) * fy, width: (hand.x1 - hand.x0 + grow * 2) * fx, height: (hand.y1 - hand.y0 + grow * 2) * fy)
         let zones = deskHandZones(joints, width: image.width, height: image.height)
         let W = image.width, H = image.height
+        let measure = measureSides
         visionQueue.async {
             let seen = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy))
             let png = seen.picture.flatMap { deskPNG($0) }
@@ -365,6 +372,15 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 let why: [String: Any] = found ? [:] : ["reason": reason, "ratio": ratio] as [String: Any]
                 let info: [String: Any] = (["object": object, "side": id, "n": n, "found": found, "width": width, "height": height, "bytes": bytes] as [String: Any]).merging(why) { a, _ in a }
                 DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSide": info] as [String: Any]) } }
+            }
+            // v6.8.8 D0, the measuring switch: the same try measured four ways, after its own message (numbers and
+            // reason codes only; DeskVision.swift deskMeasureSide). `restPalm2`: the area at rest in square palm
+            // lengths of the holding hand now, so the close-up camera can size the object the same way.
+            if measure {
+                var m = deskMeasureSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy))
+                m["object"] = object; m["side"] = id; m["found"] = found; m["reason"] = reason; m["hands"] = joints.count
+                m["restPalm2"] = hand.palm > 0 ? (restArea / (hand.palm * hand.palm) * 100).rounded() / 100 : -1.0
+                DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSideMeasure": m] as [String: Any]) } }
             }
         }
     }
@@ -426,7 +442,7 @@ final class HandPoseModule: BrokerModule {
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "operations": ["track", "desk", "replay"], "readiness": cameraDevices().isEmpty ? "not-applicable" : "ready",
          "readinessReason": cameraDevices().isEmpty ? "No camera is connected." : "", "permission": ["camera": cameraPermission()],
-         "osGating": ["minimum": "26.0"], "writes": "none", "joints": HAND_JOINTS.count, "maxHands": 2, "deskMemory": true]
+         "osGating": ["minimum": "26.0"], "writes": "none", "joints": HAND_JOINTS.count, "maxHands": 2, "deskMemory": true, "measureSides": true]
     }
 
     func shutdown() { running?.end("shutdown"); replaying?.stop() }
@@ -444,10 +460,12 @@ final class HandPoseModule: BrokerModule {
         let fps = (call.args["fps"] as? Double) ?? Double((call.args["fps"] as? Int) ?? 10)
         let preview = (call.args["preview"] as? Bool) ?? false   // default: joints only
         let corners = deskCorners((call.args["desk"] as? [String: Any])?["corners"])
+        let measureSides = ((call.args["desk"] as? [String: Any])?["measure"] as? Bool) == true   // v6.8.8 D0; off unless asked
         Task { @MainActor in
             if cameraPermission() == "not-requested" { _ = await AVCaptureDevice.requestAccess(for: .video) }
             guard cameraPermission() == "granted" else { call.fail("permission", "Camera permission is off for LocAI Senses.", .denied); return }
             let tracker = HandTracker(deviceId: deviceId)
+            tracker.measureSides = measureSides
             var frames = 0
             tracker.onFrame = { frame in frames += 1; call.chunk(frame) }
             tracker.onEnd = { [weak self] reason in

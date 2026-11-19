@@ -295,6 +295,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v688-gate0.tsx',                   // Gate 0: Needs you for the open job only, yellow list marks, spend chip, Checks sheet, no draft flash
   'tests/hub-execution/v688-gate0b.ts',                // Gate 0b: accepted jobs not announced after a restart, Go pressed survives Stop, freeze attribution
   'tests/mounted-ui/v688-gate0b.tsx',                  // Gate 0b: one pill per job, Waiting on you on its own line
+  'tests/live-session/v688-desk-measure.ts',           // D0: the Desk Lab measuring switch: off changes nothing; on records numbers and codes
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
