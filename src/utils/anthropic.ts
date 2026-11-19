@@ -103,6 +103,16 @@ export const CLAUDE_CACHE_READ_MULTIPLIER = 0.1;
 export const CLAUDE_CACHE_WRITE_5M_MULTIPLIER = 1.25;
 export const CLAUDE_CACHE_WRITE_1H_MULTIPLIER = 2;
 
+/**
+ * v6.8.7.5 Gate 10 item 3 — exact cache rates ($/MTok) for table-priced models that have no exact contract. Without them the
+ * pre-send estimate priced newly cached input at the plain input rate, so a first call could settle up to 25% over it.
+ * claude-sonnet-5: Anthropic's pricing table (https://platform.claude.com/docs/en/about-claude/pricing), read 2026-11-19:
+ * input $2, 5-minute cache write $2.50, 1-hour cache write $4, cache hits and refreshes $0.20, output $10.
+ */
+export const CLAUDE_EXACT_CACHE_RATES: Record<string, { cacheWrite: number; cacheWrite1h: number; cachedInput: number; source: string; asOf: string }> = {
+  'claude-sonnet-5': { cacheWrite: 2.5, cacheWrite1h: 4, cachedInput: 0.2, source: 'https://platform.claude.com/docs/en/about-claude/pricing', asOf: '2026-11-19' },
+};
+
 export function claudeCacheReadMultiplier(model: string): number {
   /* v6.6.6.5 — Opus 5.5 cache read $0.20 on $4 input = 0.05×. */
   if (/opus-5-5/i.test(model)) return 0.05;

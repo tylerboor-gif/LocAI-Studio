@@ -157,7 +157,9 @@ await provesAsync({ claim: ['model.integration.rules_in_learn_and_integrate', 'm
     assert.deepEqual(r.root.findAll(n => n.props['data-discovery']).map(n => n.props['data-discovery']), ['gemini:gemini-9-mini'], 'the popover lists only what is new; the older one waits in New models');
     await act(async () => { pill().props.onClick(); });        // closing the popover = the owner has looked
     assert.equal(freshDiscoveries().length, 0, 'acknowledged: nothing is "brand new" any more');
-    assert.equal(r.root.findAll(n => n.props['aria-haspopup'] === 'dialog').length, 0, 'and the pill steps away: it does not count the backlog');
+    /* v6.8.7.5 Gate 10 item 2 — the pill stays, quiet: it does not count the backlog. */
+    assert.equal(r.root.findAll(n => n.props['data-nm-quiet'] === true).length, 1, 'and the pill goes quiet: it does not count the backlog');
+    assert.equal(r.root.findAll(n => n.props.className === 'nm-count').length, 0);
     assert.deepEqual(backlogDiscoveries().map(d => d.model).sort(), ['gemini-9-mini', 'gemini-9-ultra'], 'both remain as the qualification backlog');
     await act(async () => r.unmount());
     await act(async () => { r = TestRenderer.create(<NewModelsSpace />); });

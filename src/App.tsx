@@ -59,6 +59,7 @@ import { getJobs as hubGetJobs } from './utils/hub';
 import { TicketPill, type IntakeProvider } from './components/TicketIntake';
 import { NewModelsIndicator } from './components/NewModelsIndicator';
 import { packetBrief, openPacketDraft, type PacketSurface, type QualificationPacket } from './utils/modelDiscovery';
+import { startModelChecks, type ModelCheckJobs } from './utils/modelCheck';   // v6.8.7.5 Gate 10 item 1
 import { discoverXaiModels } from './utils/api';
 import { HandoffBanner, type LinkedTickets } from './components/HandoffBanner';
 import { registerHandoffHandler, setPendingHandoff, attachReplyAsDiagnosis } from './utils/workHandoff';
@@ -178,7 +179,7 @@ import {
 } from './utils/forge';
 import { GptHomePage } from './pages/GptHome';
 import { GptTips } from './components/GptTips';
-import { fetchOpenAIModels, OPENAI_CHAT_FALLBACK, OPENAI_IMAGE_FALLBACK, OPENAI_CODE_FALLBACK, OPENAI_SYSTEM_PRESETS, OPENAI_CODE_PRESETS, type OpenAIModelInfo } from './utils/openai';
+import { fetchOpenAIModels, catalogReadout as openAiCatalogReadout, OPENAI_CHAT_FALLBACK, OPENAI_IMAGE_FALLBACK, OPENAI_CODE_FALLBACK, OPENAI_SYSTEM_PRESETS, OPENAI_CODE_PRESETS, type OpenAIModelInfo } from './utils/openai';
 import { ChatPage } from './pages/Chat';
 import { ProjectWorkspace, type SendArgs } from './components/ProjectWorkspace';
 /** v6.4 (#4) — additive ledger fields: the Project that incurred a charge and the
@@ -1893,6 +1894,19 @@ export default function App() {
      every handoff, so completed research is never repeated. */
   /* v6.6.6.6 Gate D1 — authenticated with the configured xAI credential. */
   React.useEffect(() => { if (apiKey) void discoverXaiModels(apiKey); }, [apiKey]);
+  /* v6.8.7.5 Gate 10 item 1 — every provider with a key has its model list read shortly after launch and every 4 hours
+     (MODEL_CHECK_INTERVAL_MS), whichever space is open; a list read in the last 10 minutes is not read again. Each job is
+     the same free list call the spaces make, so what it sees is recorded through recordRawCatalog. The jobs are rebuilt
+     each render so the scheduled check always uses the current keys. */
+  const modelCheckJobsRef = React.useRef<() => ModelCheckJobs>(() => ({}));
+  modelCheckJobsRef.current = () => ({
+    ...(openaiKey ? { openai: async () => { const list = await fetchOpenAIModels(openaiKey); setGptModels(list); gptModelsLoadedRef.current = true; gptModelsFetchedAtRef.current = Date.now(); return openAiCatalogReadout().error; } } : {}),
+    ...(claudeKey ? { anthropic: async () => { const cat = await fetchClaudeCatalog(claudeKey); setClaudeModels(cat.models); setClaudeCatalogProblem(cat.problem); return cat.problem ?? undefined; } } : {}),
+    ...(geminiKey ? { gemini: async () => { const cat = await fetchGeminiCatalog(geminiKey); applyGeminiCatalog(cat); return cat.error; } } : {}),
+    ...(kimiKey ? { kimi: async () => { const cat = await fetchKimiCatalog(kimiKey); setKimiModels(cat.models); return cat.error; } } : {}),
+    ...(apiKey ? { xai: async () => ((await discoverXaiModels(apiKey)).length ? undefined : 'the xAI model list could not be read') } : {}),
+  });
+  React.useEffect(() => startModelChecks(() => modelCheckJobsRef.current()), []);
   function routeQualificationPacket(surface: PacketSurface, packet: QualificationPacket) {
     setQualificationRequested({surface,packet});setQualificationRouteError('');
     try {

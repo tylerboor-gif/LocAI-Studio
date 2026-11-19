@@ -7,7 +7,8 @@
 //
 // The paths are the same resource paths LocAI already reads (providerExecution.ts validates a saved runtime with
 // GET /containers/{id}, /sessions/{id}, /environments/{id}, /interactions/{id}), sent as DELETE. They were NOT confirmed
-// against the providers' documentation in this build (the doc hosts were not reachable from the build machine). A path
+// against the providers' documentation in Gate 6b. Gate 7 confirmed OpenAI's and Claude's; Gate 10 corrected Gemini's
+// environment delete from Google's API description (see PATH below). A path
 // a provider does not offer answers with an error, and that shows as "provider copy not deleted", never as deleted.
 import { idbPutStrict } from './idb';
 
@@ -28,7 +29,13 @@ const PATH: Record<ProviderCopyKind, (id: string) => string> = {
   'anthropic-environment': id => `/environments/${encodeURIComponent(id)}`,
   'anthropic-file': id => `/files/${encodeURIComponent(id)}`,
   'gemini-interaction': id => `/interactions/${encodeURIComponent(id)}`,
-  'gemini-environment': id => `/environments/${encodeURIComponent(id)}`,
+  /* v6.8.7.5 Gate 10 item 4 — Google's own API description for generativelanguage v1beta (the discovery document,
+     revision 20261118, read 2026-11-19) lists the environment delete as DELETE v1beta/environments/{id}:delete, with the
+     ":delete" verb. The same document lists NO delete for an interaction: the interactions resource there carries only
+     auth_tokens. The human reference (ai.google.dev/api/interactions-api, now on aistudio.google.com) could not be read
+     from the build machine, so the interaction delete below stays unconfirmed; if Google has none, it fails visibly as
+     "provider copy not deleted" (404 counts as already gone). */
+  'gemini-environment': id => `/environments/${encodeURIComponent(id)}:delete`,
 };
 export const deletePathFor = (c: ProviderCopy) => PATH[c.kind](c.id);
 export const copyLabel = (c: Pick<ProviderCopy, 'kind'>) => LABEL[c.kind];
