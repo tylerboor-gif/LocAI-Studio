@@ -10,7 +10,8 @@
 import type { CapabilityReadiness, TaiCapability, CapabilityEffect } from '../contracts';
 import type { NativeApp, NativeConsentCapability, NativeModuleManifest } from '../nativeClient';
 import { nativeCapabilities, nativeConsent } from '../nativeClient';
-import { DECLARED_CAPABILITIES, type DeclaredCapability } from './declared';
+import { DECLARED_CAPABILITIES, HUB_CAPABILITY_ID, type DeclaredCapability } from './declared';
+import { loadHubLimits, missingLimit, type HubLimits } from '../hub/hubLimits';
 import { deriveApproval } from './policy';
 import { loadShortcutPrefs, type ShortcutPrefsDoc } from '../shortcutPrefs';
 import { loadCloudPrefs, type CloudPrefs } from '../cloudPrefs';
@@ -29,6 +30,10 @@ export interface ResolverInputs {
   reserved: Record<string, boolean | null>;
   /** Is a host navigator registered (TAI is mounted in the app)? */
   navigator: boolean;
+  /** v6.8.7.5 Gate 8: is the Hub's engine registered with TAI (hub/taiHub.ts)? Absent: read live. */
+  hub?: boolean;
+  /** v6.8.7.5 Gate 8: the owner's two limits for Hub jobs TAI starts. Absent: read live. */
+  hubLimits?: HubLimits;
 }
 
 export interface CapabilitySnapshot {
@@ -53,7 +58,8 @@ export function readinessOf(d: DeclaredCapability, inp: ResolverInputs): { readi
   const r = d.readinessFrom;
   switch (r.kind) {
     case 'always': return { readiness: 'ready', source: 'LocAI code' };
-    case 'host': return inp.navigator ? { readiness: 'ready', source: 'host navigator' } : { readiness: 'unavailable', reason: 'TAI is not mounted in the app.', source: 'host navigator' };
+    case 'host': if (r.check === 'hub') return (inp.hub ?? hubProbe()) ? { readiness: 'ready', source: 'the Hub in this window' } : { readiness: 'not-ready', reason: 'The Hub is not loaded in this window yet.', source: 'the Hub in this window' };
+      return inp.navigator ? { readiness: 'ready', source: 'host navigator' } : { readiness: 'unavailable', reason: 'TAI is not mounted in the app.', source: 'host navigator' };
     case 'not-in-this-build': return { readiness: 'unavailable', reason: r.reason, source: 'declared' };
     case 'reserved-shortcut': {
       const present = inp.reserved[r.name];
@@ -120,6 +126,7 @@ function consentOf(d: DeclaredCapability, inp: ResolverInputs): { inPlace: boole
 function switchOf(d: DeclaredCapability, inp: ResolverInputs): { on: boolean; source: string } {
   if (d.switchFrom === 'not-switchable') return { on: true, source: 'always on (no switch)' };
   if (d.switchFrom === 'cloud-pref') return { on: inp.cloud.appleCloud === true, source: 'cloud-lane settings · Apple Cloud' };
+  if (d.defaultOff) return { on: (inp.shortcuts.capabilitiesOn ?? []).includes(d.id), source: 'capability switches (off until you turn it on)' };
   return { on: !(inp.shortcuts.capabilitiesOff ?? []).includes(d.id), source: 'capability switches' };
 }
 
@@ -128,6 +135,7 @@ function fromDeclared(d: DeclaredCapability, inp: ResolverInputs): TaiCapability
   const ready = readinessOf(d, inp), consent = consentOf(d, inp), sw = switchOf(d, inp);
   const approval = d.effect === 'read'
     ? deriveApproval({ effect: d.effect, consentInPlace: consent.inPlace, existingCard: consent.card })
+    : d.effect === 'spend' ? deriveApproval({ effect: d.effect, ownerSpendLimits: d.id === HUB_CAPABILITY_ID && !missingLimit(inp.hubLimits ?? loadHubLimits()) })
     : deriveApproval({ effect: d.effect, defaultChoice, ownerStricter: d.consentFrom.kind === 'card' ? 'ask' : null, choiceSource: consent.source });
   const access = accessOf(d, inp);
   return { ...base, readiness: ready.readiness, ...(ready.reason ? { readinessReason: ready.reason } : {}), approval, enabled: sw.on, ...(access ? { access } : {}),
@@ -174,6 +182,9 @@ export function resolveTaiCapabilities(inp: ResolverInputs): CapabilitySnapshot 
 const RESERVED = ['TAI Save to Notes', 'TAI Read Note', 'TAI Cloud', 'TAI ChatGPT'];
 let reservedCache: { at: number; value: Record<string, boolean | null> } | null = null;
 let navigatorProbe: () => boolean = () => false;
+/** v6.8.7.5 Gate 8: is the Hub's engine registered with TAI? (hub/taiHub.ts sets the probe.) */
+let hubProbe: () => boolean = () => false;
+export function setCapabilityHubProbe(f: () => boolean) { hubProbe = f; }
 export function setCapabilityNavigatorProbe(f: () => boolean) { navigatorProbe = f; }
 export const navigatorAvailable = () => navigatorProbe();
 export function resetCapabilityInputsForTests() { reservedCache = null; }

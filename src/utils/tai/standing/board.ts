@@ -23,10 +23,12 @@ export function updateLoops(prev: readonly OpenLoop[], now: number, src: { jobs:
     const id = `job:${j.id}`, open = j.state === 'queued' || j.state === 'running' || j.state === 'waiting-on-you';
     if (j.origin !== 'conversation') continue;
     const l = byId.get(id);
-    if (open && !l) byId.set(id, { id, what: j.title, owner: j.state === 'waiting-on-you' ? 'ty' : 'tai', due: null, from: j.state === 'waiting-on-you' ? 'unfinished-job' : 'job', ref: j.id, state: 'open', createdAt: j.createdAt ?? now });
+    // Gate 8: a Hub job TAI started waits on Ty because a member asked or the plan waits for Go, never because of a restart.
+    if (open && !l) byId.set(id, { id, what: j.title, owner: j.state === 'waiting-on-you' ? 'ty' : 'tai', due: null, from: j.state === 'waiting-on-you' && !j.hub ? 'unfinished-job' : 'job', ref: j.id, state: 'open', createdAt: j.createdAt ?? now });
     if (l && l.state === 'open') {
       if (!open) { l.state = 'done'; l.closedAt = now; }
-      else if (j.state === 'waiting-on-you') { l.owner = 'ty'; l.from = 'unfinished-job'; }
+      else if (j.state === 'waiting-on-you') { l.owner = 'ty'; if (!j.hub) l.from = 'unfinished-job'; }
+      else if (j.hub) l.owner = 'tai';
     }
   }
   for (const n of src.noticed) {
@@ -59,7 +61,7 @@ export function suggest(o: { now: number; mac: MacReading | null; jobs: readonly
   const big = o.mac && o.mac.seeApps && (o.mac.memoryPressure === 'warning' || o.mac.memoryPressure === 'critical')
     ? o.mac.topByMemory.find(a => !a.ours && !a.protected && a.name && (a.bytes ?? 0) >= 1.5 * 1024 ** 3) : undefined;
   if (big?.name && offered('quit-app', o.dismissals, o.now)) out.push({ id: `quit-app:${big.name}`, kind: 'quit-app', text: `Quit ${big.name} to free some memory? (${((big.bytes ?? 0) / 1024 ** 3).toFixed(1)} GB)`, action: { kind: 'quit-app', app: big.name } });
-  const waiting = o.jobs.find(j => j.state === 'waiting-on-you' && j.origin === 'conversation');
+  const waiting = o.jobs.find(j => j.state === 'waiting-on-you' && j.origin === 'conversation' && !j.hub);
   if (waiting && offered('rerun-job', o.dismissals, o.now)) out.push({ id: `rerun-job:${waiting.id}`, kind: 'rerun-job', text: `Run “${waiting.title}” again? A restart interrupted it.`, action: { kind: 'rerun-job', jobId: waiting.id } });
   const old = o.loops.find(l => l.state === 'open' && l.owner === 'ty' && o.now - l.createdAt >= LOOP_OLD_MS);
   if (old && offered('loop-done', o.dismissals, o.now)) out.push({ id: `loop-done:${old.id}`, kind: 'loop-done', text: `Still on your list: ${old.what}. Done with it?`, action: { kind: 'loop-done', loopId: old.id } });

@@ -162,6 +162,54 @@ export function buildRow(job: HubJob, open: { total: number; kinds: Record<strin
   };
 }
 
+// ── v6.8.7.5 Gate 8 — stage hub-tai (parts start and answer): the newest Hub job TAI started ──
+export const HUB_TAI_SUITE = 'hub-tai';
+/** Counts and flags only. Never Ty's words, a question, an answer or a name. Amounts are whole cents. */
+export interface TaiRow {
+  /** The switch and the limits as they are NOW (reported, not judged: Checkpoint 4 switches the Hub off before the probe). */
+  hubOn: boolean; perJobSet: boolean; perDaySet: boolean; refusedWhileOff: number;
+  /** The newest job TAI started, and what was true when it started. */
+  startedByTai: boolean; startedSwitchOn: boolean; startedLimitsSet: boolean;
+  planning: boolean; planReady: boolean; estimateKnown: boolean; estimateCents: number; perJobCents: number; estimateInsidePerJob: boolean;
+  todayCents: number; perDayCents: number; todayInsidePerDay: boolean; planCheckOk: boolean;
+  goPressed: boolean; goByTai: boolean; waitingOnYou: boolean; accepted: boolean; stopped: boolean;
+  /** Questions: asked by a member or the Lead, relayed to Ty by TAI, answers TAI carried back (and how many were spoken),
+   *  answers TAI gave from what Ty said earlier, and for the carried ones how many reached the member once or more than once. */
+  questionsAsked: number; questionsOpen: number; questionsRelayed: number; answersCarried: number; answersSpoken: number; answeredFromFact: number;
+  answersReachedOnce: number; answersReachedTwice: number;
+  openWorst: number; openEvents: number; openReply: number; openDesk: number; openPoll: number; openWarm: number; openCall: number; openHub: number; launcherWaitWorstMs: number;
+}
+export interface TaiFacts {
+  hubOn: boolean; perJobUsd: number | null; perDayUsd: number | null; todayUsd: number; refusedWhileOff: number;
+  /** TAI's reading of the job: 'planning' | 'asking' | 'plan-ready' | 'working' | 'result' | 'accepted' | 'stopped' | 'held'. */
+  phase: string; estimateUsd: number | null;
+  stats: { startedSwitchOn: boolean; startedLimitsSet: boolean; relayed: number; carried: number; spoken: number; fromFact: number; goByTai: number; carriedIds: readonly string[] };
+}
+const cents = (n: number | null | undefined) => Math.max(0, Math.round((Number(n) || 0) * 100));
+/** Pure. `job` is the newest job TAI started (null when there is none). */
+export function taiRow(job: HubJob | null, f: TaiFacts, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null): TaiRow {
+  const kind = (k: string) => Math.max(0, Math.round(Number(open?.kinds?.[k]) || 0));
+  const thread = job?.thread ?? [], briefQs = job?.brief?.questions ?? [];
+  const memberQs = thread.filter(m => m.kind === 'question');
+  // How many answers reached each question TAI carried: a thread answer per member question; a recorded answer per brief question.
+  const reached = f.stats.carriedIds.map(id => briefQs.some(q => q.id === id) ? (briefQs.find(q => q.id === id)?.answer ? 1 : 0) : thread.filter(m => m.kind === 'answer' && m.replyTo === id).length);
+  const jobUsd = job && f.estimateUsd != null ? (Number(job.totalUsd) || 0) + f.estimateUsd : null;
+  const check = job ? planCheck(job) : null;
+  return {
+    hubOn: f.hubOn, perJobSet: f.perJobUsd != null, perDaySet: f.perDayUsd != null, refusedWhileOff: Math.max(0, Math.round(f.refusedWhileOff)),
+    startedByTai: !!job?.tai, startedSwitchOn: !!job && f.stats.startedSwitchOn, startedLimitsSet: !!job && f.stats.startedLimitsSet,
+    planning: f.phase === 'planning', planReady: !!job && job.tasks.length > 0, estimateKnown: f.estimateUsd != null, estimateCents: cents(jobUsd), perJobCents: cents(f.perJobUsd),
+    estimateInsidePerJob: jobUsd != null && f.perJobUsd != null && jobUsd <= f.perJobUsd,
+    todayCents: cents(f.todayUsd), perDayCents: cents(f.perDayUsd), todayInsidePerDay: f.perDayUsd != null && f.todayUsd <= f.perDayUsd, planCheckOk: !!check?.ok,
+    goPressed: !!job?.consentAt, goByTai: f.stats.goByTai > 0, waitingOnYou: ['asking', 'plan-ready', 'result', 'held'].includes(f.phase), accepted: f.phase === 'accepted', stopped: f.phase === 'stopped',
+    questionsAsked: memberQs.length + briefQs.length, questionsOpen: memberQs.filter(m => m.status === 'open').length + briefQs.filter(q => !q.answer).length,
+    questionsRelayed: f.stats.relayed, answersCarried: f.stats.carried, answersSpoken: f.stats.spoken, answeredFromFact: f.stats.fromFact,
+    answersReachedOnce: reached.filter(n => n === 1).length, answersReachedTwice: reached.filter(n => n > 1).length,
+    openWorst: Math.max(0, Math.round(open?.total ?? 0)), openEvents: kind('events'), openReply: kind('reply'), openDesk: kind('desk'), openPoll: kind('poll'), openWarm: kind('warm'), openCall: kind('call'), openHub: kind('hub'),
+    launcherWaitWorstMs: Math.max(0, Math.round(Number(launcherWaitMs) || 0)),
+  };
+}
+
 /** What the open artifact asked the host for while you used it, as counts. Pure. */
 export interface PlayRow {
   receipts: number;

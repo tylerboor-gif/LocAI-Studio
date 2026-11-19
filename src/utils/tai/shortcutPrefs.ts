@@ -41,6 +41,8 @@ export interface ShortcutPrefsDoc { version: 1; shortcuts: KnownShortcut[]; list
    *  store). `letTaiDecide` (default on) lets the Apple model call read capabilities itself; `capabilitiesOff` lists the
    *  code-declared capability ids the owner switched off. A shortcut's own switch is `enabled` on its row. */
   letTaiDecide?: boolean; capabilitiesOff?: string[];
+  /** v6.8.7.5 Gate 8 — capabilities that are off until the owner turns them on (the Hub): the ids switched ON. */
+  capabilitiesOn?: string[];
   /** v6.8.6.2 Gate E — capabilities whose verified outcomes the owner does not want remembered. */
   verifiedMemoryOff?: string[];
   /** v6.8.6.2 Gate S R1 (NOTES-01) — whether each reserved shortcut (TAI Save to Notes, TAI Read Note, TAI Cloud, TAI
@@ -69,6 +71,7 @@ export function loadShortcutPrefs(): ShortcutPrefsDoc {
     memory = v && v.version === 1 && Array.isArray(v.shortcuts)
       ? { version: 1, shortcuts: v.shortcuts.filter(valid).map(tidyRow).slice(0, MAX), listedAt: Number.isFinite(v.listedAt) ? v.listedAt : null, folderMissing: typeof v.folderMissing === 'boolean' ? v.folderMissing : null,
           ...(typeof v.letTaiDecide === 'boolean' ? { letTaiDecide: v.letTaiDecide } : {}),
+          ...(Array.isArray(v.capabilitiesOn) ? { capabilitiesOn: v.capabilitiesOn.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(Array.isArray(v.capabilitiesOff) ? { capabilitiesOff: v.capabilitiesOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(v.reservedPresent && typeof v.reservedPresent === 'object' ? { reservedPresent: Object.fromEntries(Object.entries(v.reservedPresent as Record<string, unknown>).filter(([k, x]) => k.length <= 100 && typeof x === 'boolean').slice(0, 10)) as Record<string, boolean> } : {}),
           ...(Array.isArray(v.verifiedMemoryOff) ? { verifiedMemoryOff: v.verifiedMemoryOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}) }
@@ -128,9 +131,11 @@ export function setLetTaiDecide(on: boolean): void { save({ ...loadShortcutPrefs
 /** A code-declared capability's switch (absent from the off list = on). */
 export const capabilitySwitchOn = (id: string) => !(loadShortcutPrefs().capabilitiesOff ?? []).includes(id);
 export function setCapabilitySwitch(id: string, on: boolean): void {
-  const doc = loadShortcutPrefs(), off = new Set(doc.capabilitiesOff ?? []);
-  if (on) off.delete(id); else off.add(id);
-  save({ ...doc, capabilitiesOff: [...off].slice(0, 200) });
+  // Both lists are kept: "off" for capabilities that start on, "on" for the ones that start off (the Hub). The resolver
+  // reads the one that applies to the capability (capabilities/resolve.ts switchOf).
+  const doc = loadShortcutPrefs(), off = new Set(doc.capabilitiesOff ?? []), onSet = new Set(doc.capabilitiesOn ?? []);
+  if (on) { off.delete(id); onSet.add(id); } else { off.add(id); onSet.delete(id); }
+  save({ ...doc, capabilitiesOff: [...off].slice(0, 200), capabilitiesOn: [...onSet].slice(0, 200) });
 }
 /** A shortcut's own switch (absent = on). */
 export const shortcutSwitchOn = (name: string) => loadShortcutPrefs().shortcuts.find(s => s.name === name)?.enabled !== false;

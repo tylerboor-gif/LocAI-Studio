@@ -18,7 +18,7 @@ import { nativeConsentDisarm } from '../utils/tai/nativeClient';
 import type { CapabilitySnapshot } from '../utils/tai/capabilities/resolve';
 
 const METHOD_LABEL: Record<TaiCapability['method'], string> = {
-  'native-sense': 'Senses on this Mac', shortcut: 'Shortcuts', 'host-rule': 'LocAI itself', 'conductor-retrieval': 'Look-ups with your approval', memory: 'Memory', 'cloud-lane': 'Cloud brains', 'hub-escalation': 'Later builds',
+  'native-sense': 'Senses on this Mac', shortcut: 'Shortcuts', 'host-rule': 'LocAI itself', 'conductor-retrieval': 'Look-ups with your approval', memory: 'Memory', 'cloud-lane': 'Cloud brains', 'hub-escalation': 'The Hub',
 };
 const METHOD_ORDER: TaiCapability['method'][] = ['native-sense', 'host-rule', 'shortcut', 'conductor-retrieval', 'memory', 'cloud-lane', 'hub-escalation'];
 const EFFECT: Record<string, string> = { read: 'Looks up', configure: 'Changes a setting', create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect' };

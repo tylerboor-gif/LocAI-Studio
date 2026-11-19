@@ -34,6 +34,35 @@ export const deskRouterInstructions = (factLine: string) => `${ROUTER_INSTRUCTIO
 /** The desk field of a typed decision: one of its three choices, or none for anything else. */
 export function deskLookOf(values: unknown): 'none' | 'object' | 'desk' { const v = (values as Record<string, unknown> | null)?.needs_desk_look; return v === 'object' || v === 'desk' ? v : 'none'; }
 
+/* v6.8.7.5 Gate 8 (TAI at the controls): while the Hub's engine is registered with TAI, the same decision gains one
+ * field, `work_size`: is this message answered in the conversation, or is it real work for the Hub's crew? It is judged
+ * by the amount of work the message asks for, never by its wording: there is no phrase list anywhere. While TAI has Hub
+ * jobs of its own, a second field, `hub_request`, says whether the message is about one of them (and `hub_job` which).
+ * The instructions carry the Hub's fact line (hub/taiHub.ts hubFactLine). Without the Hub the schema and the
+ * instructions are exactly the ones above. Rules only guard afterwards (the switch, the limits). */
+export const WORK_SIZES = Object.freeze(['reply', 'job'] as const);
+export const WORK_SIZE_FIELD = Object.freeze({ name: 'work_size', kind: 'enum', choices: [...WORK_SIZES],
+  description: 'How much work does the message ask for? reply: it can be answered here, in one reply: a question, a fact or a lookup, a sum, advice, an explanation, a summary, a short piece of writing, or anything about the owner’s own calendar, files or settings. job: it asks for something to be made that takes a crew real work: several steps, one or more files, a program, a page or a document built and checked, minutes of work rather than seconds. When unsure, reply.' } as const);
+export const HUB_REQUESTS = Object.freeze(['none', 'report', 'answer', 'stop', 'decide'] as const);
+export const HUB_JOB_CHOICES = Object.freeze(['none', '1', '2', '3', '4'] as const);
+export const HUB_REQUEST_FIELD = Object.freeze({ name: 'hub_request', kind: 'enum', choices: [...HUB_REQUESTS],
+  description: 'Is the message about one of the Hub jobs listed in the instructions? report: it asks how that job is going or what it found. answer: it is the owner’s answer to the question that job is waiting on. stop: it asks to stop that job. decide: it asks TAI to accept the job’s result or send it back, raise a spending limit, or approve something the job is waiting on. none: anything else, including every message when no listed job fits.' } as const);
+export const HUB_JOB_FIELD = Object.freeze({ name: 'hub_job', kind: 'enum', choices: [...HUB_JOB_CHOICES], description: 'The number of the listed Hub job the message is about; none when hub_request is none or it is not clear which.' } as const);
+/** The schema with the Hub's fields (and the desk's, when the desk is live too). `jobs`: TAI has Hub jobs listed in the fact line. */
+export function hubRouterSchema(o: { desk?: boolean; jobs?: boolean }) {
+  return Object.freeze({ name: ROUTER_SCHEMA.name, fields: [...ROUTER_SCHEMA.fields, ...(o.desk ? [DESK_LOOK_FIELD] : []), WORK_SIZE_FIELD, ...(o.jobs ? [HUB_REQUEST_FIELD, HUB_JOB_FIELD] : [])] });
+}
+export const hubRouterInstructions = (base: string, factLine: string) => `${base} ${factLine}`;
+/** The Hub fields of a typed decision. Anything that is not one of the choices is the quiet one (reply / none). A turn
+ *  the same decision calls fast-lane-ok is a reply whatever `work_size` says: a quick lookup is never a job. */
+export function hubFieldsOf(values: unknown): { workSize: 'reply' | 'job'; hubRequest: typeof HUB_REQUESTS[number]; hubJob: number | null } {
+  const o = (values ?? {}) as Record<string, unknown>;
+  const workSize = o.work_size === 'job' && o.fast_lane_ok !== true ? 'job' : 'reply';
+  const hubRequest = (HUB_REQUESTS as readonly string[]).includes(String(o.hub_request)) ? o.hub_request as typeof HUB_REQUESTS[number] : 'none';
+  const n = Number(o.hub_job);
+  return { workSize, hubRequest, hubJob: hubRequest !== 'none' && Number.isInteger(n) && n >= 1 && n <= 4 ? n : null };
+}
+
 export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean }
 
 /** Strict validation of a typed decision. Apple's schema-constrained output should always pass; a fixture or a

@@ -25,6 +25,7 @@ import { fileSearchRequest } from '../senses/spotlight';
 import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, calendarToolRequest } from '../senses/calendarRange';
 import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import { effectiveRestrictions } from '../sourcePolicy';
+import { hubSense, type HubFact, type HubSense } from '../hub/seam';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -52,8 +53,13 @@ export interface RouteDecision {
   needsDeskLook?: 'none' | 'object' | 'desk';
   /** v6.8.7.4 D1.1: the typed decision was begun on the partial transcript, before the turn closed. */
   earlyRoute?: boolean;
+  /** v6.8.7.5 Gate 8: with the Hub registered, the decision's own reading of the amount of work (a reply here, or a job
+   *  for the Hub's crew), and whether the message is about one of TAI's Hub jobs (and which, by its number in the fact line). */
+  workSize?: 'reply' | 'job';
+  hubRequest?: 'none' | 'report' | 'answer' | 'stop' | 'decide';
+  hubJob?: number | null;
 }
-export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; deskFact?: string }) => Promise<RouteDecision>;
+export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; deskFact?: string; hub?: { fact: string; jobs: boolean } }) => Promise<RouteDecision>;
 export type HybridEvent =
   | { type: 'routed'; decision: RouteDecision }
   | { type: 'answered'; decisionId: string; by: AnsweredBy; escalationReason?: string }
@@ -105,7 +111,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** v6.8.7.3 Desk Lab rework (D11): the desk as a sense (default: the Desk Lab's own, senses/deskSense.ts). */
   desk?: Pick<DeskSense, 'fact' | 'look' | 'nameRequest' | 'refusal'> & Partial<Pick<DeskSense, 'decided' | 'prepare'>>;
   /** v6.8.7.4 D1.1: start Qwen alongside the typed decision on a turn the pre-screen flags (default: the saved setting). */
-  qwenHeadStart?: () => boolean }): HybridBrain {
+  qwenHeadStart?: () => boolean;
+  /** v6.8.7.5 Gate 8: the Hub as the turn sees it (default: the one the app registered, hub/seam.ts; none: no Hub). */
+  hub?: HubSense | null }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
@@ -131,8 +139,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     try { if ((opts.desk ?? deskSense).fact()) return false; } catch { return false; }
     return true;
   };
+  /* v6.8.7.5 Gate 8: the Hub, when the app has registered it. Its fact line rides the typed decision (one more field,
+     `work_size`; `hub_request` while TAI has Hub jobs), and the decision's answer is acted on below. */
+  const hubNow = (): HubSense | null => (opts.hub === undefined ? hubSense() : opts.hub);
+  const hubState = (f: HubFact | null) => (f ? { hub: { fact: f.fact, jobs: f.jobs } } : {});
   const unregisterEarly = registerEarlyWork<RouteDecision | null>('routing-decision', async (text, signal) =>
-    waitsOnDecision(text) ? route(text, { turnIndex: -1, signal }, { appleReady }) : null);
+    waitsOnDecision(text) ? route(text, { turnIndex: -1, signal }, { appleReady, ...hubState(hubNow()?.fact() ?? null) }) : null);
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
     source: 'qwen-apple', label: 'Qwen + Apple Intelligence', streaming: true,
@@ -226,6 +238,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // Only a turn Ty made here, typed or spoken in the conversation: never a remote device's turn, a trigger's, or one the
       // wake word started (those keep their own look rules).
       const deskTurn = deskTurnIsMine(context);
+      // v6.8.7.5 Gate 8: what the decision is told about the Hub this turn (null: no Hub; the decision is unchanged).
+      const hub = hubNow(), hubLine: HubFact | null = hub && !calendarAsk && !context.hostRead ? hub.fact() : null;
       const desk = opts.desk ?? deskSense, deskFact = !deskTurn || calendarAsk || lookFor(text) || lookRequest(text) || lookClarifying() ? null : desk.fact();
       let deskRouted: RouteDecision | null = null;
       // D12: "call this the capo" names what he is indicating. LocAI answers; no model, no look.
@@ -245,7 +259,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         if (want !== 'none') desk.prepare?.(want);
         if (want === 'none' && appleReady && !deterministicIntent(text) && preScreen(text, { previousAnsweredBy: lastAnsweredBy }).flagged) {
           desk.prepare?.();
-          deskRouted = await timedWait(id, 'desk-decision', route(text, context, { appleReady, deskFact: deskFactLine(deskFact) })).catch(e => { if (context.signal?.aborted) throw e; return null; });
+          deskRouted = await timedWait(id, 'desk-decision', route(text, context, { appleReady, deskFact: deskFactLine(deskFact), ...hubState(hubLine) })).catch(e => { if (context.signal?.aborted) throw e; return null; });
           want = deskRouted?.needsDeskLook ?? 'none'; by = 'router';
           desk.decided?.(want, !deskRouted || deskRouted.tier !== 'apple-model', Math.round(deskRouted?.routeMs ?? -1));
           if (want === 'object' && !deskFact.indicated) want = 'desk';   // nothing is indicated: the whole desk, numbers drawn on
@@ -267,7 +281,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           }
         }
       }
-      const routeOnce: TurnRouter = (t, c, s) => deskRouted ? Promise.resolve(deskRouted) : route(t, c, s);
+      let hubFact: HubFact | null = null;   // set below, once LocAI's own rules have had the turn (a look, a file search, a calendar turn is never a Hub turn)
+      const routeOnce: TurnRouter = (t, c, s) => deskRouted ? Promise.resolve(deskRouted) : route(t, c, { ...s, ...hubState(hubFact) });
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
         : fileSearchRequest(text)
@@ -281,6 +296,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
             : calendarToolRequest(text)
               ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question LocAI does not read itself (LocAI rule): the model reads it with its tool.' }
               : null;
+      hubFact = decision0 ? null : hubLine;
       // v6.8.7.3 D1: Automatic on macOS 27 takes the typed decision alongside Apple's answer (parallel) or after LocAI's
       // pre-screen; a speculative Apple answer is adopted only when the decision (or the hold running out) says Apple.
       let speculative: SpeculativeApple | null = null;
@@ -294,8 +310,16 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const early = takeEarly<RouteDecision | null>('routing-decision', text);
         const d = early ? await early.catch(() => null) : null;
         if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-        return d ? { ...d, earlyRoute: true } : route(text, context, { appleReady });
+        return d ? { ...d, earlyRoute: true } : route(text, context, { appleReady, ...hubState(hubFact) });
       };
+      // v6.8.7.5 Gate 8 (size decides): with the Hub switched on, a turn LocAI's own light rules do not recognize takes the
+      // typed decision before anyone answers, so a request that is real work is never answered as chat by a short reply
+      // that went ahead. The flow below reuses this decision; it never takes a second one. With the switch off nothing
+      // here waits.
+      if (hub && hubFact && hub.awaited() && appleReady && !deskRouted && !deterministicIntent(text)) {
+        const d = await timedWait(id, 'routing-decision', typedDecision()).catch(e => { if (context.signal?.aborted) throw e; return null; });
+        if (d) deskRouted = d;
+      }
       const decided = decision0 ?? localRoute(text, policy) ?? await timedWait(id, 'routing-decision', async (): Promise<RouteDecision> => {
         if (!policy || !conversationRoutingActive(policy) || !appleReady) return routeOnce(text, context, { appleReady });
         const screen = preScreen(text, { previousAnsweredBy: lastAnsweredBy });
@@ -331,6 +355,22 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       });
       // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on
       // calendar_read four times and its generation failed); Qwen answers, and only the confirmed preview card writes.
+      // v6.8.7.5 Gate 8: the decision says this is work for the Hub's crew, or is about one of TAI's Hub jobs. LocAI acts on
+      // it through the Hub's own commands and says what happened; no model writes that reply. Null: not a Hub turn.
+      const hubTaken = deskRouted as RouteDecision | null, hubDecided = decided as RouteDecision;
+      const hubRead: RouteDecision | null = !hubFact || decision0 ? null : hubTaken?.workSize ? hubTaken : hubDecided.workSize ? hubDecided : null;
+      if (hub && hubFact && hubRead && (hubRead.workSize === 'job' || (hubRead.hubRequest ?? 'none') !== 'none')) {
+        const said = await timedWait(id, 'hub', hub.run({ workSize: hubRead.workSize, hubRequest: hubRead.hubRequest, hubJob: hubRead.hubJob }, text, context, hubFact));
+        if (said != null) {
+          (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop();
+          noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
+          brain.onEvent?.({ type: 'routed', decision: hubRead });
+          context.onRoute?.({ decisionId: hubRead.decisionId, tier: hubRead.tier, intent: 'hub', answeredBy: 'none',
+            reason: `The routing decision read this as ${hubRead.workSize === 'job' && (hubRead.hubRequest ?? 'none') === 'none' ? 'work for the Hub’s crew (a job, by the amount of work)' : `about a Hub job (${hubRead.hubRequest})`}: LocAI acted through the Hub’s own commands and said what happened; no model wrote the reply.` });
+          context.onText?.(said);
+          return settle('none', said);
+        }
+      }
       const change = decided.intent === 'calendar' && calendarChangeRequest(text);
       const decision: RouteDecision = change ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} A calendar change request: Apple's calendar tool only reads, so Qwen answers; only the confirmed preview card writes.` }
         : decided.intent === 'calendar' && decided.answer === 'qwen' && appleTools.includes('calendar_read')

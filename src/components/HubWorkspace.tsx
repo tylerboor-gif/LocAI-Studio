@@ -37,6 +37,7 @@ import { setPreviewScope } from '../utils/preview';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
 import { subscribeTicketJobRequests, takeTicketJobRequest } from '../utils/hubBuild';
+import { subscribeOpenHubJob, takeOpenHubJobRequest } from '../utils/tai/hub/seam';
 import { HubBuildSheet, showBuildSheet, useBuildSheetJob } from './HubBuildSheet';
 import { defaultTextModel } from '../utils/modelDefaults';
 /* ── HubWorkspace (v6.1) — Hub Rev. 2 ────────────────────────────────────────
@@ -372,6 +373,16 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     return subscribeTicketJobRequests(take);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the setters are stable; the crew is read when a request arrives
   }, [commands, pickedCrew]);
+  /* v6.8.7.5 Gate 8 — "Open in the Hub" on a TAI job's row (Today): select that job, on its conversation. One hook. */
+  useEffect(() => {
+    const take = () => {
+      const id = takeOpenHubJobRequest(); if (!id || !jobs.some(j => j.id === id)) return;
+      setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(id); setView('job');
+    };
+    take();
+    return subscribeOpenHubJob(take);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the setters are stable; the jobs are read when a request arrives
+  }, [jobs]);
   /* Gate 5 — "Watch this check": open the result and replay the check's steps in the viewer at human speed. */
   const watchCheck = (criterionId: string) => {
     const script = job?.acceptanceContract?.criteria.find(c => c.id === criterionId)?.script;

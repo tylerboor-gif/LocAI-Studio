@@ -37,7 +37,9 @@ export interface StartBrief { ask?: string; acceptance?: string | readonly strin
   /** v6.8.7.5 Gate 6a — the never-run draft whose settings the box's "change" edited; it becomes this job. */
   draftId?: string;
   /** v6.8.7.5 Gate 7 — "Fix with the Hub": the brief is this GitHub ticket, and the job is a code job on this repository. */
-  ticket?: { ticketId: string; rootId: string } }
+  ticket?: { ticketId: string; rootId: string };
+  /** v6.8.7.5 Gate 8 — TAI started it from your words: the job is marked, so it also shows on Today as a TAI job. */
+  startedBy?: 'tai' }
 
 const refuse = (reason: string): CommandResult => ({ ok: false, reason });
 const jobOf = (jobId: string): HubJob | undefined => getJobs().find(j => j.id === jobId);
@@ -104,6 +106,7 @@ export function hubCommands(deps: HubEngineDeps) {
     const job = draft ? { ...draft, name, goal, settings: { ...draft.settings, ...brief.settings }, updatedAt: Date.now() }
       : brief.projectId ? newJob(name, brief.projectId, goal, brief.settings) : newJobForProject(name, null, goal, brief.settings);
     if (stored) job.brief = stored;
+    if (brief.startedBy === 'tai') job.tai = { startedAt: Date.now() };
     job.roles = brief.roles ?? [];
     if (ticket && input.ticket) {
       /* In the remote lane every worker task is a remote gate, and a gate needs a member that may write. A read-only

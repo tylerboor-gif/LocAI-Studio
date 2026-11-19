@@ -1,4 +1,5 @@
 import { requestTicketJob } from './utils/hubBuild';
+import { registerTaiHub } from './utils/tai/hub/hubHostApp';
 import {ResearchTargetPill} from './components/ResearchTargetPill';
 import { GeminiTierNotice } from './components/GeminiTierNotice';
 import {snapshotResearch,researchDraft,researchHubSeed} from './utils/researchTarget';
@@ -2633,6 +2634,11 @@ export default function App() {
       (table as Partial<Record<Speaker, typeof onSpend>>)[provider]?.(usd, { ledger: false });
     },
   }), [runRoundtableSpeaker, onSpend, addGptSpend, addGeminiSpend, addKimiSpend, addClaudeSpend, providerConnections]);
+  /* v6.8.7.5 Gate 8 — TAI at the controls: TAI gets the Hub's own commands, here where the engine and the crew's inputs
+     live. One hook; the logic is utils/tai/hub/. Read through a ref so a catalog change never re-registers. */
+  const taiHubCrewRef = React.useRef({ catalogs: hubCatalogs as never, connections: providerConnections });
+  taiHubCrewRef.current = { catalogs: hubCatalogs as never, connections: providerConnections };
+  useEffect(() => registerTaiHub(hubEngine, () => taiHubCrewRef.current, () => setPage('hub' as Page)), [hubEngine]);
 
   /* v5.5.0.3 — ONE writer for a hand-set lifetime total. Storage key and React
      state are written TOGETHER; writing only one is the exact mechanism that

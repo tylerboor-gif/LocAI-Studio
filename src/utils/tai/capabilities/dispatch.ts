@@ -24,7 +24,8 @@
 // whatever the model names.
 import type { TaiCapability } from '../contracts';
 import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, type CapabilitySnapshot, type ResolverInputs } from './resolve';
-import { declaredCapability } from './declared';
+import { declaredCapability, HUB_CAPABILITY_ID } from './declared';
+import { missingLimit } from '../hub/hubLimits';
 import { loadShortcutPrefs } from '../shortcutPrefs';
 import { loadCloudPrefs, cloudBlockedReason } from '../cloudPrefs';
 import { policyNeedsAsk, SPEND_REFUSAL, policyEffect, recordsActivity } from './policy';
@@ -218,7 +219,15 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
   if (!c.enabled) return `${c.title} is switched off in What TAI can do.`;
   // v6.8.6.3 Gate D: senses that look at the Mac are off for remote turns unless the owner turned them on for remote use.
   if (req.origin?.startsWith('remote:') && LOOK_SENSE_IDS.has(c.id) && !req.remoteLookAllowed) return `${c.title} is off for requests from your phone. Turn on "Let remote requests look at this Mac" in Native capabilities → Remote access.`;
-  if (policyEffect(c.effect) === 'spend' || c.method === 'hub-escalation') return SPEND_REFUSAL;
+  // Nothing spends, with one exception (v6.8.7.5 Gate 8): the Hub, switched on above, and only while the owner has set
+  // both dollar limits. Which limit is missing is said. Each run's own cost is checked against the limits by its binding
+  // (hub/taiHub.ts), immediately before it acts. A model never reaches it (not model-callable; refused below).
+  if (policyEffect(c.effect) === 'spend' || c.method === 'hub-escalation') {
+    if (c.id !== HUB_CAPABILITY_ID) return SPEND_REFUSAL;
+    if (req.requestedBy !== 'owner-intent' && req.requestedBy !== 'system') return `${c.title} is not something TAI’s model may call. Only you can ask for it.`;
+    const missing = missingLimit();
+    if (missing) return missing;
+  }
   // v6.8.6.3 Gate A (A04): Zero-egress refuses everything whose residency is not this Mac; unreadable cloud settings
   // refuse every cloud lane. Checked here, at the one execution point, whatever asked.
   if (c.residency !== 'this-mac' || c.method === 'cloud-lane') {
