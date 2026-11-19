@@ -132,6 +132,51 @@ Tests: `tests/hub-execution/v6875-gate7-planning.ts` (4 proofs: the cap, the lis
 
 New: `src/utils/hubToolResult.ts`, `hubPlanBudget.ts`, `hubPlanMap.ts`, `hubRemoteCall.ts`. Changed: `hub.ts` (hooks: the tool hook, three job fields, `planRange` for a staged copy, the map and the limit in `planJob`, the remote-call preview before a remote worker call), `hubCodeJob.ts`, `hubCommands.ts`, `hubBuildThread.ts`, `hubProbeRows.ts`, `anthropic.ts`, `cacheWire.ts`, `healClient.ts`, `HubWorkspace.tsx`, `HubShell.tsx`, `HubSayIt.tsx`, `scripts/heal/codeMap.mjs`, `scripts/heal/session.mjs`, `scripts/dev-local.mjs`, the probe part and its test.
 
+## Corrective 3: one planning request, one figure, tabs that answer
+
+Evidence (Ty's Mac, tip `d518d89`, Gemini Flash Lead): planning stopped before its second call ("estimated at $0.13; with the $0.038 already spent it would pass the planning limit of $0.16"); the tabs stopped responding; More > Team showed the old code-workspace panel.
+
+1. **Two estimators.**
+   - Cause: the button used `hubCost.estimateTurn` through `hubPlanBudget.repoPlanRange`: characters / 4 as input tokens and an expected output (300 tokens for a middle call of the loop). The check before sending was the provider sender's reservation (for Gemini, `geminiRequestEstimate` in `gemini.ts`, then `reservationUsd`, admitted by `inferenceBroker` against the planning budget ref): the request's input plus the model's whole output allowance at the output rate.
+   - A reservation is a worst case and a button figure was an expectation, so the second call "cost" several times the first call's settled price.
+
+2. **Planning a repository job is one call with no tool schemas.**
+   - `hub.ts` `planRequestFor` assembles the request; `runHubWorkerTurn` takes a new option `noTools`.
+   - LocAI assembles: the issue; the code-map entries; the first 40 lines of each file the issue names; for each quoted string (in backticks or quotes, 4 to 120 characters, at most 8 strings) found by a plain fixed-string search in the mapped code files, 12 lines before and after each of the first 2 hits. The total is capped at 16,000 characters; lines over 240 characters are cut (`planExcerpts` in `scripts/heal/codeMap.mjs`; the launcher route `heal/plan-map` now takes the issue text).
+   - The Lead may add a top-level "questions" list (at most 2) to the plan. They are shown in the job log and not acted on.
+   - The cap on file-tool results and the tool log remain for worker turns.
+
+3. **One figure.**
+   - `hubPlanBudget.planCallFigure` prices the exact assembled request (characters / 3.5 as input tokens) at the output cap the call is sent with: 4,000 tokens times the model's thinking factor, 8,000 for Gemini. `hub.ts` `repoPlanFigure` adds the verifier call's estimate.
+   - `planRange` (the button) and `planJob` (the check) call the same function; `job.planBudget.checkedUsd` records it.
+   - The limit (twice the figure, never above 25% of the job's ceiling) is checked once, before the call. The per-call planning budget is removed.
+   - If the reply is not a usable plan, the one repair call is priced the same way and is sent only if it fits what is left under the limit.
+
+4. **Tabs.**
+   - Cause: the Team sheet and the consent sheet render in place of the view (`HubWorkspace`), and a tab click, and Plan's own switch to the Board (`HubShell` `onShowBoard`), set the view without closing the sheet. Fix: `setView` closes those sheets.
+   - NOT reproduced from Plan alone: with no sheet open the tabs worked in the mounted test during and after planning. The inference is that Team was open. Needs Ty's check on the Mac.
+
+5. **Team sheet on a ticket job.**
+   - It shows the crew only (member, model, ceiling, tools). The code-workspace panel is not drawn. The job row is not sticky while the sheet is open, so nothing draws over it (CSS not visually checked here). On a code job, a crew row in the side panel opens the Team sheet on that member.
+   - Deviation to flag for Ty: a code job made by hand (not from a ticket: Build from Plan, Repair Ticket Backlog, "Make contained code job") has no consent sheet and cannot run without an approved check profile, so its workspace controls remain reachable, folded, below the crew ("Code workspace for this hand-made code job").
+   - For a ticket job these now have no control: restage, upload ZIP, dependency readiness and prepare offline, target version, the issue-publishing consent block. Folder switches are on the consent sheet.
+   - Three messages still mention the old panel: `HubWorkspace` ("Restage from the Code workspace panel"), `hubCodeJob.ts` (line about 103), and the "Contained code work" tip.
+
+6. **A free check.** `node scripts/hub/plan-check.mjs --copy <folder> --issue <file.md> --lead provider:model [--builder provider:model] [--ceiling usd] [--json] [--print]`. No network; nothing is sent. It assumes the built-in Lead and Implementer presets; a Squad with other briefs changes the size by the length of those briefs. A model with no published price prints "Unknown".
+
+Tests added or changed: `tests/hub-execution/v6875-gate7-planning.ts` (`v6875.gate7c3.repo_planning_is_one_request_with_no_tool_schemas`, `v6875.gate7c3.shown_estimate_is_the_checked_figure`); `tests/hub-execution/v6875-gate7.ts` (the wire body of the planning request has no tool schema); `tests/mounted-ui/v6875-gate7-tabs.tsx` (two mounted checks); `scripts/hub/plan-check.test.mjs` (2 cases, found by the quick lane's `scripts/**/*.test.mjs` rule). The two new TypeScript files are registered in `V6875_REGRESSIONS` in `src/utils/bench/suites.ts` (path lines only).
+
+Item 7, added after the planner ran plan-check on Ty's ticket (it reported the quoted message as not found). Cause: `planExcerpts` searched each quoted string whole, and the issue quotes the message with an ellipsis in the middle. Fix: a quoted string not found whole is split on "…" and "..."; each part of 8 characters or more is searched, and the lines around the first match are shown. Product code is searched before tests. Test: `scripts/heal/codeMap.test.mjs` C3, with Ty's exact string. After this change: `codeMap.test.mjs` 6 of 6 pass, `plan-check.test.mjs` 2 of 2 pass, `tests/hub-execution/v6875-gate7-planning.ts` passes alone; the quick lane was not run again. On this repository plan-check now shows `src/utils/api.ts:752-776` for that string.
+
+Results (Linux), measured at `c59b3938` plus the docs, before item 7:
+
+- `npx tsc --noEmit -p .`: no errors. `npm run -s check:design`: "Design rules: PASS". `npm run -s check:artifacts`: "OK (2440 tracked files; 13 grandfathered; build folders at most 400 KB)".
+- `node --test scripts/hub/plan-check.test.mjs`: 2 of 2 pass. `node --test scripts/heal/codeMap.test.mjs`: 5 of 5 pass. `npm run -s probe:test`: 118 of 118 pass.
+- Each alone with `node scripts/run-suites.mjs <file> --no-cache`, each ending `Bench suites: all 1 files in 17 suites passed.` (7 of 7): `tests/hub-execution/v6875-gate7-planning.ts`, `tests/hub-execution/v6875-gate7.ts`, `tests/mounted-ui/v6875-gate7-tabs.tsx`, `tests/mounted-ui/v6875-gate7.tsx`, `tests/mounted-ui/v6875-gate8.tsx`, `tests/mounted-ui/mission-control-polish.tsx`, `tests/provider-wire/v6875-hub-cache.ts`.
+- **Quick lane** (`npm run test:quick`): 211 changed files, 25 always-on, 219 change-impact selected, selection 1345 s against the 240 s budget (E4), ran 219, deferred 234. Verdict: `ESCALATED: the tests that ran passed, but this change needs a milestone run (UNCOVERED, UNCOVERED, UNCOVERED, E1, E4). Not a pass.` UNCOVERED: `scripts/heal/remote-verify/verify.mjs`, `scripts/hub/plan-check.mjs`, `scripts/hub/planCheckEntry.ts` (no always-on or change-impact test reaches them). E1: `src/utils/bench/suites.ts`. E3: `scripts/github/publisher.mjs`, `src/utils/budgetErrors.ts`, `src/utils/hub.ts`, and four files under `src/utils/tai/capabilities/`. No test file failed. Three cases print FAIL lines that are NOT RUN for lack of a Swift toolchain (`v685.gate_d.senses_parses_browser_iso_dates`, `v685.gate_d.vision_tiles_plan_and_merge`, `v686.e.input_choice_sim`); `tests/live-session/tai-senses.ts` and `tests/live-session/v686-mic.ts` report NOT RUN (macOS only).
+
+Not verified here: any real provider call; the real size and price of the request on Ty's ticket (the planner runs plan-check on it); whether an 8,000-token output cap is enough for a Gemini Flash Lead's thinking plus plan (a cut reply would fail as an unusable plan and take the one repair); the tab and Team sheet behaviour on the Mac; the CSS overlap fix by eye.
+
 ## Where the code lives
 
 - New: `src/utils/hubBuild.ts`, `src/utils/hubBuildThread.ts`, `src/components/HubBuildSheet.tsx`, `scripts/probe/probes/hub-build-run.mjs`, `scripts/probe/probes/hub-build-pr.mjs`, `scripts/probe/hub-build.test.mjs`, `tests/hub-execution/v6875-gate7.ts`, `tests/mounted-ui/v6875-gate7.tsx`.
@@ -188,7 +233,10 @@ Not read for this gate; the Gate 7 commits are not pushed. The newest finished `
 - (f) Approving the sheet also approves hosted runtime whose price LocAI cannot bound in advance (the sheet says so). The old screen left that to a separate setting. Keep it on the sheet?
 - (g) A ticket job's crew drops read-only workers, because in the remote lane every worker task is a remote gate that needs a writer. A checker that reads the result without running a gate would need a lane change. Leave for a later gate?
 - (h) Caching on Hub tool loops is now on unless the optimizer setting is "off"; before, it needed "apply". A cache write costs 1.25x input once and reads cost 0.1x after. For claude-sonnet-5 the admission estimate still prices new input at 1x (it has no exact cache-write rate), so the first call of a loop can settle up to 25% above its estimate on the part newly written. Add exact cache rates for claude-sonnet-5 to the table?
-- (i) The planning limit is one budget for the whole planning attempt (the calls together), which is stricter than a per-call comparison. Keep?
+- (i) Answered by corrective 3: the planning limit is checked once, against one figure shared with the button; the per-call budget is gone.
+- (j) A code job made by hand keeps the folded workspace controls under the crew on the Team sheet. Accept, or give them a different home?
+- (k) A ticket job has no restage control now. Is restaging needed?
+- (l) Is the output cap (4,000 tokens times the thinking factor; 8,000 for Gemini) right?
 
 ## Untouched
 
@@ -201,6 +249,7 @@ CHECKPOINT 3 (about 15 minutes; a paid run)
  1. GitHub Desktop › this branch › Pull origin. Quit and restart LocAI. VM off.
  2. Top bar › ＋ Ticket: file Issue 1 from Appendix A of the build plan
     ("Video: say what actually stopped"), title, body and acceptance lines as written.
+ (Before step 3 the planner runs plan-check on the ticket and reads its figure.)
  3. Hub › Work Queue › click the ticket › Fix with the Hub, read the estimate, press Plan. Answer the Lead if it asks.
  4. Read the plan reply. Press Go. On the consent sheet Ty should see:
     - Where the pull request goes: "The draft pull request will target claude/ecstatic-hopper-n3rktv, the branch this job's copy was made from (at <7 characters>; GitHub has the same commit)." If it says "Push this branch first" or "Pull first" instead, do that; Go stays blocked until it is clear.
@@ -221,7 +270,7 @@ CHECKPOINT 3 (about 15 minutes; a paid run)
     (its title, its body and its target: the branch this job's copy was made from, which is the branch Ty's LocAI-Studio folder is on, claude/ecstatic-hopper-n3rktv).
  6. When the thread shows the draft PR link, open it and read the diff in GitHub.
     Do not merge yet.
- 7. Terminal, LocAI-Studio folder: npm run probe -- --stage hub-build --sha <new tip>
+ 7. Terminal, LocAI-Studio folder: npm run probe -- --stage hub-build --sha <the new tip>
     Answer its two questions.
 Passes when a draft PR exists that Ty would merge.
 ```

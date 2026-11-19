@@ -199,7 +199,7 @@ export function buildPack(root, { touches = [], omit = [], add = [], transferred
    the issue names that is in the copy: its first PLAN_HEAD_LINES lines. For each quoted string in the issue (backticks or
    quotes, 4 to 120 characters, not a path) found in the mapped code files by a plain fixed-string search: PLAN_AROUND
    lines before and after the first PLAN_HITS_PER_STRING hits. Everything together stops at PLAN_EXCERPT_CAP characters. */
-export const PLAN_HEAD_LINES = 40, PLAN_AROUND = 12, PLAN_HITS_PER_STRING = 2, PLAN_STRINGS_MAX = 8, PLAN_EXCERPT_CAP = 16_000, PLAN_LINE_MAX = 240;
+export const PLAN_HEAD_LINES = 40, PLAN_AROUND = 12, PLAN_HITS_PER_STRING = 2, PLAN_STRINGS_MAX = 8, PLAN_EXCERPT_CAP = 16_000, PLAN_LINE_MAX = 240, PLAN_PART_MIN = 8;
 export function quotedStrings(text) {
   const out = [];
   for (const m of String(text ?? '').matchAll(/`([^`\n]{4,120})`|"([^"\n]{4,120})"|\u201c([^\u201d\n]{4,120})\u201d|(?:^|[\s(])'([^'\n]{4,120})'(?=$|[\s),.:;])/gm)) {
@@ -210,7 +210,8 @@ export function quotedStrings(text) {
 }
 export function planExcerpts(root, text, { map = null, touches = [] } = {}) {
   const m = map ?? buildCodeMap(root);
-  const files = Object.keys(m.files).sort();
+  /* Product code is searched before tests, so a test that quotes the same message does not take the place of the code that prints it. */
+  const names = Object.keys(m.files).sort(), files = [...names.filter(f => !m.files[f].test), ...names.filter(f => m.files[f].test)];
   const lines = new Map();
   const read = f => { if (!lines.has(f)) { let t = ''; try { t = readFileSync(join(root, f), 'utf8'); } catch { /* unreadable: no lines */ } lines.set(f, t.split('\n')); } return lines.get(f); };
   const out = []; let used = 0, cut = false;
@@ -231,6 +232,17 @@ export function planExcerpts(root, text, { map = null, touches = [] } = {}) {
       if (hits >= PLAN_HITS_PER_STRING || cut) break;
       const src = read(f);
       for (let i = 0; i < src.length && hits < PLAN_HITS_PER_STRING; i++) if (src[i].includes(s)) { hits += 1; push(f, i + 1 - PLAN_AROUND, i + 1 + PLAN_AROUND, `contains ${JSON.stringify(s)}`); i += PLAN_AROUND; }
+    }
+    /* Corrective 3 — an issue often quotes a message with an ellipsis in the middle, which is never in the code whole
+       (the example is in codeMap.test.mjs). Not found whole: split on "…" and "..." and search for each part of
+       PLAN_PART_MIN characters or more; the lines around the FIRST match are shown. */
+    if (!hits && /…|\.\.\./.test(s)) {
+      const parts = s.split(/…|\.\.\./).map(x => x.trim()).filter(x => x.length >= PLAN_PART_MIN);
+      search: for (const part of parts) for (const f of files) {
+        if (cut) break search;
+        const src = read(f), i = src.findIndex(l => l.includes(part));
+        if (i >= 0) { hits = 1; push(f, i + 1 - PLAN_AROUND, i + 1 + PLAN_AROUND, `contains ${JSON.stringify(part)}, part of ${JSON.stringify(s)}`); break search; }
+      }
     }
     (hits ? found : missing).push(s);
   }

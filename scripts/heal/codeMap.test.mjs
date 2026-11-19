@@ -139,3 +139,25 @@ test('A3: a tree under the cap with no saved choice still sends everything, as b
   assert.ok(new AdmZip(Buffer.from(t.base64, 'base64')).getEntries().some(e => e.entryName === 'scripts/probe/x.mjs'));
   assert.equal(packView(ws).pack.kind, 'whole');
 });
+
+/* v6.8.7.5 Gate 7 corrective 3 — Ty's ticket quotes the message with an ellipsis; plan-check said it was not found. */
+test('C3: a quoted string with an ellipsis that is not found whole is searched part by part; the first match is shown', async () => {
+  const { planExcerpts } = await import('./codeMap.mjs');
+  const root = temp('locai-c3-');
+  mkdirSync(join(root, 'src/utils'), { recursive: true });
+  writeFileSync(join(root, 'package.json'), '{"name":"w","version":"1.0.0"}');
+  writeFileSync(join(root, 'src/utils/api.js'), `// api.js: the video polling path\n${Array.from({ length: 30 }, (_, i) => `// filler ${i + 2}`).join('\n')}\nexport const stopped = n => \`Auto-cancelled — status could not be checked \${n} times in a row. Generation stopped to protect credits.\`;\n${Array.from({ length: 30 }, (_, i) => `// tail ${i + 33}`).join('\n')}\n`);
+  /* Ty's exact string, joined here so this file does not itself contain it whole. */
+  const quoted = ['Auto-cancelled — …', 'Generation stopped to protect credits.'].join(' ');
+  assert.equal(quoted.length, 57);
+  const r = planExcerpts(root, `The thread says "${quoted}" and "short … bits … only" and "nowhere at all ... still nowhere".`);
+  assert.deepEqual(r.found, [quoted], 'found by its parts');
+  assert.deepEqual(r.missing, ['short … bits … only', 'nowhere at all ... still nowhere'], 'parts under eight characters are not searched; parts that match nothing stay missing');
+  assert.equal(r.excerpts.length, 1, 'the lines around the first match only');
+  assert.deepEqual([r.excerpts[0].path, r.excerpts[0].from, r.excerpts[0].to], ['src/utils/api.js', 20, 44], '12 lines before and after line 32');
+  assert.equal(r.excerpts[0].why, `contains "Auto-cancelled —", part of ${JSON.stringify(quoted)}`);
+  assert.match(r.excerpts[0].text, /Generation stopped to protect credits\./);
+  /* A string found whole is still searched whole. */
+  const whole = planExcerpts(root, 'See `Generation stopped to protect credits.` here.');
+  assert.equal(whole.excerpts[0].why, 'contains "Generation stopped to protect credits."');
+});

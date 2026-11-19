@@ -3,7 +3,7 @@
 **IN PROGRESS · Gates 4, 5, 6a, 6b, 6c and 7 done; Gate 8 built and pushed, Checkpoint 4 pending · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
-Gate 7 and its two correctives are done on this branch (code commits `a9e6ac11` to `da16086e`, corrective commit `9cf703aa`, corrective 2 commit `6d84802a`, plus its docs commit). Gate 8 (TAI at the controls) is merged on top of corrective 2 and pushed, with Ty's corrections in (the routing decision for every unrecognized local turn, the measurement, the Stop wording); Checkpoint 4 is next (GATE_8). Open on it (GATE_8 › Verified where): `scripts/preflight.mjs` exits 1 for the build-wide undeclared v6875 claims (not new in this gate). The quick lane found one test broken by the new header label (`tests/mounted-ui/mission-control-polish.tsx`); it was moved and passes (see GATE_7). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
+Gate 7 and its two correctives are done on this branch (code commits `a9e6ac11` to `da16086e`, corrective commit `9cf703aa`, corrective 2 commit `6d84802a`, plus its docs commit). Gate 8 (TAI at the controls) is merged on top of corrective 2 and pushed, with Ty's corrections in (the routing decision for every unrecognized local turn, the measurement, the Stop wording); Checkpoint 4 is next (GATE_8). Open on it (GATE_8 › Verified where): `scripts/preflight.mjs` exits 1 for the build-wide undeclared v6875 claims (not new in this gate). The quick lane found one test broken by the new header label (`tests/mounted-ui/mission-control-polish.tsx`); it was moved and passes (see GATE_7). Gate 7 corrective 3 (one planning request with no tool schemas, one shared figure, Team and tabs fix, `plan-check`) is built and Linux-verified, not pushed; Ty must recheck tabs and Team on the Mac (see GATE_7 › Corrective 3). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
 
 Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BUILD_PLAN_2026-11-17.md) ·
 [GATE_0](docs/build-contract/v6.8.7.5/GATE_0.md) (what changed, the measurements, test results, Checkpoint 0) ·
@@ -37,7 +37,10 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - (f) Approving the consent sheet also approves hosted runtime whose price LocAI cannot bound in advance (the sheet says so). The old screen left that to a separate setting. Keep it on the sheet?
 - (g) A ticket job's crew drops read-only workers, because in the remote lane every worker task is a remote gate that needs a writer. A checker that reads the result without running a gate would need a lane change. Leave for a later gate?
 - (h) Caching on Hub tool loops is now on unless the optimizer setting is "off" (before, it needed "apply"). For claude-sonnet-5 the admission estimate still prices new input at 1x, so the first call of a loop can settle up to 25% above its estimate. Add exact cache rates for claude-sonnet-5 to the table?
-- (i) The planning limit is one budget for the whole planning attempt (the calls together), stricter than a per-call comparison. Keep?
+- (j) A code job made by hand keeps the folded workspace controls under the crew on the Team sheet. Accept, or give them a different home?
+- (k) A ticket job has no restage control now. Is restaging needed?
+- (l) Is the planning output cap (4,000 tokens times the thinking factor; 8,000 for Gemini) right?
+- (i) was answered by corrective 3: one check, one figure.
 
 ## Questions for Ty (Gate 8)
 
