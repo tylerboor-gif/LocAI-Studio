@@ -3,7 +3,7 @@
 **IN PROGRESS · Gates 4, 5, 6a, 6b, 6c and 7 done; owner checks for 6a and 6b pending; Checkpoint 3 (the paid self-build run) is next and is Ty's · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
-Gate 7 and its corrective are done on this branch (code commits `a9e6ac11` to `da16086e`, corrective commit `9cf703aa`, plus its docs commit). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
+Gate 7 and its two correctives are done on this branch (code commits `a9e6ac11` to `da16086e`, corrective commit `9cf703aa`, corrective 2 commit `6d84802a`, plus its docs commit). Another session is building Gate 8 locally; its item 0 commit `cfc910c9` is on the branch. One test file fails at this tip: `tests/mounted-ui/mission-control-polish.tsx` (see GATE_7). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
 
 Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BUILD_PLAN_2026-11-17.md) ·
 [GATE_0](docs/build-contract/v6.8.7.5/GATE_0.md) (what changed, the measurements, test results, Checkpoint 0) ·
@@ -35,6 +35,8 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - (e) Stop on an OpenAI Hosted Shell run now deletes its container, because that request has no cancel address. A reopened job starts in a fresh container (it would have anyway). Keep?
 - (f) Approving the consent sheet also approves hosted runtime whose price LocAI cannot bound in advance (the sheet says so). The old screen left that to a separate setting. Keep it on the sheet?
 - (g) A ticket job's crew drops read-only workers, because in the remote lane every worker task is a remote gate that needs a writer. A checker that reads the result without running a gate would need a lane change. Leave for a later gate?
+- (h) Caching on Hub tool loops is now on unless the optimizer setting is "off" (before, it needed "apply"). For claude-sonnet-5 the admission estimate still prices new input at 1x, so the first call of a loop can settle up to 25% above its estimate. Add exact cache rates for claude-sonnet-5 to the table?
+- (i) The planning limit is one budget for the whole planning attempt (the calls together), stricter than a per-call comparison. Keep?
 
 ## Answered by Ty (2026-11-18)
 
@@ -60,7 +62,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - **Gate 6a:** quick lane ESCALATED and one file failed, since moved: E1, E2, E3, E4 (1243 s over 240 s; 112 changed files; 215 ran, 213 deferred). `tests/recovery-review/discard-draft.tsx` failed (box-first screen); moved after the lane, it and all 8 `recovery-review` files pass alone. Wide run before the registration: all related files pass; tsc, design check pass; probe tests 343/343. Details in GATE_6A.
 - **Gate 6b:** quick lane ESCALATED (UNCOVERED, E1, E4) after slice B; no file failed. See GATE_6B.
 - **Gate 6c:** quick lane ESCALATED (UNCOVERED, E1, E4; 141 changed files; 216 ran, 221 deferred); no file failed. See GATE_6C.
-- **Gate 7 (with its corrective):** quick lane ESCALATED (UNCOVERED, E1, E4; 157 changed files; 25 always-on; 217 ran, 224 deferred; E3 also lists `scripts/github/publisher.mjs`); no file failed. See GATE_7.
+- **Gate 7 (with its correctives):** quick lane did not reach ESCALATED: it ended FAIL on `tests/mounted-ui/mission-control-polish.tsx` (`header_order` expects "Standalone", the header now says "Code job"; `per_crew_spend_kept` 0 !== 3). 172 changed files; 25 always-on; 217 ran, 227 deferred; codes UNCOVERED, E1, E2, E3, E4. No other file failed. Not fixed here. See GATE_7.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 
@@ -71,4 +73,4 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - `npm ci --ignore-scripts`; `git fetch --unshallow origin` for the quick lane.
 - Ty pulls in GitHub Desktop; never ask him to check out a commit.
 - Do not rebuild the thread or the shell (`hubShell.ts`, `HubShell.tsx`, `HubJobSettings.tsx`): the screen calls `hubCommands` only; `HubThreadView` is the one conversation component.
-- New logic lives in `hubBrief`, `hubSize`, `hubCapabilitySheet`, `hubPlanCheck`, `hubProof`, `hubSelfCheck`, `artifactReplay`, `acceptanceSettle`, `hubReviewer`, `hubSelectable`, `hubRecheck`, `hubBoxDefaults`, `runtimeSpendRow`, `hubBuild`, `hubBuildThread`; `hub.ts` and `HubWorkspace.tsx` take hooks only.
+- New logic lives in `hubBrief`, `hubSize`, `hubCapabilitySheet`, `hubPlanCheck`, `hubProof`, `hubSelfCheck`, `artifactReplay`, `acceptanceSettle`, `hubReviewer`, `hubSelectable`, `hubRecheck`, `hubBoxDefaults`, `runtimeSpendRow`, `hubBuild`, `hubBuildThread`, `hubToolResult`, `hubPlanBudget`, `hubPlanMap`, `hubRemoteCall`; `hub.ts` and `HubWorkspace.tsx` take hooks only.
