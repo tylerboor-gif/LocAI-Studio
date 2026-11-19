@@ -545,6 +545,62 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
     return out
 }
 
+/// v6.8.8 D0, measurement only (the Desk Lab's measuring switch; nothing the Desk Lab decides reads it). The same cut as
+/// deskSideCut, counted step by step, with the hand taken away either by the capsules (`handMask` nil: then `reason`,
+/// `kept` and `ratio` equal deskSideCut's `reason`, `found` and `ratio`) or by a mask (lw*lh, non-zero = the hand: Apple's
+/// person mask in DeskVision.swift deskMeasureSide). The grip is always the capsules widened. `instances`: instances in
+/// the grid; `grip`: those reaching the grip; `spanning`: of those, the ones whose box spans the whole grid (skipped as
+/// the desk); `largestHandShare`: the share of the largest instance's pixels inside the capsules, 2 places (-1 with no
+/// instance). A grid or mask of the wrong size is "no-mask". Mirrored by desk-memory.mjs deskSideMeasure.
+struct DeskSideMeasure { var instances = 0; var grip = 0; var spanning = 0; var largestHandShare = -1.0; var kept = false; var reason = ""; var ratio = -1.0 }
+func deskSideMeasure(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZone], restArea: Double, gridPerLabel s: Double, handMask: [UInt8]?) -> DeskSideMeasure {
+    var out = DeskSideMeasure()
+    guard lw > 0, lh > 0, labels.count == lw * lh, (handMask?.count ?? lw * lh) == lw * lh else { out.reason = "no-mask"; return out }
+    var inCaps = [UInt8](repeating: 0, count: lw * lh), touches = [Bool](repeating: false, count: 256)
+    var pixels = [Int](repeating: 0, count: 256), capsPixels = [Int](repeating: 0, count: 256)
+    var ix0 = [Int](repeating: lw, count: 256), iy0 = [Int](repeating: lh, count: 256), ix1 = [Int](repeating: -1, count: 256), iy1 = [Int](repeating: -1, count: 256)
+    for y in 0..<lh { for x in 0..<lw {
+        let px = Double(x) + 0.5, py = Double(y) + 0.5, i = y * lw + x, n = Int(labels[i])
+        var hand = false, grip = false
+        for z in zones {
+            let dx = z.bx - z.ax, dy = z.by - z.ay, len2 = dx * dx + dy * dy, qx = px - z.ax, qy = py - z.ay
+            let t = len2 > 0 ? max(0, min(1, (qx * dx + qy * dy) / len2)) : 0
+            let ex = qx - t * dx, ey = qy - t * dy, d2 = ex * ex + ey * ey, g = z.r * DESK_SIDES_GRIP
+            if d2 <= g * g { grip = true }
+            if d2 <= z.r * z.r { hand = true; break }
+        }
+        if hand { inCaps[i] = 1 }
+        if grip && n != 0 { touches[n] = true }
+        if n != 0 { pixels[n] += 1; if hand { capsPixels[n] += 1 }; if x < ix0[n] { ix0[n] = x }; if x > ix1[n] { ix1[n] = x }; if y < iy0[n] { iy0[n] = y }; if y > iy1[n] { iy1[n] = y } }
+    } }
+    var largest = 0
+    for n in 1..<256 where pixels[n] > 0 { out.instances += 1; if largest == 0 || pixels[n] > pixels[largest] { largest = n } }
+    if largest > 0 { out.largestHandShare = (Double(capsPixels[largest]) / Double(pixels[largest]) * 100).rounded() / 100 }
+    var use = [Bool](repeating: false, count: 256), used = 0
+    for n in 1..<256 where touches[n] {
+        out.grip += 1
+        if ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1 { out.spanning += 1 } else { use[n] = true; used += 1 }
+    }
+    let mask = handMask ?? inCaps
+    var count = 0, all = 0, x0 = lw, y0 = lh, x1 = -1, y1 = -1
+    for y in 0..<lh { for x in 0..<lw {
+        let i = y * lw + x
+        guard use[Int(labels[i])] else { continue }
+        all += 1
+        if mask[i] == 0 { count += 1; if x < x0 { x0 = x }; if x > x1 { x1 = x }; if y < y0 { y0 = y }; if y > y1 { y1 = y } }
+    } }
+    let area = Double(count) * s * s
+    out.ratio = restArea > 0 ? (area / restArea * 100).rounded() / 100 : -1
+    if used == 0 { out.reason = "no-foreground"; return out }
+    let bw = count > 0 ? x1 + 1 - x0 : 0, bh = count > 0 ? y1 + 1 - y0 : 0
+    let short = Double(min(bw, bh)) * s
+    if area < restArea * DESK_SIDES_AREA_MIN { out.reason = Double(all) * s * s >= restArea * DESK_SIDES_AREA_MIN ? "only-hand" : "too-small" }
+    else if area > restArea * DESK_SIDES_AREA_MAX { out.reason = "too-big" }
+    else if short < DESK_SIDES_SLIVER { out.reason = "sliver" }
+    else { out.kept = true }
+    return out
+}
+
 // ── clips (D9): what desk memory saw, so it can run again on a saved clip ──
 // "LDC1", u32 header length, header JSON { w, h, corners, count }, then per frame: f64 t (ms), u32 hands length,
 // hands JSON (the joints message's hands), w*h brightness bytes. Little-endian. Brightness grid and joints only.

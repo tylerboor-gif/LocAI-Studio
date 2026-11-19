@@ -16,8 +16,11 @@
 //          {do: 'snapshot'}                  what desk memory sees now, grids at analysis size        → DeskSnapshot
 //          {do: 'clip', seconds}             record brightness grids and joints to the exchange dir   → { recorded, file, frames, bytes }
 //   replay {file}                            play a saved clip through desk memory instead of the camera (same messages, `replay: true`)
+//   v6.8.8 D0 (measurement only): with `desk.measure: true` on track (the Desk Lab's measuring switch, off by default)
+//          each try is also measured four ways after its own message: `{ deskSideMeasure: DeskSideMeasureInfo }`.
 // and through `objectLift`:
 //   lift   {object: id}                      the picture desk memory took of that object at rest (or a closer view: id = `side`) → the usual lift result
+//   lift   {deviceId, boxOnly, measure, restPalm2}   v6.8.8 D0: one close-up still measured the same four ways (no picture) → { measure }
 // All coordinates are 0–1 of the analysed frame, top-left origin, not mirrored.
 import type { LiftBox } from './objectLift';
 
@@ -40,6 +43,20 @@ export type DeskSideReason = 'no-foreground' | 'only-hand' | 'too-small' | 'too-
 export interface DeskSideInfo { /** the "removed" event's id (the object that was picked up) */ object: number; /** the id the view is held under for `lift {object}` */ side: number;
   /** views found so far for this pick-up (at most 4) */ n: number; found: boolean; width?: number; height?: number; bytes?: number;
   /** when found is false: why */ reason?: DeskSideReason; /** when found is false: the area kept against the object's area at rest, 2 places (-1 unknown) */ ratio?: number }
+/** v6.8.8 D0: how one way of cutting a try would have ended. 'kept', a DeskSideReason, 'no-person' (Apple gave no person
+ *  mask), and for the close-up camera 'no-hand', 'no-size', 'no-still' (the still could not be taken or measured). */
+export type DeskMeasureWhy = 'kept' | 'no-foreground' | 'only-hand' | 'too-small' | 'too-big' | 'sliver' | 'no-mask' | 'crop-too-small' | 'no-person' | 'no-hand' | 'no-size' | 'no-still' | 'other';
+/** The four ways (DeskVision.swift deskMeasureSide): today's (crop + hand capsules), the crop with Apple's person mask
+ *  taking the hand away, the whole frame with the capsules, the whole frame with the person mask. */
+export const DESK_MEASURE_WAYS = ['cropCaps', 'cropPerson', 'frameCaps', 'framePerson'] as const;
+export type DeskMeasureWay = typeof DESK_MEASURE_WAYS[number];
+/** v6.8.8 D0: one try measured (numbers and reason codes only). Counts are -1 when that mask was not made. */
+export interface DeskSideMeasureInfo { object?: number; side?: number; /** the real try found a view */ found?: boolean; /** the real try's reason */ reason?: string;
+  hands?: number; /** the area at rest in square palm lengths of the holding hand */ restPalm2?: number; cropShare?: number;
+  cropInstances?: number; frameInstances?: number; cropGrip?: number; frameGrip?: number; cropSpanning?: number; frameSpanning?: number;
+  largestHandShare?: number; personOnHand?: number; ms?: number;
+  cropCapsWhy?: string; cropCapsRatio?: number; cropPersonWhy?: string; cropPersonRatio?: number; frameCapsWhy?: string; frameCapsRatio?: number; framePersonWhy?: string; framePersonRatio?: number }
+
 export interface DeskSnapshot { desk: boolean; state: DeskMemoryState; noise: number; changed: number; corners: Array<[number, number]>; w?: number; h?: number; cols?: number; rows?: number; maskCells?: number; frames?: number;
   /** base64 of w*h brightness bytes */ brightness?: string; /** base64 of cols*rows cell states: 0 outside, 1 calm, 2 changed, 3 hand near, 4 not learned */ cells?: string;
   /** base64 of the last foreground-instance label grid Vision made (labelsWidth × labelsHeight) */ labels?: string; labelsWidth?: number; labelsHeight?: number }
@@ -85,6 +102,13 @@ export interface DeskRecords {
     /** why a try found nothing (DeskSideReason; crop-too-small counts as tooSmall; no-picture sets none); all false when found */
     noForeground: boolean; onlyHand: boolean; tooSmall: boolean; tooBig: boolean; sliver: boolean; noMask: boolean;
     /** the area kept against the object's area at rest, -1 when unknown */ ratio: number };
+  /** v6.8.8 D0, only with the measuring switch on: one try measured four ways (deskMeasure.ts deskMeasureRow) on the desk
+   *  camera, or on a close-up still taken for that try. The probe stage `desk-3-capture-measure` reads these. */
+  'desk-side-measure': { closeUp: boolean; /** desk camera: the real try found a view (close-up: false) */ found: boolean; hands: number; cropShare: number;
+    cropInstances: number; frameInstances: number; cropGrip: number; frameGrip: number; cropSpanning: number; frameSpanning: number;
+    largestHandShare: number; personOnHand: number; ms: number;
+    cropCapsWhy: DeskMeasureWhy; cropCapsRatio: number; cropPersonWhy: DeskMeasureWhy; cropPersonRatio: number;
+    frameCapsWhy: DeskMeasureWhy; frameCapsRatio: number; framePersonWhy: DeskMeasureWhy; framePersonRatio: number };
   /** an object got a name */
   'desk-name': { number: number; /** TAI's look suggested it */ suggested: boolean; /** Ty accepted the suggestion */ accepted: boolean; /** Ty said or typed it */ byOwner: boolean };
 }

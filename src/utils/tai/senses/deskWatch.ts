@@ -14,7 +14,8 @@ import type { DeskFrame } from './deskLab';
 import { deskPointAt } from './deskLab';
 import { DeskArea } from './deskGeometry';
 import { DeskInventory, DeskSelector, LIFT_HOLD_MS, POINT_MS, type DeskObject } from './deskObjects';
-import type { DeskCorners, DeskMemoryState, DeskObjectInfo, DeskRecords, DeskSideInfo } from './deskProtocol';
+import type { DeskCorners, DeskMeasureWhy, DeskMemoryState, DeskObjectInfo, DeskRecords, DeskSideInfo, DeskSideMeasureInfo } from './deskProtocol';
+import { deskMeasureRow } from './deskMeasure';
 import type { LiftVia, ReplicaStage } from './replicaStage';
 import type { DeskSense } from './deskSense';
 
@@ -44,6 +45,9 @@ export interface DeskWatchDeps {
   /** D11: the desk as a sense (senses/deskSense.ts): what is on the desk and what Ty is indicating */
   sense?: Pick<DeskSense, 'setObjects' | 'indicate'>;
 }
+/** v6.8.8 D0, the measuring switch with a close-up camera chosen: one close-up still measured for a try (objectLift.ts
+ *  liftMeasure). Given to `start`; none: no close-up rows. */
+export type DeskCloseUpMeasure = (restPalm2: number) => Promise<{ hands: number; reason: string | null; measure: DeskSideMeasureInfo | null } | null>;
 const OFF: DeskWatchState = { corners: null, memory: 'off', noise: 0, suggestRecalibrate: false, objects: [], selected: null, ring: null, line: null, replay: false, suggestions: {}, highlight: null };
 
 export class DeskWatch {
@@ -60,6 +64,9 @@ export class DeskWatch {
   private replayStats = { frames: 0, events: 0, selections: 0, relearns: 0 };
   /** D5 "more sides": which object each "removed" event was (LocAI Senses names a pick-up's views by that event's id) */
   private pickups = new Map<number, number>();
+  /** v6.8.8 D0: a close-up still is being measured (one at a time; a try that comes meanwhile gets no close-up row) */
+  private closeUpBusy = false;
+  private closeUpMeasure: DeskCloseUpMeasure | null = null;
   constructor(private deps: DeskWatchDeps) {}
   private now() { return (this.deps.now ?? (() => Date.now()))(); }
   private record<K extends keyof DeskRecords>(event: K, metrics: DeskRecords[K]) { try { this.deps.record?.(event, metrics); } catch { /* a record never breaks the desk */ } }
@@ -78,15 +85,15 @@ export class DeskWatch {
   get desk(): DeskArea | null { return this.area; }
 
   /* ── the run ── */
-  start(corners: DeskCorners | null, replay = false) {
-    this.gen++; this.running = true; this.inv.clear(); this.selector.reset(); this.pickups.clear(); this.lastSample = 0; this.deskMs = []; this.replayStats = { frames: 0, events: 0, selections: 0, relearns: 0 };
+  start(corners: DeskCorners | null, replay = false, closeUpMeasure: DeskCloseUpMeasure | null = null) {
+    this.gen++; this.running = true; this.closeUpMeasure = closeUpMeasure; this.closeUpBusy = false; this.inv.clear(); this.selector.reset(); this.pickups.clear(); this.lastSample = 0; this.deskMs = []; this.replayStats = { frames: 0, events: 0, selections: 0, relearns: 0 };
     this.useCorners(corners);
     this.set({ corners, memory: corners ? 'learning' : 'off', noise: 0, suggestRecalibrate: false, objects: [], selected: null, ring: null, line: corners ? null : NEEDS_CORNERS, replay });
   }
   /** Stop ends the run, and with it desk memory's objects and the selection (house rule 3). */
   stop() {
     if (this.running && this.st.replay) this.record('desk-replay', { frames: this.replayStats.frames, events: this.replayStats.events, objects: this.inv.objects().length, selections: this.replayStats.selections, noise: this.st.noise, relearns: this.replayStats.relearns });
-    this.gen++; this.running = false; this.inv.clear(); this.selector.reset(); this.pickups.clear(); this.area = null; this.st = OFF; for (const f of [...this.fns]) f();
+    this.gen++; this.running = false; this.closeUpMeasure = null; this.inv.clear(); this.selector.reset(); this.pickups.clear(); this.area = null; this.st = OFF; for (const f of [...this.fns]) f();
   }
   private useCorners(corners: DeskCorners | null) { try { this.area = corners ? new DeskArea(corners) : null; } catch { this.area = null; } }
   /** The work area was marked (again): everything the desk knew belonged to the old one. */
@@ -157,6 +164,23 @@ export class DeskWatch {
     this.record('desk-side', { number, added: views != null, sides: views ?? this.deps.stage.sidesOf(number), found: info.found === true,
       noForeground: why === 'no-foreground', onlyHand: why === 'only-hand', tooSmall: why === 'too-small' || why === 'crop-too-small', tooBig: why === 'too-big', sliver: why === 'sliver', noMask: why === 'no-mask',
       ratio: !info.found && typeof info.ratio === 'number' && Number.isFinite(info.ratio) && info.ratio >= 0 ? info.ratio : -1 });
+  }
+  /** v6.8.8 D0, the measuring switch: one try measured four ways. One `desk-side-measure` row for the desk camera; with
+   *  a close-up camera chosen, one more for a close-up still taken now (when none is still being measured). Records
+   *  only: nothing Ty sees changes. */
+  async deskSideMeasure(info: DeskSideMeasureInfo) {
+    if (!this.running) return;
+    this.record('desk-side-measure', deskMeasureRow(info, { closeUp: false }));
+    const closeUp = this.closeUpMeasure;
+    if (!closeUp || this.closeUpBusy) return;
+    const gen = this.gen, restPalm2 = typeof info.restPalm2 === 'number' && Number.isFinite(info.restPalm2) ? info.restPalm2 : -1;
+    this.closeUpBusy = true;
+    try {
+      const r = await closeUp(restPalm2);
+      if (gen !== this.gen) return;
+      const miss: DeskMeasureWhy = !r ? 'no-still' : r.reason === 'no-hand' || r.reason === 'no-size' ? r.reason : 'no-still';
+      this.record('desk-side-measure', deskMeasureRow(r?.measure ?? null, { closeUp: true, miss, hands: r?.hands ?? -1 }));
+    } catch { /* a record never breaks the desk */ } finally { this.closeUpBusy = false; }
   }
   deskObject(info: DeskObjectInfo) {
     if (!this.running) return;

@@ -12,7 +12,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskSideCut, DeskSides, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
+import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskSideCut, deskSideMeasure, DeskSides, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
 import { fixtureClip, OBJECTS, SCENES } from '../../scripts/tai-native/desk-fixtures.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
@@ -123,6 +123,32 @@ const cuts = Object.fromEntries(sideCases.map(([name, [x0, y0, x1, y1, hand]]) =
 const back = new DeskSides(1, 40, 32, 32, 0);
 back.setDown(300); const farBefore = back.ended; back.setDown(50);
 small.push(...sideCases.map(([n]) => { const c = cuts[n]; return `M ${c.found} ${c.count} ${c.instances} ${c.box.join(' ')} ${c.reason || '-'} ${Math.round(c.ratio * 100)}`; }), `R ${farBefore} ${back.ended}`);
+// v6.8.8 D0: the same grids measured (deskSideMeasure), the hand taken away by its capsules and by a person mask that is the
+// hand's own area; and one grid where hand, arm and object are one instance reaching all four edges.
+const sideGrid = ([x0, y0, x1, y1, hand]: [number, number, number, number, number]) => { const g = new Uint8Array(60 * 60); for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) g[y * 60 + x] = inSideZone(x, y) ? hand : x >= x0 && x < x1 && y >= y0 && y < y1 ? 2 : 0; return g; };
+const personHand = Uint8Array.from({ length: 3600 }, (_, i) => inSideZone(i % 60, Math.floor(i / 60)) ? 1 : 0);
+const spans = Uint8Array.from({ length: 3600 }, (_, i) => { const x = i % 60, y = Math.floor(i / 60); return inSideZone(x, y) || (x < 10 && y >= 27 && y < 34) || x >= 30 ? 1 : 0; });
+type Q = ReturnType<typeof deskSideMeasure>;
+const qLine = (q: Q) => `Q ${q.instances} ${q.grip} ${q.spanning} ${Math.round(q.largestHandShare * 100)} ${q.kept} ${q.reason || '-'} ${Math.round(q.ratio * 100)}`;
+const measured = Object.fromEntries(sideCases.map(([n, c]) => [n, [deskSideMeasure(sideGrid(c), 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5), deskSideMeasure(sideGrid(c), 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, personHand)] as [Q, Q]]));
+const spanned: [Q, Q] = [deskSideMeasure(spans, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5), deskSideMeasure(spans, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, personHand)];
+small.push(...sideCases.flatMap(([n]) => measured[n].map(qLine)), ...spanned.map(qLine));
+proves(id('measured_cut_is_the_side_cut_counted_step_by_step'), () => {
+  for (const [n] of sideCases) {
+    const [q, c] = [measured[n][0], cuts[n]];
+    assert.deepEqual([q.kept, q.reason, q.ratio, q.grip - q.spanning], [c.found, c.reason, c.ratio, c.instances], `${n}: with the capsules the measure says what deskSideCut says`);
+  }
+  assert.deepEqual([measured['hand-and-object'][0].instances, measured['hand-and-object'][0].grip, measured['nothing-in-the-grip'][0].grip], [2, 2, 0], 'instances in the grid, and those reaching the grip');
+  assert.equal(measured['only-hand'][0].largestHandShare, 1, 'the largest instance is all hand');
+  assert.equal(measured['nothing-in-the-grip'][0].largestHandShare, 0, 'the largest instance is no hand at all');
+  assert.deepEqual([measured['hand-and-object'][1].kept, measured['hand-and-object'][1].reason], [true, ''], 'a person mask that is the hand keeps the object too');
+});
+proves(id('measured_cut_names_an_instance_skipped_as_the_desk'), () => {
+  // hand, arm and object as one instance reaching all four edges of the crop: today's cut calls that "no-foreground"
+  assert.deepEqual([spanned[0].instances, spanned[0].grip, spanned[0].spanning, spanned[0].reason], [1, 1, 1, 'no-foreground']);
+  assert.equal(deskSideCut(spans, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5).reason, 'no-foreground', 'the same grid through deskSideCut');
+  assert.equal(deskSideMeasure(new Uint8Array(4), 2, 2, [], 80, 1, new Uint8Array(3)).reason, 'no-mask', 'a mask of the wrong size measures nothing');
+});
 proves(id('side_cut_keeps_what_is_in_the_hand_not_the_hand'), () => {
   assert.deepEqual([cuts['only-hand'].found, cuts['only-hand'].count], [false, 0], 'a mask that is only the hand is no view');
   assert.equal(cuts['hand-and-object'].found, true);

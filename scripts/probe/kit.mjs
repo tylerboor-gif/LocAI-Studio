@@ -106,10 +106,10 @@ export function runNpmProbe(def, { root, logFile, spawnImpl = spawn }) {
  *   · R1: waiting for Ty never counts toward a step's time limit. While a question is on the screen the clock is stopped.
  *     A step that times out cancels its own question (the terminal is free for the next one) and its own waits
  *     (`ctx.signal` aborts, and `ctx.sleep` rejects at once), so nothing of it runs after its row is written.
- *   · R2: a step that is silent for `quietSayMs` (30 s) prints what it is doing and for how long, again every 30 s, except
+ *   · R2: a step that is silent for `quietSayMs` (15 s since v6.8.8 D0; 30 s before) prints what it is doing and for how long, again each time, except
  *     while Ty's question is on the screen.
  */
-export const STEP_QUIET_SAY_MS = 30_000;
+export const STEP_QUIET_SAY_MS = 15_000;   // v6.8.8 D0: checked every 5 s, so a live line comes at least every 20 s (was 30 s)
 export class StepStopped extends Error { constructor() { super('This step timed out and was stopped.'); this.name = 'AbortError'; } }
 export async function runModuleProbe(def, ctx, { load = m => import(pathToFileURL(join(KIT_ROOT, m)).href), clock = () => Date.now(), quietSayMs = STEP_QUIET_SAY_MS } = {}) {
   const mod = await load(def.module);
