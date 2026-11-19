@@ -1,6 +1,6 @@
 # v6.8.8 - Gate 0 built, owner check pending
 
-**NOT RELEASED · NOT QUALIFIED.** Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0 is built on branch `claude/zealous-lamport-joay5y` (code at `177689fe`; the candidate is the branch tip named in the session report). Linux-verified only; **nothing here is owner-Mac acceptance.**
+**NOT RELEASED · NOT QUALIFIED.** Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0 is built on branch `claude/zealous-lamport-joay5y` (product code at `177689fe`; the candidate is the branch tip named in the session report). Linux-verified only; **nothing here is owner-Mac acceptance.**
 
 Read: [GATE_0](docs/build-contract/v6.8.8/GATE_0.md) (each of the 18 items: cause, fix, files, test; what was not done; test results; the owner check) ·
 [build plan](docs/build-contract/v6.8.8/LocAI_v6_8_8_BUILD_PLAN_LOCKED_2026-11-19.md) ·

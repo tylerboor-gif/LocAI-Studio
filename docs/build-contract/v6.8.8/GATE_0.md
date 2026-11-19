@@ -134,6 +134,7 @@ Where the cause turned out different from the kickoff's guess, it says so below.
 
 ## Tests that changed and why
 
+- `tests/exact-models/sonnet-5-5-contract.ts`: three pins of Sonnet 5.5's cache read, $0.20 → $0.10 (item 12; found by the quick lane).
 - `tests/mounted-ui/v6875-hub-shell.tsx`, `tests/mounted-ui/v6875-say-it.tsx`, `tests/mounted-ui/v6875-hub-next-step.tsx`: they asserted that other jobs' pills follow on the open job's row, the promise Ty reversed in issue 31. They now assert only the open job's items and the yellow list.
 - `tests/live-session/v6875-gate8-router.ts`: the four sample turns now end at four different speech ends (same differences, same expected numbers), because only the first turn per speech end counts now.
 - `tests/provider-wire/anthropic-cache-wire.ts` and `tests/exact-models/v687-fable52-terra-contracts.ts`: Sonnet 5.5 read multiple 0.1 becomes 0.05.
@@ -170,6 +171,12 @@ Closing run (Linux):
   - **FAIL: `tests/exact-models/sonnet-5-5-contract.ts`** (failed, rerun once, failed again the same). First message: `v67.sonnet55.exact_contract_facts`: Expected values to be strictly deep-equal, `+ actual 0.1  - expected 0.2` in `[2, 10, cachedInput, 2.5, 4]`; the second proof `v67.sonnet55.no_borrowed_prices` says "cache read at the contract rate: 0.1 !== 0.2". Cause: this file still pins Sonnet 5.5's cache-read rate at the old 0.2 (lines 26, 34 and 67). Item 12 changed the rate to 0.1 and the builder's focused run did not include this file. It is not in the "Tests that changed" list above because it has not been changed. The fix is to update those three pins to 0.1; it was not made here (closing run, no test edits).
   - Swift tests printed `NOT RUN (needs macOS)` (`v685.calendar`, `v685.vision_sources`, `v686.mic_picker`; `tests/live-session/tai-senses.ts` and `v686-mic.ts`), as expected in this container.
   - `tests/hub-execution/v6875-gate8.ts` printed no FAIL line (it is registered in `KNOWN_FAILING`).
+
+## After the quick lane (builder)
+
+- **Fixed:** `tests/exact-models/sonnet-5-5-contract.ts` pinned the old $0.20 Sonnet 5.5 cache read in three places (contract facts, priced rates, a cost check). They now read $0.10 (item 12; Anthropic's pricing table, read 2026-11-19). The file passes alone.
+- **The 116 tests the lane deferred** (its own `--plan-only` list on the same diff), run with `node scripts/run-suites.mjs` after that fix: 627 proofs passed. 8 files did not pass: `tests/hub-execution/v6875-gate8.ts` (the registered known failure, same proof as on main) and 7 Swift simulations that cannot run here ("Swift toolchain missing: LOCAI_SWIFTC not set, and no swiftc on PATH"): `tai-ambient.ts`, `tai-voice-bargein.ts`, `tai-voice-yield.ts`, `v686-shortcuts.ts`, `v6861-scribe-capture.ts`, `v6861-tts-playback.ts` and `v6862-apple-tools.ts` (`run-suites` prints these as FAIL when called directly; the quick lane reports them NOT RUN). They need the sandbox Mac.
+- So every protected and deferred test that can run in Linux passed, except the known failure. This is not a quick-lane PASS: the lane was not run a second time (E1 and E4 would escalate again).
 
 ## Owner check
 
