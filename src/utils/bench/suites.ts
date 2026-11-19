@@ -289,6 +289,11 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6874-allowed.tsx',               // Gate 6 (D6): What TAI may do without asking, each row on its own existing setting
   'tests/live-session/v6874-close.ts',                 // the close: C1 jobs, C2 voice start, C3/C4 heartbeat, answers 2 and 5, R3
 ];
+/** v6.8.8 Gate 0 (what v6.8.7.5 left behind): new regression files, carried by the development manifest. */
+const V688_REGRESSIONS: readonly string[] = [
+  'tests/hub-execution/v688-gate0.ts',                 // Gate 0: job names, the Hub's own starting moment, Mini TAI badge, probe numbers, cache-read rate
+  'tests/mounted-ui/v688-gate0.tsx',                   // Gate 0: Needs you for the open job only, yellow list marks, spend chip, Checks sheet, no draft flash
+];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
   'tests/provider-wire/v6875-gateway-retry.ts',        // F3: the gateway retry sends at most twice
@@ -523,7 +528,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
     newRegressions: [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
-      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS, ...V6875_REGRESSIONS,
+      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS, ...V6875_REGRESSIONS, ...V688_REGRESSIONS,
       'tests/mounted-ui/v687-desk-gestures.tsx',
       'tests/live-session/v687-hands-pilot.ts',
       'tests/live-session/v687-window-observation.ts',
