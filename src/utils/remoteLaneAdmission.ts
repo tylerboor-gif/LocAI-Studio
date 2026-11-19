@@ -25,12 +25,15 @@ export function remoteLaneMissing(id: string): string[] {
 
 /**
  * Who keeps the code, for how long by default, and what LocAI deletes. Defaults only: a shorter retention Ty sets in the
- * provider's console applies, and LocAI cannot see that setting, so it never claims one. What LocAI deletes matches
- * providerCopy.ts: a run's stored response or interaction once LocAI has the result; the runtime when LocAI retires it.
+ * provider's console applies, and LocAI cannot see that setting, so it never claims one. What LocAI says it deletes is
+ * only what the provider offers a delete for (providerCopy.ts): a run's stored response once LocAI has the result; the
+ * runtime when LocAI retires it. A Gemini stored interaction has no documented delete, so it is never promised.
  */
 const RETENTION: Record<string, string> = {
   'openai-shell': 'OpenAI keeps the code and the results: stored responses for 30 days by default, and the container while LocAI may reuse it. LocAI deletes each stored response once it has the result, and the container when it retires it.',
   'anthropic-managed': 'Anthropic keeps the code and the results in the managed session until it is deleted. LocAI deletes the session, its environment and the uploaded files when it retires the session.',
-  'gemini-antigravity': 'Google keeps the code and the results: stored interactions for 55 days by default on paid accounts, and the agent environment while LocAI may reuse it. LocAI deletes the stored interactions and the environment when it retires the environment; a later run in the same environment continues from them.',
+  /* v6.8.8 Gate 0 (issue 51) — Google's API description lists a delete for an agent environment and none for a stored
+     interaction, so this line no longer promises one. LocAI still asks (providerCopy.ts, unchanged); it cannot say more. */
+  'gemini-antigravity': 'Google keeps the code and the results: stored interactions for 55 days by default on paid accounts, and the agent environment while LocAI may reuse it. LocAI deletes the agent environment when it retires it. Google’s API lists no delete for a stored interaction, so LocAI cannot promise to delete those: expect them to stay with Google for that period. A later run in the same environment continues from them.',
 };
 export const laneRetentionLine = (id: string): string => `${RETENTION[id] ?? 'LocAI does not know how long this provider keeps the code.'} A shorter retention set in the provider's console also applies; LocAI cannot see that setting.`;

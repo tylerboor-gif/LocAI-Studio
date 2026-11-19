@@ -42,7 +42,7 @@ put('photo.png', 'PNG');
 put('later.pdf.icloud', 'placeholder');
 symlinkSync(outside, join(root, 'link.md'));
 
-let launcher = createShelf({ dir: stateDir, locationPolicy: () => null });
+/* v6.8.8 Gate 0: the drive check stands in, as the location rule does, so this tests the Shelf the same way on a Mac (where the real check fails closed without LocAI Senses). */ let launcher = createShelf({ dir: stateDir, locationPolicy: () => null, volumeCheck: async () => ({ verdict: 'local', detail: 'An internal drive.' }) });
 const shim = () => (async (input: RequestInfo | URL, init?: RequestInit) => {
   const u = new URL(String(input).replace('/launcher', 'http://launcher.invalid'));
   let code = 0, body: unknown = null;
@@ -165,7 +165,7 @@ await provesAsync({ ...C, id: 'v6865.g6.restart_mid_index_resumes', evidence: 'p
   assert.deepEqual(await interruptedShelfJobs(), [folderId], 'the interrupted job is remembered');
   const half = (await shelfSources(folderId)).map(s => s.rel);
   assert.ok(half.includes('r1.md') && !half.includes('r2.md') && !half.includes('r3.md'), 'only whole files were published');
-  launcher = createShelf({ dir: stateDir, locationPolicy: () => null }); resetShelfForTests();   // LocAI restarts
+  launcher = createShelf({ dir: stateDir, locationPolicy: () => null, volumeCheck: async () => ({ verdict: 'local', detail: 'An internal drive.' }) }); resetShelfForTests();   // LocAI restarts
   const r = await indexShelfFolder(folderId);
   assert.ok(r.added >= 2 && !r.stopped);
   assert.deepEqual(await interruptedShelfJobs(), []);

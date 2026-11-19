@@ -182,7 +182,9 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     thinking: 'adaptive-default-between-tools', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'high', toolChoice: 'auto-only',
     // Whether Sonnet 5.5 still takes `temperature` was not confirmed first-party: it stays UNKNOWN and none is sent (never inherited from Sonnet 5 / Opus 5.5).
     params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch', 'computerUse', 'mcp'],
-    pricing: { input: 2, output: 10, cachedInput: 0.20, cacheWrite: 2.50, cacheWrite1h: 4,
+    /* v6.8.8 Gate 0 (issue 52) — cache hits and refreshes are $0.10 / MTok (0.05× input), not $0.20: Anthropic's pricing
+       table, https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-19. */
+    pricing: { input: 2, output: 10, cachedInput: 0.10, cacheWrite: 2.50, cacheWrite1h: 4,
       batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output'] },
       fastMode: { status: 'unknown', reason: 'Fast Mode is not documented for Sonnet 5.5 in the sources reviewed.' },
       combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },

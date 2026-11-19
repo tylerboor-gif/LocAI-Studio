@@ -10,7 +10,9 @@ export const SUITE = 'hub-build';
 export const OWNER_TIME = 'Expected owner time: under a minute (after the job in Checkpoint 2).';
 export const ASK = 'Build: in LocAI open Hub › Mission Control › the job you just made from "What do you want?", so it is selected. It can be finished, stopped or waiting for your decision. Answer y when it is showing.';
 
-const COUNTS = ['briefLines', 'questionsAsked', 'questionsAnswered', 'tasks', 'tasksDone', 'repairs', 'go', 'steer', 'notesDeliveredOnce', 'liveModels', 'criteria', 'provenLive', 'rehearsed', 'reviewed', 'notProven', 'failedOrNotRun', 'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs'];
+const COUNTS = ['briefLines', 'questionsAsked', 'questionsAnswered', 'tasks', 'tasksDone', 'repairs', 'go', 'steer', 'notesDeliveredOnce', 'liveModels', 'criteria', 'provenLive', 'rehearsed', 'reviewed', 'notProven', 'failedOrNotRun', 'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs',
+  // v6.8.8 Gate 0: screen freezes during the job (long tasks on the page, and the longest in ms). Reported, never judged.
+  'longTasks', 'longTaskWorstMs'];
 const FLAGS = ['fromBrief', 'planCheckOk', 'liveApproved', 'liveDeclined', 'finished', 'stopped', 'pausedForDecision', 'accepted'];
 
 export const ended = m => m?.finished === true || m?.stopped === true || m?.pausedForDecision === true;

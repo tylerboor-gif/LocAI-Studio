@@ -1,0 +1,17 @@
+/* ── 88-v688-gate0.css (v6.8.8 Gate 0) — Hub cosmetic correctives ── */
+
+/* Issue 32: a job in the list that needs Ty turns yellow (the same source as the "Needs you" strip). */
+.hub-job.needs-you {
+  border-color: color-mix(in srgb, var(--amber) 60%, transparent);
+  background: color-mix(in srgb, var(--amber) 11%, transparent);
+  box-shadow: inset 3px 0 0 var(--amber);
+}
+.hub-job.needs-you:hover { background: color-mix(in srgb, var(--amber) 16%, transparent); }
+.hub-job.active.needs-you {
+  background: color-mix(in srgb, var(--amber) 14%, var(--bg2));
+  border-color: color-mix(in srgb, var(--amber) 60%, transparent);
+  box-shadow: inset 3px 0 0 var(--amber);
+}
+
+/* Issue 29: a plain loading line while the jobs load, in place of the old draft composer. */
+.hub-loading { padding: 28px 8px; font-size: 13px; color: var(--text-dim); }

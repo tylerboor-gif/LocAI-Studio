@@ -108,6 +108,9 @@ export interface BuildRow {
   /** Gate 6c: Hub provider streams open at that moment, and the longest a launcher request waited in the browser before
    *  it was sent during the run (ms; 0 when nothing waited or nothing was measured). */
   openHub: number; launcherWaitWorstMs: number;
+  /** v6.8.8 Gate 0 — screen freezes during the run: long tasks on the page (main-thread work over 50 ms) and the longest
+   *  one (ms). 0 when none, or nothing was measured. Reported, never judged (perf/longTasks.ts). */
+  longTasks: number; longTaskWorstMs: number;
   /** Gate 7 (stage hub-build) — a job started from a ticket. Counts and flags only; never the issue, the plan or a path.
    *  writingOverlaps: pairs of writing tasks whose turns overlapped in time (one writer at a time means 0). */
   fromTicket: boolean; issueNumber: number; consentApproved: boolean; grantApproved: boolean; writingOverlaps: number;
@@ -137,7 +140,7 @@ export function writingOverlaps(job: Pick<HubJob, 'tasks' | 'roles'>): number {
 }
 
 /** Pure. `open` is the page's own connection sample for the run (launcherPool.openWorst). */
-export function buildRow(job: HubJob, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null, ticketInReview = false): BuildRow {
+export function buildRow(job: HubJob, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null, ticketInReview = false, longTasks: { count: number; worstMs: number } | null = null): BuildRow {
   const b = job.build, last = b?.receipts.at(-1);
   const copies = job.tasks.map(t => t.providerCopy).filter(c => !!c), stops = job.tasks.map(t => t.providerStop).filter(s => !!s);
   const talk = talkRow(job);
@@ -157,6 +160,7 @@ export function buildRow(job: HubJob, open: { total: number; kinds: Record<strin
     accepted: (job.events ?? []).some(e => e.type === 'artifact.accepted'),
     openWorst: Math.max(0, Math.round(open?.total ?? 0)), openEvents: kind('events'), openReply: kind('reply'), openDesk: kind('desk'), openPoll: kind('poll'), openWarm: kind('warm'), openCall: kind('call'),
     openHub: kind('hub'), launcherWaitWorstMs: Math.max(0, Math.round(Number(launcherWaitMs) || 0)),
+    longTasks: Math.max(0, Math.round(Number(longTasks?.count) || 0)), longTaskWorstMs: Math.max(0, Math.round(Number(longTasks?.worstMs) || 0)),
     fromTicket: !!b, issueNumber: b?.ticket.number ?? 0, consentApproved: !!b?.consent, grantApproved: !!b?.grant, writingOverlaps: writingOverlaps(job),
     remoteChecksPassed: b?.receipts.filter(r => r.passed && r.applied && !r.wip).length ?? 0, remoteChecksFailed: b?.receipts.filter(r => !(r.passed && r.applied && !r.wip)).length ?? 0,
     lastRemoteCheckPushed: !!last && last.passed && last.applied && !last.wip && last.publication === 'pushed',
@@ -180,6 +184,9 @@ export interface TaiRow {
   hubOn: boolean; perJobSet: boolean; perDaySet: boolean; refusedWhileOff: number;
   /** The newest job TAI started, and what was true when it started. */
   startedByTai: boolean; startedSwitchOn: boolean; startedLimitsSet: boolean;
+  /** v6.8.8 Gate 0 (issue 67): `estimateCents` is the plan's own estimate (planCost), alone, in whole cents: the figure TAI
+   *  says. It used to add what the job had already cost (43 where the estimate was 27). `estimateInsidePerJob` is unchanged:
+   *  what the job has cost so far plus that estimate, against the per-job limit. */
   planning: boolean; planReady: boolean; estimateKnown: boolean; estimateCents: number; perJobCents: number; estimateInsidePerJob: boolean;
   todayCents: number; perDayCents: number; todayInsidePerDay: boolean; planCheckOk: boolean;
   goPressed: boolean; goByTai: boolean; waitingOnYou: boolean; accepted: boolean; stopped: boolean;
@@ -188,6 +195,8 @@ export interface TaiRow {
   questionsAsked: number; questionsOpen: number; questionsRelayed: number; answersCarried: number; answersSpoken: number; answeredFromFact: number;
   answersReachedOnce: number; answersReachedTwice: number;
   openWorst: number; openEvents: number; openReply: number; openDesk: number; openPoll: number; openWarm: number; openCall: number; openHub: number; launcherWaitWorstMs: number;
+  /** v6.8.8 Gate 0 — screen freezes since the job started: long tasks on the page and the longest (ms). Never judged. */
+  longTasks: number; longTaskWorstMs: number;
   /** What the Hub's routing decision costs a spoken turn (tai/controls/speed.ts), with the switch on and with it off: turns
    *  heard, the median and the last time from the end of Ty's speech to the first sound (ms), how many of them waited for
    *  the decision and that wait's median (ms), and how many took no decision. Reported, never judged. */
@@ -205,7 +214,7 @@ export interface TaiFacts {
 }
 const cents = (n: number | null | undefined) => Math.max(0, Math.round((Number(n) || 0) * 100));
 /** Pure. `job` is the newest job TAI started (null when there is none). */
-export function taiRow(job: HubJob | null, f: TaiFacts, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null): TaiRow {
+export function taiRow(job: HubJob | null, f: TaiFacts, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null, longTasks: { count: number; worstMs: number } | null = null): TaiRow {
   const kind = (k: string) => Math.max(0, Math.round(Number(open?.kinds?.[k]) || 0));
   const thread = job?.thread ?? [], briefQs = job?.brief?.questions ?? [];
   const memberQs = thread.filter(m => m.kind === 'question');
@@ -216,7 +225,7 @@ export function taiRow(job: HubJob | null, f: TaiFacts, open: { total: number; k
   return {
     hubOn: f.hubOn, perJobSet: f.perJobUsd != null, perDaySet: f.perDayUsd != null, refusedWhileOff: Math.max(0, Math.round(f.refusedWhileOff)),
     startedByTai: !!job?.tai, startedSwitchOn: !!job && f.stats.startedSwitchOn, startedLimitsSet: !!job && f.stats.startedLimitsSet,
-    planning: f.phase === 'planning', planReady: !!job && job.tasks.length > 0, estimateKnown: f.estimateUsd != null, estimateCents: cents(jobUsd), perJobCents: cents(f.perJobUsd),
+    planning: f.phase === 'planning', planReady: !!job && job.tasks.length > 0, estimateKnown: f.estimateUsd != null, estimateCents: cents(f.estimateUsd), perJobCents: cents(f.perJobUsd),
     estimateInsidePerJob: jobUsd != null && f.perJobUsd != null && jobUsd <= f.perJobUsd,
     todayCents: cents(f.todayUsd), perDayCents: cents(f.perDayUsd), todayInsidePerDay: f.perDayUsd != null && f.todayUsd <= f.perDayUsd, planCheckOk: !!check?.ok,
     goPressed: !!job?.consentAt, goByTai: f.stats.goByTai > 0, waitingOnYou: ['asking', 'plan-ready', 'result', 'held'].includes(f.phase), accepted: f.phase === 'accepted', stopped: f.phase === 'stopped',
@@ -225,6 +234,7 @@ export function taiRow(job: HubJob | null, f: TaiFacts, open: { total: number; k
     answersReachedOnce: reached.filter(n => n === 1).length, answersReachedTwice: reached.filter(n => n > 1).length,
     openWorst: Math.max(0, Math.round(open?.total ?? 0)), openEvents: kind('events'), openReply: kind('reply'), openDesk: kind('desk'), openPoll: kind('poll'), openWarm: kind('warm'), openCall: kind('call'), openHub: kind('hub'),
     launcherWaitWorstMs: Math.max(0, Math.round(Number(launcherWaitMs) || 0)),
+    longTasks: Math.max(0, Math.round(Number(longTasks?.count) || 0)), longTaskWorstMs: Math.max(0, Math.round(Number(longTasks?.worstMs) || 0)),
     ...(f.speed ?? NO_SPEED),
   };
 }

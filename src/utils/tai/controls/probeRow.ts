@@ -8,11 +8,12 @@ import { hubJobStats, hubSettingsNow, refusedWhileOff } from './bridge';
 import { taiSpendToday } from './limits';
 import { planCost, taiHubHost, taiHubView } from './taiHub';
 import { hubSpeedRow } from './speed';
+import { longTasksBetween } from '../../perf/longTasks';
 
 let write: ((row: TaiRow) => boolean) | null = null;
 export function writeTaiHubRow(job: HubJob | null): void {
   const now = Date.now(), s = hubSettingsNow(), from = job?.tai?.startedAt ?? now;
   const row = taiRow(job, { ...s, todayUsd: taiSpendToday(taiHubHost()?.jobs() ?? [], now), refusedWhileOff: refusedWhileOff(), phase: job ? taiHubView(job).phase : '', estimateUsd: job ? planCost(job) : null,
-    stats: hubJobStats(job?.id ?? ''), speed: hubSpeedRow() }, job ? openWorst(from, now) as never : null, job ? launcherWaitWorst(from, now) : null);
+    stats: hubJobStats(job?.id ?? ''), speed: hubSpeedRow() }, job ? openWorst(from, now) as never : null, job ? launcherWaitWorst(from, now) : null, job ? longTasksBetween(from, now) : null);
   (write ??= probeRowWriter<TaiRow>(HUB_TAI_SUITE))(row);
 }

@@ -39,7 +39,7 @@ proves({ claim: 'v687.fable52.contract', id: 'v687.fable52.contract_and_admissio
   assert.equal(hubModelContract('anthropic', m).controls.thinking.state, 'always-on');
   assert.equal(claudeCacheReadMultiplier(m), 0.025);
   assert.equal(claudeCacheReadMultiplier('claude-fable-5-1'), 0.025); assert.equal(claudeCacheReadMultiplier('claude-fable-5'), 0.1);
-  assert.equal(claudeCacheReadMultiplier('claude-opus-5-5'), 0.05); assert.equal(claudeCacheReadMultiplier('claude-sonnet-5-5'), 0.1);
+  assert.equal(claudeCacheReadMultiplier('claude-opus-5-5'), 0.05); assert.equal(claudeCacheReadMultiplier('claude-sonnet-5-5'), 0.05);   // v6.8.8 Gate 0 (issue 52): $0.10 on $2, Anthropic's pricing table read 2026-11-19
   assert.deepEqual(CLAUDE_PRICING[m], [8, 40]);
   const p = exactTextPrice('anthropic', m)!; assert.deepEqual([p.input, p.output, p.cachedInput], [8, 40, .2]);
   const row = FALLBACK_CLAUDE_CHAT.find(x => x.id === m)!;

@@ -33,7 +33,7 @@ const pct = (xs: number[], q: number) => { const a = [...xs].sort((x, y) => x - 
 
 async function measure(n: number, maxFiles = SHELF_LAUNCHER_LIMITS.maxFiles) {
   resetShelfForTests();
-  const launcher = createShelf({ dir: mkdtempSync(join(tmpdir(), 'locai-shelf-scale-state-')), locationPolicy: () => null, limits: { ...SHELF_LAUNCHER_LIMITS, maxFiles, maxTotalBytes: 2 * 1024 * 1024 * 1024 } });
+  const launcher = createShelf({ dir: mkdtempSync(join(tmpdir(), 'locai-shelf-scale-state-')), locationPolicy: () => null, volumeCheck: async () => ({ verdict: 'local', detail: 'An internal drive.' }), limits: { ...SHELF_LAUNCHER_LIMITS, maxFiles, maxTotalBytes: 2 * 1024 * 1024 * 1024 } });
   setShelfTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = new URL(String(input).replace('/launcher', 'http://launcher.invalid'));
     let code = 0, body: unknown = null;

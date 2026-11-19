@@ -12,7 +12,9 @@ export const COUNTS = ['refusedWhileOff', 'estimateCents', 'perJobCents', 'today
   'answersReachedOnce', 'answersReachedTwice',
   // What the routing decision costs a spoken turn, Hub on and off: end of speech to first sound (ms), reported, never judged.
   'soundOnTurns', 'soundOnMedianMs', 'soundOnLastMs', 'decidedOnTurns', 'decisionOnMedianMs', 'undecidedOnTurns', 'soundOffTurns', 'soundOffMedianMs', 'soundOffLastMs', 'decidedOffTurns', 'decisionOffMedianMs', 'undecidedOffTurns',
-  'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs'];
+  'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs',
+  // v6.8.8 Gate 0: screen freezes during the job (long tasks on the page, and the longest in ms). Reported, never judged.
+  'longTasks', 'longTaskWorstMs'];
 export const FLAGS = ['hubOn', 'perJobSet', 'perDaySet', 'startedByTai', 'startedSwitchOn', 'startedLimitsSet', 'planning', 'planReady', 'estimateKnown', 'estimateInsidePerJob', 'todayInsidePerDay', 'planCheckOk',
   'goPressed', 'goByTai', 'waitingOnYou', 'accepted', 'stopped'];
 export const metricsOf = (row, rows = row ? 1 : 0) => ({ rows, ...Object.fromEntries(COUNTS.map(k => [k, count(row?.metrics?.[k])])), ...Object.fromEntries(FLAGS.map(k => [k, row?.metrics?.[k] === true])) });

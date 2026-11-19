@@ -63,7 +63,7 @@ proves({ claim: ['CACHE-WIRE', 'PRICE-TRUTH'], id: 'v6832.c1.break_even_from_exa
     /* Opus 5.5: write $5 vs input $4 → one reuse at $0.20 pays back ($5.20 < $8.00). */
   }
   const opus = anthropicBreakEven('claude-opus-5-5')!; assert.equal(opus.writeMultiple, 1.25); assert.equal(opus.readMultiple, 0.05);
-  const sonnet = anthropicBreakEven('claude-sonnet-5-5')!; assert.equal(sonnet.writeMultiple, 1.25); assert.equal(sonnet.readMultiple, 0.1);
+  const sonnet = anthropicBreakEven('claude-sonnet-5-5')!; assert.equal(sonnet.writeMultiple, 1.25); assert.equal(sonnet.readMultiple, 0.05);   // v6.8.8 Gate 0 (issue 52): $0.10 on $2, Anthropic's pricing table read 2026-11-19
   assert.equal(anthropicBreakEven('claude-unpublished-x'), null, 'no published cache rates → no plan');
   const body = { model: 'claude-unpublished-x', system: LONG_SYSTEM, messages: [{ role: 'user', content: 'x' }] };
   const p = planAnthropicCache({ model: 'claude-unpublished-x', body, mode: 'apply', expectedReuses: 1 });

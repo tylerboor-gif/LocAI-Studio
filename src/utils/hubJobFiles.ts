@@ -25,6 +25,7 @@
 // text; 8 files and 20 MB in all per job.
 
 import type { HubJob } from './hub';
+import { attachedLine, type HubBrief } from './hubBrief';
 import type { ThreadStore } from './hubThread';
 import type { PlanCheckLine } from './hubPlanCheck';
 import { fmtBytes, type JobAttachment } from './hubJobExtras';
@@ -216,8 +217,32 @@ export async function removeHeldFile(store: ThreadStore, jobId: string, name: st
   const a = liveAttachments(store.get(jobId)).find(x => x.name === name);
   if (!a || a.state !== 'held') return false;
   await idbPutStrict(heldKey(jobId), JSON.stringify((await readHeld(jobId)).filter(f => f.name !== name)));
-  store.patch(jobId, j => ({ attachments: (j.attachments ?? []).filter(x => x.name !== name) }));
+  /* v6.8.8 Gate 0 (issue 43) — the brief recorded the box's files at Start (`brief.attached`, what the Lead and the thread
+     read) and built the job's goal from it (the thread's Brief, what the crew reads). Removing a held file dropped it from
+     the job's files but not from the brief or the goal, so its name stayed in both. */
+  store.patch(jobId, j => {
+    const attachments = (j.attachments ?? []).filter(x => x.name !== name);
+    if (!j.brief?.attached) return { attachments };
+    const attached = withoutAttached(j.brief.attached, name);
+    /* Only the attached-files sentence changes, where it stands (the Lead may have revised the rest of the goal). The
+       success criteria carry the goal they were written for; when that was this same goal, the same sentence changes
+       there too, so removing a file never reads as a different goal (the criteria themselves are untouched; a held
+       file exists only before Go, so nothing approved changes). */
+    const oldLine = attachedLine(j.brief.attached), newLine = attached ? attachedLine(attached) : '';
+    const swap = (text: string) => !text.includes(oldLine) ? text : newLine ? text.replace(oldLine, newLine) : text.replace(`\n\n${oldLine}`, '').replace(oldLine, '').trim();
+    const contract = j.acceptanceContract && !j.acceptanceContract.approvedAt && j.acceptanceContract.goal === j.goal ? { acceptanceContract: { ...j.acceptanceContract, goal: swap(j.acceptanceContract.goal) } } : {};
+    return { attachments, brief: { ...j.brief, attached }, goal: swap(j.goal), ...contract };
+  });
   return true;
+}
+
+/** The brief's attached-files record without one file (by its name as attached); undefined when none is left. */
+export function withoutAttached(a: NonNullable<HubBrief['attached']>, name: string): HubBrief['attached'] {
+  if (!a.files) return a;   // a record with no names cannot say which file went
+  const files = a.files.filter(f => f.name !== name);
+  if (files.length === a.files.length) return a;
+  if (!files.length) return undefined;
+  return { count: files.length, bytes: files.reduce((n, f) => n + f.bytes, 0), files };
 }
 
 /** What the Lead's planning turn is told (Ty, 2026-11-19): each file's name, type and size, never its content. */

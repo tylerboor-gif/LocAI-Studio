@@ -182,10 +182,12 @@ await provesAsync({ ...C, id: 'v6875.gate8.switch_off_a_short_request_is_still_r
 proves({ ...C, id: 'v6875.gate8.the_cost_of_the_decision_is_measured_hub_on_and_off', evidence: 'production-behavior', sourceRef: 'controls/speed.ts noteTurnSpeed / hubSpeedRow → hubProbeRows.taiRow' }, () => {
   resetHubSpeedForTests();
   const turn = (end: number, sound: number, waits: Array<{ name: string; ms: number }> = [], mode = 'qwen-apple') => ({ mode, stages: { speechEnd: end, firstAudioOut: sound }, waits: waits.map(w => ({ ...w, phase: 'before-routing' as const })) }) as never;
+  /* v6.8.8 Gate 0 (issue 66): each turn is a reply to its own end of speech (only the first sound after an end counts),
+     so the four turns now end at four different moments; the times from each end to its sound are as before. */
   assert.equal(noteTurnSpeed(turn(1000, 2900, [{ name: 'routing-decision', ms: 1100 }]), true), true);
-  assert.equal(noteTurnSpeed(turn(1000, 3100, [{ name: 'routing-decision', ms: 1300 }]), true), true);
-  assert.equal(noteTurnSpeed(turn(1000, 1500), true), true, 'a turn that took no decision (LocAI\'s own rule) is counted as such');
-  assert.equal(noteTurnSpeed(turn(1000, 2700, [{ name: 'routing-decision', ms: 1000 }]), false), true);
+  assert.equal(noteTurnSpeed(turn(2000, 4100, [{ name: 'routing-decision', ms: 1300 }]), true), true);
+  assert.equal(noteTurnSpeed(turn(3000, 3500), true), true, 'a turn that took no decision (LocAI\'s own rule) is counted as such');
+  assert.equal(noteTurnSpeed(turn(4000, 5700, [{ name: 'routing-decision', ms: 1000 }]), false), true);
   assert.equal(noteTurnSpeed(turn(1000, 2000, [], 'qwen-local'), true), false, 'another brain is not this measurement');
   assert.equal(noteTurnSpeed({ mode: 'qwen-apple', stages: { turnStart: 1 } } as never, true), false, 'a typed turn has no end of speech and no sound');
   const row = hubSpeedRow();

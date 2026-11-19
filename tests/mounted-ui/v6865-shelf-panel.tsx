@@ -17,7 +17,7 @@ mkdirSync(join(root, '.git'), { recursive: true });
 writeFileSync(join(root, 'plan.md'), 'The garden plan: tulips in October.');
 writeFileSync(join(root, 'id_rsa'), 'fixture');
 writeFileSync(join(root, '.git', 'HEAD'), 'ref');
-const launcher = createShelf({ dir: join(base, 'state'), locationPolicy: () => null });
+/* v6.8.8 Gate 0: the drive check stands in, as the location rule does, so this tests the Shelf the same way on a Mac (where the real check fails closed without LocAI Senses). */ const launcher = createShelf({ dir: join(base, 'state'), locationPolicy: () => null, volumeCheck: async () => ({ verdict: 'local', detail: 'An internal drive.' }) });
 setShelfTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
   const u = new URL(String(input).replace('/launcher', 'http://launcher.invalid'));
   let code = 0, body: unknown = null;

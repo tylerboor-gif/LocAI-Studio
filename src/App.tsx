@@ -127,6 +127,7 @@ import { getAttention, subscribeAttention, clearAttention } from './utils/attent
 import { migrateLegacyCore, cleanupOrphanProvenance, noteRepositorySnapshot } from './utils/memoryTool';
 
 import { SpendLedger } from './components/SpendLedger';
+import { HubRailSpend } from './components/HubRailSpend';
 import { loadProjects, saveProjects, newProject, newChat } from './utils/projectChat';
 import { ClaudeAccountPage } from './pages/ClaudeAccount';
 
@@ -5338,7 +5339,7 @@ export default function App() {
         pinned={railPinned}
         onTogglePin={setRailPinned}
         spend={studioSpend}
-        spendOverride={page==='hub-test-lab'?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:undefined}
+        spendOverride={page==='hub-test-lab'?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:activeSpace==='hub'?<HubRailSpend/>:undefined}
         queueCount={genQueue.length}
         onControlsSlot={dualControlPage ? setRailControlsSlot : undefined}
         history={(page === 'gallery' || page === 'reference-builder') ? undefined : (

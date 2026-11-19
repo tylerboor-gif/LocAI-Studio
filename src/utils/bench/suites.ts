@@ -509,6 +509,11 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
   /* v6.8.6.4 Gate 4 fixed v6834-behavior-runtime (speaking held through a detected barge-in). */
   { file: 'tests/live-session/v6873-desk-routing.ts', until: 'the post-Hub Desk build (grid modernization question 4)',
     reason: 'question 4: since c058a6f1 the desk decision is asked only for turns the conversation pre-screen flags, and "What is this?" / "Where do I start?" are not flagged, so no desk look is taken. Product, not the test; carried by Ty to the post-Hub Desk build.' },
+  /* v6.8.8 Gate 0 item 17b — the two Hub files from the v6.8.7.5 grid (run 44570297618, docs/build-contract/v6.8.7.5/GRID_RESULT.md). Not fixed here (Ty: Hub work in v6.8.8 is cosmetic only). */
+  { file: 'tests/hub-execution/v6875-gate8.ts', until: 'the later Hub build',
+    reason: 'proof v6875.gate8.planning_the_hub_refuses_is_said_in_the_hubs_own_words: "timed out waiting for the Hub stopped planning at its limit". Bisected to 1bc1a817 (Gate 7 corrective 3), which removed the hard $0.25 planning wallet for all planning, not only repository planning; a plain job\'s planning call is no longer held to a quarter of its ceiling. Carried by Ty to the later Hub build.' },
+  { file: 'tests/hub-execution/v6821-contained-profile.ts', until: 'the later Hub build',
+    reason: 'failed on the sandbox Mac at 16.9 s (and on its rerun); passes in the Linux container (77.7 s, full offline build). Assertion text not recorded: the artifact host is blocked from the builders\' container and the job log carries none; it is in the run page\'s step summary. Same stage-and-copy code as self-build items 13 and 15. Carried by Ty to the later Hub build.' },
 ];
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [

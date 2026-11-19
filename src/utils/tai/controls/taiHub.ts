@@ -110,6 +110,18 @@ export function taiHubView(job: HubJob): TaiHubView {
   // The start command said planning is under way; the Hub's record shows it a moment later. Until it does (or shows a
   // plan or a failure), TAI goes by what the command said, never by "needs setting up".
   const settingUp = v.phase === 'draft' || v.phase === 'team';
+  /* v6.8.8 Gate 0 (issue 61) — TAI's own commands hand the job to the Hub, which tells every listener at once (the bridge
+     included) before the work they start (planning, the run) has claimed the job. In that moment the job reads as "draft"
+     or "team", and the last branch below said "Waiting on you: the job needs setting up" aloud. The start command adds the
+     job BEFORE it returns and `planningDue` is marked. In that window the bridge read a fresh draft as "needs
+     setting up" and said so aloud while the Lead was being started. While TAI's own start is still in flight, a job it
+     started at or after that moment is only being started: nothing is waiting on Ty. */
+  if (settingUp && startInFlight != null && (job.tai?.startedAt ?? 0) >= startInFlight && !job.tasks.length && !job.planFailure)
+    return { phase: 'planning', state: 'running', line: 'Starting it in the Hub.', asks };
+  /* The same moment after TAI presses Go: the Hub records the approval and tells every listener, then starts the run
+     (after any held files are released). Until the run shows, the job reads as set up but not running ("team"). */
+  if (job.ownerStoppedAt || (!settingUp && v.phase !== 'awaiting-approval')) runDue.delete(job.id);   // the run showed, or a Stop
+  else if (settingUp && job.consentAt && runDue.has(job.id)) return { phase: 'working', state: 'running', line: 'The crew is starting.', asks };
   if (!settingUp || job.tasks.length || job.planFailure) planningDue.delete(job.id);
   if (v.phase === 'planning' || (settingUp && planningDue.has(job.id))) return { phase: 'planning', state: 'running', line: 'The Lead is planning it.', asks };
   if (v.phase === 'running') { const done = job.tasks.filter(t => t.status === 'done').length; return { phase: 'working', state: 'running', line: `The crew is working: ${done} of ${job.tasks.length} tasks done.`, asks }; }
@@ -189,6 +201,8 @@ class HubSaid extends Error { constructor(reason: string) { super(reason); this.
 const watched = new Set<string>();     // jobs whose planning TAI has seen in this run of LocAI
 const planningDue = new Set<string>(); // jobs whose start said "planning is under way", until the Hub's own record shows it (or a plan, or a failure)
 const stoodDown = new Set<string>();   // jobs Ty pressed Stop on: TAI does nothing by itself for them any more
+let startInFlight: number | null = null; // when TAI's own start command began, until it returns (issue 61)
+const runDue = new Set<string>();         // jobs TAI pressed Go on, until the Hub's record shows the run (or a stop)
 export const hubWatched = (jobId: string) => watched.has(jobId);
 export const hubStoodDown = (jobId: string) => stoodDown.has(jobId);
 export function standDown(jobId: string): void { stoodDown.add(jobId); }
@@ -205,7 +219,7 @@ export function stoodDownLine(job: HubJob): string | null {
   return v.state === 'running' ? STOPPED_TALKING_RUNNING : v.state === 'waiting-on-you' ? STOPPED_TALKING_WAITING : null;
 }
 export function noteWatched(jobId: string): void { watched.add(jobId); }
-export function resetTaiHubForTests(): void { watched.clear(); stoodDown.clear(); planningDue.clear(); host = null; }
+export function resetTaiHubForTests(): void { watched.clear(); stoodDown.clear(); planningDue.clear(); runDue.clear(); startInFlight = null; host = null; }
 
 /** The settings of a job TAI starts: the box's own defaults, with the per-job limit as the job's hard stop, and nobody
  *  watching (a member's question gives up after the stated wait instead of holding the job for ever). */
@@ -222,7 +236,10 @@ registerCapabilityExecutor(HUB_CAPABILITY_ID, async (args) => {
     if (limits.perDayUsd != null && today >= limits.perDayUsd) throw new HubSaid(`Today’s Hub total is already ${usd(today)}, at the ${usd(limits.perDayUsd)} per-day limit you set.`);
     const crew = h.crew();
     if (!crew.roles.length) throw new HubSaid(crew.problem ?? 'No crew is set up for the Hub.');
-    const r = h.commands.start({ ask: String(args.text ?? ''), roles: crew.roles, settings: taiJobSettings(limits.perJobUsd!), startedBy: 'tai' });
+    startInFlight = Date.now();
+    let r: ReturnType<typeof h.commands.start>;
+    try { r = h.commands.start({ ask: String(args.text ?? ''), roles: crew.roles, settings: taiJobSettings(limits.perJobUsd!), startedBy: 'tai' }); }
+    finally { startInFlight = null; }
     if (!r.ok || !r.jobId) throw new HubSaid(r.reason ?? 'The Hub could not start the job.');
     watched.add(r.jobId);
     if (r.planning === true) planningDue.add(r.jobId);
@@ -234,8 +251,9 @@ registerCapabilityExecutor(HUB_CAPABILITY_ID, async (args) => {
     // The rule is checked here, immediately before the press, whatever was true when the request was made.
     const rule = goRule(job, { watched: watched.has(job.id), stoodDown: stoodDown.has(job.id) });
     if (!rule.ok) throw new HubSaid(rule.reason ?? 'The plan is waiting for you.');
+    runDue.add(job.id);
     const r = h.commands.go(job.id);   // no live-proof answer and no consent: those are Ty's, and Go then refuses
-    if (!r.ok) throw new HubSaid(r.reason ?? 'The Hub did not start the plan.');
+    if (!r.ok) { runDue.delete(job.id); throw new HubSaid(r.reason ?? 'The Hub did not start the plan.'); }
     return { value: { jobId: job.id, estimateUsd: rule.estimateUsd }, evidence: { op: 'go', estimateUsd: rule.estimateUsd } };
   }
   throw new HubSaid('The Hub has no such action for TAI.');

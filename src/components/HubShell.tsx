@@ -286,12 +286,16 @@ const NEED_WORDS: Record<NeedItem['kind'], (n: number) => string> = {
   result: n => `${n === 1 ? 'result' : `${n} results`} waiting for your judgement`,
 };
 
-/** Gate 4 — the "Needs you" pills sit ON the sticky row: this job's first (the one that matches the next step pulses), other jobs' after. */
+/**
+ * Gate 4 — the "Needs you" pills sit ON the sticky row (the one that matches the next step pulses).
+ * v6.8.8 Gate 0 (issue 31): on an open job's sticky row only that job's items show; other jobs that need Ty are marked
+ * in the job list instead. With no job open (`jobId` absent) the strip lists every job, as the page's lead.
+ */
 export function NeedsYouStrip({ items, onOpen, pulse, jobId }: { items: NeedItem[]; onOpen: (item: NeedItem) => void; pulse?: { jobId: string; kind: NeedItem['kind'] } | null; jobId?: string }) {
-  if (!items.length) return null;
-  const ordered = jobId ? [...items.filter(i => i.jobId === jobId), ...items.filter(i => i.jobId !== jobId)] : items;
+  const ordered = jobId ? items.filter(i => i.jobId === jobId) : items;
+  if (!ordered.length) return null;
   return (
-    <nav className="hub-needs-you" aria-label="Needs you" data-needs-you={items.length}>
+    <nav className="hub-needs-you" aria-label="Needs you" data-needs-you={ordered.length}>
       <span className="hub-needs-you-h">Needs you</span>
       {ordered.map(item => (
         <button key={`${item.jobId}:${item.kind}`} type="button" className={`hub-chip hub-need k-${item.kind}${pulse && pulse.jobId === item.jobId && pulse.kind === item.kind ? ' is-next' : ''}`} data-need={item.kind}

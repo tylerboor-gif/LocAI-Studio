@@ -52,6 +52,20 @@ It selects a test when the test itself changed, when the change touches a file t
 
 **Swift simulations:** fourteen live-session tests compile Swift, all listed in `REQUIRES_SWIFT_TESTS`. Without `swiftc` (for example in Claude Code's Linux container) they report NOT RUN (needs macOS): neither a pass nor a fail. Any other failure in them still fails. The sandbox Mac runs them in `sandbox-ci`; a Swift change is also compiled there on push by the screen-geometry diagnostic (all eight native simulations), before a grid is started.
 
+## Boot check (every builder, before every push)
+
+Two launch crashes in v6.8.7.5 (`bbdd6e7c`, `cfc910c9`) passed every test and the sandbox CI and were found on Ty's Mac, because nothing opened the whole app in a browser first. Before a push, run:
+
+```bash
+node scripts/boot-check.mjs
+```
+
+It builds the app (`--no-build` reuses `dist/`), serves the build with `vite preview`, opens it in headless Chromium and visits every top-bar space, every page in each space's side list, and every TAI area in Hub › Test Lab (62 views at v6.8.8 Gate 0, about 3 minutes with the build). It needs no Mac, no provider key and no launcher; failed network requests are expected and are not failures.
+
+- **FAIL** (exit 1): the "Something in this view failed to render" panel appeared, the page threw an uncaught error (or the console reported one), the page stopped answering for 20 s, or TAI's areas never appeared. The failing views are named, with screenshots in the system temp folder (never in git).
+- **NOT RUN** (exit 2): Playwright or Chromium is missing. Not a pass.
+- It reaches only what opens without credentials: the provider spaces behind a key (Grok, GPT, Gemini …) are not visited.
+
 ## Milestone lane (on purpose only)
 
 All Keep and Rewrite tests, plus the held tests, run uncached against one exact commit:

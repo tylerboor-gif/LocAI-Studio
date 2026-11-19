@@ -25,7 +25,7 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
-  {version:'v6.8.7.5',date:'Nov 19, 2026',label:'Bring It Home · Gate 11, the close · Owner smoke: exceptions recorded (self-build not passed and carried by your decision; owner checks not run) · Qualification in progress (milestone grid not run) · Candidate, not released',changes:[
+  {version:'v6.8.7.5',date:'Nov 19, 2026',label:'Bring It Home · Gate 11, the close · Owner smoke: exceptions recorded (self-build not passed and carried by your decision; owner checks not run) · Qualification failed (milestone grid: 8 of 528 files failed, 7 blocking; merged with them recorded by your decision) · Candidate, not released',changes:[
     {type:'✨',text:'The Hub is a conversation. While a job runs you can steer a worker now, queue a note for its next turn, answer a worker’s question or ask a side question. Hub › ＋ New job asks one thing, “What do you want?”; the Lead asks at most two questions, then plans, and Go is one button. It passed on your Mac (Checkpoints 0, 1 and 2).'},
     {type:'✨',text:'A pass now says whether it was “Rehearsed” or “Proven live”, and proving live asks you first. The chess game against Grok was built end to end on your Mac for $0.35.'},
     {type:'✨',text:'TAI can run the Hub by voice. Switch it on at What TAI can do › The Hub (it is off by default) and set the two dollar limits, per job and per day, at What TAI may do without asking. It passed on its main bar on your Mac: by voice on the Qwen and Apple brain TAI started a countdown page job, the Lead planned it ($0.27, inside your $2 per job and $3 per day), TAI pressed Go, the crew built it and you accepted it. Settled cost $0.162; about 4 minutes 40 seconds from your sentence to “the crew has a result”.'},
