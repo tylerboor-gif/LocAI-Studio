@@ -1,6 +1,6 @@
 // ── senses/deskMeasure.ts (v6.8.8 D0) — the Desk Lab's measuring switch for a held object ──
 //
-// Off by default. On, LocAI Senses measures each "more sides" try four ways after the try's own message
+// Off by default. On, LocAI Senses measures each try of a guided capture (v6.8.8 D1; before that, each "more sides" try) four ways after the try's own message
 // (DeskVision.swift deskMeasureSide; deskProtocol.ts DeskSideMeasureInfo) and, when a close-up camera is chosen, the page
 // asks for one close-up still measured the same way (objectLift.ts liftMeasure). Each becomes one `desk-side-measure` row:
 // numbers and reason codes from a closed list only, never a picture, a crop, a mask or a name. Nothing Ty sees changes:
@@ -29,7 +29,7 @@ export function deskMeasureRow(m: DeskSideMeasureInfo | null, o: { closeUp: bool
   const noForeground: DeskNoForeground = !m || ways.cropCapsWhy !== 'no-foreground' ? '' : instances === 0 ? 'no-instance' : grip === 0 ? 'not-in-grip' : 'spanning';
   // LocAI Senses older than D1 sends no cropPalm: the row then says what today's way said, with lift unknown
   if (m && src.cropPalmWhy === undefined) { ways.cropPalmWhy = ways.cropCapsWhy; ways.cropPalmRatio = ways.cropCapsRatio; }
-  return { closeUp: o.closeUp, lift: share(src.lift), cropSpanShare: share(src.cropSpanShare), noForeground, found: !o.closeUp && src.found === true, hands: count(src.hands ?? o.hands), cropShare: share(src.cropShare),
+  return { closeUp: o.closeUp, lift: share(src.lift), cropSpanShare: share(src.cropSpanShare), cropSurface: count(src.cropSurface), noForeground, found: !o.closeUp && src.found === true, hands: count(src.hands ?? o.hands), cropShare: share(src.cropShare),
     cropInstances: count(src.cropInstances), frameInstances: count(src.frameInstances), cropGrip: count(src.cropGrip), frameGrip: count(src.frameGrip),
     cropSpanning: count(src.cropSpanning), frameSpanning: count(src.frameSpanning), largestHandShare: share(src.largestHandShare), personOnHand: share(src.personOnHand), ms: count(src.ms), ...ways };
 }

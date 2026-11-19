@@ -525,6 +525,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return call.finish({ id, found: true, fromInstance: true, instances: 2, inside: 0, cover: 0, score: 0, picture: true, box,
         outline: [[r4(bx), r4(by)], [r4(bx + bw), r4(by)], [r4(bx + bw), r4(by + bh)], [r4(bx), r4(by + bh)]], width: 48, height: 32, bytes: png.length, calm: true });
     }
+    if (what === 'capture') return call.finish({ capturing: call.args.on === true, holding: false });   // v6.8.8 D1: guided capture on or off
     if (what === 'yield') { r.yielding = call.args.on === true; return call.finish({ yielding: r.yielding }); }   // D11: hold the rate while TAI's model reads a picture
     if (what === 'look') {   // D11: the work area with the numbers drawn on it, held like an object's picture
       if (behave.has('desk-look-fails')) return call.finish({ found: false, reason: 'vision-failed' });

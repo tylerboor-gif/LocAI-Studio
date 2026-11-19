@@ -113,6 +113,9 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     // more sides (D5): the picked-up object's tracker and the ids its views are kept under (200001 on)
     private var sides: DeskSides?
     private var sideId = 200000
+    /// v6.8.8 D1: the Desk Lab asked for views of the held object (guided capture). Off until it does; a pick-up while it
+    /// is on starts capturing at once.
+    private var captureOn = false
     /// v6.8.8 D1: every palm seen in the last DESK_REST_PALM_MS, so a picked-up object's holding hand has a palm length
     /// at the desk (deskRestPalm). Lengths and places in grid pixels only.
     private var palmsSeen: [DeskPalmSeen] = []
@@ -213,6 +216,15 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
     /// D11: while TAI's on-device model reads a desk picture, hand analysis holds at 15 a second instead of 30, so the two
     /// don't fight over the chip (Ty's desk-2 run: answers took very long). It lifts by itself after 45 s at most.
+    /// v6.8.8 D1, guided capture on or off. `holding`: an object has left its spot and is not back, so views can be tried.
+    func capture(_ on: Bool, _ done: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            self.captureOn = on
+            self.sides?.capture(on: on)
+            let holding = self.sides != nil && self.sides?.ended == false
+            DispatchQueue.main.async { done(["capturing": on, "holding": holding]) }
+        }
+    }
     func yield(_ on: Bool, _ done: @escaping ([String: Any]) -> Void) {
         queue.async {
             self.yieldUntil = on ? Date().timeIntervalSince1970 * 1000 + 45000 : 0
@@ -341,21 +353,23 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         for e in r.events {
             if e.kind == "removed" {
                 let restPalm = deskRestPalm(palmsSeen, x0: Double(e.x0), y0: Double(e.y0), x1: Double(e.x1), y1: Double(e.y1))
-                sides = DeskSides(object: e.id, restArea: deskHullArea(e.hull), x: Double(e.x0 + e.x1) / 2, y: Double(e.y0 + e.y1) / 2, tMs: now, restPalm: restPalm)
+                let picked = DeskSides(object: e.id, restArea: deskHullArea(e.hull), x: Double(e.x0 + e.x1) / 2, y: Double(e.y0 + e.y1) / 2, tMs: now, restPalm: restPalm)
+                if captureOn { picked.capture(on: true) }
+                sides = picked
             }
             else if e.kind == "appeared" { sides?.setDown(area: deskHullArea(e.hull)) }
         }
         if let s = sides {
             if s.feed(joints, width: gw, height: gh, tMs: now), let hand = s.hand, let image = context.cgImage(buffer) {
                 s.tried(tMs: now)
-                takeSide(object: s.object, restArea: s.restArea, restPalm: s.restPalm, hand: hand, image: image, joints: joints, gridWidth: gw, gridHeight: gh)
+                takeSide(object: s.object, restArea: s.restArea, restPalm: s.restPalm, last: s.lastSign, lastAspect: s.lastAspect, hand: hand, image: image, joints: joints, gridWidth: gw, gridHeight: gh)
             } else if s.ended && !s.pending { sides = nil }
         }
         return deskStatusInfo(r, events: events)
     }
     /// One closer view of the held object: Vision on the part of the picture around the holding hand (another queue),
     /// then a `deskSide` message. Found or not, the tracker hears back on `queue`.
-    private func takeSide(object: Int, restArea: Double, restPalm: Double, hand: DeskPalm, image: CGImage, joints: [[String: [Double]]], gridWidth gw: Int, gridHeight gh: Int) {
+    private func takeSide(object: Int, restArea: Double, restPalm: Double, last: [UInt8], lastAspect: Double, hand: DeskPalm, image: CGImage, joints: [[String: [Double]]], gridWidth gw: Int, gridHeight gh: Int) {
         sideId += 1
         let id = sideId
         let fx = Double(image.width) / Double(gw), fy = Double(image.height) / Double(gh), grow = hand.palm * DESK_SIDES_CROP_PALMS
@@ -363,10 +377,10 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         let zones = deskHandZones(joints, width: image.width, height: image.height)
         let W = image.width, H = image.height
         let measure = measureSides
-        // v6.8.8 D1: how much nearer the camera the hand is now than at the desk; the band's upper limit grows by its square
-        let lift = deskLift(palm: hand.palm, restPalm: restPalm)
+        // v6.8.8 D1: the cut is judged against this hand's palm (grid pixels). The lift is only measured.
+        let lift = deskLift(palm: hand.palm, restPalm: restPalm), palm = hand.palm
         visionQueue.async {
-            let seen = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy), raised: lift * lift)
+            let seen = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy), palm: palm, last: last, lastAspect: lastAspect)
             let png = seen.picture.flatMap { deskPNG($0) }
             // why nothing was added (a picture that could not be made small enough is "no-picture")
             let reason = png != nil ? "" : seen.reason.isEmpty ? "no-picture" : seen.reason, ratio = seen.ratio
@@ -378,9 +392,10 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             self.queue.async {
                 guard !self.ended else { return }
                 var n = 0
-                if let s = self.sides, s.object == object { s.done(added: found); n = s.views }
+                if let s = self.sides, s.object == object { s.done(added: found, sign: seen.sign, aspect: seen.aspect); n = s.views }
                 let why: [String: Any] = found ? [:] : ["reason": reason, "ratio": ratio] as [String: Any]
-                let info: [String: Any] = (["object": object, "side": id, "n": n, "found": found, "width": width, "height": height, "bytes": bytes] as [String: Any]).merging(why) { a, _ in a }
+                let info: [String: Any] = (["object": object, "side": id, "n": n, "found": found, "width": width, "height": height, "bytes": bytes,
+                                            "sharp": seen.sharp, "handShare": seen.handShare, "difference": seen.difference] as [String: Any]).merging(why) { a, _ in a }
                 DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSide": info] as [String: Any]) } }
             }
             // v6.8.8 D0, the measuring switch: the same try measured four ways, after its own message (numbers and
@@ -388,7 +403,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             // lengths of the holding hand, so the close-up camera can size the object the same way. v6.8.8 D1: the palm
             // at the desk when it is known (the palm now is longer the higher the hand is, which made the size smaller).
             if measure {
-                var m = deskMeasureSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy), lift: restPalm > 0 ? lift : 0)
+                var m = deskMeasureSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy), lift: restPalm > 0 ? lift : 0, palm: palm)
                 m["object"] = object; m["side"] = id; m["found"] = found; m["reason"] = reason; m["hands"] = joints.count
                 let unit = restPalm > 0 ? restPalm : hand.palm
                 m["restPalm2"] = unit > 0 ? (restArea / (unit * unit) * 100).rounded() / 100 : -1.0
@@ -511,6 +526,7 @@ final class HandPoseModule: BrokerModule {
             let tags = raw.filter { $0.count >= 3 }.prefix(12).map { (n: $0[0].intValue, x: $0[1].doubleValue, y: $0[2].doubleValue) }
             tracker.look(tags: Array(tags), answer)
         case "yield": tracker.yield((call.args["on"] as? Bool) ?? false, answer)
+        case "capture": tracker.capture((call.args["on"] as? Bool) ?? false, answer)
         case "snapshot": tracker.snapshot(answer)
         case "clip": tracker.recordClip(seconds: (call.args["seconds"] as? NSNumber)?.doubleValue ?? 10, answer)
         default: call.fail("unsupported", "The Desk Lab has no action \(what).", .invalid)

@@ -8,8 +8,9 @@ for path in CommandLine.arguments.dropFirst() {
     guard let data = FileManager.default.contents(atPath: path), let clip = deskDecodeClip(data) else { out.append("BAD \(path)"); continue }
     let name = (path as NSString).lastPathComponent
     out.append("CLIP \(name)")
-    // a "sides-" clip is a held object's hands: the sides tracker runs on it (desk-memory.mjs deskSidesLines)
-    out.append(contentsOf: name.hasPrefix("sides-") ? deskSidesLines(clip, restArea: 40) : deskReplayLines(clip))
+    // a "sides-" clip is a held object's hands: the capture tracker runs on it (desk-memory.mjs deskSidesLines), capture
+    // on from the start, never for "sides-off", from 2 s for "sides-later"
+    out.append(contentsOf: name.hasPrefix("sides-") ? deskSidesLines(clip, restArea: 40, captureAt: name.hasPrefix("sides-off") ? -1 : name.hasPrefix("sides-later") ? 2000 : 0) : deskReplayLines(clip))
 }
 // a 40 x 30 crop: instance 1 is a block at (10..<26, 8..<20), instance 2 fills the whole crop's border (the desk)
 var labels = [UInt8](repeating: 0, count: 40 * 30)
@@ -53,19 +54,39 @@ var spans = [UInt8](repeating: 0, count: 60 * 60)
 for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) || (x < 10 && y >= 27 && y < 34) || x >= 30 { spans[y * 60 + x] = 1 } } }
 out.append(qLine(deskSideMeasure(labels: spans, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: nil)))
 out.append(qLine(deskSideMeasure(labels: spans, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: personHand)))
-// v6.8.8 D1: the palm at the desk and the lift; then the "too-big" grid cut with the upper limit widened by lift².
+// v6.8.8 D1: the palm at the desk and the lift (measured only); then the cut judged against the holding hand's palm.
 let palmsSeen: [(Double, Double, Double, Double)] = [(0, 30, 30, 10), (100, 31, 30, 10.5), (200, 30, 29, 11), (300, 30, 28, 12), (400, 30, 26, 14), (500, 30, 24, 16), (600, 29, 22, 18), (700, 30, 20, 20), (800, 200, 200, 5), (900, 210, 200, 5)]
 let seen = palmsSeen.map { DeskPalmSeen(t: $0.0, x: $0.1, y: $0.2, palm: $0.3) }
 let restPalm = deskRestPalm(seen, x0: 20, y0: 20, x1: 40, y1: 40)
 let fewPalm = deskRestPalm(Array(seen[0..<2]), x0: 20, y0: 20, x1: 40, y1: 40), farPalm = deskRestPalm(Array(seen[8...]), x0: 20, y0: 20, x1: 40, y1: 40)
 let lifts = [deskLift(palm: 21, restPalm: restPalm), deskLift(palm: 8, restPalm: restPalm), deskLift(palm: 100, restPalm: restPalm), deskLift(palm: 20, restPalm: 0)]
 out.append("L \(Int((restPalm * 100).rounded())) \(Int((fewPalm * 100).rounded())) \(Int((farPalm * 100).rounded())) \(lifts.map { String(Int(($0 * 100).rounded())) }.joined(separator: " "))")
-var tooBig = [UInt8](repeating: 0, count: 60 * 60)
-for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) { tooBig[y * 60 + x] = 1 } else if x >= 20 && x < 59 && y >= 2 && y < 58 { tooBig[y * 60 + x] = 2 } } }
-for r in [1.0, 2.0, 4.0] {
-    let c = deskSideCut(labels: tooBig, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, raised: r)
-    out.append("L \(c.found) \(c.reason.isEmpty ? "-" : c.reason) \(Int((c.ratio * 100).rounded()))")
+func caseGrid(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int, _ hand: Int) -> [UInt8] {
+    var g = [UInt8](repeating: 0, count: 60 * 60)
+    for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) { g[y * 60 + x] = UInt8(hand) } else if x >= x0 && x < x1 && y >= y0 && y < y1 { g[y * 60 + x] = 2 } } }
+    return g
 }
-let rq = deskSideMeasure(labels: tooBig, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: nil, raised: 4)
-out.append("L \(rq.kept) \(rq.reason.isEmpty ? "-" : rq.reason) \(Int((rq.ratio * 100).rounded()))")
+let surfaceGrid = [UInt8](repeating: 1, count: 60 * 60)
+var fillingGrid = [UInt8](repeating: 0, count: 60 * 60)
+for y in 0..<60 { for x in 0..<60 { fillingGrid[y * 60 + x] = inSideZone(x, y) ? 1 : x >= 4 ? 2 : 0 } }
+let objectGrid = caseGrid(28, 22, 48, 40, 1), bigGrid = caseGrid(20, 2, 59, 58, 1), smallGrid = caseGrid(30, 26, 36, 34, 0)
+let palmCases: [([UInt8], Double, Double)] = [(spans, 10, 80), (spans, 0, 80), (surfaceGrid, 10, 80), (fillingGrid, 10, 80), (objectGrid, 10, 80), (objectGrid, 10, 1), (bigGrid, 10, 80), (bigGrid, 5, 80),
+                                              (smallGrid, 2, 80), (smallGrid, 20, 80), (caseGrid(22, 37, 58, 41, 1), 12, 80), (caseGrid(0, 0, 0, 0, 1), 10, 80)]
+for (g, palm, rest) in palmCases {
+    let c = deskSideCut(labels: g, width: 60, height: 60, zones: sideZone, restArea: rest, gridPerLabel: 0.5, palm: palm)
+    out.append("L \(c.found) \(c.instances) \(c.reason.isEmpty ? "-" : c.reason) \(Int((c.ratio * 100).rounded())) \(Int((c.palms * 100).rounded()))")
+}
+for (g, palm) in [(spans, 10.0), (spans, 0.0), (surfaceGrid, 10.0)] {
+    let q = deskSideMeasure(labels: g, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: nil, palm: palm)
+    out.append("L \(q.kept) \(q.grip) \(q.spanning) \(q.surface) \(q.reason.isEmpty ? "-" : q.reason) \(Int((q.palms * 100).rounded()))")
+}
+// v6.8.8 D1: the gates a kept view passes beyond the cut (sharpness, difference from the last kept view).
+let flatGray = [UInt8](repeating: 120, count: 400), stripes = (0..<400).map { ($0 % 20) % 2 == 1 ? UInt8(140) : UInt8(100) }, allKept = [UInt8](repeating: 1, count: 400)
+let halfKept = (0..<400).map { $0 % 20 < 10 ? UInt8(1) : UInt8(0) }, fewKept = (0..<400).map { $0 < 60 ? UInt8(1) : UInt8(0) }
+let sharps = [deskSharpness(gray: flatGray, keep: allKept, width: 20, height: 20), deskSharpness(gray: stripes, keep: allKept, width: 20, height: 20), deskSharpness(gray: stripes, keep: halfKept, width: 20, height: 20),
+              deskSharpness(gray: stripes, keep: fewKept, width: 20, height: 20), deskSharpness(gray: stripes, keep: allKept, width: 20, height: 19)]
+let signA = (0..<256).map { UInt8($0) }, signB = (0..<256).map { UInt8(min(255, $0 + 10)) }, signC = (0..<256).map { UInt8(255 - $0) }
+let diffs = [deskViewDifference(signA, signA, aspectA: 1, aspectB: 1), deskViewDifference(signA, signB, aspectA: 1, aspectB: 1), deskViewDifference(signA, signC, aspectA: 1, aspectB: 1),
+             deskViewDifference(signA, signA, aspectA: 1, aspectB: 1.3), deskViewDifference(signA, signA, aspectA: 1, aspectB: 1.2), deskViewDifference(signA, [], aspectA: 1, aspectB: 1)]
+out.append("G \(sharps.map { String(Int(($0 * 100).rounded())) }.joined(separator: " ")) D \(diffs.map { String(Int(($0 * 1000).rounded())) }.joined(separator: " "))")
 print(out.joined(separator: "\n"))

@@ -15,6 +15,10 @@ import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_OBJECTS = 500;
+// v6.8.8 D1: a kept object keeps its turntable: up to MAX_VIEWS views beyond the front (view-01.png …, in capture
+// order; meta.views says which are the turned-over set), and MAX_OBJECT_BYTES for all its pictures together.
+export const MAX_VIEWS = 11, MAX_OBJECT_BYTES = 12 * 1024 * 1024;
+const viewFile = (i) => `view-${String(i + 1).padStart(2, '0')}.png`;
 export const MAX_NAME = 80, MAX_NOTES = 2000;
 const ID = /^obj-[a-f0-9]{16}$/;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -78,20 +82,25 @@ export function createObjectStore({ dir, now = () => Date.now(), newId = () => `
   /** Metadata only, newest first. */
   const list = () => ids().map(readMeta).filter(Boolean).sort((a, b) => b.keptAt - a.keptAt || (a.id < b.id ? -1 : 1));
 
-  function keep({ name, notes = '', front, back = null } = {}) {
+  function keep({ name, notes = '', front, back = null, views = [] } = {}) {
     const n = cleanName(name), text = cleanText(notes, MAX_NOTES);
     const f = decodeImage(front, 'front'), b = back == null || back === '' ? null : decodeImage(back, 'back');
+    if (!Array.isArray(views) || views.length > MAX_VIEWS) throw invalid(`An object keeps at most ${MAX_VIEWS} views besides its front.`, 'too-many-views');
+    const vs = views.map((v, i) => ({ ...decodeImage(v?.png, `view ${i + 1}`), over: v?.over === true }));
+    if (f.bytes.length + (b?.bytes.length ?? 0) + vs.reduce((a, v) => a + v.bytes.length, 0) > MAX_OBJECT_BYTES) throw invalid(`The pictures of one object are over ${MAX_OBJECT_BYTES / 1024 / 1024} MB together.`, 'too-large');
     if (ids().length >= MAX_OBJECTS) throw invalid(`There are already ${MAX_OBJECTS} kept objects; delete some first.`, 'full');
     let id = newId();
     if (!isObjectId(id) || existsSync(join(dir, id))) throw invalid('Could not make a new id.', 'error');
     const at = now();
-    const meta = { id, name: n, notes: text, keptAt: at, updatedAt: at, front: { bytes: f.bytes.length, width: f.width, height: f.height }, back: b ? { bytes: b.bytes.length, width: b.width, height: b.height } : null };
+    const meta = { id, name: n, notes: text, keptAt: at, updatedAt: at, front: { bytes: f.bytes.length, width: f.width, height: f.height }, back: b ? { bytes: b.bytes.length, width: b.width, height: b.height } : null,
+      ...(vs.length ? { views: vs.map(v => ({ bytes: v.bytes.length, width: v.width, height: v.height, over: v.over })) } : {}) };
     const tmp = join(dir, `.tmp-${id}`);
     rmSync(tmp, { recursive: true, force: true });
     mkdirSync(tmp, { mode: 0o700 });
     try {
       writeFileSync(join(tmp, 'front.png'), f.bytes, { mode: 0o600 });
       if (b) writeFileSync(join(tmp, 'back.png'), b.bytes, { mode: 0o600 });
+      vs.forEach((v, i) => writeFileSync(join(tmp, viewFile(i)), v.bytes, { mode: 0o600 }));
       writeFileSync(join(tmp, 'meta.json'), JSON.stringify(meta), { mode: 0o600 });
       renameSync(tmp, join(dir, id));
     } catch (e) { rmSync(tmp, { recursive: true, force: true }); throw e; }
@@ -104,7 +113,9 @@ export function createObjectStore({ dir, now = () => Date.now(), newId = () => `
     if (!meta) return null;
     const front = readFileSync(join(folder(id), 'front.png')).toString('base64');
     const back = meta.back && existsSync(join(folder(id), 'back.png')) ? readFileSync(join(folder(id), 'back.png')).toString('base64') : null;
-    return { object: meta, front, back };
+    // the turntable: every view whose file is there, in capture order (a missing file drops that view, never the object)
+    const views = (Array.isArray(meta.views) ? meta.views : []).slice(0, MAX_VIEWS).map((v, i) => existsSync(join(folder(id), viewFile(i))) ? { png: readFileSync(join(folder(id), viewFile(i))).toString('base64'), over: v?.over === true } : null).filter(Boolean);
+    return { object: meta, front, back, views };
   }
 
   function update(id, { name, notes } = {}) {
@@ -143,7 +154,7 @@ export function createObjectStore({ dir, now = () => Date.now(), newId = () => `
   const status = () => {
     const all = list();
     let bytes = 0;
-    for (const o of all) for (const f of ['front.png', 'back.png', 'meta.json']) { try { bytes += statSync(join(dir, o.id, f)).size; } catch { /* absent */ } }
+    for (const o of all) for (const f of ['front.png', 'back.png', 'meta.json', ...(Array.isArray(o.views) ? o.views : []).map((_, i) => viewFile(i))]) { try { bytes += statSync(join(dir, o.id, f)).size; } catch { /* absent */ } }
     return { count: all.length, bytes, path: dir };
   };
 
@@ -159,7 +170,7 @@ export function createObjectStore({ dir, now = () => Date.now(), newId = () => `
         if (p === 'list') { json(200, { objects: list() }); return true; }
         json(404, { error: 'unknown objects route' }); return true;
       }
-      const { body, error } = await readBoundedJson(req, Math.ceil(MAX_IMAGE_BYTES / 3) * 8 + 64 * 1024);
+      const { body, error } = await readBoundedJson(req, Math.max(Math.ceil(MAX_IMAGE_BYTES / 3) * 8, Math.ceil(MAX_OBJECT_BYTES / 3) * 4 + MAX_VIEWS * 64) + 64 * 1024);
       if (error) { json(error === 'too-large' ? 413 : 400, { error: 'Bad or oversized request.', code: error }); return true; }
       if (p === 'keep') { json(200, keep(body ?? {})); return true; }
       if (p === 'get') { const r = get(body?.id); if (!r) json(404, { error: 'That kept object is not here.', code: 'not-found' }); else json(200, r); return true; }

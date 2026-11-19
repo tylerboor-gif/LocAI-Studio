@@ -219,7 +219,7 @@ func liftMeasure(from full: CGImage, restPalm2: Double) -> [String: Any] {
     guard restPalm2 > 0 else { result["reason"] = "no-size"; return result }
     let grow = hand.palm * DESK_SIDES_CROP_PALMS
     let crop = CGRect(x: hand.x0 - grow, y: hand.y0 - grow, width: hand.x1 - hand.x0 + grow * 2, height: hand.y1 - hand.y0 + grow * 2)
-    var m = deskMeasureSide(in: still, crop: crop, zones: deskHandZones(hands, width: W, height: H), restArea: restPalm2 * hand.palm * hand.palm, gridPerPixel: 1)
+    var m = deskMeasureSide(in: still, crop: crop, zones: deskHandZones(hands, width: W, height: H), restArea: restPalm2 * hand.palm * hand.palm, gridPerPixel: 1, palm: hand.palm)
     m["hands"] = observations.count
     result["measure"] = m
     return result

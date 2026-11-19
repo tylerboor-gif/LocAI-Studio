@@ -12,7 +12,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSideCut, deskSideMeasure, DeskSides, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
+import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskSides, deskViewDifference, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
 import { fixtureClip, OBJECTS, SCENES } from '../../scripts/tai-native/desk-fixtures.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
@@ -94,21 +94,58 @@ const sideClip = (seconds: number, at: (t: number) => [number, number] | null) =
 };
 const jitter = (t: number) => Math.sin(t / 37) * 0.002;
 const sideClips: Record<string, ReturnType<typeof sideClip>> = {
-  'sides-steady': sideClip(12, t => [0.5 + jitter(t), 0.45 + jitter(t + 11)]),
+  'sides-steady': sideClip(16, t => [0.5 + jitter(t), 0.45 + jitter(t + 11)]),
+  'sides-off': sideClip(6, t => [0.5 + jitter(t), 0.45 + jitter(t + 11)]),
+  'sides-later': sideClip(5, t => [0.5 + jitter(t), 0.45 + jitter(t + 11)]),
   'sides-moving': sideClip(8, t => [0.5 + 0.2 * Math.sin(t / 400), 0.45 + 0.2 * Math.cos(t / 400)]),
   'sides-late': sideClip(33, t => (t >= 30100 ? [0.5, 0.45] : null)),
   'sides-away': sideClip(6, t => (t < 1500 || t >= 2500 ? [0.5, 0.45] : null)),
 };
-const sides = Object.fromEntries(Object.entries(sideClips).map(([n, c]) => [n, deskSidesLines(c, 40) as string[]]));
-proves(id('sides_steady_hand_adds_views_up_to_four'), () => {
-  // first try after 400 ms steady; then every 1200 ms; the second finds nothing and adds nothing; the fifth view is refused
-  assert.deepEqual(sides['sides-steady'], ['T 400 1', 'T 1600 1', 'T 2800 2', 'T 4000 3', 'T 5200 4', 'Z 4 5 true']);
+// v6.8.8 D1, guided capture: the tracker tries only while the Desk Lab has capture on (from the start here; never for
+// 'sides-off'; from 2 s for 'sides-later'). The last line: views, tries, still capturing.
+const captureAt = (n: string) => n === 'sides-off' ? -1 : n === 'sides-later' ? 2000 : 0;
+const sides = Object.fromEntries(Object.entries(sideClips).map(([n, c]) => [n, deskSidesLines(c, 40, captureAt(n)) as string[]]));
+proves(id('capture_steady_hand_keeps_views_up_to_eleven'), () => {
+  // first try after 400 ms steady; then every 1200 ms; the second keeps nothing; at eleven views capture stops itself
+  assert.deepEqual(sides['sides-steady'], ['T 400 1', 'T 1600 1', ...Array.from({ length: 10 }, (_, k) => `T ${2800 + k * 1200} ${k + 2}`), 'Z 11 12 false']);
 });
-proves(id('sides_moving_hand_takes_no_view'), () => assert.deepEqual(sides['sides-moving'], ['Z 0 0 false']));
-proves(id('sides_end_thirty_seconds_after_the_pickup'), () => assert.deepEqual(sides['sides-late'], ['Z 0 0 true']));
+proves(id('capture_tries_nothing_until_the_desk_lab_turns_it_on'), () => {
+  assert.deepEqual(sides['sides-off'], ['Z 0 0 false'], 'a steady held hand, capture never on: no try');
+  assert.deepEqual(sides['sides-later'], ['T 2000 1', 'T 3200 1', 'T 4400 2', 'Z 2 3 true'], 'on at 2 s: the first try is then');
+});
+proves(id('sides_moving_hand_takes_no_view'), () => assert.deepEqual(sides['sides-moving'], ['Z 0 0 true']));
+proves(id('capture_has_no_window_after_the_pickup'), () => {
+  // the hand comes into view 30.1 s after the pick-up: views are still tried (the 30 s window went with "more sides")
+  assert.deepEqual(sides['sides-late'], ['T 30500 1', 'T 31700 1', 'T 32900 2', 'Z 2 3 true']);
+});
 proves(id('sides_hand_must_be_in_view_and_steady_again_after_leaving'), () => {
   // in view 0–1.5 s (tries at 400), out 1.5–2.5 s, back: steady again only 400 ms after it returned (2900), and 1200 ms after the last try
-  assert.deepEqual(sides['sides-away'], ['T 400 1', 'T 2900 1', 'T 4100 2', 'T 5300 3', 'Z 3 4 false']);
+  assert.deepEqual(sides['sides-away'], ['T 400 1', 'T 2900 1', 'T 4100 2', 'T 5300 3', 'Z 3 4 true']);
+});
+// The gates a kept view passes beyond the cut (the Swift side prints the same "G" lines).
+const flatGray = new Uint8Array(400).fill(120), stripes = Uint8Array.from({ length: 400 }, (_, i) => (i % 20) % 2 ? 140 : 100), allKept = new Uint8Array(400).fill(1);
+const halfKept = Uint8Array.from({ length: 400 }, (_, i) => i % 20 < 10 ? 1 : 0), fewKept = Uint8Array.from({ length: 400 }, (_, i) => i < 60 ? 1 : 0);
+const sharp = [deskSharpness(flatGray, allKept, 20, 20), deskSharpness(stripes, allKept, 20, 20), deskSharpness(stripes, halfKept, 20, 20), deskSharpness(stripes, fewKept, 20, 20), deskSharpness(stripes, allKept, 20, 19)];
+const signA = Uint8Array.from({ length: 256 }, (_, i) => i), signB = Uint8Array.from({ length: 256 }, (_, i) => Math.min(255, i + 10)), signC = Uint8Array.from({ length: 256 }, (_, i) => 255 - i);
+const diffs = [deskViewDifference(signA, signA, 1, 1), deskViewDifference(signA, signB, 1, 1), deskViewDifference(signA, signC, 1, 1), deskViewDifference(signA, signA, 1, 1.3), deskViewDifference(signA, signA, 1, 1.2), deskViewDifference(signA, new Uint8Array(0), 1, 1)];
+small.push(`G ${sharp.map(x => Math.round(x * 100)).join(' ')} D ${diffs.map(x => Math.round(x * 1000)).join(' ')}`);
+proves(id('view_gates_sharpness_and_difference'), () => {
+  assert.deepEqual(sharp, [0, 80, 80, 0, 0], 'flat is 0; stripes 40 apart are 80; only pixels kept with their neighbours count; under 50 such pixels, or a wrong size, is 0');
+  assert.ok(sharp[0] < CAPTURE_SHARP_MIN && sharp[1] >= CAPTURE_SHARP_MIN);
+  assert.deepEqual(diffs.slice(0, 2), [0, 0.038], 'the same view is 0; ten gray levels apart is 0.038, under the 0.08 a new view needs');
+  assert.ok(diffs[1] < CAPTURE_DIFF_MIN && diffs[2] >= CAPTURE_DIFF_MIN, `the reverse picture differs enough (${diffs[2]})`);
+  assert.deepEqual(diffs.slice(3), [1, 0, 1], 'an outline 1.3 times wider is a new view whatever the picture; 1.2 times is not; no last view: 1');
+});
+proves(id('capture_differs_from_the_last_kept_view_and_starts_over'), () => {
+  const s = new DeskSides(1, 40, 32, 32, 0);
+  s.capture(true); s.tried(0); s.done(true, signA, 1.5);
+  assert.deepEqual([s.views, s.lastSign, s.lastAspect], [1, signA, 1.5]);
+  s.tried(1200); s.done(false);
+  assert.deepEqual([s.views, s.lastSign], [1, signA], 'a try that kept nothing changes neither the count nor the last view');
+  s.capture(false); s.capture(true);
+  assert.deepEqual([s.views, s.lastSign.length, s.capturing], [0, 0, true], 'a new capture counts from nothing, with no last view');
+  s.setDown(40); s.capture(true);
+  assert.equal(s.capturing, false, 'set down again: nothing to capture');
 });
 // The cut of what is in the hand (the Swift side prints the same "M" lines from the same grids).
 const inSideZone = (x: number, y: number) => { const px = x + 0.5, py = y + 0.5, t = Math.max(0, Math.min(1, (px - 10) / 20)), ex = px - (10 + t * 20), ey = py - 30; return ex * ex + ey * ey <= 36; };
@@ -133,36 +170,59 @@ const qLine = (q: Q) => `Q ${q.instances} ${q.grip} ${q.spanning} ${Math.round(q
 const measured = Object.fromEntries(sideCases.map(([n, c]) => [n, [deskSideMeasure(sideGrid(c), 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5), deskSideMeasure(sideGrid(c), 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, personHand)] as [Q, Q]]));
 const spanned: [Q, Q] = [deskSideMeasure(spans, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5), deskSideMeasure(spans, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, personHand)];
 small.push(...sideCases.flatMap(([n]) => measured[n].map(qLine)), ...spanned.map(qLine));
-// v6.8.8 D1: the band follows the lift. The palm at the desk from palms seen near the object's box (20..40 square);
-// then the "too-big" grid cut with the upper limit widened by lift² (the Swift side prints the same "L" lines).
+// v6.8.8 D1 (the planner's correction): the cut judged against the holding hand in the same picture. The grids are 60 x 60
+// at half a grid pixel per label pixel; `palm` 10 grid pixels, so a square palm is 100 grid pixels² = 400 label pixels.
+// The Swift side prints the same "L" lines.
 const palmsSeen: Array<[number, number, number, number]> = [[0, 30, 30, 10], [100, 31, 30, 10.5], [200, 30, 29, 11], [300, 30, 28, 12], [400, 30, 26, 14], [500, 30, 24, 16], [600, 29, 22, 18], [700, 30, 20, 20], [800, 200, 200, 5], [900, 210, 200, 5]];
 const restPalm = deskRestPalm(palmsSeen, 20, 20, 40, 40), fewPalm = deskRestPalm(palmsSeen.slice(0, 2), 20, 20, 40, 40), farPalm = deskRestPalm(palmsSeen.slice(8), 20, 20, 40, 40);
 const lifts = [deskLift(21, restPalm), deskLift(8, restPalm), deskLift(100, restPalm), deskLift(20, 0)];
-const tooBigGrid = sideGrid(sideCases[3][1]);
-const raisedCuts = [1, 2, 4].map(r => deskSideCut(tooBigGrid, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, r));
-const raisedMeasure = deskSideMeasure(tooBigGrid, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, null, 4);
+const Z1: Array<[number, number, number, number, number]> = [[10, 30, 30, 30, 6]];
+const palmCut = (g: Uint8Array, palm: number, rest = 80) => deskSideCut(g, 60, 60, Z1, rest, 0.5, palm);
+// hand, arm and object as one instance touching all four edges (`spans`, above): the old rule's "desk"
+// a real surface: one instance over the whole crop, the hand lying on it
+const surface = new Uint8Array(3600).fill(1);
+// an object so large it fills the crop but for a strip: 2 = the object, the hand its own instance
+const filling = Uint8Array.from({ length: 3600 }, (_, i) => inSideZone(i % 60, Math.floor(i / 60)) ? 1 : i % 60 >= 4 ? 2 : 0);
+const palmCuts = { spans: palmCut(spans, 10), spansOld: palmCut(spans, 0), surface: palmCut(surface, 10), filling: palmCut(filling, 10), object: palmCut(sideGrid(sideCases[1][1]), 10), objectNear: palmCut(sideGrid(sideCases[1][1]), 10, 1),
+  tooBig: palmCut(sideGrid(sideCases[3][1]), 10), tooBigHuge: palmCut(sideGrid(sideCases[3][1]), 5), tooSmall: palmCut(sideGrid(sideCases[6][1]), 2), tooSmallTiny: palmCut(sideGrid(sideCases[6][1]), 20), sliver: palmCut(sideGrid([22, 37, 58, 41, 1]), 12), onlyHand: palmCut(sideGrid(sideCases[0][1]), 10) };
+const palmMeasure = deskSideMeasure(spans, 60, 60, Z1, 80, 0.5, null, 10), palmMeasureOld = deskSideMeasure(spans, 60, 60, Z1, 80, 0.5, null, 0), surfaceMeasure = deskSideMeasure(surface, 60, 60, Z1, 80, 0.5, null, 10);
 small.push(`L ${Math.round(restPalm * 100)} ${Math.round(fewPalm * 100)} ${Math.round(farPalm * 100)} ${lifts.map(l => Math.round(l * 100)).join(' ')}`,
-  ...raisedCuts.map(c => `L ${c.found} ${c.reason || '-'} ${Math.round(c.ratio * 100)}`), `L ${raisedMeasure.kept} ${raisedMeasure.reason || '-'} ${Math.round(raisedMeasure.ratio * 100)}`);
+  ...Object.values(palmCuts).map(c => `L ${c.found} ${c.instances} ${c.reason || '-'} ${Math.round(c.ratio * 100)} ${Math.round(c.palms * 100)}`),
+  ...[palmMeasure, palmMeasureOld, surfaceMeasure].map(q => `L ${q.kept} ${q.grip} ${q.spanning} ${q.surface} ${q.reason || '-'} ${Math.round(q.palms * 100)}`));
 proves(id('palm_at_the_desk_is_the_lower_quartile_of_palms_seen_near_the_object'), () => {
-  // eight palms near the box, 10 to 20 pixels long as the hand rises; two far away (5) never count
+  // measured only (it decides nothing): eight palms near the box, 10 to 20 pixels long as the hand rises; two far away (5) never count
   assert.equal(restPalm, 10.5, 'the lower quartile: the hand at the desk, not one bad frame');
   assert.equal(fewPalm, 0, 'fewer than three palms near the object: not known');
   assert.equal(farPalm, 0, 'palms away from the object say nothing');
   assert.deepEqual(lifts, [2, 1, 4, 1], 'lift: twice as near; never under 1; at most 4; 1 when the palm at the desk is not known');
 });
-proves(id('area_band_follows_the_lift_on_its_upper_limit_only'), () => {
-  const [flat, twice, four] = raisedCuts;
-  assert.ok(flat.ratio > 6, `the grid's kept area is over 6 times the area at rest (${flat.ratio})`);
-  assert.deepEqual([flat.found, flat.reason], [false, 'too-big'], 'lift 1: the band as it was');
-  assert.deepEqual([four.found, four.reason, four.ratio], [true, '', flat.ratio], 'raised 4 (lift 2): the same cut is kept; the ratio is still against the area at rest');
-  assert.equal(twice.reason, flat.ratio > 12 ? 'too-big' : '', 'raised 2 keeps it only up to 12 times');
-  assert.deepEqual([raisedMeasure.kept, raisedMeasure.reason, raisedMeasure.ratio], [four.found, four.reason, four.ratio], 'the measure says what the cut says');
-  // the lower limit does not move: what was too small or only hand stays so however high it is held
-  for (const n of ['too-small', 'only-hand', 'sliver', 'nothing-in-the-grip']) {
-    const c = sideCases.find(([name]) => name === n)![1];
-    assert.equal(deskSideCut(sideGrid(c), 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, 16).reason, cuts[n].reason, n);
-  }
-  assert.equal(deskSideCut(tooBigGrid, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, 0.2).reason, 'too-big', 'a lift under 1 never narrows the band');
+proves(id('held_object_is_sized_in_palm_lengths_of_the_holding_hand_not_against_its_outline_at_rest'), () => {
+  assert.deepEqual([HELD_MIN_PALM2, HELD_MAX_PALM2, HELD_SLIVER_PALMS], [0.1, 12, 0.2]);
+  const o = palmCuts.object, near = palmCuts.objectNear;
+  assert.deepEqual([o.found, o.reason], [true, '']); assert.ok(o.palms >= HELD_MIN_PALM2 && o.palms <= HELD_MAX_PALM2, `kept at ${o.palms} square palms`);
+  assert.deepEqual([near.found, near.palms, near.ratio > 6], [true, o.palms, true], 'the same picture with a tiny outline at rest: over 6 times it, and still kept. The area at rest decides nothing');
+  assert.equal(deskSideCut(sideGrid(sideCases[1][1]), 60, 60, Z1, 1, 0.5).reason, 'too-big', 'the old cut (no palm) judged that against the outline at rest');
+  // distance: the same grid seen twice as near is the same number of square palms (every length doubles, the palm too)
+  assert.equal(deskSideCut(sideGrid(sideCases[1][1]), 60, 60, Z1, 80, 1, 20).palms, o.palms);
+  // the limits, from what a hand can hold
+  assert.deepEqual([palmCuts.tooBig.found, palmCuts.tooBig.reason], [true, ''], `a big object is in the band at ${palmCuts.tooBig.palms} square palms`);
+  assert.deepEqual([palmCuts.tooBigHuge.reason, palmCuts.tooBigHuge.palms > HELD_MAX_PALM2], ['too-big', true], 'over 12 square palms is not something in the hand');
+  assert.deepEqual([palmCuts.tooSmall.found, palmCuts.tooSmallTiny.reason, palmCuts.tooSmallTiny.palms < HELD_MIN_PALM2], [true, 'too-small', true], 'the same small thing: kept beside a small hand, a scrap (under a tenth of a square palm) beside a large one');
+  assert.equal(palmCuts.sliver.reason, 'sliver', 'a strip under a fifth of a palm wide');
+  assert.equal(palmCuts.onlyHand.reason, 'only-hand', 'nothing but the hand is still nothing');
+});
+proves(id('desk_rule_takes_the_hand_away_first_and_judges_what_is_left'), () => {
+  assert.equal(SIDES_SURFACE, 0.85); assert.equal(SIDES_CROP_PALMS, 2.5, 'the crop grew from 1.5 palms');
+  // hand, arm and object as one instance touching all four edges: the old rule called it the desk (the receipt's cause)
+  assert.deepEqual([palmCuts.spansOld.instances, palmCuts.spansOld.reason], [0, 'no-foreground'], 'old: skipped because its box touches four edges');
+  assert.deepEqual([palmCuts.spans.instances, palmCuts.spans.reason], [1, ''], 'new: what is left once the hand is taken away does not fill the crop, so it is the object');
+  assert.equal(palmCuts.spans.found, true);
+  // a real desk surface is still rejected: with the hand taken away it fills everything that is not hand
+  assert.deepEqual([palmCuts.surface.instances, palmCuts.surface.reason], [0, 'no-foreground'], 'the desk under the hand');
+  assert.deepEqual([palmCuts.filling.instances, palmCuts.filling.reason], [1, 'only-hand'], 'an instance filling 85% or more of the crop that is not hand is a surface: skipped, so only the hand’s own instance is left');
+  assert.deepEqual([palmMeasure.kept, palmMeasure.reason, palmMeasure.palms, palmMeasure.spanning, palmMeasure.surface], [palmCuts.spans.found, palmCuts.spans.reason, palmCuts.spans.palms, 1, 0], 'the measure says what the cut says');
+  assert.deepEqual([palmMeasureOld.kept, palmMeasureOld.reason, palmMeasureOld.spanning], [false, 'no-foreground', 1], 'and the old cut beside it, on the same grid');
+  assert.deepEqual([surfaceMeasure.surface, surfaceMeasure.reason], [1, 'no-foreground']);
 });
 proves(id('measured_cut_says_how_much_of_the_crop_a_skipped_instance_fills'), () => {
   assert.equal(spanned[0].spanShare, Math.round(spans.reduce((a, b) => a + b, 0) / 3600 * 100) / 100, 'the one instance skipped as the desk');
