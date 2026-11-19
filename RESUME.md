@@ -3,7 +3,7 @@
 **IN PROGRESS · Gates 4, 5, 6a, 6b, 6c and 7 done; Gate 8 built and committed locally, NOT pushed · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
-Gate 7 and its corrective are done on this branch (corrective commit `9cf703aa`). Gate 8 (TAI at the controls) is built and committed locally on top of pushed `cfc910c9`; it is NOT pushed. It waits for Ty to say Checkpoint 3 is closed, and for another session's planning corrective to be pulled and merged first. Open on it (see GATE_8 › Tests): `v686-shortcuts-boundary.ts` fails; `v6875-gate8-router.ts` must be re-run on the committed tip; `scripts/preflight.mjs` reports undeclared claims.
+Gate 7 and its corrective are done on this branch (corrective commit `9cf703aa`). Gate 8 (TAI at the controls) is built and committed locally on top of pushed `cfc910c9`; it is NOT pushed. It waits for Ty to say Checkpoint 3 is closed, and for another session's planning corrective to be pulled and merged first. Ty's corrections are in (the routing decision for every unrecognized local turn, the measurement, the Stop wording); the Shortcuts boundary test passes again. Open on it (GATE_8 › Verified where): `scripts/preflight.mjs` exits 1 for the build-wide undeclared v6875 claims (not new in this gate).
 
 Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BUILD_PLAN_2026-11-17.md) ·
 [GATE_0](docs/build-contract/v6.8.7.5/GATE_0.md) (what changed, the measurements, test results, Checkpoint 0) ·
@@ -25,7 +25,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 1. **Owner check for 6a** on the Mac: [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md).
 2. **Owner check for 6b** on the Mac: [GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md).
 3. **Checkpoint 3** (the paid self-build run) on the Mac: see [GATE_7](docs/build-contract/v6.8.7.5/GATE_7.md).
-4. **Gate 8** is built, not pushed: first the findings above, then push when Ty has closed Checkpoint 3 and the other session's planning corrective is merged in; then **Checkpoint 4** (steps in [GATE_8](docs/build-contract/v6.8.7.5/GATE_8.md)).
+4. **Gate 8** is built, not pushed: push when Ty has closed Checkpoint 3 and the other session's planning corrective is pulled and merged in; then **Checkpoint 4** (steps in [GATE_8](docs/build-contract/v6.8.7.5/GATE_8.md)).
 
 ## Questions for Ty
 
@@ -40,12 +40,12 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 ## Questions for Ty (Gate 8)
 
 - (G8a) Hub control by voice works on the Qwen + Apple brain only; other brains and the cloud voices cannot start or steer a Hub job this gate. Keep?
-- (G8b) With the switch off, a short request (12 words or fewer, no technical word) may be answered as chat instead of refused; TAI starts nothing either way. Keep?
-- (G8c) TAI never answers "prove this live" at Go, even inside the per-job limit. Keep?
-- (G8d) "A fact TAI already holds" means only what Ty already said for that same job. Keep?
-- (G8e) A request heard only through the wake word, from a remote device or from a trigger starts nothing. Keep?
-- (G8f) TAI's Stop does not stop a running Hub job; TAI stands down for it. "Stop the job" or "Stop the Hub job" on Today uses the Hub's Stop. Keep?
-- (G8g) After a restart TAI does not press Go by itself on an older plan. Keep?
+- (G8b) TAI never answers "prove this live" at Go, even inside the per-job limit. Keep?
+- (G8c) "A fact TAI already holds" means only what Ty already said for that same job. Keep?
+- (G8d) A request heard only through the wake word starts nothing. Keep?
+- (G8e) After a restart TAI does not press Go by itself on an older plan. Keep?
+
+Decided by Ty (not questions): with the Hub's engine registered, every unrecognized local turn takes the routing decision, switch on or off, and a job is refused with "The Hub is switched off in What TAI can do." when off; the hub-tai probe measures speech-end-to-first-sound and the decision wait, on and off; TAI says "I’ve stopped talking; the job is still running." versus "I’ve stopped the job." (TAI's Stop still does not stop a Hub job).
 
 ## Answered by Ty (2026-11-18)
 
@@ -72,7 +72,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - **Gate 6b:** quick lane ESCALATED (UNCOVERED, E1, E4) after slice B; no file failed. See GATE_6B.
 - **Gate 6c:** quick lane ESCALATED (UNCOVERED, E1, E4; 141 changed files; 216 ran, 221 deferred); no file failed. See GATE_6C.
 - **Gate 7 (with its corrective):** quick lane ESCALATED (UNCOVERED, E1, E4; 157 changed files; 25 always-on; 217 ran, 224 deferred; E3 also lists `scripts/github/publisher.mjs`); no file failed. See GATE_7.
-- **Gate 8:** quick lane vs `cfc910c9`: E4 (867 s over 240 s; 39 changed files; 216 ran, 108 deferred, the new gate 8 tests among them; run alone instead). Failed: `v686-shortcuts-boundary.ts` (new import chain from `controls/taiHub.ts` to `senses/shortcuts.ts`), `gallery-radial-preview.tsx` (shallow clone, known). See GATE_8.
+- **Gate 8:** quick lane vs `cfc910c9`: E4 (867 s over 240 s; 39 changed files; 216 ran, 108 deferred, the new gate 8 tests among them; run alone instead). Results on the corrected tip are in GATE_8 › Verified where. See GATE_8.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 

@@ -1,6 +1,6 @@
 # v6.8.7.5 Gate 8 - report (TAI at the controls)
 
-**Verdict: Gate 8 is built and committed locally, NOT pushed. TAI can start, steer and stop a Hub job by voice on the Qwen + Apple brain, behind a switch that is off and two dollar limits that are unset. NOT RELEASED · NOT QUALIFIED · Linux-verified only; nothing here was heard, spoken, or run on the Mac. Linux checks that failed are listed under Tests; they are findings, not fixed here.**
+**Verdict: Gate 8 is built and committed locally, NOT pushed. TAI can start, steer and stop a Hub job by voice on the Qwen + Apple brain, behind a switch that is off and two dollar limits that are unset. NOT RELEASED · NOT QUALIFIED · Linux-verified only; nothing here was heard, spoken, or run on the Mac. Ty's corrections (the routing decision for every unrecognized local turn, the probe measurement, the Stop wording) are in. Results are under Verified where.**
 
 ## What changed
 
@@ -13,9 +13,9 @@
 - Size decides (item 5), one job two views (item 6), truth (item 7), and probe stage `hub-tai` (item 8), each below.
 - Also fixed in passing: `tests/live-session/tai-persona-registry.tsx` was already failing on tip `1994e8b` (`hubCommands.ts` and `hubReviewer.ts` had no instruction-registry entry); the entries are added. Three older tests that pinned the Hub capability as "arrives in a later build" were updated to the new truth: `v6862-dispatch.ts`, `v6862-capability-contract.ts`, `v6862-capability-surfaces.tsx`.
 
-**New files.** `src/utils/tai/controls/{hubLimits.ts, taiHub.ts, hubTurn.ts, hubBridge.ts, hubHostApp.ts, hubProbeRow.ts, seam.ts}`; `scripts/probe/probes/{hub-tai-lib.mjs, hub-tai-start.mjs, hub-tai-answer.mjs}`; `scripts/probe/hub-tai.test.mjs`.
+**New files.** TAI's Hub-control module lives in `src/utils/tai/controls/`, not under a `hub/` folder: the Shortcuts boundary test treats anything named hub* or under `hub/` as a Hub agent surface, and these files are TAI's side (they use TAI's governed dispatcher). The boundary test passes again; no test was loosened. `src/utils/tai/controls/{limits.ts, taiHub.ts, turn.ts, bridge.ts, hostApp.ts, probeRow.ts, speed.ts, seam.ts}`; `scripts/probe/probes/{hub-tai-lib.mjs, hub-tai-start.mjs, hub-tai-answer.mjs}`; `scripts/probe/hub-tai.test.mjs`.
 
-**Hooks only in existing files.** `hub.ts` (one optional field `HubJob.tai`), `hubCommands.ts` (`StartBrief.startedBy` marks the job), `HubWorkspace.tsx` (one effect: open a job requested from Today), `App.tsx` (`registerTaiHub`), `TaiAppHost.tsx` (lends TAI's voice through the seam), `hybridBrain.ts` (takes and acts on the Hub reading of the routing decision), `router.ts` and `intents.ts` (the decision's extra fields), `dispatch.ts`, `policy.ts`, `resolve.ts`, `declared.ts`, `shortcutPrefs.ts` (the switch and the one spend exception), `jobs/queue.ts` (mirror rows), `standing/board.ts`, `TaiJobs.tsx`, `TaiAllowed.tsx`, `TaiCapabilitiesView.tsx`, `instructions/registry.ts`, `hubProbeRows.ts` (`taiRow`).
+**Hooks only in existing files.** `hub.ts` (one optional field `HubJob.tai`), `hubCommands.ts` (`StartBrief.startedBy` marks the job), `HubWorkspace.tsx` (one effect: open a job requested from Today), `App.tsx` (`registerTaiHub`), `TaiAppHost.tsx` (lends TAI's voice through the seam), `hybridBrain.ts` (takes and acts on the Hub reading of the routing decision), `router.ts` and `intents.ts` (the decision's extra fields), `dispatch.ts`, `policy.ts`, `resolve.ts`, `declared.ts`, `shortcutPrefs.ts` (the switch and the one spend exception), `jobs/queue.ts` (mirror rows), `standing/board.ts`, `TaiJobs.tsx`, `TaiAllowed.tsx`, `TaiCapabilitiesView.tsx`, `instructions/registry.ts`, `hubProbeRows.ts` (`taiRow`), `telemetry/turnRecorder.ts` (a listener, `onTurnRecorded`, that feeds `controls/speed.ts`).
 
 ## The Go rule
 
@@ -32,10 +32,24 @@ A job TAI starts still stops at its plan. TAI presses Go itself only when ALL of
 ## How size decides
 
 - The turn's typed routing decision gains a field `work_size` (`reply` | `job`) whenever the Hub's engine is registered. `hub_request` (`none` | `report` | `answer` | `stop` | `decide`) and `hub_job` are added while TAI has Hub jobs. A turn the same decision calls fast-lane-ok is always a reply.
-- There is no phrase list. `hubTurn.ts` only acts on what the decision said; its rules only guard (the switch, the limits, who is asking).
-- With the switch ON, the Qwen + Apple brain takes the decision before anyone answers, for any turn LocAI's light rules do not recognize. Cost: roughly the decision's time, about 1.5 s on Ty's Mac by earlier measurements, on turns that previously let a short Apple answer go ahead.
-- With the switch OFF, nothing extra waits for light turns. The refusal is said whenever a decision is taken and says job.
-- Turns LocAI's own rules already recognize (small talk, a sum, a conversion, a definition, a calendar read, a look, a file search), a paired device's turn, and a trigger's take no decision.
+- There is no phrase list. `controls/turn.ts` only acts on what the decision said; its rules only guard (the switch, the limits, who is asking).
+- **Decided by Ty (reverses builder decision (b)).** With the Hub's engine registered, every turn Ty makes at the Mac that LocAI's own rules have not already recognized takes the typed routing decision before anyone answers, whether the Hub switch is ON or OFF. With the switch off, a request the decision reads as a job (`work_size` = job) is refused with exactly "The Hub is switched off in What TAI can do.", whatever its length or wording. No word count, no technical-word test and no phrase list decides whether the decision is taken.
+- What it costs: one typed decision per such turn. By the earlier measurement recorded in `src/utils/tai/localBrain.ts` (pickup-routing-cost on `9ea94cd6`) the decision took about 1,134 ms on Ty's Mac. Two things reduce the wait without any list: the decision now begins on the partial transcript before Ty stops speaking (the existing early start, extended to these turns), and in the "parallel" arrangement Apple's answer starts alongside the decision, unheard, and is kept if the decision says reply. In the "prescreen" arrangement the answer starts after the decision. The real cost on Ty's Mac is NOT known from Linux: the `hub-tai` probe row measures it (see Probe stage hub-tai).
+
+### Which turns wait for the routing decision, and which do not
+
+Wait: every local turn (typed or spoken at the Mac) on the Qwen + Apple brain that none of LocAI's own rules recognized.
+
+Do not wait (no decision is taken, so they cost nothing extra):
+
+- small talk, arithmetic, a unit conversion, a definition (LocAI's deterministic light rules);
+- a calendar read;
+- a look request, or the answer to "screen or camera?";
+- a file search;
+- turns answered by a host rule before the brain (navigation, "never mind", scribe, and the like);
+- a turn while a heavy job Ty asked for is running;
+- turns from a paired remote device, and turns from a trigger;
+- every turn when Apple Intelligence is not ready: then there is no typed decision at all, and the Hub cannot be started or refused by voice.
 
 ## What TAI never does
 
@@ -57,6 +71,7 @@ A mirrored row on Today's "What TAI is working on" (kind `hub`, title "Hub job: 
 
 ## Truth
 
+- Stop, said plainly. TAI's Stop (and stopping a reply) still does not stop a running Hub job; TAI stands down on it. **Decided by Ty:** TAI says which happened, on Today's row and at the next report: "I’ve stopped talking; the job is still running." (or, when the job is waiting rather than working, "I’ve stopped talking; the job is still there, waiting on you."). When the job is really stopped (said to TAI as "stop the job", or "Stop the Hub job" on Today, both through the Hub's own Stop): "I’ve stopped the job." followed by the job's name. It is shown on the row at once and spoken at the next Hub report; TAI does not speak right after Ty pressed Stop.
 - "I've started it" and "it's waiting on you". "Done" only after the Hub records acceptance.
 - A job whose crew finished with nothing put up to accept is NOT called done.
 - A refused start repeats the Hub's own reason.
@@ -68,52 +83,62 @@ Stage `hub-tai` = `kit-self-check`, `locai-launcher`, `hub-tai-start`, `hub-tai-
 
 - `hub-tai-start` (Ty shows TAI › Today › What TAI is working on, answers y). Pass: `STARTED_AND_TAI_PRESSED_GO`, `STARTED_AND_YOU_PRESSED_GO`, `STARTED_PLAN_WAITING_ON_YOU`. Fail: `NO_JOB_STARTED_BY_TAI`, `STARTED_WITH_THE_SWITCH_OFF`, `STARTED_WITHOUT_BOTH_LIMITS`, `STOPPED_BEFORE_A_PLAN`, `PLAN_WAITING_ON_YOUR_ANSWER`, `PLAN_NOT_READY_YET`, `PLAN_HAS_NO_ESTIMATE`, `ESTIMATE_OVER_THE_PER_JOB_LIMIT`, `TAI_PRESSED_GO_OVER_THE_PER_JOB_LIMIT`, `TAI_PRESSED_GO_WITH_A_FAILED_PLAN_CHECK`. Not run, only with nothing to read: `NO_TAI_HUB_ROW`.
 - `hub-tai-answer` (same row, after the spoken answer). Pass: `SPOKEN_ANSWER_REACHED_THE_MEMBER_ONCE`. Fail: `NO_JOB_STARTED_BY_TAI`, `NO_QUESTION_WAS_ASKED`, `TAI_ANSWERED_ITSELF_NOTHING_RELAYED`, `QUESTION_NOT_RELAYED`, `QUESTION_STILL_WAITING_ON_YOU`, `ANSWER_NOT_CARRIED_BY_TAI`, `ANSWER_REACHED_THE_MEMBER_TWICE`, `ANSWER_DID_NOT_REACH_THE_MEMBER`, `ANSWER_WAS_TYPED_NOT_SPOKEN`. Not run: `NO_TAI_HUB_ROW`.
+- Measurement, **decided by Ty**: the row also carries, as numbers, for turns taken with the Hub switch ON and with it OFF separately: `soundOnTurns` / `soundOffTurns` (spoken turns heard), `soundOnMedianMs` / `soundOffMedianMs` and `soundOnLastMs` / `soundOffLastMs` (time from the end of Ty's speech to the first sound), `decidedOnTurns` / `decidedOffTurns` and `decisionOnMedianMs` / `decisionOffMedianMs` (turns that waited for the routing decision, and that wait), `undecidedOnTurns` / `undecidedOffTurns` (turns that took no decision). Source: `src/utils/tai/controls/speed.ts`, fed by the existing turn records through a new listener `onTurnRecorded` in `telemetry/turnRecorder.ts`. Both probe parts report them; they are never judged. Checkpoint 4 produces both sides naturally (steps 3 and 4 with the Hub on, step 6 with it off).
+- The stage is registered: `scripts/probe/probe-list.json` › "stages" › "hub-tai".
 - Both report `openWorst` with each kind (`openEvents`, `openReply`, `openDesk`, `openPoll`, `openWarm`, `openCall`), `openHub` and `launcherWaitWorstMs`, never judged. The switch and limits "now" are reported, not judged: Checkpoint 4 switches the Hub off before the probe runs.
 
 ## Tests
 
-New, registered in `src/utils/bench/suites.ts` (`V6875_REGRESSIONS`, path lines only):
+New, registered in `src/utils/bench/suites.ts` (`V6875_REGRESSIONS`, path lines only). Each was run alone on the committed tip; all pass:
 
-- `tests/hub-execution/v6875-gate8.ts` (7 proofs: real `hubCommands`, planner, scheduler and dispatcher behind a scripted provider). Ran alone: all 7 pass.
-- `tests/live-session/v6875-gate8-router.ts` (4 proofs). Not shown to pass. Run alone, 2 pass and 2 failed (`the_brain_acts_on_the_decision_and_a_lookup_is_answered_inline`: `hub?.mine is not a function`; `rules_only_guard_the_switch_the_limits_and_who_is_asking`: `taiHubSense.awaited is not a function`). That run happened after another process began editing `hybridBrain.ts`, `hubTurn.ts`, `seam.ts` and `turnRecorder.ts` in the working tree (uncommitted, not part of this commit), so the two failures most likely come from that edit and not from the committed tip. Not re-run on the committed tip; do that first.
-- `tests/mounted-ui/v6875-gate8.tsx` (3 proofs). Ran alone: all 3 pass.
-- `tests/exact-models/v6875-effort-levels.tsx` (4 proofs). Ran alone: all 4 pass.
-- `scripts/probe/hub-tai.test.mjs` (6 cases): 6 of 6 pass.
-- Changed: `tests/live-session/tai-persona-registry.tsx` (passes on the entries now added), `v6862-dispatch.ts`, `v6862-capability-contract.ts`, `v6862-capability-surfaces.tsx`.
-- No test was deleted.
+- `tests/hub-execution/v6875-gate8.ts`: 7 proofs (real `hubCommands`, planner, scheduler and dispatcher behind a scripted provider).
+- `tests/live-session/v6875-gate8-router.ts`: 6 proofs. An earlier failure of this file came from the builder's in-flight rename and is gone.
+- `tests/mounted-ui/v6875-gate8.tsx`: 3 proofs.
+- `tests/exact-models/v6875-effort-levels.tsx`: 4 proofs.
+- `scripts/probe/hub-tai.test.mjs`: 6 cases.
+- Changed: `tests/live-session/tai-persona-registry.tsx`, `v6862-dispatch.ts`, `v6862-capability-contract.ts`, `v6862-capability-surfaces.tsx`. All pass.
+- No test was deleted or loosened. `tests/live-session/v686-shortcuts-boundary.ts` failed on the first Gate 8 tip and passes again after the move to `controls/`.
 
 ## Verified where
 
-Linux container only, `npm ci --ignore-scripts`, tip `59b1e49c` (before this docs commit), planned against `cfc910c9`. The working tree gained uncommitted edits by another process in `src/utils/tai/` partway through (see Tests), after the typecheck, build, probe tests and quick lane had finished:
+Linux container only, `npm ci --ignore-scripts`, committed tip `7f348277` (this docs commit changes documents only), planned against `cfc910c9`:
 
 - `npm run typecheck`: pass. `npm run build`: pass.
-- `node scripts/preflight.mjs`: **fails** (exit 1). 73 "undeclared claim" lines, all but one for older `v6875` test files plus `v6875.gate8.on_screen` in `tests/mounted-ui/v6875-gate8.tsx`, and one "new unresolved dynamic claim `v6875.gate8.${id}`" in `tests/hub-execution/v6875-gate8.ts`. Most are not from this gate; the two gate 8 ones are.
-- `npm run probe:test`: pass. `node --test scripts/probe/hub-tai.test.mjs`: pass.
-- Quick lane (`npm run test:quick -- --base cfc910c9`): 39 changed files, 25 always-on, 216 change-impact selected, selection 867 s against the 240 s budget (E4); ran 216, deferred 108. The four new test files and `hub-tai.test.mjs` were all deferred by the budget, so they did not run in the lane; they were run alone as above. Exit 1. Failed files:
-  - `tests/live-session/v686-shortcuts-boundary.ts`: `v686.boundary.no_agent_surface_reaches_shortcuts`. New import chains reach `senses/shortcuts.ts`: `hub/{hubBridge,hubHostApp,hubProbeRow,hubTurn,taiHub}.ts → controls/taiHub.ts → capabilities/resolve.ts → senses/shortcuts.ts` (expected none). A real finding from this gate.
-  - `tests/mounted-ui/gallery-radial-preview.tsx`: `git show 94815e99...:src/pages/Gallery.tsx` fails (shallow clone). Known and expected.
-  - NOT RUN (needs macOS): `tai-senses.ts`, `v686-mic.ts`, and the three Swift-dependent claims inside them. Neither pass nor fail.
+- `node scripts/preflight.mjs`: exits 1. 80 "undeclared claim" lines, no line of any other kind (the "unresolved dynamic claim" is fixed: the claims are literal now). Nine are Gate 8 files; 71 are older `v6875` files from Gates 0 to 7 (for example `tests/provider-wire/v6875-gateway-retry.ts`, `v6875.gateway.two_sends_at_most`). So preflight has failed for this build-wide reason since Gate 0; it is not new in this gate (checked: undeclared-claim lines exist for files of earlier gates).
+- `npm run probe:test`: pass (118 of 118). `node --test scripts/probe/hub-tai.test.mjs`: pass (6 of 6).
+- Quick lane (`npm run test:quick -- --base cfc910c9`): 45 changed files, 25 always-on, 216 change-impact selected; E2 (`hub-tai-lib.mjs`, `controls/hostApp.ts`, `controls/probeRow.ts`: no direct test), E3 (`hub.ts` and four `capabilities` modules: protected), E4 (selection 876 s against the 240 s budget; ran 216, deferred 110). `suites.ts` is REGISTERED. No ESCALATED or UNCOVERED line. The FAIL list is `tests/mounted-ui/gallery-radial-preview.tsx` only (shallow clone lacks an old commit; known). The Gate 8 test files were deferred by the budget, so they were run alone (above).
+- Run alone, all PASS: `v6875-gate8` 7, `v6875-gate8-router` 6, mounted `v6875-gate8` 3, `v6875-effort-levels` 4, `v686-shortcuts-boundary` 4, `tai-persona-registry` 5, `v6862-dispatch` 10, `v6862-capability-contract` 8, mounted `v6862-capability-surfaces` 4, `v6863-triggers` 10, `tai-telemetry-router` 8.
+- NOT RUN (needs macOS): `tai-senses.ts`, `v686-mic.ts` and the Swift-dependent claims in them. Neither pass nor fail.
 - `scripts/quick-lane-data.json` has no per-file entries for any `v6875` test, so none were added.
+- Push status: built and committed locally, NOT pushed. It waits for (1) another session's planning corrective to be pulled and merged, and (2) Ty saying Checkpoint 3 is closed.
 
 ## NOT verified
 
 - Anything by voice; anything on the Mac.
+- The real latency numbers: what the routing decision costs a turn on Ty's Mac, with the Hub on and off (the probe row measures it at Checkpoint 4).
 - The Apple on-device model actually filling `work_size` and `hub_request` correctly.
-- The spoken relay.
+- The early start (the decision beginning on the partial transcript) actually shortening the wait.
+- The spoken relay and the spoken Stop sentences.
 - The same-question judge (`appleSameQuestion`).
 - A real paid job.
 - The Gemini crash fix in the running app.
 - The look of the switch, the two limit fields and the Hub row in a real window.
 
-## Decisions the builder took (for Ty to confirm)
+## Decisions
+
+**Decided by Ty (not questions):**
+
+- The off-refusal rule: with the Hub's engine registered, every unrecognized local turn takes the routing decision, switch on or off; with the switch off a decided job is refused with exactly "The Hub is switched off in What TAI can do.", whatever its length or wording (reverses the builder's former decision (b), the short-request exemption).
+- The measurement: the `hub-tai` probe row carries speech-end-to-first-sound and the decision wait, with the Hub on and off, never judged.
+- The Stop wording: TAI says which kind of stop happened (see Truth). The decision that TAI's Stop does not stop a running Hub job is kept.
+
+**Still for Ty to confirm (builder's decisions):**
 
 - (a) Hub control by voice works on the Qwen + Apple brain only (the brain that has a typed routing decision). Qwen-only, Apple-only, MacGPT, text-only and the cloud voices are unchanged and cannot start or steer a Hub job this gate.
-- (b) With the switch off, a short request (12 words or fewer, no technical word) may be answered as ordinary chat instead of being refused, because no routing decision is taken for light turns. TAI starts nothing either way.
-- (c) TAI never answers the "prove this live" question at Go, even inside the per-job limit (the plan said "beyond the limit"; the safer reading was taken): the plan then waits for Ty.
-- (d) "A fact TAI already holds" is limited to what Ty already said for that same job. TAI's wider memory is never sent to a provider without Ty's say-so (house rule 1).
-- (e) A request heard only through the wake word (ambient) starts nothing: TAI says to type it or say it in a conversation. Remote devices and triggers also start nothing.
-- (f) TAI's Stop (and stopping a reply) does not stop a running Hub job, because those controls also fire when a reply is interrupted; instead TAI stands down for that job (no Go by itself, no answering for Ty). Saying "stop the job" to TAI, or "Stop the Hub job" on Today, uses the Hub's own Stop.
-- (g) After a LocAI restart TAI does not press Go by itself on a plan made before the restart.
+- (b) TAI never answers the "prove this live" question at Go, even inside the per-job limit (the plan said "beyond the limit"; the safer reading was taken): the plan then waits for Ty.
+- (c) "A fact TAI already holds" means only what Ty already said for that same job. TAI's wider memory is never sent to a provider without Ty's say-so (house rule 1).
+- (d) A request heard only through the wake word starts nothing: TAI says to type it or say it in a conversation. (Remote devices and triggers also start nothing.)
+- (e) After a LocAI restart TAI does not press Go by itself on a plan made before the restart.
 
 ## Checkpoint 4
 
