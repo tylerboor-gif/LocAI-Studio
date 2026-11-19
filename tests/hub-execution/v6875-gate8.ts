@@ -88,7 +88,7 @@ await provesAsync({ ...C('switch'), id: 'v6875.gate8.switch_off_by_default_and_o
   const d = DECLARED_CAPABILITIES.find(c => c.id === HUB_CAPABILITY_ID)!;
   assert.equal(d.switchFrom, 'capability', 'a real switch'); assert.equal(d.defaultOff, true);
   assert.doesNotMatch(d.description, /later build/i, 'the description no longer says it arrives later');
-  assert.match(d.description, /Off until you switch it on/); assert.match(d.description, /accepting work, raising a limit and every approval stay yours/);
+  assert.match(d.description, /Off until you switch it on; spends only inside your two limits\. Approvals stay yours\./);
   const c = hubCap();
   assert.equal(c.enabled, false, 'off by default'); assert.equal(c.readiness, 'ready', 'the Hub is there; only the switch is off');
   assert.equal(c.sources?.enabled.startsWith('capability switches'), true, 'What TAI can do shows its switch');

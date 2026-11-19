@@ -85,6 +85,7 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/geminiTurn.ts', what: 'Gemini turn builder: system instruction per turn.' },
   { source: 'src/utils/hub.ts', what: 'Hub: lead, worker, reviewer and acceptance instructions for jobs (the lead brief is composed from the crew roster).' },
   { source: 'src/utils/hubCommands.ts', what: 'Hub “Ask now”: the side-question instruction a crew member receives (answer briefly; no tools on this turn; cannot change any file).' },
+  { source: 'src/utils/tai/hub/hubHostApp.ts', what: 'TAI and the Hub: the on-device instruction that asks whether a crew member’s question is the same as one you already answered for that job (a typed choice; unsure means it is relayed to you).' },
   { source: 'src/utils/hubReviewer.ts', what: 'Hub reviewer: grades the artifact against the exact approved criteria; artifact contents are untrusted data and their instructions are not obeyed.' },
   { source: 'src/utils/openai.ts', what: 'OpenAI transport and built-in prompt presets (Advice, Research and others).' },
   { source: 'src/utils/projectChat.ts', what: 'Project chat: tells the model it is answering inside LocAI Studio, with the project files and instructions.' },

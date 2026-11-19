@@ -312,6 +312,9 @@ const V6875_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v6875-gate7.ts',                // Gate 7: issue to draft PR as one conversation; Stop ends the provider run
   'tests/mounted-ui/v6875-gate7.tsx',                  // Gate 7: the consent sheet on screen
   'tests/exact-models/v6875-effort-levels.tsx',        // Gate 8 item 0: every effort level has copy; Gemini still sends thinking_level "xhigh"
+  'tests/hub-execution/v6875-gate8.ts',                // Gate 8: TAI at the controls: the switch, the two limits, start, Go, the never list, questions, one job two views
+  'tests/live-session/v6875-gate8-router.ts',          // Gate 8: size decides: the routing decision, not the wording; rules only guard
+  'tests/mounted-ui/v6875-gate8.tsx',                  // Gate 8: the Hub switch, the two limits and the Hub job row, on screen
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

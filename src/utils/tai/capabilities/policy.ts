@@ -85,6 +85,8 @@ export function deriveApproval(input: PolicyInput): DerivedApproval {
     out = { policy: choice, source: `create · ${input.ownerChoice ? (input.choiceSource ?? 'your choice') : 'declared default'}` };
   } else if (effect === 'spend' && input.ownerSpendLimits === true) {
     out = { policy: 'auto', source: 'spend · only inside the per-job and per-day limits you set' };
+  } else if (effect === 'spend' && input.ownerSpendLimits === false) {
+    out = { policy: 'refused', source: 'spend · set a per-job and a per-day limit in What TAI may do without asking first' };
   } else {
     out = { policy: rule.base, source: input.effect === 'unknown' ? 'unknown effect · treated as send until its tool details are filled in' : `${effect} · ${rule.note}` };
   }

@@ -55,7 +55,9 @@ await provesAsync({ ...C, id: 'v6862.b.fail_closed_and_refusals', evidence: 'pro
   assert.equal((await dispatchCapability({ id: 'sense.calendar.read', requestedBy: 'owner-intent', exec })).status, 'refused', 'consent not in place: refused');
   calendarArmed = true;
   const hub = await dispatchCapability({ id: 'hub.escalate', requestedBy: 'owner-intent', exec, approve: async () => ({ approved: true }) });
-  assert.equal(hub.status, 'refused'); assert.match(hub.reason, /Spending arrives in a later build/);
+  // v6.8.7.5 Gate 8: the Hub is a real capability now, off until the owner switches it on. Off refuses with its own sentence;
+  // the blanket spend refusal for everything else is covered in tests/hub-execution/v6875-gate8.ts.
+  assert.equal(hub.status, 'refused'); assert.equal(hub.reason, 'The Hub is switched off in What TAI can do.');
   assert.equal(ran, 0, 'nothing refused ever reached its binding');
 });
 
