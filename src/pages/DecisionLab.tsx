@@ -38,6 +38,7 @@ import { telemetryCases, whatIfCase, type EvidenceContext } from "../utils/gover
 import { previewAudition, runAudition, requireProjection, withoutUnanswerableCases, type ExcludedCase } from "../utils/governor/audition";
 import { adapterFor } from "../utils/governor/adapter";
 import { PairedComparison } from "../components/GovernorLocalPanel";
+import { CandidateSpeeds } from "../components/CandidateSpeeds";   // v6.8.7.5 Gate 10 item 5
 import {
   ensureTelemetryLoaded,
   subscribeTelemetry,
@@ -761,6 +762,7 @@ function GovernorLab({
                   <Disclosure title="Raw candidate definition"><pre>{JSON.stringify(c, null, 2)}</pre></Disclosure>
                 </article>
               ); })}
+              <CandidateSpeeds />
               <QwenReadinessCard />
               <AppleGovernorReadinessCard />
               <p>Model prices come from the shared registry. No Lab-only pricing table.</p>

@@ -13,7 +13,9 @@ const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/js
 export type InsightsRange = 'today' | '7d' | '30d';
 export type ModelKey = 'apple' | 'qwen';
 export type SpeedPoint = Sample & { estimate?: boolean };
-export interface ModelAggregate { turns: number; lastUsed: number | null; firstWordsMs: SpeedPoint[]; wordsPerSecond: SpeedPoint[]; wholeTurnMs: SpeedPoint[] }
+export interface ModelAggregate { turns: number; lastUsed: number | null; firstWordsMs: SpeedPoint[]; wordsPerSecond: SpeedPoint[]; wholeTurnMs: SpeedPoint[];
+  /** v6.8.7.5 Gate 10 item 5: tokens a second, from the turn receipts (absent from a launcher before Gate 10). */
+  readingTokensPerSecond?: SpeedPoint[]; writingTokensPerSecond?: SpeedPoint[] }
 /** v6.8.7.3 Gate 0: `residentBytes` is the process's memory in use (its footprint where `memoryBasis` says so). */
 export interface ProcessReading { running: boolean; residentBytes: number | null; state?: string; footprintBytes?: number | null; rssBytes?: number | null; memoryBasis?: 'footprint-top' | 'footprint-vmmap' | 'rss' }
 export interface HardwareSample {
