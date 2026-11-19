@@ -31,7 +31,7 @@ import { healRemoteEnroll, healRemoteStatus } from './healClient';
 import { writerMayStart } from './hubWriterLock';
 import { providerCopyLine, providerStopLine } from './providerCopy';
 import { capToolResult, shapeToolCall, toolCallRecord, TOOL_RESULT_CAP_CHARS } from './hubToolResult';
-import { repoPlanRange, planningLimit, PlanningLimitError, type PlanBudget } from './hubPlanBudget';
+import { planCallFigure, planOutputCap, planningLimit, PlanningLimitError, type PlanBudget } from './hubPlanBudget';
 import { remoteCallPreview, remoteCallLine, RemoteCallLimitError } from './hubRemoteCall';
 import { executionAllowance } from './executionAllowance';
 import { fileBytes, type ExecutionFile } from './executionFiles';
@@ -1783,13 +1783,10 @@ export function audioAssignmentBrief(job: HubJob): string {
 export function planRange(job: HubJob): { low: number; high: number } {
   const lead = job.roles.find(r => r.kind === 'lead') ?? (job.roles.length===1?job.roles[0]:undefined);
   if (!lead?.model) return { low: 0, high: 0 };
-  /* v6.8.7.5 Gate 7 corrective 2 — a job on a staged repository copy is estimated from what its planning turn carries (the
-     map entries, the issue, the sheet and tool schemas, and a few range reads), not the plain-job figure. */
-  if (job.codeJob?.staged) {
-    const r = repoPlanRange({ provider: lead.provider, model: lead.model, goalChars: job.goal.length, rosterChars: rosterText(job).length, mapChars: job.planMap?.text.length ?? 0 });
-    const verifierUsd = estimateTurn(lead.provider, lead.model, 2000 + job.goal.length, Math.round(1600 * reasoningFactor(lead.provider, lead.model)));
-    return { low: r.low, high: r.high + verifierUsd };
-  }
+  /* v6.8.7.5 Gate 7 corrective 3 — a job on a staged repository copy is planned in ONE call with no tools. Its estimate is
+     the price of that exact request (planRequestFor) with the output cap it is sent with, plus the verifier call. This
+     is the figure planJob checks before sending; there is no second estimator on this path. */
+  if (job.codeJob?.staged) return repoPlanFigure(job, lead);
   const chars = 1200 + job.goal.length + rosterText(job).length + filesIndex(job, projectFor(job)).length;
   const think = reasoningFactor(lead.provider, lead.model);
   const low = estimateTurn(lead.provider, lead.model, chars, Math.round(1200 * think));
@@ -1800,6 +1797,13 @@ export function planRange(job: HubJob): { low: number; high: number } {
   const high = estimateTurn(lead.provider, lead.model, chars * 3 + readable, Math.round(3000 * think));
   const verifier = estimateTurn(lead.provider,lead.model,2000+job.goal.length,Math.round(1600*think));
   return { low, high: Math.max(high, low)+verifier };
+}
+/** The planning figure of a repository job: what the button shows and what planJob checks. */
+export function repoPlanFigure(job: HubJob, lead: HubRole): { low: number; high: number; inputTokens: number; outputCap: number; requestChars: number; verifierUsd: number } {
+  const req = planRequestFor(job, lead), requestChars = req.system.length + req.planPrompt.length;
+  const fig = planCallFigure({ provider: lead.provider, model: lead.model, requestChars });
+  const verifierUsd = estimateTurn(lead.provider, lead.model, 2000 + job.goal.length, Math.round(1600 * reasoningFactor(lead.provider, lead.model)));
+  return { low: fig.low, high: fig.high + verifierUsd, inputTokens: fig.inputTokens, outputCap: fig.outputCap, requestChars, verifierUsd };
 }
 /** The stored single figure stays the pessimistic one. */
 export function estimatePlan(job: HubJob): number { return planRange(job).high; }
@@ -3211,7 +3215,7 @@ const LIVE_KEEP = 12_000;
 
 /** v6.8.7.5 Gate 1 — the store hubThread.ts and hubCommands.ts act through. */
 export const hubThreadStore: import('./hubThread').ThreadStore = { get: id => jobs.find(j => j.id === id), all: () => jobs, patch: (id, fn) => patchJob(id, fn) };
-type HubTurnOptions = {sourceBlind?:boolean;maxOutputTokens?:number;extraBudget?:import('./inferenceBroker').BudgetRef;economicTask?:HubTask;protocolJson?:boolean;
+type HubTurnOptions = {sourceBlind?:boolean;/** v6.8.7.5 Gate 7 corrective 3: send no tool schemas at all (file tools, ask_owner, hosted tools). */noTools?:boolean;maxOutputTokens?:number;extraBudget?:import('./inferenceBroker').BudgetRef;economicTask?:HubTask;protocolJson?:boolean;
     /** v6.8.7.5 Gate 1 — explicit tool-round bound for this turn; absent = the job's setting, else 12. */
     maxToolRounds?:number;
     /** v6.8 — the concrete paid operation (`planning`, `planning-repair`, `verifier`, `verifier-repair`): becomes the canonical EconomicRequest stage and ledger provenance. */
@@ -3301,7 +3305,7 @@ async function runHubWorkerTurnInner(
     : [{role:'user' as const,content:firstContent},...(prior?[{role:'assistant' as const,content:prior},{role:'user' as const,content:continueText}]:[])];
   /* v6.8.7.5 Gate 5 — check_my_work: a producer may run its task's own free checks inside the turn (hubSelfCheck.ts). */
   const selfCheck=!options.sourceBlind&&task&&offersSelfCheck(job,role,task,traceKind)?selfChecker(()=>selfCheckTask(job.id,task.id,signal)):null;
-  const requestFileTools=options.sourceBlind||consumesAudio&&role.provider==='gpt'?undefined:turn.tools([...(toolsForRole(job,role)??[]),...(selfCheck?[checkMyWorkSchema()]:[])]);
+  const requestFileTools=options.sourceBlind||options.noTools||consumesAudio&&role.provider==='gpt'?undefined:turn.tools([...(toolsForRole(job,role)??[]),...(selfCheck?[checkMyWorkSchema()]:[])]);
   // Reserve all assembled text and schema bytes, uncached, before allocating output.
   // Serialized keys/punctuation are included conservatively even where not billed.
   const inputTokenUpperBound=4*JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model}).length+256;
@@ -3416,7 +3420,7 @@ async function runHubWorkerTurnInner(
     signal,
     /* GPT-Audio is proven only on the existing Chat Completions route. Hosted
        tools can select Responses, so an audio turn is deliberately tool-free. */
-    tools: options.sourceBlind||consumesAudio && role.provider === 'gpt' ? {} : role.tools,
+    tools: options.sourceBlind||options.noTools||consumesAudio && role.provider === 'gpt' ? {} : role.tools,
     fileTools: requestFileTools,
     /* v6.8.7.5 Gate 1 (C5) — explicit, so the transports' own 4 and 6 stop deciding. */
     maxToolRounds: Math.max(1, options.maxToolRounds ?? job.settings.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS),
@@ -3515,42 +3519,17 @@ export function planningBlockers(job: HubJob): string[] {
   return blocks;
 }
 
-export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void> {
-  await ensureProjectsLoaded();
-  const found = jobs.find(j => j.id === jobId); if (!found) return;
-  let job: HubJob = found;
-  const preflight = preflightHubJob(job, projectFor(job));
-  if (preflight.length) {
-    logJob(jobId, { kind: 'error', text: `Planning stopped before any provider call: ${preflight.map(i => i.message).join(' ')}` });
-    requestAttention('hub', 'blocked', preflight[0].message);
-    return;
-  }
-  const { executionPreflight } = await import('./hubPreflight');
-  const eligibility = executionPreflight({ ...job, consentAt: job.consentAt ?? Date.now() }, projectFor(job), deps.getConnections());
-  if (!eligibility.ok) { logJob(jobId, { kind: 'error', text: eligibility.issues.filter(i => i.severity === 'block').map(i => i.message).join('; ') }); return; }
-  const lead = job.roles.find(r => r.kind === 'lead')??(job.roles.length===1?job.roles[0]:undefined);
-  if (!lead) {
-    logJob(jobId, { kind: 'error', text: 'This crew has more than one role and no Lead, so nobody can assign the work. Press ◆ Lead on the role that should plan — or remove roles until one is left, and its goal becomes its task.' });
-    requestAttention('hub', 'blocked', 'This job has no Lead');
-    return;
-  }
-  if (!lead.model) { logJob(jobId, { kind: 'error', text: 'The Lead has no model. Pick one on the Team tab.' }); return; }
-  if (isJobBusy(jobId)) { logJob(jobId, { kind: 'info', text: 'This job is already busy; planning was not started twice.' }); return; }
-  const owned = await claimController(jobId, 'planning');if(!owned)return;
-  const planSpentBefore = job.totalUsd;
-  /* v6.8.7.5 Gate 7 corrective 2 — a repository job is planned from the code map. Read here too, so Retry planning on a job
-     made before this change takes the same path. */
-  if (job.codeJob?.staged && !(job.planMap && job.planMap.at >= job.codeJob.staged.at)) { const { ensurePlanMap } = await import('./hubPlanMap'); await ensurePlanMap(jobId); job = jobs.find(j => j.id === jobId) ?? job; }
-  const ctrl = owned.ctrl;
-  patchJob(jobId, { status: 'planning' });
-  emitHubEvent(jobId, 'plan.started');
-  logJob(jobId, { kind: 'info', roleId: lead.id, text: `${lead.name} (${SPEAKER_LABEL[lead.provider]} ${lead.model}) is deriving the plan and success criteria. Behavioral criteria require a separate source-blind verifier turn; nothing runs until you approve.` });
+/**
+ * v6.8.7.5 Gate 7 corrective 3 — the planning request, assembled in ONE place. planJob sends exactly this; planRange
+ * prices exactly this for the button; scripts/hub/plan-check prints exactly this. Pure: reads the job, changes nothing.
+ */
+export function planRequestFor(job: HubJob, lead: HubRole) {
   const proj = projectFor(job);
   const system = `You are the ${lead.name} of a small crew working inside a local studio app. ${lead.brief}\n\nCrew roster (assign tasks by role id):\n${rosterText(job)}\n\n${filesIndex(job, proj)}\n\nProject instruction: ${proj?.systemPrompt || '(none)'}${job.settings.output === 'repo' ? '\n\nOutput target: the REPOSITORY (roles use repo_search/repo_read; writers propose with repo_write, which the user approves one by one).' : '\n\nOutput target: the project files.'}`;
   const codeNote = job.codeJob
     ? `\n\nCONTAINED CODE JOB (${job.codeJob.mode}). Workers read the FIXED COPY with workspace_search/workspace_read${job.codeJob.mode === 'fix' ? ' and change it only with workspace_write/workspace_edit' : '; nobody changes code (reports go to job_report_write)'}. No installs, no network, no live repository writes.${job.codeJob.profile ? ` LocAI verifies the change with the approved profile: ${job.codeJob.profile.required.join(' → ')}${job.codeJob.profile.advisory.length ? ` (advisory: ${job.codeJob.profile.advisory.join(', ')})` : ''}. Do not add a "run the tests" task; that is automatic.` : ''}${job.codeJob.targetVersion ? ` Target version: ${job.codeJob.targetVersion}.` : ''}`
     : '';
-  const mapNote = job.codeJob && job.planMap ? `\n\n${job.planMap.text}` : job.codeJob?.staged ? `\n\nThe code map of the staged copy could not be read. Use workspace_search, and workspace_read with "from" and "to"; do not read whole files or list the whole tree.` : '';
+  const mapNote = job.codeJob && job.planMap ? `\n\n${job.planMap.text}` : job.codeJob?.staged ? `\n\nThe code map of the staged copy could not be read, so no lines from it are included. You have NO tools in this turn. Plan from the goal; name the files you expect each task to touch and let the workers read them. If you need something you were not given, add a top-level "questions" list to the plan (at most 2 short questions for the owner).` : '';
   const audioPlanRule = job.settings.audioSource
     ? '\nAn Audio Clip Source is attached. Set "requiresAudio": true ONLY on each task that must receive those bytes; omit it from every other task.'
     : '';
@@ -3561,22 +3540,6 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   const mayAsk = !job.pendingPlanRevision && mayAskQuestions(job.brief) && outputContract.strategy === 'strict-json-prompt';
   const briefBlock = job.brief ? `\n\n${briefPromptBlock(job.brief, { mayAsk })}` : '';
   const user = `GOAL:\n${job.goal}${codeNote}${mapNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"behavioral","verification":"how it is checked","required":true,"mechanism":"host-script"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
-
-  /* ── §5.2 — HOW DO WE ASK FOR JSON ON *THIS* ROUTE? ──────────────────────
-     Provider-native structured output is used only where LocAI's ACTUAL Hub
-     transport can carry a schema. Qualified pinned Gemini routes request
-     native JSON mode; other routes use strict JSON and deterministic recovery. The capability is
-     resolved rather than assumed, so the day a schema field exists on the
-     transport this prompt stops being the mechanism without anyone remembering
-     to come back here. */
-  /* §1 — refuse BEFORE any provider call. */
-  const blockers = planningBlockers(job);
-  if (blockers.length) {
-    logJob(jobId, { kind: 'error', roleId: lead.id, text: `Planning is unavailable: ${blockers.join(' ')}` });
-    emitHubEvent(jobId, 'plan.failed', { reason: blockers[0].slice(0, 200) });
-    requestAttention('hub', 'blocked', 'A repair job is not bound to its candidate or plan');
-    return;
-  }
 
   /* ── §7.3 — BUILD FROM PLAN: THE LEAD GETS THE PLAN, NOT A SUMMARY ───────
      When the job carries a frozen build plan, the Lead is handed the exact
@@ -3617,6 +3580,56 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
     : '';
   const planPrompt = `${user}${audioAssignmentBrief(job)}${repairContext}${workContext}${repairRequest}${rtHandoff}${planContext}${revisionContext}\n\n${STRICT_JSON_INSTRUCTION}`;
 
+  return { proj, system, user, planPrompt, outputContract, mayAsk, frozenPlan };
+}
+
+export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void> {
+  await ensureProjectsLoaded();
+  const found = jobs.find(j => j.id === jobId); if (!found) return;
+  let job: HubJob = found;
+  const preflight = preflightHubJob(job, projectFor(job));
+  if (preflight.length) {
+    logJob(jobId, { kind: 'error', text: `Planning stopped before any provider call: ${preflight.map(i => i.message).join(' ')}` });
+    requestAttention('hub', 'blocked', preflight[0].message);
+    return;
+  }
+  const { executionPreflight } = await import('./hubPreflight');
+  const eligibility = executionPreflight({ ...job, consentAt: job.consentAt ?? Date.now() }, projectFor(job), deps.getConnections());
+  if (!eligibility.ok) { logJob(jobId, { kind: 'error', text: eligibility.issues.filter(i => i.severity === 'block').map(i => i.message).join('; ') }); return; }
+  const lead = job.roles.find(r => r.kind === 'lead')??(job.roles.length===1?job.roles[0]:undefined);
+  if (!lead) {
+    logJob(jobId, { kind: 'error', text: 'This crew has more than one role and no Lead, so nobody can assign the work. Press ◆ Lead on the role that should plan — or remove roles until one is left, and its goal becomes its task.' });
+    requestAttention('hub', 'blocked', 'This job has no Lead');
+    return;
+  }
+  if (!lead.model) { logJob(jobId, { kind: 'error', text: 'The Lead has no model. Pick one on the Team tab.' }); return; }
+  if (isJobBusy(jobId)) { logJob(jobId, { kind: 'info', text: 'This job is already busy; planning was not started twice.' }); return; }
+  const owned = await claimController(jobId, 'planning');if(!owned)return;
+  const planSpentBefore = job.totalUsd;
+  /* v6.8.7.5 Gate 7 corrective 2 — a repository job is planned from the code map. Read here too, so Retry planning on a job
+     made before this change takes the same path. */
+  if (job.codeJob?.staged && !(job.planMap && job.planMap.at >= job.codeJob.staged.at && job.planMap.excerpts != null)) { const { ensurePlanMap } = await import('./hubPlanMap'); await ensurePlanMap(jobId); job = jobs.find(j => j.id === jobId) ?? job; }
+  const ctrl = owned.ctrl;
+  patchJob(jobId, { status: 'planning' });
+  emitHubEvent(jobId, 'plan.started');
+  logJob(jobId, { kind: 'info', roleId: lead.id, text: `${lead.name} (${SPEAKER_LABEL[lead.provider]} ${lead.model}) is deriving the plan and success criteria. Behavioral criteria require a separate source-blind verifier turn; nothing runs until you approve.` });
+  const { proj, system, user, planPrompt, outputContract, mayAsk, frozenPlan } = planRequestFor(job, lead);
+  /* ── §5.2 — HOW DO WE ASK FOR JSON ON *THIS* ROUTE? ──────────────────────
+     Provider-native structured output is used only where LocAI's ACTUAL Hub
+     transport can carry a schema. Qualified pinned Gemini routes request
+     native JSON mode; other routes use strict JSON and deterministic recovery. The capability is
+     resolved rather than assumed, so the day a schema field exists on the
+     transport this prompt stops being the mechanism without anyone remembering
+     to come back here. */
+  /* §1 — refuse BEFORE any provider call. */
+  const blockers = planningBlockers(job);
+  if (blockers.length) {
+    logJob(jobId, { kind: 'error', roleId: lead.id, text: `Planning is unavailable: ${blockers.join(' ')}` });
+    emitHubEvent(jobId, 'plan.failed', { reason: blockers[0].slice(0, 200) });
+    requestAttention('hub', 'blocked', 'A repair job is not bound to its candidate or plan');
+    return;
+  }
+
   let rawReply = '';
   let turnUsd = 0;
   /* ── v6.8 Lane A — ONE STRUCTURED-PROTOCOL BOUNDARY, ONE BOUNDED REPAIR PER STAGE ──
@@ -3628,17 +3641,20 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   const protocolStage: ProtocolStage = job.pendingPlanRevision ? 'revision' : 'plan';
   const revisionInstruction = job.pendingPlanRevision?.instruction;
   const recordAttempt = (rec: HubProtocolAttempt) => patchJob(jobId, j => ({ protocolAttempts: [...(j.protocolAttempts ?? []), rec].slice(-PROTOCOL_ATTEMPTS_KEEP) }));
-  /* v6.8.7.5 Gate 7 corrective 2 — the planning limit: twice the top of the estimate shown on the button, never above 25%
-     of the job's ceiling. Every planning call of this attempt is admitted against it BEFORE it is sent (one hard budget
-     for the attempt, so the calls together cannot pass it). Over the limit, planning stops and says what the call would
-     cost and why. Nothing is retried. */
+  /* v6.8.7.5 Gate 7 corrective 3 — the planning limit is checked ONCE, before the call, with the figure the button shows
+     (planRange: for a repository job the price of this exact request at its output cap). Corrective 2's per-call budget
+     is gone: it compared a second call's RESERVATION (input plus the model's whole output allowance) with a limit made
+     from the button's EXPECTATION (300 output tokens for that call), so the two could never agree. A repository job's
+     planning call carries no tools and is sent with the output cap the figure was priced with. */
+  const repoPlan = !!job.codeJob?.staged;
   const shownEstimate = planRange(job);
-  const planBudget: PlanBudget = { at: Date.now(), estimateLowUsd: shownEstimate.low, estimateHighUsd: shownEstimate.high, limitUsd: planningLimit(shownEstimate.high, job.settings.jobCeilingUsd), jobCeilingUsd: job.settings.jobCeilingUsd };
-  const planBudgetRef = { id: `hub:${jobId}:planning:${planBudget.at.toString(36)}`, mode: 'hard' as const, ceilingUsd: planBudget.limitUsd };
+  const repoFigure = repoPlan ? repoPlanFigure(job, lead) : null;
+  const checkedUsd = repoPlan ? shownEstimate.high : shownEstimate.low;
+  const planBudget: PlanBudget = { at: Date.now(), estimateLowUsd: shownEstimate.low, estimateHighUsd: shownEstimate.high, limitUsd: planningLimit(shownEstimate.high, job.settings.jobCeilingUsd), jobCeilingUsd: job.settings.jobCeilingUsd, checkedUsd, ...(repoFigure ? { inputTokens: repoFigure.inputTokens, outputCap: repoFigure.outputCap } : {}) };
+  const planTurnOptions = repoPlan ? { noTools: true, maxOutputTokens: planOutputCap(lead.provider, lead.model) } : {};
   const planTurn = async (prompt: string, operation: { stage: string; parent?: string; reason?: string }) => {
     beginJobCall(jobId, 'planning', lead);
-    const r = await runHubWorkerTurn(deps, job, lead, null, system, prompt, ctrl.signal, 'planning', { operation, ...(planBudget.limitUsd > 0 ? { extraBudget: planBudgetRef } : {}) })
-      .catch(e => { const b = e as { budgetId?: string; estimatedUsd?: number; remainingUsd?: number }; if (b?.budgetId === planBudgetRef.id) throw new PlanningLimitError(Number(b.estimatedUsd) || 0, Math.max(0, planBudget.limitUsd - (Number(b.remainingUsd) || 0)), planBudget, false); throw e; })
+    const r = await runHubWorkerTurn(deps, job, lead, null, system, prompt, ctrl.signal, 'planning', { operation, ...planTurnOptions })
       .finally(() => endJobCall(jobId, 'planning'));
     turnUsd += r.usd;
     return r;
@@ -3687,7 +3703,7 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   };
   try {
     patchJob(jobId, j => ({ planAttempts: (j.planAttempts ?? 0) + 1, planBudget }));
-    if (planBudget.limitUsd > 0 && shownEstimate.low > planBudget.limitUsd) throw new PlanningLimitError(shownEstimate.low, 0, planBudget, true);
+    if (planBudget.limitUsd > 0 && checkedUsd > planBudget.limitUsd + 1e-9) throw new PlanningLimitError(checkedUsd, 0, planBudget, true);
     const first = await planTurn(planPrompt, { stage: 'planning' });
     /* ⚠️ §5.4 — THE PAID REPLY IS HELD OUTSIDE THE TRY FROM HERE ON. */
     rawReply = first.text;
@@ -3709,7 +3725,10 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
       /* §4.4 — ONE bounded repair: the validation error and the original protocol expectation only. */
       const firstProblems = plan.problems;
       logJob(jobId, { kind: 'info', roleId: lead.id, text: `${describeProtocolFailure(protocolStage, plan.phase, plan.problems[0] ?? 'invalid reply')} LocAI is making one bounded repair turn inside this planning attempt's spend authority.` });
-      const second = await planTurn(protocolRepairPrompt({ stage: protocolStage, expectation: planExpectation, error: plan.problems.slice(0, 6).join(' '), previous: first.text }), { stage: 'planning-repair', parent: 'planning', reason: `${plan.phase}: ${plan.problems[0] ?? 'invalid reply'}` });
+      const repairPrompt = protocolRepairPrompt({ stage: protocolStage, expectation: planExpectation, error: plan.problems.slice(0, 6).join(' '), previous: first.text });
+      /* Corrective 3 — the repair is a second paid call. It is priced by the same function and sent only if it fits what is left under the planning limit. */
+      if (repoPlan && planBudget.limitUsd > 0) { const repairUsd = planCallFigure({ provider: lead.provider, model: lead.model, requestChars: system.length + repairPrompt.length }).high; if (turnUsd + repairUsd > planBudget.limitUsd + 1e-9) throw new PlanningLimitError(repairUsd, turnUsd, planBudget, false); }
+      const second = await planTurn(repairPrompt, { stage: 'planning-repair', parent: 'planning', reason: `${plan.phase}: ${plan.problems[0] ?? 'invalid reply'}` });
       const repaired = readPlan(second.text);
       recordAttempt(protocolAttemptRecord({ stage: protocolStage, attempt: 'repair', provider: lead.provider, model: lead.model, roleId: lead.id, usd: second.usd, economicRequestIds: second.requests?.map(r => r.id), providerRequestIds: second.requests?.flatMap(r => r.providerRequestId ? [r.providerRequestId] : []), outcome: repaired.ok ? 'accepted' : 'rejected', ...(repaired.ok ? { normalization: repaired.recovery.method } : { phase: repaired.phase, error: repaired.problems.join(' ').slice(0, 1000) }), repairResult: repaired.ok ? 'accepted' : 'rejected', raw: second.text }));
       planRepair = { attempted: true, result: repaired.ok ? 'accepted' : 'rejected', firstProblems };
@@ -3960,6 +3979,9 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
     refreshEstimate(jobId);
     logJob(jobId, { kind: 'info', roleId: lead.id, text: tasks.length ? `Plan ready: ${tasks.length} tasks. Planning cost ${turnUsd > 0 ? `$${turnUsd.toFixed(4)}` : '$0.0000'}. Review the board, move anything, then approve. No worker tasks run until you do.` : 'The Lead returned no tasks. Its reply is kept under Plan text.' });
     if (tasks.length) emitHubEvent(jobId, 'plan.ready', { reason: `${tasks.length} tasks` });
+    /* Corrective 3 — a Lead with no tools says what it was not given as questions inside the plan; they are shown, not acted on. */
+    { const asks = (recovery.value as { questions?: unknown }).questions; const qs = Array.isArray(asks) ? asks.filter((q): q is string => typeof q === 'string' && !!q.trim()).slice(0, 2).map(q => q.trim().slice(0, 500)) : [];
+      if (qs.length) logJob(jobId, { kind: 'info', roleId: lead.id, text: `${lead.name} planned without something it wanted to know. ${qs.map((q, i) => `Question ${i + 1}: ${q}`).join(' ')} Answer in the conversation and revise the plan, or approve it as it is.` }); }
     {
       const pj = jobs.find(x => x.id === jobId);
       const corrections = (pj?.planNormalizations?.length ?? 0) + (pj?.planWarnings?.length ?? 0) + (pj?.planRepairs?.length ?? 0);

@@ -14,10 +14,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codeWorkspace, stage, status, approveProfile, tool, diff, planMapFor } from '../../scripts/heal/session.mjs';
 import { setHealTransport } from '../../src/utils/healClient';
-import { ensureJobsLoaded, newJob, setJobs, getJobs, isJobBusy, planRange, type HubEngineDeps, type HubJob } from '../../src/utils/hub';
+import { ensureJobsLoaded, newJob, setJobs, getJobs, isJobBusy, planRange, repoPlanFigure, type HubEngineDeps, type HubJob } from '../../src/utils/hub';
+import { ensurePlanMap } from '../../src/utils/hubPlanMap';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { capToolResult, listingText, shapeToolCall, tokensOf, TOOL_RESULT_CAP_CHARS, PLANNING_READ_LINES, READ_RANGE_MAX_LINES, LISTING_FLAT_MAX } from '../../src/utils/hubToolResult';
-import { planningLimit, repoPlanRange, candidatePaths } from '../../src/utils/hubPlanBudget';
+import { planningLimit, planCallFigure, planOutputCap, candidatePaths } from '../../src/utils/hubPlanBudget';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { connections, role, until } from '../support/fixtures';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -59,7 +60,7 @@ setHealTransport(async (path, init) => {
   const id = p.jobId ?? new URLSearchParams(path.split('?')[1] ?? '').get('jobId') ?? '';
   const ws = workspaces.get(id); if (!ws) return { ok: false, body: { ok: false, error: `no workspace for ${id}` } };
   if (path === 'tool') return { ok: true, body: await tool(ws, p.name, p.args, { canWrite: p.canWrite, taskId: p.taskId, signal: init?.signal }) };
-  if (path === 'plan-map') return { ok: true, body: planMapFor(ws, { candidates: p.candidates }) };
+  if (path === 'plan-map') return { ok: true, body: planMapFor(ws, { candidates: p.candidates, text: p.text }) };
   if (path.startsWith('diff?')) return { ok: true, body: diff(ws) };
   if (path.startsWith('status')) return { ok: true, body: status(ws) };
   return { ok: false, body: { ok: false, error: `not in this fixture: ${path}` } };
@@ -89,95 +90,95 @@ try {
     assert.deepEqual(shapeToolCall('workspace_search', { query: 'q' }, true), { query: 'q' });
   });
 
-  await provesAsync({ claim: undefined as never, id: 'v6875.gate7c2.lead_plans_from_the_map_and_calls_are_recorded', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'planJob → ensurePlanMap (launcher plan-map) → the planning prompt; the Hub tool hook → shapeToolCall / capToolResult → job.planToolLog' }, async () => {
-    const { j, ws } = codeJob('Planning from the map'); workspaces.set(j.id, ws);
+  /* Corrective 3. Cause of Ty's failed run: planning was a tool loop, and its second call's RESERVATION (input plus the
+     model's whole output allowance) was compared with a limit made from the button's EXPECTATION (300 output tokens for
+     that call). Planning a repository job is now ONE call with NO tools; LocAI assembles the context itself. */
+  await provesAsync({ claim: undefined as never, id: 'v6875.gate7c3.repo_planning_is_one_request_with_no_tool_schemas', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'planJob → ensurePlanMap (launcher plan-map with the issue text) → planRequestFor → runHubWorkerTurn({ noTools, maxOutputTokens }) → deps.runTurn' }, async () => {
+    const { j, ws } = codeJob('One call, no tools'); workspaces.set(j.id, ws);
     const J = () => getJobs().find(x => x.id === j.id)!;
-    const out: Record<string, string> = {}; const planCalls: Turn[] = [];
+    const planCalls: Turn[] = [];
     const deps = { onSpend: () => {}, getConnections: () => connections, runTurn: async (a: Turn) => {
       let reply = '{"outcome":"achieved","summary":"ok","defects":[],"checks":[]}';
-      if (/Produce a plan as JSON ONLY/.test(userOf(a))) {
-        planCalls.push(a);
-        out.list = await a.onFileTool!('workspace_list', {});
-        out.dir = await a.onFileTool!('workspace_list', { dir: 'src/many' });
-        out.read = await a.onFileTool!('workspace_read', { path: 'src/utils/api.js' });
-        out.range = await a.onFileTool!('workspace_read', { path: 'src/utils/api.js', from: 10, to: 5000 });
-        out.wide = await a.onFileTool!('workspace_read', { path: 'src/utils/wide.js' });
-        reply = JSON.stringify(PLAN);
-      }
+      if (/Produce a plan as JSON ONLY/.test(userOf(a))) { planCalls.push(a); reply = JSON.stringify({ ...PLAN, questions: ['Which exact words should the message use?'] }); }
       a.onCost?.(0.001); a.onChunk?.(reply); a.onFinishReason?.('stop');
     } } as unknown as HubEngineDeps;
-    const commands = hubCommands(deps);
-    /* 9 — a job made before the map existed (no planMap on it): planning reads the map first. */
+    /* A job made before the map existed (no planMap on it): planning reads the map and the lines first. */
     assert.equal(J().planMap, undefined);
-    const plain = planRange({ ...J(), codeJob: undefined });
-    assert.equal(commands.plan(j.id).ok, true);
+    assert.equal(hubCommands(deps).plan(j.id).ok, true);
     await until(() => J().status === 'planned' || !!J().planFailure, 'planning ended', 20000);
     assert.equal(J().status, 'planned', JSON.stringify(J().planFailure?.problems));
 
-    /* 3 — the Lead was given the map entries: purpose line, exports, the tests that reach each file. Not file contents. */
+    /* Exactly one planning request, and it carries no tool schema: no file tools, no ask_owner, no hosted tools. */
+    assert.equal(planCalls.length, 1, 'exactly one planning request');
+    const call = planCalls[0] as unknown as { fileTools?: unknown[]; tools?: Record<string, unknown>; maxTokens?: number; system: string; trace: { budget: Array<{ id: string }> } };
+    assert.equal(call.fileTools, undefined, 'no file-tool schemas');
+    assert.deepEqual(call.tools, {}, 'no hosted tools');
+    assert.equal(call.maxTokens, planOutputCap('gemini' as never, 'gemini-3.5-flash'), 'sent with the output cap the figure was priced with');
+    assert.ok(!call.trace.budget.some(r => r.id.includes(':planning:')), 'the per-call planning budget is gone');
+    assert.equal(J().planToolLog, undefined, 'a planning turn makes no tool call');
+
+    /* What LocAI assembled: the map entries, then the lines around what the issue names and quotes. */
     const prompt = userOf(planCalls[0]);
     assert.match(prompt, /CODE MAP of the staged copy \(\d+ code files\)\. Plan from this map\./);
     assert.match(prompt, /- src\/utils\/api\.js \[named in the brief\]: api\.js: the video polling path Exports: pollVideo, stopChecking\. Tests that import it: tests\/api\.test\.js\. Reached by 1 test\./);
     assert.match(prompt, /- src\/utils\/helper\.js: helper\.js: formats a status line Exports: fmt\./);
-    assert.match(prompt, /- tests\/api\.test\.js \[test\]/);
-    assert.ok(!prompt.includes(BODY), 'no file contents are in the planning prompt');
-    assert.ok(J().planMap!.text.length < 6000, `the map block is small: ${J().planMap!.text.length}`);
+    assert.match(prompt, /LINES FROM THE COPY, found by LocAI with a plain search for what the brief names and quotes \(the first 40 lines of each named file; 12 lines before and after each of the first 2 places a quoted string appears; 16,000 characters at most\)\./);
+    assert.match(prompt, /--- src\/utils\/api\.js · lines 1-40 of \d+ · named in the issue\n\/\/ api\.js: the video polling path/);
+    assert.ok(prompt.includes(BODY), 'the first lines of the named file are in the request');
+    assert.ok(!prompt.includes('line 60 of the polling path'), 'and only those lines, not the file');
+    assert.match(prompt, /You have NO tools in this turn/);
+    assert.ok(J().planMap!.excerpts === 1 && J().planMap!.excerptChars! <= 16_000 && J().planMap!.text.length < 22_000, JSON.stringify({ e: J().planMap!.excerpts, c: J().planMap!.excerptChars, t: J().planMap!.text.length }));
     assert.deepEqual(J().planMap!.touches, ['src/utils/api.js']);
     assert.deepEqual(candidatePaths('Where: `src/utils/api.ts`, see (tests/a.test.ts). Also index.js here.'), ['src/utils/api.ts', 'tests/a.test.ts', 'index.js'], 'file-like strings; the launcher keeps only real files');
-
-    /* 2 — what the tools returned to the planning turn. */
-    assert.match(out.list, /^\d+ files under the copy\. Folders are shown first, not every file\./);
-    assert.match(out.list, /\nsrc\/ \(30[34] files, /); assert.ok(out.list.split('\n').length < 12, 'the root listing is the folder level');
-    assert.match(out.dir, /^300 files under src\/many\./); assert.ok(out.dir.length <= TOOL_RESULT_CAP_CHARS + 300);
-    assert.match(out.read, /lines 1-200 of \d+/, 'a planning read with no range returns the first 200 lines');
-    assert.ok(out.read.length < 12_000);
-    assert.match(out.range, /lines 10-409 of /, 'a range is held to 400 lines');
-    assert.match(out.wide, /\[Cut by LocAI: this result was [\d,]+ characters/, 'a result over the cap is cut and says so');
-    for (const k of Object.keys(out)) assert.ok(out[k].length <= TOOL_RESULT_CAP_CHARS + 300, `${k} is within the cap: ${out[k].length}`);
-
-    /* 1 — the planning tool calls are recorded: name, argument summary, the size of each result. */
-    const log = J().planToolLog!;
-    assert.deepEqual(log.map(r => r.name), ['workspace_list', 'workspace_list', 'workspace_read', 'workspace_read', 'workspace_read']);
-    assert.deepEqual(log.map(r => r.detail), ['', 'dir: src/many', 'path: src/utils/api.js', 'path: src/utils/api.js · from: 10 · to: 5000', 'path: src/utils/wide.js']);
-    assert.deepEqual(log.map(r => r.cut), [false, false, false, false, true]);
-    assert.ok(log.every(r => r.chars > 0 && r.tokens === tokensOf(Math.min(r.chars, out[['list', 'dir', 'read', 'range', 'wide'][log.indexOf(r)]].length)) && r.stage === 'planning' && r.roleId === 'lead'), JSON.stringify(log));
-    assert.ok(Math.max(...log.map(r => r.tokens)) <= tokensOf(TOOL_RESULT_CAP_CHARS + 300), 'no single planning tool result is larger than the cap');
-    assert.ok(log[4].chars > 100_000, 'the size recorded is the size the tool returned, before the cut');
-
-    /* 6 — the estimate is the repository figure, from what the turn carries; 5 — the limit rode every planning call. */
-    const shown = planRange(J());
-    const carried = repoPlanRange({ provider: 'gemini' as never, model: 'gemini-3.5-flash', goalChars: J().goal.length, rosterChars: 0, mapChars: J().planMap!.text.length });
-    assert.ok(shown.low >= carried.low && shown.high > carried.high, 'the map, the issue and the fixed part are counted, plus the verifier');
-    assert.ok(shown.high > plain.high && shown.low > plain.low, `above the plain-job figure it replaces: ${JSON.stringify(shown)} vs ${JSON.stringify(plain)}`);
-    const budget = J().planBudget!;
-    assert.ok(Math.abs(budget.limitUsd - Math.min(2 * budget.estimateHighUsd, 0.25 * 5)) < 1e-9);
-    const refs = (planCalls[0] as unknown as { trace: { budget: Array<{ id: string; ceilingUsd: number; mode?: string }> } }).trace.budget;
-    const ref = refs.find(r => r.id.startsWith(`hub:${j.id}:planning:`));
-    assert.ok(ref && ref.mode === 'hard' && Math.abs(ref.ceilingUsd - budget.limitUsd) < 1e-9, 'every planning call is admitted against the planning limit before it is sent');
-    assert.equal(planningLimit(0.19, 2), 0.38); assert.equal(planningLimit(0.4, 2), 0.5); assert.equal(planningLimit(0.4, 0), 0.8);
+    /* A quoted string is found by a plain search; one that is not in the copy is said to be missing. The total is capped. */
+    const quoted = planMapFor(ws, { candidates: [], text: 'It prints "line 900 of the polling path" and `nowhere_in_this_copy` and ' + Array.from({ length: 8 }, (_, i) => '`export const w' + i + ' =`').join(' ') });
+    assert.deepEqual(quoted.context.found[0], 'line 900 of the polling path'); assert.deepEqual(quoted.context.missing, ['nowhere_in_this_copy']);
+    assert.deepEqual([quoted.context.excerpts[0].path, quoted.context.excerpts[0].from, quoted.context.excerpts[0].to], ['src/utils/api.js', 888, 912], '12 lines before and after the hit');
+    assert.ok(quoted.context.chars <= 16_000, 'everything together stays under the cap');
+    /* What the Lead was not given comes back as a question inside the plan, and is shown. */
+    assert.ok((J().log ?? []).some(l => /planned without something it wanted to know\. Question 1: Which exact words should the message use\?/.test(l.text)), 'the question in the plan is shown to the owner');
   });
 
-  await provesAsync({ claim: undefined as never, id: 'v6875.gate7c2.planning_limit_stops_before_sending', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'planJob: the first call against the limit; a refused continuation (the planning budget) → PlanningLimitError; nothing retried' }, async () => {
-    let calls = 0;
-    const mk = (run: (a: Turn) => Promise<void>) => ({ onSpend: () => {}, getConnections: () => connections, runTurn: async (a: Turn) => { if (/Produce a plan as JSON ONLY/.test(userOf(a))) { calls++; await run(a); } a.onChunk?.(JSON.stringify(PLAN)); a.onFinishReason?.('stop'); } }) as unknown as HubEngineDeps;
-    /* The first call is over the limit: nothing is sent. */
+  await provesAsync({ claim: undefined as never, id: 'v6875.gate7c3.shown_estimate_is_the_checked_figure', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'planRange → repoPlanFigure → planCallFigure (the button) and planJob (the one pre-send check); PlanningLimitError' }, async () => {
+    let calls = 0; const sent: Turn[] = [];
+    const mk = (reply: () => string, cost = 0.001) => ({ onSpend: () => {}, getConnections: () => connections, runTurn: async (a: Turn) => { if (/Produce a plan as JSON ONLY/.test(userOf(a))) { calls++; sent.push(a); a.onCost?.(cost); a.onChunk?.(reply()); } else a.onChunk?.('{"outcome":"achieved","summary":"ok","defects":[],"checks":[]}'); a.onFinishReason?.('stop'); } }) as unknown as HubEngineDeps;
+    /* The figure on the button, read before Plan is pressed, is the figure planJob checks and records. */
+    const c = codeJob('Same figure'); workspaces.set(c.j.id, c.ws);
+    const C = () => getJobs().find(x => x.id === c.j.id)!;
+    await ensurePlanMap(c.j.id);
+    const shown = planRange(C()), lead = C().roles[0], fig = repoPlanFigure(C(), lead);
+    assert.equal(hubCommands(mk(() => JSON.stringify(PLAN))).plan(c.j.id).ok, true);
+    await until(() => C().status === 'planned' || !!C().planFailure, 'planned', 20000);
+    assert.equal(C().status, 'planned', JSON.stringify(C().planFailure?.problems));
+    assert.equal(C().planBudget!.checkedUsd, shown.high, 'checked figure = shown figure');
+    assert.equal(C().planBudget!.estimateHighUsd, shown.high);
+    /* And that figure prices the request that was actually sent: its characters as input, the output cap as output. */
+    const one = sent[0] as unknown as { system: string; maxTokens: number };
+    assert.equal(one.system.length + userOf(sent[0]).length, fig.requestChars, 'the request priced is the request sent, character for character');
+    const priced = planCallFigure({ provider: lead.provider, model: lead.model, requestChars: fig.requestChars });
+    assert.equal(priced.outputCap, one.maxTokens); assert.equal(priced.inputTokens, tokensOf(fig.requestChars));
+    assert.ok(Math.abs(shown.high - (priced.high + fig.verifierUsd)) < 1e-12 && fig.verifierUsd > 0, 'the planning call at its output cap, plus the verifier call');
+    assert.ok(Math.abs(C().planBudget!.limitUsd - Math.min(2 * shown.high, 0.25 * 5)) < 1e-9);
+    assert.equal(planningLimit(0.19, 2), 0.38); assert.equal(planningLimit(0.4, 2), 0.5); assert.equal(planningLimit(0.4, 0), 0.8);
+
+    /* Over the limit: nothing is sent. The limit is checked once, before the call. */
+    calls = 0;
     const a = codeJob('Tiny ceiling', { jobCeilingUsd: 0.01 }); workspaces.set(a.j.id, a.ws);
-    assert.equal(hubCommands(mk(async () => {})).plan(a.j.id).ok, true);
+    assert.equal(hubCommands(mk(() => JSON.stringify(PLAN))).plan(a.j.id).ok, true);
     const A = () => getJobs().find(x => x.id === a.j.id)!;
     await until(() => !!A().planFailure && !isJobBusy(a.j.id), 'planning refused', 20000);
     assert.equal(calls, 0, 'no planning call was sent');
-    assert.match(A().planFailure!.problems[0], /^Planning limit: Planning was not sent\. Its first call is estimated at \$[\d.]+, over the planning limit of \$0\.003 \(twice the \$[\d.]+ estimate shown on the button, and never above 25% of this job's \$0\.010 ceiling\)\./);
+    assert.match(A().planFailure!.problems[0], /^Planning limit: Planning was not sent\. It is estimated at \$[\d.]+, over the planning limit of \$0\.003 \(twice the \$[\d.]+ estimate shown on the button, and never above 25% of this job's \$0\.010 ceiling\)\./);
     assert.equal(A().status, 'draft'); assert.equal(A().tasks.length, 0);
-    /* A later call the limit refuses: planning stops, says what it would cost and why, and nothing is retried. */
-    const b = codeJob('Refused continuation'); workspaces.set(b.j.id, b.ws);
+    assert.equal(A().planBudget!.checkedUsd, planRange(A()).high);
+
+    /* A reply that is not a plan gets one repair call only if that call, priced the same way, fits what is left. */
+    const b = codeJob('Repair does not fit', { jobCeilingUsd: shown.high * 4.4 }); workspaces.set(b.j.id, b.ws);   // limit = 1.1 × the figure
     const B = () => getJobs().find(x => x.id === b.j.id)!;
-    assert.equal(hubCommands(mk(async t => {
-      const ref = (t as unknown as { trace: { budget: Array<{ id: string; ceilingUsd: number }> } }).trace.budget.find(r => r.id.includes(':planning:'))!;
-      throw Object.assign(new Error('This request is estimated at $1.3698, but only $0.0100 remains under the turn ceiling.'), { budgetId: ref.id, estimatedUsd: 1.3698, remainingUsd: 0.01, ceilingUsd: ref.ceilingUsd });
-    })).plan(b.j.id).ok, true);
+    assert.equal(hubCommands(mk(() => 'I could not decide.', shown.high * 0.5)).plan(b.j.id).ok, true);
     await until(() => !!B().planFailure && !isJobBusy(b.j.id), 'planning stopped', 20000);
-    assert.match(B().planFailure!.problems[0], /^Planning limit: Planning stopped before sending its next call\. That call is estimated at \$1\.37; with the \$[\d.]+ already spent on this attempt it would pass the planning limit of \$[\d.]+ \(twice the \$[\d.]+ estimate shown on the button, and never above 25% of this job's \$5\.00 ceiling\)\. .*Nothing was retried\.$/);
-    assert.equal(calls, 1, 'one call, no silent retry');
+    assert.equal(calls, 1, 'one call; the repair was not sent');
+    assert.match(B().planFailure!.problems[0], /^Planning limit: The Lead's reply was not a usable plan, and the one repair call was not sent: it is estimated at \$[\d.]+, and with the \$[\d.]+ already spent it would pass the planning limit of /);
   });
 
   await provesAsync({ claim: undefined as never, id: 'v6875.gate7c2.one_box_still_plans_on_start', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'hubCommands.start({ ask }) → planJob at once (a ticket start waits for Plan: tests/hub-execution/v6875-gate7.ts)' }, async () => {

@@ -12,11 +12,12 @@ const inFlight = new Map<string, Promise<StoredPlanMap | null>>();
 export function ensurePlanMap(jobId: string): Promise<StoredPlanMap | null> {
   const job = getJobs().find(j => j.id === jobId);
   if (!job?.codeJob?.staged) return Promise.resolve(null);
-  if (job.planMap && job.planMap.at >= job.codeJob.staged.at) return Promise.resolve(job.planMap);
+  if (job.planMap && job.planMap.at >= job.codeJob.staged.at && job.planMap.excerpts != null) return Promise.resolve(job.planMap);
   const running = inFlight.get(jobId); if (running) return running;
   const p = (async () => {
     try {
-      const map = await healPlanMap(jobId, candidatePaths(`${job.goal}\n${job.brief?.ask ?? ''}\n${(job.brief?.acceptance ?? []).join('\n')}`));
+      const issue = `${job.goal}\n${job.brief?.ask ?? ''}\n${(job.brief?.acceptance ?? []).join('\n')}`;
+      const map = await healPlanMap(jobId, candidatePaths(issue), issue);
       if (!map?.ok) return null;
       const stored = storedPlanMap(map);
       patchJob(jobId, { planMap: stored });

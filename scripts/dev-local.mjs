@@ -596,7 +596,7 @@ async function healRoute(url, req, res, json) {
   }
   /* v6.8.7.5 Gate 7 corrective 2 — the map entries a Lead plans from: purpose lines, exports and tests, never file contents. Read only. */
   if (sub === 'plan-map') {
-    try { return json(200, heal.planMapFor(ws, { candidates: body.candidates })); }
+    try { return json(200, heal.planMapFor(ws, { candidates: body.candidates, text: typeof body.text === 'string' ? body.text.slice(0, 60_000) : '' })); }
     catch (e) { return json(409, { ok: false, code: e?.code ?? 'PLAN_MAP_FAILED', error: e?.message ?? String(e) }); }
   }
   if (sub === 'diff') return json(200, heal.diff(ws));

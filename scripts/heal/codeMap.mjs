@@ -195,7 +195,49 @@ export function buildPack(root, { touches = [], omit = [], add = [], transferred
  * purpose line, its exports and the tests that reach it; and the tree at the folder level (counts only).
  * `candidates` are path-like strings taken from the brief; only real files are kept. No model, no phrase list.
  */
-export function planMap(root, { candidates = [], limit = 40, map = null } = {}) {
+/* v6.8.7.5 Gate 7 corrective 3 — the lines a Lead is handed with the map, so planning needs no tool. For each file path
+   the issue names that is in the copy: its first PLAN_HEAD_LINES lines. For each quoted string in the issue (backticks or
+   quotes, 4 to 120 characters, not a path) found in the mapped code files by a plain fixed-string search: PLAN_AROUND
+   lines before and after the first PLAN_HITS_PER_STRING hits. Everything together stops at PLAN_EXCERPT_CAP characters. */
+export const PLAN_HEAD_LINES = 40, PLAN_AROUND = 12, PLAN_HITS_PER_STRING = 2, PLAN_STRINGS_MAX = 8, PLAN_EXCERPT_CAP = 16_000, PLAN_LINE_MAX = 240;
+export function quotedStrings(text) {
+  const out = [];
+  for (const m of String(text ?? '').matchAll(/`([^`\n]{4,120})`|"([^"\n]{4,120})"|\u201c([^\u201d\n]{4,120})\u201d|(?:^|[\s(])'([^'\n]{4,120})'(?=$|[\s),.:;])/gm)) {
+    const s = (m[1] ?? m[2] ?? m[3] ?? m[4] ?? '').trim();
+    if (s.length >= 4 && !out.includes(s)) out.push(s);
+  }
+  return out;
+}
+export function planExcerpts(root, text, { map = null, touches = [] } = {}) {
+  const m = map ?? buildCodeMap(root);
+  const files = Object.keys(m.files).sort();
+  const lines = new Map();
+  const read = f => { if (!lines.has(f)) { let t = ''; try { t = readFileSync(join(root, f), 'utf8'); } catch { /* unreadable: no lines */ } lines.set(f, t.split('\n')); } return lines.get(f); };
+  const out = []; let used = 0, cut = false;
+  const push = (path, from, to, why) => {
+    if (cut) return false;
+    const src = read(path), a = Math.max(1, from), b = Math.min(src.length, to);
+    if (out.some(e => e.path === path && a <= e.to && b >= e.from)) return true;   // already shown
+    const body = src.slice(a - 1, b).map(l => (l.length > PLAN_LINE_MAX ? `${l.slice(0, PLAN_LINE_MAX)} …` : l)).join('\n');
+    if (used + body.length > PLAN_EXCERPT_CAP) { cut = true; return false; }
+    used += body.length; out.push({ path, from: a, to: b, of: src.length, why, text: body }); return true;
+  };
+  for (const t of touches) if (m.files[t]) push(t, 1, PLAN_HEAD_LINES, 'named in the issue');
+  const strings = quotedStrings(text).filter(s => !m.files[s.replace(/^\.?\//, '')]).slice(0, PLAN_STRINGS_MAX);
+  const found = [], missing = [];
+  for (const s of strings) {
+    let hits = 0;
+    for (const f of files) {
+      if (hits >= PLAN_HITS_PER_STRING || cut) break;
+      const src = read(f);
+      for (let i = 0; i < src.length && hits < PLAN_HITS_PER_STRING; i++) if (src[i].includes(s)) { hits += 1; push(f, i + 1 - PLAN_AROUND, i + 1 + PLAN_AROUND, `contains ${JSON.stringify(s)}`); i += PLAN_AROUND; }
+    }
+    (hits ? found : missing).push(s);
+  }
+  return { excerpts: out, chars: used, cut, found, missing, limits: { headLines: PLAN_HEAD_LINES, around: PLAN_AROUND, hitsPerString: PLAN_HITS_PER_STRING, strings: PLAN_STRINGS_MAX, capChars: PLAN_EXCERPT_CAP } };
+}
+
+export function planMap(root, { candidates = [], limit = 40, map = null, text = null } = {}) {
   const m = map ?? buildCodeMap(root);
   const all = Object.keys(m.files).sort();
   const touches = [...new Set((Array.isArray(candidates) ? candidates : []).map(c => String(c).replace(/^\.?\//, '')).filter(c => m.files[c]))].slice(0, 12);
@@ -211,6 +253,7 @@ export function planMap(root, { candidates = [], limit = 40, map = null } = {}) 
   const folders = new Map();
   for (const f of all) { const k = folderOf(f); folders.set(k, (folders.get(k) ?? 0) + 1); }
   return { ok: true, schema: 1, files: all.length, touches, entries, left: Math.max(0, picked.size - order.length),
+    ...(text != null ? { context: planExcerpts(root, text, { map: m, touches }) } : {}),
     folders: [...folders.entries()].map(([path, files]) => ({ path, files })).sort((a, b) => b.files - a.files).slice(0, 30) };
 }
 

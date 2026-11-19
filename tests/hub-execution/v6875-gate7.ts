@@ -18,7 +18,7 @@ import { setHealTransport } from '../../src/utils/healClient';
 import { setGitHubTransportForTests } from '../../src/utils/githubClient';
 import { ensureJobsLoaded, getJobs, isJobBusy, planRange } from '../../src/utils/hub';
 import { jobPlaceLabel } from '../../src/utils/hubBuildThread';
-import { repoPlanRange } from '../../src/utils/hubPlanBudget';
+import { planCallFigure } from '../../src/utils/hubPlanBudget';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { agreeSheet, baseCheck, changeSheet, chooseLane, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, ticketBrief, fixWithHubOffer } from '../../src/utils/hubBuild';
 import { jobThread } from '../../src/utils/hubThread';
@@ -68,7 +68,7 @@ try {
       if (path.startsWith('status')) return { ok: true, body: healStatusOf(f.ws) };
       if (path === 'profile') { const p = JSON.parse(String(init?.body)); return { ok: true, body: approveProfile(f.ws, { required: p.required, advisory: p.advisory, networkPolicy: 'offline' }) }; }
       if (path.startsWith('diff?')) return { ok: true, body: diff(f.ws) };
-      if (path === 'plan-map') return { ok: true, body: planMapFor(f.ws, { candidates: JSON.parse(String(init?.body)).candidates }) };
+      if (path === 'plan-map') return { ok: true, body: planMapFor(f.ws, { candidates: JSON.parse(String(init?.body)).candidates, text: JSON.parse(String(init?.body)).text }) };
       if (path === 'tool') { const p = JSON.parse(String(init?.body)); return { ok: true, body: await tool(f.ws, p.name, p.args, { canWrite: p.canWrite, taskId: p.taskId, signal: init?.signal }) }; }
       return { ok: false, body: { ok: false, error: `not in this fixture: ${path}` } };
     });
@@ -140,14 +140,17 @@ try {
       assert.deepEqual(J().planMap!.touches, [], 'this fixture copy has no file under src/, scripts/, tests/ or server/, which is what the code map covers');
       /* Item 6 — the estimate on the button is what the planning turn will carry: the map, the issue and the sheet. */
       const shown = planRange(J());
-      const carried = repoPlanRange({ provider: 'gemini' as never, model: 'gemini-3.5-flash', goalChars: J().goal.length, rosterChars: 0, mapChars: J().planMap!.text.length });
-      assert.ok(carried.carryChars > 23_000 + J().planMap!.text.length, 'the fixed part, the issue and the map are all counted');
-      assert.ok(shown.high >= carried.high && shown.low >= carried.low * 0.9, `the button's figure is the repository figure: ${JSON.stringify(shown)} vs ${JSON.stringify(carried)}`);
+      const lead = J().roles.find(r => r.kind === 'lead')!;
+      const floor = planCallFigure({ provider: lead.provider, model: lead.model, requestChars: J().goal.length + J().planMap!.text.length });
+      assert.ok(shown.high > floor.high, `the button's figure prices the whole request (the map, the issue, the sheet) at the output cap: ${JSON.stringify(shown)} vs ${JSON.stringify(floor)}`);
       /* Planning starts only when Plan is pressed. */
       assert.equal(commands.plan(hubJobId).ok, true);
       await until(() => J().status === 'planned', 'the plan', 20000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J().status, failure: J().planFailure, staging: J().codeJob?.staging, events: J().build?.events.map(x => x.text), log: (J().log ?? []).slice(-4).map(l => l.text) })}`); });
       assert.equal((J() as { presetId?: string }).presetId, undefined, 'no preset on this route');
-      assert.equal(planBodies.length, 1); assert.ok(planBodies[0].includes('CODE MAP of the staged copy') && planBodies[0].includes('Do not read whole files'), 'the Lead is given the map, not raw files');
+      assert.equal(planBodies.length, 1); assert.ok(planBodies[0].includes('CODE MAP of the staged copy') && planBodies[0].includes('You have NO tools in this turn'), 'the Lead is given the map and the lines LocAI found');
+      /* Corrective 3: one planning request, and its wire body carries no tool schema of any kind. */
+      assert.ok(!/"(tools|functionDeclarations|function_declarations|toolConfig|tool_config)"/.test(planBodies[0]), 'no tool schemas on the planning request');
+      assert.equal(J().planBudget!.checkedUsd, shown.high, 'the figure checked before the call is the figure the button showed');
       assert.ok(J().planBudget && J().planBudget!.limitUsd > 0 && J().planBudget!.limitUsd <= 0.25 * 5 + 1e-9 && Math.abs(J().planBudget!.limitUsd - Math.min(2 * J().planBudget!.estimateHighUsd, 1.25)) < 1e-9, 'the planning limit: twice the estimate shown, never above 25% of the ceiling');
       assert.deepEqual(J().ticketIds, [ticket.id]);
       assert.equal(J().codeJob?.mode, 'fix'); assert.ok(J().codeJob?.staged, 'the copy was staged as part of starting');
