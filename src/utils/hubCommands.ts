@@ -32,7 +32,7 @@ import { runRecheck, stopRecheck } from './hubRecheck';
 import { approveBuild as approveBuildSheet, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, stageBuildCopy, ticketBrief, type SheetState } from './hubBuild';
 import { getTickets, linkTicketToJob } from './tickets';
 import { ensurePlanMap } from './hubPlanMap';
-import { attachToJob, attachmentRecords, hasHeldFiles, mergeWithinLimits, releaseHeldFiles, removeHeldFile, type AttachedFile } from './hubJobFiles';
+import { attachToJob, attachmentRecords, briefAttached, recordOf, hasHeldFiles, mergeWithinLimits, releaseHeldFiles, removeHeldFile, type AttachedFile } from './hubJobFiles';
 import { chosenProcedure, discardProcedureDraft, ensureProceduresLoaded, keepProcedure as keepProcedureText, loadChosenProcedure, procedureIndex, startProcedureDraft } from './hubProcedures';
 import { runSecondOpinion, secondOpinionEstimate, stopSecondOpinion, type OpinionChoice } from './hubSecondOpinion';
 
@@ -48,7 +48,10 @@ export interface StartBrief { ask?: string; acceptance?: string | readonly strin
   /** v6.8.7.5 Gate 9 — files attached in the box (or carried from a Roundtable). Held on this Mac until Go. */
   files?: readonly AttachedFile[]; filesFrom?: 'box' | 'roundtable';
   /** v6.8.7.5 Gate 9 — a Roundtable's dissent, carried to the Lead as open questions. */
-  open?: readonly string[] }
+  open?: readonly string[];
+  /** v6.8.7.5 Gate 9 — a Roundtable's structured hand-off (the real source evidence behind its answers), kept on the job as
+   *  `roundtableHandoff`, which the Lead's planning turn already renders. */
+  handoff?: import('./handoffEnvelope').RoundtableHandoff }
 
 const refuse = (reason: string): CommandResult => ({ ok: false, reason });
 const jobOf = (jobId: string): HubJob | undefined => getJobs().find(j => j.id === jobId);
@@ -114,7 +117,7 @@ export function hubCommands(deps: HubEngineDeps) {
        names and descriptions; a Roundtable's open questions. */
     const files = brief.files?.length ? mergeWithinLimits([], brief.files) : null;
     if (input.files?.length && !files?.accepted.length) return refuse(files?.problems[0] ?? 'Those files cannot be attached.');
-    if (stored && files?.accepted.length) stored.attached = { count: files.accepted.length, bytes: files.accepted.reduce((n, f) => n + f.bytes, 0) };
+    if (stored && files?.accepted.length) stored.attached = briefAttached(files.accepted);
     if (stored && !ticket) { const index = procedureIndex(); if (index.length) stored.procedures = index; }
     if (stored && input.open?.length) stored.open = [...new Set(input.open.map(q => q.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 12).map(q => q.slice(0, 500));
     const goal = stored ? briefGoal(stored) : (brief.goal ?? '').trim();
@@ -127,6 +130,7 @@ export function hubCommands(deps: HubEngineDeps) {
       : brief.projectId ? newJob(name, brief.projectId, goal, brief.settings) : newJobForProject(name, null, goal, brief.settings);
     if (stored) job.brief = stored;
     if (brief.startedBy === 'tai') job.tai = { startedAt: Date.now() };
+    if (brief.handoff) job.roundtableHandoff = brief.handoff;
     job.roles = brief.roles ?? [];
     if (ticket && input.ticket) {
       /* In the remote lane every worker task is a remote gate, and a gate needs a member that may write. A read-only
@@ -138,7 +142,7 @@ export function hubCommands(deps: HubEngineDeps) {
       job.settings = { ...job.settings, output: 'job', maxRepairs: job.settings.maxRepairs || 2 };
       job.build = newBuildRecord(ticket, input.ticket.rootId);
     }
-    if (files?.accepted.length) job.attachments = files.accepted.map(f => ({ name: f.name, bytes: f.bytes, type: f.name.split('.').pop()!.toUpperCase(), sha256: '', addedAt: job.createdAt, from: brief.filesFrom ?? 'box', state: 'held' as const }));
+    if (files?.accepted.length) job.attachments = files.accepted.map(f => recordOf(f, brief.filesFrom ?? 'box', job.createdAt));
     setJobs(prev => draft ? prev.map(j => j.id === job.id ? job : j) : [...prev, job]);
     /* The bytes are saved on this Mac (held, not readable by the crew) while the Lead plans from the count alone. */
     if (files?.accepted.length) holds.set(job.id, attachmentRecords(files.accepted, brief.filesFrom ?? 'box', job.createdAt)

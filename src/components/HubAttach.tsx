@@ -74,3 +74,25 @@ export function AttachFiles({ where, files, problems, onAdd, onRemove, note, act
     </div>
   );
 }
+
+/** Gate 9 (Ty, 2026-11-19) — files attached to this job that are still held on this Mac, each with Remove. A file the crew
+ *  may already read is not listed: it cannot be taken back. */
+export function HeldFiles({ job, onRemove }: { job: import('../utils/hub').HubJob; onRemove: (name: string) => Promise<string | undefined> }) {
+  const [problem, setProblem] = useState<string>();
+  const held = (job.attachments ?? []).filter(a => a.state === 'held' && !a.error);
+  if (!held.length) return null;
+  return (
+    <div className="hub-attach" data-held-files>
+      <p className="hub-attach-note">Held on this Mac until you press Go:</p>
+      <ul className="hub-attach-list" aria-label="Held files">
+        {held.map(a => (
+          <li key={a.name} data-held-file={a.name}>
+            <span className="hub-attach-name">{a.name}</span> <span className="hub-attach-size">{a.type} · {fmtBytes(a.bytes)}</span>
+            <Button variant="quiet" size="sm" aria-label={`Remove ${a.name} from the job`} data-held-remove={a.name} title="Take it off the job. It was never sent anywhere." onClick={() => void onRemove(a.name).then(setProblem)}>Remove</Button>
+          </li>
+        ))}
+      </ul>
+      {problem && <p className="hub-attach-problem" role="status">{problem}</p>}
+    </div>
+  );
+}

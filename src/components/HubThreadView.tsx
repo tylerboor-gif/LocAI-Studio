@@ -20,7 +20,7 @@ import { NextRing } from './HubShell';
 import { PROOF_WORD, PROOF_MEANING } from '../utils/hubProof';
 import { Button, Surface, TextArea } from './ui';
 import { isFollowingBuild } from '../utils/hubBuild';
-import { AttachFiles, useFileDrop, usePendingFiles } from './HubAttach';
+import { AttachFiles, HeldFiles, useFileDrop, usePendingFiles } from './HubAttach';
 import { attachWaitsForGo } from '../utils/hubJobFiles';
 import { SecondOpinionCard } from './HubSecondOpinion';
 import { SaveProcedureCard } from './HubProcedures';
@@ -283,9 +283,10 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
               );
             })}
           </div>
+          {size !== 'peek' && <HeldFiles job={job} onRemove={async name => (await commands.removeAttachment(job.id, name)).reason} />}
           {size !== 'peek' && (
             <AttachFiles where="thread" files={pending.files} problems={pending.problems} onAdd={list => void pending.add(list)} onRemove={pending.remove}
-              note={waitsForGo ? 'They join the job as job files and stay on this Mac until you press Go.' : 'The plan is already approved: attaching lets the crew read them at once.'}
+              note={waitsForGo ? 'They join the job as job files. The Lead may see their names; their contents stay on this Mac until you press Go.' : 'The plan is already approved: attaching lets the crew read them at once.'}
               action={<ButtonRowLite><Button variant="secondary" size="sm" data-attach-send disabled={attaching} onClick={() => void attachNow()}>{attaching ? 'Attaching…' : waitsForGo ? 'Attach to the job · held until Go' : 'Attach · the crew may read it now'}</Button></ButtonRowLite>} />
           )}
           {/* Gate 3b — a greyed button says why in plain words, beside the buttons, always (not only on hover). */}

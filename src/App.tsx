@@ -2009,15 +2009,6 @@ export default function App() {
     requestBriefJob(req);
     runSpaceTransition('hub', 'hub');
   }, []);
-  const sendRoundtableToHub = React.useCallback((payload: { name: string; files: Array<{ name: string; text?: string; provenance?: import('./utils/sourceCapture').SourceCapture }>; goal: string; projectId?: string; handoff?: import('./utils/handoffEnvelope').RoundtableHandoff }) => {
-    const filePayload = (payload.files ?? []).map(f => ({ name: f.name, text: f.text ?? '', ...(f.provenance ? { provenance: f.provenance } : {}) }));
-    if (payload.projectId) {
-      setHubSeed({ name: payload.name, goal: payload.goal, projectId: payload.projectId, files: filePayload, ...(payload.handoff ? { roundtableHandoff: payload.handoff } : {}) });
-    } else {
-      setHubSeed({ name: payload.name, goal: payload.goal, projectId: '', files: filePayload, standalone: true, ...(payload.handoff ? { roundtableHandoff: payload.handoff } : {}) });
-    }
-    runSpaceTransition('hub', 'hub');
-  }, []);
   /* ── v6.6.3 §6–§11 — THE ONE TRANSITION OWNER FOR ROUTED WORK ITEMS ──────
      Tickets are already persisted before this runs. Interact gets a prepared
      composer draft (never replacing unsent text), Projects/Roundtable consume
@@ -4701,7 +4692,6 @@ export default function App() {
             onLabNavigationConsumed={() => setLabNavigation(null)}
             mcpServers={mcpServers}
             onMcpChange={setMcpServers}
-            onSendToHub={sendRoundtableToHub}
             onStartHubJob={startRoundtableBrief}
           />
         </KeepAlive>

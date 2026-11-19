@@ -1,8 +1,10 @@
 // v6.8.7.5 Gate 9 — files on a job, the second opinion, saved procedures, and a Roundtable brief starting a job, through the
 // REAL hubCommands, planner, plan check and scheduler behind a scripted provider boundary. $0 — no network.
-//   1. Files attached in the box are held on this Mac until Go: the Lead is told a count and a size only, the plan check
-//      lists them under what the crew may read, Go makes them job input files. Limits are stated and enforced. A file
-//      attached in the thread after Go is readable at once. Stop during Go's hand-over starts nothing.
+//   1. Files attached in the box are held on this Mac until Go: the Lead sees names, types and sizes, never content; the
+//      plan check lists them under what the crew may read; Go makes them job input files. Limits are stated and enforced.
+//      A PDF and a .docx are read by the Projects extractors (real pdf.js, real unzip) into text plus the original; an
+//      unreadable file is refused by name with the reason. A held file can be removed. A file attached in the thread after
+//      Go is readable at once. Stop during Go's hand-over starts nothing.
 //   3. A second opinion shows its estimate first, returns advice into the thread, records that it ran, never blocks Go and
 //      never changes the plan. Stop ends it.
 //   4. "Save how this was done" drafts a SKILL.md (name, description, steps, pitfalls) only after acceptance; nothing is kept
@@ -17,6 +19,7 @@ import { jobThread } from '../../src/utils/hubThread';
 import { planCheck } from '../../src/utils/hubPlanCheck';
 import { listJobFiles } from '../../src/utils/jobFiles';
 import { ATTACH_LIMITS, attachProblem, mergeWithinLimits, readAttachments } from '../../src/utils/hubJobFiles';
+import { pdfBytes, docxBlob, useRealPdfJsInNode } from '../support/documents';
 import { secondOpinionRan } from '../../src/utils/hubJobExtras';
 import { secondOpinionOffer, isSecondOpinionRunning, readConcerns, SECOND_OPINION_ROLE_ID } from '../../src/utils/hubSecondOpinion';
 import { draftSkill, parseSkill, listProcedures, ensureProceduresLoaded, deleteProcedure, procedurePath, __resetProceduresForTests } from '../../src/utils/hubProcedures';
@@ -64,27 +67,27 @@ function engine(replies: unknown[], opts: { hold?: Promise<void> } = {}) {
 const MENU = { name: 'menu.csv', text: 'dish,price\nsecret soup,12\n', bytes: 0 };
 MENU.bytes = new TextEncoder().encode(MENU.text).length;
 
-await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.box_files_held_until_go_listed_by_the_plan_check', evidence: 'production-behavior', sourceRef: 'hubCommands.start(files) → hubJobFiles.attachToJob (held) → hub.ts planJob (brief count only) → hubPlanCheck readsLine → hubCommands.go → releaseHeldFiles → jobFiles input' }, async () => {
+await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.box_files_held_until_go_listed_by_the_plan_check', evidence: 'production-behavior', sourceRef: 'hubCommands.start(files) → hubJobFiles.attachToJob (held) → hub.ts planJob (names, never content) → hubPlanCheck readsLine → hubCommands.go → releaseHeldFiles → jobFiles input' }, async () => {
   const eng = engine([PLAN()]);
   const cmd = hubCommands(eng.deps);
   const started = cmd.start({ ask: 'Write a note about tonight’s menu.', roles: crew(), settings, files: [MENU] });
   assert.equal(started.ok, true);
   const id = started.jobId!;
-  assert.deepEqual(J(id).brief!.attached, { count: 1, bytes: MENU.bytes }, 'the brief carries a count and a size');
+  assert.deepEqual(J(id).brief!.attached, { count: 1, bytes: MENU.bytes, files: [{ name: 'menu.csv', type: 'CSV', bytes: MENU.bytes }] }, 'the brief carries names, types and sizes');
   assert.equal(J(id).attachments!.length, 1); assert.equal(J(id).attachments![0].state, 'held');
   await planned(id);
   const prompt = eng.seen.plan[0];
-  assert.match(prompt, /The owner attached one file to this job/, 'the Lead is told a file exists');
-  assert.ok(!prompt.includes('menu.csv') && !prompt.includes('secret soup'), 'no file name or content reaches the Lead before Go');
+  assert.match(prompt, /The owner attached one file to this job: menu\.csv \(CSV, \d+ B\)\./, 'the Lead sees the name (Ty, 2026-11-19)');
+  assert.ok(!prompt.includes('secret soup'), 'no content reaches the Lead before Go');
   assert.deepEqual((await listJobFiles(id)).filter(f => f.role === 'input'), [], 'the crew cannot read it before Go');
   await until(() => !!J(id).attachments![0].sha256, 'the bytes were saved on this Mac');
   const check = planCheck(J(id))!;
   const reads = check.lines.find(l => l.id === 'reads');
   assert.ok(reads && reads.ok, 'the plan check lists what the crew may read');
-  assert.match(reads.text, /The crew may read the file you attached\. Nothing is sent until you press Go/);
+  assert.match(reads.text, /The crew may read the file you attached\. Its contents stay on this Mac until you press Go/);
   assert.deepEqual(reads.details, [`menu.csv · CSV · ${MENU.bytes} B · held on this Mac`]);
   assert.equal(check.ok, true, 'the reads line never fails the check');
-  assert.ok(jobThread(J(id)).some(e => e.kind === 'files' && /menu\.csv/.test(e.text ?? '') && /Held on this Mac/.test(e.text ?? '')), 'the attachment is in the conversation');
+  assert.ok(jobThread(J(id)).some(e => e.kind === 'files' && /menu\.csv/.test(e.text ?? '') && /Held on this Mac: the Lead sees the names/.test(e.text ?? '')), 'the attachment is in the conversation');
   assert.deepEqual(cmd.go(id), { ok: true });
   await until(() => J(id).tasks[0].status === 'done', 'the approved plan ran');
   const inputs = (await listJobFiles(id)).filter(f => f.role === 'input');
@@ -93,15 +96,17 @@ await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.box_fi
 });
 
 proves({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.size_and_type_limits', evidence: 'production-behavior', sourceRef: 'hubJobFiles.attachProblem / mergeWithinLimits / readAttachments' }, () => {
-  assert.match(attachProblem('photo.png', 10)!, /not a text file the crew can read/);
-  assert.match(attachProblem('big.txt', ATTACH_LIMITS.fileBytes + 1)!, /the limit is 256 KB a file/);
-  assert.equal(attachProblem('notes.md', 100), null);
+  assert.match(attachProblem('photo.png', 10)!, /photo\.png is not a file the crew can read\. Text files .* PDF and Word \(\.docx\) files up to 10\.0 MB and 300 pages each\. 8 files and 20\.0 MB in all\./);
+  assert.match(attachProblem('big.txt', ATTACH_LIMITS.textBytes + 1)!, /the limit for a text file is 256 KB/);
+  assert.match(attachProblem('big.pdf', ATTACH_LIMITS.documentBytes + 1)!, /the limit for a PDF is 10\.0 MB/);
+  assert.match(attachProblem('cv.doc', 10)!, /older Word file \(\.doc\).*Save it as \.docx or PDF/);
+  assert.equal(attachProblem('notes.md', 100), null); assert.equal(attachProblem('resume.docx', 9 * 1024 * 1024), null);
   const nine = Array.from({ length: 9 }, (_, i) => ({ name: `f${i}.txt`, text: 'x', bytes: 1 }));
   const m = mergeWithinLimits([], nine);
   assert.equal(m.accepted.length, ATTACH_LIMITS.files); assert.match(m.problems[0], /at most 8 files/);
-  const heavy = Array.from({ length: 5 }, (_, i) => ({ name: `h${i}.txt`, text: '', bytes: 250 * 1024 }));
+  const heavy = Array.from({ length: 3 }, (_, i) => ({ name: `h${i}.pdf`, text: 'x', bytes: 9 * 1024 * 1024 }));
   const t = mergeWithinLimits([], heavy);
-  assert.equal(t.accepted.length, 4); assert.match(t.problems[0], /over 1\.0 MB in all/);
+  assert.equal(t.accepted.length, 2); assert.match(t.problems[0], /h2\.pdf was left out: the files would come to 27\.0 MB, over 20\.0 MB in all/);
 });
 
 await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.binary_content_refused_on_read', evidence: 'production-behavior', sourceRef: 'hubJobFiles.readAttachments' }, async () => {
@@ -136,6 +141,55 @@ await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.stop_d
   assert.equal(cmd.stop(id).ok, true);
   await new Promise(r => setTimeout(r, 80));
   assert.equal(isJobRunning(id), false); assert.equal(eng.seen.task.length, 0, 'no worker turn after Stop (house rule 3)');
+});
+
+await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.pdf_and_docx_read_by_the_projects_extractors', evidence: 'production-behavior', sourceRef: 'hubJobFiles.readAttachments → documentSources.parsePdf (real pdf.js) / parseDocx → hubCommands.start → go → jobFilesOf (text + original)' }, async () => {
+  await useRealPdfJsInNode();
+  const pdf = pdfBytes(['Jane Doe', 'Senior baker, 2019 to now']);
+  const read = await readAttachments([
+    new File([pdf], 'resume.pdf'), new File([docxBlob(['Jane Doe', 'Head baker at the corner shop'])], 'cover.docx'),
+    new File([pdfBytes([])], 'scan.pdf'), new File(['not a zip'], 'broken.docx'), new File(['x'], 'old.doc'),
+  ]);
+  assert.deepEqual(read.files.map(f => [f.name, f.kind, f.text]), [['resume.pdf', 'pdf', 'Jane Doe\nSenior baker, 2019 to now'], ['cover.docx', 'docx', 'Jane Doe\n\nHead baker at the corner shop']], 'text extracted on this Mac by the Projects extractors');
+  assert.equal(read.files[0].bytes, pdf.length, 'the size is the file\'s own');
+  assert.deepEqual(read.problems, [
+    'scan.pdf has no text LocAI can read. It may be a scanned PDF; reading scanned pages is not included.',
+    read.problems[1], 'old.doc is an older Word file (.doc), which LocAI cannot read. Save it as .docx or PDF and attach that.',
+  ]);
+  assert.match(read.problems[1], /^broken\.docx could not be read as a Word document: /, 'an unreadable file is refused by name with the reason');
+
+  const eng = engine([{ ...PLAN(), acceptanceCriteria: [criterion('c1', [1])] }]);
+  const cmd = hubCommands(eng.deps);
+  const id = cmd.start({ ask: 'Update my resume.', roles: crew(), settings, files: read.files }).jobId!;
+  await planned(id);
+  assert.match(eng.seen.plan[0], /resume\.pdf \(PDF, \d+ B; read its text as resume\.pdf\.txt\), cover\.docx \(Word, \d+ B; read its text as cover\.docx\.txt\)/, 'the Lead sees names and how to read them');
+  assert.ok(!eng.seen.plan[0].includes('Senior baker') && !eng.seen.plan[0].includes('corner shop'), 'no content before Go');
+  await until(() => J(id).attachments!.every(a => !!a.sha256), 'saved on this Mac');
+  assert.deepEqual((await listJobFiles(id)).filter(f => f.role === 'input'), [], 'held until Go');
+  const reads = planCheck(J(id))!.lines.find(l => l.id === 'reads')!;
+  assert.match(reads.details[0], /^resume\.pdf · PDF · \d+ B · the crew reads its text as resume\.pdf\.txt · held on this Mac$/);
+  assert.deepEqual(cmd.go(id), { ok: true });
+  await until(() => J(id).tasks[0].status === 'done', 'ran');
+  const files = Object.fromEntries((await listJobFiles(id)).filter(f => f.role === 'input').map(f => [f.name, f]));
+  assert.deepEqual(Object.keys(files).sort(), ['cover.docx', 'cover.docx.txt', 'resume.pdf', 'resume.pdf.txt']);
+  assert.equal(files['resume.pdf.txt'].text, 'Jane Doe\nSenior baker, 2019 to now', 'every worker reads the text');
+  assert.equal(files['resume.pdf'].encoding, 'base64'); assert.equal(files['resume.pdf'].mimeType, 'application/pdf');
+  assert.deepEqual(Uint8Array.from(atob(files['resume.pdf'].dataBase64!), c => c.charCodeAt(0)), pdf, 'the original travels unchanged, for a worker that runs code');
+  assert.equal(files['cover.docx'].mimeType, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+});
+
+await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.a_held_file_can_be_removed', evidence: 'production-behavior', sourceRef: 'hubCommands.removeAttachment → hubJobFiles.removeHeldFile' }, async () => {
+  const eng = engine([PLAN()]);
+  const cmd = hubCommands(eng.deps);
+  const id = cmd.start({ ask: 'Write a note.', roles: crew(), settings, files: [MENU, { name: 'extra.txt', text: 'drop me', bytes: 7 }] }).jobId!;
+  await planned(id);
+  await until(() => J(id).attachments!.every(a => !!a.sha256), 'saved');
+  assert.deepEqual(await cmd.removeAttachment(id, 'extra.txt'), { ok: true });
+  assert.deepEqual(J(id).attachments!.map(a => a.name), ['menu.csv']);
+  assert.deepEqual(cmd.go(id), { ok: true });
+  await until(() => J(id).tasks[0].status === 'done', 'ran');
+  assert.deepEqual((await listJobFiles(id)).filter(f => f.role === 'input').map(f => f.name), ['menu.csv'], 'a removed file is never released');
+  assert.equal((await cmd.removeAttachment(id, 'menu.csv')).ok, false, 'a file the crew may already read cannot be taken back');
 });
 
 await provesAsync({ claim: 'v6875.gate9.second_opinion', id: 'v6875.gate9.second_opinion_is_advice_with_its_estimate_first', evidence: 'production-behavior', sourceRef: 'hubCommands.secondOpinionCost / secondOpinion → hubSecondOpinion.runSecondOpinion → hub.ts runHubWorkerTurn' }, async () => {
@@ -189,9 +243,15 @@ await provesAsync({ claim: 'v6875.gate9.saved_procedures', id: 'v6875.gate9.save
     tasks: [task({ priorAttempts: [{ at: 1, reason: 'The hours table was missing Sunday.', result: '' }] as never })],
     events: [{ type: 'artifact.accepted', at: 2 }] as never };
   const notYet: HubJob = { ...base, id: 'not-yet', events: [] };
-  setJobs([accepted, notYet]);
+  /* Ty, 2026-11-19: a ticket job ends in a draft pull request reviewed in GitHub; once it exists, how it was done can be saved. */
+  const ticket: HubJob = { ...base, id: 'ticket-job', name: 'Fix the video words', events: [], tasks: [task({})],
+    build: { ticket: { id: 't1', number: 7, title: 'Video words' }, rootId: 'self', receipts: [], events: [{ at: 1, kind: 'receipt', ok: false, gate: 'test', text: 'npm test failed in video.ts' }], pr: { at: 2, number: 12, url: 'https://example.invalid/pr/12', draft: true, target: 'main', branch: 'locai/issue-7' } } as never };
+  setJobs([accepted, notYet, ticket]);
   const cmd = hubCommands(engine([]).deps);
   assert.equal(cmd.draftProcedure('not-yet').ok, false, 'only after you accept the job');
+  assert.deepEqual(cmd.draftProcedure('ticket-job'), { ok: true }, 'a ticket job, once its draft pull request exists');
+  assert.match(J('ticket-job').procedure!.draft!.text, /- A remote check failed \(test\): npm test failed in video\.ts/, 'a failed remote check is a pitfall');
+  cmd.discardProcedure('ticket-job');
   assert.deepEqual(cmd.draftProcedure(accepted.id), { ok: true });
   const draft = J(accepted.id).procedure!.draft!.text;
   const parsed = parseSkill(draft);
@@ -231,7 +291,8 @@ await provesAsync({ claim: 'v6875.gate9.saved_procedures', id: 'v6875.gate9.save
 });
 
 await provesAsync({ claim: 'v6875.gate9.roundtable_brief', id: 'v6875.gate9.roundtable_brief_starts_through_hubcommands_start', evidence: 'production-behavior', sourceRef: 'hubBrief.requestBriefJob / takeBriefJobRequest → hubCommands.start(ask, acceptance, open, files)' }, async () => {
-  requestBriefJob({ name: 'Room → crew', ask: 'Build the timer page.', acceptance: ['It counts down from 5'], open: ['Grok dissented: use seconds, not minutes'], files: [{ name: 'DESIGN.md', text: '# Timer', bytes: 7 }] });
+  const handoff = { version: 1 as const, outcome: 'Build the timer page.', evidence: [{ kind: 'repository', repositorySnapshot: 'snap1', path: 'src/timer.ts', lineStart: 3, lineEnd: 9, seat: 'Claude' }] as never, dissent: ['Grok dissented: use seconds, not minutes'], files: [{ name: 'DESIGN.md' }], origin: { surface: 'roundtable' } as never };
+  requestBriefJob({ name: 'Room → crew', ask: 'Build the timer page.', acceptance: ['It counts down from 5'], open: ['Grok dissented: use seconds, not minutes'], files: [{ name: 'DESIGN.md', text: '# Timer', bytes: 7 }], handoff });
   const req = takeBriefJobRequest()!;
   assert.equal(takeBriefJobRequest(), null, 'taken once');
   const eng = engine([PLAN()]);
@@ -242,6 +303,8 @@ await provesAsync({ claim: 'v6875.gate9.roundtable_brief', id: 'v6875.gate9.roun
   assert.equal(J(id).attachments![0].from, 'roundtable');
   await planned(id);
   assert.match(eng.seen.plan[0], /Grok dissented: use seconds, not minutes/, 'the Lead gets the open questions');
+  assert.deepEqual(J(id).roundtableHandoff, handoff, 'the room\'s structured hand-off is kept on the job');
+  assert.match(eng.seen.plan[0], /LocAI source evidence \(snapshot snap1\): src\/timer\.ts:3-9/, 'and the Lead gets its real source evidence');
   cmd.stop(id);
 });
 
