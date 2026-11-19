@@ -178,8 +178,8 @@ export async function idbWriteBatch(puts: ReadonlyArray<readonly [string, IdbVal
 }
 
 /** v6.8.8 Gate S — the Hub's job store, read in ONE readonly transaction: the named keys, and every record under
- *  `prefix` (key order). Strict: a failed read rejects, so the caller never mistakes it for an empty store. */
-export async function idbReadKeysAndPrefix(keys: readonly string[], prefix: string): Promise<{ values: Record<string, IdbValue | undefined>; rows: Array<{ key: string; value: IdbValue }> }> {
+ *  `prefix` (key order; null reads only the named keys). Strict: a failed read rejects, so the caller never mistakes it for an empty store. */
+export async function idbReadKeysAndPrefix(keys: readonly string[], prefix: string | null): Promise<{ values: Record<string, IdbValue | undefined>; rows: Array<{ key: string; value: IdbValue }> }> {
   let db = await openDb();
   if (!db) { dbPromise = null; db = await openDb(); }
   if (!db) throw new Error('IndexedDB is unavailable.');
@@ -188,10 +188,10 @@ export async function idbReadKeysAndPrefix(keys: readonly string[], prefix: stri
       const tx = db.transaction(STORE, 'readonly'), store = tx.objectStore(STORE);
       const values: Record<string, IdbValue | undefined> = {};
       for (const key of new Set(keys)) { const req = store.get(key); req.onsuccess = () => { values[key] = req.result as IdbValue | undefined; }; }
-      const range = IDBKeyRange.bound(prefix, prefix + '\uffff', false, true);
-      const kReq = store.getAllKeys(range), vReq = store.getAll(range);
+      const range = prefix === null ? null : IDBKeyRange.bound(prefix, prefix + '\uffff', false, true);
+      const kReq = range ? store.getAllKeys(range) : null, vReq = range ? store.getAll(range) : null;
       tx.oncomplete = () => {
-        const k = kReq.result as IDBValidKey[], v = vReq.result as IdbValue[], rows: Array<{ key: string; value: IdbValue }> = [];
+        const k = (kReq?.result ?? []) as IDBValidKey[], v = (vReq?.result ?? []) as IdbValue[], rows: Array<{ key: string; value: IdbValue }> = [];
         for (let i = 0; i < Math.min(k.length, v.length); i++) if (typeof k[i] === 'string') rows.push({ key: k[i] as string, value: v[i] });
         resolve({ values, rows });
       };

@@ -1,6 +1,6 @@
-# v6.8.8 - Gate 0, Gate 0b, Gate S part 1, D0 and D1 (parts 1 and 2) built, owner checks pending
+# v6.8.8 - Gate 0, Gate 0b, Gate S (parts 1 and 2), D0 and D1 (parts 1 and 2) built, owner checks pending
 
-**NOT RELEASED · NOT QUALIFIED.** Gate S part 1 (measuring the Hub's job save, which Ty's `hub-tai` receipt shows freezing the screen for 2 to 4 s) is built and pushed; part 2 (one stored record per job) is in progress. Block D step D1 is built and checked on Linux only: part 1 (the cut-out, corrected from Ty's receipt on 9cab4d60: size judged in palm lengths of the holding hand, the desk rule fixed) and part 2 (guided capture and the turntable). Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0, Gate 0b, Block D step D0 and D1 are built on branch `claude/zealous-lamport-joay5y` (each session report names its candidate, the branch tip at its push). Swift not compiled here; **nothing here is owner-Mac acceptance.** The owner checks for Gate 0, Gate 0b, D0 and D1 are pending.
+**NOT RELEASED · NOT QUALIFIED.** Gate S (the Hub's job save froze the screen for 2 to 4 s in Ty's `hub-tai` receipt): part 1 (measuring) is pushed; part 2 (one stored record per job, with a one-time move at the first start) is built and being pushed. Block D step D1 is built and checked on Linux only: part 1 (the cut-out, corrected from Ty's receipt on 9cab4d60: size judged in palm lengths of the holding hand, the desk rule fixed) and part 2 (guided capture and the turntable). Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0, Gate 0b, Block D step D0 and D1 are built on branch `claude/zealous-lamport-joay5y` (each session report names its candidate, the branch tip at its push). Swift not compiled here; **nothing here is owner-Mac acceptance.** The owner checks for Gate 0, Gate 0b, D0 and D1 are pending.
 
 **Gate 0b** ([GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md)), Hub cosmetic only:
 1. "Waiting on you" has its own line on the job card (it was drawn over the status line).
@@ -18,7 +18,7 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 
 ## Next steps
 
-0. Ty runs the Gate S part 1 check: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, restart LocAI, VM off, then `npm run probe -- --stage hub-save --sha <commit>`; when it asks, archive one old finished job (Hub › Mission Control › job list › Recent › ⌫), answer `y` (about 2 minutes, no spend).
+0. Ty runs the Gate S part 2 check: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, restart LocAI (the first start does the one-time move), VM off, then `npm run probe -- --stage hub-save --sha <commit>`; when it asks, archive one old finished job (Hub › Mission Control › job list › Recent › ⌫), answer `y` (about 2 minutes, no spend). The part 1 check can be skipped: this receipt carries the old numbers.
 1. Ty runs Checkpoint D1: `npm run probe -- --stage desk-3 --sha <tip>` (about 10 minutes, no spend).
 2. The planner reads it and sets the four capture thresholds and the corrected cut's limits from the receipt.
 3. D2 is not started.
