@@ -13,7 +13,7 @@ try {
     const ids = { responseId: 'resp_1', runtimeId: 'rt_1', interactionId: 'int_1', environmentRef: 'env_1', fileIds: ['file_1'] };
     assert.deepEqual(providerCopiesOf('openai-shell', ids).map(deletePathFor), ['/responses/resp_1', '/containers/rt_1']);
     assert.deepEqual(providerCopiesOf('anthropic-managed', ids).map(deletePathFor), ['/sessions/rt_1', '/files/file_1', '/environments/env_1']);
-    assert.deepEqual(providerCopiesOf('gemini-antigravity', ids).map(deletePathFor), ['/interactions/int_1', '/environments/rt_1']);
+    assert.deepEqual(providerCopiesOf('gemini-antigravity', ids).map(deletePathFor), ['/interactions/int_1', '/environments/rt_1:delete']);
     assert.deepEqual(providerCopiesOf('openai-shell', ids, false).map(deletePathFor), ['/responses/resp_1'], 'a reused scope keeps its runtime');
     assert.deepEqual(providerCopiesOf('gemini-antigravity', ids, false), [], 'Gate 7 item 0: the stored interaction is part of the runtime');
     assert.deepEqual(providerCopiesOf('xai-code', ids), [], 'no hosted copy to delete');
@@ -80,7 +80,7 @@ try {
     environmentStale = true; deleteStatus = 500;
     const third = await runProviderExecution({ ...request, actionId: 'copy-3' });
     assert.equal(third.status, 'completed', 'a failed delete never turns a delivered result into a failure');
-    assert.deepEqual(deletes(), ['/gemini/v1beta/interactions/int_2', '/gemini/v1beta/interactions/int_1', '/gemini/v1beta/environments/env_1'], 'one DELETE per copy of the retired runtime');
+    assert.deepEqual(deletes(), ['/gemini/v1beta/interactions/int_2', '/gemini/v1beta/interactions/int_1', '/gemini/v1beta/environments/env_1:delete'], 'one DELETE per copy of the retired runtime');
     assert.equal(copies.at(-1)?.notDeleted, 3);
     assert.ok(statuses.some(s => /^Provider copy not deleted: Gemini stored interaction int_2 \(HTTP 500\)/.test(s)), 'shown');
     assert.equal(posts()[2].body!.previous_interaction_id, undefined, 'the fresh runtime starts clean');

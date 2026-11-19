@@ -22,7 +22,7 @@ import { EXACT_MODEL_CONTRACTS } from '../data/exactModelContracts';
 import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
 import { GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, GEMINI_OMNI_PRICING, GEMINI_LIVE_PRICING, VEO_31_PRICING, VEO_MODEL_TIER } from '../data/geminiPricing';
 import { OPENAI_CHAT_PRICING, OPENAI_CACHED_INPUT_PRICING, OPENAI_AUDIO_PRICING, OPENAI_IMAGE_TOKEN_RATES, OPENAI_RETIRED_CODEX_PRICING } from './openai';
-import { CLAUDE_PRICING, claudeCacheReadMultiplier } from './anthropic';
+import { CLAUDE_PRICING, CLAUDE_EXACT_CACHE_RATES, claudeCacheReadMultiplier } from './anthropic';
 import { KIMI_PRICING, KIMI_CACHED_INPUT_PRICING, KIMI_CACHE_WRITE_PRICING, KIMI_CACHE_WRITE_SOURCE } from './kimi';
 import { XAI_IMAGINE_PRICING, XAI_IMAGINE_QUALITY_ALIASES } from './costs';
 import { ALIBABA_TOKYO_MEDIA_PRICING } from './alibaba';
@@ -113,7 +113,14 @@ export function exactPriceRecords(date = new Date().toISOString().slice(0,10)): 
   for (const [model, [input, output]] of Object.entries(OPENAI_AUDIO_PRICING)) add(P('openai', model, 'audio', 'audio-tokens', { input, output, sourceTable: 'utils/openai.ts OPENAI_AUDIO_PRICING' }));
   for (const [model, r] of Object.entries(OPENAI_IMAGE_TOKEN_RATES)) add(P('openai', model, 'image', 'image-tokens', { imageTokens: { ...r }, input: r.textIn, output: r.imageOut, sourceTable: 'utils/openai.ts OPENAI_IMAGE_TOKEN_RATES' }));
 
-  for (const [model, [input, output]] of Object.entries(CLAUDE_PRICING)) add(P('anthropic', model, 'text', 'text-tokens', { input, output, cachedInput: Math.round(input * claudeCacheReadMultiplier(model) * 1e6) / 1e6, sourceTable: 'utils/anthropic.ts CLAUDE_PRICING' }));
+  /* v6.8.7.5 Gate 10 item 3 — a table-priced model with published cache rates carries them (write, 1-hour write, read). */
+  for (const [model, [input, output]] of Object.entries(CLAUDE_PRICING)) {
+    const cache = CLAUDE_EXACT_CACHE_RATES[model];
+    add(P('anthropic', model, 'text', 'text-tokens', { input, output, cachedInput: cache?.cachedInput ?? Math.round(input * claudeCacheReadMultiplier(model) * 1e6) / 1e6,
+      ...(cache ? { cacheWrite: cache.cacheWrite, cacheWrite1h: cache.cacheWrite1h, checkedAt: cache.asOf, authority: 'provider docs' as const, sourceEndpoint: cache.source,
+        note: `5m cache write $${cache.cacheWrite}, 1h $${cache.cacheWrite1h}, read $${cache.cachedInput} per MTok · ${cache.source} · read ${cache.asOf}` } : {}),
+      sourceTable: 'utils/anthropic.ts CLAUDE_PRICING' }));
+  }
   /* v6.6.6.9 reissue K2 — Kimi Highspeed (official CNY row verified; USD owner-supplied). */
   add(P('kimi', KIMI_HIGHSPEED_PRICING.model, 'text', 'text-tokens', { input: KIMI_HIGHSPEED_PRICING.input, output: KIMI_HIGHSPEED_PRICING.output, cachedInput: KIMI_HIGHSPEED_PRICING.cachedInput, checkedAt: KIMI_HIGHSPEED_PRICING.officialRow.checkedAt, note: KIMI_HIGHSPEED_PRICING.usdBasis, sourceTable: `utils/kimi.ts KIMI_HIGHSPEED_PRICING (${KIMI_HIGHSPEED_PRICING.officialRow.source})` }));
   for (const [model, [input, output]] of Object.entries(KIMI_PRICING)) add(P('kimi', model, 'text', 'text-tokens', { input, output, cachedInput: KIMI_CACHED_INPUT_PRICING[model], ...(KIMI_CACHE_WRITE_PRICING[model] ? { cacheWrite: KIMI_CACHE_WRITE_PRICING[model].ttl5m, cacheWrite1h: KIMI_CACHE_WRITE_PRICING[model].ttl1h, note: `cache write 5min/1h ${KIMI_CACHE_WRITE_SOURCE.source} · checked ${KIMI_CACHE_WRITE_SOURCE.checkedAt}` } : {}), sourceTable: 'utils/kimi.ts KIMI_PRICING' }));

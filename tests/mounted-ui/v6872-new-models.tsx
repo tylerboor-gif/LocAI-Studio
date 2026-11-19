@@ -354,12 +354,16 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.popover_five
   assert.equal(opened, 1, 'the open button navigates');
   assert.equal(pendingDiscoveries().length, 7, 'opening does not change support or dismiss anything');
   await settle();
-  assert.equal(host(r, n => n.props['aria-haspopup'] === 'dialog').length, 0, 'looked at: nothing is brand new, so the pill steps away');
+  /* v6.8.7.5 Gate 10 item 2 — the pill stays; looked at, it is quiet: no count. */
+  assert.equal(host(r, n => n.props['aria-haspopup'] === 'dialog').length, 1, 'looked at: the pill stays in the top bar');
+  assert.equal(attr(r, 'data-nm-quiet').length, 1, 'and is quiet: nothing is brand new');
+  assert.equal(host(r, n => n.props.className === 'nm-count').length, 0, 'no count');
   await act(async () => { r.unmount(); });
   /* the backlog does not count: only models first seen after the last look */
   acknowledgeDiscoveries(Date.now() + 1000);
   const r2 = await mount(<NewModelsIndicator onOpen={() => {}} />);
-  assert.equal(host(r2, n => n.props['aria-haspopup'] === 'dialog').length, 0, 'an old backlog is not "new"');
+  assert.equal(attr(r2, 'data-nm-quiet').length, 1, 'an old backlog is not "new": the pill is quiet');
+  assert.equal(host(r2, n => n.props.className === 'nm-count').length, 0);
   await act(async () => { r2.unmount(); });
 });
 
