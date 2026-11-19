@@ -119,7 +119,10 @@ export function taiHubView(job: HubJob): TaiHubView {
   // Every task settled and nothing was put up for a decision. The Hub calls that complete; TAI still does not call it
   // done, because nothing was accepted: it is Ty's to look at.
   if (v.phase === 'complete') return { phase: 'result', state: 'waiting-on-you', toAccept: false, line: `Waiting on you: the crew has finished its tasks, and nothing was put up for you to accept. Look at it in ${where}.`, asks };
-  if (v.phase === 'draft' || v.phase === 'team') return { phase: 'held', state: 'waiting-on-you', line: job.planFailure ? `Waiting on you: planning did not produce a plan. ${where}.` : `Waiting on you: the job needs setting up. ${where}.`, asks };
+  // Planning stopped (the Hub's own limit on a planning call, a reply that was not a plan, a provider error): TAI says the
+  // Hub's own reason, as the Hub wrote it, and where to look. Nothing is retried by TAI.
+  if (v.phase === 'draft' || v.phase === 'team') return { phase: 'held', state: 'waiting-on-you', asks,
+    line: job.planFailure ? `Waiting on you: planning stopped, and nothing was built. The Hub says: ${String(job.planFailure.problems?.[0] ?? 'it did not produce a plan.').slice(0, 420)} ${where}.` : `Waiting on you: the job needs setting up. ${where}.` };
   return { phase: 'held', state: 'waiting-on-you', line: `Waiting on you: the job is held (${String(v.phase).replace(/-/g, ' ')}). ${where}.`, asks };
 }
 /** The plan's estimate, when the Hub has one for every task; null when it is missing or incomplete. */

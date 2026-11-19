@@ -91,7 +91,7 @@ Stage `hub-tai` = `kit-self-check`, `locai-launcher`, `hub-tai-start`, `hub-tai-
 
 New, registered in `src/utils/bench/suites.ts` (`V6875_REGRESSIONS`, path lines only). Each was run alone on the committed tip; all pass:
 
-- `tests/hub-execution/v6875-gate8.ts`: 7 proofs (real `hubCommands`, planner, scheduler and dispatcher behind a scripted provider).
+- `tests/hub-execution/v6875-gate8.ts`: 8 proofs (real `hubCommands`, planner, scheduler and dispatcher behind a scripted provider).
 - `tests/live-session/v6875-gate8-router.ts`: 6 proofs. An earlier failure of this file came from the builder's in-flight rename and is gone.
 - `tests/mounted-ui/v6875-gate8.tsx`: 3 proofs.
 - `tests/exact-models/v6875-effort-levels.tsx`: 4 proofs.
@@ -107,9 +107,14 @@ Linux container only, `npm ci --ignore-scripts`, committed tip `7f348277` (this 
 - `node scripts/preflight.mjs`: exits 1. 80 "undeclared claim" lines, no line of any other kind (the "unresolved dynamic claim" is fixed: the claims are literal now). Nine are Gate 8 files; 71 are older `v6875` files from Gates 0 to 7 (for example `tests/provider-wire/v6875-gateway-retry.ts`, `v6875.gateway.two_sends_at_most`). So preflight has failed for this build-wide reason since Gate 0; it is not new in this gate (checked: undeclared-claim lines exist for files of earlier gates).
 - `npm run probe:test`: pass (118 of 118). `node --test scripts/probe/hub-tai.test.mjs`: pass (6 of 6).
 - Quick lane (`npm run test:quick -- --base cfc910c9`): 45 changed files, 25 always-on, 216 change-impact selected; E2 (`hub-tai-lib.mjs`, `controls/hostApp.ts`, `controls/probeRow.ts`: no direct test), E3 (`hub.ts` and four `capabilities` modules: protected), E4 (selection 876 s against the 240 s budget; ran 216, deferred 110). `suites.ts` is REGISTERED. No ESCALATED or UNCOVERED line. The FAIL list is `tests/mounted-ui/gallery-radial-preview.tsx` only (shallow clone lacks an old commit; known). The Gate 8 test files were deferred by the budget, so they were run alone (above).
-- Run alone, all PASS: `v6875-gate8` 7, `v6875-gate8-router` 6, mounted `v6875-gate8` 3, `v6875-effort-levels` 4, `v686-shortcuts-boundary` 4, `tai-persona-registry` 5, `v6862-dispatch` 10, `v6862-capability-contract` 8, mounted `v6862-capability-surfaces` 4, `v6863-triggers` 10, `tai-telemetry-router` 8.
+- Run alone before the merge, all PASS: `v6875-gate8` 7, `v6875-gate8-router` 6, mounted `v6875-gate8` 3, `v6875-effort-levels` 4, `v686-shortcuts-boundary` 4, `tai-persona-registry` 5, `v6862-dispatch` 10, `v6862-capability-contract` 8, mounted `v6862-capability-surfaces` 4, `v6863-triggers` 10, `tai-telemetry-router` 8.
 - NOT RUN (needs macOS): `tai-senses.ts`, `v686-mic.ts` and the Swift-dependent claims in them. Neither pass nor fail.
 - `scripts/quick-lane-data.json` has no per-file entries for any `v6875` test, so none were added.
+- **After merging Gate 7 corrective 2 (`b8206e8b`)**, on the merged tree (a Sonnet runner, read-only, then the builder):
+  - typecheck, build: pass. Probe tests: pass (118 of 118; `hub-tai` 6; `hub-build` 6). Preflight: exits 1, the same 80 "undeclared claim" lines and nothing else.
+  - Quick lane vs `b8206e8b`: 45 changed files; 216 ran, 111 deferred (E4, 881 s over 240 s); E2, E3; no ESCALATED, no UNCOVERED; the only FAIL is `gallery-radial-preview.tsx` (shallow clone). The lane did not run `v6875-gate8.ts` (deferred), so it was run alone.
+  - Run alone, PASS: router 6, mounted gate8 3, effort-levels 4, shortcuts-boundary 4, persona-registry 5, v6862-dispatch 10, capability-contract 8, capability-surfaces 4, v6863-triggers 10, telemetry-router 8, gate7 6, mounted gate7 1, say-it 7, conversation-engine 10, mission-control-polish 5, gate7-planning 4, hub-cache 1.
+  - `tests/hub-execution/v6875-gate8.ts` FAILED on the merge (4 of 7 proofs) and passes now (8 of 8, run by the builder after the fix; not re-run by the runner). Cause, found in the job's own record: corrective 2 limits a planning attempt to a quarter of the job's ceiling, and a job TAI starts has the per-job limit as its ceiling. With $1 per job that is $0.25, and the fixture's Lead (`kimi-k3`) estimates its planning call at $0.34, so the Hub sent no planning call. Fix: TAI now says the Hub's own reason when planning stops ("planning stopped, and nothing was built. The Hub says: …"), with a proof; the fixture's Lead is a lower-priced model so the other proofs plan. **For Checkpoint 4:** if the Lead the crew picks estimates its planning call above $0.25, the Hub will refuse to plan a $1 job and TAI will say so. A $2 per-job limit gives a $0.50 planning limit. Whether Ty's Lead fits $1 is not known from Linux.
 - Push status: merged with Gate 7 corrective 2 (`b8206e8b`) and pushed on Ty's word that Checkpoint 3 is not running. The tip is named in the session report.
 
 ## NOT verified

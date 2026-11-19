@@ -46,6 +46,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - (G8c) "A fact TAI already holds" means only what Ty already said for that same job. Keep?
 - (G8d) A request heard only through the wake word starts nothing. Keep?
 - (G8e) After a restart TAI does not press Go by itself on an older plan. Keep?
+- (G8f) A job TAI starts has the per-job limit as its hard ceiling, and corrective 2 limits planning to a quarter of a job's ceiling: $0.25 for a $1 limit. A Lead whose planning call is estimated higher is refused by the Hub, and TAI says the Hub's reason. Keep the per-job limit as the ceiling (and use $2 at Checkpoint 4 if $1 does not plan), or give planning its own allowance?
 
 Decided by Ty (not questions): with the Hub's engine registered, every unrecognized local turn takes the routing decision, switch on or off, and a job is refused with "The Hub is switched off in What TAI can do." when off; the hub-tai probe measures speech-end-to-first-sound and the decision wait, on and off; TAI says "I’ve stopped talking; the job is still running." versus "I’ve stopped the job." (TAI's Stop still does not stop a Hub job).
 

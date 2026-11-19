@@ -32,7 +32,9 @@ type Run = Parameters<HubEngineDeps['runTurn']>[0];
 const J = (id: string) => getJobs().find(j => j.id === id)!;
 const patch = (id: string, fn: (j: HubJob) => Partial<HubJob>) => setJobs(prev => prev.map(j => j.id === id ? { ...j, ...fn(j) } : j));
 const userOf = (a: Run) => { const first = (a as { messages?: Array<{ content: unknown }> }).messages?.[0]?.content; return typeof first === 'string' ? first : Array.isArray(first) ? first.map((p: { text?: string }) => p.text ?? '').join('\n') : ''; };
-const crew = () => [role('lead', 'kimi', 'kimi-k3', { kind: 'lead', name: 'Lead', canWrite: false }), role('writer', 'kimi', 'kimi-k2.6', { name: 'Writer' })];
+/* The Lead is a low-priced model, so its planning call fits the Hub's planning limit for a $1 job (Gate 7 corrective 2: a
+   quarter of the job's ceiling). A Lead whose planning call does not fit is its own proof below. */
+const crew = (leadModel = 'kimi-k2.6') => [role('lead', 'kimi', leadModel, { kind: 'lead', name: 'Lead', canWrite: false }), role('writer', 'kimi', 'kimi-k2.6', { name: 'Writer' })];
 const criterion = (id: string, covers: number[]) => ({ id, statement: `The note says ${id}.`, evidenceKind: 'content', verification: 'Read the note.', required: true, mechanism: 'reviewer', covers });
 const PLAN = { tasks: [{ title: 'Write the note', detail: 'Write a short welcome note.', role: 'writer', dependsOn: [] }], acceptanceCriteria: [criterion('c1', [1])] };
 
@@ -78,6 +80,7 @@ async function startedAndPlanned(estimateUsd = 0.4): Promise<string> {
   const s = await startFromWords(WORDS, { turnId: 't1', sessionId: 's1' });
   assert.ok(s.jobId, s.text);
   await planned(s.jobId!);
+  if (J(s.jobId!).planFailure) throw new Error('PLANFAIL ' + JSON.stringify(J(s.jobId!).planFailure).slice(0, 900));
   patch(s.jobId!, j => ({ estimate: { ...j.estimate, job: estimateUsd, detail: undefined } }));
   return s.jobId!;
 }
@@ -368,6 +371,28 @@ await provesAsync({ claim: 'v6875.gate8.two_views', id: 'v6875.gate8.one_job_two
   setJobs(prev => prev.filter(j => j.id !== id2)); await syncTaiHub({ queue });
   assert.equal(queue.get(hubRowId(id2)), null);
   void standDown;
+});
+
+await fresh();
+await provesAsync({ claim: 'v6875.gate8.start', id: 'v6875.gate8.planning_the_hub_refuses_is_said_in_the_hubs_own_words', evidence: 'production-behavior', sourceRef: 'hub.ts planning limit (Gate 7 corrective 2) → controls/taiHub.ts taiHubView (held) → controls/bridge.ts' }, async () => {
+  on(1, 3);
+  crewNow = () => ({ roles: crew('kimi-k3') });   // a Lead whose planning call is estimated above a quarter of a $1 job
+  const said: string[] = [], queue = createJobQueue();
+  const deps = { queue, say: async (t: string) => { said.push(t); return true; }, conversation: () => ({ live: true, replyActive: false, ownerSpeaking: false }) };
+  const before = turns.plan;
+  const s = await startFromWords(WORDS);
+  assert.ok(s.jobId, s.text); assert.match(s.text, /^I’ve started it: /, 'the start command said planning was under way, and TAI said only that');
+  await until(() => !!J(s.jobId!).planFailure, 'the Hub stopped planning at its limit');
+  assert.equal(turns.plan, before, 'the Hub sent no planning call');
+  await syncTaiHub(deps);
+  const view = taiHubView(J(s.jobId!));
+  assert.deepEqual([view.phase, view.state], ['held', 'waiting-on-you']);
+  assert.match(view.line, /^Waiting on you: planning stopped, and nothing was built\. The Hub says: Planning limit: .*planning limit of \$0\.25/, 'the Hub\'s own reason, as the Hub wrote it');
+  assert.equal(queue.get(hubRowId(s.jobId!))?.state, 'waiting-on-you');
+  assert.equal(said.length, 1); assert.match(said[0], /About the Hub job “.+”: waiting on you: planning stopped, and nothing was built\. The Hub says: Planning limit/);
+  assert.match(reportOn(J(s.jobId!)), /isn’t moving\. Waiting on you: planning stopped/);
+  assert.equal((await goIfAllowed(s.jobId!)).went, false, 'there is no plan, so there is no Go');
+  for (const line of [...said, reportOn(J(s.jobId!))]) assert.doesNotMatch(line, /plan is ready|\bdone\b|I’ve started the crew/);
 });
 
 function noteCarried(jobId: string, questionId: string) { noteHubFor(jobId, questionId); }
