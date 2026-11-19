@@ -298,6 +298,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v688-u1.ts',                    // U1: a rejected Hub job ends on TAI's side
   'tests/mounted-ui/v688-u1.tsx',                      // U1: Mini TAI doing line, ended Hub jobs leave Today, Said in Automations, Apple Cloud three-way, shared toggles
   'tests/live-session/v688-desk-measure.ts',           // D0: the Desk Lab measuring switch: off changes nothing; on records numbers and codes
+  'tests/hub-execution/v688-gateS.ts',                 // Gate S: the Hub's job saves: named save callback, save numbers, one record per job
   'tests/live-session/v688-desk-turntable.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */

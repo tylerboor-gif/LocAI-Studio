@@ -68,7 +68,8 @@ import { benchmarkForJob, benchmarkRuntimeRequirement, launchableBenchmarks, typ
 // arithmetic, labelled est.) and recorded after (ledger.ts). The job keeps
 // both, which is what the Global Ledger compares.
 
-import { idbGet, idbPut } from './idb';
+import { idbGet, idbPut, idbWriteBatch } from './idb';
+import { noteHubLoad, noteHubSave } from './hubSaveStats';
 import { getProjects, setProjects, ensureProjectsLoaded } from './projectStore';
 import type { ProjectArtifact } from './projectChat';
 import { INTERACTIVE_WEB, defaultManifest, encodeManifestNote, interactiveRef, stampArtifactNote, type InteractiveWebManifest } from './interactiveArtifact';
@@ -1563,10 +1564,26 @@ function projectJobEconomics(touched:(job:HubJob)=>boolean):void {
 let saveTimer: number | null = null;
 function persist() {
   if (saveTimer !== null) window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    saveTimer = null;
-    void idbPut(KEY, JSON.stringify(jobs)).catch(e => console.warn('[hub] save failed', e));
-  }, 250);
+  saveTimer = window.setTimeout(hubSaveJobsAfterChange, 250);
+}
+/* v6.8.8 Gate S (part 1, measurement) — the debounced save, NAMED. It was an anonymous arrow, so Chrome's Long Animation
+   Frame entries named only "user-callback in hub.ts" for the 2.2-4.5 s freezes in Ty's hub-tai receipt on f99e2e5b. The
+   work is unchanged: every stored job serialised into one block on the page's thread, then written. hubSaveStats.ts
+   counts it (stage hub-save). */
+function hubSaveJobsAfterChange(): void {
+  saveTimer = null;
+  void hubWriteJobsBlock().catch(e => console.warn('[hub] save failed', e));
+}
+/** The whole store as one block, timed: serialising (page thread), handing it to IndexedDB (page thread), the commit. */
+async function hubWriteJobsBlock(): Promise<void> {
+  const t0 = performance.now(), block = JSON.stringify(jobs), serializeMs = performance.now() - t0, count = jobs.length;
+  try {
+    const w = await idbWriteBatch([[KEY, block]]);
+    noteHubSave({ format: 1, serializeMs, queueMs: w.queueMs, commitMs: w.commitMs, chars: block.length, records: 1, deleted: 0, jobsStored: count, storedChars: block.length, ok: true });
+  } catch (e) {
+    noteHubSave({ format: 1, serializeMs, queueMs: 0, commitMs: 0, chars: block.length, records: 0, deleted: 0, jobsStored: count, storedChars: block.length, ok: false });
+    throw e;
+  }
 }
 /** v6.6.6.9 reissue A3 — write NOW (awaited). Used before any risky step so a renderer crash cannot lose finished paid work. */
 export async function flushJobs(): Promise<void> {
@@ -1574,7 +1591,8 @@ export async function flushJobs(): Promise<void> {
   await flushBudgetWrites();
   await flushLedgerProjections().catch(()=>{/* Reporting failure is visible to Ledger, not a new spend gate. */});
   await flushJobStopWrites();
-  await idbPut(KEY, JSON.stringify(jobs));
+  /* Fail-soft, as idbPut was: a failed write is logged, never thrown into the step that asked for it. */
+  await hubWriteJobsBlock().catch(e => console.warn('[hub] save failed', e));
 }
 /** Test hook: drop the in-memory projection so the next ensureJobsLoaded() rehydrates from durable storage (an app reload). */
 export function __reloadJobsForTests(): Promise<void> { loaded = false; loading = null as never; jobs = []; return ensureJobsLoaded(); }
@@ -1584,7 +1602,8 @@ export function ensureJobsLoaded(): Promise<void> {
   loading = (async () => {
     const metricsEpoch=beginHubStartupMetrics();const readDone=hubStartupSample('jobReadDecode');
     try {
-      const raw = await idbGet(KEY);
+      const r0 = performance.now(), raw = await idbGet(KEY), readMs = performance.now() - r0;
+      const d0 = performance.now();
       if (typeof raw === 'string' && raw) jobs = (JSON.parse(raw) as HubJob[]).map(j => ({
         ...j,
         settings: {
@@ -1607,6 +1626,7 @@ export function ensureJobsLoaded(): Promise<void> {
         status: j.status === 'running' || j.status === 'planning' ? 'stopped' : j.status,
         tasks: (j.tasks ?? []).map(t => t.status === 'doing' ? { ...t, status: 'todo' } : t),
       }));
+      noteHubLoad({ format: typeof raw === 'string' && raw ? 1 : 0, jobs: jobs.length, chars: typeof raw === 'string' ? raw.length : 0, readMs, decodeMs: performance.now() - d0 });
     } catch { jobs = []; }
     readDone();const refsDone=hubStartupSample('walletReferences');
     // Sequential bounded waves reduce cold-entry transaction overhead without parallelizing authority.

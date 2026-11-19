@@ -1,6 +1,6 @@
-# v6.8.8 - Gate 0, Gate 0b, D0, D1 and U1 part 1 built, owner checks pending
+# v6.8.8 - Gate 0, Gate 0b, Gate S part 1, D0, D1 and U1 part 1 built, owner checks pending
 
-**NOT RELEASED · NOT QUALIFIED.** Block D step D1 is built and checked on Linux only: part 1 (the cut-out, corrected from Ty's receipt on 9cab4d60: size judged in palm lengths of the holding hand, the desk rule fixed) and part 2 (guided capture and the turntable). Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0, Gate 0b, Block D step D0 and D1 are built on branch `claude/zealous-lamport-joay5y` (each session report names its candidate, the branch tip at its push). Swift not compiled here; **nothing here is owner-Mac acceptance.** The owner checks for Gate 0, Gate 0b, D0 and D1 are pending.
+**NOT RELEASED · NOT QUALIFIED.** Gate S part 1 (measuring the Hub's job save, which Ty's `hub-tai` receipt shows freezing the screen for 2 to 4 s) is built and pushed; part 2 (one stored record per job) is in progress. Block D step D1 is built and checked on Linux only: part 1 (the cut-out, corrected from Ty's receipt on 9cab4d60: size judged in palm lengths of the holding hand, the desk rule fixed) and part 2 (guided capture and the turntable). Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0, Gate 0b, Block D step D0 and D1 are built on branch `claude/zealous-lamport-joay5y` (each session report names its candidate, the branch tip at its push). Swift not compiled here; **nothing here is owner-Mac acceptance.** The owner checks for Gate 0, Gate 0b, D0 and D1 are pending.
 
 **Gate 0b** ([GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md)), Hub cosmetic only:
 1. "Waiting on you" has its own line on the job card (it was drawn over the status line).
@@ -13,13 +13,14 @@
 
 **U1 part 1** ([GATE_U1](docs/build-contract/v6.8.8/GATE_U1.md)), TAI's own screens, built on the branch, Linux-checked only, owner check pending: Mini TAI names what TAI is doing (no stale "Simulation · completed"); an accepted, rejected or stopped Hub job leaves Today at once (Activity history keeps it); "Said by your automations" moved to Automations and the Vision fold shows once; Apple Cloud is one three-way choice; older switches on those panels are the shared Toggle.
 
-Read: [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
+Read: [GATE_S](docs/build-contract/v6.8.8/GATE_S.md) (the Hub's save: cause, measurement, probe stage) · [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
 [GATE_0](docs/build-contract/v6.8.8/GATE_0.md) ·
 [build plan](docs/build-contract/v6.8.8/LocAI_v6_8_8_BUILD_PLAN_LOCKED_2026-11-19.md) ·
 the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_RESULT](docs/build-contract/v6.8.7.5/GRID_RESULT.md) (v6.8.7.5 status lives there, not here).
 
 ## Next steps
 
+0. Ty runs the Gate S part 1 check: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, restart LocAI, VM off, then `npm run probe -- --stage hub-save --sha <commit>`; when it asks, archive one old finished job (Hub › Mission Control › job list › Recent › ⌫), answer `y` (about 2 minutes, no spend).
 1. Ty runs Checkpoint D1: `npm run probe -- --stage desk-3 --sha <tip>` (about 10 minutes, no spend).
 2. The planner reads it and sets the four capture thresholds and the corrected cut's limits from the receipt.
 3. D2 is not started.
