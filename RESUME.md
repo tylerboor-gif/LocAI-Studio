@@ -9,7 +9,7 @@
 4. Measurement only: the probe rows for `hub-tai-start`, `hub-tai-answer` and `hub-chess-build` now carry which scripts ran in the longest freezes (file and function names, no content).
 5. `goPressed` now stays true after a Stop.
 - Carried, not touched: pressing Stop while TAI's plan is being made can throw an uncaught "Stopped by the owner." from the lease guard (`src/utils/hubOwnership.ts:37`). Hub engine code; worth a look in the later Hub build.
-- Boot check and pre-push quick lane for Gate 0b: PRE-PUSH PASS (boot check 62 views, 113 test files; 265 left to sandbox-ci).
+- Boot check and pre-push quick lane for Gate 0b: PRE-PUSH PASS after merging D0 (boot check 62 views, 113 test files; 287 left to sandbox-ci).
 
 Read: [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
 [GATE_0](docs/build-contract/v6.8.8/GATE_0.md) ·

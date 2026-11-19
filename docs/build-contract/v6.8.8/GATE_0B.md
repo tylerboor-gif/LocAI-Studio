@@ -57,7 +57,7 @@ Builder's results (Linux):
 - `tests/hub-execution/v6875-gate8.ts` fails the same known way as on main (in `KNOWN_FAILING`: "timed out waiting for the Hub stopped planning at its limit").
 - All probe kit script tests pass: 360 of 360.
 - `node scripts/preflight.mjs`: exit 0, `PREFLIGHT_METADATA_PASS`, no unregistered tests. `node scripts/check-no-artifacts.mjs`: OK.
-- Boot check and pre-push quick lane: PRE-PUSH PASS in this container (`npm run test:quick -- --pre-push`): the boot check (build, then 62 views, 0 failed) and 113 test files; 265 left to the push (sandbox-ci, no budget); for the milestone run: UNCOVERED scripts/boot-check.mjs, E1 src/utils/bench/suites.ts. One script test I did not touch, scripts/probe/onit-close.test.mjs, failed once and passed on its rerun (reported FLAKY).
+- Boot check and pre-push quick lane: PRE-PUSH PASS in this container (`npm run test:quick -- --pre-push`): the boot check (build, then 62 views, 0 failed) and 113 test files; 265 left to the push (sandbox-ci, no budget); for the milestone run: UNCOVERED scripts/boot-check.mjs, E1 src/utils/bench/suites.ts. One script test I did not touch, scripts/probe/onit-close.test.mjs, failed once and passed on its rerun (reported FLAKY). After merging the Desk Lab session's D0 commits (936a2336), run again: PRE-PUSH PASS, boot check 62 views, 113 test files, 287 left to the push; probe kit script tests 364 of 364 (onit-close.test.mjs again timing-sensitive under load in one full run; 9 of 9 alone).
 
 ## Not verified
 
