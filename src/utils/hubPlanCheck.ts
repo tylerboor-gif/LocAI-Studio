@@ -14,8 +14,10 @@ import type { HubJob, HubTask, PlanApprovalBlocker } from './hub';
 import { validateTaskDependencies, assignmentCapabilityProblems, expectationOf } from './hub';
 import { uncoveredLines } from './hubBrief';
 import { selectableRosterEntry } from './hubSelectable';
+import { readsLine } from './hubJobFiles';
+import { chosenProcedure } from './hubProcedures';
 
-export type PlanCheckId = 'brief' | 'criteria' | 'dependencies' | 'seats' | 'files' | 'models' | 'live';
+export type PlanCheckId = 'brief' | 'criteria' | 'dependencies' | 'seats' | 'files' | 'models' | 'live' | 'reads';
 export interface PlanCheckLine { id: PlanCheckId; ok: boolean; text: string; details: string[] }
 /** A model the finished result calls that no crew seat runs. */
 export interface LiveNeed { model: string; provider?: string; selectable: boolean }
@@ -121,6 +123,11 @@ export function planCheck(job: HubJob): PlanCheck | null {
     text: `The result calls ${consent.map(l => l.model).join(', ')}, which ${consent.length === 1 ? 'is' : 'are'} not on this crew. Go will ask you before proving that live`,
     details: [],
   });
+
+  /* v6.8.7.5 Gate 9 — what the crew may read: the files you attached (held on this Mac until Go) and the saved procedure the
+     Lead chose. Never fails; shown only when there is something to list. */
+  const reads = readsLine(job, chosenProcedure(job));
+  if (reads) lines.push(reads);
 
   const failed = lines.filter(l => !l.ok);
   return { ok: failed.length === 0, lines, live, failed };

@@ -19,6 +19,9 @@ import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
 import { buildConsentNeeded } from '../utils/hubBuild';
 import { showBuildSheet } from './HubBuildSheet';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
+import { AttachFiles, useFileDrop, usePendingFiles } from './HubAttach';
+import { ProceduresLine } from './HubProcedures';
+import type { AttachedFile } from '../utils/hubJobFiles';
 
 export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults, estimate }: {
   /** Gate 7 corrective 2 — Start begins a paid planning turn, so the button carries its estimate for what is typed. */
@@ -27,23 +30,28 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   /** Gate 6a — what the job will use (Standalone, tasks at a time, spending), stated in one line; "change" opens the job settings. */
   defaults?: string;
   onChangeDefaults?: () => void;
-  /** Starts the job; returns a reason when it could not. */
-  onStart: (ask: string, acceptance: string) => string | undefined;
+  /** Starts the job; returns a reason when it could not. Gate 9 — with the files attached in the box (held until Go). */
+  onStart: (ask: string, acceptance: string, files: AttachedFile[]) => string | undefined;
   onByHand: () => void;
   onCancel?: () => void;
 }) {
   const [ask, setAsk] = useState('');
   const [acceptance, setAcceptance] = useState('');
   const [problem, setProblem] = useState<string>();
-  const start = () => setProblem(onStart(ask, acceptance));
+  /* Gate 9 — attach or drop files; they travel with the job and stay on this Mac until Go. */
+  const attached = usePendingFiles();
+  const drop = useFileDrop(list => void attached.add(list));
+  const start = () => setProblem(onStart(ask, acceptance, attached.files));
   const line = crewLine({ roles: crew.roles });
   return (
-    <Surface className="hub-brief" data-brief-box aria-labelledby="hub-brief-title">
+    <Surface className={`hub-brief${drop.dragging ? ' is-drop-over' : ''}`} data-brief-box aria-labelledby="hub-brief-title" {...drop.dropProps}>
       <SurfaceHead id="hub-brief-title" title="What do you want?" help="Say it in a sentence. The Lead may ask up to two questions, then replies with a plan, its cost and one Go. Nothing is spent on work until you press Go." />
       <TextArea width="full" rows={3} autoFocus aria-labelledby="hub-brief-title" data-brief-ask placeholder="Make a one-page site for my bakery with our opening hours and a contact form." value={ask} onChange={e => setAsk(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ask.trim()) { e.preventDefault(); start(); } }} />
       <label className="hub-brief-label" htmlFor="hub-brief-acceptance">How will you know it is right? <span className="hub-brief-optional">Optional · one per line</span></label>
       <TextArea id="hub-brief-acceptance" width="full" rows={2} data-brief-acceptance placeholder={'The opening hours are easy to find\nThe form says when a message was sent'} value={acceptance} onChange={e => setAcceptance(e.target.value)} />
+      <AttachFiles where="box" files={attached.files} problems={attached.problems} onAdd={list => void attached.add(list)} onRemove={attached.remove}
+        note="They travel with the job as job files. The Lead is told only how many there are; nothing is sent anywhere until you press Go." />
       <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}. You can change the crew when the plan arrives.`}</p>
       {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
       <ButtonRow>
@@ -51,6 +59,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
         <Button variant="quiet" data-brief-by-hand title="Choose the Project, files, crew and settings yourself before planning." onClick={onByHand}>Set it up by hand</Button>
         {onCancel && <Button variant="quiet" data-brief-cancel onClick={onCancel}>Cancel</Button>}
       </ButtonRow>
+      <ProceduresLine />
       {problem && <p className="hub-brief-problem" role="alert">{problem}</p>}
     </Surface>
   );

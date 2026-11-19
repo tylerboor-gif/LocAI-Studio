@@ -20,8 +20,14 @@ import { NextRing } from './HubShell';
 import { PROOF_WORD, PROOF_MEANING } from '../utils/hubProof';
 import { Button, Surface, TextArea } from './ui';
 import { isFollowingBuild } from '../utils/hubBuild';
+import { AttachFiles, useFileDrop, usePendingFiles } from './HubAttach';
+import { attachWaitsForGo } from '../utils/hubJobFiles';
+import { SecondOpinionCard } from './HubSecondOpinion';
+import { SaveProcedureCard } from './HubProcedures';
+import type { OpinionChoice } from '../utils/hubSecondOpinion';
 
 export type ThreadSize = 'job' | 'room' | 'dock' | 'peek';
+const ButtonRowLite = ({ children }: { children: ReactNode }) => <div className="hub-thread-send">{children}</div>;
 const PEEK_ENTRIES = 4;
 const FOLD_LINES = 3;
 
@@ -155,7 +161,9 @@ export function DecisionCard({ job, decision, commands, onOpenArtifact }: { job:
   );
 }
 
-export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onUnpin, onOpenPrompt, onOpenArtifact, renderPlan, onWatchCheck }: {
+export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onUnpin, onOpenPrompt, onOpenArtifact, renderPlan, onWatchCheck, secondOpinionChoices }: {
+  /** v6.8.7.5 Gate 9 — the models you can pick for a second opinion on the plan (Job tab only). */
+  secondOpinionChoices?: readonly OpinionChoice[];
   job: HubJob; engine: HubEngineDeps; size: ThreadSize;
   /** Everyone ({}), one member ({ roleId }) or one task ({ taskId }). */
   scope?: ThreadFilter; title?: string;
@@ -204,6 +212,18 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
     else { if (mode === 'ask') setText(t => t || text); setNotice(r.reason); }
   };
   const answer = (questionId: string, value: string) => commands.answer(job.id, questionId, value).reason;
+  /* Gate 9 — attach or drop files in the reply box. Before Go they are held on this Mac; after Go this press lets the crew read them. */
+  const pending = usePendingFiles((job.attachments ?? []).filter(a => !a.error));
+  const drop = useFileDrop(list => void pending.add(list));
+  const [attaching, setAttaching] = useState(false);
+  const waitsForGo = attachWaitsForGo(job);
+  const attachNow = async () => {
+    setAttaching(true);
+    const r = await commands.attach(job.id, pending.files);
+    setAttaching(false);
+    if (r.ok) { pending.clear(); setNotice(r.held ? 'Attached. Held on this Mac until you press Go.' : 'Attached. The crew may read it now.'); }
+    else setNotice(r.reason);
+  };
   const items = foldPassingChecks(entries);
   const nextQuestion = waitingOnOwner(job).questions[0]?.id;
   const everyone = !scope.roleId && !scope.taskId;
@@ -226,6 +246,9 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
           : <Entry key={it.entry.id} job={job} entry={it.entry} onAnswer={answer} onOpenDraftPr={async () => { const r = await commands.openDraftPr(job.id); return r.ok ? undefined : r.reason; }} onOpenPrompt={onOpenPrompt} next={it.entry.id === nextQuestion} onWatch={onWatchCheck} body={it.entry.id === 'plan' && renderPlan && size === 'job' ? renderPlan() : undefined} />)}
         {!entries.length && <li className="hub-thread-empty">Nothing said here yet.</li>}
         {decision && <DecisionCard job={job} decision={decision} commands={commands} onOpenArtifact={onOpenArtifact} />}
+        {/* Gate 9 — an optional second opinion before Go (advice only), and "Save how this was done" after you accept. */}
+        {size === 'job' && secondOpinionChoices && <SecondOpinionCard job={job} commands={commands} choices={secondOpinionChoices} />}
+        {size === 'job' && <SaveProcedureCard job={job} commands={commands} />}
         {/* Gate 7 — LocAI was restarted, or the run ended unwatched: the draft pull request is asked for here, never opened unasked. */}
         {size === 'job' && job.build?.grant && !job.build.pr && !isJobBusy(job.id) && !isFollowingBuild(job.id) && job.tasks.some(t => t.status === 'done' || t.status === 'review') && !job.build.events.some(e => e.kind === 'pr-refused') && (
           <li className="hub-thread-entry k-build" data-thread-entry="build" data-build-pr-offer>
@@ -239,7 +262,7 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
         )}
       </ol>
       {to ? (
-        <div className="hub-thread-reply" data-thread-reply>
+        <div className={`hub-thread-reply${drop.dragging ? ' is-drop-over' : ''}`} data-thread-reply {...drop.dropProps}>
           {!fixed && job.roles.length > 1 && (
             <div className="hub-thread-to" role="group" aria-label="Send to">
               <span className="hub-thread-to-label">To</span>
@@ -260,6 +283,11 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
               );
             })}
           </div>
+          {size !== 'peek' && (
+            <AttachFiles where="thread" files={pending.files} problems={pending.problems} onAdd={list => void pending.add(list)} onRemove={pending.remove}
+              note={waitsForGo ? 'They join the job as job files and stay on this Mac until you press Go.' : 'The plan is already approved: attaching lets the crew read them at once.'}
+              action={<ButtonRowLite><Button variant="secondary" size="sm" data-attach-send disabled={attaching} onClick={() => void attachNow()}>{attaching ? 'Attaching…' : waitsForGo ? 'Attach to the job · held until Go' : 'Attach · the crew may read it now'}</Button></ButtonRowLite>} />
+          )}
           {/* Gate 3b — a greyed button says why in plain words, beside the buttons, always (not only on hover). */}
           {(() => {
             const why = MODES.map(m => ({ m, r: sendReason(job, to.id, m.mode, midTurn, state.say(to.id, m.mode)) })).filter(x => x.r);

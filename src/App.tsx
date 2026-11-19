@@ -1,4 +1,5 @@
 import { requestTicketJob } from './utils/hubBuild';
+import { requestBriefJob } from './utils/hubBrief';
 import { registerTaiHub } from './utils/tai/controls/hostApp';
 import {ResearchTargetPill} from './components/ResearchTargetPill';
 import { GeminiTierNotice } from './components/GeminiTierNotice';
@@ -1989,6 +1990,11 @@ export default function App() {
   /* v6.1 — the Roundtable's project is a session store (chatproj:compare), so
      its files are copied into the shared store under the same name (reused if
      it already exists), then the composer opens on that project. */
+  /* v6.8.7.5 Gate 9 — the Roundtable wrote a brief: the Hub page starts it through hubCommands.start, as the one box does. */
+  const startRoundtableBrief = React.useCallback((req: import('./utils/hubBrief').BriefJobRequest) => {
+    requestBriefJob(req);
+    runSpaceTransition('hub', 'hub');
+  }, []);
   const sendRoundtableToHub = React.useCallback((payload: { name: string; files: Array<{ name: string; text?: string; provenance?: import('./utils/sourceCapture').SourceCapture }>; goal: string; projectId?: string; handoff?: import('./utils/handoffEnvelope').RoundtableHandoff }) => {
     const filePayload = (payload.files ?? []).map(f => ({ name: f.name, text: f.text ?? '', ...(f.provenance ? { provenance: f.provenance } : {}) }));
     if (payload.projectId) {
@@ -4682,6 +4688,7 @@ export default function App() {
             mcpServers={mcpServers}
             onMcpChange={setMcpServers}
             onSendToHub={sendRoundtableToHub}
+            onStartHubJob={startRoundtableBrief}
           />
         </KeepAlive>
 

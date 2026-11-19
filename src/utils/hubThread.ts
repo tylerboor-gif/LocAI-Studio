@@ -22,6 +22,7 @@ import type { HubJob, HubRole, HubTask } from './hub';
 import { requestAttention, clearAttention } from './attention';
 import { evidenceLines, proofOf, type EvidenceLine, type Proof } from './hubProof';
 import { buildThreadEntries } from './hubBuildThread';
+import { extraThreadEntries } from './hubJobExtras';
 
 // ── What is stored ─────────────────────────────────────────────────────────
 
@@ -266,7 +267,8 @@ export function answerQuestion(store: ThreadStore, jobId: string, questionId: st
 
 /* v6.8.7.5 Gate 7 adds, for a job started from a ticket: 'build' (staging, a step that was not done), 'receipt' (a remote
    check receipt), 'diff' (the diff summary), 'pr' (the draft pull request) and 'provider' (a copy not deleted, a Stop). */
-export type ThreadEntryKind = 'brief' | 'plan' | 'approval' | 'turn' | 'check' | 'acceptance' | 'repair' | 'review' | 'decision' | 'note' | 'question' | 'answer' | 'side' | 'build' | 'receipt' | 'diff' | 'pr' | 'provider';
+/* v6.8.7.5 Gate 9 adds 'files' (files you attached), 'opinion' (a second opinion on the plan) and 'procedure' (a saved procedure). */
+export type ThreadEntryKind = 'brief' | 'plan' | 'approval' | 'turn' | 'check' | 'acceptance' | 'repair' | 'review' | 'decision' | 'note' | 'question' | 'answer' | 'side' | 'build' | 'receipt' | 'diff' | 'pr' | 'provider' | 'files' | 'opinion' | 'procedure';
 export type ThreadEntryStatus = 'pass' | 'fail' | 'not-run' | 'working' | 'done' | 'blocked' | 'stopped' | 'waiting' | 'steering' | 'queued' | 'delivered' | 'answered' | 'closed';
 
 export interface ThreadEntry {
@@ -378,6 +380,8 @@ export function jobThread(job: HubJob | null | undefined, filter: ThreadFilter =
 
   /* Gate 7 — a ticket job's own lines, and any task's provider lines (a copy not deleted, what a Stop left). */
   out.push(...buildThreadEntries(job));
+  /* Gate 9 — files you attached, second opinions, the saved procedure. */
+  out.push(...extraThreadEntries(job));
 
   for (const m of job.thread ?? []) {
     const name = roleName(m.roleId);

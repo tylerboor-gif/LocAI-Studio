@@ -17,6 +17,8 @@ import { providerIdForSpeaker } from './providerNames';
 import { parseStructuredObject } from './hubStructuredProtocol';
 import { clearAttention, requestAttention } from './attention';
 import { fmtUsd } from './hubCost';
+import { procedureIndexBlock } from './hubProcedures';
+import { fmtBytes } from './hubJobExtras';
 
 export const MAX_BRIEF_QUESTIONS = 2;
 export const MAX_ACCEPTANCE_LINES = 12;
@@ -29,6 +31,13 @@ export interface HubBrief {
   acceptance: string[];
   questions: BriefQuestion[];
   coverage?: BriefCoverage[];
+  /** v6.8.7.5 Gate 9 — files you attached in the box: a count and a size only (hubJobFiles.ts). No name or content reaches the
+   *  Lead before Go. */
+  attached?: { count: number; bytes: number };
+  /** v6.8.7.5 Gate 9 — the saved procedures' names and descriptions, shown to the Lead when it plans (hubProcedures.ts). */
+  procedures?: Array<{ name: string; description: string }>;
+  /** v6.8.7.5 Gate 9 — what a Roundtable left unresolved (its dissent), carried as open questions for the Lead to settle. */
+  open?: string[];
 }
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -50,7 +59,14 @@ export function briefGoal(brief: HubBrief): string {
     brief.ask.trim(),
     brief.acceptance.length ? `It is done when:\n${brief.acceptance.map(l => `- ${l}`).join('\n')}` : '',
     answered.length ? `The owner also said:\n${answered.map(q => `- Asked “${q.text}”: ${q.answer}`).join('\n')}` : '',
+    brief.open?.length ? `Open questions the Roundtable left for the Lead (decide each and say how in the plan):\n${brief.open.map(q => `- ${q}`).join('\n')}` : '',
+    brief.attached ? attachedLine(brief.attached) : '',
   ].filter(Boolean).join('\n\n');
+}
+
+/** Gate 9 — the one line about attached files that the Lead and the crew read: a count and a size, nothing else. */
+export function attachedLine(a: { count: number; bytes: number }): string {
+  return `The owner attached ${a.count === 1 ? 'one file' : `${a.count} files`} to this job (${fmtBytes(a.bytes)} in all). They stay on the owner's Mac until the plan is approved; then the crew lists them with list_files and reads them with read_file. Plan tasks that read them; do not guess at their contents.`;
 }
 
 export const openBriefQuestions = (brief: HubBrief | undefined): BriefQuestion[] => (brief?.questions ?? []).filter(q => !q.answer);
@@ -69,6 +85,8 @@ export function briefPromptBlock(brief: HubBrief, opts: { mayAsk: boolean }): st
       : !brief.questions.length ? ''
         : openBriefQuestions(brief).length ? 'The owner has not answered every question. Plan now on your best reading, say what you assumed in the task details, and do not ask again.'
           : 'The owner has answered your questions (they are in the goal). Plan now; do not ask again.',
+    /* Gate 9 — names and descriptions of saved procedures; the full text reaches the crew only for the one chosen, after Go. */
+    brief.procedures?.length ? procedureIndexBlock(brief.procedures) : '',
   ].filter(Boolean).join('\n');
 }
 
@@ -206,3 +224,13 @@ export function crewLine(job: Pick<HubJob, 'roles'>): string {
   return [lead ? `${label(lead)} leads` : '', builders.length ? `${names(builders)} ${builders.length > 1 && new Set(builders.map(label)).size > 1 ? 'build' : 'builds'}` : '', checkers.length ? `${names(checkers)} ${checkers.length > 1 && new Set(checkers.map(label)).size > 1 ? 'check' : 'checks'}` : '']
     .filter(Boolean).join(', ');
 }
+
+// ── v6.8.7.5 Gate 9 — a brief from elsewhere (the Roundtable) ────────────────
+/* The Roundtable asks; the Hub page, which holds the engine and the crew, starts the job through hubCommands.start, the
+   same as the one box. */
+export interface BriefJobRequest { name?: string; ask: string; acceptance: string[]; open: string[]; files: Array<{ name: string; text: string; bytes: number }> }
+let pendingBriefJob: BriefJobRequest | null = null;
+const briefJobListeners = new Set<() => void>();
+export function requestBriefJob(req: BriefJobRequest): void { pendingBriefJob = req; for (const fn of [...briefJobListeners]) fn(); }
+export function takeBriefJobRequest(): BriefJobRequest | null { const r = pendingBriefJob; pendingBriefJob = null; return r; }
+export function subscribeBriefJobRequests(fn: () => void): () => void { briefJobListeners.add(fn); return () => { briefJobListeners.delete(fn); }; }

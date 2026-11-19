@@ -10,6 +10,8 @@ import {HubAttemptEvidence} from './HubAttemptEvidence';
 import {HubSpendStatus} from './HubSpendStatus';
 import {WorkerInspector} from './HubWorkerInspector';
 import { HubThreadView, WaitingMark } from './HubThreadView';
+import { secondOpinionChoices } from '../utils/hubSecondOpinion';
+import { takeBriefJobRequest, subscribeBriefJobRequests } from '../utils/hubBrief';
 import { JobHeadline, JobPrimary, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
 import { BriefBox, PlanReply, TeamSheet } from './HubSayIt';
 import { pickCrew } from '../utils/hubBrief';
@@ -356,10 +358,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const goToDecision = () => { setOpenArtifactId(null); setView('job'); window.setTimeout(() => { const el = document.querySelector('[data-decision-card]') as HTMLElement | null; el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); el?.focus?.({ preventScroll: true }); }, 40); };
   /* v6.8.7.5 Gate 4 — the crew picks itself (Squad order and your own cost history); Start creates the job and begins planning. */
   const pickedCrew = useMemo(() => pickCrew({ presets: presets.roles, catalogs: catalogs as never, connections }), [presets.roles, catalogs, connections]);
-  const startFromBrief = (ask: string, acceptance: string) => {
+  const startFromBrief = (ask: string, acceptance: string, files: import('../utils/hubJobFiles').AttachedFile[] = []) => {
     if (seed) onSeedConsumed?.();
     const boxDraft = boxDraftId ? jobs.find(j => j.id === boxDraftId) : undefined;
-    const r = commands.start({ ask, acceptance, roles: pickedCrew.roles, ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
+    const r = commands.start({ ask, acceptance, roles: pickedCrew.roles, ...(files.length ? { files } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
     if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
     setBoxDraftId(null); setBoxSettingsOpen(false);
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
@@ -380,6 +382,18 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     };
     take();
     return subscribeTicketJobRequests(take);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the setters are stable; the crew is read when a request arrives
+  }, [commands, pickedCrew]);
+  /* v6.8.7.5 Gate 9 — the Roundtable's "Send to Hub" wrote a brief: start it here through hubCommands.start, as the box does. One hook. */
+  useEffect(() => {
+    const take = () => {
+      const req = takeBriefJobRequest(); if (!req) return;
+      const r = commands.start({ name: req.name, ask: req.ask, acceptance: req.acceptance, open: req.open, ...(req.files.length ? { files: req.files, filesFrom: 'roundtable' as const } : {}), roles: pickedCrew.roles, settings: boxDefaultSettings() });
+      if (!r.ok || !r.jobId) { if (typeof window !== 'undefined') window.alert(r.reason ?? 'The job could not be started from that brief.'); return; }
+      setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
+    };
+    take();
+    return subscribeBriefJobRequests(take);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the setters are stable; the crew is read when a request arrives
   }, [commands, pickedCrew]);
   /* v6.8.7.5 Gate 8 — "Open in the Hub" on a TAI job's row (Today): select that job, on its conversation. One hook. */
@@ -1294,7 +1308,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               /* v6.8.7.5 Gate 4 — Team is a sheet, opened in place under the sticky row (the crew line's “change”, More › Team). */
               <TeamSheet jobName={job.name} onClose={() => setSheet(null)}><Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} /></TeamSheet>
             ) : <>
-            {view === 'job' && <HubThreadView job={job} engine={engine} size="job" title="Conversation" onOpenPrompt={id => openTaskPrompt(job, id)} onOpenArtifact={openStage} onWatchCheck={watchCheck}
+            {view === 'job' && <HubThreadView job={job} engine={engine} size="job" title="Conversation" secondOpinionChoices={secondOpinionChoices({ catalogs: catalogs as never, connections, crew: job.roles })} onOpenPrompt={id => openTaskPrompt(job, id)} onOpenArtifact={openStage} onWatchCheck={watchCheck}
               renderPlan={jobSize(job) === 'large' ? undefined : () => <PlanReply job={job} size={jobSize(job)} check={planCheck(job)} commands={commands} canGo={shell?.primary?.kind === 'go'} goEnabled={!!shell?.primary?.enabled} goReason={shell?.primary?.reason}
                 estimate={jobEstShort(job)} onChangeCrew={() => setSheet({ kind: 'team' })} onOpenBoard={() => { setOpenArtifactId(null); setView('board'); }} />} />}
             {view === 'board' && <Board catalogs={catalogs} connections={connections} job={job} engine={engine} project={project} running={running || planning} requestedTaskId={requestedTaskId} onTaskOpened={() => setRequestedTaskId(null)} onOpenArtifact={openStage} artifactInspectorOpen={!!inspector} onTaskInspectorOpen={()=>setInspector(null)} />}

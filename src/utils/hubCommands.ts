@@ -1,6 +1,7 @@
 // ── hubCommands.ts (v6.8.7.5 Gate 1) — THE ONE WAY TO ACT ON A JOB ───────────
 //
-// start · go · revise · say · answer · stop · reopen · accept · sendBack · fixPlan · recheck · approveBuild · openDraftPr.
+// start · go · revise · say · answer · stop · reopen · accept · sendBack · fixPlan · recheck · approveBuild · openDraftPr ·
+// attach · secondOpinion · draftProcedure · keepProcedure (Gate 9).
 //
 // Every command returns `{ ok, reason }` and wraps a function that already
 // exists in hub.ts. The screen (Gates 2–3) and TAI (Gate 8) call nothing else,
@@ -31,6 +32,9 @@ import { runRecheck, stopRecheck } from './hubRecheck';
 import { approveBuild as approveBuildSheet, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, stageBuildCopy, ticketBrief, type SheetState } from './hubBuild';
 import { getTickets, linkTicketToJob } from './tickets';
 import { ensurePlanMap } from './hubPlanMap';
+import { attachToJob, attachmentRecords, hasHeldFiles, mergeWithinLimits, releaseHeldFiles, removeHeldFile, type AttachedFile } from './hubJobFiles';
+import { chosenProcedure, discardProcedureDraft, ensureProceduresLoaded, keepProcedure as keepProcedureText, loadChosenProcedure, procedureIndex, startProcedureDraft } from './hubProcedures';
+import { runSecondOpinion, secondOpinionEstimate, stopSecondOpinion, type OpinionChoice } from './hubSecondOpinion';
 
 export interface CommandResult { ok: boolean; reason?: string }
 /** A job starts from one box. `ask` (with optional plain `acceptance` lines) is the brief; `goal` is the older hand-written form. */
@@ -40,7 +44,11 @@ export interface StartBrief { ask?: string; acceptance?: string | readonly strin
   /** v6.8.7.5 Gate 7 — "Fix with the Hub": the brief is this GitHub ticket, and the job is a code job on this repository. */
   ticket?: { ticketId: string; rootId: string };
   /** v6.8.7.5 Gate 8 — TAI started it from your words: the job is marked, so it also shows on Today as a TAI job. */
-  startedBy?: 'tai' }
+  startedBy?: 'tai';
+  /** v6.8.7.5 Gate 9 — files attached in the box (or carried from a Roundtable). Held on this Mac until Go. */
+  files?: readonly AttachedFile[]; filesFrom?: 'box' | 'roundtable';
+  /** v6.8.7.5 Gate 9 — a Roundtable's dissent, carried to the Lead as open questions. */
+  open?: readonly string[] }
 
 const refuse = (reason: string): CommandResult => ({ ok: false, reason });
 const jobOf = (jobId: string): HubJob | undefined => getJobs().find(j => j.id === jobId);
@@ -49,6 +57,10 @@ const GONE = 'That job no longer exists.';
 // ── Side turns ("Ask now") in flight, so Stop can end them ─────────────────
 const sideAsks = new Map<string, AbortController>();
 const sideKey = (jobId: string, roleId: string) => `${jobId}\u0000${roleId}`;
+/* Gate 9 — attached files still being saved, and Go's step that releases them (Stop ends it). */
+const holds = new Map<string, Promise<void>>();
+const preparing = new Set<string>();
+void ensureProceduresLoaded().catch(() => undefined);
 const sideAskRoleIds = (jobId: string) => [...sideAsks.keys()].filter(k => k.startsWith(`${jobId}\u0000`)).map(k => k.slice(jobId.length + 1));
 
 /** The live facts every availability answer is derived from. */
@@ -98,6 +110,13 @@ export function hubCommands(deps: HubEngineDeps) {
     }
     const brief: StartBrief = ticket ? { ...input, ...ticketBrief(ticket) } : input;
     const stored: HubBrief | undefined = brief.ask?.trim() ? makeBrief(brief.ask, brief.acceptance) : undefined;
+    /* Gate 9 — attached files within the limits (a count and a size go on the brief, nothing else); the saved procedures'
+       names and descriptions; a Roundtable's open questions. */
+    const files = brief.files?.length ? mergeWithinLimits([], brief.files) : null;
+    if (input.files?.length && !files?.accepted.length) return refuse(files?.problems[0] ?? 'Those files cannot be attached.');
+    if (stored && files?.accepted.length) stored.attached = { count: files.accepted.length, bytes: files.accepted.reduce((n, f) => n + f.bytes, 0) };
+    if (stored && !ticket) { const index = procedureIndex(); if (index.length) stored.procedures = index; }
+    if (stored && input.open?.length) stored.open = [...new Set(input.open.map(q => q.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 12).map(q => q.slice(0, 500));
     const goal = stored ? briefGoal(stored) : (brief.goal ?? '').trim();
     if (!goal) return refuse('Say what you want made first.');
     const name = brief.name?.trim() || (stored?.ask ?? goal).split('\n')[0].slice(0, 60);
@@ -119,7 +138,11 @@ export function hubCommands(deps: HubEngineDeps) {
       job.settings = { ...job.settings, output: 'job', maxRepairs: job.settings.maxRepairs || 2 };
       job.build = newBuildRecord(ticket, input.ticket.rootId);
     }
+    if (files?.accepted.length) job.attachments = files.accepted.map(f => ({ name: f.name, bytes: f.bytes, type: f.name.split('.').pop()!.toUpperCase(), sha256: '', addedAt: job.createdAt, from: brief.filesFrom ?? 'box', state: 'held' as const }));
     setJobs(prev => draft ? prev.map(j => j.id === job.id ? job : j) : [...prev, job]);
+    /* The bytes are saved on this Mac (held, not readable by the crew) while the Lead plans from the count alone. */
+    if (files?.accepted.length) holds.set(job.id, attachmentRecords(files.accepted, brief.filesFrom ?? 'box', job.createdAt)
+      .then(records => attachToJob(hubThreadStore, job.id, files.accepted, brief.filesFrom ?? 'box', { records })).then(() => undefined));
     const canPlan = job.roles.some(r => r.kind === 'lead') || job.roles.length === 1;
     if (ticket) {
       linkTicketToJob(ticket.id, job.id);
@@ -152,6 +175,18 @@ export function hubCommands(deps: HubEngineDeps) {
     }
     if (!job.consentAt && !approvePlanRevision(jobId)) return refuse(planApprovalBlockers(jobOf(jobId) ?? job)[0]?.message ?? 'The plan could not be approved.');
     if (job.build) followBuild(jobId);
+    /* Gate 9 — Go is when attached files and the saved procedure the Lead chose become files the crew may read. Until this
+       press nothing about them was sent. Stop during this short step means nothing starts (house rule 3). */
+    const live = jobOf(jobId) ?? job;
+    if (hasHeldFiles(live) || holds.has(jobId) || (chosenProcedure(live) && !live.procedure?.loaded?.at)) {
+      preparing.add(jobId);
+      void (async () => {
+        try { await holds.get(jobId); await releaseHeldFiles(hubThreadStore, jobId); await loadChosenProcedure(hubThreadStore, jobId); }
+        finally { holds.delete(jobId); }
+        if (preparing.delete(jobId)) void runJob(deps, jobId);
+      })();
+      return { ok: true };
+    }
     void runJob(deps, jobId);
     return { ok: true };
   }
@@ -234,12 +269,15 @@ export function hubCommands(deps: HubEngineDeps) {
   /** Stop: planning, running work, a worker waiting on an answer, and any side turn. */
   function stop(jobId: string): CommandResult {
     if (!jobOf(jobId)) return refuse(GONE);
+    /* Gate 9 — a second opinion still reading, or Go's step that hands the crew its files, ends here. */
+    const opinion = stopSecondOpinion(jobId);
+    if (preparing.delete(jobId)) { stopJobByOwner(jobId); return { ok: true }; }
     const asking = sideAskRoleIds(jobId);
     for (const roleId of asking) sideAsks.get(sideKey(jobId, roleId))?.abort();
     if (stopRecheck(jobId)) return { ok: true };
     if (isJobPlanning(jobId)) { stopJob(jobId); return { ok: true }; }
     const r = stopJobByOwner(jobId);
-    return r.ok || asking.length ? { ok: true } : r;
+    return r.ok || asking.length || opinion ? { ok: true } : r;
   }
 
   function reopen(jobId: string): CommandResult {
@@ -362,6 +400,32 @@ export function hubCommands(deps: HubEngineDeps) {
     return openBuildDraftPr(jobId);
   }
 
+  /* ── v6.8.7.5 Gate 9 — files from the thread, the second opinion, saved procedures. ── */
+
+  /** Attach files from the thread's reply box. Before Go they are held on this Mac; after Go the press is your say-so and
+   *  the crew may read them at once. */
+  async function attach(jobId: string, files: readonly AttachedFile[]): Promise<CommandResult & { held?: boolean; problems?: string[] }> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    if (!files.length) return refuse('Choose a file first.');
+    const r = await attachToJob(hubThreadStore, jobId, files, 'thread');
+    return r.ok ? { ok: true, held: r.held, problems: r.problems } : { ok: false, reason: r.reason, problems: r.problems };
+  }
+  const removeAttachment = async (jobId: string, name: string): Promise<CommandResult> =>
+    (await removeHeldFile(hubThreadStore, jobId, name)) ? { ok: true } : refuse('Only a file still held for Go can be removed.');
+
+  /** What the second opinion would cost on this plan, shown before it runs. */
+  function secondOpinionCost(jobId: string, choice: Pick<OpinionChoice, 'provider' | 'model'>): CommandResult & { usd?: number; label?: string } {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    return { ok: true, ...secondOpinionEstimate(job, choice) };
+  }
+  /** Ask one model for a second opinion on the plan. Advice only: it never blocks Go and never edits the plan. */
+  const secondOpinion = (jobId: string, choice: Pick<OpinionChoice, 'provider' | 'model'>): Promise<CommandResult> => runSecondOpinion(deps, jobId, choice);
+
+  /** "Save how this was done": a SKILL.md drafted from the accepted job, shown for your approval. Free. */
+  const draftProcedure = (jobId: string): CommandResult => (jobOf(jobId) ? startProcedureDraft(hubThreadStore, jobId) : refuse(GONE));
+  const keepProcedure = (jobId: string, text: string): Promise<CommandResult & { name?: string }> => keepProcedureText(hubThreadStore, jobId, text);
+  const discardProcedure = (jobId: string): CommandResult => { if (!jobOf(jobId)) return refuse(GONE); discardProcedureDraft(hubThreadStore, jobId); return { ok: true }; };
+
   const reviseSetup = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToDraft(jobId) : refuse(GONE));
   const revisePlan = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToPlan(jobId) : refuse(GONE));
   const startOver = (jobId: string): CommandResult => (resetScratchJobToDraft(jobId) ? { ok: true } : refuse('Only a job that has never run can start over.'));
@@ -370,7 +434,8 @@ export function hubCommands(deps: HubEngineDeps) {
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
   return { state, start, go, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
-    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive };
+    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
+    attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
 }
 
 export type HubCommands = ReturnType<typeof hubCommands>;

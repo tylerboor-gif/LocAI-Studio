@@ -51,6 +51,7 @@ import { searchPreparedProjectSources } from '../utils/documentSources';
 import {
   SPEAKER_META, STANCE_PRESETS, roundsFor, DEFAULT_SPEND_CEILING, ROUNDTABLE_OUTPUT_ALLOWANCE,
   viewFor, systemFor, nextSpeaker, roundsUsed, lastHumanIndex, readVerdict, stanceById, resolveStanceId, DEFAULT_STANCE_ID, producerEligibility, roomVerdict, verdictInstruction, verdictTurnContext, stanceRequirements,
+  briefFromRoundtable, HUB_READY_VERDICT,
   sliceTranscriptForWire, DEFAULT_RECENT_MESSAGE_WINDOW,
   fileToolsFor, seatParamsFor, FILE_TOOL_NAMES,
   type Speaker, type RoundtableConfig, type RoundtableMessage, type SpeakerTools, viewIdsFor } from '../utils/roundtable';
@@ -84,6 +85,9 @@ import { attachReplyAsDiagnosis, dossierMarkdown, ticketBlock, subscribeHandoffs
 import { publishAppContext } from '../utils/appContext';
 import { captureRoundtableFiles, type SourceCapture } from '../utils/sourceCapture';
 import { HubSheet } from './HubMissionControlUI';
+import { Button } from './ui';
+import { RoundtableBriefFields, briefDraftOf, linesOf, type BriefDraft } from './RoundtableBrief';
+import { attachName, mergeWithinLimits } from '../utils/hubJobFiles';
 import { bridgeOutcome } from '../utils/outcomeBridge';
 
 /* v5.4.0 — clicking the pill's padding focuses the field, so the whole pill is a
@@ -194,6 +198,8 @@ interface Props {
   /** v6.1 — hand the table's files to a Hub crew. The Roundtable's project is a
    *  session store, so the app copies the files into a shared project first. */
   onSendToHub?: (payload: { name: string; files: Array<{ name: string; text: string; provenance: SourceCapture }>; goal: string; handoff?: RoundtableHandoff }) => void;
+  /** v6.8.7.5 Gate 9 — "Start in the Hub": the brief this room wrote starts a job through hubCommands.start, as the one box does. */
+  onStartHubJob?: (req: import('../utils/hubBrief').BriefJobRequest) => void;
   /**
    * v6.4.8 — project.spend stays the room total. This is the shared
    * ledger/telemetry/session-float seam so Compare chips and Global Ledger
@@ -250,7 +256,7 @@ function speakerMeta(id: string | undefined) {
 
 export function RoundtableWorkspace({
   connections, available, models, runSpeaker, onGenerated, onSessionChange, onRunAppTool, settingsRailEl, active = true,
-  mcpServers, onMcpChange, onSendToHub, onSeatSpend, labNavigation, onLabNavigationConsumed, qualificationInsertion, onQualificationInserted,
+  mcpServers, onMcpChange, onSendToHub, onStartHubJob, onSeatSpend, labNavigation, onLabNavigationConsumed, qualificationInsertion, onQualificationInserted,
 }: Props) {
   const [projects, setProjects] = useState<ChatProject[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -351,6 +357,8 @@ export function RoundtableWorkspace({
   }, [active, loaded, labNavigation, onLabNavigationConsumed, projects, input, setError]);
 
   const [sendPicker, setSendPicker] = useState<string[] | null>(null);
+  /* v6.8.7.5 Gate 9 — the brief "Send to Hub" writes from the agreed outcome (editable before anything starts). */
+  const [roomBrief, setRoomBrief] = useState<BriefDraft | null>(null);
   /* v6.6.6.9 WS-E3 — owner-selected handoff context (never the transcript). */
   const [handoffOutcome, setHandoffOutcome] = useState('');
   const [handoffDissent, setHandoffDissent] = useState('');
@@ -455,6 +463,13 @@ export function RoundtableWorkspace({
     // roundtable saved before this version ran under. Additive, no migration.
     builder: (project?.roundtable?.builder as Speaker | undefined) ?? null,
     allowPatchProposals: !!project?.roundtable?.allowPatchProposals,
+  };
+  /* v6.8.7.5 Gate 9 — "Send to Hub" writes a brief from the room's agreed outcome; a READY_FOR_HUB verdict offers it. */
+  const roomHasOutcome = transcript.slice(lastHumanIndex(transcript)).some(m => m.speaker && (m.content ?? '').trim());
+  const openSendToHub = () => {
+    if (!project) return;
+    setRoomBrief(briefDraftOf(briefFromRoundtable({ stance: stanceById(project.roundtable?.stanceId), cfg, transcript, sinceIndex: lastHumanIndex(transcript) })));
+    setSendPicker(defaultHubPick(project.files));
   };
 
   const budgetPresentationScope = `${activeProjectId}:${activeChatId}:${cfg.spendPosture?.mode}:${cfg.spendPosture?.targetUsd}`;
@@ -1115,7 +1130,16 @@ export function RoundtableWorkspace({
           <HubSheet title="Send to Hub" subtitle={`${project.name} · exact bytes are copied; this Roundtable is not changed`} onClose={() => setSendPicker(null)}
             footer={<>
               <button className="btn btn-ghost" onClick={() => setSendPicker(null)}>Cancel</button>
-              <button className="btn btn-primary" disabled={!sendPicker.length} onClick={() => {
+              {onStartHubJob && roomBrief && (() => {
+                /* Gate 9 — the picked files travel as job files (held on this Mac until Go), within the attach limits. */
+                const picked = mergeWithinLimits([], project.files.filter(f => sendPicker.includes(f.id)).map(f => ({ name: attachName(f.name), text: f.text ?? '', bytes: new TextEncoder().encode(f.text ?? '').length })));
+                return <>
+                  {picked.problems.map(p => <span key={p} className="hub-fine" data-rt-brief-file-problem>{p}</span>)}
+                  <Button variant="primary" data-rt-brief-start disabled={!roomBrief.ask.trim()} title="Start a Hub job from this brief, as the Hub's one box does. The Lead plans first (a small paid turn); nothing runs until you press Go there."
+                    onClick={() => { onStartHubJob({ name: `${project.name} → crew`, ask: roomBrief.ask.trim(), acceptance: linesOf(roomBrief.acceptance), open: linesOf(roomBrief.open), files: picked.accepted }); setSendPicker(null); setRoomBrief(null); }}>Start in the Hub</Button>
+                </>;
+              })()}
+              <button className={onStartHubJob ? 'btn btn-ghost' : 'btn btn-primary'} title="Open the Hub's hand set-up with these files and the structured hand-off instead." disabled={!sendPicker.length} onClick={() => {
                 const chosen = project.files.filter(f => sendPicker.includes(f.id));
                 void captureRoundtableFiles(project.id, chosen, chat?.id).then(files => {
                   /* reissue E2 — the ACTUAL source evidence behind this room's latest answers (never empty by construction). */
@@ -1128,6 +1152,8 @@ export function RoundtableWorkspace({
                 });
               }}>Open Hub draft</button>
             </>}>
+            {roomBrief && <RoundtableBriefFields draft={roomBrief} onChange={setRoomBrief} />}
+            {!!project.files.length && <p className="hub-fine">Files to send with it:</p>}
             {project.files.map(f => (
               <label key={f.id} className="hub-fine" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <input type="checkbox" checked={sendPicker.includes(f.id)} onChange={e => setSendPicker(prev => (prev ?? []).filter(x => x !== f.id).concat(e.target.checked ? [f.id] : []))} />
@@ -1178,6 +1204,8 @@ export function RoundtableWorkspace({
           {(() => { const rv = roomVerdict(stanceById(project?.roundtable?.stanceId), cfg, transcript, lastHumanIndex(transcript)); return rv && (rv.verdict || rv.dissents.length) ? (
             <div className="hub-fine" data-room-verdict={rv.verdict?.verdict ?? 'none'} style={{ order: 99 }}>
               Room verdict (chair {rv.chair ? SPEAKER_META[rv.chair].label : '—'}): <b>{rv.verdict?.verdict ?? 'not stated'}</b>{rv.dissents.length ? ` · dissent: ${rv.dissents.map(d => `${SPEAKER_META[d.seat].label} — ${d.text}`).join('; ')}` : ''}
+              {/* Gate 9 — a READY_FOR_HUB verdict offers the brief. */}
+              {rv.verdict?.verdict === HUB_READY_VERDICT && onSendToHub && !running && <> · <Button variant="secondary" size="sm" data-rt-ready-for-hub onClick={openSendToHub}>Send to Hub as a brief</Button></>}
             </div>) : null; })()}
           {transcript.map((m, i) => {
             const meta = speakerMeta(m.speaker);
@@ -1815,14 +1843,15 @@ export function RoundtableWorkspace({
               onFrozen={files => patchProject(project.id, { files: [...project.files.filter(f => !files.some(x => x.name === f.name)), ...files.map(x => ({ id: `f_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, ...x, bytes: fileBytes(x).length, source: 'model' as const, addedAt: Date.now() }))] } as never)} />
             {onSendToHub && (
               <div className="rt-hub-send" data-surface="files" style={{ marginBottom: 10 }}>
-                <button className="btn btn-primary btn-sm" disabled={!project.files.length}
-                  onClick={() => setSendPicker(defaultHubPick(project.files))}
-                  title={project.files.length
-                    ? 'Copies the selected saved Roundtable files as exact bytes into a Hub job draft, preserving sha256 provenance. Conversation turns are not included. Opening the draft does not send anything to a model.'
-                    : 'Create or select a Roundtable file first. Nothing is sent until saved files exist.'}>
+                <button className="btn btn-primary btn-sm" disabled={!project.files.length && !roomHasOutcome}
+                  data-rt-send-to-hub
+                  onClick={openSendToHub}
+                  title={project.files.length || roomHasOutcome
+                    ? 'Writes a brief for the Hub from this room’s agreed outcome (the ask, acceptance lines, and dissent as open questions), with the files you pick. Opening it sends nothing to a model.'
+                    : 'Nothing has been agreed in this session yet, and there are no saved files to send.'}>
                   ⬢ Send to Hub
                 </button>
-                {!project.files.length && <span className="hub-fine">Disabled — no durable Roundtable files to copy.</span>}
+                {!project.files.length && !roomHasOutcome && <span className="hub-fine">Disabled — nothing agreed yet and no saved Roundtable files.</span>}
               </div>
             )}
             <FileContextPanel

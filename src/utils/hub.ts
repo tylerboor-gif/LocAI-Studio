@@ -592,6 +592,11 @@ export interface HubJob {
   /** v6.8.7.5 Gate 7 — a job started from a GitHub ticket (hubBuild.ts): the consent you gave at Go, the remote check receipts,
    *  the diff summary and the draft pull request. Absent on every other job. */
   build?: import('./hubBuildThread').HubBuildRecord;
+  /** v6.8.7.5 Gate 9 — files you attached from the box or the thread (hubJobFiles.ts; held on this Mac until Go), the second
+   *  opinion on the plan (hubSecondOpinion.ts; advice only), and "Save how this was done" (hubProcedures.ts). */
+  attachments?: import('./hubJobExtras').JobAttachment[];
+  secondOpinions?: import('./hubJobExtras').SecondOpinionRun[];
+  procedure?: import('./hubJobExtras').JobProcedureRecord;
   acceptanceContract?:AcceptanceContract;
   acceptanceEvidence?:AcceptanceResult[];
   ownerVerificationExceptions?:Array<{at:number;artifactId:string;revision:number;contentHash?:string;manualBehaviors:string;rationale:string;nativeChecks:CheckResult[];retiredTaskIds?:string[]}>;
