@@ -3,7 +3,7 @@
 **IN PROGRESS · Gates 4, 5, 6a, 6b, 6c and 7 done; owner checks for 6a and 6b pending; Checkpoint 3 (the paid self-build run) is next and is Ty's · NOT RELEASED · NOT QUALIFIED.** App version stays 6.8.7.4 until the close.
 Base: `main` at `073dae0b`. Branch `claude/ecstatic-hopper-n3rktv`. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it). Linux-verified only; nothing here is owner-Mac acceptance.
-Gate 7 and its two correctives are done on this branch (code commits `a9e6ac11` to `da16086e`, corrective commit `9cf703aa`, corrective 2 commit `6d84802a`, plus its docs commit). Another session is building Gate 8 locally; its item 0 commit `cfc910c9` is on the branch. One test file fails at this tip: `tests/mounted-ui/mission-control-polish.tsx` (see GATE_7). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
+Gate 7 and its two correctives are done on this branch (code commits `a9e6ac11` to `da16086e`, corrective commit `9cf703aa`, corrective 2 commit `6d84802a`, plus its docs commit). Another session is building Gate 8 locally; its item 0 commit `cfc910c9` is on the branch. The quick lane found one test broken by the new header label (`tests/mounted-ui/mission-control-polish.tsx`); it was moved and passes (see GATE_7). Checkpoint 3 (the paid self-build run, see GATE_7) will also produce the `openHub` and `launcherWaitWorstMs` numbers.
 
 Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BUILD_PLAN_2026-11-17.md) ·
 [GATE_0](docs/build-contract/v6.8.7.5/GATE_0.md) (what changed, the measurements, test results, Checkpoint 0) ·
@@ -62,7 +62,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - **Gate 6a:** quick lane ESCALATED and one file failed, since moved: E1, E2, E3, E4 (1243 s over 240 s; 112 changed files; 215 ran, 213 deferred). `tests/recovery-review/discard-draft.tsx` failed (box-first screen); moved after the lane, it and all 8 `recovery-review` files pass alone. Wide run before the registration: all related files pass; tsc, design check pass; probe tests 343/343. Details in GATE_6A.
 - **Gate 6b:** quick lane ESCALATED (UNCOVERED, E1, E4) after slice B; no file failed. See GATE_6B.
 - **Gate 6c:** quick lane ESCALATED (UNCOVERED, E1, E4; 141 changed files; 216 ran, 221 deferred); no file failed. See GATE_6C.
-- **Gate 7 (with its correctives):** quick lane did not reach ESCALATED: it ended FAIL on `tests/mounted-ui/mission-control-polish.tsx` (`header_order` expects "Standalone", the header now says "Code job"; `per_crew_spend_kept` 0 !== 3). 172 changed files; 25 always-on; 217 ran, 227 deferred; codes UNCOVERED, E1, E2, E3, E4. No other file failed. Not fixed here. See GATE_7.
+- **Gate 7 (with its correctives):** quick lane did not reach ESCALATED: it ended FAIL on `tests/mounted-ui/mission-control-polish.tsx` (`header_order` expects "Standalone", the header now says "Code job"; `per_crew_spend_kept` 0 !== 3). 172 changed files; 25 always-on; 217 ran, 227 deferred; codes UNCOVERED, E1, E2, E3, E4. No other file failed. The file was moved after the lane and passes alone; the lane was not re-run. See GATE_7.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 

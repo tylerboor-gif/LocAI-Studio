@@ -1,4 +1,5 @@
 // v6.6.6.4 reissue — Mission Control polish, on the real mounted Hub + BannerSlot.
+import { jobPlaceLabel } from '../../src/utils/hubBuildThread';
 import '../support/setup';
 import { heldEngine, role, until, openBoardTab, openMore, openMoreDom, openTeam } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
@@ -32,7 +33,9 @@ await provesAsync({ claim: 'mission.polish', id: 'v6664r.v.header_order', eviden
   const kids = id.children.filter((c): c is N => typeof c !== 'string');
   const order = kids.map(k => k.props.className?.includes('mc-job-title') ? 'title' : k.props.className === 'mc-where' ? 'where' : (typeof k.type === 'function' && k.type.name === 'MissionStateChip') || k.props['data-mission-state'] !== undefined || k.props.className==='mc-status-cluster' ? 'state' : k.props['data-job-progress'] !== undefined ? 'stages' : '?').filter(x => x !== '?');
   assert.deepEqual(order, ['title', 'where', 'state', 'stages'], 'Job title → Standalone → state, then stages');
-  assert.match(textOf(kids[1]), /Standalone/);
+  /* v6.8.7.5 Gate 7 corrective 2 — this fixture is a code job, so its place reads "Code job", not "Standalone" (jobPlaceLabel). A job with no Project and no code workspace still reads Standalone. */
+  assert.match(textOf(kids[1]), /^Code job · staging a copy of a repository/);
+  assert.equal(jobPlaceLabel({ projectId: '' } as never, null), 'Standalone');
   // Team view: the redundant disclosure is gone, the working controls remain.
   await openTeam(r); await settle();   // v6.8.7.5 Gate 4 — Team is a sheet (More › Team), not a tab
   assert.equal(byAttr(r, 'data-model-controls').length, 0, 'no Capabilities / controls disclosure on crew cards');
