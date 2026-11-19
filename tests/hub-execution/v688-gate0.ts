@@ -171,7 +171,9 @@ proves({ claim: 'v688.gate0.screen_freezes', id: 'v688.gate0.long_tasks_counted_
   let cb: ((l: { getEntries(): unknown[] }) => void) | null = null; const observed: string[] = [];
   class FakeObserver { static supportedEntryTypes = ['longtask', 'long-animation-frame']; constructor(f: (l: { getEntries(): unknown[] }) => void) { cb = f; } observe(o: { type: string }) { observed.push(o.type); } disconnect() {} }
   watchLongTasks({ PerformanceObserver: FakeObserver, performance: { timeOrigin: 1_000_000 } });
-  assert.deepEqual(observed, ['longtask'], 'the browser\'s own Long Tasks');
+  /* v6.8.8 Gate 0b (item 4): the same observer also takes Long Animation Frames, for what was running; the counts below
+     are still the browser's own Long Tasks. */
+  assert.deepEqual(observed, ['longtask', 'long-animation-frame'], 'the browser\'s own Long Tasks (and, for attribution only, Long Animation Frames)');
   cb!({ getEntries: () => [{ startTime: 100, duration: 49 }, { startTime: 200, duration: 120 }, { startTime: 5_000, duration: 659 }, { startTime: 90_000, duration: 300 }] });
   assert.deepEqual(longTasksBetween(1_000_000, 1_010_000), { count: 2, worstMs: 659 }, 'work under 50 ms is not a long task; only the window counts');
   noteLongTask({ startTime: 0, duration: Number.NaN }, 0);

@@ -56,7 +56,7 @@ import { defaultTextModel } from '../utils/modelDefaults';
    Tips tray like every other space. Engine: utils/hub.ts. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback, type ReactNode, type HTMLAttributes } from 'react';
 import { setOpenHubJob } from '../utils/hubOpenJob';
-import { longTasksBetween } from '../utils/perf/longTasks';
+import { freezesBetween, longTasksBetween } from '../utils/perf/longTasks';
 import { TASK_LIVE_CLASS, useJobActivity, useTaskLiveState } from '../utils/useHubActivity';
 import { RoleModelControls } from './HubRoleControls';
 import { audioRateUnknownReason } from '../utils/requestUsage';
@@ -430,7 +430,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   /* v6.8.7.5 Gate 5 — the hub-chess probe's build row: a job that started from a brief, as counts and flags, with the most
      launcher connections held at one moment during its run (Gate 6c: and the longest a launcher request waited to be sent). */
   const writeBuild = useMemo(() => probeRowWriter<BuildRow>(HUB_BUILD_SUITE), []);
-  useEffect(() => { if (active && job?.brief && job.tasks.length) { const from = job.startedAt ?? job.createdAt, to = Date.now(); writeBuild(buildRow(job, openWorst(from, to), launcherWaitWorst(from, to), !!job.build && getTickets().find(t => t.id === job.build!.ticket.id)?.status === 'review', longTasksBetween(from, to))); } }, [active, job, writeBuild]);
+  useEffect(() => { if (active && job?.brief && job.tasks.length) { const from = job.startedAt ?? job.createdAt, to = Date.now(); writeBuild(buildRow(job, openWorst(from, to), launcherWaitWorst(from, to), !!job.build && getTickets().find(t => t.id === job.build!.ticket.id)?.status === 'review', longTasksBetween(from, to)), { freezes: freezesBetween(from, to) }); } }, [active, job, writeBuild]);
   const pickMore = (id: MoreId) => {
     if (!job) return;
     const done = (r: { ok: boolean; reason?: string }) => { if (!r.ok && r.reason) window.alert(r.reason); return r.ok; };

@@ -79,11 +79,33 @@ export function sanitizeDetail(raw) {
   return out;
 }
 
+// v6.8.8 Gate 0b (item 4): a probe marked `"freezes": true` in the probe list may carry, in any status, what was running in
+// the five longest screen freezes during a Hub job (src/utils/perf/longTasks.ts). Names and numbers only, each in a fixed
+// shape: a fixed source word, the entry types the browser offers, and per freeze its length, how many Long Animation
+// Frames overlapped it and up to three scripts as file name, function name, invoker type and duration. Anything else in
+// it is dropped here, not trusted to the probe.
+export const FREEZE_SOURCES = Object.freeze(['LOAF_SCRIPTS', 'LOAF_NO_SCRIPTS', 'LOAF_NO_FRAMES', 'LOAF_UNSUPPORTED', 'NO_FREEZES', 'NOT_MEASURED']);
+const FREEZE_NAME = /^[A-Za-z0-9._$<>-]{0,80}$/;
+const FREEZE_INVOKER = /^[a-z-]{1,32}$/;
+const ENTRY_TYPE = /^[a-z-]{1,40}$/;
+export function sanitizeFreezes(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !FREEZE_SOURCES.includes(raw.source)) return null;
+  const n = v => (Number.isFinite(v) && v >= 0 ? Math.round(v) : 0);
+  const script = x => x && typeof x === 'object' && typeof x.file === 'string' && FREEZE_NAME.test(x.file) && typeof x.fn === 'string' && FREEZE_NAME.test(x.fn)
+    && typeof x.invoker === 'string' && FREEZE_INVOKER.test(x.invoker);
+  return {
+    source: raw.source,
+    entryTypes: (Array.isArray(raw.entryTypes) ? raw.entryTypes : []).filter(t => typeof t === 'string' && ENTRY_TYPE.test(t)).slice(0, 24),
+    worst: (Array.isArray(raw.worst) ? raw.worst : []).filter(w => w && typeof w === 'object' && !Array.isArray(w)).slice(0, 5)
+      .map(w => ({ ms: n(w.ms), frames: n(w.frames), scripts: (Array.isArray(w.scripts) ? w.scripts : []).filter(script).slice(0, 3).map(x => ({ file: x.file, fn: x.fn, invoker: x.invoker, ms: n(x.ms) })) })),
+  };
+}
+
 /**
  * Only a known status, a code, a duration and numeric/boolean metrics survive. Anything else is dropped.
  * `allowDetail` (the probe list's `"detail": true`) lets a failing or not-run result keep a scrubbed `detail` map.
  */
-export function sanitizeResult(id, raw, { allowDetail = false } = {}) {
+export function sanitizeResult(id, raw, { allowDetail = false, allowFreezes = false } = {}) {
   const status = STATUSES.includes(raw?.status) ? raw.status : 'fail';
   let code = typeof raw?.code === 'string' && CODE.test(raw.code) ? raw.code : (status === 'pass' ? 'OK' : 'UNSPECIFIED');
   if (!STATUSES.includes(raw?.status)) code = 'BAD_PROBE_OUTPUT';
@@ -95,12 +117,14 @@ export function sanitizeResult(id, raw, { allowDetail = false } = {}) {
     else if (typeof v === 'number' && Number.isFinite(v)) metrics[k] = Math.round(v * 1000) / 1000;
   }
   const detail = allowDetail && status !== 'pass' ? sanitizeDetail(raw?.detail) : {};
-  return Object.keys(detail).length ? { id, status, code, durationMs, metrics, detail } : { id, status, code, durationMs, metrics };
+  const freezes = allowFreezes ? sanitizeFreezes(raw?.freezes) : null;
+  return { id, status, code, durationMs, metrics, ...(Object.keys(detail).length ? { detail } : {}), ...(freezes ? { freezes } : {}) };
 }
 
 /** Keep the rendered comment under budget: trim passing rows' metrics first, then the longest detail strings. */
 export function fitResults(results, size, budget = COMMENT_BUDGET) {
-  let out = results.map(r => ({ ...r, metrics: { ...r.metrics }, ...(r.detail ? { detail: { ...r.detail } } : {}) }));
+  let out = results.map(r => ({ ...r, metrics: { ...r.metrics }, ...(r.detail ? { detail: { ...r.detail } } : {}), ...(r.freezes ? { freezes: structuredClone(r.freezes) } : {}) }));
+  for (const r of out) { if (size(out) <= budget) return out; if (r.freezes) delete r.freezes; }   // Gate 0b: freezes go first
   for (const r of out) { if (size(out) <= budget) return out; if (r.status === 'pass' && Object.keys(r.metrics).length) r.metrics = {}; }
   while (size(out) > budget) {
     const withDetail = out.filter(r => r.detail && Object.keys(r.detail).length);
@@ -126,12 +150,12 @@ export function countResults(results) {
  * Build a receipt. `identity` comes from git: { commit, tree, dirty, head, expectedCommit }.
  * The receipt is INVALID (and says why) when the tree is dirty or HEAD is not the commit the stage names.
  */
-export function buildReceipt({ identity, stage, probeListSha256, mac, results, startedAt, finishedAt, detailFor = () => false }) {
+export function buildReceipt({ identity, stage, probeListSha256, mac, results, startedAt, finishedAt, detailFor = () => false, freezesFor = () => false }) {
   const reasons = [];
   if (!isSha(identity?.commit)) reasons.push('NOT_A_GIT_CHECKOUT');
   if (identity?.dirty) reasons.push('DIRTY_TREE');
   if (identity?.expectedCommit && identity.expectedCommit !== identity.commit) reasons.push('HEAD_MISMATCH');
-  let clean = results.map(r => sanitizeResult(r.id, r, { allowDetail: !!detailFor(r.id) }));
+  let clean = results.map(r => sanitizeResult(r.id, r, { allowDetail: !!detailFor(r.id), allowFreezes: !!freezesFor(r.id) }));
   const receipt = {
     schema: RECEIPT_SCHEMA,
     repo: REPOSITORY,
@@ -184,9 +208,9 @@ export function receiptShapeProblems(r) {
     for (const x of r.results) {
       if (!x || !PROBE_ID.test(x.id ?? '') || ids.has(x.id)) { p.push('RESULT_ID'); continue; }
       ids.add(x.id);
-      const hasDetail = 'detail' in x;
-      const expect = { id: x.id, status: x.status, code: x.code, durationMs: x.durationMs, metrics: x.metrics, ...(hasDetail ? { detail: x.detail } : {}) };
-      if (JSON.stringify(sanitizeResult(x.id, x, { allowDetail: hasDetail })) !== JSON.stringify(expect) || Object.keys(x).length !== (hasDetail ? 6 : 5)) p.push(`RESULT_SHAPE:${x.id}`);
+      const hasDetail = 'detail' in x, hasFreezes = 'freezes' in x;
+      const expect = { id: x.id, status: x.status, code: x.code, durationMs: x.durationMs, metrics: x.metrics, ...(hasDetail ? { detail: x.detail } : {}), ...(hasFreezes ? { freezes: x.freezes } : {}) };
+      if (JSON.stringify(sanitizeResult(x.id, x, { allowDetail: hasDetail, allowFreezes: hasFreezes })) !== JSON.stringify(expect) || Object.keys(x).length !== 5 + Number(hasDetail) + Number(hasFreezes)) p.push(`RESULT_SHAPE:${x.id}`);
     }
     if (JSON.stringify(countResults(r.results)) !== JSON.stringify(r.counts)) p.push('COUNTS');
   }
@@ -211,6 +235,20 @@ function failureDetailLines(results) {
   return out;
 }
 
+/** Gate 0b: what was running in the longest freezes, for the human part (the JSON carries the same). */
+function freezeLines(results) {
+  const rows = results.filter(r => r.freezes);
+  if (!rows.length) return [];
+  const out = ['**Longest screen freezes and what was running**', ''];
+  for (const r of rows) {
+    const f = r.freezes;
+    out.push(`- \`${r.id}\` · \`${f.source}\`${f.source === 'LOAF_UNSUPPORTED' ? ` · entry types offered: ${f.entryTypes.join(', ') || 'none'}` : ''}`);
+    for (const w of f.worst) out.push(`  - ${w.ms} ms · ${w.frames} frame${w.frames === 1 ? '' : 's'} · ${w.scripts.length ? w.scripts.map(x => `${x.fn || '(no name)'} in ${x.file || '(no file)'} (${x.invoker}, ${x.ms} ms)`).join('; ') : 'no scripts named'}`);
+  }
+  out.push('');
+  return out;
+}
+
 /** The GitHub comment: a short human summary, then the fenced JSON receipt between markers. */
 export function renderComment(receipt, { titles = {} } = {}) {
   const icon = { pass: 'PASS', fail: 'FAIL', 'not-run': 'NOT RUN' };
@@ -229,7 +267,8 @@ export function renderComment(receipt, { titles = {} } = {}) {
     ...rows,
     '',
     ...failureDetailLines(receipt.results),
-    (receipt.results.some(r => r.detail) ? 'Counts, timings, codes and scrubbed failure detail only.' : 'Counts, timings and codes only.') + ' Check this receipt without the owner: `npm run probe:verify -- --sha ' + receipt.commit + ' --stage ' + receipt.stage + '`',
+    ...freezeLines(receipt.results),
+    (receipt.results.some(r => r.detail) ? 'Counts, timings, codes and scrubbed failure detail only.' : 'Counts, timings and codes only.') + (receipt.results.some(r => r.freezes) ? ' Freezes: file and function names, invoker types and durations only.' : '') + ' Check this receipt without the owner: `npm run probe:verify -- --sha ' + receipt.commit + ' --stage ' + receipt.stage + '`',
     '',
     RECEIPT_OPEN,
     '```json',

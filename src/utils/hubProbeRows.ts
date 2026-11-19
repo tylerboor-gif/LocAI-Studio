@@ -11,6 +11,7 @@ import { largestToolResultTokens } from './hubToolResult';
 import { putBenchRun } from './tai/telemetry/client';
 import type { HubJob } from './hub';
 import type { RuntimeReceipt } from './artifactRuntimeHost';
+import type { Freezes } from './perf/longTasks';
 import { decisionTask } from './hubNextStep';
 import { proofCounts } from './hubProof';
 import { planCheck, liveNeeds } from './hubPlanCheck';
@@ -212,6 +213,12 @@ export interface TaiFacts {
   phase: string; estimateUsd: number | null;
   stats: { startedSwitchOn: boolean; startedLimitsSet: boolean; relayed: number; carried: number; spoken: number; fromFact: number; goByTai: number; carriedIds: readonly string[] };
 }
+/** v6.8.8 Gate 0b (item 5): was Go ever pressed on this job (by Ty or by TAI)? `consentAt` alone said no after a Stop,
+ *  because Stop withdraws the approval (a reopened job needs a fresh Go), so a job TAI pressed Go on and later stopped
+ *  read goPressed false beside goByTai true. Approval also leaves the authority envelope (never cleared) and a
+ *  "plan.approved" event. */
+export const goWasPressed = (job: Pick<HubJob, 'consentAt' | 'authorityEnvelope' | 'events'> | null | undefined): boolean =>
+  !!job && (!!job.consentAt || !!job.authorityEnvelope?.approvedAt || (job.events ?? []).some(e => e.type === 'plan.approved'));
 const cents = (n: number | null | undefined) => Math.max(0, Math.round((Number(n) || 0) * 100));
 /** Pure. `job` is the newest job TAI started (null when there is none). */
 export function taiRow(job: HubJob | null, f: TaiFacts, open: { total: number; kinds: Record<string, number> } | null = null, launcherWaitMs: number | null = null, longTasks: { count: number; worstMs: number } | null = null): TaiRow {
@@ -228,7 +235,7 @@ export function taiRow(job: HubJob | null, f: TaiFacts, open: { total: number; k
     planning: f.phase === 'planning', planReady: !!job && job.tasks.length > 0, estimateKnown: f.estimateUsd != null, estimateCents: cents(f.estimateUsd), perJobCents: cents(f.perJobUsd),
     estimateInsidePerJob: jobUsd != null && f.perJobUsd != null && jobUsd <= f.perJobUsd,
     todayCents: cents(f.todayUsd), perDayCents: cents(f.perDayUsd), todayInsidePerDay: f.perDayUsd != null && f.todayUsd <= f.perDayUsd, planCheckOk: !!check?.ok,
-    goPressed: !!job?.consentAt, goByTai: f.stats.goByTai > 0, waitingOnYou: ['asking', 'plan-ready', 'result', 'held'].includes(f.phase), accepted: f.phase === 'accepted', stopped: f.phase === 'stopped',
+    goPressed: goWasPressed(job), goByTai: f.stats.goByTai > 0, waitingOnYou: ['asking', 'plan-ready', 'result', 'held'].includes(f.phase), accepted: f.phase === 'accepted', stopped: f.phase === 'stopped',
     questionsAsked: memberQs.length + briefQs.length, questionsOpen: memberQs.filter(m => m.status === 'open').length + briefQs.filter(q => !q.answer).length,
     questionsRelayed: f.stats.relayed, answersCarried: f.stats.carried, answersSpoken: f.stats.spoken, answeredFromFact: f.stats.fromFact,
     answersReachedOnce: reached.filter(n => n === 1).length, answersReachedTwice: reached.filter(n => n > 1).length,
@@ -282,16 +289,19 @@ export function isFirstOpen(key: string): boolean { if (opened.has(key)) return 
 type Store = (run: Record<string, unknown>) => Promise<unknown>;
 
 /** A writer that stores a row only when it differs from the last one it stored. */
-export function probeRowWriter<T extends object>(suite: string, opts: { store?: Store; now?: () => number } = {}): (row: T) => boolean {
+/** v6.8.8 Gate 0b (item 4): the stored probe row may carry, BESIDE its numbers-and-flags metrics, what was running in the
+ *  five longest freezes (perf/longTasks.ts freezesBetween): file and function names, invoker types and durations only. */
+export interface ProbeRowExtra { freezes?: Freezes }
+export function probeRowWriter<T extends object>(suite: string, opts: { store?: Store; now?: () => number } = {}): (row: T, extra?: ProbeRowExtra) => boolean {
   const runId = `${suite}-${Date.now().toString(36)}`;
   let last = '';
-  return row => {
-    const key = JSON.stringify(row);
+  return (row, extra = {}) => {
+    const key = JSON.stringify([row, extra.freezes ?? null]);
     if (key === last) return false;
     last = key;
     const source = typeof __LOCAI_SOURCE__ === 'undefined' ? { commit: 'unknown', tree: 'unknown', dirty: true } : __LOCAI_SOURCE__;
     const at = (opts.now ?? Date.now)();
-    void Promise.resolve((opts.store ?? putBenchRun)({ id: `${runId}-${at}`, kind: 'probe', suiteId: suite, at, event: suite, runId, source, metrics: row })).catch(() => null);
+    void Promise.resolve((opts.store ?? putBenchRun)({ id: `${runId}-${at}`, kind: 'probe', suiteId: suite, at, event: suite, runId, source, metrics: row, ...(extra.freezes ? { freezes: extra.freezes } : {}) })).catch(() => null);
     return true;
   };
 }

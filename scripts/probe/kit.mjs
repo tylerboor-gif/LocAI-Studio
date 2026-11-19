@@ -35,6 +35,7 @@ export function probeListProblems(list) {
     if (!['any', 'darwin', 'linux'].includes(d?.platform)) p.push(`${id}: platform must be any, darwin or linux`);
     if (!(Number.isFinite(d?.timeoutSec) && d.timeoutSec > 0 && d.timeoutSec <= 3600)) p.push(`${id}: timeoutSec 1..3600`);
     if ('detail' in (d ?? {}) && typeof d.detail !== 'boolean') p.push(`${id}: detail must be true or false`);
+    if ('freezes' in (d ?? {}) && typeof d.freezes !== 'boolean') p.push(`${id}: freezes must be true or false`);
   }
   for (const [stage, ids] of Object.entries(list.stages)) {
     if (!isStage(stage)) p.push(`bad stage name ${stage}`);
@@ -216,7 +217,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
-  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true });
+  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true, freezesFor: pid => list.probes[pid]?.freezes === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });
   const findings = privacyFindings(comment);

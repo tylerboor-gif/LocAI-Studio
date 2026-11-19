@@ -294,16 +294,31 @@ const NEED_WORDS: Record<NeedItem['kind'], (n: number) => string> = {
 export function NeedsYouStrip({ items, onOpen, pulse, jobId }: { items: NeedItem[]; onOpen: (item: NeedItem) => void; pulse?: { jobId: string; kind: NeedItem['kind'] } | null; jobId?: string }) {
   const ordered = jobId ? items.filter(i => i.jobId === jobId) : items;
   if (!ordered.length) return null;
+  /* v6.8.8 Gate 0b (item 2): ONE pill per job, its reasons said together ("1 question waiting and checks failed ·
+     your call"). needsYou() gives one item per reason; before this each reason was its own pill, so one open job showed
+     two. The pill's own kind is the one the next step pulses, else the most pressing (needsYou's order). */
+  const groups: NeedItem[][] = [];
+  for (const item of ordered) {
+    const g = groups.find(x => x[0].jobId === item.jobId);
+    if (g) g.push(item); else groups.push([item]);
+  }
   return (
-    <nav className="hub-needs-you" aria-label="Needs you" data-needs-you={ordered.length}>
+    <nav className="hub-needs-you" aria-label="Needs you" data-needs-you={groups.length}>
       <span className="hub-needs-you-h">Needs you</span>
-      {ordered.map(item => (
-        <button key={`${item.jobId}:${item.kind}`} type="button" className={`hub-chip hub-need k-${item.kind}${pulse && pulse.jobId === item.jobId && pulse.kind === item.kind ? ' is-next' : ''}`} data-need={item.kind}
-          data-need-mine={item.jobId === jobId ? '' : undefined}
-          data-need-next={pulse && pulse.jobId === item.jobId && pulse.kind === item.kind ? '' : undefined} data-need-job={item.jobId} onClick={() => onOpen(item)}>
-          <strong>{item.jobName}</strong> · {NEED_WORDS[item.kind](item.count)}
-        </button>
-      ))}
+      {groups.map(g => {
+        const job = g[0].jobId;
+        const lead = (pulse && pulse.jobId === job && g.find(i => i.kind === pulse.kind)) || g[0];
+        const next = !!pulse && pulse.jobId === job && lead.kind === pulse.kind;
+        const reasons = g.map(i => NEED_WORDS[i.kind](i.count));
+        return (
+          <button key={job} type="button" className={`hub-chip hub-need k-${lead.kind}${next ? ' is-next' : ''}`} data-need={lead.kind}
+            data-need-kinds={g.map(i => i.kind).join(' ')}
+            data-need-mine={job === jobId ? '' : undefined}
+            data-need-next={next ? '' : undefined} data-need-job={job} onClick={() => onOpen(lead)}>
+            <strong>{g[0].jobName}</strong> · {reasons.length > 1 ? `${reasons.slice(0, -1).join(', ')} and ${reasons[reasons.length - 1]}` : reasons[0]}
+          </button>
+        );
+      })}
     </nav>
   );
 }

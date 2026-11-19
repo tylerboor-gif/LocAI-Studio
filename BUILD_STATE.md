@@ -1,3 +1,12 @@
+# v6.8.8 Gate 0b - three things Gate 0 left, and one measurement (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
+
+Branch `claude/zealous-lamport-joay5y`; base `89b2064e`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance; the milestone grid was not run. Desk Lab is another session's work on this same branch and is not described here. Details: `docs/build-contract/v6.8.8/GATE_0B.md`.
+
+- **Changed:** "Waiting on you" no longer drawn over the card's status line (1); one "Needs you" pill per job (2); a job that ended before a restart is not put back on TAI's board, so it is not announced again or listed under "What TAI is working on" (3; within one session an accepted job still shows once on Today, Gate 8's design, Ty to decide); probe rows for `hub-tai-start`, `hub-tai-answer` and `hub-chess-build` carry the script and function names from long freezes, nothing else (4; measurement only); `goPressed` stays true after a Stop (5). New tests `tests/hub-execution/v688-gate0b.ts`, `tests/mounted-ui/v688-gate0b.tsx` (in `V688_REGRESSIONS`), `scripts/probe/freezes.test.mjs`.
+- **Verified on Linux:** typecheck, build, the touched test files (all pass except the registered `v6875-gate8` failure), probe script tests 360/360, preflight `PREFLIGHT_METADATA_PASS`, `check-no-artifacts` OK. Item 1 measured in headless Chromium (list at 236 and 200 px, light and dark).
+- **Not verified:** the Mac (owner check pending); whether the freezes record names real scripts (needs a `hub-tai` receipt from the Mac). Boot check and pre-push quick lane: PRE-PUSH PASS (boot check 62 views, 113 test files); the 265 files left to the push are sandbox-ci's.
+- **Carried, not touched:** pressing Stop while TAI's plan is being made can throw an uncaught "Stopped by the owner." from the lease guard (`src/utils/hubOwnership.ts:37`, inside an IndexedDB callback). Hub engine code; later Hub build.
+
 # v6.8.8 Gate 0 - what v6.8.7.5 left behind (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; product code at `177689fe`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_0.md`.

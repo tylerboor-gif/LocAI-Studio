@@ -1,0 +1,9 @@
+/* ── 89-v688-gate0b.css (v6.8.8 Gate 0b) — Hub cosmetic correctives ── */
+
+/* Item 1: the job card is a two-column grid (the 8 px status dot, then the text). The "Waiting on you" mark had no place
+   of its own, so the grid put it in the next free cell: the 8 px dot column of the second row. It overflowed from there
+   across the status-and-spend line, and both were unreadable. The text column now holds three rows: the name, the status
+   line, then the mark on a line of its own. */
+.hub-job > .hub-job-name { grid-column: 2; grid-row: 1; min-width: 0; }
+.hub-job > .hub-job-meta { grid-column: 2; grid-row: 2; min-width: 0; }
+.hub-job > .hub-waiting.in-list { grid-column: 2; grid-row: 3; justify-self: start; margin: 3px 0 1px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

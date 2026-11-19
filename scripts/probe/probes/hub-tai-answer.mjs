@@ -1,7 +1,7 @@
 // v6.8.7.5 Gate 8 — stage hub-tai, part `answer`: a crew member's question was relayed to Ty by TAI, and Ty's spoken answer
 // reached the member once. Read from the row TAI's Hub bridge wrote for this commit (hub-tai-lib.mjs). One instruction,
 // one "y". A job in which nobody asked is a FAIL with a code (the row explains it), never "not run".
-import { askAndRead, notRunOf, say } from './hub-rows.mjs';
+import { askAndRead, freezesOf, notRunOf, say } from './hub-rows.mjs';
 import { SUITE, WHERE, metricsOf } from './hub-tai-lib.mjs';
 
 export const OWNER_TIME = 'Expected owner time: under a minute (after you answered a question by voice in Checkpoint 4).';
@@ -26,5 +26,5 @@ export async function run(ctx) {
   const r = await askAndRead(ctx, { suite: SUITE, ask: ASK, ready: m => m?.startedByTai === true && (m?.answersCarried ?? 0) > 0, waitingFor: 'TAI’s counts for a Hub job in which TAI carried your answer back' });
   const nr = notRunOf(r); if (nr) return nr;
   const out = classifyAnswer(r.row, r.rows);
-  return { ...out, metrics: { ...out.metrics, waitedMs: r.waitedMs } };
+  return { ...out, metrics: { ...out.metrics, waitedMs: r.waitedMs }, ...freezesOf(r.row) };
 }

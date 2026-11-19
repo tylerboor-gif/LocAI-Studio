@@ -101,6 +101,13 @@ export async function syncTaiHub(deps: BridgeDeps = {}): Promise<void> {
   const now = taiHubJobs(), ids = new Set(now.map(j => j.id));
   for (const job of now) {
     const v = taiHubView(job), summary = job.summary?.trim().slice(0, 600) || null, stopped = stoodDownLine(job);
+    /* v6.8.8 Gate 0b (item 3) — a job that had already ended (accepted, or stopped) before this run of LocAI first saw it
+       is not put on TAI's board. Every job TAI ever started stays in the Hub, so after each restart this pass mirrored the
+       old accepted ones as new rows: ended "now", "You asked", with a result. The standing layer (standing/live.ts) speaks
+       any finished row with a result it has not said in this run, so TAI said the old acceptance aloud again, and Today
+       listed it under "What TAI is working on". A job that ends while its row is on the board still moves to done/stopped
+       there (Gate 8): that is the one time it is said. */
+    if ((v.state === 'done' || v.state === 'cancelled') && !queue.get(hubRowId(job.id))) continue;
     queue.mirror({ id: hubRowId(job.id), kind: HUB_JOB_KIND, title: `Hub job: ${job.name}`, state: v.state, progress: stopped ? `${stopped} ${v.line}` : v.line, createdAt: job.tai!.startedAt, hub: { jobId: job.id },
       result: v.phase === 'accepted' ? (summary ?? 'Accepted.') : v.phase === 'result' ? summary : null }, () => { standDown(job.id); pokeTaiHub(); });
   }

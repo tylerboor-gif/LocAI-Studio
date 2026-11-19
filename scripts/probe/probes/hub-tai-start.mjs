@@ -4,7 +4,7 @@
 //
 // "Not run" is kept for the cases with nothing to read (LocAI not running, nobody at the keyboard, a skip, no row for
 // this commit). Everything the row can explain is a FAIL with a code, including a plan that is still being made.
-import { askAndRead, notRunOf, say } from './hub-rows.mjs';
+import { askAndRead, freezesOf, notRunOf, say } from './hub-rows.mjs';
 import { SUITE, WHERE, metricsOf } from './hub-tai-lib.mjs';
 
 export const OWNER_TIME = 'Expected owner time: under a minute (after the job in Checkpoint 4).';
@@ -29,5 +29,5 @@ export async function run(ctx) {
   const r = await askAndRead(ctx, { suite: SUITE, ask: ASK, ready: m => m?.startedByTai === true && m?.planReady === true && m?.planning !== true, waitingFor: 'TAI’s counts for a Hub job TAI started whose plan is ready' });
   const nr = notRunOf(r); if (nr) return nr;
   const out = classifyStart(r.row, r.rows);
-  return { ...out, metrics: { ...out.metrics, waitedMs: r.waitedMs } };
+  return { ...out, metrics: { ...out.metrics, waitedMs: r.waitedMs }, ...freezesOf(r.row) };
 }
