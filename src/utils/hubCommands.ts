@@ -405,8 +405,9 @@ export function hubCommands(deps: HubEngineDeps) {
   /** Attach files from the thread's reply box. Before Go they are held on this Mac; after Go the press is your say-so and
    *  the crew may read them at once. */
   async function attach(jobId: string, files: readonly AttachedFile[]): Promise<CommandResult & { held?: boolean; problems?: string[] }> {
-    if (!jobOf(jobId)) return refuse(GONE);
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
     if (!files.length) return refuse('Choose a file first.');
+    if (isHistoricalJob(job)) return refuse('This job is settled. Start a new job (or a revision) to give the crew files.');
     const r = await attachToJob(hubThreadStore, jobId, files, 'thread');
     return r.ok ? { ok: true, held: r.held, problems: r.problems } : { ok: false, reason: r.reason, problems: r.problems };
   }
