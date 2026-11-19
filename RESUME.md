@@ -1,4 +1,4 @@
-# v6.8.8 - Gate 0, Gate 0b, D0 and D1 (parts 1 and 2) built, owner checks pending
+# v6.8.8 - Gate 0, Gate 0b, D0, D1 and U1 part 1 built, owner checks pending
 
 **NOT RELEASED · NOT QUALIFIED.** Block D step D1 is built and checked on Linux only: part 1 (the cut-out, corrected from Ty's receipt on 9cab4d60: size judged in palm lengths of the holding hand, the desk rule fixed) and part 2 (guided capture and the turntable). Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0, Gate 0b, Block D step D0 and D1 are built on branch `claude/zealous-lamport-joay5y` (each session report names its candidate, the branch tip at its push). Swift not compiled here; **nothing here is owner-Mac acceptance.** The owner checks for Gate 0, Gate 0b, D0 and D1 are pending.
 
@@ -11,6 +11,8 @@
 - Carried, not touched: pressing Stop while TAI's plan is being made can throw an uncaught "Stopped by the owner." from the lease guard (`src/utils/hubOwnership.ts:37`). Hub engine code; worth a look in the later Hub build.
 - Boot check and pre-push quick lane for Gate 0b: PRE-PUSH PASS after merging D0 (boot check 62 views, 113 test files; 287 left to sandbox-ci).
 
+**U1 part 1** ([GATE_U1](docs/build-contract/v6.8.8/GATE_U1.md)), TAI's own screens, built on the branch, Linux-checked only, owner check pending: Mini TAI names what TAI is doing (no stale "Simulation · completed"); an accepted, rejected or stopped Hub job leaves Today at once (Activity history keeps it); "Said by your automations" moved to Automations and the Vision fold shows once; Apple Cloud is one three-way choice; older switches on those panels are the shared Toggle.
+
 Read: [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
 [GATE_0](docs/build-contract/v6.8.8/GATE_0.md) ·
 [build plan](docs/build-contract/v6.8.8/LocAI_v6_8_8_BUILD_PLAN_LOCKED_2026-11-19.md) ·
@@ -22,7 +24,8 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 2. The planner reads it and sets the four capture thresholds and the corrected cut's limits from the receipt.
 3. D2 is not started.
 4. Gate 0's owner check (end of GATE_0, about 8 minutes, a few cents) and Gate 0b's (end of GATE_0B; its item 4 waits for a Hub job while Ty uses TAI) are still pending.
-5. Gemini 404-counted-as-deleted and the later Hub build's items stay carried (see GATE_0, "Not done, and why").
+5. Ty runs U1's owner check (end of GATE_U1, about 4 minutes, free).
+6. Gemini 404-counted-as-deleted and the later Hub build's items stay carried (see GATE_0, "Not done, and why").
 
 ## Answered by Ty (2026-11-19)
 
@@ -31,6 +34,8 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 
 ## Questions for Ty
 
+- **Activity history keeps an ended Hub job only until LocAI restarts (the Hub keeps it always). Is that enough, or should it keep a record across restarts?**
+- **A job of TAI's own that you cancel still shows on Today as Cancelled; should it leave at once too?**
 - **The corrected cut's limits (0.1 to 12 square palms, surface 0.85, crop 2.5 palms) are first values; set them from the Checkpoint D1 receipt?**
 - **The capture thresholds (sharp 1.5, short side 48 px, hand share 0.85, difference 0.08) are first values; set them from the Checkpoint D1 receipt?**
 - **The line TAI can say after you answer a Lead's brief question** ("Waiting on you: the job needs setting up"): fix it in Block U?

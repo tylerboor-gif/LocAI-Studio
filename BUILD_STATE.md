@@ -1,3 +1,12 @@
+# v6.8.8 U1 part 1 - TAI's own screens (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
+
+Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_U1.md`.
+
+- **Changed:** Mini TAI shows a line naming what TAI is doing (from his job board); the simulation line and Stop show only while a simulation runs. Accepted, rejected and stopped Hub jobs leave Today at once (Activity history still lists them until a restart); a rejected job now ends on TAI's side (it was read as "complete"). "Said by your automations" moved from Activity to What TAI can do > Automations; the Vision fold shows once, on Discover. Apple Cloud is one three-way control. Older switches on the Apple Cloud, MacGPT and What TAI can do panels are the shared Toggle.
+- **Verified on Linux:** typecheck; new `v688-u1` (mounted-ui 6 proofs, hub-execution 1); updated Gate 8, capability-surfaces and r2-corrections tests; preflight pass. `tests/hub-execution/v6875-gate8.ts` still fails the known way.
+- **Not verified:** anything on the Mac; the look in light and dark. Boot check and pre-push lane: see the session report.
+- **Not done:** the phrase table in `taiHub.ts` got one entry for rejected jobs; TAI's turn decision is otherwise untouched, for the later session that owns it.
+
 # v6.8.8 Block D step D1, part 2 - guided capture and the turntable (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D1 pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D1.md`.
