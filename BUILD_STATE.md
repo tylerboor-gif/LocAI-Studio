@@ -1,3 +1,12 @@
+# v6.8.8 Block D, D0 - measure the held-object cut-out (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D0 pending)
+
+Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D0.md`.
+
+- **Changed:** GATE_D0 section 1 names, from the code, what decides "no-foreground" and "too-big". The Desk Lab has a "Measure held objects" switch (off by default; off, the track call is unchanged). On, LocAI Senses measures each more-sides try four ways (crop or whole frame, hand taken away by capsules or by Apple's person mask) and, with a close-up camera chosen, one close-up still per try; the page records `desk-side-measure` rows of numbers and closed-list codes. New probe stage `desk-3-capture-measure` (report-only). The probe kit now speaks at least every 20 s (was 30 s), in every stage. Swift changed in `DeskMemory.swift`, `DeskVision.swift`, `HandPoseModule.swift`, `ObjectLiftModule.swift`. New test `tests/live-session/v688-desk-measure.ts` (in `V688_REGRESSIONS`), `scripts/probe/desk-3.test.mjs`.
+- **Verified on Linux:** typecheck, build and boot check (62 views), the new test files, the JS side of `v6873-desk-memory` (including the measured cut equal to the side cut), desk watch and tracker tests, probe tests 118/118. Quick lane verdict in GATE_D0 section 5.
+- **Not verified:** anything on the Mac; the Swift compile (NONE of it compiled here; the sandbox Mac CI compiles it on push, not read); `swift_matches_the_twin` (NOT RUN, no swiftc); how Apple's masks really behave on held objects; the timing cost of measuring (estimated at a few hundred ms per try, not measured).
+- **Not done:** D1 is not started (the planner names the cause from the Checkpoint D0 receipt first); the `desk-1` steps that never ran (`desk-objects`, `desk-pickup`, `desk-replay`) and `pickup-b` were not re-run.
+
 # v6.8.8 Gate 0 - what v6.8.7.5 left behind (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; product code at `177689fe`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_0.md`.
