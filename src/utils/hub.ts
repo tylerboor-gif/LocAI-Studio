@@ -30,6 +30,10 @@ import { isRemoteLaneJob, remoteExecutionCopies, remoteLaneProblem, isRemoteLane
 import { healRemoteEnroll, healRemoteStatus } from './healClient';
 import { writerMayStart } from './hubWriterLock';
 import { providerCopyLine, providerStopLine } from './providerCopy';
+import { capToolResult, shapeToolCall, toolCallRecord, TOOL_RESULT_CAP_CHARS } from './hubToolResult';
+import { repoPlanRange, planningLimit, PlanningLimitError, type PlanBudget } from './hubPlanBudget';
+import { remoteCallPreview, remoteCallLine, RemoteCallLimitError } from './hubRemoteCall';
+import { executionAllowance } from './executionAllowance';
 import { fileBytes, type ExecutionFile } from './executionFiles';
 import { verifyExecutionOutputs } from './executionVerification';
 import { billingReceiptFields } from './billingReceipt';
@@ -285,7 +289,7 @@ export interface HubTask {
   /** What the role is doing right now: 'thinking' or a tool name. */
   activity?: string;
   /** Tool calls this task made, newest last. */
-  toolLog?: Array<{ at: number; name: string; detail: string; ok: boolean }>;
+  toolLog?: Array<{ at: number; name: string; detail: string; ok: boolean; /** Gate 7 corrective 2: the result's size and whether LocAI cut it */ chars?: number; tokens?: number; cut?: boolean }>;
   /** Provider prose is a report; these fields are locally observed evidence. */
   observedWork?: string[];
   finalOutcome?: 'unreviewed' | 'accepted' | 'verified' | 'rejected' | 'failed' | 'blocked' | 'abandoned';
@@ -576,6 +580,15 @@ export interface HubJob {
   liveProof?: import('./hubProof').LiveProofConsent;
   /** v6.8.7.5 Gate 1 — only what exists nowhere else: owner notes, member questions, answers, side replies (hubThread.ts). */
   thread?: import('./hubThread').HubThreadMessage[];
+  /** v6.8.7.5 Gate 7 corrective 2 — the code map block the Lead plans a repository job from (hubPlanMap.ts), and the
+   *  estimate and limit the last planning attempt ran under (hubPlanBudget.ts). */
+  planMap?: import('./hubPlanBudget').StoredPlanMap;
+  planBudget?: import('./hubPlanBudget').PlanBudget;
+  /** v6.8.7.5 Gate 7 corrective 2, item 10 — what each remote worker call carried and its estimate, recorded before it was sent. */
+  remoteCalls?: import('./hubRemoteCall').RemoteCallPreview[];
+  /** v6.8.7.5 Gate 7 corrective 2 — the file-tool calls of planning turns (a planning turn has no task): name, argument
+   *  summary, the size of each result. */
+  planToolLog?: Array<import('./hubToolResult').ToolCallRecord & { stage: string; roleId: string }>;
   /** v6.8.7.5 Gate 7 — a job started from a GitHub ticket (hubBuild.ts): the consent you gave at Go, the remote check receipts,
    *  the diff summary and the draft pull request. Absent on every other job. */
   build?: import('./hubBuildThread').HubBuildRecord;
@@ -1626,7 +1639,7 @@ export function isHistoricalJob(job: HubJob): boolean {
   return job.status === 'done' && !job.finalReview?.artifactIds.length;
 }
 /* v6.8.7.5 Gate 1 — `thread` is additive like `log`: the owner may still ask a member "why did you do it that way?" after the job settles. */
-const HISTORY_WRITABLE = new Set<keyof HubJob>(['archivedAt', 'events', 'log', 'recoveryLog', 'totalUsd', 'spendByRole', 'spendEvidence', 'updatedAt', 'thread',
+const HISTORY_WRITABLE = new Set<keyof HubJob>(['archivedAt', 'events', 'log', 'recoveryLog', 'totalUsd', 'spendByRole', 'spendEvidence', 'updatedAt', 'thread', 'planBudget',
   /* v6.8.7.5 Gate 7 — a ticket job's record of what happened after the run ended: the diff summary and the draft pull request. It changes no task, evidence or spend. */
   'build']);
 let historyRefusals = 0;
@@ -1770,6 +1783,13 @@ export function audioAssignmentBrief(job: HubJob): string {
 export function planRange(job: HubJob): { low: number; high: number } {
   const lead = job.roles.find(r => r.kind === 'lead') ?? (job.roles.length===1?job.roles[0]:undefined);
   if (!lead?.model) return { low: 0, high: 0 };
+  /* v6.8.7.5 Gate 7 corrective 2 — a job on a staged repository copy is estimated from what its planning turn carries (the
+     map entries, the issue, the sheet and tool schemas, and a few range reads), not the plain-job figure. */
+  if (job.codeJob?.staged) {
+    const r = repoPlanRange({ provider: lead.provider, model: lead.model, goalChars: job.goal.length, rosterChars: rosterText(job).length, mapChars: job.planMap?.text.length ?? 0 });
+    const verifierUsd = estimateTurn(lead.provider, lead.model, 2000 + job.goal.length, Math.round(1600 * reasoningFactor(lead.provider, lead.model)));
+    return { low: r.low, high: r.high + verifierUsd };
+  }
   const chars = 1200 + job.goal.length + rosterText(job).length + filesIndex(job, projectFor(job)).length;
   const think = reasoningFactor(lead.provider, lead.model);
   const low = estimateTurn(lead.provider, lead.model, chars, Math.round(1200 * think));
@@ -3319,6 +3339,18 @@ async function runHubWorkerTurnInner(
   if(taskNeedsExecution(job,task)&&task&&traceKind==='worker'){const contract=hubExecutionContract(job,role,task);const resolved=resolveExecutionEnvironment(registryKeyFor(role.provider),role.model,'hub',contract.requirements,contract.config!.environmentId,contract.config!.allowance?.network);if(!resolved.environment)throw new ProviderExecutionError({provider:registryKeyFor(role.provider),environmentId:contract.config!.environmentId,stage:'environment-selection',failureClass:'invalid-config',retryable:false,requestStarted:false,message:`Execution capability mismatch: ${resolved.missing.join(', ')}`});if(isRemoteLaneJob(job)){const problem=remoteLaneProblem(job);if(problem||resolved.environment.id!==job.codeJob?.remote?.environmentId)throw new ProviderExecutionError({provider:registryKeyFor(role.provider),environmentId:resolved.environment.id,stage:'environment-selection',failureClass:'invalid-config',retryable:false,requestStarted:false,message:problem??`Remote-verified jobs run only in ${job.codeJob?.remote?.environmentId}, the environment approved for source egress.`});}}
   /* v6.8.4.3 D1 — remote-verified jobs swap the contained copies for ONE launcher-built transfer and ONE returned checkpoint. */
   const contained = taskNeedsExecution(job,task) && job.codeJob && task && traceKind === 'worker' ? (isRemoteLaneJob(job) ? await remoteExecutionCopies(job, role, task, signal) : await containedExecutionCopies(job, role, task)) : undefined;
+  /* v6.8.7.5 Gate 7 corrective 2, item 10 — before a remote worker call is sent: what it carries and its estimate, from the
+     request just built, shown in the conversation and checked against what is left under the job's ceiling. */
+  if (contained && task && isRemoteLaneJob(job)) {
+    const live = jobs.find(j => j.id === job.id) ?? job;
+    const preview = remoteCallPreview({ taskId: task.id, roleId: role.id, provider: role.provider, model: role.model, environmentId: job.codeJob?.remote?.environmentId ?? '',
+      promptChars: system.length + JSON.stringify(requestMessages).length + JSON.stringify(requestFileTools ?? []).length,
+      fileBytes: contained.files.map(f => f.dataBase64 ? Math.floor(f.dataBase64.length * 3 / 4) : f.text.length),
+      maxAgentTokens: executionAllowance(hubExecutionContract(job, role, task).config?.allowance).maxAgentTokens, jobCeilingUsd: live.settings.jobCeilingUsd, jobSpentUsd: live.totalUsd });
+    patchJob(job.id, j => ({ remoteCalls: [...(j.remoteCalls ?? []), preview].slice(-40) }));
+    logJob(job.id, { kind: preview.sent ? 'info' : 'error', roleId: role.id, taskId: task.id, text: remoteCallLine(preview) });
+    if (!preview.sent) throw new RemoteCallLimitError(preview);
+  }
   const owner=controllers.get(job.id);if(owner)await assertJobLease(owner.lease);
   signal.throwIfAborted();
   const requestsBeforeTurn=new Set(budgetSnapshot(budgetRefs[0]).requests.map(r=>r.id));
@@ -3396,15 +3428,19 @@ async function runHubWorkerTurnInner(
       const checking = turn.isAskOwner(name) ? null : selfCheck?.(name) ?? null;
       const out = turn.isAskOwner(name) ? await turn.askOwner(String(args.question ?? ''), signal)
         : checking ? await checking
-        : await fileToolFor(job, role, task ?? { id: 'plan', title: 'planning', detail: '', roleId: role.id, status: 'doing', dependsOn: [], createdBy: 'lead', order: 0, spendUsd: 0 })(name, args);
-      const detail = Object.entries(args).map(([k, v]) => `${k}: ${String(v).slice(0, 60)}`).join(' · ');
-      patchTask({
+        : await fileToolFor(job, role, task ?? { id: 'plan', title: 'planning', detail: '', roleId: role.id, status: 'doing', dependsOn: [], createdBy: 'lead', order: 0, spendUsd: 0 })(name, shapeToolCall(name, args, traceKind === 'planning'));
+      /* v6.8.7.5 Gate 7 corrective 2 — ONE place, every role: the result is capped, and the call is recorded with its size.
+         A planning turn has no task, so its calls are kept on the job (planToolLog). */
+      const capped = capToolResult(name, out);
+      const record = toolCallRecord(name, args, out, capped.text, capped.cut);
+      if (task) patchTask({
         activity: 'thinking',
-        toolLog: [...((jobs.find(j => j.id === job.id)?.tasks.find(t => t.id === task?.id)?.toolLog) ?? []),
-          { at: Date.now(), name, detail: detail.slice(0, 200), ok: !/^(Refused|No file|Could not|repo_\w+ failed)/.test(out) }].slice(-30),
+        toolLog: [...((jobs.find(j => j.id === job.id)?.tasks.find(t => t.id === task?.id)?.toolLog) ?? []), record].slice(-30),
       });
+      else patchJob(job.id, j => ({ planToolLog: [...(j.planToolLog ?? []), { ...record, stage: options.operation?.stage ?? traceKind, roleId: role.id }].slice(-60) }));
+      if (capped.cut) logJob(job.id, { kind: 'info', roleId: role.id, taskId: task?.id, text: `${role.name}: ${name} returned ${record.chars.toLocaleString('en-US')} characters; LocAI cut it to ${TOOL_RESULT_CAP_CHARS.toLocaleString('en-US')} and told the model how to ask for a range.` });
       /* Steer now — the owner's note rides this tool result, once. */
-      return turn.withSteer(out);
+      return turn.withSteer(capped.text);
     },
   };
   await whileOpen('hub', () => deps.runTurn(turnArgs));
@@ -3501,6 +3537,10 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   if (!lead.model) { logJob(jobId, { kind: 'error', text: 'The Lead has no model. Pick one on the Team tab.' }); return; }
   if (isJobBusy(jobId)) { logJob(jobId, { kind: 'info', text: 'This job is already busy; planning was not started twice.' }); return; }
   const owned = await claimController(jobId, 'planning');if(!owned)return;
+  const planSpentBefore = job.totalUsd;
+  /* v6.8.7.5 Gate 7 corrective 2 — a repository job is planned from the code map. Read here too, so Retry planning on a job
+     made before this change takes the same path. */
+  if (job.codeJob?.staged && !(job.planMap && job.planMap.at >= job.codeJob.staged.at)) { const { ensurePlanMap } = await import('./hubPlanMap'); await ensurePlanMap(jobId); job = jobs.find(j => j.id === jobId) ?? job; }
   const ctrl = owned.ctrl;
   patchJob(jobId, { status: 'planning' });
   emitHubEvent(jobId, 'plan.started');
@@ -3510,6 +3550,7 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   const codeNote = job.codeJob
     ? `\n\nCONTAINED CODE JOB (${job.codeJob.mode}). Workers read the FIXED COPY with workspace_search/workspace_read${job.codeJob.mode === 'fix' ? ' and change it only with workspace_write/workspace_edit' : '; nobody changes code (reports go to job_report_write)'}. No installs, no network, no live repository writes.${job.codeJob.profile ? ` LocAI verifies the change with the approved profile: ${job.codeJob.profile.required.join(' → ')}${job.codeJob.profile.advisory.length ? ` (advisory: ${job.codeJob.profile.advisory.join(', ')})` : ''}. Do not add a "run the tests" task; that is automatic.` : ''}${job.codeJob.targetVersion ? ` Target version: ${job.codeJob.targetVersion}.` : ''}`
     : '';
+  const mapNote = job.codeJob && job.planMap ? `\n\n${job.planMap.text}` : job.codeJob?.staged ? `\n\nThe code map of the staged copy could not be read. Use workspace_search, and workspace_read with "from" and "to"; do not read whole files or list the whole tree.` : '';
   const audioPlanRule = job.settings.audioSource
     ? '\nAn Audio Clip Source is attached. Set "requiresAudio": true ONLY on each task that must receive those bytes; omit it from every other task.'
     : '';
@@ -3519,7 +3560,7 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   const outputContract = planStructuredOutputFor(lead.provider, lead.model);
   const mayAsk = !job.pendingPlanRevision && mayAskQuestions(job.brief) && outputContract.strategy === 'strict-json-prompt';
   const briefBlock = job.brief ? `\n\n${briefPromptBlock(job.brief, { mayAsk })}` : '';
-  const user = `GOAL:\n${job.goal}${codeNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"behavioral","verification":"how it is checked","required":true,"mechanism":"host-script"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
+  const user = `GOAL:\n${job.goal}${codeNote}${mapNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"behavioral","verification":"how it is checked","required":true,"mechanism":"host-script"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
 
   /* ── §5.2 — HOW DO WE ASK FOR JSON ON *THIS* ROUTE? ──────────────────────
      Provider-native structured output is used only where LocAI's ACTUAL Hub
@@ -3587,9 +3628,18 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   const protocolStage: ProtocolStage = job.pendingPlanRevision ? 'revision' : 'plan';
   const revisionInstruction = job.pendingPlanRevision?.instruction;
   const recordAttempt = (rec: HubProtocolAttempt) => patchJob(jobId, j => ({ protocolAttempts: [...(j.protocolAttempts ?? []), rec].slice(-PROTOCOL_ATTEMPTS_KEEP) }));
+  /* v6.8.7.5 Gate 7 corrective 2 — the planning limit: twice the top of the estimate shown on the button, never above 25%
+     of the job's ceiling. Every planning call of this attempt is admitted against it BEFORE it is sent (one hard budget
+     for the attempt, so the calls together cannot pass it). Over the limit, planning stops and says what the call would
+     cost and why. Nothing is retried. */
+  const shownEstimate = planRange(job);
+  const planBudget: PlanBudget = { at: Date.now(), estimateLowUsd: shownEstimate.low, estimateHighUsd: shownEstimate.high, limitUsd: planningLimit(shownEstimate.high, job.settings.jobCeilingUsd), jobCeilingUsd: job.settings.jobCeilingUsd };
+  const planBudgetRef = { id: `hub:${jobId}:planning:${planBudget.at.toString(36)}`, mode: 'hard' as const, ceilingUsd: planBudget.limitUsd };
   const planTurn = async (prompt: string, operation: { stage: string; parent?: string; reason?: string }) => {
     beginJobCall(jobId, 'planning', lead);
-    const r = await runHubWorkerTurn(deps, job, lead, null, system, prompt, ctrl.signal, 'planning', { operation }).finally(() => endJobCall(jobId, 'planning'));
+    const r = await runHubWorkerTurn(deps, job, lead, null, system, prompt, ctrl.signal, 'planning', { operation, ...(planBudget.limitUsd > 0 ? { extraBudget: planBudgetRef } : {}) })
+      .catch(e => { const b = e as { budgetId?: string; estimatedUsd?: number; remainingUsd?: number }; if (b?.budgetId === planBudgetRef.id) throw new PlanningLimitError(Number(b.estimatedUsd) || 0, Math.max(0, planBudget.limitUsd - (Number(b.remainingUsd) || 0)), planBudget, false); throw e; })
+      .finally(() => endJobCall(jobId, 'planning'));
     turnUsd += r.usd;
     return r;
   };
@@ -3636,7 +3686,8 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
     requestAttention('hub', 'blocked', event);
   };
   try {
-    patchJob(jobId, j => ({ planAttempts: (j.planAttempts ?? 0) + 1 }));
+    patchJob(jobId, j => ({ planAttempts: (j.planAttempts ?? 0) + 1, planBudget }));
+    if (planBudget.limitUsd > 0 && shownEstimate.low > planBudget.limitUsd) throw new PlanningLimitError(shownEstimate.low, 0, planBudget, true);
     const first = await planTurn(planPrompt, { stage: 'planning' });
     /* ⚠️ §5.4 — THE PAID REPLY IS HELD OUTSIDE THE TRY FROM HERE ON. */
     rawReply = first.text;
@@ -3946,6 +3997,8 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
       });
     }
   } finally {
+    /* Gate 7 corrective 2 — what this planning attempt cost, beside the estimate it was shown with. */
+    patchJob(jobId, j => (j.planBudget ? { planBudget: { ...j.planBudget, spentUsd: Math.max(0, j.totalUsd - planSpentBefore) } } : {}));
     releaseController(jobId, owned);
   }
 }

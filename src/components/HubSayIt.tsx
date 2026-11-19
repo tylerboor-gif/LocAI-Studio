@@ -20,7 +20,9 @@ import { buildConsentNeeded } from '../utils/hubBuild';
 import { showBuildSheet } from './HubBuildSheet';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
 
-export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults }: {
+export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults, estimate }: {
+  /** Gate 7 corrective 2 — Start begins a paid planning turn, so the button carries its estimate for what is typed. */
+  estimate?: (ask: string, acceptance: string) => string;
   crew: PickedCrew;
   /** Gate 6a — what the job will use (Standalone, tasks at a time, spending), stated in one line; "change" opens the job settings. */
   defaults?: string;
@@ -45,7 +47,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
       <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}. You can change the crew when the plan arrives.`}</p>
       {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
       <ButtonRow>
-        <Button variant="primary" data-brief-start disabled={!ask.trim() || !crew.roles.length} title={!crew.roles.length ? crew.problem : !ask.trim() ? 'Say what you want first.' : 'Create the job and ask the Lead for a plan. Planning is a small paid turn; no work runs until you press Go.'} onClick={start}>Start</Button>
+        <Button variant="primary" data-brief-start disabled={!ask.trim() || !crew.roles.length} title={!crew.roles.length ? crew.problem : !ask.trim() ? 'Say what you want first.' : 'Create the job and ask the Lead for a plan. Planning is a small paid turn; no work runs until you press Go.'} onClick={start}>{estimate && ask.trim() && crew.roles.length ? `Start · plan ${estimate(ask, acceptance)}` : 'Start'}</Button>
         <Button variant="quiet" data-brief-by-hand title="Choose the Project, files, crew and settings yourself before planning." onClick={onByHand}>Set it up by hand</Button>
         {onCancel && <Button variant="quiet" data-brief-cancel onClick={onCancel}>Cancel</Button>}
       </ButtonRow>

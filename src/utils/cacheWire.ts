@@ -32,10 +32,15 @@ export interface CacheBreakEven {
   writeMultiple: number; readMultiple: number;
 }
 
-export function anthropicBreakEven(model: string, fast = false): CacheBreakEven | null {
+export function anthropicBreakEven(model: string, fast = false, settlement?: { readMultiple: number; writeMultiple: number }): CacheBreakEven | null {
   const resolved = canonicalTextRates('anthropic', model, 0, fast ? { fast: true } : {});
   if (!resolved) return null;
-  const r = resolved.rates as { input: number; cachedInput?: number; cacheWrite?: number };
+  const exact = resolved.rates as { input: number; cachedInput?: number; cacheWrite?: number };
+  /* v6.8.7.5 Gate 7 corrective 2 — a model priced from the table without an exact contract (claude-sonnet-5) has no cache
+     rates here, so it was never marked. LocAI already SETTLES that model's cache reads and writes with fixed multiples of
+     its input rate (anthropic.ts); a caller may hand those same multiples in, so the plan and the settlement agree. */
+  const r = exact.input > 0 && (exact.cacheWrite == null || exact.cachedInput == null) && settlement && settlement.readMultiple > 0 && settlement.writeMultiple > 0
+    ? { input: exact.input, cachedInput: exact.input * settlement.readMultiple, cacheWrite: exact.input * settlement.writeMultiple } : exact;
   if (!(r.input > 0) || r.cacheWrite == null || r.cachedInput == null) return null;
   let minReuses: number | null = null;
   for (let reuses = 1; reuses <= 20; reuses++) if (r.cacheWrite + reuses * r.cachedInput < (1 + reuses) * r.input) { minReuses = reuses; break; }
@@ -59,14 +64,14 @@ const countMarkers = (v: unknown): number => (JSON.stringify(v ?? null).match(/"
  * `expectedReuses` is the caller's honest expectation: ≥1 when a tool loop or a continuing conversation will resend
  * the same prefix; 0 for a one-shot request (then nothing is marked — a lone write costs more than it saves).
  */
-export function planAnthropicCache(input: { model: string; body: Record<string, unknown>; mode: EconomicsOptimizationMode; expectedReuses: number; fast?: boolean }): CachePlan {
+export function planAnthropicCache(input: { model: string; body: Record<string, unknown>; mode: EconomicsOptimizationMode; expectedReuses: number; fast?: boolean; /** the multiples the sender settles this model's cache usage with, used only when the model has no exact cache rates */ settlement?: { readMultiple: number; writeMultiple: number } }): CachePlan {
   const { body } = input;
   const none = (reason: string, extra: Partial<CachePlan> = {}): CachePlan => ({ apply: false, reason, body, breakpoints: [], ...extra });
   if (input.mode !== 'apply') return none(`optimizer ${input.mode}: wire unchanged`);
   if (input.model === 'claude-haiku-5-5') return none('Haiku 5.5 exact cache minimum is unverified; no explicit cache markers added. Published cache rates still price reported usage.');
   try {
     if (countMarkers(body) > 0) return none('request already carries cache markers: unchanged');
-    const be = anthropicBreakEven(input.model, input.fast);
+    const be = anthropicBreakEven(input.model, input.fast, input.settlement);
     if (!be) return none('cache read/write rates are not published for this exact model: unchanged');
     if (be.minReuses == null) return none('the cache write never pays back at these rates: unchanged', { breakEven: be });
     if (input.expectedReuses < be.minReuses) return none(`expected reuses ${input.expectedReuses} < break-even ${be.minReuses} (write ${be.writeMultiple.toFixed(2)}× input, read ${be.readMultiple.toFixed(2)}×): unchanged`, { breakEven: be });

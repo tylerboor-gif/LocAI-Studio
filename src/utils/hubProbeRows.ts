@@ -7,6 +7,7 @@
 //   hub-host — the open artifact's runtime receipts: what it asked for and the host's outcome code. Codes only.
 // Never a goal, a prompt, a reply, a name, an id or file contents (house rule 1, probe rule 8).
 
+import { largestToolResultTokens } from './hubToolResult';
 import { putBenchRun } from './tai/telemetry/client';
 import type { HubJob } from './hub';
 import type { RuntimeReceipt } from './artifactRuntimeHost';
@@ -112,12 +113,17 @@ export interface BuildRow {
   fromTicket: boolean; issueNumber: number; consentApproved: boolean; grantApproved: boolean; writingOverlaps: number;
   remoteChecksPassed: number; remoteChecksFailed: number; lastRemoteCheckPushed: boolean; packEntries: number; packCap: number;
   providerCopiesDeleted: number; providerCopiesNotDeleted: number; stoppedAtProvider: number; stopUnconfirmed: number;
+  /** Gate 7 corrective 2 — money as thousandths of a dollar (whole numbers): what planning cost, the top of the estimate
+   *  that was shown, and the limit it ran under; and the largest single file-tool result any turn received, in tokens. */
+  planningCostMilliUsd: number; planningEstimateMilliUsd: number; planningLimitMilliUsd: number; largestToolResultTokens: number; toolResultsCut: number; planningToolCalls: number;
+  remoteCallsShown: number; remoteCallsNotSent: number; remoteCallEstimateMilliUsd: number;
   diffFiles: number; diffAdded: number; diffRemoved: number; prExists: boolean; prNumber: number; prDraft: boolean;
   /** Gate 7 corrective — LocAI's record says the PR targets the branch the staged copy was made from. baseBranchKey is a number
    *  made from that branch's name (no name leaves the Mac), so the probe can compare it with the PR's target on GitHub. */
   prTargetsBase: boolean; baseBranchKey: number; ticketInReview: boolean;
 }
 
+const milli = (usd: number | undefined) => Math.max(0, Math.round((Number(usd) || 0) * 1000));
 /** A number from a branch name (FNV-1a, 32-bit). The probe computes the same number from the PR's target on GitHub. */
 export function branchKey(name: string): number { let h = 0x811c9dc5; for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0; return h; }
 
@@ -157,6 +163,10 @@ export function buildRow(job: HubJob, open: { total: number; kinds: Record<strin
     packEntries: b?.consent?.pack.count ?? 0, packCap: b?.consent?.pack.cap ?? 0,
     providerCopiesDeleted: copies.reduce((n, c) => n + c!.deleted, 0), providerCopiesNotDeleted: copies.reduce((n, c) => n + c!.notDeleted, 0),
     stoppedAtProvider: stops.length, stopUnconfirmed: stops.filter(s => !s!.confirmed).length,
+    planningCostMilliUsd: milli(job.planBudget?.spentUsd), planningEstimateMilliUsd: milli(job.planBudget?.estimateHighUsd), planningLimitMilliUsd: milli(job.planBudget?.limitUsd),
+    largestToolResultTokens: Math.max(largestToolResultTokens(job.planToolLog), ...job.tasks.map(t => largestToolResultTokens(t.toolLog as never))),
+    toolResultsCut: (job.planToolLog ?? []).filter(r => r.cut).length + job.tasks.reduce((n, t) => n + (t.toolLog ?? []).filter(r => r.cut).length, 0), planningToolCalls: job.planToolLog?.length ?? 0,
+    remoteCallsShown: job.remoteCalls?.length ?? 0, remoteCallsNotSent: (job.remoteCalls ?? []).filter(p => !p.sent).length, remoteCallEstimateMilliUsd: milli(Math.max(0, ...(job.remoteCalls ?? []).map(p => p.estimateUsd))),
     diffFiles: b?.diff?.files ?? 0, diffAdded: b?.diff?.added ?? 0, diffRemoved: b?.diff?.removed ?? 0,
     prExists: !!b?.pr, prNumber: b?.pr?.number ?? 0, prDraft: b?.pr?.draft === true, prTargetsBase: !!b?.pr && !!b.base?.branch && b.pr.target === b.base.branch, baseBranchKey: b?.base?.branch ? branchKey(b.base.branch) : 0, ticketInReview,
   };

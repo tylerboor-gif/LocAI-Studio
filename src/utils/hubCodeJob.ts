@@ -11,6 +11,7 @@
 // code-change record per job, reviewed through the same readiness authority
 // as interactive artifacts.
 
+import { listingText } from './hubToolResult';
 import type { HubJob, HubTask, HubRole } from './hub';
 import type { ArtifactAcceptance, ArtifactCheckState } from './interactiveArtifact';
 import { healDiff, healExport, healTool, healVerify, type DiffTotals, type RunResult } from './healClient';
@@ -142,7 +143,8 @@ export async function runWorkspaceToolForTask(job: HubJob, role: HubRole, task: 
   switch (name) {
     case 'workspace_list': {
       const files = (r.files as Array<{ path: string; bytes: number }>) ?? [];
-      return { ok: true, text: files.map(f => `${f.path} (${f.bytes} B)`).join('\n') || '(empty)' };
+      /* Gate 7 corrective 2 — a large tree is listed at the folder level first (hubToolResult.ts). */
+      return { ok: true, text: listingText(files, String(args.dir ?? ''), r.truncated === true) };
     }
     case 'workspace_search': {
       const hits = (r.hits as Array<{ path: string; from: number; to: number; fingerprint: string; stale?: boolean; excerpt: string }>) ?? [];

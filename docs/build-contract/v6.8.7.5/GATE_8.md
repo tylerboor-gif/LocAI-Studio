@@ -1,6 +1,6 @@
 # v6.8.7.5 Gate 8 - report (TAI at the controls)
 
-**Verdict: Gate 8 is built and committed locally, NOT pushed. TAI can start, steer and stop a Hub job by voice on the Qwen + Apple brain, behind a switch that is off and two dollar limits that are unset. NOT RELEASED · NOT QUALIFIED · Linux-verified only; nothing here was heard, spoken, or run on the Mac. Ty's corrections (the routing decision for every unrecognized local turn, the probe measurement, the Stop wording) are in. Results are under Verified where.**
+**Verdict: Gate 8 is built and pushed, merged on top of Gate 7 corrective 2 (`b8206e8b`); Checkpoint 4 is pending. TAI can start, steer and stop a Hub job by voice on the Qwen + Apple brain, behind a switch that is off and two dollar limits that are unset. NOT RELEASED · NOT QUALIFIED · Linux-verified only; nothing here was heard, spoken, or run on the Mac. Ty's corrections (the routing decision for every unrecognized local turn, the probe measurement, the Stop wording) are in. Results are under Verified where.**
 
 ## What changed
 
@@ -110,7 +110,7 @@ Linux container only, `npm ci --ignore-scripts`, committed tip `7f348277` (this 
 - Run alone, all PASS: `v6875-gate8` 7, `v6875-gate8-router` 6, mounted `v6875-gate8` 3, `v6875-effort-levels` 4, `v686-shortcuts-boundary` 4, `tai-persona-registry` 5, `v6862-dispatch` 10, `v6862-capability-contract` 8, mounted `v6862-capability-surfaces` 4, `v6863-triggers` 10, `tai-telemetry-router` 8.
 - NOT RUN (needs macOS): `tai-senses.ts`, `v686-mic.ts` and the Swift-dependent claims in them. Neither pass nor fail.
 - `scripts/quick-lane-data.json` has no per-file entries for any `v6875` test, so none were added.
-- Push status: built and committed locally, NOT pushed. It waits for (1) another session's planning corrective to be pulled and merged, and (2) Ty saying Checkpoint 3 is closed.
+- Push status: merged with Gate 7 corrective 2 (`b8206e8b`) and pushed on Ty's word that Checkpoint 3 is not running. The tip is named in the session report.
 
 ## NOT verified
 

@@ -78,6 +78,10 @@ export async function healDiscard(jobId: string): Promise<{ ok: boolean; existed
 export async function healVerify(jobId: string, first: string[], signal?: AbortSignal): Promise<VerifyResult> {
   return (await post('verify', { jobId, first }, signal)).body as unknown as VerifyResult;
 }
+/** v6.8.7.5 Gate 7 corrective 2 — the planning map of the staged copy: purpose lines, exports and tests for the files the brief names. Read only. */
+export async function healPlanMap(jobId: string, candidates: string[]): Promise<import('./hubPlanBudget').PlanMap> {
+  return (await post('plan-map', { jobId, candidates })).body as unknown as import('./hubPlanBudget').PlanMap;
+}
 export async function healDiff(jobId: string): Promise<{ ok: boolean; changes?: DiffChange[]; totals?: DiffTotals; error?: string }> {
   return (await transport(`diff?${q(jobId)}`)).body as never;
 }

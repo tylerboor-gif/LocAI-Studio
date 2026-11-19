@@ -11,6 +11,7 @@ import { loadProbeList, KIT_ROOT } from './kit.mjs';
 const identity = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) };
 const ROW = { fromBrief: true, fromTicket: true, issueNumber: 131, consentApproved: true, grantApproved: true, tasks: 2, tasksDone: 2, repairs: 0, go: 1, writingOverlaps: 0,
   remoteChecksPassed: 2, remoteChecksFailed: 0, lastRemoteCheckPushed: true, packEntries: 1855, packCap: 2000, providerCopiesDeleted: 2, providerCopiesNotDeleted: 0, stoppedAtProvider: 0, stopUnconfirmed: 0,
+  planningCostMilliUsd: 62, planningEstimateMilliUsd: 140, planningLimitMilliUsd: 280, largestToolResultTokens: 5210, toolResultsCut: 1, planningToolCalls: 3, remoteCallsShown: 2, remoteCallsNotSent: 0, remoteCallEstimateMilliUsd: 790,
   diffFiles: 2, diffAdded: 14, diffRemoved: 3, finished: true, stopped: false, pausedForDecision: false, prExists: true, prNumber: 140, prDraft: true, prTargetsBase: true, baseBranchKey: pr.branchKey('claude/ecstatic-hopper-n3rktv'), ticketInReview: true,
   openWorst: 5, openEvents: 0, openReply: 0, openDesk: 0, openPoll: 2, openWarm: 0, openCall: 1, openHub: 2, launcherWaitWorstMs: 310 };
 const PULL = { number: 140, state: 'open', draft: true, merged: false, base: { ref: 'claude/ecstatic-hopper-n3rktv' }, head: { ref: 'locai/issue-131-job-job_abc123' }, title: 'Video: say what actually stopped', body: 'Issue #131\n\nSTOP FOR OWNER SMOKE', commits: 2, changed_files: 2, additions: 14, deletions: 3 };
@@ -48,6 +49,7 @@ test('run passes for a ticket job that reached a result, and reports its counts'
   assert.ok(numbersAndFlags(r.metrics), 'numbers and flags only');
   assert.deepEqual([r.metrics.tasks, r.metrics.writingOverlaps, r.metrics.remoteChecksPassed, r.metrics.remoteChecksFailed, r.metrics.packEntries, r.metrics.packCap, r.metrics.providerCopiesDeleted, r.metrics.providerCopiesNotDeleted], [2, 0, 2, 0, 1855, 2000, 2, 0]);
   assert.deepEqual([r.metrics.openWorst, r.metrics.openEvents, r.metrics.openReply, r.metrics.openDesk, r.metrics.openPoll, r.metrics.openWarm, r.metrics.openCall, r.metrics.openHub, r.metrics.launcherWaitWorstMs], [5, 0, 0, 0, 2, 0, 1, 2, 310], 'openWorst with each kind, openHub and the launcher wait');
+  assert.deepEqual([r.metrics.planningCostMilliUsd, r.metrics.planningEstimateMilliUsd, r.metrics.largestToolResultTokens], [62, 140, 5210], 'the planning cost, the planning estimate that was shown, and the largest single tool result in tokens, as numbers');
   assert.deepEqual(sanitizeResult('hub-build-run', r).metrics, r.metrics, 'nothing is dropped by the receipt');
 });
 
@@ -59,6 +61,9 @@ test('run reports a diagnosable failure as a failure with a code, never as not r
   assert.equal(failed({ consentApproved: false }), 'CONSENT_SHEET_NOT_APPROVED');
   assert.equal(failed({ grantApproved: false }), 'PUBLISHING_GRANT_NOT_APPROVED');
   assert.equal(failed({ writingOverlaps: 1 }), 'WRITERS_OVERLAPPED');
+  assert.equal(failed({ planningCostMilliUsd: 800, planningLimitMilliUsd: 280 }), 'PLANNING_COST_OVER_ITS_LIMIT');
+  assert.equal(failed({ remoteCallsNotSent: 1 }), 'REMOTE_CALL_OVER_THE_CEILING');
+  assert.equal(c({ largestToolResultTokens: 186000 }).status, 'pass', 'the largest tool result is reported, not judged');
   assert.equal(failed({ packEntries: 2229 }), 'PACK_OVER_THE_CAP');
   assert.equal(failed({ finished: false, stopped: true }), 'STOPPED_BEFORE_A_RESULT');
   assert.equal(failed({ finished: false, stopped: true, stoppedAtProvider: 1, stopUnconfirmed: 1 }), 'STOPPED_PROVIDER_NOT_CONFIRMED');
