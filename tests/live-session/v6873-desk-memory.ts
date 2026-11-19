@@ -12,7 +12,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskSideCut, deskSideMeasure, DeskSides, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
+import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSideCut, deskSideMeasure, DeskSides, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
 import { fixtureClip, OBJECTS, SCENES } from '../../scripts/tai-native/desk-fixtures.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
@@ -129,10 +129,45 @@ const sideGrid = ([x0, y0, x1, y1, hand]: [number, number, number, number, numbe
 const personHand = Uint8Array.from({ length: 3600 }, (_, i) => inSideZone(i % 60, Math.floor(i / 60)) ? 1 : 0);
 const spans = Uint8Array.from({ length: 3600 }, (_, i) => { const x = i % 60, y = Math.floor(i / 60); return inSideZone(x, y) || (x < 10 && y >= 27 && y < 34) || x >= 30 ? 1 : 0; });
 type Q = ReturnType<typeof deskSideMeasure>;
-const qLine = (q: Q) => `Q ${q.instances} ${q.grip} ${q.spanning} ${Math.round(q.largestHandShare * 100)} ${q.kept} ${q.reason || '-'} ${Math.round(q.ratio * 100)}`;
+const qLine = (q: Q) => `Q ${q.instances} ${q.grip} ${q.spanning} ${Math.round(q.largestHandShare * 100)} ${Math.round(q.spanShare * 100)} ${q.kept} ${q.reason || '-'} ${Math.round(q.ratio * 100)}`;
 const measured = Object.fromEntries(sideCases.map(([n, c]) => [n, [deskSideMeasure(sideGrid(c), 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5), deskSideMeasure(sideGrid(c), 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, personHand)] as [Q, Q]]));
 const spanned: [Q, Q] = [deskSideMeasure(spans, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5), deskSideMeasure(spans, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, personHand)];
 small.push(...sideCases.flatMap(([n]) => measured[n].map(qLine)), ...spanned.map(qLine));
+// v6.8.8 D1: the band follows the lift. The palm at the desk from palms seen near the object's box (20..40 square);
+// then the "too-big" grid cut with the upper limit widened by lift² (the Swift side prints the same "L" lines).
+const palmsSeen: Array<[number, number, number, number]> = [[0, 30, 30, 10], [100, 31, 30, 10.5], [200, 30, 29, 11], [300, 30, 28, 12], [400, 30, 26, 14], [500, 30, 24, 16], [600, 29, 22, 18], [700, 30, 20, 20], [800, 200, 200, 5], [900, 210, 200, 5]];
+const restPalm = deskRestPalm(palmsSeen, 20, 20, 40, 40), fewPalm = deskRestPalm(palmsSeen.slice(0, 2), 20, 20, 40, 40), farPalm = deskRestPalm(palmsSeen.slice(8), 20, 20, 40, 40);
+const lifts = [deskLift(21, restPalm), deskLift(8, restPalm), deskLift(100, restPalm), deskLift(20, 0)];
+const tooBigGrid = sideGrid(sideCases[3][1]);
+const raisedCuts = [1, 2, 4].map(r => deskSideCut(tooBigGrid, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, r));
+const raisedMeasure = deskSideMeasure(tooBigGrid, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, null, 4);
+small.push(`L ${Math.round(restPalm * 100)} ${Math.round(fewPalm * 100)} ${Math.round(farPalm * 100)} ${lifts.map(l => Math.round(l * 100)).join(' ')}`,
+  ...raisedCuts.map(c => `L ${c.found} ${c.reason || '-'} ${Math.round(c.ratio * 100)}`), `L ${raisedMeasure.kept} ${raisedMeasure.reason || '-'} ${Math.round(raisedMeasure.ratio * 100)}`);
+proves(id('palm_at_the_desk_is_the_lower_quartile_of_palms_seen_near_the_object'), () => {
+  // eight palms near the box, 10 to 20 pixels long as the hand rises; two far away (5) never count
+  assert.equal(restPalm, 10.5, 'the lower quartile: the hand at the desk, not one bad frame');
+  assert.equal(fewPalm, 0, 'fewer than three palms near the object: not known');
+  assert.equal(farPalm, 0, 'palms away from the object say nothing');
+  assert.deepEqual(lifts, [2, 1, 4, 1], 'lift: twice as near; never under 1; at most 4; 1 when the palm at the desk is not known');
+});
+proves(id('area_band_follows_the_lift_on_its_upper_limit_only'), () => {
+  const [flat, twice, four] = raisedCuts;
+  assert.ok(flat.ratio > 6, `the grid's kept area is over 6 times the area at rest (${flat.ratio})`);
+  assert.deepEqual([flat.found, flat.reason], [false, 'too-big'], 'lift 1: the band as it was');
+  assert.deepEqual([four.found, four.reason, four.ratio], [true, '', flat.ratio], 'raised 4 (lift 2): the same cut is kept; the ratio is still against the area at rest');
+  assert.equal(twice.reason, flat.ratio > 12 ? 'too-big' : '', 'raised 2 keeps it only up to 12 times');
+  assert.deepEqual([raisedMeasure.kept, raisedMeasure.reason, raisedMeasure.ratio], [four.found, four.reason, four.ratio], 'the measure says what the cut says');
+  // the lower limit does not move: what was too small or only hand stays so however high it is held
+  for (const n of ['too-small', 'only-hand', 'sliver', 'nothing-in-the-grip']) {
+    const c = sideCases.find(([name]) => name === n)![1];
+    assert.equal(deskSideCut(sideGrid(c), 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, 16).reason, cuts[n].reason, n);
+  }
+  assert.equal(deskSideCut(tooBigGrid, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5, 0.2).reason, 'too-big', 'a lift under 1 never narrows the band');
+});
+proves(id('measured_cut_says_how_much_of_the_crop_a_skipped_instance_fills'), () => {
+  assert.equal(spanned[0].spanShare, Math.round(spans.reduce((a, b) => a + b, 0) / 3600 * 100) / 100, 'the one instance skipped as the desk');
+  assert.equal(measured['hand-and-object'][0].spanShare, -1, 'nothing skipped: -1');
+});
 proves(id('measured_cut_is_the_side_cut_counted_step_by_step'), () => {
   for (const [n] of sideCases) {
     const [q, c] = [measured[n][0], cuts[n]];

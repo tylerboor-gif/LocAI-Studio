@@ -356,6 +356,21 @@ export const SIDES_RETURN_MIN = 0.5, SIDES_RETURN_MAX = 2;
 export const SIDES_CROP_PALMS = 1.5;
 /** The grip: around each hand capsule, this many times its radius. An instance with a pixel in it is "in the hand". */
 export const SIDES_GRIP = 1.5;
+// v6.8.8 D1: the area band no longer punishes distance (DeskMemory.swift has the cause). `lift` = the holding hand's palm
+// now / its palm at the desk (deskRestPalm), 1…SIDES_LIFT_MAX; the upper limit is SIDES_AREA_MAX × area at rest × lift².
+export const SIDES_LIFT_MAX = 4;
+export const REST_PALM_MS = 4000, REST_PALM_REACH = 2, REST_PALM_MIN = 3;
+/** The palm length of the hand that took an object, while it was at the desk: the lower quartile of the palms seen
+ *  ([t, x, y, palm], grid pixels) whose centre lay within REST_PALM_REACH palm lengths of the object's box. 0: not known. */
+export function deskRestPalm(seen, x0, y0, x1, y1) {
+  const near = [];
+  for (const [, x, y, palm] of seen) { const reach = palm * REST_PALM_REACH; if (x >= x0 - reach && x <= x1 + reach && y >= y0 - reach && y <= y1 + reach) near.push(palm); }
+  if (near.length < REST_PALM_MIN) return 0;
+  near.sort((a, b) => a - b);
+  return near[Math.floor((near.length - 1) / 4)];
+}
+/** How much nearer the camera the holding hand is than it was at the desk. 1 when not known. */
+export function deskLift(palm, restPalm) { return palm > 0 && restPalm > 0 ? Math.max(1, Math.min(SIDES_LIFT_MAX, palm / restPalm)) : 1; }
 
 /** One hand's palm ({ joints }): its centre (between the wrist and the middle knuckle), its length, and the box
  *  [x0, y0, x1, y1] of its confident joints, in grid pixels. Null without a confident wrist and middle knuckle. */
@@ -410,7 +425,7 @@ export class DeskSides {
  *  (the instances there reached the minimum, but not once the hand's own pixels were taken away), 'too-small' (under the
  *  minimum even with the hand), 'too-big', 'sliver' (the box's short side under SIDES_SLIVER). `area`: the kept area, grid
  *  pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest). */
-export function deskSideCut(labels, lw, lh, zones, restArea, s) {
+export function deskSideCut(labels, lw, lh, zones, restArea, s, raised = 1) {
   const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0), reason: '', area: 0, ratio: -1 };
   if (!(lw > 0 && lh > 0) || labels.length !== lw * lh) return out;
   const inHand = new Uint8Array(lw * lh), touches = new Uint8Array(256);
@@ -446,7 +461,7 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s) {
   if (out.count > 0) out.box = [x0, y0, x1 + 1, y1 + 1];
   const short = Math.min(out.box[2] - out.box[0], out.box[3] - out.box[1]) * s;
   if (area < restArea * SIDES_AREA_MIN) out.reason = all * s * s >= restArea * SIDES_AREA_MIN ? 'only-hand' : 'too-small';
-  else if (area > restArea * SIDES_AREA_MAX) out.reason = 'too-big';
+  else if (area > restArea * SIDES_AREA_MAX * Math.max(1, raised)) out.reason = 'too-big';
   else if (short < SIDES_SLIVER) out.reason = 'sliver';
   else out.found = true;
   return out;
@@ -459,8 +474,8 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s) {
  *  grid; `grip`: those reaching the grip; `spanning`: of those, the ones whose box spans the whole grid (skipped as the
  *  desk); `largestHandShare`: the share of the largest instance's pixels inside the capsules, 2 places (-1 with no
  *  instance). A grid or mask of the wrong size is 'no-mask'. Mirrored by DeskMemory.swift deskSideMeasure. */
-export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = null) {
-  const out = { instances: 0, grip: 0, spanning: 0, largestHandShare: -1, kept: false, reason: '', ratio: -1 };
+export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = null, raised = 1) {
+  const out = { instances: 0, grip: 0, spanning: 0, largestHandShare: -1, spanShare: -1, kept: false, reason: '', ratio: -1 };
   if (!(lw > 0 && lh > 0) || labels.length !== lw * lh || (handMask && handMask.length !== lw * lh)) { out.reason = 'no-mask'; return out; }
   const inCaps = new Uint8Array(lw * lh), touches = new Uint8Array(256), pixels = new Int32Array(256), capsPixels = new Int32Array(256);
   const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
@@ -482,11 +497,12 @@ export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = n
   for (let n = 1; n < 256; n++) if (pixels[n] > 0) { out.instances++; if (largest === 0 || pixels[n] > pixels[largest]) largest = n; }
   if (largest > 0) out.largestHandShare = Math.round(capsPixels[largest] / pixels[largest] * 100) / 100;
   const use = new Uint8Array(256);
-  let used = 0;
+  let used = 0, spanPixels = 0;
   for (let n = 1; n < 256; n++) if (touches[n]) {
     out.grip++;
-    if (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1) out.spanning++; else { use[n] = 1; used++; }
+    if (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1) { out.spanning++; spanPixels = Math.max(spanPixels, pixels[n]); } else { use[n] = 1; used++; }
   }
+  if (out.spanning > 0) out.spanShare = Math.round(spanPixels / (lw * lh) * 100) / 100;
   const mask = handMask ?? inCaps;
   let count = 0, all = 0, x0 = lw, y0 = lh, x1 = -1, y1 = -1;
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
@@ -501,7 +517,7 @@ export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = n
   const box = count > 0 ? [x0, y0, x1 + 1, y1 + 1] : [0, 0, 0, 0];
   const short = Math.min(box[2] - box[0], box[3] - box[1]) * s;
   if (area < restArea * SIDES_AREA_MIN) out.reason = all * s * s >= restArea * SIDES_AREA_MIN ? 'only-hand' : 'too-small';
-  else if (area > restArea * SIDES_AREA_MAX) out.reason = 'too-big';
+  else if (area > restArea * SIDES_AREA_MAX * Math.max(1, raised)) out.reason = 'too-big';
   else if (short < SIDES_SLIVER) out.reason = 'sliver';
   else out.kept = true;
   return out;

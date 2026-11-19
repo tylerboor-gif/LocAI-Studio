@@ -223,7 +223,8 @@ func deskObjectInfo(id: Int, found: DeskFound, imageWidth W: Int, imageHeight H:
 /// the part around the hand is under 16 pixels, or the kept box under 8; "no-mask": Vision returned no instance mask;
 /// otherwise deskSideCut's reason) with `ratio` (kept area / area at rest, -1 when unknown). Memory only.
 struct DeskSideFound { var picture: CGImage? = nil; var reason = ""; var ratio = -1.0 }
-func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double) -> DeskSideFound {
+/// `raised` (v6.8.8 D1): lift², see deskSideCut.
+func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double, raised: Double = 1) -> DeskSideFound {
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     let area = crop.integral.intersection(bounds)
     guard area.width >= 16, area.height >= 16, let part = image.cropping(to: area) else { return DeskSideFound(picture: nil, reason: "crop-too-small", ratio: -1) }
@@ -248,7 +249,7 @@ func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: 
     let sx = Double(gw) / Double(area.width), sy = Double(gh) / Double(area.height), s = (sx + sy) / 2
     let ox = Double(area.minX), oy = Double(area.minY)
     let inLabels = zones.map { DeskZone(ax: ($0.ax - ox) * sx, ay: ($0.ay - oy) * sy, bx: ($0.bx - ox) * sx, by: ($0.by - oy) * sy, r: $0.r * s) }
-    let cut = deskSideCut(labels: labels, width: gw, height: gh, zones: inLabels, restArea: restArea, gridPerLabel: gridPerPixel / s)
+    let cut = deskSideCut(labels: labels, width: gw, height: gh, zones: inLabels, restArea: restArea, gridPerLabel: gridPerPixel / s, raised: raised)
     guard cut.found else { return DeskSideFound(picture: nil, reason: cut.reason.isEmpty ? "no-mask" : cut.reason, ratio: cut.ratio) }
     // The part, every pixel not kept made transparent (row 0 of the bitmap is the top row, as in deskGray).
     let pw = part.width, ph = part.height
@@ -322,13 +323,19 @@ func deskPersonMask(_ image: CGImage) -> (mask: [UInt8], width: Int, height: Int
 /// `cropShare` (crop area / frame area), `cropInstances` / `frameInstances`, `cropGrip` / `frameGrip`, `cropSpanning` /
 /// `frameSpanning` (-1 when that mask was not made), `largestHandShare` (crop), `personOnHand` (the share of the hand
 /// capsules' pixels the person mask covers; -1 without a person mask), `ms`.
-func deskMeasureSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double) -> [String: Any] {
+/// v6.8.8 D1: a fifth way, `cropPalm` = cropCaps with the upper limit widened by lift² (the way the Desk Lab cuts now;
+/// cropCaps stays the band as it was, so one receipt shows old against new on the same tries). `lift` (deskLift; 0 or
+/// less: not known, reported -1 and measured as 1), `cropPalmRatio` (the kept area against the area at rest × lift²) and
+/// `cropSpanShare` (deskSideMeasure's spanShare on the crop).
+func deskMeasureSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double, lift: Double = 0) -> [String: Any] {
     let started = Date().timeIntervalSince1970 * 1000
     let W = image.width, H = image.height, frame = CGRect(x: 0, y: 0, width: W, height: H)
     let area = crop.integral.intersection(frame)
     var out: [String: Any] = ["cropShare": area.isNull || W * H == 0 ? 0 : deskRound4(Double(area.width * area.height) / Double(W * H)),
                               "cropInstances": -1, "frameInstances": -1, "cropGrip": -1, "frameGrip": -1, "cropSpanning": -1, "frameSpanning": -1,
-                              "largestHandShare": -1.0, "personOnHand": -1.0]
+                              "largestHandShare": -1.0, "personOnHand": -1.0, "cropSpanShare": -1.0,
+                              "lift": lift > 0 ? (lift * 100).rounded() / 100 : -1.0]
+    let raised = lift > 0 ? lift * lift : 1.0
     func put(_ way: String, _ m: DeskSideMeasure) { out["\(way)Why"] = m.kept ? "kept" : m.reason; out["\(way)Ratio"] = m.ratio }
     func miss(_ way: String, _ why: String) { out["\(way)Why"] = why; out["\(way)Ratio"] = -1.0 }
     let person = deskPersonMask(image)
@@ -364,23 +371,29 @@ func deskMeasureSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restAre
         out["personOnHand"] = caps > 0 ? (Double(covered) / Double(caps) * 100).rounded() / 100 : -1.0
     }
     // One grid (the crop, or the whole frame) cut both ways; returns the capsule way's counts.
-    func cut(_ part: CGImage, _ at: CGRect, _ caps: String, _ byPerson: String) -> DeskSideMeasure? {
-        guard let l = deskInstanceLabels(part) else { miss(caps, "no-mask"); miss(byPerson, "no-mask"); return nil }
+    func cut(_ part: CGImage, _ at: CGRect, _ caps: String, _ byPerson: String, _ byPalm: String? = nil) -> DeskSideMeasure? {
+        guard let l = deskInstanceLabels(part) else { miss(caps, "no-mask"); miss(byPerson, "no-mask"); if let p = byPalm { miss(p, "no-mask") }; return nil }
         let sx = Double(l.width) / Double(at.width), sy = Double(l.height) / Double(at.height), s = (sx + sy) / 2
         let ox = Double(at.minX), oy = Double(at.minY)
         let z = zones.map { DeskZone(ax: ($0.ax - ox) * sx, ay: ($0.ay - oy) * sy, bx: ($0.bx - ox) * sx, by: ($0.by - oy) * sy, r: $0.r * s) }
         let m = deskSideMeasure(labels: l.labels, width: l.width, height: l.height, zones: z, restArea: restArea, gridPerLabel: gridPerPixel / s, handMask: nil)
         put(caps, m)
+        if let p = byPalm {
+            let q = deskSideMeasure(labels: l.labels, width: l.width, height: l.height, zones: z, restArea: restArea, gridPerLabel: gridPerPixel / s, handMask: nil, raised: raised)
+            out["\(p)Why"] = q.kept ? "kept" : q.reason
+            out["\(p)Ratio"] = q.ratio >= 0 ? (q.ratio / raised * 100).rounded() / 100 : -1.0
+        }
         if let hm = handMask(l.width, l.height, ox: ox, oy: oy, sx: sx, sy: sy) {
             put(byPerson, deskSideMeasure(labels: l.labels, width: l.width, height: l.height, zones: z, restArea: restArea, gridPerLabel: gridPerPixel / s, handMask: hm))
         } else { miss(byPerson, "no-person") }
         return m
     }
     if !area.isNull, area.width >= 16, area.height >= 16, let part = image.cropping(to: area) {
-        if let m = cut(part, area, "cropCaps", "cropPerson") {
+        if let m = cut(part, area, "cropCaps", "cropPerson", "cropPalm") {
             out["cropInstances"] = m.instances; out["cropGrip"] = m.grip; out["cropSpanning"] = m.spanning; out["largestHandShare"] = m.largestHandShare
+            out["cropSpanShare"] = m.spanShare
         }
-    } else { miss("cropCaps", "crop-too-small"); miss("cropPerson", "crop-too-small") }
+    } else { miss("cropCaps", "crop-too-small"); miss("cropPerson", "crop-too-small"); miss("cropPalm", "crop-too-small") }
     if W > 0, H > 0, let m = cut(image, frame, "frameCaps", "framePerson") {
         out["frameInstances"] = m.instances; out["frameGrip"] = m.grip; out["frameSpanning"] = m.spanning
     }

@@ -1,3 +1,12 @@
+# v6.8.8 Block D step D1, part 1 - the cut-out (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D1 part 1 pending)
+
+Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D1.md`.
+
+- **Changed:** from Ty's D0 receipt (26 tries; today's way kept 6, 11 too-big, 9 no-foreground), the area band punished distance: an object raised toward the camera looks bigger by the square of how much nearer it is. The upper limit is now 6 x area at rest x lift² (lift = palm now / palm at the desk, clamped 1 to 4; unknown palm gives lift 1, the old band). `restPalm2` uses the palm at the desk. The measuring row and receipt now name where each no-foreground was decided, show old band against new on the same tries, and drop the whole-frame ways (at most 61 numbers).
+- **Verified on Linux:** typecheck; `v6873-desk-memory` JavaScript assertions including three new; `v688-desk-measure` 6/6; `desk-3.test.mjs` 4/4.
+- **Not verified:** anything on the Mac; the Swift compile (none of it compiled here; sandbox Mac CI compiles it on push, not read); `swift_matches_the_twin` (NOT RUN, no swiftc); what the real lift is (the receipt's `medianLift` will show).
+- **Not done:** the no-foreground cause (9 of 26) is not named and nothing was changed for it; the next receipt's counts name it. D1 part 2 (guided capture and the turntable) is not built yet.
+
 # v6.8.8 Block D, D0 - measure the held-object cut-out (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D0 pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D0.md`.

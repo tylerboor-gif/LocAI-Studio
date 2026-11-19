@@ -9,7 +9,13 @@ import { rowsOf as of } from './desk-lib.mjs';
 /** The four ways, in the order the receipt lists them: today's (the crop around the hand, the hand taken away by its
  *  outline), the crop with Apple's person mask taking the hand away, the whole frame with the outline, the whole frame
  *  with the person mask. */
-export const WAYS = ['cropCaps', 'cropPerson', 'frameCaps', 'framePerson'];
+export const WAYS = ['cropCaps', 'cropPalm', 'cropPerson'];
+// v6.8.8 D1: the whole-frame ways are out (the receipt on f99e2e5b: 0 and 2 of 26 kept), so the receipt no longer lists
+// them; `cropPalm` is cropCaps with the upper limit widened by lift² (how the Desk Lab cuts from D1), beside `cropCaps`,
+// the band as it was, on the same tries. Every 'no-foreground' of today's way is counted by where it was decided, and
+// the kept ratio of each of the two is counted in three bands (the limit is 6).
+/** Where a 'no-foreground' was decided (the row's `noForeground`): receipt names. */
+export const NO_FOREGROUND = { 'no-instance': 'noFgNoInstance', 'not-in-grip': 'noFgNotInGrip', spanning: 'noFgSpanning' };
 /** Reason codes as the rows carry them ('kept' is counted as `<way>Kept`). */
 export const REASONS = ['no-foreground', 'only-hand', 'too-small', 'too-big', 'sliver', 'no-mask', 'crop-too-small', 'no-person', 'no-hand', 'no-size', 'no-still', 'other'];
 /** A close-up still with no hand, no size at rest, or none at all is a miss on every way at once: counted once per row
@@ -19,17 +25,25 @@ const PER_WAY = REASONS.filter(r => !ROW_MISSES.includes(r));
 const camel = s => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase()).replace(/^./, c => c.toUpperCase());
 const med = xs => { const s = xs.filter(x => Number.isFinite(x) && x >= 0).sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : -1; };
 const r2 = x => x < 0 ? -1 : Math.round(x * 100) / 100;
-const MEDIANS = ['cropInstances', 'frameInstances', 'cropGrip', 'frameGrip', 'cropSpanning', 'frameSpanning', 'largestHandShare', 'personOnHand', 'cropShare', 'ms'];
+const MEDIANS = ['cropInstances', 'cropGrip', 'cropSpanning', 'largestHandShare', 'personOnHand', 'cropShare', 'ms', 'lift', 'cropSpanShare'];
+const SPREAD = ['cropCaps', 'cropPalm'];
 
 /** The numbers for one camera's rows: attempts, the medians, and per way how many would have been kept, the median
  *  ratio of the area kept to the area at rest, and a count for each reason that occurred (only those; with the row
- *  misses counted once, at most 59 numbers, within the receipt's 64). */
+ *  misses counted once, at most 61 numbers, within the receipt's 64). v6.8.8 D1: counts, not medians, for where each
+ *  'no-foreground' was decided (always all three, 0 included) and for the kept ratio of cropCaps and cropPalm
+ *  (`<way>RatioUnder6`, `…6To12`, `…Over12`; tries with no ratio are in none). */
 export function measureMetrics(m) {
   const out = { attempts: m.length };
   for (const k of MEDIANS) out[`median${k[0].toUpperCase()}${k.slice(1)}`] = r2(med(m.map(x => x[k])));
   for (const w of WAYS) {
     out[`${w}Kept`] = m.filter(x => x[`${w}Why`] === 'kept').length;
     out[`${w}MedianRatio`] = r2(med(m.map(x => x[`${w}Ratio`])));
+  }
+  for (const [code, name] of Object.entries(NO_FOREGROUND)) out[name] = m.filter(x => x.noForeground === code).length;
+  for (const w of SPREAD) {
+    const rs = m.map(x => x[`${w}Ratio`]).filter(x => Number.isFinite(x) && x >= 0);
+    out[`${w}RatioUnder6`] = rs.filter(x => x < 6).length; out[`${w}Ratio6To12`] = rs.filter(x => x >= 6 && x <= 12).length; out[`${w}RatioOver12`] = rs.filter(x => x > 12).length;
   }
   for (const r of ROW_MISSES) { const n = m.filter(x => x.cropCapsWhy === r).length; if (n) out[camel(r).replace(/^./, c => c.toLowerCase())] = n; }
   for (const w of WAYS) for (const r of PER_WAY) {

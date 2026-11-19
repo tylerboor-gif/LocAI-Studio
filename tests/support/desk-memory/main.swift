@@ -42,7 +42,7 @@ out.append("R \(farBefore) \(back.ended)")
 // v6.8.8 D0: the same grids measured (deskSideMeasure): the hand taken away by its capsules, then by a person mask that is
 // the hand's own area; and one grid where hand, arm and object are one instance reaching all four edges (skipped as the desk).
 let personHand = (0..<3600).map { inSideZone($0 % 60, $0 / 60) ? UInt8(1) : UInt8(0) }
-func qLine(_ q: DeskSideMeasure) -> String { "Q \(q.instances) \(q.grip) \(q.spanning) \(Int((q.largestHandShare * 100).rounded())) \(q.kept) \(q.reason.isEmpty ? "-" : q.reason) \(Int((q.ratio * 100).rounded()))" }
+func qLine(_ q: DeskSideMeasure) -> String { "Q \(q.instances) \(q.grip) \(q.spanning) \(Int((q.largestHandShare * 100).rounded())) \(Int((q.spanShare * 100).rounded())) \(q.kept) \(q.reason.isEmpty ? "-" : q.reason) \(Int((q.ratio * 100).rounded()))" }
 for (x0, y0, x1, y1, hand) in [(0, 0, 0, 0, 1), (28, 22, 48, 40, 1), (26, 35, 58, 45, 1), (20, 2, 59, 58, 1), (34, 26, 40, 34, 1), (45, 5, 55, 15, 0), (30, 26, 36, 34, 0)] {
     var g = [UInt8](repeating: 0, count: 60 * 60)
     for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) { g[y * 60 + x] = UInt8(hand) } else if x >= x0 && x < x1 && y >= y0 && y < y1 { g[y * 60 + x] = 2 } } }
@@ -53,4 +53,19 @@ var spans = [UInt8](repeating: 0, count: 60 * 60)
 for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) || (x < 10 && y >= 27 && y < 34) || x >= 30 { spans[y * 60 + x] = 1 } } }
 out.append(qLine(deskSideMeasure(labels: spans, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: nil)))
 out.append(qLine(deskSideMeasure(labels: spans, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: personHand)))
+// v6.8.8 D1: the palm at the desk and the lift; then the "too-big" grid cut with the upper limit widened by lift².
+let palmsSeen: [(Double, Double, Double, Double)] = [(0, 30, 30, 10), (100, 31, 30, 10.5), (200, 30, 29, 11), (300, 30, 28, 12), (400, 30, 26, 14), (500, 30, 24, 16), (600, 29, 22, 18), (700, 30, 20, 20), (800, 200, 200, 5), (900, 210, 200, 5)]
+let seen = palmsSeen.map { DeskPalmSeen(t: $0.0, x: $0.1, y: $0.2, palm: $0.3) }
+let restPalm = deskRestPalm(seen, x0: 20, y0: 20, x1: 40, y1: 40)
+let fewPalm = deskRestPalm(Array(seen[0..<2]), x0: 20, y0: 20, x1: 40, y1: 40), farPalm = deskRestPalm(Array(seen[8...]), x0: 20, y0: 20, x1: 40, y1: 40)
+let lifts = [deskLift(palm: 21, restPalm: restPalm), deskLift(palm: 8, restPalm: restPalm), deskLift(palm: 100, restPalm: restPalm), deskLift(palm: 20, restPalm: 0)]
+out.append("L \(Int((restPalm * 100).rounded())) \(Int((fewPalm * 100).rounded())) \(Int((farPalm * 100).rounded())) \(lifts.map { String(Int(($0 * 100).rounded())) }.joined(separator: " "))")
+var tooBig = [UInt8](repeating: 0, count: 60 * 60)
+for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) { tooBig[y * 60 + x] = 1 } else if x >= 20 && x < 59 && y >= 2 && y < 58 { tooBig[y * 60 + x] = 2 } } }
+for r in [1.0, 2.0, 4.0] {
+    let c = deskSideCut(labels: tooBig, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, raised: r)
+    out.append("L \(c.found) \(c.reason.isEmpty ? "-" : c.reason) \(Int((c.ratio * 100).rounded()))")
+}
+let rq = deskSideMeasure(labels: tooBig, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, handMask: nil, raised: 4)
+out.append("L \(rq.kept) \(rq.reason.isEmpty ? "-" : rq.reason) \(Int((rq.ratio * 100).rounded()))")
 print(out.joined(separator: "\n"))

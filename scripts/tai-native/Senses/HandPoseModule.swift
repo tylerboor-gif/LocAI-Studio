@@ -113,6 +113,9 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     // more sides (D5): the picked-up object's tracker and the ids its views are kept under (200001 on)
     private var sides: DeskSides?
     private var sideId = 200000
+    /// v6.8.8 D1: every palm seen in the last DESK_REST_PALM_MS, so a picked-up object's holding hand has a palm length
+    /// at the desk (deskRestPalm). Lengths and places in grid pixels only.
+    private var palmsSeen: [DeskPalmSeen] = []
     /// v6.8.8 D0: the Desk Lab's measuring switch (`desk.measure` on the track call; set before the run starts, read on
     /// `queue`). On: each try is also measured four ways after its own message (`deskSideMeasure`). Off: nothing changes.
     var measureSides = false
@@ -332,22 +335,27 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         // The calm desk, pictured at most once a second: no hand in view and nothing differing from the reference.
         if r.state == "watching" && joints.isEmpty && r.events.isEmpty && r.changedShare < 0.002 && now - calmAt >= 1000 { calmImage = context.cgImage(buffer); calmAt = now }
         if r.relearned { calmImage = nil; sides = nil }
+        for j in joints { if let p = deskPalm(j, width: gw, height: gh) { palmsSeen.append(DeskPalmSeen(t: now, x: p.x, y: p.y, palm: p.palm)) } }
+        palmsSeen.removeAll { now - $0.t > DESK_REST_PALM_MS }
         // More sides (D5): an object that left its spot may get closer views while it is held in view and steady.
         for e in r.events {
-            if e.kind == "removed" { sides = DeskSides(object: e.id, restArea: deskHullArea(e.hull), x: Double(e.x0 + e.x1) / 2, y: Double(e.y0 + e.y1) / 2, tMs: now) }
+            if e.kind == "removed" {
+                let restPalm = deskRestPalm(palmsSeen, x0: Double(e.x0), y0: Double(e.y0), x1: Double(e.x1), y1: Double(e.y1))
+                sides = DeskSides(object: e.id, restArea: deskHullArea(e.hull), x: Double(e.x0 + e.x1) / 2, y: Double(e.y0 + e.y1) / 2, tMs: now, restPalm: restPalm)
+            }
             else if e.kind == "appeared" { sides?.setDown(area: deskHullArea(e.hull)) }
         }
         if let s = sides {
             if s.feed(joints, width: gw, height: gh, tMs: now), let hand = s.hand, let image = context.cgImage(buffer) {
                 s.tried(tMs: now)
-                takeSide(object: s.object, restArea: s.restArea, hand: hand, image: image, joints: joints, gridWidth: gw, gridHeight: gh)
+                takeSide(object: s.object, restArea: s.restArea, restPalm: s.restPalm, hand: hand, image: image, joints: joints, gridWidth: gw, gridHeight: gh)
             } else if s.ended && !s.pending { sides = nil }
         }
         return deskStatusInfo(r, events: events)
     }
     /// One closer view of the held object: Vision on the part of the picture around the holding hand (another queue),
     /// then a `deskSide` message. Found or not, the tracker hears back on `queue`.
-    private func takeSide(object: Int, restArea: Double, hand: DeskPalm, image: CGImage, joints: [[String: [Double]]], gridWidth gw: Int, gridHeight gh: Int) {
+    private func takeSide(object: Int, restArea: Double, restPalm: Double, hand: DeskPalm, image: CGImage, joints: [[String: [Double]]], gridWidth gw: Int, gridHeight gh: Int) {
         sideId += 1
         let id = sideId
         let fx = Double(image.width) / Double(gw), fy = Double(image.height) / Double(gh), grow = hand.palm * DESK_SIDES_CROP_PALMS
@@ -355,8 +363,10 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         let zones = deskHandZones(joints, width: image.width, height: image.height)
         let W = image.width, H = image.height
         let measure = measureSides
+        // v6.8.8 D1: how much nearer the camera the hand is now than at the desk; the band's upper limit grows by its square
+        let lift = deskLift(palm: hand.palm, restPalm: restPalm)
         visionQueue.async {
-            let seen = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy))
+            let seen = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy), raised: lift * lift)
             let png = seen.picture.flatMap { deskPNG($0) }
             // why nothing was added (a picture that could not be made small enough is "no-picture")
             let reason = png != nil ? "" : seen.reason.isEmpty ? "no-picture" : seen.reason, ratio = seen.ratio
@@ -375,11 +385,13 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             }
             // v6.8.8 D0, the measuring switch: the same try measured four ways, after its own message (numbers and
             // reason codes only; DeskVision.swift deskMeasureSide). `restPalm2`: the area at rest in square palm
-            // lengths of the holding hand now, so the close-up camera can size the object the same way.
+            // lengths of the holding hand, so the close-up camera can size the object the same way. v6.8.8 D1: the palm
+            // at the desk when it is known (the palm now is longer the higher the hand is, which made the size smaller).
             if measure {
-                var m = deskMeasureSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy))
+                var m = deskMeasureSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy), lift: restPalm > 0 ? lift : 0)
                 m["object"] = object; m["side"] = id; m["found"] = found; m["reason"] = reason; m["hands"] = joints.count
-                m["restPalm2"] = hand.palm > 0 ? (restArea / (hand.palm * hand.palm) * 100).rounded() / 100 : -1.0
+                let unit = restPalm > 0 ? restPalm : hand.palm
+                m["restPalm2"] = unit > 0 ? (restArea / (unit * unit) * 100).rounded() / 100 : -1.0
                 DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSideMeasure": m] as [String: Any]) } }
             }
         }

@@ -48,13 +48,20 @@ export interface DeskSideInfo { /** the "removed" event's id (the object that wa
 export type DeskMeasureWhy = 'kept' | 'no-foreground' | 'only-hand' | 'too-small' | 'too-big' | 'sliver' | 'no-mask' | 'crop-too-small' | 'no-person' | 'no-hand' | 'no-size' | 'no-still' | 'other';
 /** The four ways (DeskVision.swift deskMeasureSide): today's (crop + hand capsules), the crop with Apple's person mask
  *  taking the hand away, the whole frame with the capsules, the whole frame with the person mask. */
-export const DESK_MEASURE_WAYS = ['cropCaps', 'cropPerson', 'frameCaps', 'framePerson'] as const;
+export const DESK_MEASURE_WAYS = ['cropCaps', 'cropPalm', 'cropPerson', 'frameCaps', 'framePerson'] as const;
+/** v6.8.8 D1: where a try that ended 'no-foreground' was decided: the crop's mask held no instance at all / it held
+ *  instances but none reached the grip / every instance in the grip was skipped as "the desk" because its box reaches
+ *  all four edges of the crop. '' when today's way did not end 'no-foreground'. */
+export type DeskNoForeground = '' | 'no-instance' | 'not-in-grip' | 'spanning';
 export type DeskMeasureWay = typeof DESK_MEASURE_WAYS[number];
 /** v6.8.8 D0: one try measured (numbers and reason codes only). Counts are -1 when that mask was not made. */
 export interface DeskSideMeasureInfo { object?: number; side?: number; /** the real try found a view */ found?: boolean; /** the real try's reason */ reason?: string;
   hands?: number; /** the area at rest in square palm lengths of the holding hand */ restPalm2?: number; cropShare?: number;
   cropInstances?: number; frameInstances?: number; cropGrip?: number; frameGrip?: number; cropSpanning?: number; frameSpanning?: number;
   largestHandShare?: number; personOnHand?: number; ms?: number;
+  /** v6.8.8 D1: how much nearer the camera the holding hand is than at the desk (1…4; -1 not known) */ lift?: number;
+  /** the share of the crop the largest instance skipped as "the desk" fills (-1 none skipped) */ cropSpanShare?: number;
+  /** cropCaps with the upper limit widened by lift² (the way the Desk Lab cuts from D1); its ratio is against area at rest × lift² */ cropPalmWhy?: string; cropPalmRatio?: number;
   cropCapsWhy?: string; cropCapsRatio?: number; cropPersonWhy?: string; cropPersonRatio?: number; frameCapsWhy?: string; frameCapsRatio?: number; framePersonWhy?: string; framePersonRatio?: number }
 
 export interface DeskSnapshot { desk: boolean; state: DeskMemoryState; noise: number; changed: number; corners: Array<[number, number]>; w?: number; h?: number; cols?: number; rows?: number; maskCells?: number; frames?: number;
@@ -107,6 +114,7 @@ export interface DeskRecords {
   'desk-side-measure': { closeUp: boolean; /** desk camera: the real try found a view (close-up: false) */ found: boolean; hands: number; cropShare: number;
     cropInstances: number; frameInstances: number; cropGrip: number; frameGrip: number; cropSpanning: number; frameSpanning: number;
     largestHandShare: number; personOnHand: number; ms: number;
+    /** v6.8.8 D1 */ lift: number; cropSpanShare: number; noForeground: DeskNoForeground; cropPalmWhy: DeskMeasureWhy; cropPalmRatio: number;
     cropCapsWhy: DeskMeasureWhy; cropCapsRatio: number; cropPersonWhy: DeskMeasureWhy; cropPersonRatio: number;
     frameCapsWhy: DeskMeasureWhy; frameCapsRatio: number; framePersonWhy: DeskMeasureWhy; framePersonRatio: number };
   /** an object got a name */

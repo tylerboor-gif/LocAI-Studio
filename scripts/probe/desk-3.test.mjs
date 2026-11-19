@@ -13,7 +13,7 @@ let clock = 0, commit = 0;
 const nextIdentity = () => ({ commit: (++commit).toString(16).padStart(40, 'a'), tree: 'b'.repeat(40) });
 const row = (event, metrics, runId = 'run-1') => ({ event, runId, at: ++clock, metrics });
 const measure = (o = {}) => row('desk-side-measure', { closeUp: false, found: false, hands: 1, cropShare: 0.08, cropInstances: 3, frameInstances: 5, cropGrip: 1, frameGrip: 2, cropSpanning: 1, frameSpanning: 0,
-  largestHandShare: 0.6, personOnHand: 0.1, ms: 150, cropCapsWhy: 'no-foreground', cropCapsRatio: -1, cropPersonWhy: 'no-person', cropPersonRatio: -1,
+  largestHandShare: 0.6, personOnHand: 0.1, ms: 150, lift: 1.5, cropSpanShare: 0.4, noForeground: 'spanning', cropPalmWhy: 'no-foreground', cropPalmRatio: -1, cropCapsWhy: 'no-foreground', cropCapsRatio: -1, cropPersonWhy: 'no-person', cropPersonRatio: -1,
   frameCapsWhy: 'too-big', frameCapsRatio: 7.5, framePersonWhy: 'kept', framePersonRatio: 1.2, ...o });
 const side = (o = {}) => row('desk-side', { number: 1, added: false, sides: 1, found: false, noForeground: true, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, ratio: -1, ...o });
 
@@ -41,7 +41,7 @@ test('desk-3: not running, no owner, skipped and nothing recorded are NOT RUN, n
 });
 
 test('desk camera: attempts, medians, and per way kept, reasons and median ratio', async () => {
-  const c = ctx([side({ number: 1 }), side({ number: 2, found: true, added: true }), side({ number: 3 }), measure(), measure({ cropCapsWhy: 'too-big', cropCapsRatio: 8, found: true, cropSpanning: 0 }), measure({ cropCapsWhy: 'kept', cropCapsRatio: 1.1, cropInstances: 1 }),
+  const c = ctx([side({ number: 1 }), side({ number: 2, found: true, added: true }), side({ number: 3 }), measure(), measure({ cropCapsWhy: 'too-big', cropCapsRatio: 8, cropPalmWhy: 'kept', cropPalmRatio: 3.56, noForeground: '', found: true, cropSpanning: 0, cropSpanShare: -1 }), measure({ cropCapsWhy: 'kept', cropCapsRatio: 1.1, cropPalmWhy: 'kept', cropPalmRatio: 0.49, noForeground: '', cropInstances: 1, lift: -1 }),
     measure({ closeUp: true, cropCapsWhy: 'kept' })]);
   const r = await deskStep(c);
   assert.deepEqual(c.asked, [ASK_MEASURE], 'one question');
@@ -50,8 +50,17 @@ test('desk camera: attempts, medians, and per way kept, reasons and median ratio
   const m = r.metrics;
   assert.deepEqual([m.triedReal, m.foundReal, m.objects, m.attempts], [3, 1, 3, 3]);
   assert.deepEqual([m.cropCapsKept, m.cropCapsNoForeground, m.cropCapsTooBig, m.cropCapsMedianRatio], [1, 1, 1, 4.55], 'the median over tries that measured a ratio');
-  assert.deepEqual([m.cropPersonNoPerson, m.frameCapsTooBig, m.framePersonKept, m.framePersonMedianRatio], [3, 3, 3, 1.2]);
-  assert.deepEqual([m.medianCropInstances, m.medianFrameInstances, m.medianCropSpanning, m.medianLargestHandShare, m.medianPersonOnHand, m.medianCropShare, m.medianMs], [3, 5, 1, 0.6, 0.1, 0.08, 150]);
+  assert.equal(m.cropPersonNoPerson, 3);
+  assert.deepEqual([m.frameCapsTooBig, m.framePersonKept, m.medianFrameInstances], [undefined, undefined, undefined], 'D1: whole-frame cutting is out, so the receipt no longer lists it');
+  assert.deepEqual([m.medianCropInstances, m.medianCropSpanning, m.medianLargestHandShare, m.medianPersonOnHand, m.medianCropShare, m.medianMs], [3, 1, 0.6, 0.1, 0.08, 150]);
+  // D1: old against new on the same tries; where each no-foreground was decided; the kept ratio in three bands
+  assert.deepEqual([m.cropPalmKept, m.cropPalmNoForeground, m.cropPalmTooBig, m.cropPalmMedianRatio], [2, 1, undefined, 2.03], 'the try that was too big is kept once the limit follows the lift');
+  assert.deepEqual([m.noFgNoInstance, m.noFgNotInGrip, m.noFgSpanning], [0, 0, 1], 'counts, zeros included');
+  assert.deepEqual([m.cropCapsRatioUnder6, m.cropCapsRatio6To12, m.cropCapsRatioOver12, m.cropPalmRatioUnder6, m.cropPalmRatio6To12, m.cropPalmRatioOver12], [1, 1, 0, 2, 0, 0]);
+  assert.deepEqual([m.medianLift, m.medianCropSpanShare], [1.5, 0.4], 'medians over the tries that have the number');
+  const spread = L.measureMetrics([{ cropCapsRatio: 5.99 }, { cropCapsRatio: 6 }, { cropCapsRatio: 12 }, { cropCapsRatio: 12.01 }, { cropCapsRatio: -1 }, {}]);
+  assert.deepEqual([spread.cropCapsRatioUnder6, spread.cropCapsRatio6To12, spread.cropCapsRatioOver12], [1, 2, 1], 'under 6, 6 to 12, over 12; a try with no ratio is in none');
+  assert.deepEqual(L.measureMetrics([{ noForeground: 'no-instance' }, { noForeground: 'not-in-grip' }, { noForeground: 'not-in-grip' }, { noForeground: '' }]).noFgNotInGrip, 2);
   assert.equal(m.cropCapsOnlyHand, undefined, 'a reason that never happened is not listed');
   assert.equal(L.classifyDeskMeasure([measure({ cropCapsWhy: 'something else' })]).metrics.cropCapsOther, 1, 'off the list is other');
 });
