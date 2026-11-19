@@ -44,6 +44,21 @@ npm run test:quick
 
 This plans against `origin/main` and runs the always-on tests plus the selected change-impact tests. `npm run test:quick:plan` only prints the plan. The sandbox Mac's `sandbox-ci` plans each push against the commit before it (the pushed "before"), so it covers what that push changed; it falls back to `origin/main` on a branch's first push or a force push. Ty's Mac and pull requests plan against `origin/main`.
 
+### Before a push: the pre-push verdict (Ty's option A, v6.8.8)
+
+On every gate of v6.8.7.5 the selection was about 1,300–1,400 s against the 240 s budget, so no builder ever had a verdict before pushing. Builders now run:
+
+```bash
+npm run test:quick -- --pre-push
+```
+
+It runs repository hygiene, the boot check (its build includes the typecheck), the 25 always-on tests and the tests that import a changed file directly, inside the 240 s budget (protected tests first). It does **not** expand E2 or E3 to transitive sets, and it does not escalate for time: those tests are listed as **left to the push**.
+
+- **PRE-PUSH PASS** (exit 0): everything it ran passed. It names how many test files it left to the push and any E1, UNCOVERED or deleted-code entries for the milestone run. It is the pre-push verdict only, never a quick-lane PASS for the whole change.
+- **FAIL** (exit 1): the boot check, hygiene or a test failed. **NOT COMPLETE** (exit 3): the boot check could not run here.
+
+**On the push,** `sandbox-ci` runs the quick lane with `--no-budget`: the full selection, E2 and E3 included, nothing deferred for time. Its verdict covers what the pre-push run left. Builders name that CI run in the session report; Ty reads its verdict before pulling. A fault in a left-to-the-push test is therefore found minutes after the push, not before.
+
 The selector is `scripts/quick-lane.mjs`. Its data:
 - tiers and holds: `src/utils/bench/suites.ts`;
 - per-file times and protected tags: `scripts/quick-lane-data.json`.
@@ -54,7 +69,7 @@ It selects a test when the test itself changed, when the change touches a file t
 
 ## Boot check (every builder, before every push)
 
-Two launch crashes in v6.8.7.5 (`bbdd6e7c`, `cfc910c9`) passed every test and the sandbox CI and were found on Ty's Mac, because nothing opened the whole app in a browser first. Before a push, run:
+Two launch crashes in v6.8.7.5 (`bbdd6e7c`, `cfc910c9`) passed every test and the sandbox CI and were found on Ty's Mac, because nothing opened the whole app in a browser first. `npm run test:quick -- --pre-push` runs it; on its own:
 
 ```bash
 node scripts/boot-check.mjs

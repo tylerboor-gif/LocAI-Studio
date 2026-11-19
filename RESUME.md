@@ -12,10 +12,13 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 2. Then Block D (Desk Lab) D0, when Ty briefs it.
 3. Gemini 404-counted-as-deleted and the later Hub build's items stay carried (see GATE_0, "Not done, and why").
 
+## Answered by Ty (2026-11-19)
+
+- Item 14, quick lane: **A**, built: `npm run test:quick -- --pre-push` before a push; sandbox-ci runs the rest with `--no-budget` on the push (docs/TESTING.md).
+- Item 16: Alibaba in the scheduled model check, **no**. Luna's check-up speeds, **held**.
+
 ## Questions for Ty
 
-- **Item 14, quick lane:** A (fixed pre-push verdict, the rest on push; recommended) or B (complete verdict, about 25 minutes longer per gate)? Both are written out in GATE_0.
-- **Item 16, Alibaba:** add it to the scheduled model check? (Small change plus a test.) Luna stays out unless you want a different measure.
 - **The line TAI can say after you answer a Lead's brief question** ("Waiting on you: the job needs setting up"): fix it in Block U?
 - **`v6821-contained-profile`:** its failure line is on the run page's step summary, https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/44570297618, if you want it recorded.
 

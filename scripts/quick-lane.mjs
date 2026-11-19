@@ -5,6 +5,14 @@
 //   npm run test:quick -- --plan-only [--json]  print the plan; run nothing
 //   npm run test:quick -- --report <file>       also write the verdict and every row (with its first assertion and
 //                                               last line of output) as JSON; the probe kit's ci stage reads it
+//   npm run test:quick -- --pre-push            the builder's verdict before a push (v6.8.8, Ty's option A): hygiene,
+//                                               the boot check (it builds, so typecheck too), the 25 always-on tests and
+//                                               the tests that import a changed file directly, inside 240 s. Transitive
+//                                               (E2, E3) and over-budget tests are LEFT TO THE PUSH and listed; E1,
+//                                               UNCOVERED and deleted code are listed for the milestone run. Exit 0
+//                                               PRE-PUSH PASS, 1 a check failed, 3 not complete (boot check NOT RUN).
+//   npm run test:quick -- --no-budget           the full selection, no 240 s cap (sandbox-ci on a push runs this, so
+//                                               what --pre-push left to the push is run there)
 //
 // Tiers and holds are data in src/utils/bench/suites.ts; timings and protected tags in scripts/quick-lane-data.json;
 // the disposition of every file is in docs/TEST_DISPOSITION.md. Rules (docs/TESTING.md):
@@ -106,7 +114,7 @@ const PROBE_STEP = /^scripts\/probe\/probes\/[^/]+\.(mjs|d\.mts)$/;
  * @param tests    executable test files on disk
  * @param data     { timingsMs, protected }
  */
-export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = BUDGET_MS, suitesRegistered = null }) {
+export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = BUDGET_MS, suitesRegistered = null, prePush = false }) {
   const tier = f => suites.ALWAYS_ON_TESTS.includes(f) ? 'always-on' : suites.MILESTONE_ONLY_TESTS.includes(f) ? 'milestone' : 'change-impact';
   const held = new Set(suites.HELD_TESTS.map(h => h.file));
   const ms = f => data.timingsMs[f] ?? DEFAULT_TEST_MS;
@@ -117,6 +125,8 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
   const tokens = new Map(tests.map(t => [t, t.endsWith('.test.mjs') ? new Set() : pathTokens(graph.text.get(t) ?? '')]));
   const selected = new Map();   // test → reason
   const deferred = new Map();   // milestone-tier or held tests the change touches (not run here)
+  const onPush = new Map();     // pre-push only: tests left to the push (sandbox-ci runs them with no budget)
+  const leave = (t, why) => { if (!held.has(t) && tier(t) === 'change-impact' && !selected.has(t) && !onPush.has(t)) onPush.set(t, why); };
   const escalations = [];
   const notes = [];
   const pick = (t, why) => {
@@ -150,12 +160,16 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
       const reach = tests.filter(t => !held.has(t) && tier(t) !== 'milestone' && transitiveInputs(graph, t, memo).has(path));
       if (!reach.length && PROBE_STEP.test(path)) notes.push({ code: 'PROBE', path, detail: 'a probe-kit step: covered by the probe kit on Ty\'s Mac, not by a lane test' });
       else if (!reach.length) escalations.push({ code: 'UNCOVERED', path, detail: 'no always-on or change-impact test reaches this file' });
+      else if (prePush) { notes.push({ code: 'E2', path, detail: `no direct test; its ${reach.length} transitive tests run on the push` }); for (const t of reach) leave(t, `transitively reaches ${path} (E2)`); }
       else { notes.push({ code: 'E2', path, detail: `no direct test; running ${reach.length} transitive` }); for (const t of reach) pick(t, `transitively reaches ${path} (E2)`); }
     }
     if (code && PROTECTED_MODULES.some(r => r.test(path))) {
       const reach = tests.filter(t => isProtected(t) && transitiveInputs(graph, t, memo).has(path));
-      notes.push({ code: 'E3', path, detail: `protected module; running ${reach.length} protected tests that reach it` });
-      for (const t of reach) pick(t, `protected test reaching ${path} (E3)`);
+      if (prePush) { notes.push({ code: 'E3', path, detail: `protected module; its ${reach.length} protected tests that reach it run on the push (direct importers run now)` }); for (const t of reach) leave(t, `protected test reaching ${path} (E3)`); }
+      else {
+        notes.push({ code: 'E3', path, detail: `protected module; running ${reach.length} protected tests that reach it` });
+        for (const t of reach) pick(t, `protected test reaching ${path} (E3)`);
+      }
     }
   }
   let run = [...selected.keys()];
@@ -164,8 +178,15 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
     const prot = run.filter(isProtected).sort((a, b) => ms(a) - ms(b));
     const kept = []; let spent = 0;
     for (const t of prot) { if (spent + ms(t) > budgetMs && kept.length) break; kept.push(t); spent += ms(t); }
-    for (const t of run.filter(t => !kept.includes(t))) deferred.set(t, `over budget (E4): ${selected.get(t)}`);
-    escalations.push({ code: 'E4', path: null, detail: `selection ${Math.round(total / 1000)} s > ${budgetMs / 1000} s budget; ran ${kept.length} protected tests, deferred ${run.length - kept.length}` });
+    if (prePush) {
+      // Protected tests first, then the quickest of the rest, while the budget lasts; everything else runs on the push.
+      for (const t of run.filter(t => !isProtected(t)).sort((a, b) => ms(a) - ms(b))) { if (spent + ms(t) > budgetMs) break; kept.push(t); spent += ms(t); }
+      for (const t of run.filter(t => !kept.includes(t))) { onPush.set(t, `over the ${budgetMs / 1000} s budget: ${selected.get(t)}`); }
+      notes.push({ code: 'E4', path: null, detail: `selection ${Math.round(total / 1000)} s > ${budgetMs / 1000} s budget; running ${kept.length} now, ${run.length - kept.length} on the push` });
+    } else {
+      for (const t of run.filter(t => !kept.includes(t))) deferred.set(t, `over budget (E4): ${selected.get(t)}`);
+      escalations.push({ code: 'E4', path: null, detail: `selection ${Math.round(total / 1000)} s > ${budgetMs / 1000} s budget; ran ${kept.length} protected tests, deferred ${run.length - kept.length}` });
+    }
     run = kept;
   }
   const alwaysOn = [...suites.ALWAYS_ON_TESTS];
@@ -173,9 +194,10 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
     alwaysOn,
     changeImpact: run.map(t => ({ file: t, why: selected.get(t), protected: isProtected(t) })),
     deferred: [...deferred].map(([file, why]) => ({ file, why })),
+    onPush: [...onPush].map(([file, why]) => ({ file, why })),
     escalations, notes,
     estimateMs: [...alwaysOn, ...run].reduce((s, t) => s + ms(t), 0),
-    verdictCap: escalations.length ? (escalations.every(e => e.code === 'UNCOVERED') ? 'UNCOVERED' : 'ESCALATED') : 'PASS_ELIGIBLE',
+    verdictCap: prePush ? 'PRE_PUSH' : escalations.length ? (escalations.every(e => e.code === 'UNCOVERED') ? 'UNCOVERED' : 'ESCALATED') : 'PASS_ELIGIBLE',
   };
 }
 
@@ -212,16 +234,19 @@ async function main(argv = process.argv.slice(2)) {
     const d = spawnSync('git', ['diff', '-U0', ...(argv.includes('--committed-only') ? [`${mb}..HEAD`] : [mb]), '--', 'src/utils/bench/suites.ts'], { cwd: ROOT, encoding: 'utf8' });
     if (d.status === 0) suitesRegistered = suitesRegistrationOnly(d.stdout, readFileSync(join(ROOT, 'src/utils/bench/suites.ts'), 'utf8'));
   }
-  const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data, suitesRegistered });
+  const prePush = argv.includes('--pre-push');
+  if (prePush && argv.includes('--no-budget')) { console.error('--pre-push and --no-budget cannot be combined.'); return 2; }
+  const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data, suitesRegistered, prePush, budgetMs: argv.includes('--no-budget') ? Infinity : BUDGET_MS });
   if (argv.includes('--json')) console.log(JSON.stringify({ base, changed, ...plan }, null, 2));
   else {
     console.log(`Quick lane vs ${base}: ${changed.length} changed file(s) · ${plan.alwaysOn.length} always-on · ${plan.changeImpact.length} change-impact · ~${Math.round(plan.estimateMs / 1000)} s`);
-    for (const n of plan.notes) console.log(`  ${n.code} ${n.path}: ${n.detail}`);
+    for (const n of plan.notes) console.log(`  ${n.code}${n.path ? ` ${n.path}:` : ''} ${n.detail}`);
     for (const e of plan.escalations) console.log(`  ${e.code} ${e.path ?? ''} ${e.detail}`);
     for (const c of plan.changeImpact) console.log(`  + ${c.file}  (${c.why})`);
     for (const d of plan.deferred) console.log(`  · deferred ${d.file}  (${d.why})`);
+    for (const d of plan.onPush) console.log(`  · on the push ${d.file}  (${d.why})`);
   }
-  if (argv.includes('--plan-only')) return plan.verdictCap === 'PASS_ELIGIBLE' ? 0 : 3;
+  if (argv.includes('--plan-only')) return plan.verdictCap === 'PASS_ELIGIBLE' || plan.verdictCap === 'PRE_PUSH' ? 0 : 3;
   const { runBundledTestDetailed } = await import('./run-bundled-test.mjs');
   const { NOT_RUN_MACOS, NOT_RUN_MACOS_LABEL, onlySwiftMissing, swiftPresent, publishVerdict, firstAssertion, lastOutputLine, tracebackLastLine, timedOutWait } = await import('./test-verdict.mjs');
   const swift = swiftPresent(), requiresSwift = suites.requiresSwift ?? (() => false);
@@ -248,6 +273,18 @@ async function main(argv = process.argv.slice(2)) {
     rows.push({ file: HYGIENE, status: h.status === 0 ? 'PASS' : 'FAILED', message: h.status === 0 ? undefined : output, exitCode: h.status ?? 1, timedOut: false });
     if (h.status !== 0) failed.push(HYGIENE);
   }
+  /* v6.8.8 — before a push, the built app opened in a real browser (scripts/boot-check.mjs; its build runs the typecheck). */
+  let bootNotRun = false;
+  if (prePush) {
+    const BOOT = 'scripts/boot-check.mjs';
+    console.log(`\n━━ ${BOOT} (the built app in headless Chromium) ━━`);
+    const b = spawnSync(process.execPath, [BOOT], { cwd: ROOT, encoding: 'utf8', timeout: 1_200_000, maxBuffer: 64 * 1024 * 1024 });
+    const output = `${b.stdout ?? ''}${b.stderr ?? ''}`;
+    process.stdout.write(output);
+    bootNotRun = b.status === 2;
+    rows.push({ file: BOOT, status: b.status === 0 ? 'PASS' : bootNotRun ? 'NOT_RUN' : 'FAILED', message: b.status === 0 ? undefined : output, exitCode: b.status ?? 1, timedOut: !!b.error });
+    if (b.status !== 0 && !bootNotRun) failed.push(BOOT);
+  }
   for (const f of [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)]) {
     console.log(`\n━━ ${f} ━━`);
     let r = await runOnce(f), status = statusOf(f, r);
@@ -263,16 +300,16 @@ async function main(argv = process.argv.slice(2)) {
     if (status !== 'PASS') (known.has(f) ? knownFailed : failed).push(f);
     else if (known.has(f)) nowPassing.push(f);
   }
-  const verdict = failed.length ? 'FAIL' : plan.verdictCap !== 'PASS_ELIGIBLE' ? 'ESCALATED' : 'PASS';
+  const verdict = failed.length ? 'FAIL' : prePush ? (bootNotRun ? 'NOT COMPLETE' : 'PRE-PUSH PASS') : plan.verdictCap !== 'PASS_ELIGIBLE' ? 'ESCALATED' : 'PASS';
   const sha = (() => { const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : 'unknown'; })();
-  publishVerdict({ title: 'Quick lane', sha, verdict, rows, held: [...new Set(plan.deferred.filter(d => d.why.startsWith('held')).map(d => d.file))], escalations: plan.escalations.map(e => e.code) });
+  publishVerdict({ title: prePush ? 'Quick lane (pre-push)' : 'Quick lane', sha, verdict, rows, held: [...new Set(plan.deferred.filter(d => d.why.startsWith('held')).map(d => d.file))], escalations: plan.escalations.map(e => e.code) });
   const reportPath = flag('report');
   if (reportPath) {
     const { writeFileSync } = await import('node:fs');
     writeFileSync(reportPath, JSON.stringify({
       schema: 'locai-quick-lane-report/1', sha, base, verdict, verdictCap: plan.verdictCap,
       escalations: plan.escalations.map(e => ({ code: e.code, path: e.path ?? null })),
-      deferred: plan.deferred.length, known: knownFailed, flaky, notRunMac,
+      deferred: plan.deferred.length, onPush: plan.onPush.length, known: knownFailed, flaky, notRunMac,
       rows: rows.map(r => ({ file: r.file, status: r.status, exitCode: r.exitCode, timedOut: r.timedOut, ...(r.message ? { firstAssertion: firstAssertion(r.message), lastLine: lastOutputLine(r.message), ...(tracebackLastLine(r.message) ? { traceback: tracebackLastLine(r.message) } : {}), ...(timedOutWait(r.message) ? { waiting: timedOutWait(r.message) } : {}) } : {}) })),
     }, null, 2));
   }
@@ -282,6 +319,15 @@ async function main(argv = process.argv.slice(2)) {
   for (const f of knownFailed) console.log(`KNOWN FAIL ${f} (until ${known.get(f).until}): ${known.get(f).reason}`);
   for (const f of nowPassing) console.log(`NOTE ${f} is listed in KNOWN_FAILING but passed; remove it from the list.`);
   if (failed.length) { console.log(`FAIL: ${failed.join(', ')}`); return 1; }
+  if (prePush) {
+    if (bootNotRun) { console.log('NOT COMPLETE: the boot check could not run here (no Playwright or Chromium). Not a pass.'); return 3; }
+    const ran = plan.alwaysOn.length + plan.changeImpact.length - notRunMac.length;
+    console.log(`PRE-PUSH PASS: the boot check and ${ran} test files${notRunMac.length ? ` (${notRunMac.length} ${NOT_RUN_MACOS_LABEL})` : ''}${knownFailed.length ? ` (${knownFailed.length} known failure listed above)` : ''}.`);
+    if (plan.onPush.length) console.log(`  ${plan.onPush.length} test file(s) left to the push: sandbox-ci runs the full selection with no budget. Read its verdict before Ty pulls.`);
+    if (plan.escalations.length) console.log(`  For the milestone run before merge: ${plan.escalations.map(e => `${e.code}${e.path ? ` ${e.path}` : ''}`).join(', ')}.`);
+    console.log('  This is the pre-push verdict only: not a quick-lane PASS for the whole change.');
+    return 0;
+  }
   if (plan.verdictCap !== 'PASS_ELIGIBLE') { console.log(`${plan.verdictCap}: the tests that ran passed, but this change needs a milestone run (${plan.escalations.map(e => e.code).join(', ')}). Not a pass.`); return 3; }
   console.log(`PASS: ${plan.alwaysOn.length + plan.changeImpact.length - notRunMac.length} files${notRunMac.length ? ` (${notRunMac.length} ${NOT_RUN_MACOS_LABEL})` : ''}${knownFailed.length ? ` (${knownFailed.length} known failure listed above)` : ''}${plan.deferred.length ? `; ${plan.deferred.length} milestone/held files touched, run before merge` : ''}.`);
   return 0;

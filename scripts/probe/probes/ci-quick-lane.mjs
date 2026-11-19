@@ -47,7 +47,7 @@ export async function run(ctx) {
   try {
     ctx.event?.('quick lane started');
     const base = quickLaneBase(process.env, ctx.root);
-    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base] : []), '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); } });
+    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base] : []), '--no-budget', '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); } });
     let report = null; try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { /* reported below */ }
     if (!report) return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : 'NO_REPORT', metrics: { ms: r.ms }, detail: commandDetail(r) };
     const { metrics, detail } = summarize(report); metrics.ms = r.ms; detail.base = base ? `push before ${base.slice(0, 8)}` : 'origin/main';
