@@ -3,7 +3,7 @@
 **CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.5. Branch `claude/ecstatic-hopper-n3rktv` from `main` at `073dae0b`.
 **The candidate is the tip of this branch** (named in the session report; nothing is pushed after it). The last product code is `2426f871`'s tree
 (launch-crash fix `bbdd6e7c`); the close added documents, the version number, the release notes entry and 86 claim declarations in
-`src/utils/bench/planIntent.ts`. Linux-verified only; **nothing here is owner-Mac acceptance.** The milestone grid has not been run.
+`src/utils/bench/planIntent.ts`. Linux-verified only; **nothing here is owner-Mac acceptance.** The milestone grid ran on `5836ba7b` and failed on 8 of 528 files (7 blocking): [GRID_RESULT](docs/build-contract/v6.8.7.5/GRID_RESULT.md).
 
 Read: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md) (what shipped, what the Mac proved, what did not pass) ·
 [HUB_KNOWN_ISSUES](docs/build-contract/v6.8.7.5/HUB_KNOWN_ISSUES_2026-11-19.md) (every Hub failure and gap, 71 items; guidance, verify in code) ·
@@ -34,12 +34,12 @@ gate reports in `docs/build-contract/v6.8.7.5/`: GATE_0, 1, 2, 3, 3B, 4, 5, 6A, 
   `package.json`'s version. Checked by running the runner's own resolution before and after: 33 v6875 files registered and on disk,
   0 missing, 0 manifest problems, identical both times.
 - Quick lane (`npm run test:quick`, vs `origin/main`): **ESCALATED, exit 3, not a pass** (E1 `package.json`, `package-lock.json` and `suites.ts`; UNCOVERED `scripts/heal/remote-verify/verify.mjs`, `scripts/hub/plan-check.mjs`, `scripts/hub/planCheckEntry.ts`; E4 selection 1,404 s against the 240 s budget). 255 changed files, 25 always-on, 222 ran, 247 deferred. Every test that ran passed; the only FAIL lines are Swift "NOT RUN (needs macOS)" (`v685.calendar`, `v685.vision_sources`, `v686.mic_picker`, with `tai-senses.ts` and `v686-mic.ts`). It finished by itself; it was not waited past its limit. The lane deferred `tests/mounted-ui/app-root.tsx`; run alone it **failed** on the first draft of the release label (the test pins "Owner smoke: exceptions recorded" and "Qualification in progress" in the current release heading); the label was corrected (no test changed) and it passes (1 file, 0 FAIL). `tests/hub-execution/v6821-contained-profile.ts` (the other `APP_VERSION` reader) passes alone. Typecheck, build, `check:version` and preflight were re-run after that last edit: all pass.
-- Not run: the milestone grid; anything needing macOS (`tai-senses.ts`, `v686-mic.ts`, the Swift-dependent claims). Sandbox CI for the starting tip `2426f871` (run 149) had landed and was success (read only; not a release verdict); the CI for the close commit could not exist before the push and was not waited for.
+- Not run at the time of these checks: the milestone grid (it ran afterwards, see Next steps); anything needing macOS (`tai-senses.ts`, `v686-mic.ts`, the Swift-dependent claims). Sandbox CI for the starting tip `2426f871` (run 149) had landed and was success (read only; not a release verdict); the CI for the close commit could not exist before the push and was not waited for.
 
 ## Next steps
 
-1. **Ty, the milestone grid, once, on the candidate:** "VM on. GitHub › Actions › LocAI milestone full grid (manual only, NOT release) › Run workflow › Use workflow from: main › sha: `<the candidate>` › authorization: AUTHORIZE_FULL_GRID › runner: locai-sandbox." Expect failures: this is the first full run of the whole build's work. Send the planner the run number.
-2. **When Ty sends a run number:** `node scripts/grid-diagnose.mjs --run <id>`; report the one named cause and its evidence lines; fix nothing. A failure in product code or a test goes back to Ty for a builder session.
+1. **Grid result (run 44570297618 on `5836ba7b`): FAIL, 528 files, 520 passed, 8 failed, 7 blocking.** Run for analysis; Ty's decision: no corrective work in this build, merged with these failures recorded. [GRID_RESULT](docs/build-contract/v6.8.7.5/GRID_RESULT.md).
+2. **Carried to the later Hub build:** the `v6875-gate8` planning-limit finding and `v6821-contained-profile` (cause not named; needs its failure line from the run's artifact). The five Shelf tests are test apparatus on macOS; `v6873-desk-routing` was already carried.
 3. **Ty's owner checks** (listed above; steps are in each gate's report: [GATE_6A](docs/build-contract/v6.8.7.5/GATE_6A.md), [GATE_6B](docs/build-contract/v6.8.7.5/GATE_6B.md), [GATE_9](docs/build-contract/v6.8.7.5/GATE_9.md#owner-check), [GATE_10](docs/build-contract/v6.8.7.5/GATE_10.md)).
 4. **The merge is Ty's.** The pull request is open and not merged.
 5. **Later builds:** v6.8.8 Gate 0 takes the small Hub items (planner's proposal, not agreed: HUB_KNOWN_ISSUES §4); the self-build design pass works from the six questions in HUB_KNOWN_ISSUES §2.6. TIA becomes the assistant's identity in v6.8.8; until then every surface says TAI, he and him.

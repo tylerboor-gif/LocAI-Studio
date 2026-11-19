@@ -6,9 +6,8 @@ is `bbdd6e7c`); this close adds documents, the version number, the release notes
 registry (`src/utils/bench/planIntent.ts`), and no product code or test logic. **The candidate is the tip of this branch** (named in the
 session report; nothing is pushed after it).
 Everything was built and tested on Linux. What Ty's Mac showed is quoted below with the figures he gave. **Nothing here is
-owner-Mac acceptance of the build.** The milestone grid has not been run on this build; it will be the first full run of the
-whole build's work from several sessions, and every escalation below is waiting on it
-([RESUME_AT_CLOSE](RESUME_AT_CLOSE.md#escalations-for-the-one-milestone-run) lists them gate by gate).
+owner-Mac acceptance of the build.** The milestone grid ran on `5836ba7b` and **failed on 8 of 528 files** (7 blocking); see [GRID_RESULT](GRID_RESULT.md). It is not a
+qualification. The escalations ([RESUME_AT_CLOSE](RESUME_AT_CLOSE.md#escalations-for-the-one-milestone-run) lists them gate by gate) were answered by that one run.
 
 **The one exception Ty has accepted: self-build (Checkpoint 3) did not pass and is carried to a design pass in a later build; it
 does not hold this close** (his decision, 2026-11-19). The owner checks that were not run are listed in their own section; they are
@@ -232,14 +231,11 @@ Run on the final tree, `npm ci --ignore-scripts` (plus `git fetch --unshallow or
   budget problem (item 58), not fixed here.
 - `tests/mounted-ui/app-root.tsx` (deferred by the lane) failed on the first draft of this build's release label, because it pins the
   current heading's wording; the label was corrected, no test was changed, and the file passes. `tests/hub-execution/v6821-contained-profile.ts` passes.
-- Not run: the milestone grid; `tai-senses.ts`, `v686-mic.ts` and the Swift-dependent claims (need macOS). Sandbox CI for the starting tip
+- Not run at the time of this check: the milestone grid (it ran afterwards, below); `tai-senses.ts`, `v686-mic.ts` and the Swift-dependent claims (need macOS). Sandbox CI for the starting tip
   `2426f871` (run 149) had landed and was success (read only; not a release verdict); the CI for the close commit was not waited for.
 - `/context` could not be run from this session, so no stop rule that depends on it was invoked.
 
 ## Grid
 
-Not dispatched, not touched. Ty starts it, once, on the candidate:
-**VM on. GitHub › Actions › LocAI milestone full grid (manual only, NOT release) › Run workflow › Use workflow from: main › sha:
-`<the candidate>` › authorization: AUTHORIZE_FULL_GRID › runner: locai-sandbox.** Expect failures: this is the first full run of
-the whole build's work. Afterwards, `node scripts/grid-diagnose.mjs --run <run id>` names the one cause; a failure in product code
-or a test goes back to Ty for a builder session.
+**Run 44570297618 on `5836ba7b` (the candidate), 2026-11-19: FAIL. 528 files, 520 passed, 8 failed, 7 blocking** (`v6873-desk-routing` is on the known-failing list and does not block). Ty ran it for analysis: **no corrective work in this build; merged with these failures recorded.**
+The `v6875-gate8` planning-limit finding and `v6821-contained-profile` are carried to the later Hub build; the five Shelf tests are test apparatus on macOS; desk routing was already carried. Evidence and the lists: [GRID_RESULT](GRID_RESULT.md). Status stays **NOT RELEASED · NOT QUALIFIED**.
