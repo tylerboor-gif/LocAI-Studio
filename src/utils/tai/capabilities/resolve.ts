@@ -11,7 +11,7 @@ import type { CapabilityReadiness, TaiCapability, CapabilityEffect } from '../co
 import type { NativeApp, NativeConsentCapability, NativeModuleManifest } from '../nativeClient';
 import { nativeCapabilities, nativeConsent } from '../nativeClient';
 import { DECLARED_CAPABILITIES, HUB_CAPABILITY_ID, type DeclaredCapability } from './declared';
-import { loadHubLimits, missingLimit, type HubLimits } from '../hub/hubLimits';
+import { loadHubLimits, missingLimit, type HubLimits } from '../controls/limits';
 import { deriveApproval } from './policy';
 import { loadShortcutPrefs, type ShortcutPrefsDoc } from '../shortcutPrefs';
 import { loadCloudPrefs, type CloudPrefs } from '../cloudPrefs';
@@ -30,7 +30,7 @@ export interface ResolverInputs {
   reserved: Record<string, boolean | null>;
   /** Is a host navigator registered (TAI is mounted in the app)? */
   navigator: boolean;
-  /** v6.8.7.5 Gate 8: is the Hub's engine registered with TAI (hub/taiHub.ts)? Absent: read live. */
+  /** v6.8.7.5 Gate 8: is the Hub's engine registered with TAI (controls/taiHub.ts)? Absent: read live. */
   hub?: boolean;
   /** v6.8.7.5 Gate 8: the owner's two limits for Hub jobs TAI starts. Absent: read live. */
   hubLimits?: HubLimits;
@@ -182,7 +182,7 @@ export function resolveTaiCapabilities(inp: ResolverInputs): CapabilitySnapshot 
 const RESERVED = ['TAI Save to Notes', 'TAI Read Note', 'TAI Cloud', 'TAI ChatGPT'];
 let reservedCache: { at: number; value: Record<string, boolean | null> } | null = null;
 let navigatorProbe: () => boolean = () => false;
-/** v6.8.7.5 Gate 8: is the Hub's engine registered with TAI? (hub/taiHub.ts sets the probe.) */
+/** v6.8.7.5 Gate 8: is the Hub's engine registered with TAI? (controls/taiHub.ts sets the probe.) */
 let hubProbe: () => boolean = () => false;
 export function setCapabilityHubProbe(f: () => boolean) { hubProbe = f; }
 export function setCapabilityNavigatorProbe(f: () => boolean) { navigatorProbe = f; }

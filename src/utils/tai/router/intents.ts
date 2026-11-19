@@ -38,7 +38,7 @@ export function deskLookOf(values: unknown): 'none' | 'object' | 'desk' { const 
  * field, `work_size`: is this message answered in the conversation, or is it real work for the Hub's crew? It is judged
  * by the amount of work the message asks for, never by its wording: there is no phrase list anywhere. While TAI has Hub
  * jobs of its own, a second field, `hub_request`, says whether the message is about one of them (and `hub_job` which).
- * The instructions carry the Hub's fact line (hub/taiHub.ts hubFactLine). Without the Hub the schema and the
+ * The instructions carry the Hub's fact line (controls/taiHub.ts hubFactLine). Without the Hub the schema and the
  * instructions are exactly the ones above. Rules only guard afterwards (the switch, the limits). */
 export const WORK_SIZES = Object.freeze(['reply', 'job'] as const);
 export const WORK_SIZE_FIELD = Object.freeze({ name: 'work_size', kind: 'enum', choices: [...WORK_SIZES],

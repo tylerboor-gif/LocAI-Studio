@@ -1,4 +1,4 @@
-// ── hub/taiHub.ts (v6.8.7.5 Gate 8) — TAI at the Hub's controls ──
+// ── controls/taiHub.ts (v6.8.7.5 Gate 8) — TAI at the Hub's controls ──
 //
 // TAI acts on a Hub job through `hubCommands` and nothing else: the same commands the Hub's own screen calls, so a
 // spoken request and a button can never disagree about what is allowed. TAI holds five of them (start, go, answer,
@@ -41,7 +41,7 @@ import { currentCapabilitySnapshot, dispatchCapability, registerCapabilityExecut
 import { HUB_CAPABILITY_ID } from '../capabilities/declared';
 import { setCapabilityHubProbe } from '../capabilities/resolve';
 import type { HubFact } from './seam';
-import { limitRefusal, loadHubLimits, taiSpendToday, usd, WHERE_LIMITS } from './hubLimits';
+import { limitRefusal, loadHubLimits, taiSpendToday, usd, WHERE_LIMITS } from './limits';
 
 export const HUB_OFF = 'The Hub is switched off in What TAI can do.';
 export const HUB_NOT_LOADED = 'The Hub isn’t loaded in this window yet, so I can’t reach it. Open the Hub once, then ask again.';
@@ -189,6 +189,18 @@ const stoodDown = new Set<string>();   // jobs Ty pressed Stop on: TAI does noth
 export const hubWatched = (jobId: string) => watched.has(jobId);
 export const hubStoodDown = (jobId: string) => stoodDown.has(jobId);
 export function standDown(jobId: string): void { stoodDown.add(jobId); }
+/* Stop (house rule 3) and a Hub job. TAI's Stop also fires when Ty only cuts a reply short, so it never stops a paid
+   crew: TAI stops talking and stops acting on the job by itself, and says which of the two happened. "Stop the job",
+   said to TAI or pressed on Today, goes to the Hub's own Stop, and TAI says that instead. */
+export const STOPPED_TALKING_RUNNING = 'I’ve stopped talking; the job is still running.';
+export const STOPPED_TALKING_WAITING = 'I’ve stopped talking; the job is still there, waiting on you.';
+export const STOPPED_THE_JOB = 'I’ve stopped the job.';
+/** What Stop did for this job, while it is still open; null when Ty has not pressed Stop on it (or it has ended). */
+export function stoodDownLine(job: HubJob): string | null {
+  if (!stoodDown.has(job.id) || job.ownerStoppedAt) return null;
+  const v = taiHubView(job);
+  return v.state === 'running' ? STOPPED_TALKING_RUNNING : v.state === 'waiting-on-you' ? STOPPED_TALKING_WAITING : null;
+}
 export function noteWatched(jobId: string): void { watched.add(jobId); }
 export function resetTaiHubForTests(): void { watched.clear(); stoodDown.clear(); planningDue.clear(); host = null; }
 
@@ -262,6 +274,10 @@ export async function goIfAllowed(jobId: string): Promise<HubWent> {
 /* ── the rest: report, answer, stop (the switch guards them; they spend nothing new) ── */
 export function reportOn(job: HubJob): string {
   const off = hubGuard(); if (off) return off;
+  const said = stoodDownLine(job);
+  return said ? `${said} ${reportLine(job)}` : reportLine(job);
+}
+function reportLine(job: HubJob): string {
   const v = taiHubView(job), spent = Number(job.totalUsd) || 0, cost = spent > 0 ? ` It has cost ${usd(spent)} so far.` : '';
   switch (v.phase) {
     case 'accepted': return `“${job.name}” is done: you accepted the result.${cost}`;
@@ -319,7 +335,7 @@ export function stopHubJob(job: HubJob): { ok: boolean; text: string } {
   const off = hubGuard(); if (off) return { ok: false, text: off };
   const r = host!.commands.stop(job.id);
   stoodDown.add(job.id);
-  return r.ok ? { ok: true, text: `I’ve stopped “${job.name}”.` } : { ok: false, text: `The Hub didn’t stop it: ${r.reason ?? 'nothing was running.'}` };
+  return r.ok ? { ok: true, text: `${STOPPED_THE_JOB} That was “${job.name}”.` } : { ok: false, text: `The Hub didn’t stop it: ${r.reason ?? 'nothing was running.'}` };
 }
 
 /* ── the turn's side: the fact line the routing decision reads, and acting on what it decided (hubTurn.ts) ── */

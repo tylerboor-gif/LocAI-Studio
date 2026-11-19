@@ -1,18 +1,20 @@
 // v6.8.7.5 Gate 8 item 5 — size decides. Whether a request is answered in the conversation or becomes a Hub job is the
 // turn's own routing decision (its `work_size` field), judged by the amount of work; rules only guard. A quick lookup is
 // never a job. There is no phrase list: the same words go either way with the decision, and words that sound like a
-// build stay a reply when the decision says so. Real router, real hybrid brain, real hub/hubTurn.ts; the model that takes
+// build stay a reply when the decision says so. Real router, real hybrid brain, real controls/turn.ts; the model that takes
 // the decision and the Hub's commands are stand-ins. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createTypedRouter, decisionRequest, type Decide } from '../../src/utils/tai/router/router';
 import { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, DESK_ROUTER_SCHEMA, hubFieldsOf, WORK_SIZE_FIELD } from '../../src/utils/tai/router/intents';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
-import type { HubSense } from '../../src/utils/tai/hub/seam';
-import { taiHubSense, AMBIENT_HUB_LINE } from '../../src/utils/tai/hub/hubTurn';
-import { HUB_OFF, setTaiHubHost, resetTaiHubForTests } from '../../src/utils/tai/hub/taiHub';
-import { resetHubBridgeForTests, refusedWhileOff } from '../../src/utils/tai/hub/hubBridge';
-import { saveHubLimits } from '../../src/utils/tai/hub/hubLimits';
+import type { HubSense } from '../../src/utils/tai/controls/seam';
+import { taiHubSense, AMBIENT_HUB_LINE } from '../../src/utils/tai/controls/turn';
+import { HUB_OFF, setTaiHubHost, resetTaiHubForTests } from '../../src/utils/tai/controls/taiHub';
+import { resetHubBridgeForTests, refusedWhileOff } from '../../src/utils/tai/controls/bridge';
+import { saveHubLimits } from '../../src/utils/tai/controls/limits';
+import { noteTurnSpeed, hubSpeedRow, resetHubSpeedForTests } from '../../src/utils/tai/controls/speed';
+import { taiRow } from '../../src/utils/hubProbeRows';
 import { HUB_CAPABILITY_ID } from '../../src/utils/tai/capabilities/declared';
 import { setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
@@ -75,15 +77,15 @@ function models() {
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { asked.qwen++; return 'qwen answer'; } };
   return { apple, qwen, asked };
 }
-function sense(awaited: boolean) {
+function sense(mine = true) {
   const runs: Array<{ decision: unknown; text: string }> = [];
-  const s: HubSense = { fact: () => FACT, awaited: () => awaited, run: async (decision, text) => { runs.push({ decision, text }); return decision.workSize === 'job' ? 'I’ve started it.' : null; } };
+  const s: HubSense = { fact: () => FACT, mine: () => mine, run: async (decision, text) => { runs.push({ decision, text }); return decision.workSize === 'job' ? 'I’ve started it.' : null; } };
   return { s, runs };
 }
 
-await provesAsync({ ...C, id: 'v6875.gate8.the_brain_acts_on_the_decision_and_a_lookup_is_answered_inline', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'brains/hybridBrain.ts respond (hub) → hub/seam.ts HubSense.run' }, async () => {
+await provesAsync({ ...C, id: 'v6875.gate8.the_brain_acts_on_the_decision_and_a_lookup_is_answered_inline', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'brains/hybridBrain.ts respond (hub) → controls/seam.ts HubSense.run' }, async () => {
   const d = decider({ [LOOKUP]: { work_size: 'reply' }, [BUILD]: { work_size: 'job' }, 'Build a case for moving to Lisbon.': { work_size: 'reply' } });
-  const m = models(), h = sense(true);
+  const m = models(), h = sense();
   const brain = createHybridBrain({ qwen: m.qwen as never, apple: m.apple as never, route: router(d.decide), hub: h.s });
   await brain.prepare(new AbortController().signal);
   const routes: Array<Record<string, unknown>> = [], shown: string[] = [];
@@ -114,7 +116,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_brain_acts_on_the_decision_and_a_
   assert.equal(await plain.respond(BUILD, ctx(5)), 'qwen answer'); assert.equal(d2.calls[0].hub, undefined);
 });
 
-await provesAsync({ ...C, id: 'v6875.gate8.rules_only_guard_the_switch_the_limits_and_who_is_asking', evidence: 'production-behavior', sourceRef: 'hub/hubTurn.ts taiHubSense.run → hub/taiHub.ts' }, async () => {
+await provesAsync({ ...C, id: 'v6875.gate8.rules_only_guard_the_switch_the_limits_and_who_is_asking', evidence: 'production-behavior', sourceRef: 'controls/turn.ts taiHubSense.run → controls/taiHub.ts' }, async () => {
   resetDispatcherForTests(); resetShortcutPrefsForTests(); resetTaiHubForTests(); resetHubBridgeForTests(); saveHubLimits({ perJobUsd: null, perDayUsd: null });
   setDispatchInputsForTests(() => ({ asOf: Date.now(), native: null, consent: null, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: {}, navigator: true }));
   const started: string[] = [], jobs: unknown[] = [];
@@ -124,11 +126,10 @@ await provesAsync({ ...C, id: 'v6875.gate8.rules_only_guard_the_switch_the_limit
   assert.ok(fact && !fact.jobs, 'the Hub is there; TAI has no jobs yet');
   const job = { workSize: 'job' as const }, me = { origin: 'active-speech', currentTurnId: 't1', sessionId: 's1' };
   assert.equal(await taiHubSense.run({ workSize: 'reply' }, LOOKUP, me, fact), null, 'a reply is not a Hub turn');
-  // The switch is off: the decision still says job, and the rule refuses in plain words. Nothing waits on the decision.
-  assert.equal(taiHubSense.awaited(), false);
+  // The switch is off: the decision still says job, and the rule refuses in plain words.
+  assert.equal(taiHubSense.mine(me), true, 'a turn made here takes the decision, switch on or off');
   assert.equal(await taiHubSense.run(job, BUILD, me, fact), HUB_OFF); assert.equal(refusedWhileOff(), 1);
   setCapabilitySwitch(HUB_CAPABILITY_ID, true);
-  assert.equal(taiHubSense.awaited(), true, 'on: the brain takes the decision for a turn its light rules do not recognize');
   assert.match((await taiHubSense.run(job, BUILD, me, fact))!, /per-job and per-day limits are not set/, 'a missing limit is named');
   saveHubLimits({ perJobUsd: 1, perDayUsd: 3 });
   assert.equal(await taiHubSense.run(job, BUILD, { ...me, origin: 'ambient-wake' }, fact), AMBIENT_HUB_LINE, 'heard through the wake word alone: nothing is spent');
@@ -143,6 +144,58 @@ await provesAsync({ ...C, id: 'v6875.gate8.rules_only_guard_the_switch_the_limit
   setCapabilitySwitch(HUB_CAPABILITY_ID, false);
   assert.equal(await taiHubSense.run({ hubRequest: 'report', hubJob: 1 }, 'How is it going?', me, withJob), HUB_OFF, 'off again: everything refuses with the one sentence');
   resetTaiHubForTests();
+});
+
+await provesAsync({ ...C, id: 'v6875.gate8.switch_off_a_short_request_is_still_refused_from_the_decision', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'brains/hybridBrain.ts respond (the decision is taken for every unrecognized local turn) → controls/turn.ts → controls/taiHub.ts hubGuard' }, async () => {
+  resetDispatcherForTests(); resetShortcutPrefsForTests(); resetTaiHubForTests(); resetHubBridgeForTests(); saveHubLimits({ perJobUsd: 1, perDayUsd: 3 });
+  setDispatchInputsForTests(() => ({ asOf: Date.now(), native: null, consent: null, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: {}, navigator: true }));
+  const started: string[] = [];
+  setTaiHubHost({ jobs: () => [], crew: () => ({ roles: [{ id: 'lead' }] as never }), view: () => ({ phase: 'planning', needs: [] }), commands: { start: (b: { ask?: string }) => { started.push(b.ask ?? ''); return { ok: true, jobId: 'j1', planning: true }; } } as never });
+  // Short, no technical word: before this gate's correction the pre-screen let Apple answer such a turn with no decision.
+  const SHORT = 'Make me a birthday card.', CHAT = 'Tell me a joke.';
+  const automatic = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
+  for (const arrangement of ['prescreen', 'parallel'] as const) {
+    const d = decider({ [SHORT]: { work_size: 'job' }, [CHAT]: { work_size: 'reply', fast_lane_ok: true, reasoning_depth: 'light', intent: 'small-talk' } }), m = models();
+    const brain = createHybridBrain({ qwen: m.qwen as never, apple: m.apple as never, route: router(d.decide), hub: taiHubSense, localBrain: automatic, arrangement: () => arrangement, qwenHeadStart: () => false });
+    await brain.prepare(new AbortController().signal);
+    const shown: string[] = [];
+    const ctx = (i: number, origin = 'active-speech') => ({ turnIndex: i, currentTurnId: `${arrangement}-${i}`, sessionId: 's', origin, history: [], onRoute: () => {}, onText: (t: string) => shown.push(t) }) as never;
+    // Off: refused in plain words, from the decision; no model answers and nothing starts.
+    assert.equal(await brain.respond(SHORT, ctx(1)), HUB_OFF, `${arrangement}: a short request is refused, not answered as chat`);
+    assert.deepEqual([m.asked.qwen, started.length, shown.at(-1)], [0, 0, HUB_OFF]);
+    assert.equal(d.calls.length, 1, 'one decision');
+    // A turn that is not a Hub request is answered as before, on the same single decision.
+    const chat = await brain.respond(CHAT, ctx(2));
+    assert.equal(chat, 'apple answer', `${arrangement}: an ordinary light turn is still Apple's`); assert.equal(d.calls.length, 2, 'one decision for it, not two');
+    // Turns LocAI's own rules recognize take no decision and wait for nothing.
+    for (const light of ['Thanks, TAI!', 'What is 17 times 23?', 'Convert 5 miles to kilometres']) await brain.respond(light, ctx(3));
+    assert.equal(d.calls.length, 2, 'small talk, a sum and a conversion never ask the decision');
+    // On: the same short sentence starts a job.
+    setCapabilitySwitch(HUB_CAPABILITY_ID, true);
+    assert.match(await brain.respond(SHORT, ctx(4)), /^I’ve started it: /); assert.deepEqual(started, [SHORT]);
+    setCapabilitySwitch(HUB_CAPABILITY_ID, false); started.length = 0;
+  }
+  assert.equal(refusedWhileOff(), 2);
+  resetTaiHubForTests();
+});
+
+proves({ ...C, id: 'v6875.gate8.the_cost_of_the_decision_is_measured_hub_on_and_off', evidence: 'production-behavior', sourceRef: 'controls/speed.ts noteTurnSpeed / hubSpeedRow → hubProbeRows.taiRow' }, () => {
+  resetHubSpeedForTests();
+  const turn = (end: number, sound: number, waits: Array<{ name: string; ms: number }> = [], mode = 'qwen-apple') => ({ mode, stages: { speechEnd: end, firstAudioOut: sound }, waits: waits.map(w => ({ ...w, phase: 'before-routing' as const })) }) as never;
+  assert.equal(noteTurnSpeed(turn(1000, 2900, [{ name: 'routing-decision', ms: 1100 }]), true), true);
+  assert.equal(noteTurnSpeed(turn(1000, 3100, [{ name: 'routing-decision', ms: 1300 }]), true), true);
+  assert.equal(noteTurnSpeed(turn(1000, 1500), true), true, 'a turn that took no decision (LocAI\'s own rule) is counted as such');
+  assert.equal(noteTurnSpeed(turn(1000, 2700, [{ name: 'routing-decision', ms: 1000 }]), false), true);
+  assert.equal(noteTurnSpeed(turn(1000, 2000, [], 'qwen-local'), true), false, 'another brain is not this measurement');
+  assert.equal(noteTurnSpeed({ mode: 'qwen-apple', stages: { turnStart: 1 } } as never, true), false, 'a typed turn has no end of speech and no sound');
+  const row = hubSpeedRow();
+  assert.deepEqual(row, { soundOnTurns: 3, soundOnMedianMs: 1900, soundOnLastMs: 500, decidedOnTurns: 2, decisionOnMedianMs: 1200, undecidedOnTurns: 1,
+    soundOffTurns: 1, soundOffMedianMs: 1700, soundOffLastMs: 1700, decidedOffTurns: 1, decisionOffMedianMs: 1000, undecidedOffTurns: 0 });
+  const probe = taiRow(null, { hubOn: false, perJobUsd: null, perDayUsd: null, todayUsd: 0, refusedWhileOff: 0, phase: '', estimateUsd: null, speed: row,
+    stats: { startedSwitchOn: false, startedLimitsSet: false, relayed: 0, carried: 0, spoken: 0, fromFact: 0, goByTai: 0, carriedIds: [] } });
+  assert.deepEqual([probe.soundOnMedianMs, probe.soundOffMedianMs, probe.decisionOnMedianMs, probe.decisionOffMedianMs], [1900, 1700, 1200, 1000], 'the probe row carries them as numbers');
+  assert.ok(Object.values(probe).every(v => typeof v === 'number' || typeof v === 'boolean'));
+  resetHubSpeedForTests();
 });
 
 finishEvidenceSuite('v6.8.7.5 Gate 8 item 5 · size decides: the routing decision, not the wording · $0');

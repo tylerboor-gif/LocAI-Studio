@@ -18,9 +18,9 @@ import { deriveApproval, SPEND_REFUSAL } from '../../src/utils/tai/capabilities/
 import { HUB_CAPABILITY_ID, DECLARED_CAPABILITIES } from '../../src/utils/tai/capabilities/declared';
 import { CLOUD_PREF_DEFAULTS, saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
-import { loadHubLimits, saveHubLimits, missingLimit, limitRefusal, taiSpendToday, jobCommittedUsd, parseUsd } from '../../src/utils/tai/hub/hubLimits';
-import { HUB_OFF, FROM_FACT_NOTE, OWNER_ONLY, setTaiHubHost, taiHubHost, startFromWords, goRule, goIfAllowed, reportOn, carryAnswer, stopHubJob, refuseOwnerOnly, ownerOnlyFor, taiHubView, planCost, hubGuard, standDown, resetTaiHubForTests, type OwnerOnlyAction } from '../../src/utils/tai/hub/taiHub';
-import { syncTaiHub, hubRowId, hubJobStats, resetHubBridgeForTests } from '../../src/utils/tai/hub/hubBridge';
+import { loadHubLimits, saveHubLimits, missingLimit, limitRefusal, taiSpendToday, jobCommittedUsd, parseUsd } from '../../src/utils/tai/controls/limits';
+import { HUB_OFF, FROM_FACT_NOTE, OWNER_ONLY, setTaiHubHost, taiHubHost, startFromWords, goRule, goIfAllowed, reportOn, carryAnswer, stopHubJob, refuseOwnerOnly, ownerOnlyFor, stoodDownLine, STOPPED_TALKING_RUNNING, taiHubView, planCost, hubGuard, standDown, resetTaiHubForTests, type OwnerOnlyAction } from '../../src/utils/tai/controls/taiHub';
+import { syncTaiHub, hubRowId, hubJobStats, resetHubBridgeForTests } from '../../src/utils/tai/controls/bridge';
 import { createJobQueue } from '../../src/utils/tai/jobs/queue';
 import { updateLoops, suggest } from '../../src/utils/tai/standing/board';
 import { taiRow } from '../../src/utils/hubProbeRows';
@@ -81,10 +81,9 @@ async function startedAndPlanned(estimateUsd = 0.4): Promise<string> {
   patch(s.jobId!, j => ({ estimate: { ...j.estimate, job: estimateUsd, detail: undefined } }));
   return s.jobId!;
 }
-const C = (id: string) => ({ claim: `v6875.gate8.${id}` });
 
 await fresh();
-await provesAsync({ ...C('switch'), id: 'v6875.gate8.switch_off_by_default_and_off_refuses_everything', evidence: 'production-behavior', sourceRef: 'capabilities/declared.ts hub.escalate (defaultOff) → resolve.switchOf → dispatch.refusalFor; hub/taiHub.ts hubGuard' }, async () => {
+await provesAsync({ claim: 'v6875.gate8.switch', id: 'v6875.gate8.switch_off_by_default_and_off_refuses_everything', evidence: 'production-behavior', sourceRef: 'capabilities/declared.ts hub.escalate (defaultOff) → resolve.switchOf → dispatch.refusalFor; controls/taiHub.ts hubGuard' }, async () => {
   const d = DECLARED_CAPABILITIES.find(c => c.id === HUB_CAPABILITY_ID)!;
   assert.equal(d.switchFrom, 'capability', 'a real switch'); assert.equal(d.defaultOff, true);
   assert.doesNotMatch(d.description, /later build/i, 'the description no longer says it arrives later');
@@ -117,7 +116,7 @@ await provesAsync({ ...C('switch'), id: 'v6875.gate8.switch_off_by_default_and_o
 });
 
 await fresh();
-await provesAsync({ ...C('limits'), id: 'v6875.gate8.limit_unset_refuses_and_names_the_missing_one', evidence: 'production-behavior', sourceRef: 'hub/hubLimits.ts missingLimit ← dispatch.refusalFor (the one spend exception); policy.deriveApproval' }, async () => {
+await provesAsync({ claim: 'v6875.gate8.limits', id: 'v6875.gate8.limit_unset_refuses_and_names_the_missing_one', evidence: 'production-behavior', sourceRef: 'controls/limits.ts missingLimit ← dispatch.refusalFor (the one spend exception); policy.deriveApproval' }, async () => {
   setCapabilitySwitch(HUB_CAPABILITY_ID, true);
   assert.deepEqual(loadHubLimits(), { perJobUsd: null, perDayUsd: null }, 'both unset until Ty sets them');
   assert.equal(hubCap().approval.policy, 'refused', 'with no limits the Hub is refused like every spend');
@@ -145,7 +144,7 @@ await provesAsync({ ...C('limits'), id: 'v6875.gate8.limit_unset_refuses_and_nam
 });
 
 await fresh();
-await provesAsync({ ...C('start'), id: 'v6875.gate8.start_from_words_through_hubcommands_and_a_refusal_is_the_hubs_own', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'hub/taiHub.ts startFromWords → dispatchCapability(hub.escalate) → hubCommands.start' }, async () => {
+await provesAsync({ claim: 'v6875.gate8.start', id: 'v6875.gate8.start_from_words_through_hubcommands_and_a_refusal_is_the_hubs_own', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'controls/taiHub.ts startFromWords → dispatchCapability(hub.escalate) → hubCommands.start' }, async () => {
   on();
   const s = await startFromWords(WORDS, { turnId: 't1', sessionId: 's1' });
   assert.ok(s.jobId && !s.refused, s.text);
@@ -172,7 +171,7 @@ await provesAsync({ ...C('start'), id: 'v6875.gate8.start_from_words_through_hub
 });
 
 await fresh();
-await provesAsync({ ...C('go'), id: 'v6875.gate8.go_only_inside_both_limits_with_the_plan_check_and_nothing_waiting', evidence: 'production-behavior', sourceRef: 'hub/taiHub.ts goRule / goIfAllowed → dispatchCapability(hub.escalate, go) → hubCommands.go' }, async () => {
+await provesAsync({ claim: 'v6875.gate8.go', id: 'v6875.gate8.go_only_inside_both_limits_with_the_plan_check_and_nothing_waiting', evidence: 'production-behavior', sourceRef: 'controls/taiHub.ts goRule / goIfAllowed → dispatchCapability(hub.escalate, go) → hubCommands.go' }, async () => {
   on(1, 3);
   const id = await startedAndPlanned(0.4);
   const base = J(id), restore = () => setJobs(prev => prev.map(j => j.id === id ? base : j));
@@ -216,7 +215,7 @@ await provesAsync({ ...C('go'), id: 'v6875.gate8.go_only_inside_both_limits_with
 });
 
 await fresh();
-await provesAsync({ ...C('never'), id: 'v6875.gate8.each_never_action_refuses_with_whose_it_is_and_where', evidence: 'production-behavior', sourceRef: 'hub/taiHub.ts narrow / OWNER_ONLY / refuseOwnerOnly / ownerOnlyFor' }, async () => {
+await provesAsync({ claim: 'v6875.gate8.never', id: 'v6875.gate8.each_never_action_refuses_with_whose_it_is_and_where', evidence: 'production-behavior', sourceRef: 'controls/taiHub.ts narrow / OWNER_ONLY / refuseOwnerOnly / ownerOnlyFor' }, async () => {
   on();
   assert.deepEqual(Object.keys(taiHubHost()!.commands).sort(), ['answer', 'go', 'start', 'state', 'stop'], 'TAI holds five commands, whatever it was handed');
   for (const k of NEVER) assert.equal((taiHubHost()!.commands as Record<string, unknown>)[k], undefined, `${k} is not in TAI's hands`);
@@ -245,7 +244,7 @@ await provesAsync({ ...C('never'), id: 'v6875.gate8.each_never_action_refuses_wi
 });
 
 await fresh();
-await provesAsync({ ...C('questions'), id: 'v6875.gate8.relay_a_question_carry_the_answer_once_and_answer_from_what_ty_said', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'hub/hubBridge.ts syncTaiHub → hub/taiHub.ts answerFromFact / carryAnswer → hubCommands.answer' }, async () => {
+await provesAsync({ claim: 'v6875.gate8.questions', id: 'v6875.gate8.relay_a_question_carry_the_answer_once_and_answer_from_what_ty_said', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'controls/bridge.ts syncTaiHub → controls/taiHub.ts answerFromFact / carryAnswer → hubCommands.answer' }, async () => {
   on();
   const id = await startedAndPlanned(0.4);
   const said: string[] = [], queue = createJobQueue();
@@ -291,7 +290,7 @@ await provesAsync({ ...C('questions'), id: 'v6875.gate8.relay_a_question_carry_t
 });
 
 await fresh();
-await provesAsync({ ...C('two_views'), id: 'v6875.gate8.one_job_two_views_waiting_on_you_result_card_and_truth', evidence: 'production-behavior', sourceRef: 'hub/hubBridge.ts syncTaiHub → jobs/queue.ts mirror; hub/taiHub.ts taiHubView / reportOn; standing/board.ts' }, async () => {
+await provesAsync({ claim: 'v6875.gate8.two_views', id: 'v6875.gate8.one_job_two_views_waiting_on_you_result_card_and_truth', evidence: 'production-behavior', sourceRef: 'controls/bridge.ts syncTaiHub → jobs/queue.ts mirror; controls/taiHub.ts taiHubView / reportOn; standing/board.ts' }, async () => {
   on();
   const said: string[] = [], persisted: string[] = [];
   const queue = createJobQueue({ persist: j => { persisted.push(j.id); } });
@@ -345,14 +344,26 @@ await provesAsync({ ...C('two_views'), id: 'v6875.gate8.one_job_two_views_waitin
   await planned(id2); patch(id2, j => ({ estimate: { ...j.estimate, job: 0.4, detail: undefined } }));
   await syncTaiHub({ queue });                       // the plan is ready and inside the limits, but Stop was pressed
   assert.match(goRule(J(id2), { watched: true, stoodDown: true }).reason ?? '', /You pressed Stop/);
+  await syncTaiHub({ queue });
+  // TAI says which kind of stop happened: Stop only stopped TAI; the job is still there.
+  assert.match(queue.get(hubRowId(id2))!.progress, /^I’ve stopped talking; the job is still there, waiting on you\. Waiting on you: the plan is ready/);
+  assert.match(reportOn(J(id2)), /^I’ve stopped talking; the job is still there, waiting on you\. The plan for “.+” is ready/);
+  assert.equal(stoodDownLine({ ...J(id2), id: 'never-stopped' } as HubJob), null, 'only said for a job Stop was pressed on');
   const after = await goIfAllowed(id2);
   assert.equal(after.went, false, 'after Stop, TAI does not press Go by itself'); assert.match(after.text, /You pressed Stop/);
   assert.equal(J(id2).consentAt, undefined);
   const stopped = stopHubJob(J(id2));
-  assert.deepEqual([stopped.ok, stopped.text], [true, `I’ve stopped “${J(id2).name}”.`]);
+  assert.deepEqual([stopped.ok, stopped.text], [true, `I’ve stopped the job. That was “${J(id2).name}”.`], '"stop the job" really stops it, and TAI says so');
+  assert.equal(stoodDownLine(J(id2)), null, 'a stopped job is no longer "still running"');
   assert.ok(J(id2).ownerStoppedAt, 'through the Hub\'s own Stop');
   await syncTaiHub({ queue });
   assert.equal(queue.get(hubRowId(id2))?.state, 'cancelled');
+  // While the crew is planning or working, Stop says the job is still running.
+  const id3 = (await startFromWords(WORDS)).jobId!;
+  await syncTaiHub({ queue }); queue.stopAll('owner-stop'); await syncTaiHub({ queue });
+  if (taiHubView(J(id3)).state === 'running') assert.ok(queue.get(hubRowId(id3))!.progress.startsWith(STOPPED_TALKING_RUNNING), queue.get(hubRowId(id3))!.progress);
+  assert.equal(STOPPED_TALKING_RUNNING, 'I’ve stopped talking; the job is still running.');
+  await planned(id3);
   // A job that no longer exists leaves the board.
   setJobs(prev => prev.filter(j => j.id !== id2)); await syncTaiHub({ queue });
   assert.equal(queue.get(hubRowId(id2)), null);
@@ -360,7 +371,7 @@ await provesAsync({ ...C('two_views'), id: 'v6875.gate8.one_job_two_views_waitin
 });
 
 function noteCarried(jobId: string, questionId: string) { noteHubFor(jobId, questionId); }
-import { noteHub as noteHubRaw } from '../../src/utils/tai/hub/hubBridge';
+import { noteHub as noteHubRaw } from '../../src/utils/tai/controls/bridge';
 function noteHubFor(jobId: string, questionId: string) { noteHubRaw(jobId, s => { s.carried++; s.spoken++; s.carriedIds.push(questionId); }); }
 
 finishEvidenceSuite('v6.8.7.5 Gate 8 · TAI at the controls: the switch, the limits, start, Go, the never list, questions, one job two views · $0');

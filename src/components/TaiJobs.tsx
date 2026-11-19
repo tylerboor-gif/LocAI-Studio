@@ -7,7 +7,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead } from './ui';
 import { canRerun, dismissJob, loadOpenJobs, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import type { Job, JobQueue, JobState } from '../utils/tai/jobs/queue';
-import { hubRowActions } from '../utils/tai/hub/seam';   // v6.8.7.5 Gate 8: a Hub job TAI started is also a row here
+import { hubRowActions } from '../utils/tai/controls/seam';   // v6.8.7.5 Gate 8: a Hub job TAI started is also a row here
 
 export const JOB_STATE_WORD: Readonly<Record<JobState, string>> = { queued: 'Waiting', running: 'Working', 'waiting-on-you': 'Waiting on you', done: 'Done', failed: 'Didn’t finish', cancelled: 'Cancelled' };
 export const JOB_ORIGIN_WORD: Readonly<Record<Job['origin'], string>> = { conversation: 'You asked', heartbeat: 'TAI’s own housekeeping', automation: 'An automation' };

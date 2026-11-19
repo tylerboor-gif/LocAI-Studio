@@ -212,7 +212,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     effect: 'read', residency: 'third-party-cloud-via-apple', egress: 'This turn’s text goes to OpenAI through Apple’s ChatGPT integration (memory and what TAI has seen only if you allow it).', cost: { basis: 'quota-metered', ref: 'brain:macgpt' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'lane', lane: 'macgpt' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'not-switchable' },
   // ── the Hub (v6.8.7.5 Gate 8). Off until the owner switches it on; spends only inside the two limits the owner set in
-  //    "What TAI may do without asking" (hub/hubLimits.ts). TAI acts through the Hub's own commands (hub/taiHub.ts). ──
+  //    "What TAI may do without asking" (controls/limits.ts). TAI acts through the Hub's own commands (controls/taiHub.ts). ──
   { id: HUB_CAPABILITY_ID, title: 'The Hub', description: 'Starts a Hub job from what you say, reports on it, relays a crew question and your answer, and stops it. Off until you switch it on; spends only inside your two limits. Approvals stay yours.', method: 'hub-escalation',
     binding: { handler: HUB_CAPABILITY_ID }, inputs: { type: 'object', fields: [{ name: 'op', kind: 'string', required: true, description: 'start or go.' }] }, outputs: { type: 'text', maxChars: 400 }, effect: 'spend', residency: 'provider-cloud', egress: 'What you asked for goes to the crew’s model providers, as for any Hub job.', cost: { basis: 'billed', ref: 'Global Ledger' },
     modelCallable: false, verification: null, provenance: { declaredBy: 'code' as const, version: '6.8.7.5' },

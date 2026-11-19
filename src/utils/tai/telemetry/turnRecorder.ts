@@ -59,6 +59,11 @@ export interface TurnRecorderOptions {
   now?: () => number;
 }
 
+/* v6.8.7.5 Gate 8 (measurement only): a finished turn's record, handed to whoever asked to see it (the Hub's speed row).
+   A listener never changes the record and never breaks a turn. */
+const recordListeners = new Set<(r: TaiTurnRecord) => void>();
+export function onTurnRecorded(f: (r: TaiTurnRecord) => void): () => void { recordListeners.add(f); return () => { recordListeners.delete(f); }; }
+
 export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
   const queue = opts.queue ?? queueTurnRecord, now = opts.now ?? (() => Date.now());
   const firstGen = new Map<string, number>(), firstAudio = new Map<string, number>(), routeStart = new Map<string, number>();
@@ -125,6 +130,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
     done.set(t.responseId, record); last = record;
     if (done.size > 200) done.delete(done.keys().next().value!);
     queue(record);
+    for (const f of [...recordListeners]) { try { f(record); } catch { /* measuring never breaks a turn */ } }
     if (opts.sampleResources && ['apple-intelligence', 'qwen-apple', 'qwen-local', 'apple-local'].includes(s.mode)) {
       void opts.sampleResources(s.mode).then(res => { if (res) { record.resources = res; queue({ ...record }); } }).catch(() => undefined);
     }

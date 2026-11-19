@@ -1,4 +1,4 @@
-// ── hub/hubBridge.ts (v6.8.7.5 Gate 8) — one job, two views ──
+// ── controls/bridge.ts (v6.8.7.5 Gate 8) — one job, two views ──
 //
 // A Hub job TAI started is also a TAI job. This file keeps the TAI view of it: a row on Today's "What TAI is working on"
 // (`waiting-on-you` when a member asks, the plan waits for Go, or a result waits for Ty's decision), with its result and
@@ -19,8 +19,8 @@ import { taiJobs } from '../jobs/client';
 import type { JobQueue } from '../jobs/queue';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
 import { subscribeShortcutPrefs } from '../shortcutPrefs';
-import { loadHubLimits, subscribeHubLimits } from './hubLimits';
-import { answerFromFact, goIfAllowed, hubSwitchedOn, noteWatched, standDown, subscribeTaiHubHost, taiHubHost, taiHubJobs, taiHubView, whereJob, type SameQuestion } from './taiHub';
+import { loadHubLimits, subscribeHubLimits } from './limits';
+import { answerFromFact, stoodDownLine, goIfAllowed, hubSwitchedOn, noteWatched, standDown, subscribeTaiHubHost, taiHubHost, taiHubJobs, taiHubView, whereJob, type SameQuestion } from './taiHub';
 
 export const HUB_JOB_KIND = 'hub';
 export const hubRowId = (jobId: string) => `hub-${jobId}`;
@@ -100,9 +100,9 @@ export async function syncTaiHub(deps: BridgeDeps = {}): Promise<void> {
   // Bring every row up to date from the Hub's record as it is now (an action above may have moved a job on).
   const now = taiHubJobs(), ids = new Set(now.map(j => j.id));
   for (const job of now) {
-    const v = taiHubView(job), summary = job.summary?.trim().slice(0, 600) || null;
-    queue.mirror({ id: hubRowId(job.id), kind: HUB_JOB_KIND, title: `Hub job: ${job.name}`, state: v.state, progress: v.line, createdAt: job.tai!.startedAt, hub: { jobId: job.id },
-      result: v.phase === 'accepted' ? (summary ?? 'Accepted.') : v.phase === 'result' ? summary : null }, () => standDown(job.id));
+    const v = taiHubView(job), summary = job.summary?.trim().slice(0, 600) || null, stopped = stoodDownLine(job);
+    queue.mirror({ id: hubRowId(job.id), kind: HUB_JOB_KIND, title: `Hub job: ${job.name}`, state: v.state, progress: stopped ? `${stopped} ${v.line}` : v.line, createdAt: job.tai!.startedAt, hub: { jobId: job.id },
+      result: v.phase === 'accepted' ? (summary ?? 'Accepted.') : v.phase === 'result' ? summary : null }, () => { standDown(job.id); pokeTaiHub(); });
   }
   for (const row of queue.jobs()) if (row.hub && row.kind === HUB_JOB_KIND && !ids.has(row.hub.jobId)) queue.unmirror(row.id);
   try { deps.writeRow?.(now[0] ?? null); } catch { /* a row that could not be written never breaks the bridge */ }

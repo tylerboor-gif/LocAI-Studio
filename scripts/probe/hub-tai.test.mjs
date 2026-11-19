@@ -15,6 +15,7 @@ const ROW = { hubOn: false, perJobSet: true, perDaySet: true, refusedWhileOff: 1
   planning: false, planReady: true, estimateKnown: true, estimateCents: 42, perJobCents: 100, estimateInsidePerJob: true, todayCents: 42, perDayCents: 300, todayInsidePerDay: true, planCheckOk: true,
   goPressed: true, goByTai: true, waitingOnYou: false, accepted: false, stopped: false,
   questionsAsked: 1, questionsOpen: 0, questionsRelayed: 1, answersCarried: 1, answersSpoken: 1, answeredFromFact: 0, answersReachedOnce: 1, answersReachedTwice: 0,
+  soundOnTurns: 3, soundOnMedianMs: 2400, soundOnLastMs: 2600, decidedOnTurns: 3, decisionOnMedianMs: 1150, undecidedOnTurns: 0, soundOffTurns: 1, soundOffMedianMs: 2300, soundOffLastMs: 2300, decidedOffTurns: 1, decisionOffMedianMs: 1100, undecidedOffTurns: 0,
   openWorst: 5, openEvents: 1, openReply: 1, openDesk: 0, openPoll: 2, openWarm: 0, openCall: 0, openHub: 1, launcherWaitWorstMs: 240 };
 
 function standIn(rows, o = {}) {
@@ -50,6 +51,7 @@ for (const [name, part, pass] of [['start', start, 'STARTED_AND_TAI_PRESSED_GO']
     assert.ok(numbersAndFlags(r.metrics), 'numbers and flags only');
     assert.deepEqual(LAG.map(k => r.metrics[k]), [5, 1, 1, 0, 2, 0, 0, 1, 240], 'openWorst with each kind, and launcherWaitWorstMs');
     assert.equal(r.metrics.estimateCents, 42, 'this commit\'s row, not another commit\'s');
+    assert.deepEqual([r.metrics.soundOnMedianMs, r.metrics.soundOffMedianMs, r.metrics.decisionOnMedianMs, r.metrics.decisionOffMedianMs, r.metrics.soundOnTurns, r.metrics.soundOffTurns], [2400, 2300, 1150, 1100, 3, 1], 'end of speech to first sound, Hub on and off, as numbers');
     assert.deepEqual(sanitizeResult(`hub-tai-${name}`, r).metrics, r.metrics, 'nothing is dropped by the receipt');
     assert.doesNotMatch(part.ASK, /\b(press|click|say|ask TAI|switch)\b/i, 'the probe asks for nothing the checkpoint did not: it only reads');
   });
@@ -72,6 +74,7 @@ test('start reports a diagnosable failure as a failure with a code, never as not
   assert.deepEqual([c({ goByTai: false, goPressed: false, waitingOnYou: true }).status, c({ goByTai: false, goPressed: false, waitingOnYou: true }).code], ['pass', 'STARTED_PLAN_WAITING_ON_YOU'], 'a plan that waits for Go is a pass: the job exists and is inside the limit');
   assert.equal(c({ hubOn: false }).status, 'pass', 'the switch being off NOW is reported, never judged (the checkpoint switches it off first)');
   assert.equal(c({ openWorst: 7, openHub: 4, launcherWaitWorstMs: 90_000 }).status, 'pass', 'the lag numbers are reported, never judged');
+  assert.equal(c({ soundOnMedianMs: 9000, soundOffTurns: 0, soundOffMedianMs: 0 }).status, 'pass', 'the speed numbers are reported, never judged');
   const waiting = await start.run(ctx(standIn([{ ...ROW, planning: true, planReady: false }])).c);
   assert.deepEqual([waiting.status, waiting.code], ['fail', 'PLAN_NOT_READY_YET'], 'still planning after the wait is a FAIL with its code');
 });

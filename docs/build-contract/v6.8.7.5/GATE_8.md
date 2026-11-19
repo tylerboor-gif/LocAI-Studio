@@ -13,7 +13,7 @@
 - Size decides (item 5), one job two views (item 6), truth (item 7), and probe stage `hub-tai` (item 8), each below.
 - Also fixed in passing: `tests/live-session/tai-persona-registry.tsx` was already failing on tip `1994e8b` (`hubCommands.ts` and `hubReviewer.ts` had no instruction-registry entry); the entries are added. Three older tests that pinned the Hub capability as "arrives in a later build" were updated to the new truth: `v6862-dispatch.ts`, `v6862-capability-contract.ts`, `v6862-capability-surfaces.tsx`.
 
-**New files.** `src/utils/tai/hub/{hubLimits.ts, taiHub.ts, hubTurn.ts, hubBridge.ts, hubHostApp.ts, hubProbeRow.ts, seam.ts}`; `scripts/probe/probes/{hub-tai-lib.mjs, hub-tai-start.mjs, hub-tai-answer.mjs}`; `scripts/probe/hub-tai.test.mjs`.
+**New files.** `src/utils/tai/controls/{hubLimits.ts, taiHub.ts, hubTurn.ts, hubBridge.ts, hubHostApp.ts, hubProbeRow.ts, seam.ts}`; `scripts/probe/probes/{hub-tai-lib.mjs, hub-tai-start.mjs, hub-tai-answer.mjs}`; `scripts/probe/hub-tai.test.mjs`.
 
 **Hooks only in existing files.** `hub.ts` (one optional field `HubJob.tai`), `hubCommands.ts` (`StartBrief.startedBy` marks the job), `HubWorkspace.tsx` (one effect: open a job requested from Today), `App.tsx` (`registerTaiHub`), `TaiAppHost.tsx` (lends TAI's voice through the seam), `hybridBrain.ts` (takes and acts on the Hub reading of the routing decision), `router.ts` and `intents.ts` (the decision's extra fields), `dispatch.ts`, `policy.ts`, `resolve.ts`, `declared.ts`, `shortcutPrefs.ts` (the switch and the one spend exception), `jobs/queue.ts` (mirror rows), `standing/board.ts`, `TaiJobs.tsx`, `TaiAllowed.tsx`, `TaiCapabilitiesView.tsx`, `instructions/registry.ts`, `hubProbeRows.ts` (`taiRow`).
 
@@ -27,7 +27,7 @@ A job TAI starts still stops at its plan. TAI presses Go itself only when ALL of
 - nothing is waiting on Ty: no open question, no "prove this live" question, no consent sheet, and the Hub's own Go is enabled;
 - TAI watched this plan being made in this run of LocAI, and Ty has not pressed Stop since (nothing restarts by itself after a restart or a Stop: house rule 3).
 
-(From the header of `src/utils/tai/hub/taiHub.ts`.) Starting and Go spend, so both run through the governed dispatcher as `hub.escalate`: both limits must be set and the cost inside both.
+(From the header of `src/utils/tai/controls/taiHub.ts`.) Starting and Go spend, so both run through the governed dispatcher as `hub.escalate`: both limits must be set and the cost inside both.
 
 ## How size decides
 
@@ -90,7 +90,7 @@ Linux container only, `npm ci --ignore-scripts`, tip `59b1e49c` (before this doc
 - `node scripts/preflight.mjs`: **fails** (exit 1). 73 "undeclared claim" lines, all but one for older `v6875` test files plus `v6875.gate8.on_screen` in `tests/mounted-ui/v6875-gate8.tsx`, and one "new unresolved dynamic claim `v6875.gate8.${id}`" in `tests/hub-execution/v6875-gate8.ts`. Most are not from this gate; the two gate 8 ones are.
 - `npm run probe:test`: pass. `node --test scripts/probe/hub-tai.test.mjs`: pass.
 - Quick lane (`npm run test:quick -- --base cfc910c9`): 39 changed files, 25 always-on, 216 change-impact selected, selection 867 s against the 240 s budget (E4); ran 216, deferred 108. The four new test files and `hub-tai.test.mjs` were all deferred by the budget, so they did not run in the lane; they were run alone as above. Exit 1. Failed files:
-  - `tests/live-session/v686-shortcuts-boundary.ts`: `v686.boundary.no_agent_surface_reaches_shortcuts`. New import chains reach `senses/shortcuts.ts`: `hub/{hubBridge,hubHostApp,hubProbeRow,hubTurn,taiHub}.ts → hub/taiHub.ts → capabilities/resolve.ts → senses/shortcuts.ts` (expected none). A real finding from this gate.
+  - `tests/live-session/v686-shortcuts-boundary.ts`: `v686.boundary.no_agent_surface_reaches_shortcuts`. New import chains reach `senses/shortcuts.ts`: `hub/{hubBridge,hubHostApp,hubProbeRow,hubTurn,taiHub}.ts → controls/taiHub.ts → capabilities/resolve.ts → senses/shortcuts.ts` (expected none). A real finding from this gate.
   - `tests/mounted-ui/gallery-radial-preview.tsx`: `git show 94815e99...:src/pages/Gallery.tsx` fails (shallow clone). Known and expected.
   - NOT RUN (needs macOS): `tai-senses.ts`, `v686-mic.ts`, and the three Swift-dependent claims inside them. Neither pass nor fail.
 - `scripts/quick-lane-data.json` has no per-file entries for any `v6875` test, so none were added.

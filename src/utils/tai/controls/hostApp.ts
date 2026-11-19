@@ -1,4 +1,4 @@
-// ── hub/hubHostApp.ts (v6.8.7.5 Gate 8) — the app hands TAI the Hub ──
+// ── controls/hostApp.ts (v6.8.7.5 Gate 8) — the app hands TAI the Hub ──
 //
 // One registration, made where the Hub's engine lives (App.tsx): TAI gets the Hub's own commands (taiHub.ts keeps five of
 // them), the Hub's own reading of a job (the phase the screen shows and what "Needs you" lists), the crew the "What do
@@ -9,10 +9,11 @@ import { needsYou } from '../../hubShell';
 import { pickCrew, type CrewInputs } from '../../hubBrief';
 import { nativeInvoke } from '../nativeClient';
 import { hubVoice, requestOpenHubJob, setHubRowActions, setHubSense } from './seam';
-import { writeTaiHubRow } from './hubProbeRow';
-import { taiHubSense } from './hubTurn';
-import { setTaiHubHost, stopHubJob, type SameQuestion } from './taiHub';
-import { pokeTaiHub, startTaiHubBridge } from './hubBridge';
+import { writeTaiHubRow } from './probeRow';
+import { taiHubSense } from './turn';
+import { hubSwitchedOn, setTaiHubHost, stopHubJob, type SameQuestion } from './taiHub';
+import { startHubSpeed } from './speed';
+import { pokeTaiHub, startTaiHubBridge } from './bridge';
 
 const phaseOf = (j: HubJob) => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) });
 
@@ -33,7 +34,9 @@ export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInput
   // the seam; while it has none, the row carries the line.
   const offBridge = startTaiHubBridge({ judge: (asked, earlier, signal) => appleSameQuestion(asked, earlier, signal), writeRow: writeTaiHubRow,
     say: text => hubVoice()?.say(text) ?? Promise.resolve(false), conversation: () => hubVoice()?.conversation() ?? { live: false, replyActive: false, ownerSpeaking: false } });
-  return () => { offBridge(); offRows(); offSense(); offHost(); };
+  // Measurement only: what the routing decision costs a spoken turn, with the switch on and off (the hub-tai probe row).
+  const offSpeed = startHubSpeed(hubSwitchedOn, pokeTaiHub);
+  return () => { offSpeed(); offBridge(); offRows(); offSense(); offHost(); };
 }
 
 /** Is a member's question the same as one Ty already answered for this job? Asked of the model on this Mac, as a typed

@@ -1,4 +1,4 @@
-// ── hub/seam.ts (v6.8.7.5 Gate 8) — the thin seam between TAI and the Hub ──
+// ── controls/seam.ts (v6.8.7.5 Gate 8) — the thin seam between TAI and the Hub ──
 //
 // TAI's brain, its jobs board and its settings pages must not pull the Hub's engine in with them (the Hub is one of the
 // two widest modules in the build). They read this file, which holds types and two registrations and imports nothing.
@@ -13,8 +13,9 @@ export interface HubTurnContext { origin?: string; currentTurnId?: string; sessi
 export interface HubSense {
   /** Null without the Hub's engine: the decision is asked exactly as before. */
   fact(): HubFact | null;
-  /** The switch is on: the brain takes the decision for a turn its light rules do not recognize. */
-  awaited(): boolean;
+  /** A turn Ty made here at the Mac (not a paired device's, not a trigger's). Only such a turn can be a Hub turn, so only
+   *  for such a turn does the brain take the routing decision before anyone answers. */
+  mine(context: HubTurnContext): boolean;
   /** Act on the decision. Null: not a Hub turn; answer as usual. */
   run(decision: HubDecision, text: string, context: HubTurnContext, fact: HubFact): Promise<string | null>;
 }

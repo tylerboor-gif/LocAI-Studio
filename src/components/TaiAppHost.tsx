@@ -99,7 +99,7 @@ import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { TaiToday } from './TaiToday';
 import { TaiAllowed } from './TaiAllowed';
-import { setHubVoice } from '../utils/tai/hub/seam';
+import { setHubVoice } from '../utils/tai/controls/seam';
 import { buildMorningBrief, type MorningBrief } from '../utils/tai/triggers/brief';
 import { dispatchCapability } from '../utils/tai/capabilities/dispatch';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
@@ -394,7 +394,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   }, [taiMounted, controller, submitTyped]);
   /* v6.8.7.5 Gate 8 — what happens to a Hub job TAI started between turns (the plan becoming ready, a member asking, a
      result arriving) is said in the conversation when nobody is speaking. TAI's host lends its voice; the bridge that
-     uses it starts where the Hub's engine is (utils/tai/hub/hubHostApp.ts). */
+     uses it starts where the Hub's engine is (utils/tai/controls/hostApp.ts). */
   useEffect(() => {
     if (!taiMounted) return;
     return setHubVoice({ say: sayHostLine, conversation: () => {

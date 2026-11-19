@@ -16,8 +16,8 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { HUB_CAPABILITY_ID } from '../../src/utils/tai/capabilities/declared';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
-import { loadHubLimits, saveHubLimits, missingLimit } from '../../src/utils/tai/hub/hubLimits';
-import { setHubRowActions } from '../../src/utils/tai/hub/seam';
+import { loadHubLimits, saveHubLimits, missingLimit } from '../../src/utils/tai/controls/limits';
+import { setHubRowActions } from '../../src/utils/tai/controls/seam';
 import { createJobQueue } from '../../src/utils/tai/jobs/queue';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -63,7 +63,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_hub_switch_in_what_tai_can_do_is_
   } finally { await m.unmount(); }
 });
 
-await provesAsync({ ...C, id: 'v6875.gate8.the_two_limits_in_what_tai_may_do_without_asking', sourceRef: 'TaiAllowed (SettingRow, Field) → hub/hubLimits.ts' }, async () => {
+await provesAsync({ ...C, id: 'v6875.gate8.the_two_limits_in_what_tai_may_do_without_asking', sourceRef: 'TaiAllowed (SettingRow, Field) → controls/limits.ts' }, async () => {
   const m = await mount(<TaiAllowed />);
   try {
     const field = (k: string) => m.q(`[data-tai-allowed-hub-limit="${k}"]`) as HTMLInputElement;
@@ -89,7 +89,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_two_limits_in_what_tai_may_do_wit
   } finally { await m.unmount(); saveHubLimits({ perJobUsd: null, perDayUsd: null }); }
 });
 
-await provesAsync({ ...C, id: 'v6875.gate8.a_hub_job_on_today_with_its_result_card_and_a_link', sourceRef: 'TaiJobs ← jobs/queue.ts mirror; hub/seam.ts HubRowActions' }, async () => {
+await provesAsync({ ...C, id: 'v6875.gate8.a_hub_job_on_today_with_its_result_card_and_a_link', sourceRef: 'TaiJobs ← jobs/queue.ts mirror; controls/seam.ts HubRowActions' }, async () => {
   const queue = createJobQueue(), opened: string[] = [], stopped: string[] = [];
   const off = setHubRowActions({ open: id => { opened.push(id); }, stop: id => { stopped.push(id); return { ok: true, text: 'stopped' }; } });
   queue.mirror({ id: 'hub-j1', kind: 'hub', title: 'Hub job: Countdown page', state: 'waiting-on-you', progress: 'Waiting on you: Writer asks: “Which colour?”', createdAt: Date.now(), hub: { jobId: 'j1' } });

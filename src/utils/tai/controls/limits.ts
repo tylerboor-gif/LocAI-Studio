@@ -1,4 +1,4 @@
-// ── hub/hubLimits.ts (v6.8.7.5 Gate 8) — the two dollar limits for Hub jobs TAI starts ──
+// ── controls/limits.ts (v6.8.7.5 Gate 8) — the two dollar limits for Hub jobs TAI starts ──
 //
 // A per-job limit and a per-day limit, shown in "What TAI may do without asking". Both are unset until Ty sets them, and
 // unset means TAI may not start a job (the refusal names the missing one). They are Ty's standing approval for exactly

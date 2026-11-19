@@ -37,7 +37,7 @@ import { setPreviewScope } from '../utils/preview';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
 import { subscribeTicketJobRequests, takeTicketJobRequest } from '../utils/hubBuild';
-import { subscribeOpenHubJob, takeOpenHubJobRequest } from '../utils/tai/hub/seam';
+import { subscribeOpenHubJob, takeOpenHubJobRequest } from '../utils/tai/controls/seam';
 import { HubBuildSheet, showBuildSheet, useBuildSheetJob } from './HubBuildSheet';
 import { defaultTextModel } from '../utils/modelDefaults';
 /* ── HubWorkspace (v6.1) — Hub Rev. 2 ────────────────────────────────────────

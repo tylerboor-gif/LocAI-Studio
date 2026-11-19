@@ -9,7 +9,10 @@ import { count } from './hub-rows.mjs';
 
 export const SUITE = 'hub-tai';
 export const COUNTS = ['refusedWhileOff', 'estimateCents', 'perJobCents', 'todayCents', 'perDayCents', 'questionsAsked', 'questionsOpen', 'questionsRelayed', 'answersCarried', 'answersSpoken', 'answeredFromFact',
-  'answersReachedOnce', 'answersReachedTwice', 'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs'];
+  'answersReachedOnce', 'answersReachedTwice',
+  // What the routing decision costs a spoken turn, Hub on and off: end of speech to first sound (ms), reported, never judged.
+  'soundOnTurns', 'soundOnMedianMs', 'soundOnLastMs', 'decidedOnTurns', 'decisionOnMedianMs', 'undecidedOnTurns', 'soundOffTurns', 'soundOffMedianMs', 'soundOffLastMs', 'decidedOffTurns', 'decisionOffMedianMs', 'undecidedOffTurns',
+  'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs'];
 export const FLAGS = ['hubOn', 'perJobSet', 'perDaySet', 'startedByTai', 'startedSwitchOn', 'startedLimitsSet', 'planning', 'planReady', 'estimateKnown', 'estimateInsidePerJob', 'todayInsidePerDay', 'planCheckOk',
   'goPressed', 'goByTai', 'waitingOnYou', 'accepted', 'stopped'];
 export const metricsOf = (row, rows = row ? 1 : 0) => ({ rows, ...Object.fromEntries(COUNTS.map(k => [k, count(row?.metrics?.[k])])), ...Object.fromEntries(FLAGS.map(k => [k, row?.metrics?.[k] === true])) });

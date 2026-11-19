@@ -9,7 +9,7 @@ import { DESK_SEE_LABEL, deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } f
 import { setIdleWorkAllowed, standingPrefsGet, standingPrefsSave, type SpeakUp, type StandingPrefs } from '../utils/tai/standing/client';
 import { forgetStandingPrefs } from '../utils/tai/standing/live';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm, type NativeConsentCapability } from '../utils/tai/nativeClient';
-import { hubLimitsRevision, loadHubLimits, parseUsd, saveHubLimits, subscribeHubLimits, usd } from '../utils/tai/hub/hubLimits';
+import { hubLimitsRevision, loadHubLimits, parseUsd, saveHubLimits, subscribeHubLimits, usd } from '../utils/tai/controls/limits';
 
 /** On TAI's host mounting: the saved "Idle work" choice applies to the jobs queue before anything asks (default on). */
 export async function applyIdleWorkPref(): Promise<void> {

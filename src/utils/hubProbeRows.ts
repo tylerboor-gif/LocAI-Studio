@@ -178,8 +178,16 @@ export interface TaiRow {
   questionsAsked: number; questionsOpen: number; questionsRelayed: number; answersCarried: number; answersSpoken: number; answeredFromFact: number;
   answersReachedOnce: number; answersReachedTwice: number;
   openWorst: number; openEvents: number; openReply: number; openDesk: number; openPoll: number; openWarm: number; openCall: number; openHub: number; launcherWaitWorstMs: number;
+  /** What the Hub's routing decision costs a spoken turn (tai/controls/speed.ts), with the switch on and with it off: turns
+   *  heard, the median and the last time from the end of Ty's speech to the first sound (ms), how many of them waited for
+   *  the decision and that wait's median (ms), and how many took no decision. Reported, never judged. */
+  soundOnTurns: number; soundOnMedianMs: number; soundOnLastMs: number; decidedOnTurns: number; decisionOnMedianMs: number; undecidedOnTurns: number;
+  soundOffTurns: number; soundOffMedianMs: number; soundOffLastMs: number; decidedOffTurns: number; decisionOffMedianMs: number; undecidedOffTurns: number;
 }
+export type TaiSpeed = Pick<TaiRow, 'soundOnTurns' | 'soundOnMedianMs' | 'soundOnLastMs' | 'decidedOnTurns' | 'decisionOnMedianMs' | 'undecidedOnTurns' | 'soundOffTurns' | 'soundOffMedianMs' | 'soundOffLastMs' | 'decidedOffTurns' | 'decisionOffMedianMs' | 'undecidedOffTurns'>;
+const NO_SPEED: TaiSpeed = { soundOnTurns: 0, soundOnMedianMs: 0, soundOnLastMs: 0, decidedOnTurns: 0, decisionOnMedianMs: 0, undecidedOnTurns: 0, soundOffTurns: 0, soundOffMedianMs: 0, soundOffLastMs: 0, decidedOffTurns: 0, decisionOffMedianMs: 0, undecidedOffTurns: 0 };
 export interface TaiFacts {
+  speed?: TaiSpeed;
   hubOn: boolean; perJobUsd: number | null; perDayUsd: number | null; todayUsd: number; refusedWhileOff: number;
   /** TAI's reading of the job: 'planning' | 'asking' | 'plan-ready' | 'working' | 'result' | 'accepted' | 'stopped' | 'held'. */
   phase: string; estimateUsd: number | null;
@@ -207,6 +215,7 @@ export function taiRow(job: HubJob | null, f: TaiFacts, open: { total: number; k
     answersReachedOnce: reached.filter(n => n === 1).length, answersReachedTwice: reached.filter(n => n > 1).length,
     openWorst: Math.max(0, Math.round(open?.total ?? 0)), openEvents: kind('events'), openReply: kind('reply'), openDesk: kind('desk'), openPoll: kind('poll'), openWarm: kind('warm'), openCall: kind('call'), openHub: kind('hub'),
     launcherWaitWorstMs: Math.max(0, Math.round(Number(launcherWaitMs) || 0)),
+    ...(f.speed ?? NO_SPEED),
   };
 }
 

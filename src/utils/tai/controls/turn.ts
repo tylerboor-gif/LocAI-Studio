@@ -1,4 +1,4 @@
-// ── hub/hubTurn.ts (v6.8.7.5 Gate 8) — a conversation turn and the Hub ──
+// ── controls/turn.ts (v6.8.7.5 Gate 8) — a conversation turn and the Hub ──
 //
 // Size decides (item 5). Whether a request is answered here or becomes a Hub job is read from the turn's own routing
 // decision: its `work_size` field (router/intents.ts), judged by the amount of work the message asks for. Whether the
@@ -7,18 +7,20 @@
 //
 // The brain (brains/hybridBrain.ts) asks three things of this sense:
 //   fact()     what the decision is told about the Hub (null without the Hub's engine: the decision is then unchanged);
-//   awaited()  the switch is on, so the brain takes the decision for a turn its light rules do not recognize, instead
-//              of letting a short answer go ahead without it. With the switch off nothing waits; when a decision is
-//              taken anyway and says "job", TAI refuses in plain words;
+//   mine()     this turn was made here at the Mac, so it could be a Hub turn. For such a turn the brain takes the routing
+//              decision before anyone answers, whether the switch is on or off: off, a request the decision reads as a
+//              job is refused in plain words, never answered as chat. Turns LocAI's own rules already recognize as
+//              something else (small talk, a sum, a conversion, a definition, a calendar read, a look, a file search)
+//              take no decision and wait for nothing, and neither does a paired device's turn or a trigger's;
 //   run()      act on the decision: start a job, report, carry an answer, stop, or say whose it is to do. Null: this is
 //              not a Hub turn; answer as usual.
 import type { TaiResponderContext } from '../responder';
 import type { HubDecision, HubFact, HubSense } from './seam';
 import { nonLocalInFlight, resolveOrigin } from '../origin/turnOrigin';
 import type { HubJob } from '../../hub';
-import { noteHub, noteRefusedOff, pokeTaiHub } from './hubBridge';
-import { loadHubLimits } from './hubLimits';
-import { HUB_OFF, carryAnswer, hubFactLine, hubGuard, hubSwitchedOn, ownerOnlyFor, reportOn, startFromWords, stopHubJob, taiHubHost, taiHubView } from './taiHub';
+import { noteHub, noteRefusedOff, pokeTaiHub } from './bridge';
+import { loadHubLimits } from './limits';
+import { HUB_OFF, carryAnswer, hubFactLine, hubGuard, ownerOnlyFor, reportOn, startFromWords, stopHubJob, taiHubHost, taiHubView } from './taiHub';
 
 export const AMBIENT_HUB_LINE = 'I only take Hub requests when you’re talking to me directly. Type it, or say it in a conversation with me.';
 
@@ -42,7 +44,7 @@ function pick(decision: HubDecision, fact: HubFact): { job: HubJob | null; ask?:
 
 export const taiHubSense: HubSense = {
   fact: () => { try { return hubFactLine(); } catch { return null; } },
-  awaited: () => { try { return hubSwitchedOn() && !!taiHubHost(); } catch { return false; } },
+  mine: context => { try { return !!taiHubHost() && local(context); } catch { return false; } },
   async run(decision, text, context, fact) {
     const request = decision.hubRequest && decision.hubRequest !== 'none' ? decision.hubRequest : decision.workSize === 'job' ? 'start' as const : null;
     if (!request) return null;

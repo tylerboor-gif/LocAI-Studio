@@ -564,7 +564,7 @@ export interface PlanRepair {
 }
 
 export interface HubJob {
-  /** v6.8.7.5 Gate 8 — TAI started this job from the owner's words (tai/hub/taiHub.ts), through hubCommands.start. It is then
+  /** v6.8.7.5 Gate 8 — TAI started this job from the owner's words (tai/controls/taiHub.ts), through hubCommands.start. It is then
    *  also a TAI job, shown on Today. Absent on every job started on the Hub's own screen. */
   tai?: { startedAt: number };
   /** v6.8.7.5 Gate 4 — the brief the job started from (hubBrief.ts): the ask, plain acceptance lines, the Lead's questions and

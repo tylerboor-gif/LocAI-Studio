@@ -72,7 +72,7 @@ Links: [build plan](docs/build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BU
 - **Gate 6b:** quick lane ESCALATED (UNCOVERED, E1, E4) after slice B; no file failed. See GATE_6B.
 - **Gate 6c:** quick lane ESCALATED (UNCOVERED, E1, E4; 141 changed files; 216 ran, 221 deferred); no file failed. See GATE_6C.
 - **Gate 7 (with its corrective):** quick lane ESCALATED (UNCOVERED, E1, E4; 157 changed files; 25 always-on; 217 ran, 224 deferred; E3 also lists `scripts/github/publisher.mjs`); no file failed. See GATE_7.
-- **Gate 8:** quick lane vs `cfc910c9`: E4 (867 s over 240 s; 39 changed files; 216 ran, 108 deferred, the new gate 8 tests among them; run alone instead). Failed: `v686-shortcuts-boundary.ts` (new import chain from `hub/taiHub.ts` to `senses/shortcuts.ts`), `gallery-radial-preview.tsx` (shallow clone, known). See GATE_8.
+- **Gate 8:** quick lane vs `cfc910c9`: E4 (867 s over 240 s; 39 changed files; 216 ran, 108 deferred, the new gate 8 tests among them; run alone instead). Failed: `v686-shortcuts-boundary.ts` (new import chain from `controls/taiHub.ts` to `senses/shortcuts.ts`), `gallery-radial-preview.tsx` (shallow clone, known). See GATE_8.
 - Not run (need macOS): `tests/live-session/tai-senses.ts`, `tests/live-session/v686-mic.ts`.
 - Every test that ran passed. Details in GATE_0.
 
