@@ -4,9 +4,19 @@ Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-j
 
 - **Cause (from the code):** Ty's `hub-tai` receipt (f99e2e5b) shows 88 freezes over 50 ms; the five longest (2.2 to 4.5 s) were an unnamed callback in `hub.ts`. `persist()` waited 250 ms after any job change, then serialised every stored job into one block on the main thread and wrote it.
 - **Changed (no behaviour change):** the save callback is a named function, `hubSaveJobsAfterChange`; `hubWriteJobsBlock()` times serialise, hand-over and commit; `idbWriteBatch` and `idbReadKeysAndPrefix` added to `idb.ts`; `src/utils/hubSaveStats.ts` writes a numbers-only `hub-save` row; probe stage `hub-save` (one free action, about 2 minutes, no spend). New tests `tests/hub-execution/v688-gateS.ts` (in `V688_REGRESSIONS`) and `scripts/probe/hub-save.test.mjs`.
-- **Verified on Linux:** see GATE_S "Test results" (filled at push). Preflight `PREFLIGHT_METADATA_PASS`.
+- **Verified on Linux:** typecheck, boot check (62 views), `v688-gateS` 2 of 2, `hub-save.test.mjs` 4 of 4, preflight `PREFLIGHT_METADATA_PASS`, pre-push quick lane PRE-PUSH PASS (153 files; 329 left to sandbox-ci). See GATE_S "Test results".
 - **Not verified:** anything on the Mac; whether the save is really the 2 to 4 s (the `hub-save` receipt and the next freezes record will name it).
 - **Not done:** part 2 (one stored record per job) is being built.
+
+# v6.8.8 Block D step D1, part 2 - guided capture and the turntable (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D1 pending)
+
+Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D1.md`.
+
+- **Changed:** after a lift, "See more of it" starts a guided capture (raise, turn round, turn over) with a coaching line when a try keeps nothing. LocAI Senses tries views only while a capture is on (the 30 s window and four-view cap are gone). A view is kept only if sharp enough, big enough, mostly not hand and different from the last one. Up to 12 views per object. The enlarged copy is a turntable: the turn gesture steps views, flip goes to the turned-over set, mouse buttons do the same. Keep saves all views (12 MB cap per object). A spoken look uses the view showing. New probe stage `desk-3`. Swift changed in `DeskMemory.swift`, `DeskVision.swift`, `HandPoseModule.swift`.
+- **Planner's correction (from the 9cab4d60 receipt) is built in:** the cut sizes the object in palm lengths of the holding hand (0.1 to 12 square palms); the desk rule takes the hand away first (surface 0.85); the crop is 2.5 palms around the hand. The lift is measured only, and the receipt has `liftUnknown`. Not measured on the Mac.
+- **Verified on Linux:** typecheck; design-rules check; new `v688-desk-turntable` (9 proofs); updated desk-memory, desk-watch, replica-stage, replicator and kept-objects tests; `desk-3.test.mjs` 7 tests.
+- **Not verified:** anything on the Mac; the Swift compile (not compiled here; sandbox Mac CI compiles it on push, not read); `swift_matches_the_twin` (NOT RUN, no swiftc). The four capture thresholds (sharp 1.5, short side 48 px, hand share 0.85, difference 0.08) are first values, not measured on the Mac.
+- **Not done:** the corrected cut and the capture thresholds are not measured on the Mac yet; the close-up camera is not used by guided capture; a kept copy's views cannot be shown to TAI as pictures; `desk2-sides` still exists (D2 desk debt).
 
 # v6.8.8 Block D step D1, part 1 - the cut-out (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D1 part 1 pending)
 

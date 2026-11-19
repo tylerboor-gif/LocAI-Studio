@@ -431,28 +431,76 @@ func deskInstanceShape(labels: [UInt8], width lw: Int, height lh: Int, instance:
     return (count, deskConvexHull(pts), x0, y0, x1 + 1, y1 + 1)
 }
 
-// ── more sides (D5, Desk Checkpoint 2): closer views of a picked-up object while it is held in view and steady ──
-// Started when an object leaves its spot (desk memory's "removed": its at-rest size in grid pixels and its picture id are
-// known). Fed each frame's hands; says "take a view now" when the hand nearest the object's last place has been in view
-// and steady for DESK_SIDES_STEADY_MS, at least DESK_SIDES_GAP_MS after the last try, with fewer than DESK_SIDES_MAX views
-// and within DESK_SIDES_WINDOW_MS of the pick-up. Ends when something of about its size is set down (it returned), at
-// DESK_SIDES_MAX views, or at the end of the window. Best effort: a try that finds nothing adds nothing. No model decides.
-// Palm lengths are only a unit for "steady" and for the crop around the hand, never a gesture.
-let DESK_SIDES_MAX = 4
-let DESK_SIDES_GAP_MS = 1200.0, DESK_SIDES_WINDOW_MS = 30000.0, DESK_SIDES_STEADY_MS = 400.0, DESK_SIDES_STEADY_PALMS = 0.15
+// ── guided capture (v6.8.8 D1; it replaces D5 "more sides"): views of a picked-up object while it is held in view and steady ──
+// The tracker starts when an object leaves its spot (desk memory's "removed": its at-rest size in grid pixels and its
+// picture id are known) and lives until something of about its size is set down again. It tries nothing by itself: the
+// Desk Lab turns capture on (`desk {do: "capture", on}`) when Ty asks to see more of a copy, and off when he is done.
+// While capture is on it says "take a view now" when the hand nearest the object's last place has been in view and
+// steady for DESK_SIDES_STEADY_MS, at least DESK_SIDES_GAP_MS after the last try, up to DESK_CAPTURE_MAX views kept. A
+// try that keeps nothing adds nothing and says why. No model decides.
+// Palm lengths are only a unit for "steady", for the crop around the hand and for the lift, never a gesture.
+let DESK_SIDES_GAP_MS = 1200.0, DESK_SIDES_STEADY_MS = 400.0, DESK_SIDES_STEADY_PALMS = 0.15
+/// A capture keeps at most this many views (the at-rest picture is the twelfth).
+let DESK_CAPTURE_MAX = 11
+/// A view is kept only when it is, beyond the cut itself (deskSideCut):
+///   sharp enough       deskSharpness of the kept pixels at least DESK_CAPTURE_SHARP_MIN ("blurry");
+///   big enough         the kept box's short side at least DESK_CAPTURE_SIDE_MIN picture pixels ("too-small");
+///   mostly not hand    at most DESK_CAPTURE_HAND_MAX of what was in the grip lies inside the hand capsules ("mostly-hand").
+///                      0.85, not a half: the capsules are wider than the hand (0.9 palm around every bone) and the
+///                      forearm counts as hand; the D0 receipt's median for the largest instance was already 0.62;
+///   different enough   deskViewDifference from the last kept view at least DESK_CAPTURE_DIFF_MIN ("same-view").
+let DESK_CAPTURE_SHARP_MIN = 1.5, DESK_CAPTURE_SIDE_MIN = 48.0, DESK_CAPTURE_HAND_MAX = 0.85, DESK_CAPTURE_DIFF_MIN = 0.08
+/// A view's signature: its cut-out as a DESK_CAPTURE_SIGN × DESK_CAPTURE_SIGN gray thumbnail (what is cut away is black).
+let DESK_CAPTURE_SIGN = 16, DESK_CAPTURE_ASPECT = 1.25
+
+/// How sharp the kept pixels are: the mean absolute Laplacian (4 neighbours) of `gray` over the pixels that are kept
+/// together with their four neighbours, in gray levels (0–255), 2 places. 0 with fewer than 50 such pixels.
+func deskSharpness(gray: [UInt8], keep: [UInt8], width w: Int, height h: Int) -> Double {
+    guard w > 2, h > 2, gray.count == w * h, keep.count == w * h else { return 0 }
+    var sum = 0, n = 0
+    for y in 1..<(h - 1) { for x in 1..<(w - 1) {
+        let i = y * w + x
+        if keep[i] == 0 || keep[i - 1] == 0 || keep[i + 1] == 0 || keep[i - w] == 0 || keep[i + w] == 0 { continue }
+        sum += abs(4 * Int(gray[i]) - Int(gray[i - 1]) - Int(gray[i + 1]) - Int(gray[i - w]) - Int(gray[i + w])); n += 1
+    } }
+    return n >= 50 ? (Double(sum) / Double(n) * 100).rounded() / 100 : 0
+}
+/// How different two views are, 0–1, 3 places: the mean absolute difference of their signatures over the full range; 1
+/// when either is missing or the outline's width / height changed by DESK_CAPTURE_ASPECT times or more.
+func deskViewDifference(_ a: [UInt8], _ b: [UInt8], aspectA: Double, aspectB: Double) -> Double {
+    guard !a.isEmpty, a.count == b.count, aspectA > 0, aspectB > 0 else { return 1 }
+    if max(aspectA, aspectB) / min(aspectA, aspectB) >= DESK_CAPTURE_ASPECT { return 1 }
+    var sum = 0
+    for i in 0..<a.count { sum += abs(Int(a[i]) - Int(b[i])) }
+    return (Double(sum) / Double(a.count) / 255 * 1000).rounded() / 1000
+}
 let DESK_SIDES_AREA_MIN = 0.25, DESK_SIDES_AREA_MAX = 6.0, DESK_SIDES_SLIVER = 6.0
 let DESK_SIDES_RETURN_MIN = 0.5, DESK_SIDES_RETURN_MAX = 2.0
-let DESK_SIDES_CROP_PALMS = 1.5
+let DESK_SIDES_CROP_PALMS = 2.5
 /// The grip: around each hand capsule, this many times its radius. An instance with a pixel in it is "in the hand".
 let DESK_SIDES_GRIP = 1.5
-// v6.8.8 D1: the area band no longer punishes distance. Cause (receipt on f99e2e5b: too-big on 11 of 20 rejections, median
-// kept ratio 4.81 against the limit of 6): the kept area was compared, in grid pixels, with the object's outline where it
-// lay on the desk. The camera looks down, so an object raised toward it is larger in the picture by the square of how
-// much nearer it is. The holding hand is nearer by the same amount, so its palm length measures that: `lift` = the palm
-// now / the palm when the hand was at the desk taking the object (deskRestPalm), never under 1 (nothing is held below
-// the desk; a shorter palm is a tilted hand) and at most DESK_SIDES_LIFT_MAX. The upper limit becomes
-// DESK_SIDES_AREA_MAX × area at rest × lift². The lower limit stays DESK_SIDES_AREA_MIN × area at rest: it never
-// punished distance. Without a palm at the desk, lift is 1: the band as it was.
+// v6.8.8 D1, the held-object cut judged against the holding hand in the same picture (the planner's correction from the
+// receipt on 9cab4d60: lift stayed 1 because the palm at the desk was unknown on most tries, and the kept area against
+// the outline at rest had a median of 8 with two tries over 12, which no lift explains: the outline at rest is not a
+// reference to judge by). With `palm` (the holding hand's palm length at the try) the cut needs nothing remembered:
+//   size     the kept area in square palm lengths: DESK_HELD_MIN_PALM2 … DESK_HELD_MAX_PALM2. A palm (wrist to middle
+//            knuckle) is about 10 cm, so a square palm is about 100 cm². Lower 0.1 (about 10 cm², a 3 cm square showing
+//            past the fingers: less is a scrap of the mask, not an object). Upper 12 (about 1200 cm², the face of a
+//            30 × 40 cm box: one hand does not hold more than that up to a camera; more is arm, sleeve, body or desk
+//            joined to the instance). The ratio does not change with distance: hand and object grow together.
+//   sliver   the kept box's short side under DESK_HELD_SLIVER_PALMS palm lengths (about 2 cm).
+//   surface  the "desk" rule. Cause named by the same receipt (noFgSpanning 2 of 2, crop span share 0.81, hand share
+//            0.56): hand, forearm and object as one instance touched all four edges of a crop only 1.5 palms wider than
+//            the hand and was skipped as the desk. Now the hand is taken away first and what is left is judged: an
+//            instance is the desk only when what is left of it fills DESK_SIDES_SURFACE of all the crop that is not
+//            hand. A desk surface runs under everything, so it fills that; a held object has background round it. The
+//            crop also grew to DESK_SIDES_CROP_PALMS 2.5 (from 1.5), so a held object has room not to fill it. An
+//            object that still fills it is over DESK_HELD_MAX_PALM2 anyway (the crop is over 40 square palms).
+// Without `palm` (0) the cut is the old one throughout (area at rest × DESK_SIDES_AREA_MIN…MAX, sliver in grid pixels,
+// the four-edges box rule): kept so the measuring switch shows old against new on the same tries.
+let DESK_HELD_MIN_PALM2 = 0.1, DESK_HELD_MAX_PALM2 = 12.0, DESK_HELD_SLIVER_PALMS = 0.2, DESK_SIDES_SURFACE = 0.85
+// `lift` (the palm now / the palm at the desk, deskRestPalm) decides nothing any more; it is still measured, so a
+// receipt can say how often the palm at the desk was not known.
 let DESK_SIDES_LIFT_MAX = 4.0
 /// The palm at the desk: palms seen in the last DESK_REST_PALM_MS whose centre lay within DESK_REST_PALM_REACH palm
 /// lengths of the object's box; at least DESK_REST_PALM_MIN of them.
@@ -498,6 +546,10 @@ final class DeskSides {
     let restPalm: Double
     private(set) var views = 0, tries = 0
     private(set) var ended = false, pending = false
+    /// The Desk Lab asked for views (guided capture); off until it does, and again at DESK_CAPTURE_MAX views.
+    private(set) var capturing = false
+    /// The last kept view's signature and its outline's width / height (empty, 0: none yet in this capture).
+    private(set) var lastSign: [UInt8] = [], lastAspect = 0.0
     /// The hand followed this frame (nil when none is in view).
     private(set) var hand: DeskPalm? = nil
     private var lastTry = -Double.infinity, followSince = -1.0
@@ -507,10 +559,11 @@ final class DeskSides {
     init(object: Int, restArea: Double, x: Double, y: Double, tMs: Double, restPalm: Double = 0) { self.object = object; self.restArea = restArea; self.since = tMs; self.restPalm = restPalm; self.at = DeskPoint(x: x, y: y) }
     /// Something of about its size was set down: it is back on the desk, and the views end.
     func setDown(area: Double) { if area >= restArea * DESK_SIDES_RETURN_MIN && area <= restArea * DESK_SIDES_RETURN_MAX { ended = true } }
+    /// Guided capture on or off. On starts a new count of views, with no last view to differ from.
+    func capture(on: Bool) { if on && !capturing { views = 0; lastSign = []; lastAspect = 0 }; capturing = on && !ended }
     /// One analysed frame (`hands`: each hand's joints, 0–1 of the frame). True: take a view of `hand` now.
     func feed(_ hands: [[String: [Double]]], width w: Int, height h: Int, tMs: Double) -> Bool {
-        if tMs - since > DESK_SIDES_WINDOW_MS || views >= DESK_SIDES_MAX { ended = true }
-        if ended { hand = nil; return false }
+        if ended { hand = nil; capturing = false; return false }
         var best: DeskPalm? = nil, bestD = Double.infinity
         for j in hands { if let p = deskPalm(j, width: w, height: h) { let d = hypot(p.x - at.x, p.y - at.y); if d < bestD { best = p; bestD = d } } }
         guard let p = best else { hand = nil; track = []; followSince = -1; return false }
@@ -521,30 +574,36 @@ final class DeskSides {
         var moved = 0.0
         for q in track { moved = max(moved, hypot(q.x - p.x, q.y - p.y)) }
         let steady = tMs - followSince >= DESK_SIDES_STEADY_MS && moved < DESK_SIDES_STEADY_PALMS * p.palm
-        return steady && !pending && tMs - lastTry >= DESK_SIDES_GAP_MS
+        return capturing && steady && !pending && tMs - lastTry >= DESK_SIDES_GAP_MS
     }
     /// A view is being taken (no other until it is done).
     func tried(tMs: Double) { pending = true; lastTry = tMs; tries += 1 }
-    /// The view is done: it added a side, or nothing.
-    func done(added: Bool) { pending = false; if added { views += 1 }; if views >= DESK_SIDES_MAX { ended = true } }
+    /// The view is done: it was kept (with its signature and its outline's width / height), or nothing was.
+    func done(added: Bool, sign: [UInt8] = [], aspect: Double = 0) {
+        pending = false
+        if added { views += 1; if !sign.isEmpty { lastSign = sign; lastAspect = aspect } }
+        if views >= DESK_CAPTURE_MAX { capturing = false }
+    }
 }
 
 /// What is in the hand that is not the hand. `reason` says why nothing was found ("" when found): "no-foreground" (no
 /// instance reaches into the grip), "only-hand" (the instances there reached the minimum, but not once the hand's own
 /// pixels were taken away), "too-small" (under the minimum even with the hand), "too-big", "sliver" (the box's short side
 /// under DESK_SIDES_SLIVER). `area`: the kept area, grid pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest).
-struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0 = 0; var y0 = 0; var x1 = 0; var y1 = 0; var keep: [UInt8] = []; var reason = ""; var area = 0.0; var ratio = -1.0 }
+/// `handShare` (v6.8.8 D1): the share of the pixels of the instances in the grip that lie inside the hand capsules, 2 places (-1 with none).
+struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0 = 0; var y0 = 0; var x1 = 0; var y1 = 0; var keep: [UInt8] = []; var reason = ""; var area = 0.0; var ratio = -1.0; var handShare = -1.0; /** the kept area in square palm lengths, 2 places (-1 without `palm`) */ var palms = -1.0 }
 /// `labels`: lw*lh instance labels of the crop around the holding hand (0 = background). `zones`: the hand capsules
 /// (deskHandZones) in label pixels. Keeps the instances that reach into the grip (each capsule widened DESK_SIDES_GRIP
 /// times), without the hand's own pixels (the capsules themselves); an instance
 /// that reaches all four sides of the crop is the desk and is skipped. Found when the kept area, in grid pixels
 /// (`gridPerLabel`: grid pixels per label pixel), is DESK_SIDES_AREA_MIN…DESK_SIDES_AREA_MAX times `restArea` and its box's
 /// short side is at least DESK_SIDES_SLIVER grid pixels. `keep`: 1 for each kept pixel. Box x1, y1 exclusive.
-/// `raised` (v6.8.8 D1): lift² (deskLift), by which an object held nearer the camera looks larger; it widens the upper
-/// limit only. 1 is the band as it was.
-func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZone], restArea: Double, gridPerLabel s: Double, raised: Double = 1) -> DeskSideCut {
+/// `palm` (v6.8.8 D1): the holding hand's palm length at the try, grid pixels. Over 0: size, sliver and the desk rule
+/// are judged against the hand (see DESK_HELD_MIN_PALM2); `restArea` then only gives `ratio`. 0: the old cut.
+func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZone], restArea: Double, gridPerLabel s: Double, palm: Double = 0) -> DeskSideCut {
     var out = DeskSideCut()
     guard lw > 0, lh > 0, labels.count == lw * lh else { return out }
+    var left = [Int](repeating: 0, count: 256), notHand = 0
     var inHand = [UInt8](repeating: 0, count: lw * lh), touches = [Bool](repeating: false, count: 256)
     var ix0 = [Int](repeating: lw, count: 256), iy0 = [Int](repeating: lh, count: 256), ix1 = [Int](repeating: -1, count: 256), iy1 = [Int](repeating: -1, count: 256)
     for y in 0..<lh { for x in 0..<lw {
@@ -557,12 +616,15 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
             if d2 <= g * g { grip = true }
             if d2 <= z.r * z.r { hand = true; break }
         }
-        if hand { inHand[i] = 1 }
+        if hand { inHand[i] = 1 } else { notHand += 1; if n != 0 { left[n] += 1 } }
         if grip && n != 0 { touches[n] = true }
         if n != 0 { if x < ix0[n] { ix0[n] = x }; if x > ix1[n] { ix1[n] = x }; if y < iy0[n] { iy0[n] = y }; if y > iy1[n] { iy1[n] = y } }
     } }
     var use = [Bool](repeating: false, count: 256)
-    for n in 1..<256 where touches[n] && !(ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1) { use[n] = true; out.instances += 1 }
+    for n in 1..<256 where touches[n] {
+        let desk = palm > 0 ? (notHand > 0 && Double(left[n]) >= DESK_SIDES_SURFACE * Double(notHand)) : (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1)
+        if !desk { use[n] = true; out.instances += 1 }
+    }
     var keep = [UInt8](repeating: 0, count: lw * lh), x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0
     for y in 0..<lh { for x in 0..<lw {
         let i = y * lw + x
@@ -570,15 +632,18 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
         if use[Int(labels[i])] && inHand[i] == 0 { keep[i] = 1; out.count += 1; if x < x0 { x0 = x }; if x > x1 { x1 = x }; if y < y0 { y0 = y }; if y > y1 { y1 = y } }
     } }
     out.keep = keep
+    if all > 0 { out.handShare = (Double(all - out.count) / Double(all) * 100).rounded() / 100 }
     let area = Double(out.count) * s * s
     out.area = area
     out.ratio = restArea > 0 ? (area / restArea * 100).rounded() / 100 : -1
     if out.instances == 0 { out.reason = "no-foreground"; return out }
     if out.count > 0 { out.x0 = x0; out.y0 = y0; out.x1 = x1 + 1; out.y1 = y1 + 1 }
     let short = Double(min(out.x1 - out.x0, out.y1 - out.y0)) * s
-    if area < restArea * DESK_SIDES_AREA_MIN { out.reason = Double(all) * s * s >= restArea * DESK_SIDES_AREA_MIN ? "only-hand" : "too-small" }
-    else if area > restArea * DESK_SIDES_AREA_MAX * max(1, raised) { out.reason = "too-big" }
-    else if short < DESK_SIDES_SLIVER { out.reason = "sliver" }
+    let lo = palm > 0 ? DESK_HELD_MIN_PALM2 * palm * palm : restArea * DESK_SIDES_AREA_MIN, hi = palm > 0 ? DESK_HELD_MAX_PALM2 * palm * palm : restArea * DESK_SIDES_AREA_MAX
+    if palm > 0 { out.palms = (area / (palm * palm) * 100).rounded() / 100 }
+    if area < lo { out.reason = Double(all) * s * s >= lo ? "only-hand" : "too-small" }
+    else if area > hi { out.reason = "too-big" }
+    else if short < (palm > 0 ? DESK_HELD_SLIVER_PALMS * palm : DESK_SIDES_SLIVER) { out.reason = "sliver" }
     else { out.found = true }
     return out
 }
@@ -591,14 +656,15 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
 /// the desk); `largestHandShare`: the share of the largest instance's pixels inside the capsules, 2 places (-1 with no
 /// instance). A grid or mask of the wrong size is "no-mask". Mirrored by desk-memory.mjs deskSideMeasure.
 /// v6.8.8 D1: `spanShare` = the share of the whole grid the largest instance skipped as the desk fills, 2 places (-1 when
-/// none was skipped): near 1 it is a surface, low it is something thin that only reaches the four edges. `raised` as in
-/// deskSideCut (`ratio` stays the kept area against the area at rest).
-struct DeskSideMeasure { var instances = 0; var grip = 0; var spanning = 0; var largestHandShare = -1.0; var spanShare = -1.0; var kept = false; var reason = ""; var ratio = -1.0 }
-func deskSideMeasure(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZone], restArea: Double, gridPerLabel s: Double, handMask: [UInt8]?, raised: Double = 1) -> DeskSideMeasure {
+/// none was skipped): near 1 it is a surface, low it is something thin that only reaches the four edges.
+/// (`ratio` stays the kept area against the area at rest). `palm` as in deskSideCut: over 0 the new cut, 0 the
+/// old one. `surface`: instances in the grip the new desk rule would skip (counted either way); `palms` as in DeskSideCut.
+struct DeskSideMeasure { var instances = 0; var grip = 0; var spanning = 0; var surface = 0; var largestHandShare = -1.0; var spanShare = -1.0; var kept = false; var reason = ""; var ratio = -1.0; var palms = -1.0 }
+func deskSideMeasure(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZone], restArea: Double, gridPerLabel s: Double, handMask: [UInt8]?, palm: Double = 0) -> DeskSideMeasure {
     var out = DeskSideMeasure()
     guard lw > 0, lh > 0, labels.count == lw * lh, (handMask?.count ?? lw * lh) == lw * lh else { out.reason = "no-mask"; return out }
     var inCaps = [UInt8](repeating: 0, count: lw * lh), touches = [Bool](repeating: false, count: 256)
-    var pixels = [Int](repeating: 0, count: 256), capsPixels = [Int](repeating: 0, count: 256)
+    var pixels = [Int](repeating: 0, count: 256), capsPixels = [Int](repeating: 0, count: 256), notHand = 0
     var ix0 = [Int](repeating: lw, count: 256), iy0 = [Int](repeating: lh, count: 256), ix1 = [Int](repeating: -1, count: 256), iy1 = [Int](repeating: -1, count: 256)
     for y in 0..<lh { for x in 0..<lw {
         let px = Double(x) + 0.5, py = Double(y) + 0.5, i = y * lw + x, n = Int(labels[i])
@@ -610,7 +676,7 @@ func deskSideMeasure(labels: [UInt8], width lw: Int, height lh: Int, zones: [Des
             if d2 <= g * g { grip = true }
             if d2 <= z.r * z.r { hand = true; break }
         }
-        if hand { inCaps[i] = 1 }
+        if hand { inCaps[i] = 1 } else { notHand += 1 }
         if grip && n != 0 { touches[n] = true }
         if n != 0 { pixels[n] += 1; if hand { capsPixels[n] += 1 }; if x < ix0[n] { ix0[n] = x }; if x > ix1[n] { ix1[n] = x }; if y < iy0[n] { iy0[n] = y }; if y > iy1[n] { iy1[n] = y } }
     } }
@@ -620,7 +686,11 @@ func deskSideMeasure(labels: [UInt8], width lw: Int, height lh: Int, zones: [Des
     var use = [Bool](repeating: false, count: 256), used = 0, spanPixels = 0
     for n in 1..<256 where touches[n] {
         out.grip += 1
-        if ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1 { out.spanning += 1; spanPixels = max(spanPixels, pixels[n]) } else { use[n] = true; used += 1 }
+        let spans = ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1
+        let desk = notHand > 0 && Double(pixels[n] - capsPixels[n]) >= DESK_SIDES_SURFACE * Double(notHand)
+        if spans { out.spanning += 1; spanPixels = max(spanPixels, pixels[n]) }
+        if desk { out.surface += 1 }
+        if !(palm > 0 ? desk : spans) { use[n] = true; used += 1 }
     }
     if out.spanning > 0 { out.spanShare = (Double(spanPixels) / Double(lw * lh) * 100).rounded() / 100 }
     let mask = handMask ?? inCaps
@@ -636,9 +706,11 @@ func deskSideMeasure(labels: [UInt8], width lw: Int, height lh: Int, zones: [Des
     if used == 0 { out.reason = "no-foreground"; return out }
     let bw = count > 0 ? x1 + 1 - x0 : 0, bh = count > 0 ? y1 + 1 - y0 : 0
     let short = Double(min(bw, bh)) * s
-    if area < restArea * DESK_SIDES_AREA_MIN { out.reason = Double(all) * s * s >= restArea * DESK_SIDES_AREA_MIN ? "only-hand" : "too-small" }
-    else if area > restArea * DESK_SIDES_AREA_MAX * max(1, raised) { out.reason = "too-big" }
-    else if short < DESK_SIDES_SLIVER { out.reason = "sliver" }
+    let lo = palm > 0 ? DESK_HELD_MIN_PALM2 * palm * palm : restArea * DESK_SIDES_AREA_MIN, hi = palm > 0 ? DESK_HELD_MAX_PALM2 * palm * palm : restArea * DESK_SIDES_AREA_MAX
+    if palm > 0 { out.palms = (area / (palm * palm) * 100).rounded() / 100 }
+    if area < lo { out.reason = Double(all) * s * s >= lo ? "only-hand" : "too-small" }
+    else if area > hi { out.reason = "too-big" }
+    else if short < (palm > 0 ? DESK_HELD_SLIVER_PALMS * palm : DESK_SIDES_SLIVER) { out.reason = "sliver" }
     else { out.kept = true }
     return out
 }
@@ -708,20 +780,21 @@ func deskReplayLines(_ clip: DeskClip) -> [String] {
     lines.append("N \(Int((noise * 10000).rounded())) R \(relearns) F \(clip.frames.count) W \(watching) M \(m.maskCells)")
     return lines
 }
-/// Run the sides tracker over a clip's hands (the object picked up at the first frame, lying at the middle of the grid,
-/// `restArea` grid pixels): one line per try (its time and the views after it; the second try finds nothing) and a last
-/// line (views, tries, ended). The same lines desk-memory.mjs prints.
-func deskSidesLines(_ clip: DeskClip, restArea: Double) -> [String] {
+/// Run the capture tracker over a clip's hands (the object picked up at the first frame, lying at the middle of the grid,
+/// `restArea` grid pixels; capture turned on at `captureAt` ms, never when negative): one line per try (its time and the
+/// views after it; the second try keeps nothing) and a last line (views, tries, capturing). The same lines desk-memory.mjs prints.
+func deskSidesLines(_ clip: DeskClip, restArea: Double, captureAt: Double = 0) -> [String] {
     var lines: [String] = []
     guard let first = clip.frames.first else { return ["Z 0 0 false"] }
     let s = DeskSides(object: 1, restArea: restArea, x: Double(clip.w) / 2, y: Double(clip.h) / 2, tMs: first.t)
     for f in clip.frames {
+        if captureAt >= 0 && f.t >= captureAt && !s.capturing && s.views < DESK_CAPTURE_MAX { s.capture(on: true) }
         if s.feed(f.hands, width: clip.w, height: clip.h, tMs: f.t) {
             s.tried(tMs: f.t)
             s.done(added: s.tries != 2)
             lines.append("T \(Int(f.t.rounded())) \(s.views)")
         }
     }
-    lines.append("Z \(s.views) \(s.tries) \(s.ended)")
+    lines.append("Z \(s.views) \(s.tries) \(s.capturing)")
     return lines
 }

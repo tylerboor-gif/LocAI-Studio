@@ -19,7 +19,7 @@ import { lookState, resetLookForTests } from '../../src/utils/tai/senses/look';
 import type { DeskCorners } from '../../src/utils/tai/senses/deskProtocol';
 import type { TrackedHand } from '../../src/utils/tai/senses/deskLab';
 import { shelfSlot, SHELF } from '../../src/utils/tai/senses/replicaShelf';
-import { ReplicaStage, replicaWidth, sidesLine, PICK_UP_FOR_SIDES, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
+import { ReplicaStage, replicaWidth, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
 import { ReplicaLayer, ReplicaPanel } from '../../src/components/desklab/ReplicaLayer';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
 import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLift';
@@ -161,55 +161,68 @@ await provesAsync({ ...C, id: 'v6873.replicator.objects_select_lift_shelf_enlarg
   } finally { await D.close(); }
 });
 
-await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v6873.replicator.more_sides_line_and_next_side', sourceRef: 'ReplicaStage.liftObject pickup (sidesOpen) → ReplicaPanel "Hold it still and turn it to add sides · N of 5" + why the last try found nothing (sideMissed) → addSide → "Next side" (flip) cycles the shown picture in ReplicaLayer; a button copy says "Pick the object up to add more sides."' }, async () => {
-  const picture = (id: number): LiftResult => { const png = new Uint8Array(fixtureCutoutPng(40 + id % 7, 32, id)); return { found: true, png, dataUri: pngDataUri(png), sha256: String(id).padStart(64, '0'), width: 40 + id % 7, height: 32, bytes: png.length, box: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, analyzeMs: 0, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 0, warm: true, camera: 'desk-memory' }; };
-  const stage = new ReplicaStage({ lift: async id => picture(id), momentMs: 1 });
+// v6.8.8 D1: guided capture and the turntable replaced the "more sides" line and "Next side".
+await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v6873.replicator.guided_capture_and_the_turntable_on_the_panel', sourceRef: 'ReplicaPanel: the turntable line, Flip (one view); the enlarged copy’s "See more of it" → one prompt at a time + why the last try kept nothing → Next step / Done; Previous view / Next view / Turn over with the mouse' }, async () => {
+  const picture = (id: number): LiftResult => { const png = new Uint8Array(fixtureCutoutPng(40 + id % 7, 32, id)); return { found: true, png, dataUri: pngDataUri(png), sha256: String(id).padStart(64, '0'), width: 40 + id % 7, height: 32, bytes: png.length, box: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, analyzeMs: 0, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 0, warm: false, camera: 'external' }; };
+  const asked: boolean[] = [];
+  const stage = new ReplicaStage({ lift: async id => picture(id), momentMs: 1, capture: on => { asked.push(on); } });
   stage.runStarted('desk', null);
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   try {
     await act(async () => root.render(<><ReplicaLayer stage={stage} /><ReplicaPanel stage={stage} onSelectAnother={() => stage.dock()} /></>));
-    await act(async () => { await stage.liftObject({ number: 3, pictureId: 1, box: { x: 0.4, y: 0.4, w: 0.1, h: 0.1 }, name: null }, 'pickup', { mirror: false }); });
-    const q = (sel: string) => host.querySelector(sel);
+    await act(async () => { await stage.liftObject({ number: 3, pictureId: 1, box: { x: 0.4, y: 0.4, w: 0.1, h: 0.1 }, name: null }, 'button', { mirror: false }); });
+    const q = (sel: string) => host.querySelector(sel), click = async (sel: string) => { await act(async () => { (q(sel) as HTMLButtonElement).click(); }); };
     const img = () => (q('[data-replica] img') as HTMLImageElement).getAttribute('src');
-    assert.equal(q('[data-replica-sides]')!.textContent, sidesLine(1), 'offered right after a pick-up');
-    assert.equal(q('[data-replica-sides]')!.textContent, 'Hold it still and turn it to add sides · 1 of 5');
-    assert.equal(q('[data-replica-sides-why]'), null, 'no reason before a try'); assert.equal(q('[data-replica-sides-off]'), null);
+    assert.equal(q('[data-replica-turntable]')!.textContent, 'One view', 'the stage says how many views and which one');
+    assert.equal(q('[data-replica-view-next]'), null, 'one view: nothing to step through'); assert.equal(q('[data-replica-capture-start]'), null, 'offered on the enlarged copy, not before');
     // One view: Flip shows its other side as the picture mirrored (the same as rolling the holding wrist over), with a short turn.
     const mirrored = () => q('[data-replica] img')!.getAttribute('data-replica-mirrored');
     assert.equal(q('[data-replica-flip]')!.textContent, 'Flip'); assert.equal(mirrored(), 'no'); assert.equal(q('.replica-face.is-flipping'), null, 'no turn on arrival');
-    await act(async () => { (q('[data-replica-flip]') as HTMLButtonElement).click(); });
+    await click('[data-replica-flip]');
     assert.equal(mirrored(), 'yes'); assert.ok(q('[data-replica] img.is-mirrored'), 'drawn mirrored'); assert.ok(q('.replica-face.is-flipping'), 'with the turn');
-    await act(async () => { (q('[data-replica-flip]') as HTMLButtonElement).click(); });
+    await click('[data-replica-flip]');
     assert.equal(mirrored(), 'no', 'and back');
-    await act(async () => { stage.sideMissed(3, 'only-hand'); });
-    assert.equal(q('[data-replica-sides-why]')!.textContent, 'I mostly saw your hand. Hold it by the edges.', 'a try that found nothing says why');
-    await act(async () => { stage.sideMissed(3, 'sliver'); });
-    assert.equal(q('[data-replica-sides-why]')!.textContent, 'Too small in the picture. Bring it closer to the camera.');
-    await act(async () => { stage.sideMissed(3, 'too-big'); });
-    assert.equal(q('[data-replica-sides-why]')!.textContent, 'That looked bigger than the object. Hold only the object.');
-    await act(async () => { stage.sideMissed(3, 'no-mask'); });
-    assert.equal(q('[data-replica-sides-why]')!.textContent, 'I couldn’t pick it out. Hold it over a clear part of the desk.');
+    // Enlarged, after a lift with the button: it offers to see more.
+    await click('[data-replica-enlarge]');
+    assert.equal(q('[data-replica-capture-start]')!.textContent, 'See more of it'); assert.equal(q('[data-replica-capture]'), null);
+    await click('[data-replica-capture-start]');
+    assert.deepEqual(asked, [true]);
+    assert.equal(q('[data-replica-capture]')!.getAttribute('data-replica-capture'), 'raise');
+    assert.equal(q('[data-replica-capture]')!.textContent, 'Pick it up and raise it to the camera. 1 of 12 views kept.', 'one prompt, and how many views so far');
+    assert.equal(q('[data-replica-capture-why]'), null, 'no reason before a try'); assert.equal(q('[data-replica-capture-start]'), null);
+    await act(async () => { stage.viewMissed(3, 'only-hand'); });
+    assert.equal(q('[data-replica-capture-why]')!.textContent, 'I mostly saw your hand. Hold it by the edges.', 'a try that kept nothing says why');
+    await act(async () => { stage.viewMissed(3, 'sliver'); });
+    assert.equal(q('[data-replica-capture-why]')!.textContent, 'Too small in the picture. Raise it to the camera.');
+    await act(async () => { stage.viewMissed(3, 'blurry'); });
+    assert.equal(q('[data-replica-capture-why]')!.textContent, 'That one was blurred. Hold it still for a moment.');
+    await act(async () => { stage.viewMissed(3, 'same-view'); });
+    assert.equal(q('[data-replica-capture-why]')!.textContent, 'That looks like the last view. Turn it a little more.');
     const front = img();
-    await act(async () => { await stage.addSide(3, 200001); });
-    assert.equal(q('[data-replica-sides]')!.textContent, 'Hold it still and turn it to add sides · 2 of 5');
-    assert.equal(q('[data-replica-sides-why]'), null, 'a view added: the reason goes');
-    const next = q('[data-replica-flip]') as HTMLButtonElement;
-    assert.equal(next.textContent, 'Next side');
-    await act(async () => { next.click(); });
-    assert.notEqual(img(), front, 'the closer view is shown'); assert.equal(q('[data-replica]')!.getAttribute('data-replica-view'), '1');
-    await act(async () => { (q('[data-replica-flip]') as HTMLButtonElement).click(); });
-    assert.equal(img(), front, 'and round to the front again');
-    for (const id of [200002, 200003, 200004]) await act(async () => { await stage.addSide(3, id); });
-    assert.equal(q('[data-replica-sides]'), null, 'four closer views: no more are offered'); assert.equal(q('[data-replica-sides-off]'), null);
-    // A copy lifted with the button (no pick-up) is not offered sides, and says how to get them.
-    await act(async () => { await stage.liftObject({ number: 4, pictureId: 2, box: { x: 0.2, y: 0.2, w: 0.1, h: 0.1 }, name: null }, 'button', { mirror: false }); });
-    assert.equal(q('[data-replica-sides]'), null); assert.equal(q('[data-replica-sides-off]')!.textContent, PICK_UP_FOR_SIDES);
-    assert.equal(PICK_UP_FOR_SIDES, 'Pick the object up to add more sides.');
-    // Then the object is picked up: the window opens; set down again: the line goes away (back to how to get sides).
-    await act(async () => { stage.openSides(4); });
-    assert.equal(q('[data-replica-sides]')!.textContent, sidesLine(1)); assert.equal(q('[data-replica-sides-off]'), null);
-    await act(async () => { stage.closeSides(4); });
-    assert.equal(q('[data-replica-sides]'), null);
+    await act(async () => { await stage.addView(3, 200001); });
+    assert.equal(q('[data-replica-capture]')!.textContent, 'Turn it slowly one way, all the way round. 2 of 12 views kept.', 'the first view kept: the next prompt');
+    assert.equal(q('[data-replica-capture-why]'), null, 'a view kept: the reason goes');
+    assert.notEqual(img(), front, 'the view just kept is the one showing'); assert.equal(q('[data-replica-turntable]')!.textContent, 'View 2 of 2');
+    await act(async () => { await stage.addView(3, 200002); });
+    await click('[data-replica-capture-next]');
+    assert.equal(q('[data-replica-capture]')!.textContent, 'Turn it over. 3 of 12 views kept.'); assert.equal(q('[data-replica-capture-next]'), null, 'the last prompt: only Done');
+    await act(async () => { await stage.addView(3, 200003); });
+    assert.equal(q('[data-replica-turntable]')!.textContent, 'View 1 of 1 · turned over · 4 views in all');
+    await click('[data-replica-capture-done]');
+    assert.deepEqual(asked, [true, false], 'Done: LocAI Senses stops trying'); assert.equal(q('[data-replica-capture]'), null); assert.ok(q('[data-replica-capture-start]'), 'more can still be seen of it');
+    // The turntable with the mouse.
+    assert.equal(q('[data-replica-flip]')!.textContent, 'Turn back');
+    await click('[data-replica-flip]');
+    assert.equal(q('[data-replica-flip]')!.textContent, 'Turn over'); assert.equal(q('[data-replica-turntable]')!.textContent, 'View 3 of 3 · 4 views in all');
+    await click('[data-replica-view-next]');
+    assert.equal(img(), front, 'Next view: round to the front'); assert.equal(q('[data-replica]')!.getAttribute('data-replica-view'), '1'); assert.equal(q('[data-replica]')!.getAttribute('data-replica-views'), '4');
+    await click('[data-replica-view-next]'); const second = img();
+    assert.notEqual(second, front); assert.equal(q('[data-replica-turntable]')!.textContent, 'View 2 of 3 · 4 views in all');
+    await click('[data-replica-view-previous]');
+    assert.equal(img(), front, 'Previous view: back again');
+    await click('[data-replica-flip]');
+    assert.equal(q('[data-replica]')!.getAttribute('data-replica-side'), 'back'); assert.notEqual(img(), front, 'Turn over: the turned-over set');
+    assert.equal(host.querySelector('select'), null, 'no native dropdown');
   } finally { await act(async () => root.unmount()); host.remove(); stage.clear(); }
 });
 

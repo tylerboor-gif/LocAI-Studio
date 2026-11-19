@@ -342,22 +342,46 @@ export function deskInstanceShape(labels, lw, lh, instance) {
   return { count, hull, box: [x0, y0, x1 + 1, y1 + 1] };
 }
 
-/* ── more sides (D5, Desk Checkpoint 2): closer views of a picked-up object while it is held in view and steady ── */
-// Started when an object leaves its spot (desk memory's "removed": its at-rest size in grid pixels and its picture id are
-// known). Fed each frame's hands; says "take a view now" when the hand nearest the object's last place has been in view
-// and steady for SIDES_STEADY_MS, at least SIDES_GAP_MS after the last try, with fewer than SIDES_MAX views and within
-// SIDES_WINDOW_MS of the pick-up. Ends when something of about its size is set down (it returned), at SIDES_MAX views, or
-// at the end of the window. Best effort: a try that finds nothing adds nothing. No model decides.
-// Palm lengths are only a unit for "steady" and for the crop around the hand, never a gesture.
-export const SIDES_MAX = 4;
-export const SIDES_GAP_MS = 1200, SIDES_WINDOW_MS = 30000, SIDES_STEADY_MS = 400, SIDES_STEADY_PALMS = 0.15;
+/* ── guided capture (v6.8.8 D1; it replaces D5 "more sides"): views of a picked-up object while it is held in view and steady ── */
+// The tracker starts when an object leaves its spot and lives until something of about its size is set down again. It
+// tries nothing by itself: the Desk Lab turns capture on when Ty asks to see more of a copy. While capture is on it says
+// "take a view now" when the hand nearest the object's last place has been in view and steady for SIDES_STEADY_MS, at
+// least SIDES_GAP_MS after the last try, up to CAPTURE_MAX views kept. DeskMemory.swift has the same, with the gates.
+export const SIDES_GAP_MS = 1200, SIDES_STEADY_MS = 400, SIDES_STEADY_PALMS = 0.15;
+export const CAPTURE_MAX = 11;
+export const CAPTURE_SHARP_MIN = 1.5, CAPTURE_SIDE_MIN = 48, CAPTURE_HAND_MAX = 0.85, CAPTURE_DIFF_MIN = 0.08, CAPTURE_SIGN = 16, CAPTURE_ASPECT = 1.25;
+/** How sharp the kept pixels are: the mean absolute Laplacian (4 neighbours) of `gray` over the pixels kept together
+ *  with their four neighbours, gray levels, 2 places. 0 with fewer than 50 such pixels. */
+export function deskSharpness(gray, keep, w, h) {
+  if (!(w > 2 && h > 2) || gray.length !== w * h || keep.length !== w * h) return 0;
+  let sum = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (!keep[i] || !keep[i - 1] || !keep[i + 1] || !keep[i - w] || !keep[i + w]) continue;
+    sum += Math.abs(4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - w] - gray[i + w]); n++;
+  }
+  return n >= 50 ? Math.round(sum / n * 100) / 100 : 0;
+}
+/** How different two views are, 0–1, 3 places: the mean absolute difference of their signatures over the full range; 1
+ *  when either is missing or the outline's width / height changed by CAPTURE_ASPECT times or more. */
+export function deskViewDifference(a, b, aspectA, aspectB) {
+  if (!a?.length || a.length !== b?.length || !(aspectA > 0) || !(aspectB > 0)) return 1;
+  if (Math.max(aspectA, aspectB) / Math.min(aspectA, aspectB) >= CAPTURE_ASPECT) return 1;
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return Math.round(sum / a.length / 255 * 1000) / 1000;
+}
 export const SIDES_AREA_MIN = 0.25, SIDES_AREA_MAX = 6, SIDES_SLIVER = 6;
 export const SIDES_RETURN_MIN = 0.5, SIDES_RETURN_MAX = 2;
-export const SIDES_CROP_PALMS = 1.5;
+export const SIDES_CROP_PALMS = 2.5;
 /** The grip: around each hand capsule, this many times its radius. An instance with a pixel in it is "in the hand". */
 export const SIDES_GRIP = 1.5;
-// v6.8.8 D1: the area band no longer punishes distance (DeskMemory.swift has the cause). `lift` = the holding hand's palm
-// now / its palm at the desk (deskRestPalm), 1…SIDES_LIFT_MAX; the upper limit is SIDES_AREA_MAX × area at rest × lift².
+// v6.8.8 D1: the held-object cut judged against the holding hand in the same picture (DeskMemory.swift has the cause and
+// why each number). With `palm` (the palm at the try, grid pixels): size HELD_MIN_PALM2…HELD_MAX_PALM2 square palm
+// lengths, sliver under HELD_SLIVER_PALMS palm lengths, and an instance is the desk only when what is left of it once
+// the hand is taken away fills SIDES_SURFACE of all the crop that is not hand. Without it (0): the old cut throughout.
+export const HELD_MIN_PALM2 = 0.1, HELD_MAX_PALM2 = 12, HELD_SLIVER_PALMS = 0.2, SIDES_SURFACE = 0.85;
+// `lift` decides nothing any more; it is still measured.
 export const SIDES_LIFT_MAX = 4;
 export const REST_PALM_MS = 4000, REST_PALM_REACH = 2, REST_PALM_MIN = 3;
 /** The palm length of the hand that took an object, while it was at the desk: the lower quartile of the palms seen
@@ -388,15 +412,16 @@ export function deskPalm(hand, w, h) {
 export class DeskSides {
   /** `restArea`: the object's at-rest outline area, grid pixels; (x, y): where it lay, grid pixels. */
   constructor(object, restArea, x, y, tMs) {
-    this.object = object; this.restArea = restArea; this.since = tMs; this.views = 0; this.tries = 0; this.ended = false; this.pending = false;
+    this.object = object; this.restArea = restArea; this.since = tMs; this.views = 0; this.tries = 0; this.ended = false; this.pending = false; this.capturing = false; this.lastSign = []; this.lastAspect = 0;
     this.hand = null; this.lastTry = -Infinity; this.followSince = -1; this.at = [x, y]; this.track = [];
   }
   /** Something of about its size was set down: it is back on the desk, and the views end. */
   setDown(area) { if (area >= this.restArea * SIDES_RETURN_MIN && area <= this.restArea * SIDES_RETURN_MAX) this.ended = true; }
   /** One analysed frame (`hands`: the joints message's hands). True: take a view of `this.hand` now. */
+  /** Guided capture on or off. On starts a new count of views, with no last view to differ from. */
+  capture(on) { if (on && !this.capturing) { this.views = 0; this.lastSign = []; this.lastAspect = 0; } this.capturing = on && !this.ended; }
   feed(hands, w, h, tMs) {
-    if (tMs - this.since > SIDES_WINDOW_MS || this.views >= SIDES_MAX) this.ended = true;
-    if (this.ended) { this.hand = null; return false; }
+    if (this.ended) { this.hand = null; this.capturing = false; return false; }
     let best = null, bestD = Infinity;
     for (const hand of hands ?? []) { const p = deskPalm(hand, w, h); if (p) { const d = Math.hypot(p.x - this.at[0], p.y - this.at[1]); if (d < bestD) { best = p; bestD = d; } } }
     if (!best) { this.hand = null; this.track = []; this.followSince = -1; return false; }
@@ -408,12 +433,16 @@ export class DeskSides {
     let moved = 0;
     for (const q of this.track) moved = Math.max(moved, Math.hypot(q[1] - p.x, q[2] - p.y));
     const steady = tMs - this.followSince >= SIDES_STEADY_MS && moved < SIDES_STEADY_PALMS * p.palm;
-    return steady && !this.pending && tMs - this.lastTry >= SIDES_GAP_MS;
+    return this.capturing && steady && !this.pending && tMs - this.lastTry >= SIDES_GAP_MS;
   }
   /** A view is being taken (no other until it is done). */
   tried(tMs) { this.pending = true; this.lastTry = tMs; this.tries++; }
-  /** The view is done: it added a side, or nothing. */
-  done(added) { this.pending = false; if (added) this.views++; if (this.views >= SIDES_MAX) this.ended = true; }
+  /** The view is done: it was kept (with its signature and its outline's width / height), or nothing was. */
+  done(added, sign = [], aspect = 0) {
+    this.pending = false;
+    if (added) { this.views++; if (sign.length) { this.lastSign = sign; this.lastAspect = aspect; } }
+    if (this.views >= CAPTURE_MAX) this.capturing = false;
+  }
 }
 
 /** What is in the hand that is not the hand. `labels`: lw*lh instance labels of the crop around the holding hand (0 =
@@ -425,10 +454,11 @@ export class DeskSides {
  *  (the instances there reached the minimum, but not once the hand's own pixels were taken away), 'too-small' (under the
  *  minimum even with the hand), 'too-big', 'sliver' (the box's short side under SIDES_SLIVER). `area`: the kept area, grid
  *  pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest). */
-export function deskSideCut(labels, lw, lh, zones, restArea, s, raised = 1) {
-  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0), reason: '', area: 0, ratio: -1 };
+export function deskSideCut(labels, lw, lh, zones, restArea, s, palm = 0) {
+  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0), reason: '', area: 0, ratio: -1, handShare: -1, palms: -1 };
   if (!(lw > 0 && lh > 0) || labels.length !== lw * lh) return out;
-  const inHand = new Uint8Array(lw * lh), touches = new Uint8Array(256);
+  const inHand = new Uint8Array(lw * lh), touches = new Uint8Array(256), left = new Int32Array(256);
+  let notHand = 0;
   const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
     const px = x + 0.5, py = y + 0.5, i = y * lw + x, n = labels[i];
@@ -440,12 +470,15 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s, raised = 1) {
       if (d2 <= g * g) grip = true;
       if (d2 <= z[4] * z[4]) { hand = true; break; }
     }
-    if (hand) inHand[i] = 1;
+    if (hand) inHand[i] = 1; else { notHand++; if (n) left[n]++; }
     if (grip && n) touches[n] = 1;
     if (n) { if (x < ix0[n]) ix0[n] = x; if (x > ix1[n]) ix1[n] = x; if (y < iy0[n]) iy0[n] = y; if (y > iy1[n]) iy1[n] = y; }
   }
   const use = new Uint8Array(256);
-  for (let n = 1; n < 256; n++) if (touches[n] && !(ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1)) { use[n] = 1; out.instances++; }
+  for (let n = 1; n < 256; n++) if (touches[n]) {
+    const desk = palm > 0 ? (notHand > 0 && left[n] >= SIDES_SURFACE * notHand) : (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1);
+    if (!desk) { use[n] = 1; out.instances++; }
+  }
   const keep = new Uint8Array(lw * lh);
   let x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0;
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
@@ -454,15 +487,18 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s, raised = 1) {
     if (use[labels[i]] && !inHand[i]) { keep[i] = 1; out.count++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
   out.keep = keep;
+  if (all > 0) out.handShare = Math.round((all - out.count) / all * 100) / 100;
   const area = out.count * s * s;
   out.area = area;
   out.ratio = restArea > 0 ? Math.round(area / restArea * 100) / 100 : -1;
   if (!out.instances) { out.reason = 'no-foreground'; return out; }
   if (out.count > 0) out.box = [x0, y0, x1 + 1, y1 + 1];
   const short = Math.min(out.box[2] - out.box[0], out.box[3] - out.box[1]) * s;
-  if (area < restArea * SIDES_AREA_MIN) out.reason = all * s * s >= restArea * SIDES_AREA_MIN ? 'only-hand' : 'too-small';
-  else if (area > restArea * SIDES_AREA_MAX * Math.max(1, raised)) out.reason = 'too-big';
-  else if (short < SIDES_SLIVER) out.reason = 'sliver';
+  const lo = palm > 0 ? HELD_MIN_PALM2 * palm * palm : restArea * SIDES_AREA_MIN, hi = palm > 0 ? HELD_MAX_PALM2 * palm * palm : restArea * SIDES_AREA_MAX;
+  if (palm > 0) out.palms = Math.round(area / (palm * palm) * 100) / 100;
+  if (area < lo) out.reason = all * s * s >= lo ? 'only-hand' : 'too-small';
+  else if (area > hi) out.reason = 'too-big';
+  else if (short < (palm > 0 ? HELD_SLIVER_PALMS * palm : SIDES_SLIVER)) out.reason = 'sliver';
   else out.found = true;
   return out;
 }
@@ -474,11 +510,12 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s, raised = 1) {
  *  grid; `grip`: those reaching the grip; `spanning`: of those, the ones whose box spans the whole grid (skipped as the
  *  desk); `largestHandShare`: the share of the largest instance's pixels inside the capsules, 2 places (-1 with no
  *  instance). A grid or mask of the wrong size is 'no-mask'. Mirrored by DeskMemory.swift deskSideMeasure. */
-export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = null, raised = 1) {
-  const out = { instances: 0, grip: 0, spanning: 0, largestHandShare: -1, spanShare: -1, kept: false, reason: '', ratio: -1 };
+export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = null, palm = 0) {
+  const out = { instances: 0, grip: 0, spanning: 0, surface: 0, largestHandShare: -1, spanShare: -1, kept: false, reason: '', ratio: -1, palms: -1 };
   if (!(lw > 0 && lh > 0) || labels.length !== lw * lh || (handMask && handMask.length !== lw * lh)) { out.reason = 'no-mask'; return out; }
   const inCaps = new Uint8Array(lw * lh), touches = new Uint8Array(256), pixels = new Int32Array(256), capsPixels = new Int32Array(256);
   const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
+  let notHandM = 0;
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
     const px = x + 0.5, py = y + 0.5, i = y * lw + x, n = labels[i];
     let hand = false, grip = false;
@@ -489,7 +526,7 @@ export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = n
       if (d2 <= g * g) grip = true;
       if (d2 <= z[4] * z[4]) { hand = true; break; }
     }
-    if (hand) inCaps[i] = 1;
+    if (hand) inCaps[i] = 1; else notHandM++;
     if (grip && n) touches[n] = 1;
     if (n) { pixels[n]++; if (hand) capsPixels[n]++; if (x < ix0[n]) ix0[n] = x; if (x > ix1[n]) ix1[n] = x; if (y < iy0[n]) iy0[n] = y; if (y > iy1[n]) iy1[n] = y; }
   }
@@ -500,7 +537,10 @@ export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = n
   let used = 0, spanPixels = 0;
   for (let n = 1; n < 256; n++) if (touches[n]) {
     out.grip++;
-    if (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1) { out.spanning++; spanPixels = Math.max(spanPixels, pixels[n]); } else { use[n] = 1; used++; }
+    const spans = ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1, desk = notHandM > 0 && pixels[n] - capsPixels[n] >= SIDES_SURFACE * notHandM;
+    if (spans) { out.spanning++; spanPixels = Math.max(spanPixels, pixels[n]); }
+    if (desk) out.surface++;
+    if (!(palm > 0 ? desk : spans)) { use[n] = 1; used++; }
   }
   if (out.spanning > 0) out.spanShare = Math.round(spanPixels / (lw * lh) * 100) / 100;
   const mask = handMask ?? inCaps;
@@ -516,9 +556,11 @@ export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = n
   if (!used) { out.reason = 'no-foreground'; return out; }
   const box = count > 0 ? [x0, y0, x1 + 1, y1 + 1] : [0, 0, 0, 0];
   const short = Math.min(box[2] - box[0], box[3] - box[1]) * s;
-  if (area < restArea * SIDES_AREA_MIN) out.reason = all * s * s >= restArea * SIDES_AREA_MIN ? 'only-hand' : 'too-small';
-  else if (area > restArea * SIDES_AREA_MAX * Math.max(1, raised)) out.reason = 'too-big';
-  else if (short < SIDES_SLIVER) out.reason = 'sliver';
+  const lo = palm > 0 ? HELD_MIN_PALM2 * palm * palm : restArea * SIDES_AREA_MIN, hi = palm > 0 ? HELD_MAX_PALM2 * palm * palm : restArea * SIDES_AREA_MAX;
+  if (palm > 0) out.palms = Math.round(area / (palm * palm) * 100) / 100;
+  if (area < lo) out.reason = all * s * s >= lo ? 'only-hand' : 'too-small';
+  else if (area > hi) out.reason = 'too-big';
+  else if (short < (palm > 0 ? HELD_SLIVER_PALMS * palm : SIDES_SLIVER)) out.reason = 'sliver';
   else out.kept = true;
   return out;
 }
@@ -562,20 +604,22 @@ export function replayClip(clip) {
   lines.push(`N ${Math.round(noise * 10000)} R ${relearns} F ${clip.frames.length} W ${watching} M ${m.maskCells}`);
   return { events, relearns, noise, frames: clip.frames.length, watching, maskCells: m.maskCells, lines };
 }
-/** Run the sides tracker over a clip's hands (the object picked up at the first frame, lying at the middle of the grid,
- *  `restArea` grid pixels): one line per try (its time and the views after it; the second try finds nothing) and a last
- *  line (views, tries, ended). The same lines DeskMemory.swift's deskSidesLines prints. */
-export function deskSidesLines(clip, restArea) {
+/** Run the capture tracker over a clip's hands (the object picked up at the first frame, lying at the middle of the
+ *  grid, `restArea` grid pixels; capture turned on at `captureAt` ms, never when negative): one line per try (its time
+ *  and the views after it; the second try keeps nothing) and a last line (views, tries, capturing). The same lines
+ *  DeskMemory.swift's deskSidesLines prints. */
+export function deskSidesLines(clip, restArea, captureAt = 0) {
   const lines = [];
   if (!clip.frames.length) return ['Z 0 0 false'];
   const s = new DeskSides(1, restArea, clip.w / 2, clip.h / 2, clip.frames[0].t);
   for (const f of clip.frames) {
+    if (captureAt >= 0 && f.t >= captureAt && !s.capturing && s.views < CAPTURE_MAX) s.capture(true);
     if (s.feed(f.hands, clip.w, clip.h, f.t)) {
       s.tried(f.t);
       s.done(s.tries !== 2);
       lines.push(`T ${Math.round(f.t)} ${s.views}`);
     }
   }
-  lines.push(`Z ${s.views} ${s.tries} ${s.ended}`);
+  lines.push(`Z ${s.views} ${s.tries} ${s.capturing}`);
   return lines;
 }

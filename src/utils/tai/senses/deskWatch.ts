@@ -62,7 +62,7 @@ export class DeskWatch {
   private asking = false;
   private gen = 0;
   private replayStats = { frames: 0, events: 0, selections: 0, relearns: 0 };
-  /** D5 "more sides": which object each "removed" event was (LocAI Senses names a pick-up's views by that event's id) */
+  /** Guided capture: which object each "removed" event was (LocAI Senses names a pick-up's views by that event's id) */
   private pickups = new Map<number, number>();
   /** v6.8.8 D0: a close-up still is being measured (one at a time; a try that comes meanwhile gets no close-up row) */
   private closeUpBusy = false;
@@ -117,7 +117,7 @@ export class DeskWatch {
         const c = this.inv.event(e, now), obj = c.object;
         if (obj && c.what !== 'ignored') this.recordObject(obj, { appeared: c.what === 'appeared', removed: c.what === 'removed', returned: c.what === 'returned', moved: c.what === 'moved' });
         if (c.what === 'removed' && obj) { this.pickups.set(e.id, obj.number); this.left(obj, o.mirror, now); }
-        if (c.what === 'returned' && obj) this.deps.stage.closeSides(obj.number);   // set down again: no more views come
+        if (c.what === 'returned' && obj) this.deps.stage.objectReturned(obj.number);   // set down again: its capture is over
       }
       if (d.relearned) this.relearned(false);
       const memory = d.state, line = memory === 'relearning' || (memory === 'learning' && d.relearned) ? RELEARNING : d.recalibrate ? SUGGEST_RECALIBRATE : this.st.line === RELEARNING || this.st.line === SUGGEST_RECALIBRATE ? null : this.st.line;
@@ -150,19 +150,20 @@ export class DeskWatch {
     else if (!old || old.number !== ring.number || old.lift !== ring.lift) { const durationMs = ring.lift ? LIFT_HOLD_MS : POINT_MS; this.set({ ring: { number: ring.number, lift: ring.lift, since: now - ring.progress * durationMs, durationMs } }); }
   }
   /** Apple's foreground mask has looked at an event's part of the picture: the outline may now follow the instance. */
-  /** D5 "more sides": LocAI Senses tried a closer view of a picked-up object. A found one is added to that object's
-   *  copy (up to four); a try that found nothing adds nothing, and its reason goes to the copy's panel line. Either way
-   *  one `desk-side` row, with why it found nothing and the size it saw against the size at rest. */
+  /** Guided capture (v6.8.8 D1): LocAI Senses tried a view of the held object. A kept one joins that object's copy's
+   *  turntable while its capture is on; a try that kept nothing adds nothing, and its reason coaches the next try. Either
+   *  way one `desk-side` row, with why nothing was kept and the numbers the gates read. */
   async deskSide(info: DeskSideInfo) {
     if (!this.running) return;
     const gen = this.gen, number = this.pickups.get(info.object) ?? this.inv.objects().find(o => o.pictureId === info.object)?.number;
     if (number == null) return;
-    const views = info.found ? await this.deps.stage.addSide(number, info.side) : null;
+    const added = info.found ? await this.deps.stage.addView(number, info.side) : null;
     if (gen !== this.gen) return;
-    const why = info.found ? null : info.reason ?? null;
-    if (!info.found) this.deps.stage.sideMissed(number, why);
-    this.record('desk-side', { number, added: views != null, sides: views ?? this.deps.stage.sidesOf(number), found: info.found === true,
+    const why = info.found ? null : info.reason ?? null, num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) / 1000 : -1;
+    if (!info.found) this.deps.stage.viewMissed(number, why);
+    this.record('desk-side', { number, added: added != null, sides: added?.views ?? this.deps.stage.viewsOf(number), found: info.found === true,
       noForeground: why === 'no-foreground', onlyHand: why === 'only-hand', tooSmall: why === 'too-small' || why === 'crop-too-small', tooBig: why === 'too-big', sliver: why === 'sliver', noMask: why === 'no-mask',
+      mostlyHand: why === 'mostly-hand', blurry: why === 'blurry', sameView: why === 'same-view', over: added?.over === true, sharp: num(info.sharp), handShare: num(info.handShare), difference: num(info.difference),
       ratio: !info.found && typeof info.ratio === 'number' && Number.isFinite(info.ratio) && info.ratio >= 0 ? info.ratio : -1 });
   }
   /** v6.8.8 D0, the measuring switch: one try measured four ways. One `desk-side-measure` row for the desk camera; with
@@ -191,12 +192,12 @@ export class DeskWatch {
     this.record('desk-object', { number: o.number, appeared: false, removed: false, pointed: false, returned: false, moved: false, refined: false, ...what, agreement: o.agreement, instanceScore: o.instanceScore, outlineShare: Math.round(o.share * 10000) / 10000, fromInstance: o.signals.instance, dashed: o.dashed, picture: o.picture });
   }
   /** A known object left its spot. In a closed hand (it was selected, or a closed hand was over it just before), that is
-   *  picking it up: its copy peels off where it lay, offering more sides (D5). */
+   *  picking it up: its copy peels off where it lay. */
   private left(o: DeskObject, mirror: boolean, now: number) {
     const flow = this.flow();
-    // A copy is already on the stage (lifted with the button or by pointing): picking the object up now opens that
-    // object's copy, if it has one, to more sides (D5) instead of lifting another.
-    if (flow !== 'watching' && flow !== 'selected') { this.deps.stage.openSides(o.number); return; }
+    // A copy is already on the stage (lifted with the button or by pointing): picking the object up now lifts no other
+    // (a guided capture of that copy, if one is on, gets its views from LocAI Senses from this pick-up on).
+    if (flow !== 'watching' && flow !== 'selected') return;
     const picked = this.st.selected === o.number || this.selector.closedRecently(o.number, now);
     if (!picked) { if (this.st.selected === o.number) this.set({ selected: null }); return; }
     if (this.st.selected !== o.number) this.select(o.number, 'grab', 0);

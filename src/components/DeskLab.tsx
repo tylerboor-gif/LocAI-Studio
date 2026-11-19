@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import { Surface, SurfaceHead, Select, SettingRow, Toggle, Button, ButtonRow, PageColumns, Disclosure, Field } from './ui';
 import { cameraKindWords, cameraListState, refreshCameraList, subscribeCameraList } from '../utils/tai/senses/cameraList';
-import { compareSources, deskDebugSave, deskDebugState, deskLabCamera, deskRecordClip, deskRelearn, deskSetCorners, deskSnapshot, setDeskLabCamera, type CompareRow, type DeskDebugState } from '../utils/tai/senses/deskLab';
+import { compareSources, deskCapture, deskDebugSave, deskDebugState, deskLabCamera, deskRecordClip, deskRelearn, deskSetCorners, deskSnapshot, setDeskLabCamera, type CompareRow, type DeskDebugState } from '../utils/tai/senses/deskLab';
 import { DeskSession } from '../utils/tai/senses/deskSession';
 import { DeskWatch, type DeskFlow } from '../utils/tai/senses/deskWatch';
 import { saveCorners, savedCorners, validCorners } from '../utils/tai/senses/deskGeometry';
@@ -129,6 +129,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     // D11: a copy left on TAI is handed to him: a look at that object.
     onLook: rep => { const side = shownSide(rep); void looksRef.current?.report(rep.objectNumber ?? -1, { sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.png.length }, 'button'); },
     onDrop: rep => { if (deskPresence.state().on && deskPresence.contains(rep.x, rep.y)) handOver.current?.(rep, 'hand-over'); },
+    capture: on => deskCapture(on),
   }));
   const looksRef = useRef<DeskLooks | null>(null);
   const handOver = useRef<((rep: Replica, by: 'hand-over' | 'button', text?: string) => void) | null>(null), taiRef = useRef<DeskTai | null>(tai);
@@ -166,6 +167,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   // model that sees, as text beside him; no session starts.
   const [looks] = useState(() => new DeskLooks({
     objects: () => watch.objects(), indicatedHow: () => deskSense.fact()?.indicated?.how ?? null,
+    showing: n => { const s = replicas.state(), rep = [s.stage, ...s.shelf].find(r => r?.origin === 'lift' && r.objectNumber === n); if (!rep) return null; const v = shownSide(rep); return { sha256: v.sha256, dataUri: v.dataUri, width: v.width, height: v.height, bytes: v.png.length }; },
     suggest: (n, name) => watch.suggest(n, name),
     highlight: (n, label) => { const ok = watch.highlight(n, label); const o = ok ? watch.objects().find(x => x.number === n) : null; if (o) { const [x, y] = session.toStage(o.box.x + o.box.w / 2, o.box.y + o.box.h / 2); deskPresence.turnToward({ x, y }); } return ok; },
     conversation: () => { const t = taiRef.current; return { live: t?.live ? t.live() : !!t && !t.unavailable(), cantSee: t?.cantSee?.() ?? null }; },
@@ -386,7 +388,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
         <Button size="sm" variant="quiet" disabled={running || !!debugBusy || !debug?.clips} onClick={() => void replayClip()} data-desk-replay-clip>Replay the last clip</Button>
         <Button size="sm" variant="quiet" disabled={!!debugBusy || !debug || debug.snapshots + debug.clips === 0} onClick={() => void clearDebug()} data-desk-debug-clear>Clear</Button>
       </ButtonRow>
-      <SettingRow label="Measure held objects" help="For a probe. Off unless you turn it on. On, from the next Start: each closer view tried while you hold something is also measured, as numbers only, kept on this Mac. Nothing you see changes."
+      <SettingRow label="Measure held objects" help="For a probe. Off unless you turn it on. On, from the next Start: each view tried while you capture a held object (“See more of it”) is also measured, as numbers only, kept on this Mac. Nothing you see changes."
         control={<Toggle label="Measure held objects" checked={measureSides} disabled={running} onChange={v => { setMeasureSides(v); setDeskMeasureOn(v); }} data-desk-measure-sides />} />
       <p className="ui-note" role="status" data-desk-debug-note>{debugNote ?? (debug ? `${debug.snapshots} of 20 snapshots · ${debug.clips} clip${debug.clips === 1 ? '' : 's'} saved` : 'Nothing saved yet.')}</p>
     </Surface>

@@ -20,7 +20,7 @@ const CORNERS: DeskCorners = [[0.05, 0.95], [0.95, 0.95], [0.95, 0.05], [0.05, 0
 const tick = (ms = 5) => new Promise(r => setTimeout(r, ms));
 const MEASURED: DeskSideMeasureInfo = { object: 7, side: 200001, found: false, reason: 'no-foreground', hands: 1, restPalm2: 0.42, cropShare: 0.0811,
   cropInstances: 3, frameInstances: 5, cropGrip: 1, frameGrip: 2, cropSpanning: 1, frameSpanning: 0, largestHandShare: 0.61, personOnHand: 0.12, ms: 140,
-  lift: 1.8, cropSpanShare: 0.37, cropPalmWhy: 'no-foreground', cropPalmRatio: -1,
+  lift: 1.8, cropSpanShare: 0.37, cropSurface: 0, cropPalmWhy: 'no-foreground', cropPalmRatio: -1,
   cropCapsWhy: 'no-foreground', cropCapsRatio: -1, cropPersonWhy: 'no-person', cropPersonRatio: -1, frameCapsWhy: 'too-big', frameCapsRatio: 7.2, framePersonWhy: 'kept', framePersonRatio: 1.4 };
 
 proves({ ...C, id: 'v688.desk.measure_off_asks_senses_exactly_as_before', sourceRef: 'deskLab.deskTrackArgs' }, () => {
@@ -64,12 +64,12 @@ proves({ ...C, id: 'v688.desk.measure_row_is_numbers_and_closed_codes', sourceRe
   assert.deepEqual(r, { closeUp: false, found: false, hands: 1, cropShare: 0.0811, cropInstances: 3, frameInstances: 5, cropGrip: 1, frameGrip: 2, cropSpanning: 1, frameSpanning: 0,
     largestHandShare: 0.61, personOnHand: 0.12, ms: 140, cropCapsWhy: 'no-foreground', cropCapsRatio: -1, cropPersonWhy: 'no-person', cropPersonRatio: -1,
     frameCapsWhy: 'too-big', frameCapsRatio: 7.2, framePersonWhy: 'kept', framePersonRatio: 1.4,
-    lift: 1.8, cropSpanShare: 0.37, noForeground: 'spanning', cropPalmWhy: 'no-foreground', cropPalmRatio: -1 });
+    lift: 1.8, cropSpanShare: 0.37, cropSurface: 0, noForeground: 'spanning', cropPalmWhy: 'no-foreground', cropPalmRatio: -1 });
   // v6.8.8 D1: where a no-foreground was decided, from the counts of the same cut; '' when today's way ended any other way
   const nf = (o: Partial<DeskSideMeasureInfo>) => deskMeasureRow({ ...MEASURED, ...o }, { closeUp: false }).noForeground;
   assert.deepEqual([nf({ cropInstances: 0, cropGrip: 0, cropSpanning: 0 }), nf({ cropInstances: 2, cropGrip: 0, cropSpanning: 0 }), nf({ cropInstances: 2, cropGrip: 2, cropSpanning: 2 }), nf({ cropCapsWhy: 'too-big' }), deskMeasureRow(null, { closeUp: true, miss: 'no-hand' }).noForeground],
     ['no-instance', 'not-in-grip', 'spanning', '', '']);
-  // old against new on one try: today's band says too big, the band that follows the lift keeps it
+  // old against new on one try: the old cut says too big against the outline at rest, the cut sized in palm lengths keeps it (2.96 square palms)
   const raised = deskMeasureRow({ ...MEASURED, cropCapsWhy: 'too-big', cropCapsRatio: 9.6, cropPalmWhy: 'kept', cropPalmRatio: 2.96 }, { closeUp: false });
   assert.deepEqual([raised.cropCapsWhy, raised.cropCapsRatio, raised.cropPalmWhy, raised.cropPalmRatio, raised.lift], ['too-big', 9.6, 'kept', 2.96, 1.8]);
   const older = { ...MEASURED } as Record<string, unknown>; delete older.cropPalmWhy; delete older.cropPalmRatio; delete older.lift;

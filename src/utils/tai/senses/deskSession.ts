@@ -85,7 +85,7 @@ export class DeskSession {
   onFrame(fn: (f: DeskFrame, config: Readonly<DeskConfig>) => void) { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
   /** Seam (Desk Lab rework): Apple's foreground mask has looked at one desk event's part of the picture. */
   onDeskObject(fn: (o: DeskObjectInfo) => void) { this.deskObjectFns.add(fn); return () => { this.deskObjectFns.delete(fn); }; }
-  /** Seam (D5 "more sides"): one try at a closer view of a picked-up object. */
+  /** Seam (guided capture, v6.8.8 D1): one try at a view of a picked-up object. */
   onDeskSide(fn: (s: DeskSideInfo) => void) { this.deskSideFns.add(fn); return () => { this.deskSideFns.delete(fn); }; }
   /** Seam (v6.8.8 D0): one try measured four ways; only runs started with `desk.measureSides` send these. */
   onDeskSideMeasure(fn: (m: DeskSideMeasureInfo) => void) { this.deskMeasureFns.add(fn); return () => { this.deskMeasureFns.delete(fn); }; }

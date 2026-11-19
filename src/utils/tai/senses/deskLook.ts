@@ -84,6 +84,9 @@ export interface DeskLookDeps {
   objects: () => readonly DeskObject[];
   /** frame coordinates (0–1, not mirrored) of an object's tag */
   indicatedHow?: () => IndicatedHow | null;
+  /** v6.8.8 D1: the view of this object's copy that is showing on the stage (its turntable), or null with no copy.
+   *  A look at the object then sees that view, not always the picture at rest. */
+  showing?: (number: number) => PictureSide | null;
   /** TAI's suggestion for an object's name (shown as "3 · Sharpie?") */
   suggest: (number: number, name: string) => void;
   /** outline this object (and turn TAI toward it); false when the number isn't on the desk */
@@ -264,6 +267,9 @@ export class DeskLooks {
     let capture: LookCapture | null = null, armedPhase = false;
     try {
       let side: PictureSide | null = o.side ?? null;
+      // v6.8.8 D1: he looks at the view that is showing. Cause: an object look always read the picture at rest
+      // (`picture` below), so with a copy turned to another view TAI still saw the front.
+      if (!side && kind === 'object' && o.number != null) { const shown = this.deps.showing?.(o.number) ?? null; if (shown?.sha256) side = shown; }
       if (!side) {
         const early = this.preparedFor(sc.key);   // D1.1: the picture taken as Ty asked, if it is still fresh
         if (early) side = await timedWait(null, 'look-prepared', boundedWait(early, L.picture + L.pictureRead, SLOW_PICTURE, signal));

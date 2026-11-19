@@ -297,6 +297,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v688-gate0b.tsx',                  // Gate 0b: one pill per job, Waiting on you on its own line
   'tests/live-session/v688-desk-measure.ts',           // D0: the Desk Lab measuring switch: off changes nothing; on records numbers and codes
   'tests/hub-execution/v688-gateS.ts',                 // Gate S: the Hub's job saves: named save callback, save numbers, one record per job
+  'tests/live-session/v688-desk-turntable.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

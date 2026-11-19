@@ -5,9 +5,26 @@
 // launcher answers. Nothing is cached in the browser; the Mac is the only copy.
 
 export interface KeptPicture { bytes: number; width: number; height: number }
-export interface KeptObjectMeta { id: string; name: string; notes: string; keptAt: number; updatedAt: number; front: KeptPicture; back: KeptPicture | null }
-export interface KeptObject { object: KeptObjectMeta; front: Blob; back: Blob | null }
-export interface KeepInput { name: string; notes?: string; front: Blob; back?: Blob | null }
+/** v6.8.8 D1: `views`: the object's turntable beyond its front, in capture order (`over`: the turned-over set). */
+export interface KeptView extends KeptPicture { over: boolean }
+export interface KeptObjectMeta { id: string; name: string; notes: string; keptAt: number; updatedAt: number; front: KeptPicture; back: KeptPicture | null; views?: KeptView[] }
+export interface KeptObject { object: KeptObjectMeta; front: Blob; back: Blob | null; views: Array<{ png: Blob; over: boolean }> }
+export interface KeepInput { name: string; notes?: string; front: Blob; back?: Blob | null; views?: Array<{ png: Blob; over: boolean }> }
+/** What one kept object's turntable may weigh (the launcher's store refuses more: scripts/tai-store/objects.mjs): at
+ *  most KEPT_VIEWS_MAX views beyond the front, and KEPT_OBJECT_MAX_BYTES for all its pictures together. */
+export const KEPT_VIEWS_MAX = 11, KEPT_OBJECT_MAX_BYTES = 12 * 1024 * 1024;
+/** The views that fit the cap, and how many were dropped. Dropped first: the round view kept last, then the one before
+ *  it, until it fits; then the turned-over views, last first. The front is never dropped. */
+export function fitKeptViews<T extends { png: { size: number } | { length: number }; over: boolean }>(frontBytes: number, views: readonly T[]): { views: T[]; dropped: number } {
+  const size = (v: T) => 'size' in v.png ? v.png.size : v.png.length, keep = [...views];
+  const total = () => frontBytes + keep.reduce((a, v) => a + size(v), 0);
+  while (keep.length && (keep.length > KEPT_VIEWS_MAX || total() > KEPT_OBJECT_MAX_BYTES)) {
+    let at = -1;
+    for (let i = keep.length - 1; i >= 0; i--) if (!keep[i]!.over) { at = i; break; }
+    keep.splice(at >= 0 ? at : keep.length - 1, 1);
+  }
+  return { views: keep, dropped: views.length - keep.length };
+}
 export interface FindResult { found: true; object: KeptObjectMeta; by: 'name' | 'notes' }
 
 export class KeptObjectsError extends Error {
@@ -38,7 +55,8 @@ const pngBlob = (b64: string) => new Blob([Uint8Array.from(atob(b64), c => c.cha
 
 /** Keep an object: its cut-out (PNG), optional other side (PNG), name and TAI's notes. Returns what was stored. */
 export async function keepObject(input: KeepInput): Promise<KeptObjectMeta> {
-  const body = { name: input.name, notes: input.notes ?? '', front: await toBase64(input.front), back: input.back ? await toBase64(input.back) : null };
+  const views = await Promise.all((input.views ?? []).map(async v => ({ png: await toBase64(v.png), over: v.over })));
+  const body = { name: input.name, notes: input.notes ?? '', front: await toBase64(input.front), back: input.back ? await toBase64(input.back) : null, ...(views.length ? { views } : {}) };
   return (await call<{ object: KeptObjectMeta }>('keep', body)).object;
 }
 /** Every kept object, newest first (no pictures). */
@@ -46,8 +64,8 @@ export async function listKeptObjects(): Promise<KeptObjectMeta[]> { return (awa
 /** One kept object with its pictures, or null when it is not there. */
 export async function getKeptObject(id: string): Promise<KeptObject | null> {
   try {
-    const r = await call<{ object: KeptObjectMeta; front: string; back: string | null }>('get', { id });
-    return { object: r.object, front: pngBlob(r.front), back: r.back ? pngBlob(r.back) : null };
+    const r = await call<{ object: KeptObjectMeta; front: string; back: string | null; views?: Array<{ png: string; over: boolean }> }>('get', { id });
+    return { object: r.object, front: pngBlob(r.front), back: r.back ? pngBlob(r.back) : null, views: (r.views ?? []).map(v => ({ png: pngBlob(v.png), over: v.over === true })) };
   } catch (e) { if (e instanceof KeptObjectsError && e.code === 'not-found') return null; throw e; }
 }
 /** Rename it or change TAI's notes. */

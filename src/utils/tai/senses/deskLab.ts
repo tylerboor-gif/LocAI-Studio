@@ -37,7 +37,7 @@ export interface DeskRun { stop(): void; done: Promise<{ ended: 'stopped' | 'cam
 export interface DeskRunOptions { deviceId: string; fps?: number; /** v6.8.7.3 D6: ask Senses for the fallback preview (default false: joints only). */ preview?: boolean; onFrame: (f: DeskFrame) => void; signal?: AbortSignal;
   /** the marked work area (0–1 of the analysed frame): desk memory runs and frames carry `desk` */ corners?: DeskCorners | null;
   /** Apple's foreground mask has looked at one desk event's part of the picture */ onDeskObject?: (o: DeskObjectInfo) => void;
-  /** D5 "more sides": one try at a closer view of a picked-up object */ onDeskSide?: (s: DeskSideInfo) => void;
+  /** guided capture (v6.8.8 D1): one try at a view of a picked-up object */ onDeskSide?: (s: DeskSideInfo) => void;
   /** v6.8.8 D0, the measuring switch (deskMeasure.ts): each try is also measured four ways. Off unless true; only sent with a work area */ measureSides?: boolean;
   /** v6.8.8 D0: one try measured (only with `measureSides`) */ onDeskSideMeasure?: (m: DeskSideMeasureInfo) => void;
   /** play this clip from the exchange directory instead of opening the camera */ replayFile?: string }
@@ -102,6 +102,9 @@ export async function deskLookPicture(tags: Array<[number, number, number]>): Pr
 }
 /** D11: ask LocAI Senses to hold hand analysis at the resting rate while TAI's model reads a desk picture (and to let go after). */
 export const deskYield = (on: boolean) => deskOp<{ yielding: boolean }>({ do: 'yield', on }, 4000).then(() => undefined, () => undefined);
+/** v6.8.8 D1, guided capture: LocAI Senses tries views of the held object only while this is on. Never throws.
+ *  `holding`: an object has left its spot and is not back (null when LocAI Senses did not answer). */
+export const deskCapture = (on: boolean) => deskOp<{ capturing?: boolean; holding?: boolean }>({ do: 'capture', on }, 4000).then(r => ({ capturing: r.capturing === true, holding: r.holding === true }), () => null);
 export const deskSnapshot = () => deskOp<DeskSnapshot>({ do: 'snapshot' });
 export const deskRecordClip = (seconds = 10) => deskOp<{ recorded: boolean; file?: string; frames?: number; bytes?: number }>({ do: 'clip', seconds }, (seconds + 8) * 1000);
 /* "Seeing what it saw" (D9): the launcher keeps snapshots and clips in .locai/tai/desk-debug/ on this Mac, never in git, never sent anywhere. */
