@@ -1,0 +1,356 @@
+// ── controls/taiHub.ts (v6.8.7.5 Gate 8) — TAI at the Hub's controls ──
+//
+// TAI acts on a Hub job through `hubCommands` and nothing else: the same commands the Hub's own screen calls, so a
+// spoken request and a button can never disagree about what is allowed. TAI holds five of them (start, go, answer,
+// stop, and the read-only `state`); the rest are not in its hands at all (`narrow` below drops them).
+//
+//   What TAI can do   start a job from Ty's words · say how a job is going · bring Ty a member's question and take his
+//                     answer back · answer a member's question from something Ty already said for that job, and say
+//                     that it did · stop a job.
+//   What TAI never does   accept or send back work, raise a limit, approve live proof, a publishing grant, a draft pull
+//                     request or the consent sheet. For each, TAI says it is Ty's to do and where (OWNER_ONLY).
+//
+// Guards, in this order, for everything here:
+//   1. the switch ("The Hub", What TAI can do; off until Ty turns it on): off → HUB_OFF, whatever was asked;
+//   2. starting and pressing Go spend, so they run through the governed dispatcher as capability `hub.escalate`: the two
+//      dollar limits Ty set (hubLimits.ts) must both be set, and the cost must be inside both. Every other spend effect
+//      is still refused by the dispatcher.
+//
+// Go (item 4). A job TAI starts still stops at its plan. TAI presses Go itself only when ALL of these hold; otherwise it
+// says the plan is ready and what it costs, and waits for Ty:
+//   · the plan has an estimate, and what the job has cost plus that estimate is inside the per-job limit;
+//   · today's total for the jobs TAI started, with this one, stays inside the per-day limit;
+//   · the Hub's plan check passes;
+//   · nothing is waiting on Ty: no open question, no "prove this live" question, no consent sheet, and the Hub's own Go
+//     is enabled;
+//   · TAI watched this plan being made in this run of LocAI, and Ty has not pressed Stop since (nothing restarts by
+//     itself after a restart or a Stop: house rule 3).
+//
+// Truth (item 7, house rule 4). "I've started it" and "it's waiting on you". Never "done" until the Hub says the result
+// was accepted. A refused start repeats the Hub's own reason.
+import type { HubCommands } from '../../hubCommands';
+import type { HubJob, HubRole, JobPhase, JobSettings } from '../../hub';
+import type { NeedKind } from '../../hubShell';
+import { planCheck } from '../../hubPlanCheck';
+import { openQuestions, type HubThreadMessage } from '../../hubThread';
+import { openBriefQuestions } from '../../hubBrief';
+import { liveProofOffer } from '../../hubProof';
+import { boxDefaultSettings } from '../../hubBoxDefaults';
+import { selectedPosture } from '../../spendPosture';
+import { currentCapabilitySnapshot, dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
+import { HUB_CAPABILITY_ID } from '../capabilities/declared';
+import { setCapabilityHubProbe } from '../capabilities/resolve';
+import type { HubFact } from './seam';
+import { limitRefusal, loadHubLimits, taiSpendToday, usd, WHERE_LIMITS } from './limits';
+
+export const HUB_OFF = 'The Hub is switched off in What TAI can do.';
+export const HUB_NOT_LOADED = 'The Hub isn’t loaded in this window yet, so I can’t reach it. Open the Hub once, then ask again.';
+/** Where things are in the Hub, as the full path to each (said to Ty; printed in the checkpoint). */
+export const whereJob = (name: string) => `Hub › Mission Control › “${name}”`;
+
+/** What TAI needs from the Hub. `commands` is the Hub's own; `view` is the Hub's own reading of a job (the phase the
+ *  screen shows, and what its "Needs you" lists). Registered by the app (hubHostApp.ts); tests pass a stand-in. */
+export interface TaiHubHost {
+  commands: Pick<HubCommands, 'start' | 'go' | 'answer' | 'stop' | 'state'>;
+  jobs(): readonly HubJob[];
+  crew(): { roles: HubRole[]; problem?: string };
+  view(job: HubJob): { phase: JobPhase; needs: readonly NeedKind[] };
+  subscribe?(fn: () => void): () => void;
+}
+const ALLOWED = ['start', 'go', 'answer', 'stop', 'state'] as const;
+/** Only the five commands TAI may hold, whatever object it was handed. */
+function narrow(c: TaiHubHost['commands']): TaiHubHost['commands'] {
+  return Object.freeze(Object.fromEntries(ALLOWED.map(k => [k, (c as Record<string, unknown>)[k]]))) as TaiHubHost['commands'];
+}
+let host: TaiHubHost | null = null;
+const hostListeners = new Set<() => void>();
+export function setTaiHubHost(h: TaiHubHost | null): () => void {
+  const mine = host = h ? { ...h, commands: narrow(h.commands) } : null;
+  for (const f of [...hostListeners]) f();
+  return () => { if (host === mine) { host = null; for (const f of [...hostListeners]) f(); } };
+}
+export const taiHubHost = (): TaiHubHost | null => host;
+export const subscribeTaiHubHost = (f: () => void) => { hostListeners.add(f); return () => { hostListeners.delete(f); }; };
+setCapabilityHubProbe(() => !!host);
+
+/** The switch, then the Hub being there. Null when TAI may go on. */
+export function hubGuard(): string | null {
+  const c = currentCapabilitySnapshot().entries.find(e => e.id === HUB_CAPABILITY_ID);
+  if (!c || !c.enabled) return HUB_OFF;
+  if (!host) return HUB_NOT_LOADED;
+  return null;
+}
+export const hubSwitchedOn = (): boolean => currentCapabilitySnapshot().entries.find(e => e.id === HUB_CAPABILITY_ID)?.enabled === true;
+
+/* ── reading a job (the Hub's own record; nothing is changed here) ── */
+export const taiHubJobs = (): HubJob[] => (host?.jobs() ?? []).filter(j => !!j.tai && !j.archivedAt).sort((a, b) => b.tai!.startedAt - a.tai!.startedAt);
+export const jobAccepted = (j: Pick<HubJob, 'objectiveDisposition' | 'events'>): boolean => !!j.objectiveDisposition?.startsWith('accepted') || (j.events ?? []).some(e => e.type === 'artifact.accepted');
+
+export interface OpenAsk { id: string; text: string; who: string; kind: 'member' | 'brief' }
+/** What is waiting for Ty's words on this job: a member's question (ask_owner), or one of the Lead's about the brief. */
+export function openAsks(job: HubJob): OpenAsk[] {
+  const roleName = (id: string) => job.roles.find(r => r.id === id)?.name ?? 'A crew member';
+  const lead = job.roles.find(r => r.kind === 'lead')?.name ?? 'The Lead';
+  return [
+    ...openBriefQuestions(job.brief).map((q): OpenAsk => ({ id: q.id, text: q.text, who: lead, kind: 'brief' })),
+    ...openQuestions(job).map((q: HubThreadMessage): OpenAsk => ({ id: q.id, text: q.text, who: roleName(q.roleId), kind: 'member' })),
+  ];
+}
+
+/** TAI's own reading of a job it started, from the Hub's. `state` is the TAI job state it shows as on Today. */
+export type TaiHubPhase = 'planning' | 'asking' | 'plan-ready' | 'working' | 'result' | 'accepted' | 'stopped' | 'held';
+export interface TaiHubView { phase: TaiHubPhase; state: 'running' | 'waiting-on-you' | 'done' | 'cancelled'; line: string; asks: OpenAsk[];
+  /** result only: something is up for Ty's decision (false: the crew finished and put nothing up to accept) */
+  toAccept?: boolean }
+export function taiHubView(job: HubJob): TaiHubView {
+  const v = host?.view(job) ?? { phase: 'draft' as JobPhase, needs: [] as NeedKind[] }, asks = openAsks(job), where = whereJob(job.name);
+  if (jobAccepted(job) && (v.phase === 'complete' || job.status === 'done')) return { phase: 'accepted', state: 'done', line: 'Accepted by you.', asks: [] };
+  if (asks.length) return { phase: 'asking', state: 'waiting-on-you', line: `Waiting on you: ${asks[0].who} asks: “${asks[0].text.slice(0, 140)}”`, asks };
+  if (v.phase === 'stopped') return { phase: 'stopped', state: 'cancelled', line: 'Stopped.', asks };
+  // The start command said planning is under way; the Hub's record shows it a moment later. Until it does (or shows a
+  // plan or a failure), TAI goes by what the command said, never by "needs setting up".
+  const settingUp = v.phase === 'draft' || v.phase === 'team';
+  if (!settingUp || job.tasks.length || job.planFailure) planningDue.delete(job.id);
+  if (v.phase === 'planning' || (settingUp && planningDue.has(job.id))) return { phase: 'planning', state: 'running', line: 'The Lead is planning it.', asks };
+  if (v.phase === 'running') { const done = job.tasks.filter(t => t.status === 'done').length; return { phase: 'working', state: 'running', line: `The crew is working: ${done} of ${job.tasks.length} tasks done.`, asks }; }
+  if (v.needs.includes('plan') || v.phase === 'awaiting-approval') return { phase: 'plan-ready', state: 'waiting-on-you', line: `Waiting on you: the plan is ready${planCost(job) != null ? ` (about ${usd(planCost(job)!)})` : ''}. ${where} › Go.`, asks };
+  if (v.needs.includes('result') || v.needs.includes('decision') || v.phase === 'needs-review' || v.phase === 'review-required')
+    return { phase: 'result', state: 'waiting-on-you', toAccept: true, line: `Waiting on you: the crew has a result for you to accept or send back. ${where}.`, asks };
+  // Every task settled and nothing was put up for a decision. The Hub calls that complete; TAI still does not call it
+  // done, because nothing was accepted: it is Ty's to look at.
+  if (v.phase === 'complete') return { phase: 'result', state: 'waiting-on-you', toAccept: false, line: `Waiting on you: the crew has finished its tasks, and nothing was put up for you to accept. Look at it in ${where}.`, asks };
+  // Planning stopped (the Hub's own limit on a planning call, a reply that was not a plan, a provider error): TAI says the
+  // Hub's own reason, as the Hub wrote it, and where to look. Nothing is retried by TAI.
+  if (v.phase === 'draft' || v.phase === 'team') return { phase: 'held', state: 'waiting-on-you', asks,
+    line: job.planFailure ? `Waiting on you: planning stopped, and nothing was built. The Hub says: ${String(job.planFailure.problems?.[0] ?? 'it did not produce a plan.').slice(0, 420)} ${where}.` : `Waiting on you: the job needs setting up. ${where}.` };
+  return { phase: 'held', state: 'waiting-on-you', line: `Waiting on you: the job is held (${String(v.phase).replace(/-/g, ' ')}). ${where}.`, asks };
+}
+/** The plan's estimate, when the Hub has one for every task; null when it is missing or incomplete. */
+export function planCost(job: Pick<HubJob, 'estimate' | 'tasks'>): number | null {
+  const e = job.estimate, kind = e?.detail?.kind;
+  if (!job.tasks.length || !e || !Number.isFinite(e.job) || e.job <= 0 || kind === 'partial' || kind === 'unknown') return null;
+  return e.job;
+}
+
+/* ── the Go rule (item 4) ── */
+export interface GoRule { ok: boolean; reason?: string; estimateUsd: number | null; jobUsd: number | null }
+export function goRule(job: HubJob, o: { now?: number; watched?: boolean; stoodDown?: boolean } = {}): GoRule {
+  const est = planCost(job), jobUsd = est == null ? null : (Number(job.totalUsd) || 0) + est;
+  const no = (reason: string): GoRule => ({ ok: false, reason, estimateUsd: est, jobUsd });
+  if (!host) return no(HUB_NOT_LOADED);
+  if (!hubSwitchedOn()) return no(HUB_OFF);
+  if (o.stoodDown) return no('You pressed Stop, so I’m not starting it by myself.');
+  if (o.watched === false) return no('LocAI was restarted since this plan was made, so I’m not starting it by myself.');
+  if (job.consentAt || host.view(job).phase !== 'awaiting-approval') return no('The plan is not waiting for Go.');
+  if (est == null || jobUsd == null) return no('The plan’s estimate is incomplete, so I can’t tell whether it is inside your limits.');
+  const over = limitRefusal({ jobUsd, todayUsd: taiSpendToday(host.jobs(), o.now ?? Date.now(), job.id) });
+  if (over) return no(over);
+  const check = planCheck(job);
+  if (!check || !check.ok) return no(check?.failed[0] ? `The plan check found something to fix: ${check.failed[0].text}` : 'The plan has not passed its check.');
+  if (openAsks(job).length) return no('A question is waiting for your answer.');
+  if (liveProofOffer(job)) return no('Go asks whether to prove the result live with a model outside the crew, and that answer is yours.');
+  const action = host.commands.state(job.id).actions.go;
+  if (!action.enabled) return no(action.reason ?? 'The Hub’s Go is not available for this job right now.');
+  return { ok: true, estimateUsd: est, jobUsd };
+}
+
+/* ── what TAI never does (item 3) ── */
+export type OwnerOnlyAction = 'accept' | 'send-back' | 'raise-limit' | 'live-proof' | 'publishing-grant' | 'draft-pr' | 'consent-sheet';
+export const OWNER_ONLY: Readonly<Record<OwnerOnlyAction, { what: string; where: (jobName: string) => string }>> = Object.freeze({
+  accept: { what: 'Accepting the work', where: n => `${whereJob(n)} › Job › the decision card › Accept` },
+  'send-back': { what: 'Sending the work back', where: n => `${whereJob(n)} › More › Send back` },
+  'raise-limit': { what: 'Raising a limit', where: () => `${WHERE_LIMITS} for my limits, or the job’s own spend limit in the Hub` },
+  'live-proof': { what: 'Approving live proof', where: n => `${whereJob(n)} › Go, then the question it shows` },
+  'publishing-grant': { what: 'Approving a publishing grant', where: n => `${whereJob(n)} › Go › the sheet’s Approve` },
+  'draft-pr': { what: 'Approving a draft pull request', where: n => `${whereJob(n)} › Job › the draft pull request line in the conversation` },
+  'consent-sheet': { what: 'Approving what leaves this Mac', where: n => `${whereJob(n)} › Go › the sheet’s Approve` },
+});
+/** TAI's answer to being asked for one of these: it is Ty's to do, and where. Nothing is called. */
+export function refuseOwnerOnly(action: OwnerOnlyAction, jobName = 'the job'): string {
+  const off = hubGuard(); if (off) return off;
+  const a = OWNER_ONLY[action];
+  return `${a.what} is yours to do, not mine: ${a.where(jobName)}.`;
+}
+/** The same for "decide" when the request did not say which: the one this job is waiting on, else the list. */
+export function ownerOnlyFor(job: HubJob | null): string {
+  const off = hubGuard(); if (off) return off;
+  if (job) {
+    const v = taiHubView(job);
+    if (v.phase === 'result' && v.toAccept) return `${refuseOwnerOnly('accept', job.name)} ${refuseOwnerOnly('send-back', job.name)}`;
+    if (v.phase === 'plan-ready' && liveProofOffer(job)) return refuseOwnerOnly('live-proof', job.name);
+    if (v.phase === 'plan-ready') { const r = goRule(job); return `The plan is ready${r.estimateUsd != null ? ` and costs about ${usd(r.estimateUsd)}` : ''}. ${r.reason ?? ''} Go is yours to press: ${whereJob(job.name)} › Go.`.replace(/\s+/g, ' '); }
+  }
+  const n = job?.name ?? 'the job';
+  return `Those are yours to do, not mine. Accepting or sending back work: ${OWNER_ONLY.accept.where(n)}. Raising a limit: ${OWNER_ONLY['raise-limit'].where(n)}. Every approval (live proof, a publishing grant, a draft pull request, what leaves this Mac): ${whereJob(n)} › Go.`;
+}
+
+/* ── the governed part: start and Go (capability hub.escalate) ── */
+class HubSaid extends Error { constructor(reason: string) { super(reason); this.name = 'HubSaid'; } }
+const watched = new Set<string>();     // jobs whose planning TAI has seen in this run of LocAI
+const planningDue = new Set<string>(); // jobs whose start said "planning is under way", until the Hub's own record shows it (or a plan, or a failure)
+const stoodDown = new Set<string>();   // jobs Ty pressed Stop on: TAI does nothing by itself for them any more
+export const hubWatched = (jobId: string) => watched.has(jobId);
+export const hubStoodDown = (jobId: string) => stoodDown.has(jobId);
+export function standDown(jobId: string): void { stoodDown.add(jobId); }
+/* Stop (house rule 3) and a Hub job. TAI's Stop also fires when Ty only cuts a reply short, so it never stops a paid
+   crew: TAI stops talking and stops acting on the job by itself, and says which of the two happened. "Stop the job",
+   said to TAI or pressed on Today, goes to the Hub's own Stop, and TAI says that instead. */
+export const STOPPED_TALKING_RUNNING = 'I’ve stopped talking; the job is still running.';
+export const STOPPED_TALKING_WAITING = 'I’ve stopped talking; the job is still there, waiting on you.';
+export const STOPPED_THE_JOB = 'I’ve stopped the job.';
+/** What Stop did for this job, while it is still open; null when Ty has not pressed Stop on it (or it has ended). */
+export function stoodDownLine(job: HubJob): string | null {
+  if (!stoodDown.has(job.id) || job.ownerStoppedAt) return null;
+  const v = taiHubView(job);
+  return v.state === 'running' ? STOPPED_TALKING_RUNNING : v.state === 'waiting-on-you' ? STOPPED_TALKING_WAITING : null;
+}
+export function noteWatched(jobId: string): void { watched.add(jobId); }
+export function resetTaiHubForTests(): void { watched.clear(); stoodDown.clear(); planningDue.clear(); host = null; }
+
+/** The settings of a job TAI starts: the box's own defaults, with the per-job limit as the job's hard stop, and nobody
+ *  watching (a member's question gives up after the stated wait instead of holding the job for ever). */
+export function taiJobSettings(perJobUsd: number): Partial<JobSettings> {
+  return { ...boxDefaultSettings(), jobCeilingUsd: perJobUsd, spendPosture: selectedPosture('hard', perJobUsd), ownerAway: true };
+}
+
+registerCapabilityExecutor(HUB_CAPABILITY_ID, async (args) => {
+  const h = host; if (!h) throw new HubSaid(HUB_NOT_LOADED);
+  const limits = loadHubLimits();
+  if (args.op === 'start') {
+    // Planning is the first paid turn. Today's total must still have room for it.
+    const today = taiSpendToday(h.jobs());
+    if (limits.perDayUsd != null && today >= limits.perDayUsd) throw new HubSaid(`Today’s Hub total is already ${usd(today)}, at the ${usd(limits.perDayUsd)} per-day limit you set.`);
+    const crew = h.crew();
+    if (!crew.roles.length) throw new HubSaid(crew.problem ?? 'No crew is set up for the Hub.');
+    const r = h.commands.start({ ask: String(args.text ?? ''), roles: crew.roles, settings: taiJobSettings(limits.perJobUsd!), startedBy: 'tai' });
+    if (!r.ok || !r.jobId) throw new HubSaid(r.reason ?? 'The Hub could not start the job.');
+    watched.add(r.jobId);
+    if (r.planning === true) planningDue.add(r.jobId);
+    return { value: { jobId: r.jobId, planning: r.planning === true, note: r.reason ?? null }, evidence: { op: 'start', planning: r.planning === true } };
+  }
+  if (args.op === 'go') {
+    const job = h.jobs().find(j => j.id === args.jobId);
+    if (!job) throw new HubSaid('That job no longer exists.');
+    // The rule is checked here, immediately before the press, whatever was true when the request was made.
+    const rule = goRule(job, { watched: watched.has(job.id), stoodDown: stoodDown.has(job.id) });
+    if (!rule.ok) throw new HubSaid(rule.reason ?? 'The plan is waiting for you.');
+    const r = h.commands.go(job.id);   // no live-proof answer and no consent: those are Ty's, and Go then refuses
+    if (!r.ok) throw new HubSaid(r.reason ?? 'The Hub did not start the plan.');
+    return { value: { jobId: job.id, estimateUsd: rule.estimateUsd }, evidence: { op: 'go', estimateUsd: rule.estimateUsd } };
+  }
+  throw new HubSaid('The Hub has no such action for TAI.');
+});
+
+export interface HubTurn { turnId?: string; sessionId?: string | null }
+export interface HubStarted { text: string; jobId: string | null; refused: boolean }
+/** Start a job from Ty's words. The words are the brief, exactly as said. */
+export async function startFromWords(words: string, turn: HubTurn = {}): Promise<HubStarted> {
+  const off = hubGuard(); if (off) return { text: off, jobId: null, refused: true };
+  const run = await dispatchCapability<{ jobId: string; planning: boolean; note: string | null }>({ id: HUB_CAPABILITY_ID, args: { op: 'start', text: words.trim() }, requestedBy: 'owner-intent',
+    ...(turn.turnId ? { turnId: turn.turnId } : {}), ...(turn.sessionId ? { sessionId: turn.sessionId } : {}), why: 'Start a Hub job' });
+  if (run.status === 'ran' && run.result) {
+    const { jobId, planning, note } = run.result.value, name = host?.jobs().find(j => j.id === jobId)?.name ?? 'the job';
+    // Said from the command's own result, never from an assumption that planning has begun: `planning` is the Hub's word
+    // for "a planning turn is under way", and `note` is its reason when it is not.
+    return { jobId, refused: false, text: planning
+      ? `I’ve started it: “${name}” is in the Hub and the Lead is planning it now. Nothing is built until the plan is approved; I’ll tell you what it costs.`
+      : `I’ve put “${name}” in the Hub, and it is not being planned yet${note ? `: ${note}` : '.'} It’s waiting on you: ${whereJob(name)}.` };
+  }
+  // A refusal is repeated as it was given: the dispatcher's own (the switch, a missing limit), or the Hub's.
+  return { jobId: null, refused: true, text: run.status === 'failed' ? `The Hub didn’t start it: ${run.reason}` : run.reason };
+}
+
+export interface HubWent { went: boolean; text: string; estimateUsd: number | null }
+/** The plan is ready. TAI presses Go only inside the rule; otherwise it says what the plan costs and waits. */
+export async function goIfAllowed(jobId: string): Promise<HubWent> {
+  const job = host?.jobs().find(j => j.id === jobId);
+  if (!job) return { went: false, text: 'That job no longer exists.', estimateUsd: null };
+  const rule = goRule(job, { watched: watched.has(jobId), stoodDown: stoodDown.has(jobId) });
+  const cost = rule.estimateUsd != null ? `It costs about ${usd(rule.estimateUsd)}.` : 'It has no complete estimate yet.';
+  const waits = (why: string) => ({ went: false, estimateUsd: rule.estimateUsd, text: `The plan for “${job.name}” is ready. ${cost} ${why} It’s waiting on you: ${whereJob(job.name)} › Go.`.replace(/\s+/g, ' ') });
+  if (!rule.ok) return waits(rule.reason ?? '');
+  const run = await dispatchCapability({ id: HUB_CAPABILITY_ID, args: { op: 'go', jobId }, requestedBy: 'system', why: 'Press Go on a plan inside the limits' });
+  if (run.status !== 'ran') return waits(run.reason);
+  return { went: true, estimateUsd: rule.estimateUsd, text: `The plan for “${job.name}” is ready and inside your limits (about ${usd(rule.estimateUsd!)}), so I’ve started the crew on it.` };
+}
+
+/* ── the rest: report, answer, stop (the switch guards them; they spend nothing new) ── */
+export function reportOn(job: HubJob): string {
+  const off = hubGuard(); if (off) return off;
+  const said = stoodDownLine(job);
+  return said ? `${said} ${reportLine(job)}` : reportLine(job);
+}
+function reportLine(job: HubJob): string {
+  const v = taiHubView(job), spent = Number(job.totalUsd) || 0, cost = spent > 0 ? ` It has cost ${usd(spent)} so far.` : '';
+  switch (v.phase) {
+    case 'accepted': return `“${job.name}” is done: you accepted the result.${cost}`;
+    case 'asking': return `“${job.name}” is waiting on you. ${v.asks[0].who} asks: “${v.asks[0].text}” Tell me your answer and I’ll pass it on.`;
+    case 'stopped': return `“${job.name}” was stopped.${cost}`;
+    case 'planning': return `I’ve started “${job.name}”: the Lead is still planning it.`;
+    case 'working': return `“${job.name}” is under way. ${v.line}${cost}`;
+    case 'plan-ready': { const r = goRule(job, { watched: watched.has(job.id), stoodDown: stoodDown.has(job.id) }); return `The plan for “${job.name}” is ready${r.estimateUsd != null ? ` and costs about ${usd(r.estimateUsd)}` : ''}. ${r.ok ? '' : r.reason ?? ''} It’s waiting on you: ${whereJob(job.name)} › Go.`.replace(/\s+/g, ' '); }
+    case 'result': return v.toAccept ? `The crew has a result for “${job.name}”. It isn’t done until you accept it: it’s waiting on you in ${whereJob(job.name)}.${cost}`
+      : `The crew has gone through its tasks for “${job.name}”, and nothing was put up for you to accept, so I won’t call it done. It’s waiting on you to look at: ${whereJob(job.name)}.${cost}`;
+    default: return `“${job.name}” isn’t moving. ${v.line}`;
+  }
+}
+
+/** Carry Ty's answer to the question that job is waiting on (the oldest open one). The Hub's reason is repeated on a no. */
+export function carryAnswer(job: HubJob, words: string): { ok: boolean; text: string; questionId: string | null } {
+  const off = hubGuard(); if (off) return { ok: false, text: off, questionId: null };
+  const ask = openAsks(job)[0];
+  if (!ask) return { ok: false, text: `“${job.name}” isn’t waiting on a question right now.`, questionId: null };
+  const r = host!.commands.answer(job.id, ask.id, words.trim());
+  return r.ok ? { ok: true, questionId: ask.id, text: `I’ve passed your answer to ${ask.who}.` } : { ok: false, questionId: ask.id, text: `The Hub didn’t take that answer: ${r.reason ?? 'it could not be sent.'}` };
+}
+
+/** Something Ty already said for THIS job that answers the question: an earlier answer to the same question (the
+ *  Lead's about the brief, or another member's). Only this job's own words: nothing else TAI knows about Ty is sent to
+ *  a provider without his say-so (house rule 1). Exact match after tidying, unless a judge is given. */
+const tidy = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export function earlierAnswers(job: HubJob): Array<{ question: string; answer: string }> {
+  const brief = (job.brief?.questions ?? []).filter(q => !!q.answer).map(q => ({ question: q.text, answer: String(q.answer) }));
+  const thread = job.thread ?? [];
+  const member = thread.filter(m => m.kind === 'answer' && m.replyTo && !/passed this on from what you said earlier/.test(m.text)).map(a => ({ question: thread.find(q => q.id === a.replyTo)?.text ?? '', answer: a.text })).filter(x => x.question);
+  return [...brief, ...member];
+}
+export type SameQuestion = (asked: string, earlier: readonly string[], signal?: AbortSignal) => Promise<number | null>;
+export async function factFor(job: HubJob, ask: OpenAsk, judge?: SameQuestion): Promise<{ question: string; answer: string } | null> {
+  const known = earlierAnswers(job);
+  if (!known.length) return null;
+  const exact = known.find(k => tidy(k.question) === tidy(ask.text));
+  if (exact) return exact;
+  if (!judge) return null;
+  try { const i = await judge(ask.text, known.map(k => k.question)); return i != null && i >= 0 && i < known.length ? known[i] : null; } catch { return null; }
+}
+export const FROM_FACT_NOTE = 'TAI passed this on from what you said earlier for this job; you were not asked again.';
+/** Answer a question from what Ty already said for this job, and say so, in the job's record and to Ty. */
+export async function answerFromFact(job: HubJob, ask: OpenAsk, judge?: SameQuestion): Promise<{ ok: boolean; text: string } | null> {
+  if (hubGuard() || stoodDown.has(job.id)) return null;
+  const fact = await factFor(job, ask, judge);
+  if (!fact) return null;
+  const r = host!.commands.answer(job.id, ask.id, `${fact.answer}\n(${FROM_FACT_NOTE})`);
+  if (!r.ok) return null;
+  return { ok: true, text: `${ask.who} on “${job.name}” asked: “${ask.text}” I answered from what you said earlier for this job: “${fact.answer.slice(0, 200)}”. Tell me if that’s wrong.` };
+}
+
+export function stopHubJob(job: HubJob): { ok: boolean; text: string } {
+  const off = hubGuard(); if (off) return { ok: false, text: off };
+  const r = host!.commands.stop(job.id);
+  stoodDown.add(job.id);
+  return r.ok ? { ok: true, text: `${STOPPED_THE_JOB} That was “${job.name}”.` } : { ok: false, text: `The Hub didn’t stop it: ${r.reason ?? 'nothing was running.'}` };
+}
+
+/* ── the turn's side: the fact line the routing decision reads, and acting on what it decided (hubTurn.ts) ── */
+export const HUB_FACT_JOBS = 4;
+const PHASE_WORDS: Record<TaiHubPhase, string> = { planning: 'being planned', asking: 'waiting for the owner’s answer', 'plan-ready': 'plan ready, waiting for the owner', working: 'the crew is working', result: 'has a result, waiting for the owner’s decision', accepted: 'accepted', stopped: 'stopped', held: 'held, waiting for the owner' };
+/** What the routing decision is told about the Hub: that it exists, and TAI's own jobs there, numbered. It goes only to
+ *  the model on this Mac that takes the decision. Null without the Hub's engine. */
+export function hubFactLine(): HubFact | null {
+  if (!host) return null;
+  const jobs = taiHubJobs().filter(j => { const p = taiHubView(j).phase; return p !== 'accepted' && p !== 'stopped' || Date.now() - j.updatedAt < 6 * 3600_000; }).slice(0, HUB_FACT_JOBS);
+  const base = 'The owner also has the Hub: a crew of models that makes things as a job, for work too large to answer in one reply.';
+  if (!jobs.length) return { fact: `${base} Set work_size from the amount of work the message asks for.`, jobs: false, listed: [] };
+  const list = jobs.map((j, i) => { const v = taiHubView(j); return `${i + 1}. “${j.name.slice(0, 80)}” (${PHASE_WORDS[v.phase]}${v.asks[0] ? `: “${v.asks[0].text.slice(0, 160)}”` : ''})`; }).join(' ');
+  return { fact: `${base} Set work_size from the amount of work the message asks for. Hub jobs TAI started for the owner: ${list} Set hub_request to "none" unless the message is about one of them.`, jobs: true, listed: jobs.map(j => j.id) };
+}

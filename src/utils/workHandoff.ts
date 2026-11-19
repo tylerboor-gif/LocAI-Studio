@@ -317,6 +317,9 @@ export interface WorkHandoffInput {
   attachmentEgress?: Array<{ id?: string; name?: string; include: boolean }>;
   repairBundle?: RepairBundleDecision;
   providerOpsSnapshots?: ProviderOpsSnapshot[];
+  /** v6.8.7.5 Gate 7 — "Fix with the Hub": one GitHub ticket starts a Hub job whose brief is the issue. No preset and no
+   *  composer; the Hub page starts it through hubCommands.start. */
+  start?: 'fix-with-hub';
 }
 
 export interface WorkHandoffRequest extends WorkHandoffInput {
@@ -381,7 +384,8 @@ export async function requestWorkHandoff(input: WorkHandoffInput): Promise<{ ok:
   }
   let dossier: RepoDossier | null = null;
   let dossierError: string | undefined;
-  if (input.repoRootId) {
+  /* Fix with the Hub stages the whole fixed copy as part of starting the job; no excerpt dossier is prepared for it. */
+  if (input.repoRootId && input.start !== 'fix-with-hub') {
     const d = await prepareRepoDossier(ids, input.repoRootId);
     if ('error' in d) dossierError = d.error; else dossier = d;
   }

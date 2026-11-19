@@ -1,0 +1,446 @@
+// ── hubCommands.ts (v6.8.7.5 Gate 1) — THE ONE WAY TO ACT ON A JOB ───────────
+//
+// start · go · revise · say · answer · stop · reopen · accept · sendBack · fixPlan · recheck · approveBuild · openDraftPr ·
+// attach · secondOpinion · draftProcedure · keepProcedure (Gate 9).
+//
+// Every command returns `{ ok, reason }` and wraps a function that already
+// exists in hub.ts. The screen (Gates 2–3) and TAI (Gate 8) call nothing else,
+// so a button and a spoken request can never disagree about what is allowed.
+//
+// Availability and "why not" come from `jobActions` / `sayAction`
+// (hubJobActions.ts), never from the caller. A command that starts work says
+// "started", not "done" (house rule 4): `go` and `start` return as soon as the
+// work is under way.
+
+import {
+  getJobs, setJobs, newJob, newJobForProject, planFingerprint, estimatePlan, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
+  stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob,
+  isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
+  acceptTask, acceptDespiteWarning, verifySavedOutput, recheckSavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
+  type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
+} from './hub';
+import { jobActions, sayAction, type JobActions, type JobActionState, type JobRuntime } from './hubJobActions';
+import { addThreadMessage, answerQuestion, midTurnRoleIds, waitingOnOwner, type SayMode } from './hubThread';
+import { estimateTurn, formatUsd } from './hubCost';
+import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
+import { requestScopedRepair } from './hubRepair';
+import { verificationDecision } from './hubNextStep';
+import { makeBrief, briefGoal, answerBriefQuestion, type HubBrief } from './hubBrief';
+import { planCheck, fixRequest } from './hubPlanCheck';
+import { liveProofOffer, liveProofConsent } from './hubProof';
+import { runRecheck, stopRecheck } from './hubRecheck';
+import { approveBuild as approveBuildSheet, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, stageBuildCopy, ticketBrief, type SheetState } from './hubBuild';
+import { getTickets, linkTicketToJob } from './tickets';
+import { ensurePlanMap } from './hubPlanMap';
+import { attachToJob, attachmentRecords, briefAttached, recordOf, hasHeldFiles, mergeWithinLimits, releaseHeldFiles, removeHeldFile, type AttachedFile } from './hubJobFiles';
+import { chosenProcedure, discardProcedureDraft, ensureProceduresLoaded, keepProcedure as keepProcedureText, loadChosenProcedure, procedureIndex, startProcedureDraft } from './hubProcedures';
+import { runSecondOpinion, secondOpinionEstimate, stopSecondOpinion, type OpinionChoice } from './hubSecondOpinion';
+
+export interface CommandResult { ok: boolean; reason?: string }
+/** A job starts from one box. `ask` (with optional plain `acceptance` lines) is the brief; `goal` is the older hand-written form. */
+export interface StartBrief { ask?: string; acceptance?: string | readonly string[]; goal?: string; name?: string; projectId?: string; settings?: Partial<JobSettings>; roles?: HubRole[];
+  /** v6.8.7.5 Gate 6a — the never-run draft whose settings the box's "change" edited; it becomes this job. */
+  draftId?: string;
+  /** v6.8.7.5 Gate 7 — "Fix with the Hub": the brief is this GitHub ticket, and the job is a code job on this repository. */
+  ticket?: { ticketId: string; rootId: string };
+  /** v6.8.7.5 Gate 8 — TAI started it from your words: the job is marked, so it also shows on Today as a TAI job. */
+  startedBy?: 'tai';
+  /** v6.8.7.5 Gate 9 — files attached in the box (or carried from a Roundtable). Held on this Mac until Go. */
+  files?: readonly AttachedFile[]; filesFrom?: 'box' | 'roundtable';
+  /** v6.8.7.5 Gate 9 — a Roundtable's dissent, carried to the Lead as open questions. */
+  open?: readonly string[];
+  /** v6.8.7.5 Gate 9 — a Roundtable's structured hand-off (the real source evidence behind its answers), kept on the job as
+   *  `roundtableHandoff`, which the Lead's planning turn already renders. */
+  handoff?: import('./handoffEnvelope').RoundtableHandoff }
+
+const refuse = (reason: string): CommandResult => ({ ok: false, reason });
+const jobOf = (jobId: string): HubJob | undefined => getJobs().find(j => j.id === jobId);
+const GONE = 'That job no longer exists.';
+
+// ── Side turns ("Ask now") in flight, so Stop can end them ─────────────────
+const sideAsks = new Map<string, AbortController>();
+const sideKey = (jobId: string, roleId: string) => `${jobId}\u0000${roleId}`;
+/* Gate 9 — attached files still being saved, and Go's step that releases them (Stop ends it). */
+const holds = new Map<string, Promise<void>>();
+const preparing = new Set<string>();
+void ensureProceduresLoaded().catch(() => undefined);
+const sideAskRoleIds = (jobId: string) => [...sideAsks.keys()].filter(k => k.startsWith(`${jobId}\u0000`)).map(k => k.slice(jobId.length + 1));
+
+/** The live facts every availability answer is derived from. */
+export function jobRuntime(jobId: string): JobRuntime {
+  return { running: isJobRunning(jobId), planning: isJobPlanning(jobId), midTurnRoleIds: midTurnRoleIds(jobId), sideAskRoleIds: sideAskRoleIds(jobId) };
+}
+
+/** A member by id, or the Lead by the word "lead". */
+export function memberOf(job: HubJob, member: string): HubRole | undefined {
+  return job.roles.find(r => r.id === member)
+    ?? (member === 'lead' ? job.roles.find(r => r.kind === 'lead') ?? (job.roles.length === 1 ? job.roles[0] : undefined) : undefined);
+}
+
+const SIDE_REPLY_TOKENS = 700;
+function sideTurnText(job: HubJob, role: HubRole, question: string): { system: string; user: string } {
+  const last = [...job.tasks].filter(t => (t.workerOverride?.executionRoleId ?? t.roleId) === role.id && (t.prompt || t.result || t.live))
+    .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0];
+  const reply = last?.result ?? last?.live ?? (role.kind === 'lead' ? job.summary ?? job.planText : undefined);
+  const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nThe owner is asking you a side question about your work on this job. Answer briefly and plainly. You have no tools on this turn and you cannot change any file; do not claim that you did.`;
+  const user = `Goal of the job: ${job.goal}`
+    + (last?.prompt ? `\n\nThe end of your last task prompt (“${last.title}”):\n${last.prompt.slice(-2000)}` : '')
+    + (reply ? `\n\nThe end of your last reply:\n${reply.slice(-3000)}` : '')
+    + `\n\nThe owner asks: ${question}`;
+  return { system, user };
+}
+
+export function hubCommands(deps: HubEngineDeps) {
+  /** Every command's availability for this job, and who is waiting on the owner. */
+  function state(jobId: string): { actions: JobActions; say: (member: string, mode: SayMode) => JobActionState; waiting: ReturnType<typeof waitingOnOwner> } {
+    const job = jobOf(jobId) ?? null;
+    const runtime = jobRuntime(jobId);
+    return {
+      actions: jobActions(job, runtime),
+      say: (member, mode) => sayAction(job, job ? memberOf(job, member)?.id ?? member : member, mode, runtime),
+      waiting: waitingOnOwner(job),
+    };
+  }
+
+  /** A new job from a brief. With a Lead on the crew, planning starts; nothing runs until `go`. */
+  function start(input: StartBrief): CommandResult & { jobId?: string; planning?: boolean } {
+    /* Gate 7 — a ticket job is an ordinary job whose brief is the issue: title and body are the ask, its checklist the acceptance lines. */
+    const ticket = input.ticket ? getTickets().find(t => t.id === input.ticket!.ticketId) : undefined;
+    if (input.ticket) {
+      if (!ticket) return refuse('That ticket no longer exists.');
+      const offer = fixWithHubOffer([ticket], input.ticket.rootId);
+      if (!offer.enabled) return refuse(offer.reason ?? 'This ticket cannot start a job.');
+    }
+    const brief: StartBrief = ticket ? { ...input, ...ticketBrief(ticket) } : input;
+    const stored: HubBrief | undefined = brief.ask?.trim() ? makeBrief(brief.ask, brief.acceptance) : undefined;
+    /* Gate 9 — attached files within the limits (a count and a size go on the brief, nothing else); the saved procedures'
+       names and descriptions; a Roundtable's open questions. */
+    const files = brief.files?.length ? mergeWithinLimits([], brief.files) : null;
+    if (input.files?.length && !files?.accepted.length) return refuse(files?.problems[0] ?? 'Those files cannot be attached.');
+    if (stored && files?.accepted.length) stored.attached = briefAttached(files.accepted);
+    if (stored && !ticket) { const index = procedureIndex(); if (index.length) stored.procedures = index; }
+    if (stored && input.open?.length) stored.open = [...new Set(input.open.map(q => q.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 12).map(q => q.slice(0, 500));
+    const goal = stored ? briefGoal(stored) : (brief.goal ?? '').trim();
+    if (!goal) return refuse('Say what you want made first.');
+    const name = brief.name?.trim() || (stored?.ask ?? goal).split('\n')[0].slice(0, 60);
+    /* A job with no Project is born Standalone (its files live in its own workspace), exactly as ＋ New job always made it. */
+    const draft = brief.draftId ? jobOf(brief.draftId) : undefined;
+    if (brief.draftId && (!draft || draft.status !== 'draft' || draft.tasks.length || isJobBusy(draft.id))) return refuse('Those settings belong to a job that has already started.');
+    const job = draft ? { ...draft, name, goal, settings: { ...draft.settings, ...brief.settings }, updatedAt: Date.now() }
+      : brief.projectId ? newJob(name, brief.projectId, goal, brief.settings) : newJobForProject(name, null, goal, brief.settings);
+    if (stored) job.brief = stored;
+    if (brief.startedBy === 'tai') job.tai = { startedAt: Date.now() };
+    if (brief.handoff) job.roundtableHandoff = brief.handoff;
+    job.roles = brief.roles ?? [];
+    if (ticket && input.ticket) {
+      /* In the remote lane every worker task is a remote gate, and a gate needs a member that may write. A read-only
+         checker cannot run one, so a ticket job's crew is the Lead and the members that write. */
+      job.roles = job.roles.filter(r => r.kind === 'lead' || r.canWrite);
+      /* The same state "Make contained code job" set by hand, on the ticket's repository; the copy is staged below, before planning. */
+      job.ticketIds = [ticket.id];
+      job.codeJob = { mode: 'fix', source: { kind: 'root', rootId: input.ticket.rootId }, staging: { startedAt: Date.now() } };
+      job.settings = { ...job.settings, output: 'job', maxRepairs: job.settings.maxRepairs || 2 };
+      job.build = newBuildRecord(ticket, input.ticket.rootId);
+    }
+    if (files?.accepted.length) job.attachments = files.accepted.map(f => recordOf(f, brief.filesFrom ?? 'box', job.createdAt));
+    setJobs(prev => draft ? prev.map(j => j.id === job.id ? job : j) : [...prev, job]);
+    /* The bytes are saved on this Mac (held, not readable by the crew) while the Lead plans from the count alone. */
+    if (files?.accepted.length) holds.set(job.id, attachmentRecords(files.accepted, brief.filesFrom ?? 'box', job.createdAt)
+      .then(records => attachToJob(hubThreadStore, job.id, files.accepted, brief.filesFrom ?? 'box', { records })).then(() => undefined));
+    const canPlan = job.roles.some(r => r.kind === 'lead') || job.roles.length === 1;
+    if (ticket) {
+      linkTicketToJob(ticket.id, job.id);
+      /* Gate 7 corrective 2 — a ticket job stages its copy and reads its planning map, then WAITS: the brief is shown with one
+         button, "Plan · est $X", and planning starts only when it is pressed (hubCommands.plan). The one box keeps planning on Start. */
+      void stageBuildCopy(job.id).then(staged => { if (staged.ok) void ensurePlanMap(job.id); });
+      return { ok: true, jobId: job.id, planning: false, ...(canPlan ? {} : { reason: 'The job is saved as a draft. It needs a crew with a Lead before it can be planned.' }) };
+    }
+    if (canPlan) void planJob(deps, job.id);
+    return { ok: true, jobId: job.id, planning: canPlan, ...(canPlan ? {} : { reason: 'The job is saved as a draft. It needs a crew with a Lead before it can be planned.' }) };
+  }
+
+  /** Approve the plan shown and start it, or continue approved work. */
+  function go(jobId: string, opts: { liveProof?: boolean } = {}): CommandResult & { needsLiveProofAnswer?: string; needsBuildConsent?: boolean } {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const action = state(jobId).actions.go;
+    if (!action.enabled) return refuse(action.reason ?? 'This job cannot start right now.');
+    /* Gate 7 — a ticket job shows ONE consent sheet before a fresh approval: the provider, the pack, what the provider
+       keeps and the spend limit. `approveBuild` records the answer against exactly what the sheet showed, then calls go. */
+    if (!job.consentAt) {
+      const consent = buildConsentNeeded(job);
+      if (consent) return { ok: false, reason: consent, needsBuildConsent: !!job.codeJob?.staged };
+    }
+    /* Gate 5 — when the result calls a model the crew does not include, Go first shows the sentence and takes your answer.
+       The answer is recorded against the exact plan it was shown with (house rule 2); approving a plan never implies it. */
+    if (!job.consentAt) {
+      const offer = liveProofOffer(job);
+      if (offer && opts.liveProof === undefined) return { ok: false, reason: offer.sentence, needsLiveProofAnswer: offer.sentence };
+      if (offer) setJobs(prev => prev.map(j => j.id === jobId ? { ...j, liveProof: liveProofConsent(offer, opts.liveProof === true, planFingerprint(j)) } : j));
+    }
+    if (!job.consentAt && !approvePlanRevision(jobId)) return refuse(planApprovalBlockers(jobOf(jobId) ?? job)[0]?.message ?? 'The plan could not be approved.');
+    if (job.build) followBuild(jobId);
+    /* Gate 9 — Go is when attached files and the saved procedure the Lead chose become files the crew may read. Until this
+       press nothing about them was sent. Stop during this short step means nothing starts (house rule 3). */
+    const live = jobOf(jobId) ?? job;
+    if (hasHeldFiles(live) || holds.has(jobId) || (chosenProcedure(live) && !live.procedure?.loaded?.at)) {
+      preparing.add(jobId);
+      void (async () => {
+        try { await holds.get(jobId); await releaseHeldFiles(hubThreadStore, jobId); await loadChosenProcedure(hubThreadStore, jobId); }
+        finally { holds.delete(jobId); }
+        if (preparing.delete(jobId)) void runJob(deps, jobId);
+      })();
+      return { ok: true };
+    }
+    void runJob(deps, jobId);
+    return { ok: true };
+  }
+
+  /** v6.8.7.5 Gate 6a — what a revise (a Lead planning turn) would cost, shown before it is sent. */
+  function reviseEstimate(jobId: string): CommandResult & { usd?: number; label?: string } {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const usd = estimatePlan(job);
+    return { ok: true, usd, label: Number.isFinite(usd) && usd > 0 ? `est ${formatUsd(usd)}` : 'estimate pending' };
+  }
+
+  async function revise(jobId: string, text: string): Promise<CommandResult> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    const action = state(jobId).actions.revise;
+    if (!action.enabled) return refuse(action.reason ?? 'This plan cannot be revised right now.');
+    if (!text.trim()) return refuse('Describe what should change.');
+    return revisePlanWithIntent(deps, jobId, text);
+  }
+
+  /** What an "Ask now" would cost, shown before it is sent. */
+  function askEstimate(jobId: string, member: string, text: string): CommandResult & { usd?: number; label?: string } {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const role = memberOf(job, member); if (!role) return refuse('That member is not on this crew.');
+    const { system, user } = sideTurnText(job, role, text.trim());
+    const usd = estimateTurn(role.provider, role.model, system.length + user.length, SIDE_REPLY_TOKENS);
+    return { ok: true, usd, label: `est ${formatUsd(usd)}` };
+  }
+
+  async function askNow(job: HubJob, role: HubRole, text: string, taskId?: string): Promise<CommandResult> {
+    const key = sideKey(job.id, role.id);
+    const ctrl = new AbortController();
+    sideAsks.set(key, ctrl);
+    const asked = addThreadMessage(hubThreadStore, job.id, { kind: 'side-question', roleId: role.id, taskId, text });
+    try {
+      const { system, user } = sideTurnText(job, role, text);
+      /* No tools, no writes, source-blind: a side turn cannot touch the job's files and takes no queued notes. */
+      const r = await runHubWorkerTurn(deps, jobOf(job.id) ?? job, { ...role, tools: {}, canWrite: false }, null, system, user, ctrl.signal, 'review',
+        { sourceBlind: true, maxOutputTokens: SIDE_REPLY_TOKENS, maxToolRounds: 1, operation: { stage: 'owner-ask', reason: 'owner side question' } });
+      if (!r.text.trim()) throw new Error('The member returned no reply.');
+      addThreadMessage(hubThreadStore, job.id, { kind: 'side-reply', roleId: role.id, taskId, text: r.text.trim().slice(0, 8000), replyTo: asked.id, usd: r.usd });
+      return { ok: true };
+    } catch (error) {
+      const reason = ctrl.signal.aborted ? 'Stopped before a reply.' : `No reply: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300);
+      addThreadMessage(hubThreadStore, job.id, { kind: 'side-reply', roleId: role.id, taskId, text: '', replyTo: asked.id, failed: reason });
+      return refuse(reason);
+    } finally {
+      if (sideAsks.get(key) === ctrl) sideAsks.delete(key);
+    }
+  }
+
+  /**
+   * Talk to a member.
+   *  steer — rides the member's next tool result inside the running turn.
+   *  queue — opens the member's next turn.
+   *  ask   — a short side turn now; resolves when the reply is in the thread.
+   */
+  async function say(jobId: string, member: string, text: string, mode: SayMode, opts: { taskId?: string } = {}): Promise<CommandResult> {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const role = memberOf(job, member); if (!role) return refuse('That member is not on this crew.');
+    const body = text.trim(); if (!body) return refuse('Type a message first.');
+    const action = sayAction(job, role.id, mode, jobRuntime(jobId));
+    if (!action.enabled) return refuse(action.reason ?? 'That cannot be sent right now.');
+    if (mode === 'ask') return askNow(job, role, body.slice(0, 4000), opts.taskId);
+    addThreadMessage(hubThreadStore, jobId, { kind: 'note', roleId: role.id, taskId: opts.taskId, text: body.slice(0, 4000), mode, state: mode === 'steer' ? 'steering' : 'queued' });
+    return { ok: true };
+  }
+
+  function answer(jobId: string, questionId: string, text: string): CommandResult {
+    /* Gate 4 — one of the Lead's questions about the brief: record the answer, and when none is left open, planning continues. */
+    const briefAnswer = answerBriefQuestion(hubThreadStore, jobId, questionId, text);
+    if (briefAnswer) {
+      if (!briefAnswer.ok) return refuse(briefAnswer.reason ?? 'That answer could not be sent.');
+      if (briefAnswer.remaining === 0 && !isJobBusy(jobId)) void planJob(deps, jobId);
+      return { ok: true };
+    }
+    const r = answerQuestion(hubThreadStore, jobId, questionId, text);
+    return r.ok ? { ok: true } : refuse(r.reason ?? 'That answer could not be sent.');
+  }
+
+  /** Stop: planning, running work, a worker waiting on an answer, and any side turn. */
+  function stop(jobId: string): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    /* Gate 9 — a second opinion still reading, or Go's step that hands the crew its files, ends here. */
+    const opinion = stopSecondOpinion(jobId);
+    if (preparing.delete(jobId)) { stopJobByOwner(jobId); return { ok: true }; }
+    const asking = sideAskRoleIds(jobId);
+    for (const roleId of asking) sideAsks.get(sideKey(jobId, roleId))?.abort();
+    if (stopRecheck(jobId)) return { ok: true };
+    if (isJobPlanning(jobId)) { stopJob(jobId); return { ok: true }; }
+    const r = stopJobByOwner(jobId);
+    return r.ok || asking.length || opinion ? { ok: true } : r;
+  }
+
+  function reopen(jobId: string): CommandResult {
+    return reopenStoppedJob(jobId);
+  }
+
+  function accept(jobId: string, opts: { artifactId?: string; despiteWarning?: boolean } = {}): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const artifactId = opts.artifactId ?? job.finalReview?.artifactIds[0];
+    if (!artifactId) return refuse('Nothing is waiting for your decision.');
+    const r = acceptArtifact(jobId, artifactId, { despiteWarning: opts.despiteWarning });
+    return r.ok ? { ok: true } : refuse(r.reasons.join(' ') || 'That result cannot be accepted yet.');
+  }
+
+  /** Send the result back with what should change. Consent stands, so approved work continues at once. */
+  function sendBack(jobId: string, reason: string, opts: { artifactId?: string } = {}): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    if (!reason.trim()) return refuse('Say what should change.');
+    const artifactId = opts.artifactId ?? job.finalReview?.artifactIds[0];
+    if (!artifactId) return refuse('Nothing is waiting for your decision.');
+    if (isJobBusy(jobId)) return refuse('The job is still working.');
+    if (isHistoricalJob(job)) return refuse('This job is settled. Create a revision instead.');
+    if (!requestArtifactRevision(jobId, artifactId, reason)) return refuse('That result cannot be sent back right now.');
+    if (canContinueJob(jobId)) void runJob(deps, jobId);
+    return { ok: true };
+  }
+
+  /* ── v6.8.7.5 Gate 3 — the rest of the shell's buttons. Each wraps the function the header called before. ── */
+
+  /** A paid Lead turn that plans (or re-plans) the job. Nothing runs until `go`. */
+  function plan(jobId: string): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    if (isJobBusy(jobId)) return refuse('The job is already working.');
+    void planJob(deps, jobId);
+    return { ok: true };
+  }
+
+  /** Keep exactly the edited plan. No Lead call; approval is needed again. */
+  function savePlan(jobId: string): CommandResult & { problems?: string[]; reconcile?: string[] } {
+    if (!jobOf(jobId)) return refuse(GONE);
+    const r = savePlanEdits(jobId);
+    return { ok: r.ok, ...(r.ok ? {} : { reason: r.problems[0]?.message ?? 'The plan could not be saved.' }), problems: r.problems.map(p => p.message), ...(r.needsReconcile ? { reconcile: r.needsReconcile.reasons } : {}) };
+  }
+
+  /** Accept one task's result that is waiting for your review. */
+  function acceptOne(jobId: string, taskId: string): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    return acceptTask(jobId, taskId) ? { ok: true } : refuse('That task cannot be accepted right now.');
+  }
+
+  /** Re-run the deterministic checks on saved output. No model is called. */
+  function verifySaved(jobId: string, taskId: string): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    void verifySavedOutput(jobId, taskId);
+    return { ok: true };
+  }
+
+  /* ── v6.8.7.5 Gate 3b — the decision card's two choices when checks failed. ── */
+
+  /** Queue a scoped repair for the failing checks and run it under the approved plan (paid). Refused at the repair limit. */
+  function repairAgain(jobId: string, taskId: string): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const d = verificationDecision(job, { busy: isJobBusy(jobId) });
+    if (!d || d.taskId !== taskId) return refuse('Nothing is waiting for a repair decision.');
+    if (!d.repair.enabled) return refuse(d.repair.reason ?? 'A repair cannot start right now.');
+    if (!requestScopedRepair(jobId, taskId)) return refuse('The repair could not be queued.');
+    if (canContinueJob(jobId)) void runJob(deps, jobId);
+    return { ok: true };
+  }
+
+  /** Accept the output although its checks failed. The failed checks stay on the record; approved work continues. */
+  function acceptAnyway(jobId: string, taskId: string): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const d = verificationDecision(job, { busy: isJobBusy(jobId) });
+    if (!d || d.taskId !== taskId) return refuse('Nothing is waiting for your decision.');
+    if (!d.acceptAnyway.enabled) return refuse(d.acceptAnyway.reason ?? 'This cannot be accepted right now.');
+    acceptDespiteWarning(jobId, taskId);
+    if (jobOf(jobId)?.tasks.find(t => t.id === taskId)?.status !== 'done') return refuse('That task cannot be accepted right now.');
+    if (canContinueJob(jobId)) void runJob(deps, jobId);
+    return { ok: true };
+  }
+
+  /* ── v6.8.7.5 Gate 6a — "Run the checks again": a check was blocked for a reason outside the artifact. Paid; criteria
+        already judged on this revision are reused. Stop aborts it. ── */
+  function recheck(jobId: string, taskId: string): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const d = verificationDecision(job, { busy: isJobBusy(jobId) });
+    if (!d || d.taskId !== taskId || !d.recheck) return refuse('No check is waiting to be run again.');
+    if (!d.recheck.enabled) return refuse(d.recheck.reason ?? 'The checks cannot run again right now.');
+    void runRecheck(jobId, signal => recheckSavedOutput(deps, jobId, taskId, signal));
+    return { ok: true };
+  }
+
+  /* ── v6.8.7.5 Gate 4 — the plan check's "Ask the Lead to fix it": the failed lines go through `revise`. ── */
+  async function fixPlan(jobId: string): Promise<CommandResult> {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const check = planCheck(job);
+    if (!check || check.ok) return refuse('The plan check found nothing to fix.');
+    return revise(jobId, fixRequest(check));
+  }
+
+  /* ── v6.8.7.5 Gate 7 — the consent sheet's Approve, and the draft pull request. ── */
+
+  /** Approve exactly what the sheet shows, do the steps it stands for (checks, the remote lane, the publishing grant with
+   *  its macOS dialog), then Go. A refused dialog leaves no branch and no pull request, and nothing starts. */
+  async function approveBuild(jobId: string, sheet: SheetState, opts: { liveProof?: boolean } = {}): Promise<CommandResult & { needsLiveProofAnswer?: string }> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    const action = state(jobId).actions.go;
+    if (!action.enabled) return refuse(action.reason ?? 'This job cannot start right now.');
+    const approved = await approveBuildSheet(jobId, sheet);
+    if (!approved.ok) return refuse(approved.reason ?? 'The sheet could not be approved.');
+    return go(jobId, opts);
+  }
+
+  /** Ask again for the draft pull request (its macOS dialog was refused, or LocAI was restarted before it opened). */
+  async function openDraftPr(jobId: string): Promise<CommandResult & { url?: string }> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    /* Read the launcher's receipts first: after a restart the job's record may be behind what was checked and pushed. */
+    await recordRemoteReceipts(jobId); await recordDiffSummary(jobId);
+    return openBuildDraftPr(jobId);
+  }
+
+  /* ── v6.8.7.5 Gate 9 — files from the thread, the second opinion, saved procedures. ── */
+
+  /** Attach files from the thread's reply box. Before Go they are held on this Mac; after Go the press is your say-so and
+   *  the crew may read them at once. */
+  async function attach(jobId: string, files: readonly AttachedFile[]): Promise<CommandResult & { held?: boolean; problems?: string[] }> {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    if (!files.length) return refuse('Choose a file first.');
+    if (isHistoricalJob(job)) return refuse('This job is settled. Start a new job (or a revision) to give the crew files.');
+    const r = await attachToJob(hubThreadStore, jobId, files, 'thread');
+    return r.ok ? { ok: true, held: r.held, problems: r.problems } : { ok: false, reason: r.reason, problems: r.problems };
+  }
+  const removeAttachment = async (jobId: string, name: string): Promise<CommandResult> =>
+    (await removeHeldFile(hubThreadStore, jobId, name)) ? { ok: true } : refuse('Only a file still held for Go can be removed.');
+
+  /** What the second opinion would cost on this plan, shown before it runs. */
+  function secondOpinionCost(jobId: string, choice: Pick<OpinionChoice, 'provider' | 'model'>): CommandResult & { usd?: number; label?: string } {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    return { ok: true, ...secondOpinionEstimate(job, choice) };
+  }
+  /** Ask one model for a second opinion on the plan. Advice only: it never blocks Go and never edits the plan. */
+  const secondOpinion = (jobId: string, choice: Pick<OpinionChoice, 'provider' | 'model'>): Promise<CommandResult> => runSecondOpinion(deps, jobId, choice);
+
+  /** "Save how this was done": a SKILL.md drafted from the accepted job, shown for your approval. Free. */
+  const draftProcedure = (jobId: string): CommandResult => (jobOf(jobId) ? startProcedureDraft(hubThreadStore, jobId) : refuse(GONE));
+  const keepProcedure = (jobId: string, text: string): Promise<CommandResult & { name?: string }> => keepProcedureText(hubThreadStore, jobId, text);
+  const discardProcedure = (jobId: string): CommandResult => { if (!jobOf(jobId)) return refuse(GONE); discardProcedureDraft(hubThreadStore, jobId); return { ok: true }; };
+
+  const reviseSetup = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToDraft(jobId) : refuse(GONE));
+  const revisePlan = (jobId: string): CommandResult => (jobOf(jobId) ? returnJobToPlan(jobId) : refuse(GONE));
+  const startOver = (jobId: string): CommandResult => (resetScratchJobToDraft(jobId) ? { ok: true } : refuse('Only a job that has never run can start over.'));
+  const discardDraft = (jobId: string): Promise<CommandResult> => clearDraft(jobId);
+  const archive = (jobId: string): CommandResult => (archiveJob(jobId) ? { ok: true } : refuse('Only a finished job that is not working can be archived.'));
+  const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
+
+  return { state, start, go, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
+    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
+    attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
+}
+
+export type HubCommands = ReturnType<typeof hubCommands>;

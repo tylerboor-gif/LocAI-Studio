@@ -79,6 +79,9 @@ export interface TicketEvidence {
 
 export interface Ticket {
   github?: GitHubIssue;
+  /** v6.8.7.5 Gate 7 — the draft pull request a Hub job opened for this issue. A local fact: LocAI writes no label and
+   *  never closes the issue. While it exists and the issue is open, the ticket reads Review. */
+  reviewPr?: { number: number; url: string; at: number };
   localKind?: 'unsent' | 'orphan';
   id: string;
   title: string;
@@ -194,7 +197,8 @@ let supplemental:Record<string,Partial<Ticket>>={};
 export function __useLegacyTicketFixture():void {legacyFixture=true;}
 export const isLegacyTicketFixture=()=>legacyFixture;
 export function useTicketSyncError():string {return useSyncExternalStore(subscribeTickets,()=>syncError,()=>syncError);}
-const LINK_FIELDS=['routes','diagnoses','evidence','attachmentIds','repoRootId','repoSnapshotId','jobId','workplanId','taskIds','artifactIds','context','diagnosisPolicy','diagnosisModel','attachmentEgress','sourceRefs','origin','expected','proposedDirection','unresolvedQuestions','resolution','resolutionEvidence','resolutionHistory'] as const;
+const LINK_FIELDS=['reviewPr','routes','diagnoses','evidence','attachmentIds','repoRootId','repoSnapshotId','jobId','workplanId','taskIds','artifactIds','context','diagnosisPolicy','diagnosisModel','attachmentEgress','sourceRefs','origin','expected','proposedDirection','unresolvedQuestions','resolution','resolutionEvidence','resolutionHistory'] as const;
+const reviewWhileDraftPr=(t:Ticket):Ticket=>t.reviewPr&&['backlog','planned','partial','in-progress','reopened'].includes(t.status)?{...t,status:'review'}:t;
 function localLinks(t:Ticket):Partial<Ticket>{const out:Partial<Ticket>={};for(const k of LINK_FIELDS)Object.assign(out,{[k]:t[k]});return out;}
 
 let tickets: Ticket[] = [];
@@ -341,7 +345,8 @@ export function setTickets(next: Ticket[] | ((prev: Ticket[]) => Ticket[])): voi
   else {
     const protectedRows=tickets.filter(t=>t.github||t.localKind==='orphan');
     const protectedMap=new Map(protectedRows.map(t=>[t.id,t]));
-    tickets=[...protectedRows.map(previous=>({...previous,...localLinks(proposed.find(t=>t.id===previous.id)??previous)})),...proposed.filter(t=>!protectedMap.has(t.id)).map(t=>({...t,github:undefined,localKind:'unsent' as const,status:'draft' as const,awaitingOwnerReview:true}))];
+    /* v6.8.7.5 Gate 7 — GitHub owns a GitHub ticket's state, so a local change cannot set its status. One local fact does move it: a draft pull request a Hub job opened (reviewPr) reads Review while the issue is open. */
+    tickets=[...protectedRows.map(previous=>reviewWhileDraftPr({...previous,...localLinks(proposed.find(t=>t.id===previous.id)??previous)})),...proposed.filter(t=>!protectedMap.has(t.id)).map(t=>({...t,github:undefined,localKind:'unsent' as const,status:'draft' as const,awaitingOwnerReview:true}))];
   }
   emit(); persist();
 }
@@ -525,6 +530,11 @@ export function markTicketsReview(ticketIds: string[], artifactId?: string): voi
   }));
 }
 
+/** v6.8.7.5 Gate 7 — the draft PR exists: the ticket moves to Review and remembers the PR. Never closes or resolves it. */
+export function markTicketReviewPr(ticketId: string, pr: { number: number; url: string; at: number }): void {
+  setTickets(prev => prev.map(t => t.id !== ticketId ? t : { ...t, reviewPr: pr, status: ['closed', 'resolved', 'wont-fix'].includes(t.status) ? t.status : 'review', updatedAt: Date.now() }));
+}
+
 /** Ticket-by-ticket deterministic handback; evidence remains pending owner acceptance. */
 export function recordTicketVerification(jobId: string, artifactId: string | undefined, tasks: Array<{ id: string; title: string; ticketIds?: string[]; verification?: string; checkResults?: Array<{ target?: string; kind?: string; passed: boolean; detail: string }> }>): void {
   setTickets(prev => prev.map(ticket => {
@@ -587,7 +597,7 @@ export function ticketMatchesFilter(t: Ticket, f: TicketFilter): boolean {
 /** GitHub owns content/state; this local projection holds only routes, attachments and job receipts. */
 function projectGitHubTicket(issue:GitHubIssue,association?:Ticket):Ticket {
  const tags=issue.labels.map(l=>l.name);const type=INTAKE_TYPES.find(t=>tags.includes(t))??'task';
- const status:TicketStatus=issue.state==='closed'?(issue.stateReason==='not_planned'?'wont-fix':'closed'):tags.includes('owner-deferred')?'deferred':tags.includes('review')?'review':tags.includes('planned')?'planned':tags.includes('partial')?'partial':'backlog';
+ const status:TicketStatus=issue.state==='closed'?(issue.stateReason==='not_planned'?'wont-fix':'closed'):tags.includes('owner-deferred')?'deferred':(tags.includes('review')||!!(association?.reviewPr??supplemental[issue.id]?.reviewPr))?'review':tags.includes('planned')?'planned':tags.includes('partial')?'partial':'backlog';
  const body=issue.body.replace(/<!-- locai:issue-action:[A-Za-z0-9_-]+ -->/g,'').trim();
  const section=(name:string)=>body.match(new RegExp('(?:^|\\n)## '+name+'\\n([\\s\\S]*?)(?=\\n## |$)'))?.[1]?.trim();
  return normalizeTicket({...supplemental[issue.id],...(association?localLinks(association):{}),id:issue.id,github:issue,localKind:undefined,title:issue.title,description:body,type,priority:(['p0','p1','p2','p3'] as const).find(p=>tags.includes(p))??'p2',status,source:'github',tags,releaseBucket:issue.milestone?.title,createdAt:Date.parse(issue.createdAt),updatedAt:Date.parse(issue.updatedAt),reproduction:section('Reproduction'),acceptance:(section('Acceptance')??'').split('\n').filter(Boolean).map(x=>x.replace(/^[-*] /,'')),awaitingOwnerReview:false});

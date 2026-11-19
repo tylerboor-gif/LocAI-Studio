@@ -20,7 +20,7 @@ const OFFICIAL: Array<[string, string, string[]]> = [
   // Owner reference verified 2026-11-12 (ai.google.dev model pages). Hydrogen's xhigh is documented but its request
   // syntax for LocAI's transport is unconfirmed, so it is not offered yet.
   ['gemini-4-carbon', 'medium', ['low', 'medium', 'high']],
-  ['gemini-4-hydrogen', 'high', ['low', 'medium', 'high', 'xhigh']],
+  ['gemini-4-hydrogen', 'high', ['low', 'medium', 'high', 'extra']],   // Google's "xhigh"; a policy speaks LocAI's 'extra' (v6.8.7.5)
   ['gemini-3.8-flash', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.7-flash', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.6-flash', 'medium', ['minimal', 'low', 'medium', 'high']],

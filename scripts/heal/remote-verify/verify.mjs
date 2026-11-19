@@ -71,9 +71,12 @@ if (command === 'install') {
   const postHash = fingerprint(after);
   const changed = Object.keys(after).filter(rel => transferred(rel) && transfer.files[rel] !== after[rel].hash).sort();
   const deleted = Object.keys(transfer.files).filter(rel => !(rel in after)).sort();
+  // v6.8.7.5 Gate 6b: nothing outside the transfer was sent, so a file there was written here. The checks ran with it,
+  // but LocAI would never receive it; name it so a pack's checkpoint can be refused instead of passing without it.
+  const outside = Object.keys(after).filter(rel => !transferred(rel) && !rel.startsWith('.locai/')).sort().slice(0, 200);
   const install = existsSync(join(toolDir, 'install.json')) ? JSON.parse(readFileSync(join(toolDir, 'install.json'), 'utf8')) : null;
   const receipt = { preHash, postHash, results, install: install && { command: install.command, exitCode: install.exitCode, ms: install.ms }, startedAt, endedAt: Date.now() };
-  const checkpoint = { schema: 1, jobId:transfer.jobId, wip, gate: transfer.gate, transferId: transfer.transferId, transferFingerprint: transfer.transferFingerprint, changed, deleted, receipt };
+  const checkpoint = { schema: 1, jobId:transfer.jobId, wip, gate: transfer.gate, transferId: transfer.transferId, transferFingerprint: transfer.transferFingerprint, changed, deleted, outside, receipt };
   const entries = [{ name: 'checkpoint.json', data: Buffer.from(JSON.stringify(checkpoint, null, 2)) }, ...changed.map(rel => ({ name: `files/${rel}`, data: readFileSync(join(root, rel)) }))];
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, transfer.output), zipStore(entries));

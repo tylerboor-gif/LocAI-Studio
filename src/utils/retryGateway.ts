@@ -96,16 +96,11 @@ export async function fetchWithGatewayRetry(
     return await send();
   };
 
+  /* v6.8.7.5 Gate 0 (F3) — at most two sends per call. Before this, the retry after a transient status sat inside
+     the same try as the first send, so a network error on that retry fell into the catch below and sent a third time. */
+  let first: Response;
   try {
-    const first = await run();
-    if (first.ok || !isTransientGatewayError(first.status)) return first;
-    opts.onRetry?.({ status: first.status });
-    await delay(350, opts.signal);
-    /* v6.7.9.1 §0B.6 — a retry the budget authority refuses before dispatch
-       never happened. The authoritative outcome is the provider's first
-       response (e.g. 429/502), not a spend-policy label that hides it. */
-    try { return await run(); }
-    catch (retryError) { if ((retryError as { requestSent?: boolean })?.requestSent === false) return first; throw retryError; }
+    first = await run();
   } catch (e) {
     if ((e as Error)?.name === 'AbortError') throw e;
     if ((e as { requestSent?: boolean })?.requestSent === false) throw e;
@@ -115,6 +110,14 @@ export async function fetchWithGatewayRetry(
     try { return await run(); }
     catch (retryError) { if ((retryError as { requestSent?: boolean })?.requestSent === false) throw e; throw retryError; }
   }
+  if (first.ok || !isTransientGatewayError(first.status)) return first;
+  opts.onRetry?.({ status: first.status });
+  await delay(350, opts.signal);
+  /* v6.7.9.1 §0B.6 — a retry the budget authority refuses before dispatch
+     never happened. The authoritative outcome is the provider's first
+     response (e.g. 429/502), not a spend-policy label that hides it. */
+  try { return await run(); }
+  catch (retryError) { if ((retryError as { requestSent?: boolean })?.requestSent === false) return first; throw retryError; }
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {

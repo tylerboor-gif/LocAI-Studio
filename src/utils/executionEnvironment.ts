@@ -17,6 +17,8 @@ const specs: ExecutionEnvironmentSpec[] = [
   { id: 'gemini-antigravity', provider: 'gemini', label: 'Antigravity · preview', kind: 'provider-managed-agent', capabilities: { ...fs, shell: true, python: true, node: true, packageInstall: true, outboundNetwork: 'provider-managed', mcp: true, customFunctions: true }, inputLimits: { text: true, image: true, binaryFiles: false, maxFileBytes: 32*1024*1024 }, billing: { authorityId: 'gemini.antigravity', pricingConfidence: 'exact', hardBound: false, reason: 'max_total_tokens is best effort and excludes cached tokens; search fees remain billable.' } },
   { id: 'xai-code', provider: 'xai', label: 'Code Execution', kind: 'provider-code-interpreter', capabilities: { python: true, outboundNetwork: 'none', customFunctions: true }, inputLimits: { text: true, binaryFiles: false, maxFileBytes: 32*1024*1024 }, billing: { authorityId: 'xai.code', pricingConfidence: 'exact', hardBound: false, reason: 'max_turns limits turns, not parallel tool calls; each continuation resets that limit.' } },
 ];
+/** v6.8.7.5 Gate 6b — the registry itself, read-only, so the remote lane's admission is computed from it. */
+export const executionEnvironmentSpec = (id: string): ExecutionEnvironmentSpec | undefined => specs.find(s => s.id === id);
 export function executionEnvironments(provider: ProviderKey, model: string, surface: string): ExecutionEnvironmentSpec[] {
   if (!['hub','projects','roundtable'].includes(surface)) return [];
   const tools = toolsFor(provider, model);

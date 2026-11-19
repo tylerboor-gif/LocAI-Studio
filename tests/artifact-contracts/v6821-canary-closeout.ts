@@ -68,6 +68,14 @@ await provesAsync({ claim: 'v6821.hub.artifact_produced_vs_verified', id: 'v6821
   // Inconclusive = execution succeeded, verifier unverified; a real FAIL stays a failure.
   assert.deepEqual([verificationOutcome([{ kind: 'acceptance', passed: false, target: 'x', detail: 'cut off', inconclusive: 'unavailable' } as never]).status, verificationOutcome([{ kind: 'acceptance', passed: false, target: 'x', detail: 'cut off', inconclusive: 'unavailable' } as never]).verifier], ['succeeded', 'skipped']);
   assert.deepEqual([verificationOutcome([{ kind: 'acceptance', passed: false, target: 'x', detail: 'wrong text' } as never]).status], ['failed']);
+  /* v6.8.7.5 Gate 0 (F2) — a real failure beside an inconclusive (timed-out) check is still a failure, in either order. */
+  const realFail = { kind: 'acceptance', passed: false, target: 'x', detail: 'wrong text' } as never;
+  const timedOut = { kind: 'acceptance', passed: false, target: 'y', detail: 'timed out', inconclusive: 'timeout' } as never;
+  for (const set of [[realFail, timedOut], [timedOut, realFail]]) {
+    const o = verificationOutcome(set);
+    assert.deepEqual([o.status, o.verifier, o.failureClass], ['failed', 'failed', 'verification']);
+  }
+  assert.equal(verificationOutcome([timedOut, { kind: 'acceptance', passed: true, target: 'z', detail: 'ok' } as never]).verifier, 'skipped');
   // A genuine required FAIL cannot be "judged" away.
   const j = newJob('fail policy', '', 'x', { output: 'job' } as never);
   (j as any).acceptanceEvidence = [{ criterionId: CANARY_CRITERIA.html, status: 'FAIL', detail: 'observed state differs', at: 1, artifactFingerprint: 'f', boundary: 'b' }];

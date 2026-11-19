@@ -24,6 +24,8 @@ const J = (id: string) => getJobs().find(j => j.id === id)!;
 await provesAsync({ claim: 'mission.draft_lifecycle', id: 'v6665.h.draft_compact_strip', evidence: 'production-mount', sourceRef: 'src/components/HubWorkspace.tsx banner (draft) — legacy strip removed' }, async () => {
   let r!: TestRenderer.ReactTestRenderer;
   await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={engine} catalogs={{} as never} connections={[]} active /></>); }); await settle();
+  /* v6.8.7.5 Gate 6a — with no jobs the box is the first screen; the draft is "Set it up by hand". */
+  await act(async () => r.root.findAll(n => n.type === 'button' && n.props['data-brief-by-hand'] !== undefined)[0].props.onClick()); await settle();
   const draft = r.root.findAll(n => typeof n.type === 'string' && n.props['data-draft-compose'] !== undefined);
   assert.equal(draft.length, 1, 'a New Job draft uses the header-row composition');
   assert.equal(draft[0].findAll(n => n.type === 'ol' && /is-compact/.test(String(n.props.className))).length, 1, 'with the compact lifecycle');

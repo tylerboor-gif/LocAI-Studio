@@ -27,11 +27,12 @@ proves({claim:['hub.approval.typed_blockers','hub.approval.standalone_no_fake_cl
  const d=JSON.parse(exportHubDiagnostics(j.id));assert.deepEqual(d.job.approvalBlockers,blockers);/* v6.7.9.2 §3.11 (deliberate behaviour change, owner plan RCA-D): approval blockers stay in the exported readiness authority (job.approvalBlockers) but are never re-reported as State-check invariant findings. */assert.deepEqual(d.findings.filter((f:any)=>f.area==='approval'),[]);assert.equal(d.job.settings.failover,'cost-aware');assert.equal(d.job.recoveryPolicy,'cost-aware');assert.equal(d.tasks[0].executionAuthority.artifactRuntimeNetwork,'none');
 });
 await provesAsync({claim:['hub.approval.resolver_reachability','hub.action_reachability.semantic'],id:'hub679.resolvers_and_approve_dispatch',evidence:['production-mount','production-behavior'],sourceRef:'HubWorkspace actual resolver buttons → canonical edits; actual Approve & run → held production scheduler'},async()=>{
- const j=base();j.settings.execution={environmentId:'auto',allowUnknownCost:true};j.settings.allowUnknownSpend=true;j.roles[0].executionEnvironmentId='anthropic-code';j.tasks[0].executionRequirements={node:true,packageInstall:true};setJobs([j]);const eng=heldEngine();const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
- await act(async()=>root.render(<><BannerSlot/><HubWorkspace engine={eng.deps} catalogs={{} as never} connections={connections} active/></>));await act(async()=>{await new Promise(res=>setTimeout(res,30));});
+ const j=base();j.settings.execution={environmentId:'auto',allowUnknownCost:true};j.settings.allowUnknownSpend=true;j.roles[0].executionEnvironmentId='anthropic-code';j.tasks[0].executionRequirements={node:true,packageInstall:true};setJobs([j]);const eng=heldEngine();const host=document.createElement('div');const rail=document.createElement('aside');document.body.append(host,rail);const root=createRoot(host);
+ /* v6.8.7.5 Gate 3b — the approval blockers and their resolvers moved to the right rail's Job panel (Next step). */
+ await act(async()=>root.render(<><BannerSlot/><HubWorkspace engine={eng.deps} catalogs={{} as never} connections={connections} settingsRailEl={rail} active/></>));await act(async()=>{await new Promise(res=>setTimeout(res,30));});
  const query=(a:string)=>host.querySelector(`[${a}]`) as HTMLButtonElement;
  assert.equal(query('data-approve-plan').disabled,true);assert.equal(query('data-show-unmapped-claims'),null);
- const resolver=query('data-approval-resolver');assert.equal(resolver.tagName,'BUTTON');assert.equal(resolver.type,'button');
+ const resolver=rail.querySelector('[data-approval-resolver]') as HTMLButtonElement;assert.equal(resolver.tagName,'BUTTON');assert.equal(resolver.type,'button');
  await act(async()=>resolver.click());const dialog=document.querySelector('[role="dialog"][aria-label="Review execution requirements"]')!;assert.ok(dialog);
  const select=dialog.querySelector('[aria-label="Worker environment"]')!;const props=Object.keys(select).find(k=>k.startsWith('__reactProps'))!;
  await act(async()=>(select as any)[props].onChange({target:{value:'anthropic-managed'}}));assert.equal(planApprovalBlockers(getJobs()[0]).length,0);
@@ -41,13 +42,15 @@ await provesAsync({claim:['hub.approval.resolver_reachability','hub.action_reach
 });
 await provesAsync({claim:['hub.acceptance.owner_visible_before_approval','hub.acceptance.goal_derived_contract','hub.acceptance.uncheckable_owner_authority'],id:'contained.unexercisable_native_owner_ack',evidence:['production-mount','production-callsite','production-behavior'],sourceRef:'HubWorkspace actual Success criteria checkbox → acknowledgeAcceptanceJudgment → canonical approval blockers; source preflight separately proven on native planning'},async()=>{
  const j=base();j.tasks[0].checks=[{kind:'acceptance'}];j.acceptanceContract={schema:1,goal:j.goal,generatedBy:{provider:'anthropic',model:'claude-sonnet-5-5',at:1,artifactSeen:false},criteria:[{id:'AC-source',statement:'The changed source satisfies the brief.',evidenceKind:'content',verification:'Grade actual source and diff.',required:true,mechanism:'reviewer',machineUnavailable:'Contained source exceeds the bounded acceptance envelope; owner judgment is required.'}]};setJobs([j]);
- const host=document.createElement('div');document.body.append(host);const root=createRoot(host),eng=heldEngine();
+ const host=document.createElement('div');const rail=document.createElement('aside');document.body.append(host,rail);const root=createRoot(host),eng=heldEngine();
  try{
-  await act(async()=>root.render(<HubWorkspace engine={eng.deps} catalogs={{} as never} connections={connections} active/>));await act(async()=>{await new Promise(r=>setTimeout(r,30));});
-  const criterion=host.querySelector('[data-acceptance-criterion="AC-source"]')!;assert.ok(criterion);assert.match(criterion.textContent!,/bounded acceptance envelope/);assert.match(criterion.textContent!,/NOT EXERCISED by automation/);
+  await act(async()=>root.render(<HubWorkspace engine={eng.deps} catalogs={{} as never} connections={connections} settingsRailEl={rail} active/>));await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+  /* v6.8.7.5 Gate 3b — the success criteria left the readiness row: the rail's Checks row opens them (no artifact yet). */
+  await act(async()=>(rail.querySelector('[data-jp-checks]') as HTMLButtonElement).click());
+  const criterion=document.querySelector('[data-acceptance-criterion="AC-source"]')!;assert.ok(criterion);assert.match(criterion.textContent!,/bounded acceptance envelope/);assert.match(criterion.textContent!,/NOT EXERCISED by automation/);
   const approve=host.querySelector('[data-approve-plan]') as HTMLButtonElement;assert.equal(approve.disabled,true);const input=criterion.querySelector('input[type="checkbox"]')!;const props=Object.keys(input).find(k=>k.startsWith('__reactProps'))!;
   await act(async()=>(input as any)[props].onChange({target:{checked:true}}));assert.equal(getJobs()[0].acceptanceContract!.criteria[0].ownerAcknowledged,true);assert.equal(planApprovalBlockers(getJobs()[0]).length,0);assert.equal((host.querySelector('[data-approve-plan]') as HTMLButtonElement).disabled,false);assert.equal(eng.calls.length,0,'acknowledgement grants no provider dispatch');
   const d=JSON.parse(exportHubDiagnostics(j.id));assert.equal(d.job.acceptance.criteria[0].requiresOwnerJudgment,true);assert.equal(d.job.acceptance.criteria[0].ownerAcknowledged,true);
- }finally{await act(async()=>root.unmount());host.remove();}
+ }finally{await act(async()=>root.unmount());host.remove();rail.remove();}
 });
 finishEvidenceSuite('Hub typed approval and task-scoped execution authority');

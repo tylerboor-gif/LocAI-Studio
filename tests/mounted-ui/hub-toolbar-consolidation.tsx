@@ -48,8 +48,11 @@ await provesAsync({ claim: 'hub.mission_composition', id: 'v6833.c.one_status_pe
   let r = await mount();
   assert.deepEqual(chips(r).filter(c => ['review-locked', 'blocked', 'attention'].includes(c)), ['blocked']);
   const blocked = byAttr(r, 'data-context-chip').find(n => n.props['data-context-chip'] === 'blocked')!;
-  assert.match(textOf(blocked.findByType('summary')), /1 blocked · review locked/);
-  assert.equal(blocked.props.open, false, 'nothing opens over the result card by default');
+  /* v6.8.7.5 Gate 4 — ONE state pill: "blocked" is a section of it (it keeps its id), and the pill carries the label. */
+  const pill = byAttr(r, 'data-context-chip').find(n => n.props['data-context-chip'] === 'job-state')!;
+  assert.equal(byAttr(r, 'data-context-chip').filter(n => n.type === 'details').length, 1, 'one pill');
+  assert.match(textOf(pill.findByType('summary')), /1 blocked · review locked/);
+  assert.equal(pill.props.open, false, 'nothing opens over the result card by default');
   // The locked explanation and the blocker actions are BOTH still there, inside the one pill.
   assert.equal(blocked.findAll(n => n.props?.['data-review-locked'] !== undefined).length, 1);
   assert.match(textOf(blocked.findAll(n => n.props?.['data-review-locked'] !== undefined)[0]), /model\.invoke was never attempted/);

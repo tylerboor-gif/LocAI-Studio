@@ -68,3 +68,20 @@ test('an unknown range falls back to 7 days; today starts at local midnight; har
   assert.deepEqual(tel.insightsSummary({ range: '7d' }).hardware.map((h) => h.id), ['s-new']);
   assert.equal(tel.insightsSummary({}).lastCheckup, null, 'no check-up yet reads as none, not zero');
 });
+
+test('v6.8.7.5 Gate 10: reading and writing speed per model come from the turn receipts', () => {
+  const tel = store();
+  tel.putTurns([
+    // Qwen read 1,000 new prompt tokens (200 more from the prefix cache) in 2 s, and wrote at 24 tokens a second.
+    turn('q1', T - 1000, 'qwen', { qwen: { ttftMs: 2100, tokensPerSecond: 24, promptTokens: 1200, cachedPromptTokens: 200, promptReadMs: 2000, outputTokens: 80, contextTokens: 1300 } }),
+    // A Qwen turn with no prompt-read time gives a writing speed only.
+    turn('q2', T - 2000, 'qwen', { qwen: { ttftMs: 900, tokensPerSecond: 20, promptTokens: 50, outputTokens: 40, contextTokens: 60 } }),
+  ]);
+  // Apple: 300 estimated tokens in the 3 s after first words; no prompt token count, so no reading speed.
+  tel.putTurns([{ ...turn('a1', T - 3000, 'apple'), apple: { ttftMs: 500, totalMs: 3500, chars: 1200, estTokens: 300, prewarmed: true, compacted: false, overflowEvents: 0, resultClass: 'ok', osBuild: '26B123' } }]);
+  const s = tel.insightsSummary({ range: '7d' });
+  assert.deepEqual(s.models.qwen.readingTokensPerSecond.map((p) => p.value), [500]);
+  assert.deepEqual(s.models.qwen.writingTokensPerSecond.map((p) => p.value).sort(), [20, 24]);
+  assert.deepEqual(s.models.apple.readingTokensPerSecond, [], 'Apple reports no prompt token count: not measured');
+  assert.deepEqual(s.models.apple.writingTokensPerSecond.map((p) => [p.value, p.estimate]), [[100, true]], 'an estimate, labelled so');
+});

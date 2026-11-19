@@ -86,3 +86,37 @@ export function scriptedEngine(opts: { reviews?: string[]; tasks?: Record<string
   } as unknown as HubEngineDeps;
   return { deps, calls };
 }
+
+/** v6.8.7.5 Gate 2 — the Job tab is the Hub's default. A test about the Board selects the Board tab, as the owner would.
+ *  `ifPresent` is for shared mount helpers that also mount screens with no tab bar (no job, or a draft in the composer). */
+export async function openBoardTab(renderer: { root: { findAll: (pred: (n: { type: unknown; props: Record<string, unknown> }) => boolean) => Array<{ props: Record<string, unknown> }> } }, opts: { ifPresent?: boolean } = {}): Promise<void> {
+  const { act } = await import('react');
+  const tab = renderer.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && String(n.props.title ?? '').startsWith('The work:'))[0];
+  if (!tab) { if (opts.ifPresent) return; throw new Error('openBoardTab: the Hub has no Board tab on screen'); }
+  await act(async () => { (tab.props.onClick as () => void)(); });
+}
+
+/** v6.8.7.5 Gate 3 — every job action other than the one primary lives in the "More" sheet; open it. Test renderer. */
+export async function openMore(renderer: { root: { findAll: (pred: (n: { type: unknown; props: Record<string, unknown> }) => boolean) => Array<{ props: Record<string, unknown> }> } }): Promise<void> {
+  const { act } = await import('react');
+  const button = renderer.root.findAll(n => n.type === 'button' && n.props['data-open-more'] !== undefined)[0];
+  if (!button) throw new Error('openMore: the job header has no More button');
+  await act(async () => { (button.props.onClick as () => void)(); });
+}
+
+/** v6.8.7.5 Gate 4 — Team is a sheet, not a tab: More › Team opens the same editor in place. */
+export async function openTeam(renderer: Parameters<typeof openMore>[0]): Promise<void> {
+  const { act } = await import('react');
+  await openMore(renderer);
+  const item = renderer.root.findAll(n => n.type === 'button' && n.props['data-more-action'] === 'team')[0];
+  if (!item) throw new Error('openTeam: More has no Team item (the job has no crew)');
+  await act(async () => { (item.props.onClick as () => void)(); });
+}
+
+/** The same for a react-dom mount. The sheet portals into the document, so query `document` afterwards. */
+export async function openMoreDom(scope: ParentNode = document): Promise<void> {
+  const { act } = await import('react');
+  const button = scope.querySelector('[data-open-more]') as HTMLButtonElement | null;
+  if (!button) throw new Error('openMoreDom: the job header has no More button');
+  await act(async () => { button.click(); });
+}

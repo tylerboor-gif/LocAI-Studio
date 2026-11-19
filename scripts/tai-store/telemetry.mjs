@@ -161,7 +161,12 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     const osOf = new Map(db.prepare('SELECT id, os_build FROM fingerprints').all().map((x) => [x.id, x.os_build]));
     const rows = db.prepare('SELECT record FROM turns WHERE at >= ? ORDER BY at ASC LIMIT 5000').all(normalSince).map((x) => JSON.parse(x.record));
     const modelOf = (rec) => (rec.answeredBy === 'apple' ? 'apple' : rec.answeredBy === 'qwen' || rec.answeredBy === 'apple-then-qwen' ? 'qwen' : null);
-    const models = { apple: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] }, qwen: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] } };
+    /* v6.8.7.5 Gate 10 item 5 — reading and writing speed per model (tokens a second), from the same turn receipts, for
+       Decision Lab › Governor › Candidates. Qwen: reading = prompt tokens it actually read (minus the prefix cache) over
+       its prompt-read time; writing = its own generation rate. Apple: no prompt token count is reported, so reading is
+       not measured; writing = estimated output tokens over the time after first words (an estimate). */
+    const blank = () => ({ turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [], readingTokensPerSecond: [], writingTokensPerSecond: [] });
+    const models = { apple: blank(), qwen: blank() };
     const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0 };
     let inRange = 0;
     const byIntent = {};
@@ -174,6 +179,14 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         if (Number.isFinite(start) && Number.isFinite(s.turnEnd) && s.turnEnd >= start) models[m].wholeTurnMs.push(point(s.turnEnd - start));
         const tps = m === 'qwen' ? rec.qwen?.tokensPerSecond : rec.apple?.tokensPerSecond;
         if (Number.isFinite(tps) && tps > 0) models[m].wordsPerSecond.push({ ...point(Math.round(tps * 0.75 * 10) / 10), estimate: true });
+        const q = rec.qwen, a = rec.apple, round1 = (x) => Math.round(x * 10) / 10;
+        if (m === 'qwen' && q) {
+          const read = (q.promptTokens ?? 0) - (q.cachedPromptTokens ?? 0);
+          if (Number.isFinite(q.promptReadMs) && q.promptReadMs > 0 && read > 0) models.qwen.readingTokensPerSecond.push(point(round1(read / (q.promptReadMs / 1000))));
+          if (Number.isFinite(q.tokensPerSecond) && q.tokensPerSecond > 0) models.qwen.writingTokensPerSecond.push(point(round1(q.tokensPerSecond)));
+        }
+        if (m === 'apple' && a && Number.isFinite(a.ttftMs) && Number.isFinite(a.totalMs) && a.totalMs > a.ttftMs && a.estTokens > 0)
+          models.apple.writingTokensPerSecond.push({ ...point(round1(a.estTokens / ((a.totalMs - a.ttftMs) / 1000))), estimate: true });
       }
       if (rec.at < since) continue;
       inRange++;

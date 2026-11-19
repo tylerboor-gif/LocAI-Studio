@@ -1,3 +1,6 @@
+import { requestTicketJob } from './utils/hubBuild';
+import { requestBriefJob } from './utils/hubBrief';
+import { registerTaiHub } from './utils/tai/controls/hostApp';
 import {ResearchTargetPill} from './components/ResearchTargetPill';
 import { GeminiTierNotice } from './components/GeminiTierNotice';
 import {snapshotResearch,researchDraft,researchHubSeed} from './utils/researchTarget';
@@ -56,6 +59,7 @@ import { getJobs as hubGetJobs } from './utils/hub';
 import { TicketPill, type IntakeProvider } from './components/TicketIntake';
 import { NewModelsIndicator } from './components/NewModelsIndicator';
 import { packetBrief, openPacketDraft, type PacketSurface, type QualificationPacket } from './utils/modelDiscovery';
+import { startModelChecks, type ModelCheckJobs } from './utils/modelCheck';   // v6.8.7.5 Gate 10 item 1
 import { discoverXaiModels } from './utils/api';
 import { HandoffBanner, type LinkedTickets } from './components/HandoffBanner';
 import { registerHandoffHandler, setPendingHandoff, attachReplyAsDiagnosis } from './utils/workHandoff';
@@ -175,7 +179,7 @@ import {
 } from './utils/forge';
 import { GptHomePage } from './pages/GptHome';
 import { GptTips } from './components/GptTips';
-import { fetchOpenAIModels, OPENAI_CHAT_FALLBACK, OPENAI_IMAGE_FALLBACK, OPENAI_CODE_FALLBACK, OPENAI_SYSTEM_PRESETS, OPENAI_CODE_PRESETS, type OpenAIModelInfo } from './utils/openai';
+import { fetchOpenAIModels, catalogReadout as openAiCatalogReadout, OPENAI_CHAT_FALLBACK, OPENAI_IMAGE_FALLBACK, OPENAI_CODE_FALLBACK, OPENAI_SYSTEM_PRESETS, OPENAI_CODE_PRESETS, type OpenAIModelInfo } from './utils/openai';
 import { ChatPage } from './pages/Chat';
 import { ProjectWorkspace, type SendArgs } from './components/ProjectWorkspace';
 /** v6.4 (#4) — additive ledger fields: the Project that incurred a charge and the
@@ -1890,6 +1894,19 @@ export default function App() {
      every handoff, so completed research is never repeated. */
   /* v6.6.6.6 Gate D1 — authenticated with the configured xAI credential. */
   React.useEffect(() => { if (apiKey) void discoverXaiModels(apiKey); }, [apiKey]);
+  /* v6.8.7.5 Gate 10 item 1 — every provider with a key has its model list read shortly after launch and every 4 hours
+     (MODEL_CHECK_INTERVAL_MS), whichever space is open; a list read in the last 10 minutes is not read again. Each job is
+     the same free list call the spaces make, so what it sees is recorded through recordRawCatalog. The jobs are rebuilt
+     each render so the scheduled check always uses the current keys. */
+  const modelCheckJobsRef = React.useRef<() => ModelCheckJobs>(() => ({}));
+  modelCheckJobsRef.current = () => ({
+    ...(openaiKey ? { openai: async () => { const list = await fetchOpenAIModels(openaiKey); setGptModels(list); gptModelsLoadedRef.current = true; gptModelsFetchedAtRef.current = Date.now(); return openAiCatalogReadout().error; } } : {}),
+    ...(claudeKey ? { anthropic: async () => { const cat = await fetchClaudeCatalog(claudeKey); setClaudeModels(cat.models); setClaudeCatalogProblem(cat.problem); return cat.problem ?? undefined; } } : {}),
+    ...(geminiKey ? { gemini: async () => { const cat = await fetchGeminiCatalog(geminiKey); applyGeminiCatalog(cat); return cat.error; } } : {}),
+    ...(kimiKey ? { kimi: async () => { const cat = await fetchKimiCatalog(kimiKey); setKimiModels(cat.models); return cat.error; } } : {}),
+    ...(apiKey ? { xai: async () => ((await discoverXaiModels(apiKey)).length ? undefined : 'the xAI model list could not be read') } : {}),
+  });
+  React.useEffect(() => startModelChecks(() => modelCheckJobsRef.current()), []);
   function routeQualificationPacket(surface: PacketSurface, packet: QualificationPacket) {
     setQualificationRequested({surface,packet});setQualificationRouteError('');
     try {
@@ -1987,13 +2004,9 @@ export default function App() {
   /* v6.1 — the Roundtable's project is a session store (chatproj:compare), so
      its files are copied into the shared store under the same name (reused if
      it already exists), then the composer opens on that project. */
-  const sendRoundtableToHub = React.useCallback((payload: { name: string; files: Array<{ name: string; text?: string; provenance?: import('./utils/sourceCapture').SourceCapture }>; goal: string; projectId?: string; handoff?: import('./utils/handoffEnvelope').RoundtableHandoff }) => {
-    const filePayload = (payload.files ?? []).map(f => ({ name: f.name, text: f.text ?? '', ...(f.provenance ? { provenance: f.provenance } : {}) }));
-    if (payload.projectId) {
-      setHubSeed({ name: payload.name, goal: payload.goal, projectId: payload.projectId, files: filePayload, ...(payload.handoff ? { roundtableHandoff: payload.handoff } : {}) });
-    } else {
-      setHubSeed({ name: payload.name, goal: payload.goal, projectId: '', files: filePayload, standalone: true, ...(payload.handoff ? { roundtableHandoff: payload.handoff } : {}) });
-    }
+  /* v6.8.7.5 Gate 9 — the Roundtable wrote a brief: the Hub page starts it through hubCommands.start, as the one box does. */
+  const startRoundtableBrief = React.useCallback((req: import('./utils/hubBrief').BriefJobRequest) => {
+    requestBriefJob(req);
     runSpaceTransition('hub', 'hub');
   }, []);
   /* ── v6.6.3 §6–§11 — THE ONE TRANSITION OWNER FOR ROUTED WORK ITEMS ──────
@@ -2110,6 +2123,13 @@ export default function App() {
     if (req.destination === 'roundtable') {
       setPendingHandoff('roundtable', req);
       transitionRef.current('roundtable', 'roundtable');
+      return;
+    }
+    if (req.destination === 'hub' && req.start === 'fix-with-hub') {
+      /* v6.8.7.5 Gate 7 — no preset and no hand set-up on this route: the Hub page starts an ordinary job whose brief is the issue. */
+      if (req.ticketIds.length !== 1 || !req.repoRootId) throw new Error('Fix with the Hub takes one ticket and its repository.');
+      requestTicketJob({ ticketId: req.ticketIds[0], rootId: req.repoRootId });
+      transitionRef.current('hub', 'hub');
       return;
     }
     if (req.destination === 'hub') {
@@ -2625,6 +2645,11 @@ export default function App() {
       (table as Partial<Record<Speaker, typeof onSpend>>)[provider]?.(usd, { ledger: false });
     },
   }), [runRoundtableSpeaker, onSpend, addGptSpend, addGeminiSpend, addKimiSpend, addClaudeSpend, providerConnections]);
+  /* v6.8.7.5 Gate 8 — TAI at the controls: TAI gets the Hub's own commands, here where the engine and the crew's inputs
+     live. One hook; the logic is utils/tai/controls/. Read through a ref so a catalog change never re-registers. */
+  const taiHubCrewRef = React.useRef({ catalogs: hubCatalogs as never, connections: providerConnections });
+  taiHubCrewRef.current = { catalogs: hubCatalogs as never, connections: providerConnections };
+  useEffect(() => registerTaiHub(hubEngine, () => taiHubCrewRef.current, () => setPage('hub' as Page)), [hubEngine]);
 
   /* v5.5.0.3 — ONE writer for a hand-set lifetime total. Storage key and React
      state are written TOGETHER; writing only one is the exact mechanism that
@@ -4667,7 +4692,7 @@ export default function App() {
             onLabNavigationConsumed={() => setLabNavigation(null)}
             mcpServers={mcpServers}
             onMcpChange={setMcpServers}
-            onSendToHub={sendRoundtableToHub}
+            onStartHubJob={startRoundtableBrief}
           />
         </KeepAlive>
 

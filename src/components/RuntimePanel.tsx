@@ -7,9 +7,12 @@
    and the fresh-state rule. Reads only store snapshots; writes only on clicks. */
 import { useState, useSyncExternalStore } from 'react';
 import { runtimePermissions, subscribeRuntimePermissions, answerRuntimePermission, type PendingPermission } from '../utils/runtimeDeps';
+import { formatUsd } from '../utils/hubCost';
 import { runtimeSession, runtimeReceipts, sessionGrants, revokeRuntimeGrant, subscribeRuntimeHost, runtimeHostVersion } from '../utils/artifactRuntimeHost';
 
 const usd = (n: number) => (Number.isFinite(n) ? `$${n.toFixed(2)}` : 'host maximum');
+/* v6.8.7.5 Gate 6a — money SPENT uses the Hub's own format: an amount under one cent shows its digits, never "$0.00". */
+const spent = (n: number) => formatUsd(n);
 
 export function RuntimePermissionCard({ p }: { p: PendingPermission }) {
   const [limit, setLimit] = useState('');
@@ -37,7 +40,20 @@ export function RuntimePermissionCard({ p }: { p: PendingPermission }) {
   );
 }
 
-export function RuntimeSessionPanel({ sessionId }: { sessionId: string | null }) {
+/** v6.8.7.5 Gate 3b — the page's pending permission requests, anchored at the top edge of the artifact stage (over the
+ *  artifact, never below it). Each pulses: it is the one thing to answer before the page can go on. */
+export function RuntimePermissionOverlay({ sessionId }: { sessionId: string | null }) {
+  const perms = useSyncExternalStore(subscribeRuntimePermissions, runtimePermissions, runtimePermissions);
+  const mine = sessionId ? perms.filter(p => p.prompt.sessionId === sessionId) : [];
+  if (!mine.length) return null;
+  return (
+    <div className="rt-perm-overlay" data-runtime-permission-overlay={mine.length}>
+      {mine.map(p => <div key={p.id} className="rt-perm-slot is-next" data-next-step="permission"><RuntimePermissionCard p={p} /></div>)}
+    </div>
+  );
+}
+
+export function RuntimeSessionPanel({ sessionId, prompts = true }: { sessionId: string | null; /** Gate 3b — false when the stage shows the prompts itself. */ prompts?: boolean }) {
   useSyncExternalStore(subscribeRuntimeHost, runtimeHostVersion, runtimeHostVersion);
   const perms = useSyncExternalStore(subscribeRuntimePermissions, runtimePermissions, runtimePermissions);
   const s = sessionId ? runtimeSession(sessionId) : undefined;
@@ -49,8 +65,8 @@ export function RuntimeSessionPanel({ sessionId }: { sessionId: string | null })
   if (!requested.length && !receipts.length) return null;
   return (
     <section className="rt-panel" aria-label="Artifact Runtime II" data-runtime-panel>
-      {mine.map(p => <RuntimePermissionCard key={p.id} p={p} />)}
-      <div className="rt-panel-h"><strong>Runtime II</strong> <span className="hub-fine">requests {requested.join(', ') || 'nothing host-mediated'} · spent {usd(s.spentUsd)} this session</span></div>
+      {prompts && mine.map(p => <RuntimePermissionCard key={p.id} p={p} />)}
+      <div className="rt-panel-h"><strong>Runtime II</strong> <span className="hub-fine">requests {requested.join(', ') || 'nothing host-mediated'} · spent {spent(s.spentUsd)} this session</span></div>
       <p className="hub-fine" data-rt-fresh>Each revision starts with fresh runtime state and no permissions. Nothing carries over from an earlier revision.</p>
       {grants.length > 0 && (
         <ul className="rt-grants">{grants.map(g => (
@@ -63,7 +79,7 @@ export function RuntimeSessionPanel({ sessionId }: { sessionId: string | null })
       {receipts.length > 0 && (
         <ol className="rt-receipts">{receipts.map(r => (
           <li key={r.requestId} data-rt-receipt={r.requestId} data-status={r.states.at(-1)?.state}>
-            <b>{r.capability}</b> {r.target ? `→ ${r.target}` : ''} · {r.states.at(-1)?.state}{r.error ? ` · ${r.error.code}: ${r.error.reason}` : ''}{r.spendUsd != null ? ` · ${usd(r.spendUsd)}` : ''}{r.revokedDuringFlight ? ' · dispatched before you revoked' : ''}
+            <b>{r.capability}</b> {r.target ? `→ ${r.target}` : ''} · {r.states.at(-1)?.state}{r.error ? ` · ${r.error.code}: ${r.error.reason}` : ''}{r.spendUsd != null ? ` · ${spent(r.spendUsd)}` : ''}{r.revokedDuringFlight ? ' · dispatched before you revoked' : ''}
           </li>
         ))}</ol>
       )}

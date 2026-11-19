@@ -20,7 +20,9 @@ export class UnknownPricingBudgetError extends Error {
   readonly refusalScope: RefusalScope;
   /** v6.8.2.1 Lane A — which dimension, that nothing was sent, what resolves it, and what is still held. */
   constructor(public ceilingUsd: number, public budgetId: string, public remainingUsd: number, public unresolvedDimensions: string[]=['model request price unknown'], public detail?: { activeReservationUsd?: number; priorUnresolved?: number; resolution?: string; scope?: RefusalScope; blockingRequests?: Array<{ requestId: string; provider: string; model: string; stage: string }> }) {
-    super(`LocAI cannot guarantee the $${ceilingUsd.toFixed(2)} ceiling because ${unresolvedDimensions.join('; ')}. Request not sent.${detail?.priorUnresolved ? ` ${detail.priorUnresolved} earlier request${detail.priorUnresolved === 1 ? ' has' : 's have'} unreported, unauthorized billing.` : ''}${detail?.activeReservationUsd ? ` $${detail.activeReservationUsd.toFixed(4)} remains reserved by in-flight requests.` : ''} ${detail?.resolution ?? 'Allow Unknown spend for this action, or choose a model/tools with a known price.'}`.trimEnd());
+    /* v6.8.7.5 Gate 6a — an Advisory wallet enforces no ceiling (its enforced ceiling is 0), so a refusal raised on it used
+       to read "cannot guarantee the $0.00 ceiling": a ceiling that does not exist. It now names only the reason. */
+    super(`${ceilingUsd > 0 ? `LocAI cannot guarantee the $${ceilingUsd.toFixed(2)} ceiling because` : 'LocAI did not send this request because'} ${unresolvedDimensions.join('; ')}. Request not sent.${detail?.priorUnresolved ? ` ${detail.priorUnresolved} earlier request${detail.priorUnresolved === 1 ? ' has' : 's have'} unreported, unauthorized billing.` : ''}${detail?.activeReservationUsd ? ` $${detail.activeReservationUsd.toFixed(4)} remains reserved by in-flight requests.` : ''} ${detail?.resolution ?? 'Allow Unknown spend for this action, or choose a model/tools with a known price.'}`.trimEnd());
     this.name = 'UnknownPricingBudgetError';
     this.refusalScope = detail?.scope ?? (detail?.priorUnresolved ? 'operation' : 'request');
   }

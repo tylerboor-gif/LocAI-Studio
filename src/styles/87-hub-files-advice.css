@@ -1,0 +1,13 @@
+/* ── 87-hub-files-advice.css (v6.8.7.5 Gate 9) — attach and drop on the box and the thread; saved procedures ── */
+.hub-attach { display: flex; flex-direction: column; gap: 4px; }
+.hub-attach-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hub-attach-limits, .hub-attach-note { margin: 0; font-size: 12px; color: var(--text-dim); }
+.hub-attach-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.hub-attach-list li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.hub-attach-name { font-weight: 600; overflow-wrap: anywhere; }
+.hub-attach-size { color: var(--text-dim); }
+.hub-attach-problem { margin: 0; font-size: 12px; color: var(--danger, #c0392b); }
+.hub-brief.is-drop-over, .hub-thread-reply.is-drop-over { outline: 2px dashed var(--accent); outline-offset: 4px; }
+.hub-procedures { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.hub-procedures li { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--ui-glass-border); }
+.hub-procedure-text { white-space: pre-wrap; font-size: 12px; max-height: 320px; overflow: auto; margin: 0; }

@@ -25,7 +25,10 @@ import { classifyHubFailure } from './hubFailure';
 
 export const RUNTIME_PROTOCOL_VERSION = 2;
 export const RUNTIME_MAX_MESSAGE_BYTES = 64 * 1024;
-export const RUNTIME_DEFAULT_TIMEOUT_MS = 30_000;
+/** v6.8.7.5 Gate 6a — ONE limit for how long a host call may take once it is dispatched. The acceptance driver waits on the
+ *  same number (ACCEPTANCE_LIMITS.hostWaitMs), so a check and the owner's own play give a live model the same time. The
+ *  clock starts after the owner's permission answer and the spend check: time the owner spends deciding never counts. */
+export const RUNTIME_DEFAULT_TIMEOUT_MS = 45_000;
 export const RUNTIME_MAX_TIMEOUT_MS = 120_000;
 
 export type RuntimeDenialCode =
@@ -88,7 +91,7 @@ export interface RuntimeDeps {
   runTool(a: { tool: string; input: Record<string, unknown>; signal: AbortSignal }): Promise<{ result: unknown; receiptId?: string; sources?: string[] }>;
   readFile(a: { source: FileSource; path: string; artifactId: string; revision: number; jobId?: string }): Promise<{ text: string; mime: string; bytes: number } | null>;
   state(a: { capability: 'state.read' | 'state.write'; payload: unknown; artifactId: string; revision: number }): Promise<{ ok: boolean; value?: unknown; error?: string }>;
-  recordSpend(r: { provider: string; model: string; usd: number | null; artifactId: string; revision: number; benchmarkId?: string }): void;
+  recordSpend(r: { provider: string; model: string; usd: number | null; artifactId: string; revision: number; benchmarkId?: string; /** v6.8.7.5 Gate 6a — the job whose artifact made the call, so owner play lands on that job's spend list. */ jobId?: string }): void;
 }
 
 export interface RuntimeSession {
@@ -125,6 +128,8 @@ export function endRuntimeSession(id: string, reason: NonNullable<RuntimeSession
 export function runtimeReceipts(artifactId: string, revision: number): RuntimeReceipt[] { return [...(receipts.get(`${artifactId}:r${revision}`) ?? [])]; }
 /** v6.7.9.1 — dispatched calls not yet settled (receipts are written at settlement). */
 export function runtimeInFlight(sessionId: string): number { return sessions.get(sessionId)?.inFlight.size ?? 0; }
+/** v6.8.7.5 Gate 6a — the request ids still in flight on a session (dispatched or awaiting permission). */
+export function runtimeInFlightIds(sessionId: string): string[] { return [...(sessions.get(sessionId)?.inFlight.keys() ?? [])]; }
 export function sessionGrants(sessionId: string): OwnerGrant[] { return [...(sessions.get(sessionId)?.grants ?? [])]; }
 
 /** Owner revokes immediately. Further calls are denied; a dispatched call's receipt says so. */
@@ -303,7 +308,7 @@ export async function handleRuntimeMessage(sessionId: string, raw: unknown, deps
       const usd = out.usd ?? null;
       s.spentUsd += usd ?? reservationUsd(est!) ?? 0;
       receipt.spendUsd = usd; receipt.usage = out.usage;
-      deps.recordSpend({ provider, model, usd, artifactId: s.artifactId, revision: s.revision, benchmarkId: s.benchmarkId });
+      deps.recordSpend({ provider, model, usd, artifactId: s.artifactId, revision: s.revision, benchmarkId: s.benchmarkId, ...(s.jobId ? { jobId: s.jobId } : {}) });
       if (payload.schema) {
         const parsed = parseStructured(out.text, payload.schema as JsonSchemaLite);
         receipt.schemaStatus = parsed.ok ? 'valid' : 'invalid';

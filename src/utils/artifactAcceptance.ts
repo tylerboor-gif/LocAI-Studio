@@ -1,10 +1,12 @@
 import {composeSrcdoc,ARTIFACT_SANDBOX} from './interactiveArtifact';
 import {RUNTIME_GUEST_SHIM} from './artifactRuntimeGuest';
-import {openRuntimeSession,endRuntimeSession,type RuntimeDeps,type RuntimeSession,runtimeReceipts,runtimeInFlight,type RuntimeReceipt,RUNTIME_MAX_TIMEOUT_MS} from './artifactRuntimeHost';
+import {openRuntimeSession,endRuntimeSession,type RuntimeDeps,type RuntimeSession,runtimeReceipts,type RuntimeReceipt,RUNTIME_DEFAULT_TIMEOUT_MS} from './artifactRuntimeHost';
+import {settleCheckCalls} from './acceptanceSettle';
 import {connectRuntimePort} from './runtimeDeps';
 import {validateRuntimeManifest} from './runtimeAuthority';
 import {safeDiagnostic} from './runtimeContract';
 import {parseStructuredObject,StructuredProtocolError} from './hubStructuredProtocol';
+import {judgeCriterion} from './hubProof';
 
 export type AcceptanceStatus='PASS'|'FAIL'|'BLOCKED'|'NOT EXERCISED'|'INVALID'|'UNVERIFIED';
 export type AcceptanceStep =
@@ -32,9 +34,26 @@ export interface AcceptanceContract {
  approvedAt?:number;approvedRevision?:number;
 }
 export interface AcceptanceResult {criterionId:string;status:AcceptanceStatus;detail:string;
+ /** v6.8.7.5 Gate 5 — how a host-script pass was earned: on the stand-in host at $0 (rehearsed), against your real accounts
+  *  (proven live), or not at all because a live model it depends on was not called (not proven; never a PASS). hubProof.ts. */
+ proof?:'rehearsed'|'proven-live'|'not-proven';
  /** v6.8.2.1 — the OWNER's explicit judgment on an INCONCLUSIVE (BLOCKED / NOT EXERCISED) criterion. The status is never
   *  rewritten to PASS; readiness treats it as a recorded owner override instead of an automated verdict. Never for FAIL. */
  ownerJudgment?:{decision:'accept-unverified';at:number;note:string};observations?:Array<{step:number;observed?:unknown}>;at:number;artifactFingerprint:string;contractFingerprint?:string;boundary:string;runtimeReceipts?:Array<Pick<RuntimeReceipt,'requestId'|'sessionId'|'capability'|'target'|'authority'|'dispatched'|'states'|'spendUsd'|'schemaStatus'|'error'|'delivered'>>;artifactRevisions?:Array<{id:string;revision:number;contentHash?:string}>;sourceEvidence?:{authority:'contained-copy';fingerprint:string;files:Array<{path:string;sha256:string}>;changes:Array<{path:string;kind:string;beforeHash:string|null;afterHash:string|null}>}}
+/** v6.8.7.5 Gate 4 — the driver's vocabulary and limits, stated once. The validator below enforces them and the capability
+ * sheet (hubCapabilitySheet.ts) tells the check-writing turn the same values. */
+export const ACCEPTANCE_STEP_OPS=['click','type','assert','wait','reload'] as const;
+export const ACCEPTANCE_ASSERT_PROPERTIES=['text','value','count','checked','attribute'] as const;
+export const ACCEPTANCE_LIMITS={maxSteps:40,maxWaitMs:1500,totalWaitMs:5000,maxReloads:2,
+ /** v6.8.7.5 Gate 5 — how long the driver itself waits, like a person would: for the page to settle after a load, for a
+  *  control to exist and be enabled, and for an assertion to hold. Not charged to the script's own wait budget. */
+ patienceMs:1500,
+ /** While the page is waiting on the host (a model call in flight), the driver keeps waiting, as a person watching a
+  *  spinner would: a live model can take many seconds. Still finite. v6.8.7.5 Gate 6a: the SAME number as the host's own
+  *  limit for one call (artifactRuntimeHost.RUNTIME_DEFAULT_TIMEOUT_MS), so the two never disagree. */
+ hostWaitMs:RUNTIME_DEFAULT_TIMEOUT_MS,
+ /** The backstop for one loaded frame. Every wait inside it is shorter. */
+ frameMs:75000} as const;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const kinds=['structural','behavioral','persistence','runtime','network','content','quality','other'];
 /** v6.8 §4.1 — verifier/reviewer replies cross the ONE Hub structured boundary.
@@ -58,17 +77,17 @@ export function validateAcceptanceCriteria(raw:unknown):AcceptanceCriterion[]{
  });
 }
 export function validateAcceptanceScript(raw:unknown,id:string):AcceptanceStep[]{
- if(!Array.isArray(raw)||!raw.length||raw.length>40)throw new Error(`${id}: host script must have 1–40 bounded steps.`);
+ if(!Array.isArray(raw)||!raw.length||raw.length>ACCEPTANCE_LIMITS.maxSteps)throw new Error(`${id}: host script must have 1–${ACCEPTANCE_LIMITS.maxSteps} bounded steps.`);
  let assertions=0,wait=0;
  const steps=raw.map(v=>{
-  if(!object(v)||!['click','type','assert','wait','reload'].includes(String(v.op)))throw new Error(`${id}: unsupported verifier operation.`);
+  if(!object(v)||!(ACCEPTANCE_STEP_OPS as readonly string[]).includes(String(v.op)))throw new Error(`${id}: unsupported verifier operation.`);
   if(['click','type','assert'].includes(String(v.op))&&(typeof v.selector!=='string'||!v.selector.trim()||v.selector.length>300))throw new Error(`${id}: DOM operation requires a bounded selector.`);
   if(v.op==='type'&&(typeof v.value!=='string'||v.value.length>4000))throw new Error(`${id}: type needs a bounded value.`);
-  if(v.op==='wait'){if(typeof v.ms!=='number'||!Number.isFinite(v.ms)||v.ms<0||v.ms>1500)throw new Error(`${id}: wait exceeds its bound.`);wait+=v.ms;}
+  if(v.op==='wait'){if(typeof v.ms!=='number'||!Number.isFinite(v.ms)||v.ms<0||v.ms>ACCEPTANCE_LIMITS.maxWaitMs)throw new Error(`${id}: wait exceeds its bound.`);wait+=v.ms;}
   if(v.op==='assert'){
    assertions++;
-   if(v.withinMs!==undefined){if(typeof v.withinMs!=='number'||!Number.isFinite(v.withinMs)||v.withinMs<0||v.withinMs>1500)throw new Error(`${id}: assertion wait exceeds its bound.`);wait+=v.withinMs;}
-   if(!['text','value','count','checked','attribute'].includes(String(v.property))||String(v.expected).length>4000)throw new Error(`${id}: invalid observable assertion.`);
+   if(v.withinMs!==undefined){if(typeof v.withinMs!=='number'||!Number.isFinite(v.withinMs)||v.withinMs<0||v.withinMs>ACCEPTANCE_LIMITS.maxWaitMs)throw new Error(`${id}: assertion wait exceeds its bound.`);wait+=v.withinMs;}
+   if(!(ACCEPTANCE_ASSERT_PROPERTIES as readonly string[]).includes(String(v.property))||String(v.expected).length>4000)throw new Error(`${id}: invalid observable assertion.`);
    if(v.property==='count'&&(typeof v.expected!=='number'||!Number.isSafeInteger(v.expected)||v.expected<0))throw new Error(`${id}: count expects a finite nonnegative integer, never a quoted string.`);
    if(v.property==='checked'&&typeof v.expected!=='boolean')throw new Error(`${id}: checked expects a boolean.`);
    if(['text','value','attribute'].includes(String(v.property))&&typeof v.expected!=='string')throw new Error(`${id}: ${v.property} expects a string.`);
@@ -79,7 +98,7 @@ export function validateAcceptanceScript(raw:unknown,id:string):AcceptanceStep[]
   }
   return v as unknown as AcceptanceStep;
  });
- if(!assertions||wait>5000||steps.filter(s=>s.op==='reload').length>2)throw new Error(`${id}: script must assert host-observed state within finite wait/reload limits.`);
+ if(!assertions||wait>ACCEPTANCE_LIMITS.totalWaitMs||steps.filter(s=>s.op==='reload').length>ACCEPTANCE_LIMITS.maxReloads)throw new Error(`${id}: script must assert host-observed state within finite wait/reload limits.`);
  return steps;
 }
 /** v6.8 §4.5 — the criteria the source-blind verifier writes scripts for, in host order.
@@ -168,17 +187,36 @@ function observerProgram(steps:AcceptanceStep[],start:number,token:string):strin
     browser renders it (collapsed). The artifact's bytes are untouched; a real text mismatch still FAILS. */
  const norm=(t)=>String(t).replace(/\\s+/g,' ').trim();
  const visibleText=(el)=>{const c=el.cloneNode(true);c.querySelectorAll('script,style,noscript,template,[data-locai-injected],[data-locai-runtime]').forEach(n=>n.remove());return norm(c.textContent||'');};
+ /* v6.8.7.5 Gate 5 (5.6, C4) — THE DRIVER WAITS LIKE A PERSON. It used to start the moment window.locai.ready resolved and
+    assert with no wait, so a page that reads its saved state on start-up lost the first clicks and failed its first
+    assertion on "Reading saved state…". Now: after a load (and after each reload) steps begin only when the page has
+    settled (no host call in flight and the DOM quiet for a moment); a click or a type waits for its control to exist and
+    be enabled; an assertion is retried until it holds or the limit passes (the script's own withinMs still wins). Every
+    wait is finite. */
+ const patience=${ACCEPTANCE_LIMITS.patienceMs},hostWait=${ACCEPTANCE_LIMITS.hostWaitMs},quiet=120,sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+ const settled=async()=>{const until=Date.now()+patience;let last=Date.now();const mo=typeof MutationObserver==='function'?new MutationObserver(function(){last=Date.now();}):null;
+  if(mo)mo.observe(document.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});
+  try{while(Date.now()<until){const busy=window.locai&&typeof window.locai.pending==='function'&&window.locai.pending()>0;if(!busy&&Date.now()-last>=quiet)break;await sleep(20);}}finally{if(mo)mo.disconnect();}};
+ const usable=(el)=>!el.disabled&&el.getAttribute('aria-disabled')!=='true';
+ const hostBusy=()=>!!(window.locai&&typeof window.locai.pending==='function'&&window.locai.pending()>0);
+ /* Wait for ok(): give up after \`limit\` ms of the host being idle, or after hostWait ms in all. A call in flight (a live
+    model thinking) keeps the wait open; when it lands the page gets \`limit\` ms more to show the result. */
+ const waitFor=async(ok,limit,extend)=>{const t0=Date.now();let idleAt=t0;for(;;){if(ok())return true;const now=Date.now();if(extend&&hostBusy())idleAt=now;
+  if(now-t0>=hostWait||(now-idleAt>=limit&&now-t0>=limit))return false;await sleep(15);}};
+ const control=async(s,i)=>{let el;const ok=await waitFor(function(){el=document.querySelectorAll(s.selector)[0];return !!el&&usable(el);},patience,true);if(ok)return el;
+  throw new Error(el?'step '+i+': control stayed disabled ('+s.selector+')':'step '+i+': expected element '+s.selector+' is missing');};
  addEventListener('load',function(){Promise.resolve(window.locai&&window.locai.ready).then(async function(){
- try{for(let i=start;i<steps.length;i++){const s=steps[i];
+ try{await settled();for(let i=start;i<steps.length;i++){const s=steps[i];
  if(s.op==='reload'){send({reload:i+1,observations});return;}
- if(s.op==='wait'){await new Promise(r=>setTimeout(r,s.ms));continue;}
- let nodes;try{nodes=document.querySelectorAll(s.selector);}catch(e){send({status:'INVALID',detail:'Invalid approved CSS selector at step '+i,observations});return;}const el=nodes[0];
- if(!el&&!(s.op==='assert'&&s.property==='count'&&s.expected===0))throw new Error('step '+i+': expected element '+s.selector+' is missing');
- if(s.op==='click'){el.click();await new Promise(r=>setTimeout(r,0));}
- if(s.op==='type'){el.value=s.value;const E=document.defaultView.Event;el.dispatchEvent(new E('input',{bubbles:true}));el.dispatchEvent(new E('change',{bubbles:true}));await new Promise(r=>setTimeout(r,0));}
+ if(s.op==='wait'){await sleep(s.ms);continue;}
+ try{document.querySelectorAll(s.selector);}catch(e){send({status:'INVALID',detail:'Invalid approved CSS selector at step '+i,observations});return;}
+ if(s.op==='click'){const el=await control(s,i);el.click();await sleep(0);}
+ if(s.op==='type'){const el=await control(s,i);el.value=s.value;const E=document.defaultView.Event;el.dispatchEvent(new E('input',{bubbles:true}));el.dispatchEvent(new E('change',{bubbles:true}));await sleep(0);}
  if(s.op==='assert'){const want=(s.property==='text'&&typeof s.expected==='string'?norm(s.expected):s.expected);const look=()=>{const ns=document.querySelectorAll(s.selector),e=ns[0];return s.property==='count'?ns.length:!e?undefined:s.property==='text'?visibleText(e):s.property==='attribute'?e.getAttribute(s.attribute):s.property==='checked'?!!e.checked:e.value;};
- let observed=look();const until=Date.now()+(typeof s.withinMs==='number'?s.withinMs:0);while(observed!==want&&Date.now()<until){await new Promise(r=>setTimeout(r,10));observed=look();}
- observations.push({step:i,observed});if(observed!==want){send({status:'FAIL',detail:'step '+i+': observed state differs from approved expectation',observations});return;}}
+ let observed=look();const own=typeof s.withinMs==='number';await waitFor(function(){observed=look();return observed===want;},own?s.withinMs:patience,!own);
+ observations.push({step:i,observed});
+ if(s.property!=='count'&&!document.querySelector(s.selector)){send({status:'FAIL',detail:'step '+i+': expected element '+s.selector+' is missing',observations});return;}
+ if(observed!==want){send({status:'FAIL',detail:'step '+i+': observed state differs from approved expectation',observations});return;}}
  }send({status:'PASS',detail:'Independent host driver observed every approved assertion',observations});}
  catch(e){send({status:'FAIL',detail:String(e&&e.message||e),observations});}
  });});})();</script>`;
@@ -199,7 +237,7 @@ export async function observeArtifactCriterion(a:{files:Array<{name:string;text:
    const finish=(r:Parameters<typeof resolve>[0])=>{if(done)return;done=true;clearTimeout(timer);window.removeEventListener('message',receive);a.signal?.removeEventListener('abort',abort);for(const c of channels){c.port1.close();c.port2.close();}frame.remove();resolve(r);};
    const abort=()=>finish({status:'BLOCKED',detail:'Verification stopped by the owner.'});
    const receive=(e:MessageEvent)=>{if(e.source!==frame.contentWindow||e.data?.type!=='locai-acceptance-observed'||e.data.token!==token)return;finish(e.data);};
-   const timer=setTimeout(()=>finish({status:'BLOCKED',detail:'Independent interaction verification timed out.'}),12000);
+   const timer=setTimeout(()=>finish({status:'BLOCKED',detail:'Independent interaction verification timed out.'}),ACCEPTANCE_LIMITS.frameMs);
    window.addEventListener('message',receive);a.signal?.addEventListener('abort',abort,{once:true});
    frame.addEventListener('load',()=>{const channel=new MessageChannel();channels.push(channel);connectRuntimePort(a.session,channel.port1,a.deps,(msg,ports)=>frame.contentWindow?.postMessage(msg,'*',ports),channel.port2);},{once:true});
    document.body.appendChild(frame);
@@ -210,33 +248,44 @@ export async function observeArtifactCriterion(a:{files:Array<{name:string;text:
  }
  return {status:'BLOCKED',detail:'No observable assertion followed the reload.',observations};
 }
-export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;files:Array<{name:string;text:string}>;entry:string;artifactFingerprint:string;contractFingerprint?:string;previousResults?:AcceptanceResult[];deps:RuntimeDeps;signal?:AbortSignal;blocked?:string;review?:(criterion:AcceptanceCriterion)=>Promise<{status:AcceptanceStatus;detail:string}>}):Promise<AcceptanceResult[]>{
+export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;files:Array<{name:string;text:string}>;entry:string;artifactFingerprint:string;contractFingerprint?:string;previousResults?:AcceptanceResult[];deps:RuntimeDeps;signal?:AbortSignal;blocked?:string;review?:(criterion:AcceptanceCriterion)=>Promise<{status:AcceptanceStatus;detail:string}>;
+ /** v6.8.7.5 Gate 6a — every reviewer criterion this run will judge, in ONE turn (hubReviewer.ts). Preferred over `review`. */
+ reviewBatch?:(criteria:AcceptanceCriterion[])=>Promise<Map<string,{status:AcceptanceStatus;detail:string}>>;
+ /** v6.8.7.5 Gate 5 — models the plan names that could not be called here: not selectable on your accounts, or you chose to go without live proof. */
+ live?:{unavailable:string[];declined:string[]}}):Promise<AcceptanceResult[]>{
  const manifestFile=a.files.find(f=>f.name==='locai.runtime.json');const manifest=manifestFile?validateRuntimeManifest(manifestFile.text):undefined;
- const session=openRuntimeSession({artifactId:`acceptance:${a.artifactFingerprint}`,revision:0,title:'Approved artifact acceptance',request:manifest?.ok?manifest.manifest:undefined,stateCapabilities:manifest?.manifest?.capabilities??[]});
+ /* v6.8.7.5 Gate 6a — EACH CHECK OWNS ITS HOST SESSION. One session used to serve every criterion, so a call the last click
+    of one check started was still running when the next check began: its receipt landed in the next check's slice and the
+    next check's identical first request was refused as a silent re-send. Now each check opens its own session, does not end
+    while a call it started is in flight (settleCheckCalls: wait, then cancel and record), and the next one starts clean. */
+ const openCheckSession=()=>openRuntimeSession({artifactId:`acceptance:${a.artifactFingerprint}`,revision:0,title:'Approved artifact acceptance',request:manifest?.ok?manifest.manifest:undefined,stateCapabilities:manifest?.manifest?.capabilities??[]});
  const results:AcceptanceResult[]=[];
- try{for(const c of a.contract.criteria){
-  let invalid:string|undefined;
-  if(c.mechanism==='host-script')try{validateAcceptanceScript(c.script,c.id);}catch(e){invalid=safeDiagnostic(e);}
+ const invalidOf=(c:AcceptanceCriterion)=>{if(c.mechanism!=='host-script')return undefined;try{validateAcceptanceScript(c.script,c.id);return undefined;}catch(e){return safeDiagnostic(e);}};
+ const previousOf=(c:AcceptanceCriterion)=>!invalidOf(c)&&!acceptanceObservabilityLimit(c)&&a.contractFingerprint&&!a.signal?.aborted&&!a.blocked?[...(a.previousResults??[])].reverse().find(r=>r.criterionId===c.id&&r.contractFingerprint===a.contractFingerprint&&r.artifactFingerprint===a.artifactFingerprint&&(r.status==='PASS'||r.status==='FAIL')):undefined;
+ /* The reviewer criteria this run will judge, asked together the first time one is reached. */
+ const toReview=a.contract.criteria.filter(c=>c.mechanism==='reviewer'&&!c.machineUnavailable&&!acceptanceObservabilityLimit(c)&&!previousOf(c));
+ let reviewed:Promise<Map<string,{status:AcceptanceStatus;detail:string}>>|undefined;
+ for(const c of a.contract.criteria){
+  const session=openCheckSession();
+  try{
+  const invalid=invalidOf(c);
   const limit=acceptanceObservabilityLimit(c);
-  const previous=!invalid&&!limit&&a.contractFingerprint?[...(a.previousResults??[])].reverse().find(r=>r.criterionId===c.id&&r.contractFingerprint===a.contractFingerprint&&r.artifactFingerprint===a.artifactFingerprint&&(r.status==='PASS'||r.status==='FAIL')):undefined;
-  if(previous&&!a.signal?.aborted&&!a.blocked){results.push(previous);continue;}
+  const previous=previousOf(c);
+  if(previous){results.push(previous);continue;}
   const receiptStart=runtimeReceipts(session.artifactId,session.revision).length;
-  let r:Pick<AcceptanceResult,'status'|'detail'|'observations'>;
+  let r:Pick<AcceptanceResult,'status'|'detail'|'observations'|'proof'>;
   if(a.signal?.aborted)r={status:'BLOCKED',detail:'Verification stopped by the owner.'};
   else if(invalid)r={status:'INVALID',detail:`Test contract defect: ${invalid}. Revise and reconcile the plan; artifact bytes were not judged.`};
   else if(limit)r={status:'UNVERIFIED',detail:limit};
   else if(c.mechanism==='owner'||c.machineUnavailable)r={status:'NOT EXERCISED',detail:c.machineUnavailable??c.ownerDisclosure??'Owner judgment required.'};
   else if(a.blocked)r={status:'BLOCKED',detail:a.blocked};
+  else if(c.mechanism==='reviewer'&&a.reviewBatch){reviewed??=a.reviewBatch(toReview);r=(await reviewed).get(c.id)??{status:'BLOCKED',detail:'The reviewer returned no verdict for this criterion.'};}
   else if(c.mechanism==='reviewer')r=a.review?await a.review(c):{status:'BLOCKED',detail:'Budgeted criterion reviewer unavailable.'};
   else try{r=await observeArtifactCriterion({files:a.files,entry:a.entry,criterion:c,session,deps:a.deps,signal:a.signal});}catch(e){r={status:'BLOCKED',detail:safeDiagnostic(e)};}
-  /* v6.7.9.1 §0B.6 — never judge or close the session while this criterion's
-     dispatched runtime call is still in flight (bounded provider retry/backoff):
-     wait, bounded by the host's own runtime timeout, for its terminal receipt. */
-  if(r.status==='FAIL'&&c.mechanism==='host-script'&&!a.signal?.aborted){
-   const until=Date.now()+RUNTIME_MAX_TIMEOUT_MS;
-   const pending=()=>runtimeInFlight(session.id)>0;
-   while(pending()&&Date.now()<until&&!a.signal?.aborted)await new Promise(res=>setTimeout(res,50));
-  }
+  /* v6.7.9.1 §0B.6, v6.8.7.5 Gate 6a — never judge or close a check while a host call it started is in flight, whatever
+     the page showed: wait for its receipt (bounded by the host's own limit), else cancel it and record that. */
+  const settled=await settleCheckCalls(session.id,a.signal);
+  if(settled.cancelled)r={...r,detail:`${r.detail} A host call this check started was still running after ${Math.round(settled.waitedMs/1000)} s; it was cancelled and is recorded below.`};
   const observedReceipts=runtimeReceipts(session.artifactId,session.revision).slice(receiptStart).filter(r=>r.sessionId===session.id).map(({requestId,sessionId,capability,target,authority,dispatched,states,spendUsd,schemaStatus,error,delivered})=>({requestId,sessionId,capability,target,authority,dispatched,states,spendUsd,schemaStatus,error,delivered}));
   /* v6.7.9.1 §0B.5/§0B.6 — provider truth and artifact truth are separate.
      A failed observation while a model/tool call of this criterion failed on
@@ -248,7 +297,12 @@ export async function verifyArtifactAcceptance(a:{contract:AcceptanceContract;fi
    if(providerSide.length){const e=providerSide.at(-1)!.error!;r={...r,status:'BLOCKED',detail:`Runtime provider call failed (${e.failureClass??e.code}${e.failureClass&&e.failureClass!==e.code?` · ${e.code}`:''}); artifact behavior was not judged. ${r.detail}`};}
    else if(runtimeCalls.length)r={...r,detail:`Provider call(s) completed (${runtimeCalls.length}); artifact behavior failed: ${r.detail}`};
   }
+  /* v6.8.7.5 Gate 5 — judged from what the HOST recorded while this criterion ran (hubProof.ts): a call the manifest does
+     not list fails it in plain words; a live-dependent criterion is not passed on rehearsal alone; a pass says whether it
+     was rehearsed or proven live. */
+  r={...r,...judgeCriterion(c,r,observedReceipts,a.live)};
   results.push({...r,runtimeReceipts:observedReceipts,criterionId:c.id,at:Date.now(),artifactFingerprint:a.artifactFingerprint,contractFingerprint:a.contractFingerprint,boundary:(globalThis as {__LOCAI_EMULATED_BROWSER__?:boolean}).__LOCAI_EMULATED_BROWSER__?'production observer · emulated DOM':'production isolated iframe observer'});
- }}finally{endRuntimeSession(session.id,'closed');}
+  }finally{endRuntimeSession(session.id,'closed');}
+ }
  return results;
 }

@@ -99,6 +99,7 @@ import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { TaiToday } from './TaiToday';
 import { TaiAllowed } from './TaiAllowed';
+import { setHubVoice } from '../utils/tai/controls/seam';
 import { buildMorningBrief, type MorningBrief } from '../utils/tai/triggers/brief';
 import { dispatchCapability } from '../utils/tai/capabilities/dispatch';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
@@ -391,6 +392,16 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     } });
     return () => { stop(); for (const off of offs) off(); };
   }, [taiMounted, controller, submitTyped]);
+  /* v6.8.7.5 Gate 8 — what happens to a Hub job TAI started between turns (the plan becoming ready, a member asking, a
+     result arriving) is said in the conversation when nobody is speaking. TAI's host lends its voice; the bridge that
+     uses it starts where the Hub's engine is (utils/tai/controls/hostApp.ts). */
+  useEffect(() => {
+    if (!taiMounted) return;
+    return setHubVoice({ say: sayHostLine, conversation: () => {
+      const s = controller.getSnapshot(), last = s.turns.at(-1);
+      return { live: !!s.sessionId && !ENDED.includes(s.state), replyActive: replyInProgress(s), ownerSpeaking: !!last && last.role === 'user' && last.status !== 'final' };
+    } });
+  }, [taiMounted, controller]);
   useEffect(() => { setStallContext(() => { const s = controller.getSnapshot(); return `TAI ${s.mode ?? 'none'} · ${s.state}${s.activeResponseId ? ' · replying' : ''}`; }); return () => setStallContext(null); }, [controller]);
   useEffect(() => onVerificationFollowUp(f => { const s = controller.getSnapshot(); if (f.sessionId && f.sessionId === s.sessionId && !ENDED.includes(s.state)) void sayHostLine(f.text); }), [controller]);
   /* v6.8.6.3 Gate S round 3 (READY-01): ONE Check Readiness, the Universal Composer's button. It runs the shared readiness

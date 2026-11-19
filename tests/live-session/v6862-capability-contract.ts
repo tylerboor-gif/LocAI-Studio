@@ -70,7 +70,7 @@ proves({ ...C, id: 'v6862.a.readiness_from_manifests', evidence: 'production-beh
   const preparing = resolveTaiCapabilities(inputs({ native: native({ extra: [] }) }));
   assert.equal(byId(preparing, 'sense.language').readiness, 'ready');
   assert.equal(byId(s, 'notes.read').readiness, 'ready'); assert.equal(byId(s, 'cloud.macgpt').readiness, 'not-set-up');
-  assert.equal(byId(s, 'hub.escalate').readiness, 'unavailable');
+  assert.equal(byId(s, 'hub.escalate').readiness, 'not-ready', 'v6.8.7.5 Gate 8: real now; not ready until the Hub is loaded in this window'); assert.equal(byId(s, 'hub.escalate').enabled, false, 'and off until switched on');
 });
 
 proves({ ...C, id: 'v6862.a.unknown_propagation', evidence: 'production-behavior', sourceRef: 'capabilities/resolve.ts (launcher unreachable, Shortcuts unlisted)' }, () => {

@@ -84,7 +84,8 @@ await provesAsync({ claim: 'runtime.manifest_contract', id: 'reissue.a.hub_legac
   const seat = fixtureSeat({ plan: plan(j), tasks: { 'Build Chess vs Grok': build(LEGACY) } });
   await planJob(seat.deps, j.id); approvePlanRevision(j.id); await runJob(seat.deps, j.id);
   await until(() => !isJobBusy(j.id) && J(j.id).status !== 'running', 'settles', 15000);
-  assert.match(brief, /REQUIRED locai\.runtime\.json — write EXACTLY this JSON[\s\S]*"model\.invoke": \{\s*"models": \[\s*"grok-4\.7"/, 'the benchmark-owned canonical manifest is in the brief as exact JSON');
+  /* v6.8.7.5 Gate 4 — the capability sheet words this line now; the exact benchmark JSON is still in the brief. */
+  assert.match(brief, /Write locai\.runtime\.json with EXACTLY this text:[\s\S]*"model\.invoke": \{\s*"models": \[\s*"grok-4\.7"/, 'the benchmark-owned canonical manifest is in the brief as exact JSON');
   const bridge = J(j.id).tasks[0].checkResults?.find(c => c.target === 'runtime bridge');
   assert.equal(bridge?.passed, false, 'the smoke\'s legacy manifest can no longer pass verification');
   assert.match(bridge!.detail!, /Unknown\/obsolete top-level key "requests"/);

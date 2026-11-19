@@ -249,7 +249,10 @@ export function resolveGeminiGeneration(model: string, requested: GeminiGenerati
   const out: GeminiGeneration = { omitted: [] };
   if (requested.effort !== undefined && requested.effort !== 'none') {
     const pol = effortFor('gemini', id);
-    if (pol.levels.includes(requested.effort as Effort)) out.thinkingLevel = requested.effort as GeminiThinkingLevel;
+    /* v6.8.7.5 — the ladder is in LocAI's spelling ('extra'); Google's wire says "xhigh". A level saved
+       as 'xhigh' before this fix is still honoured: both spellings come in, only "xhigh" goes out. */
+    const asked = geminiEffort(requested.effort);
+    if (pol.levels.includes(asked)) out.thinkingLevel = effortWire(asked) as GeminiThinkingLevel;
     else out.omitted.push({ field: 'thinkingLevel', reason: pol.levels.length ? `${requested.effort} is not one of Google’s levels for this model (${pol.levels.join(', ')}).` : (pol.reason ?? 'No thinking control for this model.') });
   }
   const temp = temperatureFor('gemini', id);
@@ -294,6 +297,11 @@ export type Effort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'extra' | 
  */
 export function effortWire(e: Effort): string {
   return e === 'extra' ? 'xhigh' : e;
+}
+/** Inbound half of `effortWire` for Gemini: Google's "xhigh" (in the matrix, or saved by an older
+ *  build) is LocAI's 'extra'. Every other level is spelled the same on both sides. */
+export function geminiEffort(l: Effort | GeminiThinkingLevel): Effort {
+  return l === 'xhigh' ? 'extra' : l;
 }
 
 /**
@@ -491,10 +499,12 @@ export function effortFor(provider: Provider, model: string): EffortPolicy {
     if (isGeminiAlias(id)) return { ...NO_EFFORT, basis: 'transport', reason: 'A dynamic alias is re-pointed by Google, so LocAI cannot know its thinking ladder — pick a pinned model such as Gemini 3.8 Flash.' };
     const row = GEMINI_THINKING_MATRIX[id];
     if (!row) return { ...NO_EFFORT, basis: 'fallthrough', reason: 'Google publishes no thinking-level ladder for this model, so LocAI offers no thinking control.' };
+    /* v6.8.7.5 — the matrix holds Google's wire spelling ("xhigh"); a policy speaks LocAI's ('extra'),
+       like every other provider's branch. Untranslated, the panel read EFFORT_COPY['xhigh'] and crashed. */
     return by('documented', {
-      levels: [...row.levels] as Effort[],
-      fallback: (row.defaultLevel === 'off' ? row.levels[0] : row.defaultLevel) as Effort,
-      providerDefault: row.defaultLevel as Effort | 'off',
+      levels: row.levels.map(geminiEffort),
+      fallback: geminiEffort(row.defaultLevel === 'off' ? row.levels[0] : row.defaultLevel),
+      providerDefault: row.defaultLevel === 'off' ? 'off' : geminiEffort(row.defaultLevel),
     });
   }
   return NO_EFFORT;

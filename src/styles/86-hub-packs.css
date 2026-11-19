@@ -1,0 +1,12 @@
+/* ── 86-hub-packs.css (v6.8.7.5 Gate 6b) — the pack's folder list and the lane's retention line ── */
+.hub-pack-list { margin-top: 10px; }
+.hub-pack-folders { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.hub-pack-folder { display: grid; grid-template-columns: auto minmax(8rem, 1fr) auto; align-items: center; gap: 10px; }
+.hub-pack-folder > span:nth-child(2) { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.86em; overflow-wrap: anywhere; }
+.hub-retention { margin: 6px 0; }
+.hub-consent-row { display: flex; align-items: flex-start; gap: 10px; }
+
+/* v6.8.7.5 Gate 7 — the one consent sheet at Go: labelled rows, the draft PR link in the conversation. */
+.hub-build-sheet .hub-build-row { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.hub-build-sheet .hub-build-label { font-size: 12px; font-weight: 600; color: var(--text-dim, inherit); }
+.hub-thread-link { display: inline-block; margin-top: 4px; font-size: 13px; }

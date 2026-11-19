@@ -1,0 +1,44 @@
+// ── controls/seam.ts (v6.8.7.5 Gate 8) — the thin seam between TAI and the Hub ──
+//
+// TAI's brain, its jobs board and its settings pages must not pull the Hub's engine in with them (the Hub is one of the
+// two widest modules in the build). They read this file, which holds types and two registrations and imports nothing.
+// The app registers the real things once (hubHostApp.ts); without them TAI behaves exactly as before this gate.
+
+/** What the routing decision is told about the Hub, and which of TAI's Hub jobs it lists (by number). */
+export interface HubFact { fact: string; jobs: boolean; listed: string[] }
+/** The Hub fields of the turn's routing decision (router/intents.ts hubFieldsOf). */
+export interface HubDecision { workSize?: 'reply' | 'job'; hubRequest?: 'none' | 'report' | 'answer' | 'stop' | 'decide'; hubJob?: number | null }
+export interface HubTurnContext { origin?: string; currentTurnId?: string; sessionId?: string; signal?: AbortSignal }
+/** What the brain asks of the Hub on a turn (hubTurn.ts). */
+export interface HubSense {
+  /** Null without the Hub's engine: the decision is asked exactly as before. */
+  fact(): HubFact | null;
+  /** A turn Ty made here at the Mac (not a paired device's, not a trigger's). Only such a turn can be a Hub turn, so only
+   *  for such a turn does the brain take the routing decision before anyone answers. */
+  mine(context: HubTurnContext): boolean;
+  /** Act on the decision. Null: not a Hub turn; answer as usual. */
+  run(decision: HubDecision, text: string, context: HubTurnContext, fact: HubFact): Promise<string | null>;
+}
+let sense: HubSense | null = null;
+export function setHubSense(s: HubSense | null): () => void { sense = s; return () => { if (sense === s) sense = null; }; }
+export const hubSense = (): HubSense | null => sense;
+
+/** What a Hub row on Today can do: open the job in the Hub, or stop it (through the Hub's own Stop). */
+export interface HubRowActions { open(jobId: string): void; stop(jobId: string): { ok: boolean; text: string } }
+let rowActions: HubRowActions | null = null;
+export function setHubRowActions(a: HubRowActions | null): () => void { rowActions = a; return () => { if (rowActions === a) rowActions = null; }; }
+export const hubRowActions = (): HubRowActions | null => rowActions;
+
+/** "Open in the Hub" from Today: the Hub's screen takes the request and selects that job (one hook in HubWorkspace). */
+let pendingOpen: string | null = null;
+const openListeners = new Set<() => void>();
+export function requestOpenHubJob(jobId: string): void { pendingOpen = jobId; for (const f of [...openListeners]) f(); }
+export function takeOpenHubJobRequest(): string | null { const id = pendingOpen; pendingOpen = null; return id; }
+export const subscribeOpenHubJob = (f: () => void) => { openListeners.add(f); return () => { openListeners.delete(f); }; };
+
+/** How TAI says a line about a Hub job between turns: registered by TAI's host (its voice and whether anyone is
+ *  speaking). Without it the row on Today carries the line. */
+export interface HubVoice { say(text: string): Promise<boolean>; conversation(): { live: boolean; replyActive: boolean; ownerSpeaking: boolean } }
+let voice: HubVoice | null = null;
+export function setHubVoice(v: HubVoice | null): () => void { voice = v; return () => { if (voice === v) voice = null; }; }
+export const hubVoice = (): HubVoice | null => voice;

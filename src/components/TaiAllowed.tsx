@@ -9,6 +9,7 @@ import { DESK_SEE_LABEL, deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } f
 import { setIdleWorkAllowed, standingPrefsGet, standingPrefsSave, type SpeakUp, type StandingPrefs } from '../utils/tai/standing/client';
 import { forgetStandingPrefs } from '../utils/tai/standing/live';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm, type NativeConsentCapability } from '../utils/tai/nativeClient';
+import { hubLimitsRevision, loadHubLimits, parseUsd, saveHubLimits, subscribeHubLimits, usd } from '../utils/tai/controls/limits';
 
 /** On TAI's host mounting: the saved "Idle work" choice applies to the jobs queue before anything asks (default on). */
 export async function applyIdleWorkPref(): Promise<void> {
@@ -27,6 +28,14 @@ export function TaiAllowed({ onOpenReaders }: { onOpenReaders?: () => void }) {
   const [ledger, setLedger] = useState<Partial<Record<ConsentId, NativeConsentCapability>>>({});
   const [error, setError] = useState('');
   const [quiet, setQuiet] = useState({ start: '22:00', end: '07:00' });
+  // v6.8.7.5 Gate 8: the two dollar limits for Hub jobs TAI starts. Unset until set here; TAI has no way to change them.
+  useSyncExternalStore(subscribeHubLimits, hubLimitsRevision, hubLimitsRevision);
+  const limits = loadHubLimits();
+  const [typed, setTyped] = useState<{ perJobUsd?: string; perDayUsd?: string }>({});
+  const limitText = (k: 'perJobUsd' | 'perDayUsd') => typed[k] ?? (limits[k] != null ? limits[k]!.toFixed(2) : '');
+  const limitBad = (k: 'perJobUsd' | 'perDayUsd') => typed[k] !== undefined && typed[k]!.trim() !== '' && parseUsd(typed[k]!) == null;
+  const setLimit = (k: 'perJobUsd' | 'perDayUsd', text: string) => { setTyped(t => ({ ...t, [k]: text })); if (text.trim() === '') saveHubLimits({ [k]: null }); else { const n = parseUsd(text); if (n != null) saveHubLimits({ [k]: n }); } };
+  const limitHelp = (k: 'perJobUsd' | 'perDayUsd', each: string) => limits[k] != null ? `Set: ${usd(limits[k]!)} ${each}. Clear the box to unset it.` : `Not set. TAI can’t start a Hub job until both limits are set.`;
 
   const refresh = useCallback(async () => {
     try { const p = await standingPrefsGet(); setPrefs(p); if (p.quietHours) setQuiet(p.quietHours); } catch (e) { setError(`TAI’s settings could not be read: ${(e as Error).message}`); }
@@ -64,6 +73,11 @@ export function TaiAllowed({ onOpenReaders }: { onOpenReaders?: () => void }) {
         control={<Toggle label="Reading your reminders" checked={reading('reminders-read')} disabled={!ledger['reminders-read']} onChange={on => void consent('reminders-read', on)} data-tai-allowed-toggle="reminders" />} />
       <SettingRow data-tai-allowed-row="mail" label="Counting your new email" help={mailOn ? 'On for the accounts you chose. TAI only counts new email; he never shows who it’s from.' : 'Off. Choose which Mail accounts TAI may count in What TAI can do.'}
         control={<ButtonRow><span className="ui-list-meta" data-tai-allowed-mail-state>{mailOn ? 'On' : 'Off'}</span>{onOpenReaders && <Button size="sm" variant="quiet" onClick={onOpenReaders} data-tai-allowed-mail-open>Choose accounts</Button>}</ButtonRow>} />
+      <SettingRow data-tai-allowed-row="hub-per-job" label="Hub jobs: limit per job" help={`The most one Hub job TAI starts may cost, in dollars. TAI starts the crew on a plan only when its estimate is inside this; otherwise the plan waits for you. ${limitHelp('perJobUsd', 'per job')} Switch the Hub on or off in What TAI can do.`}
+        control={<Field width="sm" aria-label="Hub jobs: dollars per job" inputMode="decimal" placeholder="Not set" value={limitText('perJobUsd')} onChange={e => setLimit('perJobUsd', e.target.value)} data-tai-allowed-hub-limit="per-job" data-set={limits.perJobUsd != null} />} />
+      <SettingRow data-tai-allowed-row="hub-per-day" label="Hub jobs: limit per day" help={`The most all the Hub jobs TAI starts in one day may cost, in dollars. ${limitHelp('perDayUsd', 'per day')}`}
+        control={<Field width="sm" aria-label="Hub jobs: dollars per day" inputMode="decimal" placeholder="Not set" value={limitText('perDayUsd')} onChange={e => setLimit('perDayUsd', e.target.value)} data-tai-allowed-hub-limit="per-day" data-set={limits.perDayUsd != null} />} />
+      {(limitBad('perJobUsd') || limitBad('perDayUsd')) && <p className="ui-note" role="status" data-tai-allowed-hub-limit-bad>Use dollars and cents like 1 or 2.50. The last good amount is kept until then.</p>}
       <SettingRow data-tai-allowed-row="speak-up" label="Speaking up" help="Important only: a reminder or Say you set, a job you asked for finishing while you’re at the Mac, and something due within ten minutes."
         control={<Select label="Speaking up" value={prefs?.speakUp ?? 'important'} options={SPEAK_OPTIONS} disabled={!prefs} onChange={(v: SpeakUp) => void save({ speakUp: v })} data-tai-allowed-select="speak-up" />} />
       <SettingRow data-tai-allowed-row="quiet-hours" label="Quiet hours" help="TAI doesn’t speak up between these times. What he would have said waits for you in Today."

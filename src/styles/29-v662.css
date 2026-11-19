@@ -12,9 +12,12 @@
 .app-shell[data-ui="studio"][data-page="hub-queue"] .main-content,
 .app-shell[data-ui="studio"][data-page="compare-projects"] .main-content {
   overflow: hidden;
-  padding-bottom: 12px;
   min-height: 0;
 }
+/* v6.8.7.5 Gate 0 (F1) — the 12px tail is kept for Compare Projects only. On the Hub pages it out-ranked the fill rule
+   (53-v682: padding-bottom 0) and left the Hub 12px short of the window. Compare Projects is not a fill page, so without
+   this line it would fall back to the 168px composer reserve. */
+.app-shell[data-ui="studio"][data-page="compare-projects"] .main-content { padding-bottom: 12px; }
 .app-shell[data-page="hub"] .main-content > .studio-pagehead,
 .app-shell[data-page="hub-queue"] .main-content > .studio-pagehead { flex: none; }
 /* v6.8.3.3 #3 D-01 — the Hub's height is lost HERE, not inside .hub. A browser

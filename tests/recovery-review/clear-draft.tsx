@@ -1,7 +1,7 @@
 import '../support/setup';
 // v6.6.6.4 Gate C — Clear draft, only for never-run drafts. Through the real
 // clearDraft authority and the real mounted HubWorkspace. $0 — no provider.
-import { role } from '../support/fixtures';
+import { role, openMore } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -81,6 +81,8 @@ await provesAsync({ claim: 'hub.clear_draft', id: 'v6664.c.mounted_button', evid
   const railDraft = rail.find(n => textOf(n).includes('Fresh draft'))!;
   await act(async () => { railDraft.props.onClick(); });
   await act(async () => { await new Promise(res => setTimeout(res, 20)); });
+  /* v6.8.7.5 Gate 3 — Discard draft is in the job's More sheet. */
+  await openMore(r);
   const btn = r.root.findAll(n => n.props['data-discard-draft'] !== undefined && n.type === 'button');
   assert.equal(btn.length, 1, 'Discard draft (v6.6.6.6: one term) is offered on the never-run draft');
   await act(async () => { btn[0].props.onClick(); await new Promise(res => setTimeout(res, 30)); });
@@ -89,6 +91,7 @@ await provesAsync({ claim: 'hub.clear_draft', id: 'v6664.c.mounted_button', evid
   const railRan = r.root.findAll(n => n.type === 'div' && String(n.props.className ?? '').startsWith('hub-job ') && typeof n.props.onClick === 'function').find(n => textOf(n).includes('Ran once'))!;
   await act(async () => { railRan.props.onClick(); });
   await act(async () => { await new Promise(res => setTimeout(res, 20)); });
+  await openMore(r);
   assert.equal(r.root.findAll(n => n.props['data-discard-draft'] !== undefined && n.type === 'button').length, 0, 'never offered on a job with execution history');
   r.unmount();
 });

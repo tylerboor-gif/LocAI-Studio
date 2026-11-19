@@ -12,7 +12,7 @@ export type ReadinessSource =
   | { kind: 'native'; app: 'senses' | 'voice' | 'browser'; module: string; permissionKey?: string }
   | { kind: 'reserved-shortcut'; name: string }
   | { kind: 'lane'; lane: 'apple-cloud' | 'macgpt' }
-  | { kind: 'host'; check: 'navigator' }
+  | { kind: 'host'; check: 'navigator' | 'hub' }
   | { kind: 'not-in-this-build'; reason: string };
 
 export type ConsentSource =
@@ -29,7 +29,12 @@ export interface DeclaredCapability extends Omit<TaiCapability, 'readiness' | 'r
   defaultChoice?: 'free' | 'ask';
   /** Where the owner's on/off switch lives (§4.2.1). */
   switchFrom: 'capability' | 'cloud-pref' | 'not-switchable';
+  /** v6.8.7.5 Gate 8: a switchable capability that is off until the owner turns it on (the Hub). */
+  defaultOff?: boolean;
 }
+
+/** v6.8.7.5 Gate 8: the one capability that may spend, and only inside the owner's limits. */
+export const HUB_CAPABILITY_ID = 'hub.escalate';
 
 const DAY = 86400000;
 const code = { declaredBy: 'code' as const, version: '6.8.6.2' };
@@ -206,11 +211,12 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI ChatGPT', lane: 'macgpt', handler: 'cloud.lane' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'text', maxChars: 24000 },
     effect: 'read', residency: 'third-party-cloud-via-apple', egress: 'This turn’s text goes to OpenAI through Apple’s ChatGPT integration (memory and what TAI has seen only if you allow it).', cost: { basis: 'quota-metered', ref: 'brain:macgpt' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'lane', lane: 'macgpt' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'not-switchable' },
-  // ── declared, not executable in 6.8.6.2 ──
-  { id: 'hub.escalate', title: 'Hand a mission to the Hub', description: 'Send a task to the Hub with its cost and egress disclosed. Arrives in a later build.', method: 'hub-escalation',
-    binding: {}, inputs: { type: 'unknown' }, outputs: { type: 'unknown' }, effect: 'spend', residency: 'provider-cloud', egress: 'Depends on the mission’s models (disclosed before anything runs).', cost: { basis: 'billed', ref: 'Global Ledger' },
-    modelCallable: false, verification: null, provenance: code,
-    readinessFrom: { kind: 'not-in-this-build', reason: 'Hub missions from TAI arrive in a later build.' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
+  // ── the Hub (v6.8.7.5 Gate 8). Off until the owner switches it on; spends only inside the two limits the owner set in
+  //    "What TAI may do without asking" (controls/limits.ts). TAI acts through the Hub's own commands (controls/taiHub.ts). ──
+  { id: HUB_CAPABILITY_ID, title: 'The Hub', description: 'Starts a Hub job from what you say, reports on it, relays a crew question and your answer, and stops it. Off until you switch it on; spends only inside your two limits. Approvals stay yours.', method: 'hub-escalation',
+    binding: { handler: HUB_CAPABILITY_ID }, inputs: { type: 'object', fields: [{ name: 'op', kind: 'string', required: true, description: 'start or go.' }] }, outputs: { type: 'text', maxChars: 400 }, effect: 'spend', residency: 'provider-cloud', egress: 'What you asked for goes to the crew’s model providers, as for any Hub job.', cost: { basis: 'billed', ref: 'Global Ledger' },
+    modelCallable: false, verification: null, provenance: { declaredBy: 'code' as const, version: '6.8.7.5' },
+    readinessFrom: { kind: 'host', check: 'hub' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'capability', defaultOff: true },
 ]);
 
 export const declaredCapability = (id: string) => DECLARED_CAPABILITIES.find(c => c.id === id);

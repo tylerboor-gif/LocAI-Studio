@@ -1,0 +1,227 @@
+// ── hubNextStep.ts (v6.8.7.5 Gate 3b) — ONE NEXT STEP, THE JOB PANEL'S ROWS, THE THREAD'S SHAPE ──
+//
+// Pure functions the Gate 3b screen renders from:
+//   verificationDecision — a job paused because its checks failed: what failed in one sentence, and whether Repair again
+//                          and Accept anyway can be pressed (and why not)
+//   nextStep             — the single thing to click next (Plan, Go, Answer, Decide, Review / Accept, Open artifact); the
+//                          screen pulses exactly that one, and the matching "Needs you" chip
+//   defaultRecipient     — who the reply box talks to: the member who is mid-turn, else the Lead
+//   sendReason           — the plain-words reason a send button is greyed
+//   foldPassingChecks    — runs of passing checks become one line ("11 checks passed · Show")
+//   jobPanel             — the right rail's Job panel rows: crew, checks, money, settings, files
+//   showStageStrip       — whether the Draft › … › Complete strip is shown (Gate 4: large jobs only, from hubSize.ts)
+//
+// Availability still comes from jobActions (hubJobActions.ts) and the repair rules (hubRepair.ts); nothing here decides
+// what is allowed, it only reads it.
+
+import type { HubJob, HubTask } from './hub';
+import { taskDeliveryState, jobArtifactRecords } from './hub';
+import type { JobActionState } from './hubJobActions';
+import type { PrimaryAction } from './hubShell';
+import type { NeedKind } from './hubShell';
+import type { ThreadEntry } from './hubThread';
+import { waitingOnOwner } from './hubThread';
+import { repairRootId, repairCeiling } from './hubRepair';
+import { isCodeChangeProducer, reviewPolicyOf } from './hubLifecycle';
+import { fmtUsd } from './hubCost';
+import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
+import { spendingAuthority } from './fullSendAuthority';
+import { showsStages } from './hubSize';
+import { recheckOffer, type RecheckOffer } from './hubRecheck';
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// ── A job paused for a verification decision ────────────────────────────────
+export interface VerificationDecision {
+  taskId: string;
+  failed: number; notRun: number; total: number;
+  /** Repairs already made in this task's lineage, and the ceiling. */
+  repairs: number; maxRepairs: number;
+  /** "5 of 8 checks failed after 1 repair". */
+  sentence: string;
+  repair: { enabled: boolean; reason?: string; estimate: string };
+  acceptAnyway: { enabled: boolean; reason?: string };
+  artifactId?: string;
+  /** v6.8.7.5 Gate 6a — present when a check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). */
+  recheck?: RecheckOffer;
+}
+
+/** The task waiting for your decision because its checks failed or could not run, if any. */
+export function decisionTask(job: Pick<HubJob, 'tasks'>): HubTask | undefined {
+  return job.tasks.find(t => t.status === 'review' && taskDeliveryState(t) === 'verification-needs-attention');
+}
+
+export function verificationDecision(job: HubJob, opts: { busy?: boolean } = {}): VerificationDecision | null {
+  const t = decisionTask(job);
+  if (!t) return null;
+  const checks = t.checkResults ?? [];
+  const failed = checks.filter(c => !c.passed && !c.inconclusive).length;
+  const notRun = checks.filter(c => c.inconclusive).length;
+  const root = repairRootId(t);
+  const repairs = job.tasks.filter(x => x.id !== root && repairRootId(x) === root).length;
+  const maxRepairs = repairCeiling(t, job.settings.maxRepairs);
+  const after = repairs ? ` after ${plural(repairs, 'repair')}` : '';
+  const sentence = checks.length === 0 ? `The checks did not run${after}`
+    : failed ? `${failed} of ${plural(checks.length, 'check')} failed${after}`
+      : `${notRun} of ${plural(checks.length, 'check')} could not run${after}`;
+  const rootTask = job.tasks.find(x => x.id === root);
+  const est = t.estimateUsd ?? rootTask?.estimateUsd;
+  const repairReason = opts.busy ? 'The job is still working.'
+    : repairs >= maxRepairs ? `The repair limit is reached (${repairs} of ${maxRepairs}). Revise the plan, or raise the repair limit in Job settings.`
+      : undefined;
+  const code = isCodeChangeProducer(job, t);
+  const recheck = recheckOffer(job, t.id, opts);
+  return {
+    taskId: t.id, failed, notRun, total: checks.length, repairs, maxRepairs, sentence,
+    repair: { enabled: !repairReason, reason: repairReason, estimate: typeof est === 'number' && est > 0 ? `est ${fmtUsd(est)}` : 'estimate pending' },
+    acceptAnyway: code ? { enabled: false, reason: 'A code change’s required checks cannot be accepted away. Repair it or revise the plan.' }
+      : opts.busy ? { enabled: false, reason: 'The job is still working.' } : { enabled: true },
+    artifactId: t.producedArtifactIds?.[0] ?? t.verifiedArtifactIds?.[0],
+    ...(recheck ? { recheck } : {}),
+  };
+}
+
+// ── The single next thing to click ──────────────────────────────────────────
+export type NextKind = 'plan' | 'go' | 'answer' | 'decide' | 'review' | 'accept' | 'open-artifact';
+export interface NextStep {
+  kind: NextKind;
+  /** Where the pulse goes: the header's primary button (and the rail's copy of it), or a member question's Answer. */
+  target: 'primary' | 'answer';
+  questionId?: string;
+  /** The "Needs you" chip that pulses with it, when there is one. */
+  need?: NeedKind;
+}
+
+const PRIMARY_NEXT: Partial<Record<PrimaryAction['kind'], { kind: NextKind; need?: NeedKind }>> = {
+  plan: { kind: 'plan' }, 'plan-again': { kind: 'plan' },
+  go: { kind: 'go', need: 'plan' }, run: { kind: 'go' },
+  decide: { kind: 'decide', need: 'decision' },
+  'review-task': { kind: 'review', need: 'result' }, 'review-result': { kind: 'review', need: 'result' },
+  'accept-task': { kind: 'accept', need: 'result' }, 'accept-result': { kind: 'accept', need: 'result' },
+  'open-result': { kind: 'open-artifact' },
+};
+
+/**
+ * One at a time. A member waiting on your answer comes first (the work is stopped on it); otherwise the header's primary
+ * action, when it is one of the steps you take (Stop, Cancel and Reopen are not "next steps") and it can be pressed.
+ */
+export function nextStep(job: HubJob, primary: PrimaryAction | null): NextStep | null {
+  const q = waitingOnOwner(job).questions[0];
+  if (q) return { kind: 'answer', target: 'answer', questionId: q.id, need: 'question' };
+  if (!primary || !primary.enabled) return null;
+  const m = PRIMARY_NEXT[primary.kind];
+  return m ? { kind: m.kind, target: 'primary', ...(m.need ? { need: m.need } : {}) } : null;
+}
+
+// ── The reply box ────────────────────────────────────────────────────────────
+/** The member who is mid-turn, else the Lead (else the only member). */
+export function defaultRecipient(job: Pick<HubJob, 'roles'>, midTurn: readonly string[]): string | undefined {
+  const live = midTurn.find(id => job.roles.some(r => r.id === id));
+  if (live) return live;
+  return (job.roles.find(r => r.kind === 'lead') ?? (job.roles.length === 1 ? job.roles[0] : undefined))?.id;
+}
+
+/** Why a send button is greyed, in plain words. Undefined when it can be pressed. */
+export function sendReason(job: Pick<HubJob, 'roles'>, toId: string, mode: 'queue' | 'steer' | 'ask', midTurn: readonly string[], action: JobActionState): string | undefined {
+  if (action.enabled) return undefined;
+  const name = (id: string) => job.roles.find(r => r.id === id)?.name ?? id;
+  if (mode === 'steer') {
+    const live = midTurn.filter(id => job.roles.some(r => r.id === id));
+    if (!live.length) return 'Nobody is mid-turn, so there is nothing to steer.';
+    if (!live.includes(toId)) return `${name(toId)} is not mid-turn; ${live.map(name).join(' and ')} ${live.length === 1 ? 'is' : 'are'}. Pick ${live.length === 1 ? 'them' : 'one'} under To to steer.`;
+  }
+  return action.reason;
+}
+
+// ── The conversation's shape ─────────────────────────────────────────────────
+export type ThreadItem = { kind: 'entry'; entry: ThreadEntry } | { kind: 'passed'; id: string; entries: ThreadEntry[] };
+const isPassingCheck = (e: ThreadEntry) => (e.kind === 'check' || e.kind === 'acceptance') && e.status === 'pass';
+
+/** Two or more passing checks in a row become one line. Each failed or not-run check keeps its own line. */
+export function foldPassingChecks(entries: readonly ThreadEntry[]): ThreadItem[] {
+  const out: ThreadItem[] = [];
+  let run: ThreadEntry[] = [];
+  const flush = () => {
+    if (run.length >= 2) out.push({ kind: 'passed', id: `passed:${run[0].id}`, entries: run });
+    else for (const e of run) out.push({ kind: 'entry', entry: e });
+    run = [];
+  };
+  for (const e of entries) {
+    if (isPassingCheck(e)) { run.push(e); continue; }
+    flush();
+    out.push({ kind: 'entry', entry: e });
+  }
+  flush();
+  return out;
+}
+
+export const passedLine = (n: number) => `${plural(n, 'check')} passed`;
+
+// ── The right rail's Job panel ───────────────────────────────────────────────
+export interface CrewRow { roleId: string; name: string; icon?: string; doing: string; live: boolean; waiting: boolean }
+export interface JobPanelRows {
+  crew: CrewRow[];
+  checks: { passed: number; total: number; label: string };
+  money: { label: string; settled: string; limit: string };
+  settings: { runs: string; spending: string; crew: string };
+  files: Array<{ id: string; title: string; revision: number }>;
+}
+
+/** The checks that still stand: a task's results until a repair replaced it, plus the latest result per criterion. */
+export function standingChecks(job: Pick<HubJob, 'tasks' | 'acceptanceEvidence'>): { passed: number; total: number } {
+  const replaced = new Set(job.tasks.map(t => t.repairOfTaskId).filter((id): id is string => !!id));
+  let passed = 0, total = 0;
+  for (const t of job.tasks) {
+    if (replaced.has(t.id)) continue;
+    for (const c of t.checkResults ?? []) { total++; if (c.passed && !c.inconclusive) passed++; }
+  }
+  const latest = new Map<string, { status: string; at: number }>();
+  for (const r of job.acceptanceEvidence ?? []) { const prev = latest.get(r.criterionId); if (!prev || r.at >= prev.at) latest.set(r.criterionId, { status: r.status, at: r.at }); }
+  for (const r of latest.values()) { total++; if (r.status === 'PASS') passed++; }
+  return { passed, total };
+}
+
+const REVIEW_WORDS = { 'final-output': 'review at the end', 'every-task': 'review every task', off: 'no review' } as const;
+
+export function jobPanel(job: HubJob, midTurn: readonly string[]): JobPanelRows {
+  const asked = new Set(waitingOnOwner(job).questions.map(q => q.roleId));
+  const crew = job.roles.map(r => {
+    const mine = job.tasks.filter(t => (t.workerOverride?.executionRoleId ?? t.roleId) === r.id);
+    const doing = mine.find(t => t.status === 'doing');
+    const live = midTurn.includes(r.id);
+    const waiting = asked.has(r.id);
+    const todo = mine.filter(t => t.status === 'todo').length;
+    const review = mine.filter(t => t.status === 'review').length;
+    const words = waiting ? 'Waiting on your answer'
+      : doing ? `Working on “${doing.title}”`
+        : review ? `${plural(review, 'result')} waiting for you`
+          : todo ? `${plural(todo, 'task')} to do`
+            : mine.length ? (mine.every(t => t.status === 'done') ? 'Done' : `${plural(mine.length, 'task')}`)
+              : r.kind === 'lead' ? 'Leads the crew' : 'No tasks yet';
+    return { roleId: r.id, name: r.name, icon: r.icon, doing: words, live: live || !!doing, waiting };
+  });
+  const { passed, total } = standingChecks(job);
+  const authority = spendingAuthority(job);
+  const settled = spendTruthLabel(jobSpendTruth(job));
+  const limitUsd = authority.targetUsd;
+  const limit = limitUsd > 0 ? `${fmtUsd(limitUsd)} ${authority.knownCeilingMode === 'hard' ? 'limit' : 'target'}` : 'no limit';
+  const parallel = Math.max(1, job.settings.maxParallel || 1);
+  const policy = job.settings.buildCrew?.recoveryPolicy ?? (job.settings.buildCrew?.autoFailover ? 'cost-aware' : 'ask');
+  return {
+    crew,
+    checks: { passed, total, label: total ? `${passed} of ${total} passed` : 'No checks yet' },
+    money: { settled, limit, label: limitUsd > 0 ? `${settled} of ${limit}` : `${settled} · no limit` },
+    settings: {
+      runs: `${parallel === 1 ? 'One at a time' : `${parallel} at once`} · ${REVIEW_WORDS[reviewPolicyOf(job.settings)]}`,
+      spending: `${authority.knownCeilingMode === 'hard' ? 'Hard stop' : 'Advisory'} · ${limitUsd > 0 ? `target ${fmtUsd(limitUsd)}` : 'no target'}`,
+      crew: `${plural(job.roles.length, 'member')} · ${policy === 'ask' ? 'asks you if a worker stops' : policy === 'resume-same' ? 'resumes the same worker' : 'cost-aware failover'}`,
+    },
+    files: jobArtifactRecords(job).map(r => ({ id: r.id, title: r.title, revision: r.revision })),
+  };
+}
+
+// ── The stage strip ──────────────────────────────────────────────────────────
+/** v6.8.7.5 Gate 4 — size decides (hubSize.ts): the Draft › … › Complete strip belongs to large jobs (code jobs, build-from-plan). */
+export function showStageStrip(job: Pick<HubJob, 'tasks' | 'estimate' | 'codeJob' | 'settings' | 'repairContext'>): boolean {
+  return showsStages(job);
+}

@@ -1,0 +1,62 @@
+/* ── 84-hub-next-step.css (v6.8.7.5 Gate 3b) — one next step, the rail's Job panel, the thread's shape ──
+   The pulsing ring around the single next thing to click (a steady outline under reduced motion), the right rail's
+   Job panel, plain-words send reasons, the folded passing checks and the decision card, the artifact's full-window
+   Expand and the permission request anchored at the top of the stage. Theme variables only. */
+
+/* The one next step. */
+.hub-next { display: inline-flex; border-radius: 10px; }
+.is-next { animation: hub-next-pulse 1.6s ease-out infinite; }
+@keyframes hub-next-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 60%, transparent); }
+  70% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--ui-accent) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 0%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-next { animation: none; outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+}
+
+/* The right rail's Job panel takes the place of the generic tab note. */
+.srail:has([data-hub-job-panel]) .srail-note { display: none; }
+.hub-job-panel { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 10px; min-width: 0; }
+.hub-jp-group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hub-jp-h { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 2px; }
+.hub-jp-sentence { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.hub-jp-primary { display: flex; flex-wrap: wrap; gap: 6px; }
+.hub-jp-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; min-width: 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.hub-jp-row:hover, .hub-jp-row:focus-visible { border-color: var(--ui-glass-border); background: color-mix(in srgb, var(--ui-accent) 6%, transparent); }
+.hub-jp-k { font-weight: 600; flex: 0 0 auto; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-jp-v { color: var(--text-dim); min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.hub-jp-row.is-live .hub-jp-v { color: var(--text); }
+.hub-jp-file { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 8px; font-size: 12.5px; min-width: 0; }
+
+/* A greyed send button says why, in plain words, beside the buttons. */
+.hub-thread-why { font-size: 12px; color: var(--text-dim); margin: 4px 0 0; }
+.hub-thread-why p { margin: 2px 0; }
+
+/* Passing checks fold into one line. */
+.hub-thread-entry.k-passed .hub-thread-title { color: var(--text-dim); }
+.hub-thread-list.is-nested { margin: 4px 0 0 12px; padding: 0; }
+
+/* The decision card closes the thread when checks failed and the job waits on you. */
+.hub-thread-entry.k-decision { list-style: none; margin-top: 10px; }
+.hub-decision { padding: 10px 12px; }
+.hub-decision-sentence { font-weight: 650; margin-bottom: 8px; }
+.hub-decision-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Recovery advice is a neutral note: nothing has failed. */
+.hub-note { font-size: 12px; color: var(--text-dim); border: 1px solid var(--ui-glass-border); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.hub-note strong { color: var(--text); }
+.hub-note ul { margin: 4px 0 0; padding-left: 16px; }
+
+/* Expand: the artifact opens as a full-window sheet. The frame fills what is left under the sheet's header, so the page
+   inside does not scroll within a small box. Esc or Collapse closes it (focus returns to Expand). */
+.hub-main .hub-stage:has(.artifact-viewer.is-expanded) { position: fixed; inset: 0; top: 0; z-index: 1300; margin: 0; padding: 10px 16px 12px; display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
+.hub-stage:has(.artifact-viewer.is-expanded) .hub-stage-artifact { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.artifact-viewer.is-expanded { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.artifact-viewer.is-expanded .artifact-stage-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.artifact-viewer.is-expanded .artifact-frame { flex: 1 1 auto; min-height: 0; height: auto; }
+
+/* A permission request from the page is anchored at the top edge of the stage, over the artifact, never below it. */
+.artifact-stage-box { position: relative; min-width: 0; }
+.rt-perm-overlay { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; pointer-events: none; }
+.rt-perm-slot { pointer-events: auto; width: min(560px, 100%); border-radius: 12px; background: var(--bg2); max-height: 70%; overflow: auto; }

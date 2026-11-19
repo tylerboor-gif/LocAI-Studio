@@ -38,9 +38,14 @@ await provesAsync({claim:'v6821.hub.guided_defaults_owner_flow',id:'v6821.draft.
   await ensureProjectsLoaded();setProjects([]);setJobs([]);
   let r!:TestRenderer.ReactTestRenderer;
   await act(async()=>{r=TestRenderer.create(<HubWorkspace engine={{getConnections:()=>liveConnections,onSpend:()=>{},runTurn:async()=>{}} as never} catalogs={catalogs} connections={liveConnections}/>,{createNodeMock:()=>({focus(){},scrollIntoView(){},getBoundingClientRect:()=>({top:0,left:0,width:0,height:0})})});});
+  /* v6.8.7.5 Gate 6a — with no jobs the box is the first screen; the guided draft is one press away, "Set it up by hand". */
+  assert.equal(r.root.findAll(n=>n.props?.['data-brief-box']!==undefined).length>0,true);
+  await act(async()=>r.root.findAll(n=>n.type==='button'&&n.props['data-brief-by-hand']!==undefined)[0].props.onClick());
   assert.deepEqual(r.root.findByType(Composer).props.connections,liveConnections);
   const button=r.root.findAll(n=>n.type==='button'&&text(n).includes('New job'))[0];assert.ok(button);
   await act(async()=>button.props.onClick());
+  /* v6.8.7.5 Gate 4 — ＋ New job opens the one box; the guided draft is "Set it up by hand". */
+  await act(async()=>r.root.findAll(n=>n.type==='button'&&n.props['data-brief-by-hand']!==undefined)[0].props.onClick());
   const draft=getJobs().find(j=>j.name==='Untitled job')!;assert.ok(draft);assert.equal(draft.workspaceKind,'standalone');assert.equal(draft.settings.maxParallel,1);assert.equal(draft.settings.jobCeilingUsd,2);assert.equal(draft.settings.reviewPolicy,'final-output');assert.equal(draft.settings.fullSend,undefined);assert.equal(draft.settings.execution,undefined);assert.equal(sent,0);
   await act(async()=>r.unmount());
 });

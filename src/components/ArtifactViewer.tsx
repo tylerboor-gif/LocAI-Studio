@@ -1,13 +1,17 @@
 import { MissionActionButton } from './MissionHeader';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { openCounter, isFirstOpen, probeRowWriter, HUB_OPEN_SUITE, OPEN_WINDOW_MS, type OpenRow } from '../utils/hubProbeRows';
+import { subscribeReplay, currentReplay, continueReplay, stopReplay, replayProgram, replayStepText, type ReplayProgress } from '../utils/artifactReplay';
 import { emitHubEvent, artifactPreviewAllowed } from '../utils/hub';
 import { RUNTIME_GUEST_SHIM } from '../utils/artifactRuntimeGuest';
 import { ARTIFACT_SANDBOX } from '../utils/interactiveArtifact';
+import { ArtifactHostLine } from './ArtifactHostLine';
 import { openRuntimeSession, endRuntimeSession, runtimeSession } from '../utils/artifactRuntimeHost';
 import { connectRuntimePort, denyPendingForSession, productionRuntimeDeps, setRuntimeLifecycleReporter } from '../utils/runtimeDeps';
-import { RuntimeSessionPanel } from './RuntimePanel';
+import { RuntimeSessionPanel, RuntimePermissionOverlay } from './RuntimePanel';
 import { loadArtifactSnapshot } from '../utils/artifactSnapshots';
-import { recordExecution } from '../utils/telemetry';
+import { ownerPlayLedgerRow } from '../utils/runtimeSpendRow';
+import { recordLedger } from '../utils/ledger';
 import { useEscape, usePinnedArtifactFiles } from '../utils/hubUiHelpers';
 import type { ChatProject } from '../utils/projectChat';
 import { standaloneInteractiveRecords, type HubJob } from '../utils/hub';
@@ -88,7 +92,13 @@ export function ArtifactViewer({
   /* v6.6.6.9 reissue — the durable output checkpoint precedes ANY artifact execution. */
   const gate = record ? artifactPreviewAllowed(job ?? undefined, record.id, record.revision) : { allowed: true };
   /* v6.6.6.8 AR2 — the host-owned window.locai v2 shim is injected into every artifact page. */
-  const srcdoc = useMemo(() => manifest && gate.allowed && !pinnedView.loading && !unpinnedStandalone ? `${composeSrcdoc(files, manifest.entry).replace(/<head[^>]*>/i, m => `${m}${PREVIEW_BASELINE_STYLE}${RUNTIME_GUEST_SHIM}`)}${ARTIFACT_GUEST_BRIDGE}${SIZE_REPORTER}` : '', [files, manifest, pinnedView.loading, unpinnedStandalone, gate.allowed]);
+  /* v6.8.7.5 Gate 5 — "Watch this check": a replay requested from the conversation for THIS artifact reloads the page
+     with the check's steps driven at human speed (artifactReplay.ts). A look, not a verdict. */
+  const replayNow = useSyncExternalStore(subscribeReplay, currentReplay, currentReplay);
+  const replay = replayNow && replayNow.artifactId === artifactId ? replayNow : null;
+  const [replayProgress, setReplayProgress] = useState<ReplayProgress | null>(null);
+  useEffect(() => () => stopReplay(), [artifactId]);
+  const srcdoc = useMemo(() => manifest && gate.allowed && !pinnedView.loading && !unpinnedStandalone ? `${composeSrcdoc(files, manifest.entry).replace(/<head[^>]*>/i, m => `${m}${PREVIEW_BASELINE_STYLE}${RUNTIME_GUEST_SHIM}`)}${ARTIFACT_GUEST_BRIDGE}${SIZE_REPORTER}${replay ? replayProgram(replay) : ''}` : '', [files, manifest, pinnedView.loading, unpinnedStandalone, gate.allowed, replay]);
   /* v6.6.6.8 AR2-01/07 — ONE runtime session per iframe load of THIS revision.
      A reload (iframe replaced), a revision change or closing ends it: late
      results are recorded but never delivered, pending prompts are denied. */
@@ -113,16 +123,22 @@ export function ArtifactViewer({
     connectRuntimePort(session, port1, liveRuntimeDeps(manifest), (msg, transfer) => win.postMessage(msg, '*', transfer), port2);
     setBoot(b => ({ ...b, handshake: true }));
   };
+  /* v6.8.7.5 Gate 3b — Expand is a full-window sheet; Esc (or Collapse) closes it and focus returns to Expand. */
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const collapse = () => { setExpanded(false); window.setTimeout(() => expandButton.current?.focus({ preventScroll: true }), 0); };
   const [frameError,setFrameError] = useState('');
   const [exportError, setExportError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [loaderVisible, setLoaderVisible] = useState(false);
   const [tick, setTick] = useState(0);
+  useEffect(() => { if (replay) { setReplayProgress(null); setBoot({ loaded: false, handshake: false, sized: false }); setTick(n => n + 1); } }, [replay?.nonce]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEscape(onClose);
   /* v6.6.2 — responsive stage height. The sandbox reports its content height
      (dimensions only); LocAI clamps it between a sensible minimum and the
      usable Mission Control area. Expand lifts the cap, still bounded. */
   const frame = useRef<HTMLIFrameElement>(null);
+  const openCounts = useRef<ReturnType<typeof openCounter> | null>(null);
+  const writeOpen = useMemo(() => probeRowWriter<OpenRow>(HUB_OPEN_SUITE), []);
   const viewer = useRef<HTMLElement>(null);
   const [availableH,setAvailableH]=useState<number|null>(null);
   const [contentH, setContentH] = useState<number | null>(null);
@@ -136,7 +152,16 @@ export function ArtifactViewer({
     const onMsg = async (e: MessageEvent) => {
       if (!frame.current || !artifactMessageSourceAuthorized(e.source, frame.current.contentWindow)) return;
       const d = e.data as { type?: unknown; height?: unknown } | null;
+      const live = currentReplay();
+      if (d?.type === 'locai-replay' && live && (d as { token?: unknown }).token === live.token) {
+        const m = d as unknown as { state: 'running' | 'done' | 'stopped' | 'reload'; step?: number; next?: number; detail?: string };
+        if (m.state === 'reload' && typeof m.next === 'number') { continueReplay(live.token, m.next); return; }
+        const index = typeof m.step === 'number' && m.step >= 0 ? m.step : live.steps.length - 1;
+        setReplayProgress({ step: index + 1, total: live.steps.length, text: replayStepText(live, index), state: m.state === 'reload' ? 'running' : m.state, detail: m.detail });
+        return;
+      }
       if (d?.type === 'artifact:content-size' && typeof d.height === 'number' && Number.isFinite(d.height)) {
+        openCounts.current?.sizeReport();
         setContentH(Math.max(0, Math.min(MAX_EXPANDED, Math.round(d.height))));
         setBoot(b => (b.sized ? b : { ...b, sized: true }));
         return;
@@ -177,6 +202,21 @@ export function ArtifactViewer({
     measure();return()=>observer.disconnect();
   },[artifactId,expanded]);
   const { height, overflowing } = artifactStageHeight({ contentH, viewportH, expanded, availableH });
+  /* v6.8.7.5 Gate 5 — MEASURE ONLY (the Gate 3b Hold, first-open flicker): in the first five seconds of an open, count the
+     stage's height changes, the frame's size reports and the page scrollbar's toggles, and write one row. Nothing here
+     changes what the viewer does. */
+  useEffect(() => {
+    const counter = openCounter(); openCounts.current = counter;
+    const first = isFirstOpen(`${artifactId}:r${record?.revision ?? 0}`);
+    const t = setTimeout(() => { writeOpen({ ...counter.row(first) }); }, OPEN_WINDOW_MS + 200);
+    return () => { clearTimeout(t); if (openCounts.current === counter) openCounts.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artifactId, record?.revision]);
+  useEffect(() => {
+    openCounts.current?.stageHeight(height);
+    const owner = viewer.current?.closest('.hub-main');
+    if (owner) openCounts.current?.scrollbar(owner.scrollHeight > owner.clientHeight + 1);
+  });
   const ready = isArtifactBootReady(boot, !!manifest?.runtimeRequest);
   useEffect(() => {
     if (ready) { const t = setTimeout(() => setLoaderVisible(false), 150); return () => clearTimeout(t); }
@@ -195,8 +235,12 @@ export function ArtifactViewer({
   }
   const Evidence = headerSummary ? 'details' : 'div';
   return (
-    <section ref={viewer} className={`artifact-viewer${expanded ? ' is-expanded' : ''}`} role="dialog" aria-label={manifest.title} data-artifact-expanded={expanded} data-artifact-ready={ready} data-artifact-preview-state={frameError?'render-error':ready?'ready':'loading'}>
-      {headerSummary && <div className="artifact-viewer-summary">{headerSummary}</div>}
+    <section ref={viewer} className={`artifact-viewer${expanded ? ' is-expanded' : ''}`} role="dialog" aria-modal={expanded || undefined} data-artifact-sheet={expanded ? 'full-window' : undefined} aria-label={manifest.title} data-artifact-expanded={expanded} data-artifact-ready={ready} data-artifact-preview-state={frameError?'render-error':ready?'ready':'loading'}>
+      {/* v6.8.7.5 Gate 6a — the full-window sheet is the artifact. In it the frame was the only part allowed to shrink, so the
+          revision summary, the Runtime II panel (up to eight receipts) and the file list kept their height and the page got
+          what was left: 168 px of a 900 px window, measured with the app's CSS in Chromium. They stay on the stage; the sheet
+          keeps only the header (Collapse, Reload) and the one-line host status, and the frame fills the rest. */}
+      {headerSummary && !expanded && <div className="artifact-viewer-summary">{headerSummary}</div>}
       <header className={`artifact-viewer-head${headerSummary ? ' has-summary' : ''}`}>
         <Evidence className={headerSummary ? 'artifact-viewer-evidence' : undefined}>
           {headerSummary && <summary>Revision evidence · r{manifest.revision}</summary>}
@@ -221,7 +265,7 @@ export function ArtifactViewer({
         <div className="artifact-viewer-actions">
           {showPackageExport&&<button className="btn btn-ghost" disabled={!pinnedView.pinned || exporting} data-artifact-download onClick={async () => { if (!record) return; setExporting(true); setExportError(''); try { const blob = await artifactPackage(record); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${record.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0,80) || 'LocAI-artifact'}-r${record.revision}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); } catch (e) { setExportError(String(e)); } finally { setExporting(false); } }}>Download package</button>}
           {/* C1 — Expand is always available: it FILLS the workspace (overflow or not). */}
-          {<button className="btn btn-ghost" data-artifact-expand data-artifact-overflowing={overflowing} onClick={() => { if (!expanded) { const owner=viewer.current?.closest('.hub-main'); if(owner) owner.scrollTop=0; } setExpanded(v => !v); }} title={expanded?"Restore the previous stage size":"Fill the central workspace"}>{expanded ? 'Collapse' : 'Expand'}</button>}
+          {<button ref={expandButton} className="btn btn-ghost" data-artifact-expand data-artifact-overflowing={overflowing} aria-expanded={expanded} onClick={() => { if (expanded) { collapse(); return; } const owner=viewer.current?.closest('.hub-main'); if(owner) owner.scrollTop=0; setExpanded(true); }} title={expanded?"Back to the stage (Esc)":"Open the artifact in a full-window sheet"}>{expanded ? 'Collapse' : 'Expand'}</button>}
           <button className="btn btn-ghost" onClick={() => { setBoot({ loaded: false, handshake: false, sized: false }); setContentH(null); setFrameError(''); setTick(n => n + 1); }} title="Reload the sandboxed document">Reload</button>
           {!hideClose && <button className="btn btn-ghost" onClick={onClose} title="Close artifact (Esc)">✕ Close</button>}
         </div>
@@ -229,9 +273,18 @@ export function ArtifactViewer({
       {!gate.allowed && <div className="hub-fine" role="status" data-preview-gated>{gate.reason}</div>}
       {frameError && <p role="alert" data-artifact-render-error>{frameError} Reload the preview to try again; saved output and verification are retained.</p>}
       {loaderVisible && srcdoc && <div className="artifact-boot" role="status" aria-live="polite" data-artifact-boot>Loading artifact…</div>}
+      {expanded && <ExpandedEscape onCollapse={collapse} />}
+      {replay && <div className="artifact-replay" role="status" aria-live="polite" data-replay-status={replayProgress?.state ?? 'running'}>
+        <strong>Watching: {replay.title}</strong>
+        <span data-replay-step>{replayProgress ? `Step ${replayProgress.step} of ${replayProgress.total} · ${replayProgress.text}${replayProgress.state === 'done' ? ' · finished' : replayProgress.state === 'stopped' ? ` · stopped here. ${replayProgress.detail ?? ''}` : ''}` : 'Loading the page…'}</span>
+        <button type="button" className="btn btn-ghost" data-replay-stop onClick={() => { stopReplay(); setReplayProgress(null); }}>{replayProgress && replayProgress.state !== 'running' ? 'Close' : 'Stop watching'}</button>
+      </div>}
+      <div className="artifact-stage-box" data-artifact-stage-box>
+      {/* v6.8.7.5 Gate 3b — a permission request from the page sits at the stage's top edge, over the artifact. */}
+      <RuntimePermissionOverlay sessionId={runtimeSessionId} />
       <iframe
         ref={frame}
-        style={{ height, opacity: ready ? 1 : 0, pointerEvents: ready ? 'auto' : 'none' }}
+        style={{ height: expanded ? undefined : height, opacity: ready ? 1 : 0, pointerEvents: ready ? 'auto' : 'none' }}
         inert={!ready}
         tabIndex={ready ? 0 : -1}
         aria-hidden={!ready}
@@ -245,13 +298,21 @@ export function ArtifactViewer({
         referrerPolicy="no-referrer"
         className="artifact-frame"
       />
+      </div>
       {exportError && <p role="alert">{exportError}</p>}
-      <RuntimeSessionPanel sessionId={runtimeSessionId} />
-      <footer className="artifact-viewer-files">
+      <ArtifactHostLine sessionId={runtimeSessionId} />
+      {!expanded && <RuntimeSessionPanel sessionId={runtimeSessionId} prompts={false} />}
+      {!expanded && <footer className="artifact-viewer-files">
         {manifest.files.map(name => <span key={name}>{name}</span>)}
-      </footer>
+      </footer>}
     </section>
   );
+}
+
+/** While the full-window sheet is open, Esc collapses it (the newest Escape handler wins) instead of closing the artifact. */
+function ExpandedEscape({ onCollapse }: { onCollapse: () => void }) {
+  useEscape(onCollapse);
+  return null;
 }
 
 export function ArtifactResultCard({
@@ -312,6 +373,7 @@ function liveRuntimeDeps(manifest: import('../utils/interactiveArtifact').Intera
       const r = await handleArtifactStateRequest({ request: { protocol: ARTIFACT_BRIDGE_PROTOCOL, type: 'request', requestId: `rt${Date.now().toString(36)}`, capability: a.capability, payload: a.payload } as never, manifest, artifactId: a.artifactId, revision: a.revision });
       return { ok: r.ok, value: r.value, error: r.error };
     },
-    recordSpend: r => { recordExecution({ surface: 'artifact-runtime', provider: r.provider, model: r.model, usd: r.usd, spendClassification: r.usd == null ? 'unknown' : 'measured', jobId: `artifact:${r.artifactId}`, taskId: `r${r.revision}` } as never); },
+    /* v6.8.7.5 Gate 6a — a ledger row (which also records telemetry), filed under the job that made the artifact. */
+    recordSpend: r => { recordLedger(ownerPlayLedgerRow(r)); },
   });
 }

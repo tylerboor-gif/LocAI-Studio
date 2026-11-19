@@ -52,7 +52,12 @@ export interface Job {
   turnOnly?: boolean;
   /** J1: why a queued job is waiting (a fixed code; its progress line says it in words). Absent once it runs. */
   waitReason?: JobWaitReason;
+  /** v6.8.7.5 Gate 8: this row is the TAI view of a Hub job TAI started (the Hub's id). Its work runs in the Hub; the
+   *  queue never starts, pauses or re-runs it, and it is not written to the jobs store (the Hub keeps the job). */
+  hub?: { jobId: string };
 }
+/** v6.8.7.5 Gate 8: what a mirrored row shows. Everything comes from the other record; the queue only displays it. */
+export interface MirrorRow { id: string; kind: string; title: string; state: JobState; progress: string; result?: string | null; error?: string | null; createdAt: number; sessionId?: string | null; hub: { jobId: string } }
 /** J1: why a queued job waits. `turn`: Ty or TAI is talking. `heavy-job`: another heavy job has the one heavy slot.
  *  `quiet`: a moment after Ty last spoke. `idle`: TAI's own work waits for the Mac to be idle (and the governor). */
 export type JobWaitReason = 'turn' | 'heavy-job' | 'quiet' | 'idle';
@@ -131,6 +136,11 @@ export interface JobQueue {
   mark(id: string, patch: Partial<Pick<Job, 'seen' | 'delivered' | 'state' | 'progress' | 'offeredAgain'>>): Job | null;
   /** Put rows read from the store on the board (after a restart). They are never started from here. */
   adopt(rows: readonly Job[]): void;
+  /** v6.8.7.5 Gate 8: show (or update) a job whose work runs elsewhere: a Hub job TAI started. Never started from here.
+   *  `standDown` is called by Stop (`stopAll`): TAI stops acting on that job by itself; the other record decides the rest. */
+  mirror(row: MirrorRow, standDown?: () => void): Job;
+  /** Take a mirrored row off the board (its job no longer exists). */
+  unmirror(id: string): void;
   subscribe(fn: () => void): () => void; readonly version: number;
 }
 
@@ -143,6 +153,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
   const board = new Map<string, Job>();              // every job known, newest last
   const turns = new Set<string>();
   const listeners = new Set<() => void>();
+  const mirrors = new Map<string, (() => void) | undefined>();   // Gate 8: rows whose work runs elsewhere
   let version = 0, lastTurnEnd = -Infinity, wake: unknown = null, turnSeq = 0;
   /** C1: a turn holds this job (once per turn). Returns whether it was newly held. */
   const holdMark = (e: Entry) => { if (e.heldBy === turnSeq) return false; e.heldBy = turnSeq; e.job.held = (e.job.held ?? 0) + 1; return true; };
@@ -153,7 +164,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     board.set(job.id, job);
     if (board.size > KEEP_FINISHED + entries.size) for (const [id, j] of board) { if (board.size <= KEEP_FINISHED + entries.size) break; if (!entries.has(id) && j.state !== 'waiting-on-you') board.delete(id); }
     version++;
-    try { void deps.persist?.({ ...job, activityIds: [...job.activityIds] }); } catch { /* a row that could not be kept never fails a job */ }
+    if (!mirrors.has(job.id)) { try { void deps.persist?.({ ...job, activityIds: [...job.activityIds] }); } catch { /* a row that could not be kept never fails a job */ } }   // a mirrored row is a view: the Hub keeps the job
     for (const fn of [...listeners]) { try { fn(); } catch { /* a reader never breaks a job */ } }
   };
   const heavyRunning = () => [...entries.values()].filter(e => e.job.state === 'running' && e.job.heavy);
@@ -305,7 +316,12 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       just.why = 'never-mind'; just.progress = 'Cancelled.'; changed(just);
       return { ...just };
     },
-    stopAll(why = 'owner-stop') { const ids = [...entries.keys()]; for (const id of ids) queue.cancel(id, why); return ids.length; },
+    stopAll(why = 'owner-stop') {
+      const ids = [...entries.keys()]; for (const id of ids) queue.cancel(id, why);
+      // Gate 8: Stop also ends what TAI does by itself on a mirrored job (pressing Go, answering for you). Nothing resumes it.
+      for (const [id, standDown] of mirrors) { const j = board.get(id); if (j && (j.state === 'running' || j.state === 'waiting-on-you' || j.state === 'queued')) { try { standDown?.(); } catch { /* the other record reports its own failures */ } } }
+      return ids.length;
+    },
     jobs: () => [...board.values()].map(j => ({ ...j, activityIds: [...j.activityIds] })),
     get: id => { const j = board.get(id); return j ? { ...j, activityIds: [...j.activityIds] } : null; },
     running(o = {}) {
@@ -314,13 +330,27 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     },
     mark(id, patch) {
       const j = board.get(id);
-      if (!j || entries.has(id) && patch.state) return null;       // a live job's state is the queue's
+      if (!j || (entries.has(id) || mirrors.has(id)) && patch.state) return null;       // a live job's state is the queue's; a mirrored row's is the Hub's
       Object.assign(j, patch);
       if (patch.state && ['done', 'failed', 'cancelled'].includes(patch.state)) j.endedAt ??= now();
       changed(j);
       return { ...j };
     },
     adopt(rows) { for (const r of rows) if (!board.has(r.id)) { board.set(r.id, { ...r, activityIds: [...(r.activityIds ?? [])] }); } version++; for (const fn of [...listeners]) { try { fn(); } catch { /* a reader never breaks a job */ } } },
+    mirror(row, standDown) {
+      mirrors.set(row.id, standDown);
+      const prev = board.get(row.id), ended = row.state === 'done' || row.state === 'failed' || row.state === 'cancelled';
+      const next: Job = { ...(prev ?? { activityIds: [], startedAt: row.createdAt, endedAt: null, turnId: null, delivered: 'board' as const, seen: false, offeredAgain: false, restricted: false }),
+        id: row.id, kind: row.kind, title: row.title.slice(0, 200), state: row.state, progress: row.progress.slice(0, 200), result: row.result ?? null, error: row.error ?? null,
+        origin: 'conversation', heavy: false, createdAt: row.createdAt, sessionId: row.sessionId ?? prev?.sessionId ?? null, hub: { jobId: row.hub.jobId } } as Job;
+      next.endedAt = ended ? (prev?.endedAt ?? now()) : null;
+      // A new thing to look at (it now waits on Ty, or it ended) is unseen again; anything else keeps what he has seen.
+      if (prev && prev.state !== next.state && (next.state === 'waiting-on-you' || ended)) next.seen = false;
+      const same = prev && prev.state === next.state && prev.progress === next.progress && prev.title === next.title && prev.result === next.result && prev.error === next.error;
+      if (!same) changed(next);
+      return { ...next, activityIds: [...next.activityIds] };
+    },
+    unmirror(id) { if (!mirrors.delete(id)) return; if (board.delete(id)) { version++; for (const fn of [...listeners]) { try { fn(); } catch { /* a reader never breaks a job */ } } } },
     subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     get version() { return version; },
   };

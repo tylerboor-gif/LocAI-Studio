@@ -1,7 +1,7 @@
 // v6.6.6.4 Gate B — Mission Control composition, through the REAL mounted
 // HubWorkspace + the REAL BannerSlot it publishes into. $0 — no provider.
 import '../support/setup';
-import { heldEngine, role, until } from '../support/fixtures';
+import { heldEngine, role, until, openBoardTab, openMore, openMoreDom } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import {createRoot} from 'react-dom/client';
@@ -30,6 +30,7 @@ async function mountWith(job: HubJob, engine: HubEngineDeps = noEngine): Promise
   let r!: R;
   await act(async () => { r = TestRenderer.create(<><BannerSlot /><HubWorkspace engine={engine} catalogs={{} as never} connections={[]} active /></>, { createNodeMock: () => ({ focus() {}, scrollIntoView() {}, addEventListener() {}, removeEventListener() {}, contains: () => false, getBoundingClientRect: () => ({ top: 0, left: 0, width: 0, height: 0 }) }) }); });
   await settle();
+  await openBoardTab(r, { ifPresent: true });
   return r;
 }
 const task = (id: string, roleId: string, over: Partial<HubTask> = {}): HubTask => ({ id, title: id, detail: 'x', roleId, status: 'todo', dependsOn: [], createdBy: 'lead', order: 0, spendUsd: 0, ...over });
@@ -40,7 +41,8 @@ const baseJob = (name: string) => {
 };
 
 await provesAsync({ claim: 'hub.mission_composition', id: 'v6664.b.composition', evidence: 'production-mount', sourceRef: 'src/components/HubWorkspace.tsx usePublishBanner(mc-compose) + hub-actions-bar' }, async () => {
-  const j = baseJob('Tickets (3)'); j.tasks = [task('T1', 'a'), task('T2', 'b')]; j.status = 'planned';
+  /* v6.8.7.5 Gate 4 — the stage strip belongs to large jobs (hubSize.ts), so this fixture is a code job. */
+  const j = baseJob('Tickets (3)'); j.codeJob = { mode: 'fix' } as never; j.tasks = [task('T1', 'a'), task('T2', 'b'), task('T3', 'c')]; j.status = 'planned';
   const r = await mountWith(j);
   const compose = byAttr(r, 'data-mission-compose')[0];
   assert.ok(compose, 'the Mission composition renders in the title row (BannerSlot)');
@@ -68,11 +70,12 @@ await provesAsync({ claim: 'hub.mission_composition', id: 'v6664.b.no_slabs_acti
   const ready = baseJob('Ready'); ready.tasks = [task('T1', 'a', { estimateUsd: 0.1 })]; ready.status = 'planned'; ready.estimate = { ...ready.estimate, job: 0.1 };
   let r = await mountWith(ready);
   assert.equal(deriveJobPhase(J(ready.id)), 'awaiting-approval');
-  // v6.6.6.5 Gate H — the approval summary is a compact popup pill on the LEFT; Approve & run stays in the fixed right cluster.
-  const approvalChip = byAttr(r, 'data-context-chip').find(n => n.props['data-context-chip'] === 'approval')!;
-  assert.ok(approvalChip && /1 task · est \$0\.10/.test(textOf(approvalChip)), 'approval summary is a compact pill');
-  assert.ok(approvalChip.findAll(n => typeof n.type === 'string' && n.props['data-approval-summary'] !== undefined).length === 1, 'details live in its popup');
-  assert.ok(byAttr(r, 'data-approve-plan').length === 1, 'Approve & run is still offered in the action cluster');
+  // v6.8.7.5 Gate 3b — the approval summary left the centre: the estimate rides the one Go button, the rest (blockers,
+  // spend, checks) is the right rail's Job panel (proven mounted in tests/mounted-ui/v6875-hub-next-step.tsx). Still no slab.
+  assert.equal(byAttr(r, 'data-context-chip').find(n => n.props['data-context-chip'] === 'approval'), undefined, 'no approval pill under the tabs');
+  assert.equal(byAttr(r, 'data-approval-summary').length, 0, 'and no approval details in the centre');
+  assert.ok(byAttr(r, 'data-approve-plan').length === 1, 'Go is still offered in the action cluster');
+  assert.match(textOf(byAttr(r, 'data-approve-plan')[0]), /^Go · est \$0\.10$/, 'the button says what the status says, with the estimate the pill showed');
   assert.equal(r.root.findAll(n => typeof n.props?.className === 'string' && /\bhub-attention\b/.test(n.props.className) && /Plan ready/.test(textOf(n))).length, 0, 'no "Plan ready" slab');
   r.unmount();
   // Blocked: the blocker content and EVERY action survive inside the chip.
@@ -147,6 +150,7 @@ await provesAsync({claim:['execution.ui.per_worker_environment_truth','hub.plan.
  let r!:R;await act(async()=>{r=TestRenderer.create(<MountedBoard/>);});
  const clickWorker=async(id:string)=>act(async()=>byAttr(r,'data-worker-card',id)[0].props.onClick());
  await clickWorker('a');assert.equal(byAttr(r,'data-worker-inspector').length,1);assert.equal(byAttr(r,'data-worker-inspector')[0].props['data-worker-inspector'],'a');
+ /* v6.8.7.5 Gate 2 — the popover opens on the member's conversation; its settings are behind the Settings button. */await act(async()=>byAttr(r,'data-worker-inspector')[0].findByProps({'data-face-toggle':true}).props.onClick());
  assert.match(JSON.stringify(r.toJSON()),/advice only/);assert.equal(J(j.id).roles[0].tools.hostedShell,undefined);const chip=r.root.findAll(n=>n.type==='button'&&/shell/i.test(n.props.title??''))[0];assert.ok(chip);await act(async()=>chip.props.onClick());assert.equal(J(j.id).roles[0].tools.hostedShell,true);
  const taskCard=r.root.findAll(n=>n.props.className?.startsWith('hub-task s-')&&typeof n.type==='string')[0];await act(async()=>taskCard.props.onClick());assert.equal(byAttr(r,'data-worker-inspector').length,1);assert.equal(r.root.findAll(n=>n.type==='aside'&&n.props.className==='hub-task-inspector').length,1);
  await clickWorker('b');assert.equal(byAttr(r,'data-worker-inspector').length,1);assert.equal(byAttr(r,'data-worker-inspector')[0].props['data-worker-inspector'],'b');assert.match(JSON.stringify(r.toJSON()),/Antigravity/);assert.equal(r.root.findAll(n=>n.type==='aside'&&n.props.className==='hub-task-inspector').length,1);
@@ -157,25 +161,34 @@ await provesAsync({claim:['hub.ui.setup_grid_2x2','hub.ui.revise_setup_revise_pl
  const j=baseJob('Revision controls');j.status='planned';j.tasks=[task('T1','a')];j.totalUsd=.2;j.planText='Paid plan';setJobs([j]);
  /* v6.7.9.2 — the Revise plan sheet portals into the document, so this lifecycle is mounted with react-dom. */
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);await act(async()=>root.render(<><BannerSlot /><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active /></>));await settle();
- assert.equal(host.querySelector('[data-return-to-draft]')?.textContent,'Revise setup');const revise=host.querySelector('[data-return-to-plan]') as HTMLButtonElement;assert.equal(revise.textContent,'Revise plan');assert.match(revise.title,/paid spend/);await act(async()=>revise.click());assert.equal(J(j.id).totalUsd,.2);assert.equal(J(j.id).planText,'Paid plan');
+ /* v6.8.7.5 Gate 3 — Revise setup / Revise plan live in the More sheet (it portals into the document). */await openMoreDom(host);
+ assert.equal(document.querySelector('[data-return-to-draft]')?.textContent,'Revise setup');const revise=document.querySelector('[data-return-to-plan]') as HTMLButtonElement;assert.equal(revise.textContent,'Revise plan');assert.match(revise.title,/paid spend/);await act(async()=>revise.click());assert.equal(J(j.id).totalUsd,.2);assert.equal(J(j.id).planText,'Paid plan');
  assert.ok(document.querySelector('[data-revise-intent]'),'v6.7.9.2: Revise plan opens What should change? (intent revision)');assert.ok(document.querySelector('[data-edit-manually]'),'Edit manually remains available');assert.match(document.querySelector('[data-revision-cost]')!.textContent!,/Estimated planning cost/);assert.match(document.querySelector('[data-revision-cost]')!.textContent!,/source-blind verification turn when needed/);
  await act(async()=>root.unmount());host.remove();
  setJobs([]);await ensurePresetsLoaded();let empty!:R;await act(async()=>{empty=TestRenderer.create(<HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active/>);});await settle();
+ /* v6.8.7.5 Gate 6a — with no jobs the box is the first screen; the setup grid is "Set it up by hand". */await act(async()=>empty.root.findAll(n=>n.type==='button'&&n.props['data-brief-by-hand']!==undefined)[0].props.onClick());await settle();
  const main=empty.root.findAll(n=>n.props.className==='nj-split hub-composer-main')[0];assert.ok(main);for(const name of ['sources','run','build-from-plan','resilience'])assert.equal(main.findAll(n=>n.type==='section'&&n.props['data-section']===name).length,1);await act(async()=>empty.unmount());
 });
 await provesAsync({claim:['owner.03.01','owner.03.02','owner.03.03','owner.03.04','owner.03.05','owner.03.06','owner.03.07','owner.24.23','owner.24.24','owner.24.25','owner.24.26'],id:'autonomy.mission_layout_history',evidence:['production-mount','production-behavior'],sourceRef:'HubWorkspace live toolbar/spend metadata → independent Draft columns → Board retained history'},async()=>{
  const j=baseJob('Elegant revision');j.status='planned';j.tasks=[task('T1','a',{estimateUsd:.1})];const r=await mountWith(j);
- const bar=byAttr(r,'data-job-sticky-header')[0];const group=bar.findByProps({'aria-label':'Revise job'});assert.equal(group.findAll(n=>n.type==='button').length,2);assert.equal(group.parent!.props.className,'hub-head-r');
- assert.equal(byAttr(r,'data-return-to-draft').length,1);assert.ok(bar.findByProps({'data-approve-plan':true}));const actions=bar.findByProps({className:'hub-head-r'}).findAll(n=>n.type==='button');assert.ok(actions.length>=4);for(const button of actions){assert.ok(button.props.className.includes('mission-action'),'shared compact geometry is CSS-owned');assert.equal(button.props.style?.minHeight,undefined);}const approve=byAttr(r,'data-approve-plan')[0];assert.ok(approve.props.className.includes('btn-primary'));for(const button of byAttr(r,'data-return-to-draft').concat(byAttr(r,'data-return-to-plan')))assert.ok(!button.props.className.includes('btn-primary'));const spend=byAttr(r,'data-hub-spend-status')[0];const statusCluster=r.root.findByProps({className:'mc-status-cluster'});const economics=r.root.findByProps({className:'hub-plan-economics'});const peers=byAttr(r,'data-plan-action-row')[0];assert.ok(peers.findAll(n=>typeof n.type==='string'&&n.props['data-hub-spend-status']).some(n=>n===spend));assert.equal(economics.findAll(n=>typeof n.type==='string'&&n.props['data-hub-spend-status']).length,0,'Spend Details sits beside summary, outside its body');assert.ok(statusCluster.findAll(n=>n.type==='span'&&n.props['data-mission-state']).length);
- /* v6.8 §4.9 — the redundant plain pre-run line is gone; its facts live in the pill row: tasks + estimate in the summary chip, the ceiling in the spend status, Unknown authority in Spend details. */assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props?.className==='hub-approval-meta').length,0,'no redundant pre-run subtext');assert.match(textOf(peers),/1 task · /);assert.match(textOf(spend),/\//,'ceiling remains in the spend status');assert.match(textOf(peers),/Spend details/);
+ const bar=byAttr(r,'data-job-sticky-header')[0];
+ /* v6.8.7.5 Gate 3 — the header carries ONE primary (Approve & run) and More; Revise setup and Revise plan are both in the More sheet. */
+ assert.ok(bar.findByProps({'data-approve-plan':true}));const actions=bar.findByProps({className:'hub-head-r'}).findAll(n=>n.type==='button');assert.ok(actions.length>=2);assert.equal(actions.filter(b=>b.props['data-open-more']!==undefined).length,1);
+ await openMore(r);const group=r.root.findAll(n=>typeof n.type==='string'&&n.props['data-more-sheet']!==undefined)[0];assert.equal(group.findAll(n=>n.type==='button'&&(n.props['data-return-to-draft']!==undefined||n.props['data-return-to-plan']!==undefined)).length,2);
+ assert.equal(byAttr(r,'data-return-to-draft').length,1);for(const button of group.findAll(n=>n.type==='button'&&n.props['data-more-action']!==undefined))assert.ok(button.props.className.includes('mission-action'),'shared compact geometry is CSS-owned');for(const button of actions){assert.ok(button.props.className.includes('mission-action'),'shared compact geometry is CSS-owned');assert.equal(button.props.style?.minHeight,undefined);}const approve=byAttr(r,'data-approve-plan')[0];assert.ok(approve.props.className.includes('btn-primary'));for(const button of byAttr(r,'data-return-to-draft').concat(byAttr(r,'data-return-to-plan')))assert.ok(!button.props.className.includes('btn-primary'));/* v6.8.7.5 Gate 3b — the readiness row (spend status, plan summary, Spend details) moved to the right rail's Job panel:
+   the centre has none of it; the rail's Money row carries the same spend status with its ceiling, Spend details opens from
+   it, and each member row says its task count (tests/mounted-ui/v6875-hub-next-step.tsx, mounted with the rail). */const statusCluster=r.root.findByProps({className:'mc-status-cluster'});assert.equal(byAttr(r,'data-plan-action-row').length,0,'no readiness row under the tabs');assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props?.className==='hub-plan-economics').length,0);assert.equal(byAttr(r,'data-hub-spend-status').length,0,'the spend status is not in the centre');assert.ok(statusCluster.findAll(n=>n.type==='span'&&n.props['data-mission-state']).length);
+ /* v6.8 §4.9 — the redundant plain pre-run line is gone; its facts live in the pill row: tasks + estimate in the summary chip, the ceiling in the spend status, Unknown authority in Spend details. */assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props?.className==='hub-approval-meta').length,0,'no redundant pre-run subtext');
  await act(async()=>group.findByProps({'data-return-to-draft':true}).props.onClick());
  const cols=r.root.findAll(n=>n.type==='div'&&n.props.className==='nj-column');assert.equal(cols.length,2);assert.deepEqual(cols.map(c=>c.findAll(n=>n.type==='section').map(n=>n.props['data-section']).filter(Boolean)),[['sources','build-from-plan'],['run','resilience']]);assert.equal(r.root.findAll(n=>n.type==='input'&&n.props['aria-label']==='Auto Failover').length,0);await act(async()=>r.unmount());
- const failed=baseJob('Retained failure');failed.startedAt=1;failed.consentAt=1;failed.status='stopped';failed.totalUsd=.12;failed.tasks=[task('old','a',{status:'failed',note:'Original provider failure',startedAt:1,finishedAt:2})];
+ const failed=baseJob('Retained failure');failed.startedAt=1;failed.consentAt=1;failed.status='stopped';failed.totalUsd=.12;failed.codeJob={mode:'fix'} as never;/* v6.8.7.5 Gate 4 — the strip belongs to large jobs (hubSize.ts), so this fixture is a code job. */failed.tasks=[task('old','a',{status:'failed',note:'Original provider failure',startedAt:1,finishedAt:2}),task('old2','a',{status:'failed',startedAt:1,finishedAt:2}),task('old3','a',{status:'failed',startedAt:1,finishedAt:2})];/* v6.8.7.5 Gate 3b — three tasks: the stage strip shows for a code job or more than two (a small job reaches Retained setup from the rail's Approved setup row). */
  const history=await mountWith(failed);const board=history.root.findByType(Board);assert.ok(board.findAll(n=>n.type==='button'&&n.children.includes('Timeline')&&n.props.className.includes('active')).length,'failed history defaults to Timeline');
  const strip=byAttr(history,'data-job-progress')[0];const draftButton=strip.findAll(n=>n.type==='button'&&n.children.includes('Draft'))[0];assert.equal(draftButton.props.disabled,false);await act(async()=>history.unmount());
  const host=document.createElement('div');document.body.appendChild(host);const dom=createRoot(host);const proto=Object.getPrototypeOf(host);const oldFocus=proto.focus;proto.focus=()=>{};
  try{await act(async()=>dom.render(<><BannerSlot/><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active/></>));await settle();const draft=[...host.querySelectorAll('[data-job-progress] button')].find(b=>b.textContent?.includes('Draft'))!;assert.ok(draft);await act(async()=>draft.click());assert.ok(document.querySelector('[aria-label="Retained setup"]'));assert.equal(J(failed.id).totalUsd,.12);assert.equal(J(failed.id).tasks[0].status,'failed');await act(async()=>dom.unmount());}finally{proto.focus=oldFocus;host.remove();}
 
- const team=baseJob('Environment hints');team.roles=[role('worker','gpt','gpt-6.1-sol')];team.status='draft';const hint=await mountWith(team);await act(async()=>byAttr(hint,'data-job-progress')[0].findAll(n=>n.type==='button'&&n.children.includes('Team'))[0].props.onClick());assert.ok(byAttr(hint,'data-team-environments').length);assert.match(textOf(byAttr(hint,'data-team-environments')[0]),/Shell|Interpreter/);await act(async()=>hint.unmount());
+ /* v6.8.7.5 Gate 4 — Team is a sheet (the tab is gone): More › Team opens the same editor. The sheet portals into the document, so this is a react-dom mount. */
+ const team=baseJob('Environment hints');team.roles=[role('worker','gpt','gpt-6.1-sol')];team.status='draft';setJobs([team]);const hintHost=document.createElement('div');document.body.appendChild(hintHost);const hintDom=createRoot(hintHost);
+ try{await act(async()=>hintDom.render(<><BannerSlot/><HubWorkspace engine={noEngine} catalogs={{} as never} connections={[]} active/></>));await settle();await openMoreDom(hintHost);await act(async()=>(document.querySelector('[data-more-action="team"]') as HTMLButtonElement).click());const envs=document.querySelector('[data-team-environments]');assert.ok(envs);assert.match(envs!.textContent??'',/Shell|Interpreter/);await act(async()=>hintDom.unmount());}finally{hintHost.remove();}
 });
 finishEvidenceSuite('v6.6.6.4 Gate B — Mission Control composition');

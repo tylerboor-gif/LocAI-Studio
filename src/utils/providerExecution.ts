@@ -1,6 +1,9 @@
 import { newExecutionProvenance, captureShellCalls, sealExecutionManifest, saveExecutionProvenance, type ExecutionProvenance } from './executionProvenance';
 import {OutputAllowanceError} from './hubOutputRequirement';
 import {provisioningJournal,retireProvisioning} from './executionProvisioning';
+import {deleteCopiesAfterUse,deleteRetiredRuntime,providerCopiesOf,type ProviderCopyRecord,type ProviderStopRecord} from './providerCopy';
+/** The provider transport for deleting a retired runtime (same base path and auth as its read-only validation). */
+const retiredSend=(r:{provider:string;key:string})=>async(path:string)=>{const prefix=r.provider==='openai'?'/openai/v1':r.provider==='anthropic'?'/anthropic/v1':'/gemini/v1beta';const auth:Record<string,string>=r.provider==='openai'?{Authorization:`Bearer ${r.key}`}:r.provider==='gemini'?{'x-goog-api-key':r.key}:{'x-api-key':r.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','anthropic-beta':'managed-agents-2026-04-01,files-api-2025-04-14'};return (await fetch(prefix+path,{method:'DELETE',headers:auth,signal:AbortSignal.timeout(15000)})).status;};
 import { executionResponseError, executionTerminalError, ProviderExecutionError } from './providerExecutionError';
 import { executionReadiness } from './executionReadiness';
 import { executionReceipt } from './executionReceipt';
@@ -39,6 +42,10 @@ export interface ExecutionRequest {
   onProvenance?: (provenance: ExecutionProvenance) => void;
   onReservation?: (reservation: ExecutionReservation) => void;
   onWarning?: (warning: string, retry: () => Promise<void>) => void;
+  onProviderCopy?: (rec: ProviderCopyRecord) => void;
+  /** v6.8.7.5 Gate 7 item 4 — set by a caller whose Stop must end the run at the provider (the Hub's remote lane). With it,
+   *  an aborted Hosted Shell dispatch deletes its container, and every aborted hosted run reports what is left there. */
+  onStopped?: (rec: ProviderStopRecord) => void;
 }
 const completedImportRetries=new Map<string,()=>Promise<void>>();
 export function rememberCompletedImportRetry(id:string,retry:()=>Promise<void>) {completedImportRetries.set(id,retry);}
@@ -49,7 +56,7 @@ const arr = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const str = (v: unknown): string => typeof v === 'string' ? v : '';
 const numeric = (v: unknown): number | undefined => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
 interface EnvironmentState {
-  id: string; interactionId?: string; model: string; environmentId: string;
+  id: string; interactionId?: string; /** every stored interaction of this environment, oldest first (Gate 7 item 0: deleted with the runtime) */ interactionChain?: string[]; model: string; environmentId: string;
   createdAt: number; policyHash: string; inputHash: string;
   listCost?: number; inputTokens?: number; outputTokens?: number; activeSeconds?: number;
   cancellationUnconfirmed?: boolean; environmentRef?:string; agentRef?:string; uploads?:ExecutionUploadMapping[];
@@ -78,7 +85,7 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export interface ExecutionResult { text: string; files: ExecutionFile[]; billing: BillingBreakdown; environmentId: string; provenance?: ExecutionProvenance; status: 'completed'|'complete_with_warning'; warning?: string; retryImport?: () => Promise<void> }
+export interface ExecutionResult { text: string; files: ExecutionFile[]; billing: BillingBreakdown; environmentId: string; provenance?: ExecutionProvenance; status: 'completed'|'complete_with_warning'; warning?: string; providerCopy?: ProviderCopyRecord; retryImport?: () => Promise<void> }
 /** Retry only the completed output handoff. Never dispatches a model request. */
 export async function retryExecutionImport(key: string, importFiles: ExecutionRequest['importFiles']): Promise<void> {
   const saved = await idbGetStrict(key);
@@ -144,7 +151,8 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
      canonical inputs. Nothing is deleted from the dirty runtime; it simply is never trusted again. */
   if(state&&spec.id==='openai-shell'&&state.dispatchInFlight){
     const old=state;
-    await idbPutStrict(`${stateKey}:retired:${Date.now()}`,JSON.stringify({...old,retiredAt:Date.now(),retiredReason:'ambiguous-dispatch'}));
+    const deleted=await deleteRetiredRuntime(spec.id,old,retiredSend(r),rec=>r.onProviderCopy?.(rec),line=>r.onStatus?.(line));
+    await idbPutStrict(`${stateKey}:retired:${Date.now()}`,JSON.stringify({...old,retiredAt:Date.now(),retiredReason:'ambiguous-dispatch',...(deleted?{providerCopy:deleted}:{})}));
     await idbDelete(stateKey);state=undefined;
     r.onStatus?.(`${spec.label}: the previous attempt's runtime may hold side effects of an unfinished dispatch; creating a fresh runtime from LocAI's canonical inputs`);
   }
@@ -156,7 +164,7 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
     const paths=spec.id==='openai-shell'?[`/containers/${encodeURIComponent(old.id)}`]:spec.id==='gemini-antigravity'?[`/environments/${encodeURIComponent(old.id)}`,...(old.interactionId?[`/interactions/${encodeURIComponent(old.interactionId)}`]:[])]:[`/sessions/${encodeURIComponent(old.id)}`,...(old.environmentRef?[`/environments/${encodeURIComponent(old.environmentRef)}`]:[])];
     let stale=false;
     for(const path of paths){const response=await fetch(prefix+path,{method:'GET',headers:auth,signal:r.signal});if(response.status===404||response.status===410){stale=true;break;}if(!response.ok)throw await executionResponseError(response,{provider:r.provider,environmentId:spec.id,stage:'runtime-validate',secrets:[r.key]});const metadata=obj(await response.json());if(['expired','terminated','deleted','failed','cancelled'].includes(str(metadata.status))){stale=true;break;}if(spec.id==='anthropic-managed'&&!old.environmentRef&&str(metadata.environment_id)){old.environmentRef=str(metadata.environment_id);paths.push(`/environments/${encodeURIComponent(old.environmentRef)}`);}}
-    if(stale){await idbPutStrict(`${stateKey}:retired:${Date.now()}`,JSON.stringify({...old,retiredAt:Date.now(),reason:'stale-runtime'}));if(spec.id==='anthropic-managed')await retireProvisioning(`${stateKey}:provisioning`,'Confirmed stale runtime');await idbDelete(stateKey);state=undefined;r.onStatus?.(`${spec.label}: stale runtime discarded; rematerializing the LocAI checkpoint`);}
+    if(stale){const deleted=await deleteRetiredRuntime(spec.id,old,retiredSend(r),rec=>r.onProviderCopy?.(rec),line=>r.onStatus?.(line));await idbPutStrict(`${stateKey}:retired:${Date.now()}`,JSON.stringify({...old,retiredAt:Date.now(),reason:'stale-runtime',...(deleted?{providerCopy:deleted}:{})}));if(spec.id==='anthropic-managed')await retireProvisioning(`${stateKey}:provisioning`,'Confirmed stale runtime');await idbDelete(stateKey);state=undefined;r.onStatus?.(`${spec.label}: stale runtime discarded; rematerializing the LocAI checkpoint`);}
   }
   if(state?.cancellationUnconfirmed)throw new ProviderExecutionError({provider:r.provider,environmentId:spec.id,stage:'runtime-validate',failureClass:'waiting-authority',message:'Previous execution cancellation remains unconfirmed on a live runtime; owner inspection required.',retryable:false});
   let outstandingRuntimeUsd=state&&['openai-shell','anthropic-code'].includes(spec.id)?0:undefined;
@@ -278,7 +286,7 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
       backgroundActive = true;
       const environmentId = str(result.environment_id) || str(result.environment) || str(obj(result.environment).id);
       if (!environmentId && !state) throw new Error('Antigravity returned no environment identity');
-      state = { ...makeState(environmentId || state!.id), interactionId: str(result.id) };
+      state = { ...makeState(environmentId || state!.id), interactionId: str(result.id), interactionChain: [...(state?.interactionChain ?? (state?.interactionId ? [state.interactionId] : [])), str(result.id)].filter((v, i, a) => v && a.indexOf(v) === i).slice(-500) };
     } else if (spec.id === 'anthropic-code') {
       const blocks: Json[] = [{ type: 'text', text: `${scope}\n${r.prompt}` }];
       for (const file of r.files) blocks.push({ type: 'container_upload', file_id: await upload('/files', file) });
@@ -453,7 +461,10 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
     await checkpointOutputs();
     await retryImport();
     r.onStatus?.(`${spec.label}: deliverables saved to LocAI`);
-    return { text, files, environmentId: state?.id ?? '', billing, provenance, status:'completed' };
+    const providerCopy = await deleteCopiesAfterUse(spec.id, { responseId: spec.id === 'openai-shell' ? str(result.id) : undefined, runtimeId: state?.id, interactionId: state?.interactionId, environmentRef: state?.environmentRef, fileIds: uploadMappings.map(m => m.providerFileId) },
+      async path => (await fetch(`${base}${path}`, { method: 'DELETE', headers, signal: AbortSignal.timeout(15000) })).status,
+      { deliveryKey, stateKey, warn: line => r.onStatus?.(line), report: rec => r.onProviderCopy?.(rec) });
+    return { text, files, environmentId: state?.id ?? '', billing, provenance, status:'completed', ...(providerCopy ? { providerCopy } : {}) };
     } catch (error) {
       const warning = `Provider completed; local output delivery needs attention: ${error instanceof Error ? error.message : String(error)}. Retry import/retrieval of this completed run; do not rerun the model.`;
       r.onWarning?.(warning, retryImport);
@@ -480,6 +491,23 @@ export async function runProviderExecution(r: ExecutionRequest): Promise<Executi
       } catch { state.cancellationUnconfirmed = true; }
     }
     if (state && r.signal.aborted && ['openai-shell','anthropic-code'].includes(spec.id)) state.cancellationUnconfirmed = true;
+    /* v6.8.7.5 Gate 7 item 4 — Stop ends the run at the provider and says what is left there. Only for a caller that asks
+       (onStopped), and only when this run was cut short: a completed run is never touched here. */
+    if (state && r.signal.aborted && !completed && r.onStopped) {
+      try {
+        const old = state;
+        if (spec.id === 'openai-shell' && old.dispatchInFlight) {
+          const copy = await deleteRetiredRuntime(spec.id, old, retiredSend(r), rec => r.onProviderCopy?.(rec), line => r.onStatus?.(line));
+          const confirmed = !!copy && copy.notDeleted === 0;
+          if (confirmed) { await idbPutStrict(`${stateKey}:retired:${Date.now()}`, JSON.stringify({ ...old, retiredAt: Date.now(), retiredReason: 'owner-stop', providerCopy: copy })); await idbDelete(stateKey); state = undefined; }
+          r.onStopped({ environmentId: spec.id, at: Date.now(), action: 'runtime-deleted', confirmed, left: confirmed ? [] : providerCopiesOf(spec.id, { runtimeId: old.id }), ...(copy ? { copy } : {}) });
+        } else if (spec.id === 'anthropic-managed' && backgroundActive) {
+          r.onStopped({ environmentId: spec.id, at: Date.now(), action: 'interrupt-sent', confirmed: !old.cancellationUnconfirmed, left: providerCopiesOf(spec.id, { runtimeId: old.id, environmentRef: old.environmentRef, fileIds: (old.uploads ?? []).map(u => u.providerFileId) }) });
+        } else {
+          r.onStopped({ environmentId: spec.id, at: Date.now(), action: 'request-closed', confirmed: false, left: providerCopiesOf(spec.id, { runtimeId: old.id, interactionId: old.interactionId, interactionIds: old.interactionChain, environmentRef: old.environmentRef, fileIds: (old.uploads ?? []).map(u => u.providerFileId) }) });
+        }
+      } catch { /* reporting a Stop never replaces the Stop */ }
+    }
     if (state?.dispatchInFlight && completed) delete state.dispatchInFlight; // only a clean completion clears the ambiguity mark
     try { if (state) await idbPutStrict(stateKey, JSON.stringify(state)); }
     finally { activeScopes.delete(stateKey); }

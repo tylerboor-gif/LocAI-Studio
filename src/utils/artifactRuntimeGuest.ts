@@ -47,6 +47,8 @@ export const RUNTIME_GUEST_JS = `(function(){
   var api = Object.freeze({
     version: 2,
     ready: ready,
+    /* v6.8.7.5 Gate 5 — how many host calls are still in flight, so the acceptance driver can tell the page has settled. */
+    pending: function(){ return pending.size; },
     invokeModel: function(o){ return call('model.invoke', o); },
     invokeTool: function(o){ return call('tool.invoke', o); },
     readFile: function(o){ return call('file.read', o); },

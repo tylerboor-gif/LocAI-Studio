@@ -10,13 +10,18 @@
  * functions; there is one authority and two front doors.
  *
  *   node scripts/bench-run.mjs --baseline <zip> --candidate <dir|zip> \
- *        --plan <md> --profile full-release [--lanes core,hub]
+ *        --plan <md> --profile full-release [--lanes core,hub] [--cases version,typecheck]
+ *
+ * v6.8.7.5 Gate 10 — every lane runs IN the candidate's folder (an archive is unpacked under .locai/bench-candidates/).
+ * `--cases` runs only those case ids of the selected lanes.
  *
  * $0: every lane is a local deterministic command. Nothing here can reach a
  * provider, and Live Canary is not implemented as an automatic step at all.
  */
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
+/* v6.8.7.5 Gate 10 (F11/C3) — lanes run in the candidate's folder, not the live one (bench-candidate.mjs). */
+import { candidateFolder, loadBench } from './bench-candidate.mjs';
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
   return i === -1 ? fallback : process.argv[i + 1];
@@ -30,6 +35,7 @@ const addenda = process.argv.flatMap((a, i) => (a === '--addendum' && process.ar
 const profile = arg('profile', 'full-release');
 const defaultLanes = profile === 'full-release' ? 'core,hub,interact,wire,plan,ui,artifact' : 'core';
 const lanes = (arg('lanes', defaultLanes) || '').split(',').map(s => s.trim()).filter(Boolean);
+const onlyCases = (arg('cases', '') || '').split(',').map(s => s.trim()).filter(Boolean);
 const outJson = arg('out-json', '');
 const outMd = arg('out-md', '');
 
@@ -46,6 +52,9 @@ console.log(`Test Bench · profile ${profile} · lanes ${lanes.join(', ')}`);
 for (const i of inputs) {
   console.log(`  ${i.role.padEnd(11)} ${i.present ? `${i.label} · ${i.bytes} B · ${i.sha256.slice(0, 12)}` : '(absent)'}`);
 }
+const laneHome = await candidateFolder(candidate);
+console.log(`  lanes run in the candidate's folder (${laneHome.kind}${laneHome.linkedDependencies ? ', dependencies linked from the live tree' : ''}): ${laneHome.folder}`);
+if (onlyCases.length) console.log(`  cases       ${onlyCases.join(', ')} only`);
 console.log('  $0 deterministic · network off · live canary disarmed · AI review off\n');
 
 /* ── §3.2/§3.3 — FREEZE THE PLAN BEFORE ANYTHING RUNS ────────────────────
@@ -123,7 +132,8 @@ const run = bench.runLanes(
   },
   lanes,
   {
-    cwd: process.cwd(),
+    cwd: laneHome.folder,
+    ...(onlyCases.length ? { only: onlyCases } : {}),
     onProgress: (caseId, i, total) => process.stdout.write(`  [${i + 1}/${total}] ${caseId} … `),
   },
 );
@@ -132,7 +142,7 @@ for (const r of run.results) {
   console.log(`\n  ${r.caseId}: ${r.verdict}${typeof r.exitCode === 'number' ? ` (exit ${r.exitCode})` : ''}`);
 }
 
-const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const version = JSON.parse(readFileSync(join(laneHome.folder, 'package.json'), 'utf8')).version;   // the candidate's version
 /* Owner process checkboxes are artifact obligations, not UI behavior. Bind
    them to commands and an actually archived candidate through the existing
    identity/package authority. This does not mint behavioral evidence. */
@@ -152,8 +162,8 @@ if(processRows.length){
   const targetedPass=!!audit?.targetedChecks?.length&&audit.targetedChecks.every(c=>c.exitCode===0&&existsSync(c.log));
   mkdirSync('.locai',{recursive:true});const archivePath='.locai/candidate-identity-check.zip';
   let archiveMatch=false,clean=false,archiveIdentity=null;
-  try{writeCandidateArchive(process.cwd(),archivePath);archiveIdentity=zipCandidateIdentity(archivePath);archiveMatch=same&&archiveIdentity.sha256===inputs[1].sha256&&archiveIdentity.fileCount===inputs[1].fileCount;
-    clean=new AdmZip(archivePath).getEntries().every(e=>!/(^|\/)(?:\.git|node_modules|\.locai|\.cache|\.DS_Store)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|\.tsbuildinfo$/.test(e.entryName))&&existsSync('dist/index.html');
+  try{writeCandidateArchive(laneHome.folder,archivePath);archiveIdentity=zipCandidateIdentity(archivePath);archiveMatch=same&&archiveIdentity.sha256===inputs[1].sha256&&archiveIdentity.fileCount===inputs[1].fileCount;
+    clean=new AdmZip(archivePath).getEntries().every(e=>!/(^|\/)(?:\.git|node_modules|\.locai|\.cache|\.DS_Store)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|\.tsbuildinfo$/.test(e.entryName))&&existsSync(join(laneHome.folder,'dist/index.html'));
   }finally{rmSync(archivePath,{force:true});}
   const predicates=[
     [/targeted permanent regressions pass/i,targetedPass,'Recorded targeted command receipts; corrected development failures remain in the audit.'],
@@ -233,6 +243,7 @@ const manifestWithRun = buildContract
   ? { ...manifest, buildContract: { docs: buildContract.docs, overrides: buildContract.overrides, claimSources: buildContract.claimSources, contractId: buildContract.contractId } }
   : manifest;
 if(run.finalizationArtifacts)manifestWithRun.finalizationArtifacts=run.finalizationArtifacts;
+manifestWithRun.laneFolder={kind:laneHome.kind,linkedDependencies:laneHome.linkedDependencies};   // v6.8.7.5 Gate 10
 writeFileSync(runJson, `${JSON.stringify(manifestWithRun, null, 2)}\n`);
 writeFileSync(runMd, bench.renderQualificationMarkdown(manifestWithRun, { inputs, delta }) + (buildContract ? `\n\n${bench.contractReportLines(buildContract).join('\n')}\n` : ''));
 
@@ -280,21 +291,3 @@ if (promote) {
 /* The gate decides the exit code, so packaging cannot proceed past a failure
    by ignoring output nobody read. */
 process.exit(gate.ok ? 0 : 1);
-
-async function loadBench() {
-  /* esbuild-bundle the bench module, exactly as the test runner does, so the
-     CLI and the app share one implementation rather than two. */
-  const esbuild = await import('esbuild');
-  const result = await esbuild.build({
-    /* Both halves: `lanes.ts` runs commands and identifies inputs (node-only);
-       `report.ts` builds the manifest and renders it (browser-safe, and the
-       same module the Test Bench UI imports). One authority, two front doors. */
-    /* v6.6.6.8 — resolved from THIS script, so the CLI runs from any working directory. */
-    entryPoints: [new URL('./bench-entry.mjs', import.meta.url).pathname],
-    bundle: true, format: 'esm', platform: 'node', write: false,
-    external: ['node:*'],
-  });
-  const code = result.outputFiles[0].text;
-  const url = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
-  return import(url);
-}

@@ -103,6 +103,16 @@ export const CLAUDE_CACHE_READ_MULTIPLIER = 0.1;
 export const CLAUDE_CACHE_WRITE_5M_MULTIPLIER = 1.25;
 export const CLAUDE_CACHE_WRITE_1H_MULTIPLIER = 2;
 
+/**
+ * v6.8.7.5 Gate 10 item 3 — exact cache rates ($/MTok) for table-priced models that have no exact contract. Without them the
+ * pre-send estimate priced newly cached input at the plain input rate, so a first call could settle up to 25% over it.
+ * claude-sonnet-5: Anthropic's pricing table (https://platform.claude.com/docs/en/about-claude/pricing), read 2026-11-19:
+ * input $2, 5-minute cache write $2.50, 1-hour cache write $4, cache hits and refreshes $0.20, output $10.
+ */
+export const CLAUDE_EXACT_CACHE_RATES: Record<string, { cacheWrite: number; cacheWrite1h: number; cachedInput: number; source: string; asOf: string }> = {
+  'claude-sonnet-5': { cacheWrite: 2.5, cacheWrite1h: 4, cachedInput: 0.2, source: 'https://platform.claude.com/docs/en/about-claude/pricing', asOf: '2026-11-19' },
+};
+
 export function claudeCacheReadMultiplier(model: string): number {
   /* v6.6.6.5 — Opus 5.5 cache read $0.20 on $4 input = 0.05×. */
   if (/opus-5-5/i.test(model)) return 0.05;
@@ -822,7 +832,16 @@ export async function sendClaudeMessage(
     /* v6.8.3.2 Gate C1 — explicit prompt cache, ONLY under optimizer "apply" and only when the exact model's published
        read/write rates pay back for the reuse this round can honestly expect (tool loop / continuing conversation).
        Off/advisory/any doubt → the identical body. Admission already bounds input at the cache-write rate. */
-    const cachePlan = planAnthropicCache({ model: opts.model, body, mode: getEconomicsOptimization(), expectedReuses: round > 0 || roundTools.length > 0 || convo.length >= 3 ? 1 : 0, fast: opts.speed === 'fast' });
+    /* v6.8.7.5 Gate 7 corrective 2 — cause of "cachedInputTokens 0" on a Hub Lead's follow-up calls: markers were added only
+       under optimizer "apply", and the setting defaults to "advisory", so every tool continuation resent the whole
+       conversation at the full input price. A Hub turn that offers tools is a tool loop by construction (each
+       continuation resends the same prefix), so on the Hub surface the markers are placed unless the optimizer is "off".
+       Other surfaces keep the setting exactly.
+       Second cause, same evidence: the Lead was claude-sonnet-5, which is priced from the table with no exact cache rates,
+       so the planner answered "rates are not published" and marked nothing even under "apply". On the Hub surface it is
+       given the multiples this file already settles that model's cache usage with. */
+    const cacheMode = getEconomicsOptimization() !== 'off' && opts.trace?.surface === 'hub' && (round > 0 || roundTools.length > 0) ? 'apply' as const : getEconomicsOptimization();
+    const cachePlan = planAnthropicCache({ model: opts.model, body, mode: cacheMode, ...(cacheMode === 'apply' && opts.trace?.surface === 'hub' && opts.model in CLAUDE_PRICING ? { settlement: { readMultiple: claudeCacheReadMultiplier(opts.model), writeMultiple: CLAUDE_CACHE_WRITE_5M_MULTIPLIER } } : {}), expectedReuses: round > 0 || roundTools.length > 0 || convo.length >= 3 ? 1 : 0, fast: opts.speed === 'fast' });
     const wireBody = cachePlan.body;
     let attempt = 0;
     const endpoint = `${ANTHROPIC_API_BASE}/v1/messages`;

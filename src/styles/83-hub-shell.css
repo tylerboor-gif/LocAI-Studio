@@ -1,0 +1,33 @@
+/* ── 83-hub-shell.css (v6.8.7.5 Gate 3) — the Hub's shell ─────────────────────
+   The header's status sentence and settings summary, the "Needs you" strip,
+   the More and Job settings sheets, and the artifact viewer's Host line.
+   Colours come from the theme variables only, so light and dark both follow. */
+
+.hub-headline { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; margin: 2px 0 4px; font-size: 12.5px; }
+.hub-headline-status { color: var(--text); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.hub-headline-settings { font: inherit; font-size: 12px; color: var(--text-dim); background: transparent; border: 1px solid var(--ui-glass-border); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+.hub-headline-settings:hover, .hub-headline-settings:focus-visible { color: var(--text); border-color: var(--ui-accent); }
+
+.hub-needs-you { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+.hub-needs-you-h { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--amber, #c98a1b); }
+.hub-need { font-size: 12px; }
+.hub-need.k-question { border-color: color-mix(in srgb, var(--amber, #c98a1b) 60%, transparent); }
+
+.hub-more-sheet .hub-more-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hub-more-sheet .hub-more-list li { display: grid; grid-template-columns: minmax(9rem, max-content) 1fr; gap: 10px; align-items: center; }
+.hub-more-result { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-glass-border); }
+
+.hub-job-settings .hub-settings-fields { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.hub-job-settings .hub-settings-h { margin: 14px 0 2px; font-size: 13px; font-weight: 650; }
+.hub-settings-inline { display: inline-flex; align-items: center; gap: 8px; }
+
+.artifact-host-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 6px 0; font-size: 12px; color: var(--text-dim); }
+.artifact-host-h { font-weight: 700; color: var(--text); }
+.artifact-host-line ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.artifact-host-line li { overflow-wrap: anywhere; }
+.artifact-host-line li.is-refused { color: var(--text); }
+.artifact-host-line code { margin-left: 6px; font-family: var(--mono, ui-monospace, monospace); font-size: 11px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
+
+/* The More sheet drops down under the header's More button. */
+.hub-head-r { position: relative; }
+.hub-more-sheet.is-anchored { position: absolute; right: 0; top: calc(100% + 6px); z-index: 1150; width: min(480px, calc(100vw - 32px)); max-height: min(640px, 70vh); }

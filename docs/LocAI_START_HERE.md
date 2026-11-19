@@ -1,4 +1,14 @@
-# LocAI start here — current v6.8.7 work
+# LocAI start here — current work: v6.8.7.5 "Bring It Home" (the Hub build)
+
+**IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `073dae0b` (v6.8.7.4 plus grid modernization). App version
+6.8.7.4 until the close. One gate per builder session; the candidate is the tip of the gate's branch and Ty tests it by pulling
+in GitHub Desktop. Plan: [build plan](build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BUILD_PLAN_2026-11-17.md). Status
+and next steps: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). Gate reports live in
+`build-contract/v6.8.7.5/`. Every section below is history, not current instructions.
+
+---
+
+# LocAI start here — v6.8.7 work (historical)
 
 > **v6.8.7.3 cleanup:** links below into `docs/qualification/`, `docs/archive/`, `docs/owner-evidence/`, the root-level `V6_*` files and build folders before v6.8.6 point at files that now live on the archive branch `archive/evidence-pre-v6873` (same paths). See `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`.
 

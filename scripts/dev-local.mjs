@@ -586,6 +586,19 @@ async function healRoute(url, req, res, json) {
   if (sub === 'status') return json(200, heal.status(ws));
   if(sub.startsWith('remote-'))return json(403,{ok:false,code:'forbidden',error:'Use the capability-protected GitHub remote-lane route.'});
   if (sub === 'dependency-readiness') return json(200, heal.preflightDependencies(ws));
+  /* v6.8.7.5 Gate 6b — the job's pack: what a remote gate would receive, as a folder list. POST saves the owner's
+     choice (it only narrows the transfer); nothing leaves the Mac here. */
+  if (sub === 'pack') {
+    try {
+      if (req.method === 'POST') heal.savePackChoice(ws, { touches: body.touches, omit: body.omit, add: body.add });
+      return json(200, heal.packView(ws));
+    } catch (e) { return json(409, { ok: false, code: e?.code ?? 'PACK_FAILED', error: e?.message ?? String(e) }); }
+  }
+  /* v6.8.7.5 Gate 7 corrective 2 — the map entries a Lead plans from: purpose lines, exports and tests, never file contents. Read only. */
+  if (sub === 'plan-map') {
+    try { return json(200, heal.planMapFor(ws, { candidates: body.candidates, text: typeof body.text === 'string' ? body.text.slice(0, 60_000) : '' })); }
+    catch (e) { return json(409, { ok: false, code: e?.code ?? 'PLAN_MAP_FAILED', error: e?.message ?? String(e) }); }
+  }
   if (sub === 'diff') return json(200, heal.diff(ws));
   if (sub === 'download') {
     const path = heal.candidatePath(ws, String(url.searchParams.get('name') || ''));

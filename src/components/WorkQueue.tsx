@@ -16,6 +16,7 @@ import {
 } from '../utils/tickets';
 import { ensureJobsLoaded, repoStatus } from '../utils/hub';
 import { requestWorkHandoff, relatedTicketSuggestions, type WorkHandoffInput } from '../utils/workHandoff';
+import { fixWithHubOffer } from '../utils/hubBuild';
 import { loadAttachment, saveAttachment, attachmentProblem, ATTACHMENT_ACCEPT } from '../utils/ticketAttachments';
 import { providerOpsSnapshot } from '../utils/providerOps';
 import type { ProviderConnection } from '../utils/providerConnections';
@@ -98,6 +99,22 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
       ? `Opened ${t.label} with ${ids.length} ticket${ids.length === 1 ? '' : 's'}${t.destination === 'hub' && repoRootId ? ' as a contained code job' : ''} — nothing was sent.`
       : `Routing failed: ${r.error}. The tickets are unchanged; try again.`);
   };
+
+  /* v6.8.7.5 Gate 7 — "Fix with the Hub": ONE GitHub ticket starts a Hub job whose brief is the issue (title and body are
+     the ask, its checklist the acceptance lines), as a code job on the ticket's repository. No preset, no hand set-up.
+     The repository is the one chosen above, else the ticket's own, else this app's repository when it is registered. */
+  const fixRoot = (t?: Ticket) => repoRootId || t?.repoRootId || roots.find(r => r.id === 'self')?.id || (roots.length === 1 ? roots[0].id : '');
+  const fixOffer = (ids: string[]) => { const picked = tickets.filter(t => ids.includes(t.id)); return fixWithHubOffer(picked, fixRoot(picked[0]) || undefined); };
+  const fixWithHub = async (ids: string[]) => {
+    const picked = tickets.filter(t => ids.includes(t.id)), offer = fixWithHubOffer(picked, fixRoot(picked[0]) || undefined);
+    if (!offer.enabled) { setNotice(offer.reason ?? 'This ticket cannot start a Hub job.'); return; }
+    setBusy(true);
+    const r = await requestWorkHandoff({ ticketIds: [picked[0].id], destination: 'hub', intent: 'build', repoRootId: fixRoot(picked[0]), destinationLabel: 'Fix with the Hub', start: 'fix-with-hub' });
+    setBusy(false);
+    setNotice(r.ok ? `Started a Hub job from ${picked[0].github ? `issue #${picked[0].github.number}` : picked[0].id}. The Lead is planning; nothing runs and nothing leaves this Mac until you press Go and approve the sheet.` : `Not started: ${r.error}. The ticket is unchanged.`);
+  };
+  /* One GitHub ticket → Fix with the Hub. Several tickets (or a ticket that is not a GitHub issue) keep the older bundle flow. */
+  const fixOne = (ids: string[]) => ids.length === 1 && !!tickets.find(t => t.id === ids[0])?.github;
 
   const openRepairBundle = (ids: string[]) => {
     if (!repoRootId) { setNotice('Choose a repository before starting a code repair.'); return; }
@@ -186,7 +203,9 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
             <button className="btn btn-primary" data-wq-action="confirm-draft" onClick={() => {if(isLegacyTicketFixture()){for(const id of selectedIds)confirmDraftTicket(id);setNotice('Draft confirmed — it can now be routed.');}else {const draft=tickets.find(t=>selectedIds.includes(t.id)&&t.localKind==='unsent');if(!draft)return;patchTicketDraft({title:draft.title,description:draft.description,type:(['bug','feature','task','maintenance','integration'] as const).find(t=>t===draft.type)??'task',priority:draft.priority,reproduction:draft.reproduction,acceptance:draft.acceptance.join('\n'),tags:'',githubDraftId:draft.id,githubOperationId:undefined});setIntakeDraftId(draft.id);setIntake(true);}}}
               title="This ticket was drafted by a thinking surface at your request. Review/edit it, then confirm to allow routing or repair.">{isLegacyTicketFixture()?`Confirm draft${selectedIds.length===1?'':'s'}`:'Review and publish unsent draft…'}</button>
           )}
-          <button className="btn btn-primary" data-wq-action="repair" disabled={busy || !repoRootId || tickets.some(t => selectedIds.includes(t.id) && t.awaitingOwnerReview)} onClick={() => openRepairBundle(selectedIds)} title={repoRootId ? 'Review an editable Repair Bundle, then stage a contained copy in Hub. No provider call.' : 'Choose a repository first.'}>Repair with Hub</button>
+          {fixOne(selectedIds) && <button className="btn btn-primary" data-wq-action="fix" disabled={busy || !fixOffer(selectedIds).enabled} onClick={() => void fixWithHub(selectedIds)} title={fixOffer(selectedIds).reason ?? 'Start a Hub job whose brief is this issue, on a fixed copy of its repository. The Lead plans first; nothing runs and nothing leaves this Mac until you press Go and approve the sheet.'}>Fix with the Hub</button>}
+          {!fixOne(selectedIds) && selectedIds.length > 1 && <span className="hub-fine" data-wq-fix-many>Fix with the Hub takes one ticket per job for now. Several tickets keep the older flow: Repair with Hub opens a bundle you set up by hand.</span>}
+          {!fixOne(selectedIds) && <button className="btn btn-primary" data-wq-action="repair" disabled={busy || !repoRootId || tickets.some(t => selectedIds.includes(t.id) && t.awaitingOwnerReview)} onClick={() => openRepairBundle(selectedIds)} title={repoRootId ? 'Review an editable Repair Bundle, then stage a contained copy in Hub. No provider call.' : 'Choose a repository first.'}>Repair with Hub</button>}
           <label className="ticket-chip ticket-route" data-wq-action="discuss">
             <span aria-hidden>↗</span>
             <select value="" disabled={busy} aria-label="Discuss / Diagnose" onChange={e => { const t = allTargets.find(x => keyOf(x) === e.target.value); if (t) void route(selectedIds, t); }}>
@@ -317,6 +336,7 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
             {(isLegacyTicketFixture()||open.localKind!=='orphan')&&!['resolved', 'closed'].includes(open.status) && <><div className="hub-kicker">Route this ticket</div>
             <div className="wq-route-pills">
               {/* v6.6.6.6 Gate K2 — no second router here: routing lives in the one selection bar. */}
+              {open.github && <button className="btn btn-primary btn-sm" data-inspector-fix disabled={busy || !fixOffer([open.id]).enabled} title={fixOffer([open.id]).reason ?? 'Start a Hub job whose brief is this issue. The Lead plans first; nothing runs and nothing leaves this Mac until you press Go and approve the sheet.'} onClick={() => void fixWithHub([open.id])}>Fix with the Hub</button>}
               <button className="btn btn-ghost btn-sm" data-inspector-select onClick={() => setSelected({ [open.id]: true })}>Select to route / resolve</button>
             </div></>}
             <div className="hub-kicker">Diagnoses ({open.diagnoses.length}) — kept side by side</div>

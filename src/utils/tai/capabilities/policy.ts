@@ -10,7 +10,9 @@
 //   create   the owner's choice for that capability (free / ask); a capability declares its default
 //   send     always-ask, per run, no remembered consent
 //   delete   always-ask, per run, no remembered consent
-//   spend    refused ("Spending arrives in a later build")
+//   spend    refused ("Spending arrives in a later build"), except the Hub inside the owner's two limits (v6.8.7.5
+//            Gate 8): the limits are the owner's standing approval for exactly that, and the dispatcher re-checks
+//            the cost of each run against them
 //   unknown  a legacy shortcut without a tool card: treated as send (asks every time) until the owner completes the card
 //
 // An owner approval can only make a policy STRICTER than this table, never looser.
@@ -59,6 +61,9 @@ export interface PolicyInput {
   ownerStricter?: ApprovalPolicy | null;
   /** Where the owner's choice came from, for the source line. */
   choiceSource?: string;
+  /** spend (v6.8.7.5 Gate 8, the Hub only): the owner set both dollar limits for this capability. Absent or false:
+   *  refused, as every spend is. */
+  ownerSpendLimits?: boolean;
 }
 
 export interface DerivedApproval { policy: ApprovalPolicy; source: string }
@@ -78,6 +83,10 @@ export function deriveApproval(input: PolicyInput): DerivedApproval {
   } else if (rule.base === 'owner-choice') {
     const choice = input.ownerChoice ?? input.defaultChoice ?? 'ask';
     out = { policy: choice, source: `create · ${input.ownerChoice ? (input.choiceSource ?? 'your choice') : 'declared default'}` };
+  } else if (effect === 'spend' && input.ownerSpendLimits === true) {
+    out = { policy: 'auto', source: 'spend · only inside the per-job and per-day limits you set' };
+  } else if (effect === 'spend' && input.ownerSpendLimits === false) {
+    out = { policy: 'refused', source: 'spend · set a per-job and a per-day limit in What TAI may do without asking first' };
   } else {
     out = { policy: rule.base, source: input.effect === 'unknown' ? 'unknown effect · treated as send until its tool details are filled in' : `${effect} · ${rule.note}` };
   }

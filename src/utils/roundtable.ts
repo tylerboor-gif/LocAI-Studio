@@ -420,7 +420,7 @@ export function verdictInstruction(stance: StancePreset | undefined, ctx: { fina
   if (!v || v.policy === 'none' || !ctx.finalRound) return '';
   const values = v.values?.length ? v.values.join(' | ') : '<your position in one sentence>';
   if (v.policy === 'final-turn') return ctx.isChair
-    ? `\n\nYou are the verdict CHAIR for this room (by configuration, not speaking order). End your final turn with ONE line: VERDICT: ${values}${v.confidence ? ' | CONFIDENCE: low | medium | high' : ''} — the room's honest convergence; name any dissent rather than forcing agreement.`
+    ? `\n\nYou are the verdict CHAIR for this room (by configuration, not speaking order). End your final turn with ONE line: VERDICT: ${values}${v.confidence ? ' | CONFIDENCE: low | medium | high' : ''} — the room's honest convergence; name any dissent rather than forcing agreement.${v.values?.includes(HUB_READY_VERDICT) ? ` ${HUB_BRIEF_INSTRUCTION}` : ''}`
     : `\n\nThis is your final turn. If you disagree with where the room is converging, end with ONE line: DISSENT: <your reason>. Dissent is recorded beside the chair's verdict.`;
   return `\n\nThis is your final turn. End with ONE line: VERDICT: ${values}${v.confidence !== false ? ' | CONFIDENCE: low | medium | high' : ''}. Your own verdict — do not drift toward agreement to be agreeable.`;
 }
@@ -928,4 +928,66 @@ export function roomVerdict(stance: StancePreset | undefined, cfg: Pick<Roundtab
   const chairMsg = [...run].reverse().find(m => m.speaker === chair && readStanceVerdict(stance, m.content));
   const dissents = run.flatMap(m => { const d = m.speaker && m.speaker !== chair ? /^DISSENT:\s*(.+)$/im.exec(m.content ?? '') : null; return d ? [{ seat: m.speaker!, text: d[1].trim() }] : []; });
   return { chair, verdict: chairMsg ? readStanceVerdict(stance, chairMsg.content)! : undefined, dissents };
+}
+
+/* ── v6.8.7.5 Gate 9 — THE ROUNDTABLE WRITES THE BRIEF ─────────────────────────────────────────────────────────────
+   "Send to Hub" turns the room's agreed outcome into a brief for the Hub's one box: the ask plus plain acceptance lines,
+   with the room's dissent carried as open questions for the Lead. A READY_FOR_HUB verdict offers it. The job then starts
+   through hubCommands.start, exactly as the box does. No model is called to write the brief: it is read from the chair's
+   own words (a stated ASK and ACCEPTANCE block when the chair wrote one, else the outcome text and its checklist items),
+   and you can edit every line before it starts anything. */
+
+export const HUB_READY_VERDICT = 'READY_FOR_HUB';
+export const HUB_BRIEF_INSTRUCTION = 'If your verdict is READY_FOR_HUB, write a brief for the Hub just above the verdict line: one line "ASK: <what the crew should make, in one or two sentences>", then a line "ACCEPTANCE:" followed by one "- <how the owner will know it is right>" line each, at most 8.';
+
+export interface RoomBrief {
+  ask: string;
+  acceptance: string[];
+  /** The room's dissent (and anything you typed as unresolved), as open questions for the Lead. */
+  open: string[];
+  verdict?: string;
+  /** Where the ask came from: the chair's stated brief, the outcome you typed, the chair's verdict turn, the last reply. */
+  source: 'stated-brief' | 'your-outcome' | 'chair' | 'last-reply' | 'none';
+}
+
+const MAX_BRIEF_ACCEPTANCE = 8;
+const stripMarkers = (text: string) => text.split('\n').filter(l => !/^\s*(VERDICT|DISSENT|CONFIDENCE):/i.test(l)).join('\n').trim();
+
+/** A stated brief ("ASK:" then "ACCEPTANCE:" and "- " lines) in one message, if there is one. */
+export function readStatedBrief(text: string): { ask: string; acceptance: string[] } | null {
+  const ask = /^\s*ASK:\s*(.+)$/im.exec(text)?.[1]?.trim();
+  if (!ask) return null;
+  const lines = text.split('\n'); const at = lines.findIndex(l => /^\s*ACCEPTANCE:\s*$/i.test(l));
+  const acceptance: string[] = [];
+  if (at >= 0) for (const l of lines.slice(at + 1)) { const m = /^\s*[-*•]\s+(.+)$/.exec(l); if (!m) { if (l.trim()) break; continue; } acceptance.push(m[1].trim()); }
+  return { ask, acceptance: acceptance.slice(0, MAX_BRIEF_ACCEPTANCE) };
+}
+
+/** The brief a room hands the Hub. `outcome` and `unresolved` are what you typed in the sheet, when you typed anything. */
+export function briefFromRoundtable(input: {
+  stance: StancePreset | undefined; cfg: Pick<RoundtableConfig, 'participants' | 'builder'>; transcript: RoundtableMessage[]; sinceIndex: number;
+  outcome?: string; unresolved?: string;
+}): RoomBrief {
+  const rv = roomVerdict(input.stance, input.cfg, input.transcript, input.sinceIndex);
+  const run = input.transcript.slice(input.sinceIndex);
+  const chairMsg = rv?.verdict ? [...run].reverse().find(m => m.speaker === rv.chair && readStanceVerdict(input.stance, m.content ?? '')) : undefined;
+  const lastReply = [...run].reverse().find(m => m.speaker && (m.content ?? '').trim());
+  const typed = (input.outcome ?? '').trim();
+  const open = [
+    ...(rv?.dissents ?? []).map(d => `${SPEAKER_META[d.seat]?.label ?? d.seat} dissented: ${d.text}`),
+    ...(input.unresolved ?? '').split('\n').map(l => l.replace(/^\s*[-*•]\s*/, '').trim()).filter(Boolean),
+  ].map(q => q.slice(0, 500));
+  const verdict = rv?.verdict?.verdict;
+  const from = (text: string, source: RoomBrief['source']): RoomBrief => {
+    const stated = readStatedBrief(text);
+    if (stated) return { ...stated, open: [...new Set(open)].slice(0, 12), verdict, source: source === 'your-outcome' ? source : 'stated-brief' };
+    const body = stripMarkers(text);
+    const acceptance = body.split('\n').map(l => /^\s*[-*]\s+\[[ xX]\]\s+(.+)$/.exec(l)?.[1]?.trim()).filter((l): l is string => !!l).slice(0, MAX_BRIEF_ACCEPTANCE);
+    const ask = body.split('\n').filter(l => !/^\s*[-*]\s+\[[ xX]\]\s+/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000);
+    return { ask, acceptance, open: [...new Set(open)].slice(0, 12), verdict, source };
+  };
+  if (typed) return from(typed, 'your-outcome');
+  if (chairMsg?.content) return from(chairMsg.content, 'chair');
+  if (lastReply?.content) return from(lastReply.content, 'last-reply');
+  return { ask: '', acceptance: [], open: [...new Set(open)].slice(0, 12), verdict, source: 'none' };
 }

@@ -39,7 +39,9 @@ export const GEMINI_PLANNING_JSON_MODELS = new Set([
 ]);
 
 /** JSON Schema leaves optional Hub fields open to avoid erasing task meaning. */
-const ACCEPTANCE_CRITERIA_SCHEMA={type:'array',minItems:1,maxItems:24,items:{type:'object',properties:{id:{type:'string'},statement:{type:'string'},evidenceKind:{type:'string',enum:['structural','behavioral','persistence','runtime','network','content','quality','other']},verification:{type:'string'},required:{type:'boolean'},mechanism:{type:'string',enum:['host-script','reviewer','owner']},ownerDisclosure:{type:'string'}},required:['id','statement','evidenceKind','verification','required','mechanism'],additionalProperties:false}} as const;
+const ACCEPTANCE_CRITERIA_SCHEMA={type:'array',minItems:1,maxItems:24,items:{type:'object',properties:{id:{type:'string'},statement:{type:'string'},evidenceKind:{type:'string',enum:['structural','behavioral','persistence','runtime','network','content','quality','other']},verification:{type:'string'},required:{type:'boolean'},mechanism:{type:'string',enum:['host-script','reviewer','owner']},ownerDisclosure:{type:'string'},covers:{type:'array',items:{type:'integer'}}},required:['id','statement','evidenceKind','verification','required','mechanism'],additionalProperties:false}} as const;
+/** v6.8.7.5 Gate 4 — what the finished page asks the host for (hubCapabilitySheet.ts readHostAbilities). Optional. */
+const HOST_ABILITIES_SCHEMA={type:'object',properties:{saveState:{type:'boolean'},models:{type:'array',items:{type:'string'}},webSearch:{type:'boolean'},readFiles:{type:'boolean'}},additionalProperties:false} as const;
 export const HUB_PLAN_RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
@@ -63,7 +65,7 @@ export const HUB_PLAN_RESPONSE_SCHEMA = {
  * ticket mapping, verification, or hosted-tool requirements from the plan. */
 export const HUB_XAI_PLAN_SCHEMA = {
   type: 'object',
-  properties: { goal: { type: 'string', minLength: 1 }, acceptanceCriteria:ACCEPTANCE_CRITERIA_SCHEMA,tasks: { type: 'array', items: {
+  properties: { goal: { type: 'string', minLength: 1 }, hostAbilities: HOST_ABILITIES_SCHEMA, acceptanceCriteria:ACCEPTANCE_CRITERIA_SCHEMA,tasks: { type: 'array', items: {
     type: 'object',
     properties: {
       requiredOutputTokens:{type:'integer',minimum:1},outputRequirementBasis:{type:'string'},title: { type: 'string' }, detail: { type: 'string' }, role: { type: 'string' },
@@ -122,10 +124,12 @@ export function planStructuredOutputFor(provider: string, model: string): Struct
 
 /** The instruction appended on every route, alongside native mode when present. */
 export const STRICT_JSON_INSTRUCTION =
+  /* v6.8.7.5 Gate 4 (instruction audit) — the reply rule reads as one sentence again; two unrelated notes had been
+     spliced into the middle of it. */
   'Reply with ONE JSON object and nothing else. No prose before it, no prose after it, no commentary, '
+  + 'no markdown fence, no trailing explanation. The first character of your reply must be "{" and the last must be "}". '
   + 'Declare executionRequirements only when this task needs hosted execution: shell/python/node/filesystemRead/filesystemWrite/packageInstall/artifactExport booleans and network none/allowlist/provider-managed-ok. Text-only, analysis, design, spec and CSS/file-authoring tasks omit it — LocAI native file tools write files without a hosted runtime. "The finished artifact must run offline / use no CDN" is an artifact acceptance requirement, never the network setting of the authoring task; native interactive-web entry/manifest/local-reference/JavaScript-parser/DOM checks omit executionRequirements, including on a separate Verify task. Use LocAI native verification in its detail. Only concrete hosted runtime commands need isolated execution. Add repair only after an observed defect, never an inevitable Verify and repair task. A packageInstall build needs network allowlist (bounded dependency retrieval), never none. Node/npm build tasks must explicitly require node, shell and packageInstall. '
-  + 'Optional per-task recommendedTools lists capability/environment advice only (e.g. Hosted Shell, Node, package install); it never enables authority. '
-  + 'no markdown fence, no trailing explanation. The first character of your reply must be "{" and the last must be "}".';
+  + 'Optional per-task recommendedTools lists capability/environment advice only (e.g. Hosted Shell, Node, package install); it never enables authority.';
 
 // ── §5.3 — deterministic recovery ──────────────────────────────────────────
 

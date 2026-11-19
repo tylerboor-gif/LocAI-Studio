@@ -7,6 +7,7 @@ export const OPEN_NEW_MODELS_EVENT='locai:open-new-models';
 // portable Qualification Packet. Nothing here mutates production support.
 
 import { supportedCatalogIds, subscribeRoster, type ModelSurface } from './hubRoster';
+import { noteCatalogChecked } from './modelCheck';
 import { exactCreativePrice } from './exactPricing';
 import { publishedTextPrices } from './pricingProvenance';
 import { exactContractFor } from '../data/exactModelContracts';
@@ -272,6 +273,7 @@ export function recordRawCatalog(provider: Provider, rawIds: ReadonlyArray<strin
       if (r.lifecycle === 'new' && ALERTING_CLASSES.includes(r.modelClass)) fresh.push(d);
     }
     save(list);
+    noteCatalogChecked(provider, now);   // v6.8.7.5 Gate 10 — the top-bar pill shows when a list was last read
     return fresh;
   } catch { return []; }
 }

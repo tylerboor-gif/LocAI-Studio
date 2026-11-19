@@ -1,0 +1,81 @@
+// ── hubBuildThread.ts (v6.8.7.5 Gate 7) — a ticket job's record, and its lines in the conversation ──
+//
+// Types and one pure function. Like hubThread.ts, this file never imports hub.ts at runtime, so hubThread can merge
+// these entries without an import cycle. The logic that writes the record lives in hubBuild.ts.
+import type { HubJob } from './hub';
+import type { ThreadEntry } from './hubThread';
+import { providerCopyLine, providerStopLine } from './providerCopy';
+import { remoteCallLine } from './hubRemoteCall';
+
+/** Where a job's files live, for its header. A job on a staged repository copy is a code job, not a Standalone one:
+ *  the cause of "Standalone · 1 ticket" on a ticket job was a label that looked only at the Project. */
+export function jobPlaceLabel(job: Pick<HubJob, 'projectId' | 'codeJob'>, projectName?: string | null): string {
+  if (job.codeJob) {
+    const c = job.codeJob, from = c.source?.kind === 'root' ? c.source.rootId : c.source?.kind === 'zip' ? c.source.name : 'a repository';
+    return c.staged ? `Code job · staged copy of ${from} (${c.staged.files.toLocaleString('en-US')} files)` : c.staging?.error ? `Code job · copy of ${from} not staged` : `Code job · staging a copy of ${from}`;
+  }
+  return projectName ?? (job.projectId ? '(project missing)' : 'Standalone');
+}
+
+type RemoteLaneEnvironment = 'openai-shell' | 'anthropic-managed';
+
+export interface BuildTicketRef { id: string; number: number; title: string }
+/** Exactly what the consent sheet shows. */
+export interface BuildSheet {
+  environmentId: RemoteLaneEnvironment;
+  /** The model that does the writing on that provider. */
+  writer: { provider: string; model: string };
+  pack: { count: number; cap: number; bytes: number; omit: string[]; add: string[] };
+  /** Package scripts each remote gate runs before its checkpoint. */
+  checks: string[];
+  /** Paths a checkpoint may change on the branch (folders end with /). */
+  allowedPaths: string[];
+  spendLimitUsd: number;
+  hours: number;
+  dependencyChanges: boolean;
+  /** The branch the draft pull request will target: the branch the staged copy was made from. */
+  target: string;
+}
+export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: boolean; applied: boolean; scripts: string[]; checksPassed: number; checksFailed: number; changed: number; publication: string; sha?: string }
+export type BuildEventKind = 'staged' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
+export interface BuildEvent { at: number; kind: BuildEventKind; text: string; gate?: string; ok?: boolean; url?: string }
+export interface HubBuildRecord {
+  ticket: BuildTicketRef;
+  rootId: string;
+  /** Gate 7 corrective — the branch the job's source folder was on when its copy was staged, and that HEAD. The draft PR
+   *  targets this branch; the grant's base is this commit. `branch` is null for a detached HEAD. */
+  base?: { at: number; branch: string | null; head: string };
+  consent?: BuildSheet & { fingerprint: string; planFingerprint: string; approvedAt: number };
+  grant?: { at: number; branch: string; expiresAt: number };
+  receipts: BuildReceipt[];
+  diff?: { at: number; files: number; added: number; removed: number };
+  pr?: { at: number; number: number; url: string; draft: boolean; target: string; branch: string };
+  events: BuildEvent[];
+}
+
+// ── The conversation entries ───────────────────────────────────────────────────────────────────────────────────────
+
+const ENTRY: Record<BuildEventKind, { kind: ThreadEntry['kind']; title: string }> = {
+  staged: { kind: 'build', title: 'Repository copy staged' }, problem: { kind: 'build', title: 'Not done' }, consent: { kind: 'approval', title: 'You approved what leaves this Mac' },
+  grant: { kind: 'approval', title: 'Publishing grant' }, 'grant-refused': { kind: 'build', title: 'Publishing grant not approved' }, receipt: { kind: 'receipt', title: 'Remote check receipt' },
+  diff: { kind: 'diff', title: 'Diff summary' }, pr: { kind: 'pr', title: 'Draft pull request' }, 'pr-refused': { kind: 'build', title: 'Draft pull request not approved' }, review: { kind: 'build', title: 'Ticket' },
+};
+/** job.build and each task's provider records as conversation entries. Pure; hubThread.jobThread merges and orders them. */
+export function buildThreadEntries(job: HubJob): ThreadEntry[] {
+  const out: ThreadEntry[] = [];
+  for (const [i, e] of (job.build?.events ?? []).entries()) {
+    const shape = ENTRY[e.kind];
+    out.push({ id: `build:${e.kind}:${e.at}:${i}`, at: e.at, kind: shape.kind, from: e.kind === 'consent' ? 'owner' : 'locai', title: e.kind === 'receipt' && e.gate ? `Remote check receipt · ${e.gate}` : shape.title, text: e.text,
+      ...(e.kind === 'receipt' ? { status: e.ok ? 'pass' as const : 'fail' as const } : e.ok === false ? { status: 'fail' as const } : {}),
+      ...(e.url ? { link: { href: e.url, label: 'Open the draft pull request in GitHub' } } : {}),
+      ...(e.kind === 'pr-refused' ? { action: 'open-draft-pr' as const } : {}) });
+  }
+  for (const [i, p] of (job.remoteCalls ?? []).entries()) out.push({ id: `remote-call:${p.taskId}:${p.at}:${i}`, at: p.at, kind: 'build', from: 'locai', roleId: p.roleId, taskId: p.taskId, title: p.sent ? 'Before the remote call' : 'Remote call not sent', text: remoteCallLine(p), ...(p.sent ? {} : { status: 'fail' as const }) });
+  for (const t of job.tasks) {
+    const roleId = t.workerOverride?.executionRoleId ?? t.roleId;
+    const copy = providerCopyLine(t.providerCopy);
+    if (copy) out.push({ id: `provider-copy:${t.id}`, at: (t.providerCopy!.attempts.at(-1)?.at ?? t.finishedAt ?? job.createdAt) + 1, kind: 'provider', from: 'locai', roleId, taskId: t.id, title: 'Provider copy not deleted', text: copy, status: 'fail' });
+    if (t.providerStop) out.push({ id: `provider-stop:${t.id}:${t.providerStop.at}`, at: t.providerStop.at, kind: 'provider', from: 'locai', roleId, taskId: t.id, title: 'Stopped at the provider', text: providerStopLine(t.providerStop), status: t.providerStop.confirmed ? 'stopped' : 'fail' });
+  }
+  return out;
+}

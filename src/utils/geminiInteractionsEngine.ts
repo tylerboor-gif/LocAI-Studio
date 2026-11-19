@@ -38,7 +38,7 @@ import { geminiSchema } from './appTools';
 import { interactionsContent } from './geminiContent';
 import { textRequestEstimate, reservationUsd, isPreDispatchDenial, type RateSnapshot } from './costEstimate';
 import { geminiOverloadFallback, geminiKnownOverloaded, markGeminiOverloaded } from './gemini';
-import { resolveGeminiGeneration } from './modelCapabilities';
+import { resolveGeminiGeneration, effortWire, geminiEffort } from './modelCapabilities';
 
 type Json = Record<string, any>;
 
@@ -311,7 +311,7 @@ export function assertGeminiExactRequest(req: Pick<InteractionsRequest,'key'|'mo
   if (c.tier === 'paid' && (req.credentialTier === 'free' || req.key && req.key === geminiLiveCredential('gemini-live-free'))) throw new Error(`${L} requires the Paid Gemini API; the Free credential is ineligible. No credential fallback.`);
   const g = req.generation ?? {};
   if (g.temperature !== undefined || g.topP !== undefined || g.topK !== undefined) throw new Error(`${L} ignores sampling controls; temperature, top_p and top_k are unsupported configuration in LocAI. Use thinking_level.`);
-  if (g.thinkingLevel !== undefined && !c.thinkingLevels.includes(g.thinkingLevel as 'low'|'medium'|'high'|'xhigh')) throw new Error(`${L} thinking_level must be ${c.thinkingLevels.join(', ')}.${c.thinkingUnknown?.length ? ` (${c.thinkingUnknown.join(', ')} is not offered until its request syntax is confirmed.)` : ''}`);
+  if (g.thinkingLevel !== undefined && !c.thinkingLevels.includes(effortWire(geminiEffort(g.thinkingLevel)) as 'low'|'medium'|'high'|'xhigh')) throw new Error(`${L} thinking_level must be ${c.thinkingLevels.join(', ')}.${c.thinkingUnknown?.length ? ` (${c.thinkingUnknown.join(', ')} is not offered until its request syntax is confirmed.)` : ''}`);
   if (req.explicitCache) throw new Error(`${L} supports implicit cache hits only; explicit caching is unsupported.`);
   if (req.background || (g.maxOutputTokens ?? 0) > c.synchronousOutput) throw new Error(`${L} long decode/background execution is not qualified in LocAI. Synchronous output is limited to ${c.synchronousOutput.toLocaleString('en-US')} including thinking; no hidden continuation or retry.`);
   if (g.maxOutputTokens !== undefined && (!Number.isInteger(g.maxOutputTokens) || g.maxOutputTokens < 1)) throw new Error(`${L} max_output_tokens must be a positive integer.`);

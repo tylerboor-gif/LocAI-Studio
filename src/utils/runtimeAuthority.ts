@@ -114,7 +114,9 @@ export function effectiveAuthority(capability: RuntimeCapability, request: Runti
  * salvaged one. (The field-by-field interpretation below is private.)
  */
 export function parseRuntimeManifest(text: string | undefined): RuntimeRequestManifest | undefined {
-  return validateRuntimeManifest(text).manifest;
+  /* v6.8.7.5 Gate 5 — a revision saved before the "capabilities" list became required keeps exactly the authority it
+     had (its model calls; its saving was already refused). Everything that DECIDES uses the strict validator below. */
+  return validateRuntimeManifest(text, { savedRevision: true }).manifest;
 }
 
 /* Private: field interpretation used ONLY by validateRuntimeManifest after it passed. */
@@ -154,7 +156,10 @@ const ALLOWED_FIELDS: Record<RuntimeCapability, string[]> = {
 };
 export interface ManifestValidation { ok: boolean; manifest?: RuntimeRequestManifest; errors: string[] }
 
-export function validateRuntimeManifest(text: string | undefined): ManifestValidation {
+/** v6.8.7.5 Gate 5 — said in one place so verification, the conversation and the tests use the same words. */
+export const MISSING_CAPABILITIES_LIST = 'locai.runtime.json has no "capabilities" list. It must list every ability the page uses, for example "capabilities": ["state.read", "state.write"]. Without it the page has no saving rights: the host refuses its state calls.';
+
+export function validateRuntimeManifest(text: string | undefined, opts: { savedRevision?: boolean } = {}): ManifestValidation {
   if (text === undefined) return { ok: false, errors: ['locai.runtime.json is missing.'] };
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return { ok: false, errors: ['locai.runtime.json is not valid JSON.'] }; }
@@ -163,6 +168,9 @@ export function validateRuntimeManifest(text: string | undefined): ManifestValid
   const errors: string[] = [];
   for (const k of Object.keys(o)) if (!ALLOWED_TOP.has(k)) errors.push(`Unknown/obsolete top-level key "${k}" — the current Runtime-II contract is capability-keyed, e.g. {"model.invoke":{"models":["grok-4.7"],…}}.`);
   if ('capabilities' in o && (!Array.isArray(o.capabilities) || !o.capabilities.every(c => ['state.read','state.write',...RUNTIME_CAPABILITY_KEYS].includes(c)))) errors.push('capabilities must contain only canonical bridge capability names.');
+  /* v6.8.7.5 Gate 5 (C1) — a manifest without the list used to validate, so a page could pass every check and then have
+     its saving refused live. */
+  if (!opts.savedRevision && !('capabilities' in o)) errors.push(MISSING_CAPABILITIES_LIST);
   const caps = RUNTIME_CAPABILITY_KEYS.filter(k => k in o);
   if (!caps.length && !(Array.isArray(o.capabilities) && o.capabilities.some(c => c === 'state.read' || c === 'state.write'))) errors.push('Runtime-II manifest does not declare any capability using the current contract (model.invoke / tool.invoke / file.read).');
   for (const c of caps) {

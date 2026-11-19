@@ -23,13 +23,13 @@ const MANIFEST = CHESS_ARTIFACT_FILES.find(f => f.name === RUNTIME_MANIFEST_FILE
 const NEED = { capabilities: ['model.invoke' as const] };
 const artifact = (script: string) => [
   { name: 'index.html', text: `<!doctype html><html><head><title>t</title></head><body><div id="board"></div><script>${script}</script></body></html>` },
-  { name: RUNTIME_MANIFEST_FILE, text: JSON.stringify({'model.invoke': JSON.parse(MANIFEST)['model.invoke']}) },
+  { name: RUNTIME_MANIFEST_FILE, /* v6.8.7.5 Gate 5 — a manifest must carry its "capabilities" list; this fixture lists only what it declares. */ text: JSON.stringify({capabilities:['model.invoke'],'model.invoke': JSON.parse(MANIFEST)['model.invoke']}) },
 ];
 const SRC = 'runtimeContract.verifyRuntimeBridge ← iframeRuntimeRunner (real) in an emulated browser/DOM';
 let fetches = 0; globalThis.fetch = (async () => { fetches++; throw new Error('no network'); }) as typeof fetch;
 
 await provesAsync({ claim: 'runtime.verify.selftest_truth', id: 'v671.runtime.used_capability_closure', evidence: 'production-behavior', sourceRef: 'runtimeContract.verifyRuntimeBridge' }, async () => {
-  const onlyModel = CHESS_ARTIFACT_FILES.map(f => f.name === RUNTIME_MANIFEST_FILE ? {...f, text: JSON.stringify({'model.invoke': JSON.parse(f.text)['model.invoke']})} : f);
+  const onlyModel = CHESS_ARTIFACT_FILES.map(f => f.name === RUNTIME_MANIFEST_FILE ? {...f, text: JSON.stringify({capabilities:['model.invoke'],'model.invoke': JSON.parse(f.text)['model.invoke']})} : f);
   const chessMismatch = await verifyRuntimeBridge(onlyModel);
   assert.equal(chessMismatch.passed, false);
   assert.match(chessMismatch.detail, /state.read.*not declared/);
