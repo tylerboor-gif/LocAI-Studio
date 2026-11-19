@@ -109,6 +109,8 @@ export interface BenchRunOptions {
   /** §18 — off by default; cannot override deterministic truth. */
   judge?: BenchJudge;
   onProgress?: (caseId: string, index: number, total: number) => void;
+  /** v6.8.7.5 Gate 10 — run only these case ids of the selected lanes (the CLI's `--cases`). Absent: every case. */
+  only?: readonly string[];
 }
 
 /**
@@ -117,7 +119,7 @@ export interface BenchRunOptions {
  * default view.
  */
 export function runLanes(input: BenchInput, lanes: string[], opts: BenchRunOptions): BenchRun {
-  const cases = casesForLanes(lanes, input.profile);
+  const cases = casesForLanes(lanes, input.profile).filter(c => !opts.only?.length || opts.only.includes(c.id));
   const results: BenchResult[] = [];
   cases.forEach((c, i) => {
     opts.onProgress?.(c.id, i, cases.length);
