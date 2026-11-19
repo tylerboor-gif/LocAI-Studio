@@ -76,9 +76,11 @@ export function parseSkill(text: string): { ok: true; name: string; description:
   return { ok: true, name, description, body: m[2] };
 }
 
-/** Did you accept this job? Only then can how it was done be saved. */
-export const jobAccepted = (job: Pick<HubJob, 'events' | 'ownerFeedback'>): boolean =>
-  (job.events ?? []).some(e => e.type === 'artifact.accepted') || (job.ownerFeedback ?? []).some(f => f.action === 'accept' || f.action === 'accept-with-note');
+/** Can how this job was done be saved? After you accept it, or — for a ticket job, which ends in a draft pull request you
+ *  review in GitHub and the Hub never sees accepted — once its draft pull request exists (Ty, 2026-11-19). */
+export const jobAccepted = (job: Pick<HubJob, 'events' | 'ownerFeedback'> & Partial<Pick<HubJob, 'build'>>): boolean =>
+  (job.events ?? []).some(e => e.type === 'artifact.accepted') || (job.ownerFeedback ?? []).some(f => f.action === 'accept' || f.action === 'accept-with-note')
+  || !!job.build?.pr;
 
 /** The pitfalls the repairs revealed: attempts that did not stand, repairs queued, results you sent back. */
 export function pitfallsOf(job: HubJob): string[] {
@@ -92,6 +94,8 @@ export function pitfallsOf(job: HubJob): string[] {
     out.push(`${title ? `${title}: ` : ''}${oneLine(e.reason).slice(0, 300)}`);
   }
   for (const d of job.closingReview?.defects ?? []) out.push(`The Lead's review found: ${oneLine(d).slice(0, 300)}`);
+  /* A ticket job: a remote check that failed before the change passed. */
+  for (const e of job.build?.events ?? []) if (e.kind === 'receipt' && e.ok === false) out.push(`A remote check failed${e.gate ? ` (${e.gate})` : ''}: ${oneLine(e.text).slice(0, 300)}`);
   return [...new Set(out)].slice(0, 20);
 }
 
@@ -119,10 +123,11 @@ export function draftSkill(job: HubJob): string {
 }
 
 // ── On the job: draft, keep, discard ────────────────────────────────────────
+const NOT_YET = 'Accept the job first (for a ticket job: once its draft pull request exists); then how it was done can be saved.';
 export function startProcedureDraft(store: ThreadStore, jobId: string): { ok: boolean; reason?: string } {
   const job = store.get(jobId);
   if (!job) return { ok: false, reason: 'That job no longer exists.' };
-  if (!jobAccepted(job)) return { ok: false, reason: 'Accept the job first; then how it was done can be saved.' };
+  if (!jobAccepted(job)) return { ok: false, reason: NOT_YET };
   store.patch(jobId, j => ({ procedure: { ...j.procedure, draft: { at: Date.now(), text: draftSkill(j) }, discardedAt: undefined } }));
   return { ok: true };
 }
@@ -131,7 +136,7 @@ export function startProcedureDraft(store: ThreadStore, jobId: string): { ok: bo
 export async function keepProcedure(store: ThreadStore, jobId: string, text: string): Promise<{ ok: boolean; reason?: string; name?: string }> {
   const job = store.get(jobId);
   if (!job) return { ok: false, reason: 'That job no longer exists.' };
-  if (!jobAccepted(job)) return { ok: false, reason: 'Accept the job first; then how it was done can be saved.' };
+  if (!jobAccepted(job)) return { ok: false, reason: NOT_YET };
   const parsed = parseSkill(text);
   if (!parsed.ok) return { ok: false, reason: parsed.reason };
   const list = await ensureProceduresLoaded();

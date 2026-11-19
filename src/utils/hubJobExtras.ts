@@ -26,6 +26,9 @@ export interface JobAttachment {
   releasedAt?: number;
   /** Saving the bytes failed; the file is not on the job. */
   error?: string;
+  /** A PDF or Word file: read on this Mac with the Projects extractors; the crew reads its text as `readAs`. */
+  kind?: 'pdf' | 'docx';
+  readAs?: string;
 }
 
 /** One run of the second-opinion seat on one plan. */
@@ -72,11 +75,11 @@ export function extraThreadEntries(job: HubJob): ThreadEntry[] {
   for (const a of job.attachments ?? []) batches.set(`${a.from}:${a.addedAt}`, [...(batches.get(`${a.from}:${a.addedAt}`) ?? []), a]);
   for (const [key, files] of batches) {
     const ok = files.filter(f => !f.error), bad = files.filter(f => f.error);
-    const where = ok.every(f => f.state === 'readable') ? 'The crew may read them.' : 'Held on this Mac. The crew can read them after you press Go.';
+    const where = ok.every(f => f.state === 'readable') ? 'The crew may read them.' : 'Held on this Mac: the Lead sees the names, and the crew can read them after you press Go.';
     out.push({
       id: `files:${key}`, at: files[0].addedAt, kind: 'files', from: 'owner',
       title: `You attached ${files.length === 1 ? files[0].name : `${files.length} files`}${files[0].from === 'roundtable' ? ' from the Roundtable' : ''}`,
-      text: [...ok.map(f => `${f.name} · ${f.type} · ${fmtBytes(f.bytes)}`), ok.length ? (ok.length === 1 ? where.replace('them', 'it') : where) : '', ...bad.map(f => `${f.name} was not saved: ${f.error}`)].filter(Boolean).join('\n'),
+      text: [...ok.map(f => `${f.name} · ${f.type} · ${fmtBytes(f.bytes)}${f.readAs ? ` · read as ${f.readAs}` : ''}`), ok.length ? (ok.length === 1 ? where.replace('them', 'it') : where) : '', ...bad.map(f => `${f.name} was not saved: ${f.error}`)].filter(Boolean).join('\n'),
       status: bad.length ? 'fail' : undefined,
     });
   }

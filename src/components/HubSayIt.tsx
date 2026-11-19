@@ -51,7 +51,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
       <label className="hub-brief-label" htmlFor="hub-brief-acceptance">How will you know it is right? <span className="hub-brief-optional">Optional · one per line</span></label>
       <TextArea id="hub-brief-acceptance" width="full" rows={2} data-brief-acceptance placeholder={'The opening hours are easy to find\nThe form says when a message was sent'} value={acceptance} onChange={e => setAcceptance(e.target.value)} />
       <AttachFiles where="box" files={attached.files} problems={attached.problems} onAdd={list => void attached.add(list)} onRemove={attached.remove}
-        note="They travel with the job as job files. The Lead is told only how many there are; nothing is sent anywhere until you press Go." />
+        note="They travel with the job as job files. The Lead sees their names when it plans; their contents stay on this Mac until you press Go." />
       <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}. You can change the crew when the plan arrives.`}</p>
       {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
       <ButtonRow>

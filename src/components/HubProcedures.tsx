@@ -26,7 +26,7 @@ export function ProceduresSheet({ onClose }: { onClose: () => void }) {
   const [confirm, setConfirm] = useState<string>();
   return (
     <HubSheet title="Saved procedures" subtitle={PROCEDURES_WHERE} onClose={onClose}>
-      {!list.length && <p className="hub-fine" data-procedures-empty>None saved yet. After you accept a job, open its conversation and press “Save how this was done”.</p>}
+      {!list.length && <p className="hub-fine" data-procedures-empty>None saved yet. After you accept a job (or a ticket job has its draft pull request), open its conversation and press “Save how this was done”.</p>}
       <ul className="hub-procedures" aria-label="Saved procedures">
         {list.map(p => (
           <li key={p.name} data-procedure={p.name}>

@@ -47,7 +47,8 @@ proves({ claim: 'v6875.gate9.roundtable_brief', id: 'v6875.gate9.brief_from_the_
 await provesAsync({ claim: 'v6875.gate9.roundtable_brief', id: 'v6875.gate9.send_to_hub_writes_the_brief_and_starts_it', evidence: ['production-mount', 'production-behavior'], sourceRef: 'RoundtableWorkspace room verdict (READY_FOR_HUB) / Files › Send to Hub → RoundtableBriefFields → onStartHubJob (App: requestBriefJob → HubWorkspace → hubCommands.start)' }, async () => {
   const p = newProject('Timer room');
   p.roundtable = { participants: ['anthropic', 'gpt'], builder: 'anthropic', stanceId: 'engineering-design-sprint', models: { anthropic: 'claude-sonnet-5-5', gpt: 'gpt-6.1-sol' }, rounds: 1 } as never;
-  p.chats[0].messages = TRANSCRIPT as never;
+  const REF = { kind: 'repository', repositorySnapshot: 'snap1', path: 'src/timer.ts', lineStart: 3, lineEnd: 9, seat: 'Claude' };
+  p.chats[0].messages = [...TRANSCRIPT.slice(0, 2), { ...TRANSCRIPT[2], sourceRefs: [REF] }] as never;
   p.files = [{ id: 'f1', name: 'DESIGN.md', text: '# Timer\nFive seconds.', bytes: 21, addedAt: 1 } as never];
   await saveProjects('compare', [p]);
   const started: BriefJobRequest[] = [];
@@ -55,7 +56,7 @@ await provesAsync({ claim: 'v6875.gate9.roundtable_brief', id: 'v6875.gate9.send
   const root = createRoot(host);
   const settle = async (ms = 40) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
   await act(async () => root.render(<RoundtableWorkspace connections={[]} available={['anthropic', 'gpt'] as never} models={{ anthropic: [{ id: 'claude-sonnet-5-5', label: 'Claude' }], gpt: [{ id: 'gpt-6.1-sol', label: 'GPT' }] } as never}
-    runSpeaker={async () => {}} onSendToHub={() => {}} onStartHubJob={req => { started.push(req); }} />));
+    runSpeaker={async () => {}} onStartHubJob={req => { started.push(req); }} />));
   await settle(120);
   try {
     const offer = host.querySelector('[data-room-verdict="READY_FOR_HUB"] [data-rt-ready-for-hub]') as HTMLButtonElement;
@@ -66,11 +67,15 @@ await provesAsync({ claim: 'v6875.gate9.roundtable_brief', id: 'v6875.gate9.send
     assert.equal(valueOf(brief.querySelector('[data-rt-brief-ask]')), 'Build a countdown timer page that starts at 5 seconds.');
     assert.equal(valueOf(brief.querySelector('[data-rt-brief-acceptance]')), 'It counts down from 5 to 0\nIt beeps at zero');
     assert.equal(valueOf(brief.querySelector('[data-rt-brief-open]')), 'GPT dissented: minutes are easier to read');
+    assert.ok(![...document.querySelectorAll('.hub-sheet button')].some(b => b.textContent === 'Open Hub draft'), 'the old hand set-up button is gone (Ty, 2026-11-19)');
     const start = document.querySelector('[data-rt-brief-start]') as HTMLButtonElement;
     assert.ok(start && !start.disabled);
     await act(async () => start.click()); await settle();
     assert.equal(started.length, 1);
-    assert.deepEqual({ ...started[0], files: started[0].files.map(f => f.name) }, { name: 'Timer room → crew', ask: 'Build a countdown timer page that starts at 5 seconds.', acceptance: ['It counts down from 5 to 0', 'It beeps at zero'], open: ['GPT dissented: minutes are easier to read'], files: ['DESIGN.md'] });
+    const { handoff, ...req } = started[0];
+    assert.deepEqual({ ...req, files: req.files.map(f => f.name) }, { name: 'Timer room → crew', ask: 'Build a countdown timer page that starts at 5 seconds.', acceptance: ['It counts down from 5 to 0', 'It beeps at zero'], open: ['GPT dissented: minutes are easier to read'], files: ['DESIGN.md'] });
+    assert.deepEqual(handoff!.evidence, [REF], 'the real source evidence behind the latest answers travels with the brief');
+    assert.deepEqual([handoff!.outcome, handoff!.dissent, handoff!.files], ['Build a countdown timer page that starts at 5 seconds.', ['GPT dissented: minutes are easier to read'], [{ name: 'DESIGN.md' }]]);
     assert.equal(document.querySelector('[data-rt-brief]'), null, 'the sheet closes');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });

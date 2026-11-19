@@ -1,7 +1,8 @@
 // v6.8.7.5 Gate 9 — attach and drop files in the REAL HubWorkspace (react-dom, the real planner behind a scripted provider
 // boundary): ＋ New job › "What do you want?" › Attach files… lists the file with its size and the limits; a dropped file
-// joins it; Start plans with the files held on this Mac; the plan check in the reply lists them under what the crew may read;
-// the thread's reply box attaches another (held until Go); Go makes them job files. Also on screen: the optional second
+// and a dropped Word file join it; Start plans with the files held on this Mac (the Lead sees names, never content); the plan
+// check in the reply lists them under what the crew may read; the thread's reply box attaches more (held until Go) and
+// removes a held one; Go makes them job files. Also on screen: the optional second
 // opinion with its estimate before it runs, and the saved-procedures line under the box. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -14,6 +15,7 @@ import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore'
 import { newDefaultPosture } from '../../src/utils/spendPosture';
 import { listJobFiles } from '../../src/utils/jobFiles';
 import { role, until, connections } from '../support/fixtures';
+import { docxBlob } from '../support/documents';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 /* This DOM has no layout engine. */(Object.getPrototypeOf(document.createElement('div')) as { scrollIntoView: () => void }).scrollIntoView = () => {};
@@ -61,35 +63,45 @@ await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.attach
   try {
     await click([...m.host.querySelectorAll('button')].find(b => b.textContent === '＋ New job'));
     const box = m.host.querySelector('[data-brief-box]')!;
-    assert.match(box.querySelector('[data-attach-limits]')!.textContent!, /Text files only .* up to 256 KB each, 8 files and 1\.0 MB in all/, 'the limits are stated');
+    assert.match(box.querySelector('[data-attach-limits]')!.textContent!, /Text files .* up to 256 KB each; PDF and Word \(\.docx\) files up to 10\.0 MB and 300 pages each\. 8 files and 20\.0 MB in all\./, 'the limits are stated');
     assert.match(box.querySelector('[data-procedures-line]')!.textContent!, /Saved procedures: none yet · Manage/);
     await pick(box.querySelector('[data-attach-input="box"]'), [new File(['dish,price\nsoup,12\n'], 'menu.csv'), new File(['x'], 'photo.png')]);
     assert.deepEqual([...box.querySelectorAll('[data-attach-file]')].map(e => e.getAttribute('data-attach-file')), ['menu.csv'], 'the picked text file is listed');
-    assert.match(box.querySelector('[data-attach-problem]')!.textContent!, /photo\.png is not a text file the crew can read/, 'a refused file is named with why');
+    assert.match(box.querySelector('[data-attach-problem]')!.textContent!, /photo\.png is not a file the crew can read/, 'a refused file is named with why');
     await drop(box, [new File(['# Notes'], 'notes.md')]);
     assert.deepEqual([...box.querySelectorAll('[data-attach-file]')].map(e => e.getAttribute('data-attach-file')), ['menu.csv', 'notes.md'], 'a dropped file joins them');
-    assert.match(box.querySelector('[data-attach-note]')!.textContent!, /nothing is sent anywhere until you press Go/);
+    assert.match(box.querySelector('[data-attach-note]')!.textContent!, /The Lead sees their names when it plans; their contents stay on this Mac until you press Go/);
     await click(box.querySelector('[data-attach-remove="notes.md"]'));
+    await drop(box, [new File([docxBlob(['Jane Doe', 'Head baker'])], 'resume.docx')]);
+    await until(() => !!box.querySelector('[data-attach-file="resume.docx"]'), 'a Word file is read on this Mac and listed');
     assert.equal(getJobs().length, 1, 'attaching creates nothing');
     await type(box.querySelector('[data-brief-ask]'), 'Write a note about tonight’s menu.');
     await click(box.querySelector('[data-brief-start]'));
     await until(() => getJobs().length === 2 && getJobs()[1].status === 'planned', 'the job was created and planned');
     await settle(60);
     const made = getJobs()[1];
-    assert.deepEqual(made.attachments!.map(a => [a.name, a.state, a.from]), [['menu.csv', 'held', 'box']]);
-    assert.ok(!prompts[0].includes('menu.csv') && !prompts[0].includes('soup'), 'the Lead saw no name or content before Go');
+    assert.deepEqual(made.attachments!.map(a => [a.name, a.state, a.from]), [['menu.csv', 'held', 'box'], ['resume.docx', 'held', 'box']]);
+    assert.ok(prompts[0].includes('menu.csv') && prompts[0].includes('resume.docx (Word'), 'the Lead saw the names');
+    assert.ok(!prompts[0].includes('soup') && !prompts[0].includes('Head baker'), 'and no content before Go');
     const reads = m.host.querySelector('[data-plan-reply] [data-plan-check-line="reads"]')!;
     assert.ok(reads, 'the plan check in the reply has the line');
-    assert.match(reads.textContent!, /The crew may read the file you attached\. Nothing is sent until you press Go\.menu\.csv · CSV · 19 B · held on this Mac/);
+    assert.match(reads.textContent!, /The crew may read 2 files you attached\. Their contents stay on this Mac until you press Go\.menu\.csv · CSV · 19 B · held on this Mac/);
+    assert.match(reads.textContent!, /resume\.docx · Word · \d+ B · the crew reads its text as resume\.docx\.txt · held on this Mac/);
     assert.deepEqual((await listJobFiles(made.id)).filter(f => f.role === 'input'), []);
 
     /* The thread's reply box: pick a file, attach it (held until Go). */
     const reply = m.host.querySelector('[data-hub-thread="job"] [data-thread-reply]')!;
-    await pick(reply.querySelector('[data-attach-input="thread"]'), [new File(['allergens: nuts'], 'allergens.txt')]);
+    await pick(reply.querySelector('[data-attach-input="thread"]'), [new File(['allergens: nuts'], 'allergens.txt'), new File(['not this'], 'extra.txt')]);
     assert.match(reply.querySelector('[data-attach-send]')!.textContent!, /Attach to the job · held until Go/);
     await click(reply.querySelector('[data-attach-send]'));
-    await until(() => (J(made.id).attachments ?? []).length === 2, 'attached from the thread');
+    await until(() => (J(made.id).attachments ?? []).length === 4, 'attached from the thread');
     await settle(40);
+    /* A held file can be removed from the reply box (Ty, 2026-11-19). */
+    assert.deepEqual([...m.host.querySelectorAll('[data-held-file]')].map(e => e.getAttribute('data-held-file')), ['menu.csv', 'resume.docx', 'allergens.txt', 'extra.txt']);
+    await click(m.host.querySelector('[data-held-remove="extra.txt"]'));
+    await until(() => !(J(made.id).attachments ?? []).some(a => a.name === 'extra.txt'), 'removed');
+    await settle(40);
+    assert.equal(m.host.querySelector('[data-held-file="extra.txt"]'), null);
     assert.match(m.host.querySelector('[data-thread-notice]')!.textContent!, /Held on this Mac until you press Go/);
     assert.ok([...m.host.querySelectorAll('[data-thread-entry="files"]')].some(e => /allergens\.txt/.test(e.textContent!)), 'the attachment is a line in the conversation');
 
@@ -102,7 +114,8 @@ await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.attach
     await click(m.host.querySelector('[data-plan-reply] [data-plan-go]'));
     await until(() => (J(made.id).attachments ?? []).every(a => a.state === 'readable'), 'Go released them');
     await until(() => !isJobBusy(made.id) && J(made.id).tasks[0].status !== 'todo', 'the run finished'); await settle(60);
-    assert.deepEqual((await listJobFiles(made.id)).filter(f => f.role === 'input').map(f => f.name).sort(), ['allergens.txt', 'menu.csv']);
+    assert.deepEqual((await listJobFiles(made.id)).filter(f => f.role === 'input').map(f => f.name).sort(), ['allergens.txt', 'menu.csv', 'resume.docx', 'resume.docx.txt']);
+    assert.equal(m.host.querySelector('[data-held-files]'), null, 'nothing is held after Go');
     assert.equal(m.host.querySelector('[data-second-opinion-offer]'), null, 'no second opinion after Go');
   } finally { await m.close(); }
 });

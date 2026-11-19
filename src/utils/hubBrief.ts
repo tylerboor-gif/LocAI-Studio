@@ -31,9 +31,9 @@ export interface HubBrief {
   acceptance: string[];
   questions: BriefQuestion[];
   coverage?: BriefCoverage[];
-  /** v6.8.7.5 Gate 9 — files you attached in the box: a count and a size only (hubJobFiles.ts). No name or content reaches the
-   *  Lead before Go. */
-  attached?: { count: number; bytes: number };
+  /** v6.8.7.5 Gate 9 — files you attached in the box (hubJobFiles.ts): names, types and sizes (Ty, 2026-11-19). No content
+   *  reaches the Lead before Go. */
+  attached?: { count: number; bytes: number; files?: Array<{ name: string; type: string; bytes: number; readAs?: string }> };
   /** v6.8.7.5 Gate 9 — the saved procedures' names and descriptions, shown to the Lead when it plans (hubProcedures.ts). */
   procedures?: Array<{ name: string; description: string }>;
   /** v6.8.7.5 Gate 9 — what a Roundtable left unresolved (its dissent), carried as open questions for the Lead to settle. */
@@ -64,9 +64,15 @@ export function briefGoal(brief: HubBrief): string {
   ].filter(Boolean).join('\n\n');
 }
 
-/** Gate 9 — the one line about attached files that the Lead and the crew read: a count and a size, nothing else. */
-export function attachedLine(a: { count: number; bytes: number }): string {
-  return `The owner attached ${a.count === 1 ? 'one file' : `${a.count} files`} to this job (${fmtBytes(a.bytes)} in all). They stay on the owner's Mac until the plan is approved; then the crew lists them with list_files and reads them with read_file. Plan tasks that read them; do not guess at their contents.`;
+/** Gate 9 — what the Lead and the crew read about attached files: names, types and sizes, never content (Ty, 2026-11-19). */
+export function attachedLine(a: NonNullable<HubBrief['attached']>): string {
+  const list = (a.files ?? []).map(f => `${f.name} (${f.type}, ${fmtBytes(f.bytes)}${f.readAs ? `; read its text as ${f.readAs}` : ''})`);
+  return [
+    `The owner attached ${a.count === 1 ? 'one file' : `${a.count} files`} to this job${list.length ? `: ${list.join(', ')}` : ` (${fmtBytes(a.bytes)} in all)`}.`,
+    'Their contents stay on the owner\'s Mac until the plan is approved; then the crew lists them with list_files and reads them with read_file.',
+    (a.files ?? []).some(f => f.readAs) ? 'A PDF or Word file is there twice: its text (the .txt name above) and the original, for a worker that runs code and must produce an updated file.' : '',
+    'Plan tasks that read them; do not guess at their contents.',
+  ].filter(Boolean).join(' ');
 }
 
 export const openBriefQuestions = (brief: HubBrief | undefined): BriefQuestion[] => (brief?.questions ?? []).filter(q => !q.answer);
@@ -228,7 +234,9 @@ export function crewLine(job: Pick<HubJob, 'roles'>): string {
 // ── v6.8.7.5 Gate 9 — a brief from elsewhere (the Roundtable) ────────────────
 /* The Roundtable asks; the Hub page, which holds the engine and the crew, starts the job through hubCommands.start, the
    same as the one box. */
-export interface BriefJobRequest { name?: string; ask: string; acceptance: string[]; open: string[]; files: Array<{ name: string; text: string; bytes: number }> }
+export interface BriefJobRequest { name?: string; ask: string; acceptance: string[]; open: string[]; files: Array<{ name: string; text: string; bytes: number }>;
+  /** The room's structured hand-off: the real source evidence behind its latest answers (never the transcript). */
+  handoff?: import('./handoffEnvelope').RoundtableHandoff }
 let pendingBriefJob: BriefJobRequest | null = null;
 const briefJobListeners = new Set<() => void>();
 export function requestBriefJob(req: BriefJobRequest): void { pendingBriefJob = req; for (const fn of [...briefJobListeners]) fn(); }
