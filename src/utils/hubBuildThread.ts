@@ -5,6 +5,17 @@
 import type { HubJob } from './hub';
 import type { ThreadEntry } from './hubThread';
 import { providerCopyLine, providerStopLine } from './providerCopy';
+import { remoteCallLine } from './hubRemoteCall';
+
+/** Where a job's files live, for its header. A job on a staged repository copy is a code job, not a Standalone one:
+ *  the cause of "Standalone · 1 ticket" on a ticket job was a label that looked only at the Project. */
+export function jobPlaceLabel(job: Pick<HubJob, 'projectId' | 'codeJob'>, projectName?: string | null): string {
+  if (job.codeJob) {
+    const c = job.codeJob, from = c.source?.kind === 'root' ? c.source.rootId : c.source?.kind === 'zip' ? c.source.name : 'a repository';
+    return c.staged ? `Code job · staged copy of ${from} (${c.staged.files.toLocaleString('en-US')} files)` : c.staging?.error ? `Code job · copy of ${from} not staged` : `Code job · staging a copy of ${from}`;
+  }
+  return projectName ?? (job.projectId ? '(project missing)' : 'Standalone');
+}
 
 type RemoteLaneEnvironment = 'openai-shell' | 'anthropic-managed';
 
@@ -59,6 +70,7 @@ export function buildThreadEntries(job: HubJob): ThreadEntry[] {
       ...(e.url ? { link: { href: e.url, label: 'Open the draft pull request in GitHub' } } : {}),
       ...(e.kind === 'pr-refused' ? { action: 'open-draft-pr' as const } : {}) });
   }
+  for (const [i, p] of (job.remoteCalls ?? []).entries()) out.push({ id: `remote-call:${p.taskId}:${p.at}:${i}`, at: p.at, kind: 'build', from: 'locai', roleId: p.roleId, taskId: p.taskId, title: p.sent ? 'Before the remote call' : 'Remote call not sent', text: remoteCallLine(p), ...(p.sent ? {} : { status: 'fail' as const }) });
   for (const t of job.tasks) {
     const roleId = t.workerOverride?.executionRoleId ?? t.roleId;
     const copy = providerCopyLine(t.providerCopy);

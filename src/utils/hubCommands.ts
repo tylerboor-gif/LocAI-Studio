@@ -30,6 +30,7 @@ import { liveProofOffer, liveProofConsent } from './hubProof';
 import { runRecheck, stopRecheck } from './hubRecheck';
 import { approveBuild as approveBuildSheet, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, stageBuildCopy, ticketBrief, type SheetState } from './hubBuild';
 import { getTickets, linkTicketToJob } from './tickets';
+import { ensurePlanMap } from './hubPlanMap';
 
 export interface CommandResult { ok: boolean; reason?: string }
 /** A job starts from one box. `ask` (with optional plain `acceptance` lines) is the brief; `goal` is the older hand-written form. */
@@ -119,8 +120,12 @@ export function hubCommands(deps: HubEngineDeps) {
     const canPlan = job.roles.some(r => r.kind === 'lead') || job.roles.length === 1;
     if (ticket) {
       linkTicketToJob(ticket.id, job.id);
-      void stageBuildCopy(job.id).then(staged => { if (staged.ok && canPlan && !isJobBusy(job.id)) void planJob(deps, job.id); });
-    } else if (canPlan) void planJob(deps, job.id);
+      /* Gate 7 corrective 2 — a ticket job stages its copy and reads its planning map, then WAITS: the brief is shown with one
+         button, "Plan · est $X", and planning starts only when it is pressed (hubCommands.plan). The one box keeps planning on Start. */
+      void stageBuildCopy(job.id).then(staged => { if (staged.ok) void ensurePlanMap(job.id); });
+      return { ok: true, jobId: job.id, planning: false, ...(canPlan ? {} : { reason: 'The job is saved as a draft. It needs a crew with a Lead before it can be planned.' }) };
+    }
+    if (canPlan) void planJob(deps, job.id);
     return { ok: true, jobId: job.id, planning: canPlan, ...(canPlan ? {} : { reason: 'The job is saved as a draft. It needs a crew with a Lead before it can be planned.' }) };
   }
 

@@ -135,7 +135,8 @@ function primaryButton({ job, action, labels, commands, hooks }: { job: HubJob; 
           : labels.direct ? 'The sole role plans the work and success criteria. Behavioral criteria buy a separate source-blind verifier turn.'
             : `Plan and independent verifier scripts. Estimated ${fmtUsd(labels.planRange.low)}–${fmtUsd(labels.planRange.high)} at list price. Tasks land on the board and nothing else runs until you approve.`)}
         onClick={() => { hooks.onShowBoard?.(); alertIfRefused(commands.plan(job.id)); }}>
-        {labels.noLead ? '◆ Plan · needs a Lead' : `◆ Plan · est ${fmtUsd(labels.planRange.low)}–${fmtUsd(labels.planRange.high)}`}
+        {/* Gate 7 corrective 2 — a job on a staged copy shows one figure, the top of what planning may carry. */}
+        {labels.noLead ? '◆ Plan · needs a Lead' : job.codeJob?.staged ? `◆ Plan · est ${fmtUsd(labels.planRange.high)}` : `◆ Plan · est ${fmtUsd(labels.planRange.low)}–${fmtUsd(labels.planRange.high)}`}
       </MissionActionButton>;
   }
 }

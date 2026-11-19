@@ -822,7 +822,16 @@ export async function sendClaudeMessage(
     /* v6.8.3.2 Gate C1 — explicit prompt cache, ONLY under optimizer "apply" and only when the exact model's published
        read/write rates pay back for the reuse this round can honestly expect (tool loop / continuing conversation).
        Off/advisory/any doubt → the identical body. Admission already bounds input at the cache-write rate. */
-    const cachePlan = planAnthropicCache({ model: opts.model, body, mode: getEconomicsOptimization(), expectedReuses: round > 0 || roundTools.length > 0 || convo.length >= 3 ? 1 : 0, fast: opts.speed === 'fast' });
+    /* v6.8.7.5 Gate 7 corrective 2 — cause of "cachedInputTokens 0" on a Hub Lead's follow-up calls: markers were added only
+       under optimizer "apply", and the setting defaults to "advisory", so every tool continuation resent the whole
+       conversation at the full input price. A Hub turn that offers tools is a tool loop by construction (each
+       continuation resends the same prefix), so on the Hub surface the markers are placed unless the optimizer is "off".
+       Other surfaces keep the setting exactly.
+       Second cause, same evidence: the Lead was claude-sonnet-5, which is priced from the table with no exact cache rates,
+       so the planner answered "rates are not published" and marked nothing even under "apply". On the Hub surface it is
+       given the multiples this file already settles that model's cache usage with. */
+    const cacheMode = getEconomicsOptimization() !== 'off' && opts.trace?.surface === 'hub' && (round > 0 || roundTools.length > 0) ? 'apply' as const : getEconomicsOptimization();
+    const cachePlan = planAnthropicCache({ model: opts.model, body, mode: cacheMode, ...(cacheMode === 'apply' && opts.trace?.surface === 'hub' && opts.model in CLAUDE_PRICING ? { settlement: { readMultiple: claudeCacheReadMultiplier(opts.model), writeMultiple: CLAUDE_CACHE_WRITE_5M_MULTIPLIER } } : {}), expectedReuses: round > 0 || roundTools.length > 0 || convo.length >= 3 ? 1 : 0, fast: opts.speed === 'fast' });
     const wireBody = cachePlan.body;
     let attempt = 0;
     const endpoint = `${ANTHROPIC_API_BASE}/v1/messages`;

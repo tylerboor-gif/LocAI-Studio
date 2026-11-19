@@ -13,10 +13,12 @@ import AdmZip from 'adm-zip';
 import { publisherFixture, fixtures } from '../support/publisherFixture';
 import { createRemoteCoordinator } from '../../scripts/heal/remote-coordinator.mjs';
 import { remoteLaneOf } from '../../scripts/heal/remote-lane.mjs';
-import { status as healStatusOf, approveProfile, diff, tool } from '../../scripts/heal/session.mjs';
+import { status as healStatusOf, approveProfile, diff, tool, planMapFor } from '../../scripts/heal/session.mjs';
 import { setHealTransport } from '../../src/utils/healClient';
 import { setGitHubTransportForTests } from '../../src/utils/githubClient';
-import { ensureJobsLoaded, getJobs, isJobBusy } from '../../src/utils/hub';
+import { ensureJobsLoaded, getJobs, isJobBusy, planRange } from '../../src/utils/hub';
+import { jobPlaceLabel } from '../../src/utils/hubBuildThread';
+import { repoPlanRange } from '../../src/utils/hubPlanBudget';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { agreeSheet, baseCheck, changeSheet, chooseLane, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, ticketBrief, fixWithHubOffer } from '../../src/utils/hubBuild';
 import { jobThread } from '../../src/utils/hubThread';
@@ -66,6 +68,7 @@ try {
       if (path.startsWith('status')) return { ok: true, body: healStatusOf(f.ws) };
       if (path === 'profile') { const p = JSON.parse(String(init?.body)); return { ok: true, body: approveProfile(f.ws, { required: p.required, advisory: p.advisory, networkPolicy: 'offline' }) }; }
       if (path.startsWith('diff?')) return { ok: true, body: diff(f.ws) };
+      if (path === 'plan-map') return { ok: true, body: planMapFor(f.ws, { candidates: JSON.parse(String(init?.body)).candidates }) };
       if (path === 'tool') { const p = JSON.parse(String(init?.body)); return { ok: true, body: await tool(f.ws, p.name, p.args, { canWrite: p.canWrite, taskId: p.taskId, signal: init?.signal }) }; }
       return { ok: false, body: { ok: false, error: `not in this fixture: ${path}` } };
     });
@@ -76,6 +79,7 @@ try {
       return { ok: true, choice: packOmit.length ? { omit: packOmit, add: [], touches: [], savedAt: 1 } : null, pack: { schema: 1, kind: 'whole', touches: [], tests: [], entries, files: entries.length, count: entries.length + 4, bytes, cap: { maxEntries: 2000, maxTotalBytes: 64 * 1024 * 1024 }, overCap: false, whole: { entries: 8, bytes: 231 },
         folders: [{ path: '', entries: 3, bytes: 191, total: 3, ticked: true, partial: false }, { path: 'docs', entries: packOmit.includes('docs') ? 0 : 1, bytes: 40, total: 1, ticked: !packOmit.includes('docs'), partial: false }], excluded: [] } };
     };
+    const planBodies: string[] = [];
     let planned = false, dispatches = 0, deletes: string[] = [], archive: Buffer | null = null, exportRoot = '';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input), method = init?.method ?? 'GET', body = typeof init?.body === 'string' ? init.body : '';
@@ -102,7 +106,7 @@ try {
         throw new Error(`Unexpected OpenAI fixture wire ${method} ${url}`);
       }
       let text = 'Done.';
-      if (body.includes('acceptanceCriteria') && !planned) { planned = true; text = JSON.stringify({ tasks: [{ title: 'Change the message', detail: 'Edit index.js so the message says LocAI stopped checking.', role: 'builder', dependsOn: [] }],
+      if (body.includes('acceptanceCriteria') && !planned) { planned = true; planBodies.push(body); text = JSON.stringify({ tasks: [{ title: 'Change the message', detail: 'Edit index.js so the message says LocAI stopped checking.', role: 'builder', dependsOn: [] }],
         acceptanceCriteria: [{ id: 'AC-1', statement: 'The message says LocAI stopped checking.', evidenceKind: 'content', verification: 'Read index.js.', required: true, mechanism: 'reviewer', covers: [1, 2, 3] }] }); }
       else if (/crew finished|closing review/i.test(body)) text = JSON.stringify({ outcome: 'achieved', summary: 'ok', defects: [], checks: ['check'] });
       else if (body.includes('ARTIFACT:')) text = JSON.stringify({ status: 'PASS', detail: 'fixture reviewer', verdicts: { 'AC-1': 'PASS' }, details: { 'AC-1': 'fixture reviewer' } });
@@ -114,7 +118,7 @@ try {
     try {
       /* 1 — the ticket. The brief is the issue: title and body are the ask; its checklist the acceptance lines. */
       const ticket = applyGitHubTicket({ number: 27, id: 'gh-27', url: 'https://github.com/x/y/issues/27', title: 'Video: say what actually stopped', state: 'open', stateReason: null, updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(), labels: [], milestone: null, assignees: [], isIndex: false,
-        body: 'When checking on a video fails, LocAI says the generation stopped. LocAI only stopped checking.\n\n- [ ] The message says LocAI stopped checking\n- [x] No wording claims the generation was cancelled\n' });
+        body: 'When checking on a video fails, LocAI says the generation stopped. LocAI only stopped checking.\n\nWhere: `index.js`, the message.\n\n- [ ] The message says LocAI stopped checking\n- [x] No wording claims the generation was cancelled\n' });
       const brief = ticketBrief(ticket);
       assert.match(brief.ask, /^Video: say what actually stopped\n\nWhen checking on a video fails/);
       assert.ok(!brief.ask.includes('[ ]'), 'the checklist is not repeated in the ask');
@@ -126,8 +130,25 @@ try {
         roles: [role('lead', 'gemini', 'gemini-3.5-flash', { kind: 'lead', canWrite: false, ceilingUsd: 2 }), role('builder', 'gpt', 'gpt-6-sol', { ceilingUsd: 2 }), role('checker', 'gemini', 'gemini-3.5-flash', { canWrite: false, ceilingUsd: 2 })] });
       assert.equal(started.ok, true, started.reason); hubJobId = started.jobId!;
       const J = () => getJobs().find(j => j.id === hubJobId)!;
+      /* Corrective 2, items 7 and 8 — the click stages the copy and reads the planning map, then WAITS. No provider call. The
+         job is a code job on the staged copy, and its header says so. */
+      assert.equal(started.planning, false, 'Fix with the Hub does not start planning');
+      await until(() => !!J().codeJob?.staged && !!J().planMap, 'the copy is staged and the planning map is read', 20000);
+      await new Promise(r => setTimeout(r, 150));
+      assert.equal(J().status, 'draft'); assert.equal(planned, false, 'no planning call was sent by the click'); assert.equal(J().totalUsd, 0);
+      assert.equal(jobPlaceLabel(J(), null), 'Code job · staged copy of fixture (3 files)', 'not "Standalone"');
+      assert.deepEqual(J().planMap!.touches, [], 'this fixture copy has no file under src/, scripts/, tests/ or server/, which is what the code map covers');
+      /* Item 6 — the estimate on the button is what the planning turn will carry: the map, the issue and the sheet. */
+      const shown = planRange(J());
+      const carried = repoPlanRange({ provider: 'gemini' as never, model: 'gemini-3.5-flash', goalChars: J().goal.length, rosterChars: 0, mapChars: J().planMap!.text.length });
+      assert.ok(carried.carryChars > 23_000 + J().planMap!.text.length, 'the fixed part, the issue and the map are all counted');
+      assert.ok(shown.high >= carried.high && shown.low >= carried.low * 0.9, `the button's figure is the repository figure: ${JSON.stringify(shown)} vs ${JSON.stringify(carried)}`);
+      /* Planning starts only when Plan is pressed. */
+      assert.equal(commands.plan(hubJobId).ok, true);
       await until(() => J().status === 'planned', 'the plan', 20000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J().status, failure: J().planFailure, staging: J().codeJob?.staging, events: J().build?.events.map(x => x.text), log: (J().log ?? []).slice(-4).map(l => l.text) })}`); });
       assert.equal((J() as { presetId?: string }).presetId, undefined, 'no preset on this route');
+      assert.equal(planBodies.length, 1); assert.ok(planBodies[0].includes('CODE MAP of the staged copy') && planBodies[0].includes('Do not read whole files'), 'the Lead is given the map, not raw files');
+      assert.ok(J().planBudget && J().planBudget!.limitUsd > 0 && J().planBudget!.limitUsd <= 0.25 * 5 + 1e-9 && Math.abs(J().planBudget!.limitUsd - Math.min(2 * J().planBudget!.estimateHighUsd, 1.25)) < 1e-9, 'the planning limit: twice the estimate shown, never above 25% of the ceiling');
       assert.deepEqual(J().ticketIds, [ticket.id]);
       assert.equal(J().codeJob?.mode, 'fix'); assert.ok(J().codeJob?.staged, 'the copy was staged as part of starting');
       assert.deepEqual(J().brief?.acceptance, brief.acceptance);
@@ -229,8 +250,11 @@ try {
       const thread = jobThread(J());
       const at = (pred: (e: (typeof thread)[number]) => boolean, label: string) => { const i = thread.findIndex(pred); assert.ok(i >= 0, `${label} is in the conversation: ${thread.map(e => `${e.kind}:${e.title}`).join(' | ')}`); return i; };
       const order = [at(e => e.kind === 'plan', 'the plan'), at(e => e.title === 'You approved what leaves this Mac' && /OpenAI Hosted Shell/.test(e.text ?? ''), 'the consent'), at(e => e.title === 'Publishing grant', 'the grant'),
-        at(e => e.kind === 'turn', 'the worker turn'), at(e => e.kind === 'receipt', 'the remote check receipt'), at(e => e.kind === 'diff', 'the diff summary'), at(e => e.kind === 'pr', 'the draft PR')];
+        at(e => e.kind === 'turn', 'the worker turn'), at(e => e.title === 'Before the remote call', 'what the remote call carries'), at(e => e.kind === 'receipt', 'the remote check receipt'), at(e => e.kind === 'diff', 'the diff summary'), at(e => e.kind === 'pr', 'the draft PR')];
       assert.deepEqual(order, [...order].sort((a, b) => a - b), 'in the order they happened');
+      /* Item 10 — before the remote call was sent: what it carries and its estimate, from the request, against the ceiling. */
+      assert.equal(J().remoteCalls?.length, 1); assert.equal(J().remoteCalls![0].sent, true); assert.equal(J().remoteCalls![0].files, 2);
+      assert.match(thread.find(e => e.title === 'Before the remote call')!.text!, /^This remote call carries about [\d,]+ tokens of instructions and tool definitions and 2 files \(.*the pack as one archive\)\. .*Estimate: up to \$[\d.]+ at the list price.* is left under this job's \$5\.00 ceiling\.$/);
       const receipt = thread.find(e => e.kind === 'receipt')!, pr = thread.find(e => e.kind === 'pr')!;
       assert.match(receipt.text!, /ran check; passed \(1 passed, 0 failed\); 1 file changed; pushed as [a-f0-9]{10}/); assert.equal(receipt.status, 'pass');
       assert.equal(thread.find(e => e.kind === 'diff')!.text, 'Diff: 1 file changed, 1 line added, 1 removed.');
@@ -242,6 +266,7 @@ try {
       assert.deepEqual([row.fromTicket, row.issueNumber, row.consentApproved, row.grantApproved, row.writingOverlaps, row.remoteChecksPassed, row.remoteChecksFailed, row.lastRemoteCheckPushed, row.packEntries, row.packCap, row.providerCopiesDeleted, row.providerCopiesNotDeleted, row.prExists, row.prDraft, row.prTargetsBase, row.finished, row.openHub],
         [true, 27, true, true, 0, 1, 0, true, 8, 2000, 1, 0, true, true, true, true, 1]);
       assert.ok(Object.values(row).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers and flags only');
+      assert.ok(row.planningEstimateMilliUsd > 0 && row.planningLimitMilliUsd > 0 && row.remoteCallsShown === 1 && row.remoteCallsNotSent === 0, JSON.stringify(row));
       assert.equal(row.baseBranchKey, branchKey('baseline'), 'the base branch travels as a number, never as its name');
       /* A Stop recorded on a task, and a copy the provider kept, each appear as a line. */
       const withStop = { ...J(), tasks: J().tasks.map(t => ({ ...t, providerStop: { environmentId: 'anthropic-managed', at: Date.now(), action: 'interrupt-sent' as const, confirmed: false, left: [{ kind: 'anthropic-session' as const, id: 'sesn_1' }] },

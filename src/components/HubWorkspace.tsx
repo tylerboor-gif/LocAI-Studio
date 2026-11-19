@@ -37,6 +37,9 @@ import { setPreviewScope } from '../utils/preview';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
 import { subscribeTicketJobRequests, takeTicketJobRequest } from '../utils/hubBuild';
+import { jobPlaceLabel } from '../utils/hubBuildThread';
+import { ensurePlanMap } from '../utils/hubPlanMap';
+import { briefGoal, makeBrief } from '../utils/hubBrief';
 import { HubBuildSheet, showBuildSheet, useBuildSheetJob } from './HubBuildSheet';
 import { defaultTextModel } from '../utils/modelDefaults';
 /* ── HubWorkspace (v6.1) — Hub Rev. 2 ────────────────────────────────────────
@@ -361,6 +364,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   /* v6.8.7.5 Gate 7 — "Fix with the Hub" in the Work Queue: start an ordinary job whose brief is the issue, here where the
      engine and the crew are. One hook; the logic is hubCommands.start and hubBuild.ts. */
   const buildSheetJob = useBuildSheetJob();
+  /* Gate 7 corrective 2 — a job on a staged copy made before the map existed: read its planning map (local, read only) so the
+     estimate on Plan and on Retry planning is the honest one. */
+  useEffect(() => { if (job?.codeJob?.staged && !job.planMap && !isJobBusy(job.id)) void ensurePlanMap(job.id); }, [job?.id, job?.codeJob?.staged, job?.planMap]);
   useEffect(() => {
     const take = () => {
       const req = takeTicketJobRequest(); if (!req) return;
@@ -581,7 +587,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       <div className="mc-identity" data-job-title-status>
         <input className="mc-job-title" value={job.name} aria-label="Job name" title="Rename the job" onChange={e => patchJob(job.id, { name: e.target.value })} />
         <span className="mc-where" title={job.consentAt ? `You approved this plan at ${new Date(job.consentAt).toLocaleString()}.` : undefined}>
-          {project?.name ?? (job.projectId ? '(project missing)' : 'Standalone')}
+          {jobPlaceLabel(job, project?.name)}
           {(job.approvedRevision || job.planRevision) ? ` · plan r${job.approvedRevision ?? job.planRevision}` : ''}
           {job.ticketIds?.length ? ` · ${job.ticketIds.length} ticket${job.ticketIds.length === 1 ? '' : 's'}` : ''}
           {job.settings.output === 'repo' ? ' · → repository' : ''}
@@ -884,7 +890,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         {!boxOpen && (composing || noJobs || !job) && <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />}
         {boxOpen ? (
           <>
-          <BriefBox crew={pickedCrew} onStart={startFromBrief} onByHand={() => { closeBox(); beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
+          <BriefBox crew={pickedCrew} onStart={startFromBrief} estimate={(ask, acceptance) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: pickedCrew.roles }).high)}`} onByHand={() => { closeBox(); beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
             defaults={boxDefaultsLine(boxDraftJob?.settings ?? boxDefaultSettings(), boxDraftJob?.projectId ? projects.find(p => p.id === boxDraftJob.projectId)?.name ?? null : null)}
             onChangeDefaults={openBoxSettings} />
           {boxSettingsOpen && boxDraftJob && <JobSettingsSheet job={boxDraftJob} project={projects.find(p => p.id === boxDraftJob.projectId) ?? null} allProjects={projects} engine={engine} catalogs={catalogs as unknown as Record<string, Array<{ id: string }>>} connections={connections} onClose={() => setBoxSettingsOpen(false)} />}
@@ -3476,7 +3482,8 @@ export function PlanFailurePanel({ job, failure, busy, onRetry }: { job: HubJob;
               onClick={() => { void onRetry(); }}
               title="Buys ONE more planning attempt on this same job, crew and settings, at your explicit instruction. LocAI never does this by itself."
             >
-              ↻ {failure.revisionInstruction ? 'Retry revision' : 'Retry planning'} · est {fmtUsd(failure.retryEstimate.low)}–{fmtUsd(failure.retryEstimate.high)}
+              {/* Gate 7 corrective 2 — the estimate is today's, from what the retry will carry, not the figure stored when it failed. */}
+              ↻ {failure.revisionInstruction ? 'Retry revision' : 'Retry planning'} · est {fmtUsd(planRange(job).low)}–{fmtUsd(planRange(job).high)}
             </button>
             <span className="hub-fine">
               {failure.revisionInstruction ? 'Retries your same revision request.' : 'Or edit the goal and crew first — a clearer objective is cheaper than another attempt.'}

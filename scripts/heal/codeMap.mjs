@@ -189,6 +189,31 @@ export function buildPack(root, { touches = [], omit = [], add = [], transferred
 }
 
 /** May a checkpoint write `rel`? An existing pack file, or a new file in a folder of the pack (or under a whole one). */
+/**
+ * v6.8.7.5 Gate 7 corrective 2 — the part of the map a Lead plans from, with no file contents: for the files the brief
+ * names (the candidates that exist in the copy), what they import and the tests that import them directly, each as its
+ * purpose line, its exports and the tests that reach it; and the tree at the folder level (counts only).
+ * `candidates` are path-like strings taken from the brief; only real files are kept. No model, no phrase list.
+ */
+export function planMap(root, { candidates = [], limit = 40, map = null } = {}) {
+  const m = map ?? buildCodeMap(root);
+  const all = Object.keys(m.files).sort();
+  const touches = [...new Set((Array.isArray(candidates) ? candidates : []).map(c => String(c).replace(/^\.?\//, '')).filter(c => m.files[c]))].slice(0, 12);
+  const picked = new Set(touches);
+  for (const t of touches) for (const i of m.files[t].imports ?? []) if (m.files[i]) picked.add(i);
+  for (const t of touches) for (const d of m.files[t].directTests ?? []) picked.add(d);
+  const order = [...touches, ...[...picked].filter(p => !touches.includes(p)).sort()].slice(0, Math.max(1, limit));
+  const entries = order.map(path => {
+    const f = m.files[path];
+    return { path, touched: touches.includes(path), purpose: f.purpose ?? null, exports: (f.exports ?? []).slice(0, 12), moreExports: Math.max(0, (f.exports ?? []).length - 12),
+      test: !!f.test, directTests: (f.directTests ?? []).slice(0, 4), tests: (f.tests ?? []).length };
+  });
+  const folders = new Map();
+  for (const f of all) { const k = folderOf(f); folders.set(k, (folders.get(k) ?? 0) + 1); }
+  return { ok: true, schema: 1, files: all.length, touches, entries, left: Math.max(0, picked.size - order.length),
+    folders: [...folders.entries()].map(([path, files]) => ({ path, files })).sort((a, b) => b.files - a.files).slice(0, 30) };
+}
+
 export function insidePack(pack, rel, existing) {
   if (existing.has(rel)) return true;
   const dirs = new Map((pack.dirs ?? []).map(d => [d.path, d.whole]));

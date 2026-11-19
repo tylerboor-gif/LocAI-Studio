@@ -13,7 +13,9 @@ export const OWNER_TIME = 'Expected owner time: under a minute (after the job in
 export const ASK = 'Run: in LocAI open Hub › Mission Control › the job you started with Work › the ticket › Fix with the Hub, so it is selected. It can be finished, stopped or waiting for your decision. Answer y when it is showing.';
 
 export const COUNTS = ['tasks', 'tasksDone', 'repairs', 'go', 'writingOverlaps', 'remoteChecksPassed', 'remoteChecksFailed', 'packEntries', 'packCap', 'providerCopiesDeleted', 'providerCopiesNotDeleted', 'stoppedAtProvider', 'stopUnconfirmed',
-  'diffFiles', 'diffAdded', 'diffRemoved', 'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs'];
+  'diffFiles', 'diffAdded', 'diffRemoved',
+  /* Gate 7 corrective 2: money in thousandths of a dollar; the largest single file-tool result in tokens. Reported, and judged only where a code below says so. */
+  'planningCostMilliUsd', 'planningEstimateMilliUsd', 'planningLimitMilliUsd', 'largestToolResultTokens', 'toolResultsCut', 'planningToolCalls', 'remoteCallsShown', 'remoteCallsNotSent', 'remoteCallEstimateMilliUsd', 'openWorst', 'openEvents', 'openReply', 'openDesk', 'openPoll', 'openWarm', 'openCall', 'openHub', 'launcherWaitWorstMs'];
 export const FLAGS = ['fromTicket', 'consentApproved', 'grantApproved', 'lastRemoteCheckPushed', 'finished', 'stopped', 'pausedForDecision', 'prExists', 'ticketInReview'];
 
 export const ended = m => m?.finished === true || m?.stopped === true || m?.pausedForDecision === true;
@@ -27,6 +29,8 @@ export function classifyRun(row, rows = row ? 1 : 0) {
     : !ended(metrics) ? 'JOB_STILL_WORKING'
       : !metrics.consentApproved ? 'CONSENT_SHEET_NOT_APPROVED'
         : !metrics.grantApproved ? 'PUBLISHING_GRANT_NOT_APPROVED'
+          : metrics.planningLimitMilliUsd > 0 && metrics.planningCostMilliUsd > metrics.planningLimitMilliUsd + 1 ? 'PLANNING_COST_OVER_ITS_LIMIT'
+          : metrics.remoteCallsNotSent > 0 ? 'REMOTE_CALL_OVER_THE_CEILING'
           : metrics.writingOverlaps > 0 ? 'WRITERS_OVERLAPPED'
             : metrics.packCap > 0 && metrics.packEntries > metrics.packCap ? 'PACK_OVER_THE_CAP'
               : metrics.stopped ? (metrics.stopUnconfirmed ? 'STOPPED_PROVIDER_NOT_CONFIRMED' : 'STOPPED_BEFORE_A_RESULT')
