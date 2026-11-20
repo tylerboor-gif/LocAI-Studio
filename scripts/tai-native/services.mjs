@@ -40,7 +40,7 @@ import { createNativeSupervisor, NativeError, APP_NAMES, BACKGROUND_APPS } from 
 import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
@@ -386,6 +386,12 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     if (url.pathname === '/tai/native/invoke') {
       const module = String(body?.module ?? ''), op = String(body?.op ?? '');
+      // v6.8.8 P0: a picture handed to Apple through the exchange directory (appleModel.respondImage `image.path`) is
+      // deleted when this request closes, on every path (refused, failed or answered). LocAI Senses deletes it on read.
+      if (app === 'senses' && module === 'appleModel' && op === 'respondImage' && typeof body?.args?.image?.path === 'string') {
+        const pic = resolve(body.args.image.path);
+        res.on('close', () => { void supervisor.exchangeDir().then(dir => { if (dirname(pic) === resolve(dir)) rmSync(pic, { force: true }); }).catch(() => undefined); });
+      }
       if (app === 'browser') browserIdle.touch();
       const refused = policy(app, module);
       if (refused) { json(403, { error: refused, code: 'policy' }); return true; }

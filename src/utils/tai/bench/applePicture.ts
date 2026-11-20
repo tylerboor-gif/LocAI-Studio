@@ -9,7 +9,7 @@
 // The picture goes only to LocAI Senses on this Mac through the local launcher; nothing is stored, and the call is made
 // with trace off so the picture is never in a request-trace row. (It stays in bench/: no test or lint pins this folder
 // as trial-only; checked when the exception was made.)
-import { nativeInvoke, NativeCallError } from '../nativeClient';
+import { nativeExchangeImage, nativeInvoke, NativeCallError } from '../nativeClient';
 import { PICTURES, base64Of, pictureImage, type TestPicture } from '../../../../scripts/probe/probes/onit-a-apple-picture-pictures.mjs';
 
 export type PictureMime = 'image/png' | 'image/jpeg';
@@ -42,8 +42,26 @@ const PLAIN: Record<string, string> = {
 export const plainPictureError = (code: string, fallback = 'Apple could not answer about this picture.') => PLAIN[code] ?? fallback;
 
 export async function askApplePicture(prompt: string, image: PictureImage, signal?: AbortSignal): Promise<ApplePictureOutcome> {
+  return askAppleWith(prompt, async () => ({ ...image }), signal);
+}
+
+/** v6.8.8 P0 (Ty, 2026-11-20: the Workbench takes any picture) — the Workbench's own route, for a picture of any size
+ *  within Apple's bound. A picture the bridge carries in one request goes as askApplePicture sends it; a larger one is
+ *  handed over through LocAI's exchange directory on this Mac (`/tai/native/exchange`, the bridge's route for large
+ *  data), which LocAI Senses reads once and deletes at once, and the launcher deletes when the call ends. Nothing is kept.
+ *  The Desk Lab's hand-over keeps askApplePicture unchanged. */
+export async function askApplePictureAnySize(prompt: string, image: PictureImage, signal?: AbortSignal): Promise<ApplePictureOutcome> {
+  if (bytesOfBase64(image.base64) <= INLINE_MAX_PICTURE_BYTES) return askApplePicture(prompt, image, signal);
+  return askAppleWith(prompt, async () => {
+    const { path } = await nativeExchangeImage(`data:${image.mime};base64,${image.base64}`);
+    return { path, mime: image.mime };
+  }, signal);
+}
+
+async function askAppleWith(prompt: string, imageArg: () => Promise<Record<string, unknown>>, signal?: AbortSignal): Promise<ApplePictureOutcome> {
   const t0 = performance.now();
   try {
+    const image = await imageArg();
     const { result } = await nativeInvoke<{ text?: string; ms?: number; ttftMs?: number | null }>('senses', 'appleModel', 'respondImage', { prompt, image }, { signal, deadlineMs: 60_000, trace: false });
     const wallMs = Math.round(performance.now() - t0);
     return { ok: true, text: String(result?.text ?? ''), ms: typeof result?.ms === 'number' ? result.ms : wallMs, ttftMs: typeof result?.ttftMs === 'number' ? result.ttftMs : null, wallMs };
@@ -53,12 +71,79 @@ export async function askApplePicture(prompt: string, image: PictureImage, signa
   }
 }
 
-/** A dropped file as `{ base64, mime }`, or the plain reason it can't be used. Read in memory only, never saved. */
-export async function readDroppedPicture(file: Blob): Promise<{ image: PictureImage } | { problem: string }> {
+/** Apple's own bound on a picture (AppleImageTrial in AppleModelModule.swift): 4 MB and 2,048 px on the longest side. */
+export const APPLE_MAX_PICTURE_BYTES = 4 * 1024 * 1024;
+export const APPLE_MAX_SIDE = 2048;
+/** What one bridge request carries inline: LocAI Senses takes at most 256 KiB of arguments (supervisor.mjs MAX_ARGS_BYTES)
+ *  and base64 grows a picture by a third, so a picture up to 180 KB goes inline; a larger one through the exchange directory. */
+export const INLINE_MAX_PICTURE_BYTES = 180 * 1024;
+const bytesOfBase64 = (b64: string) => Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+
+/** Pixel size from a PNG's IHDR or a JPEG's SOFn header, or null when it cannot be read. Pure. */
+export function pictureSize(bytes: Uint8Array, mime: PictureMime): { width: number; height: number } | null {
+  const u16 = (i: number) => (bytes[i]! << 8) | bytes[i + 1]!, u32 = (i: number) => ((bytes[i]! << 24) >>> 0) + (bytes[i + 1]! << 16) + (bytes[i + 2]! << 8) + bytes[i + 3]!;
+  if (mime === 'image/png') {
+    const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (bytes.length < 24 || !sig.every((b, i) => bytes[i] === b)) return null;
+    const width = u32(16), height = u32(20);
+    return width > 0 && height > 0 ? { width, height } : null;
+  }
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  for (let i = 2; i + 9 < bytes.length;) {
+    if (bytes[i] !== 0xff) return null;
+    const marker = bytes[i + 1]!, len = u16(i + 2);
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) { const width = u16(i + 7), height = u16(i + 5); return width > 0 && height > 0 ? { width, height } : null; }
+    i += 2 + len;
+  }
+  return null;
+}
+
+export interface FittedPicture { image: PictureImage; scaled: boolean; width: number; height: number }
+
+/** v6.8.8 P0: any PNG or JPEG made to fit Apple's bound (4 MB, 2,048 px), in this page: a picture already inside it is
+ *  used as it is; a larger one is drawn smaller on a canvas here (JPEG) until it fits. Nothing is uploaded or stored and
+ *  the original is not changed. `scaled` says it was made smaller. */
+export async function fitPictureForApple(bytes: Uint8Array, mime: PictureMime): Promise<FittedPicture | { problem: string }> {
+  const size = pictureSize(bytes, mime);
+  if (!size) return { problem: "That picture couldn't be read." };
+  if (bytes.length <= APPLE_MAX_PICTURE_BYTES && Math.max(size.width, size.height) <= APPLE_MAX_SIDE) return { image: { mime, base64: base64Of(bytes) }, scaled: false, ...size };
+  if (typeof document === 'undefined' || typeof Image === 'undefined' || typeof URL?.createObjectURL !== 'function') return { problem: "That picture is larger than Apple takes, and this page can't make it smaller." };
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+  try {
+    const img = new Image();
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('unreadable')); img.src = url; });
+    const longest = Math.max(img.naturalWidth, img.naturalHeight);
+    for (let side = Math.min(APPLE_MAX_SIDE, longest), quality = 0.9; side >= 256; side = Math.round(side * 0.8), quality = Math.max(0.7, quality - 0.05)) {
+      const k = Math.min(1, side / longest), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d'); if (!g) break;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const b64 = c.toDataURL('image/jpeg', quality).split(',')[1] ?? '';
+      if (b64 && bytesOfBase64(b64) <= APPLE_MAX_PICTURE_BYTES) return { image: { base64: b64, mime: 'image/jpeg' }, scaled: true, width: c.width, height: c.height };
+    }
+  } catch { /* fall through */ }
+  finally { URL.revokeObjectURL(url); }
+  return { problem: "That picture couldn't be made small enough for Apple." };
+}
+
+/** A dropped file, made to fit Apple's bound (fitPictureForApple), or the plain reason it can't be used. Read in memory
+ *  only, never saved. v6.8.8 P0: any size is taken (it was refused over 200 KB). */
+export async function readDroppedPicture(file: Blob): Promise<FittedPicture | { problem: string }> {
   if (file.type !== 'image/png' && file.type !== 'image/jpeg') return { problem: 'Drop a PNG or JPEG picture.' };
-  if (file.size > BRIDGE_MAX_PICTURE_BYTES) return { problem: 'That picture is over 200 KB, more than the local bridge carries in one go. Try a smaller screenshot or a JPEG.' };
-  try { return { image: { mime: file.type, base64: base64Of(new Uint8Array(await file.arrayBuffer())) } }; }
+  try { return await fitPictureForApple(new Uint8Array(await file.arrayBuffer()), file.type); }
   catch { return { problem: "That picture couldn't be read." }; }
+}
+
+/** A picture as a data URI (a desk look's), made to fit Apple's bound for the Workbench side-by-side, or null. */
+export async function fittedFromDataUri(dataUri: string): Promise<FittedPicture | null> {
+  const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(dataUri);
+  if (!m) return null;
+  try {
+    const bin = atob(m[2]!), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const r = await fitPictureForApple(bytes, m[1] as PictureMime);
+    return 'problem' in r ? null : r;
+  } catch { return null; }
 }
 
 /** v6.8.7.4 Checkpoint A (C8): a picture as a data URI (a desk look's) made ready for the bridge. The 200 KB limit is

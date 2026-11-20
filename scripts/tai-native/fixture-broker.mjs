@@ -12,7 +12,8 @@
 //   screen-denied (M6 senses, fixture-senses.mjs)
 import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { createSensesTwins } from './fixture-senses.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
@@ -454,6 +455,18 @@ function fixtureToolRequests(prompt, s) {
   }
   return out;
 }
+/** v6.8.8 P0: twin of appleImageTrialReadExchange (AppleModelModule.swift): only a file directly in the exchange
+ *  directory, read once and deleted at once; over 4 MB is refused before it is read. */
+function readExchangePicture(path) {
+  const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '', p = resolve(String(path ?? ''));
+  if (!exchangeDir || dirname(p) !== resolve(exchangeDir)) return { code: 'invalid', message: "Pictures are read only from LocAI's exchange directory." };
+  try {
+    if (statSync(p).size > 4 * 1024 * 1024) return { code: 'too-large', message: 'The picture is over 4 MB.' };
+    const bytes = readFileSync(p);
+    return bytes.length ? { bytes } : { code: 'decode-failed', message: 'The picture could not be decoded.' };
+  } catch { return { code: 'decode-failed', message: 'The picture could not be decoded.' }; }
+  finally { rmSync(p, { force: true }); }
+}
 const appleModel = {
   manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'countTokens', 'respondImage'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
   async invoke(call) {
@@ -465,7 +478,7 @@ const appleModel = {
     // scripts/tai-native copy (runNativeCheck's selfRoot) does not have; a static import stopped that broker starting.
     if (call.op === 'respondImage') {
       const { fixtureRespondImage } = await import('./fixture-apple-picture.mjs');
-      const o = fixtureRespondImage(a, { sdkHasImages: !behave.has('apple-no-picture'), modelState: r.state });
+      const o = fixtureRespondImage(a, { sdkHasImages: !behave.has('apple-no-picture'), modelState: r.state, readExchange: readExchangePicture });
       if (o.result) { const t = setTimeout(() => call.finish(o.result), behave.has('apple-slow') ? 120 : 4); call.onCancel = () => clearTimeout(t); return; }
       return call.fail(o.code, o.message, o.cls);
     }

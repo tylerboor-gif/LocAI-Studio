@@ -408,11 +408,17 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             // v6.8.7.4 D1.10 TRIAL. Callable ONLY by the probe step onit-a-apple-picture and the Workbench's "Try Apple on a
             // picture" panel. Nothing in src/utils/tai/brains, router or senses may call it, and it is wired into no turn:
             // TAI's conversations still send pictures to Qwen. A fresh throwaway session, no tools, no history.
+            // v6.8.8 P0: a picture larger than the bridge carries in one request (256 KiB of arguments) arrives as `path`, a
+            // file the launcher wrote into the 0700 exchange directory. It is read once and deleted at once, before anything
+            // else, on every path (as DropSource in ImageSources.swift); the launcher deletes it too when the call ends.
+            let exchangePath = (a["image"] as? [String: Any])?["path"] as? String
+            let exchanged: (data: Data?, code: String, message: String)? = exchangePath.map { appleImageTrialReadExchange($0) }
             guard let prompt = a["prompt"] as? String, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, prompt.count <= AppleImageTrial.maxPromptChars,
-                  let image = a["image"] as? [String: Any], let base64 = image["base64"] as? String,
+                  let image = a["image"] as? [String: Any], (image["base64"] as? String) != nil || exchangePath != nil,
                   let mime = image["mime"] as? String, AppleImageTrial.mimes.contains(mime) else {
-                call.fail("invalid", "respondImage needs a prompt (≤ 2,000 characters) and an image { base64, mime: image/png | image/jpeg }.", .invalid); return
+                call.fail("invalid", "respondImage needs a prompt (≤ 2,000 characters) and an image { base64 or path, mime: image/png | image/jpeg }.", .invalid); return
             }
+            let base64 = image["base64"] as? String ?? ""
             guard appleImageTrialAvailable() else { call.fail("unavailable", "Apple's model takes a picture only with the macOS 27 SDK and runtime.", .unavailable); return }
             if refuseUnlessReady(call) { return }
             guard imageTrialCall == nil else { call.fail("busy", "Apple is already answering about a picture.", .refused); return }
@@ -420,7 +426,10 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             let started = brokerNowMs()
             let task = Task { @MainActor [weak self] in
                 defer { self?.imageTrialCall = nil; self?.tasks[call.id] = nil }
-                let decoded = appleImageTrialDecode(base64: base64, mime: mime)
+                let decoded: (image: CGImage?, code: String, message: String)
+                if let exchanged {
+                    if let data = exchanged.data { decoded = appleImageTrialDecode(data: data, mime: mime) } else { decoded = (nil, exchanged.code, exchanged.message) }
+                } else { decoded = appleImageTrialDecode(base64: base64, mime: mime) }
                 guard let cgImage = decoded.image else { call.fail(decoded.code, decoded.message, decoded.code == "too-large" ? .refused : .invalid); return }
                 do {
                     let text = try await appleImageTrialRespond(cgImage, question: prompt)
@@ -558,6 +567,25 @@ func appleImageTrialAvailable() -> Bool {
 func appleImageTrialDecode(base64: String, mime: String) -> (image: CGImage?, code: String, message: String) {
     if base64.utf8.count > (AppleImageTrial.maxBytes + 2) / 3 * 4 + 4 { return (nil, "too-large", "The picture is over 4 MB.") }
     guard let data = Data(base64Encoded: base64), !data.isEmpty else { return (nil, "decode-failed", "The picture could not be decoded.") }
+    return appleImageTrialDecode(data: data, mime: mime)
+}
+
+/// v6.8.8 P0: the picture's bytes from a file in the 0700 exchange directory, deleted at once (the bytes are not kept).
+/// Only a file directly in that directory is read, exactly as DropSource.still checks it.
+func appleImageTrialReadExchange(_ path: String) -> (data: Data?, code: String, message: String) {
+    let url = URL(fileURLWithPath: path).standardizedFileURL
+    guard !sensesExchangeDir.isEmpty, url.deletingLastPathComponent().path == URL(fileURLWithPath: sensesExchangeDir).standardizedFileURL.path else {
+        return (nil, "invalid", "Pictures are read only from LocAI's exchange directory.")
+    }
+    defer { try? FileManager.default.removeItem(at: url) }
+    let size = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? -1
+    if size > AppleImageTrial.maxBytes { return (nil, "too-large", "The picture is over 4 MB.") }
+    guard size > 0, let data = FileManager.default.contents(atPath: url.path), !data.isEmpty else { return (nil, "decode-failed", "The picture could not be decoded.") }
+    return (data, "", "")
+}
+
+/// Bytes → bounded CGImage, or a code: "too-large" (over 4 MB or a side over 2,048 px) or "decode-failed".
+func appleImageTrialDecode(data: Data, mime: String) -> (image: CGImage?, code: String, message: String) {
     if data.count > AppleImageTrial.maxBytes { return (nil, "too-large", "The picture is over 4 MB.") }
     let magic: [UInt8] = mime == "image/png" ? [0x89, 0x50, 0x4E, 0x47] : [0xFF, 0xD8, 0xFF]
     guard data.count > magic.count, Array(data.prefix(magic.count)) == magic else { return (nil, "decode-failed", "The picture is not the PNG or JPEG it says it is.") }
