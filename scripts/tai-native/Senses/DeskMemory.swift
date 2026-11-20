@@ -521,6 +521,24 @@ let DESK_HELD_MIN_PALM2 = 0.1, DESK_HELD_MAX_PALM2 = 12.0, DESK_HELD_SLIVER_PALM
 //            body outside the 0.8-palm forearm capsule were "object". Now what lies more than
 //            DESK_HELD_BEHIND_PALMS palm lengths behind the wrist, along the forearm, is never kept.
 let DESK_HELD_BEHIND_PALMS = 1.0
+// v6.8.8 D2, the cut keeps what is NEW at the hand, not what is near it. Cause (Checkpoint D1R on 0b8d67c7: Ty held a USB
+// stick a few centimetres above his keyboard and the copy was a piece of the keyboard with a hand-shaped hole): every
+// foreground instance with a pixel in the grip was used unless it filled 85% of the crop, and from a camera above the
+// desk whatever lies under or beside the hand is "in the grip" as much as the thing held. Nothing asked whether it was
+// already on the desk. Now, with `palm`, the cut is also given the crop in gray (`gray`) and the same place in the last
+// picture with no hand in it (`empty`; HandPoseModule keeps it, at most once a second), both at the label grid's size:
+//   differs     a pixel whose two gray levels are more than DESK_NEW_TOL apart (20 of 255: webcam noise after the
+//               downscale is a few levels; a key, a stick or a shadow edge is tens);
+//   new         an instance is used only when more than DESK_NEW_MOST (a half) of the pixels it would give (not hand,
+//               not behind the wrist) differ. The keyboard was there before the hand came; the held thing was not;
+//   guard       when more than DESK_NEW_GUARD (a half) of the crop's background (no instance, not hand, not behind the
+//               wrist) differs too (the exposure moved, or the camera did), or that background is under DESK_NEW_GUARD_MIN
+//               of the crop, the comparison is not trusted for that try;
+//   fallback    with no picture, or an untrusted one, only the instance with the largest share of its pixels inside the
+//               grip is used (first among those that would give at least DESK_HELD_MIN_PALM2 square palms, so could be
+//               kept), never every instance that touches it.
+// A try refused because the comparison was trusted and nothing at the hand was new is "nothing-new". All first values.
+let DESK_NEW_TOL = 20, DESK_NEW_MOST = 0.5, DESK_NEW_GUARD = 0.5, DESK_NEW_GUARD_MIN = 0.05
 // `lift` (the palm now / the palm at the desk, deskRestPalm) decides nothing any more; it is still measured, so a
 // receipt can say how often the palm at the desk was not known.
 let DESK_SIDES_LIFT_MAX = 4.0
@@ -642,7 +660,11 @@ final class DeskHeld {
 /// `handShare` (v6.8.8 D1): the share of the pixels of the instances in the grip that lie inside the hand capsules, 2 places (-1 with none).
 /// `behindShare` (v6.8.8 D1 correction): of the used instances' pixels outside the hand capsules, the share trimmed as
 /// behind the wrist, 2 places (-1 without `palm` or with none).
-struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0 = 0; var y0 = 0; var x1 = 0; var y1 = 0; var keep: [UInt8] = []; var reason = ""; var area = 0.0; var ratio = -1.0; var handShare = -1.0; /** the kept area in square palm lengths, 2 places (-1 without `palm`) */ var palms = -1.0; var behindShare = -1.0 }
+/// v6.8.8 D2, with `palm`: `newPicture` (both pictures given), `newTrusted`, `newGuard` (the share of the background that
+/// differs, 2 places; -1 without a picture), `newShares` (each used instance's share of new pixels, 2 places, when
+/// trusted), `newRefused` (instances refused as not new), `newFallback` (the largest-share-in-the-grip rule chose).
+struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0 = 0; var y0 = 0; var x1 = 0; var y1 = 0; var keep: [UInt8] = []; var reason = ""; var area = 0.0; var ratio = -1.0; var handShare = -1.0; /** the kept area in square palm lengths, 2 places (-1 without `palm`) */ var palms = -1.0; var behindShare = -1.0
+    var newPicture = false; var newTrusted = false; var newGuard = -1.0; var newShares: [Double] = []; var newRefused = 0; var newFallback = false }
 /// `labels`: lw*lh instance labels of the crop around the holding hand (0 = background). `zones`: the hand capsules
 /// (deskHandZones) in label pixels. Keeps the instances that reach into the grip (each capsule widened DESK_SIDES_GRIP
 /// times), without the hand's own pixels (the capsules themselves); an instance
@@ -651,13 +673,19 @@ struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0
 /// short side is at least DESK_SIDES_SLIVER grid pixels. `keep`: 1 for each kept pixel. Box x1, y1 exclusive.
 /// `palm` (v6.8.8 D1): the holding hand's palm length at the try, grid pixels. Over 0: size, sliver and the desk rule
 /// are judged against the hand (see DESK_HELD_MIN_PALM2); `restArea` then only gives `ratio`. 0: the old cut.
-func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZone], restArea: Double, gridPerLabel s: Double, palm: Double = 0) -> DeskSideCut {
+/// `gray`, `empty` (v6.8.8 D2, used only with `palm`): lw*lh gray levels of the crop now and of the same place in the last
+/// picture with no hand; see DESK_NEW_TOL. Mirrored by desk-memory.mjs deskSideCut.
+func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZone], restArea: Double, gridPerLabel s: Double, palm: Double = 0, gray: [UInt8]? = nil, empty: [UInt8]? = nil) -> DeskSideCut {
     var out = DeskSideCut()
     guard lw > 0, lh > 0, labels.count == lw * lh else { return out }
     var left = [Int](repeating: 0, count: 256), notHand = 0
     var inHand = [UInt8](repeating: 0, count: lw * lh), touches = [Bool](repeating: false, count: 256)
     var back = [UInt8](repeating: 0, count: lw * lh)
     let behindT = DESK_HELD_BEHIND_PALMS / DESK_FOREARM_LENGTH_PALMS
+    // v6.8.8 D2: per instance, the pixels it would give, those of them inside the grip, and those that differ from `empty`
+    let now = gray ?? [], before = empty ?? []
+    let picture = palm > 0 && now.count == lw * lh && before.count == lw * lh
+    var give = [Int](repeating: 0, count: 256), giveGrip = [Int](repeating: 0, count: 256), giveNew = [Int](repeating: 0, count: 256), bg = 0, bgNew = 0
     var ix0 = [Int](repeating: lw, count: 256), iy0 = [Int](repeating: lh, count: 256), ix1 = [Int](repeating: -1, count: 256), iy1 = [Int](repeating: -1, count: 256)
     for y in 0..<lh { for x in 0..<lw {
         let px = Double(x) + 0.5, py = Double(y) + 0.5, i = y * lw + x, n = Int(labels[i])
@@ -675,11 +703,35 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
         if hand { inHand[i] = 1 } else { notHand += 1; if n != 0 { left[n] += 1 }; if behind { back[i] = 1 } }
         if grip && n != 0 { touches[n] = true }
         if n != 0 { if x < ix0[n] { ix0[n] = x }; if x > ix1[n] { ix1[n] = x }; if y < iy0[n] { iy0[n] = y }; if y > iy1[n] { iy1[n] = y } }
+        if palm > 0 && !hand && !behind {
+            let differs = picture && abs(Int(now[i]) - Int(before[i])) > DESK_NEW_TOL
+            if n != 0 { give[n] += 1; if grip { giveGrip[n] += 1 }; if differs { giveNew[n] += 1 } } else { bg += 1; if differs { bgNew += 1 } }
+        }
     } }
-    var use = [Bool](repeating: false, count: 256)
+    var use = [Bool](repeating: false, count: 256), candidates: [Int] = []
     for n in 1..<256 where touches[n] {
         let desk = palm > 0 ? (notHand > 0 && Double(left[n]) >= DESK_SIDES_SURFACE * Double(notHand)) : (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1)
-        if !desk { use[n] = true; out.instances += 1 }
+        if desk { continue }
+        // (with `palm`, an instance that would give nothing is all hand: used as before, for the hand's share, never judged)
+        if palm > 0 && give[n] > 0 { candidates.append(n) } else { use[n] = true; out.instances += 1 }
+    }
+    var newUsed = 0
+    if palm > 0 {
+        // v6.8.8 D2: what is new at the hand, when the picture with no hand is there and trusted; else the one instance most inside the grip
+        out.newPicture = picture
+        if picture && bg > 0 { out.newGuard = (Double(bgNew) / Double(bg) * 100).rounded() / 100 }
+        out.newTrusted = picture && Double(bg) >= DESK_NEW_GUARD_MIN * Double(lw * lh) && Double(bgNew) <= DESK_NEW_GUARD * Double(bg)
+        if out.newTrusted {
+            for n in candidates {
+                let share = give[n] > 0 ? Double(giveNew[n]) / Double(give[n]) : 0
+                if share > DESK_NEW_MOST { use[n] = true; out.instances += 1; newUsed += 1; out.newShares.append((share * 100).rounded() / 100) } else { out.newRefused += 1 }
+            }
+        } else if var best = candidates.first {
+            let least = DESK_HELD_MIN_PALM2 * palm * palm
+            func rank(_ n: Int) -> (Int, Double, Int) { (Double(give[n]) * s * s >= least ? 1 : 0, give[n] > 0 ? Double(giveGrip[n]) / Double(give[n]) : 0, giveGrip[n]) }
+            for n in candidates.dropFirst() { let a = rank(n), b = rank(best); if a.0 > b.0 || (a.0 == b.0 && (a.1 > b.1 || (a.1 == b.1 && a.2 > b.2))) { best = n } }
+            use[best] = true; out.instances += 1; newUsed = 1; out.newFallback = true
+        }
     }
     var keep = [UInt8](repeating: 0, count: lw * lh), x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0, trimmed = 0
     for y in 0..<lh { for x in 0..<lw {
@@ -696,6 +748,7 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
     let area = Double(out.count) * s * s
     out.area = area
     out.ratio = restArea > 0 ? (area / restArea * 100).rounded() / 100 : -1
+    if out.newTrusted && out.newRefused > 0 && newUsed == 0 { out.reason = "nothing-new"; return out }
     if out.instances == 0 { out.reason = "no-foreground"; return out }
     if out.count > 0 { out.x0 = x0; out.y0 = y0; out.x1 = x1 + 1; out.y1 = y1 + 1 }
     let short = Double(min(out.x1 - out.x0, out.y1 - out.y0)) * s

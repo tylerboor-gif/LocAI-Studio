@@ -397,6 +397,15 @@ export const HELD_MIN_PALM2 = 0.1, HELD_MAX_PALM2 = 12, HELD_SLIVER_PALMS = 0.2,
 // forearm capsule, a sixth number 1, is trimmed and holds nothing), and what lies more than HELD_BEHIND_PALMS palm
 // lengths behind the wrist, along the forearm, is never kept.
 export const HELD_BEHIND_PALMS = 1;
+// v6.8.8 D2 (DeskMemory.swift DESK_NEW_TOL and its comment has the cause): with `palm`, the cut keeps what is NEW at the
+// hand, not what is near it. `gray` and `empty` (lw*lh gray, 0–255): the crop now, and the same place in the last picture
+// with no hand in it. A pixel differs when the two are more than NEW_TOL gray levels apart. An instance is used only when
+// more than NEW_MOST of the pixels it would give (not hand, not behind the wrist) differ. Guard: when more than NEW_GUARD
+// of the crop's background (no instance, not hand, not behind the wrist) also differs, or the background is under
+// NEW_GUARD_MIN of the crop, the comparison is not trusted for that try. With no picture, or an untrusted one, only the
+// instance with the largest share of its pixels inside the grip is used (first among those that would give enough to be
+// kept: HELD_MIN_PALM2 square palms).
+export const NEW_TOL = 20, NEW_MOST = 0.5, NEW_GUARD = 0.5, NEW_GUARD_MIN = 0.05;
 // `lift` decides nothing any more; it is still measured.
 export const SIDES_LIFT_MAX = 4;
 export const REST_PALM_MS = 4000, REST_PALM_REACH = 2, REST_PALM_MIN = 3;
@@ -496,13 +505,22 @@ export class DeskHeld {
  *  `reason` says why nothing was found ('' when found): 'no-foreground' (no instance reaches into the grip), 'only-hand'
  *  (the instances there reached the minimum, but not once the hand's own pixels were taken away), 'too-small' (under the
  *  minimum even with the hand), 'too-big', 'sliver' (the box's short side under SIDES_SLIVER). `area`: the kept area, grid
- *  pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest). */
-export function deskSideCut(labels, lw, lh, zones, restArea, s, palm = 0) {
-  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0), reason: '', area: 0, ratio: -1, handShare: -1, palms: -1, behindShare: -1 };
+ *  pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest).
+ *  v6.8.8 D2, with `palm`: `gray`, `empty` as at NEW_TOL. 'nothing-new': the comparison was trusted and every instance at
+ *  the hand was already there. Reported: `newPicture` (both pictures given), `newTrusted`, `newGuard` (the share of the
+ *  background that differs, 2 places; -1 without a picture), `newShares` (each used instance's share of new pixels, 2
+ *  places, when trusted), `newRefused` (instances refused as not new), `newFallback` (the largest-share-in-the-grip rule
+ *  chose). */
+export function deskSideCut(labels, lw, lh, zones, restArea, s, palm = 0, gray = null, empty = null) {
+  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0), reason: '', area: 0, ratio: -1, handShare: -1, palms: -1, behindShare: -1,
+    newPicture: false, newTrusted: false, newGuard: -1, newShares: [], newRefused: 0, newFallback: false };
   if (!(lw > 0 && lh > 0) || labels.length !== lw * lh) return out;
   const inHand = new Uint8Array(lw * lh), touches = new Uint8Array(256), left = new Int32Array(256), back = new Uint8Array(lw * lh);
   const behindT = HELD_BEHIND_PALMS / FOREARM_LENGTH_PALMS;
-  let notHand = 0;
+  // v6.8.8 D2: per instance, the pixels it would give, those of them inside the grip, and those that differ from `empty`
+  const picture = palm > 0 && !!gray && !!empty && gray.length === lw * lh && empty.length === lw * lh;
+  const give = new Int32Array(256), giveGrip = new Int32Array(256), giveNew = new Int32Array(256);
+  let notHand = 0, bg = 0, bgNew = 0;
   const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
     const px = x + 0.5, py = y + 0.5, i = y * lw + x, n = labels[i];
@@ -519,11 +537,35 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s, palm = 0) {
     if (hand) inHand[i] = 1; else { notHand++; if (n) left[n]++; if (behind) back[i] = 1; }
     if (grip && n) touches[n] = 1;
     if (n) { if (x < ix0[n]) ix0[n] = x; if (x > ix1[n]) ix1[n] = x; if (y < iy0[n]) iy0[n] = y; if (y > iy1[n]) iy1[n] = y; }
+    if (palm > 0 && !hand && !behind) {
+      const differs = picture && Math.abs(gray[i] - empty[i]) > NEW_TOL;
+      if (n) { give[n]++; if (grip) giveGrip[n]++; if (differs) giveNew[n]++; } else { bg++; if (differs) bgNew++; }
+    }
   }
-  const use = new Uint8Array(256);
+  const use = new Uint8Array(256), candidates = [];
   for (let n = 1; n < 256; n++) if (touches[n]) {
     const desk = palm > 0 ? (notHand > 0 && left[n] >= SIDES_SURFACE * notHand) : (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1);
-    if (!desk) { use[n] = 1; out.instances++; }
+    if (desk) continue;
+    // (with `palm`, an instance that would give nothing is all hand: used as before, for the hand's share, never judged)
+    if (palm > 0 && give[n] > 0) candidates.push(n); else { use[n] = 1; out.instances++; }
+  }
+  let newUsed = 0;
+  if (palm > 0) {
+    // v6.8.8 D2: what is new at the hand, when the picture with no hand is there and trusted; else the one instance most inside the grip
+    out.newPicture = picture;
+    if (picture && bg > 0) out.newGuard = Math.round(bgNew / bg * 100) / 100;
+    out.newTrusted = picture && bg >= NEW_GUARD_MIN * lw * lh && bgNew <= NEW_GUARD * bg;
+    if (out.newTrusted) {
+      for (const n of candidates) {
+        const share = give[n] > 0 ? giveNew[n] / give[n] : 0;
+        if (share > NEW_MOST) { use[n] = 1; out.instances++; newUsed++; out.newShares.push(Math.round(share * 100) / 100); } else out.newRefused++;
+      }
+    } else if (candidates.length) {
+      const min = HELD_MIN_PALM2 * palm * palm, rank = n => [give[n] * s * s >= min ? 1 : 0, give[n] > 0 ? giveGrip[n] / give[n] : 0, giveGrip[n]];
+      let best = candidates[0];
+      for (const n of candidates.slice(1)) { const a = rank(n), b = rank(best); if (a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])))) best = n; }
+      use[best] = 1; out.instances++; newUsed = 1; out.newFallback = true;
+    }
   }
   const keep = new Uint8Array(lw * lh);
   let x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0, trimmed = 0;
@@ -541,6 +583,7 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s, palm = 0) {
   const area = out.count * s * s;
   out.area = area;
   out.ratio = restArea > 0 ? Math.round(area / restArea * 100) / 100 : -1;
+  if (out.newTrusted && out.newRefused > 0 && newUsed === 0) { out.reason = 'nothing-new'; return out; }
   if (!out.instances) { out.reason = 'no-foreground'; return out; }
   if (out.count > 0) out.box = [x0, y0, x1 + 1, y1 + 1];
   const short = Math.min(out.box[2] - out.box[0], out.box[3] - out.box[1]) * s;

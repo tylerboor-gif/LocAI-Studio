@@ -8,6 +8,7 @@ import { run as deskStep, ASK_MEASURE } from './probes/desk3-capture-measure.mjs
 import { run as closeUpStep } from './probes/desk3-capture-measure-closeup.mjs';
 import { run as captureStep, ASK_CAPTURE, CAPTURE_STEPS } from './probes/desk3-capture.mjs';
 import { run as turntableStep, ASK_TURNTABLE, TURNTABLE_STEPS } from './probes/desk3-turntable.mjs';
+import { run as handlingStep, ASK_HANDLING, HANDLING_STEPS } from './probes/desk3-handling.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT, STEP_QUIET_SAY_MS, runModuleProbe } from './kit.mjs';
 
@@ -202,8 +203,9 @@ test('desk-3 capture and turntable receipts: numbers and codes only, within 64; 
     for (const [k, v] of Object.entries(r.metrics)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, k); assert.equal(typeof v, 'number', k); }
   }
   const { list } = loadProbeList(KIT_ROOT);
-  assert.deepEqual(list.stages['desk-3'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk3-capture', 'desk3-turntable']);
-  for (const id of ['desk3-capture', 'desk3-turntable']) { assert.equal(list.probes[id].platform, 'darwin'); assert.match(list.probes[id].title, /no spend; numbered steps, one question at the end/); }
+  // v6.8.8 D2: part handling joins the stage after the turntable (the turntable starts from the captured copy)
+  assert.deepEqual(list.stages['desk-3'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk3-capture', 'desk3-turntable', 'desk3-handling']);
+  for (const id of ['desk3-capture', 'desk3-turntable', 'desk3-handling']) { assert.equal(list.probes[id].platform, 'darwin'); assert.match(list.probes[id].title, /no spend; numbered steps, one question at the end/); }
 });
 
 test('desk-3 receipts: numbers and codes only, within the 64-metric limit; stage order; a live line every 20 s at most', async () => {
@@ -222,4 +224,50 @@ test('desk-3 receipts: numbers and codes only, within the 64-metric limit; stage
   const lines = [];
   await runModuleProbe({ module: 'x', timeoutSec: 60, title: 'x' }, { out: { write: t => lines.push(String(t)) } }, { load: async () => ({ run: async (c) => { c.event('reading'); await new Promise(r => setTimeout(r, 260)); return { status: 'pass', code: 'OK' }; } }), quietSayMs: 100 });
   assert.ok(lines.some(l => /still working .*reading/.test(l)), lines.join('|'));
+});
+
+/* ── v6.8.8 D2 ── */
+const gesture = (o = {}) => row('replica-gesture', { grab: false, grabPinch: false, grabFist: false, move: false, turn: false, twoHand: false, resize: false, enlarged: false, drop: false, dock: false, shovePush: false, shoveSwipe: false, hover: false, flip: false, fromShelf: false, twoHandsInView: false, ...o });
+const held = (o = {}) => row('desk-hold', { pinch: false, fist: true, held: 30, missed: 6, ms: 2000, dock: false, byOpen: true, byLost: false, whileClosed: false, ...o });
+const shove = (o = {}) => row('desk-shove', { fired: true, push: true, swipe: false, distance: 0.2, speed: 1.2, angle: 10, stayedOpen: true, notOpen: 0, failedDistance: false, failedSpeed: false, failedDirection: false, failedNotOpen: false, awayFromHands: true, awayVsCornersDeg: 175, ...o });
+
+test('desk-3 capture (D2): one more step for holding low over the desk; the receipt reports what was new at the hand', () => {
+  numberedSteps(CAPTURE_STEPS, 6);
+  assert.ok(CAPTURE_STEPS.includes(' 3. Hold it however is natural, including low over the desk.'), 'the line the planner asked for');
+  assert.match(CAPTURE_STEPS.find(l => /^ 7\. /.test(l)), /Do steps 2 to 6/, 'the repeat step names the renumbered steps');
+  const tries = [side({ noForeground: false, nothingNew: true, newPicture: true, newTrusted: true, newGuard: 0.1, newUsed: 0, newShareMin: -1, newRefused: 2, newFallback: false }),
+    side({ noForeground: false, found: true, newPicture: true, newTrusted: true, newGuard: 0.3, newUsed: 1, newShareMin: 0.9, newRefused: 1, newFallback: false }),
+    side({ noForeground: false, found: true, newPicture: false, newTrusted: false, newGuard: -1, newUsed: 1, newShareMin: -1, newRefused: 0, newFallback: true })];
+  const m = L.classifyCapture([capture({ nothingNew: 1 }), ...tries]).metrics;
+  assert.deepEqual([m.nothingNew, m.newPictureTries, m.newTrustedTries, m.newFallbackTries, m.newRefused, m.medianNewShare, m.medianNewGuard], [1, 2, 2, 1, 3, 0.9, 0.2]);
+  const before = L.classifyCapture([capture(), side()]).metrics;
+  assert.deepEqual([before.newPictureTries, before.newRefused, before.medianNewShare, before.medianNewGuard], [0, 0, -1, -1], 'rows from before D2: 0 and -1');
+});
+
+test('desk-3 handling (D2): numbered steps with full paths, one question; grabs, drops, hold rates, pushes and swipes of five, and every move off the copy', async () => {
+  numberedSteps(HANDLING_STEPS, 5);
+  assert.ok(HANDLING_STEPS.filter(l => /Put on the stage/.test(l)).length === 2 && HANDLING_STEPS.some(l => /Each time a push or a swipe lets the copy go/.test(l)), 'putting it back between tries is one line of the steps');
+  for (const want of [/move it across the camera picture.*five times/, /push it away from you, fast\. Do this five times/, /swipe it sideways, fast\. Do this five times/]) assert.ok(HANDLING_STEPS.some(l => want.test(l)), String(want));
+  assert.ok(ASK_HANDLING.length < 110 && /\(y\/s\)$/.test(ASK_HANDLING));
+  assert.equal((await handlingStep(ctx([], ['y'], { down: true }))).code, 'LOCAI_NOT_RUNNING');
+  assert.equal((await handlingStep(ctx([], ['s']))).code, 'OWNER_SKIPPED');
+  assert.deepEqual(pair(await handlingStep(ctx([]))), ['not-run', 'NO_HANDLING_RECORDED']);
+  const five = (f) => Array.from({ length: 5 }, f);
+  const good = [...five(() => gesture({ grab: true, grabFist: true })), ...five(() => held()), ...five(() => gesture({ shovePush: true })), ...five(() => gesture({ shoveSwipe: true })),
+    ...five(() => shove()), ...five(() => shove({ push: false, swipe: true, angle: 85 })), shove({ fired: false, push: false, speed: 0.6, failedSpeed: true, stayedOpen: false, notOpen: 2 }), shove({ fired: false, push: false, distance: 0.08, speed: 0.5, failedDistance: true }), shove({ fired: false, push: false, angle: 170, failedDirection: true, awayFromHands: false, awayVsCornersDeg: -1 })];
+  const c = ctx(good), r = await handlingStep(c);
+  assert.deepEqual(c.asked, [ASK_HANDLING], 'one question');
+  assert.deepEqual(c.printed.slice(0, HANDLING_STEPS.length), HANDLING_STEPS);
+  assert.deepEqual(pair(r), ['pass', 'GRABBED_PUSHED_AND_SWIPED']);
+  const m = r.metrics;
+  assert.deepEqual([m.grabs, m.drops, m.dropsByOpen, m.dropsByLost, m.dropsWhileClosed, m.fistHoldRate, m.pinchHoldRate, m.pushes, m.swipes], [5, 5, 5, 0, 0, 0.83, -1, 5, 5]);
+  assert.deepEqual([m.moves, m.movesFired, m.movesStayedOpen, m.failedSpeed, m.failedDistance, m.failedDirection, m.failedNotOpen, m.awayFromHands, m.medianMoveSpeed, m.medianNotFiredSpeed, m.medianAwayVsCornersDeg], [13, 10, 12, 1, 1, 1, 0, 12, 1.2, 0.6, 175]);
+  assert.deepEqual(pair(L.classifyHandling([...good, held({ byOpen: false, byLost: true, whileClosed: true })])), ['fail', 'DROPPED_WHILE_CLOSED']);
+  assert.deepEqual(pair(L.classifyHandling(good.filter(x => !(x.event === 'replica-gesture' && x.metrics.shovePush)))), ['fail', 'FEWER_THAN_FIVE_PUSHES']);
+  assert.deepEqual(pair(L.classifyHandling(good.filter(x => !(x.event === 'replica-gesture' && x.metrics.shoveSwipe)))), ['fail', 'FEWER_THAN_FIVE_SWIPES']);
+  assert.deepEqual(pair(L.classifyHandling(good.filter(x => !(x.event === 'replica-gesture' && x.metrics.grab)))), ['fail', 'FEWER_THAN_FIVE_GRABS']);
+  assert.ok(Object.keys(m).length <= 64);
+  const clean = sanitizeResult('handling', { ...r, durationMs: 1 });
+  assert.deepEqual(Object.keys(clean.metrics), Object.keys(m), 'nothing dropped by the sanitizer');
+  for (const [k, v] of Object.entries(m)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, k); assert.equal(typeof v, 'number', k); }
 });

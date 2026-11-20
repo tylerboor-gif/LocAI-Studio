@@ -6,6 +6,8 @@ import '../../../src/index.css';
 import { createRoot } from 'react-dom/client';
 import { AppleCloudSettings } from '../../../src/components/TaiCloudLanes';
 import { AmbientListeningSetting } from '../../../src/components/TaiAlwaysOnPanel';
+import { CapabilitySwitch } from '../../../src/components/CapabilitySwitch';
+import { Toggle } from '../../../src/components/ui';
 
 export const RAIL_PX = 270;
 globalThis.fetch = (async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
@@ -30,14 +32,31 @@ async function run() {
     wake: boxOf(wake), heyTy: boxOf(heyTy), heyTyClass: heyTy?.className ?? null,
     fields: Array.from(wake?.querySelectorAll('input') ?? []).map(i => boxOf(i)),
     cardBg: card ? getComputedStyle(card).backgroundColor : null, cardText: card ? getComputedStyle(card).color : null,
+    // v6.8.8 D2: every switch's track (size and colour), on TAI's panels under a shell whose brain is Qwen + Apple, and one
+    // shared Toggle outside TAI's panels
+    switches: Array.from(document.querySelectorAll<HTMLElement>('[data-switch-probe] [role="switch"]')).map(b => {
+      const t = b.querySelector('.ui-toggle-track'), r = t?.getBoundingClientRect();
+      return { name: b.closest('[data-switch-probe]')!.getAttribute('data-switch-probe'), on: b.getAttribute('aria-checked'), cls: b.className, w: r?.width ?? -1, h: r?.height ?? -1, bg: t ? getComputedStyle(t).backgroundColor : null };
+    }),
   };
 }
 (window as unknown as { railLayout: unknown }).railLayout = { run };
 const off = { armed: false, wakePhrases: ['Hey TAI'], until: null, endedBy: null };
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById('root')!).render(<>
   <aside data-rail style={{ width: RAIL_PX, padding: 10, boxSizing: 'border-box', background: 'var(--bg)' }}>
     <div className="tai-contextual-settings">
       <AppleCloudSettings />
       <AmbientListeningSetting ambient={off} modeLabel="Qwen + Apple Intelligence" canArm onArm={() => undefined} onDisarm={() => undefined} />
     </div>
-  </aside>);
+  </aside>
+  {/* v6.8.8 D2: the shell carries the selected brain the way App.tsx does (data-tai-brain); its layout is switched off here */}
+  <div className="app-shell" data-tai-brain="hybrid" style={{ display: 'block', height: 'auto', overflow: 'visible', width: RAIL_PX }}>
+    <div className="tai-contextual-settings">
+      <div data-switch-probe="ambient-on"><CapabilitySwitch glyph="◎" label="Ambient listening" blurb="Listening" hint="" on onToggle={() => undefined} /></div>
+      <div data-switch-probe="ambient-off"><CapabilitySwitch glyph="◎" label="Ambient listening" blurb="Off" hint="" on={false} onToggle={() => undefined} /></div>
+      <div data-switch-probe="toggle-on"><Toggle checked label="A setting" onChange={() => undefined} /></div>
+    </div>
+    <div className="tai-controls"><div data-switch-probe="calm-on"><CapabilitySwitch glyph="◌" label="Calm motion" blurb="Reduce visual motion." hint="" on onToggle={() => undefined} /></div></div>
+    <div data-switch-probe="elsewhere-on"><Toggle checked label="Outside TAI" onChange={() => undefined} /></div>
+  </div>
+  </>);

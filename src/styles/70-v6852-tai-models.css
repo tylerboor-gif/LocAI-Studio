@@ -4,12 +4,15 @@
 .taui-models{display:grid;gap:5px;min-width:0}
 .taui-models-label{margin:0 0 2px}
 .taui-model-card{--card-accent:var(--accent);border-radius:10px;min-width:0}
-.taui-model-card[data-provider="apple"]{--card-accent:#d97757}
-.taui-model-card[data-provider="qwen"]{--card-accent:#7c5cff}
-.taui-model-card[data-provider="hybrid"]{--card-accent:#0e9384}
-.taui-model-card[data-provider="xai"]{--card-accent:#6b7280}
-.taui-model-card[data-provider="gemini"]{--card-accent:#3b82f6}
-@media (prefers-color-scheme: dark){.taui-model-card[data-provider="xai"]{--card-accent:#9ca3af}.taui-model-card[data-provider="gemini"]{--card-accent:#60a5fa}}
+/* v6.8.8 D2 (Ty, 2026-11-20): the same colours also reach the switches on TAI's panels, through the app shell's
+   `data-tai-brain` (the selected card's accent; src/utils/tai/brainAccent.ts), as each provider space's `data-space`
+   carries its own accent. Only the switches read it (91-v688-d2.css); nothing else of TAI is tinted. */
+.taui-model-card[data-provider="apple"],.app-shell[data-tai-brain="apple"]{--card-accent:#d97757}
+.taui-model-card[data-provider="qwen"],.app-shell[data-tai-brain="qwen"]{--card-accent:#7c5cff}
+.taui-model-card[data-provider="hybrid"],.app-shell[data-tai-brain="hybrid"]{--card-accent:#0e9384}
+.taui-model-card[data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#6b7280}
+.taui-model-card[data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#3b82f6}
+@media (prefers-color-scheme: dark){.taui-model-card[data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#9ca3af}.taui-model-card[data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#60a5fa}}
 .taui-model-pick{display:grid;gap:2px;width:100%;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg2);color:var(--text);cursor:pointer;font:inherit;min-width:0}
 .taui-model-pick:hover{border-color:color-mix(in srgb,var(--card-accent) 55%,var(--border))}
 .taui-model-pick:focus-visible{outline:2px solid var(--card-accent);outline-offset:2px}

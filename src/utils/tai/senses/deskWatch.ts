@@ -160,10 +160,14 @@ export class DeskWatch {
     if (gen !== this.gen) return;
     if (!info.found) stage.viewMissed({ object: info.object, side: info.side, found: false, reason: why, held: info.held, following: info.following });
     const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) / 1000 : -1;
+    const shares = Array.isArray(info.newShares) ? info.newShares.map(num).filter(v => v >= 0) : [];
     this.record('desk-side', { number, added: added != null, sides: added?.views ?? stage.captureViews(), found: info.found === true,
       noForeground: why === 'no-foreground', onlyHand: why === 'only-hand', tooSmall: why === 'too-small' || why === 'crop-too-small', tooBig: why === 'too-big', sliver: why === 'sliver', noMask: why === 'no-mask',
       mostlyHand: why === 'mostly-hand', blurry: why === 'blurry', sameView: why === 'same-view', over: added?.over === true, sharp: num(info.sharp), handShare: num(info.handShare), difference: num(info.difference), palms: num(info.palms), behind: num(info.behind),
-      ratio: -1, held: info.held === true, following: info.following === true, hands: typeof info.hands === 'number' ? info.hands : -1 });
+      ratio: -1, held: info.held === true, following: info.following === true, hands: typeof info.hands === 'number' ? info.hands : -1,
+      // v6.8.8 D2: what was new at the hand (numbers and flags only)
+      nothingNew: why === 'nothing-new', newPicture: info.newPicture === true, newTrusted: info.newTrusted === true, newGuard: num(info.newGuard),
+      newUsed: shares.length, newShareMin: shares.length ? Math.min(...shares) : -1, newRefused: typeof info.newRefused === 'number' && info.newRefused >= 0 ? info.newRefused : 0, newFallback: info.newFallback === true });
   }
   /** v6.8.8 D0, the measuring switch: one try measured four ways. One `desk-side-measure` row for the desk camera; with
    *  a close-up camera chosen, one more for a close-up still taken now (when none is still being measured). Records

@@ -12,11 +12,13 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
+import { taiBrainAccent } from '../../src/utils/tai/brainAccent';
 
 type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
 type Shot = { dark: boolean; rail: Box | null; card: Box | null; group: Box | null; help: Box | null; groupClass: string | null;
   radios: Array<{ text: string | null; box: Box | null; truncated: boolean; checked: string | null }>;
-  ambient: Box | null; wake: Box | null; heyTy: Box | null; heyTyClass: string | null; fields: Array<Box | null>; cardBg: string | null; cardText: string | null };
+  ambient: Box | null; wake: Box | null; heyTy: Box | null; heyTyClass: string | null; fields: Array<Box | null>; cardBg: string | null; cardText: string | null;
+  switches: Array<{ name: string; on: string | null; cls: string; w: number; h: number; bg: string | null }> };
 type Result = { notRun?: string; failed?: string; errors?: string[]; light?: Shot; dark?: Shot };
 
 const S = { claim: 'v688.gatec.apple_cloud_one_line', evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.gatec.apple_cloud_pills_on_one_line_in_the_card_at_270px_light_and_dark',
@@ -63,5 +65,24 @@ else proves(S, () => {
   }
   assert.notEqual(r.light!.cardBg, r.dark!.cardBg, 'the card surface follows the scheme');
   assert.notEqual(r.light!.cardText, r.dark!.cardText, 'and so does its text');
+});
+// v6.8.8 D2 (Ty, 2026-11-20): one switch on TAI's panels. The Ambient listening and Calm motion switches (CapabilitySwitch)
+// and the shared Toggle are one drawing and one size (40 x 24); on TAI's panels "on" is the selected card's accent (Qwen +
+// Apple: #0e9384), not green; outside TAI's panels the shared Toggle keeps its green.
+const D2 = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.d2.one_switch_on_tai_panels_one_size_in_the_selected_cards_colour',
+  sourceRef: 'CapabilitySwitch → ui Toggle; App.tsx data-tai-brain → 70-v6852-tai-models.css --card-accent → 91-v688-d2.css; headless Chrome, light and dark' };
+if (r.notRun) notRun(D2, `headless Chrome not available: ${r.notRun}`);
+else proves(D2, () => {
+  assert.equal(r.failed, undefined, r.failed);
+  // the selected card's accent, as App.tsx puts it on the shell (data-tai-brain)
+  assert.deepEqual(['qwen-apple', 'qwen-local', 'qwen-text', 'apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-paid', 'text'].map(m => taiBrainAccent(m as never)), ['hybrid', 'qwen', 'qwen', 'apple', 'apple', 'xai', 'gemini', null]);
+  for (const scheme of ['light', 'dark'] as const) {
+    const sw = Object.fromEntries((r[scheme]?.switches ?? []).map(x => [x.name, x]));
+    assert.deepEqual(Object.keys(sw).sort(), ['ambient-off', 'ambient-on', 'calm-on', 'elsewhere-on', 'toggle-on'], `${scheme}: every switch measured`);
+    for (const x of Object.values(sw)) { assert.match(x.cls, /\bui-toggle\b/, `${scheme}: ${x.name} is the shared Toggle`); assert.deepEqual([x.w, x.h], [40, 24], `${scheme}: ${x.name} is 40 x 24`); }
+    for (const n of ['ambient-on', 'calm-on', 'toggle-on']) assert.equal(sw[n]!.bg, 'rgb(14, 147, 132)', `${scheme}: ${n} on TAI's panels is Qwen + Apple's colour`);
+    assert.notEqual(sw['ambient-off']!.bg, 'rgb(14, 147, 132)', `${scheme}: off is not the accent`);
+    assert.notEqual(sw['elsewhere-on']!.bg, 'rgb(14, 147, 132)', `${scheme}: outside TAI's panels the shared Toggle keeps its own colour`);
+  }
 });
 finishEvidenceSuite('v6.8.8 Gate C — Apple Cloud on one line in its card at the rail’s 270 px, light and dark (headless Chrome)');

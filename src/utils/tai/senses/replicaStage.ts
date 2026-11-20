@@ -82,7 +82,9 @@ const CLOSER = 'Too small in the picture. Raise it to the camera.', PICK_OUT = '
 export const SIDE_REASON_LINES: Readonly<Record<DeskSideReason, string | null>> = {
   'only-hand': 'I mostly saw your hand. Hold it by the edges.', 'mostly-hand': 'I mostly saw your hand. Hold it by the edges.', 'too-small': CLOSER, sliver: CLOSER, 'crop-too-small': CLOSER,
   'too-big': 'That looked bigger than the object. Hold only the object.', 'no-foreground': PICK_OUT, 'no-mask': PICK_OUT, 'no-picture': null,
-  blurry: 'That one was blurred. Hold it still for a moment.', 'same-view': 'That looks like the last view. Turn it a little more.' };
+  blurry: 'That one was blurred. Hold it still for a moment.', 'same-view': 'That looks like the last view. Turn it a little more.',
+  // v6.8.8 D2: what happened, not "your hand": only what was already on the desk was at the hand
+  'nothing-new': 'I saw only what was already on the desk there, nothing new in your hand.' };
 /** Why a capture ended: no new view for CAPTURE_IDLE_MS (CAPTURE_RAISE_IDLE_MS before the first) / every view it can
  *  hold was kept / the hand held nothing CAPTURE_RELEASED_TRIES tries in a row / no hand in the picture for
  *  CAPTURE_GONE_MS / Ty discarded it / the run stopped. */
@@ -337,6 +339,9 @@ export class ReplicaStage {
     const copy = rep0 ? { x: this.st.expanded ? 0.5 : rep0.x, y: this.st.expanded ? 0.5 : rep0.y, r: Math.max(0.14, replicaWidth(rep0, this.st.expanded) * 0.75) } : null;
     const r = this.tracker.update(f, { active, mirror: o.mirror, sensitivity: o.sensitivity, copy, aspect: o.aspect, away: o.away, shelf: this.st.shelf.length }, now);
     this.cursor = r.cursor;
+    // v6.8.8 D2: every open-hand move that started on the copy, fired or not (numbers only)
+    for (const t of r.shoves) this.record('desk-shove', { fired: t.fired !== null, push: t.fired === 'push', swipe: t.fired === 'swipe', distance: t.distance, speed: t.speed, angle: t.angle, stayedOpen: t.stayedOpen, notOpen: t.notOpen,
+      failedDistance: t.failed === 'distance', failedSpeed: t.failed === 'speed', failedDirection: t.failed === 'direction', failedNotOpen: t.failed === 'not-open', awayFromHands: t.awayFromHands, awayVsCornersDeg: t.awayVsCornersDeg });
     for (const e of r.events) this.onGesture(e, r, f.hands.length === 2, now);
     if (r.mode === 'hover' && this.st.mode !== 'hover' && now - this.hoverAt > 5000) { this.hoverAt = now; this.record('replica-gesture', { ...NO_GESTURE, hover: true, twoHandsInView: f.hands.length === 2 }); }
     if (r.mode === 'turning' && this.grab && !this.grab.seen.has('twoHand')) { this.grab.seen.add('twoHand'); this.record('replica-gesture', { ...NO_GESTURE, twoHand: true, twoHandsInView: true }); }
@@ -366,7 +371,9 @@ export class ReplicaStage {
       this.record('replica-gesture', { ...NO_GESTURE, drop: e.type === 'drop', dock: e.type === 'dock', twoHandsInView: two });
       // pinch against fist: how well the closed shape that grabbed was read while the copy was carried
       const g = this.grab;
-      if (g) this.record('desk-hold', { pinch: g.shape === 'pinch', fist: g.shape === 'fist', held: r.hold[g.shape].held - g.held, missed: r.hold[g.shape].missed - g.missed, ms: Math.round(now - g.at) });
+      // v6.8.8 D2: how it was let go: the hand read open, or not seen for HOLD_LOST_MS (`whileClosed`: its last reading was closed)
+      if (g) this.record('desk-hold', { pinch: g.shape === 'pinch', fist: g.shape === 'fist', held: r.hold[g.shape].held - g.held, missed: r.hold[g.shape].missed - g.missed, ms: Math.round(now - g.at),
+        dock: e.type === 'dock', byOpen: e.type === 'drop' && e.by === 'open', byLost: e.type === 'drop' && e.by === 'lost', whileClosed: e.type === 'drop' && e.by === 'lost' && e.closed === true });
       this.grab = null;
     }
     this.apply(e, 'gesture');
@@ -548,6 +555,9 @@ export class ReplicaStage {
     if (!c) return;
     if (c.sense != null) this.endedSense = Math.max(this.endedSense, c.sense);
     void Promise.resolve(this.deps.capture?.(false)).catch(() => undefined);
+    // v6.8.8 D2: the hand that held the real object is still in view, often closed: it cannot grab, move or shove the
+    // new copy (or a shelf copy) until it has been read open once or has left the picture
+    if (why !== 'stopped') this.tracker.holdOff();
     const front = why === 'discarded' || why === 'stopped' ? null : c.front, m = (k: DeskSideReason) => c.missed[k] ?? 0, views = c.front ? 1 + c.sides.length + c.over.length : 0;
     if (front) {
       const current = this.st.stage;
@@ -560,7 +570,7 @@ export class ReplicaStage {
     this.record('desk-capture', { number: c.number, views, round: c.sides.length, over: c.over.length, tried: c.tried, kept: c.kept, ms: Math.round(this.now() - c.since), copy: !!front,
       byButton: c.by === 'button', byKey: c.by === 'key', idle: why === 'idle', full: why === 'full', released: why === 'released', handGone: why === 'hand-gone', discarded: why === 'discarded', stopped: why === 'stopped',
       handsAtStart: c.handsAtStart, followed: c.followed, lost: c.lost, notHeld: c.notHeldAll,
-      noForeground: m('no-foreground'), onlyHand: m('only-hand'), mostlyHand: m('mostly-hand'), tooSmall: m('too-small') + m('crop-too-small') + m('sliver'), tooBig: m('too-big'), blurry: m('blurry'), sameView: m('same-view'), noMask: m('no-mask') + m('no-picture') });
+      noForeground: m('no-foreground'), onlyHand: m('only-hand'), mostlyHand: m('mostly-hand'), tooSmall: m('too-small') + m('crop-too-small') + m('sliver'), tooBig: m('too-big'), blurry: m('blurry'), sameView: m('same-view'), noMask: m('no-mask') + m('no-picture'), nothingNew: m('nothing-new') });
   }
   /** Discard, always on the preview (the ✕, Escape): a capture in progress ends and keeps nothing; otherwise the copy on
    *  the stage is let go (the same as "Let it go"). False when there was neither. */

@@ -7,7 +7,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act, Profiler } from 'react';
 import { createRoot } from 'react-dom/client';
-import { DeskLab, DESK_PRIVACY, GESTURE_HELP, MEMORY_TIGHT_LINE } from '../../src/components/DeskLab';
+import { DeskLab, DESK_PRIVACY, GESTURE_HELP, MEMORY_TIGHT_LINE, memoryTightLine } from '../../src/components/DeskLab';
 import { setDeskLabCamera } from '../../src/utils/tai/senses/deskLab';
 import { setNativeTransportForTests, nativeInvoke } from '../../src/utils/tai/nativeClient';
 import { __setCameraListerForTests, refreshCameraList } from '../../src/utils/tai/senses/cameraList';
@@ -48,6 +48,9 @@ await provesAsync({ ...C, id: 'v6873.desk.no_react_state_per_frame', evidence: [
     await act(async () => root.render(<Profiler id="desk" onRender={() => commits.push(Date.now())}><DeskLab /></Profiler>)); await act(async () => { await refreshCameraList(); }); await settle(200);
     // The memory-tight line, from the live health sample.
     assert.equal(host.querySelector('[data-desk-memory-tight]')?.textContent, MEMORY_TIGHT_LINE);
+    // v6.8.8 D2 (house rule 4): nothing tells LocAI the sandbox Mac is running, so the line does not name it
+    assert.ok(!/sandbox/i.test(MEMORY_TIGHT_LINE) && /other apps or browser tabs/.test(MEMORY_TIGHT_LINE), MEMORY_TIGHT_LINE);
+    assert.match(memoryTightLine(true), /sandbox Mac is running/); assert.equal(memoryTightLine(), MEMORY_TIGHT_LINE);
     // The guide and its flipping help are gone; one static line of help sits in a Disclosure.
     assert.equal(host.querySelector('[data-desk-gesture-guide]'), null); assert.equal(host.querySelector('progress'), null);
     assert.ok(![...host.querySelectorAll('button')].some(b => /guide/i.test(b.textContent ?? '')), 'no Previous/Next guide');

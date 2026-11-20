@@ -12,6 +12,8 @@ export function loadVoicePrefs(): VoicePrefs {
 export function saveVoicePrefs(p: VoicePrefs) { try { taiPrefSet(KEY, JSON.stringify(p)); } catch { /* private mode: keep in memory */ } }
 
 const MODE_KEY = 'locai:tai:preferred-transport:v1';
+/** v6.8.8 D2: the key of the saved next-session choice (brainAccent.ts listens for it). */
+export const TAI_TRANSPORT_PREF_KEY = MODE_KEY;
 /* v6.8.5.3 Gate E — the rehearsal (fixture) transports leave TAI's settings rail. They stay as deterministic fixtures for
    tests and owner diagnostics: TAI Tuning › Diagnostics can show them again ("Deterministic fixture sessions", off by
    default). A saved preference for one is honoured only while that switch is on; otherwise it reads as Notes only. */

@@ -126,6 +126,7 @@ import { startTaiLibraryRetention } from '../utils/tai/library/taiLibrary';
 import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { TaiWorkingMode } from './TaiWorkingMode';
+import { CARD_ACCENT } from '../utils/tai/brainAccent';
 import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
 
 /** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
@@ -134,8 +135,7 @@ const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
   'qwen-apple': [{ mode: 'qwen-apple', label: 'Apple voice' }], macgpt: [{ mode: 'macgpt', label: 'Apple voice' }], 'xai-realtime': [{ mode: 'xai-realtime', label: 'Grok voice' }],
   'gemini-live-free': [{ mode: 'gemini-live-free', label: 'Gemini voice' }], 'gemini-live-paid': [{ mode: 'gemini-live-paid', label: 'Gemini voice' }],
 };
-const ACCENT: Record<string, TaiModelCardView['accent']> = { 'apple-intelligence': 'apple', qwen: 'qwen', 'qwen-apple': 'hybrid', macgpt: 'apple', 'xai-realtime': 'xai', 'gemini-live-free': 'gemini', 'gemini-live-paid': 'gemini' };
-const TAI_CARDS: TaiModelCardView[] = MODEL_CARDS.map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: c.voice, model: c.model, note: c.note, accent: ACCENT[c.id] }));
+const TAI_CARDS: TaiModelCardView[] = MODEL_CARDS.map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: c.voice, model: c.model, note: c.note, accent: CARD_ACCENT[c.id] }));
 /** Identity of the settings a mode would start with (an approval for a paid or Live session is bound to it). */
 const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join('+') : undefined; };
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */

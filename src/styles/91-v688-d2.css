@@ -1,0 +1,10 @@
+/* v6.8.8 D2 — one switch on TAI's panels (Ty, 2026-11-20). Every on/off setting there is the shared Toggle at its one size
+   (40 x 24, 78-ui-blocks.css); CapabilitySwitch draws it too. Its "on" colour is the selected model card's accent
+   (--card-accent, set on the app shell by data-tai-brain in 70-v6852-tai-models.css), not green; with no model card
+   selected (Notes only) it stays green. Panels: the settings rail, What TAI can do, TAI Tuning (and the Desk Lab inside
+   it), Today, the Desk Lab, and the look controls. The compact switch on model-parameter rows keeps its size
+   (91-v688-gate-c.css). */
+:is(.tai-contextual-settings, .tai-capabilities-workspace, .tai-workspace, [data-tai-today], [data-desk-lab], .tai-controls) .ui-toggle.is-on .ui-toggle-track { background: var(--card-accent, var(--green)); }
+
+/* CapabilitySwitch's card holds the shared Toggle at the card's right; the On/Off word in the card's small type. */
+.capsw-toggle.ui-toggle { flex-shrink: 0; font-size: 11.5px; }

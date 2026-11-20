@@ -100,12 +100,30 @@ for y in 0..<60 { for x in 0..<60 {
     else if x >= 46 && x < 56 && y >= 24 && y < 36 { armGrid[y * 60 + x] = 2 }
     else if x >= 2 && x < 14 && y >= 36 && y < 44 { armGrid[y * 60 + x] = 3 }
 } }
-let armCuts = [deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(true), restArea: 80, gridPerLabel: 0.5, palm: 10),
-               deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(false), restArea: 80, gridPerLabel: 0.5, palm: 10),
-               deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(true), restArea: 80, gridPerLabel: 0.5)]
+// v6.8.8 D2: given the picture with no hand in it, where nothing lay at the instances (the twin's test says why)
+let armNow = armGrid.map { $0 != 0 ? UInt8(200) : UInt8(100) }, armEmpty = [UInt8](repeating: 100, count: 3600)
+let armCuts = [deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(true), restArea: 80, gridPerLabel: 0.5, palm: 10, gray: armNow, empty: armEmpty),
+               deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(false), restArea: 80, gridPerLabel: 0.5, palm: 10, gray: armNow, empty: armEmpty),
+               deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(true), restArea: 80, gridPerLabel: 0.5, palm: 0, gray: armNow, empty: armEmpty)]
 for c in armCuts {
     out.append("F \(c.found) \(c.instances) \(c.count) \(c.reason.isEmpty ? "-" : c.reason) \(Int((c.palms * 100).rounded())) \(Int((c.behindShare * 100).rounded())) \(Int((c.handShare * 100).rounded()))")
 }
 let armQ = deskSideMeasure(labels: armGrid, width: 60, height: 60, zones: armZones(true), restArea: 80, gridPerLabel: 0.5, handMask: nil, palm: 10)
 out.append("F \(armQ.kept) \(armQ.grip) \(armQ.reason.isEmpty ? "-" : armQ.reason) \(Int((armQ.palms * 100).rounded()))")
+// v6.8.8 D2: the cut keeps what is new at the hand (the same grids as the twin's test): the hand (1), a keyboard band (2)
+// as dark with no hand as now, a stick at the fingers (3) not there before.
+func nGrid(_ stick: Bool) -> [UInt8] { (0..<3600).map { i -> UInt8 in let x = i % 60, y = i / 60; return inSideZone(x, y) ? 1 : stick && x >= 30 && x < 42 && y >= 26 && y < 34 ? 3 : y >= 38 && y < 50 ? 2 : 0 } }
+func nShade(_ stick: Bool, _ now: Bool) -> [UInt8] { (0..<3600).map { i -> UInt8 in let x = i % 60, y = i / 60; return inSideZone(x, y) ? 180 : stick && now && x >= 30 && x < 42 && y >= 26 && y < 34 ? 200 : y >= 38 && y < 50 ? 60 : 100 } }
+let nBright = nShade(true, true).map { UInt8(min(255, Int($0) + 30)) }
+let nNoise = nShade(true, true).enumerated().map { UInt8(Int($0.element) + ($0.offset % 2 == 1 ? DESK_NEW_TOL : -DESK_NEW_TOL)) }
+let newCuts = [deskSideCut(labels: nGrid(true), width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, palm: 10, gray: nShade(true, true), empty: nShade(true, false)),
+               deskSideCut(labels: nGrid(false), width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, palm: 10, gray: nShade(false, true), empty: nShade(false, false)),
+               deskSideCut(labels: nGrid(true), width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, palm: 10),
+               deskSideCut(labels: nGrid(true), width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, palm: 10, gray: nBright, empty: nShade(true, false)),
+               deskSideCut(labels: nGrid(true), width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, palm: 10, gray: nNoise, empty: nShade(true, false)),
+               deskSideCut(labels: nGrid(true), width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5, palm: 0, gray: nShade(true, true), empty: nShade(true, false))]
+for c in newCuts {
+    let shares = c.newShares.map { String(Int(($0 * 100).rounded())) }.joined(separator: ",")
+    out.append("N \(c.found) \(c.instances) \(c.count) \(c.reason.isEmpty ? "-" : c.reason) \(c.newPicture) \(c.newTrusted) \(Int((c.newGuard * 100).rounded())) \(shares.isEmpty ? "-" : shares) \(c.newRefused) \(c.newFallback)")
+}
 print(out.joined(separator: "\n"))

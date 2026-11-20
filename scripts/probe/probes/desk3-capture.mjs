@@ -16,11 +16,13 @@ export const CAPTURE_STEPS = [
   `First close spare browser tabs, and leave ${LAB} › Camera › Gesture sensitivity on Normal.`,
   ` 1. Open ${LAB} and press ${LAB} › Camera › Start.`,
   ' 2. Pick up object 1 and hold it up to the camera in one hand.',
-  ` 3. Press ${LAB} › the camera picture › Capture what I’m holding (or the C key).`,
-  ' 4. From here read the camera picture only and touch nothing: raise it, turn it slowly all the way round, turn it over.',
-  ' 5. Set the object down and take your hand out of the picture. This window prints “object 1 of 3 done”.',
-  ' 6. Do steps 2 to 5 with object 2, then with object 3.',
-  ' 7. Leave the last copy on the camera picture and the Desk Lab running, and come back to this window.',
+  // v6.8.8 D2: the cut now keeps what is new at the hand, so a thing held low over the desk is fine
+  ' 3. Hold it however is natural, including low over the desk.',
+  ` 4. Press ${LAB} › the camera picture › Capture what I’m holding (or the C key).`,
+  ' 5. From here read the camera picture only and touch nothing: raise it, turn it slowly all the way round, turn it over.',
+  ' 6. Set the object down and take your hand out of the picture. This window prints “object 1 of 3 done”.',
+  ' 7. Do steps 2 to 6 with object 2, then with object 3.',
+  ' 8. Leave the last copy on the camera picture and the Desk Lab running, and come back to this window.',
 ];
 export const ASK_CAPTURE = 'When “object 3 of 3 done” has printed, type y and press Return (s and Return to skip). (y/s)';
 

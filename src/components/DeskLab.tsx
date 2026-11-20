@@ -58,7 +58,12 @@ export function setDeskCloseUp(c: { id: string; label: string } | null): void { 
 const closeUpReady = () => { try { return globalThis.localStorage?.getItem(CLOSE_UP_READY_KEY) === 'on'; } catch { return false; } };
 const setCloseUpReady = (on: boolean) => { try { if (on) localStorage.setItem(CLOSE_UP_READY_KEY, 'on'); else localStorage.removeItem(CLOSE_UP_READY_KEY); } catch { /* a convenience */ } };
 const isPhone = (kind: string) => kind === 'continuity';
-export const MEMORY_TIGHT_LINE = 'The Mac is short on memory. Shutting the sandbox Mac down helps.';
+/* v6.8.8 D2 (house rule 4): the line said "Shutting the sandbox Mac down helps" whether or not the sandbox ran (Ty saw
+ * it with the sandbox off). Nothing in LocAI can tell whether the sandbox VM is running (insights/verdicts.ts has a
+ * `sandboxMacRunning` fact, but nothing sets it), so the line says only what is known. `memoryTightLine(true)` names the
+ * sandbox, for the day something can tell. */
+export const MEMORY_TIGHT_LINE = 'The Mac is short on memory. Closing other apps or browser tabs helps.';
+export const memoryTightLine = (sandboxRunning?: boolean): string => sandboxRunning === true ? 'The Mac is short on memory. The sandbox Mac is running: shutting it down helps.' : MEMORY_TIGHT_LINE;
 const MEMORY_POLL_MS = 5000;
 const REPLAY_CAMERA = { id: 'desk-lab-saved-clip', label: 'a saved clip' };
 
@@ -327,7 +332,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
       <SurfaceHead id="desk-live-h" level={3} title="Camera and hand tracking" />
       <p className="ui-note desk-lab-status" role="status" data-desk-camera-state={running ? 'on' : 'off'}>{running ? <strong>{desk.replay ? '● Replaying a saved clip · camera off' : `● Camera on · tracking ${chosen?.label}`}</strong> : st.ended ? ENDED_WORDS[st.ended] ?? ENDED_WORDS.error : 'Camera off. Choose a camera and press Start.'}
         {chip && <span className="desk-chip" data-desk-flow={flow} data-desk-mode={rs.mode}>{chip}</span>}</p>
-      {memoryTight && <p className="ui-note" role="status" data-desk-memory-tight>{MEMORY_TIGHT_LINE}</p>}
+      {memoryTight && <p className="ui-note" role="status" data-desk-memory-tight>{memoryTightLine()}</p>}
       {expandedWidth !== null && running ? <p className="ui-note" data-desk-stage-away>Shown enlarged. Return to the lab to see it here.</p> : <DeskStage session={session} mirror={mirror} label="Camera picture with hand joints">{layer}</DeskStage>}
       {running && desk.line && <p className="ui-note" role="status" data-desk-line>{desk.line}</p>}
       {pictureNote && <p className="ui-note" data-desk-picture={st.picture.previewFallback ? 'preview' : 'live'} data-desk-picture-reason={st.picture.reason ?? ''}>{pictureNote}</p>}

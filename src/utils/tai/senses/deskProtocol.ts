@@ -46,7 +46,10 @@ export interface DeskObjectInfo {
 export type DeskSideReason = 'no-foreground' | 'only-hand' | 'too-small' | 'too-big' | 'sliver' | 'no-mask' | 'crop-too-small' | 'no-picture'
   /** v6.8.8 D1, guided capture's own gates: over 0.85 of what was in the grip was hand / not sharp enough /
    *  too like the last kept view ('too-small' also: the kept box's short side under 48 picture pixels) */
-  | 'mostly-hand' | 'blurry' | 'same-view';
+  | 'mostly-hand' | 'blurry' | 'same-view'
+  /** v6.8.8 D2: compared with the last picture with no hand in it (trusted), nothing at the hand was new: only what was
+   *  already on the desk was there */
+  | 'nothing-new';
 /** One try at a view of a picked-up object (guided capture). */
 export interface DeskSideInfo { /** v6.8.8 D1R: the capture's own id in LocAI Senses (never a desk object's) */ object: number; /** the id the view is held under for `lift {object}` */ side: number;
   /** views kept so far in this capture */ n: number; found: boolean; width?: number; height?: number; bytes?: number;
@@ -55,7 +58,11 @@ export interface DeskSideInfo { /** v6.8.8 D1R: the capture's own id in LocAI Se
   /** v6.8.8 D1, the numbers the gates read (-1 when the try ended before that gate): sharpness in gray levels, the share
    *  of what was in the grip that was hand, the difference from the last kept view (0–1) */ sharp?: number; handShare?: number; difference?: number;
   /** v6.8.8 D1 correction (-1 when the cut was not reached): the kept area in square palm lengths of the holding hand;
-   *  the share of what was outside the hand that was trimmed as behind the wrist */ palms?: number; behind?: number }
+   *  the share of what was outside the hand that was trimmed as behind the wrist */ palms?: number; behind?: number;
+  /** v6.8.8 D2 (DeskMemory.swift DESK_NEW_TOL): a picture with no hand in it was there to compare with; the comparison
+   *  was trusted; the share of the crop's background that differed (the guard, -1 without a picture); each used
+   *  instance's share of new pixels (when trusted); instances refused as not new; the largest-share-in-the-grip rule chose */
+  newPicture?: boolean; newTrusted?: boolean; newGuard?: number; newShares?: number[]; newRefused?: number; newFallback?: boolean }
 /** v6.8.8 D0: how one way of cutting a try would have ended. 'kept', a DeskSideReason, 'no-person' (Apple gave no person
  *  mask), and for the close-up camera 'no-hand', 'no-size', 'no-still' (the still could not be taken or measured). */
 export type DeskMeasureWhy = 'kept' | 'no-foreground' | 'only-hand' | 'too-small' | 'too-big' | 'sliver' | 'no-mask' | 'crop-too-small' | 'no-person' | 'no-hand' | 'no-size' | 'no-still' | 'other';
@@ -100,7 +107,16 @@ export interface DeskRecords {
   /** the first frame of each way of handling a copy (one flag true) */
   'replica-gesture': { grab: boolean; grabPinch: boolean; grabFist: boolean; move: boolean; turn: boolean; twoHand: boolean; resize: boolean; enlarged: boolean; drop: boolean; dock: boolean; shovePush: boolean; shoveSwipe: boolean; hover: boolean; /** the holding wrist rolled over: the copy flipped */ flip: boolean; /** a grab that took a copy back off the shelf */ fromShelf: boolean; twoHandsInView: boolean };
   /** when a grab ends: frames held while moving and frames the closed shape was not read, for the shape that grabbed */
-  'desk-hold': { pinch: boolean; fist: boolean; held: number; missed: number; ms: number };
+  'desk-hold': { pinch: boolean; fist: boolean; held: number; missed: number; ms: number;
+    /** v6.8.8 D2: how the grab ended: released at a side edge; dropped because the hand was read open; dropped because
+     *  the hand was not seen for HOLD_LOST_MS (`whileClosed`: and its last definite reading was closed) */
+    dock: boolean; byOpen: boolean; byLost: boolean; whileClosed: boolean };
+  /** v6.8.8 D2: one open-hand move that started on the copy (replicaGestures ShoveTry), fired or not: where it went
+   *  farthest within SHOVE_WITHIN_MS, its distance (0–1 of the picture), speed (picture a second, from rest) and angle
+   *  from "away from you" (degrees); whether every frame was read open and how many were not; the first test it failed;
+   *  whether "away" came from the hands, and the angle between that and the corners' value (-1 unknown) */
+  'desk-shove': { fired: boolean; push: boolean; swipe: boolean; distance: number; speed: number; angle: number; stayedOpen: boolean; notOpen: number;
+    failedDistance: boolean; failedSpeed: boolean; failedDirection: boolean; failedNotOpen: boolean; awayFromHands: boolean; awayVsCornersDeg: number };
   /** "Save what the Desk Lab saw" / "Record a test clip" */
   'desk-debug': { snapshot: boolean; clip: boolean; saved: boolean; frames: number; bytes: number };
   /** a replayed clip ended */
@@ -126,7 +142,8 @@ export interface DeskRecords {
     idle: boolean; full: boolean; released: boolean; handGone: boolean; discarded: boolean; stopped: boolean;
     /** hands in view when it started; a hand was ever followed; how often the followed hand was lost; tries in which no hand held anything */
     handsAtStart: number; followed: boolean; lost: number; notHeld: number;
-    noForeground: number; onlyHand: number; mostlyHand: number; tooSmall: number; tooBig: number; blurry: number; sameView: number; noMask: number };
+    noForeground: number; onlyHand: number; mostlyHand: number; tooSmall: number; tooBig: number; blurry: number; sameView: number; noMask: number;
+    /** v6.8.8 D2: tries refused because nothing at the hand was new */ nothingNew: number };
   /** v6.8.8 D1: the turntable moved one step, or turned over (`flip`). Where it is now: view `index` (from 1) of `of` in
    *  the set showing (`over`: the turned-over set), `views` in all; by the hands or by a button; `kept`: the copy was put
    *  back from a kept object. `number` -1 for a kept copy. */
@@ -139,7 +156,11 @@ export interface DeskRecords {
     /** v6.8.8 D1 */ mostlyHand: boolean; blurry: boolean; sameView: boolean; /** the view went to the turned-over set */ over: boolean; sharp: number; handShare: number; difference: number;
     /** v6.8.8 D1 correction: the kept area in square palm lengths, and the share trimmed as behind the wrist (-1: not reached) */ palms: number; behind: number;
     /** the area kept against the object's area at rest, -1 when unknown */ ratio: number;
-    /** v6.8.8 D1R: the hand tried held something; a hand was followed after the try; hands in view at the try (-1 unknown) */ held: boolean; following: boolean; hands: number };
+    /** v6.8.8 D1R: the hand tried held something; a hand was followed after the try; hands in view at the try (-1 unknown) */ held: boolean; following: boolean; hands: number;
+    /** v6.8.8 D2, what was new at the hand: refused because nothing was; a picture with no hand was there; the comparison
+     *  was trusted; the guard (share of the background that differed, -1 without a picture); instances used as new, their
+     *  lowest share of new pixels (-1 with none), instances refused as not new; the largest-share-in-the-grip rule chose */
+    nothingNew: boolean; newPicture: boolean; newTrusted: boolean; newGuard: number; newUsed: number; newShareMin: number; newRefused: number; newFallback: boolean };
   /** v6.8.8 D0, only with the measuring switch on: one try measured four ways (deskMeasure.ts deskMeasureRow) on the desk
    *  camera, or on a close-up still taken for that try. The probe stage `desk-3-capture-measure` reads these. */
   'desk-side-measure': { closeUp: boolean; /** desk camera: the real try found a view (close-up: false) */ found: boolean; hands: number; cropShare: number;

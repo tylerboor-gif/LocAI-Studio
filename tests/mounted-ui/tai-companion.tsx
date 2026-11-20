@@ -372,7 +372,11 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     '../ui']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.doesNotMatch(readFileSync('src/components/ui/index.tsx','utf8'), /fetch\(|inferenceFetch|recordLedger|onNavigate|from\s+['"](?!react['"])/, 'shared UI blocks are a pure view: React only, no transport or navigation');
-  assert.doesNotMatch(readFileSync('src/components/CapabilitySwitch.tsx','utf8'), /\bimport\b|fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
+  // v6.8.8 D2 (Ty, 2026-11-20: one switch on TAI's panels): the switch may import the shared UI blocks, and only them; they
+  // are asserted a pure view just above. Still no transport, ledger or navigation.
+  const capsw = readFileSync('src/components/CapabilitySwitch.tsx','utf8');
+  assert.deepEqual([...capsw.matchAll(/(?:from\s+|import\s*\(?\s*)['"]([^'"]+)['"]/g)].map(m => m[1]), ['./ui'], 'shared Interact switch imports only the shared UI blocks');
+  assert.doesNotMatch(capsw, /fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
   const pureDependencies = ['src/components/tai/sessionPresentation.ts','src/components/tai/taiModel.ts','src/utils/tai/sessionProtocol.ts'];
   for (const path of pureDependencies) {
     const source = readFileSync(path,'utf8');

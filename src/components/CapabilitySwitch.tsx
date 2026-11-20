@@ -1,4 +1,7 @@
-/** Shared Interact capability control, extracted unchanged for TAI reuse. */
+import { Toggle } from './ui';
+
+/** Shared Interact capability control, extracted for TAI reuse. v6.8.8 D2: its switch is the shared Toggle (a pure view
+ *  from ./ui); the card around it is unchanged. */
 export function CapabilitySwitch({ glyph, label, blurb, hint, on, onToggle, disabled }: {
   glyph: string; label: string; blurb: string; hint: string;
   on: boolean; onToggle: (next: boolean) => void; disabled?:boolean;
@@ -20,25 +23,8 @@ export function CapabilitySwitch({ glyph, label, blurb, hint, on, onToggle, disa
           {hint}
         </div>
       </div>
-      <button
-        role="switch"
-        aria-checked={on}
-        disabled={disabled}
-        aria-label={`${label}: ${blurb}`}
-        onClick={() => onToggle(!on)}
-        style={{
-          width: 36, height: 20, borderRadius: 10, flexShrink: 0,
-          background: on ? 'var(--accent)' : 'var(--bg)',
-          outline: `1.5px solid ${on ? 'var(--accent)' : 'var(--border)'}`,
-          border: 'none', cursor: 'pointer', position: 'relative', transition: 'all .15s',
-        }}
-      >
-        <div style={{
-          width: 14, height: 14, borderRadius: '50%',
-          background: on ? 'var(--accent-contrast)' : 'var(--text-dimmer)',
-          position: 'absolute', top: 2, left: on ? 18 : 2, transition: 'left .15s',
-        }} />
-      </button>
+      {/* v6.8.8 D2 (Ty, 2026-11-20): the shared Toggle, one drawing and one size on TAI's panels (was its own 36 x 20 drawing) */}
+      <Toggle className="capsw-toggle" checked={on} disabled={disabled} label={`${label}: ${blurb}`} onChange={onToggle} />
     </div>
   );
 }

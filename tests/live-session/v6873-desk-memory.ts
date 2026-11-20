@@ -12,7 +12,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskHeld, deskHeldPick, deskViewDifference, CAPTURE_MAX, HELD_ID_MIN, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_BEHIND_PALMS, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, deskHeldLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
+import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskHeld, deskHeldPick, deskViewDifference, CAPTURE_MAX, HELD_ID_MIN, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_BEHIND_PALMS, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, NEW_TOL, NEW_MOST, NEW_GUARD, NEW_GUARD_MIN, deskHeldLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
 import { fixtureClip, OBJECTS, SCENES } from '../../scripts/tai-native/desk-fixtures.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
@@ -211,7 +211,11 @@ small.push(gLine);
 const armZones = (flag: boolean): number[][] => [[30, 30, 44, 30, 6], flag ? [30, 30, -130, 30, 5, 1] : [30, 30, -130, 30, 5]];
 const inArmHand = (x: number, y: number) => { const px = x + 0.5, py = y + 0.5, t = Math.max(0, Math.min(1, (px - 30) / 14)), ex = px - (30 + t * 14), ey = py - 30; return ex * ex + ey * ey <= 36; };
 const armGrid = Uint8Array.from({ length: 3600 }, (_, i) => { const x = i % 60, y = Math.floor(i / 60); return inArmHand(x, y) || (x < 30 && y >= 22 && y < 36) ? 1 : x >= 46 && x < 56 && y >= 24 && y < 36 ? 2 : x >= 2 && x < 14 && y >= 36 && y < 44 ? 3 : 0; });
-const armCuts = { fixed: deskSideCut(armGrid, 60, 60, armZones(true), 80, 0.5, 10), unflagged: deskSideCut(armGrid, 60, 60, armZones(false), 80, 0.5, 10), old: deskSideCut(armGrid, 60, 60, armZones(true), 80, 0.5) };
+// v6.8.8 D2: the cut now keeps only what is new at the hand, so these cuts are given the picture with no hand in it: in
+// it nothing lay where the instances are (everything at the hand is new), and the background is the same. That keeps
+// this proof about the forearm; the cut without a picture, and with old things at the hand, is proved below ("N").
+const armNow = Uint8Array.from(armGrid, l => l ? 200 : 100), armEmpty = new Uint8Array(3600).fill(100);
+const armCuts = { fixed: deskSideCut(armGrid, 60, 60, armZones(true), 80, 0.5, 10, armNow, armEmpty), unflagged: deskSideCut(armGrid, 60, 60, armZones(false), 80, 0.5, 10, armNow, armEmpty), old: deskSideCut(armGrid, 60, 60, armZones(true), 80, 0.5, 0, armNow, armEmpty) };
 const armMeasure = deskSideMeasure(armGrid, 60, 60, armZones(true), 80, 0.5, null, 10);
 small.push(...Object.values(armCuts).map(c => `F ${c.found} ${c.instances} ${c.count} ${c.reason || '-'} ${Math.round(c.palms * 100)} ${Math.round(c.behindShare * 100)} ${Math.round(c.handShare * 100)}`),
   `F ${armMeasure.kept} ${armMeasure.grip} ${armMeasure.reason || '-'} ${Math.round(armMeasure.palms * 100)}`);
@@ -229,6 +233,35 @@ proves(id('forearm_is_trimmed_and_holds_nothing'), () => {
   assert.deepEqual([unflagged.behindShare, old.behindShare], [0, -1], 'nothing is trimmed without a forearm capsule; the old cut reports none');
   assert.ok(fixed.handShare <= unflagged.handShare + 0.25, 'what was trimmed does not count as hand');
   assert.deepEqual([armMeasure.kept, armMeasure.reason, armMeasure.palms, armMeasure.grip], [fixed.found, fixed.reason, fixed.palms, 2], 'the measure says what the cut says');
+});
+// v6.8.8 D2: the cut keeps what is new at the hand, not what is near it (Checkpoint D1R: a USB stick held a few
+// centimetres above the keyboard came out as a piece of the keyboard). A 60 x 60 crop, half a grid pixel per label
+// pixel, palm 10: the hand its own instance (1); a keyboard band under the fingers (2), as dark in the picture with no
+// hand as now; a stick at the fingers (3), not there before. The Swift side prints the same "N" lines.
+const nGrid = (stick: boolean) => Uint8Array.from({ length: 3600 }, (_, i) => { const x = i % 60, y = Math.floor(i / 60); return inSideZone(x, y) ? 1 : stick && x >= 30 && x < 42 && y >= 26 && y < 34 ? 3 : y >= 38 && y < 50 ? 2 : 0; });
+const nShade = (stick: boolean, now: boolean) => Uint8Array.from({ length: 3600 }, (_, i) => { const x = i % 60, y = Math.floor(i / 60); return inSideZone(x, y) ? 180 : stick && now && x >= 30 && x < 42 && y >= 26 && y < 34 ? 200 : y >= 38 && y < 50 ? 60 : 100; });
+// the exposure moved: the whole picture is 30 levels brighter than the one with no hand
+const nBright = Uint8Array.from(nShade(true, true), v => Math.min(255, v + 30));
+const newCuts = {
+  trusted: deskSideCut(nGrid(true), 60, 60, Z1, 80, 0.5, 10, nShade(true, true), nShade(true, false)),
+  nothingNew: deskSideCut(nGrid(false), 60, 60, Z1, 80, 0.5, 10, nShade(false, true), nShade(false, false)),
+  noPicture: deskSideCut(nGrid(true), 60, 60, Z1, 80, 0.5, 10),
+  untrusted: deskSideCut(nGrid(true), 60, 60, Z1, 80, 0.5, 10, nBright, nShade(true, false)),
+  noise: deskSideCut(nGrid(true), 60, 60, Z1, 80, 0.5, 10, Uint8Array.from(nShade(true, true), (v, i) => v + (i % 2 ? NEW_TOL : -NEW_TOL)), nShade(true, false)),
+  old: deskSideCut(nGrid(true), 60, 60, Z1, 80, 0.5, 0, nShade(true, true), nShade(true, false)) };
+small.push(...Object.values(newCuts).map(c => `N ${c.found} ${c.instances} ${c.count} ${c.reason || '-'} ${c.newPicture} ${c.newTrusted} ${Math.round(c.newGuard * 100)} ${c.newShares.map(v => Math.round(v * 100)).join(',') || '-'} ${c.newRefused} ${c.newFallback}`));
+proves(id('capture_cut_keeps_what_is_new_at_the_hand_not_what_is_near'), () => {
+  assert.deepEqual([NEW_TOL, NEW_MOST, NEW_GUARD, NEW_GUARD_MIN], [20, 0.5, 0.5, 0.05], 'the first values');
+  const { trusted, nothingNew, noPicture, untrusted, noise, old } = newCuts, at = (c: typeof trusted, x: number, y: number) => c.keep[y * 60 + x];
+  assert.deepEqual([trusted.found, trusted.newPicture, trusted.newTrusted, trusted.newGuard, trusted.newShares, trusted.newRefused, trusted.newFallback], [true, true, true, 0, [1], 1, false], 'the stick is new; the keyboard was there before the hand came');
+  assert.deepEqual([at(trusted, 38, 30), at(trusted, 20, 45)], [1, 0], 'the copy is the stick, not a piece of the keyboard');
+  assert.deepEqual([nothingNew.found, nothingNew.reason, nothingNew.newRefused], [false, 'nothing-new', 1], 'only the keyboard at the hand: refused because nothing there was new (not "mostly your hand")');
+  assert.deepEqual([noPicture.newPicture, noPicture.newFallback, noPicture.found, at(noPicture, 38, 30), at(noPicture, 20, 45)], [false, true, true, 1, 0], 'no picture with no hand: only the instance most inside the grip, never every instance that touches it');
+  assert.deepEqual([untrusted.newPicture, untrusted.newTrusted, untrusted.newGuard, untrusted.newFallback, at(untrusted, 20, 45)], [true, false, 1, true, 0], 'the exposure moved: the comparison is not trusted for that try, and the same one instance is used');
+  assert.deepEqual([noise.newTrusted, noise.newRefused, noise.found], [true, 1, true], 'differences of the tolerance itself are noise, not new');
+  assert.deepEqual([old.newPicture, old.newFallback, at(old, 20, 45)], [false, false, 1], 'the old cut (no palm, the measuring switch only) is unchanged: every instance in the grip');
+  // the hand's own instance gives nothing: it is never judged, so "only your hand" stays what it was
+  assert.equal(deskSideCut(sideGrid(sideCases[0][1]), 60, 60, Z1, 80, 0.5, 10, new Uint8Array(3600), new Uint8Array(3600)).reason, 'only-hand');
 });
 proves(id('palm_at_the_desk_is_the_lower_quartile_of_palms_seen_near_the_object'), () => {
   // measured only (it decides nothing): eight palms near the box, 10 to 20 pixels long as the hand rises; two far away (5) never count

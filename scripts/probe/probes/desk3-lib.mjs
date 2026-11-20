@@ -80,7 +80,7 @@ export function classifyCloseUpMeasure(rows) {
 // step or turn-over); DeskRecords in src/utils/tai/senses/deskProtocol.ts. Counts, times, true/false and codes only.
 /** A capture counts as an object captured when it made a copy with at least this many views. */
 export const CAPTURE_PASS_VIEWS = 4;
-const CAPTURE_REASONS = ['noForeground', 'onlyHand', 'mostlyHand', 'tooSmall', 'tooBig', 'blurry', 'sameView', 'noMask'];
+const CAPTURE_REASONS = ['noForeground', 'onlyHand', 'mostlyHand', 'tooSmall', 'tooBig', 'blurry', 'sameView', 'noMask', 'nothingNew'];
 const sum = (xs, k) => xs.reduce((a, x) => a + (Number.isFinite(x[k]) ? x[k] : 0), 0);
 const captured = x => x.copy === true && x.views >= CAPTURE_PASS_VIEWS;
 
@@ -111,6 +111,13 @@ export function classifyCapture(rows) {
   Object.assign(metrics, { diffUnder002: d.filter(x => x < 0.02).length, diff002To008: d.filter(x => x >= 0.02 && x < 0.08).length, diffOver008: d.filter(x => x >= 0.08).length,
     palmsUnder1: p.filter(x => x < 1).length, palms1To4: p.filter(x => x >= 1 && x < 4).length, palms4To12: p.filter(x => x >= 4 && x <= 12).length, palmsOver12: p.filter(x => x > 12).length,
     medianPalms: r2(med(p)), medianPalmsTooBig: r2(med(tries.filter(x => x.tooBig === true).map(x => x.palms))), medianBehind: r2(med(tries.map(x => x.behind))) });
+  // v6.8.8 D2, the cut keeps what is new at the hand: tries with a picture with no hand to compare with, tries where that
+  // comparison was trusted, tries decided by the largest-share-in-the-grip rule (no picture, or not trusted), instances
+  // refused as not new, the median lowest share of new pixels of the instances used, and the median guard (the share of
+  // the crop's background that differed). Rows from before D2 carry none of these: they read 0 and -1.
+  Object.assign(metrics, { newPictureTries: tries.filter(x => x.newPicture === true).length, newTrustedTries: tries.filter(x => x.newTrusted === true).length,
+    newFallbackTries: tries.filter(x => x.newFallback === true).length, newRefused: sum(tries, 'newRefused'),
+    medianNewShare: r2(med(tries.map(x => x.newShareMin))), medianNewGuard: r2(med(tries.map(x => x.newGuard))) });
   if (!c.length) return { status: 'not-run', code: 'NO_CAPTURE_RECORDED', metrics };
   return good.length >= 3 ? { status: 'pass', code: 'CAPTURED_THREE', metrics } : { status: 'fail', code: 'FEWER_THAN_THREE_CAPTURED', metrics };
 }
@@ -151,4 +158,38 @@ export function classifyTurntable(rows) {
   if (!whole.length) return { status: 'fail', code: 'NOT_EVERY_VIEW_BY_KEY', metrics };
   if (!(kept.length && metrics.keptViews >= 2)) return { status: 'fail', code: 'NO_KEPT_TURNTABLE_TURNED', metrics };
   return { status: 'pass', code: 'KEYS_SHOWED_EVERY_VIEW_AND_RESTORED', metrics };
+}
+
+/* ── v6.8.8 D2: stage desk-3, part handling ── */
+// Rows (DeskRecords in src/utils/tai/senses/deskProtocol.ts): `replica-gesture` (the first frame of each way of handling;
+// grab, shovePush, shoveSwipe), `desk-hold` (one per grab that ended: the hold counts for the shape that grabbed, and how
+// it ended), `desk-shove` (one per open-hand move that started on the copy, fired or not). Counts and numbers only.
+/** Asked of Ty: five of each. */
+export const HANDLING_ASKED = 5;
+const rate = (held, missed) => held + missed > 0 ? r2(held / (held + missed)) : -1;
+/** Handling a copy. PASS `GRABBED_PUSHED_AND_SWIPED`: five grabs or more, five pushes and five swipes fired or more, and
+ *  no copy let go while its hand was still closed. FAIL, the first that applies: `DROPPED_WHILE_CLOSED`,
+ *  `FEWER_THAN_FIVE_GRABS`, `FEWER_THAN_FIVE_PUSHES`, `FEWER_THAN_FIVE_SWIPES`. NOT RUN `NO_HANDLING_RECORDED`.
+ *  Reported: grabs, drops (by an open hand / by the hand not seen; `dropsWhileClosed`: not seen and its last reading
+ *  closed), docks, the hold rates of pinch and fist (frames held against frames carried; -1 with none), pushes and
+ *  swipes fired, and over the open-hand moves that started on the copy: how many, fired, stayed read open, the median
+ *  distance, speed and angle from "away", a count per test failed, how many used "away" from the hands, and the median
+ *  angle between that and the corners' value. */
+export function classifyHandling(rows) {
+  const g = of(rows, 'replica-gesture'), h = of(rows, 'desk-hold'), m = of(rows, 'desk-shove'), n = (xs, k) => xs.filter(x => x[k] === true).length;
+  const shape = k => h.filter(x => x[k] === true), pinch = shape('pinch'), fist = shape('fist');
+  const metrics = { asked: HANDLING_ASKED, grabs: n(g, 'grab'), drops: h.filter(x => x.dock !== true).length, dropsByOpen: n(h, 'byOpen'), dropsByLost: n(h, 'byLost'), dropsWhileClosed: n(h, 'whileClosed'), docks: n(h, 'dock'),
+    pinchHoldRate: rate(sum(pinch, 'held'), sum(pinch, 'missed')), fistHoldRate: rate(sum(fist, 'held'), sum(fist, 'missed')), pinchGrabs: pinch.length, fistGrabs: fist.length,
+    pushes: n(g, 'shovePush'), swipes: n(g, 'shoveSwipe'),
+    moves: m.length, movesFired: n(m, 'fired'), movesStayedOpen: n(m, 'stayedOpen'),
+    medianMoveDistance: r2(med(m.map(x => x.distance))), medianMoveSpeed: r2(med(m.map(x => x.speed))), medianMoveAngle: r2(med(m.map(x => x.angle))),
+    medianFiredSpeed: r2(med(m.filter(x => x.fired === true).map(x => x.speed))), medianNotFiredSpeed: r2(med(m.filter(x => x.fired !== true).map(x => x.speed))),
+    failedDistance: n(m, 'failedDistance'), failedSpeed: n(m, 'failedSpeed'), failedDirection: n(m, 'failedDirection'), failedNotOpen: n(m, 'failedNotOpen'),
+    awayFromHands: n(m, 'awayFromHands'), medianAwayVsCornersDeg: r2(med(m.map(x => x.awayVsCornersDeg))) };
+  if (!g.length && !h.length && !m.length) return { status: 'not-run', code: 'NO_HANDLING_RECORDED', metrics };
+  if (metrics.dropsWhileClosed > 0) return { status: 'fail', code: 'DROPPED_WHILE_CLOSED', metrics };
+  if (metrics.grabs < HANDLING_ASKED) return { status: 'fail', code: 'FEWER_THAN_FIVE_GRABS', metrics };
+  if (metrics.pushes < HANDLING_ASKED) return { status: 'fail', code: 'FEWER_THAN_FIVE_PUSHES', metrics };
+  if (metrics.swipes < HANDLING_ASKED) return { status: 'fail', code: 'FEWER_THAN_FIVE_SWIPES', metrics };
+  return { status: 'pass', code: 'GRABBED_PUSHED_AND_SWIPED', metrics };
 }

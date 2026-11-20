@@ -26,6 +26,7 @@ import { GeminiOmniPage } from './pages/GeminiOmni';
 import { setPreviewScope } from './utils/preview';
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { lazy, Suspense } from 'react';
+import { subscribeTaiBrain, taiBrainAccent } from './utils/tai/brainAccent';
 import type { HistoryEntry } from './types';
 import { IMAGE_MODELS, VIDEO_MODELS, CHAT_MODELS, CLAUDE_PRESETS, SYSTEM_PRESETS } from './types';
 import { getApiKey, setApiKey, clearApiKey, useHistory, useSavedPrompts, useSavedSystemPrompts, exportAllData, parseImportData, getLastExportAt, setLastExportAt, getLastArchiveExportAt, isArchiveExportStale, ARCHIVE_STALE_DAYS , useProjects } from './hooks/useStorage';
@@ -462,6 +463,8 @@ function lastNavigation(): { page?: Page; space?: SpaceId | 'kimi'; welcome?: bo
 }
 export default function App() {
   const accountLedger=useSyncExternalStore(subscribeLedger,getLedger,getLedger);
+  // v6.8.8 D2: the selected TAI brain, on the shell like data-space (its colour is the stylesheet's: 70-v6852-tai-models.css)
+  const taiBrain=useSyncExternalStore(subscribeTaiBrain,taiBrainAccent,taiBrainAccent);
   useEffect(()=>{void ensureLedgerLoaded();},[]);
   // v6.8.6.6 corrective: the Shelf catches up with file changes at LocAI start, in the background (indexing yields to live work).
   useEffect(()=>{const t=setTimeout(()=>{void import('./utils/knowing/shelf').then(m=>m.reconcileShelfOnce()).catch(()=>undefined);},3000);return()=>clearTimeout(t);},[]);
@@ -3630,6 +3633,7 @@ export default function App() {
     <div
       className="app-shell"
       data-space={activeSpace}
+      data-tai-brain={taiBrain ?? undefined}
       data-destination={activeDestination}
       // v4.5: the topbar honeycomb reads this. One inline value beats seven
       // CSS rules, and it comes from the same registry as the chips.
