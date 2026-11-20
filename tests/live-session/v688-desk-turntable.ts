@@ -199,7 +199,7 @@ await provesAsync({ ...C, id: 'v688.capture.keeps_at_most_twelve_views_and_says_
   assert.deepEqual(calls.capture, [true, false], 'LocAI Senses was told to stop');
   const [row] = of('desk-capture');
   assert.deepEqual({ ...row, ms: 0 }, { number: 1, views: 12, round: 8, over: 3, tried: 15, kept: 12, ms: 0, copy: true, byButton: true, byKey: false, idle: false, full: true, released: false, handGone: false, discarded: false, stopped: false,
-    handsAtStart: 2, followed: true, lost: 0, notHeld: 1, noForeground: 0, onlyHand: 0, mostlyHand: 0, tooSmall: 0, tooBig: 1, blurry: 2, sameView: 0, noMask: 0 });
+    handsAtStart: 2, followed: true, lost: 0, notHeld: 1, noForeground: 0, onlyHand: 0, mostlyHand: 0, tooSmall: 0, tooBig: 1, blurry: 2, sameView: 0, noMask: 0, /* v6.8.8 D2 */ nothingNew: 0 });
   assert.ok((row!.ms as number) >= 4000, `how long it took (${row!.ms})`);
   for (const v of Object.values(row!)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'numbers and flags only');
 });

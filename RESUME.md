@@ -1,4 +1,6 @@
-# v6.8.8 - Gate C and D1R (capture from the hand) built (Linux only, owner checks pending); Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
+# v6.8.8 - D2 (handling a copy) built (Linux only, Checkpoint D2 pending); Gate C and D1R built, owner checks pending; Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
+
+**NOT RELEASED · NOT QUALIFIED.** D2 (handling a copy, from Ty's D1R receipt: the cut keeps what is new at the hand, only an open hand lets a copy go, "away" from the hands, a hand that just captured is held off the new copy, edge objects, Mini TAI's spot and moves counted, hand-over to Apple's on-device model with no conversation open, one switch drawing) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. Swift not compiled here. Nothing here is owner-Mac acceptance. Detail: [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md). Next step: Checkpoint D2 (about 25 minutes, no spend).
 
 **NOT RELEASED · NOT QUALIFIED.** Gate C (TAI's settings rail: Apple Cloud card, Conversation style open, Wake phrases card, Listening & minutes in Discover capabilities, shared toggles, Ty's cancelled jobs leave Today) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only; nothing here is owner-Mac acceptance. Next step: Ty's Gate C owner check ([GATE_C](docs/build-contract/v6.8.8/GATE_C.md), about 3 minutes, free). Plan amendment: [AMENDMENT_1](docs/build-contract/v6.8.8/LocAI_v6_8_8_PLAN_AMENDMENT_1_LOCKED_2026-11-20.md). Next work per its section 9: D1R next; P0 can run beside it.
 
@@ -15,7 +17,7 @@
 
 **U1 part 1** ([GATE_U1](docs/build-contract/v6.8.8/GATE_U1.md)), TAI's own screens, built on the branch, Linux-checked only, owner check pending: Mini TAI names what TAI is doing (no stale "Simulation · completed"); an accepted, rejected or stopped Hub job leaves Today at once (Activity history keeps it); "Said by your automations" moved to Automations and the Vision fold shows once; Apple Cloud is one three-way choice; older switches on those panels are the shared Toggle.
 
-Read: [GATE_D1R](docs/build-contract/v6.8.8/GATE_D1R.md) (capture from the hand, Checkpoint D1R) · [GATE_S](docs/build-contract/v6.8.8/GATE_S.md) (the Hub's save: cause, measurement, probe stage) · [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
+Read: [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md) (handling a copy, Checkpoint D2) · [GATE_D1R](docs/build-contract/v6.8.8/GATE_D1R.md) (capture from the hand, Checkpoint D1R) · [GATE_S](docs/build-contract/v6.8.8/GATE_S.md) (the Hub's save: cause, measurement, probe stage) · [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
 [GATE_0](docs/build-contract/v6.8.8/GATE_0.md) ·
 [build plan](docs/build-contract/v6.8.8/LocAI_v6_8_8_BUILD_PLAN_LOCKED_2026-11-19.md) ·
 the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_RESULT](docs/build-contract/v6.8.7.5/GRID_RESULT.md) (v6.8.7.5 status lives there, not here).
@@ -25,7 +27,7 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 0. Ty runs the Gate S part 2 check: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, restart LocAI (the first start does the one-time move), VM off, then `npm run probe -- --stage hub-save --sha <commit>`; when it asks, archive one old finished job (Hub › Mission Control › job list › Recent › ⌫), answer `y` (about 2 minutes, no spend). The part 1 check can be skipped: this receipt carries the old numbers.
 1. Ty runs Checkpoint D1R: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, quit and restart LocAI, close spare browser tabs, then `npm run probe -- --stage desk-3 --sha <the branch tip>` (about 10 minutes, no spend).
 2. The planner reads it and sets the four capture thresholds and the corrected cut's limits from the receipt.
-3. D2 is not started.
+3. Ty runs Checkpoint D2 (end of GATE_D2: pull, restart, `npm run probe -- --stage desk-3 --sha <the branch tip>`, then `--stage desk-2`, one hand-over by eye, one look at the switches; about 25 minutes, no spend). The planner then sets D2's first values from the receipt.
 4. Gate 0's owner check (end of GATE_0, about 8 minutes, a few cents) and Gate 0b's (end of GATE_0B; its item 4 waits for a Hub job while Ty uses TAI) are still pending.
 5. Ty runs U1's owner check (end of GATE_U1, about 4 minutes, free) and Gate C's (end of GATE_C, about 3 minutes, free).
 5a. Next work: D1R, with P0 beside it (amendment section 9).
@@ -52,6 +54,10 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 - **D1R: the extra end "no hand in the picture for 6 s" was added beyond the kickoff. Keep it?**
 - **D1R: Escape lets go of any copy on the stage, kept or not. Is that what you want?**
 - **D1R: first values 3 tries (released), 6 s (hand gone), 2 palm lengths and 1 s (following): set them from the Checkpoint D1R receipt?**
+- **D2: first values `DESK_NEW_TOL` 20, "most" 0.5, guard 0.5, `HOLD_LOST_MS` 1,200 ms, `AWAY_TAU_MS` 2 s, `SHOVE_MOVE_MIN` 0.05, `HOLD_OFF_GONE_MS` 500 ms, `DESK_EDGE_QUIET_MS` 1,000 ms: set them from the Checkpoint D2 receipt?**
+- **D2: the hold-off after a capture covers every hand in view (one resting elsewhere must be opened once too). Acceptable?**
+- **D2: the Hub's switches are now the shared round Toggle in green, not the Hub accent. Keep?**
+- **D2: two desk-routing proofs (`nothing_indicated_no_look_and_one_decision`, `decision_desk_takes_a_desk_look_and_answer_by_number_highlights`) already fail on 0b8d67c7. For U2?**
 - **The line TAI can say after you answer a Lead's brief question** ("Waiting on you: the job needs setting up"): fix it in Block U?
 - **`v6821-contained-profile`:** its failure line is on the run page's step summary, https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/44570297618, if you want it recorded.
 

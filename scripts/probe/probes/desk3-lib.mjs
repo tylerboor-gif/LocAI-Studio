@@ -193,3 +193,23 @@ export function classifyHandling(rows) {
   if (metrics.swipes < HANDLING_ASKED) return { status: 'fail', code: 'FEWER_THAN_FIVE_SWIPES', metrics };
   return { status: 'pass', code: 'GRABBED_PUSHED_AND_SWIPED', metrics };
 }
+
+/* ── v6.8.8 D2: stage desk-3, part dock ── */
+// Rows: `tai-dock`, one every few seconds while Mini TAI was placed (src/components/tai/dockStats.ts dockSummary): counts
+// per trigger (first, scroll, resize, route, mutation, observer, transition, horizon, owner, desk) and per result (clear,
+// least-crowded, no-safe-region, owner), moved, sizeChanged, kept (stayed without re-deciding), idle (neither moved nor
+// resized), movedUnasked (moved with no route, arrival or owner's Move asking), the most placements and idle placements in
+// one second, and the cost in ms.
+const DOCK_SUMS = ['placements', 'trigFirst', 'trigScroll', 'trigResize', 'trigRoute', 'trigMutation', 'trigObserver', 'trigTransition', 'trigHorizon', 'trigOwner', 'trigDesk',
+  'resClear', 'resLeastCrowded', 'resNoSafeRegion', 'resOwner', 'moved', 'sizeChanged', 'kept', 'idle', 'movedUnasked', 'costMsTotal', 'windowMs'];
+const DOCK_MAX = ['maxPerSecond', 'maxIdlePerSecond', 'costMsMax'];
+/** Report-only: PASS `PLACEMENTS_COUNTED` with one placement or more; NOT RUN `NO_PLACEMENT_RECORDED`. The counts say
+ *  what triggered his placements while the chat scrolled, and whether he moved or changed size without being asked. */
+export function classifyDock(rows) {
+  const d = of(rows, 'tai-dock'), metrics = { rows: d.length };
+  for (const k of DOCK_SUMS) metrics[k] = Math.round(sum(d, k) * 100) / 100;
+  for (const k of DOCK_MAX) metrics[k] = d.length ? Math.max(-1, ...d.map(x => Number.isFinite(x[k]) ? x[k] : -1)) : -1;
+  metrics.medianCostMs = r2(med(d.map(x => x.costMsMedian)));
+  if (!metrics.placements) return { status: 'not-run', code: 'NO_PLACEMENT_RECORDED', metrics };
+  return { status: 'pass', code: 'PLACEMENTS_COUNTED', metrics };
+}

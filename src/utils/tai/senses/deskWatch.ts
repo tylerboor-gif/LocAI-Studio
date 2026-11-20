@@ -192,7 +192,7 @@ export class DeskWatch {
     if (c.object) { this.recordObject(c.object, { refined: true }); this.set({ objects: this.inv.objects() }); }
   }
   private recordObject(o: DeskObject, what: Partial<Pick<DeskRecords['desk-object'], 'appeared' | 'removed' | 'pointed' | 'returned' | 'moved' | 'refined'>>) {
-    this.record('desk-object', { number: o.number, appeared: false, removed: false, pointed: false, returned: false, moved: false, refined: false, ...what, agreement: o.agreement, instanceScore: o.instanceScore, outlineShare: Math.round(o.share * 10000) / 10000, fromInstance: o.signals.instance, dashed: o.dashed, picture: o.picture });
+    this.record('desk-object', { number: o.number, appeared: false, removed: false, pointed: false, returned: false, moved: false, refined: false, ...what, agreement: o.agreement, instanceScore: o.instanceScore, outlineShare: Math.round(o.share * 10000) / 10000, fromInstance: o.signals.instance, dashed: o.dashed, picture: o.picture, edge: o.edge === true });
   }
   /** A known object left its spot. In a closed hand (it was selected, or a closed hand was over it just before), that is
    *  picking it up: its copy peels off where it lay. */

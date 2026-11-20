@@ -20,7 +20,7 @@ export async function deskRows(ctx, since) {
   const r = await launcher(ctx, `/tai/telemetry/bench?suite=hands-workspace&limit=5000&since=${Math.max(0, Math.floor(since))}`);
   if (r.notRunning) return { notRunning: true, rows: [] };
   if (!r.ok) return { rows: [] };
-  return { rows: sourceRows(r.body.runs, ctx.identity, since).filter(x => /^desk-|^replica-gesture$|^gesture-sample$/.test(String(x.event))).sort((a, b) => a.at - b.at) };
+  return { rows: sourceRows(r.body.runs, ctx.identity, since).filter(x => /^desk-|^replica-gesture$|^gesture-sample$|^tai-dock$/.test(String(x.event))).sort((a, b) => a.at - b.at) };
 }
 const of = (rows, event) => rows.filter(r => r.event === event).map(r => r.metrics ?? {});
 export const rowsOf = of;   // desk2-lib.mjs reads the Checkpoint 2 rows the same way

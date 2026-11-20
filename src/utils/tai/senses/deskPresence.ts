@@ -91,7 +91,18 @@ const hitsAny = (boxes: Box[], f: Box, c: Pt) => boxes.some(r => !(c.x + f.right
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** His two resting spots (px): a far corner of the work area and the other one (the picture's top corners without
- *  one), each pushed just outside the area and kept on the stage. Spots over a control give way to the stage's corners. */
+ *  one), each pushed just outside the area and kept on the stage. Spots over a control give way to the stage's corners.
+ *  v6.8.8 D2 (cause H): when every candidate hit a control, `pool` fell back to all of them and took the first, and the
+ *  other spot could fall through to the centre of the stage; D1R put controls at the top centre and bottom centre of the
+ *  preview, two of the eight candidates. Now there are more candidates along the stage's edges (EDGE_STEPS a side), so a
+ *  free one is likely; with none free, the one with the least control under him; and the other spot is never the centre. */
+export const EDGE_STEPS = { across: 8, down: 6 };
+/** How much of the controls (px², summed) his footprint covers at centre `c`. */
+function overlapArea(boxes: Box[], f: Box, c: Pt): number {
+  let a = 0;
+  for (const r of boxes) { const w = Math.min(c.x + f.right, r.right) - Math.max(c.x + f.left, r.left), h = Math.min(c.y + f.bottom, r.bottom) - Math.max(c.y + f.top, r.top); if (w > 0 && h > 0) a += w * h; }
+  return a;
+}
 function spots(b: Box, f: Box, corners: Pt[] | null, ctl: Box[]): { home: Pt; alt: Pt } {
   const R = DESK_TAI_ORB / 2 * RING, W = b.right - b.left, H = b.bottom - b.top;
   const wanted: Pt[] = [];
@@ -100,12 +111,19 @@ function spots(b: Box, f: Box, corners: Pt[] | null, ctl: Box[]): { home: Pt; al
     for (const c of [px[2]!, px[3]!]) { const d = Math.hypot(c.x - m.x, c.y - m.y) || 1; wanted.push({ x: c.x + (c.x - m.x) / d * R * 0.9, y: c.y + (c.y - m.y) / d * R * 0.9 }); }
   }
   wanted.push({ x: b.right, y: b.top }, { x: b.left, y: b.top }, { x: b.right, y: b.bottom }, { x: b.left, y: b.bottom }, { x: b.left + W / 2, y: b.top }, { x: b.left + W / 2, y: b.bottom });
+  // v6.8.8 D2: more along the edges (after the eight above, so where he first lands is unchanged when one of those is free)
+  for (let k = 1; k < EDGE_STEPS.across; k++) wanted.push({ x: b.left + W * k / EDGE_STEPS.across, y: b.top }, { x: b.left + W * k / EDGE_STEPS.across, y: b.bottom });
+  for (let k = 1; k < EDGE_STEPS.down; k++) wanted.push({ x: b.left, y: b.top + H * k / EDGE_STEPS.down }, { x: b.right, y: b.top + H * k / EDGE_STEPS.down });
   const cands = wanted.map(p => clampPx(b, f, p));
   const free = cands.filter(c => !hitsAny(ctl, f, c));
-  const pool = free.length ? free : cands;
+  // none free: the least control under him (a stable sort keeps the order above among equals)
+  const pool = free.length ? free : cands.map((c, i) => ({ c, i, a: overlapArea(ctl, f, c) })).sort((p, q) => p.a - q.a || p.i - q.i).map(x => x.c);
   const home = pool[0]!;
-  // The other spot: the farthest free one along the far edge first (the other far corner), never on top of home.
-  const alt = pool.slice(1).find(c => dist(c, home) > 2 * R) ?? pool.find(c => dist(c, home) > 2 * R) ?? cands.find(c => dist(c, home) > 2 * R) ?? { x: b.left + W / 2, y: b.top + H / 2 };
+  // The other spot: the farthest free one along the far edge first (the other far corner), never on top of home, never
+  // the centre: with nothing free far enough away, the least-covered candidate far enough away, else the farthest one.
+  const away = (c: Pt) => dist(c, home) > 2 * R;
+  const ranked = cands.map((c, i) => ({ c, i, a: overlapArea(ctl, f, c) })).sort((p, q) => p.a - q.a || p.i - q.i).map(x => x.c);
+  const alt = pool.slice(1).find(away) ?? ranked.find(away) ?? [...cands].sort((p, q) => dist(q, home) - dist(p, home))[0] ?? home;
   return { home, alt };
 }
 

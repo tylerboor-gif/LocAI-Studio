@@ -12,12 +12,13 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskHeld, deskHeldPick, deskViewDifference, CAPTURE_MAX, HELD_ID_MIN, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_BEHIND_PALMS, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, NEW_TOL, NEW_MOST, NEW_GUARD, NEW_GUARD_MIN, deskHeldLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
+import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskHeld, deskHeldPick, deskViewDifference, CAPTURE_MAX, HELD_ID_MIN, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_BEHIND_PALMS, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, EDGE_QUIET_MS, SETTLE_MS, QUIET_ABSORB_MS, NEW_TOL, NEW_MOST, NEW_GUARD, NEW_GUARD_MIN, deskHeldLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
 import { fixtureClip, OBJECTS, SCENES } from '../../scripts/tai-native/desk-fixtures.mjs';
+import { DeskInventory } from '../../src/utils/tai/senses/deskObjects';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
 const id = (name: string) => ({ claim: undefined as never, id: `v6873.desk.${name}`, evidence: 'artifact' as const, sourceRef: 'scripts/tai-native/desk-memory.mjs ↔ Senses/DeskMemory.swift' });
-const clips = Object.fromEntries(Object.entries(SCENES).map(([name, script]) => [name, fixtureClip(script, { seconds: name === 'threeObjects' ? 10 : 6 })]));
+const clips = Object.fromEntries(Object.entries(SCENES).map(([name, script]) => [name, fixtureClip(script, { seconds: name === 'threeObjects' ? 10 : name === 'armReachesIn' || name === 'edgeWhileHandStays' ? 8 : 6 })]));
 const runs = Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, replayClip(clip)]));
 type Ev = { kind: string; box: number[]; share: number; t: number };
 const near = (e: Ev, o: { x: number; y: number; w: number; h: number }, slack = 4) => Math.abs(e.box[0] - o.x) <= slack && Math.abs(e.box[1] - o.y) <= slack && Math.abs(e.box[2] - (o.x + o.w)) <= slack && Math.abs(e.box[3] - (o.y + o.h)) <= slack;
@@ -51,6 +52,27 @@ proves(id('colour_shift_is_no_object'), () => {
 proves(id('whole_scene_change_relearns'), () => {
   assert.deepEqual(runs.cameraBumped.events, [], 'a bumped camera makes no object');
   assert.equal(runs.cameraBumped.relearns, 1, 'the desk is learned again, once');
+});
+// v6.8.8 D2 (cause G): an object across the edge of the work area gets an outline once no hand is in view; an arm reaching in never does
+proves(id('object_across_the_edge_gets_a_dashed_outline_once_no_hand_is_in_view_an_arm_never'), () => {
+  assert.deepEqual([EDGE_QUIET_MS, SETTLE_MS], [1000, 500], 'twice the settle time, a first value');
+  assert.ok(QUIET_ABSORB_MS > EDGE_QUIET_MS + SETTLE_MS, 'leftovers are learned only after the chance to be an object has passed');
+  const e = runs.objectAcrossEdge.events;
+  assert.deepEqual(e.map(x => [x.kind, x.edge]), [['appeared', true]], 'the ruler across the edge: one object, marked as across the edge');
+  const r = OBJECTS.ruler;
+  assert.ok(e[0]!.box[0] > r.x && e[0]!.box[2] >= r.x + r.w - 2, `its outline is the part inside the work area (box ${e[0]!.box.join(' ')}; the ruler runs from x ${r.x})`);
+  const lastHand = (n: string) => Math.max(...clips[n]!.frames.filter(f => f.hands.length).map(f => f.t));
+  assert.ok(e[0]!.t >= lastHand('objectAcrossEdge') + EDGE_QUIET_MS, `only once no hand had been in view for ${EDGE_QUIET_MS} ms (last hand ${Math.round(lastHand('objectAcrossEdge'))} ms; ${Math.round(e[0]!.t)} ms)`);
+  assert.deepEqual(runs.armReachesIn.events, [], 'an arm reaching in across the edge and resting there for six seconds, then leaving: never an object');
+  const w = runs.edgeWhileHandStays.events;
+  assert.deepEqual(w.map(x => [x.kind, x.edge]), [['appeared', true]]);
+  assert.ok(lastHand('edgeWhileHandStays') > 4800 && w[0]!.t >= lastHand('edgeWhileHandStays') + EDGE_QUIET_MS, `while the other hand rested in view there was no outline; it came after the hands left (${Math.round(w[0]!.t)} ms)`);
+  // the page: drawn dashed, and Apple's instance outline (which may run past the edge) does not replace it
+  const inv = new DeskInventory(), info = { id: 7, kind: 'appeared' as const, box: { x: 0.12, y: 0.5, w: 0.1, h: 0.06 }, outline: [[0.12, 0.5], [0.22, 0.5], [0.22, 0.56], [0.12, 0.56]] as Array<[number, number]>, share: 0.01, cells: 14, live: 265, ref: 0, edge: true };
+  const o = inv.event(info, 1).object!;
+  assert.deepEqual([o.edge, o.dashed], [true, true]);
+  inv.refine({ id: 7, found: true, fromInstance: true, instances: 1, inside: 1, cover: 1, score: 1, picture: true, box: { x: 0.02, y: 0.5, w: 0.2, h: 0.06 }, outline: [[0.02, 0.5], [0.22, 0.5], [0.22, 0.56], [0.02, 0.56]] });
+  assert.deepEqual([o.box.x, o.dashed], [0.12, true], 'still the part inside, still dashed, though all three signals now agree');
 });
 proves(id('quiet_desk_has_no_noise'), () => {
   assert.deepEqual(runs.quiet.events, []);

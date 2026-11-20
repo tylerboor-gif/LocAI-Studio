@@ -15,6 +15,8 @@
 //    structure differ, in three or more separate places at once) relearns it all.
 //  • SETTLE RULE: changed cells that touch each other, with no hand near them, not reaching in from the edge of the work
 //    area, unchanged for SETTLE_MS, are one event. The event's region then becomes part of the reference.
+//    v6.8.8 D2 (DeskMemory.swift DESK_EDGE_QUIET_MS has the cause): a group that touches the edge is an event too, `edge`,
+//    once no hand has been in view for EDGE_QUIET_MS and it is not moving; its outline is the part inside the work area.
 // Nothing here is saved or sent anywhere; no picture leaves this object.
 
 export const DESK_W = 384;            // analysis width; height follows the camera's shape
@@ -24,6 +26,9 @@ export const EDGE_FLOOR = 32;         // added to the local brightness, so dark 
 export const CELL_MIN = 5;            // differing pixels that make a cell "changed"
 export const EVENT_MIN_PIXELS = 14;
 export const SMOOTH_MS = 80, REF_MS = 1500, CALM_MS = 300, SETTLE_MS = 500, HAND_LINGER_MS = 400, QUIET_ABSORB_MS = 8000;
+/** v6.8.8 D2: an object across the edge of the work area is an event once no hand has been in view this long (a first
+ *  value: twice SETTLE_MS) and it is not moving. Leftovers are learned (QUIET_ABSORB_MS) only after that chance. */
+export const EDGE_QUIET_MS = 2 * SETTLE_MS;
 export const MOTION_BASE = 4, MOTION_SHARE = 0.04;
 export const LIGHT_MS = 600, LIGHT_DEV = 0.12, LIGHT_SHARE = 0.4, SCENE_SHARE = 0.5, SCENE_GROUPS = 3, SCENE_MIN_CELLS = 12, RELEARN_CALM_MS = 500;
 export const NOISE_WINDOW_MS = 10000, RECALIBRATE_RELEARNS = 3, RECALIBRATE_WITHIN_MS = 20000;
@@ -259,14 +264,16 @@ export class DeskMemory {
         if (both * 10 >= (c.cells.length + g.cells.length - both) * 6) { since = c.since; break; }
       }
       if (g.moving || g.touchesHand) since = tMs;
-      if (tMs - since >= SETTLE_MS && !g.touchesBorder) {
+      // v6.8.8 D2: across the edge only with no hand in view for EDGE_QUIET_MS (an arm reaching in has its hand in view)
+      const edgeReady = g.touchesBorder && !g.moving && tMs - this.lastHandT >= EDGE_QUIET_MS;
+      if (tMs - since >= SETTLE_MS && (!g.touchesBorder || edgeReady)) {
         const pts = [];
         for (const k of g.cells) { const cx = k % cols, cy = (k - cx) / cols; for (let y = cy * CELL; y < cy * CELL + CELL; y++) for (let x = cx * CELL, i = y * w + x; x < cx * CELL + CELL; x++, i++) if (flag[i]) pts.push([x, y]); }
         const hull = convexHull(pts);
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const p of hull) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
         const kind = g.ref >= 3 * g.live ? 'removed' : g.live >= 3 * g.ref ? 'appeared' : 'changed';
-        events.push({ id: this.nextEvent++, kind, t: tMs, box: [x0, y0, x1 + 1, y1 + 1], hull, cells: g.cells.length, live: g.live, ref: g.ref, share: hullArea(hull) / (this.maskCells * CELL * CELL) });
+        events.push({ id: this.nextEvent++, kind, t: tMs, box: [x0, y0, x1 + 1, y1 + 1], hull, cells: g.cells.length, live: g.live, ref: g.ref, share: hullArea(hull) / (this.maskCells * CELL * CELL), edge: g.touchesBorder });
         // it is part of the desk now: the cells of the group, those inside its outline, and one cell around
         const take = new Set(g.cells);
         for (let cy = Math.floor(y0 / CELL); cy <= Math.floor(y1 / CELL); cy++) for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) if (insideHull(hull, cx * CELL + CELL / 2, cy * CELL + CELL / 2)) take.add(cy * cols + cx);
@@ -696,7 +703,7 @@ export function replayClip(clip) {
     if (r.relearned) relearns++;
     if (r.state === 'watching') watching++;
     noise = r.noise;
-    for (const e of r.events) { events.push(e); lines.push(`E ${e.kind} ${Math.round(e.t)} ${e.box.join(' ')} ${e.cells} ${e.live} ${e.ref}`); }
+    for (const e of r.events) { events.push(e); lines.push(`E ${e.kind} ${Math.round(e.t)} ${e.box.join(' ')} ${e.cells} ${e.live} ${e.ref}${e.edge ? ' edge' : ''}`); }
   }
   lines.push(`N ${Math.round(noise * 10000)} R ${relearns} F ${clip.frames.length} W ${watching} M ${m.maskCells}`);
   return { events, relearns, noise, frames: clip.frames.length, watching, maskCells: m.maskCells, lines };

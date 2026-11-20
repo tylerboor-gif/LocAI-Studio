@@ -40,7 +40,8 @@ const picture = (id: number): DeskObjectInfo => ({ id, found: true, fromInstance
 const B = { pen: { x: 0.2, y: 0.6, w: 0.08, h: 0.06 }, box: { x: 0.5, y: 0.6, w: 0.08, h: 0.06 }, mug: { x: 0.62, y: 0.25, w: 0.08, h: 0.08 }, card: { x: 0.3, y: 0.2, w: 0.08, h: 0.08 }, coin: { x: 0.8, y: 0.7, w: 0.05, h: 0.05 } };
 let made = 0;
 /** One `desk-side` row: a view found and added unless said otherwise, no reason, ratio -1. */
-const sideRow = (o: Record<string, unknown>) => ({ number: 0, added: false, sides: 0, found: true, noForeground: false, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, mostlyHand: false, blurry: false, sameView: false, over: false, sharp: -1, handShare: -1, difference: -1, palms: -1, behind: -1, ratio: -1, held: false, following: false, hands: -1, ...o });
+const sideRow = (o: Record<string, unknown>) => ({ number: 0, added: false, sides: 0, found: true, noForeground: false, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, mostlyHand: false, blurry: false, sameView: false, over: false, sharp: -1, handShare: -1, difference: -1, palms: -1, behind: -1, ratio: -1, held: false, following: false, hands: -1,
+  /* v6.8.8 D2: what was new at the hand (none of these tries carries a comparison) */ nothingNew: false, newPicture: false, newTrusted: false, newGuard: -1, newUsed: 0, newShareMin: -1, newRefused: 0, newFallback: false, ...o });
 const found = (): LiftResult => { const png = new Uint8Array(fixtureCutoutPng(48, 32, ++made)); return { found: true, png, dataUri: pngDataUri(png), sha256: createHash('sha256').update(png).digest('hex'), width: 48, height: 32, bytes: png.length, box: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, analyzeMs: 30, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 40, warm: false, camera: 'external' }; };
 
 /** DeskWatch over a real ReplicaStage. `frame` delivers one analysed frame (33 ms after the last). */

@@ -45,7 +45,7 @@ function rig(o: { ready?: () => Promise<unknown>; lift?: (id: number) => Promise
   let refs = 0;
   const L = new DeskLooks({
     objects: () => [obj(1), obj(2)], indicatedHow: () => 'pointing', suggest: () => undefined, highlight: () => true,
-    conversation: () => ({ live: o.live ? o.live() : true, cantSee: null }), say: async () => undefined, oneShot: async () => '', bubble: () => undefined, flash: () => { calls.flash++; },
+    conversation: () => ({ live: o.live ? o.live() : true, cantSee: null }), say: async () => undefined, bubble: () => undefined, flash: () => { calls.flash++; },
     record: (event, m) => { if (event === 'desk-look') calls.records.push(m as unknown as Record<string, unknown>); },
     allowed: () => state.allowed, now: () => clock.t, limits: FAST,
     ready: async () => { calls.ready++; return (o.ready ?? (async () => undefined))(); },

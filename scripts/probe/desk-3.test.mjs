@@ -9,6 +9,7 @@ import { run as closeUpStep } from './probes/desk3-capture-measure-closeup.mjs';
 import { run as captureStep, ASK_CAPTURE, CAPTURE_STEPS } from './probes/desk3-capture.mjs';
 import { run as turntableStep, ASK_TURNTABLE, TURNTABLE_STEPS } from './probes/desk3-turntable.mjs';
 import { run as handlingStep, ASK_HANDLING, HANDLING_STEPS } from './probes/desk3-handling.mjs';
+import { run as dockStep, ASK_DOCK, DOCK_STEPS } from './probes/desk3-dock.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT, STEP_QUIET_SAY_MS, runModuleProbe } from './kit.mjs';
 
@@ -204,8 +205,8 @@ test('desk-3 capture and turntable receipts: numbers and codes only, within 64; 
   }
   const { list } = loadProbeList(KIT_ROOT);
   // v6.8.8 D2: part handling joins the stage after the turntable (the turntable starts from the captured copy)
-  assert.deepEqual(list.stages['desk-3'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk3-capture', 'desk3-turntable', 'desk3-handling']);
-  for (const id of ['desk3-capture', 'desk3-turntable', 'desk3-handling']) { assert.equal(list.probes[id].platform, 'darwin'); assert.match(list.probes[id].title, /no spend; numbered steps, one question at the end/); }
+  assert.deepEqual(list.stages['desk-3'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk3-capture', 'desk3-turntable', 'desk3-handling', 'desk3-dock']);
+  for (const id of ['desk3-capture', 'desk3-turntable', 'desk3-handling', 'desk3-dock']) { assert.equal(list.probes[id].platform, 'darwin'); assert.match(list.probes[id].title, /no spend; numbered steps, one question at the end/); }
 });
 
 test('desk-3 receipts: numbers and codes only, within the 64-metric limit; stage order; a live line every 20 s at most', async () => {
@@ -269,5 +270,27 @@ test('desk-3 handling (D2): numbered steps with full paths, one question; grabs,
   assert.ok(Object.keys(m).length <= 64);
   const clean = sanitizeResult('handling', { ...r, durationMs: 1 });
   assert.deepEqual(Object.keys(clean.metrics), Object.keys(m), 'nothing dropped by the sanitizer');
+  for (const [k, v] of Object.entries(m)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, k); assert.equal(typeof v, 'number', k); }
+});
+
+test('desk-3 dock (D2): numbered steps, one question; the counts of Mini TAI\'s placements while a chat scrolls', async () => {
+  assert.match(DOCK_STEPS[0], /About 2 minutes, no spend\.$/);
+  const numbered = DOCK_STEPS.filter(l => /^ ?\d+\. /.test(l));
+  assert.deepEqual(numbered.map(l => Number(l.trim().split('.')[0])), [1, 2, 3, 4]);
+  for (const l of DOCK_STEPS) assert.ok(l.length <= 150 && !l.includes('\n'));
+  assert.ok(DOCK_STEPS.some(l => /artifact/.test(l)) && DOCK_STEPS.some(l => /Scroll the chat .*20 seconds/.test(l)));
+  assert.ok(ASK_DOCK.length < 110 && /\(y\/s\)$/.test(ASK_DOCK));
+  assert.equal((await dockStep(ctx([], ['s']))).code, 'OWNER_SKIPPED');
+  assert.deepEqual(pair(await dockStep(ctx([]))), ['not-run', 'NO_PLACEMENT_RECORDED']);
+  const dock = (o = {}) => row('tai-dock', { placements: 10, trigFirst: 0, trigScroll: 8, trigResize: 0, trigRoute: 0, trigMutation: 1, trigObserver: 2, trigTransition: 0, trigHorizon: 0, trigOwner: 0, trigDesk: 0,
+    resClear: 2, resLeastCrowded: 8, resNoSafeRegion: 0, resOwner: 0, moved: 1, sizeChanged: 0, kept: 9, idle: 9, movedUnasked: 1, maxPerSecond: 3, maxIdlePerSecond: 3, costMsMedian: 1.2, costMsMax: 4.5, costMsTotal: 14, windowMs: 4800, ...o });
+  const c = ctx([dock(), dock({ placements: 4, trigScroll: 4, trigMutation: 0, trigObserver: 0, moved: 0, kept: 4, idle: 4, movedUnasked: 0, maxPerSecond: 6, costMsMax: 2, costMsMedian: 1.6, costMsTotal: 6 })]), r = await dockStep(c);
+  assert.deepEqual(c.asked, [ASK_DOCK]); assert.deepEqual(c.printed.slice(0, DOCK_STEPS.length), DOCK_STEPS);
+  assert.deepEqual(pair(r), ['pass', 'PLACEMENTS_COUNTED']);
+  const m = r.metrics;
+  assert.deepEqual([m.rows, m.placements, m.trigScroll, m.trigMutation, m.trigObserver, m.moved, m.kept, m.idle, m.movedUnasked, m.maxPerSecond, m.costMsMax, m.medianCostMs, m.costMsTotal], [2, 14, 12, 1, 2, 1, 13, 13, 1, 6, 4.5, 1.4, 20]);
+  assert.ok(Object.keys(m).length <= 64);
+  const clean = sanitizeResult('dock', { ...r, durationMs: 1 });
+  assert.deepEqual(Object.keys(clean.metrics), Object.keys(m));
   for (const [k, v] of Object.entries(m)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, k); assert.equal(typeof v, 'number', k); }
 });

@@ -303,6 +303,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v688-desk-capture-layout.ts',      // D1 correction: a guided capture is read on the preview (headless Chrome, 1400 x 1100)
   'tests/mounted-ui/v688-gate-c.tsx',                  // Gate C: Apple Cloud card, Conversation style open, Wake phrases card, Listening & minutes in Discover, shared toggles, cancelled jobs leave Today
   'tests/mounted-ui/v688-gate-c-rail-layout.ts',       // Gate C: Apple Cloud's three choices on one line in its card at 270 px, light and dark (headless Chrome)
+  'tests/live-session/v688-desk-handling.ts',          // D2: handling a copy: only an open hand lets go, away from the hands, hold-off after a capture
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

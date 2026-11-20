@@ -90,7 +90,7 @@ func deskRound4(_ x: Double) -> Double { (x * 10000).rounded() / 10000 }
 /// One desk memory event as the page gets it (0–1 of the frame, top-left origin).
 func deskEventInfo(_ e: DeskEvent, gridWidth gw: Int, gridHeight gh: Int) -> [String: Any] {
     ["id": e.id, "kind": e.kind, "box": ["x": deskRound4(Double(e.x0) / Double(gw)), "y": deskRound4(Double(e.y0) / Double(gh)), "w": deskRound4(Double(e.x1 - e.x0) / Double(gw)), "h": deskRound4(Double(e.y1 - e.y0) / Double(gh))],
-     "outline": e.hull.map { [deskRound4(($0.x + 0.5) / Double(gw)), deskRound4(($0.y + 0.5) / Double(gh))] }, "share": deskRound4(e.share), "cells": e.cells, "live": e.live, "ref": e.ref]
+     "outline": e.hull.map { [deskRound4(($0.x + 0.5) / Double(gw)), deskRound4(($0.y + 0.5) / Double(gh))] }, "share": deskRound4(e.share), "cells": e.cells, "live": e.live, "ref": e.ref, "edge": e.edge]
 }
 func deskStatusInfo(_ r: DeskStep, events: [[String: Any]]) -> [String: Any] {
     ["state": r.state, "noise": deskRound4(r.noise), "changed": deskRound4(r.changedShare), "recalibrate": r.suggestRecalibrate, "relearned": r.relearned, "events": events]

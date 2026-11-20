@@ -8,7 +8,7 @@
 import '../support/setup';
 import { setFixtureTransports } from '../../src/utils/tai/voicePrefs';
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
@@ -168,7 +168,11 @@ provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_
   const css = readFileSync('src/styles/70-v6852-tai-models.css', 'utf8');
   const accentRules = css.split('}').filter(r => /--card-accent:#/.test(r));
   assert.ok(accentRules.length >= 6);
-  for (const r of accentRules) assert.match(r.trim(), /^(@media[^{]*\{)?\s*\.taui-model-(card|settings)/, `accent only on cards/settings: ${r.trim().slice(0, 80)}`);
+  // v6.8.8 D2 (Ty, 2026-11-20: a switch's "on" colour on TAI's panels follows the selected card): the same colours are also
+  // set on the app shell by `data-tai-brain`, and only the switch track reads them there (91-v688-d2.css)
+  for (const r of accentRules) for (const sel of r.trim().replace(/^@media[^{]*\{/, '').split('{')[0]!.split(',')) assert.match(sel.trim(), /^(\.taui-model-(card|settings)|\.app-shell\[data-tai-brain="[a-z]+"\])/, `accent only on cards/settings and the shell's selected brain: ${sel.trim().slice(0, 80)}`);
+  const readers = readdirSync('src/styles').filter(f => f.endsWith('.css') && f !== '70-v6852-tai-models.css').flatMap(f => readFileSync(`src/styles/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('}').filter(r => r.includes('var(--card-accent')).map(r => `${f}: ${r.trim().split('{')[0]!.trim()}`));
+  assert.ok(readers.length === 1 && /91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[0]!), `outside the cards only the switch track reads it: ${readers.join(' | ')}`);
   assert.doesNotMatch(css, /tai-horizon|surface-field|tai-dock|tl-composer|taui-stage/, 'never TAI, horizon, backdrop, orb or composer');
 });
 

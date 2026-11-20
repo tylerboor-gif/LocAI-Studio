@@ -31,7 +31,8 @@ import type { LiftBox } from './objectLift';
 
 export type DeskCorners = [[number, number], [number, number], [number, number], [number, number]];
 export type DeskMemoryState = 'learning' | 'watching' | 'relearning' | 'no-area';
-export interface DeskEventInfo { id: number; kind: 'appeared' | 'removed' | 'changed'; box: LiftBox; outline: Array<[number, number]>; /** the outline's share of the work area */ share: number; cells: number; live: number; ref: number }
+export interface DeskEventInfo { id: number; kind: 'appeared' | 'removed' | 'changed'; box: LiftBox; outline: Array<[number, number]>; /** the outline's share of the work area */ share: number; cells: number; live: number; ref: number;
+  /** v6.8.8 D2: it lies across the edge of the work area (DeskMemory.swift DESK_EDGE_QUIET_MS); `outline` is the part inside */ edge?: boolean }
 export interface DeskStatus { state: DeskMemoryState; /** referenceNoise: share of the area that "changed" on its own over 10 s with no hand in view */ noise: number; changed: number; recalibrate: boolean; relearned: boolean; events: DeskEventInfo[] }
 export interface DeskObjectInfo {
   id: number; found: boolean; reason?: 'nothing-there' | 'too-big' | 'your-hand' | 'vision-failed' | 'stopped';
@@ -99,7 +100,8 @@ export interface DeskRecords {
   /** the desk was learned again */
   'desk-relearn': { suggestedRecalibrate: boolean; byButton: boolean };
   /** an object was outlined and numbered, or its outline was refined, or it came back */
-  'desk-object': { number: number; appeared: boolean; removed: boolean; pointed: boolean; returned: boolean; moved: boolean; refined: boolean; agreement: number; instanceScore: number; outlineShare: number; fromInstance: boolean; dashed: boolean; picture: boolean };
+  'desk-object': { number: number; appeared: boolean; removed: boolean; pointed: boolean; returned: boolean; moved: boolean; refined: boolean; agreement: number; instanceScore: number; outlineShare: number; fromInstance: boolean; dashed: boolean; picture: boolean;
+    /** v6.8.8 D2: it lies across the edge of the work area (its outline is the part inside, drawn dashed) */ edge: boolean };
   /** an object was selected */
   'desk-select': { number: number; byPoint: boolean; byGrab: boolean; byTag: boolean; holdMs: number; agreement: number };
   /** a copy was asked for: by picking the object up, by pointing longer, or with the Lift button */
@@ -128,7 +130,10 @@ export interface DeskRecords {
   'desk-look': { object: boolean; desk: boolean; /** the object's number, -1 for the whole desk */ number: number; /** objects numbered on the picture */ objects: number;
     byDemonstrative: boolean; byRouter: boolean; byHandOver: boolean; byButton: boolean; /** the picture reached the on-device model's turn */ attached: boolean;
     flashed: boolean; /** written to TAI Activity */ activity: boolean; /** a conversation was on (he answered aloud) */ conversation: boolean; /** refused: the switch is off, no picture, or no on-device model that sees */ refused: boolean;
-    /** why it was refused: the model that sees isn't started or hasn't passed its vision check / there is no picture of that object yet */ noVision: boolean; noPicture: boolean; ms: number };
+    /** why it was refused: the model that sees isn't started or hasn't passed its vision check / there is no picture of that object yet */ noVision: boolean; noPicture: boolean; ms: number;
+    /** v6.8.8 D2: which model looked (Apple's on-device model with no conversation open; Qwen otherwise), and the time from
+     *  handing Apple the picture to its answer (-1 when not measured: Qwen's answer comes in the conversation) */
+    apple: boolean; qwen: boolean; answerMs: number };
   /** the routing decision was asked whether a turn needs the desk (one flag true); `failed`: Apple's model gave no decision */
   'desk-decision': { none: boolean; object: boolean; desk: boolean; failed: boolean; ms: number };
   /** TAI outlined an object by its number */

@@ -424,7 +424,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   const deskCorners = (v) => Array.isArray(v) && v.length === 4 && v.every(p => Array.isArray(p) && p.length >= 2 && [p[0], p[1]].every(n => typeof n === 'number' && Number.isFinite(n) && n >= -0.2 && n <= 1.2)) ? v.map(p => [p[0], p[1]]) : null;
   /** deskEventInfo (HandPoseModule.swift): 0–1 of the frame, outline points at pixel centres, four places. */
   const deskEventInfo = (e, gw, gh) => ({ id: e.id, kind: e.kind, box: { x: r4(e.box[0] / gw), y: r4(e.box[1] / gh), w: r4((e.box[2] - e.box[0]) / gw), h: r4((e.box[3] - e.box[1]) / gh) },
-    outline: e.hull.map(p => [r4((p[0] + 0.5) / gw), r4((p[1] + 0.5) / gh)]), share: r4(e.share), cells: e.cells, live: e.live, ref: e.ref });
+    outline: e.hull.map(p => [r4((p[0] + 0.5) / gw), r4((p[1] + 0.5) / gh)]), share: r4(e.share), cells: e.cells, live: e.live, ref: e.ref, edge: e.edge === true });
   const deskStatusInfo = (r, events) => ({ state: r.state, noise: r4(r.noise), changed: r4(r.changedShare), recalibrate: r.suggestRecalibrate, relearned: r.relearned, events });
   const NO_AREA = () => ({ state: 'no-area', noise: 0, changed: 0, recalibrate: false, relearned: false, events: [] });
   const deskScene = () => SCENES[behave.has('desk-quiet') ? 'quiet' : behave.has('desk-colour-shift') ? 'colourShift' : behave.has('desk-bumped') ? 'cameraBumped' : behave.has('desk-sides') ? 'objectTaken' : 'threeObjects'];

@@ -39,9 +39,14 @@ export function classifyWhatIsThis(rows) {
 }
 
 /** Dropping a copy on TAI, once with a conversation on and once with none: each is a look that attached, flashed and went to Activity. */
+const medianOf = xs => { const v = xs.filter(x => Number.isFinite(x) && x >= 0).sort((a, b) => a - b); return v.length ? Math.round(v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : -1; };
 export function classifyHandToTai(rows) {
   const h = of(rows, 'desk-look').filter(m => m.byHandOver === true), withC = h.filter(m => m.conversation === true), without = h.filter(m => m.conversation !== true);
-  const metrics = { withConversation: withC.length, withoutConversation: without.length, attached: count(h, m => m.attached === true), flashed: count(h, m => m.flashed === true), activity: count(h, m => m.activity === true) };
+  const metrics = { withConversation: withC.length, withoutConversation: without.length, attached: count(h, m => m.attached === true), flashed: count(h, m => m.flashed === true), activity: count(h, m => m.activity === true),
+    // v6.8.8 D2: which model looked (with no conversation, Apple's on-device model), how many were refused, and the time
+    // from handing Apple the picture to its answer (median and worst, -1 with none measured)
+    byApple: count(h, m => m.apple === true), byQwen: count(h, m => m.qwen === true), refused: count(h, m => m.refused === true),
+    medianAppleAnswerMs: medianOf(h.filter(m => m.apple === true && m.refused !== true).map(m => m.answerMs)), worstAppleAnswerMs: Math.max(-1, ...h.filter(m => m.apple === true && Number.isFinite(m.answerMs)).map(m => m.answerMs)) };
   if (!h.length) return { status: 'not-run', code: 'NO_HAND_OVER_RECORDED', metrics };
   const groups = [withC, without].filter(g => g.length), att = groups.map(g => g.filter(m => m.attached === true));
   if (att.some(g => !g.length)) return { status: 'fail', code: 'HAND_OVER_NOT_ATTACHED', metrics };

@@ -34,6 +34,9 @@ export interface DeskObject {
   /** its outline's share of the work area */
   share: number; dashed: boolean;
   name: string | null; bornAt: number; awayAt: number | null;
+  /** v6.8.8 D2: it lies across the edge of the work area: its outline is the part inside, always drawn dashed, and
+   *  Apple's instance outline (which may run past the edge) does not replace it */
+  edge?: boolean;
 }
 export type InventoryChange = { what: 'appeared' | 'removed' | 'moved' | 'returned' | 'pointed' | 'refined' | 'ignored'; object: DeskObject | null };
 
@@ -58,7 +61,7 @@ export class DeskInventory {
   objects(): readonly DeskObject[] { return this.list; }
   get(number: number): DeskObject | null { return this.list.find(o => o.number === number) ?? null; }
   clear() { this.list = []; this.next = 1; }
-  private touch(o: DeskObject) { o.agreement = score(o.signals); o.dashed = o.agreement < 0.6; this.list = [...this.list]; }
+  private touch(o: DeskObject) { o.agreement = score(o.signals); o.dashed = o.agreement < 0.6 || o.edge === true; this.list = [...this.list]; }
   /** Room for one more: the oldest object that is away goes first; with twelve at rest nothing is added. */
   private room(): boolean {
     if (this.list.length < MAX_OBJECTS) return true;
@@ -67,9 +70,9 @@ export class DeskInventory {
     this.list = this.list.filter(o => o !== gone);
     return true;
   }
-  private born(e: { id: number; box: LiftBox; outline: Array<[number, number]>; share: number }, now: number, signals: DeskObject['signals'], state: DeskObject['state']): DeskObject | null {
+  private born(e: { id: number; box: LiftBox; outline: Array<[number, number]>; share: number; edge?: boolean }, now: number, signals: DeskObject['signals'], state: DeskObject['state']): DeskObject | null {
     if (!this.room()) return null;
-    const o: DeskObject = { number: this.next++, pictureId: e.id, picture: false, outline: e.outline, box: e.box, state, signals, agreement: 0, instanceScore: 0, share: e.share, dashed: true, name: null, bornAt: now, awayAt: state === 'away' ? now : null };
+    const o: DeskObject = { ...(e.edge ? { edge: true } : {}), number: this.next++, pictureId: e.id, picture: false, outline: e.outline, box: e.box, state, signals, agreement: 0, instanceScore: 0, share: e.share, dashed: true, name: null, bornAt: now, awayAt: state === 'away' ? now : null };
     this.list.push(o); this.touch(o);
     return o;
   }
@@ -85,13 +88,13 @@ export class DeskInventory {
       return { what: taken ? 'removed' : 'ignored', object: taken };
     }
     if (here) {   // it shifted or turned where it lay
-      here.outline = e.outline; here.box = e.box; here.share = e.share; here.pictureId = e.id; here.picture = false; here.signals.movement = true; here.signals.region = true; this.touch(here);
+      here.outline = e.outline; here.box = e.box; here.share = e.share; here.pictureId = e.id; here.picture = false; here.signals.movement = true; here.signals.region = true; here.edge = e.edge === true; this.touch(here);
       return { what: 'moved', object: here };
     }
     // set down again? the most recently taken object of about this size comes back under its number
     const back = this.list.filter(o => o.state === 'away' && sameSize(o.box, e.box)).sort((a, b) => (b.awayAt ?? 0) - (a.awayAt ?? 0))[0];
     if (back) {
-      back.state = 'resting'; back.awayAt = null; back.outline = e.outline; back.box = e.box; back.share = e.share; back.pictureId = e.id; back.picture = false; back.signals.region = true; back.signals.movement = true; this.touch(back);
+      back.state = 'resting'; back.awayAt = null; back.outline = e.outline; back.box = e.box; back.share = e.share; back.pictureId = e.id; back.picture = false; back.signals.region = true; back.signals.movement = true; back.edge = e.edge === true; this.touch(back);
       return { what: 'returned', object: back };
     }
     const o = this.born(e, now, { region: true, instance: false, movement: false }, 'resting');
@@ -103,7 +106,7 @@ export class DeskInventory {
     if (!o) return { what: 'ignored', object: null };
     o.picture = info.picture === true; o.instanceScore = info.score;
     o.signals.instance = info.found && info.fromInstance;
-    if (info.found && info.fromInstance && info.outline && info.outline.length >= 3 && info.box && o.state === 'resting') { o.outline = info.outline; o.box = info.box; }
+    if (info.found && info.fromInstance && info.outline && info.outline.length >= 3 && info.box && o.state === 'resting' && !o.edge) { o.outline = info.outline; o.box = info.box; }
     this.touch(o);
     return { what: 'refined', object: o };
   }

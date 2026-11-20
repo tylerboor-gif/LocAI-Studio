@@ -23,6 +23,14 @@ let DESK_EDGE_FLOOR = 32.0
 let DESK_CELL_MIN = 5
 let DESK_EVENT_MIN_PIXELS = 14
 let DESK_SMOOTH_MS = 80.0, DESK_REF_MS = 1500.0, DESK_CALM_MS = 300.0, DESK_SETTLE_MS = 500.0, DESK_HAND_LINGER_MS = 400.0, DESK_QUIET_ABSORB_MS = 8000.0
+/// v6.8.8 D2, an object across the edge. Cause: the settle rule never made an event of a changed group touching the work
+/// area's border (`!g.touchesBorder`), so that an arm reaching in is not an object; leftovers lying across the edge were
+/// then learned into the reference (DESK_QUIET_ABSORB_MS), so an object across the edge never got an outline. Now a group
+/// touching the border is an event (`edge`) once no hand has been in view for DESK_EDGE_QUIET_MS (a first value: twice
+/// DESK_SETTLE_MS) and it is not moving. An arm reaching in has its hand in view, so it never is. Its outline is the part
+/// inside the work area (the group's cells are work-area cells); the page draws it dashed. Leftovers are learned only
+/// after this chance has passed (DESK_QUIET_ABSORB_MS is longer than DESK_EDGE_QUIET_MS + DESK_SETTLE_MS).
+let DESK_EDGE_QUIET_MS = 2 * DESK_SETTLE_MS
 let DESK_MOTION_BASE = 4.0, DESK_MOTION_SHARE = 0.04
 let DESK_LIGHT_MS = 600.0, DESK_LIGHT_DEV = 0.12, DESK_LIGHT_SHARE = 0.4, DESK_SCENE_SHARE = 0.5, DESK_SCENE_GROUPS = 3, DESK_SCENE_MIN_CELLS = 12, DESK_RELEARN_CALM_MS = 500.0
 let DESK_NOISE_WINDOW_MS = 10000.0, DESK_RECALIBRATE_RELEARNS = 3, DESK_RECALIBRATE_WITHIN_MS = 20000.0
@@ -114,6 +122,7 @@ struct DeskEvent {
     let hull: [DeskPoint]
     let cells: Int; let live: Int; let ref: Int
     let share: Double         // the outline's share of the work area
+    var edge = false          // v6.8.8 D2: it lies across the edge of the work area (DESK_EDGE_QUIET_MS)
 }
 struct DeskStep {
     var state = "learning"    // "learning", "watching", "relearning"
@@ -333,7 +342,9 @@ final class DeskMemory {
                 if both * 10 >= (c.cells.count + g.cells.count - both) * 6 { since = c.since; break }
             }
             if g.moving || g.touchesHand { since = tMs }
-            if tMs - since >= DESK_SETTLE_MS && !g.touchesBorder {
+            // v6.8.8 D2: across the edge only with no hand in view for DESK_EDGE_QUIET_MS (an arm reaching in has its hand in view)
+            let edgeReady = g.touchesBorder && !g.moving && tMs - lastHandT >= DESK_EDGE_QUIET_MS
+            if tMs - since >= DESK_SETTLE_MS && (!g.touchesBorder || edgeReady) {
                 var pts: [DeskPoint] = []
                 for k in g.cells {
                     let cx = k % cols, cy = (k - cx) / cols
@@ -345,7 +356,7 @@ final class DeskMemory {
                 guard !hull.isEmpty else { continue }
                 let kind = g.ref >= 3 * g.live ? "removed" : g.live >= 3 * g.ref ? "appeared" : "changed"
                 events.append(DeskEvent(id: nextEvent, kind: kind, t: tMs, x0: Int(x0), y0: Int(y0), x1: Int(x1) + 1, y1: Int(y1) + 1, hull: hull, cells: g.cells.count, live: g.live, ref: g.ref,
-                                        share: deskHullArea(hull) / Double(maskCells * C * C)))
+                                        share: deskHullArea(hull) / Double(maskCells * C * C), edge: g.touchesBorder))
                 nextEvent += 1
                 // it is part of the desk now: the cells of the group, those inside its outline, and one cell around
                 var take = Set(g.cells)
@@ -894,7 +905,7 @@ func deskReplayLines(_ clip: DeskClip) -> [String] {
         if r.relearned { relearns += 1 }
         if r.state == "watching" { watching += 1 }
         noise = r.noise
-        for e in r.events { lines.append("E \(e.kind) \(Int(e.t.rounded())) \(e.x0) \(e.y0) \(e.x1) \(e.y1) \(e.cells) \(e.live) \(e.ref)") }
+        for e in r.events { lines.append("E \(e.kind) \(Int(e.t.rounded())) \(e.x0) \(e.y0) \(e.x1) \(e.y1) \(e.cells) \(e.live) \(e.ref)\(e.edge ? " edge" : "")") }
     }
     lines.append("N \(Int((noise * 10000).rounded())) R \(relearns) F \(clip.frames.count) W \(watching) M \(m.maskCells)")
     return lines

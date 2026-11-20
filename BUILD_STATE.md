@@ -1,3 +1,15 @@
+# v6.8.8 Block D step D2 - handling a copy (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D2 pending)
+
+Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D2.md`.
+
+- **Cause:** Ty's receipt on 0b8d67c7 (capture FAIL, 7 captures, 6 copies, 85 tried, 27 kept; a USB stick came out as keyboard with a hand-shaped hole). The cut used every foreground instance touching the hand; a copy was let go whenever the hand was not read closed for 250 ms; "away" came from the corners; the hand that captured could then handle the new copy; objects across the edge never became events; Mini TAI had few spots; a no-conversation hand-over went through Qwen's readiness check.
+- **Changed:** the capture's cut keeps only what differs from a no-hand picture at the hand (fallback: the one instance most in the grip); only an open hand (or 1.2 s unseen) lets a copy go; "away" from the hands' wrist-to-knuckle direction, every open-hand move off the copy reported; a hand is held off the new copy after a capture; objects across the edge get a dashed outline once no hand is in view for 1 s; more Mini TAI spots on the stage edges; no-conversation hand-over goes to Apple's on-device model; one shared switch drawing in the selected card's colour on TAI's panels; the memory line no longer names the sandbox; Mini TAI's placements counted first (`tai-dock` row) and soft overlap alone no longer moves him; probe parts `handling` and `dock`.
+- **Swift:** changed in `DeskMemory.swift`, `DeskVision.swift`, `HandPoseModule.swift` and `tests/support/desk-memory/main.swift`; the twin mirrors it. Swift not compiled on Linux; `swift_matches_the_twin` NOT RUN here.
+- **Tests:** new `tests/live-session/v688-desk-handling.ts` (6 proofs, in `V688_REGRESSIONS`, passes); new proofs in the desk-memory, desk-presence, dock-placement, rail-layout and desk-sense tests and the probe tests; existing tests changed only where this gate changed what they pin (list in GATE_D2). Typecheck PASS. Pre-push verdict: TO FILL (builder).
+- **Not verified:** anything on the Mac; the Swift compile; the first values; which of Mini TAI's moves Ty sees (needs the `dock` counts).
+- **Found, not this gate's:** two desk-routing proofs already fail on 0b8d67c7 (U2's).
+- **Not done:** the sandbox VM's state is still unknown to LocAI; U2's items.
+
 # v6.8.8 Gate C - TAI's settings rail (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_C.md`.

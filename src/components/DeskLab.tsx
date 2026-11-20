@@ -31,7 +31,6 @@ import { MODE_WORDS, ReplicaLayer, ReplicaPanel } from './desklab/ReplicaLayer';
 import { ReplicaStage, shownSide, type Replica, type ReplicaTai } from '../utils/tai/senses/replicaStage';
 import { DESK_SEE_LABEL, deskSeeAllowed, deskSense, setDeskSeeAllowed, subscribeDeskSee } from '../utils/tai/senses/deskSense';
 import { DeskLooks } from '../utils/tai/senses/deskLook';
-import { createQwenResponder } from '../utils/tai/qwenResponder';
 import { liftCueOn, playLiftCue, setLiftCue } from '../utils/tai/senses/replicaCue';
 import { readDroppedImageText } from '../utils/tai/senses/vision';
 import { deskPresence } from '../utils/tai/senses/deskPresence';
@@ -173,8 +172,8 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   const expand = () => { session.configure({ expanded: true }); setExpandedWidth(old => old ?? Math.max(1, (session.renderer.stage?.getBoundingClientRect().width || 640) * 2)); };
   const collapse = () => { session.configure({ expanded: false }); setExpandedWidth(null); };
   useEffect(() => { replicas.setTai(tai); }, [replicas, tai]);
-  // D11, D12: TAI's looks at the desk (senses/deskLook.ts). One answer outside a conversation comes from the on-device
-  // model that sees, as text beside him; no session starts.
+  // D11, D12: TAI's looks at the desk (senses/deskLook.ts). One answer outside a conversation comes from Apple's
+  // on-device model (v6.8.8 D2; it was Qwen, which nothing loads without a conversation), as text beside him; no session starts.
   const [looks] = useState(() => new DeskLooks({
     objects: () => watch.objects(), indicatedHow: () => deskSense.fact()?.indicated?.how ?? null,
     showing: n => { const s = replicas.state(), rep = [s.stage, ...s.shelf].find(r => r?.origin === 'lift' && r.objectNumber === n); if (!rep) return null; const v = shownSide(rep); return { sha256: v.sha256, dataUri: v.dataUri, width: v.width, height: v.height, bytes: v.png.length }; },
@@ -182,7 +181,6 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     highlight: (n, label) => { const ok = watch.highlight(n, label); const o = ok ? watch.objects().find(x => x.number === n) : null; if (o) { const [x, y] = session.toStage(o.box.x + o.box.w / 2, o.box.y + o.box.h / 2); deskPresence.turnToward({ x, y }); } return ok; },
     conversation: () => { const t = taiRef.current; return { live: t?.live ? t.live() : !!t && !t.unavailable(), cantSee: t?.cantSee?.() ?? null }; },
     say: async text => { await taiRef.current?.ask(text); },
-    oneShot: text => createQwenResponder({ stopOnClose: false }).respond(text, { turnIndex: 0 }),
     bubble: text => deskPresence.say(text), flash: () => deskPresence.flash(),
     record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics as unknown as Record<string, number | boolean>); },
   }));

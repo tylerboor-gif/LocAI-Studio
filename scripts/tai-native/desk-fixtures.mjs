@@ -21,6 +21,8 @@ export const OBJECTS = {
   pen: { x: 150, y: 120, w: 60, h: 9, colour: RED },
   box: { x: 250, y: 70, w: 44, h: 34, colour: BLUE },
   card: { x: 120, y: 60, w: 36, h: 24, colour: GREY },
+  /** v6.8.8 D2: a ruler lying across the left edge of the work area (the edge is at about x 49 there) */
+  ruler: { x: 20, y: 112, w: 64, h: 12, colour: RED },
 };
 
 function paint(scene, gains, shift, random) {
@@ -87,4 +89,11 @@ export const SCENES = {
   cameraBumped: t => ({ objects: ['card', 'pen', 'box'], hands: [], shift: t >= 2000 ? 22 : 0 }),
   /** Nothing happens. */
   quiet: () => ({ objects: ['card', 'pen'], hands: [] }),
+  /** v6.8.8 D2: a ruler set down across the left edge of the work area by a hand that then leaves. */
+  objectAcrossEdge: t => ({ objects: t >= 2200 ? ['card', 'ruler'] : ['card'], hands: [visit(t, 1700, 3000, 64, 104)].filter(Boolean) }),
+  /** v6.8.8 D2: an arm reaches in across the near edge and rests there, still, for five seconds, then leaves. */
+  armReachesIn: t => ({ objects: ['card'], hands: [visit(t, 1200, 7000, 300, 140)].filter(Boolean) }),
+  /** v6.8.8 D2: the ruler set down across the edge while the other hand rests on the keyboard until 5 s: no outline while
+   *  a hand is in view; it comes once the hands have gone. */
+  edgeWhileHandStays: t => ({ objects: t >= 2200 ? ['card', 'ruler'] : ['card'], hands: [visit(t, 1700, 3000, 64, 104), visit(t, 1000, 5000, 200, 160)].filter(Boolean) }),
 };

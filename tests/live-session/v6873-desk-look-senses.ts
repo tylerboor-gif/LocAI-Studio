@@ -46,7 +46,7 @@ function obj(number: number): DeskObject {
 function looks() {
   const records: Array<Record<string, unknown>> = [];
   const L = new DeskLooks({ ready: async () => undefined, objects: () => [obj(1), obj(2)], suggest: () => undefined, highlight: () => true, conversation: () => ({ live: true, cantSee: null }), say: async () => undefined,
-    oneShot: async () => '', bubble: () => undefined, flash: () => undefined, record: (event, m) => { if (event === 'desk-look') records.push(m as unknown as Record<string, unknown>); }, allowed: () => true,
+    bubble: () => undefined, flash: () => undefined, record: (event, m) => { if (event === 'desk-look') records.push(m as unknown as Record<string, unknown>); }, allowed: () => true,
     confirm: opts => confirmLook(opts, async () => ({ ok: true, confirmed: true })), activity: async e => e as never });
   return { L, records };
 }

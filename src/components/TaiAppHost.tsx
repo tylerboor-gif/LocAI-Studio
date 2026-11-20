@@ -127,6 +127,10 @@ import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../util
 import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { TaiWorkingMode } from './TaiWorkingMode';
 import { CARD_ACCENT } from '../utils/tai/brainAccent';
+import { dockSummary, takeDockPlacements } from './tai/dockStats';
+import { emitHandsEvent } from '../utils/tai/hands/events';
+/** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
+export const DOCK_ROW_MS = 5000;
 import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
 
 /** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
@@ -348,6 +352,14 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     openToday: () => facts.requestView?.('tai-today'),
   };
   useEffect(() => { registerSuggestionHost({ submitTyped: (t: string) => submitTyped(t) }); return () => registerSuggestionHost(null); }, [submitTyped]);
+  // v6.8.8 D2 (cause J): Mini TAI's placements, counted by the dock (tai/dockStats.ts), written as one numbers-only
+  // `tai-dock` row every few seconds while there are any (the probe stage desk-3, part dock, reads them).
+  useEffect(() => {
+    const flush = () => { const ps = takeDockPlacements(); if (ps.length) void emitHandsEvent('tai-dock', 'tai-dock', dockSummary(ps)); };
+    const timer = setInterval(flush, DOCK_ROW_MS), hidden = () => { if (document.visibilityState === 'hidden') flush(); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', hidden); flush(); };
+  }, []);
   useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday() }) : undefined), [taiMounted]);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,

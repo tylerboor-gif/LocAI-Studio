@@ -79,7 +79,10 @@ test('what is this', async () => {
 test('hand to TAI', async () => {
   const both = [handLook({ conversation: true }), handLook({ conversation: false })];
   const r = await handToTai(ctx(standIn(both)));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'HANDED_WITH_AND_WITHOUT_CONVERSATION', { withConversation: 1, withoutConversation: 1, attached: 2, flashed: 2, activity: 2 }]);
+  // v6.8.8 D2: the receipt also says which model looked and how long Apple took (rows from before D2 carry neither)
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'HANDED_WITH_AND_WITHOUT_CONVERSATION', { withConversation: 1, withoutConversation: 1, attached: 2, flashed: 2, activity: 2, byApple: 0, byQwen: 0, refused: 0, medianAppleAnswerMs: -1, worstAppleAnswerMs: -1 }]);
+  const d2 = L.classifyHandToTai([handLook({ conversation: true, qwen: true, apple: false, answerMs: -1 }), handLook({ conversation: false, apple: true, qwen: false, answerMs: 1800 }), handLook({ conversation: false, apple: true, qwen: false, answerMs: 2400 }), handLook({ conversation: false, apple: true, qwen: false, refused: true, answerMs: 300 })]);
+  assert.deepEqual([d2.metrics.byApple, d2.metrics.byQwen, d2.metrics.refused, d2.metrics.medianAppleAnswerMs, d2.metrics.worstAppleAnswerMs], [3, 1, 1, 2100, 2400], 'Apple answered three hand-overs with no conversation (one refused), Qwen the one in a conversation');
   assert.deepEqual(pair(L.classifyHandToTai([handLook({ conversation: true })])), ['not-run', 'ONLY_WITH_CONVERSATION']);
   assert.deepEqual(pair(L.classifyHandToTai([handLook({ conversation: false })])), ['not-run', 'ONLY_WITHOUT_CONVERSATION']);
   assert.equal(L.classifyHandToTai([handLook({ conversation: true }), handLook({ conversation: false, attached: false })]).code, 'HAND_OVER_NOT_ATTACHED');
@@ -142,6 +145,7 @@ test('desk-2 receipts carry numbers, flags and codes only; stage order', async (
     for (const [k, v] of Object.entries(r.metrics ?? {})) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, n); assert.ok(typeof v === 'number' || typeof v === 'boolean', `${n}.${k}`); }
   }
   const { list } = loadProbeList(KIT_ROOT), s = list.stages['desk-2'];
-  assert.deepEqual(s, ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk2-tai-preview', 'desk2-what-is-this', 'desk2-hand-to-tai', 'desk2-where-to-start', 'desk2-sides', 'desk2-names', 'desk2-look-switch']);
-  for (const id of s.slice(3)) assert.equal(list.probes[id].platform, 'darwin');
+  // v6.8.8 D2: the two routing parts move to a later gate (U2's checkpoint): out of this stage's list, kept in the probe list
+  assert.deepEqual(s, ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk2-tai-preview', 'desk2-hand-to-tai', 'desk2-sides', 'desk2-names', 'desk2-look-switch']);
+  for (const id of [...s.slice(3), 'desk2-what-is-this', 'desk2-where-to-start']) assert.equal(list.probes[id].platform, 'darwin');
 });
