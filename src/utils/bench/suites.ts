@@ -301,6 +301,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v688-gateS.ts',                 // Gate S: the Hub's job saves: named save callback, save numbers, one record per job
   'tests/live-session/v688-desk-turntable.ts',          // D1: guided capture and the turntable
   'tests/mounted-ui/v688-desk-capture-layout.ts',      // D1 correction: a guided capture is read on the preview (headless Chrome, 1400 x 1100)
+  'tests/mounted-ui/v688-gate-c.tsx',                  // Gate C: Apple Cloud card, Conversation style open, Wake phrases card, Listening & minutes in Discover, shared toggles, cancelled jobs leave Today
+  'tests/mounted-ui/v688-gate-c-rail-layout.ts',       // Gate C: Apple Cloud's three choices on one line in its card at 270 px, light and dark (headless Chrome)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
