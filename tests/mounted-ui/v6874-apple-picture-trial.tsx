@@ -88,13 +88,15 @@ await provesAsync({ ...C, id: 'v6874.apple_picture.unavailable_and_older_builds_
   } finally { forced = null; await m.unmount(); sent.length = 0; }
 });
 
-await provesAsync({ ...C, id: 'v6874.apple_picture.a_dropped_picture_is_used_in_memory_and_bounded', sourceRef: 'ApplePictureTrial take → readDroppedPicture (PNG/JPEG, ≤ 200 KB, arrayBuffer in memory)' }, async () => {
+await provesAsync({ ...C, id: 'v6874.apple_picture.a_dropped_picture_is_used_in_memory_and_bounded', sourceRef: 'ApplePictureTrial take → readDroppedPicture (PNG/JPEG, any size fitted to Apple\'s bound, arrayBuffer in memory)' }, async () => {
   const m = await mount(<ApplePictureTrial />);
   try {
     await pickFile(q(m.host, '[data-wb-picture-file]'), new Blob(['GIF89a'], { type: 'image/gif' }));
     assert.match(text(m.host, '[data-wb-picture-problem]'), /PNG or JPEG/);
+    // v6.8.8 P0 (Ty, 2026-11-20): any size is taken now (v688-p0-workbench-today proves a 300 KB picture goes through the
+    // exchange directory); a file that is not a readable picture is still refused plainly and never sent.
     await pickFile(q(m.host, '[data-wb-picture-file]'), new Blob([new Uint8Array(BRIDGE_MAX_PICTURE_BYTES + 1)], { type: 'image/png' }));
-    assert.match(text(m.host, '[data-wb-picture-problem]'), /over 200 KB/);
+    assert.match(text(m.host, '[data-wb-picture-problem]'), /couldn't be read/);
     assert.equal(sent.length, 0, 'a refused picture is never sent');
     const mine = pngOf('arrow-left');
     await pickFile(q(m.host, '[data-wb-picture-file]'), new Blob([mine], { type: 'image/png' }));

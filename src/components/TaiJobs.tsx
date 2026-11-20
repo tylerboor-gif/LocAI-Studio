@@ -34,8 +34,18 @@ const endedHubRow = (j: Job) => !!j.hub && (j.state === 'done' || j.state === 'c
 const TY_CANCELLED = new Set(['never-mind', 'owner-stop']);
 const cancelledByTy = (j: Job) => !j.hub && j.state === 'cancelled' && TY_CANCELLED.has(j.why ?? '');
 
-export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue; /** Activity history: also the Hub jobs Ty has ended and the jobs he cancelled */ history?: boolean }) {
-  const all = useJobs(queue), jobs = boardOrder(history ? all : all.filter(j => !endedHubRow(j) && !cancelledByTy(j)));
+/* v6.8.8 P0 (item 4, Ty 2026-11-20) — finished jobs leave Today. Cause: "Got it" only set `seen`, so a finished job was never
+   removed and Today kept the newest twelve, done or not. Now a done or failed job leaves when Ty presses "Got it"; a job
+   whose result the conversation already gave (`inTurn`) or that is TAI's own housekeeping (origin `heartbeat`) leaves as
+   soon as it ends (done, failed or cancelled). A Hub row keeps its own rule above. Activity history still lists every one. */
+const ENDED: readonly JobState[] = ['done', 'failed', 'cancelled'];
+const gotIt = (j: Job) => !j.hub && (j.state === 'done' || j.state === 'failed') && j.seen;
+const endedQuietly = (j: Job) => !j.hub && ENDED.includes(j.state) && (!!j.inTurn || j.origin === 'heartbeat');
+/** Whether a job still shows on TAI › Today › What TAI is working on. Pure. */
+export const onToday = (j: Job) => !endedHubRow(j) && !cancelledByTy(j) && !gotIt(j) && !endedQuietly(j);
+
+export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue; /** Activity history: every job, the ones that left Today too */ history?: boolean }) {
+  const all = useJobs(queue), jobs = boardOrder(history ? all : all.filter(onToday));
   useEffect(() => { if (queue === taiJobs) void loadOpenJobs(); }, [queue]);   // the jobs a restart interrupted, read when the board is shown
   return <Surface className="tai-jobs" aria-labelledby="tai-jobs-h" data-tai-jobs>
     <SurfaceHead id="tai-jobs-h" title="What TAI is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />
