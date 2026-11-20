@@ -146,7 +146,11 @@ Ends with the `desk-2` stage re-run.
 - One persona record: written name, spoken name, pronoun, voice. Every surface reads it.
 - The rule for words: a place, setting or feature keeps TAI; anything she says, hears, sees or does reads TIA.
 - Wake phrase "Hey TIA", probed on his Mac before it replaces "Hey TAI". The rules in `src/utils/tai/acceptance.ts` that exist only to tell "TAI" from "Ty" can retire if the probe is clean.
-- "Add a voice from a clip" for Pocket, so he can bring in a voice from Kyutai's repository. Verify first whether his install has the cloning-capable weights.
+- **Voices, settled by the planner on 2026-11-19 (replaces "add a voice from a clip; verify the weights first").**
+  - Checked on Ty's Mac: `~/locai-pocket/pocket-voices.json` has `voiceCloning: false`, pocket-tts 4.0.1, nine voices; the only weights on disk are `kyutai/pocket-tts-without-voice-cloning`. So his install cannot clone from a clip today.
+  - Kyutai's README lists 21 English preset voices, which are precomputed and work on the open weights. LocAI offers nine of them (paul, charles, jean, michael, jane, anna, eve, mary, vera). The other twelve: alba, azelma, bill_boerst, caro_davy, cosette, eponine, fantine, george, javert, marius, peter_yearsley, stuart_bell.
+  - **Ty's decision: door 1 first.** Widen the picker to all 21 English presets, each with an audition, so he can choose TIA's voice. Before this is briefed the planner confirms each new voice's licence from `kyutai/tts-voices` and that pocket-tts 4.0.1 serves each name; the builder is given those as facts. Note the roster lives in two places: `POCKET_VOICE_PACK` in `scripts/locai-pocket-service.mjs`, and the manifest written by Ty's own voice setup script, which is not in the repo.
+  - **Door 2, only if no preset suits him:** clone from a clip. It needs the gated `kyutai/pocket-tts` weights (accept Kyutai's terms on Hugging Face, an access token, a download), the manifest's `voiceCloning` flag set true, and an "add a voice" control. Kyutai's terms forbid cloning a voice without that person's consent. Not built unless Ty asks.
 - Size, measured on 2026-11-18: about 2,060 lines in 350 files under `src` mention TAI; about 100 pair it with he, him or his. Skip spaces slated for consolidation.
 - Gate 8 added no new "he" sentences; it was told to write without a pronoun.
 - Added 2026-11-19: the Pocket voice in use at Checkpoint 4 was Vera. Ty has not said that is his pick for TIA.
