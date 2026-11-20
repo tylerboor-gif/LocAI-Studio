@@ -244,7 +244,7 @@ await provesAsync({ ...C, id: 'v6873.replica.kept_object_is_not_shown_again_and_
   assert.equal(calls.look.length, looks, 'TAI is not shown it again');
   // Stop: everything goes, and nothing lifts until the next run.
   stage.clear();
-  assert.deepEqual({ ...stage.state() }, { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null, shelfHover: null, capture: null, captured: null });
+  assert.deepEqual({ ...stage.state() }, { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null, shelfHover: null, live: false, note: null, capture: null, captured: null });
   assert.equal(stage.expandedReplica(), null);
   assert.equal(await stage.liftObject(object(2), 'button', { mirror: false }), 'busy');
 });
@@ -271,21 +271,23 @@ await provesAsync({ ...C, id: 'v6873.replica.a_wrist_roll_flips_the_held_copy', 
   assert.equal(stage.state().stage!.rotation, 0, 'the roll did not turn it');
   rollOver(-1, 1);
   assert.equal(stage.state().stage!.mirrored, false, 'and back'); assert.equal(gestures('flip'), 2, 'each flip is recorded');
-  // v6.8.8 D1, the turntable: with a turned-over set (guided capture kept one view after "Turn it over"), the roll goes to it.
+  // v6.8.8 D1R, the turntable: a copy made by a capture from the hand that kept a view after "Turn it over" has a
+  // turned-over set, and the roll goes to it. (The capture advances by itself: the first kept view is the front, the
+  // next a round view; no new view for CAPTURE_IDLE_MS moves it to "turn it over".)
   hold(() => [hand('open')], 300);
-  // (D1 correction: the capture advances by itself. The first kept view moves it to "turn it round"; no new view for
-  // CAPTURE_IDLE_MS moves it to "turn it over".)
-  stage.expand(); assert.equal(stage.startCapture(), true);
-  assert.deepEqual(await stage.addView(1, 899), { views: 2, over: false });
+  assert.equal(stage.startCapture(), true);
+  const view = (side: number) => ({ object: 300001, side, found: true, held: true, following: true });
+  assert.deepEqual(await stage.addView(view(898)), { views: 1, over: false, number: 1 });
+  assert.deepEqual(await stage.addView(view(899)), { views: 2, over: false, number: 1 });
   hold(() => [hand('open')], CAPTURE_IDLE_MS);
   assert.equal(stage.state().capture!.step, 'over');
-  // During a capture the hand in view holds the real object: a closed hand over the enlarged copy handles nothing.
+  // During a capture the hand in view holds the real object: a closed hand over the copy on the stage handles nothing.
   const flipsBefore = gestures('flip'), grabsBefore = gestures('grab');
   hold(() => [hand('open')], 200); hold(() => [hand('fist')], 300); rollOver(1, -1); hold(() => [hand('open', 0.5, 0.5, { roll: -1 })], 200); hold(() => [hand('open')], 300);
   assert.deepEqual([stage.state().mode, gestures('flip') - flipsBefore, gestures('grab') - grabsBefore, stage.state().stage!.mirrored], ['free', 0, 0, false], 'no grab, no flip while capturing');
-  assert.deepEqual(await stage.addView(1, 900), { views: 3, over: true });
-  stage.collapse(); stage.apply({ type: 'flip' });
-  assert.equal(stage.state().stage!.showing, 'front', 'the button: back to the round set');
+  assert.deepEqual(await stage.addView(view(900)), { views: 3, over: true, number: 1 });
+  hold(() => [hand('open')], CAPTURE_IDLE_MS);   // no new view: the capture ends and its copy is made (the lifted one moves to the shelf)
+  assert.deepEqual([stage.state().capture, stage.state().stage!.origin, stage.state().stage!.showing, stage.state().shelf.length], [null, 'capture', 'front', 1]);
   hold(() => [hand('open')], 200); hold(() => [hand('fist')], 300);
   assert.equal(stage.state().mode, 'grabbed');
   rollOver(1, -1);

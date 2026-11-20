@@ -25,7 +25,9 @@ export interface TrackedHand { chirality: 'left' | 'right' | 'unknown'; confiden
  *  callers); `rateFps` is the analysis rate in force (5 with no hand, 15 with one); `preview` says a fallback preview is on. */
 export interface DeskFrame { seq: number; frame?: string; w: number; h: number; sourceWidth: number; sourceHeight: number; hands: TrackedHand[]; analyzeMs: number; captureToSendMs: number; cpuPercent: number; sentAt: number; receivedAt: number; rateFps?: number; preview?: boolean;
   /** v6.8.7.3 Desk Lab rework: a hand moved since the frame before; desk memory's status and events (with a marked work area); what desk memory cost this frame; the frame comes from a replayed clip */
-  moving?: boolean; desk?: DeskStatus; deskMs?: number; replay?: boolean }
+  moving?: boolean; desk?: DeskStatus; deskMs?: number; replay?: boolean;
+  /** v6.8.8 D1R: while a capture from the hand is on: its id, whether a hand is followed, how often it was lost, views kept */
+  held?: { object: number; following: boolean; lost: number; views: number } }
 
 /* ── the Desk Lab's own camera choice (separate from the desk look's) ── */
 const CAMERA_KEY = 'locai.deskLab.camera';
@@ -102,9 +104,10 @@ export async function deskLookPicture(tags: Array<[number, number, number]>): Pr
 }
 /** D11: ask LocAI Senses to hold hand analysis at the resting rate while TAI's model reads a desk picture (and to let go after). */
 export const deskYield = (on: boolean) => deskOp<{ yielding: boolean }>({ do: 'yield', on }, 4000).then(() => undefined, () => undefined);
-/** v6.8.8 D1, guided capture: LocAI Senses tries views of the held object only while this is on. Never throws.
- *  `holding`: an object has left its spot and is not back (null when LocAI Senses did not answer). */
-export const deskCapture = (on: boolean) => deskOp<{ capturing?: boolean; holding?: boolean }>({ do: 'capture', on }, 4000).then(r => ({ capturing: r.capturing === true, holding: r.holding === true }), () => null);
+/** v6.8.8 D1R, a capture from the hand: on, LocAI Senses makes a tracker of what a hand holds (no desk event, no size
+ *  at rest) and answers with its own id for it (`object`); off ends it. Never throws (null when LocAI Senses did not answer). */
+export const deskCapture = (on: boolean) => deskOp<{ capturing?: boolean; object?: number; hands?: number }>({ do: 'capture', on, ...(on ? { from: 'hand' } : {}) }, 4000)
+  .then(r => ({ capturing: r.capturing === true, object: typeof r.object === 'number' ? r.object : 0, hands: typeof r.hands === 'number' ? r.hands : -1 }), () => null);
 export const deskSnapshot = () => deskOp<DeskSnapshot>({ do: 'snapshot' });
 export const deskRecordClip = (seconds = 10) => deskOp<{ recorded: boolean; file?: string; frames?: number; bytes?: number }>({ do: 'clip', seconds }, (seconds + 8) * 1000);
 /* "Seeing what it saw" (D9): the launcher keeps snapshots and clips in .locai/tai/desk-debug/ on this Mac, never in git, never sent anywhere. */

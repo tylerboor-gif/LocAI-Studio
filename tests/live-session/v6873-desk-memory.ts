@@ -12,7 +12,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskSides, deskViewDifference, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_BEHIND_PALMS, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
+import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskHeld, deskHeldPick, deskViewDifference, CAPTURE_MAX, HELD_ID_MIN, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_BEHIND_PALMS, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, deskHeldLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
 import { fixtureClip, OBJECTS, SCENES } from '../../scripts/tai-native/desk-fixtures.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
@@ -87,40 +87,57 @@ const sideHand = (x: number, y: number) => {
   for (const [n, dx, dy] of [['indexMCP', -0.03, -0.07], ['indexTip', -0.03, -0.17], ['middleTip', 0, -0.18], ['ringMCP', 0.03, -0.07], ['ringTip', 0.03, -0.16], ['thumbTip', -0.08, -0.03]] as const) joints[n] = [+(x + dx).toFixed(4), +(y + dy).toFixed(4), 0.9];
   return { chirality: 'right', confidence: 0.95, joints };
 };
-const sideClip = (seconds: number, at: (t: number) => [number, number] | null) => {
+const sideClip = (seconds: number, at: (t: number) => Array<[number, number]>) => {
   const frames = [];
-  for (let k = 0; k < seconds * 10; k++) { const t = k * 100, p = at(t); frames.push({ t, hands: p ? [sideHand(+p[0].toFixed(4), +p[1].toFixed(4))] : [], luma: new Uint8Array(64 * 64) }); }
+  for (let k = 0; k < seconds * 10; k++) { const t = k * 100; frames.push({ t, hands: at(t).map(p => sideHand(+p[0].toFixed(4), +p[1].toFixed(4))), luma: new Uint8Array(64 * 64) }); }
   return decodeClip(encodeClip({ w: 64, h: 64, corners: [[0, 1], [1, 1], [1, 0], [0, 0]], frames }));
 };
 const jitter = (t: number) => Math.sin(t / 37) * 0.002;
+// v6.8.8 D1R, capture from the hand: the tracker is on from its first frame and needs no desk event. In these clips a
+// hand "holds something" while its palm centre is in the upper 0.6 of the grid (deskHeldLines): RAISED holds, LOW (a hand
+// resting low, as on a mouse) holds nothing.
+const RAISED = (t: number): [number, number] => [0.4 + jitter(t), 0.45 + jitter(t + 11)], LOW: [number, number] = [0.8, 0.8];
 const sideClips: Record<string, ReturnType<typeof sideClip>> = {
-  'sides-steady': sideClip(16, t => [0.5 + jitter(t), 0.45 + jitter(t + 11)]),
-  'sides-off': sideClip(6, t => [0.5 + jitter(t), 0.45 + jitter(t + 11)]),
-  'sides-later': sideClip(5, t => [0.5 + jitter(t), 0.45 + jitter(t + 11)]),
-  'sides-moving': sideClip(8, t => [0.5 + 0.2 * Math.sin(t / 400), 0.45 + 0.2 * Math.cos(t / 400)]),
-  'sides-late': sideClip(33, t => (t >= 30100 ? [0.5, 0.45] : null)),
-  'sides-away': sideClip(6, t => (t < 1500 || t >= 2500 ? [0.5, 0.45] : null)),
+  'held-steady': sideClip(17, t => [RAISED(t)]),
+  'held-two': sideClip(4, t => [LOW, RAISED(t)]),
+  'held-empty': sideClip(4, () => [LOW]),
+  'held-moving': sideClip(6, t => [[0.4 + 0.15 * Math.sin(t / 400), 0.4 + 0.15 * Math.cos(t / 400)]]),
+  'held-blink': sideClip(5, t => (t < 1500 || t >= 2000 ? [RAISED(t)] : [])),
+  'held-away': sideClip(8, t => (t < 1500 || t >= 4000 ? [RAISED(t)] : [])),
+  'held-other': sideClip(6, t => (t < 1500 ? [RAISED(t), LOW] : [LOW])),
+  'held-opens': sideClip(9, t => [RAISED(t)]),
 };
-// v6.8.8 D1, guided capture: the tracker tries only while the Desk Lab has capture on (from the start here; never for
-// 'sides-off'; from 2 s for 'sides-later'). The last line: views, tries, still capturing.
-const captureAt = (n: string) => n === 'sides-off' ? -1 : n === 'sides-later' ? 2000 : 0;
-const sides = Object.fromEntries(Object.entries(sideClips).map(([n, c]) => [n, deskSidesLines(c, 40, captureAt(n)) as string[]]));
-proves(id('capture_steady_hand_keeps_views_up_to_eleven'), () => {
-  // first try after 400 ms steady; then every 1200 ms; the second keeps nothing; at eleven views capture stops itself
-  assert.deepEqual(sides['sides-steady'], ['T 400 1', 'T 1600 1', ...Array.from({ length: 10 }, (_, k) => `T ${2800 + k * 1200} ${k + 2}`), 'Z 11 12 false']);
+const holdsUntil = (n: string) => n === 'held-opens' ? 3000 : Infinity;
+const sides = Object.fromEntries(Object.entries(sideClips).map(([n, c]) => [n, deskHeldLines(c, holdsUntil(n)) as string[]]));
+// each try's line: its time, the views kept after it, whether a hand is followed after it, how often the followed hand was lost
+proves(id('capture_from_the_hand_needs_no_desk_event_and_keeps_up_to_twelve_views'), () => {
+  // no "removed" event, no size at rest: the first try is at once (no hand is followed yet); the hand held something, so
+  // it is followed, and from then on a try needs it steady, 1200 ms after the last; the second keeps nothing; at twelve
+  // views (the front, eight round, three turned over) the capture stops itself
+  assert.equal(CAPTURE_MAX, 12);
+  assert.deepEqual(sides['held-steady'], ['T 0 1 true 0', 'T 1200 1 true 0', ...Array.from({ length: 11 }, (_, k) => `T ${2400 + k * 1200} ${k + 2} true 0`), 'Z 12 13 false true 0']);
+  assert.ok(new DeskHeld(HELD_ID_MIN + 1, 0).object > 300000, 'a capture has an id from its own range');
 });
-proves(id('capture_tries_nothing_until_the_desk_lab_turns_it_on'), () => {
-  assert.deepEqual(sides['sides-off'], ['Z 0 0 false'], 'a steady held hand, capture never on: no try');
-  assert.deepEqual(sides['sides-later'], ['T 2000 1', 'T 3200 1', 'T 4400 2', 'Z 2 3 true'], 'on at 2 s: the first try is then');
+proves(id('capture_follows_the_hand_that_holds_something_never_an_empty_one'), () => {
+  // two hands in view from the start: the one that holds something is followed, whichever is listed first
+  assert.deepEqual(sides['held-two'], ['T 0 1 true 0', 'T 1200 1 true 0', 'T 2400 2 true 0', 'T 3600 3 true 0', 'Z 3 4 true true 0']);
+  // one hand that holds nothing: tried, never followed, nothing kept
+  assert.deepEqual(sides['held-empty'], ['T 0 0 false 0', 'T 1200 0 false 0', 'T 2400 0 false 0', 'T 3600 0 false 0', 'Z 0 4 true false 0']);
+  // with two hands that both hold something, the longer palm (the one raised to a camera that looks down)
+  assert.deepEqual([deskHeldPick([true, true], [9, 12]), deskHeldPick([false, true], [12, 9]), deskHeldPick([true, false], [9, 12]), deskHeldPick([false, false], [9, 12]), deskHeldPick([], [])], [1, 1, 0, 1, -1]);
 });
-proves(id('sides_moving_hand_takes_no_view'), () => assert.deepEqual(sides['sides-moving'], ['Z 0 0 true']));
-proves(id('capture_has_no_window_after_the_pickup'), () => {
-  // the hand comes into view 30.1 s after the pick-up: views are still tried (the 30 s window went with "more sides")
-  assert.deepEqual(sides['sides-late'], ['T 30500 1', 'T 31700 1', 'T 32900 2', 'Z 2 3 true']);
+proves(id('capture_followed_hand_must_be_steady_for_a_view'), () => assert.deepEqual(sides['held-moving'], ['T 0 1 true 0', 'Z 1 1 true true 0'], 'followed after the first try; then it never holds still, so no further view is tried'));
+proves(id('capture_followed_hand_that_leaves_is_lost_and_followed_again_only_when_it_holds_something'), () => {
+  // out of view for half a second: not lost; steady again 400 ms after it is back
+  assert.deepEqual(sides['held-blink'], ['T 0 1 true 0', 'T 1200 1 true 0', 'T 2400 2 true 0', 'T 3600 3 true 0', 'T 4800 4 true 0', 'Z 4 5 true true 0']);
+  // out of view for 2.5 s: lost once (after a second); back at 4 s it is tried at once and, holding something, followed again
+  assert.deepEqual(sides['held-away'], ['T 0 1 true 0', 'T 1200 1 true 0', 'T 4000 2 true 1', 'T 5200 3 true 1', 'T 6400 4 true 1', 'T 7600 5 true 1', 'Z 5 6 true true 1']);
+  // the followed hand leaves and another, holding nothing, stays in view: it is tried, and never followed in its place
+  assert.deepEqual(sides['held-other'], ['T 0 1 true 0', 'T 1200 1 true 0', 'T 2500 1 false 1', 'T 3700 1 false 1', 'T 4900 1 false 1', 'Z 1 5 true false 1']);
 });
-proves(id('sides_hand_must_be_in_view_and_steady_again_after_leaving'), () => {
-  // in view 0–1.5 s (tries at 400), out 1.5–2.5 s, back: steady again only 400 ms after it returned (2900), and 1200 ms after the last try
-  assert.deepEqual(sides['sides-away'], ['T 400 1', 'T 2900 1', 'T 4100 2', 'T 5300 3', 'Z 3 4 true']);
+proves(id('capture_hand_that_holds_nothing_three_tries_in_a_row_is_no_longer_followed'), () => {
+  // it holds something until 3 s; the tries at 3.6, 4.8 and 6.0 s find nothing held: after the third it is not followed
+  assert.deepEqual(sides['held-opens'], ['T 0 1 true 0', 'T 1200 1 true 0', 'T 2400 2 true 0', 'T 3600 2 true 0', 'T 4800 2 true 0', 'T 6000 2 false 0', 'T 7200 2 false 0', 'T 8400 2 false 0', 'Z 2 8 true false 0']);
 });
 // The gates a kept view passes beyond the cut (the Swift side prints the same "G" lines).
 const flatGray = new Uint8Array(400).fill(120), stripes = Uint8Array.from({ length: 400 }, (_, i) => (i % 20) % 2 ? 140 : 100), allKept = new Uint8Array(400).fill(1);
@@ -137,16 +154,14 @@ proves(id('view_gates_sharpness_and_difference'), () => {
   assert.ok(diffs[1] < CAPTURE_DIFF_MIN && diffs[2] >= CAPTURE_DIFF_MIN, `the reverse picture differs enough (${diffs[2]})`);
   assert.deepEqual(diffs.slice(3), [1, 0, 1], 'an outline 1.3 times wider is a new view whatever the picture; 1.2 times is not; no last view: 1');
 });
-proves(id('capture_differs_from_the_last_kept_view_and_starts_over'), () => {
-  const s = new DeskSides(1, 40, 32, 32, 0);
-  s.capture(true); s.tried(0); s.done(true, signA, 1.5);
-  assert.deepEqual([s.views, s.lastSign, s.lastAspect], [1, signA, 1.5]);
-  s.tried(1200); s.done(false);
+proves(id('capture_remembers_the_last_kept_view_until_it_is_ended'), () => {
+  const s = new DeskHeld(HELD_ID_MIN + 1, 0);
+  s.tried(0); s.done(true, true, 32, 32, signA, 1.5);
+  assert.deepEqual([s.views, s.lastSign, s.lastAspect, s.following], [1, signA, 1.5, true]);
+  s.tried(1200); s.done(false, true);
   assert.deepEqual([s.views, s.lastSign], [1, signA], 'a try that kept nothing changes neither the count nor the last view');
-  s.capture(false); s.capture(true);
-  assert.deepEqual([s.views, s.lastSign.length, s.capturing], [0, 0, true], 'a new capture counts from nothing, with no last view');
-  s.setDown(40); s.capture(true);
-  assert.equal(s.capturing, false, 'set down again: nothing to capture');
+  s.stop();
+  assert.deepEqual([s.capturing, s.feed([sideHand(0.5, 0.45)], 64, 64, 5000)], [false, false], 'ended by the Desk Lab: nothing more is tried');
 });
 // The cut of what is in the hand (the Swift side prints the same "M" lines from the same grids).
 const inSideZone = (x: number, y: number) => { const px = x + 0.5, py = y + 0.5, t = Math.max(0, Math.min(1, (px - 10) / 20)), ex = px - (10 + t * 20), ey = py - 30; return ex * ex + ey * ey <= 36; };
@@ -158,9 +173,7 @@ const cuts = Object.fromEntries(sideCases.map(([name, [x0, y0, x1, y1, hand]]) =
   for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) g[y * 60 + x] = inSideZone(x, y) ? hand : x >= x0 && x < x1 && y >= y0 && y < y1 ? 2 : 0;
   return [name, deskSideCut(g, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5)];
 }));
-const back = new DeskSides(1, 40, 32, 32, 0);
-back.setDown(300); const farBefore = back.ended; back.setDown(50);
-small.push(...sideCases.map(([n]) => { const c = cuts[n]; return `M ${c.found} ${c.count} ${c.instances} ${c.box.join(' ')} ${c.reason || '-'} ${Math.round(c.ratio * 100)}`; }), `R ${farBefore} ${back.ended}`);
+small.push(...sideCases.map(([n]) => { const c = cuts[n]; return `M ${c.found} ${c.count} ${c.instances} ${c.box.join(' ')} ${c.reason || '-'} ${Math.round(c.ratio * 100)}`; }), `K ${[deskHeldPick([true, true], [9, 12]), deskHeldPick([false, true], [12, 9]), deskHeldPick([true, false], [9, 12]), deskHeldPick([false, false], [9, 12]), deskHeldPick([], [])].join(' ')}`);
 // v6.8.8 D0: the same grids measured (deskSideMeasure), the hand taken away by its capsules and by a person mask that is the
 // hand's own area; and one grid where hand, arm and object are one instance reaching all four edges.
 const sideGrid = ([x0, y0, x1, y1, hand]: [number, number, number, number, number]) => { const g = new Uint8Array(60 * 60); for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) g[y * 60 + x] = inSideZone(x, y) ? hand : x >= x0 && x < x1 && y >= y0 && y < y1 ? 2 : 0; return g; };
@@ -279,7 +292,6 @@ proves(id('side_cut_keeps_what_is_in_the_hand_not_the_hand'), () => {
   assert.ok(cuts['hand-and-object'].count < 20 * 18 && cuts['hand-and-object'].keep[30 * 60 + 29] === 0, 'without the hand\'s own pixels');
   assert.deepEqual([cuts.sliver.found, cuts['too-big'].found, cuts['too-small'].found], [false, false, false], 'a sliver, a much bigger and a much smaller thing are no view');
   assert.ok(cuts.sliver.count * 0.25 >= 20, 'the sliver is refused for its shape, not its area');
-  assert.deepEqual([farBefore, back.ended], [false, true], 'only something of about its size set down ends the views');
 });
 proves(id('side_cut_says_why_it_found_no_view'), () => {
   const why = Object.fromEntries(sideCases.map(([n]) => [n, cuts[n].reason]));

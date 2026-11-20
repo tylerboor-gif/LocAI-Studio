@@ -4,26 +4,30 @@
 // `ReplicaPanel` sits under the stage: the state chip (Free / Hover / Grabbed / Turning), one status line, buttons that do
 // what the hands do (Magnifier is a button only), "Select another", and, while a copy is enlarged, the two questions Ty
 // can ask TAI about it.
-// v6.8.8 D1 correction: everything about a capture and the turntable is ON THE PREVIEW (Ty's hand holds the object and
-// his eyes are on it or on the preview; from the start of a capture to its end nothing needs a click, a key or a scroll).
-//   Capture    `.replica-capture`, at the top of the preview: that a capture has started, the current prompt in large
-//              text, a row of dots (views kept in this set, of how many wanted), and under it, small, why the last try
-//              kept nothing. It starts when the object is picked up with its copy enlarged, and advances by itself.
-//   Turntable  `.replica-turntable`, at the bottom of the preview: dots for the set showing and "View 2 of 5". On the
-//              enlarged copy itself: previous and next (the left and right arrow keys do the same; the rotate gesture
-//              too) and, with a turned-over set, Turn over.
-// Under the preview only the chips that were always there remain; "See more of it" stays as a second way in.
+// v6.8.8 D1R: capture is from the hand, before any copy exists, and everything about it is ON THE PREVIEW, readable over
+// a bright or a dark picture (styles/91-v688-d1r.css). From the start of a capture to its end nothing needs a click, a
+// key or a scroll.
+//   Start      `.replica-capture-start`, top of the preview, whenever the camera runs and no capture is on: one button,
+//              "Capture what I’m holding" (the C key does the same), and under it one line about the last capture when
+//              it made no copy.
+//   Capture    `.replica-capture`, in the same place: that a capture has started, the current prompt in large text, a row
+//              of dots (views kept in this set, of how many wanted) with the view kept last shown small beside them,
+//              why the last try kept nothing, and an ✕ that discards it (Escape too).
+//   Turntable  `.replica-turntable`, bottom of the preview, for any copy on the stage: dots for the set showing, "View 2
+//              of 5", previous and next (on the enlarged copy itself when it is enlarged; the left and right arrow keys
+//              go through every view, the rotate gesture through the set showing), Turn over, and an ✕ that lets the
+//              copy go (Escape too; the same as "Let it go").
 // It renders only when the store (senses/replicaStage.ts) changes; gestures and frames never touch React state here.
 // Seam for keeping objects: `keepSlot` puts a control (a name and "Keep") beside the copy's buttons.
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { Surface, SurfaceHead, Button, ButtonRow } from '../ui';
-import { CALLOUT_SLOTS, LOOKING_LINE, QUESTIONS, SIDE_REASON_LINES, canCapture, captureDots, captureLine, replicaViews, replicaWidth, shownSide, turntableLine, turntableOf, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
+import { CALLOUT_SLOTS, CAPTURE_HAND_LOST, CAPTURE_START, CAPTURE_STARTED, LOOKING_LINE, QUESTIONS, SIDE_REASON_LINES, captureDots, captureLine, captureNewest, replicaWidth, shownSide, turntableLine, turntableOf, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
 import { shelfSlot } from '../../utils/tai/senses/replicaShelf';
 
 const LOUPE_ZOOM = 3, LOUPE_SHARE = 0.2;
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const shown = shownSide;
-const nameOf = (r: Replica) => r.name ?? (r.objectNumber != null ? `Object ${r.objectNumber}` : 'The object you lifted');
+const nameOf = (r: Replica) => r.name ?? (r.objectNumber != null ? `Object ${r.objectNumber}` : r.origin === 'capture' ? 'The object you captured' : 'The object you lifted');
 export const MODE_WORDS = { free: 'Free', hover: 'Ready to grab', grabbed: 'Grabbed', turning: 'Turning' } as const;
 /** A row of dots: `filled` of `total` (the one at `current`, from 0, is marked when given). */
 function Dots({ total, filled, current }: { total: number; filled: number; current?: number }) {
@@ -40,19 +44,25 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
   // the face is keyed, so a change remounts it and replays the short turn.
   const face = rep ? `${rep.showing}:${rep.showing === 'back' ? rep.overIndex : rep.sideIndex}:${rep.mirrored ? 'm' : 'f'}` : '', faces = useRef(new Map<string, string>()), flipped = useRef(new Set<string>());
   if (rep) { const was = faces.current.get(rep.id); if (was !== undefined && was !== face) flipped.current.add(rep.id); faces.current.set(rep.id, face); }
-  const capture = rep && s.capture?.replicaId === rep.id ? s.capture : null, table = rep ? turntableOf(rep) : null, many = !!rep && replicaViews(rep).length > 1;
-  const why = capture?.why ? SIDE_REASON_LINES[capture.why] : null, dots = rep && capture ? captureDots(rep, capture) : null;
-  // The left and right arrow keys step the turntable (not while a capture is on, and never out of a field being typed in).
-  const stepKeys = many && !capture;
+  const capture = s.capture, table = rep ? turntableOf(rep) : null, several = !!table && table.views > 1;
+  const why = capture ? (capture.handLost ? CAPTURE_HAND_LOST : capture.why ? SIDE_REASON_LINES[capture.why] : null) : null, dots = capture ? captureDots(capture) : null, newest = capture ? captureNewest(capture) : null;
+  // Keys, while the Desk Lab is showing (never out of a field being typed in, and never with a modifier):
+  //   C                 start a capture of what Ty is holding;
+  //   Escape            discard: the capture in progress, or else the copy on the stage;
+  //   left, right       go through every view of the copy on the stage (not while a capture is on).
+  const canStart = s.live && !capture, canDiscard = !!capture || !!rep, stepKeys = several && !capture;
   useEffect(() => {
-    if (!stepKeys) return;
+    if (!canStart && !canDiscard && !stepKeys) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || typingIn(e.target)) return;
-      e.preventDefault(); stage.apply({ type: 'step', dir: e.key === 'ArrowRight' ? 1 : -1 });
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || typingIn(e.target)) return;
+      if (stepKeys && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); stage.apply({ type: 'step', dir: e.key === 'ArrowRight' ? 1 : -1 }); }
+      else if (canStart && !e.repeat && !e.shiftKey && (e.key === 'c' || e.key === 'C')) { e.preventDefault(); stage.startCapture('key'); }
+      // (in the view enlarged 2×, Escape returns to the lab: that dialog's own key)
+      else if (canDiscard && e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('dialog')) { e.preventDefault(); stage.discard(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [stage, stepKeys]);
+  }, [stage, canStart, canDiscard, stepKeys]);
   return <>
     {s.moment && <div className="replica-scan" data-replica-scan style={{ left: pct(s.moment.box.x), top: pct(s.moment.box.y), width: pct(s.moment.box.w), height: pct(s.moment.box.h) }} />}
     {rep && side && <div className={`replica${arriving ? ' is-arriving' : ''}`} data-replica={rep.id} data-replica-side={rep.showing} data-replica-view={turntableOf(rep).index} data-replica-views={turntableOf(rep).views} data-replica-expanded={s.expanded ? 'yes' : 'no'} data-replica-mode={s.mode} data-replica-capturing={capture ? 'yes' : 'no'}
@@ -61,22 +71,33 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
         <img className={`replica-image${rep.mirrored ? ' is-mirrored' : ''}`} data-replica-mirrored={rep.mirrored ? 'yes' : 'no'} src={side.dataUri} alt={nameOf(rep)} draggable={false} /></div></div>
       {s.expanded && rep.callouts.map((c, i) => { const [cx, cy] = CALLOUT_SLOTS[i % CALLOUT_SLOTS.length]!; return <Button key={c.id} size="sm" variant="quiet" className="replica-callout" data-replica-callout={c.kind}
         style={{ left: pct(0.5 + cx), top: pct(0.5 + cy) }} title="Have TAI say more about this" onClick={() => stage.sayMore(c.id)}>{c.label}</Button>; })}
-      {s.expanded && many && !capture && <>
+      {s.expanded && several && !capture && <>
         <Button size="sm" variant="quiet" className="replica-step replica-step-previous" aria-label="Previous view" title="Previous view (left arrow key)" onClick={() => stage.apply({ type: 'step', dir: -1 })} data-replica-view-previous>‹</Button>
         <Button size="sm" variant="quiet" className="replica-step replica-step-next" aria-label="Next view" title="Next view (right arrow key)" onClick={() => stage.apply({ type: 'step', dir: 1 })} data-replica-view-next>›</Button>
       </>}
     </div>}
-    {rep && capture && dots && <div className="replica-capture" role="status" aria-live="polite" data-replica-capture={capture.step} data-replica-capture-by={capture.by}>
-      <p className="replica-capture-started" data-replica-capture-started>Capturing {nameOf(rep).toLowerCase()} · {capture.by === 'pickup' ? 'started when you picked it up' : 'started'} · set it down to finish</p>
-      <p className="replica-capture-prompt" data-replica-capture-prompt>{captureLine(capture)}</p>
-      <p className="replica-capture-dots" data-replica-capture-dots={`${dots.kept}/${dots.wanted}`}><Dots total={dots.wanted} filled={dots.kept} /> <span>{dots.kept} of {dots.wanted}</span></p>
-      <p className="replica-capture-why" data-replica-capture-why={capture.why ?? ''}>{why ?? '\u00a0'}</p>
+    {canStart && <div className="replica-capture-start" data-replica-capture-offer>
+      <Button variant="primary" onClick={() => stage.startCapture('button')} title="Hold something up to the camera, then press this (or the C key)." data-replica-capture-start>{CAPTURE_START}</Button>
+      {s.note && <p className="replica-capture-note" role="status" data-replica-capture-note>{s.note}</p>}
     </div>}
-    {rep && table && !capture && (s.expanded || table.views > 1) && <div className="replica-turntable" role="status" data-replica-turntable={`${table.index}/${table.of}`} data-replica-turntable-over={table.over ? 'yes' : 'no'}>
-      {s.captured?.replicaId === rep.id && <span className="replica-turntable-done" data-replica-captured={s.captured.views}>Captured · {s.captured.views} view{s.captured.views === 1 ? '' : 's'}</span>}
+    {capture && dots && <div className="replica-capture" data-replica-capture={capture.step} data-replica-capture-following={capture.following ? 'yes' : 'no'}>
+      <div role="status" aria-live="polite">
+        <p className="replica-capture-started" data-replica-capture-started>{CAPTURE_STARTED}</p>
+        <p className="replica-capture-prompt" data-replica-capture-prompt>{captureLine(capture)}</p>
+        <p className="replica-capture-dots" data-replica-capture-dots={`${dots.kept}/${dots.wanted}`}><Dots total={dots.wanted} filled={dots.kept} /> <span>{dots.kept} of {dots.wanted}</span>
+          {newest && <img className="replica-capture-kept" data-replica-capture-kept={capture.kept} src={newest.dataUri} alt="The view kept last" draggable={false} />}</p>
+        <p className="replica-capture-why" data-replica-capture-why={capture.handLost ? 'hand-lost' : capture.why ?? ''}>{why ?? '\u00a0'}</p>
+      </div>
+      <Button size="sm" variant="quiet" className="replica-dismiss" aria-label="Discard this capture" title="Discard this capture, keeping nothing (Escape)" onClick={() => stage.discard()} data-replica-capture-discard>✕</Button>
+    </div>}
+    {rep && table && !capture && <div className="replica-turntable" data-replica-turntable={`${table.index}/${table.of}`} data-replica-turntable-over={table.over ? 'yes' : 'no'}>
+      {s.captured?.replicaId === rep.id && <span className="replica-turntable-done" role="status" data-replica-captured={s.captured.views}>Captured · {s.captured.views} view{s.captured.views === 1 ? '' : 's'}</span>}
+      {several && !s.expanded && <Button size="sm" variant="quiet" className="replica-step" aria-label="Previous view" title="Previous view (left arrow key)" onClick={() => stage.apply({ type: 'step', dir: -1 })} data-replica-view-previous>‹</Button>}
       {table.of > 1 && <Dots total={table.of} filled={table.of} current={table.index - 1} />}
-      <span data-replica-turntable-line>{turntableLine(rep)}</span>
-      {s.expanded && table.hasOver && <Button size="sm" variant="quiet" className="replica-turntable-over" onClick={() => stage.apply({ type: 'flip' })} data-replica-turn-over>{table.over ? 'Turn back' : 'Turn over'}</Button>}
+      <span role="status" data-replica-turntable-line>{turntableLine(rep)}</span>
+      {several && !s.expanded && <Button size="sm" variant="quiet" className="replica-step" aria-label="Next view" title="Next view (right arrow key)" onClick={() => stage.apply({ type: 'step', dir: 1 })} data-replica-view-next>›</Button>}
+      {table.hasOver && <Button size="sm" variant="quiet" className="replica-turntable-over" onClick={() => stage.apply({ type: 'flip' })} data-replica-turn-over>{table.over ? 'Turn back' : 'Turn over'}</Button>}
+      <Button size="sm" variant="quiet" className="replica-dismiss" aria-label="Let it go" title="Let this copy go (Escape)" onClick={() => stage.discard()} data-replica-discard>✕</Button>
     </div>}
     {rep && side && s.loupe && <div className="replica-loupe" data-replica-loupe style={{ left: pct(s.loupe.x), top: pct(s.loupe.y), width: pct(LOUPE_SHARE) }}>
       <img src={side.dataUri} alt="" draggable={false} style={{ width: pct(width * LOUPE_ZOOM / LOUPE_SHARE), left: pct(0.5 - s.loupe.u * width * LOUPE_ZOOM / LOUPE_SHARE), top: pct(0.5 - s.loupe.v * (width * LOUPE_ZOOM / LOUPE_SHARE) * (side.height / Math.max(1, side.width))) }} />
@@ -93,7 +114,7 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot, onAsk }: { stag
   /** D11: Ty asks TAI about this copy with a button (a look at that object, with or without a conversation) */ onAsk?: (text: string) => void }) {
   const s = useSyncExternalStore(stage.subscribe, stage.state, stage.state);
   const rep = s.stage, look = rep?.look ?? { phase: 'none' as const };
-  const looking = s.expanded && look.phase === 'looking', table = rep ? turntableOf(rep) : null, capture = rep && s.capture?.replicaId === rep.id ? s.capture : null;
+  const looking = s.expanded && look.phase === 'looking', table = rep ? turntableOf(rep) : null;
   return <div data-replica-controls>
     {s.line && <p className="ui-note" role="status" data-replica-line>{s.line}</p>}
     {looking && <p className="ui-note" role="status" data-replica-looking><strong>{LOOKING_LINE}</strong></p>}
@@ -110,10 +131,9 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot, onAsk }: { stag
     </ButtonRow>}
     {rep && s.expanded && <Surface level={2} data-replica-panel aria-label="This object, enlarged">
       <SurfaceHead level={4} title={nameOf(rep)} help={look.phase === 'looking' ? LOOKING_LINE : look.phase === 'unavailable' || look.phase === 'failed' ? look.detail
-        : rep.notes ? 'TAI’s notes on it.' : canCapture(rep) ? 'Enlarged for you. Pick the object up to see more of it. TAI looks when you ask about it, hand it to him, or press a button below.' : 'Enlarged for you. TAI looks when you ask about it, hand it to him, or press a button below.'} />
+        : rep.notes ? 'TAI’s notes on it.' : 'Enlarged for you. TAI looks when you ask about it, hand it to him, or press a button below.'} />
       {rep.notes && rep.notes.split(/\n{2,}/).map((p, i) => <p key={i} className="ui-note" data-replica-notes>{p}</p>)}
       <ButtonRow>
-        {!capture && canCapture(rep) && <Button size="sm" variant="secondary" onClick={() => stage.startCapture('button')} data-replica-capture-start title="Or just pick the object up: LocAI keeps views of it as you turn it.">See more of it</Button>}
         <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.what) : void stage.ask(QUESTIONS.what)} data-replica-ask="what">Ask TAI what this is</Button>
         <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.label) : void stage.ask(QUESTIONS.label)} data-replica-ask="label">Ask TAI to read the label</Button>
       </ButtonRow>

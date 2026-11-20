@@ -219,21 +219,27 @@ await provesAsync({ ...C, id: 'v6873.desk.lamp_colour_change_is_no_event', sourc
   } finally { await L.close(); }
 });
 
-await provesAsync({ ...C, id: 'v6873.desk.sides_after_a_pickup_arrive_and_lift_until_stop', sourceRef: 'twin --behave desk-sides → SCENES.objectTaken: removed → deskSide (found, picture held) + deskSide (found:false, reason, ratio) → objectLift.lift {object: side} → gone after the run' }, async () => {
+await provesAsync({ ...C, id: 'v6873.desk.capture_from_the_hand_has_its_own_id_and_its_views_lift_until_stop', sourceRef: 'twin --behave desk-sides → desk {do: capture, on, from: hand} → {capturing, object ≥ 300001} → deskSide (found, picture held) + deskSide (found:false, held:false, reason) under that id, no desk event needed → objectLift.lift {object: side} → gone after the run' }, async () => {
   const L = await launcher('desk-fast,desk-sides');
   try {
     const run = track();
-    await until(() => run.sides.length >= 2, 'two tries at closer views after the pick-up');
-    const removed = run.events().find(e => e.kind === 'removed')!;
-    assert.ok(removed, 'the box was picked up');
+    await run.ready();
+    assert.deepEqual(await desk({ do: 'capture', on: true }), { capturing: false, object: 0, hands: (await desk({ do: 'capture', on: false })).hands }, 'the old form (no `from: hand`) starts nothing');
+    const began = await desk<{ capturing: boolean; object: number; hands: number }>({ do: 'capture', on: true, from: 'hand' });
+    assert.ok(began.capturing && began.object > 300000, 'a capture from the hand has an id from its own range');
+    await until(() => run.sides.length >= 2, 'two tries at views of what the hand holds');
     const [a, b] = run.sides;
-    assert.deepEqual([a!.object, b!.object], [removed.id, removed.id], 'both views belong to the object that left');
-    assert.ok(run.order.indexOf(`event:${removed.id}`) < run.order.indexOf(`side:${a!.side}`), 'after the pick-up');
-    assert.deepEqual([a!.found, a!.n, a!.width, a!.height], [true, 1, 40, 40]); assert.ok(a!.side > 200000 && a!.bytes! > 0);
-    assert.deepEqual([b!.found, b!.n, b!.bytes], [false, 1, 0], 'a try that found nothing adds nothing');
-    assert.deepEqual([b!.reason, b!.ratio], ['only-hand', 0.12], 'and says why, with the kept area against the area at rest');
+    assert.deepEqual([a!.object, b!.object], [began.object, began.object], 'both tries belong to the capture, not to a desk object');
+    assert.ok(!run.events().some(e => e.id === began.object), 'no desk event has that id');
+    assert.ok(run.frames.some(f => (f as { held?: { object: number } }).held?.object === began.object), 'frames say a capture is on');
+    assert.deepEqual([a!.found, a!.held, a!.n, a!.width, a!.height], [true, true, 1, 40, 40]); assert.ok(a!.side > 200000 && a!.bytes! > 0);
+    assert.deepEqual([b!.found, b!.held, b!.n, b!.bytes], [false, false, 1, 0], 'a try that found nothing adds nothing');
+    assert.deepEqual([b!.reason, b!.ratio], ['only-hand', -1], 'and says why; there is no size at rest to compare with');
     assert.deepEqual(['reason' in a!, 'ratio' in a!], [false, false], 'a found view carries no reason');
     assert.ok(b!.side > a!.side);
+    const again = await desk<{ object: number }>({ do: 'capture', on: true, from: 'hand' });
+    assert.equal(again.object, began.object + 1, 'the next capture is another object');
+    assert.deepEqual([(await desk<{ capturing: boolean; object: number }>({ do: 'capture', on: false })).capturing], [false]);
     const got = await lift(a!.side);
     assert.equal(got.found, true); assert.deepEqual([got.width, got.height, got.camera], [40, 40, 'desk-memory']);
     assert.deepEqual([...Buffer.from(got.cutout!, 'base64').subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);

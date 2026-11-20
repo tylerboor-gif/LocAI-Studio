@@ -8,9 +8,9 @@ for path in CommandLine.arguments.dropFirst() {
     guard let data = FileManager.default.contents(atPath: path), let clip = deskDecodeClip(data) else { out.append("BAD \(path)"); continue }
     let name = (path as NSString).lastPathComponent
     out.append("CLIP \(name)")
-    // a "sides-" clip is a held object's hands: the capture tracker runs on it (desk-memory.mjs deskSidesLines), capture
-    // on from the start, never for "sides-off", from 2 s for "sides-later"
-    out.append(contentsOf: name.hasPrefix("sides-") ? deskSidesLines(clip, restArea: 40, captureAt: name.hasPrefix("sides-off") ? -1 : name.hasPrefix("sides-later") ? 2000 : 0) : deskReplayLines(clip))
+    // a "held-" clip is the hands of a capture from the hand: the tracker runs on it (desk-memory.mjs deskHeldLines); in
+    // "held-opens" the hand holds something only until 3 s
+    out.append(contentsOf: name.hasPrefix("held-") ? deskHeldLines(clip, holdsUntil: name.hasPrefix("held-opens") ? 3000 : Double.infinity) : deskReplayLines(clip))
 }
 // a 40 x 30 crop: instance 1 is a block at (10..<26, 8..<20), instance 2 fills the whole crop's border (the desk)
 var labels = [UInt8](repeating: 0, count: 40 * 30)
@@ -36,10 +36,9 @@ for (x0, y0, x1, y1, hand) in [(0, 0, 0, 0, 1), (28, 22, 48, 40, 1), (26, 35, 58
     let c = deskSideCut(labels: g, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5)
     out.append("M \(c.found) \(c.count) \(c.instances) \(c.x0) \(c.y0) \(c.x1) \(c.y1) \(c.reason.isEmpty ? "-" : c.reason) \(Int((c.ratio * 100).rounded()))")
 }
-let back = DeskSides(object: 1, restArea: 40, x: 32, y: 32, tMs: 0)
-back.setDown(area: 300); let farBefore = back.ended
-back.setDown(area: 50)
-out.append("R \(farBefore) \(back.ended)")
+// v6.8.8 D1R: which of the hands tried is the one holding something (deskHeldPick)
+let picks = [deskHeldPick(held: [true, true], palms: [9, 12]), deskHeldPick(held: [false, true], palms: [12, 9]), deskHeldPick(held: [true, false], palms: [9, 12]), deskHeldPick(held: [false, false], palms: [9, 12]), deskHeldPick(held: [], palms: [])]
+out.append("K \(picks.map { String($0) }.joined(separator: " "))")
 // v6.8.8 D0: the same grids measured (deskSideMeasure): the hand taken away by its capsules, then by a person mask that is
 // the hand's own area; and one grid where hand, arm and object are one instance reaching all four edges (skipped as the desk).
 let personHand = (0..<3600).map { inSideZone($0 % 60, $0 / 60) ? UInt8(1) : UInt8(0) }

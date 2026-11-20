@@ -17,7 +17,7 @@ const row = (event, metrics, runId = 'run-1') => ({ event, runId, at: ++clock, m
 const measure = (o = {}) => row('desk-side-measure', { closeUp: false, found: false, hands: 1, cropShare: 0.08, cropInstances: 3, frameInstances: 5, cropGrip: 1, frameGrip: 2, cropSpanning: 1, frameSpanning: 0,
   largestHandShare: 0.6, personOnHand: 0.1, ms: 150, lift: 1.5, cropSpanShare: 0.4, cropSurface: 0, noForeground: 'spanning', cropPalmWhy: 'no-foreground', cropPalmRatio: -1, cropCapsWhy: 'no-foreground', cropCapsRatio: -1, cropPersonWhy: 'no-person', cropPersonRatio: -1,
   frameCapsWhy: 'too-big', frameCapsRatio: 7.5, framePersonWhy: 'kept', framePersonRatio: 1.2, ...o });
-const side = (o = {}) => row('desk-side', { number: 1, added: false, sides: 1, found: false, noForeground: true, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, ratio: -1, ...o });
+const side = (o = {}) => row('desk-side', { number: 1, added: false, sides: 1, found: false, noForeground: true, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, ratio: -1, held: true, following: true, hands: 1, ...o });
 
 function standIn(rows, identity, o = {}) {
   return async (url) => {
@@ -86,9 +86,9 @@ test('close-up camera: reads the same run without a question; NOT RUN with no cl
 });
 
 // ── v6.8.8 D1: stage desk-3, parts capture and turntable ──
-const capture = (o = {}) => row('desk-capture', { number: 1, views: 6, round: 4, over: 1, tried: 9, kept: 5, ms: 42000, byPickup: true, byPointHold: false, byButton: false, idle: true, full: false, setDown: false, closed: false, stopped: false, startedByPickup: true, startedByButton: false,
-  noForeground: 1, onlyHand: 0, mostlyHand: 1, tooSmall: 0, tooBig: 0, blurry: 1, sameView: 1, noMask: 0, ...o });
-const turn = (o = {}) => row('desk-turntable', { number: 1, index: 1, of: 3, views: 4, over: false, flip: false, byGesture: true, byButton: false, kept: false, ...o });
+const capture = (o = {}) => row('desk-capture', { number: 1, views: 6, round: 4, over: 1, tried: 9, kept: 6, ms: 42000, copy: true, byButton: true, byKey: false, idle: false, full: false, released: true, handGone: false, discarded: false, stopped: false,
+  handsAtStart: 1, followed: true, lost: 0, notHeld: 3, noForeground: 1, onlyHand: 0, mostlyHand: 1, tooSmall: 0, tooBig: 0, blurry: 1, sameView: 1, noMask: 0, ...o });
+const turn = (o = {}) => row('desk-turntable', { number: 1, index: 1, of: 3, views: 4, over: false, flip: false, byGesture: false, byButton: true, kept: false, captured: true, ...o });
 
 /** Numbered steps: a heading with the owner time, then one line a step, numbered from 1 with no gap; every press named
  *  by its full path; no line long enough to wrap twice. */
@@ -100,22 +100,33 @@ function numberedSteps(steps, minutes) {
   for (const l of steps) { assert.ok(l.length <= 150, `one line each (${l.length}): ${l}`); assert.ok(!l.includes('\n')); }
   for (const l of steps) if (/\bpress\b/i.test(l) && !/arrow key|Return/.test(l)) assert.ok(l.includes('LocAI › Hub › Test Lab › Desk Lab › '), `the full path to what is pressed: ${l}`);
 }
+/** v6.8.8 D1R (Ty could not do most of the old steps): nothing a step asks for depends on selecting, lifting, enlarging
+ *  or a gesture. */
+const NEEDS_THE_OLD_FLOW = /\bpoint(ing)? at\b|\bkeep pointing\b|copy lifts|\blift\b|\benlarge|pull them apart|close (a|both) hands?|turn your wrist|roll your wrist|\bswipe\b|\bshove\b|Select another|wait for its number|work area|mark the corners|See more of it|pick it up again to add/i;
 
-test('desk-3 capture: numbered steps, the VM off first, nothing to do before an object is in view; one question; three objects pass', async () => {
+test('desk-3 capture: numbered steps from the hand, nothing selected, lifted, enlarged or gestured; one question; three objects pass', async () => {
   numberedSteps(CAPTURE_STEPS, 6);
-  assert.match(CAPTURE_STEPS[1], /switch the sandbox VM off/, 'the VM off, at the top');
+  assert.match(CAPTURE_STEPS[1], /close spare browser tabs/, 'close spare tabs, at the top (his last run showed the memory line with the sandbox VM off)');
+  assert.match(CAPTURE_STEPS[1], /LocAI › Hub › Test Lab › Desk Lab › Camera › Gesture sensitivity on Normal/, 'and gesture sensitivity stays on Normal, so receipts compare');
+  assert.ok(!CAPTURE_STEPS.some(l => /sandbox VM off|switch the sandbox/i.test(l)), 'it no longer tells him to switch off a VM that was off');
+  for (const l of CAPTURE_STEPS) assert.doesNotMatch(l, NEEDS_THE_OLD_FLOW, l);
   const at = re => CAPTURE_STEPS.findIndex(l => re.test(l));
-  assert.ok(at(/Put object 1 on the desk/) < at(/copy lifts off/) && at(/copy lifts off/) < at(/enlarged/) && at(/enlarged/) < at(/Pick the object up/), 'the object first; its copy is enlarged only after it has lifted; then the object is picked up');
-  assert.ok(!CAPTURE_STEPS.some(l => /See more of it|Next step|press Done/i.test(l)), 'no button during a capture');
-  assert.match(CAPTURE_STEPS[at(/Pick the object up/)], /touch nothing/);
+  assert.ok(at(/Camera › Start/) < at(/hold it up to the camera/) && at(/hold it up to the camera/) < at(/Capture what I’m holding/) && at(/Capture what I’m holding/) < at(/touch nothing/) && at(/touch nothing/) < at(/Set the object down/), 'start the camera, hold it up, press the one control, follow the picture, set it down');
+  assert.match(CAPTURE_STEPS[at(/Capture what I’m holding/)], /LocAI › Hub › Test Lab › Desk Lab › the camera picture › Capture what I’m holding \(or the C key\)/);
+  assert.match(CAPTURE_STEPS[at(/Set the object down/)], /prints “object 1 of 3 done”/);
+  assert.ok(!CAPTURE_STEPS.some(l => /Next step|press Done/i.test(l)), 'no button during a capture');
   assert.ok(ASK_CAPTURE.length < 110 && /\(y\/s\)$/.test(ASK_CAPTURE), 'the question itself is one short line');
   assert.equal((await captureStep(ctx([], ['y'], { down: true }))).code, 'LOCAI_NOT_RUNNING');
   assert.equal((await captureStep(ctx([], ['y'], { noAsk: true }))).code, 'OWNER_CHECK_NEEDED');
   assert.equal((await captureStep(ctx([], ['s']))).code, 'OWNER_SKIPPED');
   assert.deepEqual(pair(await captureStep(ctx([]))), ['not-run', 'NO_CAPTURE_RECORDED']);
-  // object 1 captured twice (the last capture counts), 2 by pointing, 3 with the button and set down early
-  const rows = [capture({ views: 2, round: 1, over: 0, kept: 1, ms: 9000 }), capture(), capture({ number: 2, views: 12, round: 8, over: 3, tried: 14, kept: 11, ms: 80000, byPickup: false, byPointHold: true, idle: false, full: true, blurry: 3 }),
-    capture({ number: 3, views: 4, round: 3, over: 0, tried: 5, kept: 3, ms: 30000, byPickup: false, byButton: true, idle: false, setDown: true, startedByPickup: false, startedByButton: true, sameView: 0, blurry: 0 })];
+  // five captures: one that never saw anything held (idle, no copy), one discarded, then three objects: set down, all
+  // twelve views, and the hand taken out of the picture
+  const rows = [capture({ number: 1, views: 0, round: 0, over: 0, tried: 4, kept: 0, ms: 30000, copy: false, released: false, idle: true, handsAtStart: 2, followed: false, notHeld: 4, noForeground: 0, onlyHand: 4, mostlyHand: 0, blurry: 0, sameView: 0 }),
+    capture({ number: 2, views: 2, round: 1, over: 0, tried: 3, kept: 2, ms: 9000, copy: false, released: false, discarded: true, byButton: false, byKey: true, notHeld: 0, noForeground: 0, mostlyHand: 0, blurry: 1, sameView: 0 }),
+    capture({ number: 3 }),
+    capture({ number: 4, views: 12, round: 8, over: 3, tried: 15, kept: 12, ms: 80000, released: false, full: true, handsAtStart: 2, lost: 2, notHeld: 0, blurry: 3, noForeground: 0, mostlyHand: 0, sameView: 0 }),
+    capture({ number: 5, views: 4, round: 3, over: 0, tried: 5, kept: 4, ms: 30000, released: false, handGone: true, handsAtStart: 0, lost: 1, notHeld: 0, noForeground: 0, mostlyHand: 0, blurry: 0, sameView: 1 })];
   rows.push(side({ sharp: 6, handShare: 0.4, difference: -1, palms: 0.4, behind: 0.1 }), side({ sharp: 2, handShare: 0.6, difference: 0.2, palms: 3, behind: 0.3 }), side({ sharp: -1, handShare: 0.9, difference: -1, palms: 14, behind: 0.5, tooBig: true }),
     side({ difference: 0.01, palms: 12 }), side({ difference: 0.02, palms: 1 }), side({ difference: 0.079 }), side({ difference: 0.08, palms: 20, tooBig: true }));
   const c = ctx(rows), r = await captureStep(c);
@@ -124,24 +135,29 @@ test('desk-3 capture: numbered steps, the VM off first, nothing to do before an 
   assert.deepEqual([r.metrics.medianSharp, r.metrics.medianHandShare, r.metrics.medianDifference], [4, 0.6, 0.08], 'the numbers the gates read, over the tries that reached each gate');
   assert.deepEqual(pair(r), ['pass', 'CAPTURED_THREE']);
   const m = r.metrics;
-  assert.deepEqual([m.captures, m.objects, m.objectsCaptured, m.views1, m.views2, m.views3, m.ms1, m.ms2, m.ms3], [4, 3, 3, 6, 12, 4, 42000, 80000, 30000], 'views kept and time, per object');
-  assert.deepEqual([m.tried, m.kept, m.medianViews, m.medianRound, m.medianOver, m.medianMs, m.maxMs], [37, 20, 6, 4, 1, 36000, 80000]);
-  assert.deepEqual([m.noForeground, m.mostlyHand, m.blurry, m.sameView, m.tooBig], [4, 4, 5, 3, 0], 'reasons for the tries that kept nothing, summed');
-  assert.deepEqual([m.byPickup, m.byPointHold, m.byButton, m.endedIdle, m.endedFull, m.endedSetDown, m.endedClosed, m.startedByPickup, m.startedByButton], [2, 1, 1, 2, 1, 1, 0, 3, 1], 'how each was lifted, ended and started');
-  // D1 correction: what the planner tunes from
+  assert.deepEqual([m.captures, m.objectsCaptured, m.copies, m.views1, m.views2, m.views3, m.ms1, m.ms2, m.ms3], [5, 3, 3, 6, 12, 4, 42000, 80000, 30000], 'captures, objects captured, and views kept and time for each of the three');
+  assert.deepEqual([m.tried, m.kept, m.medianViews, m.medianRound, m.medianOver, m.medianMs, m.maxMs], [36, 24, 4, 3, 0, 30000, 80000]);
+  assert.deepEqual([m.noForeground, m.onlyHand, m.mostlyHand, m.blurry, m.sameView, m.tooBig], [1, 4, 1, 5, 2, 0], 'each reason’s count for the tries that kept nothing');
+  assert.deepEqual([m.endedIdle, m.endedFull, m.endedReleased, m.endedHandGone, m.endedDiscarded, m.endedStopped, m.byButton, m.byKey], [1, 1, 1, 1, 1, 0, 4, 1], 'how each capture ended and started');
+  assert.deepEqual([m.handsAtStart0, m.handsAtStart1, m.handsAtStart2, m.lost, m.neverFollowed, m.notHeld], [1, 2, 2, 3, 1, 7], 'hands in view at the start; how often the followed hand was lost; captures where no hand was ever followed; tries with nothing held');
+  // the spreads the planner tunes from
   assert.deepEqual([m.diffUnder002, m.diff002To008, m.diffOver008], [1, 2, 2], 'the difference over tries: under 0.02, 0.02 to 0.08, 0.08 and over');
   assert.deepEqual([m.palmsUnder1, m.palms1To4, m.palms4To12, m.palmsOver12, m.medianPalms, m.medianPalmsTooBig, m.medianBehind], [1, 2, 1, 2, 7.5, 17, 0.3], 'the kept area in square palms: its spread, its median, and its median over the tries refused as too big');
   assert.equal(L.CAPTURE_PASS_VIEWS, 4);
-  assert.deepEqual(pair(L.classifyCapture([capture(), capture({ number: 2 }), capture({ number: 3, views: 3 })])), ['fail', 'FEWER_THAN_THREE_CAPTURED'], 'an object with under four views is not captured');
+  assert.deepEqual(pair(L.classifyCapture([capture(), capture({ number: 2 }), capture({ number: 3, views: 3 })])), ['fail', 'FEWER_THAN_THREE_CAPTURED'], 'a capture with under four views is not an object captured');
+  assert.deepEqual(pair(L.classifyCapture([capture(), capture({ number: 2 }), capture({ number: 3, copy: false, discarded: true })])), ['fail', 'FEWER_THAN_THREE_CAPTURED'], 'nor one that made no copy');
   assert.deepEqual(pair(L.classifyCapture([capture(), capture({ number: 2 })])), ['fail', 'FEWER_THAN_THREE_CAPTURED']);
 });
 
-test('desk-3 capture: it says "object 1 of 3 done" as each capture ends, while the question waits', async () => {
+test('desk-3 capture: it says "object N of 3 done" as each capture ends, while the question waits', async () => {
   const said = new Set();
   assert.deepEqual(L.captureProgress([], said), []);
-  assert.deepEqual(L.captureProgress([capture({ number: 7, views: 2 })], said), ['  object 1 of 3: 2 views so far, 4 wanted. Enlarge its copy and pick it up again to add more.']);
-  assert.deepEqual(L.captureProgress([capture({ number: 7, views: 2 }), capture({ number: 7, views: 5 }), capture({ number: 9, views: 4 })], said), ['  object 1 of 3 done: 5 views kept.', '  object 2 of 3 done: 4 views kept.'], 'only what is new; the place in this run, never the desk’s own number');
-  assert.deepEqual(L.captureProgress([capture({ number: 7, views: 2 }), capture({ number: 7, views: 5 }), capture({ number: 9, views: 4 }), capture({ number: 3, views: 6 }), capture({ number: 4, views: 6 })], said), ['  object 3 of 3 done: 6 views kept.'], 'a fourth object is not counted');
+  const poor = capture({ views: 2 }), none = capture({ number: 2, views: 0, copy: false }), gone = capture({ number: 3, views: 5, copy: false, discarded: true });
+  assert.deepEqual(L.captureProgress([poor], said), ['  object 1 of 3: that capture kept 2 views, 4 wanted. Hold it up and capture it again.']);
+  assert.deepEqual(L.captureProgress([poor, none, gone, capture({ number: 4, views: 5 }), capture({ number: 5, views: 4 })], said),
+    ['  object 1 of 3: that capture kept no view, so it made no copy. Hold it up and capture it again.', '  object 1 of 3: that capture was discarded. Hold it up and capture it again.', '  object 1 of 3 done: 5 views kept.', '  object 2 of 3 done: 4 views kept.'], 'only what is new; its place in this run');
+  assert.deepEqual(L.captureProgress([poor, none, gone, capture({ number: 4, views: 5 }), capture({ number: 5, views: 4 }), capture({ number: 6 }), capture({ number: 7 }), capture({ number: 8, views: 1 })], said), ['  object 3 of 3 done: 6 views kept.'], 'after the third, nothing more is asked for');
+  for (const l of [...L.captureProgress([poor, none, gone], new Set())]) assert.doesNotMatch(l, NEEDS_THE_OLD_FLOW, l);
   // through the step itself: the rows are polled while the question is on the screen, and the lines are printed
   const c = ctx([capture(), capture({ number: 2 }), capture({ number: 3 })], ['y'], { pollMs: 10, answerAfterMs: 120 });
   const r = await captureStep(c);
@@ -150,27 +166,36 @@ test('desk-3 capture: it says "object 1 of 3 done" as each capture ends, while t
   for (const l of c.printed) assert.ok(!/\d{5,}/.test(l), 'no ids or times in what is printed');
 });
 
-test('desk-3 turntable: numbered steps and one question; every view by gesture, and a kept copy turned', async () => {
+test('desk-3 turntable: numbered steps with no gesture and one question; every view by the arrow keys, and a kept copy stepped', async () => {
   numberedSteps(TURNTABLE_STEPS, 4);
+  for (const l of TURNTABLE_STEPS) assert.doesNotMatch(l, NEEDS_THE_OLD_FLOW, l);
+  const at = re => TURNTABLE_STEPS.findIndex(l => re.test(l));
+  assert.ok(at(/right arrow key until/) < at(/› Keep/) && at(/› Keep/) < at(/› Let it go/) && at(/› Let it go/) < at(/Open .*What’s kept on this Mac\.$/) && at(/Open .*What’s kept on this Mac\.$/) < at(/› Put on the stage/) && at(/› Put on the stage/) < at(/right arrow key again/), 'the arrow keys, Keep, Let it go, Kept objects › What’s kept on this Mac › Put on the stage, the arrow keys again');
+  assert.match(TURNTABLE_STEPS[at(/› Put on the stage/)], /LocAI › Hub › Test Lab › Desk Lab › Kept objects › What’s kept on this Mac › Put on the stage/);
+  assert.ok(ASK_TURNTABLE.length < 110 && /\(y\/s\)$/.test(ASK_TURNTABLE));
   assert.equal((await turntableStep(ctx([], ['s']))).code, 'OWNER_SKIPPED');
   assert.deepEqual(pair(await turntableStep(ctx([]))), ['not-run', 'NO_TURN_RECORDED']);
-  // a copy with three round views and one turned over: all four brought round by the hands; then the kept copy by button
-  const whole = [turn({ index: 2 }), turn({ index: 3 }), turn({ index: 1 }), turn({ index: 1, of: 1, over: true, flip: true })];
-  const keptRows = [turn({ number: -1, kept: true, byGesture: false, byButton: true, index: 2 }), turn({ number: -1, kept: true, byGesture: false, byButton: true, index: 3 })];
+  // the copy of capture 3, three round views and one turned over: the right arrow key brings all four round; then the kept copy
+  const whole = [turn({ number: 3, index: 2 }), turn({ number: 3, index: 3 }), turn({ number: 3, index: 1, of: 1, over: true, flip: true }), turn({ number: 3, index: 1, flip: true })];
+  const keptRows = [turn({ number: -1, kept: true, captured: false, index: 2 }), turn({ number: -1, kept: true, captured: false, index: 3 })];
   const c = ctx([...whole, ...keptRows]), r = await turntableStep(c);
   assert.deepEqual(c.asked, [ASK_TURNTABLE], 'one question, at the end');
   assert.deepEqual(c.printed, TURNTABLE_STEPS, 'the steps are printed first');
-  assert.deepEqual(pair(r), ['pass', 'TURNED_AND_RESTORED']);
+  assert.deepEqual(pair(r), ['pass', 'KEYS_SHOWED_EVERY_VIEW_AND_RESTORED']);
   const m = r.metrics;
-  assert.deepEqual([m.steps, m.turnOvers, m.byGesture, m.byButton, m.copiesTurned, m.copiesEveryViewByGesture, m.bestViews, m.bestViewsByGesture, m.keptSteps, m.keptViews, m.keptViewsSeen], [5, 1, 4, 2, 1, 1, 4, 4, 2, 4, 2]);
-  assert.deepEqual(pair(L.classifyTurntable(whole.slice(0, 2))), ['fail', 'NOT_EVERY_VIEW_BY_GESTURE'], 'two of four views by gesture');
-  assert.deepEqual(pair(L.classifyTurntable(whole.map(x => ({ ...x, metrics: { ...x.metrics, byGesture: false, byButton: true } })))), ['fail', 'NOT_EVERY_VIEW_BY_GESTURE'], 'buttons do not count as the gesture');
-  assert.deepEqual(pair(L.classifyTurntable(whole)), ['fail', 'NO_KEPT_TURNTABLE_TURNED'], 'no kept copy turned');
-  assert.deepEqual(pair(L.classifyTurntable([...whole, turn({ number: -1, kept: true, views: 1, of: 1 })])), ['fail', 'NO_KEPT_TURNTABLE_TURNED'], 'a kept copy that came back with one view has no turntable');
+  assert.deepEqual([m.steps, m.turnOvers, m.byGesture, m.byButton, m.copiesTurned, m.capturedCopiesTurned, m.copiesEveryViewByKey, m.bestViews, m.bestViewsByKey, m.keptSteps, m.keptViews, m.keptViewsSeen], [4, 2, 0, 6, 1, 1, 1, 4, 4, 2, 4, 2]);
+  assert.deepEqual(pair(L.classifyTurntable(whole.slice(0, 2))), ['fail', 'NOT_EVERY_VIEW_BY_KEY'], 'two of four views shown');
+  // a gesture is never needed, and steps by gesture are only counted: they do not stand in for the keys
+  const byHand = whole.map(x => ({ ...x, metrics: { ...x.metrics, byGesture: true, byButton: false } }));
+  assert.deepEqual([pair(L.classifyTurntable([...byHand, ...keptRows])), L.classifyTurntable([...byHand, ...keptRows]).metrics.byGesture], [['fail', 'NOT_EVERY_VIEW_BY_KEY'], 4]);
+  // a copy lifted by pointing has one picture: stepping one is not this part's proof, and it is not mixed up with capture 3's copy
+  assert.deepEqual(pair(L.classifyTurntable([...whole.slice(0, 2), turn({ number: 3, captured: false, index: 1, of: 1, over: true }), turn({ number: 3, captured: false, index: 1 }), ...keptRows])), ['fail', 'NOT_EVERY_VIEW_BY_KEY']);
+  assert.deepEqual(pair(L.classifyTurntable(whole)), ['fail', 'NO_KEPT_TURNTABLE_TURNED'], 'no kept copy stepped');
+  assert.deepEqual(pair(L.classifyTurntable([...whole, turn({ number: -1, kept: true, captured: false, views: 1, of: 1 })])), ['fail', 'NO_KEPT_TURNTABLE_TURNED'], 'a kept copy that came back with one view has no turntable');
 });
 
 test('desk-3 capture and turntable receipts: numbers and codes only, within 64; stage order', () => {
-  for (const [n, r] of [['capture', L.classifyCapture([capture(), capture({ number: 2 }), capture({ number: 3 })])], ['turntable', L.classifyTurntable([turn(), turn({ number: -1, kept: true })])]]) {
+  for (const [n, r] of [['capture', L.classifyCapture([capture(), capture({ number: 2 }), capture({ number: 3 })])], ['turntable', L.classifyTurntable([turn(), turn({ number: -1, kept: true, captured: false })])]]) {
     assert.ok(Object.keys(r.metrics).length <= 64, `${n}: ${Object.keys(r.metrics).length} metrics`);
     const clean = sanitizeResult(n, { ...r, durationMs: 1 });
     assert.deepEqual(Object.keys(clean.metrics), Object.keys(r.metrics), `${n}: nothing dropped by the sanitizer`);

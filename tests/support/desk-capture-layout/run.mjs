@@ -1,5 +1,6 @@
-// v6.8.8 D1 correction — opens ./entry.tsx (the real Desk Lab, the app's stylesheet) in headless Chrome at 1400 x 1100 with
-// a capture on, and prints the measured boxes as one line of JSON. Run by tests/mounted-ui/v688-desk-capture-layout.ts.
+// v6.8.8 D1R — opens ./entry.tsx (the real Desk Lab, the app's stylesheet) in headless Chrome at 1400 x 1100, runs a
+// capture from the hand, and prints the measured boxes as one line of JSON; then the colours of what is read on the
+// preview, in the light and in the dark colour scheme (`colours`). Run by tests/mounted-ui/v688-desk-capture-layout.ts.
 // The browser: Playwright's Chromium where Playwright is installed (the builders' Linux container); otherwise an installed
 // Chrome, Chromium or Edge (CHROME_PATH, or the usual macOS and Linux places) started headless and driven over its
 // DevTools socket. Prints {"notRun": "..."} when there is neither (that is not a pass). Nothing is written into the
@@ -42,11 +43,22 @@ async function overDevTools(exe, url, profile) {
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1100, deviceScaleFactor: 1, mobile: false }, sessionId);
     await send('Page.navigate', { url }, sessionId);
-    const expression = `(async () => { const end = Date.now() + 20000; while (!(window.deskLayout && document.querySelector('[data-desk-stage]'))) { if (Date.now() > end) throw new Error('the Desk Lab did not mount'); await new Promise(r => setTimeout(r, 100)); } return JSON.stringify(await window.deskLayout.run()); })()`;
-    const out = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
-    if (out.exceptionDetails) throw new Error(String(out.exceptionDetails.exception?.description ?? out.exceptionDetails.text).split('\n')[0]);
+    const evaluate = async expression => {
+      const out = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
+      if (out.exceptionDetails) throw new Error(String(out.exceptionDetails.exception?.description ?? out.exceptionDetails.text).split('\n')[0]);
+      return JSON.parse(out.result.value);
+    };
+    const result = await evaluate(`(async () => { const end = Date.now() + 20000; while (!(window.deskLayout && document.querySelector('[data-desk-stage]'))) { if (Date.now() > end) throw new Error('the Desk Lab did not mount'); await new Promise(r => setTimeout(r, 100)); } return JSON.stringify(await window.deskLayout.run()); })()`);
+    const colours = [];
+    for (const what of ['capture', 'copy']) {
+      await evaluate(`(async () => { await window.deskLayout.show(${JSON.stringify(what)}); return 'null'; })()`);
+      for (const scheme of ['light', 'dark']) {
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }, sessionId);
+        colours.push({ what, scheme, ...(await evaluate(`JSON.stringify(window.deskLayout.colours())`)) });
+      }
+    }
     sock.close();
-    return JSON.parse(out.result.value);
+    return { ...result, colours };
   } finally { const gone = new Promise(r => child.once('exit', r)); child.kill('SIGKILL'); await Promise.race([gone, new Promise(r => setTimeout(r, 3000))]); }
 }
 
@@ -77,7 +89,12 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => !!window.deskLayout && !!document.querySelector('[data-desk-stage]'), null, { timeout: 20_000 });
     const result = await page.evaluate(() => window.deskLayout.run());
-    say({ ...result, errors, browser: 'playwright' });
+    const colours = [];
+    for (const what of ['capture', 'copy']) {
+      await page.evaluate(w => window.deskLayout.show(w), what);
+      for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); colours.push({ what, scheme, ...(await page.evaluate(() => window.deskLayout.colours())) }); }
+    }
+    say({ ...result, colours, errors, browser: 'playwright' });
   } else {
     const exe = systemBrowser();
     if (!exe) { say({ notRun: 'Playwright’s Chromium did not start and no other browser was found' }); }

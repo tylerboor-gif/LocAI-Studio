@@ -6,15 +6,18 @@
 //          [x, y] pairs, 0–1 of the analysed frame, in the order near-left, near-right, far-right, far-left) every frame
 //          message carries `desk: DeskStatus`, and after each event a separate message `{ deskObject: DeskObjectInfo }`
 //          follows (same `id` as the event) once Apple's foreground mask has looked at that part of the picture.
-//          Guided capture (v6.8.8 D1; it replaces D5 "more sides"): after a "removed" event, and only while the Desk Lab
-//          has capture on (`desk {do: 'capture', on: true}`), LocAI Senses tries views of that object while the hand
-//          holding it is in view and steady (at least 1.2 s apart, up to 11 kept, until it is set down again); each try
-//          sends `{ deskSide: DeskSideInfo }` (`object` = the removed event's id). A kept view's picture is held under
-//          `side` for the lift; a try that kept nothing adds nothing and says why (`reason`, `ratio`). No model decides.
+//          Capture from the hand (v6.8.8 D1R; it replaces the D1 capture a "removed" event started): while the Desk Lab
+//          has one on (`desk {do: 'capture', on: true, from: 'hand'}`), with or without a work area, LocAI Senses follows
+//          the hand that holds something and tries views of what it holds while that hand is in view and steady (at
+//          least 1.2 s apart, up to 12 kept); every frame message then carries `held` (the capture's id, whether a hand
+//          is followed, how often it was lost), and each try sends `{ deskSide: DeskSideInfo }` (`object` = the
+//          capture's own id, 300001 on; never a desk object's). A kept view's picture is held under `side` for the
+//          lift; a try that kept nothing adds nothing and says why (`reason`). No desk event starts or ends it. No
+//          model decides.
 //   desk   {do: 'corners', corners | null}   mark the work area again (null: desk memory off)        → { corners: boolean }
 //          {do: 'relearn'}                   learn the desk again                                     → { relearning: boolean }
 //          {do: 'point', x, y, avoid?}       what is at this spot of the frame (Ty points at it)      → DeskObjectInfo (id ≥ 100000)
-//          {do: 'capture', on}               v6.8.8 D1: guided capture on or off                      → { capturing, holding }
+//          {do: 'capture', on, from: 'hand'} v6.8.8 D1R: start a capture from the hand (on false: end) → { capturing, object, hands }
 //          {do: 'snapshot'}                  what desk memory sees now, grids at analysis size        → DeskSnapshot
 //          {do: 'clip', seconds}             record brightness grids and joints to the exchange dir   → { recorded, file, frames, bytes }
 //   replay {file}                            play a saved clip through desk memory instead of the camera (same messages, `replay: true`)
@@ -45,9 +48,10 @@ export type DeskSideReason = 'no-foreground' | 'only-hand' | 'too-small' | 'too-
    *  too like the last kept view ('too-small' also: the kept box's short side under 48 picture pixels) */
   | 'mostly-hand' | 'blurry' | 'same-view';
 /** One try at a view of a picked-up object (guided capture). */
-export interface DeskSideInfo { /** the "removed" event's id (the object that was picked up) */ object: number; /** the id the view is held under for `lift {object}` */ side: number;
-  /** views found so far for this pick-up (at most 4) */ n: number; found: boolean; width?: number; height?: number; bytes?: number;
-  /** when found is false: why */ reason?: DeskSideReason; /** when found is false: the area kept against the object's area at rest, 2 places (-1 unknown) */ ratio?: number;
+export interface DeskSideInfo { /** v6.8.8 D1R: the capture's own id in LocAI Senses (never a desk object's) */ object: number; /** the id the view is held under for `lift {object}` */ side: number;
+  /** views kept so far in this capture */ n: number; found: boolean; width?: number; height?: number; bytes?: number;
+  /** when found is false: why */ reason?: DeskSideReason; /** always -1 since v6.8.8 D1R (a capture from the hand has no size at rest) */ ratio?: number;
+  /** v6.8.8 D1R: the hand tried holds something that is not hand; a hand is followed after this try; hands in view at the try */ held?: boolean; following?: boolean; hands?: number;
   /** v6.8.8 D1, the numbers the gates read (-1 when the try ended before that gate): sharpness in gray levels, the share
    *  of what was in the grip that was hand, the difference from the last kept view (0–1) */ sharp?: number; handShare?: number; difference?: number;
   /** v6.8.8 D1 correction (-1 when the cut was not reached): the kept area in square palm lengths of the holding hand;
@@ -118,13 +122,15 @@ export interface DeskRecords {
    *  it ended (one flag), and a count of tries for each reason nothing was kept. The probe stage `desk-3` reads these.
    *  D1 correction: `idle` (no new view for CAPTURE_IDLE_MS on the last step) replaces `done` (there is no Done button);
    *  how it started: `startedByPickup` (the object was picked up with its copy enlarged) or `startedByButton`. */
-  'desk-capture': { number: number; views: number; round: number; over: number; tried: number; kept: number; ms: number; byPickup: boolean; byPointHold: boolean; byButton: boolean;
-    idle: boolean; full: boolean; setDown: boolean; closed: boolean; stopped: boolean; startedByPickup: boolean; startedByButton: boolean;
+  'desk-capture': { number: number; views: number; round: number; over: number; tried: number; kept: number; ms: number; /** a copy was made from its views */ copy: boolean; byButton: boolean; byKey: boolean;
+    idle: boolean; full: boolean; released: boolean; handGone: boolean; discarded: boolean; stopped: boolean;
+    /** hands in view when it started; a hand was ever followed; how often the followed hand was lost; tries in which no hand held anything */
+    handsAtStart: number; followed: boolean; lost: number; notHeld: number;
     noForeground: number; onlyHand: number; mostlyHand: number; tooSmall: number; tooBig: number; blurry: number; sameView: number; noMask: number };
   /** v6.8.8 D1: the turntable moved one step, or turned over (`flip`). Where it is now: view `index` (from 1) of `of` in
    *  the set showing (`over`: the turned-over set), `views` in all; by the hands or by a button; `kept`: the copy was put
    *  back from a kept object. `number` -1 for a kept copy. */
-  'desk-turntable': { number: number; index: number; of: number; views: number; over: boolean; flip: boolean; byGesture: boolean; byButton: boolean; kept: boolean };
+  'desk-turntable': { number: number; index: number; of: number; views: number; over: boolean; flip: boolean; byGesture: boolean; byButton: boolean; kept: boolean; /** v6.8.8 D1R: the copy was made by a capture from the hand (`number` is that capture's) */ captured: boolean };
   /** a view of a picked-up object was kept (or tried) during a guided capture */
   'desk-side': { number: number; added: boolean; /** views the copy has now, the at-rest picture included */ sides: number;
     /** LocAI Senses found a view (added false with found true: no copy of that object took it) */ found: boolean;
@@ -132,7 +138,8 @@ export interface DeskRecords {
     noForeground: boolean; onlyHand: boolean; tooSmall: boolean; tooBig: boolean; sliver: boolean; noMask: boolean;
     /** v6.8.8 D1 */ mostlyHand: boolean; blurry: boolean; sameView: boolean; /** the view went to the turned-over set */ over: boolean; sharp: number; handShare: number; difference: number;
     /** v6.8.8 D1 correction: the kept area in square palm lengths, and the share trimmed as behind the wrist (-1: not reached) */ palms: number; behind: number;
-    /** the area kept against the object's area at rest, -1 when unknown */ ratio: number };
+    /** the area kept against the object's area at rest, -1 when unknown */ ratio: number;
+    /** v6.8.8 D1R: the hand tried held something; a hand was followed after the try; hands in view at the try (-1 unknown) */ held: boolean; following: boolean; hands: number };
   /** v6.8.8 D0, only with the measuring switch on: one try measured four ways (deskMeasure.ts deskMeasureRow) on the desk
    *  camera, or on a close-up still taken for that try. The probe stage `desk-3-capture-measure` reads these. */
   'desk-side-measure': { closeUp: boolean; /** desk camera: the real try found a view (close-up: false) */ found: boolean; hands: number; cropShare: number;

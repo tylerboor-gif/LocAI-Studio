@@ -343,13 +343,25 @@ export function deskInstanceShape(labels, lw, lh, instance) {
   return { count, hull, box: [x0, y0, x1 + 1, y1 + 1] };
 }
 
-/* ── guided capture (v6.8.8 D1; it replaces D5 "more sides"): views of a picked-up object while it is held in view and steady ── */
-// The tracker starts when an object leaves its spot and lives until something of about its size is set down again. It
-// tries nothing by itself: the Desk Lab turns capture on when Ty asks to see more of a copy. While capture is on it says
-// "take a view now" when the hand nearest the object's last place has been in view and steady for SIDES_STEADY_MS, at
+/* ── capture from the hand (v6.8.8 D1R; it replaces the D1 tracker that a "removed" event started) ── */
+// The tracker is made when the Desk Lab starts a capture (`desk {do: "capture", on: true, from: "hand"}`) and lives until
+// the Desk Lab ends it. It needs nothing from desk memory: no "removed" event, no size at rest, no work area.
+//   Which hand   None is followed at first: every hand in view may be tried (HELD_GAP between tries), and the hand whose
+//                cut finds something that is not hand is followed from then on (deskHeldPick; with two such hands, the one
+//                with the longer palm: it is the one raised to a camera that looks down). A hand that holds nothing is
+//                never followed.
+//   Following    Each frame the followed hand is the palm within HELD_FOLLOW_PALMS palm lengths of where it was. With
+//                none there for HELD_LOST_MS it is lost (counted); then, as at the start, a hand is followed only once
+//                its cut finds something held. Another hand in view is never taken for it by being nearest.
+//   Letting go   HELD_MISSES tries in a row in which the followed hand held nothing: it is no longer followed.
+// While a hand is followed it says "take a view now" when that hand has been in view and steady for SIDES_STEADY_MS, at
 // least SIDES_GAP_MS after the last try, up to CAPTURE_MAX views kept. DeskMemory.swift has the same, with the gates.
 export const SIDES_GAP_MS = 1200, SIDES_STEADY_MS = 400, SIDES_STEADY_PALMS = 0.15;
-export const CAPTURE_MAX = 11;
+/** A capture keeps at most this many views: the front (the first kept), eight round, three turned over. */
+export const CAPTURE_MAX = 12;
+export const HELD_FOLLOW_PALMS = 2, HELD_LOST_MS = 1000, HELD_MISSES = 3;
+/** The ids a capture from the hand is known by start above this (kept views are 200001 on, pointed objects 100001 on). */
+export const HELD_ID_MIN = 300000;
 export const CAPTURE_SHARP_MIN = 1.5, CAPTURE_SIDE_MIN = 48, CAPTURE_HAND_MAX = 0.85, CAPTURE_DIFF_MIN = 0.08, CAPTURE_SIGN = 16, CAPTURE_ASPECT = 1.25;
 /** How sharp the kept pixels are: the mean absolute Laplacian (4 neighbours) of `gray` over the pixels kept together
  *  with their four neighbours, gray levels, 2 places. 0 with fewer than 50 such pixels. */
@@ -373,7 +385,6 @@ export function deskViewDifference(a, b, aspectA, aspectB) {
   return Math.round(sum / a.length / 255 * 1000) / 1000;
 }
 export const SIDES_AREA_MIN = 0.25, SIDES_AREA_MAX = 6, SIDES_SLIVER = 6;
-export const SIDES_RETURN_MIN = 0.5, SIDES_RETURN_MAX = 2;
 export const SIDES_CROP_PALMS = 2.5;
 /** The grip: around each hand capsule, this many times its radius. An instance with a pixel in it is "in the hand". */
 export const SIDES_GRIP = 1.5;
@@ -414,38 +425,65 @@ export function deskPalm(hand, w, h) {
   return { x: (wrist[0] + knuckle[0]) / 2, y: (wrist[1] + knuckle[1]) / 2, palm, box: [x0, y0, x1, y1] };
 }
 
-export class DeskSides {
-  /** `restArea`: the object's at-rest outline area, grid pixels; (x, y): where it lay, grid pixels. */
-  constructor(object, restArea, x, y, tMs) {
-    this.object = object; this.restArea = restArea; this.since = tMs; this.views = 0; this.tries = 0; this.ended = false; this.pending = false; this.capturing = false; this.lastSign = []; this.lastAspect = 0;
-    this.hand = null; this.lastTry = -Infinity; this.followSince = -1; this.at = [x, y]; this.track = [];
+/** Which of the hands tried is the one holding something: among those whose cut found something held, the one with the
+ *  longest palm; with none, the one with the longest palm (its reason is the one reported). -1 with no hand. */
+export function deskHeldPick(held, palms) {
+  let best = -1;
+  for (let i = 0; i < palms.length; i++) {
+    if (best < 0) { best = i; continue; }
+    if (held[i] !== held[best]) { if (held[i]) best = i; continue; }
+    if (palms[i] > palms[best]) best = i;
   }
-  /** Something of about its size was set down: it is back on the desk, and the views end. */
-  setDown(area) { if (area >= this.restArea * SIDES_RETURN_MIN && area <= this.restArea * SIDES_RETURN_MAX) this.ended = true; }
-  /** One analysed frame (`hands`: the joints message's hands). True: take a view of `this.hand` now. */
-  /** Guided capture on or off. On starts a new count of views, with no last view to differ from. */
-  capture(on) { if (on && !this.capturing) { this.views = 0; this.lastSign = []; this.lastAspect = 0; } this.capturing = on && !this.ended; }
+  return best;
+}
+export class DeskHeld {
+  constructor(object, tMs) {
+    this.object = object; this.since = tMs; this.views = 0; this.tries = 0; this.lost = 0; this.pending = false; this.capturing = true; this.lastSign = []; this.lastAspect = 0;
+    this.following = false; this.hands = []; this.misses = 0; this.lastTry = -Infinity; this.followSince = -1; this.seenAt = -Infinity; this.at = [0, 0]; this.track = [];
+  }
+  /** The Desk Lab ended the capture: nothing more is tried. */
+  stop() { this.capturing = false; this.hands = []; }
+  /** One analysed frame (`hands`: the joints message's hands). True: take a view now, of `this.hands` (the followed
+   *  hand alone, or, with none followed, every hand in view). */
   feed(hands, w, h, tMs) {
-    if (this.ended) { this.hand = null; this.capturing = false; return false; }
-    let best = null, bestD = Infinity;
-    for (const hand of hands ?? []) { const p = deskPalm(hand, w, h); if (p) { const d = Math.hypot(p.x - this.at[0], p.y - this.at[1]); if (d < bestD) { best = p; bestD = d; } } }
-    if (!best) { this.hand = null; this.track = []; this.followSince = -1; return false; }
-    const p = best;
-    this.hand = p; this.at = [p.x, p.y];
-    if (this.followSince < 0) this.followSince = tMs;
-    this.track.push([tMs, p.x, p.y]);
-    while (this.track.length && tMs - this.track[0][0] > SIDES_STEADY_MS) this.track.shift();
-    let moved = 0;
-    for (const q of this.track) moved = Math.max(moved, Math.hypot(q[1] - p.x, q[2] - p.y));
-    const steady = tMs - this.followSince >= SIDES_STEADY_MS && moved < SIDES_STEADY_PALMS * p.palm;
-    return this.capturing && steady && !this.pending && tMs - this.lastTry >= SIDES_GAP_MS;
+    if (!this.capturing) { this.hands = []; return false; }
+    const palms = [];
+    for (const hand of hands ?? []) { const p = deskPalm(hand, w, h); if (p) palms.push(p); }
+    if (this.following) {
+      let best = null, bestD = Infinity;
+      for (const p of palms) { const d = Math.hypot(p.x - this.at[0], p.y - this.at[1]); if (d <= HELD_FOLLOW_PALMS * p.palm && d < bestD) { best = p; bestD = d; } }
+      if (best) {
+        const p = best;
+        this.hands = [p]; this.at = [p.x, p.y]; this.seenAt = tMs;
+        if (this.followSince < 0) this.followSince = tMs;
+        this.track.push([tMs, p.x, p.y]);
+        while (this.track.length && tMs - this.track[0][0] > SIDES_STEADY_MS) this.track.shift();
+        let moved = 0;
+        for (const q of this.track) moved = Math.max(moved, Math.hypot(q[1] - p.x, q[2] - p.y));
+        const steady = tMs - this.followSince >= SIDES_STEADY_MS && moved < SIDES_STEADY_PALMS * p.palm;
+        return steady && !this.pending && tMs - this.lastTry >= SIDES_GAP_MS;
+      }
+      this.hands = []; this.track = []; this.followSince = -1;
+      if (tMs - this.seenAt <= HELD_LOST_MS) return false;
+      this.following = false; this.misses = 0; this.lost++;
+    }
+    this.hands = palms;
+    return palms.length > 0 && !this.pending && tMs - this.lastTry >= SIDES_GAP_MS;
   }
   /** A view is being taken (no other until it is done). */
   tried(tMs) { this.pending = true; this.lastTry = tMs; this.tries++; }
-  /** The view is done: it was kept (with its signature and its outline's width / height), or nothing was. */
-  done(added, sign = [], aspect = 0) {
+  /** The view is done. `added`: it was kept (with its signature and its outline's width / height). `held`: the hand
+   *  tried holds something that is not hand; (x, y): that hand's palm centre at the try, grid pixels. */
+  done(added, held, x = 0, y = 0, sign = [], aspect = 0) {
     this.pending = false;
     if (added) { this.views++; if (sign.length) { this.lastSign = sign; this.lastAspect = aspect; } }
+    if (held) {
+      this.misses = 0;
+      if (!this.following) { this.following = true; this.at = [x, y]; this.seenAt = this.lastTry; this.followSince = -1; this.track = []; }
+    } else if (this.following) {
+      this.misses++;
+      if (this.misses >= HELD_MISSES) { this.following = false; this.misses = 0; }
+    }
     if (this.views >= CAPTURE_MAX) this.capturing = false;
   }
 }
@@ -620,22 +658,23 @@ export function replayClip(clip) {
   lines.push(`N ${Math.round(noise * 10000)} R ${relearns} F ${clip.frames.length} W ${watching} M ${m.maskCells}`);
   return { events, relearns, noise, frames: clip.frames.length, watching, maskCells: m.maskCells, lines };
 }
-/** Run the capture tracker over a clip's hands (the object picked up at the first frame, lying at the middle of the
- *  grid, `restArea` grid pixels; capture turned on at `captureAt` ms, never when negative): one line per try (its time
- *  and the views after it; the second try keeps nothing) and a last line (views, tries, capturing). The same lines
- *  DeskMemory.swift's deskSidesLines prints. */
-export function deskSidesLines(clip, restArea, captureAt = 0) {
+/** Run the capture tracker over a clip's hands: one line per try (its time, the views after it, whether a hand is
+ *  followed after it, how often the followed hand was lost) and a last line (views, tries, capturing, following, lost).
+ *  A hand "holds something" here when its palm centre is in the upper 0.6 of the grid, before `holdsUntil` ms; the hand
+ *  tried is deskHeldPick's; try number `missTry` keeps nothing. The same lines DeskMemory.swift's deskHeldLines prints. */
+export function deskHeldLines(clip, holdsUntil = Infinity, missTry = 2) {
   const lines = [];
-  if (!clip.frames.length) return ['Z 0 0 false'];
-  const s = new DeskSides(1, restArea, clip.w / 2, clip.h / 2, clip.frames[0].t);
+  if (!clip.frames.length) return ['Z 0 0 false false 0'];
+  const s = new DeskHeld(HELD_ID_MIN + 1, clip.frames[0].t);
   for (const f of clip.frames) {
-    if (captureAt >= 0 && f.t >= captureAt && !s.capturing && s.views < CAPTURE_MAX) s.capture(true);
     if (s.feed(f.hands, clip.w, clip.h, f.t)) {
       s.tried(f.t);
-      s.done(s.tries !== 2);
-      lines.push(`T ${Math.round(f.t)} ${s.views}`);
+      const held = s.hands.map(p => f.t < holdsUntil && p.y < clip.h * 0.6), i = deskHeldPick(held, s.hands.map(p => p.palm));
+      const p = s.hands[i], holds = held[i];
+      s.done(holds && s.tries !== missTry, holds, p.x, p.y);
+      lines.push(`T ${Math.round(f.t)} ${s.views} ${s.following} ${s.lost}`);
     }
   }
-  lines.push(`Z ${s.views} ${s.tries} ${s.capturing}`);
+  lines.push(`Z ${s.views} ${s.tries} ${s.capturing} ${s.following} ${s.lost}`);
   return lines;
 }

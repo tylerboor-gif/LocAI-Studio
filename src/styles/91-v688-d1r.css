@@ -1,0 +1,30 @@
+/* v6.8.8 D1R — capture from the hand: what Ty reads and presses on the Desk Lab's preview.
+   Cause (Ty's screenshot at Checkpoint D1): the prompt was dimmed white text on a see-through dark block, hard to read
+   over the camera picture. Now everything on the preview sits on a nearly solid backing with full-contrast text, in
+   both themes: light backing and dark text in light, dark backing and white text in dark. No text is dimmed. */
+.replica-capture, .replica-turntable, .replica-capture-start {
+  background: rgba(255, 255, 255, 0.96); color: #111; border: 1px solid rgba(0, 0, 0, 0.55); backdrop-filter: none;
+}
+@media (prefers-color-scheme: dark) {
+  .replica-capture, .replica-turntable, .replica-capture-start { background: rgba(14, 14, 18, 0.96); color: #fff; border-color: rgba(255, 255, 255, 0.6); }
+}
+/* the one control that starts a capture, and one line about the last capture that made no copy */
+.replica-capture-start { position: absolute; top: 8px; left: 50%; z-index: 3; transform: translateX(-50%); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  max-width: calc(100% - 16px); padding: 6px; border-radius: var(--ui-radius-sm); text-align: center; }
+.replica-capture-start .ui-button, .replica-capture .ui-button, .replica-turntable .ui-button { pointer-events: auto; }
+.replica-capture-start .ui-button { font-size: 16px; font-weight: 700; }
+.replica-capture-note { margin: 0; padding: 0 6px 2px; font-size: 14px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+/* a capture in progress: room at the right for the discard ✕ */
+.replica-capture { padding: 8px 44px 10px 18px; }
+.replica-capture-started { font-size: 13px; font-weight: 600; opacity: 1; }
+.replica-capture-dots { font-size: 15px; font-weight: 600; }
+.replica-capture-why { min-height: 1.3em; font-size: 15px; font-weight: 600; opacity: 1; }
+.replica-capture-kept { height: 40px; width: auto; max-width: 64px; object-fit: contain; border: 1px solid currentColor; border-radius: 4px; }
+.replica-capture .replica-dismiss { position: absolute; top: 4px; right: 4px; }
+.replica-dismiss { min-width: 30px; padding: 2px 6px; font-size: 16px; font-weight: 700; line-height: 1; color: inherit; }
+/* the turntable line: full contrast, the dots in the text's own colour */
+.replica-turntable { font-size: 14px; font-weight: 600; }
+.replica-dot { border-color: currentColor; }
+.replica-dot.is-filled { background: currentColor; }
+.replica-turntable .replica-step { position: static; transform: none; min-width: 28px; padding: 0 4px; font-size: 20px; background: transparent; color: inherit; }
+.replica-turntable .ui-button { color: inherit; }

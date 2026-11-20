@@ -412,9 +412,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   // object pictures are fixture PNGs held in memory for the lift, forgotten when the run ends. Scene time runs at the
   // wall clock (behave desk-fast: ten times faster, for tests). behave: desk-quiet · desk-colour-shift · desk-bumped (the
   // scene) · desk-low-agreement (the instance mask disagrees) · desk-point-nothing · desk-point-too-big · desk-clip-fast
-  // (a clip is 0.3 s of scene time) · desk-sides (the scene where the box is picked up; after its "removed", two
-  // `deskSide` messages as HandTracker.takeSide sends them: a closer view found, whose PNG the lift returns, then a try
-  // that found nothing, with its reason and ratio: mostly the hand, 0.12 of the size at rest).
+  // (a clip is 0.3 s of scene time) · desk-sides (v6.8.8 D1R, a capture from the hand: after `desk {do: capture, on,
+  // from: hand}`, two `deskSide` messages as HandTracker.takeSide sends them, under the capture's own id: a view found,
+  // whose PNG the lift returns, then a try that found nothing, with its reason. No desk event starts or ends it.
   const DESK_CLIP_FILE = 'desk-clip.ldc', DESK_SCENE_MS = 10000, DESK_CAMERA_FPS = 30, DESK_PICTURES_KEEP = 24, DESK_OBJECT_DELAY_MS = 30;
   const deskSpeed = behave.has('desk-fast') ? 10 : 1;
   const deskPictures = new Map();   // object id → { png, width, height, box, stillWidth, stillHeight } (DeskPictures.shared)
@@ -460,21 +460,22 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         r.call.chunk({ deskObject: { id: e.id, found: true, fromInstance: !low, instances: 2, inside: low ? 0.3 : 0.9, cover: low ? 0.2 : 0.85, score: low ? 0.2 : 0.85, picture: true, box: e.box, outline: e.outline, width: 48, height: 32, bytes: png.length } });
       }, DESK_OBJECT_DELAY_MS);
       r.timers.add(timer);
-      if (e.kind === 'removed' && behave.has('desk-sides')) sendSides(r, e.id);
     }
     return deskStatusInfo(step, events);
   }
-  /** More sides (D5): two tries after a pick-up, as HandTracker.takeSide reports them (ids 200001 on). */
+  /** Capture from the hand (v6.8.8 D1R): two tries after it starts, as HandTracker.takeSide reports them (views are
+   *  ids 200001 on; `object` is the capture's own id, 300001 on). */
   function sendSides(r, object) {
     [1, 2].forEach(k => {
       const timer = setTimeout(() => {
         r.timers.delete(timer);
         if (r.ended) return;
         const side = ++r.sideId;
-        if (k === 2) return r.call.chunk({ deskSide: { object, side, n: 1, found: false, width: 0, height: 0, bytes: 0, reason: 'only-hand', ratio: 0.12 } });
+        if (r.held !== object) return;   // the capture ended
+        if (k === 2) return r.call.chunk({ deskSide: { object, side, n: 1, found: false, held: false, following: true, hands: 1, width: 0, height: 0, bytes: 0, reason: 'only-hand', ratio: -1 } });
         const png = fixtureCutoutPng(40, 40, side);
         putPicture(side, { png, width: 40, height: 40, box: { x: 0.6, y: 0.4, w: 0.2, h: 0.3 }, stillWidth: 1920, stillHeight: 1080 });
-        r.call.chunk({ deskSide: { object, side, n: 1, found: true, width: 40, height: 40, bytes: png.length } });
+        r.call.chunk({ deskSide: { object, side, n: 1, found: true, held: true, following: true, hands: 1, width: 40, height: 40, bytes: png.length } });
       }, DESK_OBJECT_DELAY_MS * (2 + k));
       r.timers.add(timer);
     });
@@ -499,6 +500,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     const frame = { seq: r.seq, w: 1920, h: 1080, sourceWidth: 1920, sourceHeight: 1080, hands, analyzeMs: 12.5, rateFps: fps, moving, preview: r.preview };
     if (r.corners) { const t1 = performance.now(); frame.desk = deskFrame(r, fr, t); frame.deskMs = r1(performance.now() - t1); }
     Object.assign(frame, { captureToSendMs: 41.2, cpuPercent: 18.3, sentAt: now(), fixture: true });
+    if (r.held) frame.held = { object: r.held, following: true, lost: 0, views: 0 };   // v6.8.8 D1R: a capture from the hand is on
     r.call.chunk(frame);
   }
   /** `desk {do: …}` on the running track (HandPoseModule.deskOp). Each answers once. */
@@ -525,7 +527,11 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return call.finish({ id, found: true, fromInstance: true, instances: 2, inside: 0, cover: 0, score: 0, picture: true, box,
         outline: [[r4(bx), r4(by)], [r4(bx + bw), r4(by)], [r4(bx + bw), r4(by + bh)], [r4(bx), r4(by + bh)]], width: 48, height: 32, bytes: png.length, calm: true });
     }
-    if (what === 'capture') return call.finish({ capturing: call.args.on === true, holding: false });   // v6.8.8 D1: guided capture on or off
+    if (what === 'capture') {   // v6.8.8 D1R: a capture from the hand has its own id; anything else ends the one that is on
+      r.held = call.args.on === true && call.args.from === 'hand' ? ++r.heldId : 0;
+      if (r.held && behave.has('desk-sides')) sendSides(r, r.held);
+      return call.finish({ capturing: r.held > 0, object: r.held, hands: r.lastWrists.length });
+    }
     if (what === 'yield') { r.yielding = call.args.on === true; return call.finish({ yielding: r.yielding }); }   // D11: hold the rate while TAI's model reads a picture
     if (what === 'look') {   // D11: the work area with the numbers drawn on it, held like an object's picture
       if (behave.has('desk-look-fails')) return call.finish({ found: false, reason: 'vision-failed' });
@@ -582,7 +588,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (!camera.some(c => c.id === call.args.deviceId)) return call.fail('camera-gone', "The camera you chose isn't connected, so the Desk Lab didn't switch to another one.", 'unavailable');
       const maxFps = Number(call.args.fps) || 10, preview = call.args.preview === true && !!exchangeDir;
       const corners = deskCorners(call.args.desk && typeof call.args.desk === 'object' ? call.args.desk.corners : null);
-      const r = { call, maxFps, rate: new AnalysisRate({ maxFps }), preview, seq: 0, lastPreview: -Infinity, timer: null, timers: new Set(), corners, scene: null, desk: null, lastStep: null, lastWrists: [], lastT: 0, pointed: 100000, sideId: 200000, clip: null, ended: false };
+      const r = { call, maxFps, rate: new AnalysisRate({ maxFps }), preview, seq: 0, lastPreview: -Infinity, timer: null, timers: new Set(), corners, scene: null, desk: null, lastStep: null, lastWrists: [], lastT: 0, pointed: 100000, sideId: 200000, heldId: 300000, held: 0, clip: null, ended: false };
       if (corners) startScene(r);
       r.timer = setInterval(() => {
         const t = now();
@@ -603,7 +609,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         r.seq++;
         if (behave.has('hand-camera-gone') && r.seq > 3) return cameraGone();
         const f = handFrame(r.seq);
-        call.chunk({ ...f, rateFps: r.rate.observe(f.hands.length, t), moving: false, preview: r.preview });
+        call.chunk({ ...f, rateFps: r.rate.observe(f.hands.length, t), moving: false, preview: r.preview, ...(r.held ? { held: { object: r.held, following: true, lost: 0, views: 0 } } : {}) });
       }, 1000 / 30);
       handRun = r;
       call.onCancel = () => endHandRun(r);

@@ -432,17 +432,28 @@ func deskInstanceShape(labels: [UInt8], width lw: Int, height lh: Int, instance:
     return (count, deskConvexHull(pts), x0, y0, x1 + 1, y1 + 1)
 }
 
-// ── guided capture (v6.8.8 D1; it replaces D5 "more sides"): views of a picked-up object while it is held in view and steady ──
-// The tracker starts when an object leaves its spot (desk memory's "removed": its at-rest size in grid pixels and its
-// picture id are known) and lives until something of about its size is set down again. It tries nothing by itself: the
-// Desk Lab turns capture on (`desk {do: "capture", on}`) when Ty asks to see more of a copy, and off when he is done.
-// While capture is on it says "take a view now" when the hand nearest the object's last place has been in view and
-// steady for DESK_SIDES_STEADY_MS, at least DESK_SIDES_GAP_MS after the last try, up to DESK_CAPTURE_MAX views kept. A
-// try that keeps nothing adds nothing and says why. No model decides.
-// Palm lengths are only a unit for "steady", for the crop around the hand and for the lift, never a gesture.
+// ── capture from the hand (v6.8.8 D1R; it replaces the D1 tracker that a "removed" event started) ──
+// The tracker is made when the Desk Lab starts a capture (`desk {do: "capture", on: true, from: "hand"}`) and lives until
+// the Desk Lab ends it. It needs nothing from desk memory: no "removed" event, no size at rest, no work area.
+//   Which hand   None is followed at first: every hand in view may be tried (DESK_SIDES_GAP_MS between tries), and the
+//                hand whose cut finds something that is not hand is followed from then on (deskHeldPick; with two such
+//                hands, the one with the longer palm: it is the one raised to a camera that looks down). A hand that
+//                holds nothing is never followed.
+//   Following    Each frame the followed hand is the palm within DESK_HELD_FOLLOW_PALMS palm lengths of where it was.
+//                With none there for DESK_HELD_LOST_MS it is lost (counted); then, as at the start, a hand is followed
+//                only once its cut finds something held. Another hand in view is never taken for it by being nearest.
+//   Letting go   DESK_HELD_MISSES tries in a row in which the followed hand held nothing: it is no longer followed.
+// While a hand is followed it says "take a view now" when that hand has been in view and steady for
+// DESK_SIDES_STEADY_MS, at least DESK_SIDES_GAP_MS after the last try, up to DESK_CAPTURE_MAX views kept. A try that
+// keeps nothing adds nothing and says why. No model decides.
+// Palm lengths are only a unit for "steady", for following and for the crop around the hand, never a gesture.
 let DESK_SIDES_GAP_MS = 1200.0, DESK_SIDES_STEADY_MS = 400.0, DESK_SIDES_STEADY_PALMS = 0.15
-/// A capture keeps at most this many views (the at-rest picture is the twelfth).
-let DESK_CAPTURE_MAX = 11
+/// A capture keeps at most this many views: the front (the first kept), eight round, three turned over.
+let DESK_CAPTURE_MAX = 12
+let DESK_HELD_FOLLOW_PALMS = 2.0, DESK_HELD_LOST_MS = 1000.0
+let DESK_HELD_MISSES = 3
+/// The ids a capture from the hand is known by start above this (kept views are 200001 on, pointed objects 100001 on).
+let DESK_HELD_ID_MIN = 300000
 /// A view is kept only when it is, beyond the cut itself (deskSideCut):
 ///   sharp enough       deskSharpness of the kept pixels at least DESK_CAPTURE_SHARP_MIN ("blurry");
 ///   big enough         the kept box's short side at least DESK_CAPTURE_SIDE_MIN picture pixels ("too-small");
@@ -476,7 +487,6 @@ func deskViewDifference(_ a: [UInt8], _ b: [UInt8], aspectA: Double, aspectB: Do
     return (Double(sum) / Double(a.count) / 255 * 1000).rounded() / 1000
 }
 let DESK_SIDES_AREA_MIN = 0.25, DESK_SIDES_AREA_MAX = 6.0, DESK_SIDES_SLIVER = 6.0
-let DESK_SIDES_RETURN_MIN = 0.5, DESK_SIDES_RETURN_MAX = 2.0
 let DESK_SIDES_CROP_PALMS = 2.5
 /// The grip: around each hand capsule, this many times its radius. An instance with a pixel in it is "in the hand".
 let DESK_SIDES_GRIP = 1.5
@@ -552,48 +562,75 @@ func deskLift(palm: Double, restPalm: Double) -> Double {
     return max(1, min(DESK_SIDES_LIFT_MAX, palm / restPalm))
 }
 
-final class DeskSides {
-    let object: Int, restArea: Double, since: Double
-    /// The holding hand's palm length at the desk, grid pixels (deskRestPalm); 0 when not known.
-    let restPalm: Double
-    private(set) var views = 0, tries = 0
-    private(set) var ended = false, pending = false
-    /// The Desk Lab asked for views (guided capture); off until it does, and again at DESK_CAPTURE_MAX views.
-    private(set) var capturing = false
+/// Which of the hands tried is the one holding something: among those whose cut found something held, the one with the
+/// longest palm; with none, the one with the longest palm (its reason is the one reported). -1 with no hand.
+func deskHeldPick(held: [Bool], palms: [Double]) -> Int {
+    var best = -1
+    for i in 0..<palms.count {
+        if best < 0 { best = i; continue }
+        if held[i] != held[best] { if held[i] { best = i }; continue }
+        if palms[i] > palms[best] { best = i }
+    }
+    return best
+}
+final class DeskHeld {
+    let object: Int, since: Double
+    private(set) var views = 0, tries = 0, lost = 0
+    private(set) var pending = false
+    /// On from the start; off once the Desk Lab ends the capture, or at DESK_CAPTURE_MAX views.
+    private(set) var capturing = true
     /// The last kept view's signature and its outline's width / height (empty, 0: none yet in this capture).
     private(set) var lastSign: [UInt8] = [], lastAspect = 0.0
-    /// The hand followed this frame (nil when none is in view).
-    private(set) var hand: DeskPalm? = nil
-    private var lastTry = -Double.infinity, followSince = -1.0
-    private var at: DeskPoint
+    /// A hand is followed (its cut found something held).
+    private(set) var following = false
+    /// The hands a view may be tried of this frame: the followed hand alone, or, with none followed, every hand in view.
+    private(set) var hands: [DeskPalm] = []
+    private var misses = 0
+    private var lastTry = -Double.infinity, followSince = -1.0, seenAt = -Double.infinity
+    private var at = DeskPoint(x: 0, y: 0)
     private var track: [(t: Double, x: Double, y: Double)] = []
-    /// `restArea`: the object's at-rest outline area, grid pixels; (x, y): where it lay, grid pixels.
-    init(object: Int, restArea: Double, x: Double, y: Double, tMs: Double, restPalm: Double = 0) { self.object = object; self.restArea = restArea; self.since = tMs; self.restPalm = restPalm; self.at = DeskPoint(x: x, y: y) }
-    /// Something of about its size was set down: it is back on the desk, and the views end.
-    func setDown(area: Double) { if area >= restArea * DESK_SIDES_RETURN_MIN && area <= restArea * DESK_SIDES_RETURN_MAX { ended = true } }
-    /// Guided capture on or off. On starts a new count of views, with no last view to differ from.
-    func capture(on: Bool) { if on && !capturing { views = 0; lastSign = []; lastAspect = 0 }; capturing = on && !ended }
-    /// One analysed frame (`hands`: each hand's joints, 0–1 of the frame). True: take a view of `hand` now.
-    func feed(_ hands: [[String: [Double]]], width w: Int, height h: Int, tMs: Double) -> Bool {
-        if ended { hand = nil; capturing = false; return false }
-        var best: DeskPalm? = nil, bestD = Double.infinity
-        for j in hands { if let p = deskPalm(j, width: w, height: h) { let d = hypot(p.x - at.x, p.y - at.y); if d < bestD { best = p; bestD = d } } }
-        guard let p = best else { hand = nil; track = []; followSince = -1; return false }
-        hand = p; at = DeskPoint(x: p.x, y: p.y)
-        if followSince < 0 { followSince = tMs }
-        track.append((t: tMs, x: p.x, y: p.y))
-        while let f = track.first, tMs - f.t > DESK_SIDES_STEADY_MS { track.removeFirst() }
-        var moved = 0.0
-        for q in track { moved = max(moved, hypot(q.x - p.x, q.y - p.y)) }
-        let steady = tMs - followSince >= DESK_SIDES_STEADY_MS && moved < DESK_SIDES_STEADY_PALMS * p.palm
-        return capturing && steady && !pending && tMs - lastTry >= DESK_SIDES_GAP_MS
+    init(object: Int, tMs: Double) { self.object = object; self.since = tMs }
+    /// The Desk Lab ended the capture: nothing more is tried.
+    func stop() { capturing = false; hands = [] }
+    /// One analysed frame (`joints`: each hand's joints, 0–1 of the frame). True: take a view now, of `hands`.
+    func feed(_ joints: [[String: [Double]]], width w: Int, height h: Int, tMs: Double) -> Bool {
+        if !capturing { hands = []; return false }
+        var palms: [DeskPalm] = []
+        for j in joints { if let p = deskPalm(j, width: w, height: h) { palms.append(p) } }
+        if following {
+            var best: DeskPalm? = nil, bestD = Double.infinity
+            for p in palms { let d = hypot(p.x - at.x, p.y - at.y); if d <= DESK_HELD_FOLLOW_PALMS * p.palm && d < bestD { best = p; bestD = d } }
+            if let p = best {
+                hands = [p]; at = DeskPoint(x: p.x, y: p.y); seenAt = tMs
+                if followSince < 0 { followSince = tMs }
+                track.append((t: tMs, x: p.x, y: p.y))
+                while let f = track.first, tMs - f.t > DESK_SIDES_STEADY_MS { track.removeFirst() }
+                var moved = 0.0
+                for q in track { moved = max(moved, hypot(q.x - p.x, q.y - p.y)) }
+                let steady = tMs - followSince >= DESK_SIDES_STEADY_MS && moved < DESK_SIDES_STEADY_PALMS * p.palm
+                return steady && !pending && tMs - lastTry >= DESK_SIDES_GAP_MS
+            }
+            hands = []; track = []; followSince = -1
+            if tMs - seenAt <= DESK_HELD_LOST_MS { return false }
+            following = false; misses = 0; lost += 1
+        }
+        hands = palms
+        return !palms.isEmpty && !pending && tMs - lastTry >= DESK_SIDES_GAP_MS
     }
     /// A view is being taken (no other until it is done).
     func tried(tMs: Double) { pending = true; lastTry = tMs; tries += 1 }
-    /// The view is done: it was kept (with its signature and its outline's width / height), or nothing was.
-    func done(added: Bool, sign: [UInt8] = [], aspect: Double = 0) {
+    /// The view is done. `added`: it was kept (with its signature and its outline's width / height). `held`: the hand
+    /// tried holds something that is not hand; (x, y): that hand's palm centre at the try, grid pixels.
+    func done(added: Bool, held: Bool, x: Double = 0, y: Double = 0, sign: [UInt8] = [], aspect: Double = 0) {
         pending = false
         if added { views += 1; if !sign.isEmpty { lastSign = sign; lastAspect = aspect } }
+        if held {
+            misses = 0
+            if !following { following = true; at = DeskPoint(x: x, y: y); seenAt = lastTry; followSince = -1; track = [] }
+        } else if following {
+            misses += 1
+            if misses >= DESK_HELD_MISSES { following = false; misses = 0 }
+        }
         if views >= DESK_CAPTURE_MAX { capturing = false }
     }
 }
@@ -809,21 +846,23 @@ func deskReplayLines(_ clip: DeskClip) -> [String] {
     lines.append("N \(Int((noise * 10000).rounded())) R \(relearns) F \(clip.frames.count) W \(watching) M \(m.maskCells)")
     return lines
 }
-/// Run the capture tracker over a clip's hands (the object picked up at the first frame, lying at the middle of the grid,
-/// `restArea` grid pixels; capture turned on at `captureAt` ms, never when negative): one line per try (its time and the
-/// views after it; the second try keeps nothing) and a last line (views, tries, capturing). The same lines desk-memory.mjs prints.
-func deskSidesLines(_ clip: DeskClip, restArea: Double, captureAt: Double = 0) -> [String] {
+/// Run the capture tracker over a clip's hands: one line per try (its time, the views after it, whether a hand is
+/// followed after it, how often the followed hand was lost) and a last line (views, tries, capturing, following, lost).
+/// A hand "holds something" here when its palm centre is in the upper 0.6 of the grid, before `holdsUntil` ms; the hand
+/// tried is deskHeldPick's; try number `missTry` keeps nothing. The same lines desk-memory.mjs prints.
+func deskHeldLines(_ clip: DeskClip, holdsUntil: Double = Double.infinity, missTry: Int = 2) -> [String] {
     var lines: [String] = []
-    guard let first = clip.frames.first else { return ["Z 0 0 false"] }
-    let s = DeskSides(object: 1, restArea: restArea, x: Double(clip.w) / 2, y: Double(clip.h) / 2, tMs: first.t)
+    guard let first = clip.frames.first else { return ["Z 0 0 false false 0"] }
+    let s = DeskHeld(object: DESK_HELD_ID_MIN + 1, tMs: first.t)
     for f in clip.frames {
-        if captureAt >= 0 && f.t >= captureAt && !s.capturing && s.views < DESK_CAPTURE_MAX { s.capture(on: true) }
         if s.feed(f.hands, width: clip.w, height: clip.h, tMs: f.t) {
             s.tried(tMs: f.t)
-            s.done(added: s.tries != 2)
-            lines.append("T \(Int(f.t.rounded())) \(s.views)")
+            let held = s.hands.map { f.t < holdsUntil && $0.y < Double(clip.h) * 0.6 }, i = deskHeldPick(held: held, palms: s.hands.map { $0.palm })
+            let p = s.hands[i], holds = held[i]
+            s.done(added: holds && s.tries != missTry, held: holds, x: p.x, y: p.y)
+            lines.append("T \(Int(f.t.rounded())) \(s.views) \(s.following) \(s.lost)")
         }
     }
-    lines.append("Z \(s.views) \(s.tries) \(s.capturing)")
+    lines.append("Z \(s.views) \(s.tries) \(s.capturing) \(s.following) \(s.lost)")
     return lines
 }

@@ -227,7 +227,7 @@ func deskObjectInfo(id: Int, found: DeskFound, imageWidth W: Int, imageHeight H:
 /// none when `last` is empty). `sign`, `aspect`: the kept view's signature and its box's width / height; `sharp`,
 /// `handShare`, `difference` (-1 when not reached): the numbers the gates read. Thresholds in DeskMemory.swift.
 /// `palms`, `behind` (v6.8.8 D1 correction): the kept area in square palm lengths and deskSideCut's `behindShare` (-1 when the cut was not reached).
-struct DeskSideFound { var picture: CGImage? = nil; var reason = ""; var ratio = -1.0; var sign: [UInt8] = []; var aspect = 0.0; var sharp = -1.0; var handShare = -1.0; var difference = -1.0; var palms = -1.0; var behind = -1.0 }
+struct DeskSideFound { var picture: CGImage? = nil; var reason = ""; var ratio = -1.0; var sign: [UInt8] = []; var aspect = 0.0; var sharp = -1.0; var handShare = -1.0; var difference = -1.0; var palms = -1.0; var behind = -1.0; /** v6.8.8 D1R: the hand holds something that is not hand (the cut found it and it is not mostly hand) */ var held = false }
 /// `palm` (v6.8.8 D1): the holding hand's palm length at the try, grid pixels; see deskSideCut.
 func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double, palm: Double = 0, last: [UInt8] = [], lastAspect: Double = 0) -> DeskSideFound {
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -259,6 +259,7 @@ func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: 
     // v6.8.8 D1: mostly not hand, then sharp enough (the part in gray at the labels' size, over the kept pixels)
     var view = DeskSideFound(picture: nil, reason: "", ratio: cut.ratio, handShare: cut.handShare, palms: cut.palms, behind: cut.behindShare)
     if cut.handShare > DESK_CAPTURE_HAND_MAX { view.reason = "mostly-hand"; return view }
+    view.held = true   // from here on a view may still not be kept (blurred, small, the same as the last), but something is held
     view.sharp = deskGray(part, width: gw, height: gh).map { deskSharpness(gray: $0, keep: cut.keep, width: gw, height: gh) } ?? 0
     if view.sharp < DESK_CAPTURE_SHARP_MIN { view.reason = "blurry"; return view }
     // The part, every pixel not kept made transparent (row 0 of the bitmap is the top row, as in deskGray).
