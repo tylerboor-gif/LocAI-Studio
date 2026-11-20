@@ -82,6 +82,11 @@ export function brainFacts(brain: PersonaInputs['brain'], _rendering: PersonaRen
  *  `on-device-launcher`) code holds it three times: thinking is off in the chat template (locai-qwen-worker.py
  *  `enable_thinking=False`), the worker's VisibleText strips think and tool tags from the stream, and qwenResponder.ts
  *  rejects any text that still carries them. Grok and Gemini have no such filter. */
+/** v6.8.8 U3 (item 6): the spoken-style part as the owner has it now. Qwen's rendering ("full") never carried it (only
+ *  "realtime-voice" and "compact" do), so Qwen wrote lists and emphasis marks into replies that are read aloud. It is
+ *  said with a spoken turn (qwenResponder.ts qwenTurnNote), never in the fixed layer, which keeps its 3,000 bound and its
+ *  warm read. */
+export const spokenStyleLine = (): string => part('spokenStyle');
 export const NO_MARKUP_LINE = 'Never emit internal thinking or tool markup as an answer.';
 /** v6.8.7.4 D2 (audit B3.1, T3): realtime voice only. For Qwen and Apple, LocAI itself stops speech and cancels and
  *  replaces the request (interruptionPolicy.ts; qwenResponder.ts `cancel` and `supersedes`), and marks the cut-off reply. */

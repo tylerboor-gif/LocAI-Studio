@@ -141,6 +141,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /* v6.8.7.3 D1: who answered the previous turn (a follow-up to a turn Qwen answered is flagged for the typed decision),
      and whether TAI's last reply was a clarifying question (never two in a row). Reset when the session closes. */
   let lastAnsweredBy: AnsweredBy | null = null, lastWasClarifying = false;
+  // v6.8.8 U3 (item 7): the turn whose reply was answered from a desk look, and the last turn that reached this brain.
+  let deskLookTurn: string | null = null, lastTurn: string | null = null;
   const settle = (by: AnsweredBy, reply: string) => { lastAnsweredBy = by; lastWasClarifying = clarifyingReply(reply); return reply; };
   /* v6.8.7.4 D1.4: the typed decision may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
      Only for a turn that would wait on it (v6.8.8 U2: the same rule as the turn itself, above). It reads; it answers
@@ -152,7 +154,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const fact = (opts.desk ?? deskSense).fact();
       if (fact && deskPreScreen(text, fact) !== 'none') return null;   // LocAI's rule looks; no decision
       const h = hubNow()?.fact() ?? null;
-      return { ...(fact ? { desk: deskFactLine(fact) } : {}), ...(h && h.inPlay !== false ? { hub: h } : {}) };
+      // U3 (item 7): on a partial transcript the turn before is the last one this brain answered.
+      return { ...(fact ? { desk: deskFactLine(fact, deskLookTurn != null && deskLookTurn === lastTurn) } : {}), ...(h && h.inPlay !== false ? { hub: h } : {}) };
     } catch { return null; }
   };
   const waitsOnDecision = (text: string): { desk?: string; hub?: HubFact } | null => {
@@ -190,7 +193,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       catch (e) { appleReady = false; brain.onEvent?.({ type: 'apple-unavailable', reason: String((e as Error).message ?? e) }); }
     },
     async prewarm() { if (appleReady) await apple.prewarm(); },
-    async close() { unregisterEarly(); lastAnsweredBy = null; lastWasClarifying = false; generation++; summaryAbort.abort(); summaryAbort = new AbortController(); summaryCache = null; await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
+    async close() { unregisterEarly(); lastAnsweredBy = null; lastWasClarifying = false; deskLookTurn = null; lastTurn = null; generation++; summaryAbort.abort(); summaryAbort = new AbortController(); summaryCache = null; await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
     async respond(said: string, context: TaiResponderContext) {
       // v6.8.8 U2 (item 1): words that continue a turn TAI had begun answering are judged, routed and answered as the
       // joined sentence. Cause: the new words alone ("…that came out this week") read as a remark and went to the light lane.
@@ -294,7 +297,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // A turn one of LocAI's own rules owns (a look, a file search, a calendar turn, a light rule) takes no decision.
       const unrecognised = appleReady && want === 'none' && !calendarAsk && !context.hostRead && !deterministicIntent(text)
         && !(lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId) || fileSearchRequest(text) || calendarToolRequest(text));
-      const deskLine = deskFact && unrecognised ? deskFactLine(deskFact) : undefined;
+      // v6.8.8 U3 (item 7): was the reply before this turn, in this conversation, answered from a desk look? From the
+      // conversation's own record (the owner's turn before this one is the turn that looked), never from the wording.
+      const turnBefore = [...(context.history ?? [])].reverse().find(t => t.role === 'user' && t.id !== context.currentTurnId);
+      const afterDeskLook = deskLookTurn != null && turnBefore?.id === deskLookTurn;
+      if (context.currentTurnId) lastTurn = context.currentTurnId;
+      const deskLine = deskFact && unrecognised ? deskFactLine(deskFact, afterDeskLook) : undefined;
       // The Hub's fact rides the decision only while the Hub is in play, and only for a turn Ty made here.
       const hubLine = hub && unrecognised && hub.mine(context) ? hub.fact() : null;
       const hubFact: HubFact | null = hubLine && hubLine.inPlay !== false ? hubLine : null;
@@ -351,6 +359,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const looked = lookKind == null ? true : await timedWait(id, 'desk-look', asTurnJob(context, { kind: 'desk-look', title: lookKind === 'desk' ? 'Looking at your desk' : 'Looking at what you’re showing me', input: text, turnOnly: true },
           signal => desk.look(lookKind, text, lookBy, undefined, signal), { result: ok => (ok ? 'Looked.' : 'Could not look.') })).catch(e => { if (e instanceof JobBusy) { busy = e; return false; } throw e; });
         if (busy) { const line = busyLine(busy); context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'job', reason: 'A look while a job you asked for is running: LocAI said so; one heavy job at a time.' }); context.onText?.(line); return line; }
+        if (want !== 'none' && looked && context.currentTurnId) deskLookTurn = context.currentTurnId;   // U3 (item 7): this reply is answered from a desk look
         if (want !== 'none' && !looked) {   // v6.8.7.4 D1.1: Pause and Stop reach the look
           // Ty's desk-2 run: a refused look left Apple's model to answer "what is this?" with nothing to see (a minute of
           // silence and a reminders read). LocAI says why he couldn't look instead; no model answers blind.

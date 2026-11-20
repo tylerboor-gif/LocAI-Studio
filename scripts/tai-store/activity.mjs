@@ -17,6 +17,12 @@ import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 export const ACTIVITY_EFFECTS = Object.freeze(['create', 'send', 'delete', 'spend', 'unknown']);
 /** v6.8.7.1 D4: reads stay off the ledger, except a LocAI Browser step, recorded with the frame LocAI captured as proof. */
 export const BROWSER_STEP_METHOD = 'locai-browser';
+/** v6.8.8 U3: the reads the ledger records, by name. Every other read stays on the turn receipt. Before, only a LocAI
+ *  Browser step was accepted, so a desk look (effect "read", method "native-sense") was refused with a 422 and the look's
+ *  row said `activity: false`. A desk look is one picture read on this Mac; its entry carries the picture's hash as proof. */
+export const DESK_LOOK_METHOD = 'native-sense', DESK_LOOK_CAPABILITY = 'sense.desk.look';
+export const RECORDED_READS = Object.freeze([Object.freeze({ method: BROWSER_STEP_METHOD }), Object.freeze({ method: DESK_LOOK_METHOD, capabilityId: DESK_LOOK_CAPABILITY })]);
+const recordedRead = (e) => e.effect === 'read' && RECORDED_READS.some(r => r.method === e.method && (!r.capabilityId || r.capabilityId === e.capabilityId));
 // v6.8.6.3 Gate A (A03): `interrupted` = LocAI stopped before the action finished (written by recovery; outcome unknown).
 // v6.8.6.6 Gate 2a: `uncertain` = attempted, outcome not confirmed (a timeout, a cancel mid-run, or no outcome ever written).
 export const ACTIVITY_STATUSES = Object.freeze(['ran', 'failed', 'refused', 'declined', 'duplicate', 'cancelled', 'interrupted', 'uncertain']);
@@ -80,7 +86,7 @@ function validateEntry(e) {
   if (!e || typeof e !== 'object') throw invalid('An activity entry is an object.');
   if (typeof e.id !== 'string' || !/^act-[a-z0-9-]{4,80}$/.test(e.id)) throw invalid('An activity entry needs an act-… id.');
   if (typeof e.capabilityId !== 'string' || !e.capabilityId || e.capabilityId.length > 300) throw invalid('An activity entry needs its capability id.');
-  if (!ACTIVITY_EFFECTS.includes(e.effect) && !(e.effect === 'read' && e.method === BROWSER_STEP_METHOD)) throw invalid(`effect must be one of ${ACTIVITY_EFFECTS.join(', ')}.`);
+  if (!ACTIVITY_EFFECTS.includes(e.effect) && !recordedRead(e)) throw invalid(`effect must be one of ${ACTIVITY_EFFECTS.join(', ')}.`);
   if (!ACTIVITY_STATUSES.includes(e.status)) throw invalid(`status must be one of ${ACTIVITY_STATUSES.join(', ')}.`);
   if (e.money != null) throw invalid('money is reserved: no amounts in this build.');
   const refs = Array.isArray(e.globalLedgerRefs) ? e.globalLedgerRefs.filter(r => typeof r === 'string' && r.length <= 120).slice(0, 20) : [];

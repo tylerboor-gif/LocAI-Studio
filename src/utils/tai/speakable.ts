@@ -8,6 +8,12 @@
 //     with a short lead-in word that only pointed at them ("at", "on", "from", "via", "see", "visit", "to");
 //   · markdown links: [the words](https://…) are spoken as "the words"; <https://…> autolinks are dropped;
 //   · LocAI's source markers [W1], [W2] (the pills show the sources).
+// v6.8.8 U3 (item 6), also removed from speech (the transcript keeps them, and the map stays exact):
+//   · emphasis marks: runs of * or _ around words ("**Canberra**", "_not_ Sydney"). A sentence may hold only one half of
+//     a pair (replies are spoken a sentence at a time), so a run is judged by its neighbours, not by its partner: it stays
+//     between two letters or digits ("2*3", "snake_case") and when it stands alone between spaces ("3 * 4");
+//   · heading marks: "#" to "######" at the start of a line;
+//   · list marks at the start of a line: "1." / "2)" numbering and "*", "-", "+", "•" bullets.
 // Kept (not addresses): "e.g.", "i.e.", "3.5", "Dr. Smith", "node.js", "Next.js" (".js" is no web ending), e-mail
 // addresses (ty@example.com), and words whose ending has a capital letter ("ASP.NET", a missing space as in "done.It").
 const ENDINGS = 'com|org|net|edu|gov|mil|int|io|ai|co|dev|app|info|biz|me|tv|fm|ly|gg|xyz|news|blog|site|online|tech|us|uk|ca|au|nz|ie|de|fr|nl|eu|es|it|se|no|dk|fi|ch|at|be|jp|cn|in|br|ru';
@@ -85,6 +91,24 @@ function addressRanges(text: string): Range[] {
   for (const m of text.matchAll(MARKER)) { const s = m.index!, e = s + m[0].length; if (free(s, e)) { ranges.push([s, e]); taken.push([s, e]); } }
   return ranges;
 }
+const EMPHASIS = /[*_]+/g;
+const HEADING = /^[ \t]*#{1,6}[ \t]+/gm;
+const LIST_MARK = /^[ \t]*(?:\d{1,2}[.)]|[-*+•])[ \t]+(?=\S)/gm;
+const wordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c);
+const blank = (c: string | undefined) => c === undefined || /\s/.test(c);
+/** v6.8.8 U3 (item 6): emphasis marks, heading marks and list marks, as ranges of the written text. */
+function markRanges(text: string): Range[] {
+  const r: Range[] = [];
+  for (const m of text.matchAll(HEADING)) r.push([m.index!, m.index! + m[0].length]);
+  for (const m of text.matchAll(LIST_MARK)) r.push([m.index!, m.index! + m[0].length]);
+  for (const m of text.matchAll(EMPHASIS)) {
+    const s = m.index!, e = s + m[0].length, before = text[s - 1], after = text[e];
+    if (wordChar(before) && wordChar(after)) continue;   // 2*3, snake_case
+    if (blank(before) && blank(after)) continue;         // 3 * 4, a line of its own
+    r.push([s, e]);
+  }
+  return r;
+}
 /** Tidy what the cuts left: doubled spaces, a space before punctuation, empty brackets, ", ." */
 function tidyRanges(text: string): Range[] {
   const r: Range[] = [];
@@ -99,7 +123,7 @@ function tidyRanges(text: string): Range[] {
 /** The words to say for `text`, and how they map back to it. */
 export function speakable(text: string): Speakable {
   const original = String(text ?? '');
-  const first = addressRanges(original);
+  const first = [...addressRanges(original), ...markRanges(original)];
   if (!first.length) return { text: original, original, map: [...Array(original.length + 1).keys()], changed: false };
   const a = cut(original, first);
   const b = cut(a.text, tidyRanges(a.text));

@@ -131,7 +131,10 @@ test('names', async () => {
 
 test('look switch off', async () => {
   const r = await lookSwitch(ctx(standIn([look({ attached: false, refused: true, flashed: false, activity: false })])));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'NO_LOOK_WITH_SWITCH_OFF', { looks: 1, attached: 0, refused: 1 }]);
+  // v6.8.8 U3 (3c): the row's path flags ride the metrics (how each look was asked for).
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'NO_LOOK_WITH_SWITCH_OFF', { looks: 1, attached: 0, refused: 1, byDemonstrative: 1, byRouter: 0, byHandOver: 0, byButton: 0 }]);
+  assert.deepEqual(L.classifyLookSwitch([handLook({ attached: false, refused: true }), look({ attached: false, refused: true, byDemonstrative: false, byButton: true }), deskLook({ attached: false, refused: true })]).metrics,
+    { looks: 3, attached: 0, refused: 3, byDemonstrative: 0, byRouter: 1, byHandOver: 1, byButton: 1 });
   assert.deepEqual(pair(L.classifyLookSwitch([look({ attached: false, refused: true }), look()])), ['fail', 'LOOKED_WITH_SWITCH_OFF']);
   assert.deepEqual(pair(L.classifyLookSwitch([])), ['not-run', 'NO_LOOK_ATTEMPTED']);
 });

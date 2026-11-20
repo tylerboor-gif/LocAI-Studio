@@ -520,3 +520,69 @@ for result in [
 ] {
     if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
+
+// v6.8.8 U3 (Ty's Mac, session tai-mwpki6df): the recognizer's final for a turn that closed on provisional words, arriving
+// after TAI's reply began. It starts inside the closed turn's audio, says the same words (plus "?") and ends later.
+// It is that turn re-reported: absorbed, never a second turn. Words beyond the turn's, and a repeat that starts after
+// its audio, are still new turns. Drives the real VoiceTurnEngine; scripted, not acoustic evidence.
+struct LateReport { var afterReplyMs: Double; var text: String; var isFinal: Bool; var start: Double; var end: Double }
+func reReportedTurn(_ id: String, said: String, audio: (Double, Double), replyMs: Int, late: [LateReport], expectedResponses: Int, expectAbsorbed: Bool) -> [String: Any] {
+    simClock = 0; simQueue = []; simSeq = 0; simEvents = []
+    let engine = EngineTarget()
+    var dispatched: [String] = []
+    simOnEmit = { type, fields in
+        guard type == "final", fields["provisional"] as? Bool != true,
+              let turn = fields["turnId"] as? String, !dispatched.contains(turn) else { return }
+        dispatched.append(turn)
+        let reply = "u3-answer-\(dispatched.count)", first = dispatched.count == 1
+        simAfter(100, SimWork {
+            _ = engine.e.segmentStarted(utteranceId: reply, replyId: reply, text: "Deterministic answer.", final: true)
+            engine.e.turnBoundary(turnId: turn, why: "answered")   // LocAI sends this when the reply first sounds
+            emit("boundaryPlaybackStarted", ["turnId": turn, "replyId": reply])
+            guard first else { return }
+            for l in late { simAfter(Int(l.afterReplyMs), SimWork { engine.e.result(text: l.text, isFinal: l.isFinal, audioStart: l.start, audioEnd: l.end) }) }
+        })
+        simAfter(100 + replyMs, SimWork { engine.e.segmentEnded(utteranceId: reply, completed: true); engine.e.replyEnded(replyId: reply) })
+    }
+    // The owner's sentence as provisional words only: the turn closes on them and is settled by the window.
+    simClock = audio.1 * 1000
+    engine.e.result(text: said, isFinal: false, audioStart: audio.0, audioEnd: audio.1)
+    simRun(until: simClock + 40_000)
+    simOnEmit = nil
+    let first = dispatched.first ?? ""
+    let ownerEvents = Set(["partial", "speechStarted", "final", "bargeIn", "echoSuppressed", "turnReopened"])
+    var otherTurnEvents = 0, absorbed = 0, bargeIns = 0, settledByWindow = false
+    for e in simEvents {
+        let turn = e.fields["turnId"] as? String ?? ""
+        if ownerEvents.contains(e.type) && !turn.isEmpty && turn != first { otherTurnEvents += 1 }
+        if e.type == "lateResultAbsorbed" && turn == first { absorbed += 1 }
+        if e.type == "bargeIn" { bargeIns += 1 }
+        if e.type == "final", let by = e.fields["settledBy"] as? String, by == "window" { settledByWindow = true }
+    }
+    let ok = settledByWindow && dispatched.count == expectedResponses
+        && (expectAbsorbed ? (absorbed == late.count && otherTurnEvents == 0 && bargeIns == 0) : (absorbed == 0 && otherTurnEvents > 0))
+    return ["reReportedScenario": id, "responseDispatches": dispatched.count, "expected": expectedResponses, "turnIds": dispatched, "absorbed": absorbed,
+            "otherTurnEvents": otherTurnEvents, "bargeIns": bargeIns, "settledByWindow": settledByWindow, "expectAbsorbed": expectAbsorbed, "correct": ok]
+}
+let u3Said = "Has Apple released a new MacBook this month"
+for result in [
+    // apple-u1 audio 0 to 7,791 ms, settled by the window; apple-u3 was the same sentence plus "?", audio 2,220 to 12,900 ms,
+    // one partial then the final, 4.9 s into the reply.
+    reReportedTurn("U3-final-for-provisional-close-after-reply-began", said: u3Said, audio: (0, 7.791), replyMs: 9000,
+                   late: [LateReport(afterReplyMs: 4700, text: u3Said + "?", isFinal: false, start: 2.22, end: 12.9), LateReport(afterReplyMs: 4900, text: u3Said + "?", isFinal: true, start: 2.22, end: 12.9)],
+                   expectedResponses: 1, expectAbsorbed: true),
+    // apple-u4 audio 21,900 to 73,092 ms; apple-u5 the same words plus "?", audio 70,320 to 77,820 ms, 0.1 s after first sound.
+    reReportedTurn("U3-final-near-the-end-of-a-long-turn-at-first-sound", said: u3Said, audio: (21.9, 73.092), replyMs: 9000,
+                   late: [LateReport(afterReplyMs: 100, text: u3Said + "?", isFinal: true, start: 70.32, end: 77.82)],
+                   expectedResponses: 1, expectAbsorbed: true),
+    // Controls. The same words said again after the reply ended, starting after the closed turn's audio: a real repeat.
+    reReportedTurn("U3-real-repeat-starts-after-the-closed-audio", said: u3Said, audio: (0, 7.791), replyMs: 400,
+                   late: [LateReport(afterReplyMs: 3000, text: u3Said + "?", isFinal: true, start: 16.2, end: 19.4)],
+                   expectedResponses: 2, expectAbsorbed: false),
+    // More words than the closed turn's, after the reply ended: a new turn (the answered words are dropped from it).
+    reReportedTurn("U3-words-beyond-the-closed-turn-stay-a-new-turn", said: u3Said, audio: (0, 7.791), replyMs: 400,
+                   late: [LateReport(afterReplyMs: 3000, text: u3Said + " and what does it cost", isFinal: true, start: 2.22, end: 19.4)],
+                   expectedResponses: 2, expectAbsorbed: false)
+] {
+    if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}

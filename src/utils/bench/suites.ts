@@ -305,6 +305,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v688-gate-c-rail-layout.ts',       // Gate C: Apple Cloud's three choices on one line in its card at 270 px, light and dark (headless Chrome)
   'tests/live-session/v688-desk-handling.ts',          // D2: handling a copy: only an open hand lets go, away from the hands, hold-off after a capture
   'tests/live-session/v688-u2-turns.ts',               // U2: joined turns, which turns wait, desk routing from the state, true Hub lines
+  'tests/live-session/v688-u3-turns.ts',               // U3: the turn corrective (Activity reads, desk switch, memory header, remark rule, spoken style, where-to-start)
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

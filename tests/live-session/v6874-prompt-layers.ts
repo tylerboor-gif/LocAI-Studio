@@ -10,7 +10,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createQwenResponder, qwenSystemLayers, qwenSystemPrefix, qwenCheckupInstructions, QWEN_TURN_NOTE_HEADER, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO } from '../../src/utils/tai/qwenResponder';
-import { HANDOVER_HEADER } from '../../src/utils/tai/persona';
+import { HANDOVER_HEADER, TAI_PERSONA } from '../../src/utils/tai/persona';
 import { LEGACY_NEUTRAL_DATE_LINE } from '../../src/utils/tai/legacyQwenPrompt';
 import { nowLine } from '../../src/utils/tai/now';
 import { fullCapabilityFacts } from '../../src/utils/tai/capabilities/personaFacts';
@@ -127,6 +127,27 @@ proves({ ...C, id: 'v6874.d2.slow_layer_changes_only_with_a_preference_or_the_no
   const noted = qwenSystemLayers({ behaviorText: 'Be terse.', capabilityFacts: facts(), handoverNote: 'The owner is building LocAI 6.8.7.4.' });
   assert.equal(noted.fixed, base.fixed); assert.ok(noted.slow.startsWith(base.slow) && noted.slow.endsWith(`${HANDOVER_HEADER}\nThe owner is building LocAI 6.8.7.4.`), 'the note closes the slow layer, labelled as TAI\'s');
   assert.ok(!base.text.includes(HANDOVER_HEADER) && qwenSystemLayers({ behaviorText: 'Be terse.', capabilityFacts: facts(), handoverNote: '  ' }).text === base.text, 'no note: nothing emitted');
+});
+
+// v6.8.8 U3 (item 6): Qwen's rendering never carried the spoken-style line, so replies read aloud came with lists and
+// emphasis marks. A turn Ty spoke carries it in the turn note; the system message (fixed + slow) is the same bytes.
+await provesAsync({ ...C, id: 'v688.u3.a_spoken_turn_carries_the_spoken_style_line_and_the_system_message_does_not_change', sourceRef: 'qwenResponder.respond: context.origin other than typed → qwenTurnNote({ spoken: spokenStyleLine() })' }, async () => {
+  const L = launcher();
+  const q = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, capabilityFacts: facts });
+  await q.prepare!(new AbortController().signal); await tick();
+  await q.respond('Tell me about minor chords.', { turnIndex: 1, currentTurnId: 'u1', origin: 'typed', sessionId: 's1', behaviorText: behaviorText() });
+  const h = [turn('u1', 'user', 'Tell me about minor chords.'), turn('a1', 'assistant', 'Sure.')];
+  await q.respond('And the major ones?', { turnIndex: 2, currentTurnId: 'u2', origin: 'active-speech', sessionId: 's1', history: h, behaviorText: behaviorText() });
+  await q.respond('Thanks.', { turnIndex: 3, currentTurnId: 'u3', sessionId: 's1', history: h, behaviorText: behaviorText() });
+  const [typed, spoken, unknown] = L.generates, line = TAI_PERSONA.spokenStyle;
+  assert.ok(spoken.messages.at(-1)!.content.startsWith(QWEN_TURN_NOTE_HEADER) && spoken.messages.at(-1)!.content.includes(line), 'the spoken turn’s note carries the line');
+  assert.ok(!typed.messages.at(-1)!.content.includes(line), 'a typed turn does not');
+  assert.ok(!unknown.messages.at(-1)!.content.includes(line), 'nor a turn that does not say how it was made');
+  assert.equal(spoken.messages[0].content, typed.messages[0].content, 'the system message is byte-identical: the warm read is kept');
+  assert.ok(!spoken.messages[0].content.includes(line), 'never in the fixed or slow layer');
+  const layers = qwenSystemLayers({ behaviorText: behaviorText(), capabilityFacts: facts() });
+  assert.ok(layers.fixed.length < FIXED_BOUND, `fixed ${layers.fixed.length} < ${FIXED_BOUND}`);
+  await q.close!();
 });
 
 await provesAsync({ ...C, id: 'v6874.d2.governor_contract_sent_as_is', sourceRef: 'qwenResponder.respond with opts.systemPrompt (governor/qwen.ts sendQwen): no working line, no date line, no note' }, async () => {

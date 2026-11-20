@@ -34,6 +34,7 @@ import { noteReplacingCause } from '../floor/replySpeaking';
 import { confirmLook, discardCapture, discardLook, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
 import { liftLook, liftKnownObject, liftRelease, liftStandby, pngDataUri, type LiftBox, type LiftResult } from './objectLift';
 import { deskVisionReady } from './deskLook';
+import { SWITCH_OFF_LINE, deskSeeAllowed } from './deskSense';
 import { ReplicaGestureTracker, type HandsFrame, type ReplicaEvent, type ReplicaMode, type ReplicaReading } from './replicaGestures';
 import type { DeskRecords, DeskSideReason } from './deskProtocol';
 import { SHELF, SHELF_ROWS } from './replicaShelf';
@@ -176,6 +177,8 @@ type RecordName = keyof DeskRecords | 'replica-standby' | 'replica-look';
 export interface ReplicaStageDeps {
   lift?: typeof liftKnownObject; standby?: typeof liftStandby; release?: typeof liftRelease; look?: typeof liftLook;
   show?: typeof showCapture; confirm?: typeof confirmLook; discard?: typeof discardLook;
+  /** Ty's switch "Let TAI see the desk while the Desk Lab is on" (default: the stored setting). */
+  allowed?: () => boolean;
   /** Text Apple Vision reads on the cut-out (lines), asked with Ty's first question about an enlarged copy. */
   readText?: (dataUri: string) => Promise<string[]>;
   /** One numbers-and-flags record per standby, lift, first use of a gesture, hold and look (no picture, no text). */
@@ -630,6 +633,9 @@ export class ReplicaStage {
     if (!rep || !this.st.expanded) return;
     const side = this.side(rep), why = this.tai ? this.tai.unavailable() : 'Start a conversation with TAI and he can look at it.', first = !rep.notes;
     const fail = (phase: 'unavailable' | 'failed', detail: string) => this.patchReplica(rep.id, { look: { phase, detail } });
+    // v6.8.8 U3 (3a). Cause: only the panel's buttons checked Ty's switch (DeskLab.tsx onAsk); a callout pressed on an
+    // enlarged copy (sayMore) came straight here and looked with the switch off. The check is here now, for every caller.
+    if (!(this.deps.allowed ?? deskSeeAllowed)()) { this.record('replica-look', { sent: false, unavailable: true, expanded: this.st.expanded, first, asked: true }); return fail('unavailable', SWITCH_OFF_LINE); }
     if (why) { this.record('replica-look', { sent: false, unavailable: true, expanded: this.st.expanded, first, asked: true }); return fail('unavailable', why); }
     if (!side.sha256) return fail('unavailable', 'This copy came back from your kept objects, so TAI has the notes he made then.');
     this.patchReplica(rep.id, { look: { phase: 'looking' } });

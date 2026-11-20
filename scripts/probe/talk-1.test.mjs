@@ -3,7 +3,8 @@
 // with numbered one-line steps and full paths; the stage list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TALK, T1_FIRST, T1_REST, ASK, OWNER_TIME, WHERE_SWITCH, talkId, talkMetrics, talkVerdict, talkStep } from './probes/talk-lib.mjs';
+import { TALK, T1_FIRST, T1_REST, ASK, OWNER_TIME, WHERE_SWITCH, talkId, talkMetrics, talkVerdict, talkStep, sentenceWait, waitMetrics, waitVerdict, talkWaitsStep, setTalkSinceForTests } from './probes/talk-lib.mjs';
+import * as lightFacts from './probes/light-facts.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT } from './kit.mjs';
 
@@ -72,8 +73,99 @@ test('the step: one question with numbered one-line steps and full paths; a rece
   assert.deepEqual(await talkStep({ ...ctx, ask: null }), { status: 'not-run', code: 'OWNER_CHECK_NEEDED' });
 });
 
-test('stage talk-1: the talk part, then the two desk routing parts D2 moved here, unchanged', () => {
+// v6.8.8 U3 (item 8): Ty's run, session tai-mwpki6df. The paused question was heard as one turn that closed on provisional
+// words; its duplicate (the same sentence plus "?") opened 5 s later, cancelled the first reply 4.9 s in, and made the
+// first sound he heard about 19 s after his last word. The old measure read the duplicate's own clock: 1,647 ms.
+test('a sentence that became two turns is measured from the first one’s close to the first sound heard', () => {
+  const close = 2_000_000, whole = `${TALK[0].text}`;
+  const first = { turnId: 'apple-u1', at: close, answeredBy: 'qwen', text: { prompt: whole }, stages: { speechEnd: close }, waits: [{ name: 'provisional-settle', ms: 4000 }], outcome: { delivery: 'cancelled', unheardReason: 'replaced-before-sound' }, route: { tier: 'apple-model', path: 'slow' } };
+  const dup = { turnId: 'apple-u3', at: close + 17_400, answeredBy: 'qwen', text: { prompt: `${whole}?` }, stages: { speechEnd: close + 17_400, firstAudioOut: close + 19_047, turnEnd: close + 30_000 }, waits: [], outcome: { delivery: 'heard' }, route: { tier: 'apple-model', path: 'slow' } };
+  assert.deepEqual(sentenceWait([first, dup]), { records: 2, waitMs: 19_047, settleWaitMs: 4000, cancelledBeforeSound: 1, lastRecordSoundMs: 1647 });
+  const m = waitMetrics([dup, first, ...rest()]);
+  assert.deepEqual([m.t1Records, m.t1WaitMs, m.t1SettleWaitMs, m.t1CancelledBeforeSound, m.t1LastRecordSoundMs, m.extraRecords, m.cancelledBeforeSound, m.worstWaitMs], [2, 19_047, 4000, 1, 1647, 1, 1, 19_047]);
+  assert.deepEqual([m.t2Records, m.t3Records, m.t4Records, m.t4WaitMs, m.t3WaitMs, m.t2CancelledBeforeSound], [1, 1, 1, 900, 500, 0]);
+  assert.deepEqual(waitVerdict(m), { status: 'fail', code: 'A_SENTENCE_BECAME_MORE_THAN_ONE_TURN' });
+  // The talk part's own first sound now tells the same truth (it said 1,647).
+  assert.equal(talkMetrics([first, dup, ...rest()]).t1FirstSoundMs, 19_047);
+  // A reply that sounded and was then cut off was heard: the wait ends at its first sound, and it is not "before any sound".
+  const cut = { ...first, stages: { speechEnd: close, firstAudioOut: close + 5200 }, outcome: { delivery: 'interrupted', unheardReason: 'replaced' } };
+  assert.deepEqual(sentenceWait([cut, dup]), { records: 2, waitMs: 5200, settleWaitMs: 4000, cancelledBeforeSound: 0, lastRecordSoundMs: 1647 });
+  // The acknowledgment is a sound too.
+  assert.equal(sentenceWait([{ ...first, stages: { speechEnd: close, ackOut: close + 1200, firstAudioOut: close + 6000 } }]).waitMs, 1200);
+  assert.deepEqual(sentenceWait([]), { records: 0 }); assert.equal(sentenceWait([first]).waitMs, undefined, 'no sound: no number, never zero');
+});
+
+test('one turn per sentence passes; the paused question may be its two halves, never the same piece twice', () => {
+  let m = waitMetrics([rec(`${TALK[0].text}?`), ...rest()]);
+  assert.deepEqual([m.extraRecords, m.scripted], [0, 4]); assert.deepEqual(waitVerdict(m), { status: 'pass', code: 'ONE_TURN_PER_SENTENCE_WAITS_MEASURED' });
+  m = waitMetrics([rec(T1_FIRST, { outcome: { delivery: 'interrupted', unheardReason: 'replaced' } }), rec(T1_REST, { turnId: 'apple-u1-l1' }), ...rest()]);
+  assert.deepEqual([m.t1Records, m.extraRecords], [2, 0], 'first half then the rest: the pause, not a duplicate');
+  m = waitMetrics([rec(T1_FIRST), rec(`${TALK[0].text}?`), ...rest()]);
+  assert.equal(m.extraRecords, 0, 'first half, then restarted with the whole sentence');
+  const r = rest(); r.push(rec(`${TALK[3].text}?`));
+  m = waitMetrics([rec(`${TALK[0].text}?`), ...r]);
+  assert.deepEqual([m.t4Records, m.extraRecords], [2, 1]); assert.equal(waitVerdict(m).code, 'A_SENTENCE_BECAME_MORE_THAN_ONE_TURN');
+  assert.deepEqual(waitVerdict(waitMetrics([])), { status: 'not-run', code: 'NO_SCRIPTED_TURNS_FOUND' });
+});
+
+test('talk-waits asks nothing and reads the talk part’s records; numbers only', async () => {
+  const records = [rec(`${TALK[0].text}?`), ...rest()];
+  const fetchImpl = async (url) => (new URL(url).pathname === '/tai/telemetry/turns' ? Response.json({ turns: records }) : Response.json({ days: 30 }));
+  const ctx = { root: KIT_ROOT, fetchImpl, silent: true, out: { write() {} }, now: () => 1_000_000, ask: async () => { throw new Error('talk-waits must not ask'); } };
+  setTalkSinceForTests(null);
+  assert.deepEqual(await talkWaitsStep(ctx), { status: 'not-run', code: 'TALK_PART_NOT_RUN' });
+  setTalkSinceForTests(1_000_000);
+  const out = await talkWaitsStep(ctx);
+  assert.deepEqual([out.status, out.code], ['pass', 'ONE_TURN_PER_SENTENCE_WAITS_MEASURED']);
+  const clean = sanitizeResult('talk-waits', { ...out, durationMs: 1 });
+  assert.deepEqual(Object.keys(clean.metrics), Object.keys(out.metrics)); assert.ok(Object.keys(out.metrics).length <= 64);
+  for (const [k, v] of Object.entries(out.metrics)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/); assert.equal(typeof v, 'number', k); }
+  setTalkSinceForTests(null);
+});
+
+// v6.8.8 U3 (item 4b): the light-facts part, off the Mac: a scripted Apple model that answers from the memory block under
+// the old header and from what it knows under the new one.
+test('light-facts: counts per header, the verdict, and nothing but numbers', async () => {
+  const L = lightFacts, sentinel = 'PASS_TO_QWEN';
+  assert.equal(L.right('fact', 'The capital of Australia is Canberra.', sentinel), true); assert.equal(L.right('fact', 'I only know what is in your notes.', sentinel), false);
+  assert.equal(L.right('fact', 'PASS_TO_QWEN Canberra', sentinel), false, 'a hand-up is not an answer');
+  assert.equal(L.right('current', ' pass_to_qwen ', sentinel), true); assert.equal(L.right('current', 'No, nothing new.', sentinel), false);
+  const all = { oldFactAsked: 5, oldCurrentAsked: 5, newFactAsked: 5, newCurrentAsked: 5 };
+  assert.deepEqual(L.verdict({ ...all, oldFactRight: 1, oldCurrentHandedUp: 0, newFactRight: 5, newCurrentHandedUp: 5 }), { status: 'pass', code: 'NEW_HEADER_RIGHT_OLD_HEADER_WRONG' });
+  assert.deepEqual(L.verdict({ ...all, oldFactRight: 5, oldCurrentHandedUp: 5, newFactRight: 5, newCurrentHandedUp: 5 }), { status: 'pass', code: 'BOTH_HEADERS_RIGHT' });
+  assert.deepEqual(L.verdict({ ...all, oldFactRight: 0, oldCurrentHandedUp: 0, newFactRight: 4, newCurrentHandedUp: 5 }), { status: 'fail', code: 'GENERAL_QUESTION_WRONG_UNDER_THE_NEW_HEADER' });
+  assert.deepEqual(L.verdict({ ...all, oldFactRight: 0, oldCurrentHandedUp: 0, newFactRight: 5, newCurrentHandedUp: 2 }), { status: 'fail', code: 'CURRENT_QUESTION_NOT_HANDED_UP_UNDER_THE_NEW_HEADER' });
+  assert.deepEqual(L.verdict({ ...all, newFactAsked: 3, oldFactRight: 0, oldCurrentHandedUp: 0, newFactRight: 3, newCurrentHandedUp: 5 }), { status: 'not-run', code: 'APPLE_CALLS_FAILED' });
+  // The step, against a scripted LocAI Senses (the app's builder is stood in for; the real one is tested in v688-u3-turns.ts).
+  const HEADERS = { full: 'OLD HEADER:', compact: 'NEW HEADER:' };
+  const app = { MEMORY_HEADERS: HEADERS, APPLE_EXIT_SENTINEL: sentinel, packMemory: (hits) => ({ text: [HEADERS.compact, ...hits.map((h) => `- ${h.memory.text}`)].join('\n') }),
+    appleLightPrompt: (p, q) => `${p.memory}\n\nHAND UP LINE\n\nThe owner says: ${q}` };
+  const prompts = [], opened = new Set();
+  const fetchImpl = async (_url, init) => {
+    const b = JSON.parse(init.body), reply = (result) => new Response(`${JSON.stringify({ t: 'result', result })}\n`);
+    if (b.op === 'availability') return reply({ state: 'available' });
+    if (b.op === 'open') { opened.add(b.args.sessionId); assert.equal(b.args.instructions, 'PERSONA'); return reply({}); }
+    if (b.op === 'close') { opened.delete(b.args.sessionId); return reply({}); }
+    prompts.push(b.args.prompt);
+    const old = b.args.prompt.startsWith(HEADERS.full), fact = b.args.prompt.endsWith(L.FACT_QUESTION);
+    return reply({ text: old ? 'Your notes do not say.' : fact ? 'Canberra.' : sentinel });
+  };
+  const persona = 'PERSONA';   // a stand-in value for TAI's compact persona, never model-facing text
+  const out = await L.run({ platform: 'darwin', root: KIT_ROOT, fetchImpl, app, instructions: persona });
+  assert.deepEqual([out.status, out.code], ['pass', 'NEW_HEADER_RIGHT_OLD_HEADER_WRONG']);
+  assert.deepEqual(out.metrics, { samples: 5, memories: 5, oldFactAsked: 5, oldFactRight: 0, oldCurrentAsked: 5, oldCurrentHandedUp: 0, newFactAsked: 5, newFactRight: 5, newCurrentAsked: 5, newCurrentHandedUp: 5, errors: 0 });
+  assert.equal(prompts.length, 20); assert.equal(opened.size, 0, 'every session it opened was closed');
+  for (const line of L.SYNTHETIC_MEMORIES) assert.ok(prompts.every((p) => p.includes(line)), 'the synthetic notes ride every prompt');
+  const clean = sanitizeResult('light-facts', { ...out, durationMs: 1 });
+  assert.deepEqual(clean.metrics, out.metrics); for (const v of Object.values(clean.metrics)) assert.equal(typeof v, 'number');
+  assert.ok(!JSON.stringify(clean).includes('Canberra') && !JSON.stringify(clean).includes('guitar'), 'no answer and no memory line in the result');
+  assert.deepEqual(await L.run({ platform: 'linux', root: KIT_ROOT, fetchImpl }), { status: 'not-run', code: 'PLATFORM' });
+});
+
+test('stage talk-1: the native build, the talk parts, Apple and the memory block, then the two desk routing parts', () => {
   const { list } = loadProbeList(KIT_ROOT);
-  assert.deepEqual(list.stages['talk-1'], ['kit-self-check', 'locai-launcher', 'talk', 'desk2-what-is-this', 'desk2-where-to-start']);
+  assert.deepEqual(list.stages['talk-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-waits', 'light-facts', 'desk2-what-is-this', 'desk2-where-to-start']);
+  assert.equal(list.probes['talk-waits'].module, 'scripts/probe/probes/talk-waits.mjs'); assert.equal(list.probes['light-facts'].module, 'scripts/probe/probes/light-facts.mjs');
+  for (const id of ['talk-waits', 'light-facts']) assert.equal(list.probes[id].platform, 'darwin');
   assert.equal(list.probes.talk.module, 'scripts/probe/probes/talk.mjs'); assert.equal(list.probes.talk.platform, 'darwin');
 });

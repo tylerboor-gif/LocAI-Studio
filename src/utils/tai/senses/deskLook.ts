@@ -29,13 +29,13 @@ import { activityAppend, type ActivityEntryInput } from '../activity/client';
 import { confirmLook, discardCapture, discardLook, ensureVisionReady, lookOperationCurrent, requestLook, showCapture, subscribeLook, type LookCapture } from './look';
 import { liftKnownObject, liftLook } from './objectLift';
 import { deskLookPicture, deskYield } from './deskLab';
-import { DESK_SEE_LABEL, deskSeeAllowed, type DeskLookBy, type DeskLooker, type IndicatedHow } from './deskSense';
+import { DESK_SEE_LABEL, SWITCH_OFF_LINE, deskSeeAllowed, type DeskLookBy, type DeskLooker, type IndicatedHow } from './deskSense';
 import type { DeskObject } from './deskObjects';
 import type { DeskRecords } from './deskProtocol';
 import { askApplePicture, pictureFromDataUri } from '../bench/applePicture';
 
 export const WHAT_IS_THIS = 'What is this?';
-export const SWITCH_OFF_LINE = `I can’t see the desk: “${DESK_SEE_LABEL}” is off.`;
+export { SWITCH_OFF_LINE };
 export const NO_VISION_LINE = 'I can’t look right now: the model that sees isn’t ready on this Mac.';
 export const NO_PICTURE_LINE = 'I don’t have a picture of that yet. Set it down, take your hand away and try again.';
 /** v6.8.8 U2 (item 3a): asked about what a hand holds before any view of it was kept. */
@@ -251,7 +251,14 @@ export class DeskLooks {
   private ease(on: boolean) { if (on === this.easing) return; this.easing = on; try { void (this.deps.yieldCamera ?? (this.deps.hold ? () => undefined : deskYield))(on); } catch { /* best effort */ } }
   /** For senses/deskSense.ts: the turn code asks for a look through this. */
   readonly looker: DeskLooker = Object.assign((kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number, signal?: AbortSignal) => this.take(kind, text, by, { number, signal }),
-    { warm: () => this.warm(), cool: () => this.cool(), prepare: (kind: 'object' | 'desk', number?: number) => this.prepare(kind, number) });
+    { warm: () => this.warm(), cool: () => this.cool(), prepare: (kind: 'object' | 'desk', number?: number) => this.prepare(kind, number), refuse: (number?: number) => this.refuse(number) });
+  /** v6.8.8 U3 (3b): a look LocAI's own rule would have taken, refused because Ty's switch is off. One row; nothing else:
+   *  no picture is taken or prepared (one being held is dropped), no model is asked, nothing flashes, no Activity entry. */
+  private refuse(number?: number) {
+    this.drop(); this.whyNot = SWITCH_OFF_LINE;
+    this.deps.record('desk-look', { object: true, desk: false, number: number ?? -1, objects: 1, byDemonstrative: true, byRouter: false, byHandOver: false, byButton: false, attached: false, flashed: false, activity: false,
+      conversation: this.deps.conversation().live, refused: true, noVision: false, noPicture: false, ms: 0, apple: false, qwen: false, answerMs: -1 });
+  }
 
   /** TAI's answer to a look: a name suggestion for the object, or the number he points to on the desk. */
   private read(p: Pending, answer: string) {

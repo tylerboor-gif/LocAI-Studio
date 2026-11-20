@@ -52,6 +52,62 @@ const waitMs = (r, names) => (Array.isArray(r?.waits) ? r.waits.filter((w) => na
 const has = (r, name) => Array.isArray(r?.waits) && r.waits.some((w) => w?.name === name);
 const put = (m, k, v) => { if (v != null && Number.isFinite(v)) m[k] = Math.round(v); };
 
+/* v6.8.8 U3 (item 8) — the wait Ty sat through, per scripted sentence. Cause: first sound was measured on whichever
+   record matched the sentence last. On Ty's run that was a duplicate turn, whose own clock started seconds after he had
+   stopped talking: it reported 1,647 ms for a sentence whose first sound came about 19 s after his last word. A sentence
+   is now measured across ALL its records: from the FIRST record's close (its end of speech) to the first sound of any
+   of them. */
+const closeOf = (r) => { const s = r?.stages ?? {}; return [s.speechEnd, s.transcriptFinal].find(Number.isFinite) ?? null; };
+const soundsOf = (r) => { const s = r?.stages ?? {}; return [s.ackOut, s.firstAudioOut].filter(Number.isFinite); };
+/** Pure: `records` are one sentence's records, oldest first. Numbers only; a number that cannot be measured is left out. */
+export function sentenceWait(records) {
+  const rs = Array.isArray(records) ? records : [], out = { records: rs.length };
+  if (!rs.length) return out;
+  const close = closeOf(rs[0]), sounds = rs.flatMap(soundsOf).filter((t) => close == null || t >= close);
+  if (close != null && sounds.length) out.waitMs = Math.round(Math.min(...sounds) - close);
+  // The settle wait: how long LocAI Voice held a turn closed on provisional words before it could be answered.
+  out.settleWaitMs = Math.round(rs.reduce((n, r) => n + waitMs(r, ['provisional-settle']), 0));
+  // Replies ended before they made any sound (replaced, cancelled or interrupted with no sound on record).
+  out.cancelledBeforeSound = rs.filter((r) => ['cancelled', 'interrupted'].includes(r?.outcome?.delivery) && !soundsOf(r).length).length;
+  // What the old measure reported (the last record's own clock), kept beside the true one for comparison.
+  const last = firstSoundMs(rs.at(-1)); if (last != null) out.lastRecordSoundMs = Math.round(last);
+  return out;
+}
+const sentences = (records) => {
+  const rs = (Array.isArray(records) ? records : []).filter((r) => r && (r.stages?.speechEnd != null || r.finish || r.text?.prompt)).sort((a, b) => a.at - b.at);
+  const by = new Map(TALK.map((s) => [s.id, []]));
+  for (const r of rs) { const id = talkId(r.text?.prompt); if (id) by.get(id).push(r); }
+  return { rs, by };
+};
+/** Pure: part `talk-waits`. Per scripted sentence: the records it made, the wait from the first one's close to the first
+ *  sound Ty heard, the settle wait, and replies cancelled before any sound. */
+export function waitMetrics(records) {
+  const { by } = sentences(records), m = { scripted: [...by.values()].filter((x) => x.length).length };
+  let duplicates = 0, silent = 0, worst = null;
+  for (const s of TALK) {
+    const w = sentenceWait(by.get(s.id));
+    m[`${s.id}Records`] = w.records;
+    put(m, `${s.id}WaitMs`, w.waitMs); put(m, `${s.id}SettleWaitMs`, w.settleWaitMs); put(m, `${s.id}CancelledBeforeSound`, w.cancelledBeforeSound); put(m, `${s.id}LastRecordSoundMs`, w.lastRecordSoundMs);
+    // Every sentence should make one record. t1 is said with a pause, so it may also be its first half and then the rest
+    // (or the whole sentence): what counts against it is the same piece twice.
+    if (s.id === 't1') {
+      const piece = (r) => { const a = share(T1_FIRST, r.text?.prompt) >= 0.6, b = share(T1_REST, r.text?.prompt) >= 0.6; return a && b ? 'whole' : b ? 'rest' : 'first'; };
+      const n = { whole: 0, rest: 0, first: 0 }; for (const r of by.get('t1')) n[piece(r)]++;
+      duplicates += Math.max(0, n.whole - 1) + Math.max(0, n.rest - 1) + Math.max(0, n.first - 1);
+    } else duplicates += Math.max(0, w.records - 1);
+    silent += w.cancelledBeforeSound ?? 0;
+    if (w.waitMs != null) worst = Math.max(worst ?? 0, w.waitMs);
+  }
+  m.extraRecords = duplicates; m.cancelledBeforeSound = silent; put(m, 'worstWaitMs', worst);
+  return m;
+}
+/** Pure: the verdict of `talk-waits`. A sentence that made more records than it should is the fault item 1 fixed. */
+export function waitVerdict(m) {
+  if (!m.scripted) return { status: 'not-run', code: 'NO_SCRIPTED_TURNS_FOUND' };
+  if (m.extraRecords > 0) return { status: 'fail', code: 'A_SENTENCE_BECAME_MORE_THAN_ONE_TURN' };
+  return { status: 'pass', code: 'ONE_TURN_PER_SENTENCE_WAITS_MEASURED' };
+}
+
 /** Pure: one turn's facts, as numbers and true/false. `p` is the key prefix (t1 … t4). */
 export function turnFacts(r, p) {
   const route = r?.route ?? {}, by = r?.answeredBy ?? null, m = {};
@@ -77,6 +133,8 @@ export function talkMetrics(records) {
   // t1: the record that answers the whole question is its last piece (the whole sentence, the restarted turn, or the joined second half).
   const m = { turns: rs.length, scripted: [...by.values()].filter((x) => x.length).length, t1Pieces: t1.length };
   Object.assign(m, turnFacts(t1.at(-1) ?? null, 't1'), turnFacts(last('t2'), 't2'), turnFacts(last('t3'), 't3'), turnFacts(last('t4'), 't4'));
+  // v6.8.8 U3 (item 8): first sound is the sentence's, from its FIRST record's close (see sentenceWait), not the last record's own clock.
+  for (const s of TALK) { const w = sentenceWait(by.get(s.id)); delete m[`${s.id}FirstSoundMs`]; put(m, `${s.id}FirstSoundMs`, w.waitMs); }
   // t2: Apple handed the question up (his own exit), so Qwen answered.
   const t2 = last('t2'); if (t2) m.t2HandedUp = t2.route?.nonAnswer?.kind === 'sentinel' || (t2.answeredBy === 'apple-then-qwen' && /handed this question up/.test(String(t2.route?.escalationReason ?? '')));
   const late = t1.map(lateRevisionOf).filter(Boolean);
@@ -121,9 +179,19 @@ export async function talkStep(ctx) {
   if (a === 'r' && Number.isFinite(last)) { since = last; reread = true; }
   else if (!yes(a)) return { status: 'not-run', code: 'OWNER_SKIPPED' };
   else saveMarker(ctx, 'talk', asked);
-  setScriptSince(since);
+  setScriptSince(since); talkSince = since;
   const read = await readTurns(ctx, 300); if (read.notRun) return read.notRun;
   const m = talkMetrics(read.turns.filter((r) => r.at >= since));
   m.rereadLastRun = reread;
   return { ...talkVerdict(m), metrics: m };
+}
+/** When the talk part of this run began (null: it was skipped or not run). `talk-waits` reads the same records. */
+let talkSince = null;
+export const setTalkSinceForTests = (t) => { talkSince = t; };
+/** Part `talk-waits`: no question. It reads the records the talk part just read. */
+export async function talkWaitsStep(ctx) {
+  if (talkSince == null) return { status: 'not-run', code: 'TALK_PART_NOT_RUN' };
+  const read = await readTurns(ctx, 300); if (read.notRun) return read.notRun;
+  const m = waitMetrics(read.turns.filter((r) => r.at >= talkSince));
+  return { ...waitVerdict(m), metrics: m };
 }

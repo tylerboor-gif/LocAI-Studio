@@ -156,7 +156,11 @@ await provesAsync({ ...C, id: 'v6862.s2.notes_read_back_kinds', evidence: 'produ
 /* ── 5. memories are the past ── */
 proves({ ...C, id: 'v6862.s2.memories_framed_as_past', evidence: 'production-behavior', sourceRef: 'memory/packer.ts HEADER; verifiedMemory.ts verifiedMemoryText' }, () => {
   const p = packMemory([{ memory: { id: 'm1', text: 'Added “LocAI smoke event” to the calendar for Nov 2, 2026, 9:00 AM.' } } as never], 'compact');
-  assert.match(p.text, /^What you remember about the owner .*never the current state; only LocAI's reads this turn say what is there now:/);
+  // v6.8.8 U3 (item 4a): the compact header was reworded (it no longer says LocAI's reads are the only source of what is
+  // there now, which Apple's model took to cover every question). It still frames memories as the past, never the current
+  // state; the full header (Qwen) is pinned to the original words.
+  assert.match(p.text, /^What you remember about the owner .*maybe stale, not tasks, never the current state\)/);
+  assert.match(packMemory([{ memory: { id: 'm1', text: 'Added “LocAI smoke event” to the calendar for Nov 2, 2026, 9:00 AM.' } } as never], 'full').text, /^What you remember about the owner .*never the current state; only LocAI's reads this turn say what is there now:/);
   assert.ok(p.ids.length === 1 && p.chars <= 600, 'still fits Apple’s memory budget');
   const t = verifiedMemoryText({ capability: { id: 'sense.calendar.create', title: 'Add' } as never, request: { id: 'x', requestedBy: 'owner-intent', args: { title: 'Lunch', start: new Date(2026, 10, 5, 12).toISOString() } }, status: 'ran', reason: '', at: new Date(2026, 9, 30, 21, 41).getTime(), ms: 1, approval: null, activityId: 'a' } as never);
   assert.match(t, /^Added “Lunch” to the calendar for Nov 5, 2026, 12:00 PM \(on Oct 30, 2026, 9:41 PM; a past action: read the calendar for whether it is still there\)\.$/);

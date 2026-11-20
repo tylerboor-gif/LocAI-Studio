@@ -140,6 +140,14 @@ proves({claim:undefined as never,id:'v6854.iii.native_consecutive_cumulative_ran
  const rows=sim.turnBoundaries as Array<{turnBoundaryScenario:string;correct:boolean;responseDispatches:number;turnIds:string[];expected:number}>;
  assert.equal(rows.length,4);for(const row of rows){assert.equal(row.correct,true,row.turnBoundaryScenario);assert.equal(row.responseDispatches,row.expected);assert.equal(row.turnIds.length,row.expected);}
 });
+proves({claim:undefined as never,id:'v688.u3.final_for_a_provisional_close_is_that_turn_never_a_new_one',evidence:'artifact',sourceRef:'Actual Swift VoiceTurnEngine simulation of the two duplicate turns from session tai-mwpki6df, with a real repeat and more words as controls'},()=>{
+ assert.ok(sim.ran,`Required Swift re-reported-turn simulation NOT RUN: ${sim.reason??''}`);
+ const rows=sim.reReported as Array<{reReportedScenario:string;correct:boolean;responseDispatches:number;expected:number;absorbed:number;otherTurnEvents:number;bargeIns:number;expectAbsorbed:boolean}>;
+ assert.equal(rows.length,4);
+ for(const row of rows){assert.equal(row.correct,true,row.reReportedScenario);assert.equal(row.responseDispatches,row.expected,row.reReportedScenario);}
+ const dup=rows.filter(r=>r.expectAbsorbed);assert.equal(dup.length,2);
+ for(const row of dup){assert.equal(row.otherTurnEvents,0,row.reReportedScenario);assert.equal(row.bargeIns,0,row.reReportedScenario);assert.ok(row.absorbed>=1,row.reReportedScenario);}
+});
 
 if (!sim.ran) notRun({ claim: ['v685.voice_bargein_reply_scope'], id: 'v685.gate_b.scripted_reproduction', evidence: 'artifact', sourceRef: 'bargein-sim: scripted energy/recognition/playback through the extracted v6.8.3 Listener and VoiceTurnEngine' }, sim.reason);
 else {

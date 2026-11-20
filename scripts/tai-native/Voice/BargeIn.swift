@@ -526,6 +526,9 @@ final class VoiceTurnEngine {
         var provisional: Bool
         var revision: Int
         var responseStarted: Bool
+        /// v6.8.8 U3: closed on provisional words and the recognizer's own final for it has not arrived yet. That final
+        /// always ends later than the close (it carries the trailing silence), so its end says nothing about new speech.
+        var awaitingFinal: Bool
     }
     private var lastClosed: ClosedTurn?
     private var settleTimer: VoiceTimer?
@@ -625,7 +628,11 @@ final class VoiceTurnEngine {
             // A cumulative range may start inside old audio while containing a genuinely new question.
             // Only a response boundary makes extension decisive: an unanswered paused request may still grow.
             let newAudioAfterResponse = closed.responseStarted && audioEnd.map { $0 > end + 0.05 } == true
-            sameAudio = !newAudioAfterResponse && t - closed.at <= closedAudioMemoryMs && start < end - 0.05
+            // v6.8.8 U3 (Ty's session tai-mwpki6df): a turn closed on provisional words is still owed its final. A result
+            // that starts inside its audio with its words is that turn re-reported, whatever its end: before, the later
+            // end made it a second turn that cancelled the reply. More words stay a new turn (carriedPrefix, below).
+            let reReported = closed.awaitingFinal && sameWords
+            sameAudio = (!newAudioAfterResponse || reReported) && t - closed.at <= closedAudioMemoryMs && start < end - 0.05
         } else {
             // Without audio ranges: within the window, a final with the same words, or the same words followed by more.
             // Provisional words that only repeat the turn mean the owner is speaking again.
@@ -641,7 +648,7 @@ final class VoiceTurnEngine {
         if sameWords || (!extends && heard.count <= closedWords.count && looksLikeEcho(text, spoken: closed.text)) {
             bump("lateResultsAbsorbed")
             emit("lateResultAbsorbed", ["turnId": closed.turnId, "chars": text.count, "final": isFinal])
-            if isFinal { settleClosed("final") }
+            if isFinal { settleClosed("final"); lastClosed?.awaitingFinal = false }
             return true
         }
         // The same request, still being spoken or re-recognized: continue it under its own id.
@@ -703,7 +710,7 @@ final class VoiceTurnEngine {
         if turnLevelN > 0 && turnRevision == 0 { bump("owner.levelMilli.\(levelBucket(turnLevelSum / Float(turnLevelN)))") }   // the owner's speaking level, per turn
         settleTimer?.cancel(); settleTimer = nil
         if let previous = lastClosed, previous.turnId != turnId { lastClosed = previous; settleClosed("next-turn") }
-        lastClosed = ClosedTurn(turnId: turnId, text: text, finalizedPart: finalized, at: now(), audioStart: turnAudioStart, audioEnd: turnAudioEnd, provisional: provisional, revision: turnRevision, responseStarted: turnResponseStarted)
+        lastClosed = ClosedTurn(turnId: turnId, text: text, finalizedPart: finalized, at: now(), audioStart: turnAudioStart, audioEnd: turnAudioEnd, provisional: provisional, revision: turnRevision, responseStarted: turnResponseStarted, awaitingFinal: provisional)
         if provisional {
             let id = turnId
             settleTimer = schedule(Int(tuning.lateFinalWindowMs)) { [weak self] in

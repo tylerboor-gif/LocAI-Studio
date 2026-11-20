@@ -163,6 +163,11 @@ interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; 
    *  Once it has, a changed note does not reopen it (the note is loaded once per conversation; same text every turn). */
   note?: string; answered?: boolean; openedWhy?: 'first' | 'note' | 'instructions' | 'tools' }
 
+/** v6.8.8 U3 (item 4b): a light turn's prompt, as one pure function, so the probe part `light-facts` asks Apple's model
+ *  with exactly the prompt a light turn sends. Parts in order; empty ones are left out; the owner's words come last. */
+export function appleLightPrompt(p: { catchUp?: string; dateLine?: string; notNow?: string; hostRead?: string; memory?: string; hostData?: string; working?: string; continues?: boolean; appleExit?: boolean }, userText: string): string {
+  return `${[p.catchUp, p.dateLine, p.notNow, p.hostRead, p.memory, p.hostData, p.working, p.continues ? CONTINUED_TURN_LINE : '', p.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(x => `${x}\n\n`).join('')}The owner says: ${userText}`;
+}
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
   refuseOverWindow?: () => boolean;
@@ -318,7 +323,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // tools to scope; the hand-up line and the owner's words say what to answer); a short date line only when the
       // owner's words are about a date or time; another working state's guidance stays.
       const prompt = isLight
-        ? `${[catchUp, lightDateLine(userText), notNow, context.hostRead, context.memory?.compact.text, context.hostData?.text, workingMode === 'conversation' ? '' : working, context.continues ? CONTINUED_TURN_LINE : '', context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(p => `${p}\n\n`).join('')}The owner says: ${userText}`
+        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, appleExit: !!context.appleExit }, userText)
         : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}The owner says: ${userText}`;
       const requestBudget = estimateAppleRequest({ prompt, instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);

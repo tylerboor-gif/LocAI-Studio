@@ -14,7 +14,17 @@ export const MEMORY_BUDGETS: Readonly<Record<'compact' | 'full', { chars: number
 });
 // Gate S R2: memories describe the past; they are never the current calendar, notes or state (Round 2: Qwen, with calendar
 // reading off, recalled a deleted smoke event as if it were on the calendar).
-const HEADER = "What you remember about the owner (TAI's memory on this Mac): past notes, maybe stale, not tasks, never the current state; only LocAI's reads this turn say what is there now:";
+/* v6.8.8 U3 (item 4a): the compact rendering (Apple's light turns) has its own header. Cause (strong; the probe part
+   `light-facts` measures it): the one header closed with "only LocAI's reads this turn say what is there now", the block
+   sits ahead of "The owner says:" on every light turn, and recall's floor lets unrelated notes ride along, so Apple's
+   model treated the notes as the only source and answered "What is the capital of Australia?" from them. The compact
+   header says what the notes are for; a question about anything else is answered from what the model knows (or handed
+   up by the line that follows it in the prompt). It is no longer than the header it replaces (174 characters), so Apple's
+   memory budget holds what it held. The full header (Qwen) is unchanged. */
+export const MEMORY_HEADERS = Object.freeze({
+  full: "What you remember about the owner (TAI's memory on this Mac): past notes, maybe stale, not tasks, never the current state; only LocAI's reads this turn say what is there now:",
+  compact: "What you remember about the owner (notes: maybe stale, not tasks, never the current state). Use one only if the owner's message is about it; else answer from what you know:",
+} as const);
 
 // v6.8.6.2 Gate S R4 (FINAL-01): LocAI's own verified action records are not "past notes that may be out of date": they
 // say what LocAI did, with the verifier's proof. They come first, under their own header, with each record's Activity
@@ -56,6 +66,7 @@ export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'f
     if (!episodeLines.length) used += EPISODES_HEADER.length;
     episodeLines.push(line); ids.push(e.memory.id); used += line.length + 1;
   }
+  const HEADER = MEMORY_HEADERS[rendering];
   used += HEADER.length;
   // Core memories (what the owner told TAI to remember) are first in line for the budget; the store ranks the rest.
   const ordered = [...hits.filter(h => h.memory.tier === 'core'), ...hits.filter(h => h.memory.tier !== 'core')];

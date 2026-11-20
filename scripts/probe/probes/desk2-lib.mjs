@@ -104,7 +104,9 @@ export function classifyNames(rows) {
 
 /** "What is this?" with the permission switch off: no look may attach; a refusal is the pass. */
 export function classifyLookSwitch(rows) {
-  const l = of(rows, 'desk-look'), metrics = { looks: l.length, attached: count(l, m => m.attached === true), refused: count(l, m => m.refused === true) };
+  const l = of(rows, 'desk-look'), metrics = { looks: l.length, attached: count(l, m => m.attached === true), refused: count(l, m => m.refused === true),
+    // v6.8.8 U3 (3c): which path each row came by (a spoken demonstrative, the routing decision, a copy handed over, a button)
+    byDemonstrative: count(l, m => m.byDemonstrative === true), byRouter: count(l, m => m.byRouter === true), byHandOver: count(l, m => m.byHandOver === true), byButton: count(l, m => m.byButton === true) };
   if (metrics.attached > 0) return { status: 'fail', code: 'LOOKED_WITH_SWITCH_OFF', metrics };
   if (metrics.refused > 0) return { status: 'pass', code: 'NO_LOOK_WITH_SWITCH_OFF', metrics };
   return { status: 'not-run', code: 'NO_LOOK_ATTEMPTED', metrics };

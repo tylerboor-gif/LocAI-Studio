@@ -1,3 +1,11 @@
+# v6.8.8 Block U, part 3 (U3) - the turn corrective (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint U3 pending)
+
+Branch `claude/zealous-lamport-joay5y`; base `89bc21b6`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_U3.md`.
+
+- **Changed:** a recognizer final for a turn closed on provisional words is absorbed into that turn (Swift `BargeIn.swift`); desk looks are recorded in Activity (`RECORDED_READS`); with the switch off "What is this?" and the copy's ask are refused by LocAI with one refused `desk-look` row; Apple's compact memory header and light prompt (`appleLightPrompt`) reworded; one closed class of question openers for the remark rule; the spoken-style line goes to Qwen with the turn and speech drops emphasis, heading and list marks; "Where do I start?" is told the reply before came from a desk look; probe stage `talk-1` gains `native-apps-build`, `talk-waits` and `light-facts` and measures waits per sentence.
+- **Swift:** `BargeIn.swift` and `scenarios.swift` were not compiled on Linux; the Swift simulation tests are NOT RUN here.
+- **Tests:** new `tests/live-session/v688-u3-turns.ts` (8 proofs, in `V688_REGRESSIONS`); changed, none weakened: `v6862-gate-s-r2`, `desk-2.test.mjs`, `talk-1.test.mjs`, `tai-voice-bargein`, `v6874-prompt-layers`. Results: typecheck, build and boot check passed; pre-push quick lane PRE-PUSH PASS (the boot check and 69 test files, 7 NOT RUN needs macOS, 84 left to the push). Item 1's Swift proof and scenarios are NOT RUN here and have never been compiled.
+
 # v6.8.8 Block U, part 2 (U2) - how TAI takes and answers a turn (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint U2 pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; base `ee327c9f`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Waits on Checkpoint U2 (probe stage `talk-1`). Details: `docs/build-contract/v6.8.8/GATE_U2.md`.

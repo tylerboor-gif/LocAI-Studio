@@ -25,6 +25,22 @@ const QUESTION_WORD = /\b(why|how|explain|what about|what makes|what causes|what
 const SPECIALIST = /\b(chords?|progression|scales?|minor|major|key of|keys?|melody|harmony|tempo|bpm|mix(ing)?|master(ing)?|compress(or|ion)|eq|reverb|synth|daw|tracks?|songs?|lyrics|guitar|piano|bass|drums?|vocals?|microphone|code|function|bug|error|compile|script|api|server|database|regex|python|swift|javascript|typescript|git|terminal|command line|should i|advice|recommend\w*|plan(ning)?|roadmap|strategy|steps to|schedule for|budget for)\b/;
 export const PRESCREEN_MIN_WORDS = 12;
 
+/* v6.8.8 U3 (item 5): the words an English question opens with, as one closed grammatical class: the interrogative
+   words and the auxiliary verbs that invert with the subject, with their negative contractions. Cause: followUpKind and
+   completeRequest each carried part of this set (has, have, had, am, may, might, must, shall and every contraction were
+   in neither), so "Has Apple released a new MacBook", closed on provisional words with no "?", read as a remark.
+   It is grammar, not a phrase list: nothing else is added to it. */
+export const QUESTION_OPENERS: readonly string[] = Object.freeze([
+  'what', 'which', 'who', 'whom', 'whose', 'where', 'when', 'why', 'how',
+  'am', 'is', 'are', 'was', 'were', 'do', 'does', 'did', 'has', 'have', 'had',
+  'can', 'could', 'will', 'would', 'shall', 'should', 'may', 'might', 'must',
+  "isn't", "aren't", "wasn't", "weren't", "don't", "doesn't", "didn't", "hasn't", "haven't", "hadn't",
+  "can't", "couldn't", "won't", "wouldn't", "shan't", "shouldn't", "mightn't", "mustn't",
+]);
+const OPENS_QUESTION = new RegExp(`^(?:${QUESTION_OPENERS.join('|')})(?![\\w'])`);
+/** Does the sentence open with one of QUESTION_OPENERS? (`t` is already normalised: lower case, straight apostrophes.) */
+const opensQuestion = (t: string) => OPENS_QUESTION.test(t);
+
 /** Flags a turn for the typed decision before anyone answers: a question word, a long turn, a specialist keyword, or a
  *  follow-up to a turn Qwen (or the cloud) answered. Clearly light turns are not flagged. */
 export function preScreen(text: string, o: { previousAnsweredBy?: string | null } = {}): { flagged: boolean; why?: 'question-word' | 'long' | 'specialist' | 'follow-up' } {
@@ -57,7 +73,7 @@ export function staysWithThread(text: string, state: { continues?: boolean; prev
 export function followUpKind(text: string): 'question' | 'remark' {
   const t = norm(text), n = words(t).length;
   const asks = /\?\s*$/.test(t) || completeRequest(t) || QUESTION_WORD.test(t) || SPECIALIST.test(t)
-    || /^(and|but|so|then|also|or|what|which|who|whose|where|when|is|are|was|were|does|do|did|can|could|would|should|will|give|show|make|write|list|try|now|ok(ay)? (so|now|and|but))\b/.test(t);
+    || opensQuestion(t) || /^(and|but|so|then|also|or|give|show|make|write|list|try|now|ok(ay)? (so|now|and|but))\b/.test(t);
   return asks || n > 8 ? 'question' : 'remark';
 }
 
@@ -66,7 +82,7 @@ export function followUpKind(text: string): 'question' | 'remark' {
 export function completeRequest(text: string): boolean {
   const t = norm(text), n = words(t).length;
   if (n < 5) return false;
-  return /\?\s*$/.test(t) || /^(why|how|what|which|who|where|when|explain|describe|compare|tell me|is|are|does|do|can|could|would|should)\b/.test(t) || QUESTION_WORD.test(t);
+  return /\?\s*$/.test(t) || opensQuestion(t) || /^(explain|describe|compare|tell me)\b/.test(t) || QUESTION_WORD.test(t);
 }
 
 const NON_ANSWER_WORDING = /\b(not sure what you mean|not sure what you('re| are) (asking|referring to)|i('m| am) not sure i understand|i don't understand (what|the|your)|could you (please )?(clarify|rephrase|be more specific)|can you (please )?(clarify|rephrase|be more specific)|what do you mean( by)?|i can('t|not) help with that|i('m| am) (unable|not able) to (help|assist) with that|i can('t|not) assist with that|please provide more (context|details|information))\b/;
