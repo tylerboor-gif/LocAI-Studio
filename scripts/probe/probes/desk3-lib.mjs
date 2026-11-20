@@ -92,14 +92,38 @@ export function classifyCapture(rows) {
   const metrics = { captures: c.length, objects: numbers.length, objectsCaptured: good, tried: sum(c, 'tried'), kept: sum(c, 'kept'),
     medianViews: r2(med(per.map(x => x.views))), medianRound: r2(med(per.map(x => x.round))), medianOver: r2(med(per.map(x => x.over))), medianMs: r2(med(c.map(x => x.ms))), maxMs: c.length ? Math.max(...c.map(x => x.ms).filter(Number.isFinite), -1) : -1,
     byPickup: c.filter(x => x.byPickup === true).length, byPointHold: c.filter(x => x.byPointHold === true).length, byButton: c.filter(x => x.byButton === true).length,
-    endedDone: c.filter(x => x.done === true).length, endedFull: c.filter(x => x.full === true).length, endedSetDown: c.filter(x => x.setDown === true).length, endedClosed: c.filter(x => x.closed === true || x.stopped === true).length };
+    startedByPickup: c.filter(x => x.startedByPickup === true).length, startedByButton: c.filter(x => x.startedByButton === true).length,
+    endedIdle: c.filter(x => x.idle === true).length, endedFull: c.filter(x => x.full === true).length, endedSetDown: c.filter(x => x.setDown === true).length, endedClosed: c.filter(x => x.closed === true || x.stopped === true).length };
   for (let i = 1; i <= 3; i++) { const x = per[i - 1]; Object.assign(metrics, { [`views${i}`]: x?.views ?? -1, [`ms${i}`]: x?.ms ?? -1 }); }
   for (const r of CAPTURE_REASONS) metrics[r] = sum(c, r);
   // the numbers the gates read, over every try that reached that gate (`desk-side` rows), so the thresholds can be set from a receipt
   const tries = of(rows, 'desk-side');
   Object.assign(metrics, { medianSharp: r2(med(tries.map(x => x.sharp))), medianHandShare: r2(med(tries.map(x => x.handShare))), medianDifference: r2(med(tries.map(x => x.difference))) });
+  // D1 correction, so the planner can tune from the next receipt. The difference from the last kept view, over the tries
+  // that reached that gate, in three bands round the threshold (0.08). The kept area in square palm lengths of the
+  // holding hand, over the tries that reached the cut, in four bands (the limit is 12), its median over all of them and
+  // over the tries refused as too big; and the median share trimmed as behind the wrist.
+  const has = k => tries.map(x => x[k]).filter(x => Number.isFinite(x) && x >= 0), d = has('difference'), p = has('palms');
+  Object.assign(metrics, { diffUnder002: d.filter(x => x < 0.02).length, diff002To008: d.filter(x => x >= 0.02 && x < 0.08).length, diffOver008: d.filter(x => x >= 0.08).length,
+    palmsUnder1: p.filter(x => x < 1).length, palms1To4: p.filter(x => x >= 1 && x < 4).length, palms4To12: p.filter(x => x >= 4 && x <= 12).length, palmsOver12: p.filter(x => x > 12).length,
+    medianPalms: r2(med(p)), medianPalmsTooBig: r2(med(tries.filter(x => x.tooBig === true).map(x => x.palms))), medianBehind: r2(med(tries.map(x => x.behind))) });
   if (!c.length) return { status: 'not-run', code: 'NO_CAPTURE_RECORDED', metrics };
   return good >= 3 ? { status: 'pass', code: 'CAPTURED_THREE', metrics } : { status: 'fail', code: 'FEWER_THAN_THREE_CAPTURED', metrics };
+}
+
+/** What to print while Ty captures (desk3-capture.mjs): one line as each capture ends. `said` remembers what was
+ *  printed (keys only). An object is done when its copy has CAPTURE_PASS_VIEWS views or more; with fewer the line says
+ *  how to add more. Numbers only: the desk's own number for the object is not printed, only its place in this run. */
+export function captureProgress(rows, said) {
+  const lines = [], c = of(rows, 'desk-capture'), order = [...new Set(c.map(x => x.number))];
+  c.forEach((x, i) => {
+    if (said.has(i)) return;
+    said.add(i);
+    const k = order.indexOf(x.number) + 1;
+    if (k > 3) return;
+    lines.push(x.views >= CAPTURE_PASS_VIEWS ? `  object ${k} of 3 done: ${x.views} views kept.` : `  object ${k} of 3: ${x.views} view${x.views === 1 ? '' : 's'} so far, ${CAPTURE_PASS_VIEWS} wanted. Enlarge its copy and pick it up again to add more.`);
+  });
+  return lines;
 }
 
 /** The turntable: for each copy with more than one view, the views the hands brought round (a step or a turn-over by

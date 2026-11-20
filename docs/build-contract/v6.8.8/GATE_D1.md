@@ -1,6 +1,6 @@
 # v6.8.8 Block D, step D1 - report
 
-**Status.** Parts 1 and 2 built on the branch, checked on Linux only. Swift NOT compiled in the Linux container (the sandbox Mac CI compiles it on push; its verdict was not read and not waited for). Nothing is owner-Mac acceptance. Checkpoint D1 pending.
+**Status.** Parts 1 and 2 and the D1 correction are built on the branch, checked on Linux only; Swift NOT compiled in the Linux container; nothing is owner-Mac acceptance; Checkpoint D1 (again) pending.
 
 ## Part 1: the cut-out
 
@@ -113,6 +113,8 @@ GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. Quit and resta
 
 ## Part 2: guided capture and the turntable
 
+**Superseded in part by the section 'Correction' below: "Next step", "Done", the prompts and the turntable buttons under the preview are gone; a capture now has 12 s and 30 s waits; `endedDone` is `endedIdle`; `desk-3.test.mjs` has 8 tests.**
+
 ### Guided capture
 
 - After any lift (pick-up, point-and-hold, or the Lift button) the enlarged copy shows a button "See more of it" (`ReplicaStage.startCapture`, `src/utils/tai/senses/replicaStage.ts`; panel in `src/components/desklab/ReplicaLayer.tsx`). It is not offered for a copy put back from Kept objects, or one that already has 12 views.
@@ -196,6 +198,155 @@ New stage. `desk-3-capture-measure` stays as it is, except its instruction now s
 - Guided capture has no time limit of its own. It ends by Done, set-down, 12 views, shrink, shelf, let go or Stop.
 - The old `desk-2` stage's `desk2-sides` step still exists (D2 desk debt retires it).
 
+## Correction: guided capture usable with a hand full
+
+### What happened at Checkpoint D1
+
+Ty's Mac, receipt on issue #101, stage `desk-3` on 0ae77481.
+
+- `desk3-capture` FAIL `FEWER_THAN_THREE_CAPTURED`: 3 captures of 1 object, tried 25, kept 5.
+- Not kept: sameView 13, tooBig 7. noForeground 0, onlyHand 0, mostlyHand 0, blurry 0.
+- `medianDifference` 0.02 (threshold 0.08), `medianHandShare` 0.52, `medianSharp` 5.75.
+- All three captures were started by point-and-hold.
+- `desk3-turntable` NOT RUN.
+- The cut-out fix worked: no "nothing found", no "only hand".
+- The flow failed. The capture's prompts and its buttons were under the fold, so Ty scrolled between steps with one hand holding the object. The probe told him to enlarge the copy before lifting, in one long sentence.
+
+### The rule
+
+From the moment a capture starts until it ends, nothing needs a click, a key or a scroll, and everything Ty reads is on the preview.
+
+### 1. Start without a button
+
+- Cause: a capture could only start from "See more of it", which is under the fold.
+- Now, with a copy enlarged, picking the real object up starts the capture (`ReplicaStage.objectPickedUp`, called by `DeskWatch` on desk memory's "removed" event; `src/utils/tai/senses/replicaStage.ts`, `deskWatch.ts`).
+- Enlarging a copy never starts a capture by itself, even with the object already in the hand (it lifted by being picked up): Ty may only want to look. He sets it down and picks it up again, or presses "See more of it".
+- "See more of it" stays as a second way in.
+- The preview says "Capturing object N · started when you picked it up · set it down to finish".
+- When a capture starts, the Desk Lab brings the preview into the window by itself (`scrollIntoView`, `src/components/DeskLab.tsx`).
+
+### 2. Prompts on the preview
+
+- `ReplicaLayer` (`src/components/desklab/ReplicaLayer.tsx`, styles in `src/styles/78-ui-blocks.css`, class `.replica-capture`) draws, at the top of the live preview:
+  - that a capture has started (small);
+  - the current prompt in large text (20 to 34 px);
+  - a row of dots (views kept in this step's set, of how many wanted: 1 for "Raise it", 8 for the round set, 3 for the turned-over set) with "2 of 8";
+  - under it, small, why the last try kept nothing.
+- Nothing about a capture is rendered below the preview.
+- The prompts are now: "Raise it to the camera." / "Turn it slowly, all the way round." / "Turn it over." When the capture was started with the button, the first is "Pick it up and raise it to the camera."
+- While a capture is on, the enlarged copy is see-through (opacity 0.55) so the hand and object show.
+
+### 3. It advances itself
+
+- "Raise it": until the first view is kept.
+- "Turn it round": until the round set is full (8), or no new view has been kept for 12 seconds (`CAPTURE_IDLE_MS`).
+- "Turn it over": the same (3 views, or 12 seconds), and then the capture ends.
+- It ends when the object is set down, or the sets are full.
+- "Next step" and "Done" are removed (the buttons and `captureNext`).
+- One more limit: "Raise it" gives up after 30 seconds with no view kept (`CAPTURE_RAISE_IDLE_MS`). Reason: hand gestures are off during a capture, so a capture that could never end (the object taken away, not held up) would leave the copy stuck.
+- The `desk-capture` row's `done` flag is replaced by `idle`. It gains `startedByPickup` and `startedByButton`.
+
+### 4. Spoken prompts
+
+- When a voice session is on, TAI says each prompt once as its step begins, through the live session's own voice (`sayHostLine`, `src/utils/tai/scribe/scribeSession.ts`, the existing path for a host line). It says nothing without a live voice session or while minutes are taken.
+- Never over his own reply (`replyIsSpeaking`).
+- With no voice session: text only. No new voice machinery.
+- Wired in `src/components/DeskLab.tsx` (`say`).
+- Not proven on the Mac.
+
+### 5. The turntable on the preview
+
+- After a capture, the bottom of the preview shows "Captured · N views" (until the copy is turned), a dot per view of the set showing with the one showing marked, and "View 2 of 5" (`.replica-turntable`).
+- On the enlarged copy itself: previous and next ("‹" and "›", labelled "Previous view" / "Next view").
+- The left and right arrow keys do the same, enlarged or not (ignored while typing in a field, in a listbox, or with a modifier key).
+- With a turned-over set, "Turn over" / "Turn back" is on the preview line.
+- The rotate and flip gestures step it as before.
+- The "Previous view" / "Next view" buttons and the turntable line under the preview are removed. The row of chips that was always there stays (Flip included).
+
+### 6. What the receipt showed, and what changed
+
+**6a. sameView (13 of 25, medianDifference 0.02 against 0.08).**
+
+- Threshold NOT changed: Ty was scrolling, not turning.
+- The receipt now carries the spread of the difference over tries that reached that gate: `diffUnder002` (under 0.02), `diff002To008` (0.02 to under 0.08), `diffOver008` (0.08 and over).
+
+**6b. tooBig (7 of 25 for a USB-stick-sized object, limit 12 square palms).**
+
+The object is under a fifth of a square palm, so over 11 square palms of something else were in the kept shape. From the code (`deskSideCut`, `scripts/tai-native/Senses/DeskMemory.swift`), what could be in it:
+
+1. Anything beside the forearm. An instance counted as "in the grip" when it came within 1.5 times the radius of ANY hand capsule, the forearm's too. The forearm capsule is 8 palm lengths long. So whatever lay beside the arm on the desk was kept whole.
+2. Sleeve, upper arm and body. Every pixel of a used instance outside the capsules was kept. Hand, arm and object are usually one instance (the receipts' largest instance is 0.5 to 0.6 hand). The forearm capsule is a straight strip 0.8 palm in radius, so a sleeve, a bent arm or the body outside it counted as object. The crop grew from 1.5 to 2.5 palms at D1, which let more of this in (about 45 square palms of crop against about 22).
+3. The other hand's own instance is not a cause: its capsules take it away.
+
+The code proves 1 and 2 let non-object into the shape. The receipt cannot say which made the 7.
+
+Fixed, with `palm` only (the old cut, `palm` 0, is unchanged and still measured as `cropCaps`):
+
+- (a) Only the hand's own bones make a grip. The forearm is trimmed and holds nothing (the same rule `ObjectCutout.swift` already has as `trimOnly`).
+- (b) What lies more than 1 palm length behind the wrist, along the forearm, is never kept (`DESK_HELD_BEHIND_PALMS` 1.0; twin `HELD_BEHIND_PALMS`).
+- The mostly-hand share no longer counts what was trimmed.
+- Known cost: an object held so that it reaches back more than a palm past the wrist, wider than the forearm capsule, is cut short there.
+- The 12 square palm limit and the 2.5 palm crop are NOT changed.
+- New receipt numbers: the kept area in square palm lengths over tries that reached the cut: `palmsUnder1`, `palms1To4`, `palms4To12`, `palmsOver12`, `medianPalms`, `medianPalmsTooBig` (over the tries refused as too big), and `medianBehind` (the share of what was outside the hand that was trimmed as behind the wrist). The `desk-side` row gained `palms` and `behind`.
+- The 1.0 is a first value, not measured on the Mac.
+
+### 7. The probe's instructions
+
+Files: `scripts/probe/probes/desk3-capture.mjs`, `desk3-turntable.mjs`, `desk-lib.mjs`.
+
+- Numbered steps, one line each, with the full path "LocAI › Hub › Test Lab › Desk Lab › …" to anything pressed.
+- The object first, its copy enlarged only after it has lifted, then the object picked up.
+- "Switch the sandbox VM off" at the top. One short question at the end of each part.
+- While the question waits, the probe reads the Desk Lab's rows every 2 seconds and prints "object 1 of 3 done: N views kept." as each capture ends (or, under 4 views, how to add more). That wait is Ty's and does not count against the step's limit.
+- `desk3-capture` metrics changed: `endedDone` is now `endedIdle`. New `startedByPickup`, `startedByButton`, and the spreads above.
+- `desk3-capture-measure` and `desk2-sides` instructions say the new way too.
+
+### 8. Layout test
+
+- `tests/mounted-ui/v688-desk-capture-layout.ts` (registered in `V688_REGRESSIONS`) with `tests/support/desk-capture-layout/entry.tsx` and `run.mjs`.
+- Headless Chrome at 1400 x 1100 opens the real Desk Lab with the app's stylesheet, lifts and enlarges a copy, scrolls down to the options as Ty had, and picks the object up.
+- It proves: the prompt, the dots, the coaching line and "a capture has started" are inside the preview's box and inside the window; the prompt is the large text; nothing about a capture is below the preview; the preview was brought back into the window; and afterwards the turntable line and previous / next are on the preview.
+- Browser: Playwright's Chromium where Playwright is installed; otherwise an installed Chrome, Chromium or Edge driven over its DevTools socket (`CHROME_PATH` to name one).
+- With no browser it is NOT RUN, which this repo counts as a failure, never a pass. Not known: whether the sandbox Mac has a browser.
+- The page stands a 170 px bar in for the app's own top bar and Test Lab heading. It is not the whole app.
+
+### 9. The Mac check red since the D1 push: `v6873.desk.swift_matches_the_twin`
+
+- Cause (the planner's reading, confirmed in the code): the test compares Swift's printed lines with the twin's in order. The twin pushed the "G ... D ..." line before the M, R, Q and L lines, and `tests/support/desk-memory/main.swift` appends it after them.
+- Fixed on the twin's side (`tests/live-session/v6873-desk-memory.ts`): the G line is pushed after the L lines.
+- When the test fails it now says first: the first differing line number, both lines, and how many lines each side printed.
+- New "F" lines (the forearm proofs) are printed last on both sides.
+- Not proven: Swift was not compiled here, so a second difference may still be behind the first. The next Mac run's first line will name it.
+- The job log of the failed run could not be read from here (HTTP 404).
+
+### Tests (Linux)
+
+- New: `tests/mounted-ui/v688-desk-capture-layout.ts` (1 proof, PASS with Playwright and PASS over DevTools).
+- Updated because the behaviour they described was replaced by this correction (none weakened):
+  - `tests/live-session/v688-desk-turntable.ts` (10 proofs; new `v688.capture.picking_the_object_up_with_its_copy_enlarged_starts_it`; the "ends" proof now ends by idle, not Done);
+  - `tests/live-session/v6873-desk-watch.ts`;
+  - `tests/live-session/v6873-replica-stage.ts`;
+  - `tests/mounted-ui/v6873-replicator.tsx` (the panel proof is now `v6873.replicator.guided_capture_and_the_turntable_on_the_preview`);
+  - `tests/live-session/v6873-desk-memory.ts` (new `v6873.desk.forearm_is_trimmed_and_holds_nothing`; `swift_matches_the_twin` NOT RUN here, no swiftc);
+  - `scripts/probe/desk-3.test.mjs` (8 tests).
+- Swift changed in `DeskMemory.swift`, `DeskVision.swift`, `HandPoseModule.swift` and the harness `tests/support/desk-memory/main.swift`; none compiled on Linux.
+- Typecheck passes.
+- Pre-push verdict: `npm run test:quick -- --pre-push` on this tree: PRE-PUSH PASS, the boot check (its build runs the typecheck) and 168 test files, 1 NOT RUN (needs macOS: it compiles Swift); 321 test files left to sandbox-ci on the push; for the milestone run: UNCOVERED `scripts/boot-check.mjs`, E1 `src/utils/bench/suites.ts`, UNCOVERED `tests/support/desk-capture-layout/entry.tsx`. The pre-push verdict only. Run on their own as well: the five touched Desk Lab test files and the 372 probe tests, all PASS except `swift_matches_the_twin` (NOT RUN here, no swiftc).
+
+### What was not done
+
+- The difference threshold (0.08) and the size limit (12) were not changed.
+- No capture threshold was calibrated.
+- The spoken prompts are wired but not heard on a Mac.
+- The layout test's page is the Desk Lab alone, not the whole app.
+- After a capture ends while the object is still in the hand, hand gestures are on again (as before).
+- D2 is not started.
+
 ### Checkpoint D1 (for Ty)
 
-GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin; quit and restart LocAI; VM off; then npm run probe -- --stage desk-3 --sha <commit>. Three objects captured and turned. About 10 minutes, no spend.
+1. GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin.
+2. Quit and restart LocAI.
+3. Switch the sandbox VM off.
+4. Terminal, LocAI-Studio folder: `npm run probe -- --stage desk-3 --sha <commit>`
+
+About 10 minutes, no spend.

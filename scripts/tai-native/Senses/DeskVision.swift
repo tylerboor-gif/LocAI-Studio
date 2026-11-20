@@ -226,7 +226,8 @@ func deskObjectInfo(id: Int, found: DeskFound, imageWidth W: Int, imageHeight H:
 /// side under DESK_CAPTURE_SIDE_MIN picture pixels) or "same-view" (too like the last kept view: `last`, `lastAspect`;
 /// none when `last` is empty). `sign`, `aspect`: the kept view's signature and its box's width / height; `sharp`,
 /// `handShare`, `difference` (-1 when not reached): the numbers the gates read. Thresholds in DeskMemory.swift.
-struct DeskSideFound { var picture: CGImage? = nil; var reason = ""; var ratio = -1.0; var sign: [UInt8] = []; var aspect = 0.0; var sharp = -1.0; var handShare = -1.0; var difference = -1.0 }
+/// `palms`, `behind` (v6.8.8 D1 correction): the kept area in square palm lengths and deskSideCut's `behindShare` (-1 when the cut was not reached).
+struct DeskSideFound { var picture: CGImage? = nil; var reason = ""; var ratio = -1.0; var sign: [UInt8] = []; var aspect = 0.0; var sharp = -1.0; var handShare = -1.0; var difference = -1.0; var palms = -1.0; var behind = -1.0 }
 /// `palm` (v6.8.8 D1): the holding hand's palm length at the try, grid pixels; see deskSideCut.
 func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double, palm: Double = 0, last: [UInt8] = [], lastAspect: Double = 0) -> DeskSideFound {
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -252,11 +253,11 @@ func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: 
     // the hand capsules in label pixels
     let sx = Double(gw) / Double(area.width), sy = Double(gh) / Double(area.height), s = (sx + sy) / 2
     let ox = Double(area.minX), oy = Double(area.minY)
-    let inLabels = zones.map { DeskZone(ax: ($0.ax - ox) * sx, ay: ($0.ay - oy) * sy, bx: ($0.bx - ox) * sx, by: ($0.by - oy) * sy, r: $0.r * s) }
+    let inLabels = zones.map { DeskZone(ax: ($0.ax - ox) * sx, ay: ($0.ay - oy) * sy, bx: ($0.bx - ox) * sx, by: ($0.by - oy) * sy, r: $0.r * s, forearm: $0.forearm) }
     let cut = deskSideCut(labels: labels, width: gw, height: gh, zones: inLabels, restArea: restArea, gridPerLabel: gridPerPixel / s, palm: palm)
-    guard cut.found else { return DeskSideFound(picture: nil, reason: cut.reason.isEmpty ? "no-mask" : cut.reason, ratio: cut.ratio, handShare: cut.handShare) }
+    guard cut.found else { return DeskSideFound(picture: nil, reason: cut.reason.isEmpty ? "no-mask" : cut.reason, ratio: cut.ratio, handShare: cut.handShare, palms: cut.palms, behind: cut.behindShare) }
     // v6.8.8 D1: mostly not hand, then sharp enough (the part in gray at the labels' size, over the kept pixels)
-    var view = DeskSideFound(picture: nil, reason: "", ratio: cut.ratio, handShare: cut.handShare)
+    var view = DeskSideFound(picture: nil, reason: "", ratio: cut.ratio, handShare: cut.handShare, palms: cut.palms, behind: cut.behindShare)
     if cut.handShare > DESK_CAPTURE_HAND_MAX { view.reason = "mostly-hand"; return view }
     view.sharp = deskGray(part, width: gw, height: gh).map { deskSharpness(gray: $0, keep: cut.keep, width: gw, height: gh) } ?? 0
     if view.sharp < DESK_CAPTURE_SHARP_MIN { view.reason = "blurry"; return view }
@@ -374,7 +375,7 @@ func deskMeasureSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restAre
     if let p = person, W > 0, H > 0 {
         // of the capsules' pixels (on the person mask's own grid), the share the person mask covers
         let fx = Double(p.width) / Double(W), fy = Double(p.height) / Double(H), f = (fx + fy) / 2
-        let z = zones.map { DeskZone(ax: $0.ax * fx, ay: $0.ay * fy, bx: $0.bx * fx, by: $0.by * fy, r: $0.r * f) }
+        let z = zones.map { DeskZone(ax: $0.ax * fx, ay: $0.ay * fy, bx: $0.bx * fx, by: $0.by * fy, r: $0.r * f, forearm: $0.forearm) }
         var caps = 0, covered = 0
         for y in 0..<p.height { for x in 0..<p.width {
             let px = Double(x) + 0.5, py = Double(y) + 0.5
@@ -394,7 +395,7 @@ func deskMeasureSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restAre
         guard let l = deskInstanceLabels(part) else { miss(caps, "no-mask"); miss(byPerson, "no-mask"); if let p = byPalm { miss(p, "no-mask") }; return nil }
         let sx = Double(l.width) / Double(at.width), sy = Double(l.height) / Double(at.height), s = (sx + sy) / 2
         let ox = Double(at.minX), oy = Double(at.minY)
-        let z = zones.map { DeskZone(ax: ($0.ax - ox) * sx, ay: ($0.ay - oy) * sy, bx: ($0.bx - ox) * sx, by: ($0.by - oy) * sy, r: $0.r * s) }
+        let z = zones.map { DeskZone(ax: ($0.ax - ox) * sx, ay: ($0.ay - oy) * sy, bx: ($0.bx - ox) * sx, by: ($0.by - oy) * sy, r: $0.r * s, forearm: $0.forearm) }
         let m = deskSideMeasure(labels: l.labels, width: l.width, height: l.height, zones: z, restArea: restArea, gridPerLabel: gridPerPixel / s, handMask: nil)
         put(caps, m)
         if let p = byPalm {

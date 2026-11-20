@@ -1,6 +1,6 @@
-# v6.8.8 - Gate 0, Gate 0b, Gate S (parts 1 and 2), D0, D1 (parts 1 and 2) and U1 part 1 built, owner checks pending
+# v6.8.8 - Gate 0, Gate 0b, Gate S (parts 1 and 2), D0, D1 (parts 1 and 2), D1 correction (capture with a hand full) and U1 part 1 built, owner checks pending
 
-**NOT RELEASED · NOT QUALIFIED.** Gate S (the Hub's job save froze the screen for 2 to 4 s in Ty's `hub-tai` receipt): part 1 (measuring) is pushed; part 2 (one stored record per job, with a one-time move at the first start) is built and being pushed. Block D step D1 is built and checked on Linux only: part 1 (the cut-out, corrected from Ty's receipt on 9cab4d60: size judged in palm lengths of the holding hand, the desk rule fixed) and part 2 (guided capture and the turntable). Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0, Gate 0b, Block D step D0 and D1 are built on branch `claude/zealous-lamport-joay5y` (each session report names its candidate, the branch tip at its push). Swift not compiled here; **nothing here is owner-Mac acceptance.** The owner checks for Gate 0, Gate 0b, D0 and D1 are pending.
+**NOT RELEASED · NOT QUALIFIED.** Gate S (the Hub's job save froze the screen for 2 to 4 s in Ty's `hub-tai` receipt): part 1 (measuring) is pushed; part 2 (one stored record per job, with a one-time move at the first start) is built and being pushed. Block D step D1 is built and checked on Linux only: part 1 (the cut-out, corrected from Ty's receipt on 9cab4d60: size judged in palm lengths of the holding hand, the desk rule fixed) and part 2 (guided capture and the turntable), then the D1 correction (capture with a hand full: starts by picking the object up, prompts on the preview, advances itself; built, Checkpoint D1 (again) pending). Version is still 6.8.7.5 (Ty names builds). v6.8.8 Gate 0, Gate 0b, Block D step D0 and D1 are built on branch `claude/zealous-lamport-joay5y` (each session report names its candidate, the branch tip at its push). Swift not compiled here; **nothing here is owner-Mac acceptance.** The owner checks for Gate 0, Gate 0b, D0 and D1 are pending.
 
 **Gate 0b** ([GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md)), Hub cosmetic only:
 1. "Waiting on you" has its own line on the job card (it was drawn over the status line).
@@ -21,7 +21,7 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 ## Next steps
 
 0. Ty runs the Gate S part 2 check: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, restart LocAI (the first start does the one-time move), VM off, then `npm run probe -- --stage hub-save --sha <commit>`; when it asks, archive one old finished job (Hub › Mission Control › job list › Recent › ⌫), answer `y` (about 2 minutes, no spend). The part 1 check can be skipped: this receipt carries the old numbers.
-1. Ty runs Checkpoint D1: `npm run probe -- --stage desk-3 --sha <tip>` (about 10 minutes, no spend).
+1. Ty runs Checkpoint D1 (again, after the correction): `npm run probe -- --stage desk-3 --sha <tip>` (about 10 minutes, no spend).
 2. The planner reads it and sets the four capture thresholds and the corrected cut's limits from the receipt.
 3. D2 is not started.
 4. Gate 0's owner check (end of GATE_0, about 8 minutes, a few cents) and Gate 0b's (end of GATE_0B; its item 4 waits for a Hub job while Ty uses TAI) are still pending.
@@ -39,12 +39,12 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 - **A job of TAI's own that you cancel still shows on Today as Cancelled; should it leave at once too?**
 - **The corrected cut's limits (0.1 to 12 square palms, surface 0.85, crop 2.5 palms) are first values; set them from the Checkpoint D1 receipt?**
 - **The capture thresholds (sharp 1.5, short side 48 px, hand share 0.85, difference 0.08) are first values; set them from the Checkpoint D1 receipt?**
+- **The sandbox Mac may have no browser for the new layout test (it would read NOT RUN, which counts as a failure). Install Chrome there, or excuse it like the Swift-only tests?**
+- **The forearm trim (1 palm behind the wrist) and the 12 s / 30 s capture waits are first values; set them from the next receipt?**
 - **The line TAI can say after you answer a Lead's brief question** ("Waiting on you: the job needs setting up"): fix it in Block U?
 - **`v6821-contained-profile`:** its failure line is on the run page's step summary, https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/44570297618, if you want it recorded.
 
 ## Continue here
 
 - Read `docs/HOUSE_RULES.md`, this file, then GATE_D0. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
-- `npm ci --ignore-scripts`; `git fetch --unshallow origin` (the quick lane and preflight need history).
-- Ty pulls in GitHub Desktop; never ask him to check out a commit. Never merge; never dispatch the grid.
-- Before pushing, run `node scripts/boot-check.mjs` (loads the whole app in a browser).
+- `npm ci --ignore-scripts`; `git fetch --unshallow origin` (the quick lane and preflight need history). Ty pulls in GitHub Desktop; never ask him to check out a commit. Never merge; never dispatch the grid. Before pushing, run `node scripts/boot-check.mjs` (loads the whole app in a browser).

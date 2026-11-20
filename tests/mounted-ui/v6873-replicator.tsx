@@ -19,7 +19,7 @@ import { lookState, resetLookForTests } from '../../src/utils/tai/senses/look';
 import type { DeskCorners } from '../../src/utils/tai/senses/deskProtocol';
 import type { TrackedHand } from '../../src/utils/tai/senses/deskLab';
 import { shelfSlot, SHELF } from '../../src/utils/tai/senses/replicaShelf';
-import { ReplicaStage, replicaWidth, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
+import { ReplicaStage, CAPTURE_IDLE_MS, replicaWidth, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
 import { ReplicaLayer, ReplicaPanel } from '../../src/components/desklab/ReplicaLayer';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
 import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLift';
@@ -162,18 +162,25 @@ await provesAsync({ ...C, id: 'v6873.replicator.objects_select_lift_shelf_enlarg
 });
 
 // v6.8.8 D1: guided capture and the turntable replaced the "more sides" line and "Next side".
-await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v6873.replicator.guided_capture_and_the_turntable_on_the_panel', sourceRef: 'ReplicaPanel: the turntable line, Flip (one view); the enlarged copy’s "See more of it" → one prompt at a time + why the last try kept nothing → Next step / Done; Previous view / Next view / Turn over with the mouse' }, async () => {
+// D1 correction: a capture is read on the preview and needs no click, key or scroll from its start to its end; the
+// turntable's line, dots and previous / next are on the preview too. Under the preview only the chips remain.
+await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v6873.replicator.guided_capture_and_the_turntable_on_the_preview', sourceRef: 'ReplicaPanel: the turntable line, Flip (one view); the enlarged copy’s "See more of it" → one prompt at a time + why the last try kept nothing → Next step / Done; Previous view / Next view / Turn over with the mouse' }, async () => {
   const picture = (id: number): LiftResult => { const png = new Uint8Array(fixtureCutoutPng(40 + id % 7, 32, id)); return { found: true, png, dataUri: pngDataUri(png), sha256: String(id).padStart(64, '0'), width: 40 + id % 7, height: 32, bytes: png.length, box: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, analyzeMs: 0, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 0, warm: false, camera: 'external' }; };
-  const asked: boolean[] = [];
-  const stage = new ReplicaStage({ lift: async id => picture(id), momentMs: 1, capture: on => { asked.push(on); } });
+  const asked: boolean[] = [], said: string[] = [];
+  let clock = 1000;
+  const stage = new ReplicaStage({ lift: async id => picture(id), momentMs: 1, capture: on => { asked.push(on); }, say: text => { said.push(text); }, now: () => clock });
   stage.runStarted('desk', null);
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   try {
-    await act(async () => root.render(<><ReplicaLayer stage={stage} /><ReplicaPanel stage={stage} onSelectAnother={() => stage.dock()} /></>));
+    // `preview`: what DeskStage's overlay holds (on the picture); `below`: what the Desk Lab puts under the preview
+    await act(async () => root.render(<><div data-test-preview><ReplicaLayer stage={stage} /></div><div data-test-below><ReplicaPanel stage={stage} onSelectAnother={() => stage.dock()} /></div></>));
     await act(async () => { await stage.liftObject({ number: 3, pictureId: 1, box: { x: 0.4, y: 0.4, w: 0.1, h: 0.1 }, name: null }, 'button', { mirror: false }); });
     const q = (sel: string) => host.querySelector(sel), click = async (sel: string) => { await act(async () => { (q(sel) as HTMLButtonElement).click(); }); };
+    const preview = host.querySelector('[data-test-preview]')!, below = host.querySelector('[data-test-below]')!;
     const img = () => (q('[data-replica] img') as HTMLImageElement).getAttribute('src');
-    assert.equal(q('[data-replica-turntable]')!.textContent, 'One view', 'the stage says how many views and which one');
+    const CAPTURE_UI = '[data-replica-capture], [data-replica-capture-prompt], [data-replica-capture-dots], [data-replica-capture-why], [data-replica-turntable], [data-replica-view-next], [data-replica-view-previous], [data-replica-capture-next], [data-replica-capture-done]';
+    const nothingBelow = (when: string) => { assert.equal(below.querySelector(CAPTURE_UI), null, `${when}: nothing about a capture or the turntable is rendered below the preview`); assert.ok(!/Raise it|Turn it|views? kept|View \d/.test(below.textContent ?? ''), `${when}: ${below.textContent}`); };
+    assert.equal(q('[data-replica-turntable]'), null, 'a small copy with one view: no turntable line');
     assert.equal(q('[data-replica-view-next]'), null, 'one view: nothing to step through'); assert.equal(q('[data-replica-capture-start]'), null, 'offered on the enlarged copy, not before');
     // One view: Flip shows its other side as the picture mirrored (the same as rolling the holding wrist over), with a short turn.
     const mirrored = () => q('[data-replica] img')!.getAttribute('data-replica-mirrored');
@@ -182,47 +189,76 @@ await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] 
     assert.equal(mirrored(), 'yes'); assert.ok(q('[data-replica] img.is-mirrored'), 'drawn mirrored'); assert.ok(q('.replica-face.is-flipping'), 'with the turn');
     await click('[data-replica-flip]');
     assert.equal(mirrored(), 'no', 'and back');
-    // Enlarged, after a lift with the button: it offers to see more.
+    // Enlarged: the preview says how many views; "See more of it" is still there as a second way in.
     await click('[data-replica-enlarge]');
-    assert.equal(q('[data-replica-capture-start]')!.textContent, 'See more of it'); assert.equal(q('[data-replica-capture]'), null);
-    await click('[data-replica-capture-start]');
-    assert.deepEqual(asked, [true]);
-    assert.equal(q('[data-replica-capture]')!.getAttribute('data-replica-capture'), 'raise');
-    assert.equal(q('[data-replica-capture]')!.textContent, 'Pick it up and raise it to the camera. 1 of 12 views kept.', 'one prompt, and how many views so far');
-    assert.equal(q('[data-replica-capture-why]'), null, 'no reason before a try'); assert.equal(q('[data-replica-capture-start]'), null);
+    assert.equal(preview.querySelector('[data-replica-turntable-line]')!.textContent, 'One view', 'on the preview: how many views and which one');
+    assert.equal(q('[data-replica-capture-start]')!.textContent, 'See more of it'); assert.equal(q('[data-replica-capture]'), null); assert.deepEqual(asked, []);
+    nothingBelow('enlarged');
+    // The real object is picked up: the capture starts. No button.
+    await act(async () => { assert.equal(stage.objectPickedUp(3), true); });
+    assert.deepEqual([asked, said], [[true], ['Raise it to the camera.']], 'LocAI Senses starts trying; the prompt is handed over to be spoken once');
+    const cap = () => preview.querySelector('[data-replica-capture]')!, prompt = () => preview.querySelector('[data-replica-capture-prompt]')!.textContent, dots = () => preview.querySelector('[data-replica-capture-dots]')!.getAttribute('data-replica-capture-dots');
+    const why = () => preview.querySelector('[data-replica-capture-why]')!;
+    assert.deepEqual([cap().getAttribute('data-replica-capture'), cap().getAttribute('data-replica-capture-by')], ['raise', 'pickup']);
+    assert.match(preview.querySelector('[data-replica-capture-started]')!.textContent ?? '', /^Capturing object 3 · started when you picked it up/, 'the preview says a capture has started');
+    assert.deepEqual([prompt(), dots(), why().getAttribute('data-replica-capture-why')], ['Raise it to the camera.', '0/1', ''], 'the prompt, the dots (kept of wanted), no reason before a try');
+    assert.equal(preview.querySelectorAll('.replica-capture .replica-dot').length, 1); assert.equal(preview.querySelector('[data-replica-turntable]'), null, 'the capture has the preview to itself');
+    assert.equal(q('[data-replica]')!.getAttribute('data-replica-capturing'), 'yes'); assert.equal(q('[data-replica-capture-start]'), null);
+    assert.equal(host.querySelector('[data-replica-capture-next], [data-replica-capture-done]'), null, 'no Next step, no Done: it advances by itself');
+    nothingBelow('capturing');
     await act(async () => { stage.viewMissed(3, 'only-hand'); });
-    assert.equal(q('[data-replica-capture-why]')!.textContent, 'I mostly saw your hand. Hold it by the edges.', 'a try that kept nothing says why');
+    assert.equal(why().textContent, 'I mostly saw your hand. Hold it by the edges.', 'a try that kept nothing says why, under the prompt');
     await act(async () => { stage.viewMissed(3, 'sliver'); });
-    assert.equal(q('[data-replica-capture-why]')!.textContent, 'Too small in the picture. Raise it to the camera.');
+    assert.equal(why().textContent, 'Too small in the picture. Raise it to the camera.');
     await act(async () => { stage.viewMissed(3, 'blurry'); });
-    assert.equal(q('[data-replica-capture-why]')!.textContent, 'That one was blurred. Hold it still for a moment.');
+    assert.equal(why().textContent, 'That one was blurred. Hold it still for a moment.');
     await act(async () => { stage.viewMissed(3, 'same-view'); });
-    assert.equal(q('[data-replica-capture-why]')!.textContent, 'That looks like the last view. Turn it a little more.');
+    assert.equal(why().textContent, 'That looks like the last view. Turn it a little more.');
     const front = img();
     await act(async () => { await stage.addView(3, 200001); });
-    assert.equal(q('[data-replica-capture]')!.textContent, 'Turn it slowly one way, all the way round. 2 of 12 views kept.', 'the first view kept: the next prompt');
-    assert.equal(q('[data-replica-capture-why]'), null, 'a view kept: the reason goes');
-    assert.notEqual(img(), front, 'the view just kept is the one showing'); assert.equal(q('[data-replica-turntable]')!.textContent, 'View 2 of 2');
+    assert.deepEqual([prompt(), dots(), why().getAttribute('data-replica-capture-why')], ['Turn it slowly, all the way round.', '1/8', ''], 'the first view kept: the next prompt by itself, and the reason goes');
+    assert.equal(preview.querySelectorAll('.replica-capture .replica-dot.is-filled').length, 1); assert.equal(preview.querySelectorAll('.replica-capture .replica-dot').length, 8);
+    assert.notEqual(img(), front, 'the view just kept is the one showing');
     await act(async () => { await stage.addView(3, 200002); });
-    await click('[data-replica-capture-next]');
-    assert.equal(q('[data-replica-capture]')!.textContent, 'Turn it over. 3 of 12 views kept.'); assert.equal(q('[data-replica-capture-next]'), null, 'the last prompt: only Done');
+    assert.equal(dots(), '2/8');
+    // no new view for CAPTURE_IDLE_MS: "turn it over", by itself
+    await act(async () => { clock += CAPTURE_IDLE_MS; stage.frame({ hands: [], sourceWidth: 640, sourceHeight: 480 } as never, { armed: false, mirror: false, sensitivity: 0.5 }, clock); });
+    assert.deepEqual([prompt(), dots()], ['Turn it over.', '0/3']);
     await act(async () => { await stage.addView(3, 200003); });
-    assert.equal(q('[data-replica-turntable]')!.textContent, 'View 1 of 1 · turned over · 4 views in all');
-    await click('[data-replica-capture-done]');
-    assert.deepEqual(asked, [true, false], 'Done: LocAI Senses stops trying'); assert.equal(q('[data-replica-capture]'), null); assert.ok(q('[data-replica-capture-start]'), 'more can still be seen of it');
-    // The turntable with the mouse.
-    assert.equal(q('[data-replica-flip]')!.textContent, 'Turn back');
-    await click('[data-replica-flip]');
-    assert.equal(q('[data-replica-flip]')!.textContent, 'Turn over'); assert.equal(q('[data-replica-turntable]')!.textContent, 'View 3 of 3 · 4 views in all');
+    assert.equal(dots(), '1/3'); assert.deepEqual(said, ['Raise it to the camera.', 'Turn it slowly, all the way round.', 'Turn it over.'], 'each prompt once');
+    nothingBelow('turning it over');
+    // The object is set down: that is "done".
+    await act(async () => { stage.objectReturned(3); });
+    assert.deepEqual(asked, [true, false], 'set down: LocAI Senses stops trying'); assert.equal(q('[data-replica-capture]'), null); assert.ok(q('[data-replica-capture-start]'), 'more can still be seen of it');
+    assert.equal(preview.querySelector('[data-replica-captured]')!.textContent, 'Captured · 4 views', 'the preview says what was captured');
+    assert.equal(preview.querySelector('[data-replica-turntable-line]')!.textContent, 'View 1 of 1 · turned over · 4 views in all');
+    nothingBelow('captured');
+    // The turntable with the mouse and the keys: on the preview and on the copy itself.
+    assert.equal(preview.querySelector('[data-replica-turn-over]')!.textContent, 'Turn back'); assert.equal(q('[data-replica-flip]')!.textContent, 'Turn back');
+    await click('[data-replica-turn-over]');
+    assert.equal(preview.querySelector('[data-replica-turn-over]')!.textContent, 'Turn over'); assert.equal(preview.querySelector('[data-replica-turntable-line]')!.textContent, 'View 3 of 3 · 4 views in all');
+    assert.equal(preview.querySelector('[data-replica-captured]'), null, 'turned: the notice goes');
+    assert.deepEqual([preview.querySelectorAll('.replica-turntable .replica-dot').length, preview.querySelectorAll('.replica-turntable .replica-dot.is-current').length], [3, 1], 'a dot a view, the one showing marked');
+    assert.ok(q('[data-replica] [data-replica-view-next]') && q('[data-replica] [data-replica-view-previous]'), 'previous and next are on the copy itself');
+    assert.deepEqual([q('[data-replica-view-next]')!.getAttribute('aria-label'), q('[data-replica-view-previous]')!.getAttribute('aria-label')], ['Next view', 'Previous view']);
     await click('[data-replica-view-next]');
     assert.equal(img(), front, 'Next view: round to the front'); assert.equal(q('[data-replica]')!.getAttribute('data-replica-view'), '1'); assert.equal(q('[data-replica]')!.getAttribute('data-replica-views'), '4');
-    await click('[data-replica-view-next]'); const second = img();
-    assert.notEqual(second, front); assert.equal(q('[data-replica-turntable]')!.textContent, 'View 2 of 3 · 4 views in all');
+    // (the test DOM has no KeyboardEvent: a keydown event carrying the same fields)
+    const key = async (k: string, o: { metaKey?: boolean } = {}) => { await act(async () => { const e = new Event('keydown', { bubbles: true, cancelable: true }); Object.assign(e, { key: k, altKey: false, ctrlKey: false, metaKey: false, ...o }); window.dispatchEvent(e); }); };
+    await key('ArrowRight'); const second = img();
+    assert.notEqual(second, front, 'the right arrow key: the next view'); assert.equal(preview.querySelector('[data-replica-turntable-line]')!.textContent, 'View 2 of 3 · 4 views in all');
+    await key('ArrowLeft');
+    assert.equal(img(), front, 'the left arrow key: back again');
+    await key('ArrowRight', { metaKey: true }); await key('ArrowDown');
+    assert.equal(img(), front, 'only the plain left and right arrow keys');
     await click('[data-replica-view-previous]');
-    assert.equal(img(), front, 'Previous view: back again');
+    assert.notEqual(img(), front, 'Previous view: round the other way');
     await click('[data-replica-flip]');
-    assert.equal(q('[data-replica]')!.getAttribute('data-replica-side'), 'back'); assert.notEqual(img(), front, 'Turn over: the turned-over set');
+    assert.equal(q('[data-replica]')!.getAttribute('data-replica-side'), 'back', 'Turn over: the turned-over set');
     assert.equal(host.querySelector('select'), null, 'no native dropdown');
+    // Shrunk: the keys still step it; previous and next are on the enlarged copy only.
+    await click('[data-replica-shrink]');
+    assert.equal(q('[data-replica-view-next]'), null); assert.ok(preview.querySelector('[data-replica-turntable]'), 'a copy with several views keeps its line on the preview');
   } finally { await act(async () => root.unmount()); host.remove(); stage.clear(); }
 });
 

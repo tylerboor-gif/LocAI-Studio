@@ -40,7 +40,7 @@ const picture = (id: number): DeskObjectInfo => ({ id, found: true, fromInstance
 const B = { pen: { x: 0.2, y: 0.6, w: 0.08, h: 0.06 }, box: { x: 0.5, y: 0.6, w: 0.08, h: 0.06 }, mug: { x: 0.62, y: 0.25, w: 0.08, h: 0.08 }, card: { x: 0.3, y: 0.2, w: 0.08, h: 0.08 }, coin: { x: 0.8, y: 0.7, w: 0.05, h: 0.05 } };
 let made = 0;
 /** One `desk-side` row: a view found and added unless said otherwise, no reason, ratio -1. */
-const sideRow = (o: Record<string, unknown>) => ({ number: 0, added: false, sides: 0, found: true, noForeground: false, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, mostlyHand: false, blurry: false, sameView: false, over: false, sharp: -1, handShare: -1, difference: -1, ratio: -1, ...o });
+const sideRow = (o: Record<string, unknown>) => ({ number: 0, added: false, sides: 0, found: true, noForeground: false, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, mostlyHand: false, blurry: false, sameView: false, over: false, sharp: -1, handShare: -1, difference: -1, palms: -1, behind: -1, ratio: -1, ...o });
 const found = (): LiftResult => { const png = new Uint8Array(fixtureCutoutPng(48, 32, ++made)); return { found: true, png, dataUri: pngDataUri(png), sha256: createHash('sha256').update(png).digest('hex'), width: 48, height: 32, bytes: png.length, box: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, analyzeMs: 30, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 40, warm: false, camera: 'external' }; };
 
 /** DeskWatch over a real ReplicaStage. `frame` delivers one analysed frame (33 ms after the last). */
@@ -167,7 +167,7 @@ await provesAsync({ ...C, id: 'v6873.desk.watch_views_go_to_the_copy_being_captu
   R.hold(() => [hand('fist', mid(B.coin).x, mid(B.coin).y)], 300);
   const coinGone = ev('removed', B.coin); R.frame([hand('fist', mid(B.coin).x, mid(B.coin).y - 0.1)], { events: [coinGone] }); await tick(20);
   assert.equal(stage.state().stage!.objectNumber, coin);
-  stage.expand(); assert.equal(stage.startCapture(), true);
+  stage.expand(); assert.equal(stage.state().capture, null, 'enlarging alone starts nothing'); assert.equal(stage.startCapture(), true);
   const lifted = R.lifts.length;
   // A view of the coin (the removed event's id names it) joins the coin's copy, fetched through the lift by its side id.
   await watch.deskSide({ object: coinGone.id, side: 200001, n: 1, found: true, width: 48, height: 32, bytes: 100 });
@@ -227,6 +227,11 @@ await provesAsync({ ...C, id: 'v6873.desk.watch_view_tries_say_why_and_a_lift_bu
   stage.expand(); assert.equal(stage.startCapture(), true, 'offered after a button lift too');
   const cupGone = ev('removed', B.pen); R.frame([], { events: [cupGone] }); await tick(20);
   assert.equal(stage.state().shelf.length, 0, 'no second copy lifts'); assert.ok(stage.state().capture, 'the capture stays on');
+  // D1 correction: with the copy enlarged and no capture on, picking the object up starts one (no button)
+  R.frame([], { events: [ev('appeared', B.pen)] }); await tick(20);
+  assert.equal(stage.state().capture, null, 'set down: the capture ended');
+  const cupAgain = ev('removed', B.pen); R.frame([], { events: [cupAgain] }); await tick(20);
+  assert.deepEqual([stage.state().capture?.by, stage.state().capture?.number, stage.state().shelf.length], ['pickup', cup, 0], 'picked up again with its copy enlarged: capturing, and no second copy');
   await watch.deskSide({ object: cupGone.id, side: 200300, n: 1, found: true, width: 48, height: 32, bytes: 100 });
   assert.deepEqual([copy().objectNumber, copy().sides.length], [cup, 1], 'and the view of the picked-up object joins its copy');
 });

@@ -77,7 +77,8 @@ export function hullArea(hull) { let s = 0; for (let k = 0; k < hull.length; k++
 
 /* ── hands (never objects, never reference) ── */
 const FINGERS = ['index', 'middle', 'ring', 'little'];
-/** Capsules [ax, ay, bx, by, radius] in grid pixels around each hand's bones and its forearm. `hands`: the joints
+/** Capsules [ax, ay, bx, by, radius] in grid pixels around each hand's bones and its forearm (the forearm's has a sixth
+ *  number, 1: trimmed like the hand, but nothing is held by it; deskSideCut). `hands`: the joints
  *  message's hands ({ joints: { name: [x, y, confidence] } }, 0–1 of the frame, top-left origin). */
 export function deskHandZones(hands, w, h) {
   const out = [];
@@ -90,7 +91,7 @@ export function deskHandZones(hands, w, h) {
     const r = palm * HAND_RADIUS_PALMS, seg = (a, b) => { const p = at(a), q = at(b); if (p && q) out.push([p[0], p[1], q[0], q[1], r]); };
     for (const f of FINGERS) { seg('wrist', `${f}MCP`); seg(`${f}MCP`, `${f}PIP`); seg(`${f}PIP`, `${f}DIP`); seg(`${f}DIP`, `${f}Tip`); }
     seg('wrist', 'thumbCMC'); seg('thumbCMC', 'thumbMP'); seg('thumbMP', 'thumbIP'); seg('thumbIP', 'thumbTip');
-    out.push([wrist[0], wrist[1], wrist[0] + (wrist[0] - knuckle[0]) * FOREARM_LENGTH_PALMS, wrist[1] + (wrist[1] - knuckle[1]) * FOREARM_LENGTH_PALMS, palm * FOREARM_RADIUS_PALMS]);
+    out.push([wrist[0], wrist[1], wrist[0] + (wrist[0] - knuckle[0]) * FOREARM_LENGTH_PALMS, wrist[1] + (wrist[1] - knuckle[1]) * FOREARM_LENGTH_PALMS, palm * FOREARM_RADIUS_PALMS, 1]);
   }
   return out;
 }
@@ -381,6 +382,10 @@ export const SIDES_GRIP = 1.5;
 // lengths, sliver under HELD_SLIVER_PALMS palm lengths, and an instance is the desk only when what is left of it once
 // the hand is taken away fills SIDES_SURFACE of all the crop that is not hand. Without it (0): the old cut throughout.
 export const HELD_MIN_PALM2 = 0.1, HELD_MAX_PALM2 = 12, HELD_SLIVER_PALMS = 0.2, SIDES_SURFACE = 0.85;
+// v6.8.8 D1 correction (DeskMemory.swift DESK_HELD_BEHIND_PALMS): with `palm`, only the hand's own bones make a grip (the
+// forearm capsule, a sixth number 1, is trimmed and holds nothing), and what lies more than HELD_BEHIND_PALMS palm
+// lengths behind the wrist, along the forearm, is never kept.
+export const HELD_BEHIND_PALMS = 1;
 // `lift` decides nothing any more; it is still measured.
 export const SIDES_LIFT_MAX = 4;
 export const REST_PALM_MS = 4000, REST_PALM_REACH = 2, REST_PALM_MIN = 3;
@@ -455,22 +460,25 @@ export class DeskSides {
  *  minimum even with the hand), 'too-big', 'sliver' (the box's short side under SIDES_SLIVER). `area`: the kept area, grid
  *  pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest). */
 export function deskSideCut(labels, lw, lh, zones, restArea, s, palm = 0) {
-  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0), reason: '', area: 0, ratio: -1, handShare: -1, palms: -1 };
+  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0), reason: '', area: 0, ratio: -1, handShare: -1, palms: -1, behindShare: -1 };
   if (!(lw > 0 && lh > 0) || labels.length !== lw * lh) return out;
-  const inHand = new Uint8Array(lw * lh), touches = new Uint8Array(256), left = new Int32Array(256);
+  const inHand = new Uint8Array(lw * lh), touches = new Uint8Array(256), left = new Int32Array(256), back = new Uint8Array(lw * lh);
+  const behindT = HELD_BEHIND_PALMS / FOREARM_LENGTH_PALMS;
   let notHand = 0;
   const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
     const px = x + 0.5, py = y + 0.5, i = y * lw + x, n = labels[i];
-    let hand = false, grip = false;
+    let hand = false, grip = false, behind = false;
     for (const z of zones) {
       const dx = z[2] - z[0], dy = z[3] - z[1], len2 = dx * dx + dy * dy, qx = px - z[0], qy = py - z[1];
-      const t = len2 > 0 ? Math.max(0, Math.min(1, (qx * dx + qy * dy) / len2)) : 0;
+      const raw = len2 > 0 ? (qx * dx + qy * dy) / len2 : 0, t = Math.max(0, Math.min(1, raw));
       const ex = qx - t * dx, ey = qy - t * dy, d2 = ex * ex + ey * ey, g = z[4] * SIDES_GRIP;
-      if (d2 <= g * g) grip = true;
+      const arm = palm > 0 && z[5] === 1;
+      if (!arm && d2 <= g * g) grip = true;
+      if (arm && raw > behindT) behind = true;
       if (d2 <= z[4] * z[4]) { hand = true; break; }
     }
-    if (hand) inHand[i] = 1; else { notHand++; if (n) left[n]++; }
+    if (hand) inHand[i] = 1; else { notHand++; if (n) left[n]++; if (behind) back[i] = 1; }
     if (grip && n) touches[n] = 1;
     if (n) { if (x < ix0[n]) ix0[n] = x; if (x > ix1[n]) ix1[n] = x; if (y < iy0[n]) iy0[n] = y; if (y > iy1[n]) iy1[n] = y; }
   }
@@ -480,14 +488,18 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s, palm = 0) {
     if (!desk) { use[n] = 1; out.instances++; }
   }
   const keep = new Uint8Array(lw * lh);
-  let x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0;
+  let x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0, trimmed = 0;
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
     const i = y * lw + x;
-    if (use[labels[i]]) all++;
-    if (use[labels[i]] && !inHand[i]) { keep[i] = 1; out.count++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (!use[labels[i]]) continue;
+    all++;
+    if (back[i]) { trimmed++; continue; }
+    if (!inHand[i]) { keep[i] = 1; out.count++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
   out.keep = keep;
-  if (all > 0) out.handShare = Math.round((all - out.count) / all * 100) / 100;
+  // the hand's share of what is at the hand (what was trimmed behind the wrist is neither hand nor object)
+  if (all - trimmed > 0) out.handShare = Math.round((all - trimmed - out.count) / (all - trimmed) * 100) / 100;
+  if (palm > 0 && out.count + trimmed > 0) out.behindShare = Math.round(trimmed / (out.count + trimmed) * 100) / 100;
   const area = out.count * s * s;
   out.area = area;
   out.ratio = restArea > 0 ? Math.round(area / restArea * 100) / 100 : -1;
@@ -516,17 +528,20 @@ export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = n
   const inCaps = new Uint8Array(lw * lh), touches = new Uint8Array(256), pixels = new Int32Array(256), capsPixels = new Int32Array(256);
   const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
   let notHandM = 0;
+  const back = new Uint8Array(lw * lh), behindT = HELD_BEHIND_PALMS / FOREARM_LENGTH_PALMS;
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
     const px = x + 0.5, py = y + 0.5, i = y * lw + x, n = labels[i];
-    let hand = false, grip = false;
+    let hand = false, grip = false, behind = false;
     for (const z of zones) {
       const dx = z[2] - z[0], dy = z[3] - z[1], len2 = dx * dx + dy * dy, qx = px - z[0], qy = py - z[1];
-      const t = len2 > 0 ? Math.max(0, Math.min(1, (qx * dx + qy * dy) / len2)) : 0;
+      const raw = len2 > 0 ? (qx * dx + qy * dy) / len2 : 0, t = Math.max(0, Math.min(1, raw));
       const ex = qx - t * dx, ey = qy - t * dy, d2 = ex * ex + ey * ey, g = z[4] * SIDES_GRIP;
-      if (d2 <= g * g) grip = true;
+      const arm = palm > 0 && z[5] === 1;
+      if (!arm && d2 <= g * g) grip = true;
+      if (arm && raw > behindT) behind = true;
       if (d2 <= z[4] * z[4]) { hand = true; break; }
     }
-    if (hand) inCaps[i] = 1; else notHandM++;
+    if (hand) inCaps[i] = 1; else { notHandM++; if (behind) back[i] = 1; }
     if (grip && n) touches[n] = 1;
     if (n) { pixels[n]++; if (hand) capsPixels[n]++; if (x < ix0[n]) ix0[n] = x; if (x > ix1[n]) ix1[n] = x; if (y < iy0[n]) iy0[n] = y; if (y > iy1[n]) iy1[n] = y; }
   }
@@ -549,6 +564,7 @@ export function deskSideMeasure(labels, lw, lh, zones, restArea, s, handMask = n
     const i = y * lw + x;
     if (!use[labels[i]]) continue;
     all++;
+    if (back[i]) continue;
     if (!mask[i]) { count++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
   const area = count * s * s;

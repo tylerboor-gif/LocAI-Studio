@@ -116,7 +116,11 @@ export class DeskWatch {
         if (this.st.replay) this.replayStats.events++;
         const c = this.inv.event(e, now), obj = c.object;
         if (obj && c.what !== 'ignored') this.recordObject(obj, { appeared: c.what === 'appeared', removed: c.what === 'removed', returned: c.what === 'returned', moved: c.what === 'moved' });
-        if (c.what === 'removed' && obj) { this.pickups.set(e.id, obj.number); this.left(obj, o.mirror, now); }
+        if (c.what === 'removed' && obj) {
+          this.pickups.set(e.id, obj.number);
+          // v6.8.8 D1 correction: with its copy enlarged, picking the real object up starts the capture (no button)
+          if (!this.deps.stage.objectPickedUp(obj.number)) this.left(obj, o.mirror, now);
+        }
         if (c.what === 'returned' && obj) this.deps.stage.objectReturned(obj.number);   // set down again: its capture is over
       }
       if (d.relearned) this.relearned(false);
@@ -163,7 +167,7 @@ export class DeskWatch {
     if (!info.found) this.deps.stage.viewMissed(number, why);
     this.record('desk-side', { number, added: added != null, sides: added?.views ?? this.deps.stage.viewsOf(number), found: info.found === true,
       noForeground: why === 'no-foreground', onlyHand: why === 'only-hand', tooSmall: why === 'too-small' || why === 'crop-too-small', tooBig: why === 'too-big', sliver: why === 'sliver', noMask: why === 'no-mask',
-      mostlyHand: why === 'mostly-hand', blurry: why === 'blurry', sameView: why === 'same-view', over: added?.over === true, sharp: num(info.sharp), handShare: num(info.handShare), difference: num(info.difference),
+      mostlyHand: why === 'mostly-hand', blurry: why === 'blurry', sameView: why === 'same-view', over: added?.over === true, sharp: num(info.sharp), handShare: num(info.handShare), difference: num(info.difference), palms: num(info.palms), behind: num(info.behind),
       ratio: !info.found && typeof info.ratio === 'number' && Number.isFinite(info.ratio) && info.ratio >= 0 ? info.ratio : -1 });
   }
   /** v6.8.8 D0, the measuring switch: one try measured four ways. One `desk-side-measure` row for the desk camera; with

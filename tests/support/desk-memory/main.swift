@@ -89,4 +89,24 @@ let signA = (0..<256).map { UInt8($0) }, signB = (0..<256).map { UInt8(min(255, 
 let diffs = [deskViewDifference(signA, signA, aspectA: 1, aspectB: 1), deskViewDifference(signA, signB, aspectA: 1, aspectB: 1), deskViewDifference(signA, signC, aspectA: 1, aspectB: 1),
              deskViewDifference(signA, signA, aspectA: 1, aspectB: 1.3), deskViewDifference(signA, signA, aspectA: 1, aspectB: 1.2), deskViewDifference(signA, [], aspectA: 1, aspectB: 1)]
 out.append("G \(sharps.map { String(Int(($0 * 100).rounded())) }.joined(separator: " ")) D \(diffs.map { String(Int(($0 * 1000).rounded())) }.joined(separator: " "))")
+// v6.8.8 D1 correction: the forearm is trimmed and holds nothing (the same grid and capsules as the twin's test).
+func armZones(_ flag: Bool) -> [DeskZone] { [DeskZone(ax: 30, ay: 30, bx: 44, by: 30, r: 6), DeskZone(ax: 30, ay: 30, bx: -130, by: 30, r: 5, forearm: flag)] }
+func inArmHand(_ x: Int, _ y: Int) -> Bool {
+    let px = Double(x) + 0.5, py = Double(y) + 0.5, t = max(0, min(1, (px - 30) / 14)), ex = px - (30 + t * 14), ey = py - 30
+    return ex * ex + ey * ey <= 36
+}
+var armGrid = [UInt8](repeating: 0, count: 60 * 60)
+for y in 0..<60 { for x in 0..<60 {
+    if inArmHand(x, y) || (x < 30 && y >= 22 && y < 36) { armGrid[y * 60 + x] = 1 }
+    else if x >= 46 && x < 56 && y >= 24 && y < 36 { armGrid[y * 60 + x] = 2 }
+    else if x >= 2 && x < 14 && y >= 36 && y < 44 { armGrid[y * 60 + x] = 3 }
+} }
+let armCuts = [deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(true), restArea: 80, gridPerLabel: 0.5, palm: 10),
+               deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(false), restArea: 80, gridPerLabel: 0.5, palm: 10),
+               deskSideCut(labels: armGrid, width: 60, height: 60, zones: armZones(true), restArea: 80, gridPerLabel: 0.5)]
+for c in armCuts {
+    out.append("F \(c.found) \(c.instances) \(c.count) \(c.reason.isEmpty ? "-" : c.reason) \(Int((c.palms * 100).rounded())) \(Int((c.behindShare * 100).rounded())) \(Int((c.handShare * 100).rounded()))")
+}
+let armQ = deskSideMeasure(labels: armGrid, width: 60, height: 60, zones: armZones(true), restArea: 80, gridPerLabel: 0.5, handMask: nil, palm: 10)
+out.append("F \(armQ.kept) \(armQ.grip) \(armQ.reason.isEmpty ? "-" : armQ.reason) \(Int((armQ.palms * 100).rounded()))")
 print(out.joined(separator: "\n"))

@@ -259,6 +259,29 @@ h4.ui-surface-title { font-size: 13.5px; }
 .replica-scan::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ui-accent); filter: drop-shadow(0 0 6px var(--ui-accent)); animation: replica-scan 0.7s ease-in-out both; }
 @keyframes replica-scan { from { top: 0; } to { top: 100%; } }
 .replica-callout { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+/* v6.8.8 D1 correction: a guided capture and the turntable are read on the preview itself. The capture block sits at the
+   top of the preview (the prompt large), the turntable line at its bottom, previous / next on the enlarged copy. Dark
+   glass with white text in both themes: they lie over a live camera picture. */
+.replica-capture, .replica-turntable { position: absolute; left: 50%; z-index: 3; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100% - 16px); background: rgba(0, 0, 0, 0.74); color: #fff; text-align: center; backdrop-filter: var(--ui-blur); }
+.replica-capture { top: 8px; width: max-content; padding: 8px 18px 10px; border-radius: var(--ui-radius-sm); }
+.replica-capture p { margin: 0; }
+.replica-capture-started { font-size: 12px; opacity: 0.85; }
+.replica-capture-prompt { font-size: clamp(20px, 2.6vw, 34px); line-height: 1.15; font-weight: 700; text-wrap: balance; }
+.replica-capture-dots { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.replica-capture-why { margin-top: 4px; min-height: 1.3em; font-size: 13px; opacity: 0.9; }
+.replica-turntable { bottom: 8px; display: flex; align-items: center; gap: 10px; padding: 4px 12px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+.replica-turntable-done { font-weight: 700; }
+.replica-turntable .ui-button, .replica-step { pointer-events: auto; }
+.replica-dots { display: inline-flex; gap: 5px; align-items: center; }
+.replica-dot { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid #fff; opacity: 0.55; }
+.replica-dot.is-filled { background: #fff; opacity: 1; }
+.replica-turntable .replica-dot.is-filled { opacity: 0.55; }
+.replica-turntable .replica-dot.is-current { opacity: 1; box-shadow: 0 0 0 2px var(--ui-accent); }
+.replica-step { position: absolute; top: 50%; transform: translateY(-50%); min-width: 34px; font-size: 22px; line-height: 1; background: rgba(0, 0, 0, 0.6); color: #fff; }
+.replica-step-previous { left: 4px; }
+.replica-step-next { right: 4px; }
+/* While a capture is on, the hand and the object show through the enlarged copy. */
+.replica[data-replica-capturing="yes"] .replica-image { opacity: 0.55; }
 .replica-loupe { position: absolute; aspect-ratio: 1; transform: translate(-50%, -110%); overflow: hidden; border-radius: 50%; border: 2px solid var(--ui-accent); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); }
 .replica-loupe img { position: absolute; max-width: none; user-select: none; }
 /* The shelf: where it and each slot sit comes from replicaShelf.ts (the same numbers the hand test uses), set inline. */

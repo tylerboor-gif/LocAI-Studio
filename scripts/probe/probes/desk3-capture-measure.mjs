@@ -7,8 +7,8 @@ import { classifyDeskMeasure } from './desk3-lib.mjs';
 
 export const ASK_MEASURE = 'About 10 minutes, no spend. In LocAI › Test Lab › Desk Lab: under “Seeing what it saw”, turn “Measure held objects” on. ' +
   'Leave “Close-ups” as you have it (the iPhone is measured too if it is chosen there). Press Start, and mark the corners if it asks. ' +
-  'Then, for each of three objects: set it down inside the work area and wait for its number, pick it up so its copy appears, press Enlarge and then “See more of it” (held objects are tried only then), ' +
-  'turn it slowly all the way round, raise it toward the camera at least once, press Done, then set it down again and press “Put on the shelf”. ' +
+  'Then, for each of three objects: set it down inside the work area and wait for its number, point at it and keep pointing until its copy lifts off, enlarge the copy (pull it apart with both hands, or press Enlarge), ' +
+  'pick the object up (held objects are tried only then) and follow the preview: raise it toward the camera, turn it slowly all the way round, turn it over; then set it down again and press “Select another”. ' +
   'Press Stop, turn “Measure held objects” off, and answer y here (or s to skip). (y/s)';
 
 export async function run(ctx) {

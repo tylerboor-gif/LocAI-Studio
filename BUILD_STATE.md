@@ -20,6 +20,21 @@ Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-j
 - **Not verified:** anything on the Mac; the real save time (expected: the size of the one changed job, a few ms, under 50 ms) and the one-time move's cost (2 to 4 s, once, in slices) come from the `hub-save` receipt.
 - **Not done:** showing the job list before wallets load (#53), out of scope.
 
+# v6.8.8 Block D step D1, correction - capture with a hand full (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D1 pending again)
+
+Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D1.md`, section "Correction".
+
+- **Cause:** Ty's receipt on 0ae77481 (3 captures of 1 object, 25 tried, 5 kept; sameView 13, tooBig 7). The capture's prompts and buttons were under the fold, so he scrolled with a hand full.
+- **Changed:** a capture needs no click, key or scroll. With a copy enlarged, picking the object up starts it. The prompts, the dots, the count and the coaching line are on the preview. It advances itself and ends by set-down, full sets, or idle (12 s; "Raise it" gives up at 30 s). "Next step" and "Done" are gone. The turntable (dots, "View 2 of 5", previous / next, arrow keys) is on the preview.
+- **Spoken prompts:** each prompt is said once through the live voice session when one is on (`sayHostLine`); text only otherwise. Not heard on a Mac.
+- **Cut-out:** only the hand's own bones make a grip; the forearm is trimmed; what lies more than 1 palm behind the wrist is never kept. The 12 square palm limit, the 2.5 palm crop and the 0.08 difference threshold are unchanged. The receipt now shows the spread of the difference and of the kept area in square palms.
+- **Probe:** numbered steps and one short question per part; live "object N of 3 done" lines; `endedIdle` replaces `endedDone`; new metrics `startedByPickup`, `startedByButton` and the spreads.
+- **Mac check:** `swift_matches_the_twin` was red because the twin pushed its G line in a different place from the Swift harness. Fixed on the twin's side; the failure now names the first differing line. A second difference may still be behind it.
+- **Verified on Linux:** typecheck; new `v688-desk-capture-layout` (headless Chrome 1400 x 1100, in `V688_REGRESSIONS`; 1 proof, passes with Playwright and over DevTools); updated turntable (10 proofs), desk-watch, replica-stage, replicator, desk-memory and `desk-3.test.mjs` (8 tests).
+- Pre-push verdict: `npm run test:quick -- --pre-push` on this tree: PRE-PUSH PASS, the boot check (its build runs the typecheck) and 168 test files, 1 NOT RUN (needs macOS: it compiles Swift); 321 test files left to sandbox-ci on the push; for the milestone run: UNCOVERED `scripts/boot-check.mjs`, E1 `src/utils/bench/suites.ts`, UNCOVERED `tests/support/desk-capture-layout/entry.tsx`. The pre-push verdict only. Run on their own as well: the five touched Desk Lab test files and the 372 probe tests, all PASS except `swift_matches_the_twin` (NOT RUN here, no swiftc).
+- **Not verified:** anything on the Mac; the Swift compile; `swift_matches_the_twin` (NOT RUN, no swiftc); whether the sandbox Mac has a browser for the layout test (no browser reads NOT RUN, counted as a failure).
+- **Not done:** no threshold calibrated (1.0 palm behind the wrist, 12 s and 30 s waits are first values); the layout test page is the Desk Lab alone; D2 is not started.
+
 # v6.8.8 Block D step D1, part 2 - guided capture and the turntable (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D1 pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D1.md`.

@@ -3,7 +3,7 @@
 import { askThenRead } from './desk-lib.mjs';
 import { classifySides } from './desk2-lib.mjs';
 
-export const ASK_SIDES = 'In LocAI → Test Lab → Desk Lab: pick an object up so its copy appears, press Enlarge and then “See more of it”, hold the object steady in view of the camera for a couple of seconds, then slowly turn it so the camera sees its other sides, and press Done. Answer y when you have done it, or s to skip. (y/s)';
+export const ASK_SIDES = 'In LocAI → Test Lab → Desk Lab: point at an object until its copy lifts off, press Enlarge, pick the object up, hold it steady in view of the camera for a couple of seconds, then slowly turn it so the camera sees its other sides, and set it down. Answer y when you have done it, or s to skip. (y/s)';
 
 export async function run(ctx) {
   const r = await askThenRead(ctx, ASK_SIDES);

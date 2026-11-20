@@ -49,7 +49,9 @@ export interface DeskSideInfo { /** the "removed" event's id (the object that wa
   /** views found so far for this pick-up (at most 4) */ n: number; found: boolean; width?: number; height?: number; bytes?: number;
   /** when found is false: why */ reason?: DeskSideReason; /** when found is false: the area kept against the object's area at rest, 2 places (-1 unknown) */ ratio?: number;
   /** v6.8.8 D1, the numbers the gates read (-1 when the try ended before that gate): sharpness in gray levels, the share
-   *  of what was in the grip that was hand, the difference from the last kept view (0–1) */ sharp?: number; handShare?: number; difference?: number }
+   *  of what was in the grip that was hand, the difference from the last kept view (0–1) */ sharp?: number; handShare?: number; difference?: number;
+  /** v6.8.8 D1 correction (-1 when the cut was not reached): the kept area in square palm lengths of the holding hand;
+   *  the share of what was outside the hand that was trimmed as behind the wrist */ palms?: number; behind?: number }
 /** v6.8.8 D0: how one way of cutting a try would have ended. 'kept', a DeskSideReason, 'no-person' (Apple gave no person
  *  mask), and for the close-up camera 'no-hand', 'no-size', 'no-still' (the still could not be taken or measured). */
 export type DeskMeasureWhy = 'kept' | 'no-foreground' | 'only-hand' | 'too-small' | 'too-big' | 'sliver' | 'no-mask' | 'crop-too-small' | 'no-person' | 'no-hand' | 'no-size' | 'no-still' | 'other';
@@ -113,9 +115,11 @@ export interface DeskRecords {
   'desk-highlight': { number: number; /** the number exists on the desk */ known: boolean; labelled: boolean };
   /** v6.8.8 D1: a guided capture ended. Views the copy has now (the at-rest picture included; `round` and `over`: the
    *  two sets beyond it), this capture's tries and how many kept a view, how long it took, how the copy was lifted, why
-   *  it ended (one flag), and a count of tries for each reason nothing was kept. The probe stage `desk-3` reads these. */
+   *  it ended (one flag), and a count of tries for each reason nothing was kept. The probe stage `desk-3` reads these.
+   *  D1 correction: `idle` (no new view for CAPTURE_IDLE_MS on the last step) replaces `done` (there is no Done button);
+   *  how it started: `startedByPickup` (the object was picked up with its copy enlarged) or `startedByButton`. */
   'desk-capture': { number: number; views: number; round: number; over: number; tried: number; kept: number; ms: number; byPickup: boolean; byPointHold: boolean; byButton: boolean;
-    done: boolean; full: boolean; setDown: boolean; closed: boolean; stopped: boolean;
+    idle: boolean; full: boolean; setDown: boolean; closed: boolean; stopped: boolean; startedByPickup: boolean; startedByButton: boolean;
     noForeground: number; onlyHand: number; mostlyHand: number; tooSmall: number; tooBig: number; blurry: number; sameView: number; noMask: number };
   /** v6.8.8 D1: the turntable moved one step, or turned over (`flip`). Where it is now: view `index` (from 1) of `of` in
    *  the set showing (`over`: the turned-over set), `views` in all; by the hands or by a button; `kept`: the copy was put
@@ -127,6 +131,7 @@ export interface DeskRecords {
     /** why a try found nothing (DeskSideReason; crop-too-small counts as tooSmall; no-picture sets none); all false when found */
     noForeground: boolean; onlyHand: boolean; tooSmall: boolean; tooBig: boolean; sliver: boolean; noMask: boolean;
     /** v6.8.8 D1 */ mostlyHand: boolean; blurry: boolean; sameView: boolean; /** the view went to the turned-over set */ over: boolean; sharp: number; handShare: number; difference: number;
+    /** v6.8.8 D1 correction: the kept area in square palm lengths, and the share trimmed as behind the wrist (-1: not reached) */ palms: number; behind: number;
     /** the area kept against the object's area at rest, -1 when unknown */ ratio: number };
   /** v6.8.8 D0, only with the measuring switch on: one try measured four ways (deskMeasure.ts deskMeasureRow) on the desk
    *  camera, or on a close-up still taken for that try. The probe stage `desk-3-capture-measure` reads these. */

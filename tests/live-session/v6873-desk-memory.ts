@@ -12,7 +12,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskSides, deskViewDifference, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
+import { applyHomography, convexHull, decodeClip, deskAgreement, deskHomography, deskInstanceAt, deskInstanceShape, deskLift, deskRestPalm, deskSharpness, deskSideCut, deskSideMeasure, DeskSides, deskViewDifference, CAPTURE_DIFF_MIN, CAPTURE_SHARP_MIN, HELD_BEHIND_PALMS, HELD_MAX_PALM2, HELD_MIN_PALM2, HELD_SLIVER_PALMS, SIDES_CROP_PALMS, SIDES_SURFACE, deskSidesLines, encodeClip, invert3, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
 import { fixtureClip, OBJECTS, SCENES } from '../../scripts/tai-native/desk-fixtures.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
@@ -128,7 +128,8 @@ const halfKept = Uint8Array.from({ length: 400 }, (_, i) => i % 20 < 10 ? 1 : 0)
 const sharp = [deskSharpness(flatGray, allKept, 20, 20), deskSharpness(stripes, allKept, 20, 20), deskSharpness(stripes, halfKept, 20, 20), deskSharpness(stripes, fewKept, 20, 20), deskSharpness(stripes, allKept, 20, 19)];
 const signA = Uint8Array.from({ length: 256 }, (_, i) => i), signB = Uint8Array.from({ length: 256 }, (_, i) => Math.min(255, i + 10)), signC = Uint8Array.from({ length: 256 }, (_, i) => 255 - i);
 const diffs = [deskViewDifference(signA, signA, 1, 1), deskViewDifference(signA, signB, 1, 1), deskViewDifference(signA, signC, 1, 1), deskViewDifference(signA, signA, 1, 1.3), deskViewDifference(signA, signA, 1, 1.2), deskViewDifference(signA, new Uint8Array(0), 1, 1)];
-small.push(`G ${sharp.map(x => Math.round(x * 100)).join(' ')} D ${diffs.map(x => Math.round(x * 1000)).join(' ')}`);
+// (v6.8.8 D1 correction: pushed onto `small` after the M, R, Q and L lines, where tests/support/desk-memory/main.swift prints it)
+const gLine = `G ${sharp.map(x => Math.round(x * 100)).join(' ')} D ${diffs.map(x => Math.round(x * 1000)).join(' ')}`;
 proves(id('view_gates_sharpness_and_difference'), () => {
   assert.deepEqual(sharp, [0, 80, 80, 0, 0], 'flat is 0; stripes 40 apart are 80; only pixels kept with their neighbours count; under 50 such pixels, or a wrong size, is 0');
   assert.ok(sharp[0] < CAPTURE_SHARP_MIN && sharp[1] >= CAPTURE_SHARP_MIN);
@@ -189,6 +190,33 @@ const palmMeasure = deskSideMeasure(spans, 60, 60, Z1, 80, 0.5, null, 10), palmM
 small.push(`L ${Math.round(restPalm * 100)} ${Math.round(fewPalm * 100)} ${Math.round(farPalm * 100)} ${lifts.map(l => Math.round(l * 100)).join(' ')}`,
   ...Object.values(palmCuts).map(c => `L ${c.found} ${c.instances} ${c.reason || '-'} ${Math.round(c.ratio * 100)} ${Math.round(c.palms * 100)}`),
   ...[palmMeasure, palmMeasureOld, surfaceMeasure].map(q => `L ${q.kept} ${q.grip} ${q.spanning} ${q.surface} ${q.reason || '-'} ${Math.round(q.palms * 100)}`));
+small.push(gLine);
+// v6.8.8 D1 correction: the forearm is trimmed and holds nothing. A 60 x 60 crop, half a grid pixel per label pixel, palm
+// 10 grid pixels (20 label pixels): the hand's bones (30,30)–(44,30) r 6, the forearm from the wrist (30,30) back 160
+// label pixels (8 palms) r 5. Instance 1: hand and arm as one, the arm a strip wider than its capsule (a sleeve);
+// instance 2: the object at the fingers; instance 3: something lying beside the forearm, away from the hand.
+const armZones = (flag: boolean): number[][] => [[30, 30, 44, 30, 6], flag ? [30, 30, -130, 30, 5, 1] : [30, 30, -130, 30, 5]];
+const inArmHand = (x: number, y: number) => { const px = x + 0.5, py = y + 0.5, t = Math.max(0, Math.min(1, (px - 30) / 14)), ex = px - (30 + t * 14), ey = py - 30; return ex * ex + ey * ey <= 36; };
+const armGrid = Uint8Array.from({ length: 3600 }, (_, i) => { const x = i % 60, y = Math.floor(i / 60); return inArmHand(x, y) || (x < 30 && y >= 22 && y < 36) ? 1 : x >= 46 && x < 56 && y >= 24 && y < 36 ? 2 : x >= 2 && x < 14 && y >= 36 && y < 44 ? 3 : 0; });
+const armCuts = { fixed: deskSideCut(armGrid, 60, 60, armZones(true), 80, 0.5, 10), unflagged: deskSideCut(armGrid, 60, 60, armZones(false), 80, 0.5, 10), old: deskSideCut(armGrid, 60, 60, armZones(true), 80, 0.5) };
+const armMeasure = deskSideMeasure(armGrid, 60, 60, armZones(true), 80, 0.5, null, 10);
+small.push(...Object.values(armCuts).map(c => `F ${c.found} ${c.instances} ${c.count} ${c.reason || '-'} ${Math.round(c.palms * 100)} ${Math.round(c.behindShare * 100)} ${Math.round(c.handShare * 100)}`),
+  `F ${armMeasure.kept} ${armMeasure.grip} ${armMeasure.reason || '-'} ${Math.round(armMeasure.palms * 100)}`);
+proves(id('forearm_is_trimmed_and_holds_nothing'), () => {
+  assert.equal(HELD_BEHIND_PALMS, 1);
+  const { fixed, unflagged, old } = armCuts, at = (c: typeof fixed, x: number, y: number) => c.keep[y * 60 + x];
+  assert.deepEqual([unflagged.instances, old.instances], [3, 3], 'before: what lay beside the forearm was "in the grip" and kept whole');
+  assert.equal(fixed.instances, 2, 'now: only the hand’s own bones make a grip');
+  assert.deepEqual([at(unflagged, 6, 42), at(fixed, 6, 42)], [1, 0], 'the thing beside the arm is no longer in the kept shape');
+  assert.deepEqual([at(unflagged, 4, 23), at(fixed, 4, 23)], [1, 0], 'the sleeve more than a palm behind the wrist is trimmed');
+  assert.equal(at(fixed, 24, 23), 1, 'within a palm of the wrist it is still kept (an object can reach back past the heel of the hand)');
+  assert.equal(at(fixed, 54, 30), 1, 'the object at the fingers is kept');
+  assert.ok(fixed.found && fixed.palms < unflagged.palms, `fewer square palms: ${fixed.palms} against ${unflagged.palms}`);
+  assert.ok(fixed.behindShare > 0 && fixed.behindShare < 1, `the share trimmed behind the wrist is reported: ${fixed.behindShare}`);
+  assert.deepEqual([unflagged.behindShare, old.behindShare], [0, -1], 'nothing is trimmed without a forearm capsule; the old cut reports none');
+  assert.ok(fixed.handShare <= unflagged.handShare + 0.25, 'what was trimmed does not count as hand');
+  assert.deepEqual([armMeasure.kept, armMeasure.reason, armMeasure.palms, armMeasure.grip], [fixed.found, fixed.reason, fixed.palms, 2], 'the measure says what the cut says');
+});
 proves(id('palm_at_the_desk_is_the_lower_quartile_of_palms_seen_near_the_object'), () => {
   // measured only (it decides nothing): eight palms near the box, 10 to 20 pixels long as the hand rises; two far away (5) never count
   assert.equal(restPalm, 10.5, 'the lower quartile: the hand at the desk, not one bad frame');
@@ -277,6 +305,11 @@ else {
     const all = [...names, ...Object.keys(sideClips)];
     const out = spawnSync(join(dir, 'dm'), all.map(n => join(dir, `${n}.deskclip`)), { encoding: 'utf8', maxBuffer: 1 << 24 });
     const want = [...names.flatMap(n => [`CLIP ${n}.deskclip`, ...runs[n].lines]), ...Object.keys(sideClips).flatMap(n => [`CLIP ${n}.deskclip`, ...sides[n]]), ...small].join('\n');
+    // v6.8.8 D1 correction: a receipt keeps only an assertion's first line, so that line names the first line that
+    // differs, with both sides (they are numbers and codes).
+    const got = out.stdout.trim().split('\n'), exp = want.split('\n');
+    const k = exp.findIndex((l, i) => got[i] !== l), first = k >= 0 ? k : got.length > exp.length ? exp.length : -1;
+    assert.equal(first, -1, `line ${first + 1} differs: Swift printed ${JSON.stringify(got[first] ?? '(no line)')}, the twin ${JSON.stringify(exp[first] ?? '(no line)')}; Swift ${got.length} lines, the twin ${exp.length}. ${out.stderr.slice(0, 200)}`);
     assert.equal(out.stdout.trim(), want, out.stderr);
   });
 }

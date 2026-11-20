@@ -29,8 +29,9 @@ let DESK_NOISE_WINDOW_MS = 10000.0, DESK_RECALIBRATE_RELEARNS = 3, DESK_RECALIBR
 let DESK_HAND_RADIUS_PALMS = 0.9, DESK_FOREARM_RADIUS_PALMS = 0.8, DESK_FOREARM_LENGTH_PALMS = 8.0
 
 struct DeskPoint { var x: Double; var y: Double }
-/// A capsule around a bone or a forearm, in grid pixels.
-struct DeskZone { let ax: Double; let ay: Double; let bx: Double; let by: Double; let r: Double }
+/// A capsule around a bone or a forearm, in grid pixels. `forearm`: it is the forearm (from the wrist `ax, ay` back,
+/// DESK_FOREARM_LENGTH_PALMS palm lengths long): trimmed like the hand, but nothing is held by it (deskSideCut).
+struct DeskZone { let ax: Double; let ay: Double; let bx: Double; let by: Double; let r: Double; var forearm: Bool = false }
 
 // ── geometry (D1) ──
 /// The 3×3 matrix (row-major) taking desk coordinates (u across, v from the near edge to the far edge, 0–1) to picture
@@ -99,7 +100,7 @@ func deskHandZones(_ hands: [[String: [Double]]], width w: Int, height h: Int) -
         func seg(_ a: String, _ b: String) { if let p = at(a), let q = at(b) { out.append(DeskZone(ax: p.x, ay: p.y, bx: q.x, by: q.y, r: r)) } }
         for f in ["index", "middle", "ring", "little"] { seg("wrist", "\(f)MCP"); seg("\(f)MCP", "\(f)PIP"); seg("\(f)PIP", "\(f)DIP"); seg("\(f)DIP", "\(f)Tip") }
         seg("wrist", "thumbCMC"); seg("thumbCMC", "thumbMP"); seg("thumbMP", "thumbIP"); seg("thumbIP", "thumbTip")
-        out.append(DeskZone(ax: wrist.x, ay: wrist.y, bx: wrist.x + (wrist.x - knuckle.x) * DESK_FOREARM_LENGTH_PALMS, by: wrist.y + (wrist.y - knuckle.y) * DESK_FOREARM_LENGTH_PALMS, r: palm * DESK_FOREARM_RADIUS_PALMS))
+        out.append(DeskZone(ax: wrist.x, ay: wrist.y, bx: wrist.x + (wrist.x - knuckle.x) * DESK_FOREARM_LENGTH_PALMS, by: wrist.y + (wrist.y - knuckle.y) * DESK_FOREARM_LENGTH_PALMS, r: palm * DESK_FOREARM_RADIUS_PALMS, forearm: true))
     }
     return out
 }
@@ -499,6 +500,17 @@ let DESK_SIDES_GRIP = 1.5
 // Without `palm` (0) the cut is the old one throughout (area at rest × DESK_SIDES_AREA_MIN…MAX, sliver in grid pixels,
 // the four-edges box rule): kept so the measuring switch shows old against new on the same tries.
 let DESK_HELD_MIN_PALM2 = 0.1, DESK_HELD_MAX_PALM2 = 12.0, DESK_HELD_SLIVER_PALMS = 0.2, DESK_SIDES_SURFACE = 0.85
+// v6.8.8 D1 correction (Ty's desk-3 receipt on 0ae77481: too-big on 7 of 25 tries of a USB-stick-sized object, which
+// is under a fifth of a square palm, so over 11 square palms of something else were in the kept shape). What the cut
+// let in that a hand does not hold, fixed with `palm` (the old cut, `palm` 0, is unchanged):
+//   forearm  an instance counted as "in the grip" when it reached within DESK_SIDES_GRIP of ANY capsule, the forearm's
+//            too (8 palm lengths long): whatever lay beside the arm was kept whole. Now only the hand's own bones
+//            make a grip; the forearm is trimmed and holds nothing (as ObjectCutout.swift's `trimOnly` already does).
+//   behind   every pixel of a used instance outside the capsules was kept, so when hand, arm and object are one
+//            instance (the usual case: the receipts' largest instance is 0.5 to 0.6 hand) the sleeve, upper arm and
+//            body outside the 0.8-palm forearm capsule were "object". Now what lies more than
+//            DESK_HELD_BEHIND_PALMS palm lengths behind the wrist, along the forearm, is never kept.
+let DESK_HELD_BEHIND_PALMS = 1.0
 // `lift` (the palm now / the palm at the desk, deskRestPalm) decides nothing any more; it is still measured, so a
 // receipt can say how often the palm at the desk was not known.
 let DESK_SIDES_LIFT_MAX = 4.0
@@ -591,7 +603,9 @@ final class DeskSides {
 /// pixels were taken away), "too-small" (under the minimum even with the hand), "too-big", "sliver" (the box's short side
 /// under DESK_SIDES_SLIVER). `area`: the kept area, grid pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest).
 /// `handShare` (v6.8.8 D1): the share of the pixels of the instances in the grip that lie inside the hand capsules, 2 places (-1 with none).
-struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0 = 0; var y0 = 0; var x1 = 0; var y1 = 0; var keep: [UInt8] = []; var reason = ""; var area = 0.0; var ratio = -1.0; var handShare = -1.0; /** the kept area in square palm lengths, 2 places (-1 without `palm`) */ var palms = -1.0 }
+/// `behindShare` (v6.8.8 D1 correction): of the used instances' pixels outside the hand capsules, the share trimmed as
+/// behind the wrist, 2 places (-1 without `palm` or with none).
+struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0 = 0; var y0 = 0; var x1 = 0; var y1 = 0; var keep: [UInt8] = []; var reason = ""; var area = 0.0; var ratio = -1.0; var handShare = -1.0; /** the kept area in square palm lengths, 2 places (-1 without `palm`) */ var palms = -1.0; var behindShare = -1.0 }
 /// `labels`: lw*lh instance labels of the crop around the holding hand (0 = background). `zones`: the hand capsules
 /// (deskHandZones) in label pixels. Keeps the instances that reach into the grip (each capsule widened DESK_SIDES_GRIP
 /// times), without the hand's own pixels (the capsules themselves); an instance
@@ -605,18 +619,23 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
     guard lw > 0, lh > 0, labels.count == lw * lh else { return out }
     var left = [Int](repeating: 0, count: 256), notHand = 0
     var inHand = [UInt8](repeating: 0, count: lw * lh), touches = [Bool](repeating: false, count: 256)
+    var back = [UInt8](repeating: 0, count: lw * lh)
+    let behindT = DESK_HELD_BEHIND_PALMS / DESK_FOREARM_LENGTH_PALMS
     var ix0 = [Int](repeating: lw, count: 256), iy0 = [Int](repeating: lh, count: 256), ix1 = [Int](repeating: -1, count: 256), iy1 = [Int](repeating: -1, count: 256)
     for y in 0..<lh { for x in 0..<lw {
         let px = Double(x) + 0.5, py = Double(y) + 0.5, i = y * lw + x, n = Int(labels[i])
-        var hand = false, grip = false
+        var hand = false, grip = false, behind = false
         for z in zones {
             let dx = z.bx - z.ax, dy = z.by - z.ay, len2 = dx * dx + dy * dy, qx = px - z.ax, qy = py - z.ay
-            let t = len2 > 0 ? max(0, min(1, (qx * dx + qy * dy) / len2)) : 0
+            let raw = len2 > 0 ? (qx * dx + qy * dy) / len2 : 0
+            let t = max(0, min(1, raw))
             let ex = qx - t * dx, ey = qy - t * dy, d2 = ex * ex + ey * ey, g = z.r * DESK_SIDES_GRIP
-            if d2 <= g * g { grip = true }
+            let arm = palm > 0 && z.forearm
+            if !arm && d2 <= g * g { grip = true }
+            if arm && raw > behindT { behind = true }
             if d2 <= z.r * z.r { hand = true; break }
         }
-        if hand { inHand[i] = 1 } else { notHand += 1; if n != 0 { left[n] += 1 } }
+        if hand { inHand[i] = 1 } else { notHand += 1; if n != 0 { left[n] += 1 }; if behind { back[i] = 1 } }
         if grip && n != 0 { touches[n] = true }
         if n != 0 { if x < ix0[n] { ix0[n] = x }; if x > ix1[n] { ix1[n] = x }; if y < iy0[n] { iy0[n] = y }; if y > iy1[n] { iy1[n] = y } }
     } }
@@ -625,14 +644,18 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
         let desk = palm > 0 ? (notHand > 0 && Double(left[n]) >= DESK_SIDES_SURFACE * Double(notHand)) : (ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1)
         if !desk { use[n] = true; out.instances += 1 }
     }
-    var keep = [UInt8](repeating: 0, count: lw * lh), x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0
+    var keep = [UInt8](repeating: 0, count: lw * lh), x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0, trimmed = 0
     for y in 0..<lh { for x in 0..<lw {
         let i = y * lw + x
-        if use[Int(labels[i])] { all += 1 }
-        if use[Int(labels[i])] && inHand[i] == 0 { keep[i] = 1; out.count += 1; if x < x0 { x0 = x }; if x > x1 { x1 = x }; if y < y0 { y0 = y }; if y > y1 { y1 = y } }
+        guard use[Int(labels[i])] else { continue }
+        all += 1
+        if back[i] != 0 { trimmed += 1; continue }
+        if inHand[i] == 0 { keep[i] = 1; out.count += 1; if x < x0 { x0 = x }; if x > x1 { x1 = x }; if y < y0 { y0 = y }; if y > y1 { y1 = y } }
     } }
     out.keep = keep
-    if all > 0 { out.handShare = (Double(all - out.count) / Double(all) * 100).rounded() / 100 }
+    // the hand's share of what is at the hand (what was trimmed behind the wrist is neither hand nor object)
+    if all - trimmed > 0 { out.handShare = (Double(all - trimmed - out.count) / Double(all - trimmed) * 100).rounded() / 100 }
+    if palm > 0 && out.count + trimmed > 0 { out.behindShare = (Double(trimmed) / Double(out.count + trimmed) * 100).rounded() / 100 }
     let area = Double(out.count) * s * s
     out.area = area
     out.ratio = restArea > 0 ? (area / restArea * 100).rounded() / 100 : -1
@@ -664,19 +687,24 @@ func deskSideMeasure(labels: [UInt8], width lw: Int, height lh: Int, zones: [Des
     var out = DeskSideMeasure()
     guard lw > 0, lh > 0, labels.count == lw * lh, (handMask?.count ?? lw * lh) == lw * lh else { out.reason = "no-mask"; return out }
     var inCaps = [UInt8](repeating: 0, count: lw * lh), touches = [Bool](repeating: false, count: 256)
+    var back = [UInt8](repeating: 0, count: lw * lh)
+    let behindT = DESK_HELD_BEHIND_PALMS / DESK_FOREARM_LENGTH_PALMS
     var pixels = [Int](repeating: 0, count: 256), capsPixels = [Int](repeating: 0, count: 256), notHand = 0
     var ix0 = [Int](repeating: lw, count: 256), iy0 = [Int](repeating: lh, count: 256), ix1 = [Int](repeating: -1, count: 256), iy1 = [Int](repeating: -1, count: 256)
     for y in 0..<lh { for x in 0..<lw {
         let px = Double(x) + 0.5, py = Double(y) + 0.5, i = y * lw + x, n = Int(labels[i])
-        var hand = false, grip = false
+        var hand = false, grip = false, behind = false
         for z in zones {
             let dx = z.bx - z.ax, dy = z.by - z.ay, len2 = dx * dx + dy * dy, qx = px - z.ax, qy = py - z.ay
-            let t = len2 > 0 ? max(0, min(1, (qx * dx + qy * dy) / len2)) : 0
+            let raw = len2 > 0 ? (qx * dx + qy * dy) / len2 : 0
+            let t = max(0, min(1, raw))
             let ex = qx - t * dx, ey = qy - t * dy, d2 = ex * ex + ey * ey, g = z.r * DESK_SIDES_GRIP
-            if d2 <= g * g { grip = true }
+            let arm = palm > 0 && z.forearm
+            if !arm && d2 <= g * g { grip = true }
+            if arm && raw > behindT { behind = true }
             if d2 <= z.r * z.r { hand = true; break }
         }
-        if hand { inCaps[i] = 1 } else { notHand += 1 }
+        if hand { inCaps[i] = 1 } else { notHand += 1; if behind { back[i] = 1 } }
         if grip && n != 0 { touches[n] = true }
         if n != 0 { pixels[n] += 1; if hand { capsPixels[n] += 1 }; if x < ix0[n] { ix0[n] = x }; if x > ix1[n] { ix1[n] = x }; if y < iy0[n] { iy0[n] = y }; if y > iy1[n] { iy1[n] = y } }
     } }
@@ -699,6 +727,7 @@ func deskSideMeasure(labels: [UInt8], width lw: Int, height lh: Int, zones: [Des
         let i = y * lw + x
         guard use[Int(labels[i])] else { continue }
         all += 1
+        if back[i] != 0 { continue }
         if mask[i] == 0 { count += 1; if x < x0 { x0 = x }; if x > x1 { x1 = x }; if y < y0 { y0 = y }; if y > y1 { y1 = y } }
     } }
     let area = Double(count) * s * s

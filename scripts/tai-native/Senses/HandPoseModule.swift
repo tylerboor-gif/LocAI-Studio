@@ -395,7 +395,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 if let s = self.sides, s.object == object { s.done(added: found, sign: seen.sign, aspect: seen.aspect); n = s.views }
                 let why: [String: Any] = found ? [:] : ["reason": reason, "ratio": ratio] as [String: Any]
                 let info: [String: Any] = (["object": object, "side": id, "n": n, "found": found, "width": width, "height": height, "bytes": bytes,
-                                            "sharp": seen.sharp, "handShare": seen.handShare, "difference": seen.difference] as [String: Any]).merging(why) { a, _ in a }
+                                            "sharp": seen.sharp, "handShare": seen.handShare, "difference": seen.difference, "palms": seen.palms, "behind": seen.behind] as [String: Any]).merging(why) { a, _ in a }
                 DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSide": info] as [String: Any]) } }
             }
             // v6.8.8 D0, the measuring switch: the same try measured four ways, after its own message (numbers and

@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import * as L from './probes/desk3-lib.mjs';
 import { run as deskStep, ASK_MEASURE } from './probes/desk3-capture-measure.mjs';
 import { run as closeUpStep } from './probes/desk3-capture-measure-closeup.mjs';
-import { run as captureStep, ASK_CAPTURE } from './probes/desk3-capture.mjs';
-import { run as turntableStep, ASK_TURNTABLE } from './probes/desk3-turntable.mjs';
+import { run as captureStep, ASK_CAPTURE, CAPTURE_STEPS } from './probes/desk3-capture.mjs';
+import { run as turntableStep, ASK_TURNTABLE, TURNTABLE_STEPS } from './probes/desk3-turntable.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT, STEP_QUIET_SAY_MS, runModuleProbe } from './kit.mjs';
 
@@ -31,7 +31,8 @@ function standIn(rows, identity, o = {}) {
     return Response.json({ error: 'unknown' }, { status: 404 });
   };
 }
-const ctx = (rows, answers = ['y'], o = {}) => { const identity = o.identity ?? nextIdentity(); const asked = []; return { identity, platform: 'darwin', fetchImpl: standIn(rows, identity, o), settleMs: 0, now: () => Date.now() - 1000, asked, ask: o.noAsk ? null : async (q) => { asked.push(q); return answers.shift() ?? ''; } }; };
+const ctx = (rows, answers = ['y'], o = {}) => { const identity = o.identity ?? nextIdentity(); const asked = [], printed = []; return { identity, platform: 'darwin', fetchImpl: standIn(rows, identity, o), settleMs: 0, now: () => Date.now() - 1000, asked, printed, out: { write: t => printed.push(String(t).replace(/\n$/, '')) }, pollMs: o.pollMs ?? 2000,
+  ask: o.noAsk ? null : async (q) => { asked.push(q); if (o.answerAfterMs) await new Promise(r => setTimeout(r, o.answerAfterMs)); return answers.shift() ?? ''; } }; };
 const pair = r => [r.status, r.code];
 
 test('desk-3: not running, no owner, skipped and nothing recorded are NOT RUN, never PASS', async () => {
@@ -85,43 +86,80 @@ test('close-up camera: reads the same run without a question; NOT RUN with no cl
 });
 
 // ── v6.8.8 D1: stage desk-3, parts capture and turntable ──
-const capture = (o = {}) => row('desk-capture', { number: 1, views: 6, round: 4, over: 1, tried: 9, kept: 5, ms: 42000, byPickup: true, byPointHold: false, byButton: false, done: true, full: false, setDown: false, closed: false, stopped: false,
+const capture = (o = {}) => row('desk-capture', { number: 1, views: 6, round: 4, over: 1, tried: 9, kept: 5, ms: 42000, byPickup: true, byPointHold: false, byButton: false, idle: true, full: false, setDown: false, closed: false, stopped: false, startedByPickup: true, startedByButton: false,
   noForeground: 1, onlyHand: 0, mostlyHand: 1, tooSmall: 0, tooBig: 0, blurry: 1, sameView: 1, noMask: 0, ...o });
 const turn = (o = {}) => row('desk-turntable', { number: 1, index: 1, of: 3, views: 4, over: false, flip: false, byGesture: true, byButton: false, kept: false, ...o });
 
-test('desk-3 capture: one instruction and one y; views kept per object, reasons and time; three objects pass', async () => {
-  assert.match(ASK_CAPTURE, /^About 6 minutes, no spend\. In LocAI › Hub › Test Lab › Desk Lab/, 'the owner time first, then the full path');
+/** Numbered steps: a heading with the owner time, then one line a step, numbered from 1 with no gap; every press named
+ *  by its full path; no line long enough to wrap twice. */
+function numberedSteps(steps, minutes) {
+  assert.match(steps[0], new RegExp(`About ${minutes} minutes, no spend\\.$`), 'the owner time first');
+  const numbered = steps.filter(l => /^ ?\d+\. /.test(l));
+  assert.deepEqual(numbered.map(l => Number(l.trim().split('.')[0])), numbered.map((_, i) => i + 1), 'numbered from 1, in order');
+  assert.ok(numbered.length >= 6 && numbered.length + 2 >= steps.length, 'every instruction is a numbered step');
+  for (const l of steps) { assert.ok(l.length <= 150, `one line each (${l.length}): ${l}`); assert.ok(!l.includes('\n')); }
+  for (const l of steps) if (/\bpress\b/i.test(l) && !/arrow key|Return/.test(l)) assert.ok(l.includes('LocAI › Hub › Test Lab › Desk Lab › '), `the full path to what is pressed: ${l}`);
+}
+
+test('desk-3 capture: numbered steps, the VM off first, nothing to do before an object is in view; one question; three objects pass', async () => {
+  numberedSteps(CAPTURE_STEPS, 6);
+  assert.match(CAPTURE_STEPS[1], /switch the sandbox VM off/, 'the VM off, at the top');
+  const at = re => CAPTURE_STEPS.findIndex(l => re.test(l));
+  assert.ok(at(/Put object 1 on the desk/) < at(/copy lifts off/) && at(/copy lifts off/) < at(/enlarged/) && at(/enlarged/) < at(/Pick the object up/), 'the object first; its copy is enlarged only after it has lifted; then the object is picked up');
+  assert.ok(!CAPTURE_STEPS.some(l => /See more of it|Next step|press Done/i.test(l)), 'no button during a capture');
+  assert.match(CAPTURE_STEPS[at(/Pick the object up/)], /touch nothing/);
+  assert.ok(ASK_CAPTURE.length < 110 && /\(y\/s\)$/.test(ASK_CAPTURE), 'the question itself is one short line');
   assert.equal((await captureStep(ctx([], ['y'], { down: true }))).code, 'LOCAI_NOT_RUNNING');
   assert.equal((await captureStep(ctx([], ['y'], { noAsk: true }))).code, 'OWNER_CHECK_NEEDED');
   assert.equal((await captureStep(ctx([], ['s']))).code, 'OWNER_SKIPPED');
   assert.deepEqual(pair(await captureStep(ctx([]))), ['not-run', 'NO_CAPTURE_RECORDED']);
   // object 1 captured twice (the last capture counts), 2 by pointing, 3 with the button and set down early
-  const rows = [capture({ views: 2, round: 1, over: 0, kept: 1, ms: 9000 }), capture(), capture({ number: 2, views: 12, round: 8, over: 3, tried: 14, kept: 11, ms: 80000, byPickup: false, byPointHold: true, done: false, full: true, blurry: 3 }),
-    capture({ number: 3, views: 4, round: 3, over: 0, tried: 5, kept: 3, ms: 30000, byPickup: false, byButton: true, done: false, setDown: true, sameView: 0, blurry: 0 })];
-  rows.push(side({ sharp: 6, handShare: 0.4, difference: -1 }), side({ sharp: 2, handShare: 0.6, difference: 0.2 }), side({ sharp: -1, handShare: 0.9, difference: -1 }));
+  const rows = [capture({ views: 2, round: 1, over: 0, kept: 1, ms: 9000 }), capture(), capture({ number: 2, views: 12, round: 8, over: 3, tried: 14, kept: 11, ms: 80000, byPickup: false, byPointHold: true, idle: false, full: true, blurry: 3 }),
+    capture({ number: 3, views: 4, round: 3, over: 0, tried: 5, kept: 3, ms: 30000, byPickup: false, byButton: true, idle: false, setDown: true, startedByPickup: false, startedByButton: true, sameView: 0, blurry: 0 })];
+  rows.push(side({ sharp: 6, handShare: 0.4, difference: -1, palms: 0.4, behind: 0.1 }), side({ sharp: 2, handShare: 0.6, difference: 0.2, palms: 3, behind: 0.3 }), side({ sharp: -1, handShare: 0.9, difference: -1, palms: 14, behind: 0.5, tooBig: true }),
+    side({ difference: 0.01, palms: 12 }), side({ difference: 0.02, palms: 1 }), side({ difference: 0.079 }), side({ difference: 0.08, palms: 20, tooBig: true }));
   const c = ctx(rows), r = await captureStep(c);
-  assert.deepEqual(c.asked, [ASK_CAPTURE], 'one question');
-  assert.deepEqual([r.metrics.medianSharp, r.metrics.medianHandShare, r.metrics.medianDifference], [4, 0.6, 0.2], 'the numbers the gates read, over the tries that reached each gate');
+  assert.deepEqual(c.asked, [ASK_CAPTURE], 'one question, at the end');
+  assert.deepEqual(c.printed.slice(0, CAPTURE_STEPS.length), CAPTURE_STEPS, 'the steps are printed first, one line each');
+  assert.deepEqual([r.metrics.medianSharp, r.metrics.medianHandShare, r.metrics.medianDifference], [4, 0.6, 0.08], 'the numbers the gates read, over the tries that reached each gate');
   assert.deepEqual(pair(r), ['pass', 'CAPTURED_THREE']);
   const m = r.metrics;
   assert.deepEqual([m.captures, m.objects, m.objectsCaptured, m.views1, m.views2, m.views3, m.ms1, m.ms2, m.ms3], [4, 3, 3, 6, 12, 4, 42000, 80000, 30000], 'views kept and time, per object');
   assert.deepEqual([m.tried, m.kept, m.medianViews, m.medianRound, m.medianOver, m.medianMs, m.maxMs], [37, 20, 6, 4, 1, 36000, 80000]);
   assert.deepEqual([m.noForeground, m.mostlyHand, m.blurry, m.sameView, m.tooBig], [4, 4, 5, 3, 0], 'reasons for the tries that kept nothing, summed');
-  assert.deepEqual([m.byPickup, m.byPointHold, m.byButton, m.endedDone, m.endedFull, m.endedSetDown, m.endedClosed], [2, 1, 1, 2, 1, 1, 0]);
+  assert.deepEqual([m.byPickup, m.byPointHold, m.byButton, m.endedIdle, m.endedFull, m.endedSetDown, m.endedClosed, m.startedByPickup, m.startedByButton], [2, 1, 1, 2, 1, 1, 0, 3, 1], 'how each was lifted, ended and started');
+  // D1 correction: what the planner tunes from
+  assert.deepEqual([m.diffUnder002, m.diff002To008, m.diffOver008], [1, 2, 2], 'the difference over tries: under 0.02, 0.02 to 0.08, 0.08 and over');
+  assert.deepEqual([m.palmsUnder1, m.palms1To4, m.palms4To12, m.palmsOver12, m.medianPalms, m.medianPalmsTooBig, m.medianBehind], [1, 2, 1, 2, 7.5, 17, 0.3], 'the kept area in square palms: its spread, its median, and its median over the tries refused as too big');
   assert.equal(L.CAPTURE_PASS_VIEWS, 4);
   assert.deepEqual(pair(L.classifyCapture([capture(), capture({ number: 2 }), capture({ number: 3, views: 3 })])), ['fail', 'FEWER_THAN_THREE_CAPTURED'], 'an object with under four views is not captured');
   assert.deepEqual(pair(L.classifyCapture([capture(), capture({ number: 2 })])), ['fail', 'FEWER_THAN_THREE_CAPTURED']);
 });
 
-test('desk-3 turntable: one instruction and one y; every view by gesture, and a kept copy turned', async () => {
-  assert.match(ASK_TURNTABLE, /^About 4 minutes, no spend\. In LocAI › Hub › Test Lab › Desk Lab/);
+test('desk-3 capture: it says "object 1 of 3 done" as each capture ends, while the question waits', async () => {
+  const said = new Set();
+  assert.deepEqual(L.captureProgress([], said), []);
+  assert.deepEqual(L.captureProgress([capture({ number: 7, views: 2 })], said), ['  object 1 of 3: 2 views so far, 4 wanted. Enlarge its copy and pick it up again to add more.']);
+  assert.deepEqual(L.captureProgress([capture({ number: 7, views: 2 }), capture({ number: 7, views: 5 }), capture({ number: 9, views: 4 })], said), ['  object 1 of 3 done: 5 views kept.', '  object 2 of 3 done: 4 views kept.'], 'only what is new; the place in this run, never the desk’s own number');
+  assert.deepEqual(L.captureProgress([capture({ number: 7, views: 2 }), capture({ number: 7, views: 5 }), capture({ number: 9, views: 4 }), capture({ number: 3, views: 6 }), capture({ number: 4, views: 6 })], said), ['  object 3 of 3 done: 6 views kept.'], 'a fourth object is not counted');
+  // through the step itself: the rows are polled while the question is on the screen, and the lines are printed
+  const c = ctx([capture(), capture({ number: 2 }), capture({ number: 3 })], ['y'], { pollMs: 10, answerAfterMs: 120 });
+  const r = await captureStep(c);
+  assert.deepEqual(pair(r), ['pass', 'CAPTURED_THREE']);
+  assert.deepEqual(c.printed.slice(CAPTURE_STEPS.length), ['  object 1 of 3 done: 6 views kept.', '  object 2 of 3 done: 6 views kept.', '  object 3 of 3 done: 6 views kept.'], 'each once');
+  for (const l of c.printed) assert.ok(!/\d{5,}/.test(l), 'no ids or times in what is printed');
+});
+
+test('desk-3 turntable: numbered steps and one question; every view by gesture, and a kept copy turned', async () => {
+  numberedSteps(TURNTABLE_STEPS, 4);
   assert.equal((await turntableStep(ctx([], ['s']))).code, 'OWNER_SKIPPED');
   assert.deepEqual(pair(await turntableStep(ctx([]))), ['not-run', 'NO_TURN_RECORDED']);
   // a copy with three round views and one turned over: all four brought round by the hands; then the kept copy by button
   const whole = [turn({ index: 2 }), turn({ index: 3 }), turn({ index: 1 }), turn({ index: 1, of: 1, over: true, flip: true })];
   const keptRows = [turn({ number: -1, kept: true, byGesture: false, byButton: true, index: 2 }), turn({ number: -1, kept: true, byGesture: false, byButton: true, index: 3 })];
   const c = ctx([...whole, ...keptRows]), r = await turntableStep(c);
-  assert.deepEqual(c.asked, [ASK_TURNTABLE], 'one question');
+  assert.deepEqual(c.asked, [ASK_TURNTABLE], 'one question, at the end');
+  assert.deepEqual(c.printed, TURNTABLE_STEPS, 'the steps are printed first');
   assert.deepEqual(pair(r), ['pass', 'TURNED_AND_RESTORED']);
   const m = r.metrics;
   assert.deepEqual([m.steps, m.turnOvers, m.byGesture, m.byButton, m.copiesTurned, m.copiesEveryViewByGesture, m.bestViews, m.bestViewsByGesture, m.keptSteps, m.keptViews, m.keptViewsSeen], [5, 1, 4, 2, 1, 1, 4, 4, 2, 4, 2]);
@@ -140,7 +178,7 @@ test('desk-3 capture and turntable receipts: numbers and codes only, within 64; 
   }
   const { list } = loadProbeList(KIT_ROOT);
   assert.deepEqual(list.stages['desk-3'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk3-capture', 'desk3-turntable']);
-  for (const id of ['desk3-capture', 'desk3-turntable']) { assert.equal(list.probes[id].platform, 'darwin'); assert.match(list.probes[id].title, /no spend; one question/); }
+  for (const id of ['desk3-capture', 'desk3-turntable']) { assert.equal(list.probes[id].platform, 'darwin'); assert.match(list.probes[id].title, /no spend; numbered steps, one question at the end/); }
 });
 
 test('desk-3 receipts: numbers and codes only, within the 64-metric limit; stage order; a live line every 20 s at most', async () => {
