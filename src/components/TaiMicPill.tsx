@@ -6,6 +6,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from 'react-dom';
 import { loadMicPrefs, subscribeMicPrefs, micPrefsRevision, listMicInputs, chooseMic, setEchoCancellation, echoBlockedFor } from '../utils/tai/micPrefs';
 import { taiVoiceMenuRect, taiComposerMenuRect, composerOpening } from './tai/TaiConversation';
+import { Toggle } from './ui';
 
 /** v6.8.6 Gate E — TAI's microphone and the echo-cancellation test, in the same anchored-popover family as the voice
  *  picker (same placement rules, so it opens above its own pill and never lands on the settings rail). Choices apply the
@@ -57,7 +58,8 @@ export function MicPill({ live }: { live: boolean }) {
           : p.known.map(i => <button key={i.uid} type="button" role="option" aria-selected={p.inputUID === i.uid} title={i.name} onClick={() => pick(i.uid, i.name)}>{i.name}{i.kind === 'iphone' ? ' · iPhone' : ''}{i.isDefault ? ' · system default' : ''}</button>)}
       </div>
       <div className="tai-mic-echo" data-tai-echo-test={p.echoCancellation ? 'on' : 'off'}>
-        <label className="tai-mic-echo-row"><input type="checkbox" checked={p.echoCancellation && !blocked} disabled={!!blocked} onChange={e => setEchoCancellation(e.target.checked)} /><span>Echo cancellation · Test</span></label>
+        {/* v6.8.8 Gate C: the shared Toggle in place of a raw checkbox; the same stored setting. */}
+        <div className="tai-mic-echo-row"><span>Echo cancellation · Test</span><Toggle label="Echo cancellation" checked={p.echoCancellation && !blocked} disabled={!!blocked} onChange={setEchoCancellation} /></div>
         <p className="tai-fine">{blocked ? blocked : 'Can reduce TAI hearing himself. It may lower other audio while it’s on.'}{live && !blocked ? ' Applies next time the mic starts.' : ''}</p>
       </div>
     </div>, document.body)}

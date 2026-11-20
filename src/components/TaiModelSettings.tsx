@@ -12,7 +12,7 @@ import {
 } from '../utils/tai/modelConfig';
 import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
 import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
-import { SettingRow, Select } from './ui';
+import { SettingRow, Select, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
 
@@ -72,7 +72,8 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
               return <button key={o.value} type="button" role="radio" aria-checked={v === o.value} disabled={off} className={`locai-pill${v === o.value ? ' on' : ''}`} title={off ? 'This LocAI Senses build has not reported this mode. Rebuild LocAI Senses on this Mac, then check readiness.' : undefined} onClick={() => onSet(c.key, o.value)}>{o.label}</button>;
             })}</div>
           : <div className="taui-control-row">
-              {c.defaultValue === null && <label className="taui-control-default"><input type="checkbox" checked={v === null} onChange={e => onSet(c.key, e.target.checked ? null : snap(c, (c.min + c.max) / 2))} />{c.nullLabel}</label>}
+              {/* v6.8.8 Gate C: the shared Toggle in place of a raw checkbox; the same stored value (null = the default). */}
+              {c.defaultValue === null && <Toggle className="taui-control-default" label={c.nullLabel ?? 'Use the default'} showLabel checked={v === null} onChange={on => onSet(c.key, on ? null : snap(c, (c.min + c.max) / 2))} />}
               <input type="range" aria-label={c.label} min={c.min} max={c.max} step={c.step} disabled={v === null} value={typeof v === 'number' ? v : c.min} onChange={e => onSet(c.key, snap(c, Number(e.target.value)))} />
             </div>}
         <p className="tai-fine taui-control-note">{c.binding === 'turn' ? (live ? 'Applies from your next turn.' : 'Applies to each turn.') : pending ? <strong data-tai-control-pending>Pending · this session started with {fmt(c, started![c.key])}; applies when you start a new session.</strong> : 'Chosen when a session starts.'}{sdkBlocked ? ' Permissive needs a LocAI Senses build that reports it (checked when you check readiness).' : ''}</p>

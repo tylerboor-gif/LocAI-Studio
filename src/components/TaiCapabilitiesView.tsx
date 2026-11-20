@@ -7,7 +7,7 @@
  * the switches the view is read-only. Switches are stored with each capability's existing settings; the dispatcher
  * enforces them at execution (this view is the owner's choice, not the lock).
  */
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { TaiReadersPanel } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
 import { SettingRow, Toggle } from './ui';
 import type { TaiCapability } from '../utils/tai/contracts';
@@ -42,7 +42,14 @@ function flip(c: TaiCapability, on: boolean) {
   else if (k === 'cloud-pref') saveCloudPrefs({ appleCloud: on });
 }
 
-export function TaiCapabilitiesView() {
+/* v6.8.8 Gate C — Listening & minutes (its settings, from the host) belongs with the capability it configures: the Take
+   minutes row (`scribe.start`). It is shown under that row, open, titled "Listening & minutes". If the snapshot has no such
+   row it is shown once at the end instead, so it is never missing and never shown twice. */
+const MINUTES_ROW = 'scribe.start';
+const minutesSettings = (minutes: ReactNode) => <div className="tai-capability-settings" data-tai-minutes-capability>
+  <h5 className="tai-capability-settings-head">Listening &amp; minutes</h5>{minutes}</div>;
+
+export function TaiCapabilitiesView({ minutes }: { minutes?: ReactNode } = {}) {
   const rev = useSyncExternalStore(subscribeShortcutPrefs, shortcutPrefsRevision) + useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
   const [snap, setSnap] = useState<CapabilitySnapshot | null>(null), [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => { setBusy(true); setSnap(await refreshCapabilityInputs()); setBusy(false); }, []);
@@ -76,8 +83,10 @@ export function TaiCapabilitiesView() {
         </div>
         <p className="tai-capability-facts">{where(c)} · {COST[c.cost.basis]}{c.verification ? ` · checked afterwards through ${c.verification.postcheck.capabilityId}` : ''}{c.approval.policy === 'refused' || c.readiness !== 'ready' ? ` · ${c.readiness !== 'ready' && c.readinessReason ? c.readinessReason : why(c.approval.source)}` : ''}</p>
         {c.access && <ConsentLine c={c} onChanged={() => void refresh()} />}
+        {minutes && c.id === MINUTES_ROW && minutesSettings(minutes)}
       </li>; })}</ul>
     </div>)}
+    {minutes && !snap.entries.some(e => e.id === MINUTES_ROW) && <div className="tai-capabilities-group" data-tai-capability-group="minutes">{minutesSettings(minutes)}</div>}
   </section>;
 }
 

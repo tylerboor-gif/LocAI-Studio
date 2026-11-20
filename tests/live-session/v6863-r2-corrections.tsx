@@ -324,12 +324,15 @@ try {
     /* v6.8.8 U1 (item 4): Apple Cloud's two switches are one three-way choice (Off; When I say "think harder"; When TAI
        decides) over the same stored settings. Ambient listening keeps its switch, beneath it. */
     const switches = r.root.findAll(n => n.type === 'button' && n.props.role === 'switch').map(n => String(n.props['aria-label']).split(':')[0]);
-    assert.equal(switches.at(-1), 'Ambient listening', 'Ambient listening keeps the accepted CapabilitySwitch treatment');
+    // v6.8.8 Gate C: "Also wake on Hey Ty" (in Wake phrases and time, under the card) is now a switch too; it is set aside here.
+    assert.equal(switches.filter(l => l !== 'Also wake on Hey Ty').at(-1), 'Ambient listening', 'Ambient listening keeps the accepted CapabilitySwitch treatment');
+    assert.equal(switches.at(-1), 'Also wake on Hey Ty', 'and the Hey Ty switch comes after it, under the card');
     assert.ok(!switches.includes('Apple Cloud') && !switches.includes('Let TAI use Apple’s private cloud when he needs to'), 'no Apple Cloud switches left');
     const lane = r.root.find(n => n.props['data-tai-cloud-lane'] === 'apple-cloud');
-    assert.deepEqual(lane.findAll(n => n.type === 'button' && n.props.role === 'radio').map(n => n.children.join('')), ['Off', 'When I say “think harder”', 'When TAI decides'], 'one three-way choice for Apple Cloud');
+    assert.deepEqual(lane.findAll(n => n.type === 'button' && n.props.role === 'radio').map(n => n.children.join('')), ['Off', 'When I ask', 'Automatic'], 'one three-way choice for Apple Cloud');   // v6.8.8 Gate C labels
     const amb = () => r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && String(n.props['aria-label']).startsWith('Ambient listening'))[0];
-    assert.ok(r.root.findAll(n => n.props['data-tai-ambient-setup'] !== undefined).length >= 1, 'wake phrases and time stay one fold away');
+    // v6.8.8 Gate C: wake phrases and time are open, in a card under Ambient listening (no longer a fold).
+    assert.ok(r.root.findAll(n => n.props['data-tai-ambient-setup'] !== undefined).length >= 1, 'wake phrases and time are under Ambient listening');
     await act(async () => { r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Wake phrases')[0].props.onChange({ target: { value: 'Hey TAI, Computer' } }); });
     await act(async () => { amb().props.onClick(); });
     assert.deepEqual(armed, [{ wakePhrases: ['Hey TAI', 'Computer'], minutes: armed[0]?.minutes }], 'switching on arms with the owner’s phrases'); assert.ok(armed[0].minutes > 0);

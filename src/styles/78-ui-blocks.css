@@ -511,6 +511,13 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-tab.is-selected, .ui-segment.is-selected { color: var(--text); background: color-mix(in srgb, var(--ui-accent) 16%, var(--bg2)); border-color: color-mix(in srgb, var(--ui-accent) 55%, transparent); }
 .ui-segmented { gap: 0; padding: 2px; width: fit-content; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid var(--ui-glass-border); }
 .ui-segment.is-selected { background: var(--ui-glass-1); border-color: var(--ui-glass-border); box-shadow: inset 0 1px 0 var(--ui-glass-edge), 0 1px 2px rgba(0, 0, 0, 0.12); }
+/* v6.8.8 Gate C — Segmented `fill`: equal parts on one line at the column's width (the rail's LocAI Source look,
+   .locai-card--rail .locai-src in 42-v6669.css). A label too long for its part ends in an ellipsis instead of wrapping. */
+.ui-segmented.is-fill { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; flex-wrap: nowrap; gap: 2px; border-radius: 10px;
+  border-color: color-mix(in srgb, var(--border) 80%, transparent); background: color-mix(in srgb, var(--bg-panel) 55%, transparent); }
+.ui-segmented.is-fill .ui-segment { min-width: 0; min-height: 28px; padding: 5px 4px; border-radius: 8px; font-size: 11.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-segmented.is-fill .ui-segment.is-selected { box-shadow: none; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel)); }
+.ui-segmented.is-fill .ui-segment.is-selected[data-segment="off"] { border-color: var(--border); background: var(--bg-panel); }
 
 /* One-time ease-in; nothing loops. Reduced motion: drawn in place, no movement. */
 @media (prefers-reduced-motion: no-preference) {

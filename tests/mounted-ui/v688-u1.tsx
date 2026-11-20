@@ -127,7 +127,9 @@ await provesAsync({ claim: 'v688.u1.ended_hub_jobs_leave_today', id: 'v688.u1.en
     assert.match(history.q('[data-tai-job="hub-acc"]')!.textContent ?? '', /Done · Accepted by you\.[\s\S]*The result \(accepted\)/);
     assert.match(history.q('[data-tai-job="hub-rej"]')!.textContent ?? '', /Cancelled · Rejected by you\./);
     q.cancel(own.job.id, 'never-mind'); await settle();
-    assert.ok(today.q(`[data-tai-job="${own.job.id}"]`), 'a job of his own is unchanged: it stays, cancelled, as before');
+    // v6.8.8 Gate C (item 6, Ty's decision 2026-11-20): a job of his own that Ty cancels now leaves Today too; history keeps it.
+    assert.equal(today.q(`[data-tai-job="${own.job.id}"]`), null, 'a job of his own that Ty cancelled leaves Today at once');
+    assert.ok(history.q(`[data-tai-job="${own.job.id}"]`), 'Activity history still lists it');
   } finally { await today.unmount(); await history.unmount(); }
   // Activity history (TAI Activity › Actions) is the history view.
   const a = await mount(<TaiActionsWorkspace />);
@@ -187,7 +189,7 @@ await provesAsync({ claim: 'v688.u1.apple_cloud_three_way', id: 'v688.u1.apple_c
     const group = lane().querySelector('[role="radiogroup"]')!;
     assert.equal(group.getAttribute('aria-label'), 'Use Apple Cloud'); assert.ok(group.classList.contains('ui-segmented'), 'the shared segmented control');
     const seg = (id: string) => group.querySelector(`[data-segment="${id}"]`) as HTMLButtonElement;
-    assert.deepEqual(Array.from(group.querySelectorAll('[role="radio"]')).map(b => b.textContent), ['Off', 'When I say “think harder”', 'When TAI decides']);
+    assert.deepEqual(Array.from(group.querySelectorAll('[role="radio"]')).map(b => b.textContent), ['Off', 'When I ask', 'Automatic']);   // v6.8.8 Gate C: the short labels
     const chosen = () => Array.from(group.querySelectorAll('[role="radio"][aria-checked="true"]')).map(b => b.getAttribute('data-segment'));
     assert.deepEqual(chosen(), ['tai-decides'], 'the defaults (Apple Cloud on, automatic on) read as "When TAI decides"');
     await click(seg('think-harder'));

@@ -368,11 +368,13 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, className
     </div>
   );
 }
-/** A segmented control: one of a few choices. role="radiogroup"; same keys as Tabs. */
-export function Segmented<T extends string>({ label, tabs, value, onChange, className }: ChoiceProps<T>) {
+/** A segmented control: one of a few choices. role="radiogroup"; same keys as Tabs.
+ *  v6.8.8 Gate C: `fill` — the choices share the full width in equal parts on one line, never wrapping, in the look of the
+ *  rail's "LocAI Source: Off / Auto / Armed" control. For a narrow column such as TAI's settings rail. */
+export function Segmented<T extends string>({ label, tabs, value, onChange, className, fill = false }: ChoiceProps<T> & { fill?: boolean }) {
   const { refs, current, onKeyDown } = useRoving(tabs, value, onChange);
   return (
-    <div role="radiogroup" aria-label={label} className={cx('ui-segmented', className)} onKeyDown={onKeyDown}>
+    <div role="radiogroup" aria-label={label} className={cx('ui-segmented', fill && 'is-fill', className)} onKeyDown={onKeyDown}>
       {tabs.map((t, i) => (
         <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === current}
           tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === current && 'is-selected')} onClick={() => onChange(t.id)}>{t.label}</button>

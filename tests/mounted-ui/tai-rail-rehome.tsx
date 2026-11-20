@@ -30,8 +30,6 @@ const g = globalThis as { getComputedStyle?: (el: Element) => unknown };
 if (typeof g.getComputedStyle !== 'function') g.getComputedStyle = (el: Element) => ({ display: (el as HTMLElement).closest?.('[hidden]') ? 'none' : 'block', visibility: 'visible', getPropertyValue: () => '' });
 const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
-const props = (el: Element) => (el as unknown as Record<string, { onChange?: (e: unknown) => void }>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
-const toggle = async (el: Element, checked: boolean) => { await act(async () => props(el).onChange!({ target: { checked } })); await settle(); };
 const summaries = (el: Element) => [...el.querySelectorAll('summary')].map(s => s.textContent);
 // v6.8.6.5 Gate 4b (rewrite): "What the model saw" joins the diagnostics, after Telemetry data.
 const DIAGNOSTICS = ['Intelligence · last 50 turns', 'TAI activity', 'TAI memory', 'Native apps', 'Telemetry data', 'What the model saw', 'Speed pass · whole turns', 'Acceptance'];
@@ -54,16 +52,18 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
     // "Hey Ty": a visible track and an On/Off word, not prose with an invisible checkbox over it.
     // v6.8.6.3 Gate S round 2 (CORR-07, R-08): Ambient listening and its wake-phrase fold moved into TAI's settings rail,
     // beneath Apple Cloud.
-    const heyTy = rail.querySelector('input[aria-label="Also wake on Hey Ty"]') as HTMLInputElement;
+    // v6.8.8 Gate C: the shared Toggle (it was a raw checkbox under a drawn track), open under Ambient listening.
+    const heyTy = rail.querySelector('[role="switch"][aria-label="Also wake on Hey Ty"]') as HTMLButtonElement;
     assert.ok(heyTy, 'the Hey Ty switch is in the settings rail (under Ambient listening)');
-    assert.equal(usage.querySelector('input[aria-label="Also wake on Hey Ty"]'), null, 'and no longer duplicated beside TAI');
-    const label = heyTy.closest('label')!;
-    assert.ok(label.querySelector('.gp-switch-track'), 'the switch is drawn');
-    assert.equal(label.querySelector('[data-switch-state]')!.textContent, 'Off', 'never silently on');
-    await toggle(heyTy, true);
-    assert.equal(label.querySelector('[data-switch-state]')!.textContent, 'On');
-    assert.equal(label.getAttribute('data-switch-on'), 'true');
-    await toggle(heyTy, false);
+    assert.equal(usage.querySelector('[aria-label="Also wake on Hey Ty"]'), null, 'and no longer duplicated beside TAI');
+    const row = heyTy.closest('[data-switch-on]')!;
+    assert.ok(heyTy.querySelector('.ui-toggle-track'), 'the switch is drawn');
+    assert.equal(heyTy.querySelector('.ui-toggle-state')!.textContent, 'Off', 'never silently on');
+    await click(heyTy);
+    assert.equal(heyTy.querySelector('.ui-toggle-state')!.textContent, 'On');
+    assert.equal(row.getAttribute('data-switch-on'), 'true');
+    await click(heyTy);
+    assert.equal(heyTy.getAttribute('aria-checked'), 'false');
     // v6.8.7.2 D9 (rewrite): the status line opens model health in the Decision Lab (TAI's models › Overview); TAI
     // Diagnostics is retired, so no Test Lab area holds a diagnostics stack.
     let asked = 0; const off = subscribeLabView(() => { asked++; });

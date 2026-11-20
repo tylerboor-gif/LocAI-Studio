@@ -18,6 +18,7 @@ import { TRANSCRIPT_RETENTION_DAYS, loadTranscript, type ScribeSegment } from '.
 import { clockLabel, fmtDuration, minutesMarkdown, type MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { exportMinutesMarkdown, exportTranscriptMarkdown, transcriptMarkdown, loadMinutes, minutesTranscriptStatus, moveMinutes, notesReadiness, sendMinutesToNotes, transcriptLinkText, useMinutesRecords, type MinutesRecord } from '../utils/tai/scribe/minutesDelivery';
 import { NOTES_SHORTCUT } from '../utils/tai/senses/shortcuts';
+import { SettingRow, Toggle } from './ui';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const elapsedLabel = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`; };
@@ -205,7 +206,7 @@ export function MinutesViewer({ minutes, onClose }: { minutes: MeetingMinutes; o
   </div>;
 }
 
-/* ── settings: TAI settings › Listening & minutes ── */
+/* ── settings: Listening & minutes (v6.8.8 Gate C: shown with Take minutes in What TAI can do › Discover capabilities) ── */
 const usePrefs = () => useSyncExternalStore(subscribeMinutesPrefs, loadMinutesPrefs, loadMinutesPrefs);
 export function TaiMinutesSettings({ cloudAvailable }: { cloudAvailable: boolean }) {
   const p = usePrefs(), s = useScribeState();
@@ -226,9 +227,12 @@ export function TaiMinutesSettings({ cloudAvailable }: { cloudAvailable: boolean
         <input value={project} maxLength={80} onChange={e => setProject(e.target.value)} onBlur={() => set({ project: project.trim() || 'Meetings' })} onKeyDown={e => { if (e.key === 'Enter') set({ project: project.trim() || 'Meetings' }); }} /></label>
       {choice('Keep raw transcripts for', p.transcriptRetentionDays, TRANSCRIPT_RETENTION_DAYS, retentionLabel, v => set({ transcriptRetentionDays: v }), 'retention')}
       <p className="tai-fine">Only raw meeting transcripts expire, in TAI’s own storage. Minutes, Projects, Hub and Gallery never do.</p>
-      {cloudAvailable ? <label className="taui-minutes-setting taui-minutes-toggle" data-minutes-setting="polish"><input type="checkbox" checked={p.polishWithAppleCloud} onChange={e => set({ polishWithAppleCloud: e.target.checked })} /><span>Polish minutes with Apple Cloud</span></label>
+      {/* v6.8.8 Gate C: these two switches are the shared Toggle (they were raw checkboxes); the same stored settings. */}
+      {cloudAvailable ? <SettingRow data-minutes-setting="polish" label="Polish minutes with Apple Cloud"
+          control={<Toggle label="Polish minutes with Apple Cloud" checked={p.polishWithAppleCloud} onChange={on => set({ polishWithAppleCloud: on })} />} />
         : <p className="tai-fine" data-minutes-setting="polish-hidden">Apple Cloud polish appears once your “TAI Cloud” shortcut is set up.</p>}
-      <label className="taui-minutes-setting taui-minutes-toggle" data-minutes-setting="auto-notes"><input type="checkbox" checked={p.autoSendToNotes} onChange={e => set({ autoSendToNotes: e.target.checked })} /><span>Also send new minutes to Apple Notes automatically</span></label>
+      <SettingRow data-minutes-setting="auto-notes" label="Also send new minutes to Apple Notes automatically"
+        control={<Toggle label="Also send new minutes to Apple Notes automatically" checked={p.autoSendToNotes} onChange={on => set({ autoSendToNotes: on })} />} />
       {choice('Rolling summary every', p.rollingIntervalMin, ROLLING_INTERVAL_CHOICES, v => `${v} min`, v => set({ rollingIntervalMin: v }), 'interval')}
       {choice('Maximum scribing', p.maxHours, MAX_HOURS_CHOICES, v => `${v} h`, v => set({ maxHours: v }), 'max-hours')}
     </section>

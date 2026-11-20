@@ -6,10 +6,12 @@
  * v6.8.7.3 D1: Apple's own quota state is shown when this Mac can read it (otherwise LocAI's count of its own uses), and
  * one switch records the owner's standing permission for TAI to use Apple's private cloud by himself. Neither lane is
  * ever called "local" or "on-device". v6.8.8 U1: Apple Cloud's two switches are one three-way choice; MacGPT's switch is
- * the shared Toggle.
+ * the shared Toggle. v6.8.8 Gate C: that choice is a card like Ambient listening's beneath it, its three options on one line
+ * (Off · When I ask · Automatic); the stored settings are unchanged.
  */
 import { useState, useSyncExternalStore } from 'react';
 import { Segmented, SettingRow, Toggle } from './ui';
+import { CapabilityCard } from './CapabilitySwitch';
 import { PccQuotaLine } from './PccQuotaLine';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { laneReadiness, LANE_COST_COPY, DESTINATION_COPY, LANE_DESTINATION } from '../utils/tai/brains/cloudLane';
@@ -36,15 +38,19 @@ export function LaneStatus({ lane }: { lane: CloudLane }) {
    stored settings. Those settings are unchanged underneath: Off is appleCloud off (autoEscalate is kept as Ty left it);
    "think harder" is appleCloud on and autoEscalate off; "When TAI decides" is both on. Nothing Ty has set is lost. */
 export type AppleCloudUse = 'off' | 'think-harder' | 'tai-decides';
+/* v6.8.8 Gate C — the labels are short enough for one line in the ~270 px rail; the help line under them carries what the
+   long labels said. The cause of the failed look: the shared Segmented wraps (.ui-segmented is flex-wrap) and three long
+   labels took two lines in the rail, in a style nothing around it used. It is now a card like Ambient listening's, with
+   Segmented's `fill` form (one line, the LocAI Source look). The option ids are unchanged. */
 export const APPLE_CLOUD_USE: ReadonlyArray<{ id: AppleCloudUse; label: string }> = [
-  { id: 'off', label: 'Off' }, { id: 'think-harder', label: 'When I say “think harder”' }, { id: 'tai-decides', label: 'When TAI decides' }];
+  { id: 'off', label: 'Off' }, { id: 'think-harder', label: 'When I ask' }, { id: 'tai-decides', label: 'Automatic' }];
 export const appleCloudUse = (p: { appleCloud: boolean; autoEscalate: boolean }): AppleCloudUse => !p.appleCloud ? 'off' : p.autoEscalate ? 'tai-decides' : 'think-harder';
 export const appleCloudPrefsFor = (use: AppleCloudUse): { appleCloud: boolean; autoEscalate?: boolean } =>
   use === 'off' ? { appleCloud: false } : { appleCloud: true, autoEscalate: use === 'tai-decides' };
-const APPLE_CLOUD_HELP: Record<AppleCloudUse, string> = {
+export const APPLE_CLOUD_HELP: Readonly<Record<AppleCloudUse, string>> = {
   off: 'TAI never uses Apple Cloud.',
-  'think-harder': 'Only for a turn where you say “think harder”. Applies from your next turn.',
-  'tai-decides': 'Also when a question is too deep for this Mac or Qwen’s answer falls short; the reply says so. Applies from your next turn.',
+  'think-harder': 'Only when you say “think harder”. Applies from your next turn.',
+  'tai-decides': 'TAI may use it when a question is too deep for this Mac or Qwen’s answer falls short, and whenever you say “think harder”; the reply says so. Applies from your next turn.',
 };
 
 /** Apple Cloud, on a local card (Qwen + Apple, Apple Intelligence, Qwen). */
@@ -54,9 +60,9 @@ export function AppleCloudSettings() {
   return <div className="taui-model-section tai-cloud-lane" data-tai-cloud-lane="apple-cloud">
     <p className="field-label">Apple Cloud</p>
     <LaneStatus lane="apple-cloud" />
-    <SettingRow data-tai-cloud-use={use} label="Use Apple Cloud"
-      help={APPLE_CLOUD_HELP[use]}
-      control={<Segmented label="Use Apple Cloud" tabs={APPLE_CLOUD_USE} value={use} onChange={next => saveCloudPrefs(appleCloudPrefsFor(next))} />} />
+    <CapabilityCard glyph="☁" label="Use Apple Cloud" data-tai-cloud-use={use} note={<span data-tai-cloud-use-help>{APPLE_CLOUD_HELP[use]}</span>}>
+      <Segmented fill label="Use Apple Cloud" tabs={APPLE_CLOUD_USE} value={use} onChange={next => saveCloudPrefs(appleCloudPrefsFor(next))} />
+    </CapabilityCard>
     <PccQuotaLine className="tai-fine taui-control-note" />
     <p className="tai-fine taui-control-note">Deeper thinking in {DESTINATION_COPY[LANE_DESTINATION['apple-cloud']]}, through your shortcut. Text only: mail and other private sources never go. Apple Cloud receives TAI’s persona, his memory recall, this conversation (including what he has described seeing) and your turn. No images ever leave this Mac. {LANE_COST_COPY}.</p>
   </div>;

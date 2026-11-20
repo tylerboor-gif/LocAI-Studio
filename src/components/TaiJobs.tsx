@@ -26,9 +26,16 @@ const useJobs = (q: JobQueue) => { useSyncExternalStore(q.subscribe, () => q.ver
    on the board, finished ones too, until a restart cleared it (Gate 0b item 3). The row stays on the board, so Activity
    history (TAI Activity › Actions) still lists it, as before; Today shows only what is still open on the Hub side. */
 const endedHubRow = (j: Job) => !!j.hub && (j.state === 'done' || j.state === 'cancelled');
+/* v6.8.8 Gate C (item 6, Ty's decision 2026-11-20) — a job of TAI's own that Ty cancels leaves Today at once, the same way.
+   Cause: Today hid only ended Hub rows, so a cancelled job of TAI’s stayed on Today as "Cancelled". "Ty cancels" is
+   the queue's own record of why (jobs/queue.ts `finish`): `never-mind` (the Cancel button, "never mind") and `owner-stop`
+   (Stop). A job cancelled for another reason (its turn ended, the heavy slot was busy) is not Ty's cancel and stays, with
+   its line. Activity history still lists every one. */
+const TY_CANCELLED = new Set(['never-mind', 'owner-stop']);
+const cancelledByTy = (j: Job) => !j.hub && j.state === 'cancelled' && TY_CANCELLED.has(j.why ?? '');
 
-export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue; /** Activity history: also the Hub jobs Ty has ended */ history?: boolean }) {
-  const all = useJobs(queue), jobs = boardOrder(history ? all : all.filter(j => !endedHubRow(j)));
+export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue; /** Activity history: also the Hub jobs Ty has ended and the jobs he cancelled */ history?: boolean }) {
+  const all = useJobs(queue), jobs = boardOrder(history ? all : all.filter(j => !endedHubRow(j) && !cancelledByTy(j)));
   useEffect(() => { if (queue === taiJobs) void loadOpenJobs(); }, [queue]);   // the jobs a restart interrupted, read when the board is shown
   return <Surface className="tai-jobs" aria-labelledby="tai-jobs-h" data-tai-jobs>
     <SurfaceHead id="tai-jobs-h" title="What TAI is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />

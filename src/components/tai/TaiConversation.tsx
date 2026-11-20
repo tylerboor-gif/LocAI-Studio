@@ -1,4 +1,4 @@
-import { Disclosure, PillGroup } from '../ui';
+import { Disclosure, PillGroup, SettingRow, Toggle } from '../ui';
 import {taiSessionPresentation} from './sessionPresentation';
 import { createPortal } from 'react-dom';
 /**
@@ -93,9 +93,8 @@ export interface TaiConversationProps {
   historyPanel?: ReactNode;
   usagePanel?:ReactNode;
   /** v6.8.6.1 Gate D — items after the turns in the live conversation (the minutes cards), and the host's
-   *  "Listening & minutes" and "Voice engines" settings sections. */
+   *  "Voice engines" settings section. (v6.8.8 Gate C: "Listening & minutes" left the rail for What TAI can do.) */
   afterTurns?: ReactNode;
-  minutesPanel?: ReactNode;
   voiceEnginesPanel?: ReactNode;
   /** v6.8.6 Gate D — say a short owner turn for them (the Ask-first Run / Not now chips go through the same turn path). */
   onSay?: (text: string) => void;
@@ -362,7 +361,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               <span className="taui-target-input">$<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></span>
               <small className="tai-fine">Warns when crossed. Not a ceiling.</small>
             </label>}
-            {compatibleResume && <label className="taui-consent-row taui-resume"><input type="checkbox" data-google-live-resume checked={resume} onChange={e=>setResume(e.target.checked)}/><span>Resume the last conversation state for this profile</span></label>}
+            {/* v6.8.8 Gate C: a setting, so the shared Toggle (it was a raw checkbox); the consent below stays as it is. */}
+            {compatibleResume && <SettingRow className="taui-resume" label="Resume the last conversation state for this profile" control={<Toggle data-google-live-resume label="Resume the last conversation state for this profile" checked={resume} onChange={setResume} />} />}
             <label className={`taui-consent-row${approved ? ' on' : ''}`}><input type="checkbox" data-google-live-consent checked={approved} disabled={!ready||!!p.busy||(googlePaid&&!budgetOk)} onChange={e=>approve(e.target.checked)}/>
               {googlePaid
                 ? <span>Approve one Paid Google Live session · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}. Audio goes to Google under the Paid terms. Billing is <strong>Unknown until Google reports usage</strong>; I accept Advisory with a {fmtUsd(budgetUsd)} alert target, <strong>not a ceiling</strong>.</span>
@@ -410,9 +410,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       })()}
       {p.usagePanel&&<details className="taui-fold"><summary>Session usage &amp; diagnostics</summary><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></details>}
 
-      {p.minutesPanel&&<details className="taui-fold" data-tai-minutes-fold><summary>Listening &amp; minutes</summary>{p.minutesPanel}</details>}
       {p.voiceEnginesPanel&&<details className="taui-fold" data-tai-voice-engines-fold><summary>Voice engines</summary>{p.voiceEnginesPanel}</details>}
-      {p.behaviorEditor&&<details className="taui-fold" data-tai-behavior-fold><summary>Conversation style</summary>{p.behaviorEditor}</details>}
+      {/* v6.8.8 Gate C: Conversation style is open in the rail, under its heading (it was a caret fold). */}
+      {p.behaviorEditor&&<section className="taui-open-section" data-tai-behavior-fold aria-labelledby={`${consentHelp}-style`}><h4 className="taui-open-head" id={`${consentHelp}-style`}>Conversation style</h4>{p.behaviorEditor}</section>}
     </div>
   );
 

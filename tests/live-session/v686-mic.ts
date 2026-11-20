@@ -224,8 +224,9 @@ await provesAsync({ claim: ['v686.mic_picker', 'v686.echo_test'], id: 'v686.e.pi
     resetMicPrefsForTests(); localStorage.setItem('locai:tai:mic:v1', JSON.stringify({ ...prefs, blockedWithEcho: { phone: 'Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used.' } }));
     setEchoCancellation(true);
     await click(host.querySelector('[data-tai-mic-picker] button'));
-    const box = document.querySelector('[data-tai-mic-popup] input[type=checkbox]') as HTMLInputElement;
-    assert.equal(box.disabled, true); assert.equal(box.checked, false);
+    // v6.8.8 Gate C: Echo cancellation is the shared Toggle (it was a raw checkbox); disabled and off the same way.
+    const box = document.querySelector('[data-tai-mic-popup] [role="switch"]') as HTMLButtonElement;
+    assert.equal(box.disabled, true); assert.equal(box.getAttribute('aria-checked'), 'false');
     assert.match(document.querySelector('[data-tai-mic-popup]')!.textContent!, /replaced the chosen microphone/);
   } finally { await act(async () => root.unmount()); host.remove(); setNativeTransportForTests(null); }
   chooseMic('phone', 'Ty’s iPhone Microphone');

@@ -9,9 +9,14 @@
 // Lab) is done by calendar-relative triggers (v6.8.6.3 Gate G), which also reach the remote page, TAI's next conversation
 // and Mac notifications; and its switch claimed to keep TAI's brain warm, which the background layer never did (house
 // rule 4). If the owner had it on, a one-time notice says what replaced it. No trigger is created for him.
+// v6.8.8 Gate C: Wake phrases and time is no longer a caret fold. While ambient listening is off it is a second card of the
+// same family directly under the Ambient listening card (CapabilityCard: the same surface), with the shared Toggle for
+// "Also answer to Hey Ty" (it was a raw checkbox) and the two fields in the shared Field style. What the phrases do and how
+// they reach onArm are unchanged.
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { useEffect, useState } from 'react';
-import { CapabilitySwitch } from './CapabilitySwitch';
+import { CapabilityCard, CapabilitySwitch } from './CapabilitySwitch';
+import { Field, Toggle } from './ui';
 import type { AmbientState } from '../utils/tai/ambient/ambient';
 import { DEFAULT_AMBIENT_MINUTES, DEFAULT_WAKE_PHRASES, armedPhrases } from '../utils/tai/ambient/ambient';
 import { backgroundPresenceWasOn, BACKGROUND_PRESENCE_RETIRED_NOTICE, dismissBackgroundPresenceNotice } from '../utils/tai/ambient/backgroundRetired';
@@ -23,7 +28,7 @@ const HEY_TY = 'locai.tai.ambientHeyTy';
 const heyTyHint = () => { try { return taiPrefGet(HEY_TY) === '1'; } catch { return false; } };
 const rememberHeyTy = (on: boolean) => { try { if (on) taiPrefSet(HEY_TY, '1'); else taiPrefSet(HEY_TY, null); } catch { /* a convenience only */ } };
 
-/** Ambient listening, in TAI's settings (CapabilitySwitch card; wake phrases and time in a fold). On = arm, Off = disarm. */
+/** Ambient listening, in TAI's settings (CapabilitySwitch card; wake phrases and time in a card under it). On = arm, Off = disarm. */
 export function AmbientListeningSetting({ ambient, modeLabel, canArm, onArm, onDisarm, error }: {
   ambient: AmbientState; modeLabel: string; canArm: boolean; error?: string;
   onArm: (o: { wakePhrases: string[]; minutes: number }) => void; onDisarm: () => void;
@@ -36,11 +41,14 @@ export function AmbientListeningSetting({ ambient, modeLabel, canArm, onArm, onD
       hint={ambient.armed ? `TAI answers only when you start with “${ambient.wakePhrases[0]}”. Music and TAI's own voice wake nothing.` : canArm ? 'You switch it on each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes.' : 'Choose a local voice option (Qwen + Apple Intelligence, Apple Intelligence or the control) and stop any live session first.'}
       on={ambient.armed} disabled={!ambient.armed && !canArm} onToggle={on => { if (on) onArm({ wakePhrases: armedPhrases(phrases, heyTy), minutes }); else onDisarm(); }} />
     {!ambient.armed && ambient.endedBy && <p className="tai-fine" role="status">Ambient listening ended: {ENDED[ambient.endedBy] ?? ambient.endedBy}.</p>}
-    {!ambient.armed && <details className="tn-fold" data-tai-ambient-setup><summary>Wake phrases and time</summary>
-      <label className="tn-row">Wake phrases<input aria-label="Wake phrases" value={phrases} onChange={e => setPhrases(e.target.value)} /></label>
-      <label className="gp-switch tn-switch" data-switch-on={heyTy}><input type="checkbox" role="switch" aria-label="Also wake on Hey Ty" checked={heyTy} onChange={e => { setHeyTy(e.target.checked); rememberHeyTy(e.target.checked); }} /><span className="gp-switch-track" aria-hidden /><span><strong>Also answer to “Hey Ty” <span className="tn-switch-state" data-switch-state>{heyTy ? 'On' : 'Off'}</span></strong><small>Apple’s recognizer writes “TAI” as your name in your voice. With this on, anyone saying “Hey Ty” to you also wakes TAI. “Ty” on its own never does.</small></span></label>
-      <label className="tn-row">Turn off after (minutes)<input aria-label="Ambient minutes" type="number" min={1} max={240} value={minutes} onChange={e => setMinutes(Math.max(1, Math.min(240, Number(e.target.value) || DEFAULT_AMBIENT_MINUTES)))} /></label>
-    </details>}
+    {!ambient.armed && <CapabilityCard glyph="✎" label="Wake phrases and time" data-tai-ambient-setup>
+      <label className="capsw-field"><span className="capsw-field-label">Wake phrases</span><Field width="full" aria-label="Wake phrases" value={phrases} onChange={e => setPhrases(e.target.value)} /></label>
+      <div className="capsw-row" data-switch-on={heyTy}>
+        <div className="capsw-row-text"><span className="capsw-field-label">Also answer to “Hey Ty”</span><small>Apple’s recognizer writes “TAI” as your name in your voice. With this on, anyone saying “Hey Ty” to you also wakes TAI. “Ty” on its own never does.</small></div>
+        <Toggle label="Also wake on Hey Ty" checked={heyTy} onChange={on => { setHeyTy(on); rememberHeyTy(on); }} />
+      </div>
+      <label className="capsw-field"><span className="capsw-field-label">Turn off after (minutes)</span><Field width="sm" aria-label="Ambient minutes" type="number" min={1} max={240} value={minutes} onChange={e => setMinutes(Math.max(1, Math.min(240, Number(e.target.value) || DEFAULT_AMBIENT_MINUTES)))} /></label>
+    </CapabilityCard>}
     {error && <p className="tn-error" role="alert">{error}</p>}
   </div>;
 }
