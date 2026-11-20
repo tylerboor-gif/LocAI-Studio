@@ -63,7 +63,7 @@ const type = async (input: HTMLInputElement, value: string) => { await act(async
 const summaries = (el: Element) => [...el.querySelectorAll('summary')].map(s => s.textContent?.trim());
 
 /* ── item 1: Apple Cloud is a card with Off · When I ask · Automatic over the same stored settings ── */
-await provesAsync({ claim: 'v688.gatec.apple_cloud_card', id: 'v688.gatec.apple_cloud_is_a_card_with_three_short_choices', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiCloudLanes.AppleCloudSettings → CapabilityCard (CapabilitySwitch.tsx) + ui Segmented fill → cloudPrefs appleCloud/autoEscalate' }, async () => {
+await provesAsync({ claim: 'v688.gatec.apple_cloud_card', id: 'v688.gatec.apple_cloud_is_a_card_with_three_short_choices', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiCloudLanes.AppleCloudSettings → CapabilityCard (CapabilityCard.tsx, CapabilitySwitch’s surface) + ui Segmented fill → cloudPrefs appleCloud/autoEscalate' }, async () => {
   saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS });
   const m = await mount(<AppleCloudSettings />);
   try {
@@ -134,7 +134,8 @@ await provesAsync({ claim: 'v688.gatec.wake_card', id: 'v688.gatec.wake_phrases_
     assert.ok(wake(), 'shown while ambient listening is off');
     assert.equal(m.qa('details, summary').length, 0, 'no fold, no caret');
     assert.match(wake()!.textContent ?? '', /^✎ Wake phrases and time/, 'a card titled like the Ambient listening card');
-    assert.equal((wake()!.getAttribute('style') ?? ''), (m.q('[data-tai-ambient-setting] > div')!.getAttribute('style') ?? ''), 'the same card surface as the Ambient listening card');
+    const surface = (e: HTMLElement) => ['padding', 'borderRadius', 'background', 'border'].map(k => e.style[k as 'padding']);
+    assert.deepEqual(surface(wake()!), surface(m.q('[data-tai-ambient-setting] > div')!), 'the same card surface as the Ambient listening card');
     assert.equal(m.qa('input[type="checkbox"]').length, 0, 'no raw checkbox');
     const heyTy = () => wake()!.querySelector('[role="switch"][aria-label="Also wake on Hey Ty"]') as HTMLButtonElement;
     assert.ok(heyTy()?.classList.contains('ui-toggle'), '“Also answer to Hey Ty” is the shared Toggle'); assert.equal(heyTy().getAttribute('aria-checked'), 'false');

@@ -17,17 +17,18 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d08','v684.e02'],id:'v684.
  const starts:any[]=[];let probes=0;const session={...newTaiSession({sessionId:'r1-ui',mode:'gemini-live-paid',at:1}),state:'stopped' as const,billing:{provider:'gemini',profileId:'gemini-existing-paid',tier:'paid' as const,costClass:'paid' as const,modality:'tokens' as const,entitlement:'unverified' as const,pricingAsOf:'2026-10-14'},recovery:{canResume:true,reason:'Old provider state'}};
  let r!:TestRenderer.ReactTestRenderer;
  const render=()=> <TaiConversation session={session} transports={transports} voices={{}} voiceIds={{}} composer={<div/>} onVoice={()=>{}} onLoadVoices={()=>{}} onProbe={()=>{probes++;}} onStart={(...args)=>starts.push(args)} onStop={()=>{}} onInterrupt={()=>{}}/>;
+ // v6.8.8 Gate C: Resume is the shared Toggle (a switch button: onClick, aria-checked); the two consents stay checkboxes.
  const el=(prop:string)=>r.root.findAll(n=>typeof n.type==='string'&&n.props[prop]!==undefined)[0];
  const pick=async(mode:string)=>act(async()=>r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-option']===mode)[0].props.onClick());
  const consent=async()=>act(async()=>el('data-google-live-consent').props.onChange({target:{checked:true}}));
  try{
   await act(async()=>{r=TestRenderer.create(render());});assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-selector']).length,1);assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['data-tai-mode-selector']).length,0,'v6.8.5.2: cards, not a dropdown');
   for(const [from,to] of [['gemini-live-paid','gemini-live-free'],['gemini-live-free','gemini-live-paid']]){
-   await pick(from);if(from==='gemini-live-paid')await act(async()=>el('data-google-live-resume').props.onChange({target:{checked:true}}));await consent();
-   await pick(to);assert.equal(el('data-google-live-consent').props.checked,false);assert.equal(el('data-tai-session').props.disabled,true);assert.equal(el('data-google-live-resume')?.props.checked??false,false);
+   await pick(from);if(from==='gemini-live-paid')await act(async()=>el('data-google-live-resume').props.onClick());await consent();
+   await pick(to);assert.equal(el('data-google-live-consent').props.checked,false);assert.equal(el('data-tai-session').props.disabled,true);assert.equal(el('data-google-live-resume')?.props['aria-checked']??false,false);
    await consent();const start=r.root.findByProps({'data-tai-session':'start'});assert.equal(start.props.disabled,false);await act(async()=>start.props.onClick());assert.equal(starts.at(-1)[0],to);assert.equal(starts.at(-1)[1].resume,false,'profile switch always starts fresh');
   }
-  await pick('gemini-live-paid');await act(async()=>el('data-google-live-resume').props.onChange({target:{checked:true}}));await consent();await act(async()=>r.root.findByProps({'data-tai-session':'start'}).props.onClick());assert.equal(starts.at(-1)[1].resume,true,'compatible same-profile resume remains explicit');
+  await pick('gemini-live-paid');await act(async()=>el('data-google-live-resume').props.onClick());await consent();await act(async()=>r.root.findByProps({'data-tai-session':'start'}).props.onClick());assert.equal(starts.at(-1)[1].resume,true,'compatible same-profile resume remains explicit');
   for(const change of [{profileRevision:4},{privacy:'Revised exact terms'},{rateAsOf:'2026-10-15'},{tokenRatesLabel:'New published rates'}]){
    await consent();transports=transports.map(t=>t.mode==='gemini-live-paid'?{...t,...change}:t);await act(async()=>r.update(render()));assert.equal(el('data-google-live-consent').props.checked,false,'identity/terms change invalidates consent');
   }

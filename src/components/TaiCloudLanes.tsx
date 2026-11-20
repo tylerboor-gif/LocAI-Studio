@@ -11,7 +11,7 @@
  */
 import { useState, useSyncExternalStore } from 'react';
 import { Segmented, SettingRow, Toggle } from './ui';
-import { CapabilityCard } from './CapabilitySwitch';
+import { CapabilityCard } from './CapabilityCard';
 import { PccQuotaLine } from './PccQuotaLine';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { laneReadiness, LANE_COST_COPY, DESTINATION_COPY, LANE_DESTINATION } from '../utils/tai/brains/cloudLane';

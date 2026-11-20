@@ -15,7 +15,8 @@
 // they reach onArm are unchanged.
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { useEffect, useState } from 'react';
-import { CapabilityCard, CapabilitySwitch } from './CapabilitySwitch';
+import { CapabilitySwitch } from './CapabilitySwitch';
+import { CapabilityCard } from './CapabilityCard';
 import { Field, Toggle } from './ui';
 import type { AmbientState } from '../utils/tai/ambient/ambient';
 import { DEFAULT_AMBIENT_MINUTES, DEFAULT_WAKE_PHRASES, armedPhrases } from '../utils/tai/ambient/ambient';
