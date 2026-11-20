@@ -72,6 +72,7 @@ Changed existing tests, each only where this gate changed what it describes, non
 - `tests/mounted-ui/tai-rail-rehome.tsx`: Hey Ty read as the Toggle (its track and On/Off word), clicked; two helpers no longer used were removed.
 - `tests/mounted-ui/v6861-scribe-ui.tsx`: polish and auto-notes read as Toggles.
 - `tests/live-session/v686-mic.ts`: Echo cancellation read as the Toggle (disabled and off).
+- `tests/mounted-ui/v684-r1-settings.tsx`: "Resume the last conversation state" read and clicked as the Toggle (`onClick`, `aria-checked`); the two consents are still driven as checkboxes.
 - `tests/mounted-ui/v6863-test-lab-nav.tsx` needed no change (`data-tai-behavior-fold` kept).
 
 ## Test results
@@ -80,9 +81,10 @@ Builder's results (Linux): see the session report. Facts so far:
 - Typecheck: pass.
 - Design-rules check: pass.
 - All touched tests pass, except `v686-mic`'s Swift simulation `v686.e.input_choice_sim`, which reports NOT RUN (no `swiftc` in the Linux container), exactly as on the untouched tip `bbcd6612`.
-- Build: (builder fills in).
-- Boot check: (builder fills in).
-- Pre-push lane: (builder fills in).
+- Build: pass (inside the boot check, which builds the app; typecheck pass separately).
+- Boot check (`node scripts/boot-check.mjs`): BOOT CHECK PASS, 62 views visited, 0 failed.
+- Pre-push lane (`npm run test:quick -- --pre-push`): PRE-PUSH PASS, the boot check and 172 test files (2 NOT RUN, needs macOS: `tai-senses.ts`, `v686-mic.ts`). 327 test files left to the push (sandbox-ci, no budget). For the milestone run: E1 `src/utils/bench/suites.ts` (planned against `origin/main`, so it also sees earlier gates' suites.ts edits; this gate only added two regression paths), UNCOVERED `scripts/boot-check.mjs`, `tests/support/desk-capture-layout/entry.tsx`, `tests/support/rail-layout/entry.tsx` (test pages, run by their layout tests).
+- The first pre-push run failed three files, all fixed before the push: `tai-companion.tsx` pins `CapabilitySwitch.tsx` as a module with no imports (the card shell moved to its own file, `CapabilityCard.tsx`); `v684-r1-settings.tsx` drove the Resume checkbox (now clicks the Toggle); `gallery-radial-preview.tsx` reads an old commit this shallow clone lacked (fetched; no code change).
 
 ## Not verified
 

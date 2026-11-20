@@ -3,9 +3,9 @@
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_C.md`.
 
 - **Changed:** Apple Cloud is a card like Ambient listening, with Off / When I ask / Automatic on one line (new `CapabilityCard`, `Segmented` `fill`; stored settings unchanged). Conversation style is open, no fold. Wake phrases and time is an open card under Ambient listening, with Hey Ty as the shared Toggle and the shared Field. Listening & minutes left the rail and sits with the Take minutes row in What TAI can do > Discover capabilities. Raw setting checkboxes (Hey Ty, Echo cancellation, model "use the default", Polish minutes, Apple Notes, Resume) are the shared Toggle; consents and approvals untouched; design-rules allowlist shrank by 6. A job of TAI's own that Ty cancels (never-mind, owner-stop) leaves Today; Activity history keeps it; other cancels stay. Plan amendment 1 committed unchanged.
-- **Tests:** new `tests/mounted-ui/v688-gate-c.tsx` (7 proofs) and `v688-gate-c-rail-layout.ts` (headless Chrome, 270 px, light and dark; NOT RUN without Chromium), both in `V688_REGRESSIONS`, 7 claims in `planIntent.ts`. Six existing tests updated where this gate changed what they describe, none weakened.
+- **Tests:** new `tests/mounted-ui/v688-gate-c.tsx` (7 proofs) and `v688-gate-c-rail-layout.ts` (headless Chrome, 270 px, light and dark; NOT RUN without Chromium), both in `V688_REGRESSIONS`, 7 claims in `planIntent.ts`. Seven existing tests updated where this gate changed what they describe, none weakened.
 - **Verified on Linux:** typecheck; design-rules check; touched tests pass except `v686-mic` Swift simulation `v686.e.input_choice_sim` (NOT RUN, no swiftc; same on bbcd6612); preflight PREFLIGHT_METADATA_PASS.
-- Pre-push verdict: (builder fills in)
+- Pre-push verdict: PRE-PUSH PASS (boot check and 172 test files; 2 NOT RUN, needs macOS; 327 left to the push). Boot check PASS, 62 views. Owner check pending; not owner-Mac acceptance.
 - **Not verified:** anything on the Mac; the Discover capabilities look (test only, not by eye).
 - **Open:** GATE_C Questions (a) Ambient listening switch drawing, (b) other cancels on Today.
 
