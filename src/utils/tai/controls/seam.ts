@@ -5,7 +5,11 @@
 // The app registers the real things once (hubHostApp.ts); without them TAI behaves exactly as before this gate.
 
 /** What the routing decision is told about the Hub, and which of TAI's Hub jobs it lists (by number). */
-export interface HubFact { fact: string; jobs: boolean; listed: string[] }
+export interface HubFact { fact: string; jobs: boolean; listed: string[];
+  /** v6.8.8 U2 (item 2a): whether the Hub is in play for a turn: its switch is on, or a job TAI started is still alive.
+   *  False: no turn waits for the Hub's reading (with the switch off and nothing alive, the only thing that reading
+   *  could produce is a refusal), and the decision is asked without the Hub's fields. Absent: in play. */
+  inPlay?: boolean }
 /** The Hub fields of the turn's routing decision (router/intents.ts hubFieldsOf). */
 export interface HubDecision { workSize?: 'reply' | 'job'; hubRequest?: 'none' | 'report' | 'answer' | 'stop' | 'decide'; hubJob?: number | null }
 export interface HubTurnContext { origin?: string; currentTurnId?: string; sessionId?: string; signal?: AbortSignal }

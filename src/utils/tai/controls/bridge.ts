@@ -20,7 +20,7 @@ import type { JobQueue } from '../jobs/queue';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
 import { subscribeShortcutPrefs } from '../shortcutPrefs';
 import { loadHubLimits, subscribeHubLimits } from './limits';
-import { answerFromFact, stoodDownLine, goIfAllowed, hubSwitchedOn, noteWatched, standDown, subscribeTaiHubHost, taiHubHost, taiHubJobs, taiHubView, whereJob, type SameQuestion } from './taiHub';
+import { answerFromFact, stoodDownLine, goIfAllowed, hubSwitchedOn, noteWatched, standDown, subscribeTaiHubHost, taiHubHost, taiHubJobs, taiHubView, type SameQuestion } from './taiHub';
 
 export const HUB_JOB_KIND = 'hub';
 export const hubRowId = (jobId: string) => `hub-${jobId}`;
@@ -56,6 +56,7 @@ export interface BridgeDeps {
 }
 
 const announced = new Set<string>();
+const lowerFirst = (t: string) => `${t[0]?.toLowerCase() ?? ''}${t.slice(1)}`;
 function announce(deps: BridgeDeps, line: string, tries = 0): void {
   if (!deps.say || !deps.conversation) return;                       // Today's row carries it
   const c = deps.conversation();
@@ -84,17 +85,19 @@ export async function syncTaiHub(deps: BridgeDeps = {}): Promise<void> {
         announced.add(key);
         const r = await goIfAllowed(first.id);
         if (r.went) noteHub(first.id, s => { s.goByTai++; });
-        announce(deps, r.text);
+        announce(deps, r.spoken);   // v6.8.8 U2 (item 5): the short form; the row keeps the path
       }
     }
     else if (v.phase === 'result') {
       const key = `result:${first.id}:${v.toAccept ? first.finalReview?.requestedAt ?? 1 : 0}`;
-      if (!announced.has(key)) { announced.add(key); announce(deps, v.toAccept ? `The crew has a result for the Hub job “${first.name}”. It isn’t done until you accept it: it’s waiting on you in ${whereJob(first.name)}.`
-        : `The crew has gone through its tasks for the Hub job “${first.name}”, and nothing was put up for you to accept. It’s waiting on you to look at: ${whereJob(first.name)}.`); }
+      /* v6.8.8 U2 (item 5) — cause G: each line said the job's name and then the full path to it, which repeats the
+         name (8 to 13 s aloud). Said now: what changed and what waits on Ty, once (taiHub.ts `spoken`); the row on Today
+         keeps the full line with the path. */
+      if (!announced.has(key)) { announced.add(key); announce(deps, v.spoken ?? v.line); }
     }
-    else if (v.phase === 'held') {
+    else if (v.phase === 'held' && !v.quiet) {   // item 6: a held job is said aloud only when something is known to wait on Ty or to have stopped
       const key = `held:${first.id}:${v.line}`;
-      if (!announced.has(key)) { announced.add(key); announce(deps, `About the Hub job “${first.name}”: ${v.line[0]!.toLowerCase()}${v.line.slice(1)}`); }
+      if (!announced.has(key)) { announced.add(key); announce(deps, `About “${first.name}”: ${lowerFirst(v.spoken ?? v.line)}`); }
     }
   }
   // Bring every row up to date from the Hub's record as it is now (an action above may have moved a job on).

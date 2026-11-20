@@ -21,7 +21,7 @@ import { noteAppleContextTokens, estimateAppleRequest } from '../appleContext';
 import { sliceChars } from '../context/budget';
 import { packContextExact } from '../context/appleCounts';
 import { nowLine, shortNowLine } from '../now';
-import { APPLE_EXIT_LINE } from '../router/conversation';
+import { APPLE_EXIT_LINE, CONTINUED_TURN_LINE } from '../router/conversation';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
@@ -250,6 +250,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       await Promise.all([closeSlot(main), closeSlot(light)]);
     },
     async respond(userText: string, context: TaiResponderContext) {
+      if (context.continues) userText = context.continues.joined;   // v6.8.8 U2: a continued turn is answered as the whole sentence
       context = await timedWait(context.currentTurnId, 'hands-context', withHandsTaskContext(userText, context));   // v6.8.7.4 D0
       const signal = context.signal ?? new AbortController().signal;
       // v6.8.5.2: standing alone, Apple Intelligence cannot see pixels; a look request gets the truthful host sentence
@@ -317,8 +318,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // tools to scope; the hand-up line and the owner's words say what to answer); a short date line only when the
       // owner's words are about a date or time; another working state's guidance stays.
       const prompt = isLight
-        ? `${[catchUp, lightDateLine(userText), notNow, context.hostRead, context.memory?.compact.text, context.hostData?.text, workingMode === 'conversation' ? '' : working, context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(p => `${p}\n\n`).join('')}The owner says: ${userText}`
-        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}The owner says: ${userText}`;
+        ? `${[catchUp, lightDateLine(userText), notNow, context.hostRead, context.memory?.compact.text, context.hostData?.text, workingMode === 'conversation' ? '' : working, context.continues ? CONTINUED_TURN_LINE : '', context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(p => `${p}\n\n`).join('')}The owner says: ${userText}`
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}The owner says: ${userText}`;
       const requestBudget = estimateAppleRequest({ prompt, instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.

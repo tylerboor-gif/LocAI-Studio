@@ -13,7 +13,10 @@ export const DECISION_HOLD_MS = 600;
 
 /** The one exact reply Apple gives when a question is beyond a sentence or two. Never shown, never spoken. */
 export const APPLE_EXIT_SENTINEL = 'PASS_TO_QWEN';
-export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of explanation or reasoning, reply with exactly ${APPLE_EXIT_SENTINEL} and nothing else. If the owner's message is a complete question, answer it; do not ask what they mean.`;
+/* v6.8.8 U2 (item 1b): the hand-up also covers what Apple's model cannot know: current or online facts. Cause:
+   a question about a model released that week reached the light lane and was answered from nothing ("Nope, nothing about
+   it anywhere"). He says what to hand up by its kind, in his own judgement; LocAI holds no list of such questions. */
+export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of reasoning, or current or online facts, reply with exactly ${APPLE_EXIT_SENTINEL} and nothing else. If the owner's message is a complete question, answer it; do not ask what they mean.`;
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);
@@ -31,6 +34,21 @@ export function preScreen(text: string, o: { previousAnsweredBy?: string | null 
   if (words(t).length > PRESCREEN_MIN_WORDS) return { flagged: true, why: 'long' };
   if (SPECIALIST.test(t)) return { flagged: true, why: 'specialist' };
   return { flagged: false };
+}
+
+/** v6.8.8 U2 (item 1): said with a turn whose words continue the one before it (responder.ts `continues`). The model is
+ *  given the whole sentence; this says why, and that what was already said is not said again. */
+export const CONTINUED_TURN_LINE = 'The owner paused and then went on, so the message below is the whole of what was said, earlier words included. Answer it as one message, and do not repeat what you already said in reply to its first part.';
+
+/** v6.8.8 U2 (item 1b/1c): whether the turn after one Qwen (or the cloud) answered may take the light lane, from the
+ *  conversation's state and not from more wording. A remark is a few words said AFTER an answer was heard. So it is not
+ *  one when the words continue a sentence TAI was still answering, when the reply before it was cut short (the owner
+ *  talked over it: he is correcting or going on, not remarking), or when that reply asked him something (his words are
+ *  the answer). Otherwise followUpKind's reading stands. Anything that is not plainly a remark stays with the brain that
+ *  held the thread. */
+export function staysWithThread(text: string, state: { continues?: boolean; previousCutShort?: boolean; previousAsked?: boolean }): boolean {
+  if (state.continues || state.previousCutShort || state.previousAsked) return true;
+  return followUpKind(text) === 'question';
 }
 
 /** v6.8.7.4 D1.1: the turn after one Qwen (or the cloud) answered, sorted by LocAI's own rule, no model. `question`:

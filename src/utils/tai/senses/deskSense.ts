@@ -23,6 +23,10 @@ export interface DeskFact {
   /** the numbered objects on the desk now, with the names Ty accepted or gave */
   objects: Array<{ number: number; name: string | null }>;
   indicated: { number: number; how: IndicatedHow; name: string | null } | null;
+  /** v6.8.8 U2 (item 3a): a hand in view holds something, now (LocAI Senses' `held` status: it follows a hand that holds
+   *  something while a capture from the hand is on). It counts as indicated, with no object number: a demonstrative means
+   *  that thing. Absent or false: no hand is known to hold anything. */
+  holding?: boolean;
 }
 export const INDICATED_MS = 5000;
 export const DESK_LOOK_KINDS: readonly DeskLookKind[] = Object.freeze(['none', 'object', 'desk']);
@@ -44,6 +48,7 @@ export type DeskLooker = ((kind: 'object' | 'desk', text: string, by: DeskLookBy
 export class DeskSense {
   private objects: Array<{ number: number; name: string | null }> = [];
   private ind: { number: number; how: IndicatedHow; at: number } | null = null;
+  private heldAt: number | null = null;
   private live = false;
   private looker: DeskLooker | null = null;
   private namer: ((number: number, name: string) => void) | null = null;
@@ -57,7 +62,7 @@ export class DeskSense {
   /** The Desk Lab run started (with a marked work area) or ended. Ending forgets everything (house rule 3). */
   setLive(live: boolean, looker: DeskLooker | null = null, namer: ((number: number, name: string) => void) | null = null, whyNot: (() => string | null) | null = null) {
     const was = this.looker;
-    this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; this.whyNot = live ? whyNot : null; if (!live) { this.objects = []; this.ind = null; }
+    this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; this.whyNot = live ? whyNot : null; if (!live) { this.objects = []; this.ind = null; this.heldAt = null; }
     // v6.8.7.4 D1.1: the looker gets ready when the run starts (vision readiness, once, kept) and lets go when it ends.
     if (was && was !== this.looker) { try { was.cool?.(); } catch { /* best effort */ } }
     if (this.looker && this.looker !== was) { try { this.looker.warm?.(); } catch { /* a look will still check */ } }
@@ -74,11 +79,13 @@ export class DeskSense {
   setObjects(objects: Array<{ number: number; name: string | null }>) { this.objects = objects.map(o => ({ number: o.number, name: o.name })); if (this.ind && !this.objects.some(o => o.number === this.ind!.number)) this.ind = null; }
   /** Ty is pointing at, has selected, is holding or has grabbed the copy of this object, now. */
   indicate(number: number, how: IndicatedHow) { if (this.live) this.ind = { number, how, at: this.now() }; }
+  /** v6.8.8 U2 (item 3a): LocAI Senses is following a hand that holds something, now. */
+  holding() { if (this.live) this.heldAt = this.now(); }
   /** The fact for this turn, or null: the Desk Lab is off, or Ty's switch is off. */
   fact(): DeskFact | null {
     if (!this.live || !this.allowed()) return null;
     const i = this.ind && this.now() - this.ind.at <= INDICATED_MS ? this.ind : null, o = i ? this.objects.find(x => x.number === i.number) : null;
-    return { live: true, objects: this.objects.map(x => ({ ...x })), indicated: i && o ? { number: i.number, how: i.how, name: o.name } : null };
+    return { live: true, objects: this.objects.map(x => ({ ...x })), indicated: i && o ? { number: i.number, how: i.how, name: o.name } : null, ...(this.heldAt != null && this.now() - this.heldAt <= INDICATED_MS ? { holding: true } : {}) };
   }
   /** Why the look just asked for wasn't taken, in TAI's words, or null. The turn says this instead of answering without seeing. */
   refusal(): string | null { try { return this.whyNot?.() ?? null; } catch { return null; } }
@@ -103,7 +110,9 @@ export class DeskSense {
     if (!this.live || !this.looker) return false;
     noteTurnDoing(undefined, 'looking');   // v6.8.7.4 D1.1: the acknowledgment says "Looking at it."
     // An object look without a number is about what Ty is indicating now (the turn code passes none).
-    const n = number ?? (kind === 'object' ? this.fact()?.indicated?.number : undefined);
+    // v6.8.8 U2 (item 3a): while a hand holds something, that is the thing (no number: the looker takes the view of it).
+    const f = kind === 'object' && number == null ? this.fact() : null;
+    const n = number ?? (f && !f.holding ? f.indicated?.number : undefined);
     try { return await (signal ? this.looker(kind, text, by, n, signal) : this.looker(kind, text, by, n)); } catch { return false; }
   }
 }
@@ -113,12 +122,13 @@ const NAME_REQUEST = /^\s*(?:please\s+)?(?:call|name)\s+(?:this|that|it)(?:\s+on
 /** LocAI's own rule, no model: a demonstrative while something is indicated means that object. */
 const DEMONSTRATIVE = /\b(this|that|these|those)\b/i;
 export function deskPreScreen(text: string, fact: DeskFact | null): DeskLookKind {
-  return fact?.indicated && DEMONSTRATIVE.test(text) ? 'object' : 'none';
+  return (fact?.indicated || fact?.holding) && DEMONSTRATIVE.test(text) ? 'object' : 'none';
 }
 /** The fact in words, for the routing decision and for the model that looks. Numbers and accepted names only. */
 export function deskFactLine(fact: DeskFact): string {
   const list = fact.objects.length ? fact.objects.map(o => o.name ? `${o.number} (${o.name})` : String(o.number)).join(', ') : 'none yet';
   const how = { pointing: 'is pointing at', selected: 'has selected', holding: 'is holding', grabbed: 'has grabbed a copy of' } as const;
-  const ind = fact.indicated ? `The owner ${how[fact.indicated.how]} object ${fact.indicated.number}${fact.indicated.name ? ` (${fact.indicated.name})` : ''}.` : 'The owner is not pointing at or holding any of them.';
+  const ind = fact.holding ? 'The owner is holding something up to the camera.'
+    : fact.indicated ? `The owner ${how[fact.indicated.how]} object ${fact.indicated.number}${fact.indicated.name ? ` (${fact.indicated.name})` : ''}.` : 'The owner is not pointing at or holding any of them.';
   return `The owner's desk camera is on (the Desk Lab). Numbered objects on the desk: ${list}. ${ind}`;
 }

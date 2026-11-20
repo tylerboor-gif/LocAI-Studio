@@ -32,6 +32,8 @@ export function compactCapabilityFacts(snapshot: CapabilitySnapshot): Capability
   if (off.length) lines.push({ id: 'lc.unavailable', sentence: `Not available now, do not offer: ${off.map(o => o.what).join(', ')}.` });
   // v6.8.7.4 D2 (audit D4): "Nothing here can spend money" left: the compact boundaries already make spending rules
   // mandatory, and capabilities/policy.ts refuses every spend.
-  lines.push({ id: 'lc.truth', sentence: 'Say “confirmed” only when LocAI verified it.' });
+  // v6.8.8 U2 (item 4): the same rule without quoting a word for a small model to repeat ("Confirmed." ended replies),
+  // and how he speaks is the owner's setting, not something he changes.
+  lines.push({ id: 'lc.truth', sentence: 'Say something was checked only when LocAI checked it. Your voice and conversation style are the owner’s settings in TAI’s settings; never say you changed them.' });
   return lines.slice(0, COMPACT_FACT_LINES);
 }

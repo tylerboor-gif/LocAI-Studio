@@ -5,7 +5,7 @@
 > Grid modernization (2026-11-17, branch `claude/grid-modernization`): where each test can run, and how each known
 > failure was settled, one cause each, are in [Where tests run, and the known failures](#where-tests-run-and-the-known-failures-grid-modernization-2026-11-17)
 > at the end of this page. Five checks of Grok-template documents were removed with Ty's yes; nothing else was removed,
-> held or weakened. One file is `KNOWN_FAILING` (`v6873-desk-routing`, question 4).
+> held or weakened. `v6873-desk-routing` (question 4) was `KNOWN_FAILING` until v6.8.8 U2, which fixed the cause; it passes, unchanged.
 
 # Test disposition and execution tiers (v6.8.6.4 Gate 2, reissue 1)
 
@@ -689,4 +689,4 @@ repository, so they failed in every fresh checkout. None is in the milestone gri
 | `tests/live-session/tai-persona-registry.tsx` | Two instruction senders had no registry entry. | **Fixed on v6.8.7.4** (G8); passes on the merged tree. |
 | `tests/live-session/tai-voice-bargein.ts` | Since `5e8f6cd7` a recognised "wait" carries an interruption, so "known limit still reproduces" checks failed. | v6.8.7.4 G5 gave Y3 ordinary words; **this branch gives Y4 the same**, which was still failing on the merged tree. Passes. |
 | `tests/mounted-ui/gallery-radial-preview.tsx` | Reads commit `94815e99`; a shallow clone lacks it. | Environment only; the grid checks out full history. |
-| `tests/live-session/v6873-desk-routing.ts` | **Product:** since `c058a6f1` the desk decision is asked only for turns the pre-screen flags; "What is this?" and "Where do I start?" are not flagged, so no desk look is taken. | **`KNOWN_FAILING`, "question 4"**: carried by Ty to the post-Hub Desk build. Executed and reported, not blocking. |
+| `tests/live-session/v6873-desk-routing.ts` | **Product:** since `c058a6f1` the desk decision is asked only for turns the pre-screen flags; "What is this?" and "Where do I start?" are not flagged, so no desk look is taken. | **Fixed in v6.8.8 U2** (was `KNOWN_FAILING`, "question 4"): with the Desk Lab live every unrecognised turn takes the desk decision. The test passes, unchanged. |

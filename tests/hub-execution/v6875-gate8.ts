@@ -323,14 +323,14 @@ await provesAsync({ claim: 'v6875.gate8.two_views', id: 'v6875.gate8.one_job_two
   // This fixture's worker wrote no file, so the Hub put nothing up for a decision and calls the job complete. TAI still
   // does not call it done: nothing was accepted.
   assert.equal(phaseOf(J(id)), 'complete'); assert.equal(row().state, 'waiting-on-you', 'complete in the Hub, not accepted: not done on Today');
-  assert.match(said.at(-1)!, /has gone through its tasks for the Hub job “.+”, and nothing was put up for you to accept\. It’s waiting on you to look at: Hub › Mission Control/);
+  assert.match(said.at(-1)!, /^The crew has gone through its tasks for “.+”, and nothing was put up for you to accept\. It’s waiting on you to look at, in the Hub\.$/);
   assert.match(reportOn(J(id)), /nothing was put up for you to accept, so I won’t call it done\. It’s waiting on you/);
   // A result put up for Ty's decision (the Hub's own record of it): "it's waiting on you", with the result card.
   patch(id, () => ({ finalReview: { artifactIds: ['a1'], requestedAt: Date.now() }, summary: 'A two-line welcome note, saved as welcome.md.' }));
   await syncTaiHub(deps);
   assert.equal(taiHubView(J(id)).toAccept, true); assert.equal(row().state, 'waiting-on-you', 'a result waiting for Ty is not done');
   assert.equal(row().result, 'A two-line welcome note, saved as welcome.md.', 'the result card carries the crew\'s own summary');
-  assert.match(said.at(-1)!, /The crew has a result for the Hub job “.+”\. It isn’t done until you accept it: it’s waiting on you in Hub › Mission Control › “.+”\./);
+  assert.match(said.at(-1)!, /^The crew has a result for “.+”\. It’s waiting on you to accept it or send it back, in the Hub\.$/);
   assert.match(reportOn(J(id)), /It isn’t done until you accept it: it’s waiting on you/);
   for (const line of [...said, reportOn(J(id)), row().progress]) assert.doesNotMatch(line.replace(/isn’t done until you accept it|won’t call it done/g, ''), /\bdone\b|\bcompleted?\b/i, `never "done" before the Hub says accepted: ${line}`);
   // The Hub says the result was accepted (Ty's own Accept writes this). Only now is it done, on both views.
@@ -389,7 +389,7 @@ await provesAsync({ claim: 'v6875.gate8.start', id: 'v6875.gate8.planning_the_hu
   assert.deepEqual([view.phase, view.state], ['held', 'waiting-on-you']);
   assert.match(view.line, /^Waiting on you: planning stopped, and nothing was built\. The Hub says: Planning limit: .*planning limit of \$0\.25/, 'the Hub\'s own reason, as the Hub wrote it');
   assert.equal(queue.get(hubRowId(s.jobId!))?.state, 'waiting-on-you');
-  assert.equal(said.length, 1); assert.match(said[0], /About the Hub job “.+”: waiting on you: planning stopped, and nothing was built\. The Hub says: Planning limit/);
+  assert.equal(said.length, 1); assert.match(said[0], /^About “.+”: planning stopped, and nothing was built\. The Hub says: Planning limit/);
   assert.match(reportOn(J(s.jobId!)), /isn’t moving\. Waiting on you: planning stopped/);
   assert.equal((await goIfAllowed(s.jobId!)).went, false, 'there is no plan, so there is no Go');
   for (const line of [...said, reportOn(J(s.jobId!))]) assert.doesNotMatch(line, /plan is ready|\bdone\b|I’ve started the crew/);

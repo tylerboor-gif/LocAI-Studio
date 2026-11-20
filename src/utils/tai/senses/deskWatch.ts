@@ -43,7 +43,7 @@ export interface DeskWatchDeps {
   record?: <K extends keyof DeskRecords>(event: K, metrics: DeskRecords[K]) => void;
   pointAt?: typeof deskPointAt; now?: () => number;
   /** D11: the desk as a sense (senses/deskSense.ts): what is on the desk and what Ty is indicating */
-  sense?: Pick<DeskSense, 'setObjects' | 'indicate'>;
+  sense?: Pick<DeskSense, 'setObjects' | 'indicate'> & Partial<Pick<DeskSense, 'holding'>>;
 }
 /** v6.8.8 D0, the measuring switch with a close-up camera chosen: one close-up still measured for a try (objectLift.ts
  *  liftMeasure). Given to `start`; none: no close-up rows. */
@@ -132,6 +132,9 @@ export class DeskWatch {
     const copy = stage.state().stage, mode = stage.state().mode;
     if (copy?.objectNumber != null) this.deps.sense?.indicate(copy.objectNumber, mode === 'grabbed' || mode === 'turning' ? 'grabbed' : 'holding');
     else if (this.st.selected != null) this.deps.sense?.indicate(this.st.selected, this.st.ring ? 'pointing' : 'selected');
+    // v6.8.8 U2 (item 3a): a hand holding something counts as indicated. LocAI Senses says so (`held`, following) while a
+    // capture from the hand is on; the stage keeps that as the capture's `following`. Read here, nothing is changed there.
+    if (stage.state().capture?.following) this.deps.sense?.holding?.();
     if (this.st.highlight && now >= this.st.highlight.until) this.set({ highlight: null });
     // Selecting: only while watching or selected (D7), with a marked work area, and gestures on.
     // (v6.8.8 D1R: not during a capture from the hand: the hands in view then hold the real object, or rest on something else)

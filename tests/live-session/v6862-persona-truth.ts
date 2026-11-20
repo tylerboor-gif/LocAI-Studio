@@ -33,7 +33,7 @@ proves({ ...C, id: 'v6862.g.two_truths_separated', evidence: 'production-behavio
   // LocAI acts"; "never invent execution" is enforced by withActionTruth and said once here; the markup rule reaches only
   // brains whose output LocAI does not filter.
   assert.match(TAI_PERSONA.truthfulness, /LocAI performs only the capabilities the owner approved; offer one only when it helps with what the owner asked, or ask for it\./);
-  assert.match(TAI_PERSONA.truthfulness, /Say an action happened only if LocAI reports it ran, and “confirmed” only if LocAI verified it; if it could not confirm, say so\./, 'never present an unverified action as done');
+  assert.match(TAI_PERSONA.truthfulness, /Say an action ran or was checked only if LocAI reports it; else say so\./, 'never present an unverified action as done');
   assert.match(TAI_PERSONA.truthfulness, /Don't present training-data guesses as current facts or finished actions/);
   assert.match(TAI_PERSONA.truthfulness, /say plainly what is missing; never call it a content or safety refusal/);
   assert.doesNotMatch(TAI_PERSONA.truthfulness, /no tools of your own/, 'the old blanket claim is gone');
@@ -60,7 +60,7 @@ proves({ ...C, id: 'v6862.g.renderings_per_brain', evidence: 'production-behavio
   const apple = personaFor(BRAIN_MANIFESTS['apple-intelligence'], undefined, compact).text;
   // Gate S R1 (PROGRESS R-06, PERSONA-01): a tool call is a request LocAI runs, not the model's own authority.
   assert.match(apple, /You may ask LocAI to look things up \(the calendar, files by name, LocAI Projects, Morning Brief\); LocAI runs those reads and gives you the result\./);
-  assert.match(apple, /Say “confirmed” only when LocAI verified it\./); assert.doesNotMatch(apple, /Nothing here can spend money/, 'D4: said once (compact boundaries, policy.ts)');
+  assert.match(apple, /Say something was checked only when LocAI checked it\./); assert.doesNotMatch(apple, /Nothing here can spend money/, 'D4: said once (compact boundaries, policy.ts)');
   assert.match(apple, /Only LocAI acts, under the owner’s approval rules/);
   assert.doesNotMatch(apple, /Buy Coffee/, 'a spend shortcut is never offered');
   const qwen = personaFor(BRAIN_MANIFESTS.qwen, undefined, full).text;

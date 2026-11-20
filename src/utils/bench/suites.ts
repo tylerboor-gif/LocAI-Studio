@@ -304,6 +304,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v688-gate-c.tsx',                  // Gate C: Apple Cloud card, Conversation style open, Wake phrases card, Listening & minutes in Discover, shared toggles, cancelled jobs leave Today
   'tests/mounted-ui/v688-gate-c-rail-layout.ts',       // Gate C: Apple Cloud's three choices on one line in its card at 270 px, light and dark (headless Chrome)
   'tests/live-session/v688-desk-handling.ts',          // D2: handling a copy: only an open hand lets go, away from the hands, hold-off after a capture
+  'tests/live-session/v688-u2-turns.ts',               // U2: joined turns, which turns wait, desk routing from the state, true Hub lines
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -523,8 +524,7 @@ export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path
 /** Kept and expected to fail until a named fix lands. Reported as FAIL, never skipped or counted as a pass. */
 export const KNOWN_FAILING: readonly { file: string; until: string; reason: string }[] = [
   /* v6.8.6.4 Gate 4 fixed v6834-behavior-runtime (speaking held through a detected barge-in). */
-  { file: 'tests/live-session/v6873-desk-routing.ts', until: 'the post-Hub Desk build (grid modernization question 4)',
-    reason: 'question 4: since c058a6f1 the desk decision is asked only for turns the conversation pre-screen flags, and "What is this?" / "Where do I start?" are not flagged, so no desk look is taken. Product, not the test; carried by Ty to the post-Hub Desk build.' },
+  /* v6.8.8 U2 (item 3) fixed v6873-desk-routing: with the Desk Lab live every unrecognised turn takes the desk decision (hybridBrain.ts). */
   /* v6.8.8 Gate 0 item 17b — the two Hub files from the v6.8.7.5 grid (run 44570297618, docs/build-contract/v6.8.7.5/GRID_RESULT.md). Not fixed here (Ty: Hub work in v6.8.8 is cosmetic only). */
   { file: 'tests/hub-execution/v6875-gate8.ts', until: 'the later Hub build',
     reason: 'proof v6875.gate8.planning_the_hub_refuses_is_said_in_the_hubs_own_words: "timed out waiting for the Hub stopped planning at its limit". Bisected to 1bc1a817 (Gate 7 corrective 3), which removed the hard $0.25 planning wallet for all planning, not only repository planning; a plain job\'s planning call is no longer held to a quarter of its ceiling. Carried by Ty to the later Hub build.' },

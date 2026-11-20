@@ -1,3 +1,20 @@
+# v6.8.8 Block U, part 2 (U2) - how TAI takes and answers a turn (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint U2 pending)
+
+Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; base `ee327c9f`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Waits on Checkpoint U2 (probe stage `talk-1`). Details: `docs/build-contract/v6.8.8/GATE_U2.md`.
+
+- **Item 1, joined turns:** words that arrive after a model's plain reply began carry `continues` and are judged, routed and answered as the whole sentence; Apple's hand-up line reworded; after a Qwen answer a turn takes the light lane only when it is plainly a remark, read from state.
+- **Items 2 and 3, which turns wait:** an unrecognised turn waits for the typed decision only when the Desk Lab is live and Ty lets TAI see it, or the Hub is in play (switch on, or a TAI-started job alive). With the switch off and no live job a build request is an ordinary turn. Apple starts unheard while the decision is out.
+- **Addendum 3a:** a hand holding something counts as indicated (only while a capture from the hand is on; LocAI Senses unchanged).
+- **Item 4, persona:** truthfulness reworded (Qwen and Apple); voice and conversation style said to be settings. **Qwen's fixed prompt changed:** the planner will ask Ty for a check-up run.
+- **Item 5:** short spoken Hub updates (one name, no path).
+- **Item 6:** the Hub view's last branches say what is true instead of "needs setting up".
+- **Item 7:** probe stage `talk-1` (`talk`, plus the two desk parts moved from `desk-2`).
+- **Known failing:** `tests/live-session/v6873-desk-routing.ts` left `KNOWN_FAILING` (it passes, unchanged). It addresses "What is this?" and "Where do I start?" getting no desk decision, in code; unverified on the Mac.
+- **Tests:** new `tests/live-session/v688-u2-turns.ts` (8 proofs, in `V688_REGRESSIONS`) and `scripts/probe/talk-1.test.mjs` (6 tests); changed, none weakened: `v6875-gate8-router`, `hub-execution/v6875-gate8`, `v6862-persona-truth`, `v6874-floor-routing`, `v6874-floor`.
+- **Test results:** typecheck clean; pre-push quick lane PRE-PUSH PASS (boot check and 95 test files, 9 NOT RUN needing macOS; 129 left to the push; E1 `suites.ts` for the milestone run). Detail in `docs/build-contract/v6.8.8/GATE_U2.md`.
+- **Not verified:** anything on the Mac; every "after" timing is expected from code, not measured.
+- **Not done:** the long first reply after a quiet spell; "held" outside a capture; a question split into two turn ids by LocAI Voice's own close; a web lookup for a follow-up that stays with Qwen by rule.
+
 # v6.8.8 Block D step D2 - handling a copy (BUILT · Linux-verified only · Swift not compiled here · NOT RELEASED · NOT QUALIFIED · Checkpoint D2 pending)
 
 Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_D2.md`.
@@ -7,7 +24,7 @@ Version is still **6.8.7.5** (Ty names builds). Branch `claude/zealous-lamport-j
 - **Swift:** changed in `DeskMemory.swift`, `DeskVision.swift`, `HandPoseModule.swift` and `tests/support/desk-memory/main.swift`; the twin mirrors it. Swift not compiled on Linux; `swift_matches_the_twin` NOT RUN here.
 - **Tests:** new `tests/live-session/v688-desk-handling.ts` (6 proofs, in `V688_REGRESSIONS`, passes); new proofs in the desk-memory, desk-presence, dock-placement, rail-layout and desk-sense tests and the probe tests; existing tests changed only where this gate changed what they pin (list in GATE_D2). Typecheck PASS. Pre-push verdict: PRE-PUSH PASS on this tree: the boot check (62 views, 0 failed; its build runs the typecheck) and 173 test files, 2 NOT RUN (needs macOS: `tai-senses.ts`, `v686-mic.ts`); 334 test files left to the push (sandbox-ci, no budget). For the milestone run: UNCOVERED `scripts/boot-check.mjs`, E1 `src/utils/bench/suites.ts` (planned against `origin/main`; this gate only added one regression path), UNCOVERED `tests/support/desk-capture-layout/entry.tsx`, `tests/support/rail-layout/entry.tsx`. The pre-push verdict only, never a quick-lane PASS for the whole change..
 - **Not verified:** anything on the Mac; the Swift compile; the first values; which of Mini TAI's moves Ty sees (needs the `dock` counts).
-- **Found, not this gate's:** two desk-routing proofs already fail on 0b8d67c7 (U2's).
+- **Found, not this gate's:** two desk-routing proofs already fail on 0b8d67c7 (U2's). U2 addressed them in code; unverified on the Mac.
 - **Not done:** the sandbox VM's state is still unknown to LocAI; U2's items.
 
 # v6.8.8 Gate C - TAI's settings rail (BUILT · Linux-verified only · NOT RELEASED · NOT QUALIFIED · owner check pending)
@@ -128,7 +145,7 @@ Version **6.8.7.5** (`package.json`, `package-lock.json`, `APP_VERSION`). Base `
 - **Crashes found only on the Mac:** every launch on `d6001411` ("Illegal invocation" in `startModelChecks`), fixed in `bbdd6e7c` and confirmed; the Gemini settings panel (`xhigh`), fixed in `cfc910c9`. Standing gap: nothing loads the whole app in a real browser before Ty does (not built).
 - **Builder questions:** defaults in force, not decisions Ty made: (a) keep, (c) keep, (e) keep, (f) keep, (g) leave, (j) accept, (k) leave, (l) leave, (G8a) to (G8f) keep. Open: (d) and (G10j) Gemini delete addresses, (G10i) the Claude cache-read rate, (G10k) Alibaba.
 - **Verified at the close (Linux):** typecheck pass; build pass (design rules and version check inside it); `check:version` 6.8.7.5; preflight PREFLIGHT_METADATA_PASS (86 claims declared; native and grid NOT_RUN); v6875 test selection unchanged by the version bump (33 registered, 33 on disk). Quick lane: ESCALATED, exit 3, not a pass (E1 x3, UNCOVERED x3, E4: 1,404 s over 240 s; 255 changed files, 222 ran, 247 deferred); every test that ran passed, only the Swift NOT RUN lines fail. `app-root.tsx` (deferred by the lane) failed on a first draft of the release label, which was corrected with no test change, and passes. Sandbox CI for the starting tip `2426f871` (run 149) had landed and was success (read only; not a release verdict); the CI for the close commit could not exist before the push and was not waited for.
-- **Grid:** run 44570297618 on `5836ba7b` (Ty dispatched it for analysis): **FAIL**, 528 files, 520 passed, 8 failed, 7 blocking. No corrective work in this build; merged with these failures recorded. Carried to the later Hub build: the `v6875-gate8` planning-limit finding and `v6821-contained-profile`. Test apparatus on macOS: the five Shelf tests. Already carried: `v6873-desk-routing`. `docs/build-contract/v6.8.7.5/GRID_RESULT.md`.
+- **Grid:** run 44570297618 on `5836ba7b` (Ty dispatched it for analysis): **FAIL**, 528 files, 520 passed, 8 failed, 7 blocking. No corrective work in this build; merged with these failures recorded. Carried to the later Hub build: the `v6875-gate8` planning-limit finding and `v6821-contained-profile`. Test apparatus on macOS: the five Shelf tests. Already carried: `v6873-desk-routing`. (v6.8.8 U2 addressed it in code and removed it from `KNOWN_FAILING`; unverified on the Mac.) `docs/build-contract/v6.8.7.5/GRID_RESULT.md`.
 
 # Gate records (written during the build; where one says "pending" or "in progress", the close above supersedes it)
 

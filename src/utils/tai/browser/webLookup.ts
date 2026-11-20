@@ -352,7 +352,11 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
       context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'web', webLookup: { sources: [{ labels: [], site: siteName(doc.url), title: doc.title || siteName(doc.url), url: doc.url, fetchedAt: doc.fetchedAt, passages: [] }] }, reason: `Summarizing ${doc.url}: ${summaryChunks(doc.text).length} part(s) noted in the background lane, then combined${doc.truncated ? '; the page was cut at 60,000 characters' : ''}.` } as Parameters<NonNullable<Turn['onRoute']>>[0]);
       return summarizeDoc(responder, doc, context);
     }
-    const explicit = explicitWebQuery(text);
+    // v6.8.8 U2 (item 1): words that continue the turn before are judged as the joined sentence (the second half of a
+    // question about a release said nothing a lookup could use by itself). A pending yes/no and a summary request above
+    // are read from the words just said.
+    const asked = context.continues?.joined ?? text;
+    const explicit = explicitWebQuery(asked);
     if (explicit) {
       if (turnIsRestricted(context)) { pendingQueries.set(key, { query: explicit, at: Date.now() }); return say(askFirst(explicit), 'A web search in a conversation that holds private-source facts: LocAI asked first with the exact query; nothing left the Mac.'); }
       // v6.8.7.4 D4 (Ty's setting, off by default): the lookup becomes a job of its own and he can keep talking. The turn
@@ -360,31 +364,31 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
       if (detachLookups() && await webPagesOn()) {
         const stop = new AbortController(), taskId = newBrowserTaskId(), offStop = onBrowserTaskStop((id) => { if (id === taskId) stop.abort(); });
         const quiet: Turn = { ...context, onText: undefined, onRoute: undefined, onDelivery: undefined, onReceipt: undefined, onEvidence: undefined };
-        return say(startDetachedJob(context, { kind: 'web-lookup', title: `Looking up ${explicit.slice(0, 80)}`, input: text },
-          (signal, progress) => { progress('Searching and reading.'); return lookUpTask(responder, text, explicit, { ...quiet, signal: AbortSignal.any([stop.signal, signal]) }, { announce: false }, taskId, stop.signal).then(r => r.text).finally(offStop); }),
+        return say(startDetachedJob(context, { kind: 'web-lookup', title: `Looking up ${explicit.slice(0, 80)}`, input: asked },
+          (signal, progress) => { progress('Searching and reading.'); return lookUpTask(responder, asked, explicit, { ...quiet, signal: AbortSignal.any([stop.signal, signal]) }, { announce: false }, taskId, stop.signal).then(r => r.text).finally(offStop); }),
           'A web lookup you asked for, started as a job of its own (your setting): the answer is delivered when it is done.');
       }
-      const r = await lookUp(responder, text, explicit, context);
+      const r = await lookUp(responder, asked, explicit, context);
       if (!r.answered) return say(r.text, r.reason);
       return r.text;
     }
     // v6.8.7.1.3: a news / release question is looked up before routing (see freshNewsQuery). Web pages off or nothing
     // answered: the turn is answered as before, without a word about the web.
-    const news = freshNewsQuery(text);
+    const news = freshNewsQuery(asked);
     if (news) {
       if (turnIsRestricted(context)) { pendingQueries.set(key, { query: news, at: Date.now() }); return say(askFirst(news), 'A news question in a conversation that holds private-source facts: LocAI asked first with the exact query; nothing left the Mac.'); }
-      const r = await lookUp(responder, text, news, context);
+      const r = await lookUp(responder, asked, news, context);
       if (r.answered) return r.text;
     }
-    if (!explicit) { const f = await timedWait(context.currentTurnId, 'web-follow-up', followUp(responder, text, context)); if (f != null) return f; }
-    return responder.respond(text, {
+    if (!explicit) { const f = await timedWait(context.currentTurnId, 'web-follow-up', followUp(responder, asked, context)); if (f != null) return f; }
+    return responder.respond(text, {   // the turn's own words go on; the brain joins them again (context.continues)
       ...context,
       freshLookup: async (decision) => {
         if (!decision.needsFreshInformation) return null;
-        const q = freshQuery(text);
+        const q = freshQuery(asked);
         if (!q) return null;
         if (turnIsRestricted(context)) { pendingQueries.set(key, { query: q, at: Date.now() }); context.onText?.(askFirst(q)); return askFirst(q); }
-        const r = await lookUp(responder, text, q, context);
+        const r = await lookUp(responder, asked, q, context);
         return r.answered ? r.text : null;   // web pages off: the turn is answered as before
       },
     });

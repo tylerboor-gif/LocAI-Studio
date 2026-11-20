@@ -1,4 +1,6 @@
-# v6.8.8 - D2 (handling a copy) built (Linux only, Checkpoint D2 pending); Gate C and D1R built, owner checks pending; Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
+# v6.8.8 - U2 built, waiting on Checkpoint U2; D2 (handling a copy) built (Linux only, Checkpoint D2 pending); Gate C and D1R built, owner checks pending; Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
+
+**NOT RELEASED · NOT QUALIFIED.** U2 (how TAI takes and answers a turn: words that continue the reply before are joined; which turns wait for the decision is read from state, Desk Lab and Hub; a held thing counts as indicated; persona wording; short true spoken Hub updates; probe stage `talk-1`) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. Qwen's fixed prompt changed, so a check-up run will be asked for. Not verified on Ty's Mac. Detail: [GATE_U2](docs/build-contract/v6.8.8/GATE_U2.md). Next step: Checkpoint U2 (about 10 minutes, no spend).
 
 **NOT RELEASED · NOT QUALIFIED.** D2 (handling a copy, from Ty's D1R receipt: the cut keeps what is new at the hand, only an open hand lets a copy go, "away" from the hands, a hand that just captured is held off the new copy, edge objects, Mini TAI's spot and moves counted, hand-over to Apple's on-device model with no conversation open, one switch drawing) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. Swift not compiled here. Nothing here is owner-Mac acceptance. Detail: [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md). Next step: Checkpoint D2 (about 25 minutes, no spend).
 
@@ -17,12 +19,14 @@
 
 **U1 part 1** ([GATE_U1](docs/build-contract/v6.8.8/GATE_U1.md)), TAI's own screens, built on the branch, Linux-checked only, owner check pending: Mini TAI names what TAI is doing (no stale "Simulation · completed"); an accepted, rejected or stopped Hub job leaves Today at once (Activity history keeps it); "Said by your automations" moved to Automations and the Vision fold shows once; Apple Cloud is one three-way choice; older switches on those panels are the shared Toggle.
 
-Read: [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md) (handling a copy, Checkpoint D2) · [GATE_D1R](docs/build-contract/v6.8.8/GATE_D1R.md) (capture from the hand, Checkpoint D1R) · [GATE_S](docs/build-contract/v6.8.8/GATE_S.md) (the Hub's save: cause, measurement, probe stage) · [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
+Read: [GATE_U2](docs/build-contract/v6.8.8/GATE_U2.md) (how TAI takes and answers a turn, Checkpoint U2) · [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md) (handling a copy, Checkpoint D2) · [GATE_D1R](docs/build-contract/v6.8.8/GATE_D1R.md) (capture from the hand, Checkpoint D1R) · [GATE_S](docs/build-contract/v6.8.8/GATE_S.md) (the Hub's save: cause, measurement, probe stage) · [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
 [GATE_0](docs/build-contract/v6.8.8/GATE_0.md) ·
 [build plan](docs/build-contract/v6.8.8/LocAI_v6_8_8_BUILD_PLAN_LOCKED_2026-11-19.md) ·
 the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_RESULT](docs/build-contract/v6.8.7.5/GRID_RESULT.md) (v6.8.7.5 status lives there, not here).
 
 ## Next steps
+
+U2. Ty runs Checkpoint U2: (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. (2) Quit and restart LocAI. (3) Terminal, LocAI-Studio folder: `npm run probe -- --stage talk-1 --sha <tip>`. About 10 minutes, no spend. The short spoken Hub updates and the Hub view's last branches (items 5 and 6) are heard on the next Hub job Ty runs for his own reasons; he is not asked to run one.
 
 0. Ty runs the Gate S part 2 check: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, restart LocAI (the first start does the one-time move), VM off, then `npm run probe -- --stage hub-save --sha <commit>`; when it asks, archive one old finished job (Hub › Mission Control › job list › Recent › ⌫), answer `y` (about 2 minutes, no spend). The part 1 check can be skipped: this receipt carries the old numbers.
 1. Ty runs Checkpoint D1R: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, quit and restart LocAI, close spare browser tabs, then `npm run probe -- --stage desk-3 --sha <the branch tip>` (about 10 minutes, no spend).
@@ -57,8 +61,8 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 - **D2: first values `DESK_NEW_TOL` 20, "most" 0.5, guard 0.5, `HOLD_LOST_MS` 1,200 ms, `AWAY_TAU_MS` 2 s, `SHOVE_MOVE_MIN` 0.05, `HOLD_OFF_GONE_MS` 500 ms, `DESK_EDGE_QUIET_MS` 1,000 ms: set them from the Checkpoint D2 receipt?**
 - **D2: the hold-off after a capture covers every hand in view (one resting elsewhere must be opened once too). Acceptable?**
 - **D2: the Hub's switches are now the shared round Toggle in green, not the Hub accent. Keep?**
-- **D2: two desk-routing proofs (`nothing_indicated_no_look_and_one_decision`, `decision_desk_takes_a_desk_look_and_answer_by_number_highlights`) already fail on 0b8d67c7. For U2?**
-- **The line TAI can say after you answer a Lead's brief question** ("Waiting on you: the job needs setting up"): fix it in Block U?
+- **U2: Apple's hand-up line changed wording. If the talk probe shows Apple handing up ordinary short answers more often, say so and it is reverted.**
+- **U2: holding something up counts as indicated only while a capture from the hand is on. Should LocAI Senses report "a hand holds something" all the time the Desk Lab runs (a LocAI Senses change, next desk gate)?**
 - **`v6821-contained-profile`:** its failure line is on the run page's step summary, https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/44570297618, if you want it recorded.
 
 ## Continue here

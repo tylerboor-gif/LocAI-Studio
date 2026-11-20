@@ -41,6 +41,12 @@ export interface TaiResponderContext {
   cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean },
     /** v6.8.7.3 D1: `route` (the typed decision says deep or frontier) or `qwen-non-answer` (Qwen's reply was caught). */
     why?: 'route' | 'qwen-non-answer') => Promise<string | null>;
+  /** v6.8.8 U2 (item 1): this turn's words continue a turn TAI had begun answering (the owner paused mid-sentence and
+   *  went on). `joined` is the whole sentence: what TAI was answering plus the new words. The turn is judged, routed and
+   *  answered as that sentence; the turn's own text stays the new words, so the host rules before the brain never act a
+   *  second time on words they already acted on. Set by the transport, only when a model's plain answer was under way
+   *  (never after LocAI itself acted or looked for the earlier words). */
+  continues?: { turnId: string; joined: string };
   /** v6.8.7.4 D1.1: this request was started before LocAI decided who answers. Until `hold` resolves the responder shows,
    *  speaks, records and does nothing: no word is passed on and no approval is asked. Then it checks `signal` (a dropped
    *  head start is aborted). */

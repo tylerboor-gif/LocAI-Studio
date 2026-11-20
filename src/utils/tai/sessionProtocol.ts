@@ -297,6 +297,8 @@ export interface TaiTurnRoute {
    *  decision was begun on the partial transcript. */
   path?: 'light' | 'slow';
   headStart?: 'adopted' | 'dropped';
+  /** v6.8.8 U2 (item 1): this turn's words continued the turn before it, and it was judged and answered as the joined sentence. */
+  joined?: boolean;
   /** v6.8.7.4 D4: the reply promised to do something later and the turn made no job or action: LocAI replaced the promise with a true line. */
   promiseReplaced?: boolean;
   earlyRoute?: boolean;

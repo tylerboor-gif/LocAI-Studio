@@ -681,6 +681,7 @@
     "desk-speed": { "title": "Desk Lab speed while a hand moves: analysed frames a second, joints delay, processor use and desk time over 20 seconds (Ty moves a hand)", "kind": "module", "module": "scripts/probe/probes/desk-speed.mjs", "platform": "darwin", "timeoutSec": 300 },
     "desk-replay": { "title": "Desk Lab: a 10-second test clip recorded, saved and replayed, with what the replay found (Ty records and replays)", "kind": "module", "module": "scripts/probe/probes/desk-replay.mjs", "platform": "darwin", "timeoutSec": 300 },
     "desk2-tai-preview": { "title": "Desk Lab: TAI flies onto the camera picture, moves out of the way of a hand and turns toward the selected object, never over a control (Ty does each)", "kind": "module", "module": "scripts/probe/probes/desk2-tai-preview.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "talk": { "title": "Talk part (about five minutes, two of them silent; no spend): with the Hub switch off, Ty has a short scripted voice conversation with TAI: a question with a two-second pause in the middle, a question about something current, a light remark, and a first turn after two minutes of silence. Per turn, numbers and codes only: who answered and on what rule, whether it was joined to the turn before, the routing wait, and end of speech to first sound", "kind": "module", "module": "scripts/probe/probes/talk.mjs", "platform": "darwin", "timeoutSec": 1200 },
     "desk2-what-is-this": { "title": "Desk Lab: \"what is this?\" while pointing attaches a look at that object, flashes and is written to TAI Activity (Ty points and asks)", "kind": "module", "module": "scripts/probe/probes/desk2-what-is-this.mjs", "platform": "darwin", "timeoutSec": 300 },
     "desk2-hand-to-tai": { "title": "Desk Lab: a copy dropped on TAI is a look at that object, once with a conversation on and once with none (Ty drops one each way)", "kind": "module", "module": "scripts/probe/probes/desk2-hand-to-tai.mjs", "platform": "darwin", "timeoutSec": 300 },
     "desk2-where-to-start": { "title": "Desk Lab: \"where do I start?\" looks at the numbered desk and outlines a part by a number that exists (Ty asks with several things out)", "kind": "module", "module": "scripts/probe/probes/desk2-where-to-start.mjs", "platform": "darwin", "timeoutSec": 300 },
@@ -1144,6 +1145,7 @@
     "hub-chess": ["kit-self-check", "locai-launcher", "hub-chess-build", "hub-chess-play"],
     "hub-build": ["kit-self-check", "locai-launcher", "hub-build-run", "hub-build-pr"],
     "hub-tai": ["kit-self-check", "locai-launcher", "hub-tai-start", "hub-tai-answer"],
-    "hub-save": ["kit-self-check", "locai-launcher", "hub-save-run"]
+    "hub-save": ["kit-self-check", "locai-launcher", "hub-save-run"],
+    "talk-1": ["kit-self-check", "locai-launcher", "talk", "desk2-what-is-this", "desk2-where-to-start"]
   }
 }

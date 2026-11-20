@@ -160,22 +160,28 @@ await provesAsync({ ...C, id: 'v6875.gate8.switch_off_a_short_request_is_still_r
     await brain.prepare(new AbortController().signal);
     const shown: string[] = [];
     const ctx = (i: number, origin = 'active-speech') => ({ turnIndex: i, currentTurnId: `${arrangement}-${i}`, sessionId: 's', origin, history: [], onRoute: () => {}, onText: (t: string) => shown.push(t) }) as never;
-    // Off: refused in plain words, from the decision; no model answers and nothing starts.
-    assert.equal(await brain.respond(SHORT, ctx(1)), HUB_OFF, `${arrangement}: a short request is refused, not answered as chat`);
-    assert.deepEqual([m.asked.qwen, started.length, shown.at(-1)], [0, 0, HUB_OFF]);
-    assert.equal(d.calls.length, 1, 'one decision');
-    // A turn that is not a Hub request is answered as before, on the same single decision.
+    // v6.8.8 U2 (Ty's decision 2a, 2026-11-20): with the switch off and no Hub job of TAI's alive, the turn does not wait
+    // for the Hub's reading. It is answered as an ordinary turn, the decision (where the flow takes one) is asked without
+    // the Hub's fields, and nothing starts. Before: refused with HUB_OFF from a decision every turn waited for.
+    const off = await brain.respond(SHORT, ctx(1));
+    assert.ok(off === 'apple answer' || off === 'qwen answer', `${arrangement}: with the switch off a short request is an ordinary turn (${off})`);
+    assert.deepEqual([started.length, shown.includes(HUB_OFF)], [0, false], 'nothing started, and no refusal was said');
+    assert.ok(d.calls.every(c => !c.hub), 'no decision was asked about the Hub');
+    assert.equal(d.calls.length, arrangement === 'prescreen' ? 0 : 1, 'prescreen: a light turn waits for no decision at all');
+    setCapabilitySwitch(HUB_CAPABILITY_ID, true);
+    const before = d.calls.length;
+    // On: a turn that is not a Hub request is answered as before, on one decision (asked about the Hub).
     const chat = await brain.respond(CHAT, ctx(2));
-    assert.equal(chat, 'apple answer', `${arrangement}: an ordinary light turn is still Apple's`); assert.equal(d.calls.length, 2, 'one decision for it, not two');
+    assert.equal(chat, 'apple answer', `${arrangement}: an ordinary light turn is still Apple's`); assert.equal(d.calls.length, before + 1, 'one decision for it, not two');
+    assert.ok(d.calls.at(-1)!.hub, 'asked with the Hub\'s field');
     // Turns LocAI's own rules recognize take no decision and wait for nothing.
     for (const light of ['Thanks, TAI!', 'What is 17 times 23?', 'Convert 5 miles to kilometres']) await brain.respond(light, ctx(3));
-    assert.equal(d.calls.length, 2, 'small talk, a sum and a conversion never ask the decision');
+    assert.equal(d.calls.length, before + 1, 'small talk, a sum and a conversion never ask the decision');
     // On: the same short sentence starts a job.
-    setCapabilitySwitch(HUB_CAPABILITY_ID, true);
     assert.match(await brain.respond(SHORT, ctx(4)), /^I’ve started it: /); assert.deepEqual(started, [SHORT]);
     setCapabilitySwitch(HUB_CAPABILITY_ID, false); started.length = 0;
   }
-  assert.equal(refusedWhileOff(), 2);
+  assert.equal(refusedWhileOff(), 0, 'v6.8.8 U2 (2a): nothing was refused, because nothing asked the Hub');
   resetTaiHubForTests();
 });
 

@@ -28,7 +28,7 @@ import { DeskStage } from './desklab/DeskStage';
 import { DeskReadouts, DeskGestureCards, ACTIONS } from './desklab/DeskReadouts';
 import { DeskObjectsLayer } from './desklab/DeskObjectsLayer';
 import { MODE_WORDS, ReplicaLayer, ReplicaPanel } from './desklab/ReplicaLayer';
-import { ReplicaStage, shownSide, type Replica, type ReplicaTai } from '../utils/tai/senses/replicaStage';
+import { ReplicaStage, shownSide, captureNewest, type Replica, type ReplicaTai } from '../utils/tai/senses/replicaStage';
 import { DESK_SEE_LABEL, deskSeeAllowed, deskSense, setDeskSeeAllowed, subscribeDeskSee } from '../utils/tai/senses/deskSense';
 import { DeskLooks } from '../utils/tai/senses/deskLook';
 import { liftCueOn, playLiftCue, setLiftCue } from '../utils/tai/senses/replicaCue';
@@ -175,7 +175,9 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   // D11, D12: TAI's looks at the desk (senses/deskLook.ts). One answer outside a conversation comes from Apple's
   // on-device model (v6.8.8 D2; it was Qwen, which nothing loads without a conversation), as text beside him; no session starts.
   const [looks] = useState(() => new DeskLooks({
-    objects: () => watch.objects(), indicatedHow: () => deskSense.fact()?.indicated?.how ?? null,
+    objects: () => watch.objects(), indicatedHow: () => { const f = deskSense.fact(); return f?.holding ? 'holding' : f?.indicated?.how ?? null; },
+    // v6.8.8 U2 (item 3a): what a hand is holding, as TAI may look at it: the newest view the capture that is on has kept.
+    heldView: () => { const c = replicas.state().capture, v = c ? captureNewest(c) : null; return v ? { sha256: v.sha256, dataUri: v.dataUri, width: v.width, height: v.height, bytes: v.png.length } : null; },
     showing: n => { const s = replicas.state(), rep = [s.stage, ...s.shelf].find(r => r?.origin === 'lift' && r.objectNumber === n); if (!rep) return null; const v = shownSide(rep); return { sha256: v.sha256, dataUri: v.dataUri, width: v.width, height: v.height, bytes: v.png.length }; },
     suggest: (n, name) => watch.suggest(n, name),
     highlight: (n, label) => { const ok = watch.highlight(n, label); const o = ok ? watch.objects().find(x => x.number === n) : null; if (o) { const [x, y] = session.toStage(o.box.x + o.box.w / 2, o.box.y + o.box.h / 2); deskPresence.turnToward({ x, y }); } return ok; },

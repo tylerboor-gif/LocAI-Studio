@@ -115,7 +115,9 @@ await provesAsync({ ...C, id: 'v6874.d1.follow_up_rule_skips_the_typed_decision'
   const one = await r.ask(QUESTION);
   assert.equal(one.receipt.answeredBy, 'qwen'); assert.equal(r.routeCalls.length, 1, 'the first question is decided');
   // A question after Qwen answered: Qwen keeps the thread by LocAI's rule.
-  const q = await r.ask('Why is that, exactly?');
+  // v6.8.8 U2 (item 1b): asked without a question mark, so this rig's Qwen (which echoes the turn) does not reply with a
+  // question: a turn after a reply that asks Ty something is his answer and stays with Qwen (asserted below).
+  const q = await r.ask('Why is that, exactly');
   assert.equal(r.routeCalls.length, 1, 'no typed decision for a follow-up question');
   assert.equal(q.receipt.answeredBy, 'qwen'); assert.equal(q.receipt.tier, 'rules'); assert.equal(q.receipt.preScreen, 'follow-up'); assert.equal(q.receipt.path, 'slow');
   assert.equal(q.receipt.headStart, undefined, 'no head start without a decision to wait for');
@@ -127,6 +129,12 @@ await provesAsync({ ...C, id: 'v6874.d1.follow_up_rule_skips_the_typed_decision'
   assert.equal(rem.receipt.answeredBy, 'apple'); assert.equal(rem.receipt.tier, 'rules'); assert.equal(rem.receipt.path, 'light');
   assert.equal(r.appleCalls.length, appleBefore + 1); assert.equal(turnFloor(rem.id)?.path, 'light');
   await r.close();
+  // v6.8.8 U2 (item 1b): the same short words after a reply that asked Ty something are his answer, not a remark: Qwen keeps the thread.
+  const k = rig({ qwenSays: t => t === QUESTION ? 'Do you mean in pop songs or in classical pieces?' : `Qwen: ${t}` }); await k.ready();
+  await k.ask(QUESTION);
+  const ans = await k.ask(REMARK);
+  assert.equal(k.routeCalls.length, 1, 'still no typed decision'); assert.equal(ans.receipt.answeredBy, 'qwen'); assert.equal(ans.receipt.preScreen, 'follow-up');
+  await k.close();
   // Fresh information after Qwen answered: the typed decision is still taken.
   const f = rig(); await f.ready();
   await f.ask(QUESTION);

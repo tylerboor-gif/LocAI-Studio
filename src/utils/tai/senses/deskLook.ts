@@ -38,6 +38,8 @@ export const WHAT_IS_THIS = 'What is this?';
 export const SWITCH_OFF_LINE = `I can’t see the desk: “${DESK_SEE_LABEL}” is off.`;
 export const NO_VISION_LINE = 'I can’t look right now: the model that sees isn’t ready on this Mac.';
 export const NO_PICTURE_LINE = 'I don’t have a picture of that yet. Set it down, take your hand away and try again.';
+/** v6.8.8 U2 (item 3a): asked about what a hand holds before any view of it was kept. */
+export const HELD_NO_VIEW_LINE = 'I don’t have a view of what you’re holding yet. Keep holding it up to the camera until a view is kept, then ask again.';
 export const HIGHLIGHT_MS = 8000;
 /** v6.8.7.4 D1.1: the longest each step of a look may take before TAI says so instead of waiting on (ms). `prepared`:
  *  how long a picture taken as Ty asked is kept for the look; `visionRecheck`/`visionRetry`: how often the kept vision
@@ -98,6 +100,8 @@ export interface DeskLookDeps {
   /** v6.8.8 D1: the view of this object's copy that is showing on the stage (its turntable), or null with no copy.
    *  A look at the object then sees that view, not always the picture at rest. */
   showing?: (number: number) => PictureSide | null;
+  /** v6.8.8 U2 (item 3a): the newest view kept of what a hand is holding (the capture that is on), or null before the first. */
+  heldView?: () => PictureSide | null;
   /** TAI's suggestion for an object's name (shown as "3 · Sharpie?") */
   suggest: (number: number, name: string) => void;
   /** outline this object (and turn TAI toward it); false when the number isn't on the desk */
@@ -284,6 +288,8 @@ export class DeskLooks {
       // v6.8.8 D1: he looks at the view that is showing. Cause: an object look always read the picture at rest
       // (`picture` below), so with a copy turned to another view TAI still saw the front.
       if (!side && kind === 'object' && o.number != null) { const shown = this.deps.showing?.(o.number) ?? null; if (shown?.sha256) side = shown; }
+      // v6.8.8 U2 (item 3a): an object look with no number is about what a hand is holding: the newest view kept of it.
+      if (!side && kind === 'object' && o.number == null && this.deps.heldView) { const held = this.deps.heldView(); if (!held?.sha256) return no(HELD_NO_VIEW_LINE, { noPicture: true }); side = held; }
       if (!side) {
         const early = this.preparedFor(sc.key);   // D1.1: the picture taken as Ty asked, if it is still fresh
         if (early) side = await timedWait(null, 'look-prepared', boundedWait(early, L.picture + L.pictureRead, SLOW_PICTURE, signal));

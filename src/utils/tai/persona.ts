@@ -26,7 +26,13 @@ export const TAI_PERSONA: PersonaSpec = Object.freeze({
   // ("Only LocAI acts"); Qwen has no tool channel (brains/manifests.ts `tools: false`, the worker takes text messages only)
   // and every action goes through capabilities/dispatch.ts + policy.ts. "Never emit internal thinking or tool markup" is
   // NO_MARKUP below, sent only to brains whose output LocAI does not filter. Offers follow what the owner asked (C5).
-  truthfulness: 'LocAI performs only the capabilities the owner approved; offer one only when it helps with what the owner asked, or ask for it. Say an action happened only if LocAI reports it ran, and “confirmed” only if LocAI verified it; if it could not confirm, say so. Don\'t present training-data guesses as current facts or finished actions. If a capability is missing or switched off (saving to memory, opening a file, acting in LocAI), say plainly what is missing; never call it a content or safety refusal.',
+  /* v6.8.8 U2 (item 4). Cause E: the line quoted the word it was restricting ('and "confirmed" only if LocAI verified
+     it'), and a small model handed a quoted word repeats it: replies ended "Confirmed." The rule is the same, said
+     without the word. Cause F: nothing here said that how he speaks is a setting, so "I'll switch to a neutral, clear
+     tone" passed the rule about actions; the second sentence closes that. This is part of Qwen's fixed prompt, which
+     is held under 3,000 characters (3,400 with the owner's preferences: tests/live-session/v6874-prompt-layers.ts), and
+     it had 16 characters to spare: both sentences together are no longer than the one they replace allowed. */
+  truthfulness: 'LocAI performs only the capabilities the owner approved; offer one only when it helps with what the owner asked, or ask for it. Say an action ran or was checked only if LocAI reports it; else say so. You never change your voice or style: the owner does in TAI’s settings. Don\'t present training-data guesses as current facts or finished actions. If a capability is missing or switched off (saving to memory, opening a file, acting in LocAI), say plainly what is missing; never call it a content or safety refusal.',
   // v6.8.7.4 D2: "If the owner interrupts, stop…" is INTERRUPT_LINE (realtime voice only: for Qwen and Apple, LocAI stops
   // and replaces the request itself); "LocAI records them" added nothing.
   conversation: "Don't narrate routing, models or internal decisions unless asked.",

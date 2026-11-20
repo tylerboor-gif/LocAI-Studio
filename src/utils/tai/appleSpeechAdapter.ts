@@ -173,8 +173,23 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     early?: boolean;
     /** Round 3 (K1): how many times later words of this turn became a turn of their own, and where its audio ended
      *  (LocAI Voice's range, when it reports one): a revision whose audio ends there re-reports the same speech. */
-    splits?: number; audioEnd?: number };
+    splits?: number; audioEnd?: number;
+    /** v6.8.8 U2 (item 1): these words continue the turn TAI had begun answering; the brain judges the joined sentence. */
+    continues?: { turnId: string; joined: string } };
   const finals = new Map<string, SpokenTurn>();
+  /* v6.8.8 U2 (item 1): how each spoken turn is being answered, from its reply's own route facts. Later words are joined
+     to a turn only while a model's plain answer to it is all that happened: once LocAI itself acted or said something for
+     those words (a Hub job started, an object named, a refusal), looked, read the calendar or searched, judging the joined
+     sentence could do that a second time, so the later words stay a turn of their own, as before. */
+  const plainAnswers = new Map<string, boolean>();
+  const ACTED_INTENTS: ReadonlySet<string> = new Set(['hub', 'look', 'calendar', 'file-search', 'desk-name', 'job', 'web']);
+  function noteAnswerRoute(turnId: string, route: import('./sessionProtocol').TaiTurnRoute) {
+    const r = route as { answeredBy?: string; intent?: string; tools?: unknown[]; webLookup?: unknown; read?: unknown };
+    const acted = r.answeredBy === 'none' || (!!r.intent && ACTED_INTENTS.has(r.intent)) || !!r.tools?.length || !!r.webLookup || !!r.read;
+    if (acted) plainAnswers.set(turnId, false);
+    else if (r.answeredBy && !plainAnswers.has(turnId)) plainAnswers.set(turnId, true);
+    if (plainAnswers.size > 50) plainAnswers.delete(plainAnswers.keys().next().value!);
+  }
   const cancelledWaiters = new Set<() => void>();
   /* v6.8.7.4 D1.2: the acknowledgment lines in TAI's current voice (prepared at connect), and the lines playing now. */
   const ackBank = createAckVoiceBank();
@@ -434,7 +449,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (j.appleHeard) return 'apple-unannounced';
     return j.played ? 'unknown' : 'none';
   }
-  async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin, endedAt: number = now(), cause: UnheardReason = 'replaced') {
+  async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin, endedAt: number = now(), cause: UnheardReason = 'replaced', continues?: { turnId: string; joined: string }) {
     const waitingContext = ctx;
     // v6.8.7.4 D0: both waits are named in the turn record (telemetry/turnTimings.ts); a newer turn replacing a reply says so.
     if (wakeAcknowledgment && !await timedWait(turnId, 'wake-acknowledgment', wakeAcknowledgment, { beforeReply: true })) return;
@@ -461,7 +476,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // reloads after an idle unload while the model thinks
     reply = j;
     taiJobs.turnBegan(j.id);   // v6.8.7.4 D4: a turn comes first, to the end of its speech: idle heavy work waits
-    try { await answer(j, c, userText, turnId, origin, turnIndex); } finally {
+    try { await answer(j, c, userText, turnId, origin, turnIndex, continues); } finally {
       taiJobs.turnEnded(j.id);
       // v6.8.6.3 Gate A (§3.2b/§3.5): how this reply's speech played (smoke sections A3/A4 read it from the turn).
       if (ctx === c && (j.played || j.held)) {
@@ -485,7 +500,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       done();
     }
   }
-  async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number) {
+  async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number, continues?: { turnId: string; joined: string }) {
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
     beginTurnTimings(turnId);   // v6.8.7.4 D0
     // v6.8.7.4 D1.2: what the turn is doing starts unknown; the acknowledgment is planned from when Ty's turn ended.
@@ -509,11 +524,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     };
     try {
       bindSignalToTurn(j.abort.signal, turnId);   // v6.8.6.3 Stage 3 F0.2: this reply's signal belongs to this turn's origin
-      const text = await responder.respond(userText, { turnIndex, origin, signal: j.abort.signal, currentTurnId: turnId, sessionId: c.sessionId, onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
+      const text = await responder.respond(userText, { turnIndex, origin, signal: j.abort.signal, currentTurnId: turnId, sessionId: c.sessionId, ...(continues ? { continues } : {}), onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; j.firstTextAt ??= now(); emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },
-        onRoute: route => { if (current(j)) emit({ type: 'response.route', at: now(), responseId: j.id, route }); },
+        onRoute: route => { if (current(j)) { noteAnswerRoute(turnId, route); emit({ type: 'response.route', at: now(), responseId: j.id, route }); } },
       });
       j.textDone = true; j.firstTextAt ??= now();
       if (!current(j)) return;
@@ -623,6 +638,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     let outcome: TaiVoiceTiming['lateRevision'] = revising?.id === id ? 'restarted' : !j || j.turnId !== id ? 'kept-reply-audible' : j.started ? 'kept-reply-audible' : lookRan ? 'kept-look-in-progress' : 'restarted';
     // Round 3 (K1): words that arrive after TAI's reply has begun (or after a look ran) are never silently dropped. The words
     // beyond what TAI was answering are a turn of their own and get their own reply; the answered turn stays as it was.
+    // v6.8.8 U2 (item 1): that turn used to carry only the new words, and nothing joined it to the sentence it continues
+    // (the second half of a question was answered as a remark of its own). It now says what it continues: the brain judges
+    // and answers the joined sentence (`continues`), while the turn's text stays the new words.
     // Only once the reply has begun: a revision during a look stays one request (a second capture would be a second
     // grant), and a revision whose audio ends where the answered turn's did re-reports the same speech (no new words).
     const sameAudio = !!audio && turn.audioEnd != null && audio[1] <= turn.audioEnd + 50;
@@ -634,7 +652,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     else if (outcome === 'new-turn') {
       turn.text = text;   // a further revision is measured from everything said so far
       const n = turn.splits = (turn.splits ?? 0) + 1, newId = `${id}-l${n}`;
-      const next: SpokenTurn = { text: extra, responded: false, origin: turn.origin, closedAt: at, cap: null, revisions: 0 };
+      const next: SpokenTurn = { text: extra, responded: false, origin: turn.origin, closedAt: at, cap: null, revisions: 0, ...(plainAnswers.get(id) === true ? { continues: { turnId: id, joined: text } } : {}) };
       finals.set(newId, next);
       lastPartialAt.set(newId, lastPartialAt.get(id) ?? at);
       emit({ type: 'user.final', at, turnId: newId, text: extra, source: 'apple-transcribed', origin: turn.origin });
@@ -662,7 +680,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (turn.responded) return;
     if (revising && revising.id !== id) clearRevising();   // a new turn: the old turn's pending restart is dropped
     turn.responded = true; if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; }
-    void speakReply(turn.text, id, turn.origin, lastPartialAt.get(id) ?? turn.closedAt);
+    void speakReply(turn.text, id, turn.origin, lastPartialAt.get(id) ?? turn.closedAt, 'replaced', turn.continues);
   }
   /** v6.8.7.4 D1.3/D1.4: Ty's words so far, as LocAI Voice reports them. Unchanged for 300 ms: the turn's read-only work
    *  starts early (nothing is spoken or done on a partial). A complete request: LocAI closes the turn after a short
