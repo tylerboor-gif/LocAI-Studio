@@ -124,6 +124,13 @@ export const MEMORY_WAIT_MS = 500;
  *  monitors do I use in the studio?" recalled nothing and route.memory was absent): a recall that gave up, or found
  *  nothing, left route.memory out, so the record could not tell "nothing relevant" from "gave up". Now it is always
  *  there: recalled 0, and when it gave up, after how long. */
+/** v6.8.8 M2b: what the record says about the shared-word check: `gate` (tagger or words), why the tagger did not run
+ *  (`tagFailed`), and `reason: 'no content words'` when the turn had no noun, name or adjective. */
+type GateSeen = Pick<NonNullable<TaiTurnRoute['memory']>, 'gate' | 'tagFailed' | 'reason'>;
+export function gateOf(r: { gate?: string; tagFailed?: string; noContentWords?: boolean } | null | undefined): GateSeen | null {
+  if (!r || (r.gate !== 'tagger' && r.gate !== 'words')) return null;
+  return { gate: r.gate, ...(r.tagFailed === 'timeout' || r.tagFailed === 'error' ? { tagFailed: r.tagFailed } : {}), ...(r.noContentWords ? { reason: 'no content words' as const } : {}) };
+}
 export const noRecall = (ms: number, gaveUp: boolean): NonNullable<TaiTurnRoute['memory']> =>
   ({ recalled: 0, basis: 'none', ms: Math.round(ms), ids: [], scores: [], ...(gaveUp ? { gaveUpAfterMs: Math.round(ms) } : {}) });
 export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch; waitMs?: number } = {}): T {
@@ -154,6 +161,8 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     noteTurnRecallQuery(context.currentTurnId, { topic: !!topic, skippedPointing });
     if (skippedPointing) return responder.respond(text, context);
     const query = recallQuery(text, topic);
+    // v6.8.8 M2b: which shared-word check the store ran for this turn (Apple's tagger, or the word rule), for the record.
+    let gate: GateSeen | null = null;
     // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
     const recalling = dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
       exec: async () => {
@@ -164,7 +173,9 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
           const got = mine ? await early.catch(() => null) : null;
           return (got && earlyKey(got.query) === earlyKey(query) ? got.found : null) ?? base(q, sig);   // same words and topic (a final full stop aside)
         };
-        return { value: await recallFor(text, context.signal, early ? search : opts.search, {}, context.currentTurnId, query) };
+        const inner = early ? search : (opts.search ?? memorySearch);
+        const seen: typeof memorySearch = async (q, sig) => { const r = await inner(q, sig); if (!gate && !q.kinds) gate = gateOf(r); return r; };
+        return { value: await recallFor(text, context.signal, seen, {}, context.currentTurnId, query) };
       } });
     recalling.catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -175,11 +186,11 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     const memory = run && run.status === 'ran' ? run.result!.value : null;
     let noted = false;
     if (!memory) {
-      const none = noRecall(run ? performance.now() - t0 : waitMs, !run);
+      const none = { ...noRecall(run ? performance.now() - t0 : waitMs, !run), ...(gate ?? {}) };
       return responder.respond(text, { ...context, onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? none }); noted = true; } });
     }
     const ids = memory.full.ids.slice(0, 12);
-    const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}),
+    const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}), ...(gate ?? {}),
       ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores) };
     const out = await responder.respond(text, { ...context, memory,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });

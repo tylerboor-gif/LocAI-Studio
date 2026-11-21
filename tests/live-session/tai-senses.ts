@@ -172,6 +172,31 @@ try {
     }
   }
 
+  // v6.8.8 M2b: recall's shared-word check reads Apple's tagger. Its content words (nouns, names, adjectives as lemmas)
+  // are compiled and run here on the leak sentences of 5a9c4ea7: the hand stop list let "can", "about", "know", "there",
+  // "would", "like" and "get" count; the tagger never keeps a verb, pronoun, determiner, preposition, adverb or particle.
+  {
+    const tool = findSwiftc();
+    if (!tool) notRun({ claim: ['v688.m2b.the_tagger_decides_related'], id: 'v688.m2b.apples_tagger_keeps_nouns_names_and_adjectives', evidence: 'artifact', sourceRef: 'Senses/LanguageModule.swift nlContentWords' }, swiftcMissingReason());
+    else {
+      const dir = mkdtempSync(join(tmpdir(), 'locai-content-words-'));
+      const src = readFileSync(join(process.cwd(), 'scripts/tai-native/Senses/LanguageModule.swift'), 'utf8');
+      const fn = src.slice(src.indexOf('// BEGIN nlContentWords'), src.indexOf('// END nlContentWords'));
+      const SENTENCES = ['Can you tell me about the weather?', 'What do you know about my monitors?', 'Is there anything on tonight?', 'Would you like to hear a joke?', 'Can I get a recipe?', 'My studio monitors are Mackie Thump Pro XLs', 'I flew to Nashville last week.'];
+      writeFileSync(join(dir, 'main.swift'), `import Foundation\nimport NaturalLanguage\n${fn}\nfor s in ${JSON.stringify(SENTENCES)} { print(nlContentWords(s, .english).joined(separator: "|")) }\n`);
+      const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-o', join(dir, 'cw'), join(dir, 'main.swift')], { encoding: 'utf8', timeout: 600000 });
+      proves({ claim: ['v688.m2b.the_tagger_decides_related'], id: 'v688.m2b.apples_tagger_keeps_nouns_names_and_adjectives', evidence: 'artifact', sourceRef: `Senses/LanguageModule.swift nlContentWords compiled with ${tool.version}` }, () => {
+        assert.equal(c.status, 0, `${c.stdout}${c.stderr}`);
+        const out = spawnSync(join(dir, 'cw'), [], { encoding: 'utf8' }).stdout.split('\n').slice(0, SENTENCES.length).map(l => l.split('|').filter(Boolean));
+        const never = ['can', 'you', 'tell', 'me', 'about', 'the', 'what', 'do', 'know', 'my', 'is', 'there', 'anything', 'on', 'would', 'like', 'to', 'hear', 'a', 'i', 'get', 'are'];
+        out.forEach((ws, i) => assert.ok(!ws.some(w => never.includes(w)), `${SENTENCES[i]} → ${ws.join(', ')}`));
+        assert.ok(out[0]!.includes('weather') && out[1]!.includes('monitor') && out[3]!.includes('joke') && out[4]!.includes('recipe'), JSON.stringify(out));
+        assert.ok(out[5]!.includes('studio') && out[5]!.includes('monitor'), JSON.stringify(out[5]));
+        assert.ok(out[6]!.includes('nashville'), JSON.stringify(out[6]));
+      });
+    }
+  }
+
   await provesAsync({ claim: ['v685.senses_consent', 'v685.vision_sources'], id: 'v685.m6.screen_capture_needs_consent_each_time', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'captureScreenText → consent.grant(screen-capture) → authorize → vision.recognizeText(source screen); grant consumed on use' }, async () => {
     const r = await captureScreenText('window-42');
     assert.match(r.text, /Build succeeded/); assert.equal(r.kept, false);
