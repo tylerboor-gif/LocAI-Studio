@@ -5,6 +5,8 @@
 // "General web research and unrestricted navigation are unavailable." and closed with "Permissions, tools, egress and
 // communication style are unchanged.", both removed from TypeScript's line in v6.8.7.4 D2).
 // The mode names stay for the record (the respond result carries `workingMode`), never for wording.
+import Foundation
+import FoundationModels
 let appleWorkingModes = ["conversation", "research", "planning", "inspection", "execution", "verification"]
 /// The longest working line LocAI Senses accepts (TypeScript's lines are under 200 characters).
 let appleWorkingLineMaxChars = 600

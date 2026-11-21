@@ -126,6 +126,11 @@ Linux container, before the push:
 - Swift (`AppleWorkingProfiles.swift`, `AppleModelModule.swift`): not compiled anywhere yet; the sandbox Mac compiles LocAI Senses on push. The afm-3 programs compile only on Ty's Mac.
 - Stage length: not measurable here (no Apple model, no Swift); the receipt's per-step times give it.
 
+**Corrective (sandbox CI on `8c8049cf` failed on two causes; only these were fixed):**
+- LocAI Senses did not compile: `AppleWorkingProfiles.swift:31:64` "cannot find type 'LanguageModelSession' in scope". Cause: the item 3 rewrite replaced the span from the file's header comment to its first function, which held `import Foundation` and `import FoundationModels`. Both restored. This also broke `ci-build` and `native-apps-build`.
+- `tai-persona-registry.tsx` (`v685.m2.every_instruction_site_registered`): `scripts/probe/probes/afm3-steps.mjs` carries a fixed system message for Qwen and had no entry in `src/utils/instructions/registry.ts`. Entry added. No other `afm3-*` file matches the scan (checked file by file).
+- Then, in the Linux container: the registry test passes (5/5); `npm run typecheck` and `npm run build` pass; `node scripts/boot-check.mjs`: BOOT CHECK PASS (62 views, 0 failed); `node scripts/preflight.mjs`: PREFLIGHT_METADATA_PASS; `v686-macos27-readiness`, `tai-apple-brain`, `toolchain.test.mjs`, `afm-3.test.mjs`, `hands-native.test.mjs` pass. Swift is still not compiled here; the sandbox Mac compiles it on this push.
+
 ## Not done
 
 - Nothing is measured yet: every `afm-3` question is answered only by Ty's run.
@@ -134,10 +139,11 @@ Linux container, before the push:
 
 ## Questions for Ty
 
-1. Item 2: should the inner answer-from-pages turn be offered Apple's current-facts hand-up at all?
-2. Item 6: should the hand-up's earlier question have an age bound? Today it is the latest complete request anywhere in this conversation.
-3. Item 4: a Hands task counts as "just finished" until it is dismissed or replaced (no timer). Keep, or add a time?
-4. Item 5: the remark turn's memory is dropped for Qwen too when Apple hands it up. Keep?
+Answered by Ty on 2026-11-21 (recorded in RESUME.md; answers 1 to 3 are not built yet):
+1. Item 2: the inner answer-from-pages turn is not offered Apple's current-facts hand-up (it already has the pages; a hand-up there can only loop).
+2. Item 6: the earlier question is limited to the owner's last two turns before this one; older than that, no lookup, and the turn goes on as before.
+3. Item 4: a Hands task counts as just finished for 10 minutes, or until dismissed or replaced, whichever comes first.
+4. Item 5: yes, Qwen also gets no recalled memory on a remark turn Apple hands up (as built).
 
 ## Ty's step
 
