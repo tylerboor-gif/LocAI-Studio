@@ -105,6 +105,20 @@ export function wordSimilarity(a, b) {
   let both = 0; for (const w of A) if (B.has(w)) both++;
   return Math.max(both / (A.size + B.size - both), both / Math.min(A.size, B.size) * (Math.min(A.size, B.size) >= 3 ? 1 : 0.5));
 }
+/** v6.8.8 Gate M2 (item 1): whether a memory and the turn share at least one content word, by the store's own stemmed
+ *  tokenizer (simWords, which drops stop words). Cause (Ty's export of 2026-11-21, apple-nl/sentence/en/r1): raw
+ *  similarity does not separate relevant from unrelated. The speed-check shelves memory scored 0.53 for "What am I
+ *  building above my desk?" and 0.51 for "How long should I preheat a cast iron pan?"; unrelated verified records scored
+ *  0.39 to 0.41; Ty's own monitors memory scored 0.33 for the monitors question. No floor separates those; a shared word
+ *  does. A relevance check on the two texts, not a list of trigger words. A word counts when it is longer than two
+ *  letters, the store's keyword rule (`words`): simWords keeps "am", "do" and "pm", and "What am I building…" shared
+ *  "am" with every verified record's time ("9:00 AM"). */
+export const gateWords = (s) => new Set(simWords(s).filter(w => w.length > 2));
+export function sharesContentWord(turnWords, memoryText) {
+  if (!turnWords.size) return false;
+  for (const w of gateWords(memoryText)) if (turnWords.has(w)) return true;
+  return false;
+}
 /** A new memory this close to an existing one says the same thing again: it reinforces instead of adding a row. */
 export const NEAR_DUPLICATE = 0.72;
 const subjectKey = (s) => words(String(s ?? '')).sort().join(' ').slice(0, 80);
@@ -119,8 +133,12 @@ export function memoryFileEntries(body) {
 /**
  * @param embedder optional { embed(sentences, signal?) → Promise<{ vectors, model }> } (apple-nl through LocAI Senses).
  */
-/** v6.8.6.5 Gate 5: how long recall waits for its query embedding before answering by keyword (and saying so). */
-export const QUERY_EMBED_WAIT_MS = 600;
+/** v6.8.6.5 Gate 5: how long recall waits for its query embedding before answering by keyword (and saying so).
+ *  v6.8.8 Gate M2 (item 3): 600 → 350. Cause (Ty's round A, 2026-11-21): the app gives up on recall after 500 ms
+ *  (withMemory.ts MEMORY_WAIT_MS), so a store that waited 600 ms for a slow embedding (Ty's p95 was 1,095 ms) never got
+ *  to answer by keyword in time and the turn recalled nothing. The store's wait now ends at least 150 ms before the
+ *  app's, so the keyword answer arrives inside it. */
+export const QUERY_EMBED_WAIT_MS = 350;
 /** How long background indexing yields between batches while a query waits (its fairness bound: indexing still finishes). */
 export const INDEX_YIELD_MAX_MS = 2000;
 export function createMemoryStore({ dir, now = () => Date.now(), embedder = null, log = () => {}, isVerifiedActivity = () => false, queryWaitMs = QUERY_EMBED_WAIT_MS, indexYieldMaxMs = INDEX_YIELD_MAX_MS }) {
@@ -341,7 +359,14 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   }
   /** "That's wrong" / "forget that" deletes on the spot; "no, it's …" replaces: the correction is kept as the owner's
    *  own words (known), and the wrong memory stays only in the log. Core memories are changed only by the owner's hand. */
-  function correct(id, { replacement = null, turnRef = null } = {}) {
+  function correct(id, { replacement = null, turnRef = null, sessionStartedAt = null } = {}) {
+    // v6.8.8 Gate M2 (item 2): typed turns now correct too, and the speed check types its sentences. A correction from a
+    // conversation that started inside a scripted window is not Ty's: skipped and logged, like reinforcement. Without the
+    // conversation's start (not sent by the page's observer) a correction is never refused (Gate M: Ty's own).
+    if (sessionStartedAt != null && Number.isFinite(Number(sessionStartedAt)) && !probeRef(turnRef) && startedScripted(sessionStartedAt)) {
+      skipScripted('tai', turnRef);
+      return { corrected: false, skipped: 'scripted-run' };
+    }
     const old = get(String(id));
     if (!old || old.deletedAt || old.kind === HANDOVER_KIND) return { corrected: false };
     if (old.tier === 'core' || old.source === 'tai-verified') return { corrected: false, reason: 'core' };
@@ -488,11 +513,18 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     indexing = (indexing ?? Promise.resolve()).then(() => index(memories)).catch((e) => { log(`[tai-memory] embedding skipped: ${e.message}`); return { indexed: 0 }; });
   }
 
-  async function search({ text, limit = 8, kinds = null, vector = null, model = null, recent = false } = {}) {
+  async function search({ text, limit = 8, kinds = null, vector = null, model = null, recent = false, about = null } = {}) {
     const q = String(text ?? '').slice(0, 2000);
     expire();
+    // v6.8.8 Gate M2 (item 1): ordinary recall keeps only memories that share a content word with the turn. `about` is
+    // the turn's own sentence (the query also carries the conversation's topic line, recallTopic.ts); a sentence with no
+    // content word of its own (a pointing sentence recalled by its topic) is checked against the whole query. Memories
+    // asked for by kind (`kinds`, `recent`: past conversations) are unchanged.
+    const own = gateWords(String(about ?? q).slice(0, 2000));
+    const turnWords = own.size ? own : gateWords(q);
+    const relevant = (m) => kinds != null || sharesContentWord(turnWords, m.text);
     // Past conversations (episodes) are recalled only when asked for by kind; ordinary recall never mixes them in.
-    const live = list({ limit: MAX_MEMORIES }).filter(m => kinds ? kinds.includes(m.kind) : m.kind !== 'episode');
+    const live = list({ limit: MAX_MEMORIES }).filter(m => kinds ? kinds.includes(m.kind) : m.kind !== 'episode').filter(relevant);
     const cap = Math.max(1, Math.min(Number(limit) || 8, 50));
     // v6.8.7.3 Checkpoint A: "what did we talk about last time?" names no topic, so similarity finds nothing useful.
     // `recent` (only with `kinds`) returns the newest of those kinds by date; no embedding is needed.
@@ -620,7 +652,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       if (p === 'put') { json(200, put(body?.memory, { by: body?.by === 'tai' ? 'tai' : body?.by === 'verifier' ? 'verifier' : 'owner', turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'update') { json(200, { memory: update(String(body?.id ?? ''), { text: body?.text, kind: body?.kind }) }); return true; }
       if (p === 'remove') { json(200, remove(String(body?.id ?? ''))); return true; }
-      if (p === 'search') { json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null })); return true; }
+      if (p === 'search') { json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null, about: typeof body?.about === 'string' ? body.about : null })); return true; }
       if (p === 'used') { const memories = noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null }); json(200, { memories: [...memories], ...(memories.skipped ? { skipped: memories.skipped } : {}) }); return true; }
       // Gate M: the probe kit and the speed check open a window when they start and close it when they end.
       if (p === 'scripted') {
@@ -628,7 +660,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         if (body?.action === 'close') { json(200, { window: closeScripted(body?.id) }); return true; }
         throw invalid('action must be open or close.');
       }
-      if (p === 'correct') { json(200, correct(String(body?.id ?? ''), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
+      if (p === 'correct') { json(200, correct(String(body?.id ?? ''), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null })); return true; }
       if (p === 'forget-noticed') { json(200, forgetNoticed()); return true; }
       if (p === 'probe-expire') { json(200, probeExpire(String(body?.id ?? ''))); return true; }
       if (p === 'probe-aging') { json(200, setProbeAging(body?.allowed)); return true; }

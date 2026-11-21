@@ -313,6 +313,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v688-k2-capability-rows-layout.ts', // K2: the capability rows' layout at 1440 and 2560 px (headless Chrome)
   'tests/live-session/v688-k2-probe-truth.ts',         // K2: side-by-side cannot pass empty, Apple's error codes as counts, the hand-over size matches one bridge request
   'tests/live-session/v688-gate-m-memory.ts',          // M: scripted runs never feed memory, the forget button forgets all TAI picked up, recall scores line up with ids
+  'tests/live-session/v688-gate-m2-recall.ts',         // M2: recall needs a shared word, typed turns are learned, recall says when it gave up, Ty's own memories are his words
   'tests/live-session/v688-p1a-turns.ts',              // P1a: the current-facts reason after the lookup, one working line, Auto from state, a remark turn without memory, a hand-up asks the real question
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */

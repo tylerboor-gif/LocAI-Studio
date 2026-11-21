@@ -1,5 +1,5 @@
 // ── memory/observer.ts (v6.8.5 M7; v6.8.7.3 D2) — feeds TAI's memory from live local TAI sessions only ──
-// Owner's finished turns in a model-backed local mode. Rehearsals (invented dialogue), notes (no model) and remote
+// Owner's finished turns (spoken or typed, v6.8.8 Gate M2) in a model-backed local mode. Rehearsals (invented dialogue), notes (no model) and remote
 // voices are not learned from, matching the telemetry recorder's rule. Everything is queued off the event path.
 //   · "Remember…" is learned at once (learner.ts): a core memory.
 //   · When TAI's reply used a recalled memory, the owner's next turn decides: a correction fixes or deletes it on the spot;
@@ -58,12 +58,18 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         pending = open.length ? { ids: open.map(m => m.id), target: confirmed?.id ?? open[0]!.id } : null;
         return;
       }
-      if (e.type !== 'user.final' || seen.has(e.turnId)) return;
+      /* v6.8.8 Gate M2 (item 2): a typed turn counts like a spoken one. Cause (Ty's typed "Remember that my studio
+         monitors are Mackie Thump Pro XLs" made no memory): only `user.final` (voice) was handled, and typed turns emit
+         `user.typed`, so nothing typed was ever learned, reinforced or corrected. A paired device's turns reach the
+         conversation typed (origin/turnOrigin.ts; it has no spoken path of its own), so they are handled the same.
+         Scripted runs (the speed check types through the composer) stay skipped by the launcher's windows: TAI's own put,
+         reinforcement, and now a correction (sessionStartedAt) from a scripted conversation are refused there. */
+      if ((e.type !== 'user.final' && e.type !== 'user.typed') || seen.has(e.turnId)) return;
       seen.add(e.turnId); if (seen.size > 500) seen.delete(seen.values().next().value!);
       const text = e.text, was = pending; pending = null;
       if (was) {
         const c = correctionOf(text);
-        if (c && was.target) { const target = was.target; later(() => correct(target, c.kind === 'replace' ? c.replacement : null, e.turnId)); return; }   // a correction is not also something to remember
+        if (c && was.target) { const target = was.target; later(() => correct(target, c.kind === 'replace' ? c.replacement : null, e.turnId, s.startedAt)); return; }   // a correction is not also something to remember
         later(() => used(was.ids, { reinforce: true, turnRef: e.turnId, sessionStartedAt: s.startedAt }));   // v6.8.8 Gate M: a scripted conversation reinforces nothing
       }
       later(() => learn(e.turnId, text));

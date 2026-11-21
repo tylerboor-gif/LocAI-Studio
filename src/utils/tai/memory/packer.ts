@@ -45,6 +45,13 @@ export interface ActionRecord { id: string; line: string }
 export const CONFIRM_NOTE = '(you picked this up from conversation and have not checked it. Only when your answer rests on this note, check it with the owner once, briefly, in your own words. When your answer is about anything else, leave this note out and ask nothing about it.)';
 const EPISODES_HEADER = "Past conversations with the owner (TAI's own summaries, newest first, each with its date; \"last time\" means the first one; when you answer from one, say its date, like \"On Friday, November 6, we…\"):";
 export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+/** v6.8.8 Gate M2 (item 4): a memory the owner added himself is packed as his words. Cause (Ty's export of 2026-11-21):
+ *  "My studio monitors are Mackie Thump Pro XLs" (source owner) was packed as bare first-person text, and Apple answered
+ *  with it as its own sentence ("My studio monitors are…"). The short frame says the owner told TAI this. It is counted
+ *  in the line, so the budget holds. The prompts' word for him is used (Block T renames it everywhere at once). */
+export const OWNER_FRAME = 'The owner told you: ';
+export const ownerWords = (m: { source: string; text: string }, body: string): string =>
+  m.source === 'owner' && !/^the owner\b/i.test(body.trim()) ? `${OWNER_FRAME}"${body}"` : body;
 export interface PackOptions { /** the one noticed memory to confirm in passing this turn */ confirmId?: string; /** past conversations recalled for a question about one */ episodes?: readonly MemoryHit[] }
 
 export interface PackedMemory { text: string; ids: string[]; chars: number; basis: 'embedding' | 'keyword' | 'none' }
@@ -77,7 +84,7 @@ export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'f
   for (const h of ordered) {
     if (recorded.has(h.memory.id) || h.memory.kind === 'episode') continue;
     if (ids.length >= budget.items) break;
-    const line = `- ${h.memory.text.length > 280 && rendering === 'compact' ? `${h.memory.text.slice(0, 277)}…` : h.memory.text}${h.memory.id === opts.confirmId ? ` ${CONFIRM_NOTE}` : ''}`;
+    const line = `- ${ownerWords(h.memory, h.memory.text.length > 280 && rendering === 'compact' ? `${h.memory.text.slice(0, 277)}…` : h.memory.text)}${h.memory.id === opts.confirmId ? ` ${CONFIRM_NOTE}` : ''}`;
     if (used + line.length + 1 > budget.chars) continue;
     lines.push(line); ids.push(h.memory.id); used += line.length + 1;
   }

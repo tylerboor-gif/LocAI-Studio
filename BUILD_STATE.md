@@ -12,6 +12,17 @@ Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** name
 - **Moved out of v6.8.8 (Ty, 2026-11-21):** the Desk Lab correctives (capture, push, held, nothing new on a straight-up lift, D1/D1R/D2 first values) go to the iPhone scan track. The desk stages (`desk-1`, `desk-2`, `desk-3`, `desk-3-capture-measure`, `desk-gestures`) are not run again in v6.8.8; Checkpoints D1R and D2 and U3 step 4 are not asked of Ty.
 - **Next owner step:** `npm run probe -- --stage afm-3 --sha <tip>` (no spend, no speaking), then TAI learned shows "Skipped: a scripted run".
 
+# v6.8.8 Gate M2 - TAI recalls what is relevant, learns from typed turns, and says when recall gave up (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · owner check pending)
+
+Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_M2.md`.
+
+- **Item 1:** ordinary recall keeps a memory only when it and the sentence share a content word longer than two letters (the store's stemmed tokenizer; `sharesContentWord`, `gateWords`); the page sends the sentence as `about`; a pointing sentence goes by its topic. Core obeys the same check; `kinds` and `recent` and CORR-03 are unchanged.
+- **Item 2:** the observer handles `user.typed` like `user.final` (learn, reinforce, correct). `correct` takes `sessionStartedAt`; a correction from a scripted conversation is skipped and logged. A paired device's turns arrive as typed turns, so they are learned now.
+- **Item 3:** `route.memory` is never absent when recall was attempted (`basis: 'none'`, `gaveUpAfterMs` when it gave up). The store's `QUERY_EMBED_WAIT_MS` is 350 ms (was 600); the app's `MEMORY_WAIT_MS` stays 500 ms. The dispatcher's one-at-a-time `memory.recall` is not changed.
+- **Item 4:** a memory with source owner is packed as `The owner told you: "…"` inside the same budgets.
+- **Tests:** new `tests/live-session/v688-gate-m2-recall.ts` (in `V688_REGRESSIONS`; claims `v688.m2.recall_needs_a_shared_word`, `v688.m2.typed_turns_count`, `v688.m2.recall_says_when_it_gave_up`, `v688.m2.owner_memories_are_his_words` in `planIntent.ts`). Test results are filled in the gate report by the builder.
+- **Next owner step:** Ty's Gate M2 check (about 5 minutes, no spend, typed), end of GATE_M2.
+
 # v6.8.8 Gate M - TAI's memory learns only from Ty, plus five small probe fixes (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · owner check pending)
 
 Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_M.md`.

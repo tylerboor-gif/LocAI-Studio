@@ -4,6 +4,7 @@
 import { earlyKey, registerEarlyWork, takeEarly } from '../floor/earlyStart';
 import { noteTurnWait, timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { TaiTurnRoute } from '../sessionProtocol';
 import { memorySearch } from './client';
 import { packMemory, dayOf, type PackedMemory, type ActionRecord } from './packer';
 import { activityEntry, activityList, type ActivityEntry } from '../activity/client';
@@ -75,12 +76,16 @@ export async function actionRecords(hits: readonly MemoryHit[], deps: ActionReco
   return Promise.all(verified.map(one));
 }
 
+/** v6.8.8 Gate M2 (item 1): the store keeps a memory only when it shares a content word with the sentence (`about`). A
+ *  pointing sentence ("what about that one?") names nothing itself and is recalled by its topic (D3), so it sends no
+ *  `about` and the store checks against the whole query (the sentence and the topic line). */
+export const aboutOf = (text: string): { about?: string } => (pointingSentence(text) ? {} : { about: text });
 /** v6.8.7.4 D3: `query` is what memory is searched with (the sentence and the conversation's topic line, recallTopic.ts);
  *  the sentence itself (`text`) still decides the calendar filter and whether past conversations are asked about. */
 export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}, turnId?: string, query: string = text): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
-    const r = await search({ text: query, limit: 12 }, signal);
+    const r = await search({ text: query, limit: 12, ...aboutOf(text) }, signal);
     // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TAI's memories of past calendar actions ("Added … to
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
@@ -115,6 +120,12 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
  *  and takes about 60 ms; with the Desk Lab running it took 3.6–7.6 s and held TAI's answer. Past this the turn goes on
  *  without memory (as it does when the store is unreachable) and the record says so (`memory-recall-gave-up`). */
 export const MEMORY_WAIT_MS = 500;
+/** v6.8.8 Gate M2 (item 3): what route.memory says when nothing was recalled. Cause (Ty's round A, 2026-11-21: "What
+ *  monitors do I use in the studio?" recalled nothing and route.memory was absent): a recall that gave up, or found
+ *  nothing, left route.memory out, so the record could not tell "nothing relevant" from "gave up". Now it is always
+ *  there: recalled 0, and when it gave up, after how long. */
+export const noRecall = (ms: number, gaveUp: boolean): NonNullable<TaiTurnRoute['memory']> =>
+  ({ recalled: 0, basis: 'none', ms: Math.round(ms), ids: [], scores: [], ...(gaveUp ? { gaveUpAfterMs: Math.round(ms) } : {}) });
 export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch; waitMs?: number } = {}): T {
   const wrapped = Object.create(responder) as T;
   // v6.8.7.4 D1.4: the memory search may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
@@ -128,7 +139,7 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     const topic = upcomingTopic();
     if (simpleTurn(t) || (pointingSentence(t) && !topic)) return null;
     const query = recallQuery(t, topic);
-    return { query, found: await (opts.search ?? memorySearch)({ text: query, limit: 12 }, signal) };
+    return { query, found: await (opts.search ?? memorySearch)({ text: query, limit: 12, ...aboutOf(t) }, signal) };
   });
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     // v6.8.6.3 Gate S round 3 (TOOLS-01): a simple turn LocAI's rule recognizes (a greeting, arithmetic, a unit conversion, a
@@ -157,13 +168,16 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
       } });
     recalling.catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const waitMs = opts.waitMs ?? MEMORY_WAIT_MS;
+    const waitMs = opts.waitMs ?? MEMORY_WAIT_MS, t0 = performance.now();
     const run = await timedWait(context.currentTurnId, 'memory-recall', Promise.race([recalling, new Promise<null>(r => { timer = setTimeout(() => r(null), waitMs); })]));   // v6.8.7.4 D0: named in the turn record
     clearTimeout(timer);
     if (!run) noteTurnWait(context.currentTurnId, 'memory-recall-gave-up', waitMs);
     const memory = run && run.status === 'ran' ? run.result!.value : null;
-    if (!memory) return responder.respond(text, context);
     let noted = false;
+    if (!memory) {
+      const none = noRecall(run ? performance.now() - t0 : waitMs, !run);
+      return responder.respond(text, { ...context, onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? none }); noted = true; } });
+    }
     const ids = memory.full.ids.slice(0, 12);
     const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}),
       ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores) };

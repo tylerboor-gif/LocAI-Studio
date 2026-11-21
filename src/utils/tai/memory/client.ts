@@ -36,7 +36,8 @@ export const learnedLog = (limit = 100, tier?: 'core' | 'known' | 'noticed') => 
 /** v6.8.7.3 D2: TAI used these memories (reinforce: the owner's next turn was not a correction; confirmed: checked in passing). */
 export const memoryUsed = (ids: string[], opts: { reinforce?: boolean; confirmed?: boolean; turnRef?: string; /** v6.8.8 Gate M: when the conversation started (a scripted one reinforces nothing) */ sessionStartedAt?: number } = {}) => call<{ memories: TaiMemory[]; skipped?: string }>('used', { ids, ...opts }).then(r => r.memories);
 /** "That's wrong" / "forget that" (no replacement) deletes it; "no, it's …" replaces it. */
-export const memoryCorrect = (id: string, replacement: string | null, turnRef?: string) => call<{ corrected: boolean; removed?: boolean; memory?: TaiMemory; reason?: string }>('correct', { id, replacement, ...(turnRef ? { turnRef } : {}) });
+/** v6.8.8 Gate M2: `sessionStartedAt` (when the conversation started): a correction from a scripted conversation is skipped. */
+export const memoryCorrect = (id: string, replacement: string | null, turnRef?: string, sessionStartedAt?: number) => call<{ corrected: boolean; removed?: boolean; memory?: TaiMemory; reason?: string; skipped?: string }>('correct', { id, replacement, ...(turnRef ? { turnRef } : {}), ...(Number.isFinite(sessionStartedAt) ? { sessionStartedAt } : {}) });
 /** v6.8.8 Gate M (item 2): what the forget button would remove — everything TAI picked up by himself. */
 export interface PickedUpCounts { noticed: number; known: number; episodes: number }
 export const memoryPickedUpCounts = () => call<PickedUpCounts>('forget-noticed');
@@ -55,7 +56,8 @@ export const memoryExport = () => call<Record<string, unknown>>('export');
 export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai' | 'verifier'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean; /** v6.8.8 Gate M: a put by 'tai' during a scripted run (memory is null) */ skipped?: string }>('put', { memory, ...opts });
 export const memoryUpdate = (id: string, patch: { text?: string; kind?: TaiMemory['kind'] }) => call<{ memory: TaiMemory }>('update', { id, ...patch }).then(r => r.memory);
 export const memoryRemove = (id: string) => call<{ removed: boolean }>('remove', { id }).then(r => r.removed);
-export const memorySearch = (q: MemoryQuery & { vector?: number[]; model?: string }, signal?: AbortSignal) => call<MemorySearchResult>('search', q, signal);
+/** v6.8.8 Gate M2 (item 1): `about` is the turn's own sentence; the store keeps only memories that share a content word with it. */
+export const memorySearch = (q: MemoryQuery & { vector?: number[]; model?: string; about?: string }, signal?: AbortSignal) => call<MemorySearchResult>('search', q, signal);
 export const memoryImport = (files: Array<{ path: string; body: string }>) => call<{ imported: number; skipped: number }>('import', { files });
 export const memorySetBackend = (backend: 'apple-nl' | 'keyword' | 'browser') => call<MemoryStatus>('backend', { backend });
 /** The owner's switch for the memory probe's aging step; the launcher refuses the route while it is off. */
