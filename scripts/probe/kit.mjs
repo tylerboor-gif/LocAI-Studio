@@ -36,6 +36,7 @@ export function probeListProblems(list) {
     if (!(Number.isFinite(d?.timeoutSec) && d.timeoutSec > 0 && d.timeoutSec <= 3600)) p.push(`${id}: timeoutSec 1..3600`);
     if ('detail' in (d ?? {}) && typeof d.detail !== 'boolean') p.push(`${id}: detail must be true or false`);
     if ('freezes' in (d ?? {}) && typeof d.freezes !== 'boolean') p.push(`${id}: freezes must be true or false`);
+    if ('setup' in (d ?? {}) && typeof d.setup !== 'boolean') p.push(`${id}: setup must be true or false`);
   }
   for (const [stage, ids] of Object.entries(list.stages)) {
     if (!isStage(stage)) p.push(`bad stage name ${stage}`);
@@ -165,16 +166,34 @@ export async function runModuleProbe(def, ctx, { load = m => import(pathToFileUR
  * Run every probe in a stage, in order. Never throws for a probe: a crash is a FAIL with a code.
  * `overrides` lets tests replace a probe's run function by id.
  */
-export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out }) {
+/**
+ * v6.8.8 K2 (item 1) — `--only <step id>` (repeatable). Cause: probe.mjs had no way to run a single step, so Ty walked
+ * past steps that had nothing left to prove. With `only`, a stage runs the named steps and its set-up steps (`"setup":
+ * true` in the probe list: the self-check, the launcher, the builds); every other step is written NOT RUN ·
+ * NOT_SELECTED, so the receipt still names each step of the stage and says it was not run. Returns the problem with
+ * `only` (a step that is not in the stage), or null.
+ */
+export function onlyProblem(list, stage, only) {
+  if (!only?.length) return null;
+  const ids = list.stages[stage] ?? [];
+  const missing = only.filter(id => !ids.includes(id));
+  return missing.length ? `--only ${missing.join(', ')}: not a step of stage ${stage}. Its steps: ${ids.join(', ')}` : null;
+}
+export const isSetupStep = def => def?.setup === true;
+
+export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null }) {
   const ids = list.stages[stage];
   if (!ids) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
+  const problem = onlyProblem(list, stage, only);
+  if (problem) throw new Error(problem);
   mkdirSync(logDir, { recursive: true, mode: 0o700 });
   const results = [];
   for (const id of ids) {
     const def = list.probes[id];
     const t = now();
     let r;
-    if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
+    if (only?.length && !only.includes(id) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
+    else if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
@@ -206,14 +225,16 @@ export function keepUnposted(path) {
 }
 
 /** Everything up to (not including) posting: identity, probes, receipt, comment, privacy check, outbox. */
-export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out }) {
+export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out, only = null }) {
   const { list, sha256: probeListSha256 } = loadProbeList(root, readList ? { read: readList } : undefined);
   if (!list.stages[stage]) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
+  const problem = onlyProblem(list, stage, only);   // before anything runs or is written
+  if (problem) throw new Error(problem);
   const id = gitIdentity(root, { exec });
   const identity = { ...id, expectedCommit: expectedCommit ?? id.commit };
   const startedAt = clock().toISOString();
   const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
-  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, ...(out ? { out } : {}) });
+  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, ...(out ? { out } : {}) });
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;

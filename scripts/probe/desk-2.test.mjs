@@ -93,7 +93,7 @@ test('hand to TAI', async () => {
 
 test('where to start', async () => {
   const r = await whereToStart(ctx(standIn([deskLook({ objects: 4 }), hl(), hl({ number: 3, labelled: false })])));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'WHERE_TO_START_HIGHLIGHTED', { deskLooks: 1, objectsOnPicture: 4, highlights: 2, highlightsKnown: 2, highlightsUnknown: 0, labelled: 1, ownerSawOutline: true, decisions: 0, decidedDesk: 0, decidedObject: 0, decidedNone: 0, decisionFailed: 0, refusedNoVision: 0, refusedNoPicture: 0 }]);
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'WHERE_TO_START_HIGHLIGHTED', { deskLooks: 1, objectsOnPicture: 4, highlights: 2, highlightsKnown: 2, highlightsUnknown: 0, labelled: 1, objectLooks: 0, tookDeskLook: true, tookObjectLook: false, ownerSawOutline: true, decisions: 0, decidedDesk: 0, decidedObject: 0, decidedNone: 0, decisionFailed: 0, refusedNoVision: 0, refusedNoPicture: 0 }]);
   // Why no desk look happened: the decision said none, gave no answer, or the look was refused.
   const dec = (o = {}) => row('desk-decision', { none: true, object: false, desk: false, failed: false, ms: 400, ...o });
   assert.equal(L.classifyWhereToStart([dec()], null).code, 'DECISION_SAID_NO_DESK_LOOK');
@@ -109,13 +109,13 @@ test('where to start', async () => {
 
 test('sides', async () => {
   const r = await sides(ctx(standIn([side({ added: false, sides: 1 }), side({ sides: 3 })])));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'SIDES_ADDED', { tried: 2, added: 1, maxSides: 3, noForeground: 0, onlyHand: 0, tooSmall: 0, tooBig: 0, sliver: 0, noMask: 0, noCopy: 0, medianRatio: -1 }]);
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'SIDES_ADDED', { tried: 2, added: 1, maxSides: 3, noForeground: 0, onlyHand: 0, tooSmall: 0, tooBig: 0, sliver: 0, noMask: 0, mostlyHand: 0, blurry: 0, sameView: 0, nothingNew: 0, noReasonFlag: 1, noCopy: 0, medianRatio: -1 }]);
   assert.deepEqual(pair(L.classifySides([side({ added: false, sides: 1 })])), ['fail', 'NO_SIDE_ADDED']);
   // Why each failed try found nothing, and what it saw against the size at rest (Ty's receipt: 26 tries, 1 added, no why).
   const miss = (o = {}) => side({ added: false, sides: 1, found: false, noForeground: false, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, ratio: -1, ...o });
   const why = L.classifySides([side(), miss({ onlyHand: true, ratio: 0.1 }), miss({ onlyHand: true, ratio: 0.2 }), miss({ tooSmall: true, ratio: 0.05 }), miss({ tooBig: true, ratio: 7.5 }),
     miss({ sliver: true, ratio: 0.4 }), miss({ noForeground: true, ratio: 0 }), miss({ noMask: true }), miss({ found: true, sides: 0 })]);
-  assert.deepEqual([...pair(why), why.metrics], ['pass', 'SIDES_ADDED', { tried: 9, added: 1, maxSides: 2, noForeground: 1, onlyHand: 2, tooSmall: 1, tooBig: 1, sliver: 1, noMask: 1, noCopy: 1, medianRatio: 0.15 }]);
+  assert.deepEqual([...pair(why), why.metrics], ['pass', 'SIDES_ADDED', { tried: 9, added: 1, maxSides: 2, noForeground: 1, onlyHand: 2, tooSmall: 1, tooBig: 1, sliver: 1, noMask: 1, mostlyHand: 0, blurry: 0, sameView: 0, nothingNew: 0, noReasonFlag: 0, noCopy: 1, medianRatio: 0.15 }]);
   assert.equal(L.classifySides([miss({ tooBig: true, ratio: 7 }), miss({ tooBig: true, ratio: 9 }), miss({ noMask: true })]).metrics.medianRatio, 8, 'only failed tries that measured one');
   assert.deepEqual(pair(L.classifySides([])), ['not-run', 'NO_SIDE_TRIED']);
 });

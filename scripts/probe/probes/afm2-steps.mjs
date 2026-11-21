@@ -149,16 +149,32 @@ export async function runPcc(ctx, { invokeSenses = senses } = {}) {
 }
 
 // ── picture-compare ─────────────────────────────────────────────────────────────────────────────────────────────
-export const COMPARE_FIELDS = ['looks', 'appleScaled', 'qwenAsked', 'qwenAnswered', 'qwenMarked', 'qwenRight', 'qwenMedianMs', 'qwenWorstMs', 'appleAsked', 'appleAnswered', 'appleMarked', 'appleRight', 'appleMedianMs', 'appleWorstMs'];
+export const COMPARE_FIELDS = ['looks', 'appleScaled', 'qwenAsked', 'qwenAnswered', 'qwenMarked', 'qwenRight', 'qwenMedianMs', 'qwenWorstMs', 'appleAsked', 'appleAnswered', 'appleMarked', 'appleRight', 'appleMedianMs', 'appleWorstMs', 'appleFailed'];
 export const COMPARE_WAIT_MS = 20 * 60_000;
-const compareDone = r => r && r.appleAsked > 0 && r.appleMarked >= r.appleAnswered && r.qwenMarked >= r.qwenAnswered;
+/* v6.8.8 K2 (item 4) — the side-by-side cannot pass empty. Cause: on Ty's run the step returned pass MARKED with looks 1
+   and every answered, marked and right count 0: "every answered answer is marked" held for zero answers. Done now also
+   needs at least one marked answer from each model. The wait also ends when Apple was put every look and answered none
+   (nothing more can come; the receipt says why). */
+const ERROR_KEY = /^appleError[A-Z][A-Za-z0-9]{0,29}$/;
+const appleGaveUp = r => r && r.appleAsked > 0 && r.appleAsked >= r.looks && !(r.appleAnswered > 0);
+const compareDone = r => r && r.appleAsked > 0 && r.appleMarked >= r.appleAnswered && r.qwenMarked >= r.qwenAnswered && r.appleMarked >= 1 && r.qwenMarked >= 1;
+/** Apple's most frequent error code in the row (`appleErrorGuardrailRefusal` → `GUARDRAIL_REFUSAL`), or null. Pure. */
+export function appleErrorOf(row) {
+  const top = Object.entries(row ?? {}).filter(([k, v]) => ERROR_KEY.test(k) && Number.isFinite(v) && v > 0).sort((a, b) => b[1] - a[1])[0];
+  return top ? top[0].slice('appleError'.length).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase() : null;
+}
 
 /** The page's newest `picture-compare` row (numbers only) into a result. Pure. */
 export function compareResult(row) {
   if (!row) return { status: 'not-run', code: 'NO_PICTURE_COMPARE_ROW' };
   const metrics = {};
   for (const k of COMPARE_FIELDS) metrics[k] = Number.isFinite(row[k]) ? Math.round(row[k]) : -1;
+  for (const [k, v] of Object.entries(row)) if (ERROR_KEY.test(k) && Number.isFinite(v) && v > 0) metrics[k] = Math.round(v);
   if (!(metrics.appleAsked > 0)) return { status: 'not-run', code: 'APPLE_NOT_ASKED', metrics };
+  if (!(metrics.appleAnswered > 0)) return { status: 'not-run', code: 'APPLE_DID_NOT_ANSWER', metrics, detail: { appleError: appleErrorOf(row) ?? 'NOT_RECORDED' } };
+  if (!(metrics.qwenAnswered > 0)) return { status: 'not-run', code: 'QWEN_DID_NOT_ANSWER', metrics };
+  const apple = metrics.appleMarked >= 1, qwen = metrics.qwenMarked >= 1;
+  if (!apple || !qwen) return { status: 'not-run', code: !apple && !qwen ? 'NO_MARKED_ANSWER_FROM_EITHER_MODEL' : !apple ? 'NO_MARKED_APPLE_ANSWER' : 'NO_MARKED_QWEN_ANSWER', metrics };
   return { status: 'pass', code: compareDone(metrics) ? 'MARKED' : 'PARTLY_MARKED', metrics };
 }
 
@@ -170,9 +186,9 @@ export async function runCompare(ctx, { read = newestRow } = {}) {
   for (;;) {
     const r = await read(c, 'picture-compare');
     row = r?.metrics ?? null;
-    if (compareDone(row) || !ctx.ask || now() - t0 >= limit) break;
+    if (compareDone(row) || appleGaveUp(row) || !ctx.ask || now() - t0 >= limit) break;
     if (now() - t0 >= nextSay) {
-      say(ctx, `THIS STEP IS WAITING FOR YOU (up to ${Math.round(limit / 60_000)} minutes): in LocAI › Hub › Decision Lab › TAI's models › Workbench › Try Apple on a picture, press "Ask Apple about all of them" and mark each answer Right or Wrong. ${row ? 'A reading arrived; some answers are not marked yet.' : 'No reading for this commit yet.'}`);
+      say(ctx, `THIS STEP IS WAITING FOR YOU (up to ${Math.round(limit / 60_000)} minutes): in LocAI › Hub › Decision Lab › TAI's models › Workbench › Try Apple on a picture, press "Ask Apple about all of them" and mark each answer Right or Wrong (at least one of Apple's and one of Qwen's). ${row ? 'A reading arrived; some answers are not marked yet.' : 'No reading for this commit yet.'}`);
       nextSay += ctx.sayEveryMs ?? 60_000;
     }
     await (ctx.sleep ?? (ms => new Promise(res => setTimeout(res, ms))))(ctx.everyMs ?? 5_000);

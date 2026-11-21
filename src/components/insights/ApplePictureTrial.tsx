@@ -6,11 +6,15 @@
 // says so. The single-look side-by-side became a table of the last eight desk looks (PictureCompare.tsx).
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
 import { lastLook, lastLookVersion, subscribeLastLook } from '../../utils/tai/senses/lastLook';
-import { Button, ButtonRow, Readout, ReadoutGrid, Select, Surface, SurfaceHead, TextArea } from '../ui';
+import { Button, ButtonRow, Readout, ReadoutGrid, Segmented, Surface, SurfaceHead, TextArea } from '../ui';
 import { askApplePictureAnySize, BUILT_IN_PICTURES, fittedFromDataUri, readDroppedPicture, type ApplePictureOutcome, type PictureImage } from '../../utils/tai/bench/applePicture';
 import { PictureCompare } from './PictureCompare';
 
 const DROPPED = 'dropped', LOOK = 'last-look';
+/* v6.8.8 K2 (item 8b): the picture picker is the shared Segmented control in its one-line `fill` form, as the Apple Cloud
+   card uses (TaiCloudLanes.tsx). Cause: it was a caret dropdown (the shared Select), against Ty's rule. Seven choices share
+   one line, so each has a short name here; the preview's description keeps the full one. */
+const SHORT: Readonly<Record<string, string>> = { [LOOK]: 'Last look', 'red-circle': 'Circle', 'blue-square': 'Square', 'word-locai': 'Word', 'three-triangles': 'Triangles', 'arrow-left': 'Arrow', [DROPPED]: 'Yours' };
 const seconds = (ms: number) => (ms / 1000).toFixed(1);
 
 export function ApplePictureTrial() {
@@ -38,7 +42,7 @@ export function ApplePictureTrial() {
   const builtIn = BUILT_IN_PICTURES.find(p => p.id === choice) ?? null;
   const image: PictureImage | null = choice === LOOK ? (look && lookImage?.at === look.at ? lookImage.image : null) : choice === DROPPED ? dropped?.image ?? null : builtIn?.image ?? null;
   const preview = choice === LOOK ? look?.dataUri ?? null : choice === DROPPED ? (dropped ? `data:${dropped.image.mime};base64,${dropped.image.base64}` : null) : builtIn?.dataUrl ?? null;
-  const options = [...(look ? [{ value: LOOK, label: 'The last desk look’s picture' }] : []), ...BUILT_IN_PICTURES.map(p => ({ value: p.id, label: p.label })), ...(dropped ? [{ value: DROPPED, label: 'Your picture' }] : [])];
+  const options = [...(look ? [{ id: LOOK, label: SHORT[LOOK]! }] : []), ...BUILT_IN_PICTURES.map(p => ({ id: p.id, label: SHORT[p.id] ?? p.label })), ...(dropped ? [{ id: DROPPED, label: SHORT[DROPPED]! }] : [])];
 
   const choose = (id: string) => {
     setChoice(id); setOutcome(null);
@@ -67,7 +71,7 @@ export function ApplePictureTrial() {
       <SurfaceHead title="Try Apple on a picture" help="Ask Apple's on-device model one question about one picture and see how long it takes." />
       <p className="ins-fine" data-wb-picture-trial>A trial. TAI's conversations still send pictures to Qwen.</p>
       <div className="wb-control">
-        <Select label="Picture" value={choice} options={options} onChange={choose} width="md" data-wb-picture-choice />
+        <div data-wb-picture-choice><Segmented fill label="Picture" tabs={options} value={choice} onChange={choose} /></div>
         <Button variant="quiet" onClick={() => file.current?.click()} data-wb-picture-pick>Choose a picture…</Button>
         <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={e => void take(e.target.files?.[0])} data-wb-picture-file />
       </div>

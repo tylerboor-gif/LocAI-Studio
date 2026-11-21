@@ -4,6 +4,7 @@
   "probes": {
     "kit-self-check": {
       "title": "Probe kit can see the checkout",
+      "setup": true,
       "kind": "module",
       "module": "scripts/probe/probes/self-check.mjs",
       "platform": "any",
@@ -11,6 +12,7 @@
     },
     "locai-launcher": {
       "title": "Running LocAI launcher answers",
+      "setup": true,
       "kind": "module",
       "module": "scripts/probe/probes/launcher.mjs",
       "platform": "any",
@@ -29,6 +31,7 @@
     },
     "native-apps-build": {
       "title": "LocAI Voice, LocAI Senses and LocAI Browser build",
+      "setup": true,
       "kind": "module",
       "module": "scripts/probe/probes/native-apps-build.mjs",
       "requires": [
@@ -225,6 +228,7 @@
     },
     "os-build": {
       "title": "OS check: macOS version and build, and the toolchain that builds the native apps (Command Line Tools, SDK, Swift)",
+      "setup": true,
       "kind": "module",
       "module": "scripts/probe/probes/os-build.mjs",
       "platform": "darwin",
@@ -400,6 +404,7 @@
     },
     "senses-sdk27-build": {
       "title": "LocAI Senses built with SDK 27 on and running the SDK 27 path",
+      "setup": true,
       "kind": "module",
       "module": "scripts/probe/probes/senses-sdk27-build.mjs",
       "platform": "darwin",
@@ -1158,6 +1163,7 @@
     "hub-tai": ["kit-self-check", "locai-launcher", "hub-tai-start", "hub-tai-answer"],
     "hub-save": ["kit-self-check", "locai-launcher", "hub-save-run"],
     "talk-1": ["kit-self-check", "locai-launcher", "native-apps-build", "talk", "talk-waits", "light-facts", "desk2-what-is-this", "desk2-where-to-start"],
-    "afm-2": ["kit-self-check", "os-build", "locai-launcher", "native-apps-build", "senses-sdk27-build", "afm2-pcc-as-model", "afm2-tools-per-profile", "afm2-modifiers", "afm2-tool-call-hook", "afm2-history-transform", "afm2-continuity", "afm2-switch-cost", "afm2-picture-in-session", "afm2-picture-compare"]
+    "afm-2": ["kit-self-check", "os-build", "locai-launcher", "native-apps-build", "senses-sdk27-build", "afm2-pcc-as-model", "afm2-tools-per-profile", "afm2-modifiers", "afm2-tool-call-hook", "afm2-history-transform", "afm2-continuity", "afm2-switch-cost", "afm2-picture-in-session", "afm2-picture-compare"],
+    "open-1": ["kit-self-check", "locai-launcher", "native-apps-build", "talk", "talk-waits", "light-facts", "desk2-where-to-start", "afm2-picture-compare"]
   }
 }

@@ -111,7 +111,7 @@ await provesAsync({ ...C, id: 'v688.p0.side_by_side_on_the_last_eight_desk_looks
     assert.match(m.q('[data-wb-compare-total="apple"]')?.textContent ?? '', /Apple: 1 right of 8 asked \(6 not marked yet\) · median 0\.0 s/);
     assert.match(m.q('[data-wb-compare-total="qwen"]')?.textContent ?? '', /Qwen: 1 right of 8 asked \(1 not marked yet\) · median 5\.1 s/);
     const row = pictureCompareRow(recentLooks());
-    assert.deepEqual(row, { looks: 8, appleScaled: 0, qwenAsked: 8, qwenAnswered: 2, qwenMarked: 1, qwenRight: 1, qwenMedianMs: 5100, qwenWorstMs: 6000, appleAsked: 8, appleAnswered: 8, appleMarked: 2, appleRight: 1, appleMedianMs: 40, appleWorstMs: 40 });
+    assert.deepEqual(row, { looks: 8, appleScaled: 0, qwenAsked: 8, qwenAnswered: 2, qwenMarked: 1, qwenRight: 1, qwenMedianMs: 5100, qwenWorstMs: 6000, appleAsked: 8, appleAnswered: 8, appleMarked: 2, appleRight: 1, appleMedianMs: 40, appleWorstMs: 40, appleFailed: 0 });
     assert.ok(Object.values(row).every(v => typeof v === 'number'), 'the probe row is numbers only: no picture, question or answer');
     await click(m.q('[data-wb-compare-forget]'));
     assert.equal(recentLooks().length, 0); assert.equal(m.q('[data-wb-compare]'), null, 'Forget clears every look and mark');

@@ -73,6 +73,31 @@ export function sentenceWait(records) {
   const last = firstSoundMs(rs.at(-1)); if (last != null) out.lastRecordSoundMs = Math.round(last);
   return out;
 }
+/* v6.8.8 K2 (item 3) — the answer's time. Cause: turn-measures.mjs firstSoundMs is the acknowledgment or the answer,
+   whichever came first; on Ty's run turn 1 read 5,696 ms while the answer began 15.8 s after the reply started. The
+   acknowledgment (`ackOut`) and the answer (`firstAudioOut`) are each measured from the same close as sentenceWait (the
+   first record's end of speech), and the record that gave the answer (else the last record) lists each named wait it
+   carries (name and ms, summed by name, largest first). Pure; a number that cannot be measured is left out. */
+export function sentenceAnswer(records) {
+  const rs = Array.isArray(records) ? records : [], out = { waits: [] };
+  if (!rs.length) return out;
+  const close = closeOf(rs[0]), after = (xs) => xs.filter((t) => Number.isFinite(t) && close != null && t >= close);
+  const acks = after(rs.map((r) => r?.stages?.ackOut)), answers = after(rs.map((r) => r?.stages?.firstAudioOut));
+  if (acks.length) out.ackMs = Math.round(Math.min(...acks) - close);
+  if (answers.length) out.answerMs = Math.round(Math.min(...answers) - close);
+  out.waits = namedWaits(answers.length ? rs.find((r) => r?.stages?.firstAudioOut === Math.min(...answers)) : rs.at(-1));
+  return out;
+}
+/** Pure: a record's named waits as [name, ms] (summed by name, largest first). A name that is not a plain wait name is left out. */
+export function namedWaits(r) {
+  const by = new Map();
+  for (const w of Array.isArray(r?.waits) ? r.waits : []) if (w && /^[a-z][a-z0-9-]{0,30}$/.test(String(w.name)) && Number.isFinite(w.ms) && w.ms >= 0) by.set(w.name, (by.get(w.name) ?? 0) + w.ms);
+  return [...by.entries()].sort((a, b) => b[1] - a[1]);
+}
+const camel = (name) => name.split('-').map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join('');
+/** The receipt carries at most 64 numbers (receipt.mjs): the named waits share what the fixed numbers leave, taken in
+ *  turns (each sentence's largest first), and `waitsLeftOut` says how many did not fit. */
+const RECEIPT_METRICS = 64;
 const sentences = (records) => {
   const rs = (Array.isArray(records) ? records : []).filter((r) => r && (r.stages?.speechEnd != null || r.finish || r.text?.prompt)).sort((a, b) => a.at - b.at);
   const by = new Map(TALK.map((s) => [s.id, []]));
@@ -84,10 +109,14 @@ const sentences = (records) => {
 export function waitMetrics(records) {
   const { by } = sentences(records), m = { scripted: [...by.values()].filter((x) => x.length).length };
   let duplicates = 0, silent = 0, worst = null;
+  const named = [];
   for (const s of TALK) {
     const w = sentenceWait(by.get(s.id));
     m[`${s.id}Records`] = w.records;
     put(m, `${s.id}WaitMs`, w.waitMs); put(m, `${s.id}SettleWaitMs`, w.settleWaitMs); put(m, `${s.id}CancelledBeforeSound`, w.cancelledBeforeSound); put(m, `${s.id}LastRecordSoundMs`, w.lastRecordSoundMs);
+    const a = sentenceAnswer(by.get(s.id));
+    put(m, `${s.id}AckMs`, a.ackMs); put(m, `${s.id}AnswerMs`, a.answerMs);
+    named.push(a.waits.map(([name, ms]) => [`${s.id}Wait${camel(name)}Ms`, ms]));
     // Every sentence should make one record. t1 is said with a pause, so it may also be its first half and then the rest
     // (or the whole sentence): what counts against it is the same piece twice.
     if (s.id === 't1') {
@@ -99,6 +128,10 @@ export function waitMetrics(records) {
     if (w.waitMs != null) worst = Math.max(worst ?? 0, w.waitMs);
   }
   m.extraRecords = duplicates; m.cancelledBeforeSound = silent; put(m, 'worstWaitMs', worst);
+  const total = named.reduce((n, xs) => n + xs.length, 0);
+  let room = RECEIPT_METRICS - Object.keys(m).length - 1, kept = 0;
+  for (let i = 0; room > 0 && named.some((xs) => i < xs.length); i++) for (const xs of named) if (room > 0 && i < xs.length) { put(m, xs[i][0], xs[i][1]); room--; kept++; }
+  m.waitsLeftOut = total - kept;
   return m;
 }
 /** Pure: the verdict of `talk-waits`. A sentence that made more records than it should is the fault item 1 fixed. */

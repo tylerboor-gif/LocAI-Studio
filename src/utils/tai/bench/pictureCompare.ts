@@ -50,18 +50,32 @@ export function compareTotals(looks: readonly LastLook[], entryOf: (at: number) 
   };
 }
 
-/** The probe's row: numbers only. */
+/** The probe's row: numbers only. v6.8.8 K2 (item 4): `appleFailed` counts Apple's tries that ended in an error, and
+ *  one `appleError<Code>` count per error code (the code in the key's name, e.g. `appleErrorGuardrailRefusal`), so the
+ *  receipt can say why Apple did not answer without the row carrying any text. */
 export interface PictureCompareRow {
   looks: number; appleScaled: number;
   qwenAsked: number; qwenAnswered: number; qwenMarked: number; qwenRight: number; qwenMedianMs: number; qwenWorstMs: number;
   appleAsked: number; appleAnswered: number; appleMarked: number; appleRight: number; appleMedianMs: number; appleWorstMs: number;
+  appleFailed: number;
+  [appleErrorCode: `appleError${string}`]: number;
+}
+/** An error code as the tail of a metric name: `guardrail-refusal` → `GuardrailRefusal`; anything else → `Other`. Pure. */
+export function errorKeyOf(code: string): string {
+  const parts = String(code ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const k = parts.map(x => x.charAt(0).toUpperCase() + x.slice(1)).join('');
+  return /^[A-Z][A-Za-z0-9]{0,29}$/.test(k) ? k : 'Other';
 }
 export function pictureCompareRow(looks: readonly LastLook[], entryOf: (at: number) => Readonly<Entry> = compareEntry): PictureCompareRow {
   const t = compareTotals(looks, entryOf), n = (v: number | null) => v ?? -1;
+  const failed = looks.map(l => entryOf(l.at).apple?.outcome).filter((o): o is Extract<ApplePictureOutcome, { ok: false }> => !!o && !o.ok);
+  const errors: Record<`appleError${string}`, number> = {};
+  for (const o of failed) { const k = `appleError${errorKeyOf(o.code)}` as const; errors[k] = (errors[k] ?? 0) + 1; }
   return {
     looks: looks.length, appleScaled: looks.filter(l => entryOf(l.at).apple?.scaled).length,
     qwenAsked: t.qwen.asked, qwenAnswered: t.qwen.answered, qwenMarked: t.qwen.marked, qwenRight: t.qwen.right, qwenMedianMs: n(t.qwen.medianMs), qwenWorstMs: n(t.qwen.worstMs),
     appleAsked: t.apple.asked, appleAnswered: t.apple.answered, appleMarked: t.apple.marked, appleRight: t.apple.right, appleMedianMs: n(t.apple.medianMs), appleWorstMs: n(t.apple.worstMs),
+    appleFailed: failed.length, ...errors,
   };
 }
 /** Stores the row in LocAI's local telemetry store (loopback) when it changed; only once Apple was asked at least once. */

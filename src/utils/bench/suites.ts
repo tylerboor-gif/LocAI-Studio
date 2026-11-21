@@ -308,6 +308,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-u3-turns.ts',               // U3: the turn corrective (Activity reads, desk switch, memory header, remark rule, spoken style, where-to-start)
   'tests/mounted-ui/v688-p0-workbench-today.tsx',       // P0: Workbench takes any picture, side-by-side on the last eight desk looks, finished jobs leave Today
   'tests/live-session/v688-p0-picture-exchange.ts',    // P0: a picture of any size reaches Apple through the exchange directory and is deleted
+  'tests/live-session/v688-k2-probe-truth.ts',         // K2: side-by-side cannot pass empty, Apple's error codes as counts, the hand-over size matches one bridge request
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
