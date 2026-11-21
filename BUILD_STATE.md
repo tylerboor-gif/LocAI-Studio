@@ -1,3 +1,10 @@
+# v6.8.8 Block P, P1b - Apple's Dynamic Profiles and the turn judgement (IN PROGRESS · item 0 pushed · Linux only · NOT RELEASED · NOT QUALIFIED)
+
+Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac.** Details: `docs/build-contract/v6.8.8/GATE_P1B.md`.
+
+- **Item 0 (pushed first):** probe part `afm3-permissive-split` in stage `afm-3`: four small programs, each with its own 20 s limit, that say which Permissive route works (a profile on the permissive model without and with a tool; a session with dynamic instructions without and with a tool). Not run yet; Ty's step is in GATE_P1B.
+- **Items 1 to 5:** not pushed yet.
+
 # v6.8.8 Block P, P1a - how a turn reaches Apple (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · owner step pending)
 
 Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. **Swift not compiled anywhere yet** (no `swiftc` in the container; the sandbox Mac compiles LocAI Senses on push; the `afm-3` programs compile only on Ty's Mac). Details: `docs/build-contract/v6.8.8/GATE_P1A.md`.

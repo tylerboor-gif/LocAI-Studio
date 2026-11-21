@@ -400,7 +400,10 @@ export function compileAndRun(ctx, caseId, variant, { runTimeoutMs = 240_000, st
   const runMs = Date.now() - t1;
   writeFileSync(join(dir, `${name}.run.txt`), `${r.stderr ?? ''}`, { mode: 0o600 });
   const out = resultOf(r.stdout);
-  return { compiled: true, compileMs, ran: !!out, runMs, out, runCode: out ? null : r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGTERM' ? 'RUN_TIMED_OUT' : `RUN_EXIT_${r.status ?? 'SIGNAL'}` };
+  // v6.8.8 P1b (item 0): `timedOut` and `exit` are reported even when a result line was written (a program that writes its
+  // result as it goes and then hangs still has one).
+  const timedOut = r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGTERM';
+  return { compiled: true, compileMs, ran: !!out, runMs, out, timedOut, exit: r.status ?? null, runCode: out ? null : timedOut ? 'RUN_TIMED_OUT' : `RUN_EXIT_${r.status ?? 'SIGNAL'}` };
 }
 
 /** Error parts {type, case, domain, code} → metrics (code) and detail (names), under a prefix. */

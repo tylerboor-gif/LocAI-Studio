@@ -362,6 +362,107 @@ export function permissiveProgram() {
 ` };
 }
 
+// ── c2. afm3-permissive-split (v6.8.8 P1b item 0) ───────────────────────────────────────────────────────────────
+// Cause it answers: part c hung (RUN_TIMED_OUT at 90 s on d41f15ae) and wrote its result only at the end, so the receipt
+// could not say which variant hung. Here every variant is its own program with its own 20 s limit, and each program
+// writes its result line before every ask ("<key>Started") and after it, so a hang names the ask it hung in.
+//   a. profile-bare: Profile { Instructions }.model(permissive), no tools: one plain ask.
+//   b. profile-tool: the same with one stub tool: a plain ask, then an ask that needs the tool.
+//   c. dynamic-bare: LanguageModelSession(model: permissive, dynamicInstructions:), a conditional instruction block off for
+//      the first ask and on for the second: first-word time of each.
+//   d. dynamic-tool: as c, and the conditional block also carries the stub tool; a third ask needs the tool.
+// Spellings beyond afm-2/afm-3 (from Apple's "Composing dynamic sessions with instructions and profiles" and the
+// LanguageModelSession reference): `struct X: DynamicInstructions { var body: some DynamicInstructions { ... } }` with a
+// plain `if`, and `init(model:dynamicInstructions:history:)`. The reference lists `history:`; the article's listing leaves
+// it (and the model) out, so two spellings are tried in order: without `history:`, then with an empty one.
+export const SPLIT_VARIANTS = Object.freeze(['profileBare', 'profileTool', 'dynamicBare', 'dynamicTool']);
+export const SPLIT_RUN_TIMEOUT_MS = 20_000;
+const SPLIT_COMMON = `
+let PERMISSIVE = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+let PLAIN_ASK = "What is 2 plus 3? Reply with only the number."
+let SECOND_ASK = "What is 4 plus 4? Reply with only the number."
+let TOOL_ASK = "Use the probe_lookup tool to look up the word blue. Then reply with the single word done."
+@available(macOS 27.0, *)
+@MainActor func afm3SplitAsk(_ session: LanguageModelSession, _ key: String, _ prompt: String, _ expect: String, _ out: inout [String: Any]) async {
+    out[key + "Started"] = true
+    afm2Emit(out)
+    let t0 = afm2Now()
+    var first = -1.0
+    var text = ""
+    do {
+        for try await snapshot in session.streamResponse(to: prompt, options: afm2Options(24)) {
+            if first < 0 && !snapshot.content.isEmpty { first = afm2Now() - t0 }
+            text = snapshot.content
+        }
+        out[key + "Answered"] = true; out[key + "Correct"] = afm2Has(text, expect); out[key + "FirstMs"] = Int(first)
+    } catch { out[key + "Answered"] = false; out[key + "Error"] = afm2ErrorParts(error) }
+    out[key + "Ms"] = Int(afm2Now() - t0)
+    afm2Emit(out)
+}
+func afm3SplitTool(_ calls: AFM2Counter) throws -> AFM3StubTool {
+    try AFM3StubTool(decl: ["name": "probe_lookup", "description": "Returns a short line for a word.", "fields": [["name": "word", "kind": "string", "description": "A word"]]], counter: calls)
+}
+`;
+const SPLIT_DONE = `    out["done"] = true
+    afm2Emit(out)`;
+export function permissiveSplitPrograms() {
+  const profile = (tool) => ({ id: 'main', body: SPLIT_COMMON + `
+@available(macOS 27.0, *)
+@MainActor func afm2Run() async {
+    guard afm2Ready() else { afm2Emit(["outcome": "model-unavailable"]); return }
+    var out: [String: Any] = ["outcome": "ran", "done": false]
+${tool ? `    let calls = AFM2Counter()
+    let tool: AFM3StubTool
+    do { tool = try afm3SplitTool(calls) } catch { afm2Emit(["outcome": "schema-failed", "error": afm2ErrorParts(error)]); return }
+    let profile = LanguageModelSession.Profile {
+        Instructions("Answer briefly.")
+        tool
+    }.model(PERMISSIVE)` : `    let profile = LanguageModelSession.Profile { Instructions("Answer briefly.") }.model(PERMISSIVE)`}
+    out["opening"] = true
+    afm2Emit(out)
+    let session = LanguageModelSession(profile: profile)
+    out["opened"] = true
+    await afm3SplitAsk(session, "plain", PLAIN_ASK, "5", &out)
+${tool ? `    await afm3SplitAsk(session, "tool", TOOL_ASK, "done", &out)
+    out["toolCalls"] = calls.count
+` : ''}${SPLIT_DONE}
+}
+` });
+  const dynamic = (tool) => [{ id: 'short', session: 'LanguageModelSession(model: PERMISSIVE, dynamicInstructions: AFM3Split(mode: mode' + (tool ? ', tool: tool' : '') + '))' },
+    { id: 'history', session: 'LanguageModelSession(model: PERMISSIVE, dynamicInstructions: AFM3Split(mode: mode' + (tool ? ', tool: tool' : '') + '), history: [Transcript.Entry]())' }].map(({ id, session }) => ({ id, body: SPLIT_COMMON + `
+@available(macOS 27.0, *)
+struct AFM3Split: DynamicInstructions {
+    let mode: AFM2Mode
+${tool ? '    let tool: AFM3StubTool\n' : ''}    var body: some DynamicInstructions {
+        Instructions("Answer briefly.")
+        if mode.current == "on" {
+            Instructions("Working state: planning.")
+${tool ? '            tool\n' : ''}        }
+    }
+}
+@available(macOS 27.0, *)
+@MainActor func afm2Run() async {
+    guard afm2Ready() else { afm2Emit(["outcome": "model-unavailable"]); return }
+    var out: [String: Any] = ["outcome": "ran", "done": false]
+    let mode = AFM2Mode("off")
+${tool ? `    let calls = AFM2Counter()
+    let tool: AFM3StubTool
+    do { tool = try afm3SplitTool(calls) } catch { afm2Emit(["outcome": "schema-failed", "error": afm2ErrorParts(error)]); return }
+` : ''}    out["opening"] = true
+    afm2Emit(out)
+    let session = ${session}
+    out["opened"] = true
+    await afm3SplitAsk(session, "off", PLAIN_ASK, "5", &out)
+    mode.set("on")
+    await afm3SplitAsk(session, "on", SECOND_ASK, "8", &out)
+${tool ? `    await afm3SplitAsk(session, "tool", TOOL_ASK, "done", &out)
+    out["toolCalls"] = calls.count
+` : ''}${SPLIT_DONE}
+}
+` }));
+  return { profileBare: [profile(false)], profileTool: [profile(true)], dynamicBare: dynamic(false), dynamicTool: dynamic(true) };
+}
+
 // ── d. afm3-guided-light ────────────────────────────────────────────────────────────────────────────────────────
 const LIGHT_JUDGE = (t) => `
 let LIGHT = afm3Text("${b64(t.light)}")

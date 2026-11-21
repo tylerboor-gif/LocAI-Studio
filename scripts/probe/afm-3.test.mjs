@@ -9,9 +9,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RESULT_TAG, programSource } from './probes/afm2-lib.mjs';
 import { AFM3_PRELUDE, appCode, stageText, schemaWith, CANDIDATE_DESCRIPTION, FRESH_QUESTIONS, STALE_QUESTIONS, LOCKER, SYNTHETIC_MEMORIES,
-  switchRealProgram, oneSessionPrograms, permissiveProgram, guidedTextProgram, guidedSchemaProgram, decideWarmPrograms } from './probes/afm3-lib.mjs';
+  switchRealProgram, oneSessionPrograms, permissiveProgram, guidedTextProgram, guidedSchemaProgram, decideWarmPrograms, permissiveSplitPrograms, SPLIT_VARIANTS } from './probes/afm3-lib.mjs';
 import { judgeSwitchReal, judgeOneSession, judgePermissive, judgeGuided, lightCounts, freshCounts, judgeFresh, judgeDecideWarm, judgeQwen,
-  runSwitchReal, runOneSession, runPermissive, runGuided, runFreshField, runDecideWarm, runQwenContention } from './probes/afm3-steps.mjs';
+  runSwitchReal, runOneSession, runPermissive, runGuided, runFreshField, runDecideWarm, runQwenContention, runPermissiveSplit, splitVerdict, judgeSplit } from './probes/afm3-steps.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT } from './kit.mjs';
 
@@ -33,10 +33,10 @@ const ctxOf = (mac, o = {}) => ({ root: mkdtempSync(join(tmpdir(), 'afm3-')), pl
 const clean = (id, r) => sanitizeResult(id, r, { allowDetail: true });
 const numbersOnly = (r) => { for (const [k, v] of Object.entries(r.metrics ?? {})) { assert.match(k, METRIC); assert.ok(typeof v === 'number' || typeof v === 'boolean', k); } };
 
-test('the stage: setup steps, then the seven parts, each with its module', () => {
+test('the stage: setup steps, then the parts, each with its module', () => {
   const { list } = loadProbeList(KIT_ROOT);
   assert.deepEqual(list.stages['afm-3'], ['kit-self-check', 'os-build', 'locai-launcher', 'native-apps-build', 'senses-sdk27-build',
-    'afm3-switch-real', 'afm3-one-session', 'afm3-permissive-profile', 'afm3-guided-light', 'afm3-fresh-field', 'afm3-decide-warm', 'afm3-qwen-contention']);
+    'afm3-switch-real', 'afm3-one-session', 'afm3-permissive-profile', 'afm3-permissive-split', 'afm3-guided-light', 'afm3-fresh-field', 'afm3-decide-warm', 'afm3-qwen-contention']);
   for (const id of list.stages['afm-3'].filter(s => s.startsWith('afm3-'))) { assert.ok(existsSync(join(KIT_ROOT, list.probes[id].module)), id); assert.equal(list.probes[id].detail, true); }
 });
 
@@ -47,7 +47,7 @@ test("the programs are complete and carry the app's own text; probe text is synt
   assert.ok(text.prompts.memory.fact.includes(SYNTHETIC_MEMORIES[0]) && !text.prompts.bare.fact.includes(SYNTHETIC_MEMORIES[0]));
   assert.ok(text.prompts.memory.fact.includes(app.APPLE_EXIT_LINE) && !text.prompts.guided.fact.includes(app.APPLE_EXIT_LINE), 'the guided variant has no hand-up line');
   const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
-  const progs = [switchRealProgram(text), ...oneSessionPrograms(text), permissiveProgram(), guidedTextProgram(text), guidedSchemaProgram(text), ...decideWarmPrograms(text)];
+  const progs = [switchRealProgram(text), ...oneSessionPrograms(text), permissiveProgram(), guidedTextProgram(text), guidedSchemaProgram(text), ...decideWarmPrograms(text), ...Object.values(permissiveSplitPrograms()).flat()];
   for (const p of progs) {
     const src = programSource(AFM3_PRELUDE + p.body);
     assert.match(src, /@main struct AFM2Case/); assert.match(src, /func afm2Run\(\) async/); assert.doesNotMatch(src, /\$\{|undefined|\[object Object\]/, p.id);
@@ -174,4 +174,81 @@ test('e and g through a fake launcher: the app’s decide; Qwen not loaded is no
   assert.deepEqual(await runQwenContention(ctx), { status: 'not-run', code: 'QWEN_NOT_LOADED' });
   assert.equal((await runQwenContention({ ...ctx, fetchImpl: async () => { throw Object.assign(new Error('refused'), { cause: { code: 'ECONNREFUSED' } }); } })).code, 'LOCAI_NOT_RUNNING');
   assert.ok(!JSON.stringify(e).includes(LOCKER));
+});
+
+// ── v6.8.8 P1b item 0: afm3-permissive-split ────────────────────────────────────────────────────────────────────────
+test('c2. permissive-split: four programs, each writing its result before and after every ask', () => {
+  const p = permissiveSplitPrograms();
+  assert.deepEqual(Object.keys(p), [...SPLIT_VARIANTS]);
+  assert.deepEqual(SPLIT_VARIANTS.map(v => p[v].length), [1, 1, 2, 2], 'the dynamic-instructions session is tried in two spellings');
+  for (const v of ['profileBare', 'profileTool']) assert.match(p[v][0].body, /\.model\(PERMISSIVE\)/);
+  assert.doesNotMatch(p.profileBare[0].body, /afm3SplitTool\(calls\)/); assert.match(p.profileTool[0].body, /Instructions\("Answer briefly\."\)\n\s+tool\n/);
+  for (const v of ['dynamicBare', 'dynamicTool']) {
+    assert.match(p[v][0].body, /struct AFM3Split: DynamicInstructions \{[\s\S]*var body: some DynamicInstructions \{[\s\S]*if mode\.current == "on" \{/);
+    assert.match(p[v][0].body, /LanguageModelSession\(model: PERMISSIVE, dynamicInstructions: AFM3Split\(mode: mode(, tool: tool)?\)\)\n/);
+    assert.match(p[v][1].body, /dynamicInstructions: AFM3Split\(mode: mode(, tool: tool)?\), history: \[Transcript\.Entry\]\(\)\)/);
+    assert.match(p[v][0].body, /"off", PLAIN_ASK[\s\S]*mode\.set\("on"\)[\s\S]*"on", SECOND_ASK/, 'the conditional block is switched between the two asks');
+  }
+  assert.match(p.dynamicTool[0].body, /Instructions\("Working state: planning\."\)\n\s+tool\n/, 'the tool rides in the conditional block');
+  for (const prog of Object.values(p).flat()) {
+    assert.match(prog.body, /let PERMISSIVE = SystemLanguageModel\(guardrails: \.permissiveContentTransformations\)/);
+    assert.match(prog.body, /out\[key \+ "Started"\] = true\n\s+afm2Emit\(out\)/, 'a hang names the ask it hung in');
+    assert.match(prog.body, /out\["opening"\] = true\n\s+afm2Emit\(out\)/); assert.match(prog.body, /out\["done"\] = true\n\s+afm2Emit\(out\)/);
+  }
+});
+
+test('c2. permissive-split: a verdict per variant (pass, the error class, or the ask it timed out in) and the route they prove', () => {
+  const ran = (o, x = {}) => ({ compiled: true, ran: true, runMs: 900, timedOut: false, exit: 0, out: { outcome: 'ran', opening: true, opened: true, ...o }, ...x });
+  const m = {}, d = {};
+  assert.equal(splitVerdict('profileBare', ran({ plainStarted: true, plainAnswered: true, plainFirstMs: 410, plainCorrect: true, done: true }), m, d), 'PASS');
+  assert.deepEqual([m.profileBarePlainFirstMs, m.profileBarePlainAnswered, m.profileBareOpened, m.profileBareTimedOut], [410, true, true, false]);
+  // The afm-3 hang, now named: the program wrote "plainStarted" and was stopped at its limit.
+  assert.equal(splitVerdict('profileTool', ran({ plainStarted: true, done: false }, { timedOut: true, exit: null }), m, d), 'TIMED_OUT_IN_PLAIN');
+  assert.equal(m.profileToolTimedOut, true); assert.equal(m.profileToolPlainAnswered, false);
+  assert.equal(splitVerdict('profileTool', ran({ opened: undefined }, { timedOut: true }), {}, {}), 'TIMED_OUT_OPENING');
+  assert.equal(splitVerdict('profileTool', { compiled: true, ran: false, timedOut: true, runCode: 'RUN_TIMED_OUT' }, {}, {}), 'TIMED_OUT_BEFORE_ANY_OUTPUT');
+  assert.equal(splitVerdict('profileBare', { compiled: true, ran: false, timedOut: false, runCode: 'RUN_EXIT_134' }, {}, {}), 'RUN_EXIT_134');
+  const m2 = {}, d2 = {};
+  assert.equal(splitVerdict('dynamicTool', ran({ offStarted: true, offAnswered: true, offFirstMs: 500, onStarted: true, onAnswered: true, onFirstMs: 900, toolStarted: true, toolAnswered: false, toolError: { type: 'FoundationModels.LanguageModelError', case: 'unsupportedFeature', domain: 'X', code: 1 }, toolCalls: 0, done: true }), m2, d2), 'ERROR_IN_TOOL');
+  assert.deepEqual([m2.dynamicToolOffFirstMs, m2.dynamicToolOnFirstMs, m2.dynamicToolToolErrorNsCode, m2.dynamicToolToolCalls], [500, 900, 1, 0]);
+  assert.equal(d2.dynamicToolToolErrorType, 'FoundationModels.LanguageModelError');
+  assert.equal(splitVerdict('dynamicBare', ran({ offStarted: true, offAnswered: true, onStarted: true }), {}, {}), 'STOPPED_IN_ON', 'ended without finishing and without a time-out');
+  assert.equal(splitVerdict('dynamicBare', { compiled: true, ran: true, out: { outcome: 'model-unavailable' } }, {}, {}), 'MODEL_UNAVAILABLE');
+  const all = (o = {}) => ({ profileBare: 'PASS', profileTool: 'PASS', dynamicBare: 'PASS', dynamicTool: 'PASS', ...o });
+  assert.deepEqual(judgeSplit(all()), { status: 'pass', code: 'ALL_FOUR_WORK' });
+  assert.deepEqual(judgeSplit(all({ dynamicBare: 'DOES_NOT_COMPILE', dynamicTool: 'DOES_NOT_COMPILE' })), { status: 'fail', code: 'PROFILE_ROUTE_WORKS_ONLY' });
+  assert.equal(judgeSplit(all({ profileBare: 'TIMED_OUT_IN_PLAIN', profileTool: 'TIMED_OUT_IN_PLAIN' })).code, 'DYNAMIC_INSTRUCTIONS_ROUTE_WORKS_ONLY');
+  assert.equal(judgeSplit(all({ profileTool: 'TIMED_OUT_IN_PLAIN', dynamicTool: 'ERROR_IN_TOOL' })).code, 'BOTH_WORK_WITHOUT_TOOLS_ONLY');
+  assert.equal(judgeSplit(all({ profileTool: 'TIMED_OUT_IN_PLAIN', dynamicBare: 'ERROR_IN_ON', dynamicTool: 'ERROR_IN_ON' })).code, 'PROFILE_WORKS_WITHOUT_TOOLS_ONLY');
+  assert.equal(judgeSplit(all({ profileBare: 'X', profileTool: 'X', dynamicTool: 'ERROR_IN_TOOL' })).code, 'DYNAMIC_INSTRUCTIONS_WORK_WITHOUT_TOOLS_ONLY');
+  assert.equal(judgeSplit({ profileBare: 'TIMED_OUT_OPENING', profileTool: 'TIMED_OUT_OPENING', dynamicBare: 'DOES_NOT_COMPILE', dynamicTool: 'DOES_NOT_COMPILE' }).code, 'NO_PERMISSIVE_ROUTE_WORKS');
+  assert.deepEqual(judgeSplit(all({ dynamicTool: 'MODEL_UNAVAILABLE' })), { status: 'not-run', code: 'AFM_UNAVAILABLE' }, 'never a guess');
+});
+
+test('c2 on a fake Mac: each variant runs by itself under a 20 s limit; one that hangs or does not compile leaves the others judged', async () => {
+  const good = (asks, x = {}) => ({ outcome: 'ran', opening: true, opened: true, done: true, ...Object.fromEntries(asks.flatMap(a => [[`${a}Started`, true], [`${a}Answered`, true], [`${a}FirstMs`, 400], [`${a}Correct`, true]])), ...x });
+  const timeouts = [];
+  const results = { 'permissive-split-profileBare-main': good(['plain']), 'permissive-split-dynamicBare-history': good(['off', 'on']), 'permissive-split-dynamicTool-history': good(['off', 'on', 'tool'], { toolCalls: 1 }) };
+  const base = fakeMac({ results, compileError: f => (/dynamic(Bare|Tool)-short\.swift$/.test(f) ? { line: 140, message: "missing argument label 'history:' in call" } : null) });
+  // profile-tool hangs: its result so far is on stdout and the run is stopped at the limit.
+  const exec = (cmd, args, opts) => {
+    if (cmd.endsWith('permissive-split-profileTool-main')) { timeouts.push(opts?.timeout); return { status: null, signal: 'SIGTERM', error: { code: 'ETIMEDOUT' }, stdout: `${RESULT_TAG}${JSON.stringify({ outcome: 'ran', done: false, opening: true })}\n${RESULT_TAG}${JSON.stringify({ outcome: 'ran', done: false, opening: true, opened: true, plainStarted: true })}\n`, stderr: '' }; }
+    if (!cmd.startsWith('xcrun')) timeouts.push(opts?.timeout);
+    return base.exec(cmd, args, opts);
+  };
+  const r = await runPermissiveSplit(ctxOf({ exec }));
+  assert.deepEqual([r.status, r.code], ['fail', 'DYNAMIC_INSTRUCTIONS_ROUTE_WORKS_ONLY']);
+  assert.deepEqual([r.detail.profileBare, r.detail.profileTool, r.detail.dynamicBare, r.detail.dynamicTool], ['PASS', 'TIMED_OUT_IN_PLAIN', 'PASS', 'PASS']);
+  assert.deepEqual(timeouts, [20_000, 20_000, 20_000, 20_000], 'each program has its own 20 s limit');
+  assert.deepEqual([r.metrics.dynamicBareSpellingUsed, r.metrics.dynamicBareShortCompiled, r.metrics.dynamicToolToolCalls, r.metrics.profileToolTimedOut, r.metrics.profileBarePass, r.metrics.profileToolPass], [2, false, 1, true, true, false]);
+  assert.equal(r.detail.dynamicBareShortErrorKind, 'ARGUMENT_LABEL', 'the first spelling’s failure is kept as evidence');
+  const c = clean('afm3-permissive-split', r); numbersOnly(c);
+  assert.ok(Object.keys(r.metrics).length <= 64, `${Object.keys(r.metrics).length} metrics fit the receipt`);
+  assert.equal(c.detail.profileTool, 'TIMED_OUT_IN_PLAIN');
+  // All four pass; nothing compiles; Linux is not run.
+  const allGood = fakeMac({ results: { 'permissive-split-profileBare-main': good(['plain']), 'permissive-split-profileTool-main': good(['plain', 'tool'], { toolCalls: 1 }), 'permissive-split-dynamicBare-short': good(['off', 'on']), 'permissive-split-dynamicTool-short': good(['off', 'on', 'tool'], { toolCalls: 1 }) } });
+  const ok = await runPermissiveSplit(ctxOf(allGood)); assert.deepEqual([ok.status, ok.code], ['pass', 'ALL_FOUR_WORK']); assert.ok(Object.keys(ok.metrics).length <= 64);
+  const none = await runPermissiveSplit(ctxOf(fakeMac({ compileError: () => ({ line: 90, message: "cannot find type 'DynamicInstructions' in scope" }) })));
+  assert.equal(none.code, 'NO_PERMISSIVE_ROUTE_WORKS'); assert.equal(none.detail.dynamicTool, 'DOES_NOT_COMPILE'); assert.equal(none.detail.dynamicToolHistoryErrorKind, 'CANNOT_FIND');
+  assert.deepEqual(await runPermissiveSplit({ ...ctxOf(allGood), platform: 'linux' }), { status: 'not-run', code: 'PLATFORM' });
 });

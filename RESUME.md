@@ -45,6 +45,8 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 
 ## Next steps
 
+P1b (in progress, item 0 pushed first). Ty runs one probe part (no spend, no speaking, under 3 minutes): (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. (2) Terminal, LocAI-Studio folder: `npm run probe -- --stage afm-3 --only afm3-permissive-split --sha <tip>`. (3) Paste the receipt into the P1b session. It says which Permissive route item 1 is built on; the step can read "fail" and still be the answer. Detail: [GATE_P1B](docs/build-contract/v6.8.8/GATE_P1B.md).
+
 P1a. Ty runs the `afm-3` step (end of GATE_P1A, no spend, no speaking): (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. Quit and restart LocAI, with Qwen + Apple Intelligence chosen. (2) Terminal, LocAI-Studio folder: `npm run probe -- --stage afm-3 --sha <tip>`; leave the Mac alone until it finishes. (3) Afterwards: LocAI › Hub › Test Lab › TAI Activity › TAI memory › TAI learned shows "Skipped: a scripted run" and nothing new noticed (also Gate M's item 4).
 
 M. Ty runs the Gate M check (end of GATE_M, about 5 minutes, no spend).

@@ -3,7 +3,8 @@
 // (scripts/probe/afm-3.test.mjs) with fixture outputs.
 import { compileAndRun, compileFailure, errorInto, medianOf, notRanResult, sdkGate, worstOf } from './afm2-lib.mjs';
 import { AFM3_PRELUDE, STAGE, SAMPLES, KINDS, CONDITIONS, LOCKER, FRESH_QUESTIONS, STALE_QUESTIONS, CANDIDATE_DESCRIPTION, FRESH_FIELD, appCode, stageText, schemaWith,
-  switchRealProgram, oneSessionPrograms, permissiveProgram, guidedTextProgram, guidedSchemaProgram, decideWarmPrograms } from './afm3-lib.mjs';
+  switchRealProgram, oneSessionPrograms, permissiveProgram, guidedTextProgram, guidedSchemaProgram, decideWarmPrograms,
+  permissiveSplitPrograms, SPLIT_VARIANTS, SPLIT_RUN_TIMEOUT_MS } from './afm3-lib.mjs';
 import { senses, appleReady, codeOf } from './pickup-lib.mjs';
 import { launcher, LAUNCHER } from './launcher-client.mjs';
 
@@ -83,6 +84,46 @@ export function judgePermissive(o, m, d) {
   return { status: 'fail', code: 'PERMISSIVE_PROFILE_FAILS' };
 }
 const cap = s => s[0].toUpperCase() + s.slice(1);
+/** c2 (v6.8.8 P1b item 0). The asks each variant makes, in order. */
+export const SPLIT_ASKS = Object.freeze({ profileBare: ['plain'], profileTool: ['plain', 'tool'], dynamicBare: ['off', 'on'], dynamicTool: ['off', 'on', 'tool'] });
+/** c2. One variant's run → its verdict word and metrics under its name. `c` is compileAndRun's return (compiled). Pure.
+ *  Verdicts: PASS; TIMED_OUT_OPENING or TIMED_OUT_IN_<ASK> (the 20 s limit; the ask it was in); ERROR_IN_<ASK> (the error
+ *  class goes to detail); STOPPED_IN_<ASK> or RUN_EXIT_<n> (the program ended without finishing); MODEL_UNAVAILABLE;
+ *  TOOL_SCHEMA_FAILED. */
+export function splitVerdict(v, c, m, d) {
+  const o = c.out ?? {}, asks = SPLIT_ASKS[v];
+  m[`${v}TimedOut`] = c.timedOut === true; m[`${v}RunMs`] = int(c.runMs ?? 0);
+  if (!c.ran) return c.timedOut ? 'TIMED_OUT_BEFORE_ANY_OUTPUT' : (c.runCode ?? 'RUN_FAILED');
+  if (o.outcome === 'model-unavailable') return 'MODEL_UNAVAILABLE';
+  if (o.outcome === 'os-too-old') return 'MACOS_27_REQUIRED';
+  if (o.outcome === 'schema-failed') { errorInto(`${v}Schema`, o.error, m, d); return 'TOOL_SCHEMA_FAILED'; }
+  m[`${v}Opened`] = bool(o.opened);
+  for (const a of asks) {
+    if (!bool(o[`${a}Started`])) continue;
+    m[`${v}${cap(a)}Answered`] = bool(o[`${a}Answered`]);
+    if (bool(o[`${a}Answered`])) { m[`${v}${cap(a)}FirstMs`] = int(o[`${a}FirstMs`]); m[`${v}${cap(a)}Correct`] = bool(o[`${a}Correct`]); }
+    errorInto(`${v}${cap(a)}`, o[`${a}Error`], m, d);
+  }
+  if (Number.isFinite(o.toolCalls)) m[`${v}ToolCalls`] = int(o.toolCalls);
+  const stuck = asks.find(a => bool(o[`${a}Started`]) && typeof o[`${a}Answered`] !== 'boolean');
+  if (!bool(o.opened)) return c.timedOut ? 'TIMED_OUT_OPENING' : `RUN_EXIT_${c.exit ?? 'SIGNAL'}`;
+  if (stuck) return `${c.timedOut ? 'TIMED_OUT' : 'STOPPED'}_IN_${stuck.toUpperCase()}`;
+  const erred = asks.find(a => o[`${a}Answered`] === false);
+  if (erred) return `ERROR_IN_${erred.toUpperCase()}`;
+  if (o.done !== true) return c.timedOut ? 'TIMED_OUT_BETWEEN_ASKS' : `RUN_EXIT_${c.exit ?? 'SIGNAL'}`;
+  return 'PASS';
+}
+/** c2. The step's code from the four verdicts: which Permissive route item 1 can be built on. Pure. */
+export function judgeSplit(verdicts) {
+  const ok = v => verdicts[v] === 'PASS';
+  if (SPLIT_VARIANTS.some(v => verdicts[v] === 'MODEL_UNAVAILABLE')) return { status: 'not-run', code: 'AFM_UNAVAILABLE' };
+  if (SPLIT_VARIANTS.some(v => verdicts[v] === 'MACOS_27_REQUIRED')) return { status: 'not-run', code: 'MACOS_27_REQUIRED' };
+  if (SPLIT_VARIANTS.every(ok)) return { status: 'pass', code: 'ALL_FOUR_WORK' };
+  const profile = ok('profileBare') && ok('profileTool'), dynamic = ok('dynamicBare') && ok('dynamicTool');
+  const code = profile && dynamic ? 'BOTH_ROUTES_WORK' : profile ? 'PROFILE_ROUTE_WORKS_ONLY' : dynamic ? 'DYNAMIC_INSTRUCTIONS_ROUTE_WORKS_ONLY'
+    : ok('profileBare') && ok('dynamicBare') ? 'BOTH_WORK_WITHOUT_TOOLS_ONLY' : ok('profileBare') ? 'PROFILE_WORKS_WITHOUT_TOOLS_ONLY' : ok('dynamicBare') ? 'DYNAMIC_INSTRUCTIONS_WORK_WITHOUT_TOOLS_ONLY' : 'NO_PERMISSIVE_ROUTE_WORKS';
+  return { status: 'fail', code };
+}
 export const OUTCOMES = Object.freeze(['asked', 'right', 'wrong', 'plain', 'typed']);
 /** d. The counts of one program's output under its variants (`memory|fact|right` → memoryFactRight; errors summed per
  *  variant, so the step stays inside the receipt's 64 metrics). Pure. */
@@ -139,6 +180,29 @@ export const runSwitchReal = ctx => standalone(ctx, 'switch-real', t => [switchR
 export const runOneSession = ctx => standalone(ctx, 'one-session', oneSessionPrograms, judgeOneSession, { runTimeoutMs: 240_000 });
 export const runPermissive = ctx => standalone(ctx, 'permissive-profile', () => [permissiveProgram()], judgePermissive, { runTimeoutMs: 90_000 });
 export const runDecideWarm = ctx => standalone(ctx, 'decide-warm', decideWarmPrograms, judgeDecideWarm, { runTimeoutMs: 240_000 });
+
+/** c2 (v6.8.8 P1b item 0). Four programs, each compiled and run by itself with its own 20 s limit, so one hang costs 20 s
+ *  and names itself. A variant that does not compile is named with its spelling evidence and the rest still run. */
+export async function runPermissiveSplit(ctx) {
+  const gate = sdkGate(ctx); if (gate) return gate;
+  const programs = permissiveSplitPrograms(), metrics = { runLimitMs: SPLIT_RUN_TIMEOUT_MS }, detail = {}, verdicts = {};
+  for (const v of SPLIT_VARIANTS) {
+    ctx.event?.(`compiling permissive-split ${v}`);
+    const variants = programs[v];
+    let c = null;
+    for (const p of variants) {
+      const r = compileAndRun(ctx, `permissive-split-${v}`, p, { ...OPTS, runTimeoutMs: SPLIT_RUN_TIMEOUT_MS });
+      if (!r.compiled) { const f = compileFailure(r, variants.length > 1 ? `${v}${cap(p.id)}` : v); Object.assign(metrics, f.metrics); Object.assign(detail, f.detail); continue; }
+      if (variants.length > 1) metrics[`${v}SpellingUsed`] = variants.indexOf(p) + 1;
+      c = r; break;
+    }
+    metrics[`${v}Compiled`] = !!c;
+    verdicts[v] = c ? splitVerdict(v, c, metrics, detail) : 'DOES_NOT_COMPILE';
+    metrics[`${v}Pass`] = verdicts[v] === 'PASS';
+    detail[v] = verdicts[v];
+  }
+  return { ...judgeSplit(verdicts), metrics, detail };
+}
 
 export async function runGuided(ctx) {
   const gate = sdkGate(ctx); if (gate) return gate;
