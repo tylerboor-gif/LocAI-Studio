@@ -89,6 +89,11 @@ const MIGRATIONS = [
     ALTER TABLE memories ADD COLUMN confirmed_at INTEGER;
     UPDATE memories SET tier = 'core' WHERE source IN ('owner', 'tai-learned');
     CREATE INDEX memories_fading ON memories(tier, expires_at);`),
+  // v6.8.8 M2b: each memory's content words, from Apple's NaturalLanguage tagger (LocAI Senses), for the text they were
+  // tagged from (text_hash: an edited memory is tagged again). `own`: the memory's own words; `frame`: the words of the
+  // store's framing ("The owner said:"), which never count and tell recall which words name Ty or TAI.
+  (db) => db.exec(`
+    CREATE TABLE words (memory_id TEXT PRIMARY KEY, text_hash TEXT NOT NULL, own TEXT NOT NULL, frame TEXT NOT NULL DEFAULT '[]', tagger TEXT);`),
 ];
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -118,6 +123,16 @@ export function sharesContentWord(turnWords, memoryText) {
   if (!turnWords.size) return false;
   for (const w of gateWords(memoryText)) if (turnWords.has(w)) return true;
   return false;
+}
+/** v6.8.8 M2b: a memory TAI learned is framed by the store ("The owner said: \"…\"", "The owner corrected TAI: …"; after
+ *  Block T "The boss said: …"). Only the memory's own words are tagged; the frame's words are kept apart. Structural: a
+ *  short lead clause (at most six words, no quote) ending in a colon, on a tai-learned memory only. */
+const FRAME = /^([^:"“”\n]{1,60}):\s*([\s\S]+)$/;
+export function memoryParts(m) {
+  const text = String(m?.text ?? '');
+  const x = m?.source === 'tai-learned' ? FRAME.exec(text) : null;
+  if (!x || x[1].trim().split(/\s+/).length > 6) return { own: text, frame: '' };
+  return { own: x[2].trim().replace(/^["“]([\s\S]*)["”]\.?$/, '$1').trim(), frame: x[1].trim() };
 }
 /** A new memory this close to an existing one says the same thing again: it reinforces instead of adding a row. */
 export const NEAR_DUPLICATE = 0.72;
@@ -506,7 +521,79 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       }
       indexed += putVectors(out.model, batch.map((m, j) => ({ id: m.id, vector: out.vectors[j] })));
     }
+    await indexWords(memories).catch((e) => log(`[tai-memory] content words skipped: ${e.message}`));
     return { indexed };
+  }
+  // ── v6.8.8 M2b: content words (Apple's NaturalLanguage tagger through LocAI Senses) ─────────────────────────────
+  const canTag = () => backend() === 'apple-nl' && typeof embedder?.contentWords === 'function';
+  function storedWords() {
+    const out = new Map();
+    for (const r of db.prepare('SELECT w.memory_id, w.text_hash, w.own, w.frame FROM words w JOIN memories m ON m.id = w.memory_id WHERE m.deleted_at IS NULL').all())
+      out.set(r.memory_id, { hash: r.text_hash, own: JSON.parse(r.own), frame: JSON.parse(r.frame) });
+    return out;
+  }
+  const cleanWords = (ws) => (Array.isArray(ws) ? ws : []).filter(w => typeof w === 'string').map(w => w.toLowerCase().trim()).filter(w => w && w.length <= 60).slice(0, 64);
+  /** Tag what has not been tagged for its current text: each memory's own words and its frame's, in batches. */
+  async function indexWords(memories = null) {
+    if (!canTag()) return { tagged: 0 };
+    const rows = storedWords();
+    const todo = (memories ?? list({ limit: MAX_MEMORIES })).filter(m => m && !m.deletedAt && rows.get(m.id)?.hash !== sha(m.text));
+    const ins = db.prepare('INSERT INTO words (memory_id, text_hash, own, frame, tagger) VALUES (?, ?, ?, ?, ?) ON CONFLICT(memory_id) DO UPDATE SET text_hash = excluded.text_hash, own = excluded.own, frame = excluded.frame, tagger = excluded.tagger');
+    let tagged = 0;
+    for (let i = 0; i < todo.length; i += EMBED_BATCH) {
+      const batch = todo.slice(i, i + EMBED_BATCH), texts = [], at = [];
+      for (const m of batch) { const p = memoryParts(m); at.push([texts.push(p.own.slice(0, 2000)) - 1, p.frame ? texts.push(p.frame) - 1 : -1]); }
+      await yieldToQueries();
+      const out = await embedder.contentWords(texts);
+      batch.forEach((m, j) => {
+        const cur = get(m.id);
+        if (!cur || cur.deletedAt || cur.text !== m.text || !Array.isArray(out?.words?.[at[j][0]])) return;
+        ins.run(m.id, sha(m.text), JSON.stringify(cleanWords(out.words[at[j][0]])), JSON.stringify(at[j][1] >= 0 ? cleanWords(out.words[at[j][1]]) : []), typeof out.tagger === 'string' ? out.tagger.slice(0, 80) : null); tagged++;
+      });
+    }
+    return { tagged };
+  }
+  /** The words that name Ty or TAI, which never count: the tagged words of the store's own frames ("owner", "tai";
+   *  "boss" after Block T), and the names in the owner's setting (`selfNames`). Read from data, not a list in code. */
+  function selfWords(rows) {
+    const out = new Set();
+    for (const r of rows.values()) for (const w of r.frame) out.add(w);
+    for (const n of setting('selfNames', [])) { const t = String(n).toLowerCase().trim(); if (t) { out.add(t); for (const w of t.split(/\s+/)) out.add(w); } }
+    return out;
+  }
+  function setSelfNames(names) {
+    if (!Array.isArray(names) || names.length > 20 || !names.every(n => typeof n === 'string' && n.trim() && n.length <= 60)) throw invalid('names must be up to 20 short names.');
+    setSetting('selfNames', names.map(n => n.trim()));
+    return { names: setting('selfNames', []) };
+  }
+  /** The turn's content words, asked for alongside its embedding (null when tagging is not available here). */
+  function tagTurn(text) {
+    if (!canTag() || !String(text).trim()) return null;
+    const p = Promise.resolve().then(() => embedder.contentWords([String(text).slice(0, 2000)])).then(out => (Array.isArray(out?.words?.[0]) ? cleanWords(out.words[0]) : Promise.reject(new Error('no words'))));
+    p.catch(() => undefined);   // a late failure after recall moved on is not an error
+    return p;
+  }
+  /** Which check decides what is related for this turn. `tagger`: the turn's and each memory's content words (a memory
+   *  not tagged yet is read by the word rule). `words`: the M2 word rule, when tagging is not available, failed or was
+   *  late; the result says so. */
+  async function turnGate(aboutText, q, tagging, t0) {
+    let tagged = null, tagFailed = null;
+    if (tagging) {
+      let timer;
+      try { tagged = await Promise.race([tagging, new Promise(r => { timer = setTimeout(() => r(null), Math.max(0, queryWaitMs - (now() - t0))); })]); if (tagged === null) tagFailed = 'timeout'; }
+      catch (e) { tagFailed = 'error'; log(`[tai-memory] content words unavailable: ${e.message}`); }
+      finally { clearTimeout(timer); }
+    }
+    if (Array.isArray(tagged)) {
+      const rows = storedWords(), self = selfWords(rows);
+      const turn = new Set(tagged.filter(w => !self.has(w)));
+      if (!turn.size) return { name: 'tagger', noContentWords: true, keeps: () => false };
+      const wordsOf = (m) => { const r = rows.get(m.id); return r && r.hash === sha(m.text) ? r.own : [...gateWords(memoryParts(m).own)]; };
+      return { name: 'tagger', keeps: (m) => wordsOf(m).some(w => !self.has(w) && turn.has(w)) };
+    }
+    const own = gateWords(aboutText);
+    const turnWords = own.size ? own : gateWords(q);
+    return { name: 'words', ...(tagFailed ? { tagFailed } : {}), keeps: (m) => sharesContentWord(turnWords, m.text) };
   }
   function scheduleIndex(memories) {
     if (backend() !== 'apple-nl' || !embedder) return;
@@ -520,15 +607,16 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     // the turn's own sentence (the query also carries the conversation's topic line, recallTopic.ts); a sentence with no
     // content word of its own (a pointing sentence recalled by its topic) is checked against the whole query. Memories
     // asked for by kind (`kinds`, `recent`: past conversations) are unchanged.
-    const own = gateWords(String(about ?? q).slice(0, 2000));
-    const turnWords = own.size ? own : gateWords(q);
-    const relevant = (m) => kinds != null || sharesContentWord(turnWords, m.text);
+    // v6.8.8 M2b: the check uses Apple's tagger (the turn is tagged alongside its embedding, inside the same wait); when
+    // it cannot tag, the M2 word rule runs, and the result names which one did (`gate`).
+    const aboutText = String(about ?? q).slice(0, 2000);
     // Past conversations (episodes) are recalled only when asked for by kind; ordinary recall never mixes them in.
-    const live = list({ limit: MAX_MEMORIES }).filter(m => kinds ? kinds.includes(m.kind) : m.kind !== 'episode').filter(relevant);
+    const all = list({ limit: MAX_MEMORIES }).filter(m => kinds ? kinds.includes(m.kind) : m.kind !== 'episode');
     const cap = Math.max(1, Math.min(Number(limit) || 8, 50));
+    const t0 = now(), tagging = kinds ? null : tagTurn(aboutText);
     // v6.8.7.3 Checkpoint A: "what did we talk about last time?" names no topic, so similarity finds nothing useful.
     // `recent` (only with `kinds`) returns the newest of those kinds by date; no embedding is needed.
-    if (recent === true && kinds) return { basis: 'recent', model: null, hits: [...live].sort((x, y) => y.createdAt - x.createdAt).slice(0, cap).map(m => ({ memory: m, score: 1, basis: 'recent' })) };
+    if (recent === true && kinds) return { basis: 'recent', model: null, hits: [...all].sort((x, y) => y.createdAt - x.createdAt).slice(0, cap).map(m => ({ memory: m, score: 1, basis: 'recent' })) };
     let qv = Array.isArray(vector) && model ? { v: vector, model } : null;
     let slow = false;
     if (!qv && backend() === 'apple-nl' && embedder && q.trim()) {
@@ -543,16 +631,19 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       } catch (e) { log(`[tai-memory] query embedding unavailable: ${e.message}`); }
       finally { clearTimeout(timer); prio.queryWaitMs.push(now() - t0); if (prio.queryWaitMs.length > 200) prio.queryWaitMs.shift(); }
     }
+    const gate = kinds ? null : await turnGate(aboutText, q, tagging, t0);
+    const said = gate ? { gate: gate.name, ...(gate.tagFailed ? { tagFailed: gate.tagFailed } : {}), ...(gate.noContentWords ? { noContentWords: true } : {}) } : {};
+    const live = gate ? all.filter(gate.keeps) : all;
     if (qv) {
       const vecs = vectorsFor(qv.model);
       if (vecs.size) {
         const embedded = live.filter(m => vecs.has(m.id)).map(m => ({ memory: m, score: cosine(qv.v, vecs.get(m.id)), basis: 'embedding' })).filter(h => h.score > 0.2);
         const pending = live.filter(m => !vecs.has(m.id));
         const extra = pending.length ? keywordHits(q, pending) : [];
-        return { basis: 'embedding', model: qv.model, hits: rank([...embedded, ...extra]).slice(0, cap), ...(pending.length ? { notYetIndexed: pending.length } : {}) };
+        return { basis: 'embedding', model: qv.model, hits: rank([...embedded, ...extra]).slice(0, cap), ...(pending.length ? { notYetIndexed: pending.length } : {}), ...said };
       }
     }
-    return { basis: 'keyword', model: null, hits: rank(keywordHits(q, live)).slice(0, cap), ...(slow ? { fallback: 'query-embedding-slow', waitedMs: queryWaitMs } : {}) };
+    return { basis: 'keyword', model: null, hits: rank(keywordHits(q, live)).slice(0, cap), ...(slow ? { fallback: 'query-embedding-slow', waitedMs: queryWaitMs } : {}), ...said };
   }
   /** v6.8.7.3 D2: core first, then similarity weighted by tier and recency (a memory used or updated lately counts a
    *  little more). `score` stays the raw similarity; `rank` is what ordered the hits. */
@@ -644,6 +735,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         if (p === 'handover') { json(200, { note: handoverGet() }); return true; }
         if (p === 'scripted') { json(200, { windows: scriptedWindows(), open: scriptedOpenNow() }); return true; }
         if (p === 'forget-noticed') { json(200, pickedUpCounts()); return true; }
+        if (p === 'self-names') { json(200, { names: setting('selfNames', []) }); return true; }
         json(404, { error: 'unknown memory route' }); return true;
       }
       const { body, error } = await readBoundedJson(req, 6 * 1024 * 1024);
@@ -662,6 +754,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       }
       if (p === 'correct') { json(200, correct(String(body?.id ?? ''), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null })); return true; }
       if (p === 'forget-noticed') { json(200, forgetNoticed()); return true; }
+      if (p === 'self-names') { json(200, setSelfNames(body?.names)); return true; }
       if (p === 'probe-expire') { json(200, probeExpire(String(body?.id ?? ''))); return true; }
       if (p === 'probe-aging') { json(200, setProbeAging(body?.allowed)); return true; }
       if (p === 'import') { json(200, importFiles(body?.files)); return true; }
@@ -672,7 +765,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

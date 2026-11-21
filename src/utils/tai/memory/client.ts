@@ -28,7 +28,9 @@ export interface MemoryStatus {
 export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted' | /** v6.8.8 Gate M: refused during a scripted run */ 'skipped'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
   /** v6.8.7.3 D2: the memory's tier now (null once deleted), why it was kept and when it fades. */
   tier?: 'core' | 'known' | 'noticed' | null; why?: string | null; expiresAt?: number | null; category?: string | null; kind?: string | null; reinforcedCount?: number }
-export interface MemorySearchResult { basis: 'embedding' | 'keyword'; model: string | null; hits: MemoryHit[]; /** v6.8.6.5 Gate 5 */ fallback?: string; waitedMs?: number }
+export interface MemorySearchResult { basis: 'embedding' | 'keyword'; model: string | null; hits: MemoryHit[]; /** v6.8.6.5 Gate 5 */ fallback?: string; waitedMs?: number;
+  /** v6.8.8 M2b: which shared-word check ran, why the tagger did not, and whether the turn had no content words. */
+  gate?: 'tagger' | 'words'; tagFailed?: 'timeout' | 'error'; noContentWords?: boolean }
 
 export const memoryStatus = () => call<MemoryStatus>('status');
 export const memoryList = (opts: { includeDeleted?: boolean; limit?: number } = {}) => call<{ memories: TaiMemory[] }>(`list?limit=${opts.limit ?? 500}${opts.includeDeleted ? '&deleted=1' : ''}`).then(r => r.memories);

@@ -190,6 +190,17 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       const out = await native.supervisor.invoke('senses', 'language', 'embed', { sentences, language: 'en' }, { deadlineMs: 20000 });
       return { vectors: out.result.vectors, model: out.result.model };
     },
+    /* v6.8.8 M2b: the content words (nouns, names, adjectives; lowercased lemmas) of each text, by Apple's NaturalLanguage
+       tagger in LocAI Senses (language module, op contentWords). Recall's shared-word check reads them; a failure here
+       leaves recall on its word rule and the turn record says so (memory.mjs search). */
+    async contentWords(texts) {
+      const a = native.consent.authorize('language', 'contentWords', { texts }, null);
+      if (!a.ok) throw Object.assign(new Error(a.error), { code: a.code });
+      await native.ready('senses');
+      a.consume();
+      const out = await native.supervisor.invoke('senses', 'language', 'contentWords', { texts, language: 'en' }, { deadlineMs: 10000 });
+      return { words: out.result.words, tagger: out.result.tagger ?? null };
+    },
   } : null;
   const memoryDir = () => envValue('LOCAI_TAI_MEMORY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-memory-')) : memoryDirFor(selfRoot));
   /* v6.8.6.2 Gate F — TAI's Activity Ledger (what TAI did; separate from the Global Ledger, linked, never copying amounts).

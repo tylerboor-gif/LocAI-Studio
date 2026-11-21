@@ -250,4 +250,16 @@ About 10 minutes, typed, no spend.
 
 ## Verification
 
-TO BE FILLED BY THE BUILDER AFTER THE FINAL RUN
+Linux container, on the tree as pushed (P1b merged with M2b, `3b72b8ff`, which another session pushed meanwhile; two conflicts, both in registries, both gates' entries kept):
+
+- `npm run test:quick -- --pre-push`: **PRE-PUSH PASS**, the boot check (BOOT CHECK PASS, 62 views, 0 failed; its build includes the typecheck) and 203 test files (2 NOT RUN, need macOS: `tai-senses.ts`, `v686-mic.ts`). 411 test files left to the push (sandbox-ci). For the milestone run it lists the same entries as P1a and M2: E1 `src/utils/bench/suites.ts` (planned against `origin/main`), UNCOVERED `scripts/boot-check.mjs` and the three layout tests' `entry.tsx`. It was run twice: before the merge (PASS, 410 left) and after it.
+- `npx tsc -b --pretty false`: no output. `node scripts/preflight.mjs`: PREFLIGHT_METADATA_PASS. `npm run check:artifacts`: OK.
+- Run by hand after the merge, all pass: `v688-p1b-turns` (12), `v688-p1b-profiles` (8), `v688-p1b-working-mode` (4), `v688-p1a-turns`, `v688-u4-web`, `v6873-conversation`, `v6874-floor-routing`, `tai-persona-registry`, and M2's and M2b's `v688-gate-m2-recall`, `v688-gate-m2b-tagger`, `tai-memory`.
+- Run by hand before the merge: every test file that imports a changed module directly (60 files): 57 pass; 3 end only in their Swift simulations' NOT RUN lines (`tai-senses`, `v686-iphone-senses`, `v6862-apple-tools`). A wider run by a helper before the last two fixes (161 files that reach the changed modules, plus the probe, native and store script tests): 153 pass, 7 NOT RUN for Swift only, and `v6865-live-beats-background.ts` failed once under four-at-a-time load and passed twice alone (an ordering test in the memory indexer, not touched here).
+- Script tests: all 776 in `scripts/` passed before the new `turn-profiles.test.mjs` was added; then `turn-profiles.test.mjs` (4), `afm-3.test.mjs` (15) and `pickup.test.mjs` (10) pass.
+- Sandbox CI on the item 0 push `5a9c4ea7`: success (run 44953424183). The verdict for this push had not landed when this was written.
+- **Not run, said plainly.**
+  - Swift is not compiled here: `AppleTurnProfiles.swift` and the changes to `AppleModelModule.swift` are first compiled by the sandbox Mac on this push, and on Ty's Mac when LocAI restarts. If the profile file does not typecheck there, LocAI Senses still builds, and every Apple turn's record says the profiles did not run.
+  - Nothing in items 1 to 5 has run against Apple's model or Qwen. The fixture twin stands in for both.
+  - The new proofs were not each checked to fail with their fix reverted.
+  - The local, marked and pinned looks of the working-mode control were seen only in a harness with the app's stylesheet, not in the running app.
