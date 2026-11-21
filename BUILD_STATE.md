@@ -8,7 +8,7 @@ Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** name
 - **Item 4:** `workingProfileFor`'s keyword regex is gone; Auto reads state (`workingProfileFrom`, `workingStateOf`, `handsTaskState`, `routeIntent`).
 - **Item 5:** a turn the remark rule sent to Apple carries no recalled memory, for either model (`withheld: remark` on the record).
 - **Item 6:** a hand-up that is not a complete request looks up the owner's latest complete request in the conversation.
-- **Tests:** new `tests/live-session/v688-p1a-turns.ts` (8 proofs, in `V688_REGRESSIONS`) and `scripts/probe/afm-3.test.mjs` (12); changed to state inputs, none weakened: `v687-working-mode`, `v6872-apple-answers`, `v6874-prompt-layers`, `v688-u4-web`, `hands-native.test.mjs`. Pre-push verdict: filled in by the builder.
+- **Tests:** new `tests/live-session/v688-p1a-turns.ts` (8 proofs, in `V688_REGRESSIONS`) and `scripts/probe/afm-3.test.mjs` (12); changed to state inputs, none weakened: `v687-working-mode`, `v6872-apple-answers`, `v6874-prompt-layers`, `v688-u4-web`, `hands-native.test.mjs`. Pre-push verdict: PRE-PUSH PASS (boot check, 203 test files; 403 left to sandbox-ci). Swift not compiled.
 - **Moved out of v6.8.8 (Ty, 2026-11-21):** the Desk Lab correctives (capture, push, held, nothing new on a straight-up lift, D1/D1R/D2 first values) go to the iPhone scan track. The desk stages (`desk-1`, `desk-2`, `desk-3`, `desk-3-capture-measure`, `desk-gestures`) are not run again in v6.8.8; Checkpoints D1R and D2 and U3 step 4 are not asked of Ty.
 - **Next owner step:** `npm run probe -- --stage afm-3 --sha <tip>` (no spend, no speaking), then TAI learned shows "Skipped: a scripted run".
 

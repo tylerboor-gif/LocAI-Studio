@@ -117,7 +117,14 @@ Changed to the new promises, none weakened:
 
 ## Verification
 
-Filled in by the builder after the pre-push run.
+Linux container, before the push:
+
+- `npm run typecheck`: pass. `npm run build`: pass. `node scripts/preflight.mjs`: PREFLIGHT_METADATA_PASS.
+- `node scripts/boot-check.mjs`: BOOT CHECK PASS (62 views, 0 failed).
+- `npm run test:quick -- --pre-push`: PRE-PUSH PASS, the boot check and 203 test files (2 NOT RUN, needs macOS); 403 left to the push (sandbox-ci). For the milestone run: UNCOVERED `scripts/boot-check.mjs` and the three layout `entry.tsx` files, E1 `src/utils/bench/suites.ts` (planned against `origin/main`, so the whole branch; not new in P1a).
+- Every touched test run by hand: `v688-p1a-turns` (8/8), `v688-u4-web`, `v687-working-mode`, `v6872-apple-answers`, `v6874-prompt-layers`, `v686-macos27-readiness`, `tai-apple-brain`, `tai-model-config-wire`, `v688-u2-turns`, `v688-u3-turns`, `v688-gate-m-memory`: all pass. `v6862-apple-tools`: every assertion passes except its Swift simulation, NOT RUN (no `swiftc` here). Script tests `afm-3.test.mjs` (12), `afm-2.test.mjs`, `probe.test.mjs`, `hands-native.test.mjs`: 153 pass, 0 fail.
+- Swift (`AppleWorkingProfiles.swift`, `AppleModelModule.swift`): not compiled anywhere yet; the sandbox Mac compiles LocAI Senses on push. The afm-3 programs compile only on Ty's Mac.
+- Stage length: not measurable here (no Apple model, no Swift); the receipt's per-step times give it.
 
 ## Not done
 
