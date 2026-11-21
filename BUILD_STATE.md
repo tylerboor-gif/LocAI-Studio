@@ -7,6 +7,13 @@ Branch `claude/zealous-lamport-joay5y`. **Not verified on Ty's Mac**; nothing he
 - **Tests:** new `tests/live-session/v688-k2-probe-truth.ts` (in `V688_REGRESSIONS`), `scripts/probe/open-1.test.mjs`, `scripts/probe/k2-probe-truth.test.mjs`; none weakened.
 - **Next owner step:** stage `open-1` after Gate U4: `npm run probe -- --stage open-1 --sha <tip>`.
 
+# v6.8.8 Block U, part 4 (U4) - current facts reach the web (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint U4 pending)
+
+Branch `claude/zealous-lamport-joay5y`; base `dc5be44f`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_U4.md`.
+
+- **Changed:** a second typed hand-up, `NEEDS_WEB` (`CURRENT_FACTS_SENTINEL`), for Apple and Qwen: nothing of it is shown or spoken and LocAI runs the existing web lookup (`context.freshLookup`) for it; Qwen's line rides the turn note only on a turn LocAI could look up; Apple's hand-up line rewritten (plain hand-up for reasoning, typed for current facts); the confirm note gives no phrase to paste; probe part `light-facts` now compares the hand-up line (30 asks).
+- **Tests:** new `tests/live-session/v688-u4-web.ts` (5 proofs, in `V688_REGRESSIONS`); changed, none weakened: `v688-u3-turns` (one proof), `talk-1.test.mjs`. Results are in the gate report.
+
 # v6.8.8 Block U, part 3 (U3) - the turn corrective (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint U3 pending)
 
 Branch `claude/zealous-lamport-joay5y`; base `89bc21b6`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_U3.md`.

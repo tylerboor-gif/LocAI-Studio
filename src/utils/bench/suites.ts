@@ -306,6 +306,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-desk-handling.ts',          // D2: handling a copy: only an open hand lets go, away from the hands, hold-off after a capture
   'tests/live-session/v688-u2-turns.ts',               // U2: joined turns, which turns wait, desk routing from the state, true Hub lines
   'tests/live-session/v688-u3-turns.ts',               // U3: the turn corrective (Activity reads, desk switch, memory header, remark rule, spoken style, where-to-start)
+  'tests/live-session/v688-u4-web.ts',                 // U4: the typed hand-up for current facts (Apple and Qwen), the hand-up line, the confirm note
   'tests/mounted-ui/v688-p0-workbench-today.tsx',       // P0: Workbench takes any picture, side-by-side on the last eight desk looks, finished jobs leave Today
   'tests/live-session/v688-p0-picture-exchange.ts',    // P0: a picture of any size reaches Apple through the exchange directory and is deleted
   'tests/live-session/v688-k2-probe-truth.ts',         // K2: side-by-side cannot pass empty, Apple's error codes as counts, the hand-over size matches one bridge request

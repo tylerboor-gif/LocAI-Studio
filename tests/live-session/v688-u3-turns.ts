@@ -34,7 +34,7 @@ import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLi
 import type { DeskObject } from '../../src/utils/tai/senses/deskObjects';
 import { packMemory, MEMORY_HEADERS } from '../../src/utils/tai/memory/packer';
 import { appleLightPrompt } from '../../src/utils/tai/brains/appleBrain';
-import { APPLE_EXIT_LINE, APPLE_EXIT_SENTINEL, CONTINUED_TURN_LINE, QUESTION_OPENERS, completeRequest, followUpKind } from '../../src/utils/tai/router/conversation';
+import { APPLE_EXIT_LINE, APPLE_EXIT_LINE_BEFORE_U4, APPLE_EXIT_SENTINEL, CURRENT_FACTS_SENTINEL, CONTINUED_TURN_LINE, QUESTION_OPENERS, completeRequest, followUpKind } from '../../src/utils/tai/router/conversation';
 import { TAI_PERSONA, personaFor, spokenStyleLine } from '../../src/utils/tai/persona';
 import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
@@ -204,11 +204,12 @@ proves({ ...C, id: 'v688.u3.the_compact_memory_header_says_what_the_notes_are_fo
   const p = appleLightPrompt({ memory: compact.text, appleExit: true }, FACT_QUESTION);
   assert.equal(p, `${compact.text}\n\n${APPLE_EXIT_LINE}\n\nThe owner says: ${FACT_QUESTION}`);
   assert.equal(appleLightPrompt({ catchUp: 'Earlier.', dateLine: '', memory: '', continues: true }, 'Hi.'), `Earlier.\n\n${CONTINUED_TURN_LINE}\n\nThe owner says: Hi.`, 'empty parts are left out');
-  // The probe asks with this builder, and its two headers differ in the header alone.
-  const q = lightFactPrompts({ appleLightPrompt, packMemory, MEMORY_HEADERS, APPLE_EXIT_SENTINEL });
+  // The probe asks with this builder under the header LocAI now sends. (v6.8.8 U4: its header comparison is dropped, settled
+  // by Ty's run: 0 of 5 under both. It now compares the hand-up line; that is proved in v688-u4-web.ts.)
+  const q = lightFactPrompts({ appleLightPrompt, packMemory, APPLE_EXIT_SENTINEL, CURRENT_FACTS_SENTINEL, APPLE_EXIT_LINE, APPLE_EXIT_LINE_BEFORE_U4 });
   assert.equal(q.new.fact, p);
-  assert.equal(q.old.fact, p.replace(MEMORY_HEADERS.compact, MEMORY_HEADERS.full)); assert.notEqual(q.old.fact, q.new.fact);
-  assert.ok(q.new.current.endsWith(`The owner says: ${CURRENT_QUESTION}`) && q.old.current.includes(APPLE_EXIT_LINE));
+  assert.ok(q.old.fact.startsWith(MEMORY_HEADERS.compact) && q.new.fact.startsWith(MEMORY_HEADERS.compact), 'both of the probe’s prompts carry the compact header');
+  assert.ok(q.new.current.endsWith(`The owner says: ${CURRENT_QUESTION}`) && q.new.current.includes(APPLE_EXIT_LINE));
   for (const line of SYNTHETIC_MEMORIES) assert.ok(q.new.fact.includes(line) && q.old.fact.includes(line));
 });
 

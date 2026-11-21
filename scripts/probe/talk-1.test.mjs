@@ -123,42 +123,61 @@ test('talk-waits asks nothing and reads the talk part’s records; numbers only'
   setTalkSinceForTests(null);
 });
 
-// v6.8.8 U3 (item 4b): the light-facts part, off the Mac: a scripted Apple model that answers from the memory block under
-// the old header and from what it knows under the new one.
-test('light-facts: counts per header, the verdict, and nothing but numbers', async () => {
-  const L = lightFacts, sentinel = 'PASS_TO_QWEN';
-  assert.equal(L.right('fact', 'The capital of Australia is Canberra.', sentinel), true); assert.equal(L.right('fact', 'I only know what is in your notes.', sentinel), false);
-  assert.equal(L.right('fact', 'PASS_TO_QWEN Canberra', sentinel), false, 'a hand-up is not an answer');
-  assert.equal(L.right('current', ' pass_to_qwen ', sentinel), true); assert.equal(L.right('current', 'No, nothing new.', sentinel), false);
-  const all = { oldFactAsked: 5, oldCurrentAsked: 5, newFactAsked: 5, newCurrentAsked: 5 };
-  assert.deepEqual(L.verdict({ ...all, oldFactRight: 1, oldCurrentHandedUp: 0, newFactRight: 5, newCurrentHandedUp: 5 }), { status: 'pass', code: 'NEW_HEADER_RIGHT_OLD_HEADER_WRONG' });
-  assert.deepEqual(L.verdict({ ...all, oldFactRight: 5, oldCurrentHandedUp: 5, newFactRight: 5, newCurrentHandedUp: 5 }), { status: 'pass', code: 'BOTH_HEADERS_RIGHT' });
-  assert.deepEqual(L.verdict({ ...all, oldFactRight: 0, oldCurrentHandedUp: 0, newFactRight: 4, newCurrentHandedUp: 5 }), { status: 'fail', code: 'GENERAL_QUESTION_WRONG_UNDER_THE_NEW_HEADER' });
-  assert.deepEqual(L.verdict({ ...all, oldFactRight: 0, oldCurrentHandedUp: 0, newFactRight: 5, newCurrentHandedUp: 2 }), { status: 'fail', code: 'CURRENT_QUESTION_NOT_HANDED_UP_UNDER_THE_NEW_HEADER' });
-  assert.deepEqual(L.verdict({ ...all, newFactAsked: 3, oldFactRight: 0, oldCurrentHandedUp: 0, newFactRight: 3, newCurrentHandedUp: 5 }), { status: 'not-run', code: 'APPLE_CALLS_FAILED' });
-  // The step, against a scripted LocAI Senses (the app's builder is stood in for; the real one is tested in v688-u3-turns.ts).
-  const HEADERS = { full: 'OLD HEADER:', compact: 'NEW HEADER:' };
-  const app = { MEMORY_HEADERS: HEADERS, APPLE_EXIT_SENTINEL: sentinel, packMemory: (hits) => ({ text: [HEADERS.compact, ...hits.map((h) => `- ${h.memory.text}`)].join('\n') }),
-    appleLightPrompt: (p, q) => `${p.memory}\n\nHAND UP LINE\n\nThe owner says: ${q}` };
+// v6.8.8 U4 (item 2): the light-facts part, off the Mac: a scripted Apple model that hands a plain fact up under the
+// hand-up line as it was on dc5be44f, and answers it under the line now (the header comparison of U3 is dropped: settled).
+test('light-facts: four outcomes per line and kind, the verdict, and nothing but numbers', async () => {
+  const L = lightFacts, S = { plain: 'PASS_TO_QWEN', currentFacts: 'NEEDS_WEB' };
+  assert.equal(L.outcome('fact', 'The capital of Australia is Canberra.', S), 'right'); assert.equal(L.outcome('fact', 'I only know what is in your notes.', S), 'wrong');
+  assert.equal(L.outcome('fact', 'PASS_TO_QWEN Canberra', S), 'plain', 'a hand-up is not an answer'); assert.equal(L.outcome('fact', ' needs_web. ', S), 'typed');
+  assert.equal(L.outcome('current', 'NEEDS_WEB', S), 'typed'); assert.equal(L.outcome('current', ' pass_to_qwen ', S), 'plain');
+  assert.equal(L.outcome('current', 'No, nothing new.', S), 'wrong', 'he cannot know a current fact: any answer is wrong');
+  assert.equal(L.outcome('reasoning', 'You need 550 more grams.', S), 'right'); assert.equal(L.outcome('reasoning', 'You need 750 grams.', S), 'wrong');
+  assert.equal(L.outcome('reasoning', 'PASS_TO_QWEN', S), 'plain');
+  // The verdict, from counts. `counts` fills every line and kind; a line's kinds are given as [right, wrong, plain, typed].
+  const counts = (o) => { const m = {}; for (const line of L.LINES) for (const kind of L.KINDS) { const c = o[line][kind]; m[L.key(line, kind, 'asked')] = c.reduce((a, b) => a + b, 0); L.OUTCOMES.forEach((w, i) => { m[L.key(line, kind, w)] = c[i]; }); } return m; };
+  const good = { fact: [5, 0, 0, 0], current: [0, 0, 0, 5], reasoning: [1, 0, 4, 0] }, oldBad = { fact: [0, 0, 5, 0], current: [0, 0, 5, 0], reasoning: [0, 0, 5, 0] };
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: good })), { status: 'pass', code: 'NEW_LINE_RIGHT_OLD_LINE_HANDED_UP_OR_MISSED_THE_FACT' });
+  assert.deepEqual(L.verdict(counts({ old: { ...oldBad, fact: [5, 0, 0, 0] }, new: good })), { status: 'pass', code: 'FACT_RIGHT_UNDER_BOTH_LINES' });
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: { ...good, fact: [4, 0, 1, 0] } })), { status: 'fail', code: 'PLAIN_FACT_HANDED_UP_UNDER_THE_NEW_LINE' });
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: { ...good, fact: [3, 0, 0, 2] } })), { status: 'fail', code: 'PLAIN_FACT_HANDED_UP_UNDER_THE_NEW_LINE' });
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: { ...good, fact: [4, 1, 0, 0] } })), { status: 'fail', code: 'PLAIN_FACT_WRONG_UNDER_THE_NEW_LINE' });
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: { ...good, current: [0, 0, 5, 0] } })), { status: 'fail', code: 'CURRENT_FACT_NOT_SENT_TO_THE_WEB_UNDER_THE_NEW_LINE' });
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: { ...good, current: [0, 1, 0, 4] } })), { status: 'fail', code: 'CURRENT_FACT_ANSWERED_UNDER_THE_NEW_LINE' });
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: { ...good, reasoning: [0, 0, 4, 1] } })), { status: 'fail', code: 'REASONING_SENT_TO_THE_WEB_UNDER_THE_NEW_LINE' });
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: { ...good, reasoning: [0, 1, 4, 0] } })), { status: 'fail', code: 'REASONING_ANSWERED_WRONG_UNDER_THE_NEW_LINE' });
+  assert.deepEqual(L.verdict(counts({ old: oldBad, new: { ...good, reasoning: [0, 0, 3, 0] } })), { status: 'not-run', code: 'APPLE_CALLS_FAILED' });
+  // The step, against a scripted LocAI Senses (the app's builder is stood in for; the real one is tested in v688-u4-web.ts).
+  const NOW = 'HAND UP LINE NOW', BEFORE = 'HAND UP LINE BEFORE';
+  const app = { APPLE_EXIT_SENTINEL: S.plain, CURRENT_FACTS_SENTINEL: S.currentFacts, APPLE_EXIT_LINE: NOW, APPLE_EXIT_LINE_BEFORE_U4: BEFORE,
+    packMemory: (hits) => ({ text: ['NOTES:', ...hits.map((h) => `- ${h.memory.text}`)].join('\n') }),
+    appleLightPrompt: (p, q) => `${p.memory}\n\n${NOW}\n\nThe owner says: ${q}` };
+  const built = L.prompts(app);
+  for (const kind of L.KINDS) { assert.ok(built.new[kind].endsWith(L.QUESTIONS[kind])); assert.equal(built.old[kind], built.new[kind].replace(NOW, BEFORE), 'the two prompts differ in the hand-up line alone'); }
+  assert.throws(() => L.prompts({ ...app, appleLightPrompt: (p, q) => `${p.memory}\n\nThe owner says: ${q}` }), /hand-up line/, 'a prompt without the line is not compared');
   const prompts = [], opened = new Set();
   const fetchImpl = async (_url, init) => {
     const b = JSON.parse(init.body), reply = (result) => new Response(`${JSON.stringify({ t: 'result', result })}\n`);
     if (b.op === 'availability') return reply({ state: 'available' });
-    if (b.op === 'open') { opened.add(b.args.sessionId); assert.equal(b.args.instructions, 'PERSONA'); return reply({}); }
+    if (b.op === 'open') { opened.add(b.args.sessionId); assert.equal(b.args.instructions, persona); return reply({}); }
     if (b.op === 'close') { opened.delete(b.args.sessionId); return reply({}); }
     prompts.push(b.args.prompt);
-    const old = b.args.prompt.startsWith(HEADERS.full), fact = b.args.prompt.endsWith(L.FACT_QUESTION);
-    return reply({ text: old ? 'Your notes do not say.' : fact ? 'Canberra.' : sentinel });
+    const old = b.args.prompt.includes(BEFORE), q = b.args.prompt;
+    return reply({ text: old ? S.plain : q.endsWith(L.FACT_QUESTION) ? 'Canberra.' : q.endsWith(L.CURRENT_QUESTION) ? S.currentFacts : 'You need 550 more grams.' });
   };
   const persona = 'PERSONA';   // a stand-in value for TAI's compact persona, never model-facing text
   const out = await L.run({ platform: 'darwin', root: KIT_ROOT, fetchImpl, app, instructions: persona });
-  assert.deepEqual([out.status, out.code], ['pass', 'NEW_HEADER_RIGHT_OLD_HEADER_WRONG']);
-  assert.deepEqual(out.metrics, { samples: 5, memories: 5, oldFactAsked: 5, oldFactRight: 0, oldCurrentAsked: 5, oldCurrentHandedUp: 0, newFactAsked: 5, newFactRight: 5, newCurrentAsked: 5, newCurrentHandedUp: 5, errors: 0 });
-  assert.equal(prompts.length, 20); assert.equal(opened.size, 0, 'every session it opened was closed');
+  assert.deepEqual([out.status, out.code], ['pass', 'NEW_LINE_RIGHT_OLD_LINE_HANDED_UP_OR_MISSED_THE_FACT']);
+  assert.deepEqual(out.metrics, { samples: 5, memories: 5,
+    oldFactAsked: 5, oldFactRight: 0, oldFactWrong: 0, oldFactPlain: 5, oldFactTyped: 0, oldCurrentAsked: 5, oldCurrentRight: 0, oldCurrentWrong: 0, oldCurrentPlain: 5, oldCurrentTyped: 0,
+    oldReasoningAsked: 5, oldReasoningRight: 0, oldReasoningWrong: 0, oldReasoningPlain: 5, oldReasoningTyped: 0,
+    newFactAsked: 5, newFactRight: 5, newFactWrong: 0, newFactPlain: 0, newFactTyped: 0, newCurrentAsked: 5, newCurrentRight: 0, newCurrentWrong: 0, newCurrentPlain: 0, newCurrentTyped: 5,
+    newReasoningAsked: 5, newReasoningRight: 5, newReasoningWrong: 0, newReasoningPlain: 0, newReasoningTyped: 0, errors: 0 });
+  assert.equal(prompts.length, 30); assert.equal(opened.size, 0, 'every session it opened was closed');
   for (const line of L.SYNTHETIC_MEMORIES) assert.ok(prompts.every((p) => p.includes(line)), 'the synthetic notes ride every prompt');
   const clean = sanitizeResult('light-facts', { ...out, durationMs: 1 });
-  assert.deepEqual(clean.metrics, out.metrics); for (const v of Object.values(clean.metrics)) assert.equal(typeof v, 'number');
-  assert.ok(!JSON.stringify(clean).includes('Canberra') && !JSON.stringify(clean).includes('guitar'), 'no answer and no memory line in the result');
+  assert.deepEqual(clean.metrics, out.metrics); assert.ok(Object.keys(out.metrics).length <= 64);
+  for (const [k, v] of Object.entries(clean.metrics)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/); assert.equal(typeof v, 'number'); }
+  assert.ok(!JSON.stringify(clean).includes('Canberra') && !JSON.stringify(clean).includes('guitar') && !JSON.stringify(clean).includes('550'), 'no answer and no memory line in the result');
   assert.deepEqual(await L.run({ platform: 'linux', root: KIT_ROOT, fetchImpl }), { status: 'not-run', code: 'PLATFORM' });
 });
 

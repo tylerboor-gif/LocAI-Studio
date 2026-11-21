@@ -61,6 +61,9 @@ export interface TaiResponderContext {
   light?: boolean;
   /** v6.8.7.3 D1: Apple may hand this turn up with the exact exit sentinel (Qwen + Apple only; router/conversation.ts). */
   appleExit?: boolean;
+  /** v6.8.8 U4: Qwen may hand this turn up with the typed hand-up (it needs current or online facts): the line rides
+   *  his turn note. Set by the hybrid brain only on a turn LocAI could look up (router/conversation.ts). */
+  currentFactsExit?: boolean;
   /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route
    *  before answering; when the route says the turn needs fresh information and web pages are on, LocAI searches and
    *  answers from the pages (resolves the answer). Null: answer as usual. */

@@ -16,7 +16,25 @@ export const APPLE_EXIT_SENTINEL = 'PASS_TO_QWEN';
 /* v6.8.8 U2 (item 1b): the hand-up also covers what Apple's model cannot know: current or online facts. Cause:
    a question about a model released that week reached the light lane and was answered from nothing ("Nope, nothing about
    it anywhere"). He says what to hand up by its kind, in his own judgement; LocAI holds no list of such questions. */
-export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of reasoning, or current or online facts, reply with exactly ${APPLE_EXIT_SENTINEL} and nothing else. If the owner's message is a complete question, answer it; do not ask what they mean.`;
+/* v6.8.8 U4 (items 1 and 2): a second, typed hand-up, for a question that needs current or online facts.
+   Cause (item 1): LocAI looked something up only when the typed decision set needs_fresh_information; a turn LocAI's own
+   rules sent on without that decision (the follow-up rule, the remark rule, the light pre-screen) had no way to the web,
+   and neither model could ask for one. Either model now replies with this exact word; nothing of it is shown or spoken,
+   and LocAI runs the lookup it already has (hybridBrain.ts). No list of such questions: the model says so by the kind
+   of fact, in its own judgement.
+   Cause (item 2, unproven; the probe part `light-facts` counts it): the U2 line gave ONE exit for "reasoning, or
+   current or online facts", and on Ty's Mac Apple's model handed up a plain fact (the capital of Australia) with it.
+   The line now gives each kind its own exit: the plain one for reasoning only, the typed one for current facts. It
+   does not also say "answer a plain fact yourself": a light turn's prompt must stay shorter than a full one
+   (v6874.g1.light_turn_tool_less_session_caught_up_and_warm), which leaves this line room for 12 characters more than its U2 length (it uses 10). */
+export const CURRENT_FACTS_SENTINEL = 'NEEDS_WEB';
+/** The hand-up line as it was on dc5be44f (U2). Sent by nothing in the app: the probe part `light-facts` asks under it
+ *  and under the line below, to count what the wording changes. */
+export const APPLE_EXIT_LINE_BEFORE_U4 = `If a good answer needs more than a sentence or two of reasoning, or current or online facts, reply with exactly ${APPLE_EXIT_SENTINEL} and nothing else. If the owner's message is a complete question, answer it; do not ask what they mean.`;
+export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of reasoning, reply with only ${APPLE_EXIT_SENTINEL}; if it needs current or online facts, with only ${CURRENT_FACTS_SENTINEL}. If the owner's message is a complete question, answer it; do not ask what they mean.`;
+/** Qwen's side of the typed hand-up. It rides with the turn (qwenResponder.ts qwenTurnNote), never in the fixed layer,
+ *  and only on a turn LocAI could look up (hybridBrain.ts). */
+export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs current or online facts you do not have, reply with exactly ${CURRENT_FACTS_SENTINEL} and nothing else: LocAI then looks it up on the web. Anything else, answer yourself.`;
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);
@@ -94,16 +112,22 @@ export function clarifyingReply(reply: string): boolean {
   return s.length > 0 && reply.trim().length <= 280 && s.every(x => x.endsWith('?'));
 }
 
-export type NonAnswerKind = 'sentinel' | 'wording' | 'clarifying' | 'clarifying-twice';
+export type NonAnswerKind = 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice';
 export interface NonAnswer { kind: NonAnswerKind; reason: string }
 const isSentinel = (reply: string) => reply.toUpperCase().replace(/[^A-Z_]/g, '') === APPLE_EXIT_SENTINEL;
+const CURRENT_FACTS: NonAnswer = Object.freeze({ kind: 'current-facts', reason: 'handed the question up: it needs current or online facts' });
+/** v6.8.8 U4: the typed hand-up, wherever it sits in the reply (a small model may wrap it in a word or a full stop). */
+const asksForWeb = (reply: string) => reply.toUpperCase().includes(CURRENT_FACTS_SENTINEL);
 
 /** Whether a whole reply is a non-answer to this message. `sentinel`: the model may use Apple's exit.
+ *  `currentFacts` (v6.8.8 U4): it may use the typed hand-up. `only: 'hand-ups'`: nothing but a hand-up is caught.
  *  `previousWasClarifying`: TAI's last reply was already a clarifying question (never two in a row). */
-export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; previousWasClarifying?: boolean } = {}): NonAnswer | null {
+export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean } = {}): NonAnswer | null {
   const r = reply.trim();
   if (!r) return null;
+  if (o.currentFacts && asksForWeb(r)) return CURRENT_FACTS;
   if (o.sentinel && (isSentinel(r) || r.toUpperCase().includes(APPLE_EXIT_SENTINEL))) return { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' };
+  if (o.only === 'hand-ups') return null;
   const complete = completeRequest(question);
   if (NON_ANSWER_WORDING.test(norm(sentences(r).slice(0, 2).join(' '))) && (complete || o.previousWasClarifying)) return { kind: 'wording', reason: 'said it could not answer or did not understand a complete question' };
   if (clarifyingReply(r)) {
@@ -118,18 +142,26 @@ export function nonAnswer(question: string, reply: string, o: { sentinel?: boole
  *  complete question) a question back; a reply that is still only questions is held to its end (GATE_MAX_HOLD_CHARS). */
 export const GATE_MAX_HOLD_CHARS = 280;
 export interface ReplyGate { push(delta: string): void; end(full?: string): NonAnswer | null; readonly caught: NonAnswer | null; readonly released: boolean }
-export function createReplyGate(o: { question: string; sentinel?: boolean; previousWasClarifying?: boolean; emit: (delta: string) => void }): ReplyGate {
+/* v6.8.8 U4: `currentFacts` also catches the typed hand-up. `only: 'hand-ups'` is the gate on a reply that was not held
+   before U4 (Qwen's, when the private cloud is not in play): it holds the first characters only while they could still
+   become a hand-up word, releases the moment they cannot, and judges nothing else. */
+export function createReplyGate(o: { question: string; sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; emit: (delta: string) => void }): ReplyGate {
   let held = '', open = false, caught: NonAnswer | null = null;
   const complete = completeRequest(o.question);
   const release = () => { open = true; if (held) o.emit(held); held = ''; };
   const judgeEarly = () => {
     const h = held.trim();
     if (!h) return;
+    const letters = h.toUpperCase().replace(/[^A-Z_]/g, '');
+    if (o.currentFacts) {
+      if (asksForWeb(h)) { caught = CURRENT_FACTS; return; }
+      if (CURRENT_FACTS_SENTINEL.startsWith(letters) && h.length <= CURRENT_FACTS_SENTINEL.length + 4) return;   // may still become the typed hand-up
+    }
     if (o.sentinel) {
-      const letters = h.toUpperCase().replace(/[^A-Z_]/g, '');
       if (letters === APPLE_EXIT_SENTINEL || h.toUpperCase().includes(APPLE_EXIT_SENTINEL)) { caught = { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' }; return; }
       if (APPLE_EXIT_SENTINEL.startsWith(letters) && h.length <= APPLE_EXIT_SENTINEL.length + 4) return;   // may still become the sentinel
     }
+    if (o.only === 'hand-ups') { release(); return; }
     const s = sentences(h), firstDone = s.length > 1 || /[.!?]\s*$/.test(h);
     if (!firstDone && h.length < GATE_MAX_HOLD_CHARS) return;
     if ((complete || o.previousWasClarifying) && NON_ANSWER_WORDING.test(norm(s.slice(0, 2).join(' ')))) { caught = { kind: 'wording', reason: 'said it could not answer or did not understand a complete question' }; return; }
@@ -150,7 +182,7 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; previ
       if (caught) return caught;
       if (open) return null;
       const text = held || full || '';
-      caught = nonAnswer(o.question, text, { sentinel: o.sentinel, previousWasClarifying: o.previousWasClarifying });
+      caught = nonAnswer(o.question, text, { sentinel: o.sentinel, currentFacts: o.currentFacts, only: o.only, previousWasClarifying: o.previousWasClarifying });
       if (caught) return caught;
       if (held) release(); else open = true;
       return null;
