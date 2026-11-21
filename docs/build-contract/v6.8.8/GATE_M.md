@@ -83,7 +83,15 @@ Files: `withMemory.ts`, `sessionProtocol.ts`.
 
 ## Test results
 
-<<TO FILL: typecheck, build, boot-check, preflight, pre-push lane>>
+Linux container only.
+
+- `npm run typecheck`: pass.
+- `node scripts/boot-check.mjs` (builds the app): BOOT CHECK PASS, 62 views, 0 failed.
+- `node scripts/preflight.mjs`: PREFLIGHT_METADATA_PASS.
+- `npm run test:quick -- --pre-push`: PRE-PUSH PASS, the boot check and 203 test files (2 NOT RUN, need macOS: `tai-senses.ts`, `v686-mic.ts`). 400 files left to the push (sandbox-ci). For the milestone run it lists: E1 `src/utils/bench/suites.ts` (from earlier work on this branch against `origin/main`, not this registration, which alone reads REGISTERED against HEAD), UNCOVERED `scripts/boot-check.mjs`, and UNCOVERED `entry.tsx` of all three layout tests (capability-rows, desk-capture, rail), which bears out item 4d.
+- New: `tests/live-session/v688-gate-m-memory.ts` 8/8 pass (each claim checked to fail with its fix reverted); `scripts/probe/gate-m.test.mjs` 5/5 pass.
+- Touched: `v6873-memory-tiers.ts`, `v6873-memory-screen.tsx`, all `scripts/probe/*.test.mjs` and `scripts/tai-store/*.test.mjs` (433/433; one earlier full run had `onit-close.test.mjs` cancelled under load, which then passed alone three times and in the full re-run; it does not use anything changed here), and the related `tai-memory`, `v6874-*` continuity and speed-check, `v6853-reissue-truth`, `v6862-gate-s-r3`, `v688-k2-probe-truth`, `tai-memory-panel`, `v6874-continuity-ui`, `v6862-capability-surfaces`, `v6872-insights-health`, `tai-memory-store`: all pass.
+- Not run here: Swift, anything on Ty's Mac.
 
 ## Ty's owner check (about 5 minutes, no spend)
 
