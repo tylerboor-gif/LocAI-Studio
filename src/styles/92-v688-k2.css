@@ -1,0 +1,9 @@
+/* v6.8.8 K2 (item 9) — TAI › What TAI can do: every capability row is the shared SettingRow (78-ui-blocks.css), with its
+   chips on a line under the label and its facts at the row's full width. These rules only fit the older capability bits
+   (title, facts) into that row, and give Find files' folder sheet its place under the row. */
+.tai-capability-row { min-width: 0; }
+.tai-capability-row .tai-capability-title { display: inline; white-space: normal; overflow: visible; flex: none; font-size: inherit; font-weight: inherit; }
+.tai-capability-row .tai-capability-facts { font-size: 12px; }
+.tai-capabilities-list { gap: 0; }
+.tai-folders-sheet { display: grid; gap: 8px; padding: 12px; }
+.tai-folders-sheet .ui-setting-help { max-width: none; }

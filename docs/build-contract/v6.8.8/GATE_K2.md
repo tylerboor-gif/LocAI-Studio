@@ -1,6 +1,6 @@
 # v6.8.8 Gate K2: probe truth and cleanup - report
 
-**Gate.** Gate K2: the probe tells the truth, and one cleanup. Branch `claude/zealous-lamport-joay5y`. Slice 1 (items 1 to 8) is built and pushed by the builder (candidate: the branch tip). Item 9 is in progress.
+**Gate.** Gate K2: the probe tells the truth, and one cleanup. Branch `claude/zealous-lamport-joay5y`. Both slices are built: slice 1 (items 1 to 8) is pushed; slice 2 (item 9) is built in the working tree. The candidate is the branch tip.
 **Not verified on Ty's Mac.** Nothing here is owner-Mac acceptance.
 
 ## 1. Run one step
@@ -58,7 +58,29 @@
 
 ## 9. One row per capability
 
-In progress (second slice).
+Ty's directive (2026-11-20, the second version, which replaced the first): one row per capability on TAI › What TAI can do, and no row that contradicts itself.
+
+**Cause.** `TaiReadersPanel` built its rows from `SettingRow` and `Toggle`; `TaiCapabilitiesView` built `tai-capability-row` by hand with raw `locai-pill` buttons. In the second list the Toggle set the capability switch (`setCapabilitySwitch`) while ConsentLine's "Turn off" called `nativeConsentDisarm`, so a row could read On, "Cannot run" and "LocAI: off" together (Find files did). Reminders and Mail had a row in both lists.
+
+**Facts relied on** (`scripts/tai-native/consent.mjs`): `arm()` writes LocAI's own ledger only and never asks macOS, so no switch here raises a macOS prompt. Standing consent exists for exactly `STANDING_READS` (calendar-read, spotlight, reminders-read, mail-read, contacts-read, browser-read). Spotlight needs a folder; mail-read needs an account.
+
+**Change.**
+- (a) The shared `SettingRow` (`src/components/ui/index.tsx`) gained `chips` (a line under the label), `helpFull` (help at the row's full width) and `children` (a row's own notes at full width); CSS in `78-ui-blocks.css`. Both lists draw every capability with it, through the new `src/components/TaiCapabilityRow.tsx` (CapabilityChips, capabilityFacts, MacAccessNote, ledgerOf, standingReadOf, inTopList). The Refresh and cloud-banner raw pill buttons became the shared Button.
+- (b) The six standing reads get one switch meaning "TAI may use this". It reads On only when the capability switch is set and standing consent is armed, so each row shows what was true before; opening the page changes nothing. On: consent is armed first (if refused, nothing changes), then the switch is set. Off: the switch is cleared first (TAI stops at once), then consent is disarmed. ConsentLine and its "Turn off" are gone. Web pages: one switch covers browser.open, web.search and web.fetch.
+- (c) Find files: switching it on opens a sheet to choose folders (one per line, the shared TextArea and Buttons). It is On only once at least one folder is chosen; the row shows "N folders chosen" and a "Change folders" button.
+- (d) Mail keeps its per-account switches as the way it is turned on; there is no master switch. "Turn Mail reading off" is gone; the last account off disarms and clears the switch.
+- (e) Every other capability keeps one "enabled" switch. Its chip says how it runs (Asks first, Asks every time, Runs freely, Runs on its own). A refusal of LocAI's own (for example the Hub without limits) says "Needs setting up", and the facts say what is missing.
+- (f) "Cannot run" appears only when macOS has not granted access (denied, not asked, restricted), in plain words. When macOS can still ask (not asked yet), the one button "Ask macOS for <X> access" (Calendar, Reminders, Contacts) does it, from Ty's click only.
+- (g) A capability whose permission is a row in the top list (reminders-read, mail-read, contacts-read, browser-read: sense.reminders.read, sense.contacts.read, sense.mail.read, sense.mail.message, browser.open, web.search, web.fetch) is not listed again below. One LocAI needs keeps "Always on" with no switch.
+
+**Files.** `src/components/TaiCapabilitiesView.tsx`, `src/components/TaiReadersPanel.tsx`, new `src/components/TaiCapabilityRow.tsx`, `src/components/ui/index.tsx` (SettingRow), `src/styles/78-ui-blocks.css`, `src/styles/75-v6862-capabilities.css` (the hand-built row rule removed), new `src/styles/92-v688-k2.css` (imported in `src/index.css`).
+
+**Tests.**
+- New `tests/mounted-ui/v688-k2-capability-rows.tsx` (6 proofs; all six fail on the old components and pass on the new): every row is the shared SettingRow and none is listed twice; no row reads On, Cannot run and Off together; one switch arms and sets, clears and disarms; Find files only with a folder; Mail by accounts, no master; Cannot run only for macOS, with the one ask button.
+- New `tests/mounted-ui/v688-k2-capability-rows-layout.ts` (headless Chrome at 1440 and 2560 px; spawns `tests/support/capability-rows-layout/run.mjs`): shared SettingRow, chips on one line under the label, facts at full width under label and switch, control at the right edge, nothing spills, rows do not overlap, no sideways scroll, no raw pill, Cannot run only on the macOS-unasked row.
+- Changed, none weakened: `tests/mounted-ui/v6862-capability-surfaces.tsx` and `tests/mounted-ui/v6875-gate8.tsx`. The Hub row's refused chip now reads "Needs setting up" (item 9f keeps "Cannot run" for macOS only); both also assert "Cannot run" is absent and still assert the reason is said.
+
+**Owner proof.** None of its own: Ty sees it on TAI › What TAI can do after pulling. Not verified on Ty's Mac.
 
 ## Tests that changed and why
 
@@ -81,3 +103,11 @@ Slice 1 (items 1 to 8), Linux container:
 - Pre-push lane: every test it ran passed except `tests/mounted-ui/gallery-radial-preview.tsx`, which reads commit 94815e99 by `git show` and failed only because this shallow clone lacked it; with that commit fetched it passes (`node scripts/run-suites.mjs --suite mounted-ui gallery-radial-preview`). Four Swift simulations: NOT RUN (needs macOS), neither pass nor fail.
 - Tests touched: `node --test scripts/probe/*.test.mjs` 406 of 406; `npm run probe:test` 118 of 118; `tests/live-session/v688-k2-probe-truth.ts`, `tests/mounted-ui/v6874-apple-picture-trial.tsx`, `tests/mounted-ui/v688-p0-workbench-today.tsx` pass.
 - The sandbox Mac's CI verdict is read only if it has already landed; the builder never waits for it.
+
+Slice 2 (item 9):
+
+- Typecheck: `npm run typecheck` exit 0.
+- Boot check: BOOT CHECK PASS (run by the pre-push lane; its build includes the typecheck), 62 views, 0 failed.
+- Preflight: PREFLIGHT_METADATA_PASS. Design rules (`npm run check:design`): PASS.
+- Pre-push lane: `npm run test:quick -- --pre-push` PRE-PUSH PASS: the boot check and 204 test files (3 NOT RUN, needs macOS); 397 test files left to the push for sandbox-ci.
+- Tests touched: `v688-k2-capability-rows.tsx` (6 of 6; all six fail on the old components), `v688-k2-capability-rows-layout.ts` (headless Chrome, 1440 and 2560 px), `v6862-capability-surfaces.tsx`, `v6875-gate8.tsx`, `v688-gate-c.tsx`, `v688-gate-c-rail-layout.ts`, `v688-u1.tsx`, `v6862-verification.ts`, `v6873-memory-screen.tsx`, `v6861-voice-engines.tsx`, `v6866-look-sources.tsx`: pass.

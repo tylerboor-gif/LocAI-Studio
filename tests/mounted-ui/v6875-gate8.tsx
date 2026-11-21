@@ -58,7 +58,10 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_hub_switch_in_what_tai_can_do_is_
     await flip(input(), true);
     assert.equal(row().getAttribute('data-enabled'), 'on'); assert.equal(hubCap().enabled, true, 'the switch is the capability\'s own');
     assert.deepEqual(loadShortcutPrefs().capabilitiesOn, [HUB_CAPABILITY_ID], 'stored with TAI\'s other capability switches');
-    assert.match(row().textContent ?? '', /Cannot run[\s\S]*set a per-job and a per-day limit in What TAI may do without asking first/, 'on, with no limits set: it still cannot run, and the row says what is missing');
+    // v6.8.8 K2 (item 9f, Ty 2026-11-20): "Cannot run" is kept for macOS refusing access; a refusal of LocAI's own says
+    // what it needs ("Needs setting up") and the row still says what is missing.
+    assert.match(row().textContent ?? '', /Needs setting up[\s\S]*set a per-job and a per-day limit in What TAI may do without asking first/, 'on, with no limits set: it still cannot run, and the row says what is missing');
+    assert.doesNotMatch(row().textContent ?? '', /Cannot run/);
     await flip(input(), false);
     assert.equal(row().getAttribute('data-enabled'), 'off'); assert.equal(hubCap().enabled, false);
   } finally { await m.unmount(); }

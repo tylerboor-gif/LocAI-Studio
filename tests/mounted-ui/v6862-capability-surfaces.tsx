@@ -130,7 +130,9 @@ await provesAsync({ claim: ['v6862.capability_contract'], id: 'v6862.h0.what_tai
   assert.equal(q('[data-tai-capability="sense.calendar.read"]')!.getAttribute('data-enabled'), 'off'); assert.deepEqual(loadShortcutPrefs().capabilitiesOff, ['sense.calendar.read'], 'stored with TAI’s action approvals');
   await toggle('[data-tai-capability="cloud.apple-cloud"] .tai-capability-switch'); await settle();
   assert.equal(loadCloudPrefs().appleCloud, false, 'Apple Cloud’s switch is its existing setting');
-  assert.match(q('[data-tai-capability="hub.escalate"]')!.textContent!, /Cannot run[\s\S]*not loaded in this window/, 'a refused row says why (v6.8.7.5 Gate 8: the Hub is real now, and off until switched on)');
+  // v6.8.8 K2 (item 9f): "Cannot run" is kept for macOS refusing access; LocAI's own refusals say "Needs setting up".
+  assert.match(q('[data-tai-capability="hub.escalate"]')!.textContent!, /Needs setting up[\s\S]*not loaded in this window/, 'a refused row says why (v6.8.7.5 Gate 8: the Hub is real now, and off until switched on)');
+  assert.doesNotMatch(q('[data-tai-capability="hub.escalate"]')!.textContent!, /Cannot run/);
   assert.match(q('[data-tai-capability="notes.read"]')!.textContent!, /Not set up[\s\S]*TAI Read Note/, 'an unready row says why');
   assert.match(q('[data-tai-capability="memory.recall"]')!.textContent!, /Always on/, 'no switch where LocAI needs it');
   assert.match(q('[data-tai-capability="retrieval.weather"]')!.textContent!, /coordinates you approve go to the weather service/, 'what leaves the Mac, in plain words');

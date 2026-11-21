@@ -171,6 +171,12 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-setting-label { display: block; font-size: 13.5px; font-weight: 580; color: var(--text); }
 .ui-setting-help { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-dim); max-width: 62ch; }
 .ui-setting-control { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+/* v6.8.8 K2 (item 9): chips on a line under the label; help and a row's own notes at the row's full width */
+.ui-setting-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; min-width: 0; }
+.ui-setting-wide { flex: 1 1 100%; min-width: 0; }
+.ui-setting-help.ui-setting-wide { margin: 0; max-width: none; overflow-wrap: anywhere; }
+.ui-setting-more { display: grid; gap: 6px; }
+.ui-setting-more > .ui-note, .ui-setting-more > p { margin: 0; }
 
 
 /* ── Readout ─────────────────────────────────────────────────────────────── */

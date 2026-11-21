@@ -1,6 +1,6 @@
 # v6.8.8 - U3 built, waiting on Checkpoint U3; P0 built, waiting on Checkpoint P0; U2 built, waiting on Checkpoint U2; D2 (handling a copy) built (Linux only, Checkpoint D2 pending); Gate C and D1R built, owner checks pending; Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
 
-**NOT RELEASED · NOT QUALIFIED.** K2 (probe truth and cleanup: `--only <step>`, stage `open-1`, answer's time per turn, side-by-side cannot pass empty, "Where do I start?" counts an object look, sides receipt, hand-over size, preflight claims, Workbench picker) is in progress: slice 1 (items 1 to 8) pushed; the candidate is the branch tip named in the session report; item 9 (one row per capability) is the second slice. Linux only. Detail: [GATE_K2](docs/build-contract/v6.8.8/GATE_K2.md). Next owner step: stage `open-1` after Gate U4 (`npm run probe -- --stage open-1 --sha <tip>`).
+**NOT RELEASED · NOT QUALIFIED.** K2 (probe truth and cleanup: `--only <step>`, stage `open-1`, answer's time per turn, side-by-side cannot pass empty, "Where do I start?" counts an object look, sides receipt, hand-over size, preflight claims, Workbench picker) is built, both slices (items 1 to 9); the candidate is the branch tip named in the session report. Item 9: one row per capability on TAI › What TAI can do, none that contradicts itself. Linux only. Detail: [GATE_K2](docs/build-contract/v6.8.8/GATE_K2.md). Next owner step: stage `open-1` after Gate U4 (`npm run probe -- --stage open-1 --sha <tip>`).
 
 **NOT RELEASED · NOT QUALIFIED.** P0 (Block P: Apple's Dynamic Profiles measured on Ty's Mac, probe stage `afm-2`; the Workbench takes a picture of any size; side-by-side on the last eight desk looks; finished jobs leave Today) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. Pushed on the branch; the candidate is the branch tip named in the session report. Swift not compiled anywhere yet (the sandbox Mac compiles on push). Nothing proven on the Mac. Nothing about how TAI takes or answers a turn changed. Detail: [GATE_P0](docs/build-contract/v6.8.8/GATE_P0.md). Next step: Checkpoint P0 (about 10 minutes, no spend; two calls of the free daily Private Cloud Compute allowance).
 
@@ -37,7 +37,7 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 
 ## Next steps
 
-K2. After Gate U4 lands, Ty runs `npm run probe -- --stage open-1 --sha <tip>` (no owner step of its own). Item 9 of K2 is still to build.
+K2. After Gate U4 lands, Ty runs `npm run probe -- --stage open-1 --sha <tip>` (no owner step of its own).
 
 P0. Ty runs Checkpoint P0: (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. (2) Quit and restart LocAI. (3) Terminal, LocAI-Studio folder: `npm run probe -- --stage afm-2 --sha <commit>`. (4) After asking TAI about a few desk objects in a conversation (within 15 minutes): LocAI › Hub › Decision Lab › TAI's models › Workbench › Try Apple on a picture › "Ask Apple about all of them", then mark each answer Right or Wrong; the probe's last step waits up to 20 minutes for the marks. About 10 minutes, no spend (two calls of the free daily Private Cloud Compute allowance).
 

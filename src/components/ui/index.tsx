@@ -5,7 +5,7 @@
 // hooks. Accessibility is part of the contract: Toggle is a real switch, Select a real listbox, Disclosure a real
 // expanded/collapsed button.
 import {
-  useEffect, useId, useRef, useState,
+  Children, useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 
@@ -166,12 +166,18 @@ export function PillGroup({ label, items, className, ...rest }: { label: string;
 }
 
 /* ── SettingRow ──────────────────────────────────────────────────────────────────────────────────────────────────── */
-/** Label, one line of help, and the control, on one row (stacked on narrow screens). No orphan text. */
-export function SettingRow({ label, help, control, htmlFor, className, ...rest }: { label: ReactNode; help?: ReactNode; control: ReactNode; htmlFor?: string; className?: string } & HTMLAttributes<HTMLDivElement>) {
+/** Label, one line of help, and the control, on one row (stacked on narrow screens). No orphan text.
+ *  v6.8.8 K2 (item 9): `chips` go on a line under the label; `helpFull` puts the help at the row's full width, under the
+ *  label and the control; `children` (a row's own notes or settings) follow at the full width too. */
+export function SettingRow({ label, help, control, htmlFor, className, chips, helpFull = false, children, ...rest }: { label: ReactNode; help?: ReactNode; control: ReactNode; htmlFor?: string; className?: string; chips?: ReactNode; helpFull?: boolean } & HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cx('ui-setting-row', className)} {...rest}>
-      <div className="ui-setting-text">{htmlFor ? <label htmlFor={htmlFor} className="ui-setting-label">{label}</label> : <span className="ui-setting-label">{label}</span>}{help && <p className="ui-setting-help">{help}</p>}</div>
+      <div className="ui-setting-text">{htmlFor ? <label htmlFor={htmlFor} className="ui-setting-label">{label}</label> : <span className="ui-setting-label">{label}</span>}
+        {Children.toArray(chips).length > 0 && <div className="ui-setting-chips">{chips}</div>}
+        {help && !helpFull && <p className="ui-setting-help">{help}</p>}</div>
       <div className="ui-setting-control">{control}</div>
+      {help && helpFull && <div className="ui-setting-help ui-setting-wide">{help}</div>}
+      {Children.toArray(children).length > 0 && <div className="ui-setting-wide ui-setting-more">{children}</div>}
     </div>
   );
 }

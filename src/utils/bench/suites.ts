@@ -309,6 +309,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-u4-web.ts',                 // U4: the typed hand-up for current facts (Apple and Qwen), the hand-up line, the confirm note
   'tests/mounted-ui/v688-p0-workbench-today.tsx',       // P0: Workbench takes any picture, side-by-side on the last eight desk looks, finished jobs leave Today
   'tests/live-session/v688-p0-picture-exchange.ts',    // P0: a picture of any size reaches Apple through the exchange directory and is deleted
+  'tests/mounted-ui/v688-k2-capability-rows.tsx',       // K2: one row per capability on TAI > What TAI can do, none that contradicts itself
+  'tests/mounted-ui/v688-k2-capability-rows-layout.ts', // K2: the capability rows' layout at 1440 and 2560 px (headless Chrome)
   'tests/live-session/v688-k2-probe-truth.ts',         // K2: side-by-side cannot pass empty, Apple's error codes as counts, the hand-over size matches one bridge request
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */

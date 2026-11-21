@@ -1,10 +1,10 @@
-# v6.8.8 Gate K2 - probe truth and cleanup (IN PROGRESS · slice 1 (items 1 to 8) pushed; the candidate is the branch tip named in the session report · Linux only · NOT RELEASED · NOT QUALIFIED)
+# v6.8.8 Gate K2 - probe truth and cleanup (BUILT · both slices (items 1 to 9); the candidate is the branch tip named in the session report · Linux only · NOT RELEASED · NOT QUALIFIED)
 
 Branch `claude/zealous-lamport-joay5y`. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_K2.md`.
 
 - **Changed (slice 1):** `--only <step id>` runs one step; stage `open-1`; `talk-waits` reports the answer's time and named waits per turn; the side-by-side cannot pass with no marked answer and carries Apple's error codes as counts; `desk2-where-to-start` accepts an attached object look; the sides receipt places every failed try; the desk hand-over default is the inline picture limit (180 KB); preflight claims declared; the Workbench picture picker is the shared Segmented control.
-- **In progress:** item 9, one row per capability on TAI > What TAI can do (second slice).
-- **Tests:** new `tests/live-session/v688-k2-probe-truth.ts` (in `V688_REGRESSIONS`), `scripts/probe/open-1.test.mjs`, `scripts/probe/k2-probe-truth.test.mjs`; none weakened.
+- **Slice 2 (item 9):** one row per capability on TAI > What TAI can do, drawn with the shared SettingRow; one switch per standing read; no row reads On and Cannot run together; Find files needs a folder; "Cannot run" only for macOS.
+- **Tests:** new `tests/live-session/v688-k2-probe-truth.ts` (in `V688_REGRESSIONS`), `scripts/probe/open-1.test.mjs`, `scripts/probe/k2-probe-truth.test.mjs`; none weakened; also `v688-k2-capability-rows.tsx` and `-layout.ts`.
 - **Next owner step:** stage `open-1` after Gate U4: `npm run probe -- --stage open-1 --sha <tip>`.
 
 # v6.8.8 Block U, part 4 (U4) - current facts reach the web (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint U4 pending)
