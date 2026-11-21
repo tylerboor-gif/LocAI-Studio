@@ -53,6 +53,8 @@ P1a. Ty runs the `afm-3` step (end of GATE_P1A, no spend, no speaking): (1) GitH
 
 M. Ty runs the Gate M check (end of GATE_M, about 5 minutes, no spend).
 
+T. Block T fills the memory store's `selfNames` setting (the names that never count as a shared word in recall, M2b) from names LocAI already holds: the assistant's name (T makes one source for the TIA rename, which also feeds the wake phrases, `ambient.ts` `DEFAULT_WAKE_PHRASES`) and Ty's name. No new field. It stays empty until then (planner's answer, 2026-11-21).
+
 K2. After Gate U4 lands, Ty runs `npm run probe -- --stage open-1 --sha <tip>` (no owner step of its own).
 
 P0. Ty runs Checkpoint P0: (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. (2) Quit and restart LocAI. (3) Terminal, LocAI-Studio folder: `npm run probe -- --stage afm-2 --sha <commit>`. (4) After asking TAI about a few desk objects in a conversation (within 15 minutes): LocAI › Hub › Decision Lab › TAI's models › Workbench › Try Apple on a picture › "Ask Apple about all of them", then mark each answer Right or Wrong; the probe's last step waits up to 20 minutes for the marks. About 10 minutes, no spend (two calls of the free daily Private Cloud Compute allowance).
@@ -100,7 +102,6 @@ Permissive stays; the `afm3-permissive-split` receipt (issue #101, comment 70698
 - **P1b (P1a answer 3): a Hands task counting as just finished for 10 minutes is still not built. Which gate?**
 - **Gate M2 item 2: turns from your paired iPhone (Remote TAI, Ask TAI) are now learned like your typed turns on the Mac. Keep that?**
 - **Gate M2 item 1 (now only the fallback check, M2b): a word counts only when it is longer than two letters. Keep that?**
-- **M2b: your names and TAI's that should never count as a shared word come from a setting (`selfNames`) that nothing sets yet. Where from: a field in TAI memory, or the names LocAI already knows (wake phrases, persona)?**
 - **Gate M item 2: a noticed memory Ty later said "remember…" about is kept by the forget button (it is core now). Forget those too?**
 - **Gate M item 1: a conversation already open when the speed check or a stage starts is not scripted and can still be noticed. Also mark a conversation scripted if any of its turns falls inside a window?**
 - **Gate M item 4d: the layout tests' `entry.tsx` stays UNCOVERED whatever the comment says (the lane strips comments). Name the entry path in code, or teach the lane?**

@@ -185,14 +185,22 @@ try {
       const SENTENCES = ['Can you tell me about the weather?', 'What do you know about my monitors?', 'Is there anything on tonight?', 'Would you like to hear a joke?', 'Can I get a recipe?', 'My studio monitors are Mackie Thump Pro XLs', 'I flew to Nashville last week.'];
       writeFileSync(join(dir, 'main.swift'), `import Foundation\nimport NaturalLanguage\n${fn}\nfor s in ${JSON.stringify(SENTENCES)} { print(nlContentWords(s, .english).joined(separator: "|")) }\n`);
       const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-o', join(dir, 'cw'), join(dir, 'main.swift')], { encoding: 'utf8', timeout: 600000 });
-      proves({ claim: ['v688.m2b.the_tagger_decides_related'], id: 'v688.m2b.apples_tagger_keeps_nouns_names_and_adjectives', evidence: 'artifact', sourceRef: `Senses/LanguageModule.swift nlContentWords compiled with ${tool.version}` }, () => {
+      // All seven outputs are collected before anything is asserted, and every message and the PASS line carry all seven,
+      // so a CI log shows what the real tagger returned for each sentence whether the check passes or fails.
+      const out = c.status === 0 ? spawnSync(join(dir, 'cw'), [], { encoding: 'utf8' }).stdout.split('\n').slice(0, SENTENCES.length).map(l => l.split('|').filter(Boolean)) : [];
+      const seen = SENTENCES.map((x, i) => `${x} → ${(out[i] ?? []).join(', ') || '(none)'}`).join(' | ');
+      proves({ claim: ['v688.m2b.the_tagger_decides_related'], id: 'v688.m2b.apples_tagger_keeps_nouns_names_and_adjectives', evidence: 'artifact', sourceRef: `Senses/LanguageModule.swift nlContentWords compiled with ${tool.version}: ${seen}` }, () => {
         assert.equal(c.status, 0, `${c.stdout}${c.stderr}`);
-        const out = spawnSync(join(dir, 'cw'), [], { encoding: 'utf8' }).stdout.split('\n').slice(0, SENTENCES.length).map(l => l.split('|').filter(Boolean));
-        const never = ['can', 'you', 'tell', 'me', 'about', 'the', 'what', 'do', 'know', 'my', 'is', 'there', 'anything', 'on', 'would', 'like', 'to', 'hear', 'a', 'i', 'get', 'are'];
-        out.forEach((ws, i) => assert.ok(!ws.some(w => never.includes(w)), `${SENTENCES[i]} → ${ws.join(', ')}`));
-        assert.ok(out[0]!.includes('weather') && out[1]!.includes('monitor') && out[3]!.includes('joke') && out[4]!.includes('recipe'), JSON.stringify(out));
-        assert.ok(out[5]!.includes('studio') && out[5]!.includes('monitor'), JSON.stringify(out[5]));
-        assert.ok(out[6]!.includes('nashville'), JSON.stringify(out[6]));
+        // Corrected expectation, from a measured fact (sandbox CI run 44956741592 on 3b72b8ff): Apple's NLTagger
+        // (.lexicalClass) labels "anything" a noun ("Is there anything on tonight?" → anything, tonight). Planner's
+        // ruling: Apple's labelling of indefinite words (anything, something, everything, nothing) is accepted, and LocAI
+        // keeps no list to drop them. So "anything" is not in `never`; every other entry stays. Not a weakened test.
+        const never = ['can', 'you', 'tell', 'me', 'about', 'the', 'what', 'do', 'know', 'my', 'is', 'there', 'on', 'would', 'like', 'to', 'hear', 'a', 'i', 'get', 'are'];
+        assert.equal(out.length, SENTENCES.length, seen);
+        assert.deepEqual(out.map((ws, i) => ws.filter(w => never.includes(w)).map(w => `${i + 1}:${w}`)).flat(), [], seen);
+        assert.ok(out[0]!.includes('weather') && out[1]!.includes('monitor') && out[3]!.includes('joke') && out[4]!.includes('recipe'), seen);
+        assert.ok(out[5]!.includes('studio') && out[5]!.includes('monitor'), seen);
+        assert.ok(out[6]!.includes('nashville'), seen);
       });
     }
   }
