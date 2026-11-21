@@ -305,7 +305,11 @@ export interface TaiTurnRoute {
   /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
    *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
   shadowDecision?: { firstWordsMs: number; decisionMs: number | null; arrivedBeforeFirstWords: boolean; wouldAnswer?: 'apple' | 'qwen' };
-  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'wording' | 'clarifying' | 'clarifying-twice' };
+  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' };
+  /** v6.8.8 U4: a model handed the turn up with the typed hand-up (it needs current or online facts), as codes: who,
+   *  why, and what LocAI's lookup came to. `answered`: the lookup's answer is the turn's answer. `none`: web pages are
+   *  off or nothing could be looked up, so the turn went on without the web. `not-offered`: this turn had no lookup. */
+  handUp?: { by: 'apple' | 'qwen'; why: 'current-facts'; web: 'answered' | 'none' | 'not-offered' };
   answeredModel?: { requested: string; resolved: string | null };
   /** v6.8.7.3 D1: why an automatic step up to Apple's private cloud was not taken (private sources, or the quota). */
   cloudHeld?: string;

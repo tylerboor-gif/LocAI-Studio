@@ -38,7 +38,11 @@ export interface ActionRecord { id: string; line: string }
 
 /** v6.8.7.3 D2: the first time TAI uses a memory he merely noticed, he confirms it in passing, once (house rule 4: a
  *  noticed memory is not claimed as certain the first time). */
-export const CONFIRM_NOTE = '(you picked this up from conversation and have not checked it: if you use it, confirm it in passing, once, like "…, right?")';
+/* v6.8.8 U4 (item 3): the note gave a phrase to paste ('like "…, right?"') and said "if you use it" loosely. Cause: on
+   Ty's Mac Qwen ended an answer about something else (a violin) with ", right?": he copied the phrase onto an answer
+   the note had nothing to do with. It now says what to do, in his own words, and only when this note is what the
+   answer is built on. No phrase to copy. */
+export const CONFIRM_NOTE = '(you picked this up from conversation and have not checked it. Only when your answer rests on this note, check it with the owner once, briefly, in your own words. When your answer is about anything else, leave this note out and ask nothing about it.)';
 const EPISODES_HEADER = "Past conversations with the owner (TAI's own summaries, newest first, each with its date; \"last time\" means the first one; when you answer from one, say its date, like \"On Friday, November 6, we…\"):";
 export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 export interface PackOptions { /** the one noticed memory to confirm in passing this turn */ confirmId?: string; /** past conversations recalled for a question about one */ episodes?: readonly MemoryHit[] }
