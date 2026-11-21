@@ -70,12 +70,16 @@ U2. Ty runs Checkpoint U2: (1) GitHub Desktop › claude/zealous-lamport-joay5y 
 - A job of TAI's own that Ty cancels leaves Today at once (built in Gate C).
 - The sandbox VM gets Google Chrome (Ty installs it); the layout tests already look in `/Applications/Google Chrome.app`.
 
+## Answered by Ty (2026-11-21, P1a)
+
+Recorded at the P1a corrective; answers 1 to 3 are not built yet (the corrective fixed only the two CI causes).
+1. Item 2: the inner turn that answers from web pages is not offered Apple's current-facts hand-up: it already has the pages, and a hand-up there can only loop.
+2. Item 6: the earlier question a hand-up looks up is limited to the owner's last two turns before this one; older than that, no lookup, and the turn goes on as before.
+3. Item 4: a Hands task counts as just finished for 10 minutes, or until it is dismissed or replaced, whichever comes first.
+4. Item 5: yes, when Apple hands a remark turn up to Qwen, Qwen also gets no recalled memory (as built).
+
 ## Questions for Ty
 
-- **P1a item 2: should the inner answer-from-pages turn (the web answer written through the hybrid brain again) be offered Apple's current-facts hand-up at all?**
-- **P1a item 6: should the hand-up's earlier question have an age bound? Today it is the latest complete request anywhere in this conversation.**
-- **P1a item 4: a Hands task counts as "just finished" until it is dismissed or replaced (no timer). Keep, or add a time?**
-- **P1a item 5: the remark turn's memory is dropped for Qwen too when Apple hands it up. Keep?**
 - **Gate M item 2: a noticed memory Ty later said "remember…" about is kept by the forget button (it is core now). Forget those too?**
 - **Gate M item 1: a conversation already open when the speed check or a stage starts is not scripted and can still be noticed. Also mark a conversation scripted if any of its turns falls inside a window?**
 - **Gate M item 4d: the layout tests' `entry.tsx` stays UNCOVERED whatever the comment says (the lane strips comments). Name the entry path in code, or teach the lane?**
