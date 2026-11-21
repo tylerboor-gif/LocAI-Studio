@@ -67,7 +67,14 @@ export interface TaiResponderContext {
   /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route
    *  before answering; when the route says the turn needs fresh information and web pages are on, LocAI searches and
    *  answers from the pages (resolves the answer). Null: answer as usual. */
-  freshLookup?: (decision: { needsFreshInformation?: boolean; intent?: string; tier?: string }) => Promise<string | null>;
+  freshLookup?: (decision: { needsFreshInformation?: boolean; intent?: string; tier?: string;
+    /** v6.8.8 P1a (item 6): this lookup serves a model's typed hand-up (not the routing decision). */
+    handUp?: 'apple' | 'qwen' },
+    /** v6.8.8 P1a (item 2): what the lookup did, so the turn's record says what happened, never a guessed cause. */
+    report?: (outcome: FreshLookupOutcome) => void) => Promise<string | null>;
+  /** v6.8.8 P1a (item 4): the typed routing decision's intent for this turn, set by the hybrid brain once a decision is
+   *  taken (the working state reads it). Absent: no decision was taken, or it is not known yet. */
+  routeIntent?: string;
   /** v6.8.6.3 Gate B (§4.2): what LocAI read for this turn before the model ran (host-first), as plain lines with the
    *  exact days read. The brain answers from it; its reply is checked against it (A05). */
   hostRead?: string;
@@ -109,3 +116,9 @@ export function createFixtureResponder(): TaiResponder {
     },
   };
 }
+
+/** v6.8.8 P1a (item 2): what a fresh lookup did. `answered`: it answered from web pages. `nothing-found`: it searched and
+ *  found nothing it could use (it said so). `off`: web pages are off, nothing was searched. `no-query`: the words gave
+ *  nothing to search for. `asked-first`: a restricted conversation, LocAI asked before searching. `stopped`: Ty stopped it.
+ *  `refused`: the search capability was refused for another reason (LocAI said why). */
+export type FreshLookupOutcome = 'answered' | 'nothing-found' | 'off' | 'no-query' | 'asked-first' | 'stopped' | 'refused';

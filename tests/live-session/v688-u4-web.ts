@@ -61,11 +61,12 @@ await provesAsync({ ...C, id: 'v688.u4.apples_typed_hand_up_is_looked_up_and_tha
   const r = rig({ apple: () => ` ${CURRENT_FACTS_SENTINEL}.`, web: WEB, stream: a => a.match(/.{1,3}/gs)! }); await r.ready();
   const t = await r.ask(CURRENT);
   assert.equal(t.out, WEB, 'the lookup’s answer is the turn’s answer'); assert.equal(t.shown, WEB); never(t.shown);
-  assert.deepEqual(r.lookups, [{ needsFreshInformation: true }], 'the lookup LocAI already has, asked once');
+  assert.deepEqual(r.lookups, [{ needsFreshInformation: true, handUp: 'apple' }], 'the lookup LocAI already has, asked once (P1a item 6: as a hand-up)');
   assert.equal(r.asked.qwen.length, 0, 'no second model'); assert.equal(r.decided.length, 0, 'a light turn: no routing decision was added');
   assert.deepEqual(t.route.handUp, { by: 'apple', why: 'current-facts', web: 'answered' }, 'who handed up and why, as a code');
   assert.deepEqual(t.route.nonAnswer, { by: 'apple', kind: 'current-facts' });
-  assert.equal(t.route.escalationReason, undefined, 'nobody answered in Apple’s place');
+  // v6.8.8 P1a (item 2): the reason now says what happened (the web answered), never that Qwen answered.
+  assert.match(String(t.route.escalationReason), /looked it up on the web and answered from the pages/); assert.doesNotMatch(String(t.route.escalationReason), /Qwen answered|web pages are off/);
   // Web pages off: the lookup returns null and the turn goes on as a hand-up always did: Qwen answers.
   const off = rig({ apple: () => CURRENT_FACTS_SENTINEL, web: null }); await off.ready();
   const u = await off.ask(CURRENT);
@@ -97,7 +98,7 @@ await provesAsync({ ...C, id: 'v688.u4.a_follow_up_qwen_hands_up_is_looked_up_wi
   const t = await r.ask(CURRENT);
   assert.equal(t.route.preScreen, 'follow-up'); assert.equal(r.decided.length, decisions, 'LocAI’s follow-up rule: still no routing decision');
   assert.equal(t.out, WEB); assert.equal(t.shown, WEB, 'nothing of the hand-up was shown or spoken'); never(t.shown);
-  assert.deepEqual(r.lookups, [{ needsFreshInformation: true }]);
+  assert.deepEqual(r.lookups, [{ needsFreshInformation: true, handUp: 'qwen' }]);
   assert.deepEqual(t.route.handUp, { by: 'qwen', why: 'current-facts', web: 'answered' }); assert.deepEqual(t.route.nonAnswer, { by: 'qwen', kind: 'current-facts' });
   assert.equal(r.asked.apple.length, 0); assert.deepEqual(r.asked.qwen.at(-1), { text: CURRENT, exit: true }, 'one Qwen call: no extra model call');
   // Web pages off: Qwen is asked once more without the line and that answer stands, as before U4.

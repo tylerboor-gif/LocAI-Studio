@@ -1,7 +1,7 @@
-import { withHandsTaskContext } from './hands/taskContext';
+import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
 import { subscribeConversationNote } from './memory/conversationNote';
 import { markTurn, timedWait } from './telemetry/turnTimings';
-import { workingProfileFor, workingGuidance } from './workingMode';
+import { workingProfileFrom, workingStateOf, workingGuidance } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine } from './persona';
@@ -301,7 +301,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
-      const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working: workingProfileFor(userText), now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
+      const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working: workingProfileFrom(workingStateOf(context, { look: !!look, hands: handsTaskState() })), now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
         ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}), ...(context.continues ? { continued: true } : {}),
         // v6.8.8 U3 (item 6): a turn Ty spoke is answered aloud, so the spoken-style line rides with it (see persona.ts spokenStyleLine).
         ...(context.origin && context.origin !== 'typed' ? { spoken: spokenStyleLine() } : {}),

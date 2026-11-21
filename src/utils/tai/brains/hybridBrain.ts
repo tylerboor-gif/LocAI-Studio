@@ -27,7 +27,8 @@ import { noteRollingSummary } from '../memory/rollingSummary';
 import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
-import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../responder';
+import { noteRecall } from '../memory/usage';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain } from './appleBrain';
@@ -321,6 +322,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       let speculative: SpeculativeApple | null = null, head: SpeculativeQwen | null = null;
       const headStartOn = () => !deskLine && !context.hostRead && (opts.qwenHeadStart ?? loadQwenHeadStart)();
       let stateDecision: RouteDecision | null = null;
+      let remarkRule = false;   // v6.8.8 P1a (item 5): the remark rule sent this turn to Apple
       // One typed decision per turn, with what the state asks of it. One begun on the partial transcript is adopted only
       // when it was asked with the same desk and Hub facts.
       const typedDecision = async (): Promise<RouteDecision> => {
@@ -397,8 +399,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           reason: continuing ? "These words continue the turn before, which Qwen was answering (LocAI's rule, no router model): judged as the joined sentence, and Qwen keeps the thread."
             : "A follow-up to a turn Qwen answered (LocAI's rule, no router model): Qwen keeps the thread." };
         // A remark is light, unless a decision already taken for this turn (the desk, the Hub) says it is not Apple's.
-        if (follow === 'remark' && (!stateDecision || (stateDecision.answer === 'apple' && stateDecision.needsFreshInformation !== true))) return { decisionId: `light-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules',
-          reason: "A short remark after a longer answer (LocAI's rule, no router model): Apple Intelligence answers, and hands it up to Qwen if it needs more." };
+        if (follow === 'remark' && (!stateDecision || (stateDecision.answer === 'apple' && stateDecision.needsFreshInformation !== true))) {
+          remarkRule = true;
+          return { decisionId: `light-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules',
+            reason: "A short remark after a longer answer (LocAI's rule, no router model): Apple Intelligence answers, and hands it up to Qwen if it needs more." };
+        }
         if (screen.flagged) {
           if (!stateDecision && !head && headStartOn()) head = speculateQwen(text, context);
           try { return { ...(await typedDecision()), preScreen: screen.why }; }
@@ -446,10 +451,13 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         : decided.intent === 'calendar' && decided.answer === 'apple' && !appleTools.includes('calendar_read')
           ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} Calendar: Apple has no calendar tool now, so Qwen answers from LocAI's read.` }
           : decided;
+      // v6.8.8 P1a (item 4): the responders read the decision's intent for the working state (planning), never the words.
+      if (decision.intent) context = { ...context, routeIntent: decision.intent };
       // A speculative Apple answer is kept only for a plain Apple turn; anything else (Qwen, the cloud, fresh information,
       // a calendar turn) cancels it before a word was shown or spoken.
       const spec = speculative as SpeculativeApple | null;
-      const adopt = !!spec && decision.answer === 'apple' && decision.intent !== 'calendar' && decision.needsFreshInformation !== true;
+      const adopt = !!spec && decision.answer === 'apple' && decision.intent !== 'calendar' && decision.needsFreshInformation !== true
+        && !(remarkRule && context.memory);   // P1a (item 5): an answer begun with recalled memory is not a remark's answer
       if (spec && !adopt) spec.drop();
       // v6.8.7.4 D1.1: Qwen's head start is kept only when the decision is plainly Qwen's; otherwise it ends unheard, unshown.
       let headStart = head as SpeculativeQwen | null;
@@ -465,6 +473,18 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer, path, ...(continuing ? { joined: true } : {}) });
+      /* v6.8.8 P1a (item 5): a remark answers the last reply, not long-term memory. Cause: on Ty's 11-21 transcript
+         ("Yeah, sure, go ahead." after Qwen offered to search) the remark rule sent the turn to Apple with 7 recalled
+         memories (scores 0.30 to 0.55), and Apple answered about one of them. Recall runs before this brain decides
+         (memory/withMemory.ts wraps it), so the order does not allow skipping it: the recalled list is discarded here, for
+         whichever model answers the turn, and the record says so. The last exchange still reaches the model (Apple's
+         catch-up, or its own transcript; Qwen's history). Every other turn's memory is unchanged. */
+      if (remarkRule && context.memory) {
+        const m = context.memory;
+        context.onRoute?.({ answeredBy: decision.answer, memory: { recalled: 0, basis: m.full.basis === 'embedding' ? 'embedding' : 'keyword', ms: m.ms, ids: [], scores: [], withheld: { count: m.full.ids.length, reason: 'remark' } } });
+        noteRecall(context.currentTurnId, []);   // nothing recalled reached the reply, so none of it is judged as used
+        context = { ...context, memory: undefined };
+      }
       // v6.8.6 Gate B: a deep or frontier-level turn may go to Apple Cloud first (withCloudLanes decides from the typed
       // route; a failure is recorded there and this turn continues below with the brain the route chose).
       // v6.8.7.1 Gate 3 (D3): a turn that needs fresh information is looked up on the web first, when the owner turned
@@ -477,17 +497,41 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          pages off or nothing to look up), so it is not offered or run a second time. */
       const canLookUp = !!context.freshLookup && !context.hostRead;
       let webAsked = false;
+      /* v6.8.8 P1a (item 2): what the lookup for a hand-up did, from the lookup itself, set after it ran. Cause: the
+         current-facts reason was written when Apple handed up, before any lookup, and said "web pages are off or there
+         was nothing to look up" whatever then happened. On Ty's "of Australia?" turn the web answered and the record
+         still carried it: the pages' answer is written through this brain again (webLookup.ts answerFromDocs, with a
+         host read and no lookup of its own), Apple handed that inner turn up too, and its reason stayed on the turn. */
+      let lookupOutcome: FreshLookupOutcome | 'not-offered' | 'no-report' | null = null;
+      const currentFactsReason = (): string => {
+        const head = 'Apple handed this question up (it needs current or online facts)';
+        switch (lookupOutcome) {
+          case 'answered': return `${head}; LocAI looked it up on the web and answered from the pages.`;
+          case 'nothing-found': return `${head}; LocAI looked it up on the web, found nothing it could use, and said so.`;
+          case 'refused': return `${head}; LocAI's web search was refused, and it said why.`;
+          case 'stopped': return `${head}; the owner stopped the lookup.`;
+          case 'asked-first': return `${head}; this conversation holds private-source facts, so LocAI asked before searching.`;
+          case 'off': return `${head}; web pages are off, so nothing was searched and Qwen answered.`;
+          case 'no-query': return `${head}; its words gave LocAI nothing to search for, so Qwen answered.`;
+          case 'not-offered': return context.hostRead ? `${head}; this turn answers from what LocAI read for it and has no lookup of its own, so Qwen answered from the same.` : `${head}; this conversation has no web lookup, so Qwen answered.`;
+          default: return `${head}; LocAI's lookup gave no answer, so Qwen answered.`;
+        }
+      };
       const handUpFact = (by: 'apple' | 'qwen', web: 'answered' | 'none' | 'not-offered') => context.onRoute?.({ handUp: { by, why: 'current-facts', web } } as import('../sessionProtocol').TaiTurnRoute);
       const lookUpForHandUp = async (by: 'apple' | 'qwen'): Promise<string | null> => {
-        if (!canLookUp || webAsked) { handUpFact(by, canLookUp ? 'none' : 'not-offered'); return null; }   // already run this turn and empty, or no lookup on this turn
+        if (!canLookUp || webAsked) { if (!canLookUp) lookupOutcome = 'not-offered'; handUpFact(by, canLookUp ? 'none' : 'not-offered'); return null; }   // already run this turn and empty, or no lookup on this turn
         webAsked = true;
-        const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true }));
+        let told: FreshLookupOutcome | null = null;
+        const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true, handUp: by }, o => { told = o; }));
+        lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         handUpFact(by, web != null ? 'answered' : 'none');
         return web;
       };
       if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead) {
         webAsked = true;
-        const web = await timedWait(id, 'web-lookup', context.freshLookup(decision));
+        let told: FreshLookupOutcome | null = null;
+        const web = await timedWait(id, 'web-lookup', context.freshLookup(decision, o => { told = o; }));
+        lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
       if (context.cloudAuto && !adopt && decision.intent !== 'look') {   // a turn with a picture never goes up
@@ -534,8 +578,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
             return settle('apple', r.out);
           }
           appleWantsWeb = r.caught.kind === 'current-facts';
+          // v6.8.8 P1a (item 2): the current-facts reason is set below, once the lookup has run, from what it did.
           escalationReason = r.caught.kind === 'sentinel' ? 'Apple handed this question up (it needs more than a short answer); Qwen answered.'
-            : appleWantsWeb ? 'Apple handed this question up (it needs current or online facts); web pages are off or there was nothing to look up, so Qwen answered.'
+            : appleWantsWeb ? undefined
             : `Apple's reply was not an answer (it ${r.caught.reason}); it was not shown or spoken, and Qwen answered.`;
           context.onRoute?.({ answeredBy: 'apple', nonAnswer: { by: 'apple', kind: r.caught.kind } });
         } catch (e) {
@@ -548,12 +593,14 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       }
       // v6.8.7.4 D1.5: Apple failed, declined or handed the turn up: from here it is a slow turn (the acknowledgment may
       // speak), and Qwen starts at once.
-      if (escalationReason || overWindow) noteTurnPath(id, 'slow');
+      if (escalationReason || overWindow || appleWantsWeb) noteTurnPath(id, 'slow');
       // v6.8.8 U4: Apple's typed hand-up. LocAI looks it up; that answer is the turn's. Null (web pages off, nothing to
       // look up, or no lookup on this turn): the turn goes on to Qwen, as a hand-up did before.
       if (appleWantsWeb) {
         const web = await lookUpForHandUp('apple');
-        if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
+        escalationReason = currentFactsReason();
+        // The lookup's reply is the turn's: the reason goes on the record last, so it is the one the turn keeps.
+        if (web != null) { context.onRoute?.({ escalationReason } as import('../sessionProtocol').TaiTurnRoute); dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
       const taken = headStart; headStart = null;
       if (taken) context.onRoute?.({ answeredBy: 'qwen', headStart: 'adopted' });

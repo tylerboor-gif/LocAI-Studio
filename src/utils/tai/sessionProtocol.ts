@@ -339,7 +339,10 @@ export interface TaiTurnRoute {
      *  answer can be checked against what memory was in its prompt. */
     ids?: string[];
     /** v6.8.8 Gate M (item 3): each recalled memory's raw similarity, rounded to two decimals, in the same order as `ids`. */
-    scores?: number[] };
+    scores?: number[];
+    /** v6.8.8 P1a (item 5): memories recalled for this turn and not given to the model, and why (count only). `remark`:
+     *  the remark rule sent the turn to Apple, and a remark answers the last reply, not long-term memory. */
+    withheld?: { count: number; reason: 'remark' } };
   apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
   /** v6.8.5.2 — Apple's generation settings for this turn (Qwen's are on its generation receipt). */
   appleConfig?: TaiConfigReceiptV1;

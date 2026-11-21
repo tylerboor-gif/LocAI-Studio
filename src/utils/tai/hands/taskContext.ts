@@ -1,5 +1,5 @@
 // A bounded projection of existing host task/action records, never a new task ledger.
-import { readHandsTaskForContext, type HandsTask } from './pilot';
+import { readHandsTaskForContext, handsPresence, type HandsTask } from './pilot';
 import { NATIVE_DUMMY_PLAN, nativeExecutionPresence, recoverNativeExecution, type NativeExecutionView } from './nativeExecution';
 import { actionRecords } from '../capabilities/actionRecords';
 import type { TaiResponderContext } from '../responder';
@@ -33,4 +33,13 @@ export async function withHandsTaskContext(text: string, context: TaiResponderCo
   return {...context,hostData:{text:[context.hostData?.text,projection.text].filter(Boolean).join('\n\n'),items:[...(context.hostData?.items??[]),{id:projection.id,kind:'hands-task',revision:projection.revision,chars:projection.text.length,extent:'partial'}]},
     onText:context.onText?delta=>{mark();context.onText!(delta);}:undefined,
     onRoute:route=>prior?.({...route,restrictedSources:[...new Set([...(route.restrictedSources??[]),'hands' as const])]})};
+}
+/** v6.8.8 P1a (item 4): whether a Hands task is running or has just finished, from the host's own records (the started
+ *  pilot task and the native rehearsal), never from the owner's words. Finished means its last state is a result that has
+ *  not been dismissed or replaced: confirmed, or uncertain (an attempt whose outcome must be checked). Null: no task. */
+export function handsTaskState(): 'running' | 'finished' | null {
+  const native = nativeExecutionPresence(), task = handsPresence();
+  if (native?.state === 'running' || task?.phase === 'executing') return 'running';
+  if (native?.state === 'confirmed' || native?.state === 'uncertain' || task?.phase === 'confirmed' || task?.phase === 'uncertain') return 'finished';
+  return null;
 }

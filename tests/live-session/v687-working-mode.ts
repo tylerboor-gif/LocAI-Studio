@@ -6,7 +6,7 @@ import { resetDispatcherForTests, setDispatchInputsForTests } from '../../src/ut
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { loadTaiProfile, saveTaiProfile, loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
-import { loadWorkingMode, saveWorkingMode, workingProfileFor, workingGuidance } from '../../src/utils/tai/workingMode';
+import { loadWorkingMode, saveWorkingMode, workingProfileFrom, workingGuidance } from '../../src/utils/tai/workingMode';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 await provesAsync({ id: 'v687.continuity.working_mode_preserves_style_and_session', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'workingMode → AppleBrain.respond → same native session; independent behaviorPrefs' }, async () => {
   const beforeStyle = loadTaiProfile(), beforeMode = loadWorkingMode();
@@ -25,7 +25,11 @@ await provesAsync({ id: 'v687.continuity.working_mode_preserves_style_and_sessio
     assert.equal(loadTaiProfile(),'family'); assert.equal(loadTaiBehavior().hash,style);
     const sent = calls.filter(c=>c.op==='respond'); assert.match(sent[0].args.prompt,/Propose changes for review/); assert.match(sent[1].args.prompt,/never repeat an uncertain submission/i);
     assert.equal(calls.some(c=>c.op==='grant'||c.op==='acquire'||c.op==='press'),false,'a working mode supplies no action authority');
-    assert.equal(workingProfileFor('plan a trip','auto'),'planning'); assert.equal(workingProfileFor('inspect this window','auto'),'inspection');
+    // v6.8.8 P1a (item 4): Auto reads the turn's state, never its words (the keyword list is gone).
+    assert.equal(workingProfileFrom({ intent: 'planning' },'auto'),'planning'); assert.equal(workingProfileFrom({ look: true },'auto'),'inspection');
+    assert.equal(workingProfileFrom({},'auto'),'conversation','no state known: conversation');
+    // v6.8.8 P1a (item 3): LocAI Senses is sent TypeScript's own line with each turn.
+    assert.deepEqual(sent.map(c=>c.args.workingLine),[workingGuidance('planning'),workingGuidance('verification')]);
     // v6.8.7.4 D2 (audit C2): research mode no longer says web research is unavailable (the capability list may say it is on).
     assert.equal(workingGuidance('research'),'Working state: research. Review only supplied or explicitly authorized sources.');
     assert.throws(()=>saveWorkingMode('unrestricted' as never));

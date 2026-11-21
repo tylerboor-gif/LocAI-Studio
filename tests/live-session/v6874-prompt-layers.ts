@@ -77,7 +77,8 @@ await provesAsync({ ...C, id: 'v6874.d2.system_and_history_byte_stable_across_tu
   // one minute later, a different memory, a readiness flip (finding files loses its consent) and a working-mode keyword
   clock += 60_000; spotlightArmed = false;
   const h1 = [...h0, turn('u1', 'user', 'Tell me about minor chords.'), turn('a1', 'assistant', 'Sure.')];
-  await q.respond("Let's plan the next build.", { turnIndex: 2, currentTurnId: 'u2', history: h1, behaviorText: behaviorText(), memory: memory('What you remember: the owner builds LocAI.') });
+  // v6.8.8 P1a (item 4): planning comes from the typed decision's intent (LocAI's state), not from the word "plan".
+  await q.respond("Let's plan the next build.", { turnIndex: 2, currentTurnId: 'u2', history: h1, behaviorText: behaviorText(), memory: memory('What you remember: the owner builds LocAI.'), routeIntent: 'planning' });
   const B = L.generates[1], timeB = nowLine();
   assert.notEqual(timeA, timeB, 'the clock moved a minute');
   assert.equal(B.messages[0].role, 'system'); assert.equal(B.messages[0].content, A.messages[0].content, 'messages[0] byte-identical');

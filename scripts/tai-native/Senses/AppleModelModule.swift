@@ -190,9 +190,9 @@ final class AppleConversation {
     /// v6.8.6.5 R64-03: how many summaries this session's summary descends from.
     var compactions = 0
     var prewarmed = false
-    init(instructions: String, permissive: Bool = false, tools: [any Tool] = [], toolNames: [String] = []) {
+    init(instructions: String, permissive: Bool = false, tools: [any Tool] = [], toolNames: [String] = [], workingLine: String = "") {
         self.instructions = instructions; self.sessionInstructions = instructions
-        let state = AppleWorkingProfileState(instructions: instructions); self.workingState = state
+        let state = AppleWorkingProfileState(instructions: instructions, line: workingLine); self.workingState = state
         self.permissive = permissive; self.tools = tools; self.toolNames = toolNames
         self.session = appleMakeSession(instructions: instructions, permissive: permissive, tools: tools, workingState: state)
     }
@@ -249,7 +249,10 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             guard appleGuardrailModes.contains(mode) else { call.fail("invalid", "Unknown guardrail mode \(mode).", .invalid); return }
             let declared = appleToolDecls(a["tools"])
             if let problem = declared.problem { call.fail("invalid", problem, .invalid); return }
-            let conv = AppleConversation(instructions: instr, permissive: mode == "permissive-content-transformations", toolNames: declared.decls.map { $0.name })
+            // v6.8.8 P1a (item 3): the working line is TypeScript's own words (workingMode.ts workingGuidance), placed as sent.
+            let openLine = (a["workingLine"] as? String) ?? ""
+            guard openLine.count <= appleWorkingLineMaxChars else { call.fail("invalid", "The working line is too long.", .invalid); return }
+            let conv = AppleConversation(instructions: instr, permissive: mode == "permissive-content-transformations", toolNames: declared.decls.map { $0.name }, workingLine: openLine)
             if !declared.decls.isEmpty {
                 // Each tool posts its chunk to this conversation's sink (the active respond call).
                 do { conv.tools = try declared.decls.map { d in AppleDynamicTool(name: d.name, description: d.description, parameters: try appleToolSchema(d), sessionId: sid, broker: toolBroker, sink: conv.sink) } }
@@ -282,12 +285,14 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             let workingMode = a["workingMode"] as? String ?? "conversation"
             guard appleWorkingModes.contains(workingMode) else { call.fail("invalid", "Unknown working mode.", .invalid); return }
+            let workingLine = (a["workingLine"] as? String) ?? ""
+            guard workingLine.count <= appleWorkingLineMaxChars else { call.fail("invalid", "The working line is too long.", .invalid); return }
             guard conv.replyInFlight == nil else { call.fail("busy", "This Apple conversation is already replying.", .refused); return }
             if let problem = appleOptionsProblem(temperature: a["temperature"], maxTokens: a["maxTokens"]) { call.fail("invalid", problem, .invalid); return }
             let options = appleOptions(temperature: a["temperature"] as? Double, maxTokens: a["maxTokens"] as? Int)
             let stream = (a["stream"] as? Bool) ?? true
             let started = brokerNowMs()
-            conv.workingState.setMode(workingMode); conv.replyInFlight = call.id
+            conv.workingState.set(mode: workingMode, line: workingLine); conv.replyInFlight = call.id
             conv.sink.call = call
             toolBroker.beginTurn(sid)
             let broker = toolBroker

@@ -1,7 +1,7 @@
 import { loadHandoverNote } from '../memory/handoverNote';
-import { withHandsTaskContext } from '../hands/taskContext';
+import { withHandsTaskContext, handsTaskState } from '../hands/taskContext';
 import { markTurn, timedWait, noteTurnWait } from '../telemetry/turnTimings';
-import { workingProfileFor, workingGuidance } from '../workingMode';
+import { workingProfileFrom, workingStateOf, workingGuidance, loadWorkingMode } from '../workingMode';
 import { recordModelSaw } from '../../knowing/modelSaw';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 // ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
@@ -310,14 +310,17 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     };
     try {
       const gen = opts.config?.();
-      const workingMode = workingProfileFor(userText);
+      // v6.8.8 P1a (item 4): from the turn's state (a desk look, web passages, the decision's intent, a Hands task), never its words.
+      const workingMode = workingProfileFrom(workingStateOf(context, { hands: handsTaskState() }));
       // v6.8.7.4 D2: what is not available right now follows live readiness, so it is said with the turn, never in the
       // session instructions (a readiness flip no longer reopens the session and drops Apple's transcript).
       const notNow = opts.tools ? splitCapabilityFacts(compactCapabilityFacts(currentCapabilitySnapshot())).turn.map(f => f.sentence).join(' ') : '';
       // D19: on macOS 27's native working profile the session instructions already carry the working line, so the turn
-      // does not repeat it. The conversation line is kept until the Swift profile's own conversation wording matches
-      // (audit C3: "Clarify and answer while preserving the current task" is the wording behind the 2026-11-13 offers).
-      const working = s.nativeProfile && workingMode !== 'conversation' ? '' : workingGuidance(workingMode);
+      // does not repeat it. The conversation line is kept in the prompt as before (audit C3).
+      // v6.8.8 P1a (item 3): LocAI Senses now places this exact line (`workingLine` below) and has no wording of its own,
+      // so the two copies cannot drift. Whether the conversation line also leaves the prompt is P1b's (from afm-3).
+      const workingLine = workingGuidance(workingMode);
+      const working = s.nativeProfile && workingMode !== 'conversation' ? '' : workingLine;
       // Working-state guidance sits next to the owner's words so the turn still opens with its date or scope line.
       // v6.8.7.4 Gate 1: a light turn carries no full date line, scope line or conversation guidance (its session has no
       // tools to scope; the hand-up line and the owner's words say what to answer); a short date line only when the
@@ -330,7 +333,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
       markTurn(context.currentTurnId, 'appleRequestStart');
       const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, stream: !!context.onText,
+        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, stream: !!context.onText,
           ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
         { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
       await Promise.allSettled(answering);
@@ -374,6 +377,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       throw e;
     }
   }
+  /** v6.8.8 P1a (item 3): the working line a session opens with (Ty's pinned mode, else conversation); each turn sends its own. */
+  const openingWorkingMode = () => { const m = loadWorkingMode(); return m === 'auto' ? 'conversation' as const : m; };
   const routeApple = (m: AppleReplyMetrics) => ({ ttftMs: m.ttftMs, totalMs: m.totalMs, chars: m.chars, estTokens: m.estTokens, prewarmed: m.prewarmed, compacted: m.compacted, overflowEvents: m.overflowEvents, resultClass: m.resultClass, osBuild: m.osBuild });
   const appleConfig = (gen?: TaiConfigValues['apple']) => gen ? { appleConfig: { ...configReceipt('apple', gen), ...(openedGuardrails ? { effectiveGuardrails: openedGuardrails } : {}) } } : {};
   /** v6.8.7.4 Gate 1: after a reply, while no reply runs: reopen a session whose instructions or tools changed (off the next
@@ -414,7 +419,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     const c = closes;
     const id = `${opts.sessionPrefix ?? 'tai'}-${s.kind === 'light' ? 'light-' : ''}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const permissive = sessionGuardrails !== 'default';
-    const { result } = await invoke<{ guardrails?: string; workingProfile?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, ...(permissive ? { guardrails: sessionGuardrails } : {}),
+    const { result } = await invoke<{ guardrails?: string; workingProfile?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, workingLine: workingGuidance(openingWorkingMode()), ...(permissive ? { guardrails: sessionGuardrails } : {}),
       ...(tools.decls.length ? { tools: tools.decls, ...(opts.toolDeadlineMs ? { toolDeadlineMs: opts.toolDeadlineMs } : {}) } : {}) }, { signal, deadlineMs: 15000, trace: false });
     // The mode is what LocAI Senses says it opened, never what was asked. Asking for Permissive from a build that cannot
     // do it fails closed rather than quietly running Default.

@@ -4,7 +4,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { scopeLine, NO_TOOLS_LINE } from '../../src/utils/tai/brains/appleBrain';
-import { workingGuidance, workingProfileFor } from '../../src/utils/tai/workingMode';
+import { workingGuidance, workingProfileFrom } from '../../src/utils/tai/workingMode';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
 proves({ claim: 'v6872.tai.answers_the_question', id: 'v6872.apple.no_unasked_data_offers_and_no_standing_task', evidence: 'production-behavior', sourceRef: 'brains/appleBrain.scopeLine + workingMode.workingGuidance' }, () => {
@@ -13,7 +13,7 @@ proves({ claim: 'v6872.tai.answers_the_question', id: 'v6872.apple.no_unasked_da
   const line = scopeLine(undefined, true, false);
   assert.equal(line, `${NO_TOOLS_LINE}\n\n`);
   assert.match(line, /do not offer to check the calendar, reminders or other data unless the owner asks/);
-  const g = workingGuidance(workingProfileFor(q, 'auto'));
+  const g = workingGuidance(workingProfileFrom({}, 'auto'));   // v6.8.8 P1a: a plain turn (no look, passages, planning decision or task)
   assert.match(g, /Answer what the owner just asked/);
   assert.doesNotMatch(g, /current task/, 'no standing task for the model to carry forward');
   // A calendar question still reads the calendar.

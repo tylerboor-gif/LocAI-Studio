@@ -20,7 +20,8 @@
 //   · Web pages are untrusted data: nothing on a page changes the goal, grants a permission or runs a capability.
 import { detachLookups, startDetachedJob } from '../jobs/conversation';
 import { timedWait } from '../telemetry/turnTimings';
-import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../responder';
+import { completeRequest } from '../router/conversation';
 import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 import { nativeConsent, webSearch, webFetch, webFetchMany, type WebDoc, type WebResult, type WebSearchOutcome, type NativeCallError } from '../nativeClient';
 import { effectiveRestrictions } from '../sourcePolicy';
@@ -58,6 +59,17 @@ export function stripWake(text: string): string {
   return String(text ?? '').replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').replace(/\s+/g, ' ').trim();
 }
 export function freshQuery(text: string): string { return stripWake(text).replace(/[?!.\s]+$/, '').slice(0, 300); }
+
+/** v6.8.8 P1a (item 6): what a hand-up's lookup searches for. Cause: the lookup's query was the turn's own words, so
+ *  after "I can search the web for current info if you want." Ty's "Yeah, sure, go ahead." would have been searched
+ *  as it stands. When the turn's own words are not a complete request (router/conversation.ts completeRequest), the
+ *  question is the owner's most recent turn in this conversation that is one: still the owner's own words, never
+ *  anything a model composed. None: the turn's own words, as before. */
+export function handUpQuestion(asked: string, history: TaiResponderContext['history'], currentTurnId?: string): string {
+  if (completeRequest(asked)) return asked;
+  const earlier = [...(history ?? [])].reverse().find(t => t.role === 'user' && t.id !== currentTurnId && typeof t.text === 'string' && completeRequest(t.text));
+  return earlier?.role === 'user' ? earlier.text : asked;
+}
 
 /**
  * v6.8.7.1.3 (Ty, Checkpoint B: "what's this I hear about Gemini Hydrogen being released today?" went to the calendar,
@@ -165,7 +177,9 @@ export function webPageActivity(taskId: string, step: number, d: WebDoc, query: 
 }
 
 // ── 4. The lookup ────────────────────────────────────────────────────────────────────────────────────────────────
-export interface LookupResult { text: string; reason: string; answered: boolean }
+/** v6.8.8 P1a (item 2): `outcome` says what the lookup did (responder.ts FreshLookupOutcome), so a caller's record never
+ *  guesses a cause. */
+export interface LookupResult { text: string; reason: string; answered: boolean; outcome: FreshLookupOutcome }
 type Turn = TaiResponderContext;
 const pendingQueries = new Map<string, { query: string; at: number }>();
 const YES = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|go ahead|please do|do it)\b[\s,.!]*(?:please)?[\s.!]*$/i;
@@ -185,7 +199,7 @@ export async function webPagesOn(): Promise<boolean> {
 
 /** Search, read the top pages and answer from them through `responder` (tools off). Never throws for a web failure. */
 export async function lookUp(responder: TaiResponder, question: string, query: string, context: Turn, opts: { announce?: boolean } = {}): Promise<LookupResult> {
-  if (!(await webPagesOn())) return { answered: false, text: BROWSER_CONSENT_OFF, reason: 'Web pages are off (browser-read not armed): nothing was searched.' };
+  if (!(await webPagesOn())) return { answered: false, text: BROWSER_CONSENT_OFF, reason: 'Web pages are off (browser-read not armed): nothing was searched.', outcome: 'off' };
   // D3: "Looking that up" at once, before the first page loads.
   if (opts.announce !== false) context.onText?.(LOOKING);
   const taskId = newBrowserTaskId();
@@ -201,7 +215,7 @@ export async function lookUp(responder: TaiResponder, question: string, query: s
 
 export const LOOKUP_STOPPED = 'Stopped. I didn’t read anything more.';
 async function lookUpTask(responder: TaiResponder, question: string, query: string, context: Turn, opts: { announce?: boolean }, taskId: string, stopped: AbortSignal): Promise<LookupResult> {
-  const halt = (stage: string): LookupResult => ({ answered: true, text: `${opts.announce !== false ? LOOKING : ''}${LOOKUP_STOPPED}`, reason: `Stop: the owner stopped the lookup during ${stage}; nothing more was searched, read or answered.` });
+  const halt = (stage: string): LookupResult => ({ answered: true, text: `${opts.announce !== false ? LOOKING : ''}${LOOKUP_STOPPED}`, reason: `Stop: the owner stopped the lookup during ${stage}; nothing more was searched, read or answered.`, outcome: 'stopped' });
   const t0 = Date.now();
   const ids = { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}) };
   noteTurnDoing(context.currentTurnId, 'looking-up');   // v6.8.7.4 D1: a search is really starting
@@ -210,7 +224,8 @@ async function lookUpTask(responder: TaiResponder, question: string, query: stri
   if (stopped.aborted) return halt('the search');
   if (search.status === 'refused') {
     publishExecution({ taskId, state: 'stopped', caption: 'Web pages are off.' });
-    return { answered: opts.announce !== false, text: (opts.announce !== false ? LOOKING : '') + (/consent|is off/i.test(search.reason ?? '') ? BROWSER_CONSENT_OFF : search.reason ?? 'I can’t search the web right now.'), reason: `web.search refused: ${search.reason}` };
+    const off = /consent|is off/i.test(search.reason ?? '');
+    return { answered: opts.announce !== false, text: (opts.announce !== false ? LOOKING : '') + (off ? BROWSER_CONSENT_OFF : search.reason ?? 'I can’t search the web right now.'), reason: `web.search refused: ${search.reason}`, outcome: off ? 'off' : 'refused' };
   }
   const s = search.status === 'ran' ? search.result?.value : null;
   void emitBrowserEvent('browser.search', taskId, { ok: !!s?.ok, results: s?.results?.length ?? 0, engines: s?.attempts.length ?? 0, blocked: s?.attempts.filter(a => a.code === 'engine-blocked').length ?? 0, ms: s?.ms ?? 0 });
@@ -219,7 +234,7 @@ async function lookUpTask(responder: TaiResponder, question: string, query: stri
     const code = s?.code ?? ((search.error as NativeCallError | undefined)?.code ?? search.status);
     const said = code === 'all-engines-blocked' ? 'Every search engine asked LocAI Browser to prove it’s human, so I didn’t get results. I don’t try those checks.'
       : code === 'consent' ? BROWSER_CONSENT_OFF : 'I couldn’t get search results just now, so I won’t guess.';
-    return { answered: true, text: `${opts.announce !== false ? LOOKING : ''}${said}`, reason: `web.search found nothing usable (${code}; ${(s?.attempts ?? []).map(a => `${a.engine}:${a.code}`).join(', ') || 'no attempt'}); no model.` };
+    return { answered: true, text: `${opts.announce !== false ? LOOKING : ''}${said}`, reason: `web.search found nothing usable (${code}; ${(s?.attempts ?? []).map(a => `${a.engine}:${a.code}`).join(', ') || 'no attempt'}); no model.`, outcome: code === 'consent' ? 'off' : 'nothing-found' };
   }
   publishExecution({ taskId, step: 2, caption: `Reading ${Math.min(3, s.results.length)} pages`, state: 'working' });
   const top: WebResult[] = s.results.slice(0, 3);
@@ -232,7 +247,7 @@ async function lookUpTask(responder: TaiResponder, question: string, query: stri
   void emitBrowserEvent('browser.fetch', taskId, { pages: docs.length, failed, chars: docs.reduce((n, d) => n + d.chars, 0), ms: Date.now() - t0 });
   if (!docs.length) {
     publishExecution({ taskId, state: 'stopped', caption: 'The pages did not load.' });
-    return { answered: true, text: `${opts.announce !== false ? LOOKING : ''}I found results but none of the pages would load, so I won’t guess.`, reason: `web.fetch loaded no page (${fetched.status}); no model.` };
+    return { answered: true, text: `${opts.announce !== false ? LOOKING : ''}I found results but none of the pages would load, so I won’t guess.`, reason: `web.fetch loaded no page (${fetched.status}); no model.`, outcome: 'nothing-found' };
   }
   rememberDocs(context.sessionId, docs);
   const notes = [...(failed ? [`${failed} page${failed > 1 ? 's' : ''} didn’t load.`] : []), ...(docs.some(d => d.truncated) ? ['A page was longer than LocAI reads (60,000 characters), so it was cut.'] : [])];
@@ -240,7 +255,7 @@ async function lookUpTask(responder: TaiResponder, question: string, query: stri
   const r = await answerFromDocs(responder, question, docs, context, { notes, why: `Looked up on the web (${s.engine}): read ${docs.length} page(s)` });
   if (stopped.aborted) return halt('the answer');
   publishExecution({ taskId, state: 'done', caption: `Answered from ${docs.length} page${docs.length > 1 ? 's' : ''}` });
-  return { answered: true, text: `${opts.announce !== false ? LOOKING : ''}${r}`, reason: `web lookup answered from ${docs.length} page(s)` };
+  return { answered: true, text: `${opts.announce !== false ? LOOKING : ''}${r}`, reason: `web lookup answered from ${docs.length} page(s)`, outcome: 'answered' };
 }
 
 /** Pack ranked passages into the smallest window that might answer (Apple's), best first (context/budget.ts). */
@@ -383,12 +398,15 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
     if (!explicit) { const f = await timedWait(context.currentTurnId, 'web-follow-up', followUp(responder, asked, context)); if (f != null) return f; }
     return responder.respond(text, {   // the turn's own words go on; the brain joins them again (context.continues)
       ...context,
-      freshLookup: async (decision) => {
+      freshLookup: async (decision, report) => {
         if (!decision.needsFreshInformation) return null;
-        const q = freshQuery(asked);
-        if (!q) return null;
-        if (turnIsRestricted(context)) { pendingQueries.set(key, { query: q, at: Date.now() }); context.onText?.(askFirst(q)); return askFirst(q); }
-        const r = await lookUp(responder, asked, q, context);
+        // v6.8.8 P1a (item 6): a hand-up's lookup asks the owner's real question (handUpQuestion).
+        const question = decision.handUp ? handUpQuestion(asked, context.history, context.currentTurnId) : asked;
+        const q = freshQuery(question);
+        if (!q) { report?.('no-query'); return null; }
+        if (turnIsRestricted(context)) { pendingQueries.set(key, { query: q, at: Date.now() }); context.onText?.(askFirst(q)); report?.('asked-first'); return askFirst(q); }
+        const r = await lookUp(responder, question, q, context);
+        report?.(r.outcome);
         return r.answered ? r.text : null;   // web pages off: the turn is answered as before
       },
     });

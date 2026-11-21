@@ -1,0 +1,202 @@
+// v6.8.8 P1a — six bounded fixes to how a turn reaches Apple. The real hybrid brain, typed router, reply gate, web-lookup
+// wrapper, Apple brain and working-mode code; the models, the lookup and LocAI Senses are stand-ins. $0, no model, no network.
+//
+//   item 2  the current-facts reason is set after the lookup ran, from what it did (answered, web pages off, nothing found,
+//           no lookup of its own); never a cause that did not happen.
+//   item 3  LocAI Senses is sent TypeScript's own working line on open and on respond (it has no wording of its own).
+//   item 4  Auto picks the working state from LocAI's state (a look, web passages, the decision's intent, a Hands task),
+//           never from the owner's words.
+//   item 5  a turn the remark rule sends to Apple carries the last exchange and no recalled memory; the record says so.
+//   item 6  a hand-up's lookup asks the owner's real question: the most recent complete request in this conversation.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
+import { createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
+import { createTypedRouter, type Decide } from '../../src/utils/tai/router/router';
+import { CURRENT_FACTS_SENTINEL } from '../../src/utils/tai/router/conversation';
+import { withWebLookup, handUpQuestion, askFirst } from '../../src/utils/tai/browser/webLookup';
+import { loadWorkingMode, saveWorkingMode, workingProfileFrom, workingStateOf, workingGuidance, WORKING_MODES } from '../../src/utils/tai/workingMode';
+import { packMemory } from '../../src/utils/tai/memory/packer';
+import type { TurnMemory } from '../../src/utils/tai/memory/withMemory';
+import type { FreshLookupOutcome, TaiResponderContext } from '../../src/utils/tai/responder';
+import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+
+const C = { claim: undefined as never, evidence: 'production-behavior' as const };
+const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
+const base = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false };
+
+// Ty's 11-21 sequence (tai-mwqt6quq-gckrmc), written here: the question, Qwen's reply ending in an offer, the yes.
+const CHATGPT = 'What can you tell me about the latest ChatGPT models?';
+const OFFER = 'There are a few recent ones, each with different strengths. I can search the web for current info if you want.';
+const YES = 'Yeah, sure, go ahead.';
+const WEB = 'Looking that up. Here is what the pages say [W1].';
+
+/** Seven synthetic memories, packed as the app packs them (none is the owner's). */
+const memory = (): TurnMemory => {
+  const hits = Array.from({ length: 7 }, (_, i) => ({ memory: { id: `p1a-m${i}`, text: `The owner keeps synthetic item ${i} on the shelf.`, tier: 'known', kind: 'fact' }, score: 0.3 + i * 0.04 })) as never;
+  return { full: packMemory(hits, 'full', 'embedding'), compact: packMemory(hits, 'compact', 'embedding'), ms: 4 };
+};
+
+type Ctx = TaiResponderContext;
+type Lookup = (d: Record<string, unknown>, report?: (o: FreshLookupOutcome) => void) => Promise<string | null>;
+function rig(o: { apple?: (t: string) => string; qwen?: (t: string) => string; lookup?: Lookup; noLookup?: boolean } = {}) {
+  const decide: Decide = async () => ({ values: { ...base }, ms: 5 });
+  const asked = { apple: [] as Array<{ text: string; ctx: Ctx }>, qwen: [] as Array<{ text: string; ctx: Ctx }> }, lookups: Array<Record<string, unknown>> = [];
+  const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }),
+    respond: async (t: string, c: Ctx) => { asked.apple.push({ text: t, ctx: c }); const a = o.apple ? o.apple(t) : `Apple: ${t}`; c.onText?.(a); return a; } };
+  const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
+    respond: async (t: string, c: Ctx) => { asked.qwen.push({ text: t, ctx: c }); const a = o.qwen ? o.qwen(t) : `Qwen: ${t}`; c.onText?.(a); return a; } };
+  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
+    hub: null, localBrain: AUTO, arrangement: () => 'prescreen', qwenHeadStart: () => false, assists: false });
+  const history: TaiTurnV1[] = []; let n = 0;
+  const ask = async (text: string, extra: Partial<Ctx> = {}) => {
+    const id = `u${++n}`, at = n * 1000, routes: Array<Record<string, unknown>> = [];
+    const freshLookup: Lookup = async (d, report) => { lookups.push(d); return o.lookup ? o.lookup(d, report) : null; };
+    const out = await brain.respond(text, { turnIndex: n, history: [...history], currentTurnId: id, sessionId: 's', onRoute: (r: never) => { routes.push(r); }, onText: () => {}, ...(o.noLookup ? {} : { freshLookup }), ...extra } as never);
+    history.push({ id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: at, updatedAt: at, revisions: 0 } as TaiTurnV1,
+      { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard' } as never);
+    return { out, route: Object.assign({}, ...routes) as Record<string, unknown> };
+  };
+  return { ask, asked, lookups, brain, history, ready: () => brain.prepare!(new AbortController().signal) };
+}
+
+/* ── item 2: the current-facts reason says what happened ── */
+await provesAsync({ ...C, id: 'v688.p1a.the_current_facts_reason_is_set_after_the_lookup_from_what_it_did', sourceRef: 'hybridBrain.respond lookUpForHandUp (report) → currentFactsReason; webLookup.ts LookupResult.outcome, freshLookup(report)' }, async () => {
+  const handsUp = () => CURRENT_FACTS_SENTINEL;
+  const turn = async (lookup?: Lookup, extra: Partial<Ctx> = {}, noLookup = false) => { const r = rig({ apple: handsUp, lookup, noLookup }); await r.ready(); return { ...(await r.ask('Has the capital of Australia changed this year?', extra)), r }; };
+  // Answered by the web: the turn's reply is the lookup's; the reason says so, and nobody else answered.
+  const a = await turn(async (_d, report) => { report?.('answered'); return WEB; });
+  assert.equal(a.out, WEB); assert.equal(a.r.asked.qwen.length, 0);
+  assert.equal(a.route.escalationReason, 'Apple handed this question up (it needs current or online facts); LocAI looked it up on the web and answered from the pages.');
+  // Web pages off: nothing was searched; Qwen answered.
+  const off = await turn(async (_d, report) => { report?.('off'); return null; });
+  assert.equal(off.route.answeredBy, 'apple-then-qwen');
+  assert.equal(off.route.escalationReason, 'Apple handed this question up (it needs current or online facts); web pages are off, so nothing was searched and Qwen answered.');
+  // Nothing found: LocAI searched, found nothing usable and said so (its words are the reply); it is not called "off".
+  const none = await turn(async (_d, report) => { report?.('nothing-found'); return 'Looking that up. I couldn’t get search results just now, so I won’t guess.'; });
+  assert.equal(none.r.asked.qwen.length, 0);
+  assert.equal(none.route.escalationReason, 'Apple handed this question up (it needs current or online facts); LocAI looked it up on the web, found nothing it could use, and said so.');
+  // The inner turn that answers from the pages (a host read, no lookup of its own): the reason says that, not "web pages are off".
+  const inner = await turn(undefined, { hostRead: 'Answer from these web passages only.' }, true);
+  assert.equal(inner.route.escalationReason, 'Apple handed this question up (it needs current or online facts); this turn answers from what LocAI read for it and has no lookup of its own, so Qwen answered from the same.');
+  // No answer and no report: no cause is claimed.
+  const quiet = await turn(async () => null);
+  assert.equal(quiet.route.escalationReason, "Apple handed this question up (it needs current or online facts); LocAI's lookup gave no answer, so Qwen answered.");
+  for (const t of [a, off, none, inner, quiet]) assert.doesNotMatch(String(t.route.escalationReason), /web pages are off or there was nothing to look up/, 'the old guessed cause is gone');
+});
+
+/* ── item 3: one source for the working line ── */
+await provesAsync({ ...C, id: 'v688.p1a.locai_senses_is_sent_typescripts_own_working_line', sourceRef: 'appleBrain open/respond { workingLine: workingGuidance(mode) }; AppleWorkingProfiles.swift places it as sent' }, async () => {
+  const before = loadWorkingMode();
+  const calls: Array<{ op: string; args: Record<string, unknown> }> = [];
+  const brain = createAppleBrain({ invoke: (async (_a: string, _m: string, op: string, args: Record<string, unknown>) => {
+    calls.push({ op, args });
+    const result = op === 'availability' ? { state: 'available' } : op === 'respond' ? { text: 'ok', ttftMs: 1, totalMs: 2, chars: 2, estTokens: 1, prewarmed: false, turn: 1, compacted: false, overflowEvents: 0 } : {};
+    return { result, receipt: { resultClass: 'ok', osBuild: 'x', ms: 1 } };
+  }) as never });
+  try {
+    saveWorkingMode('auto');
+    await brain.respond('How does a compressor work?', { turnIndex: 1, toolScope: 'none' });
+    await brain.respond('And the next part?', { turnIndex: 2, toolScope: 'none', routeIntent: 'planning' });
+    const open = calls.find(c => c.op === 'open')!, sent = calls.filter(c => c.op === 'respond');
+    assert.equal(open.args.workingLine, workingGuidance('conversation'), 'the session opens with the app’s own conversation line');
+    assert.deepEqual(sent.map(c => [c.args.workingMode, c.args.workingLine]), [['conversation', workingGuidance('conversation')], ['planning', workingGuidance('planning')]]);
+    for (const c of sent) assert.doesNotMatch(String(c.args.workingLine), /Permissions, tools, egress and communication style are unchanged|General web research/, 'the drifted Swift sentences are not in the line');
+  } finally { await brain.close!(); saveWorkingMode(before); }
+});
+
+/* ── item 4: the working state from LocAI's state ── */
+proves({ ...C, id: 'v688.p1a.auto_picks_the_working_state_from_state_never_words', sourceRef: 'workingMode.ts workingProfileFrom, workingStateOf; hands/taskContext.ts handsTaskState' }, () => {
+  const auto = (s: Parameters<typeof workingProfileFrom>[0]) => workingProfileFrom(s, 'auto');
+  assert.equal(auto({ look: true }), 'inspection'); assert.equal(auto({ webPassages: true }), 'research'); assert.equal(auto({ intent: 'planning' }), 'planning');
+  assert.equal(auto({ hands: 'running' }), 'execution'); assert.equal(auto({ hands: 'finished' }), 'verification'); assert.equal(auto({}), 'conversation');
+  assert.equal(auto({ intent: 'advice' }), 'conversation', 'another intent is conversation');
+  assert.equal(auto({ look: true, webPassages: true, intent: 'planning', hands: 'running' }), 'inspection', 'a look comes first');
+  // Ty's pinned choice wins over every state.
+  for (const m of WORKING_MODES) if (m.value !== 'auto') assert.equal(workingProfileFrom({ look: true, hands: 'running' }, m.value), m.value);
+  // From the turn's context: a desk-look turn, web passages supplied, the decision's intent. Words carry nothing.
+  assert.equal(auto(workingStateOf({ lookFirst: true })), 'inspection');
+  assert.equal(auto(workingStateOf({ hostData: { items: [{ kind: 'web-passage' }] } })), 'research');
+  assert.equal(auto(workingStateOf({ hostData: { items: [{ kind: 'shelf-passage' }, { kind: 'hands-task' }] } })), 'conversation', 'not web passages');
+  assert.equal(auto(workingStateOf({ routeIntent: 'planning' })), 'planning');
+  assert.equal(auto(workingStateOf({}, { look: true })), 'inspection'); assert.equal(auto(workingStateOf({}, { hands: 'finished' })), 'verification');
+});
+await provesAsync({ ...C, id: 'v688.p1a.the_apple_brain_reads_state_for_the_working_mode', sourceRef: 'appleBrain.reply workingProfileFrom(workingStateOf(context, { hands }))' }, async () => {
+  const before = loadWorkingMode();
+  const modes: unknown[] = [];
+  const brain = createAppleBrain({ invoke: (async (_a: string, _m: string, op: string, args: Record<string, unknown>) => {
+    if (op === 'respond') modes.push(args.workingMode);
+    const result = op === 'availability' ? { state: 'available' } : op === 'respond' ? { text: 'ok', ttftMs: 1, totalMs: 2, chars: 2, estTokens: 1, prewarmed: false, turn: 1, compacted: false, overflowEvents: 0 } : {};
+    return { result, receipt: { resultClass: 'ok', osBuild: 'x', ms: 1 } };
+  }) as never });
+  try {
+    saveWorkingMode('auto');
+    // The old keyword list's own words, with no state: conversation every time.
+    for (const words of ['Plan a trip and find parking', 'Check the result of the booking', 'Did it work? Verify the result']) await brain.respond(words, { turnIndex: 1, toolScope: 'none' });
+    await brain.respond('Tell me more', { turnIndex: 2, toolScope: 'none', routeIntent: 'planning' });
+    await brain.respond('What does this say?', { turnIndex: 3, toolScope: 'none', hostRead: 'Answer from these passages.', hostData: { text: 'x', items: [{ id: 'W1', kind: 'web-passage', revision: 'r', chars: 1, extent: 'partial' }] } });
+    assert.deepEqual(modes, ['conversation', 'conversation', 'conversation', 'planning', 'research']);
+    saveWorkingMode('verification');
+    await brain.respond('Plan a trip', { turnIndex: 4, toolScope: 'none', routeIntent: 'planning' });
+    assert.equal(modes.at(-1), 'verification', 'Ty’s pinned choice');
+  } finally { await brain.close!(); saveWorkingMode(before); }
+});
+await provesAsync({ ...C, id: 'v688.p1a.the_hybrid_passes_the_decisions_intent_to_the_answering_model', sourceRef: 'hybridBrain.respond: context.routeIntent = decision.intent' }, async () => {
+  const r = rig(); await r.ready();
+  const decide: Decide = async () => ({ values: { ...base, intent: 'planning' }, ms: 5 });
+  const asked: Ctx[] = [];
+  const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (t: string, c: Ctx) => { asked.push(c); return `Qwen: ${t}`; } };
+  const brain = createHybridBrain({ qwen: qwen as never, apple: { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), respond: async () => 'Apple' } as never,
+    route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null, localBrain: AUTO, arrangement: () => 'prescreen', qwenHeadStart: () => false, assists: false });
+  await brain.prepare!(new AbortController().signal);
+  await brain.respond('What makes a minor chord progression sound sad to the listener', { turnIndex: 1, currentTurnId: 'u1', sessionId: 's', onRoute: () => {} } as never);
+  assert.equal(asked.at(-1)?.routeIntent, 'planning');
+});
+
+/* ── item 5: a remark answers the last reply, not long-term memory ── */
+await provesAsync({ ...C, id: 'v688.p1a.a_remark_carries_the_last_exchange_and_no_recalled_memory', sourceRef: 'hybridBrain.respond remark rule → remarkRule; context.memory discarded, route.memory { recalled: 0, withheld }' }, async () => {
+  const r = rig({ qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`) }); await r.ready();
+  const first = await r.ask(CHATGPT, { memory: memory() });
+  assert.equal(first.out, OFFER);
+  const t = await r.ask('Nice, I like that.', { memory: memory() });
+  assert.equal(r.asked.apple.length, 1, 'the remark rule sent it to Apple');
+  const ctx = r.asked.apple[0].ctx;
+  assert.equal(ctx.memory, undefined, 'no recalled memory list');
+  const last = [...(ctx.history ?? [])].slice(-2).map(x => x.role === 'user' ? x.text : (x as { generatedText?: string }).generatedText);
+  assert.deepEqual(last, [CHATGPT, OFFER], 'the conversation’s last exchange is carried');
+  assert.deepEqual(t.route.memory, { recalled: 0, basis: 'embedding', ms: 4, ids: [], scores: [], withheld: { count: 7, reason: 'remark' } }, 'the record says 0 and why');
+  // Every other turn keeps its memory: the first turn (Qwen) had it.
+  assert.ok(r.asked.qwen[0].ctx.memory, 'a non-remark turn keeps its recalled memory');
+  const s = rig(); await s.ready();
+  await s.ask('Thanks.', { memory: memory() });   // a light turn the pre-screen sent to Apple, not the remark rule
+  assert.ok(s.asked.apple[0].ctx.memory, 'not a remark: memory unchanged');
+});
+
+/* ── item 6: a hand-up's lookup asks the owner's real question ── */
+proves({ ...C, id: 'v688.p1a.handup_question_is_the_latest_complete_request', sourceRef: 'webLookup.ts handUpQuestion (router/conversation.ts completeRequest)' }, () => {
+  const h = [
+    { id: 'u1', role: 'user', text: 'Tell me about compressors on vocals please?' }, { id: 'a1', role: 'assistant' },
+    { id: 'u2', role: 'user', text: CHATGPT }, { id: 'a2', role: 'assistant', generatedText: OFFER },
+    { id: 'u3', role: 'user', text: YES },
+  ] as unknown as TaiTurnV1[];
+  assert.equal(handUpQuestion(YES, h, 'u3'), CHATGPT, 'the most recent complete request, in the owner’s own words');
+  assert.equal(handUpQuestion('Has Apple released a new MacBook this month?', h, 'u4'), 'Has Apple released a new MacBook this month?', 'a complete request asks itself');
+  assert.equal(handUpQuestion(YES, [], 'u1'), YES, 'none earlier: the turn’s own words, as before');
+});
+await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_question', sourceRef: 'withWebLookup(hybridBrain) → Apple hand-up → freshLookup({ handUp }) → handUpQuestion → askFirst (restricted)' }, async () => {
+  // Ty's 11-21 sequence. The conversation holds a private-source fact (a Mail turn), so LocAI asks first and shows the query:
+  // the restricted path is unchanged, and it is where the query can be read without a network.
+  const r = rig({ apple: () => CURRENT_FACTS_SENTINEL, qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`) }); await r.ready();
+  await r.ask(CHATGPT);
+  r.history[0] = { ...r.history[0], restrictedSources: ['mail'] } as TaiTurnV1;
+  const wrapped = withWebLookup(r.brain);
+  const routes: Array<Record<string, unknown>> = [], shown: string[] = [];
+  const out = await wrapped.respond(YES, { turnIndex: 2, history: [...r.history], currentTurnId: 'u2', sessionId: 's-p1a', onRoute: (x: never) => { routes.push(x); }, onText: d => { shown.push(d); } } as never);
+  assert.equal(out, askFirst(CHATGPT.replace(/[?!.\s]+$/, '')), 'the query is the ChatGPT question, not "Yeah, sure, go ahead"');
+  assert.ok(!out.includes(YES.replace(/\.$/, '')));
+  const route = Object.assign({}, ...routes);
+  assert.equal(route.escalationReason, 'Apple handed this question up (it needs current or online facts); this conversation holds private-source facts, so LocAI asked before searching.');
+});
+
+finishEvidenceSuite('v6.8.8 P1a: how a turn reaches Apple');
