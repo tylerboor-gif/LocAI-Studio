@@ -384,12 +384,12 @@ export function resultOf(stdout) {
 }
 
 /** Compile and run one case variant on this Mac. Returns { compiled, compileMs, error?, ran?, runMs?, out?, runCode? }. */
-export function compileAndRun(ctx, caseId, variant, { runTimeoutMs = 240_000 } = {}) {
-  const dir = join(ctx.root, '.locai', 'probe', 'logs', 'afm-2');
+export function compileAndRun(ctx, caseId, variant, { runTimeoutMs = 240_000, stage = 'afm-2', prelude = '' } = {}) {
+  const dir = join(ctx.root, '.locai', 'probe', 'logs', stage);   // v6.8.8 P1a: afm-3 keeps its programs in its own folder
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const name = `${caseId}-${variant.id}`.replace(/[^a-z0-9-]/gi, '-');
   const file = join(dir, `${name}.swift`), bin = join(dir, name);
-  writeFileSync(file, programSource(variant.body), { mode: 0o600 });
+  writeFileSync(file, programSource(prelude + variant.body), { mode: 0o600 });
   const t0 = Date.now();
   const c = ctx.exec('xcrun', ['swiftc', '-parse-as-library', '-swift-version', '5', '-module-cache-path', join(dir, 'cache'), '-o', bin, file], { timeout: COMPILE_TIMEOUT_MS });
   const compileMs = Date.now() - t0;

@@ -143,7 +143,6 @@ await provesAsync({ ...C, id: 'v688.p1a.the_apple_brain_reads_state_for_the_work
   } finally { await brain.close!(); saveWorkingMode(before); }
 });
 await provesAsync({ ...C, id: 'v688.p1a.the_hybrid_passes_the_decisions_intent_to_the_answering_model', sourceRef: 'hybridBrain.respond: context.routeIntent = decision.intent' }, async () => {
-  const r = rig(); await r.ready();
   const decide: Decide = async () => ({ values: { ...base, intent: 'planning' }, ms: 5 });
   const asked: Ctx[] = [];
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (t: string, c: Ctx) => { asked.push(c); return `Qwen: ${t}`; } };
