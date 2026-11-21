@@ -56,7 +56,7 @@ const appleControls: TaiControl[] = [
   { key: 'maxTokens', label: 'Maximum response tokens', kind: 'number', min: 64, max: 1024, step: 32, defaultValue: null, binding: 'turn', nullLabel: 'Apple default', basis: 'GenerationOptions.maximumResponseTokens. A ceiling, not a target; the on-device context window is small.' },
   { key: 'guardrails', label: 'Content guardrails', kind: 'choice', sdk: 'apple-guardrails', binding: 'session',
     options: [{ value: 'default', label: 'Default' }, { value: 'permissive-content-transformations', label: 'Permissive content transformations' }], defaultValue: 'default',
-    basis: "SystemLanguageModel(guardrails:). Permissive relaxes Apple's filter for ordinary text conversation (for example harmless profanity). Typed decisions always keep Default; the model can still decline; LocAI's own permissions are unchanged. Chosen when a session starts." },
+    basis: "SystemLanguageModel(guardrails:). Permissive relaxes Apple's filter for ordinary text conversation (for example harmless profanity). The routing decision runs under the same setting; the model can still decline; LocAI's own permissions are unchanged. Chosen when a session starts." },
 ];
 const qwenControls: TaiControl[] = [
   { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1.2, step: 0.05, defaultValue: 0.6, binding: 'turn', basis: 'mlx-vlm stream_generate temperature (worker default 0.6).' },

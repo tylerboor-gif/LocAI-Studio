@@ -7,7 +7,8 @@
 //   item 3  the copy's `ask` refuses with the switch off (a callout too); with the Desk Lab running and the switch off, a
 //           turn LocAI's own rule would have looked for is refused by LocAI, on record, with no picture and no model;
 //   item 4  the compact memory header says what the notes are for; the light prompt has one builder the probe uses;
-//   item 5  one closed class of question openers, used by followUpKind and completeRequest;
+//   item 5  one closed class of question openers, read by completeRequest (v6.8.8 P1b: followUpKind, the word-list rule
+//           that also read it, is removed; a follow-up is judged by the typed decision);
 //   item 6  Qwen's turn note carries the spoken-style line; speech drops emphasis, heading and list marks, map exact;
 //   item 7  the desk fact line says when the reply before this turn came from a desk look.
 // (Item 1 is Swift: tests/live-session/tai-voice-bargein.ts. Item 8 is the probe: scripts/probe/talk-1.test.mjs.)
@@ -34,7 +35,7 @@ import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLi
 import type { DeskObject } from '../../src/utils/tai/senses/deskObjects';
 import { packMemory, MEMORY_HEADERS } from '../../src/utils/tai/memory/packer';
 import { appleLightPrompt } from '../../src/utils/tai/brains/appleBrain';
-import { APPLE_EXIT_LINE, APPLE_EXIT_LINE_BEFORE_U4, APPLE_EXIT_SENTINEL, CURRENT_FACTS_SENTINEL, CONTINUED_TURN_LINE, QUESTION_OPENERS, completeRequest, followUpKind } from '../../src/utils/tai/router/conversation';
+import { APPLE_EXIT_LINE, APPLE_EXIT_LINE_BEFORE_U4, APPLE_EXIT_SENTINEL, CURRENT_FACTS_SENTINEL, CONTINUED_TURN_LINE, QUESTION_OPENERS, completeRequest } from '../../src/utils/tai/router/conversation';
 import { TAI_PERSONA, personaFor, spokenStyleLine } from '../../src/utils/tai/persona';
 import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
@@ -214,20 +215,21 @@ proves({ ...C, id: 'v688.u3.the_compact_memory_header_says_what_the_notes_are_fo
 });
 
 /* ── item 5: one closed class of question openers ── */
-proves({ ...C, id: 'v688.u3.question_openers_are_one_closed_class_used_by_both_rules', sourceRef: 'router/conversation.ts QUESTION_OPENERS → followUpKind, completeRequest' }, () => {
+proves({ ...C, id: 'v688.u3.question_openers_are_one_closed_class_of_grammar', sourceRef: 'router/conversation.ts QUESTION_OPENERS → completeRequest' }, () => {
   // Ty's turn: six words, closed on provisional words, so no "?".
-  assert.equal(followUpKind('Has Apple released a new MacBook'), 'question'); assert.equal(completeRequest('Has Apple released a new MacBook'), true);
+  assert.equal(completeRequest('Has Apple released a new MacBook'), true);
   for (const w of QUESTION_OPENERS) {
-    const s = `${w} the owner said anything today`;
-    assert.equal(followUpKind(s), 'question', w); assert.equal(completeRequest(s), true, w);
-    assert.equal(followUpKind(`${w[0].toUpperCase()}${w.slice(1).replace("'", '’')} that right`), 'question', `${w}, capitalised, curly apostrophe`);
+    assert.equal(completeRequest(`${w} the owner said anything today`), true, w);
+    assert.equal(completeRequest(`${w[0].toUpperCase()}${w.slice(1).replace("'", '’')} that really right today`), true, `${w}, capitalised, curly apostrophe`);
   }
   for (const w of ['has', 'have', 'had', 'am', 'may', 'might', 'must', 'shall', "hasn't", "isn't", "don't", "won't", "can't"]) assert.ok(QUESTION_OPENERS.includes(w), w);
   // Grammar only: the interrogative words, the auxiliaries that invert with the subject, their negative contractions.
   assert.equal(QUESTION_OPENERS.length, 47); assert.equal(new Set(QUESTION_OPENERS).size, 47);
   assert.ok(QUESTION_OPENERS.every(w => /^[a-z]+(n't)?$/.test(w)), 'single words: no phrases');
-  // A word that only begins like one is not one; a remark is still a remark.
-  for (const r of ['Nice, I like that', 'Thanks, that helps.', 'Hasty but fine', 'Islands are nice', 'Maybe later', 'Whenever suits', 'Cannot wait']) assert.equal(followUpKind(r), 'remark', r);
+  // A word that only begins like one is not one; a statement of some length is not a request.
+  for (const r of ['Nice, I like that one a lot', 'Thanks, that helps me a lot.', 'Hasty but fine by me today', 'Islands are nice in the summer', 'Maybe later would be better then', 'Whenever suits you is fine then', 'Cannot wait to hear it then']) assert.equal(completeRequest(r), false, r);
+  // v6.8.8 P1b: no question-word list reads the middle of a sentence any more.
+  assert.equal(completeRequest('I keep wondering why that chord sounds sad'), false);
   assert.equal(completeRequest('Remind me'), false); assert.equal(completeRequest('Voice test'), false); assert.equal(completeRequest('Has it'), false, 'still needs some length');
 });
 
@@ -272,7 +274,7 @@ await provesAsync({ ...C, id: 'v688.u3.the_desk_fact_says_when_the_reply_before_
   const model = (who: string) => ({ source: 'qwen-local', label: who, streaming: true, model: { requested: who, resolved: who }, prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }),
     respond: async (t: string, c: { onText?: (d: string) => void }) => { const a = `${who}: ${t}`; c.onText?.(a); return a; } });
   const brain = createHybridBrain({ qwen: model('Qwen') as never, apple: model('Apple') as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
-    hub: null, localBrain: () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never, arrangement: () => 'prescreen', qwenHeadStart: () => false, assists: false, desk: sense });
+    hub: null, localBrain: () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never, qwenHeadStart: () => false, assists: false, desk: sense });
   await brain.prepare!(new AbortController().signal);
   const history: TaiTurnV1[] = []; let n = 0;
   const ask = async (text: string) => {

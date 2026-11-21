@@ -1,7 +1,7 @@
 // ── localBrain.ts (v6.8.7 decision 4, replaced by v6.8.7.3 D1) — TAI's local brain preference ──
 // Automatic (v6.8.7.3 D1): Apple answers quick things, Qwen anything that needs explaining or reasoning and the
 // specialist topics, decided by the typed route (router/router.ts) on every Mac; on macOS 27 it runs alongside Apple's
-// answer or after LocAI's pre-screen (router/conversation.ts, hybridBrain.ts). Apple first and Qwen first are the
+// answer or Qwen's head start (router/conversation.ts, hybridBrain.ts). Apple first and Qwen first are the
 // owner's own choices and still win: Apple first sends every ordinary turn to Apple (he can still hand a question up),
 // Qwen first sends every turn to Qwen. Qwen also answers a turn that carries an image, a packed request over Apple's
 // window, or when Apple is unavailable or fails — always stated on the reply's route receipt.
@@ -33,21 +33,12 @@ export const appleFirstActive = (p: LocalBrainPolicy) => p.preference === 'apple
 /** Automatic on a Mac that reports Apple's window (macOS 27): the typed decision runs with Apple's answer (D1). */
 export const conversationRoutingActive = (p: LocalBrainPolicy) => p.preference === 'automatic' && p.windowBasis === 'runtime-reported';
 
-/** v6.8.7.3 D1: how the typed decision is taken on macOS 27 (router/conversation.ts). The plan's rule: parallel unless
- *  the owner's Mac measures it costing a light turn more than 150 ms. It did (pickup-routing-cost on 9ea94cd6: a light
- *  turn's first words went from 434 ms alone to 1,173 ms, +739 ms; the decision itself took 1,134 ms, so the 600 ms
- *  hold always ran out). Pre-screen ships as the default: only flagged turns are decided, light turns go straight to
- *  Apple. `parallel` stays selectable for measurement. */
-const ARRANGEMENT_KEY = 'locai:tai:routing-arrangement:v1';
-export function loadRoutingArrangement(): 'parallel' | 'prescreen' {
-  try { return taiPrefGet(ARRANGEMENT_KEY) === 'parallel' ? 'parallel' : 'prescreen'; } catch { return 'prescreen'; }
-}
-export function saveRoutingArrangement(value: 'parallel' | 'prescreen') {
-  if (value !== 'parallel' && value !== 'prescreen') throw new Error('Choose parallel or prescreen.');
-  taiPrefSet(ARRANGEMENT_KEY, value); revision++; for (const fn of listeners) fn();
-}
+/* v6.8.8 P1b (item 3): the routing-arrangement setting is removed. `prescreen` (the default since pickup-routing-cost on
+   9ea94cd6) sent every turn a word-list pre-screen did not flag straight to Apple with no decision; the word lists are
+   gone, and every unrecognised turn now takes the typed decision alongside the brain most likely to answer
+   (brains/hybridBrain.ts). A saved 'locai:tai:routing-arrangement:v1' value is no longer read. */
 
-/** v6.8.7.4 D1.1: on a turn the pre-screen flags, Qwen starts reading alongside the typed decision instead of after it
+/** v6.8.7.4 D1.1: after a turn Qwen answered, Qwen starts reading alongside the typed decision instead of after it
  *  (his words are held until it lands). On unless switched off; the switch exists for measurement (`onit-a`). */
 const HEAD_START_KEY = 'locai:tai:qwen-head-start:v1';
 export function loadQwenHeadStart(): boolean { try { return taiPrefGet(HEAD_START_KEY) !== 'off'; } catch { return true; } }

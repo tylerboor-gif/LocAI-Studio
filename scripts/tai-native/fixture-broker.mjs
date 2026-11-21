@@ -493,8 +493,14 @@ const appleModel = {
       const declared = toolDecls(a.tools);
       if (declared.problem) return call.fail('invalid', declared.problem, 'invalid');
       const toolDeadlineMs = Math.max(500, Math.min(Number.isInteger(a.toolDeadlineMs) ? a.toolDeadlineMs : TOOL_LIMITS.defaultDeadlineMs, 30000));
-      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive: !behave.has('apple-no-guardrail-modes') && mode === 'permissive-content-transformations', tools: declared.decls, toolDeadlineMs });
-      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name) });
+      const permissive = !behave.has('apple-no-guardrail-modes') && mode === 'permissive-content-transformations';
+      // v6.8.8 P1b (item 1): mirrors AppleModelModule.swift. `profiles` asks for one session with a light and a tool
+      // profile; the answer says what was opened ("native"), or why not. A build that predates it (behave
+      // apple-no-turn-profiles-reply) echoes nothing; one whose profiles did not typecheck (apple-profiles-not-compiled) says so.
+      let profiles = 'not-asked';
+      if (a.profiles === true) profiles = !(typeof a.lightInstructions === 'string' && a.lightInstructions) ? 'no-light-instructions' : behave.has('apple-profiles-not-compiled') ? 'not-compiled' : 'native';
+      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive, tools: declared.decls, toolDeadlineMs, profiles: profiles === 'native', lightInstructions: a.lightInstructions ?? '', lastProfile: null });
+      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name), workingProfile: profiles === 'native' ? 'turn-profiles' : 'prompt-guidance', ...(behave.has('apple-no-turn-profiles-reply') ? {} : { profiles }) });
     }
     if (call.op === 'prewarm') { const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true; return call.finish({ prewarmed: true }); }
     if (call.op === 'close') { appleSessions.delete(a.sessionId); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } return call.finish({ closed: true }); }
@@ -512,6 +518,12 @@ const appleModel = {
       if (t0 != null && !(typeof t0 === 'number' && Number.isFinite(t0) && t0 >= 0 && t0 <= 1)) return call.fail('invalid', 'temperature must be a number from 0 to 1.', 'invalid');
       if (n0 != null && !(Number.isInteger(n0) && n0 >= 16 && n0 <= 4096)) return call.fail('invalid', 'maxTokens must be an integer from 16 to 4,096.', 'invalid');
       if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
+      // v6.8.8 P1b (item 1): the profile this reply runs in (a session opened with profiles; ignored otherwise).
+      const profile = a.profile ?? 'tool';
+      if (!['light', 'tool'].includes(profile)) return call.fail('invalid', 'Unknown profile.', 'invalid');
+      const profileSwitched = !!s.profiles && s.lastProfile != null && s.lastProfile !== profile;
+      // Fixture stand-in for a profile session that never gives a first word (the hang afm-3 saw under Permissive).
+      if (s.profiles && behave.has('apple-profile-hang')) { call.onCancel = () => undefined; return; }
       // Fixture stand-in for the documented difference (not Apple's model): with behave apple-profanity-guardrail, harmless
       // profanity trips Default guardrails and passes Permissive content transformations.
       if (behave.has('apple-profanity-guardrail') && !s.permissive && /\b(?:damn\w*|hell|shit\w*|fuck\w*|crap\w*)\b/i.test(prompt)) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
@@ -523,6 +535,8 @@ const appleModel = {
       const started = now(); let i = 0, first = null, sent = '', t = null, words = [], cancelledTools = false;
       // v6.8.6.2: tool calls happen before the reply (as Apple's model calls tools mid-generation), one at a time.
       const requests = s.tools?.length ? fixtureToolRequests(prompt, s) : [];
+      // P1b: the light profile declares the tools and refuses every call in its hook; the turn ends with that refusal.
+      if (s.profiles && profile === 'light' && requests.length) return call.fail('profile-tool-refused', 'The light profile refused a tool call.', 'refused');
       const used = [];
       const callTool = (req) => new Promise(resolve => {
         if (used.length >= TOOL_LIMITS.maxCallsPerTurn) return resolve(typed.limit);
@@ -542,8 +556,8 @@ const appleModel = {
       const tick = () => {
         if (call.done) return;
         if (i < words.length) { const delta = (i ? ' ' : '') + words[i++]; sent += delta; if (first == null) first = now(); if (a.stream !== false) call.chunk({ delta, chars: sent.length }); t = setTimeout(tick, step); return; }
-        s.turns++;
-        call.finish({ text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
+        s.turns++; if (s.profiles) s.lastProfile = profile;
+        call.finish({ profiles: !!s.profiles, profile: s.profiles ? profile : null, profileSwitched, workingProfile: s.profiles ? 'turn-profiles' : 'prompt-guidance', text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
       };
       t = setTimeout(tick, step); return;
     }
@@ -560,8 +574,11 @@ const appleModel = {
       if (!prompt || !schema || typeof schema.name !== 'string' || !Array.isArray(schema.fields) || !schema.fields.length || schema.fields.length > 16) return call.fail('invalid', 'decide needs a prompt and a schema {name, fields[1–16]}.', 'invalid');
       if (schema.fields.some(f => !f || typeof f.name !== 'string' || !['enum', 'boolean', 'string'].includes(f.kind) || (f.kind === 'enum' && !(Array.isArray(f.choices) && f.choices.length)))) return call.fail('invalid', 'Every schema field needs a name and kind; enums need choices.', 'invalid');
       if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this decision.", 'guardrail-refusal');
+      // v6.8.8 P1b: the decision runs under the guardrails it is asked with and says so; its time is split as LocAI Senses splits it.
+      const decideMode = a.guardrails ?? 'default';
+      if (!APPLE_GUARDRAIL_MODES.includes(decideMode)) return call.fail('invalid', `Unknown guardrail mode ${decideMode}.`, 'invalid');
       const started = now();
-      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, fixture: true }), behave.has('apple-slow') ? 120 : 4);
+      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, queuedMs: 0, setupMs: 0, modelMs: now() - started, fields: schema.fields.length, instructionChars: String(a.instructions ?? '').length, guardrails: decideMode, fixture: true }), behave.has('apple-slow') ? 120 : 4);
       call.onCancel = () => clearTimeout(t); return;
     }
     call.fail('unknown-op', `appleModel has no operation ${call.op}.`, 'invalid');

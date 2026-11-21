@@ -2,7 +2,7 @@
 // this file runs them and judges their numbers into receipt results. Pure judges are tested on Linux
 // (scripts/probe/afm-3.test.mjs) with fixture outputs.
 import { compileAndRun, compileFailure, errorInto, medianOf, notRanResult, sdkGate, worstOf } from './afm2-lib.mjs';
-import { AFM3_PRELUDE, STAGE, SAMPLES, KINDS, CONDITIONS, LOCKER, FRESH_QUESTIONS, STALE_QUESTIONS, CANDIDATE_DESCRIPTION, FRESH_FIELD, appCode, stageText, schemaWith,
+import { AFM3_PRELUDE, STAGE, SAMPLES, KINDS, CONDITIONS, LOCKER, FRESH_QUESTIONS, STALE_QUESTIONS, CANDIDATE_DESCRIPTION, BEFORE_P1B_DESCRIPTION, FRESH_FIELD, appCode, stageText, schemaWith,
   switchRealProgram, oneSessionPrograms, permissiveProgram, guidedTextProgram, guidedSchemaProgram, decideWarmPrograms,
   permissiveSplitPrograms, SPLIT_VARIANTS, SPLIT_RUN_TIMEOUT_MS } from './afm3-lib.mjs';
 import { senses, appleReady, codeOf } from './pickup-lib.mjs';
@@ -235,7 +235,8 @@ export async function runFreshField(ctx) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
   const notReady = await appleReady(ctx); if (notReady) return notReady;
   const { t, failed } = await textOf(ctx); if (failed) return failed;
-  const schemas = { today: t.schema, candidate: schemaWith(t.schema, CANDIDATE_DESCRIPTION) };
+  // P1b: `today` is the description before P1b (the app now carries the candidate), so the part still compares the two.
+  const schemas = { today: schemaWith(t.schema, BEFORE_P1B_DESCRIPTION), candidate: schemaWith(t.schema, CANDIDATE_DESCRIPTION) };
   const rows = []; let firstError = null;
   const samples = ctx.samples ?? FRESH_SAMPLES;
   for (let i = 0; i < samples; i++) for (const desc of ['today', 'candidate']) for (const [side, qs] of [['fresh', FRESH_QUESTIONS], ['stale', STALE_QUESTIONS]]) for (const q of qs) {

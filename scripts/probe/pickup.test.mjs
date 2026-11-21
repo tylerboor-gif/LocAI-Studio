@@ -117,7 +117,7 @@ test('pickup-routing-flagged: the whole harness runs the production brains again
   const L = await twinLauncher();
   const real = await bundleApp(KIT_ROOT, [
     "export { createAppleBrain } from './src/utils/tai/brains/appleBrain';", "export { createHybridBrain } from './src/utils/tai/brains/hybridBrain';",
-    "export { createTypedRouter } from './src/utils/tai/router/router';", "export { createQwenResponder } from './src/utils/tai/qwenResponder';",
+    "export { createTypedRouter, appleDecide } from './src/utils/tai/router/router';", "export { createQwenResponder } from './src/utils/tai/qwenResponder';",
     "export { QWEN_LOCAL_MODEL } from './src/utils/tai/qwenResponder';",
     "export { nativeInvoke, setNativeTransportForTests as setNativeTransport } from './src/utils/tai/nativeClient';"].join('\n'), 'routing-twin');
   const W = scriptedQwenWorker(L.fetchImpl); W.identity.id = real.QWEN_LOCAL_MODEL;
@@ -126,7 +126,7 @@ test('pickup-routing-flagged: the whole harness runs the production brains again
   // fail here; every step before it runs the production code and is checked.
   assert.ok(['ROUTED', 'RETAINED_NOT_REPORTED'].includes(r.code), JSON.stringify(r));
   assert.equal(r.metrics.nonAnswerScripted, true);
-  assert.deepEqual([r.metrics.flaggedReachedQwen, r.metrics.flaggedPreScreened, r.metrics.followUpToQwen, r.metrics.lightToApple], [true, true, true, true], JSON.stringify(r));
+  assert.deepEqual([r.metrics.flaggedReachedQwen, r.metrics.flaggedDecided, r.metrics.followUpToQwen, r.metrics.lightToApple], [true, true, true, true], JSON.stringify(r));
   assert.ok(W.requests.some(q => String(q.messages.at(-1).content).includes(QUESTION)));   // v6.8.7.4 Gate 2: per-turn text now travels in the final user message with the question
   // Checkpoint B (FOLLOW_UP_WITHOUT_HISTORY): the real Qwen responder sent the first question with the follow-up, and
   // the probe reads that from Qwen's generation receipt.

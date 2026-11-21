@@ -1,9 +1,17 @@
-# v6.8.8 Block P, P1b - Apple's Dynamic Profiles and the turn judgement (IN PROGRESS · item 0 pushed · Linux only · NOT RELEASED · NOT QUALIFIED)
+# v6.8.8 Block P, P1b - Apple's Dynamic Profiles and the turn judgement (BUILT · item 0 proven on Ty's Mac · the rest Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint P pending)
 
-Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac.** Details: `docs/build-contract/v6.8.8/GATE_P1B.md`.
+Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Items 1 to 5 are **not verified on Ty's Mac**; nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: `docs/build-contract/v6.8.8/GATE_P1B.md`.
 
-- **Item 0 (pushed first):** probe part `afm3-permissive-split` in stage `afm-3`: four small programs, each with its own 20 s limit, that say which Permissive route works (a profile on the permissive model without and with a tool; a session with dynamic instructions without and with a tool). Not run yet; Ty's step is in GATE_P1B.
-- **Items 1 to 5:** not pushed yet.
+- **Item 0 (proven on Ty's Mac):** `afm3-permissive-split` on `5a9c4ea7`: `ALL_FOUR_WORK` (issue #101, comment 7069828970). The permissive model works inside a profile, with and without a tool. Why the older `afm3-permissive-profile` hung is not named.
+- **Item 1:** one Apple session per conversation with a light and a tool profile (`AppleTurnProfiles.swift`; `appleBrain.ts`); a silent profile session falls back to the two sessions after 8 s and the record says why (`route.appleProfile`); the routing decision runs under Ty's guardrails setting. Swift not compiled here; three spellings not proven on his SDK.
+- **Item 2:** `needs_fresh_information` carries the measured candidate description; `ROUTER_VERSION` 2; the two check-up datasets updated.
+- **Item 3:** one typed decision judges every turn the rules do not own; the word lists and the pre-screen are removed (one list left, `NOT_A_SIMPLE_SHAPE`, a question for Ty); Apple's hold for the decision is 2,500 ms (was 600); a fresh turn, follow-ups included, reaches the lookup by the decision. First-word changes are expected from measured numbers only; none measured in the app.
+- **Item 4:** a decision with intent `memory` and nothing recalled makes the honest answer the answer (`ownThings`): no non-answer catch, no private cloud. Not verified that Apple labels Ty's desk question `memory`.
+- **Item 5:** the working mode is one Segmented of seven (short visible names, full names as hover and spoken text); Auto marks and names the state the last reply ran in. Only the not-local look seen in the real rail.
+- **Not named:** the in-app decision's extra second (Ty's transcripts were not available to this session). Each decision's record now carries `decisionParts` and `decisionAlongside`; Checkpoint P's export names it.
+- **Tests:** new `v688-p1b-turns.ts` (12 proofs), `v688-p1b-profiles.ts` (8), `v688-p1b-working-mode.tsx` (4), all in `V688_REGRESSIONS`; script tests `turn-profiles.test.mjs` (4) and `afm-3.test.mjs` (15, 3 new for item 0, 1 changed). Existing tests moved to the new promises, none weakened; renamed proof ids are listed in GATE_P1B.
+- **Not done:** P1a answer 3 (a Hands task counts as just finished for 10 minutes).
+- **Verification:** see GATE_P1B.
 
 # v6.8.8 Block P, P1a - how a turn reaches Apple (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · owner step pending)
 

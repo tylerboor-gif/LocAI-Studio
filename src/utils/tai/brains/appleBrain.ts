@@ -1,7 +1,7 @@
 import { loadHandoverNote } from '../memory/handoverNote';
 import { withHandsTaskContext, handsTaskState } from '../hands/taskContext';
 import { markTurn, timedWait, noteTurnWait } from '../telemetry/turnTimings';
-import { workingProfileFrom, workingStateOf, workingGuidance, loadWorkingMode } from '../workingMode';
+import { workingProfileFrom, workingStateOf, workingGuidance, loadWorkingMode, noteWorkingState } from '../workingMode';
 import { recordModelSaw } from '../../knowing/modelSaw';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 // ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
@@ -71,8 +71,33 @@ export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. 
  *  (no date line either: round 2 R.2 answered "12 plus 30" with date and memory commentary first) and a turn no offered tool
  *  is relevant to answer directly; a calendar question routed to the tool reads the calendar now, not from earlier turns. */
 export const NO_TOOLS_LINE = 'Answer the owner\'s question directly from what you know. Do not use any tools, and do not offer to check the calendar, reminders or other data unless the owner asks for it.';
+/** The sentence a turn with no tools carries. v6.8.8 P1b (item 1): it also closes the light profile's fixed instructions
+ *  (that profile declares the session's tools, so the tool set is one for the session, and refuses every call). */
+export const NO_TOOLS_NEEDED_LINE = 'Answer directly. No tools are needed for this.';
+/* v6.8.8 P1b (item 1) — one Apple session per conversation, with profiles.
+   Cause: this brain kept two native sessions per conversation, one with the tools and a tool-less light one, and each
+   was caught up on the other's turns by re-sending them as text. On Ty's Mac (afm-3 on d41f15ae, TAI's real size) one
+   session with a light and a tool profile over one fixed tool set kept a turn-1 fact, and cost light 513 ms against
+   530 ms and tool 1,139 ms against 960 ms; switching profiles cost nothing (812 ms against 884 ms staying).
+   The profile is named from the turn (isLightTurn: LocAI's rules and the typed decision), never from its words.
+   Under Permissive (Ty's setting) the profiles run on the permissive model: afm-3 part afm3-permissive-split on
+   5a9c4ea7 (issue #101, comment 7069828970) answered ALL_FOUR_WORK, a profile on that model with and without a tool.
+   Whenever LocAI Senses says the profiles did not open (an older build, or the profile file did not compile on this
+   Mac's SDK), this brain keeps the two sessions and every turn's record says the profile did not run and why.
+   A profile session that gives no first word within PROFILE_FIRST_WORD_MS is closed, the conversation goes on with the
+   two sessions (caught up from the shared history, so nothing is lost), and the record says so. */
+export const PROFILE_FIRST_WORD_MS = 8000;
+/** Why the profiles are not running, in the record's words. `opened` is what LocAI Senses answered to `open`. */
+export function profilesNotRunReason(opened: string | undefined): string {
+  switch (opened) {
+    case 'not-compiled': return 'this LocAI Senses build did not compile the profiles (see the native build report)';
+    case 'no-light-instructions': return 'the light profile was given no instructions';
+    case undefined: return 'this LocAI Senses build predates profiles';
+    default: return `LocAI Senses did not open the profiles (${String(opened).slice(0, 40)})`;
+  }
+}
 export function scopeLine(scope: 'none' | 'calendar' | undefined, offered: boolean, anyEligible: boolean): string {
-  if (scope === 'none') return 'Answer directly. No tools are needed for this.\n\n';
+  if (scope === 'none') return `${NO_TOOLS_NEEDED_LINE}\n\n`;
   if (scope === 'calendar') return 'Read the calendar with the calendar_read tool for this question; earlier turns may be out of date.\n\n';
   // v6.8.7.2: and no unasked offers to read the owner's data (Ty, 2026-11-13: three answers offered the calendar instead).
   return offered && !anyEligible ? `${NO_TOOLS_LINE}\n\n` : '';
@@ -161,7 +186,10 @@ interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; 
   nativeProfile?: boolean;
   /** v6.8.7.4 D2/D3: the handover note (compact form) this session was opened with, and whether it has answered a turn.
    *  Once it has, a changed note does not reopen it (the note is loaded once per conversation; same text every turn). */
-  note?: string; answered?: boolean; openedWhy?: 'first' | 'note' | 'instructions' | 'tools' }
+  note?: string; answered?: boolean; openedWhy?: 'first' | 'note' | 'instructions' | 'tools';
+  /** v6.8.8 P1b (item 1): this session runs the light and tool profiles (LocAI Senses said "native"), and the light
+   *  profile's instructions it was opened with. */
+  profiles?: boolean; lightInstructions?: string }
 
 /** v6.8.8 U3 (item 4b): a light turn's prompt, as one pure function, so the probe part `light-facts` asks Apple's model
  *  with exactly the prompt a light turn sends. Parts in order; empty ones are left out; the owner's words come last. */
@@ -172,7 +200,9 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
   refuseOverWindow?: () => boolean;
   /** Checkpoint A (C3): the handover note in Apple's compact form, for opening the sessions at warm-up (default: the store's). */
-  loadNote?: () => Promise<string | undefined> } = {}): AppleBrain {
+  loadNote?: () => Promise<string | undefined>;
+  /** v6.8.8 P1b (item 1): the bound on a profile session's first word (default PROFILE_FIRST_WORD_MS). */
+  profileFirstWordMs?: number } = {}): AppleBrain {
   const defaultNote = async () => (await loadHandoverNote())?.apple?.trim() || undefined;
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
@@ -192,14 +222,18 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
      does not leave a session behind). */
   let active = 0, lastBehavior: string | null = null, lastNote: string | undefined, closes = 0;
   const currentTools = (): AppleToolSet => opts.tools ? appleToolList(currentCapabilitySnapshot()) : NO_TOOLS;
-  /** A separate light session only pays when the tool session declares tools; otherwise that session is already tool-less. */
-  const separateLight = () => currentTools().decls.length > 0;
+  /* v6.8.8 P1b (item 1): whether this brain asks for the profiles, why they are not running (for the record), and the
+     profile of the Apple reply before (so a turn on the two sessions can also say whether it switched). */
+  let profilesStopped: string | null = null, profilesNotRun: string | null = null, lastProfileName: 'light' | 'tool' | null = null;
+  const wantProfiles = () => profilesStopped == null;
+  /** A separate light session only pays when the tool session declares tools and does not run the profiles. */
+  const separateLight = () => !main.profiles && currentTools().decls.length > 0;
   const prewarmSlot = async (s: AppleSlot) => {
     if (!s.id) return;
     try { await invoke('senses', 'appleModel', 'prewarm', { sessionId: s.id }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
   };
   const closeSlot = async (s: AppleSlot) => {
-    const id = s.id; s.id = null; s.hash = ''; s.personaHash = ''; s.instructions = ''; s.tools = NO_TOOLS;
+    const id = s.id; s.id = null; s.hash = ''; s.personaHash = ''; s.instructions = ''; s.tools = NO_TOOLS; s.profiles = false; s.lightInstructions = undefined;
     if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
   };
   const brain: AppleBrain = {
@@ -269,18 +303,23 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       try { return await reply(userText, context, signal); } finally { active--; }
     },
   };
-  async function reply(userText: string, context: TaiResponderContext, signal: AbortSignal): Promise<string> {
+  async function reply(userText: string, context: TaiResponderContext, signal: AbortSignal, forced: { toolProfile?: boolean; afterProfileFault?: boolean } = {}): Promise<string> {
     const behaviorText = context.behaviorText ?? loadTaiBehavior().text;
     const note = context.handoverNoteCompact?.trim() || undefined;
     // v6.8.7.4 Gate 1: a light turn runs on the session that declares no tools (Apple's tool-less working profile, and no
     // tool schemas in its context). With no room for a second native session, the tool session answers it as before.
-    let isLight = isLightTurn(context), s = main;
+    let isLight = isLightTurn(context) && !forced.toolProfile, s = main;
+    // P1b (item 1): with the profiles, one session answers light and tool turns alike, so it is opened first.
+    if (wantProfiles() && !main.id && await timedWait(context.currentTurnId, 'apple-session-open', open(main, behaviorText, signal, true, note))) noteTurnWait(context.currentTurnId, `apple-session-reopened-${main.openedWhy ?? 'first'}`, 0);
     if (isLight && separateLight()) {
       try { if (await timedWait(context.currentTurnId, 'apple-session-open', open(light, behaviorText, signal, true, note))) noteTurnWait(context.currentTurnId, `apple-session-reopened-${light.openedWhy ?? 'first'}`, 0); s = light; }
       catch (e) { if (!(e instanceof NativeCallError && e.code === 'busy')) throw e; isLight = false; }
     }
     if (s === main && await timedWait(context.currentTurnId, 'apple-session-open', open(main, behaviorText, signal, true, note))) noteTurnWait(context.currentTurnId, `apple-session-reopened-${main.openedWhy ?? 'first'}`, 0);
-    const sessionId = s.id, seen = s.seen, instructions = s.instructions;
+    // P1b (item 1): the profile this reply runs in. With the profiles: light or tool, in the one session. Without: the
+    // session that answers (the light one, or the tool one).
+    const profiled = !!s.profiles, profileName: 'light' | 'tool' = profiled ? (isLight ? 'light' : 'tool') : s.kind === 'light' ? 'light' : 'tool';
+    const sessionId = s.id, seen = s.seen, instructions = profiled && isLight ? (s.lightInstructions ?? s.instructions) : s.instructions;
     const catchUpDetail = appleCatchUpDetail(context.history ?? [], seen, context.currentTurnId), catchUp = catchUpDetail.text;
     const tools = s.tools, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
     // Gate S R2: the same tool with the same arguments in one turn is answered from the first result (no second
@@ -308,6 +347,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         await invoke('senses', 'appleModel', 'toolResult', { sessionId, callId, ...(a.result != null ? { result: a.result } : { error: a.error }) }, { deadlineMs: 5000, trace: false }).catch(() => undefined);   // late or ended: LocAI Senses already answered the model
       })());
     };
+    let profileSilent = false;
     try {
       const gen = opts.config?.();
       // v6.8.8 P1a (item 4): from the turn's state (a desk look, web passages, the decision's intent, a Hands task), never its words.
@@ -332,11 +372,23 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
       markTurn(context.currentTurnId, 'appleRequestStart');
-      const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, stream: !!context.onText,
+      noteWorkingState(workingMode);   // P1b (item 5): the working-mode control shows the state the last turn ran in
+      // P1b (item 1): never a hang. A profile session always streams, so its first word (or tool call) is seen here; with
+      // none within the bound the call is cancelled and the catch below goes on with the two sessions.
+      const ac = new AbortController(), onAbort = () => ac.abort();
+      if (signal.aborted) ac.abort(); else signal.addEventListener('abort', onAbort, { once: true });
+      let alive = false;
+      const watchdog = profiled ? setTimeout(() => { if (!alive) { profileSilent = true; ac.abort(); } }, opts.profileFirstWordMs ?? PROFILE_FIRST_WORD_MS) : undefined;
+      const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number; profileSwitched?: boolean; guardrails?: string }>(
+        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, stream: profiled || !!context.onText, ...(profiled ? { profile: profileName } : {}),
           ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
-        { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
+        { signal: ac.signal, deadlineMs: 60000, onChunk: (c) => { alive = true; const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal: ac.signal })
+        .finally(() => { clearTimeout(watchdog); signal.removeEventListener('abort', onAbort); });
       await Promise.allSettled(answering);
+      const switched = profiled ? result.profileSwitched === true : lastProfileName != null && lastProfileName !== profileName;
+      lastProfileName = profileName;
+      const appleProfile = { session: profiled ? 'profiles' as const : 'sessions' as const, name: profileName, switched, guardrails: result.guardrails ?? openedGuardrails ?? 'default',
+        ...(!profiled && (profilesNotRun ?? profilesStopped) ? { notRun: (profilesNotRun ?? profilesStopped)! } : {}), ...(forced.toolProfile ? { lightRefusedATool: true } : {}) };
       markAppleSupplied(seen, catchUpDetail, context.currentTurnId); s.answered = true;
       /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
       void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
@@ -358,13 +410,28 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // v6.8.7.3 D1: the earlier turns this reply had: those supplied above, plus the ones Apple's own session retains.
       const acct = result.contextAccounting;
       contextManifest.retained = { turns: acct?.retainedTurns ?? null, tokens: acct?.retainedTranscriptTokens ?? null, basis: acct?.retainedBasis ?? 'not-reported' };
-      context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), contextManifest, ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
+      context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), contextManifest, appleProfile, workingState: workingMode, ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
         ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });
       // After the reply: fresh facts for the next turn, then (when no reply is running) any reopen they need and a prewarm,
       // so the next turn finds its session open and warm.
       void (opts.tools ? refreshCapabilityInputs() : Promise.resolve()).catch(() => undefined).then(settle);
       return result.text;
     } catch (e) {
+      /* P1b (item 1). (a) No first word within the bound: the profile session is closed, the conversation goes on with
+         the two sessions (each caught up from the shared history), and every later turn's record says why. Once only.
+         (b) The light profile's hook refused a tool call: the turn runs again in the tool profile, where LocAI's
+         dispatcher decides. Nothing of the refused attempt was shown (its words, if any, were only held by the caller's gate). */
+      if (profileSilent && !signal.aborted && !forced.afterProfileFault) {
+        profilesStopped = `a profile session gave no first word within ${Math.round((opts.profileFirstWordMs ?? PROFILE_FIRST_WORD_MS) / 1000)} s, so this conversation went on with the two sessions`;
+        noteTurnWait(context.currentTurnId, 'apple-profile-silent', opts.profileFirstWordMs ?? PROFILE_FIRST_WORD_MS);
+        await (main.lock = main.lock.then(() => closeSlot(main)).catch(() => undefined));
+        main.profiles = false;
+        return reply(userText, context, signal, { ...forced, afterProfileFault: true });
+      }
+      if (e instanceof NativeCallError && e.code === 'profile-tool-refused' && profiled && isLight && !forced.toolProfile) {
+        noteTurnWait(context.currentTurnId, 'apple-light-profile-refused-a-tool', 0);
+        return reply(userText, context, signal, { ...forced, toolProfile: true });
+      }
       if (e instanceof NativeCallError && e.code === 'guardrail-refusal') {
         lastMetrics = { ttftMs: null, totalMs: e.receipt?.ms ?? 0, chars: 0, estTokens: 0, prewarmed: false, turn: 0, compacted: false, overflowEvents: 0, resultClass: 'guardrail-refusal', osBuild: e.receipt?.osBuild ?? osBuild, personaHash: s.personaHash };
         brain.onMetrics?.(lastMetrics);
@@ -410,7 +477,12 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     // with, so a note rewritten mid-conversation never reopens it (and never drops Apple's transcript).
     const note = s.id && s.answered ? s.note : wantedNote;
     const persona = personaFor(manifest, behaviorText, s.kind === 'light' ? facts?.filter(f => f.id !== 'lc.tools') : facts, note);
-    const tools = s.kind === 'light' ? NO_TOOLS : currentTools(), wanted = `${persona.hash}|${tools.hash}`;
+    // P1b (item 1): the tool session is asked to open with the profiles; its light profile's fixed instructions are the
+    // light persona (not told it may ask LocAI to look things up) and the no-tools sentence.
+    const askProfiles = s.kind === 'tools' && wantProfiles();
+    const lightPersona = askProfiles ? personaFor(manifest, behaviorText, facts?.filter(f => f.id !== 'lc.tools'), note) : null;
+    const lightInstructions = lightPersona ? `${lightPersona.text}\n\n${NO_TOOLS_NEEDED_LINE}` : undefined;
+    const tools = s.kind === 'light' ? NO_TOOLS : currentTools(), wanted = `${persona.hash}|${tools.hash}${lightPersona ? `|profiles:${lightPersona.hash}` : ''}`;
     lastBehavior = behaviorText; lastNote = note;
     if (s.id && s.hash === wanted) return false;
     // Checkpoint A (C3): why a session is (re)opened, for the turn record when it happens on a turn's path.
@@ -419,7 +491,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     const c = closes;
     const id = `${opts.sessionPrefix ?? 'tai'}-${s.kind === 'light' ? 'light-' : ''}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const permissive = sessionGuardrails !== 'default';
-    const { result } = await invoke<{ guardrails?: string; workingProfile?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, workingLine: workingGuidance(openingWorkingMode()), ...(permissive ? { guardrails: sessionGuardrails } : {}),
+    const { result } = await invoke<{ guardrails?: string; workingProfile?: string; profiles?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, workingLine: workingGuidance(openingWorkingMode()), ...(permissive ? { guardrails: sessionGuardrails } : {}),
+      ...(askProfiles ? { profiles: true, lightInstructions } : {}),
       ...(tools.decls.length ? { tools: tools.decls, ...(opts.toolDeadlineMs ? { toolDeadlineMs: opts.toolDeadlineMs } : {}) } : {}) }, { signal, deadlineMs: 15000, trace: false });
     // The mode is what LocAI Senses says it opened, never what was asked. Asking for Permissive from a build that cannot
     // do it fails closed rather than quietly running Default.
@@ -433,6 +506,11 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     }
     s.seen.ids.clear(); s.seen.ownReplyAfter = null;   // a new native session has no transcript: the next turn catches it up
     s.id = id; s.hash = wanted; s.personaHash = persona.hash; s.instructions = persona.text; s.tools = tools; s.note = note; s.answered = false; s.nativeProfile = result?.workingProfile === 'native-dynamic-profile'; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
+    if (s.kind === 'tools') {
+      // What LocAI Senses says it opened, never what was asked.
+      s.profiles = askProfiles && result?.profiles === 'native'; s.lightInstructions = s.profiles ? lightInstructions : undefined;
+      profilesNotRun = s.profiles ? null : askProfiles ? profilesNotRunReason(result?.profiles) : profilesStopped;
+    }
     // v6.8.7.4 Gate 1: every (re)open is prewarmed at once, never awaited by the turn that opened it.
     if (warm) void prewarmSlot(s);
     return true;

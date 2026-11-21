@@ -1,15 +1,21 @@
 // ── router/conversation.ts (v6.8.7.3 D1) — the deterministic parts of conversation routing ──
 // Apple answers quick things, Qwen anything that needs explaining, Apple's private cloud only when Qwen is not enough.
-// This file holds what needs no model: the pre-screen that flags a turn for the typed decision, Apple's exit sentinel,
+// This file holds what needs no model: the conversation-state rules around the typed decision, Apple's exit sentinel,
 // the non-answer catch (run before a word is shown or spoken), and the gate that holds a reply's first words.
 // It grants no tool, egress or execution authority.
 
-/** How the typed decision is taken on macOS 27. `parallel`: alongside Apple's answer, whose first words wait for it
- *  (at most DECISION_HOLD_MS). `prescreen`: only turns the pre-screen flags are decided; light turns go straight to Apple. */
-export type RoutingArrangement = 'parallel' | 'prescreen';
-export const ROUTING_ARRANGEMENTS: readonly RoutingArrangement[] = Object.freeze(['parallel', 'prescreen']);
-/** Apple's first words are held for the typed decision at most this long. */
-export const DECISION_HOLD_MS = 600;
+/** How the typed decision is taken on macOS 27: alongside the brain most likely to answer, whose first words wait for it.
+ *  v6.8.8 P1b (item 3): `parallel` is the only arrangement. `prescreen` (only turns a word-list pre-screen flagged were
+ *  decided; every other turn went straight to Apple with no decision) is removed with the word lists it depended on. */
+export type RoutingArrangement = 'parallel';
+export const ROUTING_ARRANGEMENTS: readonly RoutingArrangement[] = Object.freeze(['parallel']);
+/* Apple's first words are held for the typed decision at most this long.
+   v6.8.8 P1b (item 3): 2,500 ms (was 600). Cause: every light turn's judgement now comes from the typed decision, and on
+   Ty's Mac the decision takes 1,083 ms standalone (afm-3 on d41f15ae), 1,134 ms alongside Apple's answer
+   (pickup-routing-cost on 9ea94cd6) and 2,067 to 2,364 ms in his 11-21 conversations. At 600 ms the hold ran out on
+   every turn and the decision was never used. When it still runs out, Apple's answer goes ahead and the record says the
+   decision was late; he can still hand the question up. */
+export const DECISION_HOLD_MS = 2500;
 
 /** The one exact reply Apple gives when a question is beyond a sentence or two. Never shown, never spoken. */
 export const APPLE_EXIT_SENTINEL = 'PASS_TO_QWEN';
@@ -39,9 +45,11 @@ export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs current or 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);
 
-const QUESTION_WORD = /\b(why|how|explain|what about|what makes|what causes|what happens|compare|difference between|walk me through|tell me about|describe)\b/;
-const SPECIALIST = /\b(chords?|progression|scales?|minor|major|key of|keys?|melody|harmony|tempo|bpm|mix(ing)?|master(ing)?|compress(or|ion)|eq|reverb|synth|daw|tracks?|songs?|lyrics|guitar|piano|bass|drums?|vocals?|microphone|code|function|bug|error|compile|script|api|server|database|regex|python|swift|javascript|typescript|git|terminal|command line|should i|advice|recommend\w*|plan(ning)?|roadmap|strategy|steps to|schedule for|budget for)\b/;
-export const PRESCREEN_MIN_WORDS = 12;
+/* v6.8.8 P1b (item 3): QUESTION_WORD, SPECIALIST and the 12-word length rule are removed, with preScreen and followUpKind
+   that read them. Cause: they were trigger-word lists (Ty has ruled those out), and a turn they did not flag went to
+   Apple with no decision at all, so a current question was never looked up and multi-step arithmetic stayed in the light
+   lane. Which turns take the typed decision is no longer read from the turn's words: every turn LocAI's own rules have
+   not recognised takes it (brains/hybridBrain.ts). */
 
 /* v6.8.8 U3 (item 5): the words an English question opens with, as one closed grammatical class: the interrogative
    words and the auxiliary verbs that invert with the subject, with their negative contractions. Cause: followUpKind and
@@ -59,40 +67,23 @@ const OPENS_QUESTION = new RegExp(`^(?:${QUESTION_OPENERS.join('|')})(?![\\w'])`
 /** Does the sentence open with one of QUESTION_OPENERS? (`t` is already normalised: lower case, straight apostrophes.) */
 const opensQuestion = (t: string) => OPENS_QUESTION.test(t);
 
-/** Flags a turn for the typed decision before anyone answers: a question word, a long turn, a specialist keyword, or a
- *  follow-up to a turn Qwen (or the cloud) answered. Clearly light turns are not flagged. */
-export function preScreen(text: string, o: { previousAnsweredBy?: string | null } = {}): { flagged: boolean; why?: 'question-word' | 'long' | 'specialist' | 'follow-up' } {
-  const t = norm(text);
-  if (o.previousAnsweredBy === 'qwen' || o.previousAnsweredBy === 'apple-then-qwen' || o.previousAnsweredBy === 'cloud') return { flagged: true, why: 'follow-up' };
-  if (QUESTION_WORD.test(t)) return { flagged: true, why: 'question-word' };
-  if (words(t).length > PRESCREEN_MIN_WORDS) return { flagged: true, why: 'long' };
-  if (SPECIALIST.test(t)) return { flagged: true, why: 'specialist' };
-  return { flagged: false };
+/** v6.8.8 P1b (item 3): is this turn a follow-up, by the conversation's state: the turn before it was answered by Qwen
+ *  or the cloud, who then holds the thread. Nothing about the turn's words. */
+export function followsQwen(previousAnsweredBy: string | null | undefined): boolean {
+  return previousAnsweredBy === 'qwen' || previousAnsweredBy === 'apple-then-qwen' || previousAnsweredBy === 'cloud';
 }
 
 /** v6.8.8 U2 (item 1): said with a turn whose words continue the one before it (responder.ts `continues`). The model is
  *  given the whole sentence; this says why, and that what was already said is not said again. */
 export const CONTINUED_TURN_LINE = 'The owner paused and then went on, so the message below is the whole of what was said, earlier words included. Answer it as one message, and do not repeat what you already said in reply to its first part.';
 
-/** v6.8.8 U2 (item 1b/1c): whether the turn after one Qwen (or the cloud) answered may take the light lane, from the
- *  conversation's state and not from more wording. A remark is a few words said AFTER an answer was heard. So it is not
- *  one when the words continue a sentence TAI was still answering, when the reply before it was cut short (the owner
- *  talked over it: he is correcting or going on, not remarking), or when that reply asked him something (his words are
- *  the answer). Otherwise followUpKind's reading stands. Anything that is not plainly a remark stays with the brain that
- *  held the thread. */
-export function staysWithThread(text: string, state: { continues?: boolean; previousCutShort?: boolean; previousAsked?: boolean }): boolean {
-  if (state.continues || state.previousCutShort || state.previousAsked) return true;
-  return followUpKind(text) === 'question';
-}
-
-/** v6.8.7.4 D1.1: the turn after one Qwen (or the cloud) answered, sorted by LocAI's own rule, no model. `question`:
- *  it asks or continues something, so Qwen keeps the thread. `remark`: a few words that ask nothing ("Thanks, that
- *  helps."), light enough for Apple. */
-export function followUpKind(text: string): 'question' | 'remark' {
-  const t = norm(text), n = words(t).length;
-  const asks = /\?\s*$/.test(t) || completeRequest(t) || QUESTION_WORD.test(t) || SPECIALIST.test(t)
-    || opensQuestion(t) || /^(and|but|so|then|also|or|give|show|make|write|list|try|now|ok(ay)? (so|now|and|but))\b/.test(t);
-  return asks || n > 8 ? 'question' : 'remark';
+/** v6.8.8 U2 (item 1b/1c), P1b (item 3): after a turn Qwen (or the cloud) answered, does the thread stay with Qwen
+ *  whatever the typed decision says about this turn's own words? Read from the conversation's state only: the words
+ *  continue a sentence TAI was still answering, the reply before was cut short (the owner talked over it: he is
+ *  correcting or going on), or that reply asked him something (his words are the answer). Otherwise the typed decision
+ *  says who answers. (Before P1b a word list, followUpKind, also read the turn's wording here; it is removed.) */
+export function staysWithThread(state: { continues?: boolean; previousCutShort?: boolean; previousAsked?: boolean }): boolean {
+  return !!(state.continues || state.previousCutShort || state.previousAsked);
 }
 
 /** A request that lacks nothing a clarifying question could supply: a real question or instruction of some length.
@@ -100,7 +91,8 @@ export function followUpKind(text: string): 'question' | 'remark' {
 export function completeRequest(text: string): boolean {
   const t = norm(text), n = words(t).length;
   if (n < 5) return false;
-  return /\?\s*$/.test(t) || opensQuestion(t) || /^(explain|describe|compare|tell me)\b/.test(t) || QUESTION_WORD.test(t);
+  // P1b (item 3): grammar only: it ends in a question mark, opens as a question, or opens as an instruction to explain.
+  return /\?\s*$/.test(t) || opensQuestion(t) || /^(explain|describe|compare|tell me)\b/.test(t);
 }
 
 const NON_ANSWER_WORDING = /\b(not sure what you mean|not sure what you('re| are) (asking|referring to)|i('m| am) not sure i understand|i don't understand (what|the|your)|could you (please )?(clarify|rephrase|be more specific)|can you (please )?(clarify|rephrase|be more specific)|what do you mean( by)?|i can('t|not) help with that|i('m| am) (unable|not able) to (help|assist) with that|i can('t|not) assist with that|please provide more (context|details|information))\b/;

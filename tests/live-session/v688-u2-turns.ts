@@ -3,9 +3,10 @@
 // what Apple's and Qwen's models actually say) is probe stage `talk-1`. $0, no model, no network.
 //
 //   item 1  a turn that continues the one before it is judged and answered as the joined sentence; after a turn Qwen
-//           answered only a plain remark takes the light lane (read from the conversation's state);
+//           answered the thread stays with him when the conversation's state says so (v6.8.8 P1b: otherwise the typed
+//           decision, not a word list, says who answers);
 //   item 2  with the Hub not in play no turn waits for the Hub's reading; in play, the decision is taken once and
-//           Apple's answer starts alongside it, unheard, in both arrangements;
+//           Apple's answer starts alongside it, unheard (P1b: one arrangement; 'prescreen' is removed);
 //   item 3  with the Desk Lab live every unrecognised turn takes the desk decision, whatever its wording or length;
 //           a hand holding something counts as indicated (addendum 3a);
 //   item 4  the persona hands no model the word to repeat, and says his voice and style are Ty's settings;
@@ -15,7 +16,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, type Decide } from '../../src/utils/tai/router/router';
-import { staysWithThread, followUpKind, APPLE_EXIT_LINE, CONTINUED_TURN_LINE } from '../../src/utils/tai/router/conversation';
+import { staysWithThread, APPLE_EXIT_LINE, CONTINUED_TURN_LINE } from '../../src/utils/tai/router/conversation';
 import type { HubSense } from '../../src/utils/tai/controls/seam';
 import { DeskSense, deskPreScreen, deskFactLine } from '../../src/utils/tai/senses/deskSense';
 import { TAI_PERSONA, personaFor } from '../../src/utils/tai/persona';
@@ -37,7 +38,7 @@ const LIGHT = { intent: 'small-talk', fast_lane_ok: true, reasoning_depth: 'ligh
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** The brain with scripted models. `decide` may be held open (`gate`) to see what runs alongside it. */
-function rig(o: { sizes?: Record<string, Record<string, unknown>>; hub?: HubSense | null; arrangement?: 'prescreen' | 'parallel'; desk?: DeskSense; gate?: Promise<void>; qwenSays?: (t: string) => string } = {}) {
+function rig(o: { sizes?: Record<string, Record<string, unknown>>; hub?: HubSense | null; desk?: DeskSense; gate?: Promise<void>; qwenSays?: (t: string) => string } = {}) {
   const calls: Array<{ prompt: string; desk?: string; hub?: string }> = [], order: string[] = [];
   const decide: Decide = async (prompt, _s, desk, hub) => { order.push('decide'); calls.push({ prompt, ...(desk ? { desk } : {}), ...(hub ? { hub: hub.fact } : {}) }); if (o.gate) await o.gate; order.push('decided'); return { values: { ...base, ...(o.sizes?.[prompt] ?? {}) }, ms: 5 }; };
   const asked = { apple: [] as string[], qwen: [] as string[] };
@@ -46,7 +47,7 @@ function rig(o: { sizes?: Record<string, Record<string, unknown>>; hub?: HubSens
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
     respond: async (t: string, c: { onText?: (d: string) => void }) => { order.push('qwen'); asked.qwen.push(t); const a = o.qwenSays ? o.qwenSays(t) : `Qwen: ${t}`; c.onText?.(a); return a; } };
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
-    hub: o.hub ?? null, localBrain: AUTO, arrangement: () => o.arrangement ?? 'prescreen', qwenHeadStart: () => false, assists: false, ...(o.desk ? { desk: o.desk } : {}) });
+    hub: o.hub ?? null, localBrain: AUTO, qwenHeadStart: () => false, assists: false, ...(o.desk ? { desk: o.desk } : {}) });
   const history: TaiTurnV1[] = []; let n = 0;
   const ask = async (text: string, extra: Record<string, unknown> = {}, delivery: 'heard' | 'interrupted' = 'heard') => {
     const id = `u${++n}`, at = n * 1000, routes: Array<Record<string, unknown>> = [], shown: string[] = [];
@@ -66,30 +67,38 @@ const QUESTION = 'What makes a minor chord progression sound sad to the listener
 const FIRST = 'Have you heard anything about', REST = 'GPT 6.2 that came out this week', JOINED = `${FIRST} ${REST}`;
 
 /* ── item 1: a turn that continues the one before it ── */
-await provesAsync({ ...C, id: 'v688.u2.continued_words_are_judged_and_answered_as_the_joined_sentence', sourceRef: 'hybridBrain.respond (context.continues → text = joined) → follow rule from the state → Qwen keeps the thread; route.joined' }, async () => {
-  // The new words by themselves read as a remark from their wording: that is how the second half of a question reached the light lane.
-  assert.equal(followUpKind(REST), 'remark');
-  const r = rig(); await r.ready();
-  await r.ask(QUESTION);                       // Qwen answers (the pre-screen flags it; the decision says Qwen)
-  const decisions = r.calls.length;
+await provesAsync({ ...C, id: 'v688.u2.continued_words_are_judged_and_answered_as_the_joined_sentence', sourceRef: 'hybridBrain.respond (context.continues → text = joined) → the typed decision on the joined sentence; staysWithThread(state) → Qwen keeps the thread; route.joined' }, async () => {
+  const NICE = 'Nice, I like that.';
+  // v6.8.8 P1b: the decision reads the joined sentence as light and Apple's here. The state still keeps the thread with
+  // Qwen: the words continue a turn he was answering. (Before P1b a word list read the new words alone as a "remark".)
+  const r = rig({ sizes: { [JOINED]: LIGHT } }); await r.ready();
+  await r.ask(QUESTION);                       // Qwen answers (the decision says Qwen)
+  const decisions = r.calls.length, appleBefore = r.asked.apple.length;
   const t = await r.ask(REST, { continues: { turnId: 'u1', joined: JOINED } }, 'heard');
   assert.equal(t.route.answeredBy, 'qwen', 'the brain that held the thread answers'); assert.equal(t.route.joined, true, 'recorded as joined');
   assert.equal(r.asked.qwen.at(-1), JOINED, 'he is asked the whole sentence, not the second half');
-  assert.equal(r.asked.apple.length, 0, 'the light lane did not answer it'); assert.equal(r.calls.length, decisions, 'by LocAI’s rule: no extra decision');
-  // Control: the same words as a turn of their own, after an answer heard to its end, are a remark, as before.
-  const c = rig(); await c.ready(); await c.ask(QUESTION);
-  assert.equal((await c.ask('Nice, I like that.')).route.answeredBy, 'apple');
-  // The reply before was cut short (Ty talked over it): his next words are not a remark on an answer he did not hear.
-  const k = rig(); await k.ready(); await k.ask(QUESTION, {}, 'interrupted');
-  assert.equal((await k.ask('Nice, I like that.')).route.answeredBy, 'qwen', 'after a reply that was cut short the thread stays with Qwen');
-  assert.equal(k.asked.apple.length, 0);
+  assert.equal(r.asked.apple.length, appleBefore, 'the light lane did not answer it');
+  assert.equal(r.calls.length, decisions + 1, 'one typed decision for it'); assert.equal(r.calls.at(-1)!.prompt, JOINED, 'taken on the joined sentence, not the second half');
+  assert.match(String(t.routes.find(x => x.decisionId)!.reason), /These words continue the turn before, which Qwen was answering/);
+  // Control: a turn of its own after an answer heard to its end, which the decision calls light, is a remark: Apple answers it.
+  const c = rig({ sizes: { [NICE]: LIGHT } }); await c.ready(); await c.ask(QUESTION);
+  assert.equal((await c.ask(NICE)).route.answeredBy, 'apple');
+  // And one the decision does not call light stays with Qwen, by the decision.
+  const q = rig(); await q.ready(); await q.ask(QUESTION);
+  const why = await q.ask('Why is that?');
+  assert.equal(why.route.answeredBy, 'qwen', 'a question after Qwen’s answer stays with Qwen'); assert.equal(q.calls.length, 2, 'by the typed decision');
+  // The reply before was cut short (Ty talked over it): his next words are not a remark on an answer he did not hear,
+  // whatever the decision says of the words.
+  const k = rig({ sizes: { [NICE]: LIGHT } }); await k.ready(); await k.ask(QUESTION, {}, 'interrupted');
+  const kApple = k.asked.apple.length;
+  assert.equal((await k.ask(NICE)).route.answeredBy, 'qwen', 'after a reply that was cut short the thread stays with Qwen');
+  assert.equal(k.asked.apple.length, kApple);
 });
 
 proves({ ...C, id: 'v688.u2.a_remark_is_read_from_the_conversations_state', sourceRef: 'router/conversation.ts staysWithThread; CONTINUED_TURN_LINE in Qwen’s turn note; APPLE_EXIT_LINE' }, () => {
-  const remark = 'Nice, I like that.';
-  assert.equal(staysWithThread(remark, {}), false, 'a short remark after a heard answer is light');
-  for (const state of [{ continues: true }, { previousCutShort: true }, { previousAsked: true }]) assert.equal(staysWithThread(remark, state), true, JSON.stringify(state));
-  assert.equal(staysWithThread('Why is that?', {}), true, 'a question keeps the thread, as before');
+  // P1b: the rule reads the state only. With nothing in it, the typed decision says who answers (proved through the brain above).
+  assert.equal(staysWithThread({}), false, 'after a heard answer that asked nothing, the thread is not held by the state');
+  for (const state of [{ continues: true }, { previousCutShort: true }, { previousAsked: true }]) assert.equal(staysWithThread(state), true, JSON.stringify(state));
   assert.ok(qwenTurnNote({ now: 'NOW', continued: true }).includes(CONTINUED_TURN_LINE)); assert.ok(!qwenTurnNote({ now: 'NOW' }).includes(CONTINUED_TURN_LINE));
   assert.match(CONTINUED_TURN_LINE, /do not repeat what you already said/);
   assert.match(APPLE_EXIT_LINE, /current or online facts/, 'Apple hands up what he cannot know');
@@ -98,13 +107,13 @@ proves({ ...C, id: 'v688.u2.a_remark_is_read_from_the_conversations_state', sour
 /* ── item 2: the routing wait ── */
 await provesAsync({ ...C, id: 'v688.u2.hub_not_in_play_no_turn_waits_for_the_hub', sourceRef: 'hybridBrain.respond: hubFact only while HubFact.inPlay !== false; controls/taiHub.ts hubFactLine inPlay' }, async () => {
   const BUILD = 'Make me a birthday card.';
-  for (const arrangement of ['prescreen', 'parallel'] as const) {
-    const runs: string[] = [], r = rig({ hub: hubSense(false, runs), arrangement, sizes: { [BUILD]: { work_size: 'job' }, [QUESTION]: { work_size: 'job' } } }); await r.ready();
+  {
+    const runs: string[] = [], r = rig({ hub: hubSense(false, runs), sizes: { [BUILD]: { work_size: 'job' }, [QUESTION]: { work_size: 'job' } } }); await r.ready();
     const t = await r.ask(BUILD);
-    assert.ok(/^(Apple|Qwen): /.test(t.out), `${arrangement}: answered as an ordinary turn`); assert.deepEqual(runs, [], 'the Hub was not asked to do anything');
-    assert.equal(r.calls.length, arrangement === 'prescreen' ? 0 : 1, 'prescreen: a light turn takes no decision at all');
-    await r.ask(QUESTION);   // a turn the flow decides anyway: the decision is asked without the Hub's field
-    assert.ok(r.calls.every(c => c.hub === undefined), 'no decision was told about the Hub'); assert.deepEqual(runs, []);
+    assert.ok(/^(Apple|Qwen): /.test(t.out), 'answered as an ordinary turn'); assert.deepEqual(runs, [], 'the Hub was not asked to do anything');
+    assert.equal(r.calls.length, 1, 'P1b: the ordinary turn takes its one typed decision');
+    await r.ask(QUESTION);
+    assert.equal(r.calls.length, 2); assert.ok(r.calls.every(c => c.hub === undefined), 'no decision was told about the Hub'); assert.deepEqual(runs, []);
   }
   // The real fact line: not in play with the switch off and no job; in play once a job TAI started is alive.
   resetTaiHubForTests(); resetHubBridgeForTests();
@@ -116,15 +125,15 @@ await provesAsync({ ...C, id: 'v688.u2.hub_not_in_play_no_turn_waits_for_the_hub
   resetTaiHubForTests();
 });
 
-await provesAsync({ ...C, id: 'v688.u2.hub_in_play_one_decision_with_apple_started_alongside_in_both_arrangements', sourceRef: 'hybridBrain.respond: state decision → speculateApple before the await; adopted when the decision says reply and Apple' }, async () => {
+await provesAsync({ ...C, id: 'v688.u2.hub_in_play_one_decision_with_apple_started_alongside', sourceRef: 'hybridBrain.respond: state decision → speculateApple before the await; adopted when the decision says reply and Apple' }, async () => {
   const CHAT = 'Tell me a joke.', BUILD = 'Make me a birthday card.';
-  for (const arrangement of ['prescreen', 'parallel'] as const) {
+  {
     let open: () => void = () => {}; const gate = new Promise<void>(res => { open = res; });
-    const runs: string[] = [], r = rig({ hub: hubSense(true, runs), arrangement, gate, sizes: { [CHAT]: { ...LIGHT, work_size: 'reply' }, [BUILD]: { work_size: 'job' } } }); await r.ready();
+    const runs: string[] = [], r = rig({ hub: hubSense(true, runs), gate, sizes: { [CHAT]: { ...LIGHT, work_size: 'reply' }, [BUILD]: { work_size: 'job' } } }); await r.ready();
     const shown: string[] = [];
     const p = r.brain.respond(CHAT, { turnIndex: 1, history: [], currentTurnId: 'c1', sessionId: 's', onText: (d: string) => shown.push(d), onRoute: () => {} } as never);
     await sleep(30);
-    assert.deepEqual([...r.order].sort(), ['apple', 'decide'], `${arrangement}: Apple's answer began while the decision was still out`);
+    assert.deepEqual([...r.order].sort(), ['apple', 'decide'], "Apple's answer began while the decision was still out");
     assert.deepEqual(shown, [], 'and nothing of it was shown or spoken yet');
     open();
     assert.equal(await p, `Apple: ${CHAT}`); assert.equal(shown.join(''), `Apple: ${CHAT}`, 'kept once the decision said reply');
@@ -163,9 +172,10 @@ await provesAsync({ ...C, id: 'v688.u2.desk_live_every_unrecognised_turn_takes_t
   assert.equal((await p).out, 'Apple: Tell me a joke.'); assert.deepEqual(d.looks, []); assert.equal(r.asked.apple.length, 1);
   // LocAI's own light rules still take no decision with the desk live.
   const before = r.calls.length; await r.ask('What is 17 times 23?'); assert.equal(r.calls.length, before);
-  // Desk Lab off: nothing changes (no desk fact, the pre-screen flow).
-  const off = rig({ desk: new DeskSense(() => 1000, () => true) }); await off.ready(); await off.ask('What is this?');
-  assert.equal(off.calls.length, 0, 'off: a light turn takes no decision'); assert.equal(off.asked.apple.length, 1);
+  // Desk Lab off: no desk fact reaches the decision. P1b: the turn still takes its one typed decision, as every unrecognised turn does.
+  const off = rig({ desk: new DeskSense(() => 1000, () => true) }); await off.ready(); const offTurn = await off.ask('What is this?');
+  assert.equal(off.calls.length, 1, 'off: one ordinary decision'); assert.equal(off.calls[0].desk, undefined, 'asked without the desk’s fact');
+  assert.equal(offTurn.out, 'Qwen: What is this?', 'and the decision says who answers');
 });
 
 await provesAsync({ ...C, id: 'v688.u2.a_hand_holding_something_counts_as_indicated', sourceRef: 'deskSense.holding() → DeskFact.holding → deskPreScreen object (no model) → look with no number (the held view); deskFactLine' }, async () => {

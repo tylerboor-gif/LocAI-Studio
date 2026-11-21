@@ -524,6 +524,18 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-segmented.is-fill .ui-segment { min-width: 0; min-height: 28px; padding: 5px 4px; border-radius: 8px; font-size: 11.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-segmented.is-fill .ui-segment.is-selected { box-shadow: none; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel)); }
 .ui-segmented.is-fill .ui-segment.is-selected[data-segment="off"] { border-color: var(--border); background: var(--bg-panel); }
+/* v6.8.8 P1b (item 5) — Segmented for a choice of many in the rail (the working mode: Auto and six states).
+   `columns` (is-grid): the fill look as an even grid, that many equal cells a row (seven choices at 4 are 4 + 3) in place
+   of one line that seven labels cannot share. In a SettingRow a fill Segmented takes the row's full width under its label.
+   `mark` (is-marked): a second, quieter mark that is not the selection: a dashed edge and a dot, no fill.
+   `disabled` (is-disabled): the choice is shown, muted, and cannot be changed. */
+.ui-segmented.is-fill.is-grid { grid-auto-flow: row; grid-template-columns: repeat(var(--ui-segmented-columns, 4), minmax(0, 1fr)); }
+.ui-setting-control:has(> .ui-segmented.is-fill) { flex: 1 1 100%; }
+.ui-segment.is-marked { position: relative; }
+.ui-segment.is-marked:not(.is-selected) { border: 1px dashed color-mix(in srgb, var(--text) 50%, transparent); color: var(--text); }
+.ui-segment.is-marked::after { content: ""; position: absolute; top: 3px; right: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.ui-segmented.is-disabled .ui-segment { opacity: 0.55; cursor: not-allowed; }
+.ui-segmented.is-disabled .ui-segment:not(.is-selected):hover { color: var(--text-dim); background: transparent; }
 
 /* One-time ease-in; nothing loops. Reduced motion: drawn in place, no movement. */
 @media (prefers-reduced-motion: no-preference) {

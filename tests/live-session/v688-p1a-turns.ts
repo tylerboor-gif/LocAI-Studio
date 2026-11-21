@@ -25,6 +25,11 @@ import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
 const base = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false };
+/* v6.8.8 P1b (item 3): every unrecognised turn takes the typed decision (the pre-screen and the remark rule's word lists
+   are gone), so a turn reaches Apple's light answer because the decision calls it light, as Apple's decision does for
+   these sentences: a short fact question it reads as not fresh, and a remark such as "Yeah, sure, go ahead." */
+const LIGHT_FACT = { ...base, intent: 'quick-fact', fast_lane_ok: true, reasoning_depth: 'light' };
+const LIGHT_REMARK = { ...base, intent: 'small-talk', fast_lane_ok: true, reasoning_depth: 'light' };
 
 // Ty's 11-21 sequence (tai-mwqt6quq-gckrmc), written here: the question, Qwen's reply ending in an offer, the yes.
 const CHATGPT = 'What can you tell me about the latest ChatGPT models?';
@@ -40,15 +45,16 @@ const memory = (): TurnMemory => {
 
 type Ctx = TaiResponderContext;
 type Lookup = (d: Record<string, unknown>, report?: (o: FreshLookupOutcome) => void) => Promise<string | null>;
-function rig(o: { apple?: (t: string) => string; qwen?: (t: string) => string; lookup?: Lookup; noLookup?: boolean } = {}) {
-  const decide: Decide = async () => ({ values: { ...base }, ms: 5 });
+function rig(o: { apple?: (t: string) => string; qwen?: (t: string) => string; lookup?: Lookup; noLookup?: boolean; decide?: (t: string) => Record<string, unknown> } = {}) {
+  const decided: string[] = [];
+  const decide: Decide = async (t) => { decided.push(t); return { values: { ...(o.decide?.(t) ?? base) }, ms: 5 }; };
   const asked = { apple: [] as Array<{ text: string; ctx: Ctx }>, qwen: [] as Array<{ text: string; ctx: Ctx }> }, lookups: Array<Record<string, unknown>> = [];
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }),
     respond: async (t: string, c: Ctx) => { asked.apple.push({ text: t, ctx: c }); const a = o.apple ? o.apple(t) : `Apple: ${t}`; c.onText?.(a); return a; } };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
     respond: async (t: string, c: Ctx) => { asked.qwen.push({ text: t, ctx: c }); const a = o.qwen ? o.qwen(t) : `Qwen: ${t}`; c.onText?.(a); return a; } };
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
-    hub: null, localBrain: AUTO, arrangement: () => 'prescreen', qwenHeadStart: () => false, assists: false });
+    hub: null, localBrain: AUTO, qwenHeadStart: () => false, assists: false });
   const history: TaiTurnV1[] = []; let n = 0;
   const ask = async (text: string, extra: Partial<Ctx> = {}) => {
     const id = `u${++n}`, at = n * 1000, routes: Array<Record<string, unknown>> = [];
@@ -58,13 +64,14 @@ function rig(o: { apple?: (t: string) => string; qwen?: (t: string) => string; l
       { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery: 'heard' } as never);
     return { out, route: Object.assign({}, ...routes) as Record<string, unknown> };
   };
-  return { ask, asked, lookups, brain, history, ready: () => brain.prepare!(new AbortController().signal) };
+  return { ask, asked, lookups, decided, brain, history, ready: () => brain.prepare!(new AbortController().signal) };
 }
 
 /* ── item 2: the current-facts reason says what happened ── */
 await provesAsync({ ...C, id: 'v688.p1a.the_current_facts_reason_is_set_after_the_lookup_from_what_it_did', sourceRef: 'hybridBrain.respond lookUpForHandUp (report) → currentFactsReason; webLookup.ts LookupResult.outcome, freshLookup(report)' }, async () => {
   const handsUp = () => CURRENT_FACTS_SENTINEL;
-  const turn = async (lookup?: Lookup, extra: Partial<Ctx> = {}, noLookup = false) => { const r = rig({ apple: handsUp, lookup, noLookup }); await r.ready(); return { ...(await r.ask('Has the capital of Australia changed this year?', extra)), r }; };
+  // P1b: the decision calls the question light and not fresh (as it did under the old description), so Apple answers, and hands it up.
+  const turn = async (lookup?: Lookup, extra: Partial<Ctx> = {}, noLookup = false) => { const r = rig({ apple: handsUp, lookup, noLookup, decide: () => LIGHT_FACT }); await r.ready(); return { ...(await r.ask('Has the capital of Australia changed this year?', extra)), r }; };
   // Answered by the web: the turn's reply is the lookup's; the reason says so, and nobody else answered.
   const a = await turn(async (_d, report) => { report?.('answered'); return WEB; });
   assert.equal(a.out, WEB); assert.equal(a.r.asked.qwen.length, 0);
@@ -77,9 +84,17 @@ await provesAsync({ ...C, id: 'v688.p1a.the_current_facts_reason_is_set_after_th
   const none = await turn(async (_d, report) => { report?.('nothing-found'); return 'Looking that up. I couldn’t get search results just now, so I won’t guess.'; });
   assert.equal(none.r.asked.qwen.length, 0);
   assert.equal(none.route.escalationReason, 'Apple handed this question up (it needs current or online facts); LocAI looked it up on the web, found nothing it could use, and said so.');
-  // The inner turn that answers from the pages (a host read, no lookup of its own): the reason says that, not "web pages are off".
-  const inner = await turn(undefined, { hostRead: 'Answer from these web passages only.' }, true);
+  // A turn that answers from something LocAI read for it (a host read, no lookup of its own): the reason says that, not
+  // "web pages are off". P1b: such a turn takes no second decision; a read that is not web page text is Apple's light turn by rule.
+  const inner = await turn(undefined, { hostRead: 'Answer from this note only.' }, true);
   assert.equal(inner.route.escalationReason, 'Apple handed this question up (it needs current or online facts); this turn answers from what LocAI read for it and has no lookup of its own, so Qwen answered from the same.');
+  assert.deepEqual(inner.r.decided, [], 'no typed decision for a turn that carries a read');
+  // P1b (Ty's P1a answer 1): the inner turn that answers from WEB PAGES is Qwen's by rule, so Apple is never asked and
+  // cannot hand a lookup's own answer up again.
+  const pages = await turn(undefined, { hostRead: 'Answer from these web passages only.', hostData: { text: '[W1] Canberra.', items: [{ id: 'W1', kind: 'web-passage', revision: 'r', chars: 14, extent: 'partial' }] } as never }, true);
+  assert.equal(pages.r.asked.apple.length, 0, 'Apple is not asked on the inner web turn'); assert.equal(pages.r.asked.qwen.length, 1); assert.equal(pages.route.answeredBy, 'qwen');
+  assert.deepEqual([pages.route.escalationReason, pages.route.nonAnswer, pages.route.handUp], [undefined, undefined, undefined], 'so no hand-up and no escalation there');
+  assert.deepEqual(pages.r.decided, []); assert.match(String(pages.route.reason), /LocAI read web pages for this turn/);
   // No answer and no report: no cause is claimed.
   const quiet = await turn(async () => null);
   assert.equal(quiet.route.escalationReason, "Apple handed this question up (it needs current or online facts); LocAI's lookup gave no answer, so Qwen answered.");
@@ -147,20 +162,23 @@ await provesAsync({ ...C, id: 'v688.p1a.the_hybrid_passes_the_decisions_intent_t
   const asked: Ctx[] = [];
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (t: string, c: Ctx) => { asked.push(c); return `Qwen: ${t}`; } };
   const brain = createHybridBrain({ qwen: qwen as never, apple: { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), respond: async () => 'Apple' } as never,
-    route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null, localBrain: AUTO, arrangement: () => 'prescreen', qwenHeadStart: () => false, assists: false });
+    route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null, localBrain: AUTO, qwenHeadStart: () => false, assists: false });
   await brain.prepare!(new AbortController().signal);
   await brain.respond('What makes a minor chord progression sound sad to the listener', { turnIndex: 1, currentTurnId: 'u1', sessionId: 's', onRoute: () => {} } as never);
   assert.equal(asked.at(-1)?.routeIntent, 'planning');
 });
 
 /* ── item 5: a remark answers the last reply, not long-term memory ── */
-await provesAsync({ ...C, id: 'v688.p1a.a_remark_carries_the_last_exchange_and_no_recalled_memory', sourceRef: 'hybridBrain.respond remark rule → remarkRule; context.memory discarded, route.memory { recalled: 0, withheld }' }, async () => {
-  const r = rig({ qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`) }); await r.ready();
+await provesAsync({ ...C, id: 'v688.p1a.a_remark_carries_the_last_exchange_and_no_recalled_memory', sourceRef: 'hybridBrain.respond: after a turn Qwen answered, a turn the typed decision gives to Apple → remarkRule; context.memory discarded, route.memory { recalled: 0, withheld }' }, async () => {
+  const NICE = 'Nice, I like that.';
+  const r = rig({ qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`), decide: t => (t === NICE ? LIGHT_REMARK : base) }); await r.ready();
   const first = await r.ask(CHATGPT, { memory: memory() });
   assert.equal(first.out, OFFER);
-  const t = await r.ask('Nice, I like that.', { memory: memory() });
-  assert.equal(r.asked.apple.length, 1, 'the remark rule sent it to Apple');
-  const ctx = r.asked.apple[0].ctx;
+  const appleBefore = r.asked.apple.length;   // P1b: Apple's light answer begun alongside the first turn's decision, dropped unheard
+  const t = await r.ask(NICE, { memory: memory() });
+  assert.equal(r.asked.apple.length, appleBefore + 1, 'the decision called it a remark after Qwen’s answer, so Apple answered it');
+  assert.deepEqual(r.decided, [CHATGPT, NICE], 'by the typed decision, not a word list'); assert.equal(t.route.answeredBy, 'apple'); assert.equal(t.route.preScreen, 'follow-up');
+  const ctx = r.asked.apple.at(-1)!.ctx;
   assert.equal(ctx.memory, undefined, 'no recalled memory list');
   const last = [...(ctx.history ?? [])].slice(-2).map(x => x.role === 'user' ? x.text : (x as { generatedText?: string }).generatedText);
   assert.deepEqual(last, [CHATGPT, OFFER], 'the conversation’s last exchange is carried');
@@ -168,8 +186,13 @@ await provesAsync({ ...C, id: 'v688.p1a.a_remark_carries_the_last_exchange_and_n
   // Every other turn keeps its memory: the first turn (Qwen) had it.
   assert.ok(r.asked.qwen[0].ctx.memory, 'a non-remark turn keeps its recalled memory');
   const s = rig(); await s.ready();
-  await s.ask('Thanks.', { memory: memory() });   // a light turn the pre-screen sent to Apple, not the remark rule
+  await s.ask('Thanks.', { memory: memory() });   // a light turn LocAI's own rule sent to Apple, not a remark after Qwen's answer
   assert.ok(s.asked.apple[0].ctx.memory, 'not a remark: memory unchanged');
+  // Nor is a turn the decision gives to Apple when nothing of Qwen's came before it: it keeps its recalled memory.
+  const l = rig({ decide: () => LIGHT_REMARK }); await l.ready();
+  const lone = await l.ask('I painted the fence blue.', { memory: memory() });
+  assert.equal(lone.route.answeredBy, 'apple'); assert.ok(l.asked.apple.at(-1)!.ctx.memory, 'a light turn that is not a follow-up keeps its memory');
+  assert.equal((lone.route.memory as { withheld?: unknown } | undefined)?.withheld, undefined);
 });
 
 /* ── item 6: a hand-up's lookup asks the owner's real question ── */
@@ -182,11 +205,17 @@ proves({ ...C, id: 'v688.p1a.handup_question_is_the_latest_complete_request', so
   assert.equal(handUpQuestion(YES, h, 'u3'), CHATGPT, 'the most recent complete request, in the owner’s own words');
   assert.equal(handUpQuestion('Has Apple released a new MacBook this month?', h, 'u4'), 'Has Apple released a new MacBook this month?', 'a complete request asks itself');
   assert.equal(handUpQuestion(YES, [], 'u1'), YES, 'none earlier: the turn’s own words, as before');
+  // P1b (Ty's P1a answer 2): only the owner's last two turns before this one are looked at.
+  const old = [{ id: 'u1', role: 'user', text: CHATGPT }, { id: 'a1', role: 'assistant', generatedText: OFFER }, { id: 'u2', role: 'user', text: 'Hmm, okay.' }, { id: 'a2', role: 'assistant' },
+    { id: 'u3', role: 'user', text: 'Right, I see.' }, { id: 'a3', role: 'assistant' }, { id: 'u4', role: 'user', text: YES }] as unknown as TaiTurnV1[];
+  assert.equal(handUpQuestion(YES, old, 'u4'), YES, 'a complete request three turns back is too old: the turn’s own words');
+  assert.equal(handUpQuestion(YES, [...old.slice(0, 4), { id: 'u3', role: 'user', text: YES } as unknown as TaiTurnV1], 'u3'), CHATGPT, 'two turns back is still looked at');
 });
 await provesAsync({ ...C, id: 'v688.p1a.tys_go_ahead_looks_up_the_chatgpt_question', sourceRef: 'withWebLookup(hybridBrain) → Apple hand-up → freshLookup({ handUp }) → handUpQuestion → askFirst (restricted)' }, async () => {
   // Ty's 11-21 sequence. The conversation holds a private-source fact (a Mail turn), so LocAI asks first and shows the query:
   // the restricted path is unchanged, and it is where the query can be read without a network.
-  const r = rig({ apple: () => CURRENT_FACTS_SENTINEL, qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`) }); await r.ready();
+  // P1b: the decision reads "Yeah, sure, go ahead." as a light remark (so Apple answers it after Qwen's offer, and hands it up).
+  const r = rig({ apple: () => CURRENT_FACTS_SENTINEL, qwen: t => (t === CHATGPT ? OFFER : `Qwen: ${t}`), decide: t => (t === YES ? LIGHT_REMARK : base) }); await r.ready();
   await r.ask(CHATGPT);
   r.history[0] = { ...r.history[0], restrictedSources: ['mail'] } as TaiTurnV1;
   const wrapped = withWebLookup(r.brain);

@@ -315,6 +315,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-gate-m-memory.ts',          // M: scripted runs never feed memory, the forget button forgets all TAI picked up, recall scores line up with ids
   'tests/live-session/v688-gate-m2-recall.ts',         // M2: recall needs a shared word, typed turns are learned, recall says when it gave up, Ty's own memories are his words
   'tests/live-session/v688-p1a-turns.ts',              // P1a: the current-facts reason after the lookup, one working line, Auto from state, a remark turn without memory, a hand-up asks the real question
+  'tests/live-session/v688-p1b-turns.ts',              // P1b: one typed decision judges every turn the rules do not own, the fresh field, Ty's own things answered honestly
+  'tests/live-session/v688-p1b-profiles.ts',           // P1b: one Apple session with a light and a tool profile, each turn names its profile, why it did not run, and the fallback
+  'tests/mounted-ui/v688-p1b-working-mode.tsx',        // P1b: the working mode is one segmented control of seven, Auto marks and names the state the last reply ran in
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

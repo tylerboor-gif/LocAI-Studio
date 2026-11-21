@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RESULT_TAG, programSource } from './probes/afm2-lib.mjs';
-import { AFM3_PRELUDE, appCode, stageText, schemaWith, CANDIDATE_DESCRIPTION, FRESH_QUESTIONS, STALE_QUESTIONS, LOCKER, SYNTHETIC_MEMORIES,
+import { AFM3_PRELUDE, appCode, stageText, schemaWith, CANDIDATE_DESCRIPTION, BEFORE_P1B_DESCRIPTION, FRESH_QUESTIONS, STALE_QUESTIONS, LOCKER, SYNTHETIC_MEMORIES,
   switchRealProgram, oneSessionPrograms, permissiveProgram, guidedTextProgram, guidedSchemaProgram, decideWarmPrograms, permissiveSplitPrograms, SPLIT_VARIANTS } from './probes/afm3-lib.mjs';
 import { judgeSwitchReal, judgeOneSession, judgePermissive, judgeGuided, lightCounts, freshCounts, judgeFresh, judgeDecideWarm, judgeQwen,
   runSwitchReal, runOneSession, runPermissive, runGuided, runFreshField, runDecideWarm, runQwenContention, runPermissiveSplit, splitVerdict, judgeSplit } from './probes/afm3-steps.mjs';
@@ -61,7 +61,9 @@ test("the programs are complete and carry the app's own text; probe text is synt
   // Part e changes only the one description, and only in the probe.
   const cand = schemaWith(text.schema, CANDIDATE_DESCRIPTION);
   assert.equal(cand.fields.find(f => f.name === 'needs_fresh_information').description, CANDIDATE_DESCRIPTION);
-  assert.notEqual(app.ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information').description, CANDIDATE_DESCRIPTION, "the app's schema is unchanged");
+  // v6.8.8 P1b (item 2): the app adopted the candidate word for word; part e compares it with the description before P1b.
+  assert.equal(app.ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information').description, CANDIDATE_DESCRIPTION, 'the app carries the adopted description');
+  assert.equal(schemaWith(text.schema, BEFORE_P1B_DESCRIPTION).fields.find(f => f.name === 'needs_fresh_information').description, 'True if the answer depends on current events, today, prices, weather or live data.');
   assert.equal(FRESH_QUESTIONS.length, 6); assert.equal(STALE_QUESTIONS.length, 6);
 });
 

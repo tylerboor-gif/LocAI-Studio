@@ -1,7 +1,7 @@
 import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
 import { subscribeConversationNote } from './memory/conversationNote';
 import { markTurn, timedWait } from './telemetry/turnTimings';
-import { workingProfileFrom, workingStateOf, workingGuidance } from './workingMode';
+import { workingProfileFrom, workingStateOf, workingGuidance, noteWorkingState } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine } from './persona';
@@ -301,7 +301,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
-      const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working: workingProfileFrom(workingStateOf(context, { look: !!look, hands: handsTaskState() })), now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
+      // v6.8.8 P1b (item 5): the working state this reply runs in is noted for the working-mode control and the turn record.
+      // Not for a head start: nothing of it counts until it is adopted (its route facts are held by the hybrid until then).
+      const working = workingProfileFrom(workingStateOf(context, { look: !!look, hands: handsTaskState() }));
+      if (opts.systemPrompt === undefined) {
+        const ran = () => { noteWorkingState(working); context.onRoute?.({ answeredBy: 'qwen', workingState: working }); };
+        if (!context.hold) ran(); else void context.hold.then(() => { if (!signal.aborted) ran(); });
+      }
+      const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working, now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
         ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}), ...(context.continues ? { continued: true } : {}),
         // v6.8.8 U3 (item 6): a turn Ty spoke is answered aloud, so the spoken-style line rides with it (see persona.ts spokenStyleLine).
         ...(context.origin && context.origin !== 'typed' ? { spoken: spokenStyleLine() } : {}),

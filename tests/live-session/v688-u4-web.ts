@@ -4,7 +4,9 @@
 //
 //   item 1  either model may reply with the typed hand-up; nothing of it is shown or spoken, LocAI runs the lookup it
 //           already has, and that answer is the turn's. With web pages off (the lookup returns null) the turn goes on as
-//           before. No decision is added, and Qwen's line rides with the turn, never in the fixed layer.
+//           before. Qwen's line rides with the turn, never in the fixed layer. (v6.8.8 P1b: every unrecognised turn now
+//           takes the typed decision, and one that says fresh is looked up at once; the hand-ups below are what reaches
+//           the web when the decision did not say fresh.)
 //   item 2  Apple's hand-up line gives reasoning and current facts each their own exit; the probe part asks under that
 //           line and under the one on dc5be44f, which differ in that line alone.
 //   item 3  the confirm note gives no phrase to copy and applies only when the answer rests on that note.
@@ -26,7 +28,10 @@ const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }
 const base = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false };
 
 const CURRENT = 'Has Apple released a new MacBook this month?';   // Ty's sentence on dc5be44f
-const EXPLAIN = 'What makes a minor chord progression sound sad to the listener';   // flagged: the decision says Qwen
+const EXPLAIN = 'What makes a minor chord progression sound sad to the listener';   // the decision says Qwen
+/** What Apple's decision says of a short question it reads as light and not fresh (so Apple answers it). */
+const LIGHT = { intent: 'quick-fact', fast_lane_ok: true, reasoning_depth: 'light' };
+const PAGES = { hostRead: 'Answer from these web passages only.', hostData: { text: '[W1] A page.', items: [{ id: 'W1', kind: 'web-passage', revision: 'r', chars: 12, extent: 'partial' }] } };
 const WEB = 'Looking that up. Yes, last week [W1].';
 
 type Ctx = { onText?: (d: string) => void; currentFactsExit?: boolean; hostRead?: string };
@@ -41,7 +46,7 @@ function rig(o: { apple?: (t: string) => string; qwen?: (t: string, c: Ctx, n: n
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
     respond: async (t: string, c: Ctx) => { asked.qwen.push({ text: t, exit: c.currentFactsExit === true }); const a = o.qwen ? o.qwen(t, c, asked.qwen.length) : `Qwen: ${t}`; for (const d of parts(a)) c.onText?.(d); return a; } };
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
-    hub: null, localBrain: AUTO, arrangement: () => 'prescreen', qwenHeadStart: () => false, assists: false });
+    hub: null, localBrain: AUTO, qwenHeadStart: () => false, assists: false });
   const history: TaiTurnV1[] = []; let n = 0;
   const ask = async (text: string, extra: Record<string, unknown> = {}) => {
     const id = `u${++n}`, at = n * 1000, routes: Array<Record<string, unknown>> = [], shown: string[] = [];
@@ -58,49 +63,62 @@ const never = (s: string) => assert.ok(!s.toUpperCase().includes(CURRENT_FACTS_S
 
 /* ── item 1: Apple's typed hand-up ── */
 await provesAsync({ ...C, id: 'v688.u4.apples_typed_hand_up_is_looked_up_and_that_answer_is_the_turns', sourceRef: 'hybridBrain.appleAnswer (createReplyGate currentFacts) → lookUpForHandUp → context.freshLookup({ needsFreshInformation: true }); route.handUp' }, async () => {
-  const r = rig({ apple: () => ` ${CURRENT_FACTS_SENTINEL}.`, web: WEB, stream: a => a.match(/.{1,3}/gs)! }); await r.ready();
+  // P1b: the decision is taken and does not say fresh here (as the old description did not); Apple's own hand-up reaches the web.
+  const r = rig({ apple: () => ` ${CURRENT_FACTS_SENTINEL}.`, web: WEB, stream: a => a.match(/.{1,3}/gs)!, sizes: { [CURRENT]: LIGHT } }); await r.ready();
   const t = await r.ask(CURRENT);
   assert.equal(t.out, WEB, 'the lookup’s answer is the turn’s answer'); assert.equal(t.shown, WEB); never(t.shown);
   assert.deepEqual(r.lookups, [{ needsFreshInformation: true, handUp: 'apple' }], 'the lookup LocAI already has, asked once (P1a item 6: as a hand-up)');
-  assert.equal(r.asked.qwen.length, 0, 'no second model'); assert.equal(r.decided.length, 0, 'a light turn: no routing decision was added');
+  assert.equal(r.asked.qwen.length, 0, 'no second model'); assert.deepEqual(r.decided, [CURRENT], 'the turn’s one typed decision, which did not say fresh');
+  assert.equal(r.asked.apple.length, 1, 'the answer Apple began alongside the decision is the one that handed up'); assert.equal(t.route.path, 'light');
   assert.deepEqual(t.route.handUp, { by: 'apple', why: 'current-facts', web: 'answered' }, 'who handed up and why, as a code');
   assert.deepEqual(t.route.nonAnswer, { by: 'apple', kind: 'current-facts' });
   // v6.8.8 P1a (item 2): the reason now says what happened (the web answered), never that Qwen answered.
   assert.match(String(t.route.escalationReason), /looked it up on the web and answered from the pages/); assert.doesNotMatch(String(t.route.escalationReason), /Qwen answered|web pages are off/);
   // Web pages off: the lookup returns null and the turn goes on as a hand-up always did: Qwen answers.
-  const off = rig({ apple: () => CURRENT_FACTS_SENTINEL, web: null }); await off.ready();
+  const off = rig({ apple: () => CURRENT_FACTS_SENTINEL, web: null, sizes: { [CURRENT]: LIGHT } }); await off.ready();
   const u = await off.ask(CURRENT);
   assert.equal(u.out, `Qwen: ${CURRENT}`); assert.equal(u.route.answeredBy, 'apple-then-qwen'); never(u.shown);
   assert.deepEqual(u.route.handUp, { by: 'apple', why: 'current-facts', web: 'none' });
   assert.equal(off.lookups.length, 1); assert.deepEqual(off.asked.qwen, [{ text: CURRENT, exit: false }], 'Qwen is not offered a lookup that just came back empty');
   assert.match(String(u.route.escalationReason), /current or online facts/);
   // A turn with no lookup at all (another host, a host read): the typed hand-up is a hand-up to Qwen.
-  const none = rig({ apple: () => CURRENT_FACTS_SENTINEL, noLookup: true }); await none.ready();
+  const none = rig({ apple: () => CURRENT_FACTS_SENTINEL, noLookup: true, sizes: { [CURRENT]: LIGHT } }); await none.ready();
   const v = await none.ask(CURRENT);
   assert.equal(v.route.answeredBy, 'apple-then-qwen'); assert.deepEqual(v.route.handUp, { by: 'apple', why: 'current-facts', web: 'not-offered' }); never(v.shown);
   // The plain hand-up is what it was: Qwen answers, no lookup.
-  const plain = rig({ apple: () => APPLE_EXIT_SENTINEL, web: WEB }); await plain.ready();
+  const plain = rig({ apple: () => APPLE_EXIT_SENTINEL, web: WEB, sizes: { 'Tell me a bit about that.': LIGHT } }); await plain.ready();
   const p = await plain.ask('Tell me a bit about that.');
   assert.equal(p.route.answeredBy, 'apple-then-qwen'); assert.deepEqual(p.route.nonAnswer, { by: 'apple', kind: 'sentinel' }); assert.equal(plain.lookups.length, 0); assert.equal(p.route.handUp, undefined);
   // And an answer is an answer.
-  const fine = rig({ web: WEB }); await fine.ready();
+  const fine = rig({ web: WEB, sizes: { 'Nice day today, huh.': LIGHT } }); await fine.ready();
   const f = await fine.ask('Nice day today, huh.');
   assert.equal(f.route.answeredBy, 'apple'); assert.equal(fine.lookups.length, 0); assert.equal(f.route.handUp, undefined);
 });
 
-/* ── item 1: Qwen's typed hand-up, on a turn that took no decision (Ty's turn on dc5be44f) ── */
-await provesAsync({ ...C, id: 'v688.u4.a_follow_up_qwen_hands_up_is_looked_up_without_a_routing_decision', sourceRef: 'hybridBrain.respond: follow-up rule → Qwen with context.currentFactsExit → createReplyGate({ only: hand-ups }) → qwenHandedUp → context.freshLookup' }, async () => {
+/* ── item 1: Qwen's typed hand-up, on a follow-up (Ty's turn on dc5be44f) ──
+   v6.8.8 P1b (item 3): a follow-up to a turn Qwen answered is read from state and takes the typed decision (before, a
+   word-list rule sent it to Qwen with no decision). When the decision says fresh, LocAI looks it up at once; when it does
+   not, Qwen's typed hand-up still reaches the web. */
+await provesAsync({ ...C, id: 'v688.u4.a_follow_up_qwen_hands_up_is_looked_up', sourceRef: 'hybridBrain.respond: follow-up (typed decision, not fresh) → Qwen with context.currentFactsExit → createReplyGate({ only: hand-ups }) → qwenHandedUp → context.freshLookup; fresh → context.freshLookup at once' }, async () => {
   const says = (t: string, c: Ctx) => (t === CURRENT && c.currentFactsExit ? `${CURRENT_FACTS_SENTINEL}\n` : `Qwen: ${t}`);
   const r = rig({ qwen: says, web: WEB, stream: a => a.match(/.{1,2}/gs)! }); await r.ready();
   await r.ask(EXPLAIN);
-  const decisions = r.decided.length;
-  assert.equal(decisions, 1, 'the first turn was decided (the pre-screen flagged it)');
+  const decisions = r.decided.length, appleBefore = r.asked.apple.length;
+  assert.equal(decisions, 1, 'the first turn was decided');
   const t = await r.ask(CURRENT);
-  assert.equal(t.route.preScreen, 'follow-up'); assert.equal(r.decided.length, decisions, 'LocAI’s follow-up rule: still no routing decision');
+  assert.equal(t.route.preScreen, 'follow-up'); assert.deepEqual(r.decided.slice(decisions), [CURRENT], 'the follow-up took its one typed decision, which did not say fresh');
   assert.equal(t.out, WEB); assert.equal(t.shown, WEB, 'nothing of the hand-up was shown or spoken'); never(t.shown);
   assert.deepEqual(r.lookups, [{ needsFreshInformation: true, handUp: 'qwen' }]);
   assert.deepEqual(t.route.handUp, { by: 'qwen', why: 'current-facts', web: 'answered' }); assert.deepEqual(t.route.nonAnswer, { by: 'qwen', kind: 'current-facts' });
-  assert.equal(r.asked.apple.length, 0); assert.deepEqual(r.asked.qwen.at(-1), { text: CURRENT, exit: true }, 'one Qwen call: no extra model call');
+  assert.equal(r.asked.apple.length, appleBefore, 'Apple was not asked on the follow-up'); assert.deepEqual(r.asked.qwen.at(-1), { text: CURRENT, exit: true }, 'one Qwen call: no extra model call');
+  // P1b: the decision says the follow-up needs fresh information (the new description): LocAI looks it up, no model is asked first.
+  const fresh = rig({ qwen: says, web: WEB, sizes: { [CURRENT]: { needs_fresh_information: true } } }); await fresh.ready();
+  await fresh.ask(EXPLAIN);
+  const models = fresh.asked.qwen.length + fresh.asked.apple.length;
+  const fr = await fresh.ask(CURRENT);
+  assert.equal(fr.out, WEB); assert.equal(fr.shown, WEB); assert.equal(fr.route.needsFreshInformation, true); assert.equal(fr.route.preScreen, 'follow-up');
+  assert.equal(fresh.asked.qwen.length + fresh.asked.apple.length, models, 'no model was asked'); assert.equal(fr.route.handUp, undefined, 'no model handed anything up');
+  assert.deepEqual(fresh.lookups.map(l => [l.needsFreshInformation, l.handUp]), [[true, undefined]], 'looked up once, from the decision');
   // Web pages off: Qwen is asked once more without the line and that answer stands, as before U4.
   const off = rig({ qwen: says, web: null }); await off.ready();
   await off.ask(EXPLAIN);
@@ -111,7 +129,8 @@ await provesAsync({ ...C, id: 'v688.u4.a_follow_up_qwen_hands_up_is_looked_up_wi
   // The decision still does what it did: it says fresh, LocAI looks it up, no model is asked first.
   const d = rig({ web: WEB, sizes: { [EXPLAIN]: { needs_fresh_information: true } } }); await d.ready();
   const w = await d.ask(EXPLAIN);
-  assert.equal(w.out, WEB); assert.equal(d.asked.qwen.length + d.asked.apple.length, 0); assert.equal(w.route.handUp, undefined, 'no model handed anything up');
+  assert.equal(w.out, WEB); assert.equal(d.asked.qwen.length, 0, 'Qwen was not asked'); assert.equal(w.route.handUp, undefined, 'no model handed anything up');
+  assert.equal(w.shown, WEB, 'P1b: nothing of the answer Apple began alongside the decision was shown');
   // …and when that lookup comes back empty, Qwen answers and is not offered it again.
   const e = rig({ web: null, sizes: { [EXPLAIN]: { needs_fresh_information: true } } }); await e.ready();
   await e.ask(EXPLAIN);
@@ -123,7 +142,9 @@ await provesAsync({ ...C, id: 'v688.u4.qwens_line_rides_the_turn_only_where_loca
   // Offered on an ordinary Qwen turn with a lookup; never with a host read, and never without a lookup.
   const r = rig({ web: WEB }); await r.ready();
   await r.ask(EXPLAIN); assert.deepEqual(r.asked.qwen, [{ text: EXPLAIN, exit: true }]);
-  await r.ask(EXPLAIN, { hostRead: 'LocAI read this.' }); assert.equal(r.asked.qwen.at(-1)!.exit, false, 'a host read: no hand-up');
+  // P1b: a turn that answers from web pages LocAI read is Qwen's by rule (no second decision); he is not offered the hand-up there.
+  const before = r.decided.length;
+  await r.ask(EXPLAIN, PAGES); assert.equal(r.asked.qwen.length, 2); assert.equal(r.asked.qwen.at(-1)!.exit, false, 'a host read: no hand-up'); assert.equal(r.decided.length, before, 'and no second decision');
   const n = rig({ noLookup: true }); await n.ready();
   await n.ask(EXPLAIN); assert.deepEqual(n.asked.qwen, [{ text: EXPLAIN, exit: false }]);
   // The line is in the turn note when asked for, nowhere else; the fixed and slow layers never hold it.

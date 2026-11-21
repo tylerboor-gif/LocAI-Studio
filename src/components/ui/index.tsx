@@ -6,7 +6,7 @@
 // expanded/collapsed button.
 import {
   Children, useEffect, useId, useRef, useState,
-  type ButtonHTMLAttributes, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
+  type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 
 const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
@@ -376,15 +376,27 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, className
 }
 /** A segmented control: one of a few choices. role="radiogroup"; same keys as Tabs.
  *  v6.8.8 Gate C: `fill` — the choices share the full width in equal parts on one line, never wrapping, in the look of the
- *  rail's "LocAI Source: Off / Auto / Armed" control. For a narrow column such as TAI's settings rail. */
-export function Segmented<T extends string>({ label, tabs, value, onChange, className, fill = false }: ChoiceProps<T> & { fill?: boolean }) {
+ *  rail's "LocAI Source: Off / Auto / Armed" control. For a narrow column such as TAI's settings rail.
+ *  v6.8.8 P1b (item 5), for a choice of many in that rail:
+ *  - `columns` (with `fill`): that many equal cells a row, on as many rows as it takes (seven choices at 4 are 4 + 3).
+ *  - a choice's `title`: its full name where the visible label is a short form. It is the hover text and the name a
+ *    screen reader says.
+ *  - `mark`: a second, quieter mark on one choice that is not the selection (a dashed edge and a dot, not colour alone),
+ *    with a `note` added to that choice's hover text and spoken name. The marked segment carries data-marked.
+ *  - `disabled`: the choice is shown and cannot be changed (aria-disabled on the group, the buttons disabled, muted). */
+export function Segmented<T extends string>({ label, tabs, value, onChange, className, fill = false, columns, mark, disabled = false }: Omit<ChoiceProps<T>, 'tabs'> & {
+  tabs: ReadonlyArray<{ id: T; label: string; title?: string }>; fill?: boolean; columns?: number; mark?: { id: T; note?: string } | null; disabled?: boolean }) {
   const { refs, current, onKeyDown } = useRoving(tabs, value, onChange);
+  const grid = fill && !!columns;
   return (
-    <div role="radiogroup" aria-label={label} className={cx('ui-segmented', fill && 'is-fill', className)} onKeyDown={onKeyDown}>
-      {tabs.map((t, i) => (
-        <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === current}
-          tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === current && 'is-selected')} onClick={() => onChange(t.id)}>{t.label}</button>
-      ))}
+    <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cx('ui-segmented', fill && 'is-fill', grid && 'is-grid', disabled && 'is-disabled', className)}
+      style={grid ? { '--ui-segmented-columns': columns } as CSSProperties : undefined} onKeyDown={disabled ? undefined : onKeyDown}>
+      {tabs.map((t, i) => {
+        const marked = mark?.id === t.id, name = marked && mark?.note ? `${t.title ?? t.label} · ${mark.note}` : t.title;
+        return <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === current} title={name} aria-label={name}
+          data-marked={marked || undefined} disabled={disabled} tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === current && 'is-selected', marked && 'is-marked')}
+          onClick={() => onChange(t.id)}>{t.label}</button>;
+      })}
     </div>
   );
 }

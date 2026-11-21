@@ -1,6 +1,8 @@
 // ── router/intents.ts (v6.8.5 M5) — the typed decision Apple's model makes for every turn ──
 // Shared by the router, the Apple probe, the benchmark suites and the launcher's adaptation rules.
-export const ROUTER_VERSION = 1;
+/* v6.8.8 P1b (item 2): version 2. The needs_fresh_information description changed (below), so decisions and benchmark
+   results are not comparable with version 1. */
+export const ROUTER_VERSION = 2;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -11,12 +13,16 @@ export const DEFAULT_FAST_SET: readonly Intent[] = Object.freeze(['small-talk', 
 export const REASONING_DEPTHS = Object.freeze(['light', 'moderate', 'deep'] as const);
 
 /** The runtime schema sent to Apple's model (DynamicGenerationSchema): no fractional ordinals, no invented choices. */
+/* v6.8.8 P1b (item 2): needs_fresh_information. Cause: the description named "current events, today, prices, weather or
+   live data", and Apple's decision read "the latest ChatGPT models" as not fresh (Ty's tai-mwqt6quq turn 1). Measured on
+   Ty's Mac (afm-3 on d41f15ae, part afm3-fresh-field, 12 questions, 3 samples each): the old description 15 of 18 fresh
+   right and 18 of 18 not-fresh right; this one 18 of 18 and 18 of 18. Adopted word for word. */
 export const ROUTER_SCHEMA = Object.freeze({
   name: 'TaiTurnRoute',
   fields: [
     { name: 'intent', kind: 'enum', choices: [...INTENTS], description: 'What the owner wants. Use unknown when unsure.' },
     { name: 'fast_lane_ok', kind: 'boolean', description: 'True only if a short, direct answer from a small on-device model is enough.' },
-    { name: 'needs_fresh_information', kind: 'boolean', description: 'True if the answer depends on current events, today, prices, weather or live data.' },
+    { name: 'needs_fresh_information', kind: 'boolean', description: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data.' },
     { name: 'reasoning_depth', kind: 'enum', choices: [...REASONING_DEPTHS], description: 'How much careful thought the answer needs.' },
     { name: 'needs_frontier', kind: 'boolean', description: 'True if only a frontier cloud model could answer well.' },
   ],

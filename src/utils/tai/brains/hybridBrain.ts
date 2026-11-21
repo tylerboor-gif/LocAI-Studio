@@ -3,21 +3,25 @@
 // everything else goes to Qwen. If Apple declines (guardrail) or becomes unavailable, the turn escalates to Qwen
 // and that escalation is recorded, never silent. Qwen is kept warm while this option is selected.
 //
-// v6.8.8 U2 — which turns wait for the typed decision before anyone answers. ONE rule, read from the state, never from
-// the turn's wording or length:
-//   a turn LocAI's own rules have not recognised waits when the state gives the decision something only it can settle:
-//     · the Desk Lab is live and Ty lets TAI see it (the decision says whether the turn needs a look at the desk);
-//     · the Hub is in play: its switch is on, or a job TAI started there is still alive (the decision says whether this
-//       is work for the crew, or about one of those jobs).
-//   While it waits, the brain most likely to answer starts alongside, unheard: Apple for a turn the pre-screen calls
-//   light (in both arrangements), Qwen for one it flags (not with the desk live: he may need the picture first). The
-//   start is kept if the decision says reply and names that brain; otherwise it ends unheard.
-//   With neither (desk off, Hub switch off and no live job) no turn waits on the state: the flow is the one before
-//   v6.8.7.5 Gate 8 (the pre-screen flags a turn for the decision; a light turn goes straight to Apple).
-// A decision taken is used once, by everything that needs it (the desk look, the Hub, who answers).
+// v6.8.8 P1b (item 3) — every turn's judgement comes from the typed decision, never from word lists. With the
+// conversation routing active (Automatic, on a Mac that reports Apple's window):
+//   · a turn one of LocAI's own rules owns (a look, a file search, a calendar turn, small talk, a sum, a conversion, a
+//     definition) takes no decision, as before;
+//   · every other turn takes ONE typed decision, used once by everything that needs it (the desk look, the Hub, fresh
+//     information, who answers). While it is taken, the brain most likely to answer starts alongside, unheard, chosen
+//     from the conversation's state: Qwen when he (or the cloud) answered the turn before and so holds the thread,
+//     otherwise Apple's light answer. The start is kept only if the decision names that brain; otherwise it ends unheard;
+//   · Apple's first words are held for the decision at most DECISION_HOLD_MS; Qwen's head start waits for it;
+//   · needs_fresh_information sends the turn to LocAI's own web lookup;
+//   · after a turn Qwen answered, the thread stays with Qwen when the conversation's state says so (the words continue
+//     the turn before, the reply before was cut short, or it asked Ty something); otherwise the decision says who answers.
+// Cause: the pre-screen (QUESTION_WORD, SPECIALIST, a 12-word length rule) and the follow-up rule (FRESH_WORDS,
+// followUpKind) were trigger-word lists, and in the default arrangement a turn they did not flag went to Apple with no
+// decision at all. On Ty's 11-21 transcripts a current follow-up was never looked up, and Apple answers multi-step
+// arithmetic wrong every time without handing it up (afm-3 on d41f15ae).
 //
 // v6.8.8 U2 — a turn that continues the one before it (responder.ts `continues`) is judged, routed and answered as the
-// joined sentence. After a turn Qwen answered, only a plain remark takes the light lane (conversation.ts staysWithThread).
+// joined sentence.
 import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor';
 import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
@@ -29,12 +33,13 @@ import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../sense
 import type { Brain } from '../contracts';
 import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../responder';
 import { noteRecall } from '../memory/usage';
+import { workingStateOf } from '../workingMode';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain } from './appleBrain';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
-import { deterministicIntent, FRESH_WORDS } from '../router/router';
-import { preScreen, staysWithThread, completeRequest, clarifyingReply, createReplyGate, DECISION_HOLD_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
+import { deterministicIntent } from '../router/router';
+import { followsQwen, staysWithThread, completeRequest, clarifyingReply, createReplyGate, DECISION_HOLD_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
@@ -61,9 +66,18 @@ export interface RouteDecision {
   needsFrontier?: boolean;
   schemaValid?: boolean;
   refusal?: boolean;
-  /** v6.8.7.3 D1: why LocAI's pre-screen flagged this turn for the typed decision, the arrangement in force on macOS 27,
-   *  and whether the decision arrived after Apple's words were released. */
+  /** v6.8.7.3 D1: the arrangement in force on macOS 27, and whether the decision arrived after Apple's words were released.
+   *  `preScreen` — v6.8.8 P1b: only 'follow-up' is written now, from the conversation's state (the turn before was
+   *  answered by Qwen or the cloud). The other values are from records made before P1b, when a word list flagged turns. */
   preScreen?: 'question-word' | 'long' | 'specialist' | 'follow-up';
+  /** v6.8.8 P1b (item 3): what else was using a model on this Mac when the typed decision was asked for (for the turn
+   *  record: the in-app decision takes about a second longer than the standalone one, cause not yet named), and the
+   *  decision's own time split as LocAI Senses measured it. */
+  decisionAlongside?: Array<'apple-answer' | 'qwen-head-start' | 'summary'>;
+  decisionParts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string };
+  /** v6.8.8 P1b (item 4): the question is about Ty's own things and nothing was recalled for it, so a reply that says so,
+   *  or asks him, is an answer. */
+  ownThings?: boolean;
   arrangement?: RoutingArrangement;
   decisionLate?: boolean;
   /** v6.8.7.3 Desk Lab rework (D11): with the Desk Lab live, whether answering needs a picture from the desk. */
@@ -123,11 +137,11 @@ export interface HybridBrain extends Brain {
 export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses;
   /** v6.8.7 decision 4: TAI's local brain preference and Apple's window basis, read each turn. Absent: the typed route decides. */
   localBrain?: () => LocalBrainPolicy;
-  /** v6.8.7.3 D1: how the typed decision is taken on macOS 27 (default parallel), and the hold for Apple's first words. */
-  arrangement?: () => RoutingArrangement; decisionHoldMs?: number;
+  /** v6.8.7.3 D1: the hold for Apple's first words while the typed decision is taken (default DECISION_HOLD_MS). */
+  decisionHoldMs?: number;
   /** v6.8.7.3 Desk Lab rework (D11): the desk as a sense (default: the Desk Lab's own, senses/deskSense.ts). */
   desk?: Pick<DeskSense, 'fact' | 'look' | 'nameRequest' | 'refusal'> & Partial<Pick<DeskSense, 'decided' | 'prepare'>>;
-  /** v6.8.7.4 D1.1: start Qwen alongside the typed decision on a turn the pre-screen flags (default: the saved setting). */
+  /** v6.8.7.4 D1.1: start Qwen alongside the typed decision after a turn he answered (default: the saved setting). */
   qwenHeadStart?: () => boolean;
   /** v6.8.7.5 Gate 8: the Hub as the turn sees it (default: the one the app registered, controls/seam.ts; none: no Hub). */
   hub?: HubSense | null }): HybridBrain {
@@ -166,10 +180,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const state = stateOf(text);
     if (!state) return null;
     if (state.desk || state.hub) return state;
+    // P1b (item 3): with the conversation routing active every unrecognised turn takes the decision.
     if (!policy || !conversationRoutingActive(policy)) return null;
-    const screen = preScreen(text, { previousAnsweredBy: lastAnsweredBy });
-    if (!screen.flagged) return null;
-    if (screen.why === 'follow-up' && !FRESH_WORDS.test(text)) return null;   // LocAI's follow-up rule decides, no model
     return state;
   };
   /* v6.8.7.5 Gate 8: the Hub, when the app has registered it. Its fact line rides the typed decision (one more field,
@@ -308,21 +320,24 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const hubLine = hub && unrecognised && hub.mine(context) ? hub.fact() : null;
       const hubFact: HubFact | null = hubLine && hubLine.inPlay !== false ? hubLine : null;
       const preferred = localRoute(text, policy), active = !!policy && conversationRoutingActive(policy) && appleReady;
-      const screen = preScreen(text, { previousAnsweredBy: lastAnsweredBy });
-      /* v6.8.8 U2 (item 1b/1c): after a turn Qwen answered, the thread stays with Qwen unless this is plainly a remark,
-         read from the conversation's state: not a continuation, the reply before it heard to its end, and that reply not
-         a question to Ty. Cause B: a short turn that did not look like a question was called a remark from its wording
-         alone, and Apple answered the second half of a question with no decision and no search. */
+      /* v6.8.8 P1b (item 3): a follow-up is read from the conversation's state: the turn before was answered by Qwen or
+         the cloud, who then holds the thread. The typed decision still judges this turn (it runs alongside Qwen's head
+         start; measured +39 ms to Qwen's first token on Ty's Mac, afm-3 on d41f15ae), so a current follow-up is looked
+         up. The thread stays with Qwen whatever the decision says of the words when the state says so: the words
+         continue the turn before, the reply before was cut short, or it asked Ty something (v6.8.8 U2, items 1b/1c). */
       const lastReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant' && t.id !== context.currentTurnId);
       const previousCutShort = lastReply?.role === 'assistant' && (lastReply.delivery === 'cancelled' || lastReply.delivery === 'interrupted');
-      const followRule = active && !preferred && screen.why === 'follow-up' && !FRESH_WORDS.test(text) && !deterministicIntent(text);
-      const follow = followRule ? (staysWithThread(text, { continues: continuing, previousCutShort, previousAsked: lastWasClarifying }) ? 'question' as const : 'remark' as const) : null;
+      const followUp = active && !preferred && followsQwen(lastAnsweredBy) && !deterministicIntent(text);
+      const threadStays = followUp && staysWithThread({ continues: continuing, previousCutShort, previousAsked: lastWasClarifying });
       // A speculative Apple answer is adopted only when the decision (or the hold running out) says Apple; Qwen's head
       // start (v6.8.7.4 D1.1) only when the decision is plainly Qwen's. Until then nothing of either is shown or spoken.
       let speculative: SpeculativeApple | null = null, head: SpeculativeQwen | null = null;
       const headStartOn = () => !deskLine && !context.hostRead && (opts.qwenHeadStart ?? loadQwenHeadStart)();
       let stateDecision: RouteDecision | null = null;
-      let remarkRule = false;   // v6.8.8 P1a (item 5): the remark rule sent this turn to Apple
+      let remarkRule = false;   // v6.8.8 P1a (item 5): a remark after a turn Qwen answered, which Apple answers (P1b: by the typed decision)
+      // P1b (item 3): what else was using a model on this Mac when the decision was asked for (for the turn record).
+      const alongside = (): NonNullable<RouteDecision['decisionAlongside']> => [...(speculative ? ['apple-answer' as const] : []), ...(head ? ['qwen-head-start' as const] : []), ...(summarizing ? ['summary' as const] : [])];
+      const withAlongside = (d: RouteDecision, a: NonNullable<RouteDecision['decisionAlongside']>): RouteDecision => (d.tier === 'apple-model' && a.length ? { ...d, decisionAlongside: a } : d);
       // One typed decision per turn, with what the state asks of it. One begun on the partial transcript is adopted only
       // when it was asked with the same desk and Hub facts.
       const typedDecision = async (): Promise<RouteDecision> => {
@@ -331,16 +346,17 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const e = early ? await early.catch(() => null) : null;
         if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
         if (e && e.desk === deskLine && e.hub === hubFact?.fact) return { ...e.decision, earlyRoute: true };
-        return route(text, context, { appleReady, ...(deskLine ? { deskFact: deskLine } : {}), ...hubState(hubFact) });
+        const a = alongside();
+        return withAlongside(await route(text, context, { appleReady, ...(deskLine ? { deskFact: deskLine } : {}), ...hubState(hubFact) }), a);
       };
       if (deskLine || hubFact) {
         // v6.8.7.4 D1.1: the picture is captured when Ty asks, alongside the decision, not after it. Unused, it is dropped.
         // v6.8.8 U2: only while he is pointing at or holding something (the thing may move before the decision lands). With
         // nothing indicated every turn would photograph the whole desk for a decision that mostly says no look.
         if (deskLine && deskFact?.indicated) desk.prepare?.();
-        if (active && !preferred && policy?.preference !== 'qwen-first') {
-          if (!screen.flagged) speculative = speculateApple(text, context);
-          else if (!followRule && headStartOn()) head = speculateQwen(text, context);
+        if (active && !preferred && !deterministicIntent(text)) {
+          if (!followUp) speculative = speculateApple(text, context);
+          else if (headStartOn()) head = speculateQwen(text, context);
         }
         stateDecision = await timedWait(id, deskLine ? 'desk-decision' : 'routing-decision', typedDecision()).catch(e => {
           if (context.signal?.aborted) { (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop(); throw e; }
@@ -389,34 +405,38 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
               : null;
       const decided = decision0 ?? preferred ?? await timedWait(id, 'routing-decision', async (): Promise<RouteDecision> => {
         if (!active) return routeOnce(text, context, { appleReady });
-        if (deterministicIntent(text)) {
-          const d = await routeOnce(text, context, { appleReady });
-          return screen.flagged ? { ...d, preScreen: screen.why } : d;
+        if (deterministicIntent(text)) return routeOnce(text, context, { appleReady });   // LocAI's own rule: no router model
+        /* P1b (item 3): a turn that already carries something LocAI read for it (web pages for a lookup, a page or mail
+           to summarize, a shelf, the Mac's own read) takes no second decision: the turn that asked for the read was the
+           one judged. Who answers is read from state, not words: web page text (the research state, workingMode.ts) is
+           answered by Qwen from the pages, so Apple is not asked and cannot hand a lookup's own answer up again (Ty's P1a
+           answer 1); any other read is answered by Apple as a light turn, as such turns were before. */
+        if (context.hostRead) {
+          const research = workingStateOf(context).webPassages === true;
+          return { decisionId: `read-${Date.now().toString(36)}`, answer: research ? 'qwen' : 'apple', tier: 'rules',
+            reason: research ? "LocAI read web pages for this turn (LocAI's rule, no router model): Qwen answers from them."
+              : "LocAI read something for this turn (LocAI's rule, no router model): Apple Intelligence answers from it, and hands it up to Qwen if it needs more." };
         }
-        // Checkpoint A, decision B: a follow-up goes straight to Qwen. The measurement that ran the typed decision alongside
-        // (onit-a: it moved Qwen's first words from 1.2 s to 7.6 s and would have chosen Qwen both times) is removed.
-        if (follow === 'question') return { decisionId: `follow-${Date.now().toString(36)}`, answer: 'qwen', tier: 'rules', preScreen: 'follow-up',
-          reason: continuing ? "These words continue the turn before, which Qwen was answering (LocAI's rule, no router model): judged as the joined sentence, and Qwen keeps the thread."
-            : "A follow-up to a turn Qwen answered (LocAI's rule, no router model): Qwen keeps the thread." };
-        // A remark is light, unless a decision already taken for this turn (the desk, the Hub) says it is not Apple's.
-        if (follow === 'remark' && (!stateDecision || (stateDecision.answer === 'apple' && stateDecision.needsFreshInformation !== true))) {
-          remarkRule = true;
-          return { decisionId: `light-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules',
-            reason: "A short remark after a longer answer (LocAI's rule, no router model): Apple Intelligence answers, and hands it up to Qwen if it needs more." };
-        }
-        if (screen.flagged) {
+        const arrangement: RoutingArrangement = 'parallel';
+        /* P1b (item 3): after a turn Qwen answered. The decision is taken alongside Qwen's head start, and his words wait
+           for it as head starts already do. Then: the state keeps the thread with Qwen, or the decision says who answers.
+           A turn the decision gives to Apple here is a remark on the answer before it (P1a item 5: it carries the last
+           exchange and no recalled memory). */
+        if (followUp) {
           if (!stateDecision && !head && headStartOn()) head = speculateQwen(text, context);
-          try { return { ...(await typedDecision()), preScreen: screen.why }; }
+          let d: RouteDecision;
+          try { d = { ...(await typedDecision()), preScreen: 'follow-up', arrangement }; }
           catch (e) { head?.drop(); head = null; throw e; }
+          if (threadStays && d.answer !== 'qwen') return { ...d, answer: 'qwen',
+            reason: `${d.reason} ${continuing ? 'These words continue the turn before, which Qwen was answering: judged as the joined sentence, and Qwen keeps the thread.' : previousCutShort ? 'The reply before was cut short, so Qwen keeps the thread.' : 'The reply before asked you something, so Qwen keeps the thread.'}` };
+          if (d.answer === 'apple' && d.tier === 'apple-model' && d.needsFreshInformation !== true) remarkRule = true;
+          return d;
         }
-        const arrangement = opts.arrangement?.() ?? 'parallel';
-        // v6.8.8 U2: a decision already taken for this turn is used, in both arrangements (Apple's answer began alongside it).
+        // A decision already taken for this turn (the desk, the Hub) is used; Apple's answer began alongside it.
         if (stateDecision) return { ...stateDecision, arrangement };
-        if (arrangement === 'prescreen') return { decisionId: `light-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules', arrangement,
-          reason: "A light turn (LocAI's pre-screen, no router model): Apple Intelligence answers, and hands the question up to Qwen if it needs more." };
         const holdMs = opts.decisionHoldMs ?? DECISION_HOLD_MS;
         speculative = (speculative as SpeculativeApple | null) ?? speculateApple(text, context);
-        const routed = routeOnce(text, context, { appleReady }); routed.catch(() => undefined);
+        const routed = typedDecision(); routed.catch(() => undefined);
         let timer: ReturnType<typeof setTimeout> | undefined;
         const first = await Promise.race([routed.then(d => ({ d }), e => ({ e })), new Promise<null>(res => { timer = setTimeout(() => res(null), holdMs); })]);
         clearTimeout(timer);
@@ -453,6 +473,13 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           : decided;
       // v6.8.8 P1a (item 4): the responders read the decision's intent for the working state (planning), never the words.
       if (decision.intent) context = { ...context, routeIntent: decision.intent };
+      /* v6.8.8 P1b (item 4): an honest "I don't know" about Ty is an answer. Cause: on Ty's 11-21 turn "What am I building
+         above my desk?" (nothing in memory) Qwen asked what he meant, that was caught as a non-answer to a complete
+         question, and Apple's private cloud was asked, which could not know either: 14.5 s to first sound. Read from
+         state, not words: the typed decision calls the turn a question about what TAI remembers of him (intent memory),
+         and recall brought nothing for it. Then a reply that says so, or asks him, stands: no non-answer escalation and
+         no cloud. A hand-up is still a hand-up. */
+      const ownThings = decision.tier === 'apple-model' && decision.intent === 'memory' && !(context.memory?.full.ids.length);
       // A speculative Apple answer is kept only for a plain Apple turn; anything else (Qwen, the cloud, fresh information,
       // a calendar turn) cancels it before a word was shown or spoken.
       const spec = speculative as SpeculativeApple | null;
@@ -466,13 +493,15 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const dropHead = (answered = false) => { if (headStart) { headStart.drop(); headStart = null; context.onRoute?.((answered ? { headStart: 'dropped' } : { answeredBy: decision.answer, headStart: 'dropped' }) as import('../sessionProtocol').TaiTurnRoute); } };
       if (headStart && !(decision.answer === 'qwen' && decision.intent !== 'calendar')) dropHead();
       // The floor's reading of the turn: light is LocAI's own rule sending it straight to Apple for a short answer.
-      const path = decision.answer === 'apple' && decision.tier === 'rules' && appleReady && decision.intent !== 'calendar' && decision.intent !== 'file-search' ? 'light' as const : 'slow' as const;
+      // P1b (item 3): also when the typed decision calls the turn light and Apple's (tier apple-model). Before, only a
+      // turn LocAI's own rules sent to Apple was light, and a turn the decision gave him ran with the full tool prompt.
+      const path = decision.answer === 'apple' && appleReady && decision.intent !== 'calendar' && decision.intent !== 'file-search' ? 'light' as const : 'slow' as const;
       noteTurnPath(id, path);
       if (decision.intent === 'look') noteTurnDoing(id, 'looking');
       markTurn(id, 'routeDecided');
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
-      context.onRoute?.({ ...facts, answeredBy: decision.answer, path, ...(continuing ? { joined: true } : {}) });
+      context.onRoute?.({ ...facts, answeredBy: decision.answer, path, ...(continuing ? { joined: true } : {}), ...(ownThings ? { ownThings: true } : {}) });
       /* v6.8.8 P1a (item 5): a remark answers the last reply, not long-term memory. Cause: on Ty's 11-21 transcript
          ("Yeah, sure, go ahead." after Qwen offered to search) the remark rule sent the turn to Apple with 7 recalled
          memories (scores 0.30 to 0.55), and Apple answered about one of them. Recall runs before this brain decides
@@ -534,7 +563,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
-      if (context.cloudAuto && !adopt && decision.intent !== 'look') {   // a turn with a picture never goes up
+      if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownThings) {   // a turn with a picture never goes up; nor one only Ty can answer (P1b item 4)
         const cloud = await timedWait(id, 'private-cloud', context.cloudAuto(decision, 'route'));
         if (cloud != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
       }
@@ -630,7 +659,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         answeredByQwen();
         return settle(by, out);
       };
-      if (context.cloudAuto && !calendarAsk && !context.hostRead && decision.intent !== 'look' && decision.needsFreshInformation !== true && completeRequest(text)) {   // the private cloud has no web access
+      if (context.cloudAuto && !calendarAsk && !context.hostRead && decision.intent !== 'look' && decision.needsFreshInformation !== true && completeRequest(text) && !ownThings) {   // the private cloud has no web access; P1b item 4: a question only Ty can answer is not judged as a non-answer
         const gate = createReplyGate({ question: text, currentFacts: qwenExit, previousWasClarifying: lastWasClarifying, emit: d => context.onText?.(d) });
         const held = await askQwen(context.onText ? (d: string) => gate.push(d) : undefined);
         const caught = gate.end(held);
@@ -718,7 +747,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const ac = new AbortController(), onAbort = () => ac.abort();
     if (context.signal?.aborted) ac.abort(); else context.signal?.addEventListener('abort', onAbort, { once: true });
     let live = false; const text0: string[] = [], routes0: import('../sessionProtocol').TaiTurnRoute[] = [];
-    const run = appleAnswer(text, context, { signal: ac.signal,
+    // P1b (item 3): the answer begun alongside the decision is a light one (the light profile); it is kept only when the
+    // decision calls the turn light and Apple's.
+    const run = appleAnswer(text, { ...context, light: true }, { signal: ac.signal,
       emit: d => { if (live) context.onText?.(d); else text0.push(d); },
       route: r => { if (live) context.onRoute?.(r); else routes0.push(r); } });
     run.catch(() => undefined);

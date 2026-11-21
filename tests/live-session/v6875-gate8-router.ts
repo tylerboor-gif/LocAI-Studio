@@ -151,12 +151,13 @@ await provesAsync({ ...C, id: 'v6875.gate8.switch_off_a_short_request_is_still_r
   setDispatchInputsForTests(() => ({ asOf: Date.now(), native: null, consent: null, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: {}, navigator: true }));
   const started: string[] = [];
   setTaiHubHost({ jobs: () => [], crew: () => ({ roles: [{ id: 'lead' }] as never }), view: () => ({ phase: 'planning', needs: [] }), commands: { start: (b: { ask?: string }) => { started.push(b.ask ?? ''); return { ok: true, jobId: 'j1', planning: true }; } } as never });
-  // Short, no technical word: before this gate's correction the pre-screen let Apple answer such a turn with no decision.
+  // Short, no technical word: before Gate 8's correction the pre-screen let Apple answer such a turn with no decision.
   const SHORT = 'Make me a birthday card.', CHAT = 'Tell me a joke.';
   const automatic = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
-  for (const arrangement of ['prescreen', 'parallel'] as const) {
+  // v6.8.8 P1b (item 3): one arrangement. 'prescreen' (a light turn took no decision at all) is removed with its word lists.
+  for (const arrangement of ['parallel'] as const) {
     const d = decider({ [SHORT]: { work_size: 'job' }, [CHAT]: { work_size: 'reply', fast_lane_ok: true, reasoning_depth: 'light', intent: 'small-talk' } }), m = models();
-    const brain = createHybridBrain({ qwen: m.qwen as never, apple: m.apple as never, route: router(d.decide), hub: taiHubSense, localBrain: automatic, arrangement: () => arrangement, qwenHeadStart: () => false });
+    const brain = createHybridBrain({ qwen: m.qwen as never, apple: m.apple as never, route: router(d.decide), hub: taiHubSense, localBrain: automatic, qwenHeadStart: () => false });
     await brain.prepare(new AbortController().signal);
     const shown: string[] = [];
     const ctx = (i: number, origin = 'active-speech') => ({ turnIndex: i, currentTurnId: `${arrangement}-${i}`, sessionId: 's', origin, history: [], onRoute: () => {}, onText: (t: string) => shown.push(t) }) as never;
@@ -167,7 +168,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.switch_off_a_short_request_is_still_r
     assert.ok(off === 'apple answer' || off === 'qwen answer', `${arrangement}: with the switch off a short request is an ordinary turn (${off})`);
     assert.deepEqual([started.length, shown.includes(HUB_OFF)], [0, false], 'nothing started, and no refusal was said');
     assert.ok(d.calls.every(c => !c.hub), 'no decision was asked about the Hub');
-    assert.equal(d.calls.length, arrangement === 'prescreen' ? 0 : 1, 'prescreen: a light turn waits for no decision at all');
+    assert.equal(d.calls.length, 1, 'the ordinary turn took its one typed decision (asked without the Hub, above)');
     setCapabilitySwitch(HUB_CAPABILITY_ID, true);
     const before = d.calls.length;
     // On: a turn that is not a Hub request is answered as before, on one decision (asked about the Hub).

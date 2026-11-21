@@ -1,0 +1,319 @@
+// v6.8.8 P1b — the turn judgement that decides who answers (items 2, 3 and 4). The real hybrid brain, typed router, reply
+// gate and routing schema; the models, the web lookup, the private cloud and LocAI Senses are stand-ins. $0, no model,
+// no network. Where a stand-in plays Apple's typed decision it returns fixed values per sentence, labelled as such: it
+// proves what LocAI does WITH a decision, never what Apple's model decides (that is measured on Ty's Mac, stage afm-3).
+//
+//   item 2  needs_fresh_information carries the description measured on Ty's Mac (18 of 18 and 18 of 18), the router is
+//           version 2, and a decision that says fresh sends the turn to LocAI's own lookup.
+//   item 3  every turn LocAI's rules have not recognised takes one typed decision; the brain most likely to answer starts
+//           alongside, unheard (Apple's light answer, or Qwen's head start after a turn he answered); no word list decides;
+//           conversation state (continues, cut short, asked) keeps the thread with Qwen; a turn that already carries
+//           something LocAI read takes no second decision.
+//   item 4  a question about Ty's own things with nothing recalled: a reply that says so, or asks him, is an answer.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
+import { createTypedRouter, appleDecide, deterministicIntent, type Decide } from '../../src/utils/tai/router/router';
+import { ROUTER_SCHEMA, ROUTER_VERSION } from '../../src/utils/tai/router/intents';
+import { DECISION_HOLD_MS, ROUTING_ARRANGEMENTS, staysWithThread, followsQwen } from '../../src/utils/tai/router/conversation';
+import { calendarReadRequest, calendarToolRequest } from '../../src/utils/tai/senses/calendarRange';
+import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
+import { modelConfigValues, saveModelSection, resetModelConfigForTests } from '../../src/utils/tai/modelConfig';
+import { packMemory } from '../../src/utils/tai/memory/packer';
+import type { TurnMemory } from '../../src/utils/tai/memory/withMemory';
+import type { TaiResponderContext } from '../../src/utils/tai/responder';
+import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import { CANDIDATE_DESCRIPTION, FRESH_QUESTIONS, STALE_QUESTIONS, LIGHT_QUESTIONS } from '../../scripts/probe/probes/afm3-lib.mjs';
+import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+
+const FRESH = { claim: 'v688.p1b.fresh_field', evidence: 'production-behavior' as const };
+const JUDGE = { claim: 'v688.p1b.judgement_from_the_typed_decision', evidence: 'production-behavior' as const };
+const OWN = { claim: 'v688.p1b.own_things_honest_answer', evidence: 'production-behavior' as const };
+const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
+
+/** Stand-in values for Apple's typed decision. `QWEN`: not a fast-lane turn. `APPLE`: light and in the fast lane. */
+type Values = { intent: string; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: string; needs_frontier: boolean };
+const QWEN: Values = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false };
+const APPLE: Values = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+const FRESH_NEWS: Values = { intent: 'news', fast_lane_ok: false, needs_fresh_information: true, reasoning_depth: 'light', needs_frontier: false };
+const REMARK: Values = { intent: 'small-talk', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+const WEB = 'Looking that up. Here is what the pages say [W1].';
+const APPLE_SAID = 'Apple answered it.', QWEN_SAID = 'Qwen answered it.';
+const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+const memory = (n = 3): TurnMemory => {
+  const hits = Array.from({ length: n }, (_, i) => ({ memory: { id: `p1b-m${i}`, text: `The owner keeps synthetic item ${i} on the shelf.`, tier: 'known', kind: 'fact' }, score: 0.3 + i * 0.04 })) as never;
+  return { full: packMemory(hits, 'full', 'embedding'), compact: packMemory(hits, 'compact', 'embedding'), ms: 4 };
+};
+
+type Ctx = TaiResponderContext;
+interface RigOptions { decide?: (text: string) => Values; decideMs?: number; parts?: Record<string, unknown>; apple?: (t: string) => string; qwen?: (t: string) => string;
+  lookup?: (d: Record<string, unknown>) => string | null; headStart?: boolean; holdMs?: number; /** Apple's stand-in takes this long before it writes. */ appleMs?: number }
+/** One conversation on the real hybrid brain. `events` is the order things happened in: Apple's and Qwen's stand-ins
+ *  being asked and writing, the decision landing, and what the turn itself was given to show or speak (`heard`). */
+function rig(o: RigOptions = {}) {
+  const events: string[] = [], decided: string[] = [];
+  const decide: Decide = async (prompt) => {
+    events.push('decide-asked'); if (o.decideMs) await wait(o.decideMs);
+    decided.push(prompt); events.push('decided');
+    return { values: { ...(o.decide?.(prompt) ?? QWEN) }, ms: o.decideMs ?? 5, ...(o.parts ? { parts: o.parts } : {}) } as never;
+  };
+  const asked = { apple: [] as Array<{ text: string; ctx: Ctx }>, qwen: [] as Array<{ text: string; ctx: Ctx }> }, lookups: Array<Record<string, unknown>> = [];
+  const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }),
+    respond: async (t: string, c: Ctx) => { asked.apple.push({ text: t, ctx: c }); events.push('apple-asked'); if (o.appleMs) await wait(o.appleMs); const a = o.apple ? o.apple(t) : APPLE_SAID; c.onText?.(a); events.push('apple-wrote'); return a; } };
+  const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
+    respond: async (t: string, c: Ctx) => { asked.qwen.push({ text: t, ctx: c }); events.push('qwen-asked'); const a = o.qwen ? o.qwen(t) : QWEN_SAID; c.onText?.(a); events.push('qwen-wrote'); return a; } };
+  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
+    hub: null, localBrain: AUTO, qwenHeadStart: () => o.headStart === true, assists: false, ...(o.holdMs != null ? { decisionHoldMs: o.holdMs } : {}) });
+  const history: TaiTurnV1[] = []; let n = 0;
+  const ask = async (text: string, extra: Partial<Ctx> = {}, delivery: string = 'heard') => {
+    const id = `u${++n}`, at = n * 1000, routes: Array<Record<string, unknown>> = [], heard: string[] = [];
+    const freshLookup = async (d: Record<string, unknown>) => { lookups.push(d); events.push('looked-up'); return o.lookup ? o.lookup(d) : null; };
+    const out = await brain.respond(text, { turnIndex: n, history: [...history], currentTurnId: id, sessionId: 's', onRoute: (r: never) => { routes.push(r); }, onText: (d: string) => { heard.push(d); events.push('heard'); }, freshLookup, ...extra } as never);
+    history.push({ id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: at, updatedAt: at, revisions: 0 } as TaiTurnV1,
+      { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery } as never);
+    return { out, heard: heard.join(''), routes, route: Object.assign({}, ...routes) as Record<string, any> };
+  };
+  return { ask, asked, lookups, decided, events, brain, history, ready: () => brain.prepare!(new AbortController().signal) };
+}
+
+/* ── item 2: the fresh-information field ── */
+proves({ ...FRESH, id: 'v688.p1b.the_fresh_field_is_the_description_measured_on_tys_mac', sourceRef: 'router/intents.ts ROUTER_SCHEMA needs_fresh_information, ROUTER_VERSION; afm3-lib.mjs CANDIDATE_DESCRIPTION' }, () => {
+  const field = ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information')!;
+  assert.equal(field.description, CANDIDATE_DESCRIPTION, 'the candidate afm-3 measured, word for word');
+  assert.equal(field.kind, 'boolean');
+  assert.equal(ROUTER_VERSION, 2, 'a changed description is a new router version');
+  assert.equal(FRESH_QUESTIONS.length, 6); assert.equal(STALE_QUESTIONS.length, 6);
+});
+
+await provesAsync({ ...FRESH, id: 'v688.p1b.the_twelve_fresh_field_questions_take_their_expected_sides', sourceRef: 'hybridBrain.respond: decision.needsFreshInformation → context.freshLookup; a stand-in decides (fresh for FRESH_QUESTIONS, not for STALE_QUESTIONS)' }, async () => {
+  // Stand-in for Apple's decision: fresh exactly for the six questions afm-3 expects fresh (18 of 18 on Ty's Mac).
+  const standIn = (t: string): Values => (FRESH_QUESTIONS.includes(t) ? { ...FRESH_NEWS, intent: 'quick-fact' } : { ...QWEN, intent: 'quick-fact' });
+  for (const q of FRESH_QUESTIONS) {
+    const r = rig({ decide: standIn, lookup: () => WEB }); await r.ready();
+    const a = await r.ask(q);
+    assert.equal(r.lookups.length, 1, `looked up: ${q}`); assert.equal(r.lookups[0]!.needsFreshInformation, true);
+    assert.equal(a.out, WEB, 'the lookup’s answer is the turn’s'); assert.equal(a.route.needsFreshInformation, true);
+    assert.equal(r.asked.qwen.length, 0, 'nobody answers a turn the web answered');
+    assert.doesNotMatch(a.heard, /Apple answered/, 'Apple’s answer begun alongside is never heard on a fresh turn');
+  }
+  for (const q of STALE_QUESTIONS) {
+    const r = rig({ decide: standIn, lookup: () => WEB }); await r.ready();
+    const a = await r.ask(q);
+    assert.equal(r.lookups.length, 0, `not looked up: ${q}`); assert.notEqual(a.out, WEB);
+    assert.notEqual(a.route.needsFreshInformation, true);
+  }
+});
+
+/* ── item 3: every unrecognised turn takes the typed decision ── */
+await provesAsync({ ...JUDGE, id: 'v688.p1b.a_first_turn_takes_one_decision_with_apples_light_answer_alongside', sourceRef: 'hybridBrain.respond: speculateApple (light) + typedDecision, DECISION_HOLD_MS; adopt or drop' }, async () => {
+  assert.deepEqual([...ROUTING_ARRANGEMENTS], ['parallel'], 'one arrangement: no pre-screen');
+  assert.ok(DECISION_HOLD_MS >= 2000, 'the hold covers the decision’s measured time on Ty’s Mac');
+  const Q = 'What is the capital of Australia?';
+  assert.equal(deterministicIntent(Q), null, 'no LocAI rule owns this sentence');
+  // The decision says Apple: his words, written while it was being taken, are released only after it lands.
+  const a = rig({ decide: () => APPLE, decideMs: 40 }); await a.ready();
+  const ra = await a.ask(Q);
+  assert.equal(a.decided.length, 1, 'exactly one typed decision'); assert.equal(a.asked.apple.length, 1); assert.equal(a.asked.qwen.length, 0);
+  assert.equal((a.asked.apple[0]!.ctx as { light?: boolean }).light, true, 'the answer begun alongside is a light one');
+  assert.ok(a.events.indexOf('apple-wrote') < a.events.indexOf('decided'), 'Apple wrote while the decision was still being taken');
+  assert.ok(a.events.indexOf('heard') > a.events.indexOf('decided'), 'nothing was shown or spoken before the decision');
+  assert.equal(ra.out, APPLE_SAID); assert.equal(ra.heard, APPLE_SAID);
+  assert.equal(ra.route.answeredBy, 'apple'); assert.equal(ra.route.tier, 'apple-model'); assert.equal(ra.route.path, 'light'); assert.equal(ra.route.arrangement, 'parallel');
+  assert.deepEqual(ra.route.decisionAlongside, ['apple-answer'], 'the record says what ran beside the decision');
+  assert.equal(ra.route.preScreen, undefined, 'no pre-screen flag is written');
+  // The decision says Qwen: Apple's answer ends unheard, and Qwen answers.
+  const q = rig({ decide: () => QWEN, decideMs: 20, appleMs: 90 }); await q.ready();
+  const rq = await q.ask(Q);
+  assert.equal(q.decided.length, 1); assert.equal(q.asked.apple.length, 1, 'Apple had begun');
+  assert.equal(q.asked.apple[0]!.ctx.signal?.aborted, true, 'and was cancelled while still answering');
+  assert.equal(rq.out, QWEN_SAID); assert.equal(rq.heard, QWEN_SAID, 'none of Apple’s words were shown or spoken');
+  assert.equal(rq.route.answeredBy, 'qwen'); assert.equal(rq.route.path, 'slow');
+});
+
+await provesAsync({ ...JUDGE, id: 'v688.p1b.a_follow_up_is_judged_alongside_qwens_head_start_and_a_current_one_is_looked_up', sourceRef: 'hybridBrain.respond: followsQwen(lastAnsweredBy) → speculateQwen + typedDecision; needsFreshInformation → freshLookup' }, async () => {
+  const MACBOOK = 'Has Apple released a new MacBook this month?';
+  const r = rig({ headStart: true, decideMs: 30, lookup: () => WEB, decide: t => (t === MACBOOK ? FRESH_NEWS : QWEN) }); await r.ready();
+  const first = await r.ask('What does a compressor do on a vocal?');
+  assert.equal(first.route.answeredBy, 'qwen'); assert.equal(first.route.preScreen, undefined, 'a first turn is not a follow-up');
+  // A current follow-up: before P1b the follow-up rule sent it to Qwen with no decision and it was never looked up.
+  const n = r.decided.length, qwenAsked = r.asked.qwen.length;
+  const fresh = await r.ask(MACBOOK);
+  assert.equal(r.decided.length, n + 1, 'the follow-up took a typed decision');
+  assert.equal(fresh.route.preScreen, 'follow-up', 'a follow-up by state: Qwen answered the turn before');
+  assert.ok((fresh.route.decisionAlongside as string[]).includes('qwen-head-start'), 'Qwen had started alongside the decision');
+  assert.equal(r.asked.qwen.length, qwenAsked + 1, 'his head start was asked'); assert.ok(r.asked.qwen.at(-1)!.ctx.hold, 'and held');
+  assert.equal(r.lookups.length, 1, 'looked up'); assert.equal(r.lookups[0]!.needsFreshInformation, true);
+  assert.equal(fresh.out, WEB); assert.equal(fresh.heard.includes(QWEN_SAID), false, 'the head start ended unheard');
+  assert.equal(fresh.route.headStart, 'dropped');
+  // An ordinary follow-up: the decision says Qwen, and his head start is the answer.
+  const more = await r.ask('And what about the release time?');
+  assert.equal(more.route.preScreen, 'follow-up'); assert.equal(more.route.headStart, 'adopted'); assert.equal(more.out, QWEN_SAID); assert.equal(more.heard, QWEN_SAID);
+  assert.equal(r.lookups.length, 1, 'not looked up');
+});
+
+await provesAsync({ ...JUDGE, id: 'v688.p1b.conversation_state_keeps_the_thread_with_qwen_otherwise_the_decision_says', sourceRef: 'conversation.ts followsQwen, staysWithThread(state); hybridBrain.respond threadStays, remarkRule' }, async () => {
+  assert.equal(followsQwen('qwen'), true); assert.equal(followsQwen('apple-then-qwen'), true); assert.equal(followsQwen('cloud'), true);
+  assert.equal(followsQwen('apple'), false); assert.equal(followsQwen(null), false);
+  assert.equal(staysWithThread({}), false); assert.equal(staysWithThread({ continues: true }), true); assert.equal(staysWithThread({ previousCutShort: true }), true); assert.equal(staysWithThread({ previousAsked: true }), true);
+  const SAID = 'Yeah, sure, go ahead.';
+  assert.equal(deterministicIntent(SAID), null);
+  const after = async (o: RigOptions = {}) => { const r = rig({ decide: t => (t === SAID || /go ahead/.test(t) ? REMARK : QWEN), ...o }); await r.ready(); const first = await r.ask('What does a compressor do on a vocal?'); assert.equal(first.route.answeredBy, 'qwen'); return r; };
+  // Continuing the turn before: judged as the joined sentence, and Qwen keeps the thread though the decision says Apple.
+  const c = await after();
+  const joined = 'What does a compressor do on a vocal, yeah, sure, go ahead.';
+  const rc = await c.ask('yeah, sure, go ahead.', { continues: { turnId: 'u1', joined } });
+  assert.equal(rc.route.answeredBy, 'qwen'); assert.equal(c.decided.at(-1), joined, 'the decision judged the joined sentence');
+  assert.match(String(rc.route.reason), /continue the turn before/); assert.equal(c.asked.apple.length, 1, 'Apple was asked only on the first turn (alongside its decision)');
+  // The reply before was cut short.
+  const s = await after();
+  (s.history.at(-1) as { delivery?: string }).delivery = 'interrupted';
+  const rs = await s.ask(SAID);
+  assert.equal(rs.route.answeredBy, 'qwen'); assert.match(String(rs.route.reason), /cut short/);
+  // The reply before asked Ty something: his words are the answer.
+  const q = await after({ qwen: t => (/compressor/.test(t) ? 'Which vocal do you mean?' : QWEN_SAID) });
+  const rq = await q.ask(SAID);
+  assert.equal(rq.route.answeredBy, 'qwen'); assert.match(String(rq.route.reason), /asked you something/);
+  // None of those: the decision says who answers. It says Apple: a remark, with the last exchange and no recalled memory.
+  const m = await after();
+  const rm = await m.ask(SAID, { memory: memory(3) });
+  assert.equal(rm.route.answeredBy, 'apple'); assert.equal(rm.out, APPLE_SAID); assert.equal(rm.route.preScreen, 'follow-up'); assert.equal(rm.route.tier, 'apple-model');
+  assert.equal(m.asked.apple.at(-1)!.ctx.memory, undefined, 'no recalled memory list reaches Apple');
+  assert.deepEqual(rm.route.memory.withheld, { count: 3, reason: 'remark' }); assert.equal(rm.route.memory.recalled, 0);
+  // And when it says Qwen, Qwen answers with the memory as recalled.
+  const k = await after({ decide: () => QWEN });
+  const rk = await k.ask(SAID, { memory: memory(3) });
+  assert.equal(rk.route.answeredBy, 'qwen'); assert.ok(k.asked.qwen.at(-1)!.ctx.memory, 'every other turn’s memory is unchanged'); assert.equal(rk.route.memory, undefined);
+});
+
+await provesAsync({ ...JUDGE, id: 'v688.p1b.the_recipe_sum_is_kept_from_the_light_lane_by_reasoning_depth', sourceRef: 'router.ts createTypedRouter: light needs reasoning_depth light; hybridBrain.respond drops Apple’s answer; light-facts’ reasoning question' }, async () => {
+  const SUM = 'A recipe for 4 people uses 300 grams of flour. I\'m cooking for 10 and have 200 grams. How many more do I need?';
+  assert.equal(deterministicIntent(SUM), null, 'not a sum LocAI’s own rule recognises');
+  for (const sentence of [SUM, LIGHT_QUESTIONS.reasoning]) for (const depth of ['moderate', 'deep']) {
+    // Apple's decision as a stand-in: a sum, a short answer would do, but it needs more than light thought.
+    const r = rig({ decide: () => ({ intent: 'math', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: depth, needs_frontier: false }), decideMs: 20, apple: () => 'You need 250 grams.' }); await r.ready();
+    const a = await r.ask(sentence);
+    assert.equal(a.route.answeredBy, 'qwen', `${depth}: Qwen answers`); assert.equal(a.route.reasoningDepth, depth); assert.equal(a.route.path, 'slow');
+    assert.equal(a.out, QWEN_SAID); assert.equal(a.heard, QWEN_SAID, 'Apple’s (wrong) answer is never heard');
+  }
+  // The same sentence with only the depth changed to light is Apple's: it is the decision that keeps it out, not the words.
+  const l = rig({ decide: () => ({ intent: 'math', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false }) }); await l.ready();
+  assert.equal((await l.ask(SUM)).route.answeredBy, 'apple');
+});
+
+await provesAsync({ ...JUDGE, id: 'v688.p1b.no_word_list_decides_who_answers', sourceRef: 'hybridBrain.respond: the typed decision; conversation.ts (QUESTION_WORD, SPECIALIST, preScreen, followUpKind removed), router.ts (FRESH_WORDS no longer exported)' }, async () => {
+  // Sentences that carry the old lists' words (a question word, a specialist word, a long turn, "latest", "news").
+  const OLD_TRIGGERS = ['Why do minor chords sound sad?', 'Explain what a compressor does on a vocal.', 'What is the latest news about the James Webb Space Telescope?',
+    'Tell me about the difference between a gate and an expander when I am mixing drums in my studio on a busy afternoon please.'];
+  for (const s of OLD_TRIGGERS) {
+    assert.equal(deterministicIntent(s), null);
+    const a = rig({ decide: () => APPLE }); await a.ready();
+    const ra = await a.ask(s);
+    assert.equal(ra.route.answeredBy, 'apple', `the decision says Apple: ${s}`); assert.equal(ra.route.path, 'light'); assert.equal(a.lookups.length, 0); assert.equal(a.decided.length, 1);
+    const q = rig({ decide: () => QWEN }); await q.ready();
+    assert.equal((await q.ask(s)).route.answeredBy, 'qwen', `the same words, the decision says Qwen: ${s}`);
+  }
+  // And a plain short sentence with none of those words still takes the decision (before: straight to Apple, no decision).
+  const plain = rig({ decide: () => QWEN }); await plain.ready();
+  const rp = await plain.ask('Capital of Peru, please.');
+  assert.equal(plain.decided.length, 1); assert.equal(rp.route.answeredBy, 'qwen');
+  // A turn LocAI's own rule recognises (small talk) still takes none.
+  const st = rig({ decide: () => QWEN }); await st.ready();
+  const rs = await st.ask('thanks');
+  assert.equal(st.decided.length, 0, 'small talk: LocAI’s rule, no router model'); assert.equal(rs.route.answeredBy, 'apple');
+  const mod = await import('../../src/utils/tai/router/conversation') as Record<string, unknown>, router = await import('../../src/utils/tai/router/router') as Record<string, unknown>;
+  for (const gone of ['preScreen', 'followUpKind', 'PRESCREEN_MIN_WORDS']) assert.equal(mod[gone], undefined, `${gone} is gone`);
+  assert.equal(router.FRESH_WORDS, undefined, 'the fresh-words list is no longer exported to any decider');
+});
+
+await provesAsync({ ...JUDGE, id: 'v688.p1b.a_decision_slower_than_the_hold_lets_apples_answer_go_ahead_and_says_so', sourceRef: 'hybridBrain.respond: Promise.race(typedDecision, decisionHoldMs) → decisionLate' }, async () => {
+  const r = rig({ decide: () => QWEN, decideMs: 150, holdMs: 15 }); await r.ready();
+  const a = await r.ask('What is the capital of Australia?');
+  assert.equal(a.out, APPLE_SAID); assert.equal(a.route.answeredBy, 'apple'); assert.equal(a.route.decisionLate, true); assert.equal(a.route.tier, 'rules');
+  assert.match(String(a.route.reason), /took longer than 15 ms/);
+  assert.equal(r.asked.qwen.length, 0);
+  await wait(170);   // let the late decision land before the next proof
+});
+
+await provesAsync({ ...JUDGE, id: 'v688.p1b.a_turn_that_carries_a_read_takes_no_second_decision', sourceRef: 'hybridBrain.respond: context.hostRead → workingStateOf(context).webPassages ? qwen : apple (rules tier)' }, async () => {
+  const item = (kind: string) => ({ id: 'd1', kind, revision: 'r1', chars: 40, extent: 'full' as const });
+  // Web page text (the research state): Qwen answers from the pages; Apple is not asked, so he cannot hand it up again.
+  const w = rig({ decide: () => APPLE }); await w.ready();
+  const rw = await w.ask('Has Apple released a new MacBook this month?', { hostRead: 'Answer only from the page text below.', hostData: { text: '[W1] Synthetic page text.', items: [item('web-passage')] }, freshLookup: undefined, toolScope: 'none' });
+  assert.equal(w.decided.length, 0, 'no routing decision'); assert.equal(rw.route.answeredBy, 'qwen'); assert.equal(rw.route.tier, 'rules'); assert.equal(w.asked.apple.length, 0);
+  assert.equal(w.asked.qwen[0]!.ctx.hostRead, 'Answer only from the page text below.'); assert.equal((w.asked.qwen[0]!.ctx as { currentFactsExit?: boolean }).currentFactsExit, undefined, 'no hand-up is offered on a lookup’s own answer');
+  // Any other read: Apple answers from it as a light turn.
+  const m = rig({ decide: () => QWEN }); await m.ready();
+  const rm = await m.ask('Summarize this email.', { hostRead: 'Summarize the mail below.', hostData: { text: 'Synthetic mail text.', items: [item('mail-body')] }, freshLookup: undefined, toolScope: 'none' });
+  assert.equal(m.decided.length, 0); assert.equal(rm.route.answeredBy, 'apple'); assert.equal(rm.route.tier, 'rules'); assert.equal(rm.route.path, 'light');
+  assert.equal((m.asked.apple[0]!.ctx as { light?: boolean }).light, true); assert.equal(m.asked.qwen.length, 0);
+});
+
+await provesAsync({ ...JUDGE, id: 'v688.p1b.the_released_today_question_reaches_the_lookup_by_the_decision', sourceRef: 'senses/calendarRange.ts calendarReadRequest, calendarToolRequest; hybridBrain.respond: needsFreshInformation → freshLookup (webLookup.ts NEWS_CUE removed)' }, async () => {
+  const GEMINI = "what's this I hear about Gemini Hydrogen being released today?";
+  assert.ok(!calendarReadRequest(GEMINI), 'the calendar rule does not claim it'); assert.ok(!calendarToolRequest(GEMINI)); assert.equal(deterministicIntent(GEMINI), null);
+  const web = await import('../../src/utils/tai/browser/webLookup') as Record<string, unknown>;
+  assert.equal(web.freshNewsQuery, undefined, 'no news word list looks a turn up before routing');
+  const r = rig({ decide: () => FRESH_NEWS, lookup: () => WEB }); await r.ready();
+  const a = await r.ask(GEMINI);
+  assert.equal(r.decided.length, 1); assert.equal(r.lookups.length, 1); assert.equal(a.out, WEB); assert.notEqual(a.route.intent, 'calendar');
+  // The same words when the decision says not fresh: no lookup.
+  const n = rig({ decide: () => QWEN, lookup: () => WEB }); await n.ready();
+  await n.ask(GEMINI); assert.equal(n.lookups.length, 0);
+});
+
+await provesAsync({ ...JUDGE, id: 'v688.p1b.the_decision_record_carries_its_parts_and_runs_under_tys_guardrails', sourceRef: 'router.ts appleDecide (guardrails, parts), createTypedRouter (decisionParts); hybridBrain.respond route record' }, async () => {
+  // The decision's time as LocAI Senses split it reaches the turn record.
+  const parts = { queuedMs: 3, setupMs: 6, modelMs: 880, fields: 5, instructionChars: 190, guardrails: 'permissive-content-transformations' };
+  const r = rig({ decide: () => QWEN, parts, decideMs: 5 }); await r.ready();
+  const a = await r.ask('What is the capital of Australia?');
+  assert.deepEqual(a.route.decisionParts, parts); assert.equal(typeof a.route.decideMs, 'number');
+  // appleDecide asks LocAI Senses under Ty's guardrails setting, and maps what it answers.
+  const sent: Array<Record<string, any>> = [];
+  setNativeTransportForTests((async (_url: string, init?: { body?: string }) => {
+    const body = JSON.parse(String(init?.body ?? '{}')); sent.push(body);
+    const result = { values: { ...APPLE }, ms: 901, schemaValid: true, queuedMs: 2, setupMs: 4, modelMs: 890, fields: body.args.schema.fields.length, instructionChars: String(body.args.instructions).length, guardrails: body.args.guardrails ?? 'default' };
+    return new Response(`${JSON.stringify({ t: 'result', result, receipt: { resultClass: 'ok', osBuild: 'fixture', ms: 901 } })}\n`, { status: 200 });
+  }) as never);
+  const before = { ...modelConfigValues().apple };
+  try {
+    saveModelSection('apple', { ...before, guardrails: 'default' });
+    const d = await appleDecide('What is the capital of Australia?');
+    assert.equal(sent[0]!.op, 'decide'); assert.equal('guardrails' in sent[0]!.args, false, 'Default: nothing extra is sent');
+    assert.deepEqual(d.parts, { queuedMs: 2, setupMs: 4, modelMs: 890, fields: 5, instructionChars: sent[0]!.args.instructions.length, guardrails: 'default' }); assert.equal(d.ms, 901);
+    saveModelSection('apple', { ...before, guardrails: 'permissive-content-transformations' });
+    const p = await appleDecide('How do I crush this drum solo?');
+    assert.equal(sent[1]!.args.guardrails, 'permissive-content-transformations', 'the decision runs under Ty’s setting');
+    assert.equal(p.parts?.guardrails, 'permissive-content-transformations', 'and the record says what it ran under');
+    assert.deepEqual(sent[1]!.args.schema.fields.map((f: { name: string }) => f.name), ROUTER_SCHEMA.fields.map(f => f.name));
+  } finally { setNativeTransportForTests(null); resetModelConfigForTests(); }
+});
+
+/* ── item 4: an honest "I don't know" about Ty is an answer ── */
+await provesAsync({ ...OWN, id: 'v688.p1b.tys_desk_question_with_nothing_recalled_is_answered_honestly_no_cloud', sourceRef: 'hybridBrain.respond ownThings (decision intent memory, tier apple-model, nothing recalled): no cloudAuto, no non-answer catch' }, async () => {
+  const DESK = 'What am I building above my desk?';   // Ty's 11-21 turn (tai-mwqvf338-iqttmd): 14.5 s to an "I don't know" from the cloud
+  const ABOUT_TY: Values = { intent: 'memory', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+  const cloudRig = (o: RigOptions) => { const r = rig(o), cloud: string[] = []; const cloudAuto = async (_d: unknown, why: string) => { cloud.push(why); return why === 'route' ? null : 'The cloud does not know either.'; }; return { ...r, cloud, cloudAuto }; };
+  for (const honest of ['What are you building? Tell me and I will remember it?', "I'm not sure what you mean. I have nothing about what is above your desk."]) {
+    const r = cloudRig({ decide: () => ABOUT_TY, qwen: () => honest }); await r.ready();
+    const a = await r.ask(DESK, { cloudAuto: r.cloudAuto as never });
+    assert.equal(a.out, honest, 'the honest reply is the turn’s answer'); assert.equal(a.heard, honest);
+    assert.deepEqual(r.cloud, [], 'the private cloud is never asked'); assert.equal(a.route.ownThings, true); assert.equal(a.route.answeredBy, 'qwen');
+    assert.equal(a.routes.some(x => x.nonAnswer), false, 'no non-answer is recorded'); assert.equal(a.route.escalationReason, undefined);
+  }
+  // A memory was recalled for it: he had the facts, so a question back is still a non-answer and may go up.
+  const withMemory = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'Which project is that? Can you say more?' }); await withMemory.ready();
+  const rm = await withMemory.ask(DESK, { cloudAuto: withMemory.cloudAuto as never, memory: memory(1) });
+  assert.equal(rm.route.ownThings, undefined); assert.ok(withMemory.cloud.includes('qwen-non-answer'), 'the earlier catch still applies');
+  assert.equal(rm.out, 'The cloud does not know either.'); assert.equal(rm.routes.find(x => x.nonAnswer)?.nonAnswer.kind, 'clarifying');
+  // A question that is not about Ty's own things, nothing recalled: still caught.
+  const other = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'music-studio' }), qwen: () => 'What do you mean by building?' }); await other.ready();
+  const ro = await other.ask(DESK, { cloudAuto: other.cloudAuto as never });
+  assert.equal(ro.route.ownThings, undefined); assert.ok(other.cloud.includes('qwen-non-answer')); assert.equal(ro.out, 'The cloud does not know either.');
+  // A hand-up is still a hand-up on an own-things turn (LocAI looks it up).
+  const hands = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'NEEDS_WEB', lookup: () => WEB }); await hands.ready();
+  const rh = await hands.ask(DESK, { cloudAuto: hands.cloudAuto as never });
+  assert.equal(rh.out, WEB); assert.deepEqual(hands.cloud, []);
+});
+
+finishEvidenceSuite('v6.8.8 P1b — the fresh field, every turn judged by the typed decision, an honest answer about Ty · real hybrid brain and router, stand-in models');

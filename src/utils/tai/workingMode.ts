@@ -20,6 +20,13 @@ export function saveWorkingMode(value: WorkingMode) {
   if (!WORKING_MODES.some(m => m.value === value)) throw new Error('Choose a supported working mode.');
   taiPrefSet(KEY, value); revision++; for (const fn of listeners) fn();
 }
+/* v6.8.8 P1b (item 5): the working state the last turn's reply ran in (Auto's pick from the turn's state, or Ty's pin),
+   noted by the responders when they ask their model, so the working-mode control can show it. In memory only. */
+let lastWorkingState: WorkingProfile | null = null;
+export const lastWorkingStateRan = (): WorkingProfile | null => lastWorkingState;
+export function noteWorkingState(mode: WorkingProfile) { if (mode === lastWorkingState) return; lastWorkingState = mode; revision++; for (const fn of listeners) fn(); }
+/** For tests. */
+export function resetWorkingStateForTests() { lastWorkingState = null; }
 /* v6.8.8 P1a (item 4) — Auto picks the working state from LocAI's state, never from the owner's words. Cause: the old
    workingProfileFor read a keyword list ("trip", "parking", "inspect", "verify" …), which breaks Ty's rule against
    trigger-word lists. Each input below is something LocAI already knows about the turn; where one is not known on a

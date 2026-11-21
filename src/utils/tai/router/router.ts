@@ -10,6 +10,7 @@
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
+import { modelConfigValues } from '../modelConfig';
 
 /** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
 export const RULES_MAX_AGE_MS = 30_000;
@@ -19,7 +20,8 @@ import type { RouteDecision, TurnRouter } from '../brains/hybridBrain';
 import type { TaiResponderContext } from '../responder';
 import { calendarReadRequest } from '../senses/calendarRange';
 
-export interface DecideResult { values: Record<string, unknown>; ms: number }
+/** `parts` (v6.8.8 P1b item 3): the decision's time as LocAI Senses split it, and what it ran with. */
+export interface DecideResult { values: Record<string, unknown>; ms: number; parts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string } }
 /** `deskFact` (v6.8.7.3 D11): the desk's fact in words while the Desk Lab is live; the decision then also fills in `needs_desk_look`. */
 /** `hub` (v6.8.7.5 Gate 8): the Hub's fact line while its engine is registered with TAI; the decision then also fills in
  *  `work_size` (and `hub_request` / `hub_job` while TAI has Hub jobs of its own: `jobs`). */
@@ -31,10 +33,18 @@ export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: b
   if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs }) };
   return { instructions: base, schema: deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA };
 }
+/* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
+   the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
+   Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;
+   whether a typed decision is still refused under it is shown by the record, not assumed. */
 export const appleDecide: Decide = async (prompt, signal, deskFact, hub) => {
-  const { result } = await nativeInvoke<DecideResult & { schemaValid?: boolean }>('senses', 'appleModel', 'decide',
-    { prompt, ...decisionRequest(deskFact, hub), temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
-  return result;
+  let guardrails: string = 'default';
+  try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
+  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; schemaValid?: boolean; queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string }>('senses', 'appleModel', 'decide',
+    { prompt, ...decisionRequest(deskFact, hub), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
+  const parts = { ...(Number.isFinite(result.queuedMs) ? { queuedMs: result.queuedMs } : {}), ...(Number.isFinite(result.setupMs) ? { setupMs: result.setupMs } : {}), ...(Number.isFinite(result.modelMs) ? { modelMs: result.modelMs } : {}),
+    ...(Number.isFinite(result.fields) ? { fields: result.fields } : {}), ...(Number.isFinite(result.instructionChars) ? { instructionChars: result.instructionChars } : {}), ...(typeof result.guardrails === 'string' ? { guardrails: result.guardrails } : {}) };
+  return { values: result.values, ms: result.ms, ...(Object.keys(parts).length ? { parts } : {}) };
 };
 
 /** The keyword rules: the fallback tier, used only when Apple's typed decision is unavailable (Qwen answers either way;
@@ -71,7 +81,13 @@ export function keywordIntent(text: string): Intent {
  *  1.5 s per turn on the owner's Mac). Only short, clearly light turns: greetings and thanks, arithmetic, unit
  *  conversions and definitions. Anything that needs fresh information (today, now, news, prices, weather…) or names a
  *  LocAI action never matches, and the owner's pins still decide. Returns the intent, or null to use the router. */
-export const FRESH_WORDS = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
+/* v6.8.8 P1b (item 3): this list decides nothing about fresh information any more (the follow-up rule in
+   brains/hybridBrain.ts that read it is removed; needs_fresh_information comes from the typed decision). It is kept, no
+   longer exported, for one thing: a message that names any of these is not claimed by the three shape rules below
+   (arithmetic, a unit conversion, a definition), so it goes on to the typed decision instead of being answered as a
+   sum or a definition with no tools. Removing it here would let "how many meetings are in my schedule" read as a unit
+   conversion. Question for Ty in GATE_P1B. */
+const NOT_A_SIMPLE_SHAPE = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
 /** v6.8.6.3 Gate S round 2 (CORR-04): ordinary greetings and check-ins, as whole messages only ("Hi TAI, how is your day
  *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on the owner's Mac). Each alternative is a complete
  *  pleasantry; anything that continues into a request ("…, can you check my calendar") does not match. Checked before the
@@ -87,7 +103,7 @@ export function smallTalk(text: string): boolean {
 export function deterministicIntent(text: string): Intent | null {
   if (smallTalk(text)) return 'small-talk';
   const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/^(hey |hi |ok |okay )?tai[,!.]?\s*/, '');
-  if (!t || t.length > 120 || FRESH_WORDS.test(t)) return null;
+  if (!t || t.length > 120 || NOT_A_SIMPLE_SHAPE.test(t)) return null;
   if (/^(what('s| is)|calculate|compute)?\s*-?\d[\d.,]*\s*(\+|-|\*|x|×|times|plus|minus|divided by|over|\/)\s*-?\d[\d.,]*\s*\??$/.test(t)) return 'math';
   if (/^(convert\s+)?-?\d[\d.,]*\s*[a-z°]+\s+(to|in|into)\s+[a-z°]+\??$/.test(t) || /^how many [a-z ]{2,20} (are )?in (a |an |one |\d+ )?[a-z ]{2,20}\??$/.test(t)) return 'unit-conversion';
   if (/^(define|what does [a-z' -]{1,40} mean|what's the meaning of [a-z' -]{1,40})\b[^?]{0,50}\??$/.test(t)) return 'definition';
@@ -169,6 +185,6 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}) }, { decideMs: d.value.ms });
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) }, { decideMs: d.value.ms });
   };
 }

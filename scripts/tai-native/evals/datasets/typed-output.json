@@ -112,7 +112,7 @@
   }
  ],
  "router": {
-  "version": 1,
+  "version": 2,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -149,7 +149,7 @@
     {
      "name": "needs_fresh_information",
      "kind": "boolean",
-     "description": "True if the answer depends on current events, today, prices, weather or live data."
+     "description": "True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data."
     },
     {
      "name": "reasoning_depth",

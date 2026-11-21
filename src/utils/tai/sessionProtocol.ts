@@ -292,6 +292,24 @@ export interface TaiTurnRoute {
   preScreen?: 'question-word' | 'long' | 'specialist' | 'follow-up';
   arrangement?: 'parallel' | 'prescreen';
   decisionLate?: boolean;
+  /** v6.8.8 P1b (item 3): what else was using a model on this Mac when the typed decision was asked for, and the
+   *  decision's own time as LocAI Senses split it (waiting for its turn on LocAI Senses' main thread, building the schema
+   *  and session, the model's own time), with the size of what it was asked with and the guardrails it ran under. For
+   *  naming where the in-app decision's extra second goes; `preScreen` is only ever 'follow-up' from P1b on (state). */
+  decisionAlongside?: Array<'apple-answer' | 'qwen-head-start' | 'summary'>;
+  decisionParts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string };
+  /** v6.8.8 P1b (item 4): the typed decision calls this a question about Ty's own things (intent memory) and nothing was
+   *  recalled for it, so a reply that says so, or asks him, stood: no non-answer escalation, no cloud. */
+  ownThings?: boolean;
+  /** v6.8.8 P1b (item 1): the Apple profile this turn's reply ran in. `session`: 'profiles' is one native session with a
+   *  light and a tool profile; 'sessions' is the earlier pair of sessions (then `notRun` says why the profiles did not
+   *  run). `name`: the active profile (light or tool). `switched`: it differs from the profile of the Apple reply before
+   *  it in this conversation. `guardrails`: what the session ran under, as LocAI Senses reported it. */
+  appleProfile?: { session: 'profiles' | 'sessions'; name: 'light' | 'tool'; switched: boolean; guardrails: string; notRun?: string;
+    /** The light profile's hook refused a tool call, so this turn ran again in the tool profile. */
+    lightRefusedATool?: boolean };
+  /** v6.8.8 P1b (item 5): the working state this turn's reply ran in (Auto's pick from the turn's state, or Ty's pin). */
+  workingState?: string;
   /** v6.8.7.4 D1.1: `path` is the floor's reading of the turn (`light`: LocAI's own rule sent it straight to Apple);
    *  `headStart`: Qwen was started alongside the typed decision and then kept or dropped unheard; `earlyRoute`: the
    *  decision was begun on the partial transcript. */

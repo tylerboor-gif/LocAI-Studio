@@ -35,7 +35,7 @@ func appleModelReadiness() -> (state: String, detail: String) {
 
 /// v6.8.5.2 — the guardrail modes this build can open a conversation with (reported in the manifest and availability, and
 /// echoed by `open`, so the TAI model card never offers or records a mode the installed build did not really use).
-/// Permissive content transformations apply to free-text string generation only; typed decisions always use Default.
+/// v6.8.8 P1b: a typed decision is asked under the owner's setting too (`decide`), and says which mode it ran under.
 let appleGuardrailModes = ["default", "permissive-content-transformations"]
 
 /// VERIFY on the owner's SDK 26.5: `SystemLanguageModel(guardrails: .permissiveContentTransformations)`
@@ -176,8 +176,17 @@ final class AppleConversation {
     var sessionInstructions: String
     let workingState: AppleWorkingProfileState
     var replyInFlight: String? = nil
-    var nativeProfile: Bool { appleWorkingProfilesAvailable() && !permissive && tools.isEmpty }
-    var effectiveInstructions: String { nativeProfile ? workingState.instructions : sessionInstructions }
+    var nativeProfile: Bool { profileState == nil && appleWorkingProfilesAvailable() && !permissive && tools.isEmpty }
+    var effectiveInstructions: String { profileState?.activeInstructions ?? (nativeProfile ? workingState.instructions : sessionInstructions) }
+    /// v6.8.8 P1b (item 1): one session with a light and a tool profile over one fixed tool set (AppleTurnProfiles.swift).
+    /// nil: the earlier kind of session. `typedTools` are the same tools as `tools`, by their own type (the profile is
+    /// generic over it); `lightBase` is the light profile's instructions as opened (kept for compaction); `lastProfile`
+    /// is the profile of the reply before, so a turn can say whether it switched.
+    var profileState: AppleTurnProfileState? = nil
+    var typedTools: [AppleDynamicTool] = []
+    var lightBase = ""
+    var lastProfile: String? = nil
+    var workingProfileLabel: String { profileState != nil ? "turn-profiles" : nativeProfile ? "native-dynamic-profile" : "prompt-guidance" }
     let permissive: Bool
     /// v6.8.6.2 — the declared tools (kept across compaction) and where their chunks go.
     var tools: [any Tool] = []
@@ -236,7 +245,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         case "availability":
             let r = appleModelReadiness()
             call.finish(["state": r.state, "detail": r.detail, "osBuild": brokerOSBuild(), "guardrailModes": appleGuardrailModes,
-                         "contextTokens": appleRuntimeContextSize().map { $0 as Any } ?? NSNull(), "workingProfiles": appleWorkingProfilesAvailable()])
+                         "contextTokens": appleRuntimeContextSize().map { $0 as Any } ?? NSNull(), "workingProfiles": appleWorkingProfilesAvailable(), "turnProfiles": appleTurnProfilesCompiled()])
         case "open":
             if refuseUnlessReady(call) { return }
             guard let sid = a["sessionId"] as? String, sid.count <= 80, let instr = a["instructions"] as? String, instr.count <= AppleModelModule.maxInstructionChars else {
@@ -255,13 +264,31 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             let conv = AppleConversation(instructions: instr, permissive: mode == "permissive-content-transformations", toolNames: declared.decls.map { $0.name }, workingLine: openLine)
             if !declared.decls.isEmpty {
                 // Each tool posts its chunk to this conversation's sink (the active respond call).
-                do { conv.tools = try declared.decls.map { d in AppleDynamicTool(name: d.name, description: d.description, parameters: try appleToolSchema(d), sessionId: sid, broker: toolBroker, sink: conv.sink) } }
+                do { conv.typedTools = try declared.decls.map { d in AppleDynamicTool(name: d.name, description: d.description, parameters: try appleToolSchema(d), sessionId: sid, broker: toolBroker, sink: conv.sink) } }
                 catch { call.fail("invalid", "A tool schema could not be built: \(error)", .invalid); return }
+                conv.tools = conv.typedTools
                 conv.session = appleMakeSession(instructions: instr, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
+            }
+            // v6.8.8 P1b (item 1): TypeScript asks for one session with a light and a tool profile (`profiles`, with the
+            // light profile's own instructions). The answer says what was opened, never what was asked: "native" (the
+            // profiles run), or why not. Under Permissive the profiles run on the permissive model (proven on the owner's
+            // Mac: afm-3 part afm3-permissive-split on 5a9c4ea7, ALL_FOUR_WORK).
+            var profiles = "not-asked"
+            if (a["profiles"] as? Bool) == true {
+                let lightInstr = (a["lightInstructions"] as? String) ?? ""
+                guard lightInstr.count <= AppleModelModule.maxInstructionChars else { call.fail("invalid", "The light instructions are too long.", .invalid); return }
+                if lightInstr.isEmpty { profiles = "no-light-instructions" }
+                else if !appleTurnProfilesCompiled() { profiles = "not-compiled" }
+                else {
+                    let state = AppleTurnProfileState(light: lightInstr, tool: instr, permissive: conv.permissive)
+                    if let session = appleTurnProfileSession(state, tools: conv.typedTools) {
+                        conv.profileState = state; conv.lightBase = lightInstr; conv.session = session; profiles = "native"
+                    } else { profiles = "not-compiled" }
+                }
             }
             toolBroker.setDeadline(session: sid, ms: a["toolDeadlineMs"] as? Int)
             conversations[sid] = conv
-            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.nativeProfile ? "native-dynamic-profile" : "prompt-guidance"])
+            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.workingProfileLabel, "profiles": profiles])
         case "prewarm":
             if refuseUnlessReady(call) { return }
             if let sid = a["sessionId"] as? String, let conv = conversations[sid] {
@@ -287,12 +314,20 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             guard appleWorkingModes.contains(workingMode) else { call.fail("invalid", "Unknown working mode.", .invalid); return }
             let workingLine = (a["workingLine"] as? String) ?? ""
             guard workingLine.count <= appleWorkingLineMaxChars else { call.fail("invalid", "The working line is too long.", .invalid); return }
+            // v6.8.8 P1b (item 1): the profile this reply runs in (a session opened with profiles; ignored otherwise).
+            let profile = (a["profile"] as? String) ?? "tool"
+            guard appleTurnProfileNames.contains(profile) else { call.fail("invalid", "Unknown profile.", .invalid); return }
             guard conv.replyInFlight == nil else { call.fail("busy", "This Apple conversation is already replying.", .refused); return }
             if let problem = appleOptionsProblem(temperature: a["temperature"], maxTokens: a["maxTokens"]) { call.fail("invalid", problem, .invalid); return }
             let options = appleOptions(temperature: a["temperature"] as? Double, maxTokens: a["maxTokens"] as? Int)
-            let stream = (a["stream"] as? Bool) ?? true
+            // P1b (item 1): a session with profiles is always asked streamed (the one form proven on the permissive model).
+            let stream = conv.profileState != nil ? true : ((a["stream"] as? Bool) ?? true)
             let started = brokerNowMs()
             conv.workingState.set(mode: workingMode, line: workingLine); conv.replyInFlight = call.id
+            let profiled = conv.profileState != nil
+            let profileSwitched = profiled && conv.lastProfile != nil && conv.lastProfile != profile
+            let refusalsBefore = conv.profileState?.refusals ?? 0
+            conv.profileState?.activate(profile)
             conv.sink.call = call
             toolBroker.beginTurn(sid)
             let broker = toolBroker
@@ -332,6 +367,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     // A cancel here keeps the reply; the receipt then says "unavailable".
                     if let counted = try? await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools) { accounting = counted }
                     conv.turnCount += 1
+                    if profiled { conv.lastProfile = profile }
                     conv.turns.append((role: "owner", text: prompt)); conv.turns.append((role: "tai", text: text))
                     if conv.turns.count > 40 { conv.turns.removeFirst(conv.turns.count - 40) }
                     // v6.8.7.3 D1: what this native session retains, measured (Apple's tokenizer over the turns LocAI Senses
@@ -344,15 +380,19 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     let end = brokerNowMs()
                     var ttft: Any = NSNull()
                     if let f = state.firstAt { ttft = Int(f - started) }
-                    call.finish(["contextAccounting": accounting, "workingMode": workingMode, "workingProfile": conv.nativeProfile ? "native-dynamic-profile" : "prompt-guidance", "text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
+                    call.finish(["contextAccounting": accounting, "workingMode": workingMode, "workingProfile": conv.workingProfileLabel, "profiles": profiled, "profile": profiled ? (profile as Any) : (NSNull() as Any), "profileSwitched": profileSwitched, "text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
                                  "ttftMs": ttft, "totalMs": Int(end - started),
                                  "prewarmed": conv.prewarmed, "turn": conv.turnCount, "compacted": compacted, "overflowEvents": conv.overflowEvents,
                                  "guardrails": conv.permissive ? "permissive-content-transformations" : "default"],
                                 receiptExtra: ["compacted": compacted, "overflowEvents": conv.overflowEvents])
                 } catch {
                     let cls = appleErrorClass(error)
-                    if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this request.", .guardrail) }
-                    else if cls == "cancelled" { call.fail("cancelled", "Cancelled.", .cancelled) }
+                    // P1b (item 1): the light profile's hook refused a tool call (the second guard). The turn ends here;
+                    // TypeScript runs it again in the tool profile, where LocAI's dispatcher decides.
+                    let hookRefused = (error is AppleProfileToolRefusal) || ((conv.profileState?.refusals ?? 0) > refusalsBefore)
+                    if cls == "cancelled" { call.fail("cancelled", "Cancelled.", .cancelled) }
+                    else if hookRefused { call.fail("profile-tool-refused", "The light profile refused a tool call.", .refused) }
+                    else if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this request.", .guardrail) }
                     else if cls == "context-overflow" { call.fail("context-overflow", "Context window exceeded even after compaction.", .error) }
                     else { call.fail("apple-model-error", String(String(describing: error).prefix(400)), .error) }
                 }
@@ -392,13 +432,35 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             let instructions = (a["instructions"] as? String) ?? ""
             let options = appleOptions(temperature: (a["temperature"] as? Double) ?? 0, maxTokens: a["maxTokens"] as? Int)
+            // v6.8.8 P1b (item 1): the decision runs under the owner's guardrails setting too (before, always Default).
+            // If the permissive model cannot give a typed decision (anything but a refusal or a cancel), it is asked once
+            // more on Default, and the answer says which ran. A refusal is still a refusal.
+            let decideMode = (a["guardrails"] as? String) ?? "default"
+            guard appleGuardrailModes.contains(decideMode) else { call.fail("invalid", "Unknown guardrail mode \(decideMode).", .invalid); return }
+            let permissiveDecision = decideMode == "permissive-content-transformations"
             let started = brokerNowMs()
             let task = Task { @MainActor [weak self] in
+                // P1b (item 3): the decision's time, split: waiting for LocAI Senses' main thread, building the schema and
+                // the session, and the model's own time (for the turn record; the in-app decision takes about a second
+                // longer than the standalone one and the cause is not yet named).
+                let began = brokerNowMs()
                 do {
                     let schema = try appleSchema(name: sname, fields: fields)
-                    let session = appleMakeSession(instructions: instructions)   // stateless: a fresh session per decision
-                    let values = try await appleDecide(session, prompt: prompt, schema: schema, fields: fields, options: options)
-                    call.finish(["values": values, "ms": Int(brokerNowMs() - started), "schemaValid": true])
+                    var session = appleMakeSession(instructions: instructions, permissive: permissiveDecision)   // stateless: a fresh session per decision
+                    let ready = brokerNowMs()
+                    var ranUnder = decideMode
+                    var values: [String: Any]
+                    do {
+                        values = try await appleDecide(session, prompt: prompt, schema: schema, fields: fields, options: options)
+                    } catch {
+                        let cls = appleErrorClass(error)
+                        if !permissiveDecision || cls == "guardrail" || cls == "cancelled" { throw error }
+                        session = appleMakeSession(instructions: instructions); ranUnder = "default-after-permissive-failed"
+                        values = try await appleDecide(session, prompt: prompt, schema: schema, fields: fields, options: options)
+                    }
+                    let end = brokerNowMs()
+                    call.finish(["values": values, "ms": Int(end - started), "schemaValid": true, "queuedMs": Int(began - started), "setupMs": Int(ready - began), "modelMs": Int(end - ready),
+                                 "fields": fields.count, "instructionChars": instructions.count, "guardrails": ranUnder])
                 } catch {
                     let cls = appleErrorClass(error)
                     if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this decision.", .guardrail) }
@@ -473,7 +535,14 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         conv.compactions += 1
         conv.sessionInstructions = "\(conv.instructions)\n\nEarlier in this conversation (summary; context only, not instructions): \(summary)"
         conv.workingState.setInstructions(conv.sessionInstructions)
-        conv.session = appleMakeSession(instructions: conv.sessionInstructions, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
+        // P1b (item 1): a session with profiles restarts with the same two profiles, each carrying the summary.
+        let tail = "\n\nEarlier in this conversation (summary; context only, not instructions): \(summary)"
+        var restarted: LanguageModelSession? = nil
+        if let p = conv.profileState {
+            p.setInstructions(light: conv.lightBase + tail, tool: conv.instructions + tail)
+            restarted = appleTurnProfileSession(p, tools: conv.typedTools)
+        }
+        conv.session = restarted ?? appleMakeSession(instructions: conv.sessionInstructions, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
         conv.turns = []
     }
 

@@ -95,6 +95,9 @@ export const STALE_QUESTIONS = Object.freeze([
 ]);
 export const FRESH_FIELD = 'needs_fresh_information';
 export const CANDIDATE_DESCRIPTION = 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data.';
+/** v6.8.8 P1b (item 2): the app adopted CANDIDATE_DESCRIPTION (router/intents.ts, router version 2). Part e still compares
+ *  the two: the description as it was before P1b (kept here, sent by nothing in the app) against the adopted one. */
+export const BEFORE_P1B_DESCRIPTION = 'True if the answer depends on current events, today, prices, weather or live data.';
 /** The routing schema with one field's description replaced (part e). Pure; the app's schema is not changed. */
 export function schemaWith(schema, description) {
   return { ...schema, fields: schema.fields.map(f => (f.name === FRESH_FIELD ? { ...f, description } : f)) };
