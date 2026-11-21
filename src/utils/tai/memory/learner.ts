@@ -28,8 +28,9 @@ export async function learnFromTurn(turnId: string, text: string): Promise<TaiMe
   if (!c) return null;
   // v6.8.6.2 Gate B — an explicit "remember …" is capability `memory.remember` (create, Run freely: the v6.8.5 behavior).
   const run = await dispatchCapability<{ memory: TaiMemory; duplicate: boolean }>({ id: 'memory.remember', args: { text: c.text, kind: c.kind }, requestedBy: 'owner-intent', turnId, why: 'Remember what you asked',
-    exec: async () => { const r = await memoryPut({ text: c.text, kind: c.kind, source: 'tai-learned', sourceRefs: [`turn:${turnId}`] }, { by: 'tai', turnRef: turnId }); return { value: r, evidence: { memoryId: r.memory.id, duplicate: r.duplicate } }; } });
+    // v6.8.8 Gate M: during a scripted run the launcher learns nothing and says so (`skipped`, no memory, no error).
+    exec: async () => { const r = await memoryPut({ text: c.text, kind: c.kind, source: 'tai-learned', sourceRefs: [`turn:${turnId}`] }, { by: 'tai', turnRef: turnId }); return { value: r, evidence: { memoryId: r.memory?.id ?? null, duplicate: r.duplicate, ...(r.skipped ? { skipped: r.skipped } : {}) } }; } });
   if (run.status !== 'ran') { if (run.error) throw run.error; return null; }
   const r = run.result!.value;
-  return r.duplicate ? null : r.memory;
+  return r.duplicate || !r.memory ? null : r.memory;
 }

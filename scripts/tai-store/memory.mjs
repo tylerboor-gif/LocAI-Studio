@@ -34,6 +34,20 @@ const MAX_EPISODES = 500;
 // only citing an Activity Ledger entry whose current outcome is verified (`isVerifiedActivity`). Anything else is refused.
 export const MEMORY_BACKENDS = Object.freeze(['apple-nl', 'keyword', 'browser']);
 const MAX_TEXT = 2000, MAX_MEMORIES = 10000, EMBED_BATCH = 32;
+/* v6.8.8 Gate M (item 1) — scripted windows. Cause (Ty's transcripts of 2026-11-21): TAI's memory learned from LocAI's
+   own scripted runs and repeated them as Ty's words ("three shelves above the studio desk for the small synths…" is
+   sentence 16 of the speed check). Nothing marked a scripted conversation: the speed check types through the real
+   composer and the voice probes have Ty speak scripted lines into a real conversation, so the noticer kept their turns
+   and a summary (an episode, 'known', never fading), and every use TAI made of a memory during them reinforced it.
+   The probe kit and the speed check now open a window (who opened it and when; timestamps only, never text) and close
+   it when they end; an open window closes itself after SCRIPTED_MAX_MS. For a conversation that started inside one:
+   session-ended queues nothing for the noticer, and 'used' with reinforce or confirmed is refused; while one is open,
+   a put by 'tai' is refused. Each refusal is one "TAI learned" line. Ty's own actions (an owner put, an edit, a delete,
+   a correction) are never refused. The memory probe's own marked records (PROBE_MARKER) are exempt. */
+export const SCRIPTED_BY = Object.freeze(['probe-kit', 'speed-check']);
+export const SCRIPTED_MAX_MS = 2 * 3_600_000;
+export const SCRIPTED_SKIPPED = 'Skipped: a scripted run';
+const SCRIPTED_KEEP = 50;
 // v6.8.7.4 D3 — the handover note: one row of its own kind ('handover') in this store, not a memory. TAI writes it for
 // himself after a conversation (src/utils/tai/memory/handoverNote.ts); it READS memories and is never one: list, search,
 // recall, the counts, noticing and the generic edit routes never see it. Only /tai/memory/handover reads and writes it.
@@ -155,6 +169,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
 
   function put(m, { by = 'owner', turnRef = null } = {}) {
     const v = validate(m);
+    // Gate M: what TAI would learn by himself while a scripted run is going on is not learned (never the owner's own put).
+    if (by === 'tai' && scriptedOpenNow() && !probeRef(turnRef)) { skipScripted('tai', turnRef); return { memory: null, duplicate: false, skipped: 'scripted-run' }; }
     if (v.source === 'tai-verified') {
       if (by !== 'verifier') throw invalid('Only LocAI’s verifier writes a verified-outcome memory.');
       const cited = v.refs.filter(r => r.startsWith('activity:')).map(r => r.slice('activity:'.length));
@@ -242,16 +258,79 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     for (const r of due) remove(r.id, { by: 'fade', action: 'expired' });
     return due.length;
   }
-  /** One button: forget everything TAI merely noticed. */
+  /* v6.8.8 Gate M (item 2) — the forget button forgets everything TAI picked up by himself. Cause: it removed tier
+     'noticed' only, so a noticed memory that had been reinforced twice (now 'known', never fading) and every conversation
+     summary (an episode, 'known' from the start) survived it; both are source 'tai-noticed'. Now every live memory of
+     that source goes, whatever its tier, episodes included, except one Ty himself asked TAI to remember in so many
+     words (a noticed memory he then said "remember…" about is promoted to 'core', and no 'tai-learned' copy is made of
+     it: promoteToCore). 'owner', 'tai-learned', 'imported' and 'tai-verified' memories stay. */
+  const PICKED_UP = "deleted_at IS NULL AND source = 'tai-noticed' AND tier != 'core' AND kind != 'handover'";
+  /** What the forget button would remove: noticed, now counted as known, and conversation summaries. */
+  function pickedUpCounts() {
+    const r = db.prepare(`SELECT SUM(kind != 'episode' AND tier = 'noticed') AS noticed, SUM(kind != 'episode' AND tier != 'noticed') AS known, SUM(kind = 'episode') AS episodes FROM memories WHERE ${PICKED_UP}`).get();
+    return { noticed: r.noticed ?? 0, known: r.known ?? 0, episodes: r.episodes ?? 0 };
+  }
+  /** One button: forget everything TAI picked up by himself (Gate M). */
   function forgetNoticed({ by = 'owner' } = {}) {
-    const all = db.prepare("SELECT id FROM memories WHERE deleted_at IS NULL AND tier = 'noticed'").all();
-    for (const r of all) remove(r.id, { by });
-    return { removed: all.length };
+    const counts = pickedUpCounts();
+    const all = db.prepare(`SELECT id FROM memories WHERE ${PICKED_UP}`).all();
+    let removed = 0;
+    for (const r of all) if (remove(r.id, { by }).removed) removed++;
+    return { removed, ...counts };
+  }
+
+  // ── v6.8.8 Gate M (item 1): scripted windows (see SCRIPTED_BY) ─────────────────────────────────────────────
+  /** The windows kept (newest last). An open window older than SCRIPTED_MAX_MS is closed at its limit, here. */
+  function scriptedWindows() {
+    const t = now(), kept = setting('scriptedWindows', []);
+    let changed = false;
+    const ws = (Array.isArray(kept) ? kept : []).filter(w => w && typeof w.id === 'string' && Number.isFinite(w.startedAt)).map(w => {
+      if (w.endedAt == null && t - w.startedAt >= SCRIPTED_MAX_MS) { changed = true; return { ...w, endedAt: w.startedAt + SCRIPTED_MAX_MS, timedOut: true }; }
+      return w;
+    });
+    if (changed) setSetting('scriptedWindows', ws);
+    return ws;
+  }
+  function openScripted(by) {
+    if (!SCRIPTED_BY.includes(by)) throw invalid(`by must be one of ${SCRIPTED_BY.join(', ')}.`);
+    const w = { id: `sw-${randomBytes(6).toString('hex')}`, by, startedAt: now(), endedAt: null };
+    setSetting('scriptedWindows', [...scriptedWindows(), w].slice(-SCRIPTED_KEEP));
+    return w;
+  }
+  /** Close one window by its id (closing a closed or unknown one changes nothing). */
+  function closeScripted(id) {
+    const ws = scriptedWindows(), w = ws.find(x => x.id === String(id ?? ''));
+    if (!w) return null;
+    if (w.endedAt == null) { w.endedAt = now(); setSetting('scriptedWindows', ws); }
+    return w;
+  }
+  const scriptedOpenNow = () => scriptedWindows().some(w => w.endedAt == null);
+  /** Whether a conversation that started at `at` started inside a window (it is a scripted conversation). */
+  function startedScripted(at) {
+    const t = Number(at);
+    return Number.isFinite(t) && scriptedWindows().some(w => t >= w.startedAt && t <= (w.endedAt ?? Infinity));
+  }
+  const probeRef = (ref) => typeof ref === 'string' && ref.startsWith(PROBE_MARKER);
+  /** One "TAI learned" line per refusal: no memory, no text but the fixed line. */
+  const skipScripted = (by, ref = null) => logLearned('skipped', '', null, SCRIPTED_SKIPPED, by, typeof ref === 'string' ? ref.slice(0, 120) : null);
+  /** A finished conversation for the noticer: skipped (and logged) when it started inside a window. The memory probe's
+   *  own marked session is never skipped. */
+  function scriptedSession(session) {
+    const id = String(session?.sessionId ?? '');
+    if (probeRef(id) || !startedScripted(session?.startedAt)) return false;
+    skipScripted('noticer', `session:${id.slice(0, 110)}`);
+    return true;
   }
   /** TAI used these memories in a reply. `reinforce`: the owner's next turn was not a correction. `confirmed`: TAI
    *  checked a noticed memory in passing (he does that once). */
-  function noteUse(ids, { reinforce: doReinforce = false, confirmed = false, turnRef = null } = {}) {
+  function noteUse(ids, { reinforce: doReinforce = false, confirmed = false, turnRef = null, sessionStartedAt = null } = {}) {
     const out = [];
+    // Gate M: no reinforcement and no confirming from a scripted conversation (it never corrects TAI). Without the
+    // conversation's start, the safer reading: refused while a window is open. The memory probe's own turns are exempt.
+    if ((doReinforce || confirmed) && !probeRef(turnRef) && (sessionStartedAt != null && Number.isFinite(Number(sessionStartedAt)) ? startedScripted(sessionStartedAt) : scriptedOpenNow())) {
+      skipScripted('tai', turnRef);
+      return Object.assign(out, { skipped: 'scripted-run' });
+    }
     for (const id of (Array.isArray(ids) ? ids : []).slice(0, 24)) {
       const m = get(String(id));
       if (!m || m.deletedAt || m.kind === HANDOVER_KIND) continue;
@@ -531,6 +610,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         if (p === 'learned') { json(200, { log: learnedLog(Number(url.searchParams.get('limit')) || 100, { tier: url.searchParams.get('tier') }) }); return true; }
         if (p === 'export') { json(200, exportAll()); return true; }
         if (p === 'handover') { json(200, { note: handoverGet() }); return true; }
+        if (p === 'scripted') { json(200, { windows: scriptedWindows(), open: scriptedOpenNow() }); return true; }
+        if (p === 'forget-noticed') { json(200, pickedUpCounts()); return true; }
         json(404, { error: 'unknown memory route' }); return true;
       }
       const { body, error } = await readBoundedJson(req, 6 * 1024 * 1024);
@@ -540,7 +621,13 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       if (p === 'update') { json(200, { memory: update(String(body?.id ?? ''), { text: body?.text, kind: body?.kind }) }); return true; }
       if (p === 'remove') { json(200, remove(String(body?.id ?? ''))); return true; }
       if (p === 'search') { json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null })); return true; }
-      if (p === 'used') { json(200, { memories: noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null }) }); return true; }
+      if (p === 'used') { const memories = noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null }); json(200, { memories: [...memories], ...(memories.skipped ? { skipped: memories.skipped } : {}) }); return true; }
+      // Gate M: the probe kit and the speed check open a window when they start and close it when they end.
+      if (p === 'scripted') {
+        if (body?.action === 'open') { json(200, { window: openScripted(body?.by) }); return true; }
+        if (body?.action === 'close') { json(200, { window: closeScripted(body?.id) }); return true; }
+        throw invalid('action must be open or close.');
+      }
       if (p === 'correct') { json(200, correct(String(body?.id ?? ''), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'forget-noticed') { json(200, forgetNoticed()); return true; }
       if (p === 'probe-expire') { json(200, probeExpire(String(body?.id ?? ''))); return true; }
@@ -553,7 +640,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

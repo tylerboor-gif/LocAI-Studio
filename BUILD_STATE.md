@@ -1,3 +1,12 @@
+# v6.8.8 Gate M - TAI's memory learns only from Ty, plus five small probe fixes (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · owner check pending)
+
+Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_M.md`.
+
+- **Changed:** scripted windows on the launcher (`/tai/memory/scripted`; the probe kit's `runStage` and the speed check open and close them): a conversation that started inside one feeds no noticed memory or episode, reinforces nothing, and TAI's own "remember" puts are refused while one is open, each refusal logged as "Skipped: a scripted run"; the forget button removes everything TAI picked up by himself (any tier, summaries included; a noticed memory Ty later asked to remember is core and kept) and the confirm shows counts first; `route.memory.scores` (raw similarity, two decimals, same order as `ids`); probe fixes: `desk2-where-to-start` out of `open-1` and `talk-1`, `afm2-picture-compare` is a question, a `--only` run has its own receipt comment, `talk-lib.mjs` paths corrected.
+- **Not done:** item 4d. The planner's premise was wrong: the quick lane strips comments before reading paths, so a one-line comment naming `entry.tsx` changes nothing; the layout tests' `entry.tsx` stays UNCOVERED. Left for the planner.
+- **Tests:** new `tests/live-session/v688-gate-m-memory.ts` (in `V688_REGRESSIONS`), `scripts/probe/gate-m.test.mjs`; changed to the new promises, none weakened: `v6873-memory-screen.tsx`, `afm-2`, `k2-probe-truth`, `open-1`, `talk-1` script tests; two checks in `v6873-memory-tiers.ts` now really await their async body. Test results are filled in the gate report by the builder.
+- **Next owner step:** Ty's Gate M check (about 5 minutes, no spend), end of GATE_M.
+
 # v6.8.8 Gate K2 - probe truth and cleanup (BUILT · both slices (items 1 to 9); the candidate is the branch tip named in the session report · Linux only · NOT RELEASED · NOT QUALIFIED)
 
 Branch `claude/zealous-lamport-joay5y`. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_K2.md`.

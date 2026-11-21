@@ -1,4 +1,6 @@
-# v6.8.8 - U3 built, waiting on Checkpoint U3; P0 built, waiting on Checkpoint P0; U2 built, waiting on Checkpoint U2; D2 (handling a copy) built (Linux only, Checkpoint D2 pending); Gate C and D1R built, owner checks pending; Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
+# v6.8.8 - Gate M built (Linux only, owner check pending); U3 built, waiting on Checkpoint U3; P0 built, waiting on Checkpoint P0; U2 built, waiting on Checkpoint U2; D2 (handling a copy) built (Linux only, Checkpoint D2 pending); Gate C and D1R built, owner checks pending; Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
+
+**NOT RELEASED · NOT QUALIFIED.** Gate M (TAI's memory learns only from Ty: scripted runs, the speed check and probe stages, never feed it; the forget button forgets everything TAI picked up by himself; recall scores on the route; five small probe fixes, 4d not done) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. The candidate is the branch tip named in the session report. Nothing here is owner-Mac acceptance. Detail: [GATE_M](docs/build-contract/v6.8.8/GATE_M.md). Next owner step: Ty's Gate M check (about 5 minutes, no spend).
 
 **NOT RELEASED · NOT QUALIFIED.** K2 (probe truth and cleanup: `--only <step>`, stage `open-1`, answer's time per turn, side-by-side cannot pass empty, "Where do I start?" counts an object look, sides receipt, hand-over size, preflight claims, Workbench picker) is built, both slices (items 1 to 9); the candidate is the branch tip named in the session report. Item 9: one row per capability on TAI › What TAI can do, none that contradicts itself. Linux only. Detail: [GATE_K2](docs/build-contract/v6.8.8/GATE_K2.md). Next owner step: stage `open-1` after Gate U4 (`npm run probe -- --stage open-1 --sha <tip>`).
 
@@ -30,12 +32,14 @@ Questions for Ty: (1) U3 item 1: keep the narrower rule (only a turn still owed 
 
 **U1 part 1** ([GATE_U1](docs/build-contract/v6.8.8/GATE_U1.md)), TAI's own screens, built on the branch, Linux-checked only, owner check pending: Mini TAI names what TAI is doing (no stale "Simulation · completed"); an accepted, rejected or stopped Hub job leaves Today at once (Activity history keeps it); "Said by your automations" moved to Automations and the Vision fold shows once; Apple Cloud is one three-way choice; older switches on those panels are the shared Toggle.
 
-Read: [GATE_K2](docs/build-contract/v6.8.8/GATE_K2.md) (probe truth and cleanup) · [GATE_P0](docs/build-contract/v6.8.8/GATE_P0.md) (Dynamic Profiles probe, any-size picture, side-by-side, Checkpoint P0) · [GATE_U2](docs/build-contract/v6.8.8/GATE_U2.md) (how TAI takes and answers a turn, Checkpoint U2) · [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md) (handling a copy, Checkpoint D2) · [GATE_D1R](docs/build-contract/v6.8.8/GATE_D1R.md) (capture from the hand, Checkpoint D1R) · [GATE_S](docs/build-contract/v6.8.8/GATE_S.md) (the Hub's save: cause, measurement, probe stage) · [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
+Read: [GATE_M](docs/build-contract/v6.8.8/GATE_M.md) (TAI's memory learns only from Ty, Gate M check) · [GATE_K2](docs/build-contract/v6.8.8/GATE_K2.md) (probe truth and cleanup) · [GATE_P0](docs/build-contract/v6.8.8/GATE_P0.md) (Dynamic Profiles probe, any-size picture, side-by-side, Checkpoint P0) · [GATE_U2](docs/build-contract/v6.8.8/GATE_U2.md) (how TAI takes and answers a turn, Checkpoint U2) · [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md) (handling a copy, Checkpoint D2) · [GATE_D1R](docs/build-contract/v6.8.8/GATE_D1R.md) (capture from the hand, Checkpoint D1R) · [GATE_S](docs/build-contract/v6.8.8/GATE_S.md) (the Hub's save: cause, measurement, probe stage) · [GATE_D1](docs/build-contract/v6.8.8/GATE_D1.md) (the cut-out fix, guided capture, the turntable, Checkpoint D1) · [GATE_0B](docs/build-contract/v6.8.8/GATE_0B.md) · [GATE_D0](docs/build-contract/v6.8.8/GATE_D0.md) (what decides "no-foreground" and "too-big", the measuring switch, the probe stage, test results, Checkpoint D0) ·
 [GATE_0](docs/build-contract/v6.8.8/GATE_0.md) ·
 [build plan](docs/build-contract/v6.8.8/LocAI_v6_8_8_BUILD_PLAN_LOCKED_2026-11-19.md) ·
 the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_RESULT](docs/build-contract/v6.8.7.5/GRID_RESULT.md) (v6.8.7.5 status lives there, not here).
 
 ## Next steps
+
+M. Ty runs the Gate M check (end of GATE_M, about 5 minutes, no spend).
 
 K2. After Gate U4 lands, Ty runs `npm run probe -- --stage open-1 --sha <tip>` (no owner step of its own).
 
@@ -65,6 +69,10 @@ U2. Ty runs Checkpoint U2: (1) GitHub Desktop › claude/zealous-lamport-joay5y 
 
 ## Questions for Ty
 
+- **Gate M item 2: a noticed memory Ty later said "remember…" about is kept by the forget button (it is core now). Forget those too?**
+- **Gate M item 1: a conversation already open when the speed check or a stage starts is not scripted and can still be noticed. Also mark a conversation scripted if any of its turns falls inside a window?**
+- **Gate M item 4d: the layout tests' `entry.tsx` stays UNCOVERED whatever the comment says (the lane strips comments). Name the entry path in code, or teach the lane?**
+- **Gate M: the thread carry (`memory/thread.ts`) can still bring a scripted conversation's last two turns into a real conversation started within four hours of it. Leave it?**
 - **U4 (a): with web pages off, a current question Qwen hands up costs one short extra Qwen call. Keep that, or check the switch first and not offer Qwen the hand-up (one launcher read per Qwen turn)?**
 - **U4 (b): if `light-facts` says `FACT_RIGHT_UNDER_BOTH_LINES`, or the plain fact is still handed up under the new line, the line was not the cause. Next would be adding "answer a plain fact yourself", which needs room the light prompt does not have today. Go ahead then?**
 - **Gate C (a): the Ambient listening card's own switch is still the older drawing while "Also answer to Hey Ty" under it is the shared round Toggle. Convert Ambient listening too (it also appears in Calm motion, Show horizon and the Hub's switches)?**

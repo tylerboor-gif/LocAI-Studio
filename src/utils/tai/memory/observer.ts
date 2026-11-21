@@ -53,7 +53,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         if (!recall || !reply || reply.role !== 'assistant') return;
         const usedNow = usedMemories(reply.generatedText, recall.items);
         const confirmed = usedNow.find(m => m.confirm);
-        if (confirmed) later(() => used([confirmed.id], { confirmed: true, turnRef: recall.turnId }));
+        if (confirmed) later(() => used([confirmed.id], { confirmed: true, turnRef: recall.turnId, sessionStartedAt: s.startedAt }));
         const open = usedNow.filter(m => m.tier !== 'core');
         pending = open.length ? { ids: open.map(m => m.id), target: confirmed?.id ?? open[0]!.id } : null;
         return;
@@ -64,7 +64,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
       if (was) {
         const c = correctionOf(text);
         if (c && was.target) { const target = was.target; later(() => correct(target, c.kind === 'replace' ? c.replacement : null, e.turnId)); return; }   // a correction is not also something to remember
-        later(() => used(was.ids, { reinforce: true, turnRef: e.turnId }));
+        later(() => used(was.ids, { reinforce: true, turnRef: e.turnId, sessionStartedAt: s.startedAt }));   // v6.8.8 Gate M: a scripted conversation reinforces nothing
       }
       later(() => learn(e.turnId, text));
     },

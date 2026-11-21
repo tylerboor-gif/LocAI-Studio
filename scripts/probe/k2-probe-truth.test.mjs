@@ -66,17 +66,19 @@ test('side-by-side: Ty\'s empty run (looks 1, every count 0) is not a pass; each
   assert.equal(appleErrorOf({}), null);
 });
 
-test('side-by-side: the wait ends when Apple was put every look and answered none, and never on zero marks', async () => {
+// v6.8.8 Gate M (item 4b) replaced the 20-minute wait with a question; what K2 promised about the result still holds.
+test('side-by-side: after Ty answers y, Apple put every look and answering none says why, and zero marks never pass', async () => {
   const empty = { looks: 2, qwenAsked: 2, qwenAnswered: 0, qwenMarked: 0, appleAsked: 2, appleAnswered: 0, appleMarked: 0, appleFailed: 2, appleErrorUnavailable: 2 };
   let t = 0, reads = 0;
-  const ctx = { ask: async () => assert.fail('no question'), now: () => t, sleep: async (ms) => { t += ms; }, out: { write() {} } };
+  const ctx = { ask: async () => 'y', now: () => t, sleep: async (ms) => { t += ms; }, out: { write() {} } };
   let out = await runCompare(ctx, { read: async () => { reads++; return { metrics: empty }; } });
   assert.deepEqual([out.code, out.detail, reads], ['APPLE_DID_NOT_ANSWER', { appleError: 'UNAVAILABLE' }, 1]);
-  // Apple answered, nothing marked yet: it keeps waiting (it would have stopped at once before), then reads the marks.
-  const unmarked = { ...row, appleMarked: 0, qwenMarked: 0 }, rows = [unmarked, unmarked, row];
-  t = 0; reads = 0;
-  out = await runCompare(ctx, { read: async () => { reads++; return { metrics: rows.length ? rows.shift() : row }; } });
-  assert.deepEqual([out.code, reads], ['MARKED', 3]);
+  // Apple answered, nothing marked: never a pass.
+  reads = 0;
+  out = await runCompare(ctx, { read: async () => { reads++; return { metrics: { ...row, appleMarked: 0, qwenMarked: 0 } }; } });
+  assert.deepEqual([out.status, out.code, reads], ['not-run', 'NO_MARKED_ANSWER_FROM_EITHER_MODEL', 1]);
+  out = await runCompare(ctx, { read: async () => ({ metrics: row }) });
+  assert.equal(out.code, 'MARKED');
 });
 
 // ── item 5 ──────────────────────────────────────────────────────────────────────────────────────────────────

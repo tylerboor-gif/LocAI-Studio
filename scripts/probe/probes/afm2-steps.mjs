@@ -150,13 +150,10 @@ export async function runPcc(ctx, { invokeSenses = senses } = {}) {
 
 // ── picture-compare ─────────────────────────────────────────────────────────────────────────────────────────────
 export const COMPARE_FIELDS = ['looks', 'appleScaled', 'qwenAsked', 'qwenAnswered', 'qwenMarked', 'qwenRight', 'qwenMedianMs', 'qwenWorstMs', 'appleAsked', 'appleAnswered', 'appleMarked', 'appleRight', 'appleMedianMs', 'appleWorstMs', 'appleFailed'];
-export const COMPARE_WAIT_MS = 20 * 60_000;
 /* v6.8.8 K2 (item 4) — the side-by-side cannot pass empty. Cause: on Ty's run the step returned pass MARKED with looks 1
    and every answered, marked and right count 0: "every answered answer is marked" held for zero answers. Done now also
-   needs at least one marked answer from each model. The wait also ends when Apple was put every look and answered none
-   (nothing more can come; the receipt says why). */
+   needs at least one marked answer from each model. (Gate M replaced K2's 20-minute wait with a question: runCompare.) */
 const ERROR_KEY = /^appleError[A-Z][A-Za-z0-9]{0,29}$/;
-const appleGaveUp = r => r && r.appleAsked > 0 && r.appleAsked >= r.looks && !(r.appleAnswered > 0);
 const compareDone = r => r && r.appleAsked > 0 && r.appleMarked >= r.appleAnswered && r.qwenMarked >= r.qwenAnswered && r.appleMarked >= 1 && r.qwenMarked >= 1;
 /** Apple's most frequent error code in the row (`appleErrorGuardrailRefusal` → `GUARDRAIL_REFUSAL`), or null. Pure. */
 export function appleErrorOf(row) {
@@ -178,21 +175,28 @@ export function compareResult(row) {
   return { status: 'pass', code: compareDone(metrics) ? 'MARKED' : 'PARTLY_MARKED', metrics };
 }
 
+/* v6.8.8 Gate M (item 4b) — a question, like the desk-3 steps (desk-lib.mjs askThenRead). Cause: the step polled for
+   up to 20 minutes and never said that the Workbench's table appears only once desk looks exist
+   (src/components/insights/PictureCompare.tsx returns nothing without them), so Ty waited at an empty Workbench. It now
+   prints what to do first (the looks), then the Workbench path, asks Ty to type y when every answer is marked (s to
+   skip), and then reads the row once. Without Ty at the keyboard (--no-ask) it reads once, as before. */
+export const COMPARE_STEPS = Object.freeze([
+  'THIS STEP IS WAITING FOR YOU. About 10 minutes, no spend.',
+  "1. In a conversation with the Desk Lab on, point at three or four objects one at a time and ask 'what is this?'; let TAI answer each.",
+  "2. Then LocAI › Hub › Decision Lab › TAI's models › Workbench › Try Apple on a picture: press \"Ask Apple about all of them\" and mark each answer Right or Wrong (at least one of Apple's and one of Qwen's). The table there appears only once those desk looks exist.",
+]);
+export const COMPARE_ASK = 'Type y when every answer is marked (s to skip).';
 export async function runCompare(ctx, { read = newestRow } = {}) {
   const now = () => (ctx.now ?? Date.now)();
   const c = { ...ctx, lookBackMs: ctx.lookBackMs ?? 3 * 60 * 60_000 };
-  const t0 = now(), limit = ctx.compareWaitMs ?? COMPARE_WAIT_MS;
-  let row = null, nextSay = 0;
-  for (;;) {
-    const r = await read(c, 'picture-compare');
-    row = r?.metrics ?? null;
-    if (compareDone(row) || appleGaveUp(row) || !ctx.ask || now() - t0 >= limit) break;
-    if (now() - t0 >= nextSay) {
-      say(ctx, `THIS STEP IS WAITING FOR YOU (up to ${Math.round(limit / 60_000)} minutes): in LocAI › Hub › Decision Lab › TAI's models › Workbench › Try Apple on a picture, press "Ask Apple about all of them" and mark each answer Right or Wrong (at least one of Apple's and one of Qwen's). ${row ? 'A reading arrived; some answers are not marked yet.' : 'No reading for this commit yet.'}`);
-      nextSay += ctx.sayEveryMs ?? 60_000;
-    }
-    await (ctx.sleep ?? (ms => new Promise(res => setTimeout(res, ms))))(ctx.everyMs ?? 5_000);
+  const t0 = now();
+  if (ctx.ask) {
+    for (const line of COMPARE_STEPS) say(ctx, line);
+    const answer = String((await ctx.ask(COMPARE_ASK)) ?? '').trim().toLowerCase();
+    if (answer !== 'y' && answer !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED', metrics: { waitedMs: Math.round(now() - t0) } };
+    await (ctx.sleep ?? (ms => new Promise(res => setTimeout(res, ms))))(ctx.settleMs ?? 3_000);   // the page writes its row when it changes
   }
-  const out = compareResult(row);
+  const r = await read(c, 'picture-compare');
+  const out = compareResult(r?.metrics ?? null);
   return { ...out, metrics: { ...(out.metrics ?? {}), waitedMs: Math.round(now() - t0) } };
 }

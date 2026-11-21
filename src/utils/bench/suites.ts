@@ -312,6 +312,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v688-k2-capability-rows.tsx',       // K2: one row per capability on TAI > What TAI can do, none that contradicts itself
   'tests/mounted-ui/v688-k2-capability-rows-layout.ts', // K2: the capability rows' layout at 1440 and 2560 px (headless Chrome)
   'tests/live-session/v688-k2-probe-truth.ts',         // K2: side-by-side cannot pass empty, Apple's error codes as counts, the hand-over size matches one bridge request
+  'tests/live-session/v688-gate-m-memory.ts',          // M: scripted runs never feed memory, the forget button forgets all TAI picked up, recall scores line up with ids
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

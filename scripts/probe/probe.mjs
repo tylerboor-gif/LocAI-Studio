@@ -76,7 +76,7 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
     const { postEntry } = await import('./post.mjs');
     const { service, mutations } = await post();
     const outcome = await postEntry({ service, mutations, entry, confirm: async p => {
-      log(p.target ? `This replaces the earlier receipt comment for the same commit and stage (comment ${p.target}).` : 'This adds one new comment.');
+      log(p.target ? `This replaces the earlier receipt comment for the same commit and stage${only.length ? ' and the same steps (--only)' : ''} (comment ${p.target}).` : `This adds one new comment${only.length ? ' for these steps; the stage\'s full receipt is left as it is' : ''}.`);
       const a = String(await ask(`Post it to issue #${entry.issue}? macOS will then ask you to approve the exact write. [y/N]`)).trim().toLowerCase();
       return a === 'y' || a === 'yes';
     } });

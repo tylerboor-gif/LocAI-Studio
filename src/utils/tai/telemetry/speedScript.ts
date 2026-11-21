@@ -18,6 +18,7 @@
 import script from '../../../../scripts/probe/onit-script.json';
 import { openNow } from '../../launcherPool';
 import { loadHandoverNote } from '../memory/handoverNote';
+import { memoryScriptedClose, memoryScriptedOpen } from '../memory/client';
 
 /** `thinking` (v6.8.7.4, the close): the speed part's light and thinking sentences only, in their order (each thinking
  *  sentence still follows a light one, so it is a fresh question, not a follow-up): about two minutes. */
@@ -52,7 +53,9 @@ const pause = (ms: number, signal?: AbortSignal) => new Promise<void>(res => { c
 export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (p: SpeedScriptProgress) => void; signal?: AbortSignal; turnTimeoutMs?: number; settleMs?: number; restartSettleMs?: number;
   /** Q1: the pause after the voice has stopped and the warm read has finished; the longest that wait may take; and whether a warm read is running */ quietMs?: number; quietTimeoutMs?: number; warmReading?: () => boolean;
   /** Q2: when TAI's handover note was last written (ms), how long the continuity check waits for a new one, and how often it looks */ noteWrittenAt?: () => Promise<number | null>; noteWaitMs?: number; notePollMs?: number;
-  turns?: readonly SpeedScriptTurn[]; now?: () => number } = {}): Promise<SpeedScriptProgress> {
+  turns?: readonly SpeedScriptTurn[]; now?: () => number;
+  /** v6.8.8 Gate M: the scripted window this part opens on the launcher (its id) and closes when it ends or is stopped */
+  scripted?: { open: () => Promise<string | null>; close: (id: string) => Promise<unknown> } } = {}): Promise<SpeedScriptProgress> {
   const part = o.part ?? 'speed', turns = o.turns ?? speedScriptPart(part), total = turns.length, timeout = o.turnTimeoutMs ?? 90_000, settle = o.settleMs ?? 1200, quiet = o.quietMs ?? 2000, quietTimeout = o.quietTimeoutMs ?? 30_000;
   const warmReading = o.warmReading ?? (() => (openNow().kinds.warm ?? 0) > 0);
   const now = o.now ?? (() => Date.now()), began = now();
@@ -62,6 +65,17 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
   const report = (p: Omit<SpeedScriptProgress, 'part' | 'elapsedMs'>) => { const full = { ...p, part, elapsedMs: now() - began }; o.onProgress?.(full); return full; };
   const h = host;
   if (!h) return report({ done: 0, total, state: 'failed', reason: 'TAI is not open in this window.' });
+  /* v6.8.8 Gate M (item 1): the check's sentences are LocAI's, not Ty's. Cause: TAI's memory kept them as Ty's words
+     (sentence 16 came back to Ty on 2026-11-21). A scripted window is open from before the first sentence (so the
+     conversation it starts begins inside it) until the part ends or is stopped; the launcher then learns nothing from
+     that conversation. The thread carry and the handover note do not go through the noticer and still run. An
+     unreachable launcher never stops the check. */
+  const scripted = o.scripted ?? { open: () => memoryScriptedOpen('speed-check').then(w => w.id), close: memoryScriptedClose };
+  const windowId = await scripted.open().catch(() => null);
+  try { return await typeAll(h); }
+  finally { if (windowId) await scripted.close(windowId).catch(() => undefined); }
+
+  async function typeAll(h: SpeedScriptHost): Promise<SpeedScriptProgress> {
   let done = 0;
   for (const turn of turns) {
     if (o.signal?.aborted) return report({ done, total, state: 'stopped' });
@@ -109,4 +123,5 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
   // The second conversation ends with the script, so the handover note is written after it (in idle time).
   if (secondStarted && !o.signal?.aborted) await h.endConversation?.().catch(() => undefined);
   return report({ done, total, state: o.signal?.aborted ? 'stopped' : 'finished' });
+  }
 }

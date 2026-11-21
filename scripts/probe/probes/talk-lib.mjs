@@ -25,12 +25,13 @@ export const TALK = Object.freeze([
 ]);
 /** Where the pause goes in t1 (said to Ty; the two halves are also how its records are recognised). */
 export const T1_FIRST = 'What is the difference between', T1_REST = 'a violin and a viola';
-export const WHERE_SWITCH = 'LocAI › TAI › What TAI can do › Discover capabilities › The Hub';
+// v6.8.8 Gate M (item 4e): TAI's areas live in the Hub's Test Lab; "LocAI › TAI › …" named a place that does not exist.
+export const WHERE_SWITCH = 'LocAI › Hub › Test Lab › What TAI can do › Discover capabilities › The Hub';
 export const OWNER_TIME = 'Expected owner time: about five minutes (two of them waiting in silence). No spend.';
 export const ASK = [
   'Talk part. Do these in order, out loud, waiting for TAI to finish before the next:',
   `1. In ${WHERE_SWITCH}, make sure the switch is OFF. Turn the Desk Lab off.`,
-  '2. In LocAI › TAI › Conversation, choose Qwen + Apple Intelligence and start a new voice conversation.',
+  '2. In LocAI › Hub › Test Lab, choose Qwen + Apple Intelligence and start a new voice conversation.',
   `3. Say: "${T1_FIRST}", stop for about two seconds, then say: "${T1_REST}?"`,
   `4. Say: "${TALK[1].text}?"`,
   `5. Say: "${TALK[2].text}."`,

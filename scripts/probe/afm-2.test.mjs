@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CASES, PRELUDE_LINES, RESULT_TAG, programSource, firstCompileError, errorKind, resultOf, compileAndRun } from './probes/afm2-lib.mjs';
-import { runCase, runModifiers, runPcc, runCompare, compareResult, sensesPcc, PCC_ASK, COMPARE_FIELDS } from './probes/afm2-steps.mjs';
+import { runCase, runModifiers, runPcc, runCompare, compareResult, sensesPcc, PCC_ASK, COMPARE_FIELDS, COMPARE_ASK } from './probes/afm2-steps.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT } from './kit.mjs';
 import { PCC_PROFILE_CHECK_LINES, PCC_PROFILE_CHECK_SOURCE } from '../tai-native/build.mjs';
@@ -165,7 +165,7 @@ test('LocAI Senses compiles the private-cloud profile only behind the build\'s s
   assert.equal(readFileSync('src/utils/tai/nativeClient.ts', 'utf8').includes('afm2Probe'), false);
 });
 
-test('picture-compare: numbers only from the page\'s row, waiting (without a question) for the marks', async () => {
+test('picture-compare: numbers only from the page\'s row, read once Ty says every answer is marked (v6.8.8 Gate M: a question)', async () => {
   const row = { looks: 4, appleScaled: 1, qwenAsked: 4, qwenAnswered: 4, qwenMarked: 4, qwenRight: 3, qwenMedianMs: 5200, qwenWorstMs: 9100, appleAsked: 4, appleAnswered: 3, appleMarked: 3, appleRight: 2, appleMedianMs: 900, appleWorstMs: 1300 };
   assert.deepEqual(compareResult(null), { status: 'not-run', code: 'NO_PICTURE_COMPARE_ROW' });
   assert.equal(compareResult({ ...row, appleAsked: 0 }).code, 'APPLE_NOT_ASKED');
@@ -176,13 +176,24 @@ test('picture-compare: numbers only from the page\'s row, waiting (without a que
   let reads = 0;
   let out = await runCompare({ out: { write() {} } }, { read: async () => { reads++; return null; } });
   assert.equal(out.code, 'NO_PICTURE_COMPARE_ROW'); assert.equal(reads, 1);
-  // With Ty at the keyboard: waits (saying so) until the marks arrive; it never asks a question.
-  let t = 0, said = '';
-  const rows = [null, { metrics: { ...row, appleMarked: 1 } }, { metrics: row }];
-  out = await runCompare({ ask: async () => assert.fail('no question'), now: () => t, sleep: async ms => { t += ms; }, out: { write: s => { said += s; } } }, { read: async () => (rows.length ? rows.shift() : { metrics: row }) });
-  assert.equal(out.code, 'MARKED'); assert.equal(out.metrics.waitedMs, 10_000); assert.match(said, /THIS STEP IS WAITING FOR YOU.*Try Apple on a picture/);
+  // v6.8.8 Gate M (item 4b): with Ty at the keyboard it is a question. It says what to do first (the desk looks the
+  // Workbench's table needs), then the Workbench path, then asks for y; the row is read once, after his answer.
+  let t = 0, said = '', asked = [];
+  reads = 0;
+  out = await runCompare({ ask: async q => { asked.push(q); assert.equal(reads, 0, 'nothing is read before Ty answers'); return 'y'; }, now: () => t, sleep: async ms => { t += ms; }, out: { write: s => { said += s; } } },
+    { read: async () => { reads++; return { metrics: row }; } });
+  assert.equal(out.code, 'MARKED'); assert.equal(reads, 1); assert.equal(out.metrics.waitedMs, 3_000);
+  assert.deepEqual(asked, [COMPARE_ASK]); assert.match(COMPARE_ASK, /^Type y when every answer is marked \(s to skip\)\.$/);
+  assert.match(said, /THIS STEP IS WAITING FOR YOU/);
+  const looks = said.indexOf("point at three or four objects one at a time and ask 'what is this?'"), bench = said.indexOf('Try Apple on a picture');
+  assert.ok(looks > 0 && bench > looks, 'first the desk looks, then the Workbench path');
+  assert.match(said, /Desk Lab on/);
   const kept = clean('afm2-picture-compare', out);
   assert.deepEqual(Object.keys(kept.metrics).sort(), [...COMPARE_FIELDS, 'waitedMs'].sort());
+  // s skips, and nothing is read.
+  reads = 0;
+  out = await runCompare({ ask: async () => 's', out: { write() {} } }, { read: async () => { reads++; return { metrics: row }; } });
+  assert.deepEqual([out.status, out.code, reads], ['not-run', 'OWNER_SKIPPED', 0]);
 });
 
 test('stage afm-2: the builds, then the private-cloud step first (so its one y comes at the start), the cases, and the marks last', () => {

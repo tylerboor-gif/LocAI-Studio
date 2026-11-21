@@ -2,17 +2,22 @@
 // TAI's one memory, kept by the LocAI launcher on this Mac (it survives clearing Chrome's site data). The owner sees
 // what TAI remembers and how sure TAI is of each thing (its tier), what he learned and why, when a noticed memory fades,
 // and the past conversations TAI keeps. He corrects or deletes any of it (a delete is a delete), forgets everything
-// merely noticed with one button (after a confirm), adds a memory, imports the browser's copy once (that copy stays as a
+// TAI picked up by himself with one button (after a confirm that counts them; v6.8.8 Gate M), adds a memory, imports the browser's copy once (that copy stays as a
 // read-only rollback view), chooses how memories are matched, and exports everything. Nothing here asks him to approve
 // a memory. Built from the shared blocks. Reads once when opened, on Refresh and when the log filter changes; no polling.
 import { useCallback, useEffect, useState } from 'react';
 import type { TaiMemory } from '../utils/tai/contracts';
-import { handoverGet, learnedLog, memoryExport, memoryForgetNoticed, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
+import { handoverGet, learnedLog, memoryExport, memoryForgetNoticed, memoryPickedUpCounts, type PickedUpCounts, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
 import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, TextArea, Toggle, Verdict } from './ui';
 import { browserMemorySources, importBrowserMemory } from '../utils/tai/memory/importer';
 import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
 
-const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted' };
+const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped' };
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** v6.8.8 Gate M (item 2): what the forget button removes, counted before Ty presses it. */
+export function forgetLine(c: PickedUpCounts): string {
+  return `This deletes everything TAI picked up by himself: ${c.noticed} noticed, ${c.known} now counted as known, and ${plural(c.episodes, 'conversation summary', 'conversation summaries')}. What you told him to remember, what you added, what was imported and verified records stay. It can't be undone.`;
+}
 type Tier = 'core' | 'known' | 'noticed';
 type TierFilter = 'all' | Tier;
 const FILTERS: ReadonlyArray<{ value: TierFilter; label: string }> = [
@@ -40,10 +45,12 @@ export function TaiMemoryPanel() {
   const [query, setQuery] = useState(''), [found, setFound] = useState<{ basis: string; ids: string[] } | null>(null);
   const [draft, setDraft] = useState(''), [note, setNote] = useState(''), [error, setError] = useState('');
   const [confirmForget, setConfirmForget] = useState(false);
+  const [pickedUp, setPickedUp] = useState<PickedUpCounts | null>(null);
   const [handover, setHandover] = useState<import('../utils/tai/memory/handoverNote').HandoverNote | null | undefined>(undefined);
   const refresh = useCallback(async () => {
     try {
-      const [s, m, l, h] = await Promise.all([memoryStatus(), memoryList({ limit: 500 }), learnedLog(30, filter === 'all' ? undefined : filter), handoverGet().catch(() => null)]);
+      const [s, m, l, h, c] = await Promise.all([memoryStatus(), memoryList({ limit: 500 }), learnedLog(30, filter === 'all' ? undefined : filter), handoverGet().catch(() => null), memoryPickedUpCounts().catch(() => null)]);
+      setPickedUp(c && Number.isFinite(c.noticed) && Number.isFinite(c.known) && Number.isFinite(c.episodes) ? c : null);
       setHandover(h);   // v6.8.7.4 D3: TAI's note, read with everything else
       if (!s?.manifest) throw new Error('LocAI answered without a memory status');
       setStatus(s); setMemories(Array.isArray(m) ? m : []); setLog(Array.isArray(l) ? l : []); setError('');   // an unexpected reply never breaks TAI Activity
@@ -62,7 +69,10 @@ export function TaiMemoryPanel() {
   const remembered = memories.filter(m => m.kind !== 'episode');
   const episodes = memories.filter(m => m.kind === 'episode').sort((a, b) => b.createdAt - a.createdAt);
   const shown = found ? remembered.filter(m => found.ids.includes(m.id)).sort((a, b) => found.ids.indexOf(a.id) - found.ids.indexOf(b.id)) : remembered.slice(0, 20);
-  const noticedCount = status.byTier?.noticed ?? remembered.filter(m => m.tier === 'noticed').length;
+  // Gate M: everything TAI picked up by himself (source 'tai-noticed', any tier but one Ty asked to remember), as the store counts it.
+  const own = memories.filter(m => m.source === 'tai-noticed' && m.tier !== 'core');
+  const counts: PickedUpCounts = pickedUp ?? { noticed: own.filter(m => m.kind !== 'episode' && m.tier === 'noticed').length, known: own.filter(m => m.kind !== 'episode' && m.tier !== 'noticed').length, episodes: own.filter(m => m.kind === 'episode').length };
+  const pickedUpTotal = counts.noticed + counts.known + counts.episodes;
   const model = status.manifest.embedding?.model;
   const count = remembered.length;
   return (
@@ -122,18 +132,18 @@ export function TaiMemoryPanel() {
           const tier = tierLabel(l.tier, l.expiresAt);
           return <li key={l.id} data-tai-learned-entry={l.id} data-tier={l.tier ?? 'gone'}>
             <div className="tmem-item">
-              <span className="tmem-text"><strong>{ACTION[l.action]}</strong>{l.by === 'verifier' && <> <Verdict verdict="good" label="Verified" data-tai-learned-verified /></>} {l.action === 'corrected' ? `${l.before ?? ''} → ${l.after ?? ''}` : l.after ?? (l.action === 'deleted' || l.action === 'expired' ? '(text removed)' : '')}</span>
+              <span className="tmem-text">{l.action === 'skipped' ? <strong data-tai-learned-skipped>{l.after ?? ACTION.skipped}</strong> : <><strong>{ACTION[l.action]}</strong>{l.by === 'verifier' && <> <Verdict verdict="good" label="Verified" data-tai-learned-verified /></>} {l.action === 'corrected' ? `${l.before ?? ''} → ${l.after ?? ''}` : l.after ?? (l.action === 'deleted' || l.action === 'expired' ? '(text removed)' : '')}</>}</span>
               <span className="tmem-meta">{tier && <span className="tmem-tier" data-tai-learned-tier>{tier}</span>}{l.why && <span className="tai-fine" data-tai-learned-why> · Why: {l.why}</span>} <time className="tmem-date">{new Date(l.at).toLocaleString()}</time></span>
             </div>
           </li>;
         })}
           {!log.length && <li><span>{filter === 'all' ? 'Nothing learned yet.' : 'Nothing here for this filter.'}</span></li>}</ol>
-        <ButtonRow><Button variant="danger" disabled={!noticedCount || confirmForget} onClick={() => setConfirmForget(true)} data-tai-forget-noticed>Forget everything TAI noticed</Button></ButtonRow>
+        <ButtonRow><Button variant="danger" disabled={!pickedUpTotal || confirmForget} onClick={() => { setConfirmForget(true); void memoryPickedUpCounts().then(c => setPickedUp(c), () => undefined); }} data-tai-forget-noticed>Forget everything TAI picked up by himself</Button></ButtonRow>
         {confirmForget && (
           <Surface level={2} role="alertdialog" aria-label="Confirm forgetting" data-tai-forget-confirm>
-            <p>This deletes the {noticedCount} thing{noticedCount === 1 ? '' : 's'} TAI picked up by himself and hasn't heard again yet. What you told him to remember and what he already knows stay. It can't be undone.</p>
+            <p data-tai-forget-counts>{forgetLine(counts)}</p>
             <ButtonRow>
-              <Button variant="danger" onClick={() => { setConfirmForget(false); void act(async () => { const n = await memoryForgetNoticed(); setNote(`Forgot ${n} thing${n === 1 ? '' : 's'} TAI had noticed.`); }); }} data-tai-forget-go>Forget them</Button>
+              <Button variant="danger" onClick={() => { setConfirmForget(false); void act(async () => { const r = await memoryForgetNoticed(); setNote(`Forgot ${plural(r.removed, 'thing', 'things')} TAI had picked up by himself.`); }); }} data-tai-forget-go>Forget them</Button>
               <Button variant="quiet" onClick={() => setConfirmForget(false)} data-tai-forget-cancel>Keep them</Button>
             </ButtonRow>
           </Surface>

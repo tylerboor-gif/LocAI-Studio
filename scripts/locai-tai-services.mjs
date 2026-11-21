@@ -233,7 +233,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
     const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true })) : [];
     if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
-    json(200, noticeQueue().enqueue({ sessionId: s.sessionId, mode: String(s.mode ?? '').slice(0, 40), startedAt: Number(s.startedAt) || now(), turns, ...(typeof s.summary === 'string' ? { summary: s.summary.slice(0, 2000) } : {}) }));
+    const startedAt = Number(s.startedAt) || now();
+    // v6.8.8 Gate M (item 1): a conversation that started inside a scripted window (the probe kit, the speed check) is
+    // accepted, and nothing of it is queued for the noticer: no noticed memory, no summary (memory.mjs scriptedSession).
+    if (memoryStore().scriptedSession({ sessionId: s.sessionId, startedAt })) { json(200, { queued: noticeQueue().status().queued, skipped: 'scripted-run' }); return true; }
+    json(200, noticeQueue().enqueue({ sessionId: s.sessionId, mode: String(s.mode ?? '').slice(0, 40), startedAt, turns, ...(typeof s.summary === 'string' ? { summary: s.summary.slice(0, 2000) } : {}) }));
     return true;
   }
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS, TAI's voice (LOCAI_POCKET_FIXTURE=1 in tests). v6.8.6.6 Gate 5d: Qwen3-TTS is

@@ -23,7 +23,16 @@ export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs
 /** v6.8.6.5 Gate 5: `fallback` says recall answered by keyword because the query embedding was slow (never hidden). */
 export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: number; fallback?: string;
   /** v6.8.7.3 Checkpoint A: the past conversations supplied for this turn (newest first), so the date can be added when the reply leaves it out. */
-  episodes?: Array<{ text: string; day: string }> }
+  episodes?: Array<{ text: string; day: string }>;
+  /** v6.8.8 Gate M (item 3): each packed memory's raw similarity from the store (the score before tier and recency
+   *  weighting), keyed by id, so the turn record can carry it beside the id. Numbers only. */
+  scores?: Record<string, number> }
+/** v6.8.8 Gate M (item 3): the recalled ids' raw similarities, rounded to two decimals, in the same order as the ids.
+ *  Cause: route.memory said which memories rode along but not how close each was, so the recall floor (cosine > 0.2)
+ *  and limit (12) could not be set from Ty's transcripts (on 2026-11-21 unrelated questions carried 1 to 7 memories).
+ *  The floor, the limit and the ranking are not changed here. */
+export const recallScores = (ids: readonly string[], scores: Readonly<Record<string, number>> = {}): number[] =>
+  ids.map(id => { const v = Number(scores[id]); return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0; });
 
 const DATE_SAID = /\b(january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|yesterday|this morning|last night|\d{4})\b/i;
 const contentWords = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 5));
@@ -96,7 +105,9 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     const packed = new Set(full.ids);
     noteRecall(turnId, hits.filter(h => packed.has(h.memory.id) && h.memory.source !== 'tai-verified').map((h): RecalledItem => ({ id: h.memory.id, text: h.memory.text, tier: h.memory.tier ?? 'known', ...(h.memory.id === confirmId ? { confirm: true } : {}) })));
     const supplied = episodes.filter(e => packed.has(e.memory.id)).sort((x, y) => y.memory.createdAt - x.memory.createdAt).map(e => ({ text: e.memory.text, day: dayOf(e.memory.createdAt) }));
-    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}) };
+    const scores: Record<string, number> = {};
+    for (const h of [...hits, ...episodes]) if (packed.has(h.memory.id) && !(h.memory.id in scores)) scores[h.memory.id] = h.score;
+    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}), scores };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
@@ -153,8 +164,9 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     const memory = run && run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
     let noted = false;
+    const ids = memory.full.ids.slice(0, 12);
     const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}),
-      ids: memory.full.ids.slice(0, 12).map(id => String(id).slice(0, 80)) };
+      ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores) };
     const out = await responder.respond(text, { ...context, memory,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });
     const dated = context.signal?.aborted ? '' : episodeDateNote(out, memory.episodes);

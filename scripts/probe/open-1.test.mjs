@@ -71,8 +71,10 @@ test('the probe list: setup is true or false; the set-up steps are the self-chec
 
 test('stage open-1: set-up, then only the unproven steps; talk-1 and afm-2 are unchanged', () => {
   const { list } = loadProbeList(KIT_ROOT);
-  assert.deepEqual(list.stages['open-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-waits', 'light-facts', 'desk2-where-to-start', 'afm2-picture-compare']);
-  assert.deepEqual(list.stages['talk-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-waits', 'light-facts', 'desk2-what-is-this', 'desk2-where-to-start']);
+  // v6.8.8 Gate M (item 4a, Ty's ruling): a cold "where do I start?" needs context; desk2-where-to-start leaves both stages (its file stays).
+  assert.deepEqual(list.stages['open-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-waits', 'light-facts', 'afm2-picture-compare']);
+  assert.deepEqual(list.stages['talk-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-waits', 'light-facts', 'desk2-what-is-this']);
+  assert.ok(list.probes['desk2-where-to-start'], 'the step itself stays in the probe list');
   assert.ok(list.stages['afm-2'].includes('afm2-picture-compare'));
-  for (const id of list.stages['open-1']) assert.ok(list.probes[id].setup === true || ['talk', 'talk-waits', 'light-facts', 'desk2-where-to-start', 'afm2-picture-compare'].includes(id), id);
+  for (const id of list.stages['open-1']) assert.ok(list.probes[id].setup === true || ['talk', 'talk-waits', 'light-facts', 'afm2-picture-compare'].includes(id), id);
 });

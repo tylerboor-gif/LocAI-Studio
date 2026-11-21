@@ -72,27 +72,35 @@ try {
     await until(() => paths.some(p => /learned\?limit=30&tier=noticed/.test(p)), 'the log is read for one tier');
     await until(() => learned().length > 0 && learned().every(n => n.props['data-tier'] === 'noticed'), 'only noticed entries');
 
-    // Forget everything noticed: a confirm first; Keep them calls nothing; Forget them calls the route.
-    const forgetCalls = () => paths.filter(p => p.endsWith('forget-noticed')).length;
+    // Deleting a past conversation removes it (a delete is a delete).
+    await act(async () => { episodes()[0].findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
+    await until(() => episodes().length === 0, 'episode deleted');
+    assert.ok(!(await memoryList({ includeDeleted: true })).some(m => m.id === episode.id && m.text), 'its text is gone');
+
+    // v6.8.8 Gate M (item 2): the button forgets everything TAI picked up by himself — what he noticed, what has since
+    // become known, and the conversation summaries — and says how many of each before anything is deleted. A confirm
+    // first; Keep them calls nothing; Forget them calls the route. What Ty added and what was imported stay.
+    const promoted = store.put({ text: 'The owner tunes the guitar down a half step for every song.', kind: 'fact', source: 'tai-noticed', category: 'preference', subject: 'guitar tuning', sourceRefs: ['turn:u2'] }, { by: 'noticer', turnRef: 'u2' }).memory;
+    (tai.memory() as unknown as { noteUse: (ids: string[], o: Record<string, unknown>) => unknown }).noteUse([promoted.id], { reinforce: true, turnRef: 'u3' });
+    (tai.memory() as unknown as { noteUse: (ids: string[], o: Record<string, unknown>) => unknown }).noteUse([promoted.id], { reinforce: true, turnRef: 'u4' });
+    store.put({ text: 'Planned the shelf layout for the small synths: three shelves, the top one for the drum machine.', kind: 'episode', source: 'tai-noticed', createdAt: startedAt + 86_400_000, why: 'A summary of a past conversation.', sourceRefs: ['transcript:s-shelves'], importKey: 'episode:s-shelves' }, { by: 'noticer' });
+    const forgetButton = () => r.root.findAll(n => n.type === 'button' && n.props['data-tai-forget-noticed'])[0];
+    assert.equal(text(forgetButton()), 'Forget everything TAI picked up by himself', 'the label says what it does');
     const click = async (attr: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props[attr])[0].props.onClick(); }); };
     await click('data-tai-forget-noticed');
     const confirm = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-forget-confirm']);
     assert.equal(confirm().length, 1, 'a confirm, built from the blocks');
     assert.equal(confirm()[0].props.role, 'alertdialog');
-    assert.match(text(confirm()[0]), /1 thing TAI picked up/);
+    await until(() => confirm().length === 1 && /1 noticed, 1 now counted as known, and 1 conversation summary\./.test(text(confirm()[0])), 'the confirm counts what it deletes');
+    assert.ok(!r.root.findAll(n => n.type === 'input' && n.props.type === 'checkbox').length, 'no raw checkbox');
     await click('data-tai-forget-cancel');
-    assert.equal(confirm().length, 0); assert.equal(forgetCalls(), 0, 'Keep them forgets nothing');
+    assert.equal(confirm().length, 0); assert.equal((await memoryList()).filter(m => m.source === 'tai-noticed').length, 3, 'Keep them forgets nothing');
     await click('data-tai-forget-noticed');
     await click('data-tai-forget-go');
-    await until(() => forgetCalls() === 1 && /Forgot 1 thing TAI had noticed/.test(panel()), 'forgotten');
+    await until(() => /Forgot 3 things TAI had picked up by himself/.test(panel()), 'forgotten');
     const live = await memoryList();
-    assert.ok(!live.some(m => /16 GB/.test(m.text)), 'the noticed memory is gone');
-    assert.ok(live.some(m => /door code/.test(m.text)) && live.some(m => /Logic Pro/.test(m.text)), 'what you told TAI and what he knows stay');
-
-    // Deleting a past conversation removes it (a delete is a delete).
-    await act(async () => { episodes()[0].findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
-    await until(() => episodes().length === 0, 'episode deleted');
-    assert.ok(!(await memoryList({ includeDeleted: true })).some(m => m.id === episode.id && m.text), 'its text is gone');
+    assert.ok(!live.some(m => m.source === 'tai-noticed'), 'nothing TAI picked up by himself is left: noticed, now known, or a summary');
+    assert.ok(live.some(m => /door code/.test(m.text)) && live.some(m => /Logic Pro/.test(m.text)), 'what you added and what was imported stay');
     await act(async () => r.unmount());
   });
 

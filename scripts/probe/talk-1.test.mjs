@@ -57,7 +57,7 @@ test('restarted with the whole sentence, the routing wait and the quiet before t
 });
 
 test('the step: one question with numbered one-line steps and full paths; a receipt of numbers and true/false only', async () => {
-  assert.match(OWNER_TIME, /about five minutes/); assert.ok(ASK.includes(WHERE_SWITCH)); assert.match(WHERE_SWITCH, /^LocAI › TAI › What TAI can do › /);
+  assert.match(OWNER_TIME, /about five minutes/); assert.ok(ASK.includes(WHERE_SWITCH)); assert.match(WHERE_SWITCH, /^LocAI › Hub › Test Lab › What TAI can do › /); assert.ok(!/LocAI › TAI ›/.test(ASK), 'v6.8.8 Gate M: the real place is LocAI › Hub › Test Lab');
   const steps = ASK.split('\n').slice(1);
   assert.equal(steps.length, 8); steps.forEach((l, i) => assert.ok(l.startsWith(`${i + 1}. `), l));
   const records = [rec(T1_FIRST), rec(T1_REST, { turnId: 'apple-u1-l1', route: { ...follow, joined: true } }), ...rest()];
@@ -183,7 +183,7 @@ test('light-facts: four outcomes per line and kind, the verdict, and nothing but
 
 test('stage talk-1: the native build, the talk parts, Apple and the memory block, then the two desk routing parts', () => {
   const { list } = loadProbeList(KIT_ROOT);
-  assert.deepEqual(list.stages['talk-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-waits', 'light-facts', 'desk2-what-is-this', 'desk2-where-to-start']);
+  assert.deepEqual(list.stages['talk-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-waits', 'light-facts', 'desk2-what-is-this']);   // v6.8.8 Gate M (item 4a)
   assert.equal(list.probes['talk-waits'].module, 'scripts/probe/probes/talk-waits.mjs'); assert.equal(list.probes['light-facts'].module, 'scripts/probe/probes/light-facts.mjs');
   for (const id of ['talk-waits', 'light-facts']) assert.equal(list.probes[id].platform, 'darwin');
   assert.equal(list.probes.talk.module, 'scripts/probe/probes/talk.mjs'); assert.equal(list.probes.talk.platform, 'darwin');

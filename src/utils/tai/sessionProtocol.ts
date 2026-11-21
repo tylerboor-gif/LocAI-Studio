@@ -337,7 +337,9 @@ export interface TaiTurnRoute {
   memory?: { recalled: number; basis: 'embedding' | 'keyword'; ms: number;
     /** v6.8.5.3 Gate E reissue (2.4) — WHICH memories were recalled, by their store ids only (never text), so a look
      *  answer can be checked against what memory was in its prompt. */
-    ids?: string[] };
+    ids?: string[];
+    /** v6.8.8 Gate M (item 3): each recalled memory's raw similarity, rounded to two decimals, in the same order as `ids`. */
+    scores?: number[] };
   apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
   /** v6.8.5.2 — Apple's generation settings for this turn (Qwen's are on its generation receipt). */
   appleConfig?: TaiConfigReceiptV1;

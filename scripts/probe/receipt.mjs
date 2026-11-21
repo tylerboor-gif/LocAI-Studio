@@ -50,8 +50,18 @@ export function payloadHash(receipt) {
   return sha256(canonical(rest));
 }
 
-/** The dedupe key: one comment per exact commit and stage. */
-export const receiptKey = (commit, stage) => `probe:${commit}:${stage}`;
+/** The dedupe key: one comment per exact commit and stage.
+ *  v6.8.8 Gate M (item 4c): a run with `--only` gets its own comment. Cause: its key was the stage's, so posting one
+ *  step replaced the stage's full receipt for that commit. With `only` the key also names the selected steps (sorted;
+ *  a short hash of them when the names do not fit the 120-character key). A full stage run keeps today's key. */
+export const RECEIPT_KEY_MAX = 120;
+export function receiptKey(commit, stage, only = null) {
+  const base = `probe:${commit}:${stage}`;
+  const steps = [...new Set((Array.isArray(only) ? only : []).map(s => String(s).trim()).filter(Boolean))].sort();
+  if (!steps.length) return base;
+  const named = `${base}:only.${steps.join('.')}`;
+  return named.length <= RECEIPT_KEY_MAX ? named : `${base}:only.${sha256(steps.join(',')).slice(0, 16)}`;
+}
 
 /** Replace anything that looks personal or secret, drop control characters, cap the length. Idempotent. */
 export function scrubText(v) {

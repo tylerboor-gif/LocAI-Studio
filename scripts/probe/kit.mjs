@@ -7,6 +7,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, wri
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildReceipt, isSha, isStage, privacyFindings, receiptKey, renderComment, sha256 } from './receipt.mjs';
+import { launcher } from './probes/launcher-client.mjs';   // v6.8.8 Gate M: the scripted window
 
 export const KIT_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const PROBE_LIST_PATH = 'scripts/probe/probe-list.json';
@@ -181,12 +182,32 @@ export function onlyProblem(list, stage, only) {
 }
 export const isSetupStep = def => def?.setup === true;
 
+/* v6.8.8 Gate M (item 1) — a stage is a scripted run. Cause: TAI's memory learned from the probes' scripted lines (the
+   voice probes have Ty speak them into a real conversation) and repeated them as Ty's own. The kit opens a scripted
+   window on the launcher when a stage starts and closes it when the stage ends; a conversation that starts inside it
+   teaches TAI's memory nothing (scripts/tai-store/memory.mjs). The memory probe's own marked records stay exempt. When
+   the launcher cannot be reached (Linux CI, LocAI not running), the stage carries on without one. */
+export const SCRIPTED_WINDOW_TIMEOUT_MS = 3000;
+export async function openScriptedWindow(fetchImpl) {
+  const r = await launcher({ fetchImpl }, '/tai/memory/scripted', { action: 'open', by: 'probe-kit' }, SCRIPTED_WINDOW_TIMEOUT_MS).catch(() => null);
+  return r?.ok && typeof r.body?.window?.id === 'string' ? r.body.window.id : null;
+}
+export async function closeScriptedWindow(fetchImpl, id) {
+  if (!id) return false;
+  const r = await launcher({ fetchImpl }, '/tai/memory/scripted', { action: 'close', id }, SCRIPTED_WINDOW_TIMEOUT_MS).catch(() => null);
+  return !!r?.ok;
+}
+
 export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null }) {
   const ids = list.stages[stage];
   if (!ids) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   const problem = onlyProblem(list, stage, only);
   if (problem) throw new Error(problem);
   mkdirSync(logDir, { recursive: true, mode: 0o700 });
+  const windowId = await openScriptedWindow(fetchImpl);
+  try { return await runSteps(); }
+  finally { await closeScriptedWindow(fetchImpl, windowId); }
+  async function runSteps() {
   const results = [];
   for (const id of ids) {
     const def = list.probes[id];
@@ -203,6 +224,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     onResult(result, def);
   }
   return results;
+  }
 }
 
 export const outboxPath = (root, commit, stage) => join(root, '.locai', 'probe', 'outbox', `${commit}-${stage}.json`);
@@ -243,7 +265,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   const comment = renderComment(receipt, { titles });
   const findings = privacyFindings(comment);
   const target = issue ?? list.trackingIssue;
-  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
+  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage, only), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
   const path = outboxPath(root, receipt.commit, stage);
   const keptUnposted = keepUnposted(path);
   writeOutbox(path, entry);

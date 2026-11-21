@@ -1,0 +1,98 @@
+// v6.8.8 Gate M — the probe kit's side.
+// Item 1: a stage is a scripted run. runStage opens a scripted window on the launcher before its first step and closes
+// it after its last (also when a step throws); an unreachable launcher never fails the stage.
+// Item 4c: a run with --only gets its own receipt comment; a full stage run keeps today's key.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runStage, produceReceipt, KIT_ROOT } from './kit.mjs';
+import { receiptKey, RECEIPT_KEY_MAX } from './receipt.mjs';
+import { upsertMarker } from '../github/mutations.mjs';
+
+const list = () => ({
+  trackingIssue: 101,
+  probes: {
+    'kit-self-check': { kind: 'module', module: 'scripts/probe/probes/self-check.mjs', platform: 'any', timeoutSec: 30, setup: true },
+    'step-a': { kind: 'module', module: 'scripts/probe/probes/a.mjs', platform: 'any', timeoutSec: 20 },
+    'step-b': { kind: 'module', module: 'scripts/probe/probes/b.mjs', platform: 'any', timeoutSec: 20 },
+  },
+  stages: { mini: ['kit-self-check', 'step-a', 'step-b'] },
+});
+const stage = async ({ fetchImpl, overrides }) => {
+  const logDir = mkdtempSync(join(tmpdir(), 'locai-gate-m-'));
+  try { return await runStage({ root: KIT_ROOT, stage: 'mini', list: list(), identity: {}, platform: 'linux', logDir, overrides, fetchImpl }); }
+  finally { rmSync(logDir, { recursive: true, force: true }); }
+};
+/** A launcher stand-in that records the scripted-window calls in order with the steps. */
+const launcherLog = (log) => async (url, init) => {
+  const body = JSON.parse(init?.body ?? '{}');
+  assert.equal(new URL(url).pathname, '/tai/memory/scripted');
+  assert.equal(init.headers['x-locai-client'], 'locai-app');
+  log.push(body.action === 'open' ? `open:${body.by}` : `close:${body.id}`);
+  return new Response(JSON.stringify(body.action === 'open' ? { window: { id: 'sw-kit', by: body.by, startedAt: 1, endedAt: null } } : { window: { id: body.id, endedAt: 2 } }));
+};
+
+test('a stage opens a scripted window before its first step and closes it after its last', async () => {
+  const log = [];
+  const step = id => async () => { log.push(id); return { status: 'pass', code: 'OK' }; };
+  const rows = await stage({ fetchImpl: launcherLog(log), overrides: { 'kit-self-check': step('kit-self-check'), 'step-a': step('step-a'), 'step-b': step('step-b') } });
+  assert.deepEqual(log, ['open:probe-kit', 'kit-self-check', 'step-a', 'step-b', 'close:sw-kit']);
+  assert.deepEqual(rows.map(r => r.status), ['pass', 'pass', 'pass'], 'the window adds no row to the receipt');
+});
+
+test('the window is closed even when a step throws', async () => {
+  const log = [];
+  const rows = await stage({ fetchImpl: launcherLog(log), overrides: { 'kit-self-check': async () => ({ status: 'pass', code: 'OK' }), 'step-a': async () => { throw new Error('boom'); }, 'step-b': async () => ({ status: 'pass', code: 'OK' }) } });
+  assert.equal(rows[1].code, 'PROBE_THREW');
+  assert.deepEqual([log[0], log.at(-1)], ['open:probe-kit', 'close:sw-kit']);
+});
+
+test('an unreachable launcher (Linux CI) never fails the stage', async () => {
+  let calls = 0;
+  const refused = async () => { calls++; const e = new TypeError('fetch failed'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+  const rows = await stage({ fetchImpl: refused, overrides: { 'kit-self-check': async () => ({ status: 'pass', code: 'OK' }), 'step-a': async () => ({ status: 'pass', code: 'OK' }), 'step-b': async () => ({ status: 'pass', code: 'OK' }) } });
+  assert.deepEqual(rows.map(r => [r.id, r.status]), [['kit-self-check', 'pass'], ['step-a', 'pass'], ['step-b', 'pass']]);
+  assert.equal(calls, 1, 'tried to open once; no window, so nothing to close');
+  // A launcher that answers with an error is the same.
+  const rows2 = await stage({ fetchImpl: async () => new Response('{}', { status: 500 }), overrides: { 'kit-self-check': async () => ({ status: 'pass', code: 'OK' }), 'step-a': async () => ({ status: 'pass', code: 'OK' }), 'step-b': async () => ({ status: 'pass', code: 'OK' }) } });
+  assert.equal(rows2.length, 3);
+});
+
+test('--only gets its own receipt key; a full stage run keeps today\'s', () => {
+  const sha = 'a'.repeat(40);
+  assert.equal(receiptKey(sha, 'open-1'), `probe:${sha}:open-1`, 'unchanged without --only');
+  assert.equal(receiptKey(sha, 'open-1', null), `probe:${sha}:open-1`);
+  assert.equal(receiptKey(sha, 'open-1', []), `probe:${sha}:open-1`);
+  const one = receiptKey(sha, 'open-1', ['afm2-picture-compare']);
+  assert.equal(one, `probe:${sha}:open-1:only.afm2-picture-compare`);
+  assert.notEqual(one, receiptKey(sha, 'open-1'), 'never the full stage\'s key, so posting it never replaces the full receipt');
+  assert.equal(receiptKey(sha, 'open-1', ['talk-waits', 'talk']), receiptKey(sha, 'open-1', ['talk', 'talk-waits', 'talk']), 'the same selection, in any order, is the same key');
+  assert.notEqual(receiptKey(sha, 'open-1', ['talk']), receiptKey(sha, 'open-1', ['talk', 'talk-waits']));
+  const many = receiptKey(sha, 'open-1', ['talk', 'talk-waits', 'light-facts', 'afm2-picture-compare', 'desk2-what-is-this']);
+  assert.ok(many.length <= RECEIPT_KEY_MAX && /^probe:a{40}:open-1:only\.[0-9a-f]{16}$/.test(many), 'too long to name: a short hash of the steps');
+  // Every key is one GitHub's upsert accepts (scripts/github/mutations.mjs UPSERT_KEY) and makes a valid HTML comment.
+  for (const k of [one, many, receiptKey(sha, 'open-1')]) { assert.match(k, /^[a-z][a-z0-9:._-]{2,119}$/); assert.ok(!upsertMarker(k).slice(4, -3).includes('--')); }
+});
+
+test('produceReceipt writes the --only key into the outbox entry it posts from', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-gate-m-repo-'));
+  const git = (...a) => { const r = spawnSync('git', a, { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  try {
+    git('init', '-q', '-b', 'main'); git('config', 'user.email', 'fixture@example.invalid'); git('config', 'user.name', 'fixture'); git('config', 'commit.gpgsign', 'false');
+    mkdirSync(join(dir, 'scripts/probe'), { recursive: true });
+    writeFileSync(join(dir, 'scripts/probe/probe-list.json'), readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json')));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '6.8.8' })); writeFileSync(join(dir, '.gitignore'), '.locai/\n');
+    git('add', '-A'); git('commit', '-q', '-m', 'fixture');
+    const head = git('rev-parse', 'HEAD');
+    const refused = async () => { const e = new TypeError('fetch failed'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+    const ok = async () => ({ status: 'pass', code: 'OK' });
+    const overrides = { 'kit-self-check': ok, 'locai-launcher': ok, 'notification-banner': ok };
+    const full = await produceReceipt({ root: dir, stage: 'fixture', platform: 'linux', fetchImpl: refused, overrides });
+    assert.equal(full.entry.key, `probe:${head}:fixture`);
+    const only = await produceReceipt({ root: dir, stage: 'fixture', platform: 'linux', fetchImpl: refused, overrides, only: ['notification-banner'] });
+    assert.equal(only.entry.key, `probe:${head}:fixture:only.notification-banner`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
