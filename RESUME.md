@@ -1,4 +1,8 @@
-# v6.8.8 - Gate M built (Linux only, owner check pending); U3 built, waiting on Checkpoint U3; P0 built, waiting on Checkpoint P0; U2 built, waiting on Checkpoint U2; D2 (handling a copy) built (Linux only, Checkpoint D2 pending); Gate C and D1R built, owner checks pending; Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
+# v6.8.8 - P1a built (Linux only, owner step pending); Gate M built (Linux only, owner check pending); U3 built, waiting on Checkpoint U3; P0 built, waiting on Checkpoint P0; U2 built, waiting on Checkpoint U2; D2 (handling a copy) built (Linux only, Checkpoint D2 pending); Gate C and D1R built, owner checks pending; Gate 0, Gate 0b, Gate S, D0, D1 and U1 part 1 built, owner checks pending
+
+**NOT RELEASED · NOT QUALIFIED.** P1a (how a turn reaches Apple: probe stage `afm-3` measures Dynamic Profiles at TAI's real size, one session, the permissive profile, a guided light reply, the fresh field, decision warm-up and Qwen contention; the current-facts reason is set after the lookup; Swift takes TypeScript's working line; Auto reads state, not words; a remark turn carries no recalled memory; a hand-up asks the real question) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only; Swift not compiled anywhere yet. The candidate is the branch tip named in the session report. Nothing here is owner-Mac acceptance. Detail: [GATE_P1A](docs/build-contract/v6.8.8/GATE_P1A.md). Next owner step: `afm-3` (no spend, no speaking).
+
+**Moved out of v6.8.8 (Ty, 2026-11-21):** the Desk Lab correctives (capture, push, held, nothing new on a straight-up lift, the D1/D1R/D2 first values) go to the iPhone scan track. The desk stages (`desk-1`, `desk-2`, `desk-3`, `desk-3-capture-measure`, `desk-gestures`) are not run again in v6.8.8. Checkpoint D1R, Checkpoint D2 and U3 step 4 below no longer ask Ty to run them.
 
 **NOT RELEASED · NOT QUALIFIED.** Gate M (TAI's memory learns only from Ty: scripted runs, the speed check and probe stages, never feed it; the forget button forgets everything TAI picked up by himself; recall scores on the route; five small probe fixes, 4d not done) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. The candidate is the branch tip named in the session report. Nothing here is owner-Mac acceptance. Detail: [GATE_M](docs/build-contract/v6.8.8/GATE_M.md). Next owner step: Ty's Gate M check (about 5 minutes, no spend).
 
@@ -10,12 +14,12 @@
 Checkpoint U4 (no spend): (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. (2) Quit and restart LocAI. (3) Turn web pages on: Hub › Test Lab › What TAI can do › Discover capabilities › Reminders and Mail › Let TAI open, search and read web pages. (4) Terminal, LocAI-Studio folder: `npm run probe -- --stage talk-1 --sha <tip>`.
 
 **NOT RELEASED · NOT QUALIFIED.** U3 (the turn corrective, from Ty's `tai-mwpki6df` numbers: a final for a provisional close is that turn and not a new one; desk looks reach Activity; the desk switch refuses a look; Apple's memory header and light prompt; the remark rule; spoken replies; "Where do I start?"; `talk-1` measures waits per sentence) is built on branch `claude/zealous-lamport-joay5y`, pushed, waiting on Checkpoint U3. Checked on Linux only; Swift not compiled here. Not verified on Ty's Mac. Detail: [GATE_U3](docs/build-contract/v6.8.8/GATE_U3.md).
-Checkpoint U3 (about 15 minutes, no spend): (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. (2) Quit and restart LocAI. (3) Terminal, LocAI-Studio folder: `npm run probe -- --stage talk-1 --sha <tip>`. (4) Then: `npm run probe -- --stage desk-2 --sha <tip>`.
+Checkpoint U3 (about 15 minutes, no spend): (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. (2) Quit and restart LocAI. (3) Terminal, LocAI-Studio folder: `npm run probe -- --stage talk-1 --sha <tip>`. (4) `desk-2` moved to the iPhone scan track; not run.
 Questions for Ty: (1) U3 item 1: keep the narrower rule (only a turn still owed its final absorbs a same-words result)? (2) U3 item 6: keep dropping bullets from speech? (3) U3 item 5: if turns close too early on `talk-1`, say so.
 
 **NOT RELEASED · NOT QUALIFIED.** U2 (how TAI takes and answers a turn: words that continue the reply before are joined; which turns wait for the decision is read from state, Desk Lab and Hub; a held thing counts as indicated; persona wording; short true spoken Hub updates; probe stage `talk-1`) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. Qwen's fixed prompt changed, so a check-up run will be asked for. Not verified on Ty's Mac. Detail: [GATE_U2](docs/build-contract/v6.8.8/GATE_U2.md). Next step: Checkpoint U2 (about 10 minutes, no spend).
 
-**NOT RELEASED · NOT QUALIFIED.** D2 (handling a copy, from Ty's D1R receipt: the cut keeps what is new at the hand, only an open hand lets a copy go, "away" from the hands, a hand that just captured is held off the new copy, edge objects, Mini TAI's spot and moves counted, hand-over to Apple's on-device model with no conversation open, one switch drawing) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. Swift not compiled here. Nothing here is owner-Mac acceptance. Detail: [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md). Next step: Checkpoint D2 (about 25 minutes, no spend).
+**NOT RELEASED · NOT QUALIFIED.** D2 (handling a copy, from Ty's D1R receipt: the cut keeps what is new at the hand, only an open hand lets a copy go, "away" from the hands, a hand that just captured is held off the new copy, edge objects, Mini TAI's spot and moves counted, hand-over to Apple's on-device model with no conversation open, one switch drawing) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only. Swift not compiled here. Nothing here is owner-Mac acceptance. Detail: [GATE_D2](docs/build-contract/v6.8.8/GATE_D2.md). Checkpoint D2's desk stages moved to the iPhone scan track (not run in v6.8.8).
 
 **NOT RELEASED · NOT QUALIFIED.** Gate C (TAI's settings rail: Apple Cloud card, Conversation style open, Wake phrases card, Listening & minutes in Discover capabilities, shared toggles, Ty's cancelled jobs leave Today) is built on branch `claude/zealous-lamport-joay5y`, checked on Linux only; nothing here is owner-Mac acceptance. Next step: Ty's Gate C owner check ([GATE_C](docs/build-contract/v6.8.8/GATE_C.md), about 3 minutes, free). Plan amendment: [AMENDMENT_1](docs/build-contract/v6.8.8/LocAI_v6_8_8_PLAN_AMENDMENT_1_LOCKED_2026-11-20.md). Next work per its section 9: D1R next; P0 can run beside it.
 
@@ -39,6 +43,8 @@ the previous build: [CLOSEOUT](docs/build-contract/v6.8.7.5/CLOSEOUT.md), [GRID_
 
 ## Next steps
 
+P1a. Ty runs the `afm-3` step (end of GATE_P1A, no spend, no speaking): (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. Quit and restart LocAI, with Qwen + Apple Intelligence chosen. (2) Terminal, LocAI-Studio folder: `npm run probe -- --stage afm-3 --sha <tip>`; leave the Mac alone until it finishes. (3) Afterwards: LocAI › Hub › Test Lab › TAI Activity › TAI memory › TAI learned shows "Skipped: a scripted run" and nothing new noticed (also Gate M's item 4).
+
 M. Ty runs the Gate M check (end of GATE_M, about 5 minutes, no spend).
 
 K2. After Gate U4 lands, Ty runs `npm run probe -- --stage open-1 --sha <tip>` (no owner step of its own).
@@ -48,12 +54,9 @@ P0. Ty runs Checkpoint P0: (1) GitHub Desktop › claude/zealous-lamport-joay5y 
 U2. Ty runs Checkpoint U2: (1) GitHub Desktop › claude/zealous-lamport-joay5y › Pull origin. (2) Quit and restart LocAI. (3) Terminal, LocAI-Studio folder: `npm run probe -- --stage talk-1 --sha <tip>`. About 10 minutes, no spend. The short spoken Hub updates and the Hub view's last branches (items 5 and 6) are heard on the next Hub job Ty runs for his own reasons; he is not asked to run one.
 
 0. Ty runs the Gate S part 2 check: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, restart LocAI (the first start does the one-time move), VM off, then `npm run probe -- --stage hub-save --sha <commit>`; when it asks, archive one old finished job (Hub › Mission Control › job list › Recent › ⌫), answer `y` (about 2 minutes, no spend). The part 1 check can be skipped: this receipt carries the old numbers.
-1. Ty runs Checkpoint D1R: pull `claude/zealous-lamport-joay5y` in GitHub Desktop, quit and restart LocAI, close spare browser tabs, then `npm run probe -- --stage desk-3 --sha <the branch tip>` (about 10 minutes, no spend).
-2. The planner reads it and sets the four capture thresholds and the corrected cut's limits from the receipt.
-3. Ty runs Checkpoint D2 (end of GATE_D2: pull, restart, `npm run probe -- --stage desk-3 --sha <the branch tip>`, then `--stage desk-2`, one hand-over by eye, one look at the switches; about 25 minutes, no spend). The planner then sets D2's first values from the receipt.
+1. Checkpoint D1R, Checkpoint D2 and U3 step 4 (the `desk-2` and `desk-3` stages) moved to the iPhone scan track (Ty, 2026-11-21); Ty is not asked to run them in v6.8.8. Their first values below stay open there.
 4. Gate 0's owner check (end of GATE_0, about 8 minutes, a few cents) and Gate 0b's (end of GATE_0B; its item 4 waits for a Hub job while Ty uses TAI) are still pending.
 5. Ty runs U1's owner check (end of GATE_U1, about 4 minutes, free) and Gate C's (end of GATE_C, about 3 minutes, free).
-5a. Next work: D1R, with P0 beside it (amendment section 9).
 6. Gemini 404-counted-as-deleted and the later Hub build's items stay carried (see GATE_0, "Not done, and why").
 
 ## Answered by Ty (2026-11-19)
@@ -69,6 +72,10 @@ U2. Ty runs Checkpoint U2: (1) GitHub Desktop › claude/zealous-lamport-joay5y 
 
 ## Questions for Ty
 
+- **P1a item 2: should the inner answer-from-pages turn (the web answer written through the hybrid brain again) be offered Apple's current-facts hand-up at all?**
+- **P1a item 6: should the hand-up's earlier question have an age bound? Today it is the latest complete request anywhere in this conversation.**
+- **P1a item 4: a Hands task counts as "just finished" until it is dismissed or replaced (no timer). Keep, or add a time?**
+- **P1a item 5: the remark turn's memory is dropped for Qwen too when Apple hands it up. Keep?**
 - **Gate M item 2: a noticed memory Ty later said "remember…" about is kept by the forget button (it is core now). Forget those too?**
 - **Gate M item 1: a conversation already open when the speed check or a stage starts is not scripted and can still be noticed. Also mark a conversation scripted if any of its turns falls inside a window?**
 - **Gate M item 4d: the layout tests' `entry.tsx` stays UNCOVERED whatever the comment says (the lane strips comments). Name the entry path in code, or teach the lane?**

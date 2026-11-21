@@ -1,3 +1,17 @@
+# v6.8.8 Block P, P1a - how a turn reaches Apple (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · owner step pending)
+
+Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. **Swift not compiled anywhere yet** (no `swiftc` in the container; the sandbox Mac compiles LocAI Senses on push; the `afm-3` programs compile only on Ty's Mac). Details: `docs/build-contract/v6.8.8/GATE_P1A.md`.
+
+- **Item 1, probe stage `afm-3` (measures only, no owner step, no spend):** switch at real size, one session, the permissive profile, a guided light reply, the fresh field, decision warm-up, Qwen contention. Nothing is measured yet.
+- **Item 2:** the current-facts reason is set after the lookup, from what it did (`FreshLookupOutcome`).
+- **Item 3:** Swift has no goals table; TypeScript's `workingLine` is sent on open and every respond.
+- **Item 4:** `workingProfileFor`'s keyword regex is gone; Auto reads state (`workingProfileFrom`, `workingStateOf`, `handsTaskState`, `routeIntent`).
+- **Item 5:** a turn the remark rule sent to Apple carries no recalled memory, for either model (`withheld: remark` on the record).
+- **Item 6:** a hand-up that is not a complete request looks up the owner's latest complete request in the conversation.
+- **Tests:** new `tests/live-session/v688-p1a-turns.ts` (8 proofs, in `V688_REGRESSIONS`) and `scripts/probe/afm-3.test.mjs` (12); changed to state inputs, none weakened: `v687-working-mode`, `v6872-apple-answers`, `v6874-prompt-layers`, `v688-u4-web`, `hands-native.test.mjs`. Pre-push verdict: filled in by the builder.
+- **Moved out of v6.8.8 (Ty, 2026-11-21):** the Desk Lab correctives (capture, push, held, nothing new on a straight-up lift, D1/D1R/D2 first values) go to the iPhone scan track. The desk stages (`desk-1`, `desk-2`, `desk-3`, `desk-3-capture-measure`, `desk-gestures`) are not run again in v6.8.8; Checkpoints D1R and D2 and U3 step 4 are not asked of Ty.
+- **Next owner step:** `npm run probe -- --stage afm-3 --sha <tip>` (no spend, no speaking), then TAI learned shows "Skipped: a scripted run".
+
 # v6.8.8 Gate M - TAI's memory learns only from Ty, plus five small probe fixes (BUILT · Linux only · NOT RELEASED · NOT QUALIFIED · owner check pending)
 
 Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. **Not verified on Ty's Mac**; nothing here is owner-Mac acceptance. Details: `docs/build-contract/v6.8.8/GATE_M.md`.
