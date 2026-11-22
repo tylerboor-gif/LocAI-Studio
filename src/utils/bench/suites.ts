@@ -329,6 +329,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-gate-a-speech-prose.ts',    // A (item 8): numerals, markup and lists are spoken as sentences, a spoken reply stays short
   'tests/live-session/v688-gate-a-web-tables.ts',      // A (item 8 and item 2's tables): a data table reaches the model as one sentence per row, web passages are fewer and shorter
   'tests/mounted-ui/v688-gate-a-setup-card.tsx',       // A (item 9): the "How TIA is set up" card, TIA names in the tab row, the Speed help lines
+  'tests/live-session/v688-a2-hands-finished.ts',      // A2 (A2-8): a Hands task is just finished for ten minutes, or until dismissed or replaced
+  'tests/mounted-ui/v688-a2-mic-start-line.tsx',       // A2 (A2-5): a mic start that cannot start says why in Mini TIA and TIA Activity
   'tests/live-session/v688-gate-a-analyst.ts',         // A (item 2): one look-into-it path, local model only, every answer checked in code, a finding only with evidence, clean-up and model facts
   'tests/mounted-ui/v688-gate-a-proposals.tsx',        // A (item 2): Today's "TIA's proposals" with evidence and only the buttons that fit; "Ask TIA to gather the facts" on a new model's card
   'tests/provider-wire/v688-gate-a-commits.ts',        // A (item 2): the launcher's read of recent commits is git log only, nothing fetched or written
