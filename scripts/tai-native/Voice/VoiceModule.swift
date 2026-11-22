@@ -373,6 +373,8 @@ final class Listener: @unchecked Sendable {
     var channelPicker = RecognizerChannelPicker()
     var converterChannel = -1
     var channelPickerEpoch = -1
+    /// v6.8.8 Gate A2 (A2-5): why the last reopenInput failed ({code, message, route, capture}), so the caller can say it.
+    var reopenFailure: [String: Any]? = nil
     var running = false
     /// v6.8.6 Gate E: the input LocAI Voice set on its own engine (nil = the system default) and the echo-cancellation test.
     var chosenInputUID: String?
@@ -456,8 +458,11 @@ final class Listener: @unchecked Sendable {
             emit("permission", ["microphone": "requested"])
             let ok = await AVCaptureDevice.requestAccess(for: .audio)
             emit("permission", ["microphone": ok ? "granted" : "denied"])
-            if !ok { return }
-        default: emit("permission", ["microphone": "denied"]); return
+            // v6.8.8 Gate A2 (A2-5): a start that cannot start says why, with a code (the permission event alone was silent).
+            if !ok { emit("error", ["code": "microphone-denied", "message": "LocAI Voice is not allowed to use the microphone. Allow it in System Settings › Privacy & Security › Microphone, then start again."]); return }
+        default:
+            emit("permission", ["microphone": "denied"])
+            emit("error", ["code": "microphone-denied", "message": "LocAI Voice is not allowed to use the microphone. Allow it in System Settings › Privacy & Security › Microphone, then start again."]); return
         }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeId)) else {
             emit("error", ["code": "locale-unsupported", "message": "\(localeId) is not supported by SpeechTranscriber"]); return
@@ -707,11 +712,20 @@ final class Listener: @unchecked Sendable {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         let next = resolveCaptureRoute(requested: route.preferredUID, available: audioInputDevices().map { $0.info }, systemDefaultUID: systemDefaultInputUID())
+        // v6.8.8 Gate A2 (A2-5): a failed reopen keeps its reason (it used to return false and drop openInputGraph's failure).
+        reopenFailure = nil
+        if next.effective == "unavailable" {
+            reopenFailure = ["code": "input-not-available", "message": "The chosen microphone is no longer available, so LocAI stopped listening. Choose another microphone or System default, then start again.", "route": next.effective, "capture": diagnostics()]
+        }
         guard next.effective != "unavailable" else { return false }
         route = next
         withDiag { $0.route = next.effective }
         let g = openInputGraph(route: next, voiceProcessing: voiceProcessingOn, target: target)
-        guard g.failure == nil, (try? engine.start()) != nil else { return false }
+        if let failure = g.failure { reopenFailure = failure; return false }
+        do { try engine.start() } catch {
+            reopenFailure = ["code": "engine-start", "message": "LocAI could not restart the microphone (\(error)). Start again, or choose System default.", "route": next.effective, "capture": diagnostics()]
+            return false
+        }
         startedAt = Date(); settleRestarts = 0
         observeConfiguration(target: target)
         let bound = engineInputUID(engine)
@@ -735,15 +749,18 @@ final class Listener: @unchecked Sendable {
             }
             let action = configurationChangeAction(chosenUID: self.chosenInputUID, available: audioInputDevices().map { $0.info },
                                                    msSinceStart: Int(Date().timeIntervalSince(self.startedAt) * 1000), restartsSoFar: self.settleRestarts)
+            // v6.8.8 Gate A2 (A2-5): a settle restart that fails says why (an error event with code and message) before the stop.
+            var restartFailure: [String: Any]? = nil
             if action == "restart" {
                 self.settleRestarts += 1
                 // An explicit route gets a fresh, validated graph (round 5); the default route re-taps in place
                 // (round 4, InputChoice.swift settleRestartPlan) with format nil and a converter from the next buffer.
                 if self.route.deviceToSet != nil {
                     if self.reopenInput(target: target, why: "settle") { return }
+                    restartFailure = self.reopenFailure ?? ["code": "input-restart-failed", "message": "LocAI could not restart the microphone after macOS changed its audio setup. Start again, or choose System default."]
                 } else {
                     let node = self.engine.inputNode
-                    var started = false, hw = node.inputFormat(forBus: 0), out = node.outputFormat(forBus: 0)
+                    var started = false, startError: String? = nil, hw = node.inputFormat(forBus: 0), out = node.outputFormat(forBus: 0)
                     for step in settleRestartPlan(chosenUID: nil, boundUID: boundNow) {
                         switch step {
                         case "removeTap": node.removeTap(onBus: 0)
@@ -751,7 +768,7 @@ final class Listener: @unchecked Sendable {
                         case "readFormats": hw = node.inputFormat(forBus: 0); out = node.outputFormat(forBus: 0)
                         case "resetConverter": self.converter = nil
                         case "installTapNilFormat": node.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.onBuffer(buffer, target: target) }
-                        case "start": started = (try? self.engine.start()) != nil
+                        case "start": do { try self.engine.start(); started = true } catch { startError = "\(error)" }
                         default: break
                         }
                     }
@@ -765,6 +782,8 @@ final class Listener: @unchecked Sendable {
                                               "hwInputFormat": ["sampleRate": hw.sampleRate, "channels": Int(hw.channelCount)],
                                               "nodeOutputFormat": ["sampleRate": out.sampleRate, "channels": Int(out.channelCount)]]); return
                     }
+                    restartFailure = ["code": "engine-start", "message": "LocAI could not restart the microphone after macOS changed its audio setup (\(startError ?? "it did not start")). Start again, or choose System default.",
+                                      "route": self.route.effective, "capture": self.diagnostics()]
                 }
             }
             // v6.8.6 Gate E: say whether the owner's chosen microphone is the one that went away (LocAI falls back once).
@@ -780,6 +799,7 @@ final class Listener: @unchecked Sendable {
                 }
                 emit("scribeInterrupted", ["reason": "device-lost", "recovered": false])
             }
+            if let failure = restartFailure { emit("error", failure) }   // the same event start failures use (code, message)
             emit("deviceChanged", [:])
             Task { await self.stop(reason: "device-lost") }
         }
