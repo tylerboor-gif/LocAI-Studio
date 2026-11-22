@@ -3,7 +3,7 @@
 **Gate.** Gate A2: what Ty's 11-22 checks of Gate A found, fixed at their causes. Branch `claude/zealous-lamport-joay5y`. The candidate is the branch tip named in the session report.
 
 **Status: built, Linux-checked. Swift was compiled and the Swift-only tests were run on the sandbox Mac CI (runs 45063709299 on `74907721` and 45065560876 on `b680f0ae`: green). NOT RELEASED · NOT QUALIFIED.**
-Sandbox CI on the A2 tip: <lead fills>
+Sandbox CI on the A2 tip: run 45068408568 on `02b38a7b` green (Swift-only tests on the Mac passed, LocAI Voice compiled). Two earlier runs (on `6c65affa` and `e4504928`) were cancelled by newer pushes, so the Mac's quick lane never covered A2's later code; the full selection (`--no-budget`, against `b680f0ae`) was run in the Linux container instead: two script tests failed because their sample decisions lacked `about_ty` (`scripts/tai-native/evals.test.mjs`, `scripts/probe/onit.test.mjs`; fixed, changed expectations with the reason), and the one known failure `v6875-gate8` (KNOWN_FAILING). The final tip's run is named in the session report.
 
 Nothing here is proven on Ty's Mac, except the two probe receipts named in A2-2 and A2-3. Where a line says "not proven without the Mac", it was checked only by tests on Linux or on the sandbox Mac.
 
@@ -168,7 +168,7 @@ File: `src/utils/tai/hands/taskContext.ts`.
 - `npm run check:design`: PASS.
 - Pre-push lane (`npm run test:quick -- --pre-push`): PRE-PUSH PASS on each push, the boot check included. Swift: NOT RUN here (no `swiftc` in the container).
 - Swift compiled and Swift-only tests run on the sandbox Mac CI: run 45063709299 on `74907721` (green) and run 45065560876 on `b680f0ae` (green).
-- Sandbox CI on the A2 tip: <lead fills>
+- Sandbox CI on the A2 tip: run 45068408568 on `02b38a7b` green (Swift-only tests on the Mac passed, LocAI Voice compiled). Two earlier runs (on `6c65affa` and `e4504928`) were cancelled by newer pushes, so the Mac's quick lane never covered A2's later code; the full selection (`--no-budget`, against `b680f0ae`) was run in the Linux container instead: two script tests failed because their sample decisions lacked `about_ty` (`scripts/tai-native/evals.test.mjs`, `scripts/probe/onit.test.mjs`; fixed, changed expectations with the reason), and the one known failure `v6875-gate8` (KNOWN_FAILING). The final tip's run is named in the session report.
 
 ## The closing check
 
