@@ -17,7 +17,7 @@ import { noteRecall, pastConversationQuestion, type RecalledItem } from './usage
 import { pointingSentence, recallQuery, topicLine, topicAfter, noteNextTopic, upcomingTopic } from './recallTopic';
 import { noteTurnRecallQuery } from '../telemetry/continuity';
 
-/** A verified memory of a calendar action TAI performed (it cites the event id). */
+/** A verified memory of a calendar action TIA performed (it cites the event id). */
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
   m.source === 'tai-verified' && ((m.sourceRefs ?? []).some(r => String(r).startsWith('eventId:')) || /\bto the calendar for\b/.test(m.text));
 
@@ -86,7 +86,7 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
   const t = performance.now();
   try {
     const r = await search({ text: query, limit: 12, ...aboutOf(text) }, signal);
-    // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TAI's memories of past calendar actions ("Added … to
+    // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TIA's memories of past calendar actions ("Added … to
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
     const hits = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
@@ -117,7 +117,7 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
 }
 
 /** Checkpoint A (C4): the longest a turn waits for memory (ms). The search normally starts on the half-finished sentence
- *  and takes about 60 ms; with the Desk Lab running it took 3.6–7.6 s and held TAI's answer. Past this the turn goes on
+ *  and takes about 60 ms; with the Desk Lab running it took 3.6–7.6 s and held TIA's answer. Past this the turn goes on
  *  without memory (as it does when the store is unreachable) and the record says so (`memory-recall-gave-up`). */
 export const MEMORY_WAIT_MS = 500;
 /** v6.8.8 Gate M2 (item 3): what route.memory says when nothing was recalled. Cause (Ty's round A, 2026-11-21: "What

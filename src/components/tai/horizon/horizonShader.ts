@@ -15,10 +15,10 @@
  *
  * Output is premultiplied RGBA; transparent outside the window.
  *
- * v6.8.5.1 (#59) — TAI's vision response at the photon ring: frame corner brackets with a scan line for a screen look; for
- * a camera look (v6.8.5.3 Gate E) TAI himself is the lens — the ring tightens and goes crisp, the honeycomb racks focus,
+ * v6.8.5.1 (#59) — TIA's vision response at the photon ring: frame corner brackets with a scan line for a screen look; for
+ * a camera look (v6.8.5.3 Gate E) TIA herself is the lens — the ring tightens and goes crisp, the honeycomb racks focus,
  * a faint chromatic edge settles out, and the real shutter is one brief ring contraction with a flash. Nothing is drawn
- * over his core. Zero presence draws nothing, so every other state is pixel-identical.
+ * over her core. Zero presence draws nothing, so every other state is pixel-identical.
  *
  * v6.8.6.6 — a desk look ("TAI, look at my desk") is related to the screen look but reads differently at a glance: a warm
  * amber tabletop drawn in perspective (narrow far edge, wide near edge), round object markers instead of window panes,
@@ -160,7 +160,7 @@ void main() {
   vec2 resting = v - n * defl * stg;
   resting -= n * (u_breathV - 0.5) * u_breath * u_rh * 0.04 * inner;
   sv = mix(sv, resting, restExterior);
-  // v6.8.5.3 Gate P — the composer void, exactly as the Surface Field draws it (shared GLSL + envelope). TAI's own lens
+  // v6.8.5.3 Gate P — the composer void, exactly as the Surface Field draws it (shared GLSL + envelope). TIA's own lens
   // and swirl yield inside the void band, so the cells compress and roll over the lip instead of stretching.
   float vBend, vRim, vFade, vWarm;
   vec2 vOff = voidSample2(p, u_void, u_voidShape, u_void2, u_voidShape2, vBend, vRim, vFade, vWarm);
@@ -188,7 +188,7 @@ void main() {
   // Pixel-distance antialiasing keeps resting exterior segments continuous under lensing.
   float restLine = 1.0 - smoothstep(0.35, 1.35, abs(he) / fw);
   line = mix(line, restLine, restExterior);
-  // v6.8.5.3 Gate E — rack focus (TAI is the lens): while he finds the subject the honeycomb just around him is soft
+  // v6.8.5.3 Gate E — rack focus (TIA is the lens): while she finds the subject the honeycomb just around her is soft
   // (wider, lower-contrast lines), and it snaps sharp on the real shutter. Line width and alpha only, no blur pass.
   float defocus = u_sight.x * u_aperture.x * smoothstep(0.98, 1.06, vr) * (1.0 - smoothstep(1.3, 2.7, vr));
   line = mix(line, (1.0 - smoothstep(0.0, 0.17, he)) * 0.55, defocus);
@@ -216,9 +216,9 @@ void main() {
   vec4 acc = vec4(lc, 1.0) * clamp(line * la, 0.0, 1.0) * W * vFade;
 
 
-  // ── v6.8.5.3 Gate D — the Hex Tunnel ("TAI opens a passage"). The SAME honeycomb, rolled into a cylinder whose far end
+  // ── v6.8.5.3 Gate D — the Hex Tunnel ("TIA opens a passage"). The SAME honeycomb, rolled into a cylinder whose far end
   // is TAI's photon ring and viewed down its axis: a wall cell at depth d lands at screen radius ∝ 1/d, so cells keep a
-  // constant count around the passage and foreshorten toward him (perspective), while those near the viewer stretch past.
+  // constant count around the passage and foreshorten toward her (perspective), while those near the viewer stretch past.
   // u_tunnelB.z blends conformal log-polar (0, flat) to full perspective (1+). The passage OPENS from the photon ring
   // outward (mouth) and the destination emerges from the ring outward (exit), so it begins and ends on the flat lattice.
   // Walls are shaded per cell (directional key light, edge occlusion, depth fog), lines brighten toward the viewer, a
@@ -284,11 +284,11 @@ void main() {
   vec3 visCol = deskLook ? deskCol : u_sight.w < 1.5 ? cameraCol : screenCol;
   float pxu = 1.0 / max(u_rh, 1.0);
   if (u_aperture.x > 0.001) {
-    // v6.8.5.3 Gate E — TAI himself is the lens: no blades, barrel or glass OVER his core.
+    // v6.8.5.3 Gate E — TIA herself is the lens: no blades, barrel or glass OVER her core.
     // v6.8.5.3 Gate E reissue (owner: bold, universally recognizable, never blocking the core) — a camera's optics drawn
     // INTO the photon ring's inner edge, nothing inside ~0.8 Rh:
     //   · a lens focus scale: 60 fine ticks on the inner circumference, every 5th long and brighter;
-    //   · a fixed focus index (a notch at 12 o'clock). While TAI finds the subject the scale is racked off the index by the
+    //   · a fixed focus index (a notch at 12 o'clock). While TIA finds the subject the scale is racked off the index by the
     //     real focus error (u_sight.x, damped hunting); on the real shutter it registers on the index;
     //   · six iris-blade EDGES in the rim band only (lines, no fill), closing briefly with the real shutter (u_sight.y).
     // Presence follows the real look stages; reduced motion gets them static.
@@ -398,14 +398,14 @@ void main() {
   float dotOn = max(u_hot, u_mic);
   if (dotOn > 0.001) {
     // …and one clear red indicator dot ON the ring at 12 o'clock, for as long as the microphone is capturing (ambient, or
-    // v6.8.6 live listening while TAI transcribes, processes, deliberates or speaks).
+    // v6.8.6 live listening while TIA transcribes, processes, deliberates or speaks).
     float hd = length(v / u_rh - vec2(0.0, -1.0));
     float dot12 = 1.0 - smoothstep(0.034, 0.034 + 1.5 * pxu, hd);
     acc = over(vec4(hotCol, 1.0) * dot12 * dotOn, acc);
     acc = over(vec4(1.0, 0.9, 0.9, 1.0) * (1.0 - smoothstep(0.0, 0.016, hd)) * 0.35 * dotOn, acc);
   }
   if (lensK > 0.001) {
-    // A faint chromatic edge, scaled by the focus error and settling to zero as he finds focus.
+    // A faint chromatic edge, scaled by the focus error and settling to zero as she finds focus.
     float ce = u_sight.x * lensK * 0.012, cw = rw * 0.8;
     acc = over(vec4(1.0, 0.25, 0.30, 1.0) * clamp(exp(-sq((vrR - 1.0 - ce) / cw)) * ringOn * 0.35 * u_sight.x, 0.0, 1.0), acc);
     acc = over(vec4(0.25, 0.45, 1.0, 1.0) * clamp(exp(-sq((vrR - 1.0 + ce) / cw)) * ringOn * 0.35 * u_sight.x, 0.0, 1.0), acc);

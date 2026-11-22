@@ -1,5 +1,5 @@
 /**
- * v6.8.5.2 Gate C3 — what kind of "no" a TAI reply is, so a refusal is never blamed on the wrong layer:
+ * v6.8.5.2 Gate C3 — what kind of "no" a TIA reply is, so a refusal is never blamed on the wrong layer:
  *   guardrail       Apple's on-device safety filter declined (a real framework result, `guardrail-refusal`);
  *   model-declined  the model itself wrote a refusal (HEURISTIC: judged from the reply text, labelled as such);
  *   unsupported     LocAI said the operation is not available here (a host sentence, no model answered);

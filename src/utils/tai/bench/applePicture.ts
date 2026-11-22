@@ -3,8 +3,8 @@
 // Made as a TRIAL for the Workbench's "Try Apple on a picture" panel. Nothing in src/utils/tai/brains or router may call
 // this (or `appleModel.respondImage`), and it is wired into no turn: TAI's conversations still send pictures to Qwen.
 // ONE exception, Ty's own (2026-11-20, v6.8.8 D2): the Desk Lab's hand-over with NO conversation open
-// (senses/deskLook.ts DeskLooks.appleLook: a copy handed to TAI, or its ask button) asks Apple's on-device model about the
-// view showing, and that answer is the one text answer beside him. Nothing else in senses may call it. That use is TAI
+// (senses/deskLook.ts DeskLooks.appleLook: a copy handed to TIA, or its ask button) asks Apple's on-device model about the
+// view showing, and that answer is the one text answer beside him. Nothing else in senses may call it. That use is TIA
 // acting, so deskLook writes the same TAI Activity row a Qwen look writes (without the picture).
 // The picture goes only to LocAI Senses on this Mac through the local launcher; nothing is stored, and the call is made
 // with trace off so the picture is never in a request-trace row. (It stays in bench/: no test or lint pins this folder

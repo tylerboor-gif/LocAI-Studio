@@ -1,6 +1,6 @@
 // ── capabilities/phase2.ts (v6.8.6.2 Gates E/F) — after the reply: record, verify, remember ─────────────────────────
 //
-// One pipeline per dispatched action, run by the dispatcher's phase 2 (never before TAI speaks):
+// One pipeline per dispatched action, run by the dispatcher's phase 2 (never before TIA speaks):
 //   1. Activity Ledger: every create/send/delete that ran, every refusal of those (spend included), every duplicate stop.
 //      Reads stay on the turn receipt only.
 //   2. Verification (verify.ts) for actions that ran and declare a verifier; the turn's chip shows Checking… then the
@@ -53,7 +53,7 @@ export function activityEntryFor(r: Phase2Record, key: string | null): ActivityE
 export interface Phase2Deps {
   /** Does the earlier run's result still exist? (true / false / null = could not tell). */
   stillExists?: (c: TaiCapability, activityId: string) => Promise<boolean | null>;
-  /** Gate S R2: remove the verified memories about an event TAI created once that event is deleted (ids removed). */
+  /** Gate S R2: remove the verified memories about an event TIA created once that event is deleted (ids removed). */
   forgetEvent?: (eventId: string) => Promise<string[]>;
   append?: typeof activityAppend; event?: typeof activityEvent; duplicate?: typeof activityDuplicate;
   remember?: typeof putVerifiedMemory; sleep?: (ms: number) => Promise<void>;
@@ -61,9 +61,9 @@ export interface Phase2Deps {
   recoverySweep?: boolean;
 }
 
-/** The production existence check: an event TAI created (its undo target) is looked up through LocAI Senses' record of
+/** The production existence check: an event TIA created (its undo target) is looked up through LocAI Senses' record of
  *  what it created. Other capabilities: unknown (null), so the guard asks as before.
- *  v6.8.6.2 Gate S R3 (CORR-02): LocAI Senses forgets an id once TAI itself deletes that event, so its answer for a
+ *  v6.8.6.2 Gate S R3 (CORR-02): LocAI Senses forgets an id once TIA itself deletes that event, so its answer for a
  *  deleted smoke event was "not ours" → unknown, and the guard asked forever. Now: LocAI Senses saying it exists → true;
  *  saying it is gone → false; "not ours" → false only when the Activity Ledger holds a delete of that same event id that
  *  ran and was confirmed (deleted, or already gone); anything else (no id, no answer, timeout) stays null: fail closed. */
@@ -92,7 +92,7 @@ export async function forgetVerifiedEventMemories(eventId: string): Promise<stri
 }
 
 /** Gate S R3 (CORR-03): verified memories written by earlier builds about events that are now confirmed gone (a TAI
- *  delete that ran, or LocAI Senses reporting TAI's event no longer exists) are removed; unknown ones are kept (and are
+ *  delete that ran, or LocAI Senses reporting TIA's event no longer exists) are removed; unknown ones are kept (and are
  *  never recalled on calendar turns). Owner memories and every other memory are untouched. */
 export async function reconcileCalendarMemories(deps: ExistenceDeps & { memories?: () => Promise<Array<{ id: string; source: string; sourceRefs?: string[] }>>; remove?: (id: string) => Promise<boolean> } = {}): Promise<{ checked: number; removed: string[] }> {
   const { memoryList, memoryRemove } = await import('../memory/client');
@@ -119,9 +119,9 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
   setDuplicateGuard(async (c, args) => {
     const key = duplicateKeyOf(c, args);
     if (!key || !c.duplicateKey) return null;
-    const m = await Promise.race([duplicate(c.id, key, c.duplicateKey.windowMs).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 300))]);   // bounded: never holds TAI's reply
+    const m = await Promise.race([duplicate(c.id, key, c.duplicateKey.windowMs).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 300))]);   // bounded: never holds TIA's reply
     if (!m) return null;
-    // Gate S R1 (CAL-01): history is not existence. For an action with a recorded undo target (an event TAI created), the
+    // Gate S R1 (CAL-01): history is not existence. For an action with a recorded undo target (an event TIA created), the
     // earlier one is checked; if it is gone (the owner deleted it in Calendar), this is not a duplicate. When the check
     // cannot run, the guard still asks (never silently recreates).
     const stillExists = check ? await Promise.race([check(c, m.id).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 2000))]) : null;
@@ -155,9 +155,9 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
       pendingUnrecorded(entry, turnId, lastError || 'TAI Activity did not answer.');
       if (turnId) setRecordingIssue({ turnId, activityId: r.activityId, title: c.title, reason: `Not in TAI Activity yet: ${(lastError || 'TAI Activity did not answer').slice(0, 160)}. LocAI kept it on this Mac and will add it.` });
     }
-    // A failed act is already said in TAI's reply; its chip says Failed (no second line).
+    // A failed act is already said in TIA's reply; its chip says Failed (no second line).
     if (r.status === 'failed' && turnId && c.verification) setVerificationChip({ turnId, activityId: r.activityId, capabilityId: c.id, title: c.title, state: 'failed', reason: r.error ?? r.reason, retrying: false, followUp: null });
-    // Gate S R2: an event TAI created was deleted (or was already gone): its verified memory no longer describes the
+    // Gate S R2: an event TIA created was deleted (or was already gone): its verified memory no longer describes the
     // calendar, so it is removed, and the delete's Activity entry says so (the create entry stays as the audit trail).
     if (r.status === 'ran' && c.id === 'sense.calendar.delete-created' && (r.result?.evidence?.deleted || r.result?.evidence?.alreadyGone)) {
       const eventId = String(r.request.args?.eventId ?? '');

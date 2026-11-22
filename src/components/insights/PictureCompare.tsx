@@ -58,7 +58,7 @@ export function PictureCompare() {
   return (
     <Surface level={2} as="div" data-wb-compare>
       <SurfaceHead title="Apple and Qwen on your desk pictures" help="The pictures and questions from your last desk looks (up to eight). Qwen answered them at the desk; ask Apple here, then mark each answer." />
-      <p className="ins-fine" data-wb-compare-qwen-line>A picture you drop in this panel goes to Apple only. Qwen is shown only what the camera or screen captured for TAI.</p>
+      <p className="ins-fine" data-wb-compare-qwen-line>A picture you drop in this panel goes to Apple only. Qwen is shown only what the camera or screen captured for TIA.</p>
       <ButtonRow>
         <Button variant="primary" disabled={!!progress} onClick={() => void askAll()} data-wb-compare-ask-all>Ask Apple about all of them</Button>
         {progress && <Button variant="quiet" onClick={() => abort.current?.abort()} data-wb-compare-stop>Stop</Button>}

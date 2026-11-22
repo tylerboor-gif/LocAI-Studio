@@ -125,7 +125,7 @@ export function removeShortcut(name: string): void {
 }
 
 /* ── v6.8.6.2 Gate A — capability switches ── */
-/** "Let TAI decide" (default on): the Apple model may call read capabilities itself. Off: its tool list is empty. */
+/** "Let TIA decide" (default on): the Apple model may call read capabilities itself. Off: its tool list is empty. */
 export const letTaiDecide = () => loadShortcutPrefs().letTaiDecide !== false;
 export function setLetTaiDecide(on: boolean): void { save({ ...loadShortcutPrefs(), letTaiDecide: on }); }
 /** A code-declared capability's switch (absent from the off list = on). */

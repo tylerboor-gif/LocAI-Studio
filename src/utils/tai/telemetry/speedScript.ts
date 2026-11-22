@@ -8,7 +8,7 @@
 //   · `speed`: fifteen sentences (light, thinking, follow-up, two Apple is known to refuse).
 //   · `continuity`: one sentence, then the check ends the conversation, types a second sentence (a typed turn with no
 //     conversation open starts one, within four hours, so it should carry the first: memory/thread.ts) and ends that one
-//     too, so TAI's handover note is written in idle time.
+//     too, so TIA's handover note is written in idle time.
 // Pacing (corrective round 2, Q1; the Checkpoint A pacing typed the next sentence while Qwen's warm read of the last
 // one was still running, so every turn of the check was measured back to back): once an answer's first sound has played
 // and its text is complete, the check ends that reply (the host marks it `script-ended`, which is not counted as a reply
@@ -29,7 +29,7 @@ export const speedScriptPart = (part: SpeedScriptPart): readonly SpeedScriptTurn
   ? SPEED_SCRIPT.filter(t => t.part === 'speed' && (t.kind === 'light' || t.kind === 'thinking'))
   : SPEED_SCRIPT.filter(t => t.part === part));
 /** What Ty is told before he presses the button. Not timed on a Mac yet: the first receipt's `durationMs` replaces these. */
-export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed: 'about five minutes', continuity: 'two to seven minutes: it waits for TAI to write his note between the two conversations', thinking: 'about two minutes' };
+export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed: 'about five minutes', continuity: 'two to seven minutes: it waits for TIA to write her note between the two conversations', thinking: 'about two minutes' };
 
 /** What the TAI host offers: the composer's own typed turn, and what the reply under way has done so far. */
 export interface SpeedScriptHost {
@@ -52,7 +52,7 @@ const pause = (ms: number, signal?: AbortSignal) => new Promise<void>(res => { c
 /** Type one part of the script, one sentence at a time. */
 export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (p: SpeedScriptProgress) => void; signal?: AbortSignal; turnTimeoutMs?: number; settleMs?: number; restartSettleMs?: number;
   /** Q1: the pause after the voice has stopped and the warm read has finished; the longest that wait may take; and whether a warm read is running */ quietMs?: number; quietTimeoutMs?: number; warmReading?: () => boolean;
-  /** Q2: when TAI's handover note was last written (ms), how long the continuity check waits for a new one, and how often it looks */ noteWrittenAt?: () => Promise<number | null>; noteWaitMs?: number; notePollMs?: number;
+  /** Q2: when TIA's handover note was last written (ms), how long the continuity check waits for a new one, and how often it looks */ noteWrittenAt?: () => Promise<number | null>; noteWaitMs?: number; notePollMs?: number;
   turns?: readonly SpeedScriptTurn[]; now?: () => number;
   /** v6.8.8 Gate M: the scripted window this part opens on the launcher (its id) and closes when it ends or is stopped */
   scripted?: { open: () => Promise<string | null>; close: (id: string) => Promise<unknown> } } = {}): Promise<SpeedScriptProgress> {
@@ -65,7 +65,7 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
   const report = (p: Omit<SpeedScriptProgress, 'part' | 'elapsedMs'>) => { const full = { ...p, part, elapsedMs: now() - began }; o.onProgress?.(full); return full; };
   const h = host;
   if (!h) return report({ done: 0, total, state: 'failed', reason: 'TAI is not open in this window.' });
-  /* v6.8.8 Gate M (item 1): the check's sentences are LocAI's, not Ty's. Cause: TAI's memory kept them as Ty's words
+  /* v6.8.8 Gate M (item 1): the check's sentences are LocAI's, not Ty's. Cause: TIA's memory kept them as Ty's words
      (sentence 16 came back to Ty on 2026-11-21). A scripted window is open from before the first sentence (so the
      conversation it starts begins inside it) until the part ends or is stopped; the launcher then learns nothing from
      that conversation. The thread carry and the handover note do not go through the noticer and still run. An
@@ -85,12 +85,12 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
       const endedAt = now();
       await h.endConversation().catch(() => undefined);
       await pause(restartSettle, o.signal);
-      // Q2: the second conversation starts only once TAI's note about the first has been written (in idle time after it
+      // Q2: the second conversation starts only once TIA's note about the first has been written (in idle time after it
       // ended), so the thread and the note it should load both exist. Without a note after `noteWaitMs` it starts anyway.
       const noteAt = o.noteWrittenAt ?? (async () => (await loadHandoverNote().catch(() => null))?.writtenAt ?? null);
       const w0 = now(); let noted = false;
       while (!o.signal?.aborted && now() - w0 < (o.noteWaitMs ?? 300_000)) {
-        report({ done, total, state: 'running', reason: 'Waiting for TAI to write his note about the first conversation (up to five minutes).' });
+        report({ done, total, state: 'running', reason: 'Waiting for TIA to write her note about the first conversation (up to five minutes).' });
         const at = await noteAt().catch(() => null);
         if (at != null && at >= endedAt) { noted = true; break; }
         await pause(o.notePollMs ?? 2000, o.signal);
@@ -100,7 +100,7 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
       secondStarted = true;
     }
     const out = await h.say(turn.text).catch(e => ({ accepted: false, reason: String((e as Error)?.message ?? e) }) as Awaited<ReturnType<SpeedScriptHost['say']>>);
-    if (!out.accepted) return report({ done, total, state: 'failed', reason: out.reason ?? 'TAI did not take the question.' });
+    if (!out.accepted) return report({ done, total, state: 'failed', reason: out.reason ?? 'TIA did not take the question.' });
     const t0 = now();
     let finished = false; void (out.done?.catch(() => undefined) ?? Promise.resolve()).then(() => { finished = true; });
     await pause(50, o.signal);

@@ -16,7 +16,7 @@ export function NativeHandsRehearsal({ target }: { target: string }) {
   }
   return <Disclosure title="Supervised native rehearsal" defaultOpen data-hands-native-rehearsal>
     <p className="ui-note">{target ? 'Runs only on the selected local dummy page; these steps cannot run on other websites.' : 'Press Open dummy page above first. The steps run only on that local page.'}</p>
-    <p className="ui-note">Approval covers these exact five dummy steps. Keep your mouse and keyboard still while TAI runs; your input or Stop ends the lease. No credentials, account, reservation or charge.</p>
+    <p className="ui-note">Approval covers these exact five dummy steps. Keep your mouse and keyboard still while TIA runs; your input or Stop ends the lease. No credentials, account, reservation or charge.</p>
     <ol>{NATIVE_DUMMY_PLAN.map((step, i) => <li key={i}>{step.operation} · {step.label}{'value' in step ? ` · ${step.value}` : ''}</li>)}</ol>
     <ButtonRow><Button size="sm" variant="primary" disabled={!target || running} onClick={() => void run()}>{resume ? 'Inspect & resume approved steps' : 'Approve five dummy steps & run'}</Button><Button size="sm" variant="danger" disabled={!running} onClick={stopNativeExecution}>Stop native rehearsal</Button></ButtonRow>
     {task && <p className="ui-note" role="status">{task.state} · Step {task.currentStep}/5 · {task.detail}</p>}

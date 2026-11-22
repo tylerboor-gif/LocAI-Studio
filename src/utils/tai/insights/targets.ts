@@ -28,16 +28,16 @@ export const SPEED_TARGETS = Object.freeze({
 
 /** The plain names of the reasons a reply was not heard (telemetry/types.ts UnheardReason, and Gate 1's two). */
 export const UNHEARD_WORDS: Record<string, string> = {
-  'owner-stop': 'you pressed Stop', 'talked-over': 'you talked over him', replaced: 'a newer turn replaced it', 'desk-event': 'the Desk Lab handed him something',
+  'owner-stop': 'you pressed Stop', 'talked-over': 'you talked over her', replaced: 'a newer turn replaced it', 'desk-event': 'the Desk Lab handed her something',
   error: 'something failed', 'conversation-ended': 'the conversation ended', unknown: 'stopped, cause not known', 'not-recorded': 'recorded before reasons were kept',
-  'replaced-before-sound': 'a newer turn replaced it before he said anything', 'new-look': 'a new look replaced it', 'late-revision': 'your last words changed after he had started',
+  'replaced-before-sound': 'a newer turn replaced it before she said anything', 'new-look': 'a new look replaced it', 'late-revision': 'your last words changed after she had started',
 };
 /** The plain names of the waits a turn records (telemetry/turnTimings.ts). An unlisted name is shown as it is. */
 export const WAIT_WORDS: Record<string, string> = {
   'end-of-speech-delay': 'Being sure you had finished', 'provisional-settle': 'Waiting for your last words to settle', 'wake-acknowledgment': 'Saying “What’s up?” first',
   'previous-reply-settle': 'Stopping the previous reply', 'memory-recall': 'Recalling memories', 'automation-notices': 'Checking automation notices', 'kept-objects': 'Checking kept objects',
   'calendar-check': 'Checking calendar access', 'calendar-read': 'Reading the calendar', 'desk-decision': 'Deciding whether to look at the desk', 'desk-look': 'Looking at the desk (whole look)',
-  'desk-picture': 'Taking the desk picture', 'desk-picture-read': 'Reading the picture', 'vision-readiness': 'Checking he can see', 'look-hold': 'Handing the picture to the model',
+  'desk-picture': 'Taking the desk picture', 'desk-picture-read': 'Reading the picture', 'vision-readiness': 'Checking she can see', 'look-hold': 'Handing the picture to the model',
   'look-confirm': 'Arming the look', 'look-activity': 'Writing the look to Activity', 'look-capture': 'Capturing a look', 'routing-decision': 'Deciding who answers',
   'web-lookup': 'Looking it up on the web', 'web-follow-up': 'Answering from pages already read', 'private-cloud': 'Asking Apple’s private cloud', senses: 'Reading senses for Qwen',
   'hands-context': 'Reading the current task', 'previous-request-settle': 'Waiting for Qwen’s previous request to close', 'apple-session-open': 'Opening Apple’s model',

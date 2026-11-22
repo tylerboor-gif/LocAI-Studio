@@ -216,7 +216,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .desk-outline.is-unsure { stroke-dasharray: 6 5; }
 .desk-outline.is-selected { stroke-width: 4; stroke: #ffd24a; }
 .desk-outline.is-quiet { opacity: 0.35; }
-/* D11: TAI is pointing this one out (desk.highlight). */
+/* D11: TIA is pointing this one out (desk.highlight). */
 .desk-outline.is-highlighted { stroke: #7dff9a; stroke-width: 5; animation: desk-highlight 0.9s ease-in-out infinite alternate; }
 @keyframes desk-highlight { from { opacity: 1; } to { opacity: 0.45; } }
 .desk-tag-label { padding: 0 8px; border-radius: var(--ui-radius-sm); background: rgba(0, 0, 0, 0.6); color: #7dff9a; font-size: 12px; line-height: 24px; }
@@ -229,12 +229,12 @@ h4.ui-surface-title { font-size: 13.5px; }
 .desk-marking { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; background: rgba(0, 0, 0, 0.25); }
 .desk-corner { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; background: var(--ui-accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 12px; }
 .desk-marking-ask { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.75); color: #fff; font-weight: 600; white-space: nowrap; }
-/* D10: TAI took a picture — a short white flash over the preview. Mini TAI on the preview leans toward the selected
-   object; one short text answer sits beside him. */
+/* D10: TIA took a picture — a short white flash over the preview. Mini TAI on the preview leans toward the selected
+   object; one short text answer sits beside her. */
 .desk-flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; animation: desk-flash 350ms ease-out forwards; }
 @keyframes desk-flash { 0% { opacity: 0.7; } 100% { opacity: 0; } }
 .tai-dock[data-tai-desk="on"] .tai-dock-orb { transform: translate(var(--tai-desk-dx, 0px), var(--tai-desk-dy, 0px)) rotate(var(--tai-desk-lean, 0deg)); transition: transform 320ms ease-out; }
-/* A copy is being carried: he holds still, ready to take it — one quiet accent ring, no motion. */
+/* A copy is being carried: she holds still, ready to take it — one quiet accent ring, no motion. */
 .tai-dock[data-tai-desk-receiving="on"] .tai-dock-orb { border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 60%, transparent), 0 0 0 7px color-mix(in srgb, var(--ui-accent) 14%, transparent); }
 .tai-desk-bubble { position: absolute; top: 0; width: max-content; max-width: 260px; margin: 0; pointer-events: auto; }
 .tai-desk-bubble[data-side="right"] { left: calc(100% + 12px); }
@@ -428,7 +428,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .tai-live-thumb img { display: block; width: 100%; height: auto; }
 .tai-live-thumb:focus-visible { outline: none; box-shadow: var(--ui-focus); }
 .tai-live-caption { margin: 0; font-size: 12px; line-height: 1.35; }
-/* v6.8.7.1.3 (Ty): on the full stage, TAI's summary display floats just above the running transcript, on its left edge.
+/* v6.8.7.1.3 (Ty): on the full stage, TIA's summary display floats just above the running transcript, on its left edge.
    The transcript (.tai-streamer) sits at bottom 32px with height min(clamp(120px, 22vh, 220px), 55%); the popover's
    bottom is that plus an 8px gap, in the same containing block, so the two never overlap. */
 .tai-panel[data-taui] .taui-live-pop { position: absolute; left: 12px; bottom: calc(40px + min(clamp(120px, 22vh, 220px), 55%)); z-index: 2; width: min(70%, 18rem); max-height: 45%; overflow: auto; pointer-events: auto; }

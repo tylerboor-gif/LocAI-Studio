@@ -43,7 +43,7 @@ try {
     const tierOf = (re: RegExp) => text(row(re).findAll(n => typeof n.type === 'string' && n.props['data-memory-tier-label'])[0]);
 
     // Tiers in plain words in the main list; the fade date is the memory's own expiry.
-    assert.equal(tierOf(/door code/), 'You told TAI');
+    assert.equal(tierOf(/door code/), 'You told TIA');
     assert.equal(tierOf(/Logic Pro/), 'Known');
     assert.equal(tierOf(/16 GB/), `Noticed · fades ${fadeDate(noticed.expiresAt!)}`);
     assert.ok(!/approve/i.test(panel()), 'no approval prompt anywhere');
@@ -85,7 +85,7 @@ try {
     (tai.memory() as unknown as { noteUse: (ids: string[], o: Record<string, unknown>) => unknown }).noteUse([promoted.id], { reinforce: true, turnRef: 'u4' });
     store.put({ text: 'Planned the shelf layout for the small synths: three shelves, the top one for the drum machine.', kind: 'episode', source: 'tai-noticed', createdAt: startedAt + 86_400_000, why: 'A summary of a past conversation.', sourceRefs: ['transcript:s-shelves'], importKey: 'episode:s-shelves' }, { by: 'noticer' });
     const forgetButton = () => r.root.findAll(n => n.type === 'button' && n.props['data-tai-forget-noticed'])[0];
-    assert.equal(text(forgetButton()), 'Forget everything TAI picked up by himself', 'the label says what it does');
+    assert.equal(text(forgetButton()), 'Forget everything TIA picked up by herself', 'the label says what it does');
     const click = async (attr: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props[attr])[0].props.onClick(); }); };
     await click('data-tai-forget-noticed');
     const confirm = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-forget-confirm']);
@@ -97,7 +97,7 @@ try {
     assert.equal(confirm().length, 0); assert.equal((await memoryList()).filter(m => m.source === 'tai-noticed').length, 3, 'Keep them forgets nothing');
     await click('data-tai-forget-noticed');
     await click('data-tai-forget-go');
-    await until(() => /Forgot 3 things TAI had picked up by himself/.test(panel()), 'forgotten');
+    await until(() => /Forgot 3 things TIA had picked up by herself/.test(panel()), 'forgotten');
     const live = await memoryList();
     assert.ok(!live.some(m => m.source === 'tai-noticed'), 'nothing TAI picked up by himself is left: noticed, now known, or a summary');
     assert.ok(live.some(m => /door code/.test(m.text)) && live.some(m => /Logic Pro/.test(m.text)), 'what you added and what was imported stay');

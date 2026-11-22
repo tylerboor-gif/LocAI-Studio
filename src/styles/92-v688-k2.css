@@ -1,4 +1,4 @@
-/* v6.8.8 K2 (item 9) — TAI › What TAI can do: every capability row is the shared SettingRow (78-ui-blocks.css), with its
+/* v6.8.8 K2 (item 9) — TAI › What TIA can do: every capability row is the shared SettingRow (78-ui-blocks.css), with its
    chips on a line under the label and its facts at the row's full width. These rules only fit the older capability bits
    (title, facts) into that row, and give Find files' folder sheet its place under the row. */
 .tai-capability-row { min-width: 0; }

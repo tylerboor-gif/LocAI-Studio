@@ -1,4 +1,4 @@
-// ── TaiReadersPanel.tsx (v6.8.6.4 Gate 7) — Reminders and Mail in "What TAI can do": clear on/off, read only ───────────
+// ── TaiReadersPanel.tsx (v6.8.6.4 Gate 7) — Reminders and Mail in "What TIA can do": clear on/off, read only ───────────
 // Reminders: on/off, and each list in or out (all lists by default). Mail: on/off per ACCOUNT (v6.8.6.6 Gate 2b, R64-07):
 // each Mail account has its own id, so two Gmail accounts are two switches and reordering accounts in Mail changes
 // nothing. A legacy kind grant shows as on for the one account of that kind; changing any switch saves account ids.
@@ -8,7 +8,7 @@
 // as not supported in this build. The launcher's consent ledger enforces all of it; this panel only asks it.
 // Built from the shared blocks (Surface, SettingRow, Toggle, Button). Nothing here reads a reminder or a message.
 // v6.8.8 K2 (item 9): each row is the same row as the list below (TaiCapabilityRow.tsx): its chips under the label, its
-// help at the row's full width. One switch per capability, meaning "TAI may use this": it reads On only when the
+// help at the row's full width. One switch per capability, meaning "TIA may use this": it reads On only when the
 // capability switch is set and LocAI's consent is armed; On arms the consent and sets the switch, Off clears the switch
 // and disarms. Mail is turned on by its account switches (no second master switch; "Turn Mail reading off" is gone).
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -42,7 +42,7 @@ export function TaiReadersPanel({ onChanged, entries }: { onChanged?: () => void
   const act = async (fn: () => Promise<unknown>) => { try { await fn(); setError(''); } catch (e) { setError((e as Error).message); } await refresh(); onChanged?.(); };
   const switchesOn = (ids: readonly string[]) => ids.every(capabilitySwitchOn);
   /** On: the consent is armed first (if that is refused nothing changes), then the switches are set. Off: the switches are
-   *  cleared first (TAI stops at once), then the consent is disarmed. */
+   *  cleared first (TIA stops at once), then the consent is disarmed. */
   const turn = (ids: readonly string[], on: boolean, arm: () => Promise<unknown>, disarm: () => Promise<unknown>) =>
     act(async () => { if (on) { await arm(); for (const id of ids) setCapabilitySwitch(id, true); } else { for (const id of ids) setCapabilitySwitch(id, false); await disarm(); } });
   const entry = (id: string) => entries?.find(e => e.id === id) ?? null;
@@ -69,11 +69,11 @@ export function TaiReadersPanel({ onChanged, entries }: { onChanged?: () => void
 
   return <Surface data-tai-readers aria-labelledby="tai-readers-h">
     <SurfaceHead id="tai-readers-h" title="Reminders and Mail" level={4}
-      help="TAI reads these on this Mac only, and only what you switch on here. He never adds, completes, sends, moves, marks or deletes anything. Activity shows each read as a count."
+      help="TIA reads these on this Mac only, and only what you switch on here. She never adds, completes, sends, moves, marks or deletes anything. Activity shows each read as a count."
       actions={<Button variant="quiet" size="sm" disabled={busy} onClick={() => void refresh()}>{busy ? 'Checking…' : 'Refresh'}</Button>} />
     {error && <p className="ui-alert" role="alert">{error}</p>}
     <SettingRow className="tai-capability-row" data-tai-capability="sense.reminders.read" data-enabled={remOn ? 'on' : 'off'} label="Read your reminders" chips={chips(REMINDERS[0]!, remOn)} helpFull
-      help={remOn ? `On${excluded.length ? `, ${excluded.length} list${excluded.length === 1 ? '' : 's'} left out` : ', all lists'}. Ask “what’s on my list?”, “what’s overdue?” or “anything due today?”` : 'Off. TAI can’t see your reminders.'}
+      help={remOn ? `On${excluded.length ? `, ${excluded.length} list${excluded.length === 1 ? '' : 's'} left out` : ', all lists'}. Ask “what’s on my list?”, “what’s overdue?” or “anything due today?”` : 'Off. TIA can’t see your reminders.'}
       control={<Toggle label="Read your reminders" checked={remOn} onChange={on => void setReminders(on)} data-tai-reader-toggle="reminders" />}>
       {macNote(REMINDERS[0]!)}
       {listsWhy && <p className="ui-note" data-tai-reader-why="reminders">{listsWhy}{/denied|not-requested|access/i.test(listsWhy) ? ' ' : ''}
@@ -86,20 +86,20 @@ export function TaiReadersPanel({ onChanged, entries }: { onChanged?: () => void
     {supported.map(a => {
       const on = accountOn(a), label = `Read Mail: ${a.name || KIND_LABEL[a.kind]}${a.name && a.name !== KIND_LABEL[a.kind] ? ` (${KIND_LABEL[a.kind]})` : ''}`;
       return <SettingRow key={a.id} className="tai-capability-row" data-tai-capability="sense.mail.read" data-tai-mail-account={a.id} data-enabled={on ? 'on' : 'off'} label={label} chips={chips(MAIL[0]!, on)} helpFull
-        help={on ? 'On. Ask “any new email?”, “emails from Sam” or “summarize the email from Sam”.' : 'Off. TAI can’t see this account.'}
+        help={on ? 'On. Ask “any new email?”, “emails from Sam” or “summarize the email from Sam”.' : 'Off. TIA can’t see this account.'}
         control={<Toggle label={label} checked={on} onChange={next => void setAccount(a, next)} data-tai-reader-toggle={`mail-${a.id}`} data-tai-reader-kind={a.kind} />} />;
     })}
-    {ambiguousKinds.length > 0 && <p className="ui-note" role="status" data-tai-reader-ambiguous>You switched on {ambiguousKinds.map(k => KIND_LABEL[k]).join(' and ')} before LocAI told accounts apart, and Mail now has more than one. TAI reads none of them until you switch on the ones he may read.</p>}
+    {ambiguousKinds.length > 0 && <p className="ui-note" role="status" data-tai-reader-ambiguous>You switched on {ambiguousKinds.map(k => KIND_LABEL[k]).join(' and ')} before LocAI told accounts apart, and Mail now has more than one. TIA reads none of them until you switch on the ones she may read.</p>}
     {others.length > 0 && <p className="ui-note" data-tai-reader-other>{others.length} other Mail account{others.length === 1 ? '' : 's'} (not iCloud or Gmail) {others.length === 1 ? 'is' : 'are'} never read in this build.</p>}
     {/* v6.8.6.6 Gate 4a: Contacts, read only, by stable identifier. macOS asks for Contacts access the first time. */}
     <SettingRow className="tai-capability-row" data-tai-capability="sense.contacts.read" data-enabled={contactsOn ? 'on' : 'off'} label="Read your contacts" chips={chips(CONTACTS[0]!, contactsOn)} helpFull
-      help={contactsOn ? 'On. Ask “what’s Sam’s number?” or “when’s Mom’s birthday?”. Two people with the same name: TAI asks which.' : 'Off. TAI can’t look anyone up.'}
+      help={contactsOn ? 'On. Ask “what’s Sam’s number?” or “when’s Mom’s birthday?”. Two people with the same name: TIA asks which.' : 'Off. TIA can’t look anyone up.'}
       control={<Toggle label="Read your contacts" checked={contactsOn} onChange={on => void turn(CONTACTS, on, () => nativeConsentArm('contacts-read', { standing: true }), () => nativeConsentDisarm('contacts-read'))} data-tai-reader-toggle="contacts" />}>
       {macNote(CONTACTS[0]!)}
     </SettingRow>
-    {/* v6.8.7.1: LocAI Browser, Read tier. Pages load from the internet; TAI only reads. */}
-    <SettingRow className="tai-capability-row" data-tai-capability="browser.open" data-enabled={webOn ? 'on' : 'off'} label="Let TAI open, search and read web pages" chips={chips(WEB[0]!, webOn)} helpFull
-      help={webOn ? 'On. Say “open apple.com”. Pages load from the internet in LocAI Browser and your search words leave this Mac. TAI only reads: nothing is clicked, typed, sent or bought.' : 'Off. TAI can’t open web pages.'}
-      control={<Toggle label="Let TAI open, search and read web pages" checked={webOn} onChange={on => void turn(WEB, on, () => nativeConsentArm('browser-read', { standing: true }), () => nativeConsentDisarm('browser-read'))} data-tai-reader-toggle="web" />} />
+    {/* v6.8.7.1: LocAI Browser, Read tier. Pages load from the internet; TIA only reads. */}
+    <SettingRow className="tai-capability-row" data-tai-capability="browser.open" data-enabled={webOn ? 'on' : 'off'} label="Let TIA open, search and read web pages" chips={chips(WEB[0]!, webOn)} helpFull
+      help={webOn ? 'On. Say “open apple.com”. Pages load from the internet in LocAI Browser and your search words leave this Mac. TIA only reads: nothing is clicked, typed, sent or bought.' : 'Off. TIA can’t open web pages.'}
+      control={<Toggle label="Let TIA open, search and read web pages" checked={webOn} onChange={on => void turn(WEB, on, () => nativeConsentArm('browser-read', { standing: true }), () => nativeConsentDisarm('browser-read'))} data-tai-reader-toggle="web" />} />
   </Surface>;
 }

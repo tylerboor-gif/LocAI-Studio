@@ -31,7 +31,7 @@ export function TaiPerfPanel({ sessionLive = false }: { sessionLive?: boolean })
   const build = runs?.map(r => r.fingerprint?.macOS.build).find(Boolean) ?? null;
   return (
     <div className="tn-panel" data-tai-perf>
-      <p className="tai-fine">Times whole turns in each local option the way you use them: TAI starts, hears a typed question, thinks, and speaks. The first turn is “cold”, the others “warm”. TAI speaks aloud and listens like a normal session; about a minute per option. A metric is flagged when it is {Math.round((REGRESSION_RULE.slowerBy - 1) * 100)} % and {REGRESSION_RULE.minMs} ms slower than that option's baseline on this macOS build.</p>
+      <p className="tai-fine">Times whole turns in each local option the way you use them: TIA starts, hears a typed question, thinks, and speaks. The first turn is “cold”, the others “warm”. TIA speaks aloud and listens like a normal session; about a minute per option. A metric is flagged when it is {Math.round((REGRESSION_RULE.slowerBy - 1) * 100)} % and {REGRESSION_RULE.minMs} ms slower than that option's baseline on this macOS build.</p>
       <div className="tn-row" role="group" aria-label="Options to time">
         {PERF_MODES.map(m => <span key={m} className="tn-row"><Toggle label={`Time ${TRANSPORT_LABEL[m]}`} showState={false} checked={chosen.has(m)} disabled={running} onChange={on => { const n = new Set(chosen); if (on) n.add(m); else n.delete(m); setChosen(n); }} /> {TRANSPORT_LABEL[m]}</span>)}
       </div>

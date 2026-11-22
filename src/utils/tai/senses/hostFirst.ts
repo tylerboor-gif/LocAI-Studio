@@ -42,7 +42,7 @@ export async function hostReadCalendar(text: string, senses: HybridSenses | unde
 
 /** What the brain is told with a host read: the read itself, its exact days, and how to use it. */
 export function hostReadInstruction(read: HostCalendarRead): string {
-  return `${read.text}\nThis is exactly the days the owner asked about${read.range.isDefault ? ' (no day was named, so the next 7 days)' : ` (${read.range.label})`}. Answer only from this read, in plain spoken sentences. Name days and dates exactly as they appear above; do not add events, days or dates that are not listed.`;
+  return `${read.text}\nThis is exactly the days the boss asked about${read.range.isDefault ? ' (no day was named, so the next 7 days)' : ` (${read.range.label})`}. Answer only from this read, in plain spoken sentences. Name days and dates exactly as they appear above; do not add events, days or dates that are not listed.`;
 }
 export const HOST_READ_FAILED = 'The calendar read just failed. Say you could not read the calendar this time; do not guess events or list them from memory.';
 

@@ -59,8 +59,8 @@ else proves(S, () => {
     assert.ok(s.wake!.top >= s.ambient!.bottom - 0.5, `${scheme}: Wake phrases and time is under the Ambient listening card`);
     assert.equal(Math.round(s.wake!.width), Math.round(s.ambient!.width), `${scheme}: the same width as the Ambient listening card`);
     assert.equal(Math.round(s.card!.width), Math.round(s.ambient!.width), `${scheme}: Apple Cloud's card is the Ambient listening card's width`);
-    assert.match(s.heyTyClass ?? '', /\bui-toggle\b/, `${scheme}: “Also answer to Hey Ty” is the shared Toggle`);
-    inside(s.wake, s.heyTy, `${scheme}: the Hey Ty toggle / its card`);
+    // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired: it is not drawn in the card.
+    assert.equal(s.heyTy, null, `${scheme}: no “Hey Ty” switch in Wake phrases and time`); assert.equal(s.heyTyClass, null);
     assert.equal(s.fields.length, 2, `${scheme}: two fields`); s.fields.forEach((f, i) => inside(s.wake, f, `${scheme}: field ${i + 1} / its card`));
   }
   assert.notEqual(r.light!.cardBg, r.dark!.cardBg, 'the card surface follows the scheme');

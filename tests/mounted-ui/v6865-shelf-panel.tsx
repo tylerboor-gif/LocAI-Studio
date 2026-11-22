@@ -47,7 +47,7 @@ await provesAsync({ claim: 'v6865.shelf', id: 'v6865.g6.screen_previews_then_add
   assert.match(text(card()), /Paused · not indexed and not read/);
   await act(async () => { button(/^Remove$/).props.onClick(); }); await settle(150);
   assert.equal(r.root.findAll(n => n.props['data-shelf-folder'] !== undefined && typeof n.type === 'string').length, 0);
-  assert.match(text(r.root), /out of TAI's reach/);
+  assert.match(text(r.root), /out of TIA's reach/);
   assert.equal(r.root.findAll(n => n.type === 'input' && n.props.type === 'checkbox').length + r.root.findAll(n => n.type === 'select').length, 0, 'shared blocks only');
   await act(async () => { r.unmount(); });
 });

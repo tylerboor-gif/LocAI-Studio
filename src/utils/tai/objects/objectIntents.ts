@@ -20,7 +20,7 @@ export type ObjectIntent =
 export interface ObjectIntentContext {
   /** A replica is expanded on the stage: bare "save" / "keep" (and "keep this", "save it") mean it. */
   replicaExpanded?: boolean;
-  /** Names TAI gave the replicas now on the stage: "keep ⟨name⟩" matches one of these. */
+  /** Names TIA gave the replicas now on the stage: "keep ⟨name⟩" matches one of these. */
   stageNames?: readonly string[];
 }
 

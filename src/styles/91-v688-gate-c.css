@@ -23,7 +23,7 @@
 .taui-control-default.ui-toggle .ui-toggle-thumb { width: 16px; height: 16px; }
 .taui-control-default.ui-toggle.is-on .ui-toggle-thumb { transform: translateX(12px); }
 
-/* Listening & minutes, with the Take minutes row in What TAI can do › Discover capabilities. */
+/* Listening & minutes, with the Take minutes row in What TIA can do › Discover capabilities. */
 .tai-capability-settings { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); min-width: 0; }
 .tai-capability-settings-head { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--text); }
 .tai-capability-settings .ui-setting-row { padding: 8px 0; }

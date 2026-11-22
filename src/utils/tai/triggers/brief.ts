@@ -58,7 +58,7 @@ export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
     const seen = new Set<string>();
     const ev = [...(cal.result?.value.events ?? [])].filter(e => { const key = `${e.eventId ?? e.title}|${e.start}`; if (seen.has(key)) return false; seen.add(key); return true; }).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     todayEvents = ev;
-    sections.push({ id: 'calendar', title: 'Today', status: ev.length ? 'read' : 'empty', lines: ev.length ? bound(ev.map(e => (e.allDay ? `All day: ${e.title}` : `${time(e.start)} ${e.title}${e.location ? ` (${e.location})` : ''}`) + (e.eventId && carriedIds.has(e.eventId) ? ' (TAI added it yesterday)' : ''))) : ['Nothing on your calendar today.'] });
+    sections.push({ id: 'calendar', title: 'Today', status: ev.length ? 'read' : 'empty', lines: ev.length ? bound(ev.map(e => (e.allDay ? `All day: ${e.title}` : `${time(e.start)} ${e.title}${e.location ? ` (${e.location})` : ''}`) + (e.eventId && carriedIds.has(e.eventId) ? ' (TIA added it yesterday)' : ''))) : ['Nothing on your calendar today.'] });
   } else sections.push({ id: 'calendar', title: 'Today', status: cal.status === 'failed' ? 'failed' : 'off', lines: [`Calendar not read: ${cal.reason}`] });
   // 2. Weather (only if the owner turned it on for the brief; zero egress otherwise)
   if (d.weather) {

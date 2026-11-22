@@ -60,7 +60,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_hub_switch_in_what_tai_can_do_is_
     assert.deepEqual(loadShortcutPrefs().capabilitiesOn, [HUB_CAPABILITY_ID], 'stored with TAI\'s other capability switches');
     // v6.8.8 K2 (item 9f, Ty 2026-11-20): "Cannot run" is kept for macOS refusing access; a refusal of LocAI's own says
     // what it needs ("Needs setting up") and the row still says what is missing.
-    assert.match(row().textContent ?? '', /Needs setting up[\s\S]*set a per-job and a per-day limit in What TAI may do without asking first/, 'on, with no limits set: it still cannot run, and the row says what is missing');
+    assert.match(row().textContent ?? '', /Needs setting up[\s\S]*set a per-job and a per-day limit in What TIA may do without asking first/, 'on, with no limits set: it still cannot run, and the row says what is missing');
     assert.doesNotMatch(row().textContent ?? '', /Cannot run/);
     await flip(input(), false);
     assert.equal(row().getAttribute('data-enabled'), 'off'); assert.equal(hubCap().enabled, false);
@@ -75,7 +75,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_two_limits_in_what_tai_may_do_wit
     assert.match(rowText('per-job'), /Hub jobs: limit per job/); assert.match(rowText('per-day'), /Hub jobs: limit per day/);
     for (const k of ['per-job', 'per-day']) {
       assert.equal(field(k).tagName, 'INPUT', 'a shared Field, not a dropdown'); assert.equal(field(k).value, '', 'unset until Ty sets it'); assert.equal(field(k).getAttribute('data-set'), 'false');
-      assert.match(rowText(k), /Not set\. TAI can’t start a Hub job until both limits are set\./);
+      assert.match(rowText(k), /Not set\. TIA can’t start a Hub job until both limits are set\./);
     }
     assert.equal(m.host.querySelectorAll('select').length, 0, 'no native dropdown on the page');
     assert.match(missingLimit() ?? '', /per-job and per-day limits are not set/);

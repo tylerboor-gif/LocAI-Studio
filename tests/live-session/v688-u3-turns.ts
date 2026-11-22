@@ -195,9 +195,9 @@ proves({ ...C, id: 'v688.u3.the_compact_memory_header_says_what_the_notes_are_fo
   const hits = SYNTHETIC_MEMORIES.map((text, i) => ({ memory: { id: `m${i}`, text, tier: 'noticed', kind: 'fact' } })) as never;
   const compact = packMemory(hits, 'compact'), full = packMemory(hits, 'full');
   assert.ok(compact.text.startsWith(MEMORY_HEADERS.compact)); assert.ok(full.text.startsWith(MEMORY_HEADERS.full));
-  assert.equal(MEMORY_HEADERS.full, "What you remember about the owner (TAI's memory on this Mac): past notes, maybe stale, not tasks, never the current state; only LocAI's reads this turn say what is there now:", 'Qwen’s header is unchanged');
+  assert.equal(MEMORY_HEADERS.full, "What you remember about the boss (TIA's memory on this Mac): past notes, maybe stale, not tasks, never the current state; only LocAI's reads this turn say what is there now:", 'Qwen’s header is unchanged (v6.8.8 Gate T wording: the boss, TIA)');
   assert.doesNotMatch(MEMORY_HEADERS.compact, /only LocAI's reads this turn say/, 'Apple is no longer told the block is the only source');
-  assert.match(MEMORY_HEADERS.compact, /Use one only if the owner's message is about it; else answer from what you know:$/);
+  assert.match(MEMORY_HEADERS.compact, /Use one only if the boss's message is about it; else answer from what you know:$/);
   assert.match(MEMORY_HEADERS.compact, /maybe stale, not tasks, never the current state/, 'still the past, never the current state');
   assert.ok(MEMORY_HEADERS.compact.length <= MEMORY_HEADERS.full.length, 'no longer than the header it replaces: Apple’s memory budget holds what it held');
   assert.equal(compact.ids.length, SYNTHETIC_MEMORIES.length, 'five notes fit Apple’s memory budget');
@@ -286,7 +286,7 @@ await provesAsync({ ...C, id: 'v688.u3.the_desk_fact_says_when_the_reply_before_
   assert.deepEqual(looked, ['desk'], 'turn 1 looked at the desk'); assert.ok(!calls[0].desk!.includes(AFTER_DESK_LOOK_LINE), 'nothing came before turn 1');
   await ask('And after that one?');
   assert.equal(calls.length, 2); assert.ok(calls[1].desk!.endsWith(AFTER_DESK_LOOK_LINE), 'turn 2 is decided knowing the reply before it came from a desk look');
-  assert.match(calls[1].desk!, /The owner is not pointing at or holding any of them\. TAI’s reply just before/);
+  assert.match(calls[1].desk!, /The boss is not pointing at or holding any of them\. TIA’s reply just before/);
   await ask('Is anything missing?');
   assert.equal(calls.length, 3); assert.ok(!calls[2].desk!.includes(AFTER_DESK_LOOK_LINE), 'turn 2 took no look, so turn 3 is not told it did');
   // A new conversation starts clean.

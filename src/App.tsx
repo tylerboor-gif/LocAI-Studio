@@ -2649,7 +2649,7 @@ export default function App() {
       (table as Partial<Record<Speaker, typeof onSpend>>)[provider]?.(usd, { ledger: false });
     },
   }), [runRoundtableSpeaker, onSpend, addGptSpend, addGeminiSpend, addKimiSpend, addClaudeSpend, providerConnections]);
-  /* v6.8.7.5 Gate 8 — TAI at the controls: TAI gets the Hub's own commands, here where the engine and the crew's inputs
+  /* v6.8.7.5 Gate 8 — TIA at the controls: TIA gets the Hub's own commands, here where the engine and the crew's inputs
      live. One hook; the logic is utils/tai/controls/. Read through a ref so a catalog change never re-registers. */
   const taiHubCrewRef = React.useRef({ catalogs: hubCatalogs as never, connections: providerConnections });
   taiHubCrewRef.current = { catalogs: hubCatalogs as never, connections: providerConnections };

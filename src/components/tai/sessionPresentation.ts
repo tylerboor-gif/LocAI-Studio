@@ -13,13 +13,13 @@ export function taiSessionPresentation(s:TaiSessionV1,ambientMic?:'hot'|'armed'|
  return {micOn:runtime.micOn,posture,label,destination,privacy,description:`${label} · ${runtime.micOn?'Mic on':'Mic off'}${destination?` · ${destination}`:''}. ${privacy}${pending?'. Awaiting microphone permission.':''}${runtime.fixture?'. Simulated session.':''}`};
 }
 export type TaiComposerStatus=ReturnType<typeof taiSessionPresentation>;
-/** v6.8.6.3 Stage 3 U.3: TAI is producing a reply right now (the composer's control is Stop reply, not End session). */
+/** v6.8.6.3 Stage 3 U.3: TIA is producing a reply right now (the composer's control is Stop reply, not End session). */
 export const replyInProgress=(s:TaiSessionV1)=>!['idle','stopped','error'].includes(s.state)&&(s.activeResponseId!=null||['deciding','responding','speaking','recovering'].includes(s.state));
-/** v6.8.7.4 D1.8: what TAI is doing while he thinks, in the composer's line. Read from the turn's floor
+/** v6.8.7.4 D1.8: what TIA is doing while she thinks, in the composer's line. Read from the turn's floor
  *  (floor/turnFloor.ts), which the turn pipeline already keeps; the line adds no work and starts nothing. */
 // Keyed by floor/turnFloor.ts `TurnDoing`; this file stays a pure view of state (it imports no turn machinery).
 export const DOING_COPY:Readonly<Record<string,string>>={thinking:'Thinking',looking:'Looking at the desk',calendar:'Checking your calendar','looking-up':'Looking that up','private-cloud':'Asking Apple’s private cloud'};
-/** The composer's line: "Listening", "Speaking", or while he thinks, what he is doing for this turn. Anything more
+/** The composer's line: "Listening", "Speaking", or while she thinks, what she is doing for this turn. Anything more
  *  specific the session already says (permission pending, the private cloud's own elapsed time, "Waiting") wins. */
 export function composerLine(status:Pick<TaiComposerStatus,'posture'|'label'>,floor:{doing:string}|null):string{
  return status.posture==='thinking'&&status.label===COPY.thinking&&floor?DOING_COPY[floor.doing]??status.label:status.label;

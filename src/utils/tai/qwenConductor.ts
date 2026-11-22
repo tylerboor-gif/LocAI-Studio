@@ -19,7 +19,7 @@ import { dispatchCapability, type ApprovalAnswer } from './capabilities/dispatch
    (`retrieval.weather`), Governor advice (`retrieval.governor-advice`), Spotlight (`sense.spotlight.search`) and LocAI
    source (`retrieval.locai-source`). Each keeps its existing approval card as the dispatcher's approval flow (the card
    asks even where the policy alone would not: stricter only, for behavior parity). Evidence, receipts, declines and
-   failure wording are unchanged. A capability the owner switched off is not run, and the evidence says so. */
+   failure wording are unchanged. A capability the boss switched off is not run, and the evidence says so. */
 const offEvidence = (reason: string) => `${reason} Nothing was retrieved; do not invent it.`;
 
 export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling; capabilityFacts?: () => readonly import('./contracts').CapabilityFact[] }): TaiResponder {
@@ -45,7 +45,7 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
         evidence = JSON.stringify(r); receipts.push(`${scope} · ${r.attribution} · current as of ${new Date(r.conditionsAsOf).toISOString()} · approved coordinates ${r.scope.latitude}, ${r.scope.longitude} · free non-commercial retrieval / local model`);
       } else if (run.status === 'failed') evidence = `Current weather unavailable: ${String(run.error)}. Do not invent weather from training data.`;
       else if (run.status === 'refused') evidence = offEvidence(run.reason);
-      else evidence = `No weather retrieval was authorized. Explain that current conditions require an eligible read-only source and the owner's coordinates/approval. ${WEATHER_DISCLOSURE}`;
+      else evidence = `No weather retrieval was authorized. Explain that current conditions require an eligible read-only source and the boss's coordinates/approval. ${WEATHER_DISCLOSURE}`;
     } else if (/\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text)) {
       const lab = await loadLab();
       const at = Date.now();
@@ -55,7 +55,7 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
       // v6.8.5 M8 — first pass per the owner's Governor preferences; Apple only after its promotion reaches default first pass.
       const pass = governorFirstPass(lab.preferences.policy), stage = applePromotionOf(lab).stage, chosen = firstPassCandidate(lab.preferences.policy, stage);
       if (chosen === 'rules-only' || chosen === 'luna') {
-        const why = chosen === 'rules-only' ? 'The owner set the Governor to rules only: describe the eligible options from LocAI\'s evidence without recommending one.' : 'The owner prefers Luna for the first pass. A Luna audition is paid and needs its own approval in Decision Lab; say so and do not recommend a model.';
+        const why = chosen === 'rules-only' ? 'The boss set the Governor to rules only: describe the eligible options from LocAI\'s evidence without recommending one.' : 'The boss prefers Luna for the first pass. A Luna audition is paid and needs its own approval in Decision Lab; say so and do not recommend a model.';
         return base.respond(`${text}\n\n[LocAI note: ${why}]`, context);
       }
       const firstId = chosen;
@@ -96,7 +96,7 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
       if (run.status === 'ran') { const answer = run.result!.value; context.onText?.(answer); return answer; }
       if (run.status === 'failed') throw run.error;
       if (run.status === 'refused') return base.respond(`${text}\n\n[LocAI note: ${run.reason} Do not recommend a model.]`, context);
-      evidence = 'Owner declined the Governor evidence preview. Do not invent available models or pricing; ask for clarification or an approved audition.';
+      evidence = 'The boss declined the Governor evidence preview. Do not invent available models or pricing; ask for clarification or an approved audition.';
     } else if (fileSearchRequest(text)) {
       // v6.8.5.1 (D1): Spotlight, app-directed like the routes above. It runs only on the owner's approval card, only in
       // the folders the owner armed (the launcher's consent ledger fills and enforces them) and reads names and details,
@@ -105,7 +105,7 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
       const consent = await nativeConsent().catch(() => null);
       const sp = consent?.capabilities.find(c => c.id === 'spotlight');
       if (!sp?.armed || !sp.scopes?.length) {
-        evidence = 'File search is off: the owner has not chosen folders for TAI to search. Nothing was searched. Explain that the owner can turn it on in Test Lab → Native capabilities → Spotlight by choosing folders; do not guess file names or locations.';
+        evidence = 'File search is off: the boss has not chosen folders for TIA to search. Nothing was searched. Explain that the boss can turn it on in Test Lab → Native capabilities → Spotlight by choosing folders; do not guess file names or locations.';
         receipts.push(`${scope} · Spotlight · not run: no folders armed`);
       } else {
         let query = '';
@@ -118,9 +118,9 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
             return { value: await spotlightSearch(query, { limit: 20, signal }) };
           } });
         if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-        if (run.status === 'declined') evidence = 'The owner declined this file search. Nothing was searched; do not guess file names or locations.';
+        if (run.status === 'declined') evidence = 'The boss declined this file search. Nothing was searched; do not guess file names or locations.';
         else if (run.status === 'refused') evidence = offEvidence(run.reason);
-        else if (run.status === 'ran' && !run.result!.value) evidence = 'The approved search had no name to look for. Nothing was searched; ask the owner which file name to look for.';
+        else if (run.status === 'ran' && !run.result!.value) evidence = 'The approved search had no name to look for. Nothing was searched; ask the boss which file name to look for.';
         else if (run.status === 'ran') {
           const r = run.result!.value!;
           const rows = r.results.slice(0, 20).map(x => ({ name: x.name, path: x.path, modified: x.modified ?? null, sizeBytes: x.size ?? null, kind: x.contentType ?? null }));

@@ -1,5 +1,5 @@
 // ── controls/probeRow.ts (v6.8.7.5 Gate 8) — the row probe stage `hub-tai` reads ──
-// Written to LocAI's local telemetry store whenever it changes, for this exact commit: the newest Hub job TAI started, as
+// Written to LocAI's local telemetry store whenever it changes, for this exact commit: the newest Hub job TIA started, as
 // counts and flags (hubProbeRows.ts taiRow). Never Ty's words, a question, an answer or a name (house rule 1).
 import type { HubJob } from '../../hub';
 import { HUB_TAI_SUITE, probeRowWriter, taiRow, type TaiRow } from '../../hubProbeRows';

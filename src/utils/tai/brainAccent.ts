@@ -1,4 +1,4 @@
-// ── tai/brainAccent.ts (v6.8.8 D2) — the colour of the brain TAI will use, for his panels ──
+// ── tai/brainAccent.ts (v6.8.8 D2) — the colour of the brain TIA will use, for her panels ──
 // Ty, 2026-11-20: a switch's "on" colour on TAI's panels follows the selected model card, the way each provider space
 // wears its own accent. The mechanism is the provider spaces' own: an attribute on the app shell (`data-space` there,
 // `data-tai-brain` here) that the stylesheet maps to the colour (70-v6852-tai-models.css, the same values as the model

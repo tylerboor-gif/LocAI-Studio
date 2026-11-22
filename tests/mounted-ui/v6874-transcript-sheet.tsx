@@ -67,7 +67,7 @@ try {
     assert.ok(turns[1].classList.contains('tai-turn--tai') && !turns[1].classList.contains('tai-turn--ty'));
     assert.notEqual(turns[0].querySelector('.ui-surface')?.className, turns[1].querySelector('.ui-surface')?.className, 'different surface levels');
     assert.match(turns[0].querySelector('.tai-review-speaker')?.textContent ?? '', /^You/);
-    assert.equal(turns[1].querySelector('.tai-review-speaker')?.textContent, 'TAI');
+    assert.equal(turns[1].querySelector('.tai-review-speaker')?.textContent, 'TIA');
   });
 
   await provesAsync({ ...C, id: 'v6874.sheet.plain_detail_and_folded_timings', sourceRef: 'TaiTranscriptSheet answeredByPhrase + Disclosure(Timings)' }, async () => {

@@ -110,7 +110,7 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
         </ReadoutGrid>
         {modes.length ? modes.map(([m, v]) => <VerdictLine key={m} label={`Median time to first words · ${modeLabel(m)}`} v={verdictFor('first-words', (v.medianMs as number) / 1000, undefined, {})} extra={` · ${v.n} turn${v.n === 1 ? '' : 's'}`} />)
           : <Gap>No time to first words was recorded in these turns yet.</Gap>}
-      </> : <Gap>No turns recorded yet. They appear here after you talk to TAI.</Gap>}
+      </> : <Gap>No turns recorded yet. They appear here after you talk to TIA.</Gap>}
     </Surface>
   );
 

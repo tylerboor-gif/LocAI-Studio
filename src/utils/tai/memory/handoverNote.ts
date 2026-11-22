@@ -33,7 +33,7 @@ export const HANDOVER_SECTIONS: readonly HandoverSection[] = ['about', 'inProgre
 /** The parts as Ty reads them in TAI Memory ("About Ty" in the plan). */
 export const SECTION_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About you', inProgress: 'In progress', lately: 'Lately' };
 /** The parts as the model reads them. */
-const PROMPT_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About the owner:', inProgress: 'In progress:', lately: 'Lately:' };
+const PROMPT_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About the boss:', inProgress: 'In progress:', lately: 'Lately:' };
 
 /** 4 characters a token: about 350 tokens for Qwen, 120 for Apple. */
 export const QWEN_NOTE_CHARS = 350 * 4, APPLE_NOTE_CHARS = 120 * 4;
@@ -43,7 +43,7 @@ const ABOUT_MAX = 6, IN_PROGRESS_MAX = 5, LINE_MAX = 160;
 export const IN_PROGRESS_CATEGORIES: readonly string[] = ['project', 'commitment'];
 /** The one instruction that travels with the note (in the same block), not a global rule. */
 export const NOTE_GUIDANCE = 'The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.';
-const BY_WORDS: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: "LocAI's plain template (no model)", 'owner-edit': 'the owner, who edited it' };
+const BY_WORDS: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: "LocAI's plain template (no model)", 'owner-edit': 'the boss, who edited it' };
 
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 const cut = (s: string, n = LINE_MAX) => { const t = tidy(s); if (t.length <= n) return t; const w = t.slice(0, n - 1); return `${w.slice(0, Math.max(w.lastIndexOf(' '), n * 0.6))}…`; };
@@ -79,7 +79,7 @@ export function templateSections(src: NoteSources): Record<HandoverSection, Hand
 }
 
 /* ── Apple's on-device model, grounded ─────────────────────────────────────────────────────────────────────────── */
-const STOP = new Set(['the', 'owner', "owner's", 'owners', 'and', 'that', 'this', 'with', 'from', 'about', 'they', 'them', 'their', 'have', 'been', 'were', 'will', 'would', 'into', 'what', 'when', 'which', 'said', 'says', 'some', 'there', 'then', 'than', 'also', 'just', 'over', 'your', 'tai', 'conversation', 'talked', 'discussed']);
+const STOP = new Set(['the', 'owner', "owner's", 'owners', 'boss', "boss's", 'and', 'that', 'this', 'with', 'from', 'about', 'they', 'them', 'their', 'have', 'been', 'were', 'will', 'would', 'into', 'what', 'when', 'which', 'said', 'says', 'some', 'there', 'then', 'than', 'also', 'just', 'over', 'your', 'tai', 'conversation', 'talked', 'discussed']);
 const words = (s: string) => (s.toLowerCase().match(/[a-z0-9']+/g) ?? []).filter(w => w.length > 3 && !STOP.has(w)).map(w => w.replace(/(ing|ed|es|s)$/, ''));
 /** A model line is kept only when most of its content words are in the lines it was given (it invents nothing). */
 export function grounded(line: string, source: string, min = 0.6): boolean {
@@ -88,9 +88,9 @@ export function grounded(line: string, source: string, min = 0.6): boolean {
   return lw.filter(w => sw.has(w)).length / lw.length >= min;
 }
 export type NoteDecide = (prompt: string, instructions: string, schema: unknown, signal?: AbortSignal) => Promise<Record<string, unknown>>;
-export const NOTE_INSTRUCTIONS = 'You write short private notes for TAI, an assistant, about its owner. Use only the facts given. Never add, guess or combine facts. Plain short lines, no commentary.';
+export const NOTE_INSTRUCTIONS = 'You write short private notes for TIA, an assistant, about her boss. Use only the facts given. Never add, guess or combine facts. Plain short lines, no commentary.';
 export const NOTE_SCHEMA = Object.freeze({ name: 'HandoverNote', fields: [
-  { name: 'about', kind: 'string', description: 'One short line per fact about the owner, from the About list only, separated by new lines.' },
+  { name: 'about', kind: 'string', description: 'One short line per fact about the boss, from the About list only, separated by new lines.' },
   { name: 'inProgress', kind: 'string', description: 'One short line per project or commitment, from the In progress list only, separated by new lines.' },
   { name: 'lately', kind: 'string', description: 'One short line per numbered conversation, starting with its number and a colon, separated by new lines.' },
 ] });
@@ -98,7 +98,7 @@ const lines = (v: unknown) => String(v ?? '').split(/\n+/).map(l => tidy(l.repla
 /** Ask Apple's model to condense the chosen lines. Throws when the model fails or any part comes back ungrounded. */
 export async function appleSections(src: NoteSources, decide: NoteDecide, signal?: AbortSignal): Promise<Record<HandoverSection, HandoverLine[]>> {
   const prompt = [
-    'Rewrite these notes as TAI\'s handover note. Keep each line short (under 20 words).',
+    'Rewrite these notes as TIA\'s handover note. Keep each line short (under 20 words).',
     `About (at most ${ABOUT_MAX}):\n${src.about.map(l => `- ${l}`).join('\n') || '(none)'}`,
     `In progress (at most ${IN_PROGRESS_MAX}):\n${src.inProgress.map(l => `- ${l}`).join('\n') || '(none)'}`,
     `Recent conversations (one line each, keep the number):\n${src.lately.map((e, i) => `${i + 1}: ${e.text}`).join('\n') || '(none)'}`,
@@ -134,7 +134,7 @@ export function mergeKept(prev: HandoverNote | null, fresh: Record<HandoverSecti
 // The persona labels the block as TAI's own note (persona.ts HANDOVER_HEADER); this line says when and by what it was
 // written (house rule 4), and carries the one instruction that goes with it.
 const header = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(Written ${noteDay(note.writtenAt)} at ${clockTime(note.writtenAt)} by ${BY_WORDS[note.by]}. Background from earlier conversations: maybe out of date, never the current state. ${NOTE_GUIDANCE})`;
-const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : 'the owner'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
+const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : 'the boss'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
 /** Qwen's form: every part, cut at whole lines to QWEN_NOTE_CHARS (latest-first parts keep their newest lines). */
 export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS): string {
   const out = [header(note)];
@@ -255,7 +255,7 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
   // it never starts while a conversation turn is in progress and is put back if one begins; its insides are unchanged.
   const queue = deps.jobs === undefined ? taiJobs : deps.jobs;
   const running = queue
-    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: 'Writing my note for next time', origin: deps.asked ? 'conversation' : 'heartbeat', heavy: true, signal: deps.signal },
+    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: 'Writing my note for next time', origin: deps.asked ? 'conversation' : 'heartbeat', heavy: true, signal: deps.signal, ...(deps.asked ? { fromSettings: true } : {}) },
         ctl => pass(ctl.signal, ctl.progress), { result: n => (n ? `Note written (${n.by === 'apple-model' ? "Apple's on-device model" : 'template'}).` : 'Nothing to write yet.') }).done.catch(() => null)
     : pass(deps.signal);
   inFlight = running.finally(() => { inFlight = null; });

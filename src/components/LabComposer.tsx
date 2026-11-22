@@ -31,12 +31,12 @@ function resizeComposerInput(input:HTMLTextAreaElement|null,quick:boolean,comman
 /**
  * v6.8.5.2 Gate E — `presentation` makes the universal composer the VOID: an opaque black opening in the Surface Field
  * (black in light and dark themes), with the honeycomb bent around it by the existing field shader. `full` sits under
- * TAI on the stage; `mini` is the summoned Whisper Dock beside the docked orb. Both are this one component on the same
+ * TIA on the stage; `mini` is the summoned Whisper Dock beside the docked orb. Both are this one component on the same
  * LabComposerModel (one draft, one route parser, one send authority); only one is mounted at a time.
  */
 export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls, feedback, liveStatus, scribeStrip, replyActive = false, onStopReply }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode; feedback?: ReactNode; liveStatus?:TaiComposerStatus;
-  /** v6.8.6.3 Stage 3 U.3: TAI is producing a reply (from the session's lifecycle): the session control becomes Stop reply. */ replyActive?: boolean; onStopReply?: () => void;
-  /** v6.8.6.1 Gate D — while TAI takes minutes, the scribing strip owns this footer's status slot (one row, never stage text). */
+  /** v6.8.6.3 Stage 3 U.3: TIA is producing a reply (from the session's lifecycle): the session control becomes Stop reply. */ replyActive?: boolean; onStopReply?: () => void;
+  /** v6.8.6.1 Gate D — while TIA takes minutes, the scribing strip owns this footer's status slot (one row, never stage text). */
   scribeStrip?: ReactNode }) {
   const {input: composerInput, ...model} = m;
   const root = useRef<HTMLDivElement>(null);
@@ -51,7 +51,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   const deform = useSurfaceVoid(root, !!presentation);
   /* v6.8.5.3 Gate P — "+" reaches TAI's one image hand-off (TaiImageDrop's picker → shared Radial Send-To). */
   const canAttach = useSyncExternalStore(subscribeTaiAttach, taiAttachAvailable, taiAttachAvailable);
-  /* v6.8.7.4 D1.8: the line says what TAI is doing ("Looking at the desk", "Checking your calendar"). It re-reads the
+  /* v6.8.7.4 D1.8: the line says what TIA is doing ("Looking at the desk", "Checking your calendar"). It re-reads the
      turn's floor when that changes; it never writes it. */
   const [,floorChanged]=useState(0);
   const showsLine=!!liveStatus;
@@ -70,13 +70,13 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   /* Shared pieces: identical ids, labels, ARIA and authority in both layouts. */
   const input = (
     <div className="tl-composer">
-      <label htmlFor="tl-command" className={quick ? "tai-composer-label taui-sr-only" : "tai-composer-label"}>Talk to TAI, or type / for a destination</label>
+      <label htmlFor="tl-command" className={quick ? "tai-composer-label taui-sr-only" : "tai-composer-label"}>Talk to TIA, or type / for a destination</label>
       <textarea
         id="tl-command"
         ref={composerInput}
         value={model.command}
         rows={quick ? 1 : 2}
-        placeholder="Ask TAI something · or /generate-xAI a quiet forest"
+        placeholder="Ask TIA something · or /generate-xAI a quiet forest"
         aria-description={conversationHint}
         role="combobox"
         aria-controls="tl-commands"
@@ -127,7 +127,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   const executable = model.executable;
   const startMic = () => { const r = requestTaiStart(); if (!r.started) { setStartNote(r.blocker); if (sessionAction.needsApproval) revealApproval(); } };
   const primary = model.conversational && model.canSay
-    ? <button className="btn btn-primary" disabled={model.busy} data-composer-send data-composer-primary data-composer-action="send" title={conversationHint} aria-label="Send to TAI" onClick={() => void model.say()}>{presentation ? <span aria-hidden="true">↑</span> : 'Send to TAI'}</button>
+    ? <button className="btn btn-primary" disabled={model.busy} data-composer-send data-composer-primary data-composer-action="send" title={conversationHint} aria-label="Send to TIA" onClick={() => void model.say()}>{presentation ? <span aria-hidden="true">↑</span> : 'Send to TIA'}</button>
     : !quick || slash || plan
       ? <button className="btn btn-primary" data-composer-primary data-composer-action="navigate" aria-label="Open destination" disabled={!executable || model.busy} onClick={() => void model.navigate()}>{presentation ? <span aria-hidden="true">↗</span> : 'Open destination'}{!quick&&plan?.prompt ? " with draft" : ""}</button>
       : null;
@@ -167,10 +167,10 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
               {model.error?<span role="alert" className="tl-error" title={model.error}>{model.error}</span>:model.notice?<span title={model.notice}>{model.notice}</span>:startNote?<span data-composer-start-note title={startNote}>{startNote}</span>:plan?<span title={`Draft ready · ${model.planLabel} · Not sent`}>Draft ready · Not sent</span>:slash&&parsed.status!=='ready'?<span data-composer-slash-note title={parsed.message}>{parsed.message}</span>:feedback??'No provider call'}
             </span>
           </div>}
-          {/* v6.8.6.3 Stage 3 U.3: ONE control, two actions by lifecycle: while TAI replies, Stop reply (the session stays
+          {/* v6.8.6.3 Stage 3 U.3: ONE control, two actions by lifecycle: while TIA replies, Stop reply (the session stays
               on; an approval still waiting is cancelled, never completed); between replies, End session. */}
           {sessionAction.live && (replyActive && onStopReply
-            ? <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop-reply" data-tai-session="stop-reply" aria-label="Stop reply" title="Stop TAI's reply; the session stays on" onClick={() => onStopReply()}><span aria-hidden="true">■</span>{presentation !== 'mini' && <span>Stop reply</span>}</button>
+            ? <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop-reply" data-tai-session="stop-reply" aria-label="Stop reply" title="Stop TIA's reply; the session stays on" onClick={() => onStopReply()}><span aria-hidden="true">■</span>{presentation !== 'mini' && <span>Stop reply</span>}</button>
             : <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop" data-tai-session="stop" aria-label="End session" aria-keyshortcuts="Control+Alt+." title="End the TAI session · Ctrl+Alt+." onClick={() => requestTaiStop()}><span aria-hidden="true">⏻</span>{presentation !== 'mini' && <span>End session</span>}</button>)}
           {(model.conversational&&model.canSay)||executable ? primary : sessionSlot}
         </div>
@@ -196,7 +196,7 @@ export function LabComposerHelp({ m }: { m: LabComposerModel }) {
     <section className="tl-command-help" aria-label="Composer commands">
       <h3>Commands &amp; examples</h3>
       <button className="btn btn-ghost" disabled={m.busy} onClick={() => void m.refresh()}>Refresh destination names</button>
-      <p>Plain text talks to TAI. “/” opens a destination and prefills an unsent draft — it never sends. Enter acts, Shift+Enter adds a line, arrows choose, Tab completes.</p>
+      <p>Plain text talks to TIA. “/” opens a destination and prefills an unsent draft — it never sends. Enter acts, Shift+Enter adds a line, arrows choose, Tab completes.</p>
       <p>Provider aliases: GPT → OpenAI; Qwen → Alibaba. Provider Generate commands appear only for real creative destinations. Names use brackets; missing or duplicate matches require your choice.</p>
       <div>
         {COMMANDS.map((c) => (

@@ -199,7 +199,7 @@ export function ProjectHome({ project, accentFor, spend, canAddChat, onOpenChat,
             <div><strong>{access.excluded}</strong><span>excluded</span></div>
           </div>
           <p className="ph-hint">Pinned bodies ride on every turn. On-demand sources are listed for the model and read with read_file. Excluded sources are invisible to it.</p>
-          {/* v6.8.6.1 Gate B — read-only: a project holding TAI's minutes says how long their raw transcripts are kept (a TAI setting, not a project rule). */}
+          {/* v6.8.6.1 Gate B — read-only: a project holding TIA's minutes says how long their raw transcripts are kept (a TAI setting, not a project rule). */}
           <ProjectMinutesNote files={project.files} />
         </section>
 

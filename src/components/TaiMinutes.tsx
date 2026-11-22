@@ -1,5 +1,5 @@
 /* ── TaiMinutes (v6.8.6.1 Gate D) — taking minutes, in TAI's own surfaces ───────────────────────────────────────────
- * ScribeStrip    the composer footer's status slot ONLY while TAI takes minutes ("Taking minutes · 23:41 · 3,512
+ * ScribeStrip    the composer footer's status slot ONLY while TIA takes minutes ("Taking minutes · 23:41 · 3,512
  *                words", the last line heard, Stop). Tapping it opens the live preview. Once capture ends it is gone:
  * ScribeStatusRow  the conversation's row for the meeting in progress: TRANSCRIBING (with its indicator), then Writing
  *                the minutes…, then nothing; the meeting's one pill (MinutesCards) takes its place. Errors stay here.
@@ -206,7 +206,7 @@ export function MinutesViewer({ minutes, onClose }: { minutes: MeetingMinutes; o
   </div>;
 }
 
-/* ── settings: Listening & minutes (v6.8.8 Gate C: shown with Take minutes in What TAI can do › Discover capabilities) ── */
+/* ── settings: Listening & minutes (v6.8.8 Gate C: shown with Take minutes in What TIA can do › Discover capabilities) ── */
 const usePrefs = () => useSyncExternalStore(subscribeMinutesPrefs, loadMinutesPrefs, loadMinutesPrefs);
 export function TaiMinutesSettings({ cloudAvailable }: { cloudAvailable: boolean }) {
   const p = usePrefs(), s = useScribeState();

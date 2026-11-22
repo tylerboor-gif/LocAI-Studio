@@ -46,6 +46,6 @@ export function classifyStep(c: ObservedControl, kind: ActKind): TierDecision {
   if (!c.submit && kind === 'press' && (c.role === 'link' || c.tag === 'a')) interact.push('link');
   if (kind === 'type' || kind === 'select') interact.push(`${kind}-control`);
   if (kind === 'press' && !c.submit) interact.push('press-control');
-  if (!c.enabled) commit.push('disabled');   // a disabled control is not TAI's to force
+  if (!c.enabled) commit.push('disabled');   // a disabled control is not TIA's to force
   return commit.length ? { tier: 'commit', rules: [...commit, ...interact] } : { tier: 'interact', rules: interact.length ? interact : ['interact-default'] };
 }

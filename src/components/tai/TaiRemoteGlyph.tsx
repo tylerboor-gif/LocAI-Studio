@@ -3,8 +3,8 @@
 // palette so it reads as part of TAI. Centred at 12 o'clock on the photon ring, sitting just outside the ring line so the
 // microphone's privacy dot at 12 o'clock stays visible. Sized to be seen at a glance on the full orb; smaller but legible
 // on the Mini orb.
-//   · a phone's request arriving, or TAI thinking about it → the bars light up in sequence;
-//   · TAI answering (his reply has started) → the bars hold steady;
+//   · a phone's request arriving, or TIA thinking about it → the bars light up in sequence;
+//   · TIA answering (her reply has started) → the bars hold steady;
 //   · the reply is done → the mark fades out.
 // Honest: driven only by real remote events (remotePresence.ts, set by the remote relay for a paired device), never
 // guessed from the UI. The bars are a shape, not a measurement: no network strength is claimed. Reduced motion: a static
@@ -27,7 +27,7 @@ export function signalBarsPhase(presence: 'idle' | 'waiting' | 'responding', ans
   return presence === 'responding' && answering ? 'answering' : 'arriving';
 }
 
-export function TaiRemoteGlyph({ answering = false }: { /** TAI's reply to the phone has started (text or speech). */ answering?: boolean }) {
+export function TaiRemoteGlyph({ answering = false }: { /** TIA's reply to the phone has started (text or speech). */ answering?: boolean }) {
   const p = useSyncExternalStore(subscribeRemotePresence, remotePresence, remotePresence);
   const el = useRef<HTMLDivElement | null>(null);
   const [fading, setFading] = useState(false);

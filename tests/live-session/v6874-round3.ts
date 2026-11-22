@@ -121,7 +121,7 @@ await provesAsync({ ...C, id: 'v6874.k3.the_turn_after_a_cut_short_reply_starts_
   // The speed check ends the reply (Stop): the next turn's history has it as interrupted.
   await q.respond('And sunsets?', ctx([user('u1', 'Why is the sky blue?'), said('a1', 'Because of Rayleigh scattering.', 'interrupted', 'Because of'), user('u2', 'And sunsets?')], 'u2'));
   assert.deepEqual(generates[1]!.slice(0, warm.length), warm, 'the next request begins with everything that was warm-read');
-  assert.match(generates[1]!.at(-1)!.content, /^\[TAI's previous reply was interrupted\. Reported spoken text: Because of\./, 'the cut is noted in this turn\'s own message');
+  assert.match(generates[1]!.at(-1)!.content, /^\[TIA's previous reply was interrupted\. Reported spoken text: Because of\./, 'the cut is noted in this turn\'s own message');
   const differs = (receipts.at(-1)?.warmRead as { differs?: { kind: string } } | undefined)?.differs;
   assert.deepEqual(differs?.kind, 'none', 'and the turn record says so');
 });

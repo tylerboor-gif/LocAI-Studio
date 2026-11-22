@@ -1,10 +1,10 @@
-// ── capabilities/actionState.ts (v6.8.6.3 Stage 3 F0.3) — what actually happened to an action, never what TAI said ──────
+// ── capabilities/actionState.ts (v6.8.6.3 Stage 3 F0.3) — what actually happened to an action, never what TIA said ──────
 // One vocabulary for every action that changes something (create, send, delete), set by the governed dispatcher and by
 // verification, never by a model's words:
 //   proposed → awaiting-approval → authorized → executing → verified | refused | failed | unknown
 // `refused` covers the owner declining (`by: owner`) and a rule refusing (`by: policy`); `unknown` means it ran but LocAI
 // could not confirm the result (or the result could not be checked yet). Kept per turn for the turn's chip, the remote
-// page and the Ask TAI reply; bounded; no arguments or data (titles only).
+// page and the Ask TIA reply; bounded; no arguments or data (titles only).
 export type TaiActionState = 'proposed' | 'awaiting-approval' | 'authorized' | 'executing' | 'verified' | 'refused' | 'failed' | 'unknown';
 export interface TaiActionRecord { turnId: string; capabilityId: string; title: string; state: TaiActionState; by?: 'owner' | 'policy' | 'no answer' | 'unattended'; detail?: string; activityId?: string; at: number }
 export const ACTION_STATE_LABEL: Record<TaiActionState, string> = {

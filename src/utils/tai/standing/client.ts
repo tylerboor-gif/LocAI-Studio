@@ -30,7 +30,7 @@ export const macReading = (signal?: AbortSignal) => call<MacReading>('mac', unde
 export interface GovernorState { level: 'normal' | 'warning' | 'critical' | 'unknown'; since: number; readAt: number | null; acts: Record<string, number> }
 export const governorState = (fresh = false) => call<GovernorState>(`governor${fresh ? '?fresh=1' : ''}`);
 
-/* The jobs queue asks synchronously whether TAI's own heavy work may start (jobs/queue.ts `mayStartIdle`). The answer is
+/* The jobs queue asks synchronously whether TIA's own heavy work may start (jobs/queue.ts `mayStartIdle`). The answer is
    the governor's level as last read here; a read older than 15 s is refreshed in the background (the queue looks again). */
 let governorCache: { level: GovernorState['level']; at: number } | null = null, governorReading = false;
 export function governorAllowsIdle(now = Date.now(), kind: 'idle' | 'apple' = 'idle'): boolean {
@@ -58,8 +58,8 @@ export interface IdleCheck { ok: boolean; macIdleMs: number | null; pressure: st
 /** `apple`: work on Apple's on-device model (the handover note), which the governor holds only under critical pressure. */
 export type IdleKind = 'idle' | 'apple';
 export const idleCheck = (kind: IdleKind = 'idle') => call<IdleCheck>(kind === 'apple' ? 'idle?kind=apple' : 'idle');
-/** The kind of TAI's own heavy work a job is (v6.8.7.4, the close, Ty's answer 5): the handover note runs on Apple's
- *  on-device model; everything else of his (Qwen's work, the brief) is `idle`. */
+/** The kind of TIA's own heavy work a job is (v6.8.7.4, the close, Ty's answer 5): the handover note runs on Apple's
+ *  on-device model; everything else of hers (Qwen's work, the brief) is `idle`. */
 export const idleKindOf = (jobKind: string): IdleKind => (jobKind === 'handover-note' ? 'apple' : 'idle');
 
 /* Heavy idle work (the handover note, memory noticing, building the brief, re-warming) runs only with no conversation,
@@ -68,7 +68,7 @@ export const idleKindOf = (jobKind: string): IdleKind => (jobKind === 'handover-
 let conversationLive = false;
 export function setConversationLive(on: boolean): void { conversationLive = on; }
 const idleCache: Partial<Record<IdleKind, { ok: boolean; at: number }>> = {}; const idleReading: Partial<Record<IdleKind, boolean>> = {};
-/** "Idle work" in What TAI may do without asking: off, TAI's own heavy work never starts by itself. */
+/** "Idle work" in What TIA may do without asking: off, TIA's own heavy work never starts by itself. */
 let idleWorkOn = true;
 export function setIdleWorkAllowed(on: boolean): void { idleWorkOn = on; }
 export function heavyIdleAllowed(now = Date.now(), kind: IdleKind = 'idle'): boolean {

@@ -1,13 +1,13 @@
 import { TaiBoard } from './TaiWorkspaceFrame';
-// ── TaiTriggersPanel.tsx (v6.8.6.3 Stage 3 Gate G; v6.8.7.3 D4) — What TAI can do → Automations; TAI Activity ─────────
-// The owner's automations: create (when it starts, the conditions, what TAI does, how it reaches him, whether anything
+// ── TaiTriggersPanel.tsx (v6.8.6.3 Stage 3 Gate G; v6.8.7.3 D4) — What TIA can do → Automations; TAI Activity ─────────
+// The owner's automations: create (when it starts, the conditions, what TIA does, how it reaches him, whether anything
 // may leave this Mac), pause, run now, delete, next and last run, and the recent runs (missed, held by quiet hours,
 // waiting for approval, done). The morning brief is built in and off until the owner turns it on. Pending approvals filed
 // by unattended runs are answered here by the owner (Approve runs it now, through the dispatcher, as the owner's own
 // confirmed request; Decline records it). Nothing here runs on render: the launcher is read when shown and on Refresh.
 //
 // v6.8.7.3 D4: the builder shows every section at once (When, If, Do) and takes the choices in any order; no steps.
-// Save stays off until the automation is complete, with one plain line saying what is still missing. "Say" (TAI speaks the
+// Save stays off until the automation is complete, with one plain line saying what is still missing. "Say" (TIA speaks the
 // owner's words aloud at that time) sits under Do with one text field. Built from the shared blocks (components/ui).
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import * as api from '../utils/tai/triggers/client';
@@ -46,7 +46,7 @@ export function missingParts(d: Draft): string[] {
   if (d.kind === 'schedule' && !d.days.length) out.push('at least one day');
   if (d.kind === 'calendar' && !(d.minutesBefore >= 5 && d.minutesBefore <= 240)) out.push('5 to 240 minutes before the event');
   if (d.quiet && d.quietStart === d.quietEnd) out.push('a quiet time that starts and ends at different times');
-  if (d.actionKind === 'say' && !d.text.trim()) out.push('the words TAI should say');
+  if (d.actionKind === 'say' && !d.text.trim()) out.push('the words TIA should say');
   if (d.actionKind === 'instruction' && !d.text.trim()) out.push('the reminder');
   if (d.actionKind === 'capability' && (!capability || fields.some(f => f.required && (d.args[f.name] == null || d.args[f.name] === '')))) out.push('a capability and its required details');
   if (d.actionKind === 'brief' && d.weather && (d.lat === '' || d.lon === '' || !Number.isFinite(Number(d.lat)) || !Number.isFinite(Number(d.lon)) || Math.abs(Number(d.lat)) > 90 || Math.abs(Number(d.lon)) > 180)) out.push('a valid place for the weather');
@@ -152,7 +152,7 @@ export function AutomationEditor({ initial, busy, onCancel, onSave }: { initial:
   const capOptions = [...(!choices.some(c => c.id === d.capabilityId) && d.capabilityId ? [{ value: d.capabilityId, label: `${capability?.title ?? d.capabilityId} · check readiness` }] : []), ...choices.map(c => ({ value: c.id, label: c.title }))];
   return <form className="tai-trigger-builder" data-trigger-form aria-labelledby={`${id}-title`} onSubmit={e => { e.preventDefault(); if (!missing.length && !busy) void onSave(d); }}>
     <SurfaceHead id={`${id}-title`} title={d.id ? 'Edit automation' : 'New automation'} help="Fill these in any order. New automations start paused." />
-    <SettingRow label="Name" htmlFor={`${id}-name`} help="Leave it blank and TAI names it after what it does." control={<Field id={`${id}-name`} width="md" value={d.name} maxLength={60} onChange={e => update({ name: e.target.value })} placeholder={autoName({ ...d, name: '' }) || 'Morning stretch'} />} />
+    <SettingRow label="Name" htmlFor={`${id}-name`} help="Leave it blank and TIA names it after what it does." control={<Field id={`${id}-name`} width="md" value={d.name} maxLength={60} onChange={e => update({ name: e.target.value })} placeholder={autoName({ ...d, name: '' }) || 'Morning stretch'} />} />
 
     <Surface level={2} as="section" aria-labelledby={`${id}-when`} data-trigger-section="when">
       <SurfaceHead level={4} id={`${id}-when`} title="When" />
@@ -177,9 +177,9 @@ export function AutomationEditor({ initial, busy, onCancel, onSave }: { initial:
 
     <Surface level={2} as="section" aria-labelledby={`${id}-do`} data-trigger-section="do">
       <SurfaceHead level={4} id={`${id}-do`} title="Do" />
-      {!builtin && <Segmented label="What TAI does" tabs={ACTIONS} value={d.actionKind} onChange={k => update({ actionKind: k })} />}
-      {d.actionKind === 'say' && <SettingRow label="Say" htmlFor={`${id}-say`} help="TAI says these words aloud, in his voice, at that time." control={<Field id={`${id}-say`} width="lg" value={d.text} maxLength={400} placeholder="Stand up and stretch" data-trigger-say onChange={e => update({ text: e.target.value })} />} />}
-      {d.actionKind === 'instruction' && <SettingRow label="Reminder" htmlFor={`${id}-remind`} help="TAI writes it up on this Mac and tells you." control={<Field id={`${id}-remind`} width="lg" value={d.text} maxLength={400} onChange={e => update({ text: e.target.value })} />} />}
+      {!builtin && <Segmented label="What TIA does" tabs={ACTIONS} value={d.actionKind} onChange={k => update({ actionKind: k })} />}
+      {d.actionKind === 'say' && <SettingRow label="Say" htmlFor={`${id}-say`} help="TIA says these words aloud, in her voice, at that time." control={<Field id={`${id}-say`} width="lg" value={d.text} maxLength={400} placeholder="Stand up and stretch" data-trigger-say onChange={e => update({ text: e.target.value })} />} />}
+      {d.actionKind === 'instruction' && <SettingRow label="Reminder" htmlFor={`${id}-remind`} help="TIA writes it up on this Mac and tells you." control={<Field id={`${id}-remind`} width="lg" value={d.text} maxLength={400} onChange={e => update({ text: e.target.value })} />} />}
       {d.actionKind === 'capability' && <>
         <SettingRow label="Capability" help={capability ? `${capability.description} ${choices.find(c => c.id === d.capabilityId)?.note ?? ''}` : 'Send and delete always wait for your approval.'} control={<Select label="Capability" width="lg" value={d.capabilityId} options={capOptions} onChange={capabilityId => update({ capabilityId, args: {} })} />} />
         {fields.map(f => <SettingRow key={f.name} label={`${f.description || f.name}${f.required ? ' (required)' : ''}`} htmlFor={`${id}-f-${f.name}`} control={<Field id={`${id}-f-${f.name}`} width="md" value={String(d.args[f.name] ?? '')} type={f.kind === 'number' ? 'number' : 'text'} onChange={e => update({ args: { ...d.args, [f.name]: f.kind === 'number' ? Number(e.target.value) : e.target.value } })} />} />)}
@@ -192,7 +192,7 @@ export function AutomationEditor({ initial, busy, onCancel, onSave }: { initial:
       </>}
       <SettingRow label="Also tell me by Mac notification" control={<Toggle label="Also tell me by Mac notification" checked={d.mac} onChange={mac => update({ mac })} />} />
       <SettingRow label="Also tell me on my phone’s Remote TAI page" control={<Toggle label="Also tell me on my phone’s Remote TAI page" checked={d.remote} onChange={remote => update({ remote })} />} />
-      <SettingRow label="Tell me at the start of my next conversation" help={d.actionKind === 'say' ? 'Only if he couldn’t say it aloud at the time.' : undefined} control={<Toggle label="Tell me at the start of my next conversation" checked={d.next} onChange={next => update({ next })} />} />
+      <SettingRow label="Tell me at the start of my next conversation" help={d.actionKind === 'say' ? 'Only if she couldn’t say it aloud at the time.' : undefined} control={<Toggle label="Tell me at the start of my next conversation" checked={d.next} onChange={next => update({ next })} />} />
     </Surface>
 
     <p className="tai-trigger-missing" role="status" data-trigger-missing={missing.length ? 'yes' : 'no'}>{missing.length ? `To save, add ${andList(missing)}.` : 'Ready to save. Saving never approves a protected action.'}</p>
@@ -221,7 +221,7 @@ export function TaiTriggerApprovals({ triggerId, view, onChange }: { triggerId?:
 }
 
 const saidRuns = (v: api.TriggersView | null | undefined) => { const sayIds = new Set((v?.triggers ?? []).filter(t => t.action.kind === 'say').map(t => t.id)); return (v?.runs ?? []).filter(r => sayIds.has(r.triggerId)).slice(0, 10); };
-/** v6.8.7.3 D4 — what Say automations said aloud (or why they didn't), newest first. v6.8.8 U1: shown in What TAI can do ›
+/** v6.8.7.3 D4 — what Say automations said aloud (or why they didn't), newest first. v6.8.8 U1: shown in What TIA can do ›
  *  Automations (it was in TAI Activity); there it reads the panel's own view, so there is one read loop. */
 export function TaiTriggerSaid({ view }: { view?: api.TriggersView | null } = {}) {
   const state = useTriggerView(view === undefined), v = view === undefined ? state.v : view;
@@ -229,7 +229,7 @@ export function TaiTriggerSaid({ view }: { view?: api.TriggersView | null } = {}
   const titleId = useId();
   if (!runs.length) return null;
   return <Surface level={2} data-tai-trigger-said aria-labelledby={titleId}>
-    <SurfaceHead id={titleId} title="Said by your automations" help="What TAI said aloud for you, and anything he couldn’t say." />
+    <SurfaceHead id={titleId} title="Said by your automations" help="What TIA said aloud for you, and anything she couldn’t say." />
     <RunList runs={runs} />
   </Surface>;
 }

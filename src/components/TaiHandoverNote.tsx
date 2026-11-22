@@ -34,11 +34,11 @@ export function TaiHandoverNote({ deps = {}, note: given, reload }: { note?: Han
   const rewrite = async () => { setBusy(true); try { await (deps.rewrite ?? (() => scheduleHandoverNote({ idle: async () => undefined, asked: true })))(); } finally { setBusy(false); await refresh(); } };
   return (
     <Surface data-tai-handover>
-      <SurfaceHead title="TAI's note to himself" help="What TAI starts each conversation with: a few things about you, what's in progress and your last few conversations. Kept on this Mac."
+      <SurfaceHead title="TIA's note to herself" help="What TIA starts each conversation with: a few things about you, what's in progress and your last few conversations. Kept on this Mac."
         actions={<Button variant="quiet" size="sm" disabled={busy} onClick={() => void rewrite()} data-tai-handover-rewrite>{busy ? 'Rewriting…' : 'Rewrite now'}</Button>} />
       {error && <p className="tn-error" role="alert">{error}</p>}
       {note === undefined && <p className="tai-fine">Reading the note…</p>}
-      {note === null && !error && <p className="tai-fine" data-tai-handover-empty>No note yet. TAI writes one after your next conversation ends.</p>}
+      {note === null && !error && <p className="tai-fine" data-tai-handover-empty>No note yet. TIA writes one after your next conversation ends.</p>}
       {note && <>
         <p className="tai-fine" data-tai-handover-written>{writtenLine(note)}. Pinned lines stay as they are when TAI rewrites it.</p>
         {HANDOVER_SECTIONS.map(k => (

@@ -75,7 +75,7 @@ await provesAsync({ id: 'v6874.g1.light_turn_tool_less_session_caught_up_and_war
     // Non-light: the tool session, the full prompt (date line, scope line, working guidance) as before.
     const full = await turn('u1', 'How does sidechain compression work?');
     assert.equal(full.sessionId, tool.args.sessionId);
-    assert.match(full.prompt, /Right now it is .* by the owner's Mac clock\. Use this for/); assert.match(full.prompt, /Working state: conversation\./);
+    assert.match(full.prompt, /Right now it is .* by the boss's Mac clock\. Use this for/); assert.match(full.prompt, /Working state: conversation\./);
     assert.ok(full.prompt.includes(NO_TOOLS_LINE), 'an unrelated question keeps its no-tools line');
 
     // Light: the light session; no date, scope or conversation guidance; the hand-up line when asked; caught up on u1.
@@ -84,9 +84,12 @@ await provesAsync({ id: 'v6874.g1.light_turn_tool_less_session_caught_up_and_war
     assert.doesNotMatch(lt.prompt, /Right now it is|Working state:|No tools are needed/); assert.ok(!lt.prompt.includes(NO_TOOLS_LINE));
     assert.ok(lt.prompt.includes(APPLE_EXIT_LINE), 'the hand-up line stays');
     assert.match(lt.prompt, /Owner: How does sidechain compression work\?\nTAI: reply to How does sidechain/, 'the light session is caught up on the turn the tool session answered');
-    assert.ok(lt.prompt.length < full.prompt.length);
+    // v6.8.8 Gate T: like for like. The light turn's own prompt is shorter than the full turn's; the catch-up block it carries for
+    // the turn it did not answer is context, not its prompt. (Compared whole, the two were 2 characters apart, and the full
+    // prompt's two "the owner" → "the boss" lines made them equal.)
+    assert.ok(lt.prompt.replace(/^Earlier in this conversation[^\n]*\n(?:(?:Owner|TAI|Boss|TIA): [^\n]*\n)+\n/, '').length < full.prompt.length - 100, 'the light prompt is shorter by far more than a label');
     const dated = await turn('u3', 'what day is it tomorrow?', { light: true });
-    assert.match(dated.prompt, /^It is \w+day, .*, by the owner's Mac clock\.\n\n/m, 'a date question keeps a short date line'); assert.doesNotMatch(dated.prompt, /Use this for/);
+    assert.match(dated.prompt, /^It is \w+day, .*, by the boss's Mac clock\.\n\n/m, 'a date question keeps a short date line'); assert.doesNotMatch(dated.prompt, /Use this for/);
     assert.doesNotMatch(dated.prompt, /sidechain|thanks, that helps/, 'nothing the light session already has is sent again');
 
     // Back on the tool session: caught up on both light turns, not on its own u1.

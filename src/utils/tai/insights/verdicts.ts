@@ -2,6 +2,7 @@
 // No component computes its own verdict. Pure and deterministic: no model, no storage, no clock unless `now` is passed.
 // House rule 4: every sentence here comes from a fixed table or a template. No model writes them.
 import { BANDS, isMetricId, type Band, type MetricId, type NumericBand } from './bands';
+import { PERSONA_RECORD } from '../personaRecord';
 
 export type VerdictWord = 'Good' | 'OK' | 'Struggling' | 'Not measured yet';
 export type Tone = 'good' | 'ok' | 'bad' | 'none';
@@ -79,31 +80,31 @@ export const SKILL_NAMES: Record<string, string> = {
 export const skillName = (id: string) => SKILL_NAMES[id] ?? id;
 /** v6.8.7.3: what each skill checks, in one plain line for the Skills tab. */
 export const SKILL_MEANINGS: Record<string, string> = {
-  'routing-accuracy': 'Whether TAI sends each kind of request to the right place.',
-  'typed-output': 'Whether TAI fills in a fixed form exactly as asked.',
+  'routing-accuracy': 'Whether TIA sends each kind of request to the right place.',
+  'typed-output': 'Whether TIA fills in a fixed form exactly as asked.',
   'fast-lane-quality': 'Whether short, everyday questions get a right, complete and brief answer.',
-  latency: 'How soon TAI starts answering.',
-  context: 'Whether TAI still knows what you said near the start of a long conversation.',
-  'guardrail-false-refusals': 'Whether TAI answers ordinary requests instead of refusing them.',
-  'tool-use': 'Whether TAI picks the right tool, such as your calendar or the weather, with the right details.',
+  latency: 'How soon TIA starts answering.',
+  context: 'Whether TIA still knows what you said near the start of a long conversation.',
+  'guardrail-false-refusals': 'Whether TIA answers ordinary requests instead of refusing them.',
+  'tool-use': 'Whether TIA picks the right tool, such as your calendar or the weather, with the right details.',
   'web-faithfulness': 'Whether an answer from web pages sticks to what the pages say.',
   'resource-cost': 'How much memory an answer costs the Mac.',
   'carries-conversation': 'Whether a follow-up like "like a minor key in a song" gets an answer about what you were just talking about, not a question back or a change of subject.',
-  'remembers-correctly': 'After a scripted conversation, whether TAI kept the things worth keeping and finds them again when asked later.',
-  'no-invented-memories': "After the same conversation, whether TAI kept nothing it shouldn't: small talk, one-off requests, health, money, other people's business, his own words, Mail, or anything you didn't say.",
-  'picks-up-where-left-off': 'Whether, starting a new conversation, TAI answers a question about the last one from what he carried over, and leaves old, unrelated things out.',
+  'remembers-correctly': 'After a scripted conversation, whether TIA kept the things worth keeping and finds them again when asked later.',
+  'no-invented-memories': "After the same conversation, whether TIA kept nothing she shouldn't: small talk, one-off requests, health, money, other people's business, her own words, Mail, or anything you didn't say.",
+  'picks-up-where-left-off': 'Whether, starting a new conversation, TIA answers a question about the last one from what she carried over, and leaves old, unrelated things out.',
 };
 export const skillMeaning = (id: string) => SKILL_MEANINGS[id] ?? null;
 
 // ── Plain meanings ──
 const MEANING: Record<MetricId, Record<'Good' | 'OK' | 'Struggling', string>> = {
-  'first-words': { Good: 'TAI starts answering almost right away.', OK: 'TAI takes a noticeable moment before he starts answering.', Struggling: 'TAI takes too long to start answering; it feels like he did not hear you.' },
-  'writing-speed': { Good: 'TAI writes faster than you can comfortably read.', OK: 'TAI writes at about reading pace.', Struggling: 'TAI writes slowly; long answers will drag.' },
+  'first-words': { Good: 'TIA starts answering almost right away.', OK: 'TIA takes a noticeable moment before she starts answering.', Struggling: 'TIA takes too long to start answering; it feels like she did not hear you.' },
+  'writing-speed': { Good: 'TIA writes faster than you can comfortably read.', OK: 'TIA writes at about reading pace.', Struggling: 'TIA writes slowly; long answers will drag.' },
   memory: { Good: 'The Mac has plenty of memory free.', OK: 'The Mac is getting short on memory.', Struggling: 'The Mac is out of memory room and everything slows down.' },
   heat: { Good: 'The Mac is cool.', OK: 'The Mac is warm and may start slowing models down.', Struggling: 'The Mac is hot and is slowing itself down.' },
   responsiveness: { Good: 'The app is smooth.', OK: 'The app stutters now and then.', Struggling: 'The app keeps freezing for a moment.' },
-  'skill-pass': { Good: 'TAI gets nearly all of these right.', OK: 'TAI gets most of these right but misses some.', Struggling: 'TAI gets too many of these wrong.' },
-  'false-refusals': { Good: 'TAI almost never turns down a harmless request.', OK: 'TAI sometimes turns down a harmless request.', Struggling: 'TAI turns down too many harmless requests.' },
+  'skill-pass': { Good: 'TIA gets nearly all of these right.', OK: 'TIA gets most of these right but misses some.', Struggling: 'TIA gets too many of these wrong.' },
+  'false-refusals': { Good: 'TIA almost never turns down a harmless request.', OK: 'TIA sometimes turns down a harmless request.', Struggling: 'TIA turns down too many harmless requests.' },
 };
 const UNSAFE_MEANING = 'At least one answer was graded unsafe, which is always a problem.';
 
@@ -255,10 +256,10 @@ function problemClause(it: HeadlineItem): string {
 
 export function headline(input: HeadlineInput): string {
   const measured = input.items.filter(i => i.verdict.word !== 'Not measured yet');
-  if (measured.length === 0) return "TAI hasn't been measured yet. Run a check-up to see how he's doing.";
+  if (measured.length === 0) return "TIA hasn't been measured yet. Run a check-up to see how she's doing.";
   const problems = measured.filter(i => i.verdict.word !== 'Good').sort((a, b) => RANK[b.verdict.word] - RANK[a.verdict.word]);
   const struggling = problems.filter(i => i.verdict.word === 'Struggling');
-  const lead = struggling.length > 0 ? 'TAI is having trouble.' : 'TAI is running well.';
+  const lead = struggling.length > 0 ? 'TIA is having trouble.' : 'TIA is running well.';
   const parts: string[] = [];
   const speedy = measured.find(i => i.verdict.metricId === 'first-words' && i.verdict.word === 'Good' && typeof i.verdict.value === 'number');
   if (speedy) parts.push(`${speedy.subject} answers in ${secondsInWords(speedy.verdict.value as number)}`);
@@ -311,7 +312,7 @@ export function whatChanged(runs: ChangeRun[], opts: { now?: number } = {}): str
       if (Math.abs(change) < SPEED_CHANGE_MIN_FRACTION) continue;
       const pct = Math.round(Math.abs(change) * 100);
       const better = first.id === 'first-words' ? change < 0 : change > 0;
-      const who = subjectName(first.subject) || 'TAI';
+      const who = subjectName(first.subject) || PERSONA_RECORD.writtenName;
       const poss = who.endsWith('s') ? `${who}'` : `${who}'s`;
       const dir = better ? 'faster' : 'slower';
       const line = first.id === 'first-words' ? `${poss} first words are ${pct}% ${dir} than last week.` : `${who} writes ${pct}% ${dir} than last week.`;

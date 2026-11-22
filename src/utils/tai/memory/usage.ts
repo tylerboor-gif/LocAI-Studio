@@ -1,7 +1,7 @@
 // ── memory/usage.ts (v6.8.7.3 D2) — using a memory, and what the owner's next words do to it ──
 // Deterministic. A memory counts as used when the reply shares its content words. The owner's next turn either corrects
 // it ("that's wrong", "forget that", "no, it's …": corrected or deleted on the spot) or lets it stand, which reinforces
-// a noticed memory. A noticed memory is confirmed in passing the first time TAI uses it, once.
+// a noticed memory. A noticed memory is confirmed in passing the first time TIA uses it, once.
 import type { TaiMemory } from '../contracts';
 
 const STOP = new Set(['the', 'owner', 'owners', 'and', 'that', 'this', 'with', 'for', 'are', 'was', 'has', 'have', 'had', 'you', 'your', 'said', 'says', 'likes', 'prefers', 'uses', 'use', 'like', 'prefer', 'not', 'but', 'they', 'them', 'his', 'her', 'its', 'our', 'from', 'about', 'when', 'what', 'which', 'will', 'would', 'can', 'could', 'tai', 'corrected']);
@@ -17,7 +17,7 @@ export function usedMemories(reply: string, items: readonly RecalledItem[]): Rec
 
 export type Correction = { kind: 'forget' } | { kind: 'replace'; replacement: string };
 const norm = (s: string) => s.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
-/** The owner's turn right after TAI used a memory: a correction, or null. Only at the start of the turn. */
+/** The owner's turn right after TIA used a memory: a correction, or null. Only at the start of the turn. */
 export function correctionOf(text: string): Correction | null {
   const t = norm(text).replace(/^(?:hey\s+)?tai[,.!\s]+/i, '');
   let m = /^(?:no[,.!]?\s+)?(?:that's|that is|thats|that was|you're|you are|youre) (?:wrong|not right|incorrect|not true|mistaken)\b[,.!;:\s-]*(?:(?:it's|it is|i'm|i am|actually)\b)?[,\s]*(.*)$/i.exec(t);

@@ -84,7 +84,7 @@ await provesAsync({ ...C, id: 'v688.p1b.choosing_a_state_pins_it_and_auto_unpins
     assert.equal(loadWorkingMode(), 'planning', 'the pin is saved');
     assert.deepEqual(m.checked(), ['planning']); assert.equal(m.wrap().getAttribute('data-working-mode'), 'planning');
     assert.equal(workingProfileFrom(lookTurn), 'planning', 'a pinned state is the state the next reply runs in');
-    assert.match(m.help(), /Pinned to Planning/); assert.match(m.help(), /Auto lets TAI pick/, 'the help line says it is pinned and how to unpin');
+    assert.match(m.help(), /Pinned to Planning/); assert.match(m.help(), /Auto lets TIA pick/, 'the help line says it is pinned and how to unpin');
     for (const id of VALUES.slice(1)) { await click(m.seg(id)); assert.equal(loadWorkingMode(), id, `${id} pins`); assert.deepEqual(m.checked(), [id]); }
     await click(m.seg('auto'));
     assert.equal(loadWorkingMode(), 'auto', 'Auto unpins'); assert.deepEqual(m.checked(), ['auto']);
@@ -111,7 +111,7 @@ await provesAsync({ ...C, id: 'v688.p1b.auto_marks_and_names_the_state_the_last_
   try {
     assert.deepEqual(m.marked(), [], 'no reply has run: no state is marked');
     assert.equal(m.wrap().hasAttribute('data-working-ran'), false);
-    assert.match(m.help(), /^Auto follows what TAI is doing\.$/); assert.doesNotMatch(m.help(), /last reply|ran/i, 'and nothing is claimed about a last reply');
+    assert.match(m.help(), /^Auto follows what TIA is doing\.$/); assert.doesNotMatch(m.help(), /last reply|ran/i, 'and nothing is claimed about a last reply');
     await act(async () => { noteWorkingState('planning'); await settle(); });   // a responder asked its model in the planning state
     assert.deepEqual(m.marked(), ['planning'], 'the planning choice carries the mark');
     assert.equal(m.wrap().getAttribute('data-working-ran'), 'planning');

@@ -79,7 +79,7 @@ export function sessionUpdate(opts: { voice: string; instructions: string; trans
   };
 }
 
-/* v6.8.5 M2: TAI's instructions come from the single persona (persona.ts), rendered realtime-voice for Grok. */
+/* v6.8.5 M2: TIA's instructions come from the single persona (persona.ts), rendered realtime-voice for Grok. */
 
 /** PCM16 little-endian ⇄ base64 (JSON transport). Never base64 float audio. */
 export function pcm16ToBase64(samples: Int16Array): string {

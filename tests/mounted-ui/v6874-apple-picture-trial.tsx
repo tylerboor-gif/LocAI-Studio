@@ -51,7 +51,7 @@ await provesAsync({ ...C, id: 'v6874.apple_picture.nothing_asked_until_ask_and_t
   const m = await mount(<ApplePictureTrial />);
   try {
     assert.equal(sent.length, 0, 'nothing is asked on open');
-    assert.equal(text(m.host, '[data-wb-picture-trial]'), "A trial. TAI's conversations still send pictures to Qwen.");
+    assert.equal(text(m.host, '[data-wb-picture-trial]'), "A trial. TIA's conversations still send pictures to Qwen.");
     assert.match(text(m.host, '[data-wb-picture-privacy]'), /stays on this Mac.*only to Apple's on-device model.*Nothing is saved or added to Activity/);
     assert.equal(m.host.querySelectorAll('input[type="checkbox"], select').length, 0, 'shared blocks only');
     assert.equal(m.host.querySelectorAll('.ui-select-button').length, 0, 'no caret dropdown: the picture is chosen on a segmented control');

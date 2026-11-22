@@ -72,7 +72,7 @@ export function renderAppleToolResult(id: string, value: unknown): string {
   }
   if (id === 'sense.spotlight.search') {
     const v = value as { results: Array<{ name: string; path: string; modified?: string }>; complete: boolean };
-    if (!v.results?.length) return 'No files with that name in the folders the owner chose.';
+    if (!v.results?.length) return 'No files with that name in the folders the boss chose.';
     return bound([`Files found (names only; contents not read)${v.complete ? '' : ', partial'}:`, ...v.results.slice(0, 20).map(r => `- ${r.name} — ${r.path.replace(/\/[^/]+$/, '')}${r.modified ? ` (${day(r.modified)})` : ''}`)].join('\n'));
   }
   if (id.startsWith('shortcut:')) {

@@ -83,7 +83,9 @@ function endYield(outcome) {
 let ambient = null;
 const ambientTotals = {};   // LocAI Voice keeps these across arms (AmbientTotals)
 const TAI_SPELLINGS = new Set(['tai', 'tie', 'thai', 'tye', 'tay']);
-const ambientWords = (t) => String(t).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).map(w => (TAI_SPELLINGS.has(w) ? 'tai' : w));
+const TIA_SPELLINGS = new Set(['tia']);   // v6.8.8 Gate T (item 8): twin of AmbientEngine.tiaSpellings (the persona record's spellings)
+const NAME_SPELLINGS = new Set([...TAI_SPELLINGS, ...TIA_SPELLINGS]);
+const ambientWords = (t) => String(t).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).map(w => (TAI_SPELLINGS.has(w) ? 'tai' : TIA_SPELLINGS.has(w) ? 'tia' : w));
 function ambientWake(text, phrases) {
   const w = ambientWords(text);
   for (const p of [...phrases].sort((a, b) => b.length - a.length)) {
@@ -98,10 +100,10 @@ function ambientRejection(text) {
   if (!w.length) return 'empty';
   const greeted = ['hey', 'hi', 'hay', 'hello', 'okay', 'ok', 'a'].includes(w[0]), head = greeted ? w.slice(1) : w, first = head[0] ?? '';
   if (first === 'ty') return greeted ? 'greeting-then-ty' : 'ty-first';
-  if (TAI_SPELLINGS.has(first)) return greeted ? 'greeting-then-tai-unmatched' : 'tai-not-standalone';
+  if (NAME_SPELLINGS.has(first)) return greeted ? 'greeting-then-tai-unmatched' : 'tai-not-standalone';
   if (head.length >= 3 && head[0] === 't' && head[1] === 'a' && head[2] === 'i') return 'spelled-letters';
   if (['haiti', 'heytai', 'heytie'].includes(w[0])) return 'fused-greeting';
-  if (w.slice(1).some(x => TAI_SPELLINGS.has(x) || x === 'ty')) return 'tai-or-ty-later';
+  if (w.slice(1).some(x => NAME_SPELLINGS.has(x) || x === 'ty')) return 'tai-or-ty-later';
   return greeted ? 'greeting-then-other' : 'no-wake-word';
 }
 /** Twin of AmbientEngine.wakeTestStub: the first letters of the word where the name was expected; never a whole word. */
@@ -160,7 +162,7 @@ const scribeWords = (t) => String(t).toLowerCase().split(/[^a-z0-9]+/).filter(Bo
 let scribe = null;
 const SCRIBE_LEAD = new Set(['all', 'right', 'alright', 'okay', 'ok', 'so', 'um', 'uh', 'well', 'hey']);
 function scribeRest(text) {
-  let n = ambientWake(text, [['hey', 'tai'], ['tai']]), w = scribeWords(text).map(x => (TAI_SPELLINGS.has(x) ? 'tai' : x));
+  let n = ambientWake(text, [['hey', 'tai'], ['tai']]), w = scribeWords(text).map(x => (NAME_SPELLINGS.has(x) ? 'tai' : x));
   if (!n) { while (w.length && SCRIBE_LEAD.has(w[0])) w.shift(); if (w[0] === 'tai' || w[0] === 'ty') n = 1; }   // "All right, Thai that's a wrap"
   w = w.slice(n);
   while (w.length && ['please', 'thanks', 'now', 'tai'].includes(w.at(-1))) w.pop();
@@ -337,7 +339,7 @@ const voice = {
           const a = ambient, bump = (k) => { a.counters[k] = (a.counters[k] ?? 0) + 1; ambientTotals[k] = (ambientTotals[k] ?? 0) + 1; }, t = now(), text = String(c.text ?? '');
           const n = ambientWake(text, a.phrases), windowed = !n && a.until != null && t <= a.until;
           if (speaking) { bump('ignoredWhileSpeaking'); break; }
-          if (n) { bump('wakes'); const label = ambientWords(text).slice(0, n).join('-'); bump(`wake.${['hey-tai', 'tai', 'hey-ty'].includes(label) ? label : 'custom'}`); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
+          if (n) { bump('wakes'); const label = ambientWords(text).slice(0, n).join('-'); bump(`wake.${['hey-tai', 'tai', 'hey-ty', 'hey-tia', 'tia'].includes(label) ? label : 'custom'}`); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
           if (c.music === true) { bump('musicGated'); if (n || windowed) voiceEvent('ambientDiscarded', { reason: 'music' }); break; }
           // v6.8.8 Gate T (item 3), twin of AmbientEngine's wake test: counted as woke or not, nothing becomes a turn.
           if (a.wakeTest) { bump(n ? 'wakeTest.wakes' : 'wakeTest.misses'); voiceEvent('ambientWakeTest', n ? { woke: true } : { woke: false, ...wakeTestStub(text) }); break; }
@@ -538,7 +540,7 @@ const appleModel = {
       if (behave.has('apple-profanity-guardrail') && !s.permissive && /\b(?:damn\w*|hell|shit\w*|fuck\w*|crap\w*)\b/i.test(prompt)) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
       const compacted = prompt.includes('OVERFLOW'); if (compacted) s.overflowEvents++;
       // M7: a prompt carrying TAI's memory block is answered "from memory" (the first remembered line), like a model reading it.
-      const remembered = /What you remember about the owner[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
+      const remembered = /What you remember about the (?:boss|owner)[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
       // v6.8.6.2 Gate S R2: the prompt starts with the owner's date line, then memory, then "The owner says: …".
       const asked = /The owner says: /.test(prompt) ? prompt.replace(/^[\s\S]*The owner says: /, '') : prompt;
       const started = now(); let i = 0, first = null, sent = '', t = null, words = [], cancelledTools = false;

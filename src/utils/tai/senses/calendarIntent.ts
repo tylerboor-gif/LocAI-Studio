@@ -1,4 +1,4 @@
-// ── senses/calendarIntent.ts (v6.8.6.3 Stage 3 F0.1) — "add … to my calendar", by voice, typing, the phone or Ask TAI ──────
+// ── senses/calendarIntent.ts (v6.8.6.3 Stage 3 F0.1) — "add … to my calendar", by voice, typing, the phone or Ask TIA ──────
 // A host rule, in the micIntent/navIntent pattern (never the model): the owner's words become an EXACT draft
 // (calendarDraft.ts) or an honest "I need …"; the draft goes through the SAME governed path the preview card uses —
 // capability `sense.calendar.create` (effect create, default Ask, per-use grant bound to the reviewed fields), through
@@ -8,7 +8,7 @@
 //     origin; the Mac card is not used);
 //   · for a trigger: never approved unattended (filed as a pending approval).
 // Then the launcher's grant is bound to exactly those fields, the duplicate guard runs, the event is written, verified
-// and recorded in TAI Activity with its origin and approver. TAI's reply states what actually happened (actionState.ts),
+// and recorded in TAI Activity with its origin and approver. TIA's reply states what actually happened (actionState.ts),
 // never what a model hoped. Moving, changing or deleting existing events is not offered from a conversation (said so).
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { dispatchCapability, type ApprovalAnswer } from '../capabilities/dispatch';
@@ -16,6 +16,7 @@ import { requestToolApproval } from '../../toolApproval';
 import { actionStatesFor } from '../capabilities/actionState';
 import { previewEvent, type CalendarPreview, type CreatedEvent } from './calendar';
 import { calendarCreateRequest, calendarModifyRequest, draftCalendarEvent } from './calendarDraft';
+import { PERSONA_RECORD } from '../personaRecord';
 
 export const CALENDAR_REVIEW_TOOL = 'tai_calendar_create';
 const REVIEW_MS = 5 * 60_000, AGAIN_MS = 2 * 60_000;
@@ -29,7 +30,7 @@ export interface CalendarIntentDeps { now?: () => Date; dispatch?: typeof dispat
 export function macCalendarReview(preview: CalendarPreview, signal?: AbortSignal, review: typeof requestToolApproval = requestToolApproval) {
   return async (_c: unknown, args: Record<string, unknown>): Promise<ApprovalAnswer> => {
     const s = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(REVIEW_MS)]);
-    const a = await review({ name: CALENDAR_REVIEW_TOOL, args, provider: 'tai-local', providerLabel: `TAI · add one event to your calendar on this Mac · ${preview.summary}`, signal: s });
+    const a = await review({ name: CALENDAR_REVIEW_TOOL, args, provider: 'tai-local', providerLabel: `${PERSONA_RECORD.writtenName} · add one event to your calendar on this Mac · ${preview.summary}`, signal: s });
     if (!a.approved) return { approved: false, by: s.aborted && !signal?.aborted ? 'no answer' : 'owner (calendar review)' };
     if (!sameArgs(a.args, args)) return { approved: false, by: 'owner (changed the review)' };
     return { approved: true, by: 'owner (calendar review)' };

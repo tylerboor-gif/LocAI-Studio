@@ -42,7 +42,7 @@ export interface ImageSource {
   readonly manifest: ImageSourceManifest;
   /** One image, analysed in LocAI Senses. */
   still(args: Record<string, unknown>, opts?: { consentRef?: string; signal?: AbortSignal }): Promise<RecognizedText>;
-  /** A bounded frame stream (camera only; refused for TAI in v6.8.5). */
+  /** A bounded frame stream (camera only; refused for TIA in v6.8.5). */
   frames?(args: Record<string, unknown>, opts?: { signal?: AbortSignal }): Promise<never>;
 }
 

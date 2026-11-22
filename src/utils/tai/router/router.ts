@@ -8,6 +8,7 @@
 // goes to Qwen, whose existing tools ask the owner through approval cards: no new automatic egress.
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
+import { personaWrittenNamePattern } from '../personaRecord';
 import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
@@ -92,12 +93,15 @@ const NOT_A_SIMPLE_SHAPE = /\b(today|tonight|tomorrow|now|current(ly)?|latest|ne
  *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on the owner's Mac). Each alternative is a complete
  *  pleasantry; anything that continues into a request ("…, can you check my calendar") does not match. Checked before the
  *  fresh-information words, which only make sense for requests ("how are you today" is not asking about today). */
+// v6.8.8 Gate T (item 8, the one line of this file in that gate): her name comes from the persona record (TIA as well as TAI).
+const HER = personaWrittenNamePattern();
+const LEAD_NAME = new RegExp(`^(ok |okay )?(${HER})[,!.]?\\s*`);
 const GREETING = "(hi|hello|hey|hiya|howdy|yo|morning|evening|good (morning|afternoon|evening|night|day)|hi there|hello there|hey there)";
-const CHECK_IN = "(how are you( doing| feeling)?( today| this (morning|afternoon|evening))?|how('s| is| has) (it going|your (day|morning|afternoon|evening|week)( going| been)?|everything|life|things)|how have you been|how are things|how('s| is) tai|what's up|what's new|sup|how do you do|nice to (see|meet|talk to) you|good to (see|hear from|talk to) you|long time no see)";
-const CLOSING = "(thanks?( you)?( so much| a lot| tai)?|thank you( so much| very much)?|cheers|ok(ay)?|cool|great|nice|perfect|awesome|got it|sounds good|bye|goodbye|good ?night|see you( later| soon| tomorrow)?|night|talk (to you )?later|have a good (one|day|night|evening))";
-const SMALL_TALK = new RegExp(`^(${GREETING}([,!.]?\\s+(tai|there|buddy|friend|mate))?[,!.]?\\s*)?(${CHECK_IN}|${CLOSING}|${GREETING})?([,!.]?\\s*(tai|buddy|friend|mate))?[.!?]*$`);
+const CHECK_IN = "(how are you( doing| feeling)?( today| this (morning|afternoon|evening))?|how('s| is| has) (it going|your (day|morning|afternoon|evening|week)( going| been)?|everything|life|things)|how have you been|how are things|how('s| is) (HER)|what's up|what's new|sup|how do you do|nice to (see|meet|talk to) you|good to (see|hear from|talk to) you|long time no see)";
+const CLOSING = "(thanks?( you)?( so much| a lot| (HER))?|thank you( so much| very much)?|cheers|ok(ay)?|cool|great|nice|perfect|awesome|got it|sounds good|bye|goodbye|good ?night|see you( later| soon| tomorrow)?|night|talk (to you )?later|have a good (one|day|night|evening))";
+const SMALL_TALK = new RegExp(`^(${GREETING}([,!.]?\\s+(${HER}|there|buddy|friend|mate))?[,!.]?\\s*)?(${CHECK_IN}|${CLOSING}|${GREETING})?([,!.]?\\s*(${HER}|buddy|friend|mate))?[.!?]*$`.split('(HER)').join(`(${HER})`));
 export function smallTalk(text: string): boolean {
-  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').replace(/^(ok |okay )?tai[,!.]?\s*/, '');
+  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').replace(LEAD_NAME, '');
   return !!t && t.length <= 80 && SMALL_TALK.test(t);
 }
 export function deterministicIntent(text: string): Intent | null {

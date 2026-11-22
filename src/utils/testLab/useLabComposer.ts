@@ -22,7 +22,7 @@ export type ComposerNavOutcome = "committed" | "already" | "failed";
 export interface LabComposerOptions {
   active: boolean;
   onNavigate: (plan: NavigationPlan) => Promise<ComposerNavOutcome | void>;
-  /** Plain text for TAI's conversation. Absent → plain text is inert (the original Composer behavior).
+  /** Plain text for TIA's conversation. Absent → plain text is inert (the original Composer behavior).
    *  v6.8.6.3 Gate S round 2 (CORR-03): a host may report the outcome. `{ accepted: false }` keeps the draft and shows the
    *  reason; nothing typed is lost. A host that returns nothing keeps the original contract (resolved = sent). */
   onSay?: (text: string) => Promise<void | ComposerSayOutcome> | void | ComposerSayOutcome;
@@ -74,7 +74,7 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
   const planLabel = plan ? `${plan.entityName ?? plan.provider ?? plan.destination}${plan.page ? ` · ${plan.page}` : ""}` : "";
   const conversational = !!command.trim() && !command.trimStart().startsWith("/");
 
-  /* Composer resolution is a Test Lab FACT that TAI may visualize. */
+  /* Composer resolution is a Test Lab FACT that TIA may visualize. */
   const lastResolved = useRef("");
   useEffect(() => {
     const key = plan ? `${plan.destination}|${planLabel}` : "";
@@ -98,7 +98,7 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
     try {
       const outcome = (await onNavigate(plan)) ?? "committed";
       setMenu(false);
-      // Only a route that actually changed earns the success notice and TAI's handoff reaction.
+      // Only a route that actually changed earns the success notice and TIA's handoff reaction.
       if (outcome === "committed") { emitTestLabEvent({ type: "composer.route-opened", destination: plan.destination, label: planLabel }); setNotice(plan.prompt ? "Destination opened. Draft remains unsent." : "Destination opened."); }
       else if (outcome === "already") setNotice(plan.prompt ? `Already in ${planLabel}. Draft remains unsent.` : `Already in ${planLabel}.`);
       else setError(`Couldn't open ${planLabel}. You're still where you were; nothing was sent.`);

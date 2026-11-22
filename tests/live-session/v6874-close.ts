@@ -103,7 +103,10 @@ await provesAsync({ ...C, id: 'v6874.close.c1_rewrite_now_is_a_job_ty_asked_for_
   const said: string[] = [];
   const stop = startJobDelivery({ queue: q, conversation: () => ({ live: true, sessionId: 's1', replyActive: false, ownerSpeaking: false }), say: async t => { said.push(t); return true; } });
   await sleep(5); stop();
-  assert.deepEqual(said, ['About writing my note for next time: Note written (template).'], 'delivered like any job Ty asked for');
+  // v6.8.8 Gate T (item 8): "Rewrite now" is started from a settings button (fromSettings), so it is shown there and never spoken.
+  assert.equal(job().fromSettings, true, '"Rewrite now" is marked as started from settings');
+  assert.deepEqual(said, [], 'a job started from settings is never spoken');
+  assert.deepEqual([job().delivered, job().seen], ['board', true], 'it is delivered to the board, already seen');
 });
 
 /* ── C2: the voice starts at the first natural break ── */

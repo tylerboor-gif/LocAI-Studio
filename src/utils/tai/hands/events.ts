@@ -42,9 +42,9 @@ export function emitHandsEvent(event: HandsEvent, runId: string, metrics: Record
 }
 
 /* ── v6.8.7.1 D4: the one execution view ─────────────────────────────────────────────────────────────────────────────
- * What TAI is doing right now, for MiniTAI, TAI Activity and voice supervision. One in-memory object (no new store):
- * the durable record of each step is the Activity ledger (hands/activity.ts). Captions here are TAI's summary; proof is
- * the frame LocAI captured (frameId), never anything TAI wrote. */
+ * What TIA is doing right now, for MiniTAI, TAI Activity and voice supervision. One in-memory object (no new store):
+ * the durable record of each step is the Activity ledger (hands/activity.ts). Captions here are TIA's summary; proof is
+ * the frame LocAI captured (frameId), never anything TIA wrote. */
 export type ExecutionState = 'working' | 'waiting-approval' | 'paused' | 'stopped' | 'done' | 'uncertain';
 export interface ExecutionBox { x: number; y: number; w: number; h: number }
 export interface ExecutionView {

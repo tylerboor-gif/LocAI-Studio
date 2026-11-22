@@ -73,7 +73,7 @@ function timingLines(t:TaiTurnV1):string[]{
 
 /** The read-only transcript popover. Shared by the TAI conversation history and the Decision Lab turn log, so a turn can be
  *  opened in its conversation. `focusTurnId` marks the line that belongs to that telemetry turn (the reply's responseId).
- *  One header (the sheet's own), centred, turns as a conversation: Ty's on the right, TAI's on the left. */
+ *  One header (the sheet's own), centred, turns as a conversation: Ty's on the right, TIA's on the left. */
 export function TaiTranscriptSheet({record,session,exportChoice,onClose,onDelete,focusTurnId}:{record:TaiTranscriptRecord|null;session:TaiSessionV1;exportChoice?:ReactNode;onClose:()=>void;onDelete?:()=>void;focusTurnId?:string}) {
   const [inspect,setInspect]=useState<string|null>(null);
   const target=record?.session??session,reviewed=record?reviewTaiTranscript(record):session;

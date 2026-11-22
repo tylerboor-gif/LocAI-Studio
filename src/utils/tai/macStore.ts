@@ -55,7 +55,7 @@ export async function taiStoreAtomicUpdate(keys: string[], update: (values: Reco
 export interface MacStoreStart { onMac: boolean; imported?: { prefs: number; records: number }; verified?: boolean; reason?: string }
 const KV_PREFIXES = ['tai:transcript', 'tai:media:'];
 /** Start of the app: attach the Mac-side store, importing the browser's copy once (copy, verify counts, then read from
- *  the Mac). Never throws: when the launcher does not answer, TAI keeps using the browser copy and says so. */
+ *  the Mac). Never throws: when the launcher does not answer, TIA keeps using the browser copy and says so. */
 export async function startMacStore(opts: { fetch?: Fetch; timeoutMs?: number } = {}): Promise<MacStoreStart> {
   if (opts.fetch) fetchImpl = opts.fetch;
   try {
@@ -68,7 +68,7 @@ export async function startMacStore(opts: { fetch?: Fetch; timeoutMs?: number } 
       let sent = 0;
       for (const r of records) { await call('import', { kv: { [r.key]: await toWire(r.value) } }); sent++; }   // one at a time: a look image can be large
       const done = await call<{ verified: boolean; have: { prefs: number; records: number }; expected: { prefs: number; records: number } }>('import', { prefs, finish: { prefKeys: Object.keys(prefs), recordKeys: records.map(r => r.key) } });
-      if (!done.verified) return { onMac: false, verified: false, reason: `The copy to the Mac did not verify (${done.have.records} of ${done.expected.records} conversations records, ${done.have.prefs} of ${done.expected.prefs} settings), so TAI is still using the browser copy.` };
+      if (!done.verified) return { onMac: false, verified: false, reason: `The copy to the Mac did not verify (${done.have.records} of ${done.expected.records} conversations records, ${done.have.prefs} of ${done.expected.prefs} settings), so TIA is still using the browser copy.` };
       result = { onMac: true, imported: { prefs: Object.keys(prefs).length, records: sent }, verified: true };
     }
     const all = (await call<{ prefs: Record<string, string> }>('prefs')).prefs;

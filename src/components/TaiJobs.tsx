@@ -1,5 +1,5 @@
-// ── TaiJobs.tsx (v6.8.7.4 D4) — what TAI is working on, and what he has finished ──
-// The jobs on the board: anything slower than his first sound. Each row is the job's own words: its title, its state, its
+// ── TaiJobs.tsx (v6.8.7.4 D4) — what TIA is working on, and what she has finished ──
+// The jobs on the board: anything slower than her first sound. Each row is the job's own words: its title, its state, its
 // progress line while it runs, its result when it is done. Ty can cancel one that is queued or running, run an offered
 // one again (LocAI restarted before it finished; nothing re-runs by itself) or dismiss it. Reads the page's one queue;
 // starts nothing by itself. Built from the shared blocks.
@@ -7,10 +7,10 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead } from './ui';
 import { canRerun, dismissJob, loadOpenJobs, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import type { Job, JobQueue, JobState } from '../utils/tai/jobs/queue';
-import { hubRowActions } from '../utils/tai/controls/seam';   // v6.8.7.5 Gate 8: a Hub job TAI started is also a row here
+import { hubRowActions } from '../utils/tai/controls/seam';   // v6.8.7.5 Gate 8: a Hub job TIA started is also a row here
 
 export const JOB_STATE_WORD: Readonly<Record<JobState, string>> = { queued: 'Waiting', running: 'Working', 'waiting-on-you': 'Waiting on you', done: 'Done', failed: 'Didn’t finish', cancelled: 'Cancelled' };
-export const JOB_ORIGIN_WORD: Readonly<Record<Job['origin'], string>> = { conversation: 'You asked', heartbeat: 'TAI’s own housekeeping', automation: 'An automation' };
+export const JOB_ORIGIN_WORD: Readonly<Record<Job['origin'], string>> = { conversation: 'You asked', heartbeat: 'TIA’s own housekeeping', automation: 'An automation' };
 const OPEN: readonly JobState[] = ['running', 'waiting-on-you', 'queued'];
 /** Open jobs first (working, waiting on Ty, queued), then the newest finished ones. Pure. */
 export function boardOrder(jobs: readonly Job[], limit = 12): Job[] {
@@ -26,8 +26,8 @@ const useJobs = (q: JobQueue) => { useSyncExternalStore(q.subscribe, () => q.ver
    on the board, finished ones too, until a restart cleared it (Gate 0b item 3). The row stays on the board, so Activity
    history (TAI Activity › Actions) still lists it, as before; Today shows only what is still open on the Hub side. */
 const endedHubRow = (j: Job) => !!j.hub && (j.state === 'done' || j.state === 'cancelled');
-/* v6.8.8 Gate C (item 6, Ty's decision 2026-11-20) — a job of TAI's own that Ty cancels leaves Today at once, the same way.
-   Cause: Today hid only ended Hub rows, so a cancelled job of TAI’s stayed on Today as "Cancelled". "Ty cancels" is
+/* v6.8.8 Gate C (item 6, Ty's decision 2026-11-20) — a job of TIA's own that Ty cancels leaves Today at once, the same way.
+   Cause: Today hid only ended Hub rows, so a cancelled job of TIA’s stayed on Today as "Cancelled". "Ty cancels" is
    the queue's own record of why (jobs/queue.ts `finish`): `never-mind` (the Cancel button, "never mind") and `owner-stop`
    (Stop). A job cancelled for another reason (its turn ended, the heavy slot was busy) is not Ty's cancel and stays, with
    its line. Activity history still lists every one. */
@@ -36,26 +36,26 @@ const cancelledByTy = (j: Job) => !j.hub && j.state === 'cancelled' && TY_CANCEL
 
 /* v6.8.8 P0 (item 4, Ty 2026-11-20) — finished jobs leave Today. Cause: "Got it" only set `seen`, so a finished job was never
    removed and Today kept the newest twelve, done or not. Now a done or failed job leaves when Ty presses "Got it"; a job
-   whose result the conversation already gave (`inTurn`) or that is TAI's own housekeeping (origin `heartbeat`) leaves as
+   whose result the conversation already gave (`inTurn`) or that is TIA's own housekeeping (origin `heartbeat`) leaves as
    soon as it ends (done, failed or cancelled). A Hub row keeps its own rule above. Activity history still lists every one. */
 const ENDED: readonly JobState[] = ['done', 'failed', 'cancelled'];
 const gotIt = (j: Job) => !j.hub && (j.state === 'done' || j.state === 'failed') && j.seen;
 const endedQuietly = (j: Job) => !j.hub && ENDED.includes(j.state) && (!!j.inTurn || j.origin === 'heartbeat');
-/** Whether a job still shows on TAI › Today › What TAI is working on. Pure. */
+/** Whether a job still shows on TAI › Today › What TIA is working on. Pure. */
 export const onToday = (j: Job) => !endedHubRow(j) && !cancelledByTy(j) && !gotIt(j) && !endedQuietly(j);
 
 export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue; /** Activity history: every job, the ones that left Today too */ history?: boolean }) {
   const all = useJobs(queue), jobs = boardOrder(history ? all : all.filter(onToday));
   useEffect(() => { if (queue === taiJobs) void loadOpenJobs(); }, [queue]);   // the jobs a restart interrupted, read when the board is shown
   return <Surface className="tai-jobs" aria-labelledby="tai-jobs-h" data-tai-jobs>
-    <SurfaceHead id="tai-jobs-h" title="What TAI is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />
+    <SurfaceHead id="tai-jobs-h" title="What TIA is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />
     {!jobs.length ? <p className="ui-list-meta" data-tai-jobs-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
       {jobs.map(j => <li key={j.id} className="ui-list-row" data-tai-job={j.id} data-state={j.state} data-unseen={!j.seen && (j.state === 'done' || j.state === 'failed' || j.state === 'waiting-on-you') || undefined}>
           <div>
             <div className="ui-list-title">{j.title}</div>
             <div className="ui-list-meta">{JOB_STATE_WORD[j.state]}{j.progress ? ` · ${j.progress}` : ''} · {JOB_ORIGIN_WORD[j.origin]}{j.heavy ? ' · heavy' : ''} · {when(j.endedAt ?? j.startedAt ?? j.createdAt)}</div>
             {j.state === 'failed' && j.error ? <div className="ui-list-meta">{j.error}</div> : null}
-            {j.state === 'done' && j.result && !j.inTurn && !j.hub ? <Disclosure title="What he found" lazy defaultOpen={!j.seen}><p>{j.result}</p></Disclosure> : null}
+            {j.state === 'done' && j.result && !j.inTurn && !j.hub ? <Disclosure title="What she found" lazy defaultOpen={!j.seen}><p>{j.result}</p></Disclosure> : null}
             {/* Gate 8 — a Hub job's result card: the crew's own summary. "Done" is only ever the Hub saying it was accepted. */}
             {j.hub && j.result ? <Disclosure title={j.state === 'done' ? 'The result (accepted)' : 'The result (waiting for your decision)'} lazy defaultOpen={!j.seen} data-tai-job-hub-result><p>{j.result}</p></Disclosure> : null}
           </div>
@@ -73,9 +73,9 @@ export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue
   </Surface>;
 }
 
-/* v6.8.8 U1 (item 1) — what TAI is doing now, in one line, from his own board: a Hub job he started and its state, a job of
-   his own, or a lookup a turn is waiting on. Mini TAI showed the Hands simulation's line here whenever one existed, even a
-   finished one ("Simulation · completed"), while the work he was really doing went unsaid. Pure. */
+/* v6.8.8 U1 (item 1) — what TIA is doing now, in one line, from her own board: a Hub job she started and its state, a job of
+   her own, or a lookup a turn is waiting on. Mini TAI showed the Hands simulation's line here whenever one existed, even a
+   finished one ("Simulation · completed"), while the work she was really doing went unsaid. Pure. */
 export type DoingKind = 'hub' | 'lookup' | 'job';
 export function doingNow(jobs: readonly Job[]): { job: Job; kind: DoingKind; line: string; more: number } | null {
   const rank = (j: Job) => j.state === 'running' ? (j.inTurn ? 0 : 1) : j.state === 'waiting-on-you' && j.hub ? 2 : j.state === 'queued' ? 3 : -1;
@@ -86,7 +86,7 @@ export function doingNow(jobs: readonly Job[]): { job: Job; kind: DoingKind; lin
   const more = open.length - 1;
   return { job, kind: job.hub ? 'hub' : job.inTurn ? 'lookup' : 'job', line: `${job.title} · ${state}${more ? ` · ${more} more` : ''}`, more };
 }
-/** Mini TAI's one line for what TAI is doing (nothing when nothing is open). */
+/** Mini TAI's one line for what TIA is doing (nothing when nothing is open). */
 export function TaiDoingLine({ queue = taiJobs }: { queue?: JobQueue }) {
   const d = doingNow(useJobs(queue));
   if (!d) return null;

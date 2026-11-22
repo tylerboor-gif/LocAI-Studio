@@ -52,7 +52,8 @@ test('package-lock.json (e.g. the Vite bump) escalates to the milestone lane (E1
 });
 
 test('a source file with no direct test runs its transitive set (E2)', () => {
-  const p = plan(['src/components/TaiPocketVoices.tsx']);
+  // v6.8.8 Gate T: TaiPocketVoices.tsx was the example until its own mounted test (v688-gate-t-cards.tsx) imported it.
+  const p = plan(['src/components/AppleGovernorReadinessCard.tsx']);
   assert.ok(p.notes.some(n => n.code === 'E2'));
   assert.ok(files(p).length > 0);
   assert.equal(p.verdictCap, 'PASS_ELIGIBLE');

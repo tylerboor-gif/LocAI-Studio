@@ -28,7 +28,7 @@ export interface TaiAdapterCapabilities {
   voiceSelection: boolean;
   /** Speech recognition and synthesis stay on this machine. */
   onDevice: boolean;
-  /** Barge-in while TAI speaks; `stop-control-only` means the owner must use Stop. */
+  /** Barge-in while TIA speaks; `stop-control-only` means the owner must use Stop. */
   bargeIn: 'natural' | 'keyword' | 'stop-control-only';
 }
 

@@ -8,6 +8,7 @@
 // verb with no known destination asks which one. Quoted text and questions ("how do I open projects?") are not requests.
 import { GLOBAL_DESTINATIONS, type GlobalDestinationId } from '../../globalNavigation';
 import { unquoted } from './senses/look';
+import { personaWrittenNamePattern } from './personaRecord';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { dispatchCapability, registerCapabilityExecutor } from './capabilities/dispatch';
 import { setCapabilityNavigatorProbe } from './capabilities/resolve';
@@ -28,9 +29,12 @@ const NAMES: Record<GlobalDestinationId, string[]> = {
 };
 const VERB = /^(?:please\s+)?(?:can you\s+|could you\s+|would you\s+)?(?:take me|bring me|go|head|switch|navigate|jump|open(?: up)?|show me|pull up|let'?s go)(?:\s+(?:to|over to|back to|into|on to|onto))?\s+/i;
 
+// v6.8.8 Gate T (item 8): her name comes from the persona record (TIA as well as TAI).
+const NAME_LEAD = new RegExp(`^\\s*(?:hey\\s+|ok(?:ay)?\\s+)?(?:${personaWrittenNamePattern()})\\b[\\s,.:!-]*`, 'i');
+
 /** A navigation request, a navigation verb with no known destination ('ask'), or null (not a navigation turn). */
 export function navigationRequest(text: string): NavRequest | null {
-  let t = unquoted(text).replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim();
+  let t = unquoted(text).replace(NAME_LEAD, '').trim();
   if (!t || /\?\s*$/.test(t) && !/^(?:can|could|would) you\b/i.test(t)) return null;      // a question about navigation is not one
   t = t.replace(/[.!\s]+$/, '').replace(/\s*,?\s*(?:please|thanks|thank you|now)$/i, '').trim().replace(/\?$/, '');
   const m = VERB.exec(t);

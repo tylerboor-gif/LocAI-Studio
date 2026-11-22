@@ -6,7 +6,7 @@
 //   · Folders, consent, preview and every read go through the launcher (scripts/tai-store/shelf.mjs), which checks the
 //     real path at use time and never follows a link. This module never touches the file system itself.
 //   · Extraction is local, through the Gate 3 limits (`extractBounded`). Search is by words (BM25) and, from v6.8.6.6
-//     (Gate 3c), by meaning: Apple's NaturalLanguage sentence vectors, the same embedder as TAI's memory, through the
+//     (Gate 3c), by meaning: Apple's NaturalLanguage sentence vectors, the same embedder as TIA's memory, through the
 //     launcher (LocAI Senses). Nothing is downloaded. Without the embedder, search is by words only and says so.
 //   · v6.8.6.6 Gate 3b: a bounded in-memory index (postings and vectors per exact revision), refreshed from storage only
 //     when a write changed something (a generation stamp), so a query no longer re-reads every chunk of every file.
@@ -61,7 +61,7 @@ const bytesOf = (b64: string): Uint8Array => Uint8Array.from(atob(b64), c => c.c
 
 /* ── meaning: the embedder (v6.8.6.6 Gate 3c) ───────────────────────────────────────────────────────────────────────
    The launcher's /tai/knowing/embed: Apple's NaturalLanguage sentence vectors through LocAI Senses, under the owner's
-   Language switch, exactly as TAI's memory. A refusal or an error means words only (said in the answer), never a guess. */
+   Language switch, exactly as TIA's memory. A refusal or an error means words only (said in the answer), never a guess. */
 export interface ShelfEmbedder { embed(texts: string[], purpose: 'index' | 'query', signal?: AbortSignal): Promise<{ vectors: number[][]; model: string }> }
 const launcherEmbedder: ShelfEmbedder = {
   async embed(texts, purpose, signal) {
@@ -330,7 +330,7 @@ export async function revokeShelfFolder(folderId: string): Promise<{ removed: nu
 }
 
 /** At startup: finish an index interrupted by a restart, and catch file changes missed while LocAI was closed. LocAI runs it
- *  once in the background when it starts (indexing yields to the owner between files); the Shelf panel and TAI's first
+ *  once in the background when it starts (indexing yields to the owner between files); the Shelf panel and TIA's first
  *  Shelf answer call it too and share the same run. A launcher that was not up yet is retried on the next call. */
 let reconciled: Promise<void> | null = null;
 export function reconcileShelfOnce(): Promise<void> {

@@ -1,5 +1,5 @@
 /**
- * v6.8.5.2 (#59/#69) — the owner's optional LOCAL copy of a frame TAI was shown, kept with its conversation turn.
+ * v6.8.5.2 (#59/#69) — the owner's optional LOCAL copy of a frame TIA was shown, kept with its conversation turn.
  *
  * One bounded media layer in LocAI's existing IndexedDB KV store (no new database): each retained frame is the exact
  * approved bytes as a Blob (`tai:media:<session>:<sha>`), never base64 inside a transcript record, plus one small JSON
@@ -101,7 +101,7 @@ export async function saveLookImage(req: LookMediaSaveRequest, historyKey: strin
   };
   if (!SID.test(req.sessionId) || !SHA.test(req.sha256)) return { state: 'not-retained', reason: 'Invalid conversation or image identity; nothing was saved.', bytes: n };
   if (n < 1) return refuse('The approved image had no bytes; nothing was saved.');
-  if (n > LOOK_MEDIA_LIMITS.maxImageBytes) return refuse(`Not retained: the image (${(n / MiB).toFixed(1)} MiB) exceeds the 32 MiB archival limit. TAI's answer is unaffected.`);
+  if (n > LOOK_MEDIA_LIMITS.maxImageBytes) return refuse(`Not retained: the image (${(n / MiB).toFixed(1)} MiB) exceeds the 32 MiB archival limit. TIA's answer is unaffected.`);
   if (await sha256Hex(req.bytes) !== req.sha256) return refuse('Not retained: the bytes did not match the approved image hash.');
   let outcome: LookMediaSaveResult = { state: 'not-retained', reason: 'Not retained.', bytes: n };
   try {
@@ -122,7 +122,7 @@ export async function saveLookImage(req: LookMediaSaveRequest, historyKey: strin
       return writes;
     });
   } catch (e) {
-    return refuse(quota(e) ? 'Not retained: browser storage is full (quota exceeded). TAI\'s answer is unaffected.' : `Not retained: local storage failed (${String((e as Error)?.message ?? e).slice(0, 120)}).`);
+    return refuse(quota(e) ? 'Not retained: browser storage is full (quota exceeded). TIA\'s answer is unaffected.' : `Not retained: local storage failed (${String((e as Error)?.message ?? e).slice(0, 120)}).`);
   }
   const result = outcome as LookMediaSaveResult;
   if (result.state === 'retained') changed();

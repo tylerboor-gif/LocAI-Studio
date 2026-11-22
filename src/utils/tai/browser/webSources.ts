@@ -1,5 +1,5 @@
 // ── webSources.ts (v6.8.7.3 D5) — the pages a web answer used, as data for the source pills ───────────────────────────
-// A web answer no longer carries a "Sources: … address …" line in its text (TAI would read it aloud). LocAI puts the
+// A web answer no longer carries a "Sources: … address …" line in its text (TIA would read it aloud). LocAI puts the
 // sources on the turn's route instead (`route.webLookup.sources`), as soon as it knows them, before the answer streams.
 // One entry per page: the site's name for the pill, and, when expanded, the page title, its address, when LocAI read it
 // and the passages the answer was given. Web page text only; nothing here is the owner's.

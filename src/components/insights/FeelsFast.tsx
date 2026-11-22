@@ -45,11 +45,11 @@ export function unheardLine(f: FeelsFast): string {
   const why = Object.entries(f.unheard.reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${UNHEARD_WORDS[k] ?? k}`).join(', ');
   return `${f.unheard.n} of ${f.unheard.of ?? f.turns} replies were never heard${why ? `: ${why}` : ''}.`;
 }
-/** Replies replaced before TAI said anything: nothing was lost, so they are counted apart from "never heard". */
+/** Replies replaced before TIA said anything: nothing was lost, so they are counted apart from "never heard". */
 export function silentlyReplacedLine(f: FeelsFast): string | null {
   const r = f.unheard.replaced, n = r?.count ?? f.unheard.replacedBeforeSound ?? 0;
   if (!n) return null;
-  if (!r) return `${n} more ${n === 1 ? 'was' : 'were'} replaced by a newer question before TAI said anything, so nothing was lost; they are not counted above.`;
+  if (!r) return `${n} more ${n === 1 ? 'was' : 'were'} replaced by a newer question before TIA said anything, so nothing was lost; they are not counted above.`;
   const cost = r.costMedianMs == null ? '' : `, costing ${secs(r.costMedianMs)} s${n === 1 ? '' : ' each (median)'}`;
   const flag = r.delayedOver1s > 0 ? ` ${r.delayedOver1s === n ? (n === 1 ? 'It' : 'All of them') : `${r.delayedOver1s} of them`} delayed your answer by more than a second.` : '';
   return `${n} ${n === 1 ? 'reply was' : 'replies were'} replaced before any sound${cost}. Not counted above.${flag}`;
@@ -81,13 +81,13 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
             <Button variant="quiet" onClick={() => start('thinking')} data-ins-thinking-check-start>Thinking turns only</Button>
             <Button variant="quiet" onClick={() => start('continuity')} data-ins-continuity-check-start>Run the continuity check</Button></>}
       </ButtonRow>
-      <p className="ins-fine" role="status">{!run ? `Speed check: TAI starts answering ${speedScriptPart('speed').length} short fixed questions out loud; after each answer begins he stops, waits until Qwen has re-read the conversation, and goes on (${PART_ESTIMATE.speed}). Thinking turns only: the check’s ${speedScriptPart('thinking').length} light and thinking questions (${PART_ESTIMATE.thinking}). Continuity check: two questions in two conversations (${PART_ESTIMATE.continuity}). The times land here.`
+      <p className="ins-fine" role="status">{!run ? `Speed check: TIA starts answering ${speedScriptPart('speed').length} short fixed questions out loud; after each answer begins she stops, waits until Qwen has re-read the conversation, and goes on (${PART_ESTIMATE.speed}). Thinking turns only: the check’s ${speedScriptPart('thinking').length} light and thinking questions (${PART_ESTIMATE.thinking}). Continuity check: two questions in two conversations (${PART_ESTIMATE.continuity}). The times land here.`
         : running ? (run.reason ?? `Question ${Math.min(run.done + 1, run.total)} of ${run.total}…`)
         : run.state === 'finished' ? `Done: ${run.done} of ${run.total} questions answered.${took(run.elapsedMs)}`
-        : run.state === 'stopped' ? `Stopped after ${run.done} of ${run.total} questions.` : `Stopped after ${run.done} of ${run.total}: ${run.reason ?? 'TAI could not answer.'}`}</p>
+        : run.state === 'stopped' ? `Stopped after ${run.done} of ${run.total} questions.` : `Stopped after ${run.done} of ${run.total}: ${run.reason ?? 'TIA could not answer.'}`}</p>
     </div>
   );
-  const head = <SurfaceHead title="Feels fast" help={`From the moment you stop speaking to TAI’s first sound, over the last ${days} days`} />;
+  const head = <SurfaceHead title="Feels fast" help={`From the moment you stop speaking to TIA’s first sound, over the last ${days} days`} />;
   if (error) return <Surface data-ins-feels-fast>{head}<Gap>Couldn’t read the turn records: {error}</Gap>{check}</Surface>;
   if (!data) return <Surface data-ins-feels-fast>{head}<Gap>Reading your turns…</Gap>{check}</Surface>;
   const rows = WHO.filter(([k]) => k === 'all' || (data.toSound[k]?.n ?? 0) > 0);
@@ -95,7 +95,7 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
   return (
     <Surface data-ins-feels-fast>
       {head}
-      {!data.turns ? <Gap>No replies in this period yet. This fills in as you talk to TAI.</Gap> : (
+      {!data.turns ? <Gap>No replies in this period yet. This fills in as you talk to TIA.</Gap> : (
         <>
           <ReadoutGrid>
             {rows.map(([k, label]) => {

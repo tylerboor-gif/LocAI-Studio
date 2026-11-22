@@ -1,5 +1,5 @@
 /** v6.8.6 Gate B — the owner's settings for TAI's two Shortcuts cloud lanes, kept locally. Choices only, never content.
- *  Apple Cloud: on by default, auto-escalation on by default. MacGPT: "Share memory and what TAI has seen with MacGPT"
+ *  Apple Cloud: on by default, auto-escalation on by default. MacGPT: "Share memory and what TIA has seen with MacGPT"
  *  OFF by default (MacGPT is a third party: OpenAI via Apple's ChatGPT integration). Read at each turn, so a change applies
  *  from the owner's next turn.
  *
@@ -8,7 +8,7 @@
  *   - saved and valid  → exactly the owner's saved choices;
  *   - unreadable or corrupt (storage throws, not JSON, not an object, a field of the wrong type) → NO cloud lane runs
  *     (`unreadable` says why) until the owner saves a choice again. A plain banner says so.
- *  Zero-egress (`zeroEgress`, off by default): one switch that guarantees no cloud lane runs and nothing TAI does leaves
+ *  Zero-egress (`zeroEgress`, off by default): one switch that guarantees no cloud lane runs and nothing TIA does leaves
  *  this Mac (the dispatcher refuses every capability whose residency is not this Mac). */
 import { taiPrefGet, taiPrefSet } from './prefsStore';
 export interface CloudPrefs { appleCloud: boolean; autoEscalate: boolean; macgptShare: boolean; zeroEgress: boolean }
@@ -56,7 +56,7 @@ function readStored(): CloudPrefsRead {
 /** Why no cloud lane may run right now, or null. Zero-egress first (the owner's explicit guarantee). */
 export function cloudBlockedReason(p: CloudPrefsRead = loadCloudPrefs()): string | null {
   if (p.zeroEgress) return 'Zero-egress is on, so nothing leaves this Mac.';
-  if (p.unreadable) return `${p.unreadable} No cloud lane runs until you check them in What TAI can do.`;
+  if (p.unreadable) return `${p.unreadable} No cloud lane runs until you check them in What TIA can do.`;
   return null;
 }
 

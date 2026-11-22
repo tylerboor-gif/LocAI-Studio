@@ -249,7 +249,7 @@ test('the memory skills run through the noticer: the twin says fixture, Apple\'s
   await call(mac, 'POST', '/tai/evals/run', { skills: ['remembers-correctly'], subjects: ['apple'], size: 'quick' });
   await mac.wait();
   assert.equal(spawned.length, 0, 'no swift test');
-  assert.ok(asked.length >= 4 && asked.every(p => p.startsWith('The owner said: ')), 'the launcher\'s decide was asked about each candidate turn');
+  assert.ok(asked.length >= 4 && asked.every(p => p.startsWith('The boss said: ')), 'the launcher\'s decide was asked about each candidate turn');
   const [m] = tel2.benchByKind({ kind: 'evaluation' });
   assert.equal(m.engine, 'locai-memory-check');
   assert.equal(m.summary.passed, 0, 'a model that keeps nothing remembers nothing');

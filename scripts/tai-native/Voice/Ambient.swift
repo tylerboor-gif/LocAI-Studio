@@ -32,6 +32,14 @@ final class AmbientEngine {
     }
     /// How the recognizer often writes "TAI". "Ty" is deliberately absent: it is the owner's name.
     static let taiSpellings: Set<String> = ["tai", "tie", "thai", "tye", "tay"]
+    /// v6.8.8 Gate T (item 8): how the recognizer writes "TIA". The same lists as the persona record
+    /// (src/utils/tai/personaRecord.ts `spellings` and `systemSpellings`); a test keeps the two files the same. Ty's
+    /// wake test adds to this one in item 10.
+    static let tiaSpellings: Set<String> = ["tia"]
+    /// Every spelling that means her, by either name.
+    static let nameSpellings: Set<String> = taiSpellings.union(tiaSpellings)
+    /// A heard or configured word in its compared form: any TAI spelling is "tai", any TIA spelling is "tia".
+    static func canonical(_ w: String) -> String { taiSpellings.contains(w) ? "tai" : tiaSpellings.contains(w) ? "tia" : w }
 
     let tuning: Tuning
     private let totals: AmbientTotals
@@ -45,7 +53,7 @@ final class AmbientEngine {
     init(tuning: Tuning = Tuning(), totals: AmbientTotals = AmbientTotals(), now: @escaping () -> Double, schedule: @escaping (Int, @escaping () -> Void) -> VoiceTimer, emit: @escaping (String, [String: Any]) -> Void) {
         var t = tuning
         // Configured phrases are compared in the same normalized form as what is heard ("Hey Thai" means "hey tai").
-        t.wakePhrases = tuning.wakePhrases.map { $0.map { AmbientEngine.taiSpellings.contains($0) ? "tai" : $0 } }
+        t.wakePhrases = tuning.wakePhrases.map { $0.map { AmbientEngine.canonical($0) } }
         self.tuning = t; self.totals = totals; self.now = now; self.schedule = schedule; self.emit = emit
         // Gate D: whether the owner opted in to "Hey Ty" for this arm (how Apple's recognizer writes TAI in their voice).
         if t.wakePhrases.contains(["hey", "ty"]) { totals.counts["armedWithHeyTy", default: 0] += 1 }
@@ -122,11 +130,11 @@ final class AmbientEngine {
     private(set) var counters: [String: Int] = [:]
     private func bump(_ k: String) { counters[k, default: 0] += 1; totals.counts[k, default: 0] += 1 }
 
-    private func normalized(_ s: String) -> [String] { words(s).map { AmbientEngine.taiSpellings.contains($0) ? "tai" : $0 } }
+    private func normalized(_ s: String) -> [String] { words(s).map { AmbientEngine.canonical($0) } }
     /// Which configured phrase matched, as a label (known phrases only; anything else is "custom").
     private func phraseLabel(_ n: Int, _ text: String) -> String {
         let w = normalized(text).prefix(n).joined(separator: "-")
-        return ["hey-tai", "tai", "hey-ty"].contains(w) ? w : "custom"
+        return ["hey-tai", "tai", "hey-ty", "hey-tia", "tia"].contains(w) ? w : "custom"
     }
     /// Number of leading words that form a wake phrase, or 0. A one-word phrase must stand alone ("TAI, …" or just
     /// "TAI"), so "Thai food is great" or "Tai chi tomorrow" never wake TAI.
@@ -257,10 +265,10 @@ final class AmbientEngine {
         let head = greeted ? Array(w.dropFirst()) : w
         let first = head.first ?? ""
         if first == "ty" { return greeted ? "greeting-then-ty" : "ty-first" }
-        if AmbientEngine.taiSpellings.contains(first) { return greeted ? "greeting-then-tai-unmatched" : "tai-not-standalone" }
+        if AmbientEngine.nameSpellings.contains(first) { return greeted ? "greeting-then-tai-unmatched" : "tai-not-standalone" }
         if head.count >= 3 && head[0] == "t" && head[1] == "a" && head[2] == "i" { return "spelled-letters" }
         if ["haiti", "heytai", "heytie"].contains(w0) { return "fused-greeting" }
-        if w.dropFirst().contains(where: { AmbientEngine.taiSpellings.contains($0) || $0 == "ty" }) { return "tai-or-ty-later" }
+        if w.dropFirst().contains(where: { AmbientEngine.nameSpellings.contains($0) || $0 == "ty" }) { return "tai-or-ty-later" }
         return greeted ? "greeting-then-other" : "no-wake-word"
     }
     private func bucket(_ n: Int) -> String { n <= 3 ? "1-3" : n <= 10 ? "4-10" : n <= 30 ? "11-30" : "31+" }

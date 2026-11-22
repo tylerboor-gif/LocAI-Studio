@@ -1,4 +1,4 @@
-/* v6.8.6.1 Gate B — the read-only note on a project overview that holds TAI's minutes. Kept separate from TaiMinutes so
+/* v6.8.6.1 Gate B — the read-only note on a project overview that holds TIA's minutes. Kept separate from TaiMinutes so
  * the Projects workspace imports only the minutes preferences, not TAI's session modules. */
 import { useSyncExternalStore } from 'react';
 import { loadMinutesPrefs, subscribeMinutesPrefs } from '../utils/tai/scribe/scribePrefs';

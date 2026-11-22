@@ -1,7 +1,7 @@
 // ── standing/board.ts (v6.8.7.4 Gate 6, D6) — open loops, suggestions and "Since last time" (pure rules) ──
 //
-// Open loops: what, who owes it (TAI or Ty), when, where it came from, its state. They come from TAI's own promises (a
-// job he is doing for Ty), commitments noticed in Ty's words (memory noticing's "commitment" kind), and unfinished jobs
+// Open loops: what, who owes it (TIA or Ty), when, where it came from, its state. They come from TIA's own promises (a
+// job she is doing for Ty), commitments noticed in Ty's words (memory noticing's "commitment" kind), and unfinished jobs
 // (offered again after a restart). They close when the job finishes, or Ty says so (Done on the board). A reminder Ty
 // completes closes the loop it came from (the reminder read sees it gone).
 // Suggestions: at most three at a time, each one tap to accept or dismiss, from the fixed table below, and only for
@@ -23,7 +23,7 @@ export function updateLoops(prev: readonly OpenLoop[], now: number, src: { jobs:
     const id = `job:${j.id}`, open = j.state === 'queued' || j.state === 'running' || j.state === 'waiting-on-you';
     if (j.origin !== 'conversation') continue;
     const l = byId.get(id);
-    // Gate 8: a Hub job TAI started waits on Ty because a member asked or the plan waits for Go, never because of a restart.
+    // Gate 8: a Hub job TIA started waits on Ty because a member asked or the plan waits for Go, never because of a restart.
     if (open && !l) byId.set(id, { id, what: j.title, owner: j.state === 'waiting-on-you' ? 'ty' : 'tai', due: null, from: j.state === 'waiting-on-you' && !j.hub ? 'unfinished-job' : 'job', ref: j.id, state: 'open', createdAt: j.createdAt ?? now });
     if (l && l.state === 'open') {
       if (!open) { l.state = 'done'; l.closedAt = now; }

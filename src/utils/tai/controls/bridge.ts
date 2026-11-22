@@ -1,14 +1,14 @@
 // ── controls/bridge.ts (v6.8.7.5 Gate 8) — one job, two views ──
 //
-// A Hub job TAI started is also a TAI job. This file keeps the TAI view of it: a row on Today's "What TAI is working on"
+// A Hub job TIA started is also a TAI job. This file keeps the TAI view of it: a row on Today's "What TIA is working on"
 // (`waiting-on-you` when a member asks, the plan waits for Go, or a result waits for Ty's decision), with its result and
 // a link to the job in the Hub. The row is a VIEW: the Hub keeps the job, nothing is copied into TAI's jobs store, and
 // the row's state is always the Hub's (jobs/queue.ts `mirror`).
 //
-// It is also where TAI does the things that happen between turns, each once:
-//   · the plan became ready → TAI presses Go only inside the rule (taiHub.ts goRule); otherwise it says the plan is ready,
+// It is also where TIA does the things that happen between turns, each once:
+//   · the plan became ready → TIA presses Go only inside the rule (taiHub.ts goRule); otherwise it says the plan is ready,
 //     what it costs, and that it is waiting on Ty;
-//   · a member asked → TAI answers from something Ty already said for this job (and says that it did), or relays the
+//   · a member asked → TIA answers from something Ty already said for this job (and says that it did), or relays the
 //     question to Ty;
 //   · a result arrived → "it's waiting on you" (never "done": that is only said once the Hub says it was accepted).
 // What it says is spoken when a conversation is on and nobody is speaking; otherwise the row on Today carries it.
@@ -25,7 +25,7 @@ import { answerFromFact, stoodDownLine, goIfAllowed, hubSwitchedOn, noteWatched,
 export const HUB_JOB_KIND = 'hub';
 export const hubRowId = (jobId: string) => `hub-${jobId}`;
 
-/* ── what TAI did for each job, as counts (the probe row; nothing else reads them) ── */
+/* ── what TIA did for each job, as counts (the probe row; nothing else reads them) ── */
 export interface HubJobStats { startedSwitchOn: boolean; startedLimitsSet: boolean; relayed: number; carried: number; spoken: number; fromFact: number; goByTai: number; carriedIds: string[] }
 const STATS_KEY = 'locai:tai:hub-stats:v1', KEEP = 12;
 const blank = (): HubJobStats => ({ startedSwitchOn: false, startedLimitsSet: false, relayed: 0, carried: 0, spoken: 0, fromFact: 0, goByTai: 0, carriedIds: [] });
@@ -38,7 +38,7 @@ export function noteHub(jobId: string, patch: (s: HubJobStats) => void): void {
   const keys = Object.keys(all); for (const k of keys.slice(0, Math.max(0, keys.length - KEEP))) delete all[k];
   try { taiPrefSet(STATS_KEY, JSON.stringify(all)); } catch { /* kept for this session */ }
 }
-/** TAI refused a Hub request because the switch is off (reported by the probe; never judged). */
+/** TIA refused a Hub request because the switch is off (reported by the probe; never judged). */
 export const noteRefusedOff = () => { refusedOff++; };
 export const refusedWhileOff = () => refusedOff;
 export function resetHubBridgeForTests(): void { stats = {}; refusedOff = 0; announced.clear(); try { taiPrefSet(STATS_KEY, null); } catch { /* none */ } }
@@ -50,7 +50,7 @@ export interface BridgeDeps {
   conversation?: () => { live: boolean; replyActive: boolean; ownerSpeaking: boolean };
   /** is a later question the same as one Ty already answered for this job? (the model on this Mac; absent: exact match only) */
   judge?: SameQuestion;
-  /** the probe row for the newest job TAI started (default: none) */
+  /** the probe row for the newest job TIA started (default: none) */
   writeRow?: (job: HubJob | null) => void;
   retryMs?: number; tries?: number; set?: (fn: () => void, ms: number) => unknown;
 }
@@ -65,7 +65,7 @@ function announce(deps: BridgeDeps, line: string, tries = 0): void {
   void deps.say(line).catch(() => false);
 }
 
-/** One pass over the jobs TAI started. Each thing is acted on once (by its own key), then every row is brought up to date. */
+/** One pass over the jobs TIA started. Each thing is acted on once (by its own key), then every row is brought up to date. */
 export async function syncTaiHub(deps: BridgeDeps = {}): Promise<void> {
   const queue = deps.queue ?? taiJobs, host = taiHubHost();
   if (!host) return;
@@ -105,10 +105,10 @@ export async function syncTaiHub(deps: BridgeDeps = {}): Promise<void> {
   for (const job of now) {
     const v = taiHubView(job), summary = job.summary?.trim().slice(0, 600) || null, stopped = stoodDownLine(job);
     /* v6.8.8 Gate 0b (item 3) — a job that had already ended (accepted, or stopped) before this run of LocAI first saw it
-       is not put on TAI's board. Every job TAI ever started stays in the Hub, so after each restart this pass mirrored the
+       is not put on TAI's board. Every job TIA ever started stays in the Hub, so after each restart this pass mirrored the
        old accepted ones as new rows: ended "now", "You asked", with a result. The standing layer (standing/live.ts) speaks
-       any finished row with a result it has not said in this run, so TAI said the old acceptance aloud again, and Today
-       listed it under "What TAI is working on". A job that ends while its row is on the board still moves to done/stopped
+       any finished row with a result it has not said in this run, so TIA said the old acceptance aloud again, and Today
+       listed it under "What TIA is working on". A job that ends while its row is on the board still moves to done/stopped
        there (Gate 8): that is the one time it is said. */
     if ((v.state === 'done' || v.state === 'cancelled') && !queue.get(hubRowId(job.id))) continue;
     queue.mirror({ id: hubRowId(job.id), kind: HUB_JOB_KIND, title: `Hub job: ${job.name}`, state: v.state, progress: stopped ? `${stopped} ${v.line}` : v.line, createdAt: job.tai!.startedAt, hub: { jobId: job.id },

@@ -1,6 +1,6 @@
 // ── capabilities/toolRelevance.ts (v6.8.6.3 Gate S round 3, TOOLS-01) — least privilege for model-selected tools ──────
 //
-// Standing consent lets TAI read the calendar or a project's files; it does not mean every question asks him to. Round 2
+// Standing consent lets TIA read the calendar or a project's files; it does not mean every question asks her to. Round 2
 // (A2.4): a question about sidechain compression made Apple's model call `sense.calendar.read` and
 // `projects.files.list`. Before a model-selected PERSONAL-DATA tool runs, the turn's own words must be about that kind of
 // data; otherwise the call is refused before the dispatcher (receipt `not-relevant`) and the model is told to answer

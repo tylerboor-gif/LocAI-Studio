@@ -8,7 +8,7 @@ import { clearTelemetry, downloadTelemetryExport, setTelemetryRetention, telemet
 type Pending = 'turns' | 'bench' | null;
 const KEEP = [30, 90, 180, 365];
 const CONFIRM: Record<'turns' | 'bench', { ask: string; go: string }> = {
-  turns: { ask: 'This deletes every turn record on this Mac: what you asked, what TAI answered, and the timings. It cannot be undone.', go: 'Delete turn records' },
+  turns: { ask: 'This deletes every turn record on this Mac: what you asked, what TIA answered, and the timings. It cannot be undone.', go: 'Delete turn records' },
   bench: { ask: 'This deletes every benchmark run kept on this Mac. It cannot be undone.', go: 'Delete benchmark data' },
 };
 

@@ -61,7 +61,7 @@
 .tai-image-ocr { display: flex; flex-direction: column; gap: 6px; padding: 8px; font-size: .85rem; }
 .tai-image-ocr p { margin: 0; }
 
-/* v6.8.5 M9 — TAI's ambient expression: a slow, wide halo around TAI (distinct from live listening's mic state). */
+/* v6.8.5 M9 — TIA's ambient expression: a slow, wide halo around TIA (distinct from live listening's mic state). */
 .tai-host[data-tai-ambient="on"] { position: relative; }
 .tai-host[data-tai-ambient="on"]::after {
   content: ""; position: absolute; inset: 6%; border-radius: 50%; pointer-events: none;
@@ -74,7 +74,7 @@
 
 /* v6.8.5 voice closure — TAI Tuning · Voice calibration (#60). A full-width workspace in Test Lab's main area (no rail).
    Tokens only, so light and dark follow the theme; it scrolls inside the stage host and never sideways. The large bottom
-   padding lets any card scroll clear of TAI's docked orb, which floats over the corner while this view is open. */
+   padding lets any card scroll clear of TIA's docked orb, which floats over the corner while this view is open. */
 .ttune{--tt-gap:16px;height:100%;min-height:0;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:4px 4px 180px;display:flex;flex-direction:column;gap:var(--tt-gap);min-width:0}
 .ttune *,.ttune *::before,.ttune *::after{box-sizing:border-box}
 .ttune :is(p,dd,dt,li,legend,label,summary,span){overflow-wrap:anywhere}

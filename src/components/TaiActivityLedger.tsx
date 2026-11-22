@@ -1,5 +1,5 @@
 /**
- * v6.8.6.2 Gate F — TAI Activity (a TAI Tuning area). What TAI DID: every create, send and delete a capability ran, every
+ * v6.8.6.2 Gate F — TAI Activity (a TAI Tuning area). What TIA DID: every create, send and delete a capability ran, every
  * refusal of those (spend included) and every duplicate stop — grouped by day, with an effect chip, an outcome chip and the
  * time. A row expands in place (no card-in-card) to why, the approval, the verification evidence, links and the undo path.
  * Model costs are in the Global Ledger; an entry links to its receipts and never copies amounts. Entries are never edited;
@@ -106,7 +106,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
             <dt>Proof</dt><dd>{e.evidence?.capturedBy === 'locai' && typeof e.evidence.frameId === 'string'
               ? <BrowserEvidenceFrame taskId={String(e.evidence.taskId)} frameId={e.evidence.frameId} sha256={String(e.evidence.sha256 ?? '')} capturedAt={Number(e.evidence.capturedAt)} title={String(e.evidence.title ?? '')} />
               : `No frame was captured${e.evidence?.frameError ? `: ${String(e.evidence.frameError)}` : '.'}`}</dd>
-            <dt>TAI’s summary</dt><dd data-tai-summary>{String(e.evidence?.taiSummary ?? '—')}</dd></>}
+            <dt>TIA’s summary</dt><dd data-tai-summary>{String(e.evidence?.taiSummary ?? '—')}</dd></>}
           <dt>Approval</dt><dd>{e.approval ? `${e.approval.policy} · ${e.approval.by}${e.approval.at ? ` · ${time(e.approval.at)}` : ''}${e.approval.what ? ` · ${e.approval.what}` : ''}` : 'None needed'}</dd>
           <dt>Inputs</dt><dd>{e.inputs || '—'}{e.evidence?.recovered === true && !approved ? ' · Recovered earlier receipt; complete trip terms were not retained in that record.' : ''}</dd>
           {approved && <><dt>Approved booking</dt><dd>
@@ -143,11 +143,11 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
       <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setConfirmDelete(null)}>Keep</button>
     </div>}
     {(pending.unrecorded > 0 || pending.storageError) && <div className="tai-activity-banner" role="alert" data-tai-activity-unrecorded={pending.unrecorded}>
-      <p className="tai-fine">{pending.unrecorded > 0 ? `${pending.unrecorded} ${pending.unrecorded === 1 ? 'action TAI ran is' : 'actions TAI ran are'} not in this list yet. LocAI kept ${pending.unrecorded === 1 ? 'it' : 'them'} on this Mac and keeps trying to add ${pending.unrecorded === 1 ? 'it' : 'them'}; nothing is run again.` : ''}{pending.storageError ? ` ${pending.storageError}` : ''}</p>
+      <p className="tai-fine">{pending.unrecorded > 0 ? `${pending.unrecorded} ${pending.unrecorded === 1 ? 'action TIA ran is' : 'actions TIA ran are'} not in this list yet. LocAI kept ${pending.unrecorded === 1 ? 'it' : 'them'} on this Mac and keeps trying to add ${pending.unrecorded === 1 ? 'it' : 'them'}; nothing is run again.` : ''}{pending.storageError ? ` ${pending.storageError}` : ''}</p>
       {pending.unrecorded > 0 && <button type="button" className="locai-pill" disabled={recovering} onClick={() => void recover()} data-tai-activity-recover>{recovering ? 'Adding…' : 'Try again now'}</button>}
     </div>}
     {(outcomeIssues.length > 0 || uncertain.length > 0) && <div className="tai-activity-banner" role="alert" data-tai-activity-uncertain={uncertain.length}>
-      <p className="tai-fine">{uncertain.length > 0 ? `${uncertain.length === 1 ? `TAI can't confirm whether “${uncertain[0].title}” happened` : `TAI can't confirm whether ${uncertain.length} actions happened`}. Check ${uncertain.length === 1 ? 'it' : 'them'} before asking again; TAI won't retry on his own.` : ''}
+      <p className="tai-fine">{uncertain.length > 0 ? `${uncertain.length === 1 ? `TIA can't confirm whether “${uncertain[0].title}” happened` : `TIA can't confirm whether ${uncertain.length} actions happened`}. Check ${uncertain.length === 1 ? 'it' : 'them'} before asking again; TIA won't retry on her own.` : ''}
         {outcomeIssues.length > 0 ? ` ${outcomeIssues[0].problem}` : ''}</p>
     </div>}
     {error && <p className="tai-fine" role="status">{error}</p>}
@@ -167,7 +167,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
           </button>
           {isOpen && group.run && <ol aria-label="Run steps" data-hands-timeline>{group.entries.map(step => <li key={step.id}>
             <Button variant="quiet" data-hands-step-receipt={step.id} onClick={() => setOpen(step.id)}>{time(step.createdAt)} · {step.title} · {outcomeLabel(step)}</Button>
-            <p className="ui-note"><span className="tai-summary-label">TAI’s summary:</span> {step.reason} {step.evidence?.source ? `Source: ${step.evidence.source} · observation ${step.evidence.observationId ?? 'none'}` : ''}</p>
+            <p className="ui-note"><span className="tai-summary-label">TIA’s summary:</span> {step.reason} {step.evidence?.source ? `Source: ${step.evidence.source} · observation ${step.evidence.observationId ?? 'none'}` : ''}</p>
           </li>)}</ol>}
         </li>;
       })}</ul>

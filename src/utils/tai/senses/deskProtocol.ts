@@ -124,19 +124,19 @@ export interface DeskRecords {
   /** a replayed clip ended */
   'desk-replay': { frames: number; events: number; objects: number; selections: number; noise: number; relearns: number };
   /* ── Desk Checkpoint 2 (D10–D12) and guided capture; the probe stages `desk-2` and `desk-3` read these ── */
-  /** Mini TAI on the preview: one row when he arrives, one when he leaves, one each time he moves aside or turns */
-  'desk-tai': { arrived: boolean; left: boolean; movedAside: boolean; turned: boolean; /** a hand was over him when this was recorded */ underHand: boolean; /** he was over one of the preview's controls */ overControl: boolean };
-  /** TAI looked at the desk (one object's picture, or the work area with the numbers drawn on it) */
+  /** Mini TAI on the preview: one row when she arrives, one when she leaves, one each time she moves aside or turns */
+  'desk-tai': { arrived: boolean; left: boolean; movedAside: boolean; turned: boolean; /** a hand was over her when this was recorded */ underHand: boolean; /** she was over one of the preview's controls */ overControl: boolean };
+  /** TIA looked at the desk (one object's picture, or the work area with the numbers drawn on it) */
   'desk-look': { object: boolean; desk: boolean; /** the object's number, -1 for the whole desk */ number: number; /** objects numbered on the picture */ objects: number;
     byDemonstrative: boolean; byRouter: boolean; byHandOver: boolean; byButton: boolean; /** the picture reached the on-device model's turn */ attached: boolean;
-    flashed: boolean; /** written to TAI Activity */ activity: boolean; /** a conversation was on (he answered aloud) */ conversation: boolean; /** refused: the switch is off, no picture, or no on-device model that sees */ refused: boolean;
+    flashed: boolean; /** written to TAI Activity */ activity: boolean; /** a conversation was on (she answered aloud) */ conversation: boolean; /** refused: the switch is off, no picture, or no on-device model that sees */ refused: boolean;
     /** why it was refused: the model that sees isn't started or hasn't passed its vision check / there is no picture of that object yet */ noVision: boolean; noPicture: boolean; ms: number;
     /** v6.8.8 D2: which model looked (Apple's on-device model with no conversation open; Qwen otherwise), and the time from
      *  handing Apple the picture to its answer (-1 when not measured: Qwen's answer comes in the conversation) */
     apple: boolean; qwen: boolean; answerMs: number };
   /** the routing decision was asked whether a turn needs the desk (one flag true); `failed`: Apple's model gave no decision */
   'desk-decision': { none: boolean; object: boolean; desk: boolean; failed: boolean; ms: number };
-  /** TAI outlined an object by its number */
+  /** TIA outlined an object by its number */
   'desk-highlight': { number: number; /** the number exists on the desk */ known: boolean; labelled: boolean };
   /** v6.8.8 D1: a guided capture ended. Views the copy has now (the at-rest picture included; `round` and `over`: the
    *  two sets beyond it), this capture's tries and how many kept a view, how long it took, how the copy was lifted, why
@@ -175,6 +175,6 @@ export interface DeskRecords {
     cropCapsWhy: DeskMeasureWhy; cropCapsRatio: number; cropPersonWhy: DeskMeasureWhy; cropPersonRatio: number;
     frameCapsWhy: DeskMeasureWhy; frameCapsRatio: number; framePersonWhy: DeskMeasureWhy; framePersonRatio: number };
   /** an object got a name */
-  'desk-name': { number: number; /** TAI's look suggested it */ suggested: boolean; /** Ty accepted the suggestion */ accepted: boolean; /** Ty said or typed it */ byOwner: boolean };
+  'desk-name': { number: number; /** TIA's look suggested it */ suggested: boolean; /** Ty accepted the suggestion */ accepted: boolean; /** Ty said or typed it */ byOwner: boolean };
 }
 export type DeskRecordName = keyof DeskRecords;

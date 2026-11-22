@@ -2,14 +2,14 @@
 //
 // With the Hub registered, a turn Ty makes at the Mac that LocAI's own rules have not recognized takes the routing
 // decision before anyone answers (brains/hybridBrain.ts). This file keeps the numbers that say what that costs, from the
-// turn records LocAI already makes: the time from the end of Ty's speech to TAI's first sound, kept apart for turns taken
+// turn records LocAI already makes: the time from the end of Ty's speech to TIA's first sound, kept apart for turns taken
 // with the Hub's switch on and with it off, and the time each of those turns waited for the decision. Turns that took no
 // decision are counted too. Milliseconds and counts only, on this Mac; probe stage `hub-tai` reports them, never judges.
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
 import { onTurnRecorded } from '../telemetry/turnRecorder';
 import type { TaiTurnRecord } from '../telemetry/types';
 
-/* v6.8.8 Gate 0 (issue 66) — v1 counted every spoken turn, and a host line (TAI's own job update) is recorded with the
+/* v6.8.8 Gate 0 (issue 66) — v1 counted every spoken turn, and a host line (TIA's own job update) is recorded with the
    end of Ty's LAST sentence as its speech end, so each update became another "reply" to that one sentence (82,211 ms
    reported where the reply took about 7,400). Now only the first sound after each end of Ty's speech counts. The key
    moved to v2 so the wrong samples already stored on the Mac are not reported again. */
@@ -30,7 +30,7 @@ export function resetHubSpeedForTests(): void { speed = blank(); try { taiPrefSe
 
 /** One finished turn. Counted only when it was spoken and heard (it has an end of speech and a first sound) on the brain
  *  that takes the decision, and only once per end of Ty's speech: the first sound after he stopped speaking is the reply;
- *  anything TAI says later against the same end (a Hub job update, another host line) is not. `hubOn`: the Hub's switch
+ *  anything TIA says later against the same end (a Hub job update, another host line) is not. `hubOn`: the Hub's switch
  *  as the turn finished. */
 export function noteTurnSpeed(r: Pick<TaiTurnRecord, 'mode' | 'stages' | 'waits'>, hubOn: boolean): boolean {
   const end = r.stages?.speechEnd, sound = r.stages?.firstAudioOut;

@@ -6,7 +6,7 @@ import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type Trigge
 const GREETING = /^\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\b[\s,!.]*(?:tai\b)?|tai)[\s,!.?]*$/i;
 const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the rest| more)?|the rest|what else|read (?:it|the rest)|more)\b[\s,!.?]*(?:please)?[\s!.?]*$/i;
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
-/* v6.8.6.4 Gate 4 (#96): an automation's outcome is spoken only when the owner asks for it or greets TAI. */
+/* v6.8.6.4 Gate 4 (#96): an automation's outcome is spoken only when the owner asks for it or greets TIA. */
 const UPDATES = /\b(?:any (?:updates|news)|what(?:'?s| is) (?:waiting|pending)|anything (?:waiting|pending|new)|what did my (?:automations?|triggers?) do|automation (?:updates|status))\b/i;
 /** The longest a turn waits for the list of prepared notices (ms). */
 export const NOTICE_WAIT_MS = 150;

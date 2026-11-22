@@ -35,7 +35,14 @@ export function noteWakeTestEvent(e: Record<string, unknown>): void {
 /** How one miss reads on screen: "hey te…" when a greeting led, else "te…". */
 export const missLabel = (m: WakeMiss): string => `${m.greeted ? 'hey ' : ''}${m.stub}…`;
 /** What Ty pastes back: counts and letter stubs only. */
-export function wakeTestSummary(t: WakeTestTally): string {
+export function wakeTestSummary(t: WakeTestTally, echoCancellation?: boolean): string {
   const misses = t.misses.length ? ` (${t.misses.map(missLabel).join(', ')})` : '';
-  return `Wake test, “${t.phrase}”: woke ${t.wakes}, did not wake ${t.misses.length}${misses}`;
+  const echo = echoCancellation === undefined ? '' : ` (echo cancellation ${echoCancellation ? 'on' : 'off'})`;
+  if (t.wakes + t.misses.length === 0) return `Wake test, “${t.phrase}”${echo}: heard nothing`;
+  return `Wake test, “${t.phrase}”${echo}: woke ${t.wakes}, did not wake ${t.misses.length}${misses}`;
 }
+/** A finished test that counted nothing heard nothing: say so, and name echo cancellation first when it is on (with it on,
+ *  LocAI Voice can hear nothing at all on some microphones). */
+export const nothingHeardLine = (echoCancellation: boolean): string => echoCancellation
+  ? 'It heard nothing. Echo cancellation is on: switch it off in TAI Voice (the microphone’s echo-cancellation test) and run the wake test again.'
+  : 'It heard nothing. Check that the right microphone is chosen in TAI Voice and that it is not muted, then run the wake test again.';

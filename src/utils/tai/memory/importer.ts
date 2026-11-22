@@ -1,6 +1,6 @@
 // ── memory/importer.ts (v6.8.5 M7) — the one-time copy of TAI-relevant memory out of the browser ──
-// Reads (never writes) the browser's memory files that TAI's brains already shared: the owner's core and shared files
-// and Qwen's own file (Qwen is TAI's local brain). Each entry becomes an "imported" memory in the launcher store,
+// Reads (never writes) the browser's memory files that TIA's brains already shared: the owner's core and shared files
+// and Qwen's own file (Qwen is TIA's local brain). Each entry becomes an "imported" memory in the launcher store,
 // keyed by file and text, so running it again imports nothing twice and never brings back a deleted memory.
 // The browser copy stays exactly as it was: the read-only rollback view.
 import { CORE_MEMORY_FILE, PROVIDER_MEMORY_FILE, SHARED_MEMORY_FILE, listMemory, readMemory } from '../../memoryTool';

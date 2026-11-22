@@ -3,10 +3,13 @@
 // in scribeSession.ts. Starting is a host action, never a model's. While scribing, LocAI Voice itself recognizes the
 // spoken stop, cancel and status phrases (Voice/Scribe.swift); the typed equivalents below cover a text session.
 import { unquoted } from '../senses/look';
+import { personaNamePattern } from '../personaRecord';
 
 // TAI's name as Apple's recognizer actually writes it (owner Mac: "Thai take minutes", "All right, Todd, take minutes"),
 // and the filler a spoken request starts with. Used only in front of a full command phrase, never on its own.
-const NAME = '(?:tai|thai|tie|ty|tye|tay|todd)';
+// v6.8.8 Gate T (item 8): the spellings come from the persona record (TIA's as well as TAI's); "ty" and "todd" are this
+// matcher's own, kept so a command meant for her is not read as Ty's name.
+const NAME = `(?:${personaNamePattern(['ty', 'todd'])})`;
 const LEAD = new RegExp(`^\\s*(?:(?:all right|alright|okay|ok|so|um|uh|well|hey|right)\\b[\\s,.:!-]*)*(?:${NAME}\\b[\\s,.:!-]*)?(?:please\\s+)?(?:(?:can|could|would)\\s+you\\s+)?`, 'i');
 const START = /^(?:take|start taking|start|begin|begin taking)\s+(?:the\s+)?(?:minutes|meeting minutes|meeting notes|notes for (?:this|the) meeting)(?:\s+(?:for|of|on)\s+(?:the\s+|this\s+|our\s+)?(.{2,80}?))?$/i;
 const TAKE_NOTES = /^take\s+notes\s+(?:for|of|on)\s+(?:this|the|our)\s+meeting$/i;

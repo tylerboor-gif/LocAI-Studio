@@ -2,12 +2,15 @@
 // "run my Morning Brief shortcut", "run Morning Brief", "use Summarize Clipboard on this: …", "check for new shortcuts",
 // "help me make a shortcut that …". Model output never runs a shortcut; only these owner phrases, matched against the
 // owner's APPROVED shortcuts (the run path checks approval again at execution).
+import { personaWrittenNamePattern } from './personaRecord';
+
 export type ShortcutRequest =
   | { kind: 'run'; query: string; input: string | null; explicit: boolean }
   | { kind: 'refresh' }
   | { kind: 'recipe'; goal: string };
 
-const LEAD = /^\s*(?:(?:hey|ok(?:ay)?)\s+)?(?:tai[\s,.:!-]+)?(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?/i;
+// v6.8.8 Gate T (item 8): her name comes from the persona record (TIA as well as TAI).
+const LEAD = new RegExp(`^\\s*(?:(?:hey|ok(?:ay)?)\\s+)?(?:(?:${personaWrittenNamePattern()})[\\s,.:!-]+)?(?:please\\s+)?(?:(?:can|could|would|will)\\s+you\\s+)?(?:please\\s+)?`, 'i');
 const tidy = (s: string) => s.replace(/[“”"‘’']/g, '').replace(/\s+/g, ' ').trim().replace(/[.?!,]+$/, '').trim();
 
 export function shortcutRequest(text: string): ShortcutRequest | null {

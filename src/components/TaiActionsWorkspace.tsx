@@ -16,7 +16,7 @@ export function TaiActionsWorkspace({ focusId, onOpenMemory }: { focusId?: strin
     </ButtonRow>
     <div role="tabpanel" id="activity-history-panel" aria-labelledby="activity-history-tab" hidden={view !== 'history'}>
       {/* v6.8.8 U1: Hub jobs Ty has ended stay listed here (Today drops them at once). "Said by your automations" moved to
-          What TAI can do › Automations. */}
+          What TIA can do › Automations. */}
       <TaiJobs history /><TaiTriggerApprovals /><TaiActivityLedger focusId={receipt ?? focusId} onOpenMemory={onOpenMemory} />
     </div>
     <div role="tabpanel" id="parking-simulation-panel" aria-labelledby="parking-simulation-tab" hidden={view !== 'simulation'}>

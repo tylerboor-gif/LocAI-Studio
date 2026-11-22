@@ -39,21 +39,21 @@ const cleanLists = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x 
 export const CONSENT_CAPABILITIES = Object.freeze({
   'hands-native-action': { kind: 'per-use', label: 'Run one exact step in the local native rehearsal', how: 'Bound to the approved task, lease, observation, control and value', purposes: ['native-rehearsal'] },
   'hands-inspect': { kind: 'per-use', label: 'Inspect the one window you chose', how: 'One local AX/OCR observation, bound to the selected window and task' },
-  'vision-text':     { kind: 'per-use',  label: 'Read text in an image you give TAI', how: 'Each image you drop or choose' },
+  'vision-text':     { kind: 'per-use',  label: 'Read text in an image you give TIA', how: 'Each image you drop or choose' },
   'screen-capture':  { kind: 'per-use',  label: 'Capture one window or display and read its text', how: 'Asked every time' },
-  'camera-smoke':    { kind: 'per-use',  label: 'Camera smoke (owner only)', how: 'Only the Acceptance camera smoke; TAI cannot use the camera', purposes: ['owner-smoke'] },
+  'camera-smoke':    { kind: 'per-use',  label: 'Camera smoke (owner only)', how: 'Only the Acceptance camera smoke; TIA cannot use the camera', purposes: ['owner-smoke'] },
   // v6.8.5.1 (#59): the owner shows TAI one image from Test Lab → Look. TAI still cannot use the camera on his own.
-  'camera-look':     { kind: 'per-use',  label: 'Show TAI one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TAI answers', purposes: ['owner-look'] },
-  'screen-look':     { kind: 'per-use',  label: 'Show TAI one window or display you chose', how: 'Asked every time: one capture, discarded after TAI answers' },
+  'camera-look':     { kind: 'per-use',  label: 'Show TIA one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TIA answers', purposes: ['owner-look'] },
+  'screen-look':     { kind: 'per-use',  label: 'Show TIA one window or display you chose', how: 'Asked every time: one capture, discarded after TIA answers' },
   // v6.8.6.6 Gate 6: the Desk Lab (Test Lab). One tracking run per Start click. Per use, never standing: it ends on Stop,
   // leaving the page, a hidden tab or a locked screen. v6.8.7.3 D7: each lift, standby and look takes its own grant; a
   // lifted cut-out reaches the local model only when the owner enlarges it.
   'desk-lab':        { kind: 'per-use',  label: 'Desk Lab: track your hands and lift an object you hold up', how: 'Only while the Desk Lab is running; it stops on Stop, when you leave, or when the screen locks. Frames stay on this Mac and aren’t saved. TAI sees a still only when you enlarge an object you lifted', purposes: ['desk-lab'] },
-  'language':        { kind: 'standing', label: 'Recognise language and names in text TAI already has', how: 'On until you turn it off', defaultArmed: true },
+  'language':        { kind: 'standing', label: 'Recognise language and names in text TIA already has', how: 'On until you turn it off', defaultArmed: true },
   'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on for today, or until you turn it off' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
   // v6.8.6.2 Gate E: the undo of an event TAI created (never any other event), asked every time.
-  'calendar-delete': { kind: 'per-use',  label: 'Delete one event TAI created, after you confirm', how: 'Asked every time; only events TAI created' },
+  'calendar-delete': { kind: 'per-use',  label: 'Delete one event TIA created, after you confirm', how: 'Asked every time; only events TIA created' },
   'spotlight':       { kind: 'standing', label: 'Search file names and details in folders you chose', how: 'You choose the folders; contents are never read', needsScopes: true },
   // v6.8.6.4 Gate 7: the first readers. Read only: nothing is ever created, changed, moved, marked or deleted.
   'reminders-read':  { kind: 'standing', label: 'Read your reminders', how: 'All lists unless you leave some out; read only', excludes: true },
@@ -62,12 +62,12 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'mail-read':       { kind: 'standing', label: 'Read your Mail', how: 'Only the accounts you switch on (iCloud first); read only, through the Mail app on this Mac', needsAccounts: true },
   // v6.8.7.1 D1: LocAI Browser, Read tier. Off until the owner arms it. Pages load from the internet and search words
   // leave this Mac; nothing is clicked, typed or sent. Interact (per task and site) and Commit (refused) are separate.
-  'browser-read':    { kind: 'standing', label: 'Let TAI open, search and read public web pages in LocAI Browser', how: 'Pages load from the internet and your search words leave this Mac. TAI only reads: nothing is clicked, typed, sent or bought' },
+  'browser-read':    { kind: 'standing', label: 'Let TIA open, search and read public web pages in LocAI Browser', how: 'Pages load from the internet and your search words leave this Mac. TIA only reads: nothing is clicked, typed, sent or bought' },
   // v6.8.7.1 D1 (Gate 5): Interact tier. One approval per task and site origin: it covers that task's type/press/select
   // steps on that origin only, ends with the task (or after 30 minutes), and is never remembered across tasks. Commit
   // steps (money, sending, posting, deleting, signing in, accounts, uploads, downloads) are refused before this.
-  'browser-interact': { kind: 'per-use', label: 'Let TAI type and press on one site for one task', how: 'Asked once per task and site; ends with the task. Paying, sending, posting, deleting and signing in are never done by TAI', perTask: true },
-  'ambient-listening': { kind: 'standing', label: 'Ambient listening: TAI hears "Hey TAI" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
+  'browser-interact': { kind: 'per-use', label: 'Let TIA type and press on one site for one task', how: 'Asked once per task and site; ends with the task. Paying, sending, posting, deleting and signing in are never done by TIA', perTask: true },
+  'ambient-listening': { kind: 'standing', label: 'Ambient listening: TIA hears "Hey TIA" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
 
 const hash = (v) => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);

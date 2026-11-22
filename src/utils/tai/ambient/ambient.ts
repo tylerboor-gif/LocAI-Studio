@@ -25,6 +25,7 @@ export function loadWakeSetup(): WakeSetup {
   try {
     const v = JSON.parse(taiPrefGet(SETUP_KEY) ?? 'null') as Partial<WakeSetup> | null;
     if (!v || typeof v !== 'object') return d;
+    if (typeof v.phrases === 'string' && v.phrases.trim() === PERSONA_RECORD.formerWakePhrases.join(', ')) v.phrases = d.phrases;   // item 10: the old defaults, saved, are the new ones
     return { phrases: typeof v.phrases === 'string' && v.phrases.trim() && v.phrases.length <= 220 ? v.phrases : d.phrases,
       minutes: Number.isInteger(v.minutes) && (v.minutes as number) >= 1 && (v.minutes as number) <= 240 ? v.minutes as number : d.minutes };
   } catch { return d; }
@@ -43,11 +44,12 @@ export function ambientCapture(now = Date.now()): { wakePhrases: string[]; maxSe
   return { wakePhrases: state.wakePhrases, maxSeconds: Math.max(10, Math.min(1800, Math.ceil((state.until - now) / 1000))), ...(state.wakeTest ? { wakeTest: true as const } : {}) };
 }
 
-// v6.8.5 Gate D: Apple's recognizer writes "TAI" as the owner's name "Ty"; "Hey Ty" is the owner's explicit opt-in.
-/** The phrases sent when arming: the owner's list, plus "Hey Ty" only when opted in; "Ty" alone is dropped. */
-export function armedPhrases(list: string, heyTy: boolean): string[] {
+/* v6.8.8 Gate T (item 10): the "Also answer to Hey Ty" opt-in is retired. It existed because Apple's recognizer wrote "TAI"
+   as Ty's name (v6.8.5 Gate D); Ty's wake test showed "TIA" is never written that way, so the switch would only wake her on
+   his own name. */
+/** The phrases sent when arming: the owner's list; "Ty" alone is dropped. */
+export function armedPhrases(list: string): string[] {
   const out = list.split(',').map(p => p.trim()).filter(p => p && p.toLowerCase().replace(/[^a-z0-9' ]/g, '').trim() !== 'ty');
-  if (heyTy && !out.some(p => p.toLowerCase().replace(/[^a-z ]/g, '').trim() === 'hey ty')) out.push('Hey Ty');
   return out;
 }
 

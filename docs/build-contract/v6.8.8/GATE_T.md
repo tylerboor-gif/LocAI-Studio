@@ -1,9 +1,9 @@
-# v6.8.8 Block T, Gate T: TIA - report (first push: items 1 to 3)
+# v6.8.8 Block T, Gate T: TIA - report (items 1 to 9)
 
 **Gate.** Gate T (Block T: TIA). Branch `claude/zealous-lamport-joay5y`. The candidate is the branch tip named in the session report.
 **Linux only. Not verified on Ty's Mac.** Nothing here is owner-Mac acceptance. Swift is not compiled in the Linux container; the sandbox Mac compiles LocAI Voice on push.
 
-**Status: first push, items 1 to 3, built. Items 4 to 10: not built yet. Checkpoint T is not written yet. NOT RELEASED · NOT QUALIFIED.**
+**Status: items 1 to 10 built and pushed (the candidate is the branch tip named in the session report). Linux only; Swift not compiled here. Her voice is whatever Ty set with "Use for TIA"; he has not named it in the session. NOT RELEASED · NOT QUALIFIED.**
 
 The system is called TAI. The assistant is TIA, she/her, and Ty is "boss" to her.
 
@@ -63,13 +63,94 @@ The system is called TAI. The assistant is TIA, she/her, and Ty is "boss" to her
 - **Known limit.** The wake test cannot tell a correct rejection of ordinary talk from a missed "Hey TIA". Ty knows he said it ten times. Misses that begin with a greeting read "hey xx...".
 - **Tests.** `tests/live-session/v688-gate-t-voice-wake.ts` (`v688.t.wake_test_counts_on_screen_only`, `v688.t.wake_phrases_saved`); `tests/mounted-ui/v688-gate-t-cards.tsx` (the same two claims).
 
-## Items 4 to 10: not built yet
+## Item 4: identity and the boss in what the models are told
 
-(Later pushes add their sections here. Nothing below this line is done.)
+- **Cause.** The models were told "the owner" and the old name.
+- **Change.** `persona.ts` identity is now: "You are TIA, the conversational voice of LocAI, Ty's private workspace. Call Ty boss, but only now and then." It is the short form because Qwen's fixed prompt is held under 3,000 characters (3,400 with preferences): a longer first wording put the check-up layout at 3,421; this one passes `tests/live-session/v6874-prompt-layers.ts`. Qwen's fixed prompt changed, so a check-up run will be asked for.
+- **"the owner" is "the boss"** in every model-facing line of TIA's own files: `persona.ts` (all parts, the handover header, the turn-note header), `behaviorContract.ts`, `capabilities/personaFacts.ts`, `capabilityList.ts`, `declared.ts` (tool descriptions), `contracts/capability.ts`, `communicationProfile.ts`, `brains/cloudPrompt.ts` (transcript labels are now "Boss:" / "TIA:"), `browser/webLookup.ts`, `capabilities/appleTools.ts`, `memory/handoverNote.ts`, `packer.ts`, `learner.ts`, `thread.ts`, `rollingSummary.ts`, `now.ts`, `qwenConductor.ts`, `qwenResponder.ts` (the turn label is "The boss asks: "), `triggers/runner.ts`, `controls/taiHub.ts` (the routing fact), `workingMode.ts`, and `senses/` (deskLook, deskSense, hostFirst, look, pointingAsk, readers, shelfReader, senseContext, calendar); `scripts/tai-store/noticer.mjs`. Where those lines name her, they say TIA. The overlay label "Owner style:" is "Boss's style:".
+- **Not changed, and why.**
+  - The files Block P's corrective owns: `src/utils/tai/brains/appleBrain.ts`, `hybridBrain.ts`, `src/utils/tai/router/intents.ts` and `conversation.ts`, `scripts/tai-native/Senses/AppleModelModule.swift`, `AppleTurnProfiles.swift`. So Apple's on-device model gets "the boss" and "TIA" in its persona, but its turn label still reads "The owner says: " and the router's instruction still says "the owner said to TAI". This is a question for Ty (RESUME.md "Questions for Ty").
+  - `src/utils/tai/legacyQwenPrompt.ts` (the frozen old layout for the check-up comparison).
+  - The eval fixture in `scripts/tai-native/evals/.../Skills.swift` ("You are TAI…").
+  - Route reasons and receipts that describe Ty in the third person ("The owner declined the web search…").
+  - Code identifiers.
+- **Risk.** She may over-use "boss". Every rule line now says "the boss" and each Qwen turn opens "The boss asks: ", which invites it; the identity line says "only now and then" and Ty asked (11-22) that it not be on every turn. Nothing in code strips the word from a reply. Checkpoint T step 2 shows it; if she says it every turn the next step is a wording change in the identity line or the turn label, not a filter.
+- **Memory frames.**
+  - `learner.ts` writes "The boss said: \"…\"", "The boss's name is …", "The boss prefers …".
+  - `packer.ts` packs Ty's own memories as "The boss told you: \"…\"".
+  - The store's correction frame is "The boss corrected TIA: …".
+  - The noticer keeps sentences starting "The boss" (a model sentence starting "The owner" is rewritten).
+- **Stored memories.** One migration in `scripts/tai-store/memory.mjs` rewrites, once, the frame of every memory TIA learned (source `tai-learned`) that starts "The owner " or "The owner'" to "The boss…", and "The boss corrected TAI:" to "The boss corrected TIA:". Ty's own memories (source `owner`) and his words inside a frame are untouched; the changed text is embedded and tagged again by its hash. M2b's frame-by-shape check (`memoryParts`) finds old and new frames (tested for both).
+- **STOP in `memory.mjs`, what was found.** STOP is not on the tagger path at all. It feeds the keyword fallback search, the near-duplicate measure (`wordSimilarity`) and the shared-word gate used when tagging is not available. Those compare framed text, so the frame's words must still not count there: "owner" and "tai" came out and "boss" and "tia" went in, with the rewrite above. The noticer's own STOP keeps "owner" and gains "boss".
+- **`selfNames`.** Each recall (`memory/client.ts memorySearch`) carries the record's names (TIA, TAI, Ty, boss); the store keeps them as its `selfNames` setting when they differ (`memory.mjs noteSelfNames`). No request of its own: one made when TAI's page appears broke "TAI appearing reads nothing from the launcher" (four fixtures), so it rides on the recall.
+- **Test.** `tests/live-session/v688-gate-t-identity.ts`: `v688.t.she_is_tia_and_ty_is_the_boss`, `v688.t.memory_frames_say_the_boss`.
+
+## Item 5: the "Checked:" fix
+
+- **Cause.** `capabilities/personaFacts.ts` `lc.truth` said "Say something was checked only when LocAI checked it." and `persona.ts` truthfulness said "Say an action ran or was checked only if LocAI reports it". A small model repeats the word a rule restricts (U2's Cause E), and Apple opened replies "Checked:" even with no memory recalled (Ty's `tai-mwqvf338-iqttmd`: "thanks" gave "Checked: preheating a cast iron pan.").
+- **Fix.** `lc.truth` is "Only say LocAI looked at or did something when it did. …"; truthfulness is "Say an action ran only if LocAI reports it; else say so."
+- **Files.** `capabilities/personaFacts.ts`, `persona.ts`.
+- **Test.** No rendering of the persona, for any brain, compact or full, contains "checked" (`v688.t.no_checked_in_the_persona`).
+- **Not proven on the Mac.** Whether Apple stops opening with it is Checkpoint T step 2.
+
+## Item 6: acknowledgment variety
+
+- **Cause.** Three "thinking" lines and three Apple Cloud bridge lines repeated too soon.
+- **Fix.** `ACK_LINES.thinking` gains "Give me a second.", "Hmm, let me think.", "Okay, one sec.", "Let me work that out." (7 lines). `BRIDGE_LINES['apple-cloud']` gains "Hang on, let me dig into that.", "Let me think that one through properly." (5 lines). Rotation and voicing ahead are unchanged (`ALL_ACK_LINES` is derived; `ackVoice.ts` rebuilds every line when her voice changes).
+- **Test.** `v688.t.more_ways_to_say_one_moment`.
+
+## Item 7: "Rewrite now" stays silent
+
+- **Cause.** The button's job carries origin `conversation` so it is not held back as idle work, and `standing/live.ts` spoke every finished conversation-origin job when no conversation was live.
+- **Fix.** A job flag `fromSettings` (`jobs/queue.ts`), set by `scheduleHandoverNote({ asked: true })`. The speak-up rule (now `speaksUpAboutJob` in `standing/live.ts`) and `deliverJob` (`jobs/conversation.ts`) never say such a job; it is marked shown and seen. It still takes Ty's place in the queue.
+- **The fallback voice.** Named from the code, not from a receipt, so nothing about when Apple stands in was changed (house rule 15). A line spoken with no conversation open asks for her Pocket voice, and the launcher's rule for a Pocket voice that is not loaded at that instant is "the Apple voice speaks now" (`pocket-not-ready`, `scripts/locai-tai-services.mjs`), the rule built for a live reply; outside a conversation nothing has loaded her voice for the line. Two things were changed:
+  1. The voice asked for is now her own from the persona record (before, with "Notes only" chosen it was the manifest default).
+  2. The check that names it on Ty's Mac: when an Apple voice stands in for such a line, Today gets one note, "An Apple voice spoke that line instead of TIA’s voice." with LocAI Voice's reason. A fix (load her voice before such a line) waits for that note.
+- **Test.** `v688.t.settings_job_is_never_spoken`.
+
+## Item 8: what she hears reads the record
+
+- **Cause.** The typed name patterns were separate copies.
+- **Fix.**
+  - `shortcutIntents.ts` LEAD, `navIntent.ts`, `standing/macTurn.ts` (quit) and `router/router.ts` SMALL_TALK take her typed names (TIA, TAI) from `personaRecord.ts`. The `router.ts` line is the one line of P1b's file in this gate.
+  - `scribe/scribeIntent.ts` NAME takes every spelling from the record plus its own "ty" and "todd".
+  - LocAI Voice (Swift cannot import the record): `Ambient.swift` has `tiaSpellings` (["tia"]) beside `taiSpellings`, compares each in its own form ("tia" / "tai"), labels wakes hey-tia / tia; `Scribe.swift`'s control-phrase names include both. The Linux twin (`fixture-broker.mjs`) matches. A test keeps the Swift and twin lists equal to the record.
+  - "ty" stays where it was (scribe).
+- **Left.** `acceptance.ts`'s wording about "Hey TAI" is left for item 10. `senses/look.ts` has no name pattern (as the planner found).
+- **Test.** `v688.t.she_hears_tia_and_tai`.
+
+## Item 9: the surface sweep
+
+Four Opus subagents, each on its own files; the orchestrator reviewed every diff. About 950 changed lines in about 205 files under `src`: her name and pronouns only.
+
+- **Review.** Mechanical and complete: every changed line was compared with its old line after normalising TIA/TAI and the pronouns. The only lines that differed otherwise were three added imports of the persona record (`transcriptExport.ts` heading, `calendarIntent.ts` approval label, `insights/verdicts.ts` fallback name). No data attribute, storage key, CSS class, route, event name or "Hey TAI" literal changed.
+- **Places keep TAI:** TAI Activity, TAI memory, TAI Voice, TAI Tuning, TAI's settings, Mini TAI, the Companion's own controls, shortcut names, "TAI, take minutes" as Ty says it.
+- **Consolidation spaces** changed in name and pronoun only: "What TIA can do", "What TIA may do without asking", "TIA's note to herself"; "TAI memory" keeps its name. The Apple Cloud card's "he/himself" is "she/herself".
+- **Speaker label** on her turns is "TIA". `sessionProtocol.ts` keeps `who: 'TAI'` as its typed value and cannot import the record: a test holds that file import-free. `TaiConversation.tsx`'s `data-from` was corrected so her turns do not get one.
+- **Also outside `src`:** the consent labels in `scripts/tai-native/consent.mjs`, and probe text that mirrors the app (`talk-lib.mjs` WHERE_SWITCH, `browse-fresh-answer.mjs`).
+- **Not done, and why.**
+  - The Hub (`Hub*.tsx`, `hub*.ts`) and the Desk Lab (`components/desklab`, `DeskLab.tsx`, the label "Let TAI see the desk while the Desk Lab is on") are out of this gate.
+  - The remote page's "What TAI can do" fold (`scripts/remote/remote-page.mjs`) was not touched, because touching it would mean rebuilding a caret fold.
+  - Some comments still call her "it".
+  - Release notes for v6.8.4.2 and earlier keep TAI (it named the Test Lab experiment then).
+
+## Item 10: "Hey TIA" is the default; the Ty rules retire
+
+Ty's wake test on his Mac (2026-11-22, echo cancellation off): `Wake test, “Hey TIA”: woke 8, did not wake 2 (wh…, hey he…)`. The planner's reading: "wh…" was ordinary talk; "hey he…" was one missed "Hey TIA". So 8 of 9. The recognizer writes her name "tia" and never "ty".
+
+- **Spellings:** "tia" only. "he" is not added: it is a common word ("hey, here's…" would wake her). `personaRecord.ts`, `Ambient.swift` and the twin are unchanged in this.
+- **Default wake phrase:** `PERSONA_RECORD.wakePhrases` is `Hey TIA`, `TIA`. A wake setup saved as exactly the old defaults (`Hey TAI, TAI`) reads as the new ones; a list Ty wrote himself is kept (`ambient.ts loadWakeSetup`). The ambient consent label and the acceptance check say "Hey TIA".
+- **Retired, because the test is clean on the Ty confusion:** the "Also answer to Hey Ty" switch in Ambient listening (`TaiAlwaysOnPanel.tsx`; `armedPhrases` no longer adds "Hey Ty"), and in `acceptance.ts` the rules that existed only to tell TAI from Ty: the hint that the recognizer may be writing TAI as Ty, the "Hey Ty was switched on" note, and the `armedWithHeyTy` and `wake.hey-ty` metrics. The check now counts `wake.hey-tia` and `wake.tia`.
+- **Kept:** "ty" wherever it marks Ty himself: `scribeIntent.ts` NAME ("ty", "todd"), LocAI Voice's rejection reasons (`greeting-then-ty`, `ty-first`) and their words in `acceptance.ts`, and "Ty" alone never waking her (the launcher's `isOwnerNameAlone`, Swift's filter).
+- **A wake test that counts nothing** says "It heard nothing." and names echo cancellation first when it is on; the copied line carries `(echo cancellation on|off)` and reads "heard nothing" for an empty count (`wakeTest.ts wakeTestSummary`, `nothingHeardLine`).
+- **Her voice:** not set by this gate. Ty has not named his pick in the session; "Use for TIA" on the voice card sets it, and whatever he pressed there is already her voice.
+- **Still understood, and a question for Ty:** the TAI spellings (tai, tie, thai, tye, tay) are still accepted by the name matchers and by LocAI Voice when a phrase Ty wrote uses them, so "TAI, take minutes" from habit still works. Drop them, or keep them?
+- **Not changed:** LocAI Voice's built-in default (`Tuning.wakePhrases` in `Ambient.swift`, `hey tai` / `tai`) is used only when the app sends no phrases, which it always does; its scripted scenarios are written against it and Swift is not compiled here.
 
 ## Not done, and why
 
-- Items 4 to 10 are not built yet; they come in later pushes.
+- Item 10: her voice is not set here (Ty has not named his pick).
+- Items 4 to 9 are Linux only; Swift edits (`Ambient.swift`, `Scribe.swift`) are not compiled here.
 - Swift is not compiled on Linux. `Ambient.swift`, `VoiceModule.swift` and scenario T1 are first compiled by the sandbox Mac on push.
 - Nothing here has been run on Ty's Mac. No wake test has been run by Ty, so item 10's spellings are not set.
 - The wake test cannot tell a correct rejection from a missed phrase (known limit above).
@@ -81,8 +162,11 @@ New, in `V688_REGRESSIONS` (`src/utils/bench/suites.ts`) and declared in `src/ut
 
 - `tests/live-session/v688-gate-t-voice-wake.ts`: 4 checks pass.
 - `tests/mounted-ui/v688-gate-t-cards.tsx`: 2 checks pass.
+- `tests/live-session/v688-gate-t-identity.ts` (items 4 to 9): 7 checks (`v688.t.she_is_tia_and_ty_is_the_boss`, `v688.t.no_checked_in_the_persona`, `v688.t.memory_frames_say_the_boss`, `v688.t.more_ways_to_say_one_moment`, `v688.t.settings_job_is_never_spoken`, `v688.t.she_hears_tia_and_tai`).
 
-Existing tests changed, and why:
+Existing tests whose wording assertions changed for items 4 to 9 are listed in the session report.
+
+Existing tests changed in the first push, and why:
 
 - `tests/live-session/v6864-pocket-voice.ts`: the pack assertion now checks the first nine in order and 21 in all.
 - `tests/mounted-ui/tai-always-on-panel.tsx`: three wording assertions ("Call TIA by name...", "...also wakes TIA...", "TIA answers only when..."), because what she hears and does now reads TIA.
@@ -90,6 +174,16 @@ Existing tests changed, and why:
 ## Verification
 
 First push (items 1 to 3), on Linux, 2026-11-22: typecheck clean; preflight `PREFLIGHT_METADATA_PASS`; `npm run test:quick -- --pre-push --base HEAD`: **PRE-PUSH PASS** (the boot check and 81 test files; 9 NOT RUN, they need macOS; 93 test files left to the push for sandbox-ci). Swift (`Ambient.swift`, `VoiceModule.swift`, scenario T1) is not compiled here: the sandbox Mac compiles it on the push. Not a quick-lane PASS for the whole change, and not owner-Mac acceptance.
+
+Second push (items 4 to 10), on Linux, 2026-11-22: typecheck clean; boot check PASS (62 views, 0 problems); preflight `PREFLIGHT_METADATA_PASS`; script tests 170 pass, 0 fail (`probe`, `talk-1`, `pickup-memory`, `evals`, `quick-lane`); the 475 test files the quick lane selects for this change were run here in four shards, then the 126 affected files again after the fixes: all pass except the files that need Swift (NOT RUN on Linux) and one check that also fails on the tip before this gate (`tests/hub-execution/v6875-gate8.ts`, "planning the Hub refuses is said in the Hub's own words": timed out; not touched). `npm run test:quick -- --pre-push --base HEAD`: **PRE-PUSH PASS** (the boot check and 143 test files; 7 NOT RUN, they need macOS; the rest left to sandbox-ci on the push). Not owner-Mac acceptance.
+
+Existing tests changed in the second push (59 files, about 160 lines): wording assertions only, each checked against the source, except these, which are named because they are more than a word swap:
+- `v6862-persona-truth.ts`, `v688-u2-turns.ts`, `tai-persona-registry.tsx`: the new identity sentence and the two truth lines without "checked".
+- `v6874-close.ts`: "Rewrite now" is shown, not said (item 7).
+- `tai-ambient.ts`, `tai-always-on-panel.tsx`, `tai-rail-rehome.tsx`, `v688-gate-c.tsx`, `v688-gate-c-rail-layout.ts`, `v6863-r2-corrections.tsx`: rewritten for the retired "Hey Ty" switch and the retired acceptance rules (Ty's decision, 11-22); they now assert the switch is absent and "Ty" alone is still dropped.
+- `v687-working-mode.ts`: the light prompt was compared whole with the full prompt and was shorter by 2 characters; two "the owner" → "the boss" lines made them equal. It now compares the light turn's own prompt (without the catch-up block it carries) and asks for a margin of 100. This is P1b's test: Ty or the P1b builder may prefer another form.
+- `scripts/quick-lane.test.mjs`: its example of a file with no direct test was `TaiPocketVoices.tsx`, which now has one; the example is another file.
+- Data that mirrors production text: `scripts/tai-native/evals/datasets/picks-up-where-left-off.json` (the note header, "About the boss:", the carried-thread frame); `fixture-broker.mjs` reads the memory header by either word.
 
 ## Ty's two steps (in the app, no probe stage, no spend)
 
@@ -113,4 +207,10 @@ First push (items 1 to 3), on Linux, 2026-11-22: typecheck clean; preflight `PRE
 
 ## Checkpoint T
 
-To be written after item 10.
+After item 10; about 10 minutes, typed.
+
+1. Pull, quit and restart LocAI.
+2. A typed conversation: "thanks" · "What monitors do I use in the studio?" · "Remember that my snare is a Ludwig Black Beauty." · "Who are you?". Export it: no reply opens "Checked:"; she calls herself TIA and Ty boss, not in every line; the learned memory reads "The boss said: …".
+3. TAI memory › Rewrite now: nothing is spoken.
+4. Say "Hey TIA, what time is it?" with Ambient listening armed: she wakes, in the voice he picked.
+5. A look at three places: the voice card, the Apple Cloud card, Today: she reads TIA and she/her; place names still say TAI.

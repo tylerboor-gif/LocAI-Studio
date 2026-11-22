@@ -58,7 +58,7 @@ const type = async (el: Element | null, value: string) => {
 await provesAsync({ ...C, id: 'v6874.g6.allowed_every_row_and_the_ask_line', sourceRef: 'TaiAllowed (PageColumns, SettingRow)' }, async () => {
   const m = await mount();
   try {
-    assert.match(m.host.textContent ?? '', /TAI asks before doing anything else\./);
+    assert.match(m.host.textContent ?? '', /TIA asks before doing anything else\./);
     for (const id of ['apple-cloud', 'desk', 'apps', 'calendar', 'reminders', 'mail', 'speak-up', 'quiet-hours', 'idle-work']) assert.ok(row(m.host, id), `row ${id}`);
     assert.match(row(m.host, 'speak-up')!.textContent ?? '', /Important only: a reminder or Say you set, a job you asked for finishing while you’re at the Mac, and something due within ten minutes\./);
     assert.match(row(m.host, 'idle-work')!.textContent ?? '', /away from the Mac for two minutes, memory is normal, and it’s on power or above 30% battery/);

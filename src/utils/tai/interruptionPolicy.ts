@@ -1,6 +1,6 @@
 /**
- * v6.8.5.2 Gate D — the owner's choice for talking over TAI in the LOCAL voice options (LocAI Voice). Conversational:
- * speech TAI cannot attribute makes it finish the sentence, wait, and resume; "TAI…", a correction ("wait", "no",
+ * v6.8.5.2 Gate D — the owner's choice for talking over TIA in the LOCAL voice options (LocAI Voice). Conversational:
+ * speech TIA cannot attribute makes it finish the sentence, wait, and resume; "TAI…", a correction ("wait", "no",
  * "hold on", "actually…") or Stop still interrupt at once. Immediate cutoff: any qualified speech stops the reply (the
  * v6.8.5 behaviour). Grok and Gemini Live keep their providers' own turn-taking. A browser preference; applied from the
  * next decision LocAI Voice makes (it never cuts a sentence that is already playing).

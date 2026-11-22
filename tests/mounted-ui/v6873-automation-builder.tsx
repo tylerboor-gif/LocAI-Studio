@@ -60,12 +60,12 @@ await provesAsync({ ...C, id: 'v6873.d4.every_section_at_once_no_steps', sourceR
 
 await provesAsync({ ...C, id: 'v6873.d4.save_off_with_one_line_until_complete_any_order', sourceRef: 'AutomationEditor missingParts → one status line; Save disabled' }, async () => {
   assert.equal(save().disabled, true, 'nothing filled in: Save is off');
-  assert.equal(missing().length, 1, 'one line'); assert.equal(missing()[0].textContent, 'To save, add the words TAI should say.');
+  assert.equal(missing().length, 1, 'one line'); assert.equal(missing()[0].textContent, 'To save, add the words TIA should say.');
   // Any order: If first (quiet time), then When (days), then Do (the words), then When again (time).
   await click(section('if').querySelector('[role="switch"][aria-label="Not during my quiet time"]'));
   assert.equal(section('if').querySelector('[role="switch"][aria-label="Not during my quiet time"]')?.getAttribute('aria-checked'), 'true');
   for (const d of [1, 2, 3, 4, 5]) await click(section('when').querySelector(`[data-day="${d}"]`));
-  assert.equal(missing()[0].textContent, 'To save, add at least one day and the words TAI should say.', 'everything still missing, in one plain line');
+  assert.equal(missing()[0].textContent, 'To save, add at least one day and the words TIA should say.', 'everything still missing, in one plain line');
   await typeInto(section('do').querySelector('[data-trigger-say]'), 'Stand up');
   assert.equal(missing()[0].textContent, 'To save, add at least one day.'); assert.equal(save().disabled, true);
   await click(section('when').querySelector('[data-day="1"]'));
@@ -123,7 +123,7 @@ await provesAsync({ ...C, id: 'v6873.d4.saying_banner_with_stop_on_every_page', 
   await act(async () => { result = sayAloud('Stand up', { id: 'banner-run', name: 'Stretch' }, { bridge, pollMs: 1, speakTimeoutMs: 5000 }); await settle(); });
   const banner = h.querySelector('[data-tai-saying]');
   assert.ok(banner, 'shown while he speaks, with or without a conversation');
-  assert.match(banner!.textContent ?? '', /TAI is saying “Stand up”/);
+  assert.match(banner!.textContent ?? '', /TIA is saying “Stand up”/);
   await click(banner!.querySelector('[data-tai-saying-stop]'));
   assert.equal((await result!).outcome, 'stopped');
   assert.ok(commands.some(c => c.cmd === 'interrupt' && c.cause === 'stop-control'));

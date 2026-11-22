@@ -224,7 +224,7 @@ await provesAsync({ ...C, id: 'v6873.replica.ask_sends_one_look_with_that_questi
     const n = rig({ tai }); n.stage.runStarted('desk', null);
     await n.stage.liftObject(object(1), 'button', { mirror: false }); n.stage.expand(); await n.stage.ask(QUESTIONS.label);
     assert.deepEqual(n.calls.look, []); const look = n.stage.state().stage!.look;
-    assert.equal(look.phase, 'unavailable'); assert.match(look.phase === 'unavailable' ? look.detail : '', tai === 'none' ? /Start a conversation with TAI/ : /Choose a Qwen option/);
+    assert.equal(look.phase, 'unavailable'); assert.match(look.phase === 'unavailable' ? look.detail : '', tai === 'none' ? /Start a conversation with TIA/ : /Choose a Qwen option/);
   }
 });
 

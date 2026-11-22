@@ -1,12 +1,12 @@
 // ── senses/deskPresence.ts (v6.8.7.3 Desk Lab rework, D10) — Mini TAI on the Desk Lab's preview ──────────────────────
 //
 // While a Desk Lab run is on, the same Mini TAI (the docked companion) sits on the preview. This plain store (no React)
-// says where: his centre as a share of the stage as shown. By default he rests just outside a far corner of the marked
+// says where: her centre as a share of the stage as shown. By default she rests just outside a far corner of the marked
 // work area (corners: near-left, near-right, far-right, far-left), or at the picture's top corner without one. When a
-// hand comes near he moves aside to the other far corner, and goes back only once his own spot has been clear for a
-// moment (hysteresis: no flicker). He turns toward the selected object, flashes when he takes a picture and can show one
-// short text answer beside himself. He never rests on a control of the preview (or of its 2× view), and the rows he
-// records say honestly whether a hand or a control was under him.
+// hand comes near she moves aside to the other far corner, and goes back only once her own spot has been clear for a
+// moment (hysteresis: no flicker). She turns toward the selected object, flashes when she takes a picture and can show one
+// short text answer beside herself. She never rests on a control of the preview (or of its 2× view), and the rows she
+// records say honestly whether a hand or a control was under her.
 // The dock (useTaiDock / TaiCompanion) reads `state()` and places the real Mini over `deskPresenceStage()`.
 import type { DeskRecords } from './deskProtocol';
 
@@ -16,21 +16,21 @@ export interface DeskPresenceState {
   place: { x: number; y: number } | null;
   facing: { x: number; y: number } | null;
   flashAt: number;
-  /** one short text answer shown beside him */
+  /** one short text answer shown beside her */
   bubble: { text: string; at: number } | null;
-  /** a copy is being carried: he holds still and shows he is ready to take it */
+  /** a copy is being carried: she holds still and shows she is ready to take it */
   receiving: boolean;
 }
 type Pt = { x: number; y: number };
 type Box = { left: number; top: number; right: number; bottom: number };
 type Record_ = (event: 'desk-tai', m: DeskRecords['desk-tai']) => void;
 
-/** The orb he rests as on the preview (the dock's smallest size: smaller would diminish him) and its photon ring. */
+/** The orb she rests as on the preview (the dock's smallest size: smaller would diminish her) and its photon ring. */
 export const DESK_TAI_ORB = 128;
 const RING = 1.1;
-/** A hand nearer than this (× his ring radius) moves him aside; his spot is "clear" again beyond CLEAR, for CLEAR_MS. */
+/** A hand nearer than this (× her ring radius) moves her aside; her spot is "clear" again beyond CLEAR, for CLEAR_MS. */
 const NEAR = 1.6, CLEAR = 2.4, CLEAR_MS = 800, DWELL_MS = 500;
-/** A copy dropped this near his orb's centre (× his orb radius) is handed to him: his orb plus 40 %, generous on purpose. */
+/** A copy dropped this near her orb's centre (× her orb radius) is handed to her: her orb plus 40 %, generous on purpose. */
 export const DESK_TAI_RECEIVE = 1.4;
 const TURN_EVERY_MS = 1000, BUBBLE_MS = 12_000, CONTROLS_MS = 250;
 const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="slider"], [role="radiogroup"], [role="tab"], .ui-select';
@@ -43,7 +43,7 @@ let stageFn: (() => HTMLElement | null) | null = null, recordFn: Record_ | null 
 let spot: 'home' | 'alt' = 'home', movedAt = -Infinity, clearSince: number | null = null;
 let lastCorners: Pt[] | null = null, lastTurnAt = -Infinity, lastTurned: Pt | null = null, bubbleTimer: ReturnType<typeof setTimeout> | null = null;
 let controlsAt = -Infinity, controlsCache: Box[] = [];
-/** `holding`: a copy was carried and the hand has not left him yet (he stays put). `covered`: a hand is over him now. */
+/** `holding`: a copy was carried and the hand has not left her yet (she stays put). `covered`: a hand is over her now. */
 let holding = false, covered = false;
 let clock: () => number = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /** Tests only: a deterministic clock (ms). Null restores the real one. */
@@ -56,7 +56,7 @@ function stageBox(): Box {
   const el = stageEl(), r = el && typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
   return r && r.width >= 1 && r.height >= 1 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : FALLBACK_STAGE;
 }
-/** His footprint around his orb's centre (px): the ring square and what the dock stacks under it (status, his controls). */
+/** Her footprint around her orb's centre (px): the ring square and what the dock stacks under it (status, her controls). */
 function footprint(): Box {
   const R = DESK_TAI_ORB / 2 * RING, fp = { left: -R, top: -R, right: R, bottom: DESK_TAI_ORB / 2 + 44 };
   if (typeof document === 'undefined') return fp;
@@ -82,7 +82,7 @@ function controls(now: number): Box[] {
 }
 const toPx = (b: Box, p: Pt): Pt => ({ x: b.left + p.x * (b.right - b.left), y: b.top + p.y * (b.bottom - b.top) });
 const toShare = (b: Box, p: Pt): Pt => ({ x: (p.x - b.left) / (b.right - b.left), y: (p.y - b.top) / (b.bottom - b.top) });
-/** His centre (px) moved so his whole footprint stays on the stage (centred when the stage is too small). */
+/** Her centre (px) moved so her whole footprint stays on the stage (centred when the stage is too small). */
 function clampPx(b: Box, f: Box, p: Pt): Pt {
   const lo = (min: number, max: number, v: number) => (min > max ? (min + max) / 2 : Math.min(max, Math.max(min, v)));
   return { x: lo(b.left - f.left, b.right - f.right, p.x), y: lo(b.top - f.top, b.bottom - f.bottom, p.y) };
@@ -90,14 +90,14 @@ function clampPx(b: Box, f: Box, p: Pt): Pt {
 const hitsAny = (boxes: Box[], f: Box, c: Pt) => boxes.some(r => !(c.x + f.right <= r.left || c.x + f.left >= r.right || c.y + f.bottom <= r.top || c.y + f.top >= r.bottom));
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** His two resting spots (px): a far corner of the work area and the other one (the picture's top corners without
+/** Her two resting spots (px): a far corner of the work area and the other one (the picture's top corners without
  *  one), each pushed just outside the area and kept on the stage. Spots over a control give way to the stage's corners.
  *  v6.8.8 D2 (cause H): when every candidate hit a control, `pool` fell back to all of them and took the first, and the
  *  other spot could fall through to the centre of the stage; D1R put controls at the top centre and bottom centre of the
  *  preview, two of the eight candidates. Now there are more candidates along the stage's edges (EDGE_STEPS a side), so a
- *  free one is likely; with none free, the one with the least control under him; and the other spot is never the centre. */
+ *  free one is likely; with none free, the one with the least control under her; and the other spot is never the centre. */
 export const EDGE_STEPS = { across: 8, down: 6 };
-/** How much of the controls (px², summed) his footprint covers at centre `c`. */
+/** How much of the controls (px², summed) her footprint covers at centre `c`. */
 function overlapArea(boxes: Box[], f: Box, c: Pt): number {
   let a = 0;
   for (const r of boxes) { const w = Math.min(c.x + f.right, r.right) - Math.max(c.x + f.left, r.left), h = Math.min(c.y + f.bottom, r.bottom) - Math.max(c.y + f.top, r.top); if (w > 0 && h > 0) a += w * h; }
@@ -111,12 +111,12 @@ function spots(b: Box, f: Box, corners: Pt[] | null, ctl: Box[]): { home: Pt; al
     for (const c of [px[2]!, px[3]!]) { const d = Math.hypot(c.x - m.x, c.y - m.y) || 1; wanted.push({ x: c.x + (c.x - m.x) / d * R * 0.9, y: c.y + (c.y - m.y) / d * R * 0.9 }); }
   }
   wanted.push({ x: b.right, y: b.top }, { x: b.left, y: b.top }, { x: b.right, y: b.bottom }, { x: b.left, y: b.bottom }, { x: b.left + W / 2, y: b.top }, { x: b.left + W / 2, y: b.bottom });
-  // v6.8.8 D2: more along the edges (after the eight above, so where he first lands is unchanged when one of those is free)
+  // v6.8.8 D2: more along the edges (after the eight above, so where she first lands is unchanged when one of those is free)
   for (let k = 1; k < EDGE_STEPS.across; k++) wanted.push({ x: b.left + W * k / EDGE_STEPS.across, y: b.top }, { x: b.left + W * k / EDGE_STEPS.across, y: b.bottom });
   for (let k = 1; k < EDGE_STEPS.down; k++) wanted.push({ x: b.left, y: b.top + H * k / EDGE_STEPS.down }, { x: b.right, y: b.top + H * k / EDGE_STEPS.down });
   const cands = wanted.map(p => clampPx(b, f, p));
   const free = cands.filter(c => !hitsAny(ctl, f, c));
-  // none free: the least control under him (a stable sort keeps the order above among equals)
+  // none free: the least control under her (a stable sort keeps the order above among equals)
   const pool = free.length ? free : cands.map((c, i) => ({ c, i, a: overlapArea(ctl, f, c) })).sort((p, q) => p.a - q.a || p.i - q.i).map(x => x.c);
   const home = pool[0]!;
   // The other spot: the farthest free one along the far edge first (the other far corner), never on top of home, never
@@ -130,7 +130,7 @@ function spots(b: Box, f: Box, corners: Pt[] | null, ctl: Box[]): { home: Pt; al
 function row(m: Partial<DeskRecords['desk-tai']>, under: boolean, over: boolean) {
   try { recordFn?.('desk-tai', { arrived: false, left: false, movedAside: false, turned: false, underHand: under, overControl: over, ...m }); } catch { /* records never break the run */ }
 }
-/** Where he is now (px), what is under him, and is a control under him. */
+/** Where she is now (px), what is under her, and is a control under her. */
 function status(handsPx: Pt[] = []): { under: boolean; over: boolean } {
   if (!st.place) return { under: false, over: false };
   const b = stageBox(), f = footprint(), c = toPx(b, st.place), R = DESK_TAI_ORB / 2 * RING;
@@ -149,7 +149,7 @@ export const deskPresence = {
     set({ on: true, place: toShare(b, s.home), facing: null, bubble: null, receiving: false });
     const k = status(); row({ arrived: true }, k.under, k.over);
   },
-  /** The run ended: he goes back to where (and how) he was. */
+  /** The run ended: she goes back to where (and how) she was. */
   stop(): void {
     if (!st.on) return;
     const k = status(); row({ left: true }, k.under, k.over);
@@ -158,11 +158,11 @@ export const deskPresence = {
     set({ ...OFF, flashAt: st.flashAt });
   },
   /** Every analysed frame: palm centres and the work area's corners, 0–1 of the stage as shown. `carrying`: a copy is held
-   *  (the replica stage's mode is grabbed or turning). While it is, he stays exactly where he is and shows he is ready to
-   *  take it; after the hand opens he moves aside again only once no hand is near him.
-   *  Rows (honest about what was seen): `movedAside` whenever his place changes while a hand is near where he was (by
-   *  switching to his other spot, or because his spots themselves moved), and one `underHand` row each time a hand comes
-   *  over him and he does not move (so a hand that never moved him is visible to the probe, not silent). */
+   *  (the replica stage's mode is grabbed or turning). While it is, she stays exactly where she is and shows she is ready to
+   *  take it; after the hand opens she moves aside again only once no hand is near her.
+   *  Rows (honest about what was seen): `movedAside` whenever her place changes while a hand is near where she was (by
+   *  switching to her other spot, or because her spots themselves moved), and one `underHand` row each time a hand comes
+   *  over her and she does not move (so a hand that never moved her is visible to the probe, not silent). */
   frame(o: { hands: Array<{ x: number; y: number }>; corners: Array<{ x: number; y: number }> | null; carrying?: boolean }): void {
     if (!st.on) return;
     const now = clock(), b = stageBox(), f = footprint(), ctl = controls(now), R = DESK_TAI_ORB / 2 * RING;
@@ -173,7 +173,7 @@ export const deskPresence = {
     if (carrying !== st.receiving) set({ receiving: carrying });
     if (carrying) holding = true;
     else if (holding && !(was && nearest(was) < NEAR * R)) { holding = false; clearSince = null; movedAt = -Infinity; }
-    if (holding && was) { covered = hands.some(h => dist(h, was) <= R); return; }   // receiving (or just handed it over): he holds still
+    if (holding && was) { covered = hands.some(h => dist(h, was) <= R); return; }   // receiving (or just handed it over): she holds still
     const { home, alt } = spots(b, f, lastCorners, ctl);
     let moved = false;
     const here = spot === 'home' ? home : alt, there = spot === 'home' ? alt : home;
@@ -188,12 +188,12 @@ export const deskPresence = {
     const changed = !same(next, st.place);
     if (changed) set({ place: next });
     const under = hands.some(h => dist(h, c) <= R), over = hitsAny(ctl, f, c);
-    // A hand near where he was and his place changed by more than his own size: that is a move aside, whatever moved him.
+    // A hand near where she was and her place changed by more than her own size: that is a move aside, whatever moved her.
     if (moved || (changed && was && nearest(was) < NEAR * R && dist(c, was) > R)) { row({ movedAside: true }, under, over); covered = under; return; }
     if (under && !covered) row({}, true, over);
     covered = under;
   },
-  /** The selected or highlighted object's centre as shown, or null: he turns toward it. */
+  /** The selected or highlighted object's centre as shown, or null: she turns toward it. */
   turnToward(p: { x: number; y: number } | null): void {
     if (!st.on) return;
     const next = p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
@@ -202,9 +202,9 @@ export const deskPresence = {
     const now = clock();
     if (next && now - lastTurnAt >= TURN_EVERY_MS && !same(next, lastTurned, 0.01)) { lastTurnAt = now; lastTurned = next; const k = status(); row({ turned: true }, k.under, k.over); }
   },
-  /** TAI took a picture: a short flash on the preview. */
+  /** TIA took a picture: a short flash on the preview. */
   flash(): void { set({ flashAt: Date.now() }); },
-  /** One short text answer beside him (cleared after ~12 s, on null, or at Stop). */
+  /** One short text answer beside her (cleared after ~12 s, on null, or at Stop). */
   say(text: string | null): void {
     if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null; }
     const t = typeof text === 'string' ? text.trim() : '';
@@ -213,7 +213,7 @@ export const deskPresence = {
     set({ bubble });
     bubbleTimer = setTimeout(() => { bubbleTimer = null; if (st.bubble === bubble) set({ bubble: null }); }, BUBBLE_MS);
   },
-  /** Is this stage point (as shown) on him? Generous: his orb plus 40 % (a copy dropped on him is meant for him). */
+  /** Is this stage point (as shown) on her? Generous: her orb plus 40 % (a copy dropped on her is meant for her). */
   contains(x: number, y: number): boolean {
     if (!st.on || !st.place || !Number.isFinite(x) || !Number.isFinite(y)) return false;
     const b = stageBox();
@@ -221,5 +221,5 @@ export const deskPresence = {
   },
 };
 
-/** The stage element he sits on while a run is on (the 2× view's when it is open), for the dock. */
+/** The stage element she sits on while a run is on (the 2× view's when it is open), for the dock. */
 export function deskPresenceStage(): HTMLElement | null { return st.on ? stageEl() : null; }

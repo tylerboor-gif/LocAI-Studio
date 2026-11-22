@@ -1,5 +1,5 @@
 /**
- * v6.8.3 Gate B — who answers when TAI speaks through a transport-only adapter (Apple local speech).
+ * v6.8.3 Gate B — who answers when TIA speaks through a transport-only adapter (Apple local speech).
  *
  * The local Laya Governor is a typed-decision model, NOT a chat model, and is never used to fabricate
  * conversation. Until the owner authorizes a conversational backend, Apple speech is exercised with this
@@ -16,8 +16,8 @@ export interface TaiResponderContext {
   /** v6.8.5.3 Gate E corrective — the session this turn belongs to (a pending look choice is bound to it). */
   sessionId?: string;
   behaviorText?: string;
-  /** v6.8.7.4 D2 slot for D3: TAI's own note about the owner (the handover note). Rendered at the end of the persona's
-   *  SLOW layer, labelled as TAI's note; absent or empty: nothing is rendered. */
+  /** v6.8.7.4 D2 slot for D3: TIA's own note about the owner (the handover note). Rendered at the end of the persona's
+   *  SLOW layer, labelled as TIA's note; absent or empty: nothing is rendered. */
   handoverNote?: string;
   /** v6.8.7.4 D3: the same note in Apple's compact form (about 120 tokens: pinned lines, then About, then the newest Lately line). */
   handoverNoteCompact?: string;
@@ -30,7 +30,7 @@ export interface TaiResponderContext {
   onRoute?: (route: import('./sessionProtocol').TaiTurnRoute) => void;
   /** v6.8.5 M6 — capability facts for the persona: only capabilities this brain can actually use this turn. */
   capabilities?: readonly import('./contracts').CapabilityFact[];
-  /** v6.8.5 M7 — what TAI recalled for this turn from his one memory: Apple reads `compact`, Qwen reads `full`. */
+  /** v6.8.5 M7 — what TIA recalled for this turn from her one memory: Apple reads `compact`, Qwen reads `full`. */
   memory?: import('./memory/withMemory').TurnMemory;
   /** v6.8.5.3 Gate B — where this owner turn came from, set by the transport (never inferred from text). A look request
    *  from `ambient-wake` (or with no origin) needs the owner's visible confirmation; typed and active speech do not. */
@@ -41,8 +41,8 @@ export interface TaiResponderContext {
   cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean },
     /** v6.8.7.3 D1: `route` (the typed decision says deep or frontier) or `qwen-non-answer` (Qwen's reply was caught). */
     why?: 'route' | 'qwen-non-answer') => Promise<string | null>;
-  /** v6.8.8 U2 (item 1): this turn's words continue a turn TAI had begun answering (the owner paused mid-sentence and
-   *  went on). `joined` is the whole sentence: what TAI was answering plus the new words. The turn is judged, routed and
+  /** v6.8.8 U2 (item 1): this turn's words continue a turn TIA had begun answering (the owner paused mid-sentence and
+   *  went on). `joined` is the whole sentence: what TIA was answering plus the new words. The turn is judged, routed and
    *  answered as that sentence; the turn's own text stays the new words, so the host rules before the brain never act a
    *  second time on words they already acted on. Set by the transport, only when a model's plain answer was under way
    *  (never after LocAI itself acted or looked for the earlier words). */
@@ -62,7 +62,7 @@ export interface TaiResponderContext {
   /** v6.8.7.3 D1: Apple may hand this turn up with the exact exit sentinel (Qwen + Apple only; router/conversation.ts). */
   appleExit?: boolean;
   /** v6.8.8 U4: Qwen may hand this turn up with the typed hand-up (it needs current or online facts): the line rides
-   *  his turn note. Set by the hybrid brain only on a turn LocAI could look up (router/conversation.ts). */
+   *  her turn note. Set by the hybrid brain only on a turn LocAI could look up (router/conversation.ts). */
   currentFactsExit?: boolean;
   /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route
    *  before answering; when the route says the turn needs fresh information and web pages are on, LocAI searches and

@@ -31,7 +31,7 @@ export const INTENT_NAMES: Record<string, string> = {
   'small-talk': 'Small talk', 'quick-fact': 'Quick fact', definition: 'What a word means', math: 'Maths', 'unit-conversion': 'Unit conversion',
   'writing-help': 'Writing help', summarize: 'Summaries', advice: 'Advice', planning: 'Planning', technical: 'Technical questions',
   'music-studio': 'Music and the studio', calendar: 'Calendar', weather: 'Weather', news: 'News', 'locai-help': 'Help with LocAI',
-  'model-advice': 'Which model to use', memory: 'Things TAI remembers', unknown: 'Not sure', web: 'Looked up on the web', 'browser-interact': 'LocAI Browser tasks',
+  'model-advice': 'Which model to use', memory: 'Things TIA remembers', unknown: 'Not sure', web: 'Looked up on the web', 'browser-interact': 'LocAI Browser tasks',
 };
 export const intentName = (i: string) => INTENT_NAMES[i] ?? i;
 const PINS: ReadonlyArray<{ value: Pin; label: string }> = [{ value: 'auto', label: 'Let TAI decide' }, { value: 'apple', label: 'Always Apple' }, { value: 'qwen', label: 'Always Qwen' }];

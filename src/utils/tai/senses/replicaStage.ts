@@ -9,16 +9,16 @@
 //             it, twist the wrist to turn it, close both hands to turn and resize it (past ENLARGE_AT it is enlarged
 //             for Ty to see, under RETURN_AT it returns), release at a side edge for the shelf (up to three), a fast
 //             open-hand shove lets it go. Magnifier and flip are buttons.
-//   Look      Enlarging does NOT make TAI look. The enlarged copy's two buttons ("What is this?", "Read the label") are
+//   Look      Enlarging does NOT make TIA look. The enlarged copy's two buttons ("What is this?", "Read the label") are
 //             Ty's own explicit ask: the launcher puts that copy's cut-out in the local model's single-use slot
-//             (objectLift.liftLook) and it goes down the existing look path (look.ts). His answer becomes the notes
-//             beside the replica; the name and the parts he names become callouts.
+//             (objectLift.liftLook) and it goes down the existing look path (look.ts). Her answer becomes the notes
+//             beside the replica; the name and the parts she names become callouts.
 //   Nothing is saved. Cut-outs live in this object's memory and go when the run stops (`clear`).
 //   Turntable v6.8.8 D1 (it replaces D5 "more sides"). A copy has its at-rest picture and the views guided capture kept,
 //             in capture order, in two sets: round (the front, then the views kept while the object was raised and
 //             turned) and turned over. The rotate gesture steps through the set that is showing; the flip gesture, or
 //             Turn over, goes to the other set; the arrow keys and the previous / next buttons go through every view
-//             of both. TAI looks at the view showing.
+//             of both. TIA looks at the view showing.
 //   Capture   v6.8.8 D1R, from the hand, BEFORE any copy exists (`startCapture`: one control on the preview, or the C
 //             key). It is tied to no desk object, no "removed" event and no copy: LocAI Senses follows the hand that
 //             holds something and tries views of it (deskLab.deskCapture; DeskMemory.swift decides what is kept: sharp
@@ -50,7 +50,7 @@ export const ENLARGE_AT = 1.6, SHRINK_AT = 1.3, RETURN_AT = 0.8, SCALE_MIN = 0.4
 export const CALLOUT_SLOTS: ReadonlyArray<readonly [number, number]> = [[-0.6, -0.38], [0.6, -0.38], [-0.6, 0.38], [0.6, 0.38], [0, -0.62], [0, 0.62], [-0.64, 0], [0.64, 0]];
 export const MOMENT_MS = 1400;
 export const NO_PICTURE_YET = 'I don’t have a picture of that one at rest yet. Set it down, take your hand away, and try again.';
-export const LOOKING_LINE = 'TAI is looking at this object.';
+export const LOOKING_LINE = 'TIA is looking at this object.';
 export const QUESTIONS = { what: 'What is this object? Say its name first, then name the parts you can see.', label: 'Read the label on this object.' } as const;
 const SHELF_FULL = 'The shelf is full. Shove one away to make room.';
 /** v6.8.8 D1, the turntable: a copy has at most VIEWS_MAX views: its at-rest picture, up to ROUND_MAX kept while the
@@ -124,7 +124,7 @@ export interface ReplicaSide { png: Uint8Array; dataUri: string; width: number; 
 export interface Callout { id: string; label: string; kind: 'text' | 'part' }
 export type ReplicaLook =
   | { phase: 'none' }
-  | { phase: 'looking' }                       // the still is on its way to TAI, or he is answering
+  | { phase: 'looking' }                       // the still is on its way to TIA, or she is answering
   | { phase: 'answered' }
   | { phase: 'unavailable' | 'failed'; detail: string };
 export interface Replica {
@@ -171,22 +171,22 @@ export interface ReplicaState {
 }
 export type LiftVia = 'pickup' | 'point-hold' | 'button';
 export type LiftOutcome = 'lifted' | 'nothing' | 'busy';
-/** What the Desk Lab hands over so TAI can look: the conversation's own "say this" and whether he can look right now. */
-export interface ReplicaTai { /** null when TAI can look now; otherwise one plain line saying why not */ unavailable(): string | null; ask(text: string): Promise<unknown> | void }
+/** What the Desk Lab hands over so TIA can look: the conversation's own "say this" and whether she can look right now. */
+export interface ReplicaTai { /** null when TIA can look now; otherwise one plain line saying why not */ unavailable(): string | null; ask(text: string): Promise<unknown> | void }
 type RecordName = keyof DeskRecords | 'replica-standby' | 'replica-look';
 export interface ReplicaStageDeps {
   lift?: typeof liftKnownObject; standby?: typeof liftStandby; release?: typeof liftRelease; look?: typeof liftLook;
   show?: typeof showCapture; confirm?: typeof confirmLook; discard?: typeof discardLook;
-  /** Ty's switch "Let TAI see the desk while the Desk Lab is on" (default: the stored setting). */
+  /** Ty's switch "Let TIA see the desk while the Desk Lab is on" (default: the stored setting). */
   allowed?: () => boolean;
   /** Text Apple Vision reads on the cut-out (lines), asked with Ty's first question about an enlarged copy. */
   readText?: (dataUri: string) => Promise<string[]>;
   /** One numbers-and-flags record per standby, lift, first use of a gesture, hold and look (no picture, no text). */
   record?: (event: RecordName, metrics: Record<string, number | boolean>) => void;
   now?: () => number; cue?: () => void; aspect?: () => number; momentMs?: number;
-  /** D11: Ty opened his hand and left the copy here (the Desk Lab checks whether that is on TAI: handing it to him). */
+  /** D11: Ty opened his hand and left the copy here (the Desk Lab checks whether that is on TIA: handing it to her). */
   onDrop?: (rep: Replica) => void;
-  /** D11: a look at this copy was armed for TAI by `ask` (the Desk Lab flashes, and writes it to TAI Activity). */
+  /** D11: a look at this copy was armed for TIA by `ask` (the Desk Lab flashes, and writes it to TAI Activity). */
   onLook?: (rep: Replica) => void;
   /** v6.8.8 D1R: start or end LocAI Senses' capture from the hand (deskLab.deskCapture). On answers with its id. */
   capture?: (on: boolean) => Promise<{ object?: number } | null | undefined | void> | void;
@@ -199,7 +199,7 @@ const NO_GESTURE = { grab: false, grabPinch: false, grabFist: false, move: false
 const clamp = (n: number, lo = 0.04, hi = 0.96) => Math.max(lo, Math.min(hi, n));
 /** The set of a copy's turntable that is showing, in capture order: the round set (the front first), or the turned-over set. */
 export const replicaViews = (r: Replica): ReplicaSide[] => r.showing === 'back' && r.over.length ? r.over : [r.front, ...r.sides];
-/** The view of a copy shown now (what Ty sees, and what TAI looks at). */
+/** The view of a copy shown now (what Ty sees, and what TIA looks at). */
 export const shownSide = (r: Replica): ReplicaSide => (r.showing === 'back' && r.over.length ? r.over[r.overIndex] : [r.front, ...r.sides][r.sideIndex]) ?? r.front;
 /** Where the turntable is: view `index` (from 1) of `of` in the set showing, `over` when that is the turned-over set, and how many views the copy has in all. */
 export function turntableOf(r: Replica): { index: number; of: number; over: boolean; views: number; hasOver: boolean } {
@@ -214,7 +214,7 @@ export function turntableLine(r: Replica): string {
 }
 let ids = 0;
 
-/** TAI's first answer → a short name and the parts he names. Lenient: no name is better than a wrong one. */
+/** TIA's first answer → a short name and the parts she names. Lenient: no name is better than a wrong one. */
 export function readAnswer(text: string): { name: string | null; parts: string[] } {
   const clean = text.replace(/\s+/g, ' ').trim();
   const first = (clean.split(/(?<=[.!?])\s/)[0] ?? '').replace(/^(?:name\s*:\s*)/i, '')
@@ -473,14 +473,14 @@ export class ReplicaStage {
     else this.set({ shelf: this.st.shelf.filter(r => r.id !== id) });
   }
 
-  /* ── enlarge: for Ty to see. TAI does not look unless Ty asks with one of the panel's buttons. ── */
+  /* ── enlarge: for Ty to see. TIA does not look unless Ty asks with one of the panel's buttons. ── */
   expand() {
     const rep = this.st.stage;
     if (!rep || this.st.expanded) return;
     if (rep.scale < ENLARGE_AT) this.patchReplica(rep.id, { scale: ENLARGE_AT });
     this.set({ expanded: true, loupe: null, line: null });
   }
-  /** Shrink it back. A look that TAI hasn't taken yet is withdrawn. */
+  /** Shrink it back. A look that TIA hasn't taken yet is withdrawn. */
   collapse() {
     if (!this.st.expanded) return;
     const rep = this.st.stage;
@@ -627,17 +627,17 @@ export class ReplicaStage {
     if (this.lookFor && lookState().operationId === this.lookOp && ['confirming', 'armed'].includes(lookState().phase)) (this.deps.discard ?? discardLook)('owner');
     this.lookFor = null;
   }
-  /** Ty asks TAI about the enlarged replica (one of the panel's buttons, or a callout): one look, with that question. */
+  /** Ty asks TIA about the enlarged replica (one of the panel's buttons, or a callout): one look, with that question. */
   async ask(text: string) {
     const rep = this.st.stage;
     if (!rep || !this.st.expanded) return;
-    const side = this.side(rep), why = this.tai ? this.tai.unavailable() : 'Start a conversation with TAI and he can look at it.', first = !rep.notes;
+    const side = this.side(rep), why = this.tai ? this.tai.unavailable() : 'Start a conversation with TIA and she can look at it.', first = !rep.notes;
     const fail = (phase: 'unavailable' | 'failed', detail: string) => this.patchReplica(rep.id, { look: { phase, detail } });
     // v6.8.8 U3 (3a). Cause: only the panel's buttons checked Ty's switch (DeskLab.tsx onAsk); a callout pressed on an
     // enlarged copy (sayMore) came straight here and looked with the switch off. The check is here now, for every caller.
     if (!(this.deps.allowed ?? deskSeeAllowed)()) { this.record('replica-look', { sent: false, unavailable: true, expanded: this.st.expanded, first, asked: true }); return fail('unavailable', SWITCH_OFF_LINE); }
     if (why) { this.record('replica-look', { sent: false, unavailable: true, expanded: this.st.expanded, first, asked: true }); return fail('unavailable', why); }
-    if (!side.sha256) return fail('unavailable', 'This copy came back from your kept objects, so TAI has the notes he made then.');
+    if (!side.sha256) return fail('unavailable', 'This copy came back from your kept objects, so TIA has the notes she made then.');
     this.patchReplica(rep.id, { look: { phase: 'looking' } });
     try {
       this.record('replica-look', { sent: true, unavailable: false, expanded: this.st.expanded, first, asked: true });
@@ -648,7 +648,7 @@ export class ReplicaStage {
       if (this.st.stage?.id !== rep.id || !this.st.expanded) { void discardCapture(capture.imageRef).catch(() => undefined); return; }
       // One look operation, run by the host for the owner (no "Show TAI this image" card): the same path a spoken look takes.
       const operationId = requestLook('camera', text, { direct: true });
-      if (!(this.deps.show ?? showCapture)(capture, { targetLabel: 'the object you lifted', operationId })) return fail('failed', 'The picture expired before TAI could look. Ask again.');
+      if (!(this.deps.show ?? showCapture)(capture, { targetLabel: 'the object you lifted', operationId })) return fail('failed', 'The picture expired before TIA could look. Ask again.');
       this.lookOp = operationId; this.lookFor = rep.id;
       await (this.deps.confirm ?? confirmLook)({ question: text });
       try { this.deps.onLook?.(rep); } catch { /* a record never breaks the look */ }
@@ -656,10 +656,10 @@ export class ReplicaStage {
       noteReplacingCause('desk-event');   // v6.8.7.4 D0 (D1.7: nothing while a reply is speaking; the ask waits for it)
       await this.tai!.ask(text);
     } catch (e) {
-      fail('failed', `TAI couldn’t look: ${String((e as Error)?.message ?? e).slice(0, 160)}`);
+      fail('failed', `TIA couldn’t look: ${String((e as Error)?.message ?? e).slice(0, 160)}`);
     }
   }
-  /** A callout was pressed: TAI says more about that part or that text. */
+  /** A callout was pressed: TIA says more about that part or that text. */
   sayMore(calloutId: string) {
     const c = this.st.stage?.callouts.find(x => x.id === calloutId);
     if (c && this.st.expanded) void this.ask(c.kind === 'text' ? `Tell me more about the text “${c.label}” on this object.` : `Tell me more about the ${c.label} on this object.`);
@@ -671,7 +671,7 @@ export class ReplicaStage {
     const add = labels.map(l => l.trim().slice(0, 40)).filter(l => l.length >= 2 && !have.has(l.toLowerCase()) && have.add(l.toLowerCase())).slice(0, 4).map((label, i) => ({ id: `${kind}-${rep.callouts.length + i}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, kind }));
     if (add.length) this.patchReplica(id, { callouts: [...rep.callouts, ...add].slice(0, 8) });
   }
-  /** The look path's own state: TAI's answer (or why not) for the look this stage started. */
+  /** The look path's own state: TIA's answer (or why not) for the look this stage started. */
   private onLook(s: LookState) {
     const id = this.lookFor;
     if (!id || s.operationId !== this.lookOp) return;
@@ -685,12 +685,12 @@ export class ReplicaStage {
       this.addCallouts(id, read.parts, 'part');
     } else if (s.phase === 'refused' || s.phase === 'failed' || s.phase === 'cancelled' || s.phase === 'discarded') {
       this.lookFor = null;
-      if (rep.look.phase === 'looking') this.patchReplica(id, { look: s.phase === 'discarded' || s.phase === 'cancelled' ? { phase: 'none' } : { phase: 'failed', detail: s.detail ?? 'TAI couldn’t look at it.' } });
+      if (rep.look.phase === 'looking') this.patchReplica(id, { look: s.phase === 'discarded' || s.phase === 'cancelled' ? { phase: 'none' } : { phase: 'failed', detail: s.detail ?? 'TIA couldn’t look at it.' } });
     }
   }
 
   /* ── the seam for keeping objects (Gate 6) ── */
-  /** The enlarged replica as something that can be kept: its cut-out (and other side), TAI's name for it and his notes. */
+  /** The enlarged replica as something that can be kept: its cut-out (and other side), TIA's name for it and her notes. */
   expandedReplica(): { id: string; front: Uint8Array; views: Array<{ png: Uint8Array; over: boolean }>; name: string | null; notes: string | null } | null {
     const r = this.st.stage;
     return r ? { id: r.id, front: r.front.png, views: turntableViews(r), name: r.name, notes: r.notes } : null;

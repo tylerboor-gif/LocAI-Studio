@@ -14,8 +14,8 @@ import { ttsLauncher, until } from '../support/v6861-tts-launcher';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createAppleSpeechAdapter, launcherSpeechBridge, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
-import { armAmbient, disarmAmbient, getAmbient, resetAmbientForTests, loadWakeSetup, saveWakeSetup, DEFAULT_WAKE_PHRASES } from '../../src/utils/tai/ambient/ambient';
-import { beginWakeTest, clearWakeTest, wakeTestTally, wakeTestSummary, noteWakeTestEvent } from '../../src/utils/tai/ambient/wakeTest';
+import { armAmbient, armedPhrases, disarmAmbient, getAmbient, resetAmbientForTests, loadWakeSetup, saveWakeSetup, DEFAULT_WAKE_PHRASES } from '../../src/utils/tai/ambient/ambient';
+import { beginWakeTest, clearWakeTest, wakeTestTally, wakeTestSummary, noteWakeTestEvent, nothingHeardLine } from '../../src/utils/tai/ambient/wakeTest';
 import { PERSONA_RECORD, personaNamePattern, personaSelfNames, personaVoice, setPersonaVoice } from '../../src/utils/tai/personaRecord';
 import { auditionSentences, auditionVoice, resetAuditionsForTests } from '../../src/utils/tai/voiceAudition';
 import { resetSayForTests } from '../../src/utils/tai/triggers/sayAloud';
@@ -34,8 +34,9 @@ proves({ claim: ['v688.t.one_persona_record'], id: 'v688.t.record_names_pronoun_
   for (const w of ['tia', 'tai', 'tie', 'thai', 'tye', 'tay']) assert.ok(heard.test(w), w);
   assert.ok(!heard.test('ty'), '"ty" is Ty');
   assert.ok(new RegExp(`^(?:${personaNamePattern(['ty'])})$`).test('ty'), 'a site may add its own');
-  // Until Ty's wake test, the armed default stays "Hey TAI"; the test arms with "Hey TIA".
-  assert.deepEqual([...DEFAULT_WAKE_PHRASES], ['Hey TAI', 'TAI']); assert.equal(PERSONA_RECORD.wakeTestPhrase, 'Hey TIA');
+  // Item 10 (after Ty's wake test, 11-22): "Hey TIA" is the armed default; the recognizer's spelling is "tia" and nothing else.
+  assert.deepEqual([...DEFAULT_WAKE_PHRASES], ['Hey TIA', 'TIA']); assert.equal(PERSONA_RECORD.wakeTestPhrase, 'Hey TIA');
+  assert.deepEqual([...PERSONA_RECORD.spellings], ['tia']); assert.ok(!heard.test('he') && !heard.test('tea'));
   // Her voice is one stored choice.
   setPersonaVoice(null); assert.equal(personaVoice(), null);
   setPersonaVoice('pocket:vera'); assert.equal(personaVoice(), 'pocket:vera');
@@ -142,6 +143,7 @@ await provesAsync({ claim: ['v688.t.wake_test_counts_on_screen_only'], id: 'v688
     assert.equal(t.wakes, 2);
     assert.deepEqual(t.misses, [{ stub: 'te', greeted: true }, { stub: 's', greeted: false }, { stub: 'ti', greeted: true }]);
     assert.equal(wakeTestSummary(t), 'Wake test, “Hey TIA”: woke 2, did not wake 3 (hey te…, s…, hey ti…)');
+    assert.equal(wakeTestSummary(t, false), 'Wake test, “Hey TIA” (echo cancellation off): woke 2, did not wake 3 (hey te…, s…, hey ti…)');
     // Nothing was answered: no turn reached the brain or the conversation, and nothing was spoken.
     await new Promise(r => setTimeout(r, 150));
     assert.deepEqual(said, []); assert.equal(c.getSnapshot().turns.length, 0);
@@ -161,15 +163,22 @@ await provesAsync({ claim: ['v688.t.wake_test_counts_on_screen_only'], id: 'v688
     await c.stop(); await disarmAmbient('owner');
     assert.equal(getAmbient().wakeTest, false);
     beginWakeTest('Hey TIA'); assert.equal(wakeTestTally()!.misses.length, 0, 'the next run starts clean');
+    // A test that counted nothing says it heard nothing, and names echo cancellation first when it is on.
+    assert.equal(wakeTestSummary(wakeTestTally()!, true), 'Wake test, “Hey TIA” (echo cancellation on): heard nothing');
+    assert.match(nothingHeardLine(true), /^It heard nothing\. Echo cancellation is on: switch it off/); assert.match(nothingHeardLine(false), /^It heard nothing\. Check that the right microphone/);
   } finally { await W.close(); }
 });
 
 proves({ claim: ['v688.t.wake_phrases_saved'], id: 'v688.t.wake_phrases_and_minutes_survive_a_reopen', evidence: ['production-behavior'], sourceRef: 'ambient.ts loadWakeSetup / saveWakeSetup (prefsStore)' }, () => {
-  assert.deepEqual(loadWakeSetup(), { phrases: 'Hey TAI, TAI', minutes: 30 });
+  assert.deepEqual(loadWakeSetup(), { phrases: 'Hey TIA, TIA', minutes: 30 });
+  // A setup saved as the old defaults reads as the new ones; a list Ty wrote himself is kept as he wrote it.
+  saveWakeSetup({ phrases: 'Hey TAI, TAI', minutes: 30 }); assert.equal(loadWakeSetup().phrases, 'Hey TIA, TIA');
+  saveWakeSetup({ phrases: 'Hey TAI', minutes: 30 }); assert.equal(loadWakeSetup().phrases, 'Hey TAI');
+  assert.deepEqual(armedPhrases('Hey TIA, Ty, Computer'), ['Hey TIA', 'Computer'], '"Ty" alone never wakes her; no "Hey Ty" is added');
   saveWakeSetup({ phrases: 'Hey TIA, Hey Tea', minutes: 45 });
   assert.deepEqual(loadWakeSetup(), { phrases: 'Hey TIA, Hey Tea', minutes: 45 });
   saveWakeSetup({ phrases: '   ', minutes: 9999 });
-  assert.deepEqual(loadWakeSetup(), { phrases: 'Hey TAI, TAI', minutes: 30 }, 'an empty list or an impossible time reads as the defaults');
+  assert.deepEqual(loadWakeSetup(), { phrases: 'Hey TIA, TIA', minutes: 30 }, 'an empty list or an impossible time reads as the defaults');
 });
 
 finishEvidenceSuite();

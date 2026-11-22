@@ -67,7 +67,7 @@ await provesAsync({ claim: ['v6866.desk_look'], id: 'v6866.desk.desk_view_first_
   assert.ok(kinds.length > 2 && kinds.every(k => k.startsWith('desk:')), `every visual stage is the desk kind: ${kinds.join(', ')}`);
   for (const stage of ['requested', 'capturing', 'sending', 'done']) assert.ok(kinds.includes(`desk:${stage}`), `desk stage ${stage}`);
   assert.equal(lookState().subject, 'desk');
-  assert.match(systems.at(-1)!, /one still of the owner's desk from "Desk View \(iPhone\)"/); assert.match(systems.at(-1)!, /For a desk:/);
+  assert.match(systems.at(-1)!, /one still of the boss's desk from "Desk View \(iPhone\)"/); assert.match(systems.at(-1)!, /For a desk:/);
   assert.equal(receipt?.image?.subject, 'desk'); assert.equal(receipt?.image?.source, 'camera'); assert.equal(receipt?.image?.consent, 'camera-look');
   // An ordinary camera look is unchanged: camera kind, camera instruction, no subject.
   const kinds2: string[] = [];
@@ -85,7 +85,7 @@ await provesAsync({ claim: ['v6866.desk_look'], id: 'v6866.desk.desk_camera_fall
   // The owner chose the USB webcam as the desk camera: it is used, still as a desk look.
   q = await fresh([BUILT_IN, USB]); setLookPreferredTarget('desk', { id: USB.id, label: USB.label });
   assert.equal(await q.respond("What's on my desk?", { turnIndex: 2, origin: 'typed', sessionId: 's' }), 'A notebook and a mug.');
-  assert.deepEqual(captures, [{ source: 'camera', deviceId: 'usb-1' }]); assert.match(systems.at(-1)!, /owner's desk from "Logitech C960"/);
+  assert.deepEqual(captures, [{ source: 'camera', deviceId: 'usb-1' }]); assert.match(systems.at(-1)!, /boss's desk from "Logitech C960"/);
   // Desk View, when offered, still wins over the chosen desk camera.
   q = await fresh([USB, DESK]); setLookPreferredTarget('desk', { id: USB.id, label: USB.label });
   await q.respond('look at my desk', { turnIndex: 3, origin: 'typed', sessionId: 's' });

@@ -9,6 +9,7 @@
 // conversation, within that time, quits it, gracefully. Anything else, or a yes after it, drops it. LocAI's own parts and the Finder are never offered. "Quit" is said only when the app is really gone.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
+import { personaWrittenNamePattern } from '../personaRecord';
 import { macReading, quitAsk, quitConfirm, quitDecline } from './client';
 import { timedWait } from '../telemetry/turnTimings';
 
@@ -21,9 +22,12 @@ export function macQuestion(text: string): boolean {
     || /\b(which|what) apps? (are|is) (using|taking|eating) (the most|so much|all)\b/.test(t)
     || /\bhow('s| is) (my|the|this) (mac|computer|laptop) (doing|holding up)\b/.test(t);
 }
+// v6.8.8 Gate T (item 8): her name comes from the persona record (TIA as well as TAI).
+const HER = personaWrittenNamePattern();
+const QUIT = new RegExp(`^(?:hey (?:${HER}),? )?(?:please |(?:${HER}),? )?(?:can you |could you |would you )?(?:please )?quit ([a-z0-9][\\w .'&+-]{0,40}?)(?: app| for me| now| please)*[.!?]*$`, 'i');
 /** "Quit Safari", "can you quit Google Chrome please": the app as said, or null. Pure. */
 export function quitRequest(text: string): string | null {
-  const m = /^(?:hey tai,? )?(?:please |tai,? )?(?:can you |could you |would you )?(?:please )?quit ([a-z0-9][\w .'&+-]{0,40}?)(?: app| for me| now| please)*[.!?]*$/i.exec(text.trim());
+  const m = QUIT.exec(text.trim());
   const app = m?.[1]?.trim();
   return app && !/^(it|that|this|everything|all|now)$/i.test(app) ? app : null;
 }

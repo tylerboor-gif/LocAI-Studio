@@ -1,6 +1,6 @@
 // ── senses/deskLab.ts (v6.8.6.6 Gate 6) — the Desk Lab: Ty's hand-tracking workbench in Test Lab ───────────────────────
 //
-// Not TAI watching. A run starts only from the Desk Lab's Start button: a per-use `desk-lab` grant (purpose set by the
+// Not TIA watching. A run starts only from the Desk Lab's Start button: a per-use `desk-lab` grant (purpose set by the
 // launcher), then LocAI Senses' `handPose.track` streams, per analysed frame, up to two hands of 21 joints (v6.8.7.3 D6: the
 // joints only; the page shows the camera with its own live video, or with Senses' fallback preview, see deskPicture.ts).
 // Nothing is saved, nothing leaves the Mac, nothing goes to a model; no standing consent
@@ -95,14 +95,14 @@ export async function deskPointAt(x: number, y: number, avoid: [number, number] 
   try { return await deskOp<DeskObjectInfo>({ do: 'point', x, y, ...(avoid ? { avoid } : {}) }, 8000); }
   catch { return { id: -1, found: false, reason: 'vision-failed', fromInstance: false, instances: 0, inside: 0, cover: 0, score: 0, picture: false }; }
 }
-/** v6.8.7.3 D11: the work area as TAI sees it. LocAI Senses pictures the desk now, crops it to the work area and draws each
+/** v6.8.7.3 D11: the work area as TIA sees it. LocAI Senses pictures the desk now, crops it to the work area and draws each
  *  tag's number beside its object (`tags`: [number, x, y], 0–1 of the frame). The picture stays in LocAI Senses under the id
  *  returned (fetched like an object's picture, objectLift `lift {object}`); null when there is none. */
 export async function deskLookPicture(tags: Array<[number, number, number]>): Promise<number | null> {
   try { const r = await deskOp<{ found?: boolean; picture?: number }>({ do: 'look', tags }, 8000); return r.found === true && typeof r.picture === 'number' ? r.picture : null; }
   catch { return null; }
 }
-/** D11: ask LocAI Senses to hold hand analysis at the resting rate while TAI's model reads a desk picture (and to let go after). */
+/** D11: ask LocAI Senses to hold hand analysis at the resting rate while TIA's model reads a desk picture (and to let go after). */
 export const deskYield = (on: boolean) => deskOp<{ yielding: boolean }>({ do: 'yield', on }, 4000).then(() => undefined, () => undefined);
 /** v6.8.8 D1R, a capture from the hand: on, LocAI Senses makes a tracker of what a hand holds (no desk event, no size
  *  at rest) and answers with its own id for it (`object`); off ends it. Never throws (null when LocAI Senses did not answer). */

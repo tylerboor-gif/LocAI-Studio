@@ -1,0 +1,177 @@
+// v6.8.8 Gate T, items 4 to 8: she is TIA and Ty is the boss in what the models are told; no "checked" in either persona;
+// memory frames say the boss, stored ones are rewritten once, and the frame is still found by shape; the names recall never
+// counts are set from the record; more acknowledgment lines; a job started from a settings button is never spoken; every
+// matcher that hears her name takes it from the record (TIA as well as TAI). $0, no network.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createServer } from 'node:http';
+import { personaFor, TAI_PERSONA, HANDOVER_HEADER, QWEN_TURN_NOTE_HEADER } from '../../src/utils/tai/persona';
+import { TAI_REQUIRED_BOUNDARIES } from '../../src/utils/tai/behaviorContract';
+import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
+import { fullCapabilityFacts, compactCapabilityFacts } from '../../src/utils/tai/capabilities/personaFacts';
+import { resolveTaiCapabilities, type ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
+import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
+import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
+import { resetInstructionOverridesForTests } from '../../src/utils/instructions/store';
+import { PERSONA_RECORD, personaSelfNames } from '../../src/utils/tai/personaRecord';
+import { learnFromOwnerText } from '../../src/utils/tai/memory/learner';
+import { OWNER_FRAME } from '../../src/utils/tai/memory/packer';
+import { memorySearch, setMemoryTransportForTests } from '../../src/utils/tai/memory/client';
+import { QWEN_OWNER_LABEL } from '../../src/utils/tai/qwenResponder';
+import { ACK_LINES, ALL_ACK_LINES, chooseAckLine } from '../../src/utils/tai/floor/acknowledgment';
+import { BRIDGE_LINES } from '../../src/utils/tai/brains/cloudPrompt';
+import { createJobQueue, type Job } from '../../src/utils/tai/jobs/queue';
+import { deliverJob } from '../../src/utils/tai/jobs/conversation';
+import { speaksUpAboutJob } from '../../src/utils/tai/standing/live';
+import { scheduleHandoverNote } from '../../src/utils/tai/memory/handoverNote';
+import { shortcutRequest } from '../../src/utils/tai/shortcutIntents';
+import { navigationRequest } from '../../src/utils/tai/navIntent';
+import { quitRequest } from '../../src/utils/tai/standing/macTurn';
+import { scribeStartRequest } from '../../src/utils/tai/scribe/scribeIntent';
+import { smallTalk } from '../../src/utils/tai/router/router';
+import { createMemoryStore, memoryParts, wordSimilarity } from '../../scripts/tai-store/memory.mjs';
+import { NOTICE_INSTRUCTIONS } from '../../scripts/tai-store/noticer.mjs';
+import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+
+const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version: '1', operations: [] as string[], readiness: 'ready', readinessReason: '', permission: 'not-required', ...extra });
+resetShortcutPrefsForTests(); resetInstructionOverridesForTests();
+const inputs = (): ResolverInputs => ({ asOf: 1, native: { apps: { senses: { state: 'ready', modules: [mod('calendar', { operations: ['upcoming', 'create', 'deleteCreated'], permission: { calendar: 'granted' } }), mod('spotlight', { operations: ['search'] }), mod('shortcuts', { operations: ['list', 'run'] }), mod('imageSource', { operations: ['look'] }), mod('language', { operations: ['entities'] })] } } },
+  consent: { capabilities: [{ id: 'calendar-read', kind: 'standing', armed: true }, { id: 'spotlight', kind: 'standing', armed: true, scopes: ['/Users/o'] }] as never[] }, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS },
+  reserved: { 'TAI Save to Notes': true, 'TAI Read Note': true, 'TAI Cloud': true, 'TAI ChatGPT': true }, navigator: true });
+const snap = resolveTaiCapabilities(inputs());
+const personas = Object.values(BRAIN_MANIFESTS).map(brain => ({ brain, p: personaFor(brain, undefined, brain.persona === 'compact' ? compactCapabilityFacts(snap) : fullCapabilityFacts(snap), 'Likes short answers.') }));
+
+proves({ claim: ['v688.t.she_is_tia_and_ty_is_the_boss'], id: 'v688.t.identity_and_boss_in_every_persona', evidence: ['production-behavior'], sourceRef: 'persona.ts TAI_PERSONA.identity + renderPersona, capabilities/personaFacts.ts, behaviorContract.ts, qwenResponder.ts QWEN_OWNER_LABEL' }, () => {
+  // The identity sentence names her and Ty as the record does, and says how often "boss" is for.
+  assert.ok(TAI_PERSONA.identity.startsWith(`You are ${PERSONA_RECORD.writtenName}, the conversational voice of LocAI, ${PERSONA_RECORD.boss.name}'s private workspace.`));
+  assert.match(TAI_PERSONA.identity, new RegExp(`Call ${PERSONA_RECORD.boss.name} ${PERSONA_RECORD.boss.address}, but only now and then\\.`));
+  for (const { brain, p } of personas) {
+    assert.ok(p.text.startsWith(TAI_PERSONA.identity), `${brain.id}: opens with the identity`);
+    assert.doesNotMatch(p.text, /\bowner\b/i, `${brain.id}: never "the owner"`);
+    assert.match(p.text, /\bthe boss\b/, `${brain.id}: says the boss`);
+    assert.doesNotMatch(p.text, /You are TAI\b/);
+    // A place keeps TAI: the settings she is told about, the shortcut names.
+    assert.doesNotMatch(p.text, /TIA’s settings|TIA Cloud|TIA Save to Notes/);
+  }
+  assert.match(TAI_REQUIRED_BOUNDARIES, /the boss’s style never authorizes/);
+  assert.match(HANDOVER_HEADER, /^TIA's own note about the boss/); assert.match(QWEN_TURN_NOTE_HEADER, /not the boss's words/);
+  assert.equal(QWEN_OWNER_LABEL, 'The boss asks: ');
+  assert.match(NOTICE_INSTRUCTIONS, /one thing the boss said to TIA/); assert.doesNotMatch(NOTICE_INSTRUCTIONS, /owner|TAI/);
+});
+
+proves({ claim: ['v688.t.no_checked_in_the_persona'], id: 'v688.t.neither_persona_says_checked', evidence: ['production-behavior'], sourceRef: 'persona.ts truthfulness + capabilities/personaFacts.ts lc.truth, rendered full and compact' }, () => {
+  // Cause E again (Ty's tai-mwqvf338-iqttmd: "thanks" → "Checked: preheating a cast iron pan."): the word a rule restricts is
+  // the word a small model repeats. Neither rendering carries it, in any brain.
+  for (const { brain, p } of personas) assert.doesNotMatch(p.text, /checked/i, `${brain.id} (${brain.persona})`);
+  assert.ok(personas.some(x => x.brain.persona === 'compact') && personas.some(x => x.brain.persona === 'full'));
+  // The rule itself is still there, said without the word.
+  const compact = compactCapabilityFacts(snap).find(f => f.id === 'lc.truth')!.sentence;
+  assert.match(compact, /Only say LocAI looked at or did something when it did\./);
+  assert.match(TAI_PERSONA.truthfulness, /Say an action ran only if LocAI reports it; else say so\./);
+});
+
+await provesAsync({ claim: ['v688.t.memory_frames_say_the_boss'], id: 'v688.t.frames_new_and_stored_and_found_by_shape', evidence: ['production-behavior'], sourceRef: 'memory/learner.ts, memory/packer.ts OWNER_FRAME, tai-store/memory.mjs migration + correct + memoryParts + STOP, memory/client.ts memorySearch{selfNames} → tai-store noteSelfNames' }, async () => {
+  assert.equal(learnFromOwnerText('Remember that my snare is a Ludwig Black Beauty.')!.text, 'The boss said: "my snare is a Ludwig Black Beauty"');
+  assert.equal(OWNER_FRAME, 'The boss told you: ');
+  // M2b's frame-by-shape check finds the new frame and the old one.
+  for (const frame of ['The boss said', 'The owner said', 'The boss corrected TIA', 'The owner corrected TAI'])
+    assert.deepEqual(memoryParts({ source: 'tai-learned', text: `${frame}: "my snare is a Ludwig"` }), { own: 'my snare is a Ludwig', frame });
+  // The frame's words never make two memories alike (the keyword and near-duplicate paths, which do not use the tagger).
+  assert.equal(wordSimilarity('The boss said: "my snare is a Ludwig"', 'The boss said: "Genelec monitors in the studio"'), 0);
+
+  // Stored memories framed the old way are rewritten once, when the store opens after this build.
+  const dir = mkdtempSync(join(tmpdir(), 'locai-gate-t-memory-'));
+  let store = createMemoryStore({ dir });
+  const mk = (text: string, source = 'tai-learned') => store.put({ text, kind: 'fact', source, sourceRefs: [] }, { by: source === 'owner' ? 'owner' : 'tai' }).memory.id as string;
+  const ids = { said: mk('The owner said: "my snare is a Ludwig Black Beauty"'), name: mk("The owner's name is Ty."), prefers: mk('The owner prefers short answers.'), corrected: mk('The owner corrected TAI: dinner is at seven'),
+    mine: mk('The owner of the studio next door is Sam.', 'owner'), plain: mk('The ownership papers are in the blue folder.') };
+  const path = store.path as string; store.close();
+  // Put the store back to the version before the rewrite, as Ty's is today, and open it again.
+  const db = new DatabaseSync(path), v = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+  db.exec(`PRAGMA user_version = ${v - 1}`); db.close();
+  store = createMemoryStore({ dir });
+  const text = (id: string) => store.get(id).text as string;
+  assert.equal(text(ids.said), 'The boss said: "my snare is a Ludwig Black Beauty"');
+  assert.equal(text(ids.name), "The boss's name is Ty."); assert.equal(text(ids.prefers), 'The boss prefers short answers.');
+  assert.equal(text(ids.corrected), 'The boss corrected TIA: dinner is at seven');
+  assert.equal(text(ids.mine), 'The owner of the studio next door is Sam.', 'Ty’s own memory is his words: untouched');
+  assert.equal(text(ids.plain), 'The ownership papers are in the blue folder.', 'only the frame is rewritten');
+  // Opening again changes nothing more.
+  store.close(); store = createMemoryStore({ dir }); assert.equal(text(ids.said), 'The boss said: "my snare is a Ludwig Black Beauty"');
+
+  // selfNames is set from the record: each recall carries the names, and the store keeps them.
+  const server = createServer((req, res) => { void store.handle(new URL(req.url ?? '/', 'http://127.0.0.1'), req, (code: number, body: unknown) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); }); });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`, realFetch = globalThis.fetch;
+  setMemoryTransportForTests(((input: RequestInfo | URL, init?: RequestInit) => realFetch(String(input).replace(/^\/launcher/, base), init)) as typeof fetch);
+  const names = async () => (await (await realFetch(`${base}/tai/memory/self-names`, { headers: { 'X-LocAI-Client': 'locai-app' } })).json() as { names: string[] }).names;
+  assert.deepEqual(await names(), [], 'nothing set it before');
+  await memorySearch({ text: 'what snare do I use', limit: 3 });
+  assert.deepEqual(await names(), ['TIA', 'TAI', 'Ty', 'boss']); assert.deepEqual(await names(), personaSelfNames());
+  setMemoryTransportForTests(null);
+  await new Promise<void>(r => server.close(() => r())); store.close();
+});
+
+proves({ claim: ['v688.t.more_ways_to_say_one_moment'], id: 'v688.t.ack_and_bridge_lines_added_rotation_unchanged', evidence: ['production-behavior'], sourceRef: 'floor/acknowledgment.ts ACK_LINES.thinking, chooseAckLine; brains/cloudPrompt.ts BRIDGE_LINES' }, () => {
+  for (const l of ['Give me a second.', 'Hmm, let me think.', 'Okay, one sec.', 'Let me work that out.']) { assert.ok(ACK_LINES.thinking.includes(l), l); assert.ok(ALL_ACK_LINES.includes(l), 'voiced ahead with the rest'); }
+  for (const l of ['Hang on, let me dig into that.', 'Let me think that one through properly.']) assert.ok(BRIDGE_LINES['apple-cloud'].includes(l), l);
+  assert.equal(ACK_LINES.thinking.length, 7); assert.equal(BRIDGE_LINES['apple-cloud'].length, 5);
+  // Rotation: seven turns say seven different lines, and never the same line twice running.
+  const said: string[] = []; let last: string | null = null;
+  for (let i = 0; i < 14; i++) { const c = chooseAckLine('thinking', last); assert.notEqual(c.text, last); last = c.text; said.push(c.text); }
+  assert.equal(new Set(said.slice(0, 7)).size, 7);
+});
+
+await provesAsync({ claim: ['v688.t.settings_job_is_never_spoken'], id: 'v688.t.rewrite_now_is_shown_not_said', evidence: ['production-behavior'], sourceRef: 'jobs/queue.ts Job.fromSettings; jobs/conversation.ts deliverJob; standing/live.ts speak-up filter; memory/handoverNote.ts scheduleHandoverNote({ asked })' }, async () => {
+  const queue = createJobQueue({});
+  const h = queue.submit<string>({ kind: 'handover-note', title: 'Writing my note for next time', origin: 'conversation', heavy: false, fromSettings: true }, async () => 'ok', { result: () => "Note written (Apple's on-device model)." });
+  await h.done;
+  const job = queue.get(h.job.id) as Job;
+  assert.equal(job.state, 'done'); assert.equal(job.fromSettings, true); assert.equal(job.origin, 'conversation', 'still Ty’s job in the queue: not held back as idle work');
+  // The speak-up path's own condition (standing/live.ts): this job is not one it speaks.
+  assert.equal(speaksUpAboutJob(job, false), false);
+  assert.equal(speaksUpAboutJob({ ...job, fromSettings: undefined }, false), true, 'a job Ty asked for in conversation still is');
+  // Nor is it said into a live conversation: it is marked shown, and seen.
+  let said = 0;
+  const how = await deliverJob(job, { queue, say: async () => { said++; return true; }, conversation: () => ({ live: true, replyActive: false, ownerSpeaking: false, sessionId: null }) } as never);
+  assert.equal(how, 'board'); assert.equal(said, 0);
+  assert.equal(queue.get(job.id)!.seen, true);
+  // The button's own path: "Rewrite now" (asked) submits its job marked that way; TIA's own idle pass does not.
+  const q2 = createJobQueue({});
+  await scheduleHandoverNote({ jobs: q2, asked: true, idle: async () => undefined });
+  assert.equal(q2.jobs()[0].fromSettings, true); assert.equal(q2.jobs()[0].origin, 'conversation');
+  const q3 = createJobQueue({});
+  await scheduleHandoverNote({ jobs: q3, idle: async () => false });
+  assert.equal(q3.jobs()[0]?.fromSettings, undefined); assert.equal(q3.jobs()[0]?.origin, 'heartbeat');
+});
+
+proves({ claim: ['v688.t.she_hears_tia_and_tai'], id: 'v688.t.every_name_matcher_reads_the_record', evidence: ['production-behavior'], sourceRef: 'shortcutIntents.ts LEAD, navIntent.ts, standing/macTurn.ts, scribe/scribeIntent.ts NAME, router/router.ts SMALL_TALK; Voice/Ambient.swift tiaSpellings, taiSpellings; fixture-broker.mjs' }, () => {
+  for (const her of ['TIA', 'Tia', 'TAI', 'tai']) {
+    assert.deepEqual(shortcutRequest(`Hey ${her}, run my Morning Brief shortcut`), { kind: 'run', query: 'Morning Brief', input: null, explicit: true }, her);
+    assert.equal((navigationRequest(`${her}, take me to Projects`) as { destination?: string }).destination, 'projects', her);
+    assert.equal(quitRequest(`Hey ${her}, quit Safari`), 'Safari', her);
+    assert.equal(quitRequest(`${her}, can you quit Safari please`), 'Safari', her);
+    assert.ok(scribeStartRequest(`${her}, take minutes`), her);
+    assert.ok(smallTalk(`thanks ${her}`) && smallTalk(`hey ${her}`) && smallTalk(`how's ${her}`) && smallTalk(`okay ${her}, good morning`), her);
+    assert.equal(smallTalk(`${her} what monitors do I use`), false, 'a question is not small talk');
+  }
+  // Ty's own name still tells Ty from her where the matcher always had it (scribe), and nowhere else.
+  assert.ok(scribeStartRequest('Ty, take minutes')); assert.ok(scribeStartRequest('All right, Todd, take minutes'));
+  assert.equal(quitRequest('Ty, quit Safari'), null); assert.equal(smallTalk('thanks ty'), false);
+});
+
+proves({ claim: ['v688.t.she_hears_tia_and_tai'], id: 'v688.t.voice_spelling_lists_are_the_records', evidence: ['source-static'], sourceRef: 'Voice/Ambient.swift tiaSpellings, taiSpellings; fixture-broker.mjs TIA_SPELLINGS, TAI_SPELLINGS; personaRecord.ts' }, () => {
+  // LocAI Voice's own lists (Swift cannot import the record) are the record's, and so are the Linux twin's.
+  const set = (src: string, name: string) => [...new RegExp(`${name}[^=\\n]*=\\s*(?:new Set\\()?\\[([^\\]]*)\\]`).exec(src)![1].matchAll(/["']([a-z]+)["']/g)].map(m => m[1]).sort();
+  const swift = readFileSync('scripts/tai-native/Voice/Ambient.swift', 'utf8'), twin = readFileSync('scripts/tai-native/fixture-broker.mjs', 'utf8');
+  assert.deepEqual(set(swift, 'static let tiaSpellings'), [...PERSONA_RECORD.spellings].sort());
+  assert.deepEqual(set(swift, 'static let taiSpellings'), [...PERSONA_RECORD.systemSpellings].sort());
+  assert.deepEqual(set(twin, 'const TIA_SPELLINGS'), [...PERSONA_RECORD.spellings].sort());
+  assert.deepEqual(set(twin, 'const TAI_SPELLINGS'), [...PERSONA_RECORD.systemSpellings].sort());
+});
+
+finishEvidenceSuite();

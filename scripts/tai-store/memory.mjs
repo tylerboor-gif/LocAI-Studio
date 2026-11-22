@@ -94,11 +94,18 @@ const MIGRATIONS = [
   // store's framing ("The owner said:"), which never count and tell recall which words name Ty or TAI.
   (db) => db.exec(`
     CREATE TABLE words (memory_id TEXT PRIMARY KEY, text_hash TEXT NOT NULL, own TEXT NOT NULL, frame TEXT NOT NULL DEFAULT '[]', tagger TEXT);`),
+  // v6.8.8 Gate T (item 4): Ty is "the boss" to her, never "the owner", and she is TIA. The frames the store wrote on what
+  // she learned ("The owner said: …", "The owner's name is …", "The owner prefers …", the noticer's "The owner …" sentences,
+  // "The owner corrected TAI: …") are rewritten once, here. Only the frame changes; Ty's own memories (source `owner`) and
+  // his words inside a frame are untouched. The changed text is embedded and tagged again by its hash, as an edit is.
+  (db) => db.exec(`
+    UPDATE memories SET text = 'The boss' || substr(text, 10) WHERE source = 'tai-learned' AND substr(text, 1, 10) IN ('The owner ', 'The owner''');
+    UPDATE memories SET text = 'The boss corrected TIA:' || substr(text, 24) WHERE source = 'tai-learned' AND substr(text, 1, 23) = 'The boss corrected TAI:';`),
 ];
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const words = (s) => String(s).toLowerCase().match(/[a-z0-9']+/g)?.filter(w => w.length > 2 && !STOP.has(w)) ?? [];
-const STOP = new Set(['the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'are', 'was', 'what', 'who', 'how', 'when', 'where', 'his', 'her', 'its', 'our', 'has', 'have', 'did', 'does', 'owner', 'said', 'tai']);
+const STOP = new Set(['the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'are', 'was', 'what', 'who', 'how', 'when', 'where', 'his', 'her', 'its', 'our', 'has', 'have', 'did', 'does', 'boss', 'said', 'tia']);
 const cosine = (a, b) => { let d = 0, na = 0, nb = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) { d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; } return na && nb ? d / Math.sqrt(na * nb) : 0; };
 const invalid = (m) => Object.assign(new Error(m), { code: 'invalid' });
 const SIM_STOP = new Set([...STOP, 'is', 'on', 'in', 'to', 'of', 'a', 'an', 'it', 'at', 'as', 'be', 'i', 'my', 'me', 'we']);
@@ -387,9 +394,9 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     if (old.tier === 'core' || old.source === 'tai-verified') return { corrected: false, reason: 'core' };
     const text = typeof replacement === 'string' ? replacement.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
     if (!text) { remove(old.id, { by: 'owner-correction' }); return { corrected: true, removed: true }; }
-    const id2 = `mem-${randomBytes(8).toString('hex')}`, t = now(), newText = `The owner corrected TAI: ${text}`;
+    const id2 = `mem-${randomBytes(8).toString('hex')}`, t = now(), newText = `The boss corrected TIA: ${text}`;
     db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, tier, category, subject, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id2, newText, old.kind, 'tai-learned', t, t, JSON.stringify(turnRef ? [`turn:${turnRef}`] : []), 'known', old.category, old.subject, 'You corrected what TAI had picked up.');
+      .run(id2, newText, old.kind, 'tai-learned', t, t, JSON.stringify(turnRef ? [`turn:${turnRef}`] : []), 'known', old.category, old.subject, 'You corrected what TIA had picked up.');
     logLearned('learned', id2, null, newText, 'owner-correction', turnRef);
     supersede(old.id, id2, 'owner-correction', turnRef, newText);
     const memory = get(id2); journal('put', { memory }); scheduleIndex([memory]);
@@ -565,6 +572,11 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     if (!Array.isArray(names) || names.length > 20 || !names.every(n => typeof n === 'string' && n.trim() && n.length <= 60)) throw invalid('names must be up to 20 short names.');
     setSetting('selfNames', names.map(n => n.trim()));
     return { names: setting('selfNames', []) };
+  }
+  /** v6.8.8 Gate T (item 4): the app sends the persona record's names with each recall; kept when valid and different. */
+  function noteSelfNames(names) {
+    if (!Array.isArray(names)) return;
+    try { const have = setting('selfNames', []); if (have.length !== names.length || have.some((n, i) => n !== names[i])) setSelfNames(names); } catch { /* names that are not valid change nothing */ }
   }
   /** The turn's content words, asked for alongside its embedding (null when tagging is not available here). */
   function tagTurn(text) {
@@ -744,7 +756,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       if (p === 'put') { json(200, put(body?.memory, { by: body?.by === 'tai' ? 'tai' : body?.by === 'verifier' ? 'verifier' : 'owner', turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'update') { json(200, { memory: update(String(body?.id ?? ''), { text: body?.text, kind: body?.kind }) }); return true; }
       if (p === 'remove') { json(200, remove(String(body?.id ?? ''))); return true; }
-      if (p === 'search') { json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null, about: typeof body?.about === 'string' ? body.about : null })); return true; }
+      if (p === 'search') { noteSelfNames(body?.selfNames); json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null, about: typeof body?.about === 'string' ? body.about : null })); return true; }
       if (p === 'used') { const memories = noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null }); json(200, { memories: [...memories], ...(memories.skipped ? { skipped: memories.skipped } : {}) }); return true; }
       // Gate M: the probe kit and the speed check open a window when they start and close it when they end.
       if (p === 'scripted') {

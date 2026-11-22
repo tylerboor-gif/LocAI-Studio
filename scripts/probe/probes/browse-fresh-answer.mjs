@@ -69,7 +69,7 @@ async function answer(ctx) {
   Object.assign(metrics, pageOutcomes(f.body?.docs ?? []));
   if (!docs.length) return { status: 'fail', code: 'NO_PAGE_READ', metrics };
   const data = docs.map((d, i) => `[W${i + 1}] <<<\n${String(d.text).slice(0, 1200)}\n>>>`).join('\n');
-  const prompt = `${data}\n\nThe owner asks: ${FRESH_QUESTION}`;
+  const prompt = `${data}\n\nThe boss asks: ${FRESH_QUESTION}`;
   // The web answer's count: instruction, question and each passage block in one countTokens call, with the app's wait.
   const countTexts = [INSTRUCTION, FRESH_QUESTION, ...docs.map((d, i) => `[W${i + 1}] <<<\n${String(d.text).slice(0, 1200)}\n>>>`)];
   const c0 = Date.now();

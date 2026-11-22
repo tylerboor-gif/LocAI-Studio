@@ -1,13 +1,13 @@
 // ── capabilities/verify.ts (v6.8.6.2 Gate E) — verification decides outcomes, not models ──────────────────────────────
 //
-// After an action ran (phase 2, after TAI's reply), its VerificationSpec's postcheck reads the world back through an
+// After an action ran (phase 2, after TIA's reply), its VerificationSpec's postcheck reads the world back through an
 // INDEPENDENT channel (a read capability, through the dispatcher) and a deterministic predicate (code, never a model)
 // decides the outcome:
 //   verified          the evidence was found exactly as expected
 //   unverified        the act reported success but the evidence was not found (never shown as success) — or no verifier
 //   failed            the act failed (or its evidence shows it failed)
 //   needs-owner-look  the evidence conflicts (a near match), or only model-judged evidence exists
-// `unverified` with a `retry` keeps re-checking in the background. TAI's spoken reply described the ACT; this module
+// `unverified` with a `retry` keeps re-checking in the background. TIA's spoken reply described the ACT; this module
 // never says "verified" before the check, and it raises at most one follow-up line, only when the outcome is not
 // Verified. Verified outcomes are silent.
 import { setActionState } from './actionState';
@@ -163,7 +163,7 @@ export const recordingIssueFor = (turnId: string | undefined | null) => turnId ?
 export function setRecordingIssue(i: RecordingIssue): void { recordingIssues.set(i.turnId, i); if (recordingIssues.size > 300) recordingIssues.delete(recordingIssues.keys().next().value!); changed(); }
 export function clearRecordingIssue(activityId: string): void { for (const [k, v] of recordingIssues) if (v.activityId === activityId) { recordingIssues.delete(k); changed(); } }
 
-/** The one line TAI says when an outcome is not Verified (never for Verified). Plain, about the act. */
+/** The one line TIA says when an outcome is not Verified (never for Verified). Plain, about the act. */
 export function followUpLine(c: Pick<TaiCapability, 'id' | 'title'>, outcome: VerificationOutcome): string | null {
   if (outcome === 'verified') return null;
   const what = c.id === 'minutes.notes-send' ? 'that note landed in Notes' : c.id === 'sense.calendar.create' ? 'that event is on your calendar' : c.id === 'minutes.project-save' ? 'the minutes are in the project' : `${c.title} worked`;

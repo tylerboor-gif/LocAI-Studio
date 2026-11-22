@@ -1,4 +1,4 @@
-// ── effectiveVoice.ts (v6.8.6.5 Checkpoint B fix) — the ONE place TAI's voice is decided ─────────────────────────────
+// ── effectiveVoice.ts (v6.8.6.5 Checkpoint B fix) — the ONE place TIA's voice is decided ─────────────────────────────
 //
 // Before: keep-ready and readiness read the saved choice (`voiceIds[mode]`). On a fresh start nothing is saved: the default
 // (Paul) was applied only after the voice list loaded, and that list loaded only when the dropdown opened (or when LocAI
@@ -29,7 +29,7 @@ export async function fetchPocketRoster(fetchImpl: typeof fetch = (...a) => fetc
  *  `none`: no voice could be resolved (no saved choice and Pocket's roster is unknown or has nothing installed). */
 export type VoiceSource = 'saved' | 'manifest-default' | 'first-installed' | 'system-default' | 'none';
 
-/** The voice TAI uses for a mode, and why. `systemDefaultChosen`: the owner picked "System default" after the default had been applied. */
+/** The voice TIA uses for a mode, and why. `systemDefaultChosen`: the owner picked "System default" after the default had been applied. */
 export function resolveEffectiveVoiceDetailed(o: { saved?: string | null; systemDefaultChosen?: boolean; roster?: PocketRoster | null }): { voiceId: string | null; source: VoiceSource } {
   // v6.8.6.6 Gate 5d: a saved Qwen3-TTS voice (removed) is no saved choice: the manifest default speaks.
   const saved = o.saved ? usableVoiceId(o.saved) : null;

@@ -4,7 +4,7 @@
 //   · a conversation is listening: its adapter passes every event here (tapSpeechEvent), and the automation reads them;
 //   · nobody is listening: the automation opens the stream itself and marks it as a short, releasable hold. If a
 //     conversation starts meanwhile, the hold is released at once and the conversation takes the stream over, so a
-//     reminder never stops TAI from hearing the owner.
+//     reminder never stops TIA from hearing the owner.
 export interface SpeechTapEvent { type: string; [k: string]: unknown }
 const taps = new Set<(e: SpeechTapEvent) => void>();
 export function onSpeechEvent(f: (e: SpeechTapEvent) => void): () => void { taps.add(f); return () => { taps.delete(f); }; }

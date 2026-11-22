@@ -1,8 +1,8 @@
 // ── contracts/capability.ts (v6.8.5 M2) — CapabilityContract v1 ──
-// A capability is one native broker module (or a LocAI-side ability) as TAI may use it. Its manifest comes live
+// A capability is one native broker module (or a LocAI-side ability) as TIA may use it. Its manifest comes live
 // from the broker; LocAI sees capabilities, never OS versions. A capability is usable only when it is ready, the
 // macOS permission (if any) is granted AND LocAI's consent ledger allows it now. Only usable capabilities become
-// persona facts, so TAI never implies he can use something he cannot.
+// persona facts, so TIA never implies she can use something she cannot.
 import type { NativeModuleManifest } from '../nativeClient';
 
 export const CAPABILITY_CONTRACT_VERSION = 1 as const;
@@ -34,10 +34,10 @@ export function capabilityFromManifest(app: CapabilityState['app'], m: NativeMod
 
 /** Plain sentences for persona capability facts. Unlisted ids never become facts. */
 export const CAPABILITY_SENTENCES: Readonly<Record<string, string>> = {
-  'calendar-read': 'You can read the owner\'s upcoming calendar events on this Mac when asked.',
-  'calendar-create': 'You can propose a calendar event; it is created only after the owner confirms a preview.',
-  'vision-text': 'You can read text in an image the owner gives you or a screen capture the owner takes, on this Mac.',
-  'spotlight': 'You can search file names and details in folders the owner chose, on this Mac.',
+  'calendar-read': 'You can read the boss\'s upcoming calendar events on this Mac when asked.',
+  'calendar-create': 'You can propose a calendar event; it is created only after the boss confirms a preview.',
+  'vision-text': 'You can read text in an image the boss gives you or a screen capture the boss takes, on this Mac.',
+  'spotlight': 'You can search file names and details in folders the boss chose, on this Mac.',
   'language': 'You can recognise languages and names in text on this Mac.',
 };
 
@@ -46,8 +46,8 @@ export function capabilityFacts(states: readonly CapabilityState[]): CapabilityF
 }
 
 // ── v6.8.6.2 Gate A — TaiCapability: one contract for every TAI action ───────────────────────────────────────────────
-// Additive to CapabilityContract v1 (the version stays 1). A CapabilityState above describes one native module as TAI may
-// use it; a TaiCapability describes one thing TAI can DO, whatever runs it (a native sense, a shortcut, a cloud lane, a
+// Additive to CapabilityContract v1 (the version stays 1). A CapabilityState above describes one native module as TIA may
+// use it; a TaiCapability describes one thing TIA can DO, whatever runs it (a native sense, a shortcut, a cloud lane, a
 // host rule, the conductor's retrieval, memory). It says what it does to the world (effect), what leaves the Mac, what it
 // costs, how it is approved and how its success is proven. It is not a second registry: model facts and prices are
 // REFERENCES into the existing authorities (brains/manifests.ts, the native manifests), never copies.
@@ -117,7 +117,7 @@ export interface TaiCapability {
   duplicateKey?: DuplicateKeySpec;
   undo?: { kind: 'capability' | 'manual' | 'none'; capabilityId?: string; instructions?: string };
   provenance: { declaredBy: 'code' | 'owner-tool-card' | 'manifest'; version: string };
-  /** The owner's per-capability switch (§4.2.1). Off: TAI neither uses nor offers it. */
+  /** The owner's per-capability switch (§4.2.1). Off: TIA neither uses nor offers it. */
   enabled: boolean;
   /** Where each derived field came from (resolver snapshot provenance). */
   sources?: Partial<Record<'readiness' | 'approval' | 'cost' | 'enabled' | 'model', string>>;

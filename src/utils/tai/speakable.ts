@@ -1,4 +1,4 @@
-// ── speakable.ts (v6.8.7.3 D5) — TAI never speaks a web address ─────────────────────────────────────────────────────────
+// ── speakable.ts (v6.8.7.3 D5) — TIA never speaks a web address ─────────────────────────────────────────────────────────
 // Deterministic, and applied only to SPEECH. The transcript keeps what the model wrote; this returns the words LocAI Voice
 // should say plus a map from every spoken character back to the written text, so "what you heard" (heardText) stays in
 // the written text's terms: a part heard of a cleaned sentence is the matching part of the sentence as written.

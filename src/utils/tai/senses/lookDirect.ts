@@ -7,7 +7,7 @@
 //   · origin is set by the host from the real transport, never inferred from text: `typed` and `active-speech` are
 //     sufficient; `ambient-wake` (or an unknown origin) gets a short, visible, cancelable confirmation that expires
 //     FAIL-CLOSED after 8 s;
-//   · the source is explicit or clarified; several cameras / displays with no safe default → TAI asks which;
+//   · the source is explicit or clarified; several cameras / displays with no safe default → TIA asks which;
 //   · native permissions and the per-use consent grant still apply (captureLook); denied/unavailable fails closed;
 //   · one operation binds one source/target, one capture, its freshness, the exact bytes and this turn's inference:
 //     the page recomputes the preview's SHA-256 and the launcher binds the slot to it (confirmLook, automatic), and the
@@ -67,7 +67,7 @@ export const subscribeLookRetain = (f: () => void) => { retainListeners.add(f); 
 // ── the owner's preferred sources (v6.8.5.3 Gate E corrective) ─────────────────────────────────────────────────────
 // An explicit owner choice in TAI Tuning › Diagnostics, never inferred from array order, a model or a device name. It only
 // picks WHICH device a direct look uses; native permission and the per-use capture grant are unchanged and still apply.
-// A preferred device that is not connected is never silently replaced: TAI asks.
+// A preferred device that is not connected is never silently replaced: TIA asks.
 export interface LookPreferredTarget { id: string; label: string }
 /** v6.8.6.6 — `desk`: the camera a desk look uses when Desk View is not offered (for example a webcam pointed at the desk). */
 export type LookPreferenceKind = LookSource | 'desk';
@@ -90,7 +90,7 @@ export function setLookPreferredTarget(source: LookPreferenceKind, target: LookP
 }
 export const subscribeLookPreferred = (f: () => void) => { preferredListeners.add(f); return () => { preferredListeners.delete(f); }; };
 
-// ── target choice: TAI asks when there is no safe default ─────────────────────────────────────────────────────────
+// ── target choice: TIA asks when there is no safe default ─────────────────────────────────────────────────────────
 // v6.8.5.3 Gate E corrective: the pending choice keeps the ORIGINAL question bound to its request, session, workspace,
 // origin and expiry. An unclear answer ("60" for "C960") never clears it and never becomes a general model turn: the host
 // asks again. A valid answer runs exactly one look for the original question. A cancel, a new unrelated request, a stop,
@@ -99,7 +99,7 @@ export interface LookTargetOption { id: string; label: string }
 interface PendingChoice { source: LookSource; subject: LookSubject; question: string | null; options: LookTargetOption[]; until: number; operationId: number; sessionId: string | null; surface: string | null; origin: TaiTurnOrigin | undefined; unclear: number }
 let choice: PendingChoice | null = null;
 export const LOOK_CHOICE_TTL_MS = 60_000;
-/** Unclear answers TAI asks about before it gives up (nothing captured). */
+/** Unclear answers TIA asks about before it gives up (nothing captured). */
 export const LOOK_CHOICE_MAX_UNCLEAR = 3;
 const ORDINAL = ['first', 'second', 'third', 'fourth'];
 type Lapse = 'expired' | 'cancelled' | 'moved';
@@ -171,7 +171,7 @@ export type LookChoiceTurn =
   | { kind: 'chosen'; option: LookTargetOption; source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined; subject?: LookSubject };
 const stripWake = (text: string) => text.replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim();
 /**
- * The owner's turn while TAI waits for "Which camera / screen?". Consumes the choice on a pick, cancel, lapse, give-up
+ * The owner's turn while TIA waits for "Which camera / screen?". Consumes the choice on a pick, cancel, lapse, give-up
  * or new intent; keeps it (with the original question) on an unclear answer.
  */
 export function resolveLookChoice(text: string, sessionId?: string): LookChoiceTurn {
@@ -192,7 +192,7 @@ export function resolveLookChoice(text: string, sessionId?: string): LookChoiceT
 }
 /**
  * Routing (hybrid brain, conductor): does this turn belong to the pending choice? An answer, an unclear answer or a
- * cancel does; a lapsed choice answered by a pick does (TAI says it lapsed). A new unrelated request ends the choice
+ * cancel does; a lapsed choice answered by a pick does (TIA says it lapsed). A new unrelated request ends the choice
  * here, so it never resurfaces later, and is routed as an ordinary turn.
  */
 export function lookChoiceOwnsTurn(text: string, sessionId?: string): boolean {
@@ -245,7 +245,7 @@ const REFUSED = new Set(['consent', 'policy', 'refused', 'permission', 'denied',
 const say = (text: string, reason: string): DirectLookResult => ({ kind: 'reply', text, reason });
 
 /**
- * Run one owner-requested look and return it ARMED for this turn (or the truthful sentence TAI says instead).
+ * Run one owner-requested look and return it ARMED for this turn (or the truthful sentence TIA says instead).
  * `target` is set when the owner already chose (an answer to "Which screen?"); it is revalidated before capture.
  */
 export async function directLook(o: { source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined; heard: string; mode?: TaiSessionMode; signal?: AbortSignal; deps?: DirectLookDeps; target?: LookTargetOption; sessionId?: string; confirmed?: boolean; subject?: LookSubject }): Promise<DirectLookResult> {

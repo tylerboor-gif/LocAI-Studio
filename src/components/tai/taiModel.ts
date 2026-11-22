@@ -49,7 +49,7 @@ export function taiRuntimeVisual(s?:import('../../utils/tai/sessionProtocol').Ta
  const playback=s?.turns.find(t=>t.role==='assistant'&&t.responseId===s.playbackResponseId);
  /* v6.8.6.4 Gate 4: a barge-in that is only *detected* marks the reply `interrupted` before the audio has stopped.
   *  The playback id is cleared only by playback.ended / response.cancelled, so while it is still set that audio is
-  *  still audible and TAI is still speaking. Queued or generated text never counts (v6.8.6.3 rule kept). */
+  *  still audible and TIA is still speaking. Queued or generated text never counts (v6.8.6.3 rule kept). */
  const speaking=live&&!fixture&&!!s?.playbackResponseId&&playback?.role==='assistant'&&(playback.delivery==='playing'||(playback.delivery==='interrupted'&&playback.playbackStartedAt!=null));
  const reply=live&&s?.activeResponseId?s.turns.find((t):t is import('../../utils/tai/sessionProtocol').TaiAssistantTurnV1=>t.role==='assistant'&&t.responseId===s.activeResponseId):undefined;
  const cloud=reply?.route?.cloud;
@@ -59,7 +59,7 @@ export function taiRuntimeVisual(s?:import('../../utils/tai/sessionProtocol').Ta
  const escalation=cloud&&(deliberating||cloudFailed)?{lane:cloud.lane,shortcut:cloud.shortcut,elapsedMs:cloud.elapsedMs??0,...(cloudFailed?{failed:cloud.reason??'The cloud request failed'}:{})}:undefined;
  return {micOn,speaking,state,fixture,...(escalation?{escalation}:{})};
 }
-/** v6.8.6.1 Gate D — TAI is taking minutes (scribe mode holds the microphone). Scribing replaces rest, listening,
+/** v6.8.6.1 Gate D — TIA is taking minutes (scribe mode holds the microphone). Scribing replaces rest, listening,
  *  transcribing and processing; speaking a status line, deliberating and errors keep their own look. The microphone is
  *  live (LocAI Voice captures for the minutes), so the hot-mic marker shows. Presentation only. */
 export function withScribing(r:TaiRuntimeVisual,scribing:boolean):TaiRuntimeVisual{

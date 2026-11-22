@@ -68,7 +68,7 @@ export const ARTIFACT_SHAPES: Record<string, ArtifactShape> = {
     id: 'html-page', label: 'HTML page',
     validate: text => /<(?:!doctype\s+html|html|body)\b/i.test(String(text ?? '')) ? { passed: true, detail: 'is an HTML page' } : { passed: false, detail: 'has no <html>, <body> or doctype' },
   },
-  /* v6.8.6.1 Gate C — TAI's meeting minutes (the Markdown form saved to a Project). The structured rules (no invented
+  /* v6.8.6.1 Gate C — TIA's meeting minutes (the Markdown form saved to a Project). The structured rules (no invented
      owners or dates) live in tai/scribe/minutes.ts validateMinutes. */
   'meeting-minutes': { id: 'meeting-minutes', label: 'Meeting minutes', validate: meetingMinutesMarkdownShape },
   svg: {

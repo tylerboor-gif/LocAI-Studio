@@ -21,14 +21,17 @@ export const PERSONA_RECORD = Object.freeze({
   /** The system's name. Places, settings and features keep it. Until Ty's wake test she also answers to it. */
   systemName: 'TAI',
   pronoun: Object.freeze({ subject: 'she', object: 'her', possessive: 'her', reflexive: 'herself' }) as PersonaPronoun,
-  /** How Apple's recognizer writes "TIA" (lower case). Ty's wake test (Gate T item 3) adds to this list in item 10. */
+  /** How Apple's recognizer writes "TIA" (lower case). Ty's wake test (11-22) showed "tia" and nothing else. */
   spellings: Object.freeze(['tia']) as readonly string[],
   /** How the recognizer writes "TAI" (lower case). "ty" is deliberately absent: it is Ty's own name. */
   systemSpellings: Object.freeze(['tai', 'tie', 'thai', 'tye', 'tay']) as readonly string[],
   /** Ty, and what she calls him. */
   boss: Object.freeze({ name: 'Ty', address: 'boss' }),
-  /** The wake phrases armed by default. "Hey TIA" replaces "Hey TAI" only after Ty's wake test on his Mac (item 10). */
-  wakePhrases: Object.freeze(['Hey TAI', 'TAI']) as readonly string[],
+  /** The wake phrases armed by default. v6.8.8 Gate T item 10: "Hey TIA" replaced "Hey TAI" after Ty's wake test on his
+   *  Mac (11-22: woke 8 of 9; the one miss began "he…", a common word, so no spelling was added; never written as "ty"). */
+  wakePhrases: Object.freeze(['Hey TIA', 'TIA']) as readonly string[],
+  /** The defaults before item 10. A saved wake setup that is exactly these is read as the new defaults. */
+  formerWakePhrases: Object.freeze(['Hey TAI', 'TAI']) as readonly string[],
   /** The phrase the wake test arms with by default. */
   wakeTestPhrase: 'Hey TIA',
 });
@@ -39,6 +42,9 @@ export const personaNameSpellings = (): string[] => [...new Set([...PERSONA_RECO
  *  additions (scribe also accepts "ty" and "todd", for example). */
 export const personaNamePattern = (extra: readonly string[] = []): string =>
   [...new Set([...personaNameSpellings(), ...extra.map(x => x.toLowerCase())])].sort((a, b) => b.length - a.length || a.localeCompare(b)).join('|');
+/** Her name as Ty types it, lower case: her own and the system's, for matchers on typed or already-settled words (a
+ *  recognizer's spellings such as "tie" are real words there and stay out). A regex alternation. */
+export const personaWrittenNamePattern = (): string => [...new Set([PERSONA_RECORD.writtenName, PERSONA_RECORD.systemName].map(n => n.toLowerCase()))].join('|');
 /** Names that never count as a subject in a memory: hers, the system's, Ty's, and what she calls him. */
 export const personaSelfNames = (): string[] => [PERSONA_RECORD.writtenName, PERSONA_RECORD.systemName, PERSONA_RECORD.boss.name, PERSONA_RECORD.boss.address];
 

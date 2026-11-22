@@ -1,11 +1,11 @@
-// ── capabilities/resolve.ts (v6.8.6.2 Gate A) — one snapshot of everything TAI can do, right now ─────────────────────
+// ── capabilities/resolve.ts (v6.8.6.2 Gate A) — one snapshot of everything TIA can do, right now ─────────────────────
 //
 // `resolveTaiCapabilities(inputs)` is pure and deterministic: the same inputs give the same snapshot. It composes the
 // code-declared records (declared.ts), the broker manifests (readiness), the launcher's consent ledger, the shortcut
 // approvals (and, from Gate C, tool cards), the cloud-lane settings and the capability switches. Model facts stay in
 // brains/manifests.ts (records carry a `brain:<id>` reference); prices are never copied. Unknown stays Unknown.
 //
-// The same snapshot feeds the dispatcher, the persona's capability facts, the Apple model's tool list, the "What TAI can
+// The same snapshot feeds the dispatcher, the persona's capability facts, the Apple model's tool list, the "What TIA can
 // do" view and the smoke panel. `loadCapabilityInputs()` gathers the live inputs (reads only; nothing is armed).
 import type { CapabilityReadiness, TaiCapability, CapabilityEffect } from '../contracts';
 import type { NativeApp, NativeConsentCapability, NativeModuleManifest } from '../nativeClient';
@@ -32,14 +32,14 @@ export interface ResolverInputs {
   navigator: boolean;
   /** v6.8.7.5 Gate 8: is the Hub's engine registered with TAI (controls/taiHub.ts)? Absent: read live. */
   hub?: boolean;
-  /** v6.8.7.5 Gate 8: the owner's two limits for Hub jobs TAI starts. Absent: read live. */
+  /** v6.8.7.5 Gate 8: the owner's two limits for Hub jobs TIA starts. Absent: read live. */
   hubLimits?: HubLimits;
 }
 
 export interface CapabilitySnapshot {
   asOf: number;
   entries: TaiCapability[];
-  /** "Let TAI decide" (§4.2.1). */
+  /** "Let TIA decide" (§4.2.1). */
   letTaiDecide: boolean;
   /** Per-input provenance, for the view and the smoke panel. */
   sources: { native: 'launcher' | 'unavailable'; consent: 'launcher-ledger' | 'unavailable'; shortcuts: 'shortcut approvals'; cloud: 'cloud-lane settings' };

@@ -6,11 +6,11 @@ import { CAMERA_STATUS_TEXT, TAI_CAMERA_USE } from '../cameraPolicy';
 
 export interface SenseSpec { id: string; title: string; module: string; consent: string; permissionKey?: string; what: string }
 export const SENSES: readonly SenseSpec[] = Object.freeze([
-  { id: 'vision-text', title: 'Text in images', module: 'vision', consent: 'vision-text', what: 'Reads text in an image you drop onto TAI, on this Mac.' },
+  { id: 'vision-text', title: 'Text in images', module: 'vision', consent: 'vision-text', what: 'Reads text in an image you drop onto TIA, on this Mac.' },
   { id: 'screen-capture', title: 'Screen capture', module: 'imageSource', consent: 'screen-capture', permissionKey: 'screen', what: 'One capture of a window or display you choose, read for text. Asked every time; nothing kept.' },
   { id: 'camera', title: 'Camera source', module: 'imageSource', consent: 'camera-smoke', permissionKey: 'camera', what: CAMERA_STATUS_TEXT },
-  { id: 'language', title: 'Language', module: 'language', consent: 'language', what: 'Sentence meaning, language and names in text TAI already has (memory and routing).' },
-  { id: 'calendar-read', title: 'Calendar read', module: 'calendar', consent: 'calendar-read', permissionKey: 'calendar', what: 'Your upcoming events, when you ask TAI about your schedule.' },
+  { id: 'language', title: 'Language', module: 'language', consent: 'language', what: 'Sentence meaning, language and names in text TIA already has (memory and routing).' },
+  { id: 'calendar-read', title: 'Calendar read', module: 'calendar', consent: 'calendar-read', permissionKey: 'calendar', what: 'Your upcoming events, when you ask TIA about your schedule.' },
   { id: 'calendar-create', title: 'Calendar create', module: 'calendar', consent: 'calendar-create', permissionKey: 'calendar', what: 'One event, only after you confirm its preview card. No edits or deletes.' },
   { id: 'spotlight', title: 'Spotlight', module: 'spotlight', consent: 'spotlight', what: 'File names and details in folders you choose. Contents are never read.' },
 ]);

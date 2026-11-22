@@ -10,7 +10,7 @@
 //        preview confirmation). send/delete ask every run; spend never runs
 //     4. the local duplicate guard (Gate E: Activity Ledger lookup only)
 //     5. execute through the binding
-//     6. return the result, so TAI can speak
+//     6. return the result, so TIA can speak
 //   Phase 2 — after the reply, in the background (`pendingVerification`): verification postcheck, the Activity Ledger
 //     entry (create/send/delete and their refusals), the verified-outcome memory, the turn's verification chip.
 //     Phase 2 never blocks the next turn; cancelling a turn cancels phase 1 only; an action that ran is always recorded.
@@ -20,7 +20,7 @@
 // duplicate guard always runs after the wait, immediately before execution (so a duplicate queued behind its original is
 // stopped). A recordable action (create/send/delete/unknown) is written to the durable pending-action journal before it
 // executes and completed afterwards (audit A03, phase2.ts). A requester of 'apple-tool-call' may only reach
-// capabilities that are model-callable, read-class, ready, switched on, auto-approved and while "Let TAI decide" is on —
+// capabilities that are model-callable, read-class, ready, switched on, auto-approved and while "Let TIA decide" is on —
 // whatever the model names.
 import type { TaiCapability } from '../contracts';
 import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, type CapabilitySnapshot, type ResolverInputs } from './resolve';
@@ -99,7 +99,7 @@ export interface DispatchOutcome<T = unknown> {
   /** v6.8.6.6 Gate 2a — the stable action id, and the existing record when this id had already been attempted. */
   actionId?: string;
   existingAction?: ActionRecord;
-  /** False when the outcome could not be written (the attempt then reads as uncertain; TAI says so). */
+  /** False when the outcome could not be written (the attempt then reads as uncertain; TIA says so). */
   outcomeRecorded?: boolean;
 }
 
@@ -216,7 +216,7 @@ const briefArgs = (args: Record<string, unknown>) => Object.entries(args).filter
 const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolean): string | null {
-  if (!c.enabled) return `${c.title} is switched off in What TAI can do.`;
+  if (!c.enabled) return `${c.title} is switched off in What TIA can do.`;
   // v6.8.6.3 Gate D: senses that look at the Mac are off for remote turns unless the owner turned them on for remote use.
   if (req.origin?.startsWith('remote:') && LOOK_SENSE_IDS.has(c.id) && !req.remoteLookAllowed) return `${c.title} is off for requests from your phone. Turn on "Let remote requests look at this Mac" in Native capabilities → Remote access.`;
   // Nothing spends, with one exception (v6.8.7.5 Gate 8): the Hub, switched on above, and only while the owner has set
@@ -224,7 +224,7 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
   // (controls/taiHub.ts), immediately before it acts. A model never reaches it (not model-callable; refused below).
   if (policyEffect(c.effect) === 'spend' || c.method === 'hub-escalation') {
     if (c.id !== HUB_CAPABILITY_ID) return SPEND_REFUSAL;
-    if (req.requestedBy !== 'owner-intent' && req.requestedBy !== 'system') return `${c.title} is not something TAI’s model may call. Only you can ask for it.`;
+    if (req.requestedBy !== 'owner-intent' && req.requestedBy !== 'system') return `${c.title} is not something TIA’s model may call. Only you can ask for it.`;
     const missing = missingLimit();
     if (missing) return missing;
   }
@@ -237,10 +237,10 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
   }
   if (req.requestedBy === 'apple-tool-call') {
     if (req.exec || req.readinessCheckedByBinding || req.beforeExecute) return 'A model cannot supply an implementation or skip readiness.';
-    if (!letTaiDecide) return 'Let TAI decide is off: TAI acts only on your explicit requests.';
-    if (!c.modelCallable || c.effect !== 'read') return `${c.title} is not something TAI’s model may call. Only you can ask for it.`;
+    if (!letTaiDecide) return 'Let TIA decide is off: TIA acts only on your explicit requests.';
+    if (!c.modelCallable || c.effect !== 'read') return `${c.title} is not something TIA’s model may call. Only you can ask for it.`;
     if (c.readiness !== 'ready') return `${c.title} is not ready${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
-    if (c.approval.policy !== 'auto') return `${c.title} needs your approval, so TAI’s model cannot call it.`;
+    if (c.approval.policy !== 'auto') return `${c.title} needs your approval, so TIA’s model cannot call it.`;
   }
   if (!req.readinessCheckedByBinding && (c.readiness === 'unavailable' || c.readiness === 'not-set-up' || c.readiness === 'not-ready')) return `${c.title} is not available${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
   if (c.approval.policy === 'refused') return `${c.title} can’t run: ${c.approval.source}.`;
@@ -297,13 +297,13 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   if (fromCache && (!c || refusalFor(c, req, snap.letTaiDecide) || policyNeedsAsk(c.approval.policy))) {
     snap = await dispatchSnapshot(req.id); c = snap.entries.find(e => e.id === req.id) ?? null;
   }
-  if (!c) return done('refused', `TAI has no capability called ${req.id}.`, null);
+  if (!c) return done('refused', `TIA has no capability called ${req.id}.`, null);
   if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
   // 2–3 readiness, switches, requester rules, refused policies
   const refused = refusalFor(c, req, snap.letTaiDecide);
   if (refused) return done('refused', refused, c);
   // v6.8.6.6 Gate 2a: a consequential action has one stable id. One that was already attempted (completed, failed, or
-  // uncertain) is never executed again under that id, and is not even asked about again: TAI reads its record.
+  // uncertain) is never executed again under that id, and is not even asked about again: TIA reads its record.
   const consequential = recordsActivity(c.effect);
   const actionId = consequential ? (req.actionId ?? (req.confirmation ? `confirm:${req.confirmation}` : activityId)) : undefined;
   if (actionId && actionId !== activityId) {
@@ -345,7 +345,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       let answer: ApprovalAnswer;
       try { answer = await remote.approve(c, args); } catch { answer = { approved: false, by: 'no answer' }; } finally { waited += performance.now() - w; }
       if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
-      // Gate F: an Ask TAI approval may be answered on another of the owner's paired devices (the Remote TAI page).
+      // Gate F: an Ask TIA approval may be answered on another of the owner's paired devices (the Remote TAI page).
       const by = (answer.by?.startsWith('owner on ') ? answer.by : `owner on ${remote.deviceName}`).slice(0, 80);
       if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by === 'no answer' ? 'no answer (remote)' : by, at: Date.now() });
       approvalValidate = answer.validate;
@@ -376,7 +376,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       // The world may have changed while this run waited: re-check readiness, switches, requester rules and policy.
       const snap2 = await snapshotFor(req.id);
       const c2 = snap2.entries.find(e => e.id === req.id) ?? null;
-      if (!c2) return done('refused', `TAI has no capability called ${req.id}.`, c, {}, approval);
+      if (!c2) return done('refused', `TIA has no capability called ${req.id}.`, c, {}, approval);
       const refused2 = refusalFor(c2, req, snap2.letTaiDecide);
       if (refused2) return done('refused', refused2, c2, {}, approval);
       if (!mustAsk && policyNeedsAsk(c2.approval.policy)) return done('refused', `${c2.title} now needs your confirmation first.`, c2, {}, approval);

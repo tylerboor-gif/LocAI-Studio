@@ -33,9 +33,9 @@ export interface DeskWatchState {
   /** a pointing finger rests on this object: a ring fills on its outline (to select, then to lift) */
   ring: { number: number; lift: boolean; since: number; durationMs: number } | null;
   line: string | null; replay: boolean;
-  /** D12: names TAI's look suggested, by object number ("3 · Sharpie?"), until Ty accepts one or names it himself */
+  /** D12: names TIA's look suggested, by object number ("3 · Sharpie?"), until Ty accepts one or names it himself */
   suggestions: Readonly<Record<number, string>>;
-  /** D11: the object TAI is outlining (`desk.highlight`), until `until` */
+  /** D11: the object TIA is outlining (`desk.highlight`), until `until` */
   highlight: { number: number; label: string | null; until: number } | null;
 }
 export interface DeskWatchDeps {
@@ -253,7 +253,7 @@ export class DeskWatch {
     this.inv.setName(number, name); this.set({ objects: this.inv.objects(), suggestions: this.without(number) });
     if (name) this.record('desk-name', { number, suggested: false, accepted: false, byOwner: true });
   }
-  /** D12: TAI's look named it. A suggestion until Ty taps it (house rule 4); never over a name Ty gave. */
+  /** D12: TIA's look named it. A suggestion until Ty taps it (house rule 4); never over a name Ty gave. */
   suggest(number: number, name: string) { const o = this.inv.get(number); if (o && !o.name && name.trim()) this.set({ suggestions: { ...this.st.suggestions, [number]: name.trim().slice(0, 40) } }); }
   acceptSuggestion(number: number) {
     const name = this.st.suggestions[number];
@@ -261,7 +261,7 @@ export class DeskWatch {
     this.inv.setName(number, name); this.set({ objects: this.inv.objects(), suggestions: this.without(number) });
     this.record('desk-name', { number, suggested: true, accepted: true, byOwner: false });
   }
-  /** D11 `desk.highlight {number, label?}`: TAI outlines an object by its number. False when that number isn't on the desk. */
+  /** D11 `desk.highlight {number, label?}`: TIA outlines an object by its number. False when that number isn't on the desk. */
   highlight(number: number, label: string | null): boolean {
     const o = this.inv.get(number);
     if (!this.running || !o || o.state !== 'resting') return false;

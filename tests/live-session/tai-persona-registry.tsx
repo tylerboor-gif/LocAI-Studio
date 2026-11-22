@@ -18,7 +18,7 @@ import { getLabState, loadLab } from '../../src/utils/governor/store';
 import { InstructionRegistry } from '../../src/components/InstructionRegistry';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
-const IDENTITY = 'You are ' + 'TAI';   // split so this test file is not itself a match
+const IDENTITY = 'You are ' + 'TIA';   // split so this test file is not itself a match (v6.8.8 Gate T: she is TIA)
 const SCAN = /role: *['"]system['"]|role:'system'|systemInstruction|\bsystem: *[`'"A-Za-z]|instructions: *[`'"]|SYSTEM_PROMPT|_INSTRUCTIONS *=|You are (an?|the|LocAI)/;
 function files(dir: string): string[] { return readdirSync(dir).flatMap(f => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : /\.(ts|tsx|mjs)$/.test(f) && !f.endsWith('.d.mts') ? [p] : []; }); }
 const text = (n: TestRenderer.ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(text).join('');
@@ -41,10 +41,10 @@ proves({ claim: ['v685.persona_single'], id: 'v685.m2.persona_renders_for_every_
   }
   assert.ok(personaFor(BRAIN_MANIFESTS['grok-realtime']).text.includes(TAI_PERSONA.spokenStyle), 'realtime-voice adds the spoken style');
   assert.ok(!personaFor(BRAIN_MANIFESTS.qwen).text.includes(TAI_PERSONA.spokenStyle));
-  assert.match(personaFor(BRAIN_MANIFESTS['grok-realtime']).text, /runs on Grok Realtime voice \(xAI\), a cloud service the owner approved/);
+  assert.match(personaFor(BRAIN_MANIFESTS['grok-realtime']).text, /runs on Grok Realtime voice \(xAI\), a cloud service the boss approved/);
   assert.match(personaFor(BRAIN_MANIFESTS.qwen).text, /local model on this Mac; this conversation does not leave it/);
   assert.match(personaFor(BRAIN_MANIFESTS['apple-intelligence']).text, /Apple's on-device model on this Mac/);
-  assert.match(personaFor(brainForMode('qwen-text')).text, /The owner types to you/);
+  assert.match(personaFor(brainForMode('qwen-text')).text, /The boss types to you/);
   const long = renderPersona('compact', { brain: BRAIN_MANIFESTS['apple-intelligence'], behaviorText: 'x'.repeat(3000) });
   assert.ok(!long.text.includes('x'.repeat(COMPACT_OVERLAY_LIMIT + 1)), 'compact keeps the overlay within its budget');
   // Capability facts: only usable capabilities become facts.
@@ -57,7 +57,7 @@ proves({ claim: ['v685.persona_single'], id: 'v685.m2.persona_renders_for_every_
 
 proves({ claim: ['v685.persona_single'], id: 'v685.m2.identity_only_in_persona', evidence: 'source-static', sourceRef: 'src/** and scripts/**: the TAI identity sentence appears only in src/utils/tai/persona.ts' }, () => {
   const hits = [...files('src'), ...files('scripts')].filter(f => readFileSync(f, 'utf8').includes(IDENTITY)).map(f => f.replace(/\\/g, '/'));
-  assert.deepEqual(hits, ['src/utils/tai/persona.ts'], 'a second "You are TAI" base anywhere fails this test');
+  assert.deepEqual(hits, ['src/utils/tai/persona.ts'], 'a second "You are TIA" base anywhere fails this test');
 });
 
 proves({ claim: ['v685.instruction_registry'], id: 'v685.m2.every_instruction_site_registered', evidence: 'source-static', sourceRef: 'instructions/registry.ts entries ↔ every src/scripts file that carries model-facing text; Governor questions; persona parts' }, () => {

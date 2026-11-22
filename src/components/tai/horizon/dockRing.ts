@@ -113,7 +113,7 @@ export class DockRing {
         ctx.strokeStyle = st.visionKind === 'camera' ? '#62bd9a' : st.visionKind === 'desk' ? '#e0a050' : '#ce7bce';
         ctx.lineWidth = Math.max(1, dpr);
         if (st.visionKind === 'camera') {
-          // v6.8.5.3 Gate E: TAI is the lens — a tightened, crisp ring, never blades over the core. Reissue: the same bold
+          // v6.8.5.3 Gate E: TIA is the lens — a tightened, crisp ring, never blades over the core. Reissue: the same bold
           // optics as the full horizon, in the ring's inner edge only — a focus scale (every 5th tick long), a fixed index
           // at 12 o'clock and six iris-blade edges in the rim band. The sensor tally shows only during the native request.
           ctx.globalAlpha *= vp.aperture;

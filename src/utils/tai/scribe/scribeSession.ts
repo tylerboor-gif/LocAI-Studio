@@ -6,7 +6,7 @@
  *     (its live capture stops first: one capture at a time), forwards LocAI Voice's scribe events here, speaks the short
  *     confirmation, status and recap lines, and resumes live listening afterwards;
  *   · otherwise (a text session, or the Start pill with no session) this module opens LocAI Voice itself.
- * While scribing, TAI does not converse: the responder wrapper below answers every turn deterministically, and only the
+ * While scribing, TIA does not converse: the responder wrapper below answers every turn deterministically, and only the
  * stop, cancel and status phrases act. Segments go to TAI's own storage (taiLibrary) as they arrive, and to the minutes
  * pipeline. Transcript text is never logged or sent to telemetry.
  */
@@ -51,7 +51,7 @@ export interface ScribeTransport {
   beforeScribe?(): Promise<void>;
   /** Scribing ended: resume whatever the transport did before. */
   afterScribe?(): Promise<void>;
-  /** Resolves when TAI is not speaking (so the confirmation is not transcribed). */
+  /** Resolves when TIA is not speaking (so the confirmation is not transcribed). */
   whenQuiet?(): Promise<void>;
   close?(): void;
 }
@@ -203,7 +203,7 @@ export function noteScribeEvent(e: HelperEvent): void {
     case 'scribeStatus': void say(`Yes, I’m still taking minutes. ${fmtDuration(Math.round((clock() - (state.startedAt ?? clock())) / 1000))} so far, ${state.words.toLocaleString('en-US')} words.`); return;
     case 'scribeCancelPending': set({ cancelPending: true }); void say('Say “yes, discard” to delete these minutes.'); return;
     case 'scribeCancelExpired': set({ cancelPending: false }); return;
-    case 'scribeInterrupted': set({ warning: e.recovered === true ? 'The microphone dropped; TAI switched to the system default and kept going.' : 'The microphone dropped.' }); if (e.recovered === true) void say('I lost that microphone, so I switched to the default one. Still taking minutes.'); return;
+    case 'scribeInterrupted': set({ warning: e.recovered === true ? 'The microphone dropped; TIA switched to the system default and kept going.' : 'The microphone dropped.' }); if (e.recovered === true) void say('I lost that microphone, so I switched to the default one. Still taking minutes.'); return;
     case 'scribeStopped': if (finishing === state.meetingId) return; finishing = state.meetingId; void finishMeeting(String(e.reason ?? 'stop'), e.discarded === true); return;   // once per meeting
     default: return;
   }
@@ -276,7 +276,7 @@ export function withScribe<T extends TaiResponder>(responder: T, deps: { start?:
       if (c === 'cancel') { typedCancelUntil = clock() + 8000; return host(context, 'Say “yes, discard” to delete these minutes.', 'Scribe cancel requested (typed); needs confirmation within 8 s.'); }
       if (c === 'confirm' && typedCancelUntil && clock() <= typedCancelUntil) { typedCancelUntil = 0; void cancelScribe(); return host(context, 'Discarding these minutes.', 'Scribe cancel confirmed (typed; host rule).'); }
       if (c === 'status') return host(context, `Yes, I’m still taking minutes. ${state.words.toLocaleString('en-US')} words so far.`, 'Scribe status (host rule; no brain).');
-      return host(context, HOLD, 'Scribing: TAI does not converse (host rule; no brain).');
+      return host(context, HOLD, 'Scribing: TIA does not converse (host rule; no brain).');
     }
     if (notesSendRequest(text)) {
       const r = await sendLatestMinutesToNotes();

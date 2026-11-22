@@ -302,7 +302,7 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
      v6.8.6.3 Stage 2 Gate C (R-12): the header is TAI's settings home; TAI Tuning is retired into five settings views (still not experiment records).
      v6.8.7.2 D9: TAI Diagnostics is retired; model health is in the Decision Lab (its links open Health there). */
   assert.deepEqual(select.props.experiments.map((e: {id:string}) => e.id), [...EXPERIMENTS.map(e=>e.id), 'tai-today', 'tai-voice', 'tai-capabilities', 'tai-activity', 'tai-allowed', 'tai-native', 'tai-desk-lab']);   // v6.8.7.4 Gate 6: Today and What TAI may do without asking
-  assert.deepEqual(select.props.experiments.map((e: {name:string}) => e.name), ['TAI Companion', 'Today', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'What TAI may do without asking', 'Native capabilities', 'Desk Lab']);
+  assert.deepEqual(select.props.experiments.map((e: {name:string}) => e.name), ['TAI Companion', 'Today', 'TAI Voice', 'What TIA can do', 'TAI Activity', 'What TIA may do without asking', 'Native capabilities', 'Desk Lab']);
   /* v6.8.3 (owner-approved): the Composer merged into TAI, so TAI is the default experiment and hosts the composer. */
   assert.ok(!EXPERIMENTS.some((e) => e.id === "universal-composer"), "no duplicate Composer tab");
   const panel = r.root.findAll((n) => n.props?.className === "tai-panel");

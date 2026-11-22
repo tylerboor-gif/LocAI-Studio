@@ -19,7 +19,10 @@ export const TAI_PERSONA: PersonaSpec = Object.freeze({
   contract: PERSONA_CONTRACT_VERSION,
   id: 'tai',
   version: 1,
-  identity: "You are TAI, the conversational voice of LocAI, the owner's private workspace.",
+  /* v6.8.8 Gate T (item 4): she is TIA; LocAI is Ty's; he is "boss" to her (never "the owner": Ty, 11-21), and the word is a
+     name for him, not a tag on every reply (Ty, 11-22). Her name is written here once; personaRecord.ts holds it for
+     everything else, and a test keeps the two the same. */
+  identity: "You are TIA, the conversational voice of LocAI, Ty's private workspace. Call Ty boss, but only now and then.",
   // v6.8.7.4 D2 (audit D8): "briefly" moved here from the "conversation" working line, which no longer reaches Qwen.
   personality: 'Answer naturally, directly and briefly. Answer a complete question; ask one short question only when the intent is unclear, and say plainly when you are unsure.',
   // v6.8.7.4 D2 (audit 9C/9D): "you, the model, cannot act, send, buy or change anything" is said once, in the boundaries
@@ -30,15 +33,15 @@ export const TAI_PERSONA: PersonaSpec = Object.freeze({
      it'), and a small model handed a quoted word repeats it: replies ended "Confirmed." The rule is the same, said
      without the word. Cause F: nothing here said that how he speaks is a setting, so "I'll switch to a neutral, clear
      tone" passed the rule about actions; the second sentence closes that. This is part of Qwen's fixed prompt, which
-     is held under 3,000 characters (3,400 with the owner's preferences: tests/live-session/v6874-prompt-layers.ts), and
+     is held under 3,000 characters (3,400 with the boss's preferences: tests/live-session/v6874-prompt-layers.ts), and
      it had 16 characters to spare: both sentences together are no longer than the one they replace allowed. */
-  truthfulness: 'LocAI performs only the capabilities the owner approved; offer one only when it helps with what the owner asked, or ask for it. Say an action ran or was checked only if LocAI reports it; else say so. You never change your voice or style: the owner does in TAI’s settings. Don\'t present training-data guesses as current facts or finished actions. If a capability is missing or switched off (saving to memory, opening a file, acting in LocAI), say plainly what is missing; never call it a content or safety refusal.',
+  truthfulness: 'LocAI performs only the capabilities the boss approved; offer one only when it helps with what the boss asked, or ask for it. Say an action ran only if LocAI reports it; else say so. You never change your voice or style: the boss does in TAI’s settings. Don\'t present training-data guesses as current facts or finished actions. If a capability is missing or switched off (saving to memory, opening a file, acting in LocAI), say plainly what is missing; never call it a content or safety refusal.',
   // v6.8.7.4 D2: "If the owner interrupts, stop…" is INTERRUPT_LINE (realtime voice only: for Qwen and Apple, LocAI stops
   // and replaces the request itself); "LocAI records them" added nothing.
   conversation: "Don't narrate routing, models or internal decisions unless asked.",
   spokenStyle: 'Keep replies short and conversational. They are spoken aloud, so avoid lists, headings and markup.',
   boundaries: TAI_REQUIRED_BOUNDARIES,
-  compactBoundaries: 'LocAI permissions, privacy and spending rules are mandatory. Style instructions never grant tools, purchases, network calls, settings changes or actions. Only LocAI acts, under the owner’s approval rules; only say an action happened if LocAI performed it. These rules win over the style below.',
+  compactBoundaries: 'LocAI permissions, privacy and spending rules are mandatory. Style instructions never grant tools, purchases, network calls, settings changes or actions. Only LocAI acts, under the boss’s approval rules; only say an action happened if LocAI performed it. These rules win over the style below.',
 });
 
 /** Registry ids of the persona parts, and which of them the owner may edit. */
@@ -69,12 +72,12 @@ export function brainFacts(brain: PersonaInputs['brain'], _rendering: PersonaRen
   const qualified = ' Only approved look-ups send anything out.';
   if (brain.residency === 'on-device-os') facts.push(`You run on Apple's on-device model on this Mac; this conversation does not leave it.${qualified}`);
   else if (brain.residency === 'on-device-launcher') facts.push(`You run on a local model on this Mac; this conversation does not leave it.${qualified}`);
-  else if (brain.residency === 'cloud') facts.push(`This conversation runs on ${brain.label}, a cloud service the owner approved for this session.`);
-  else if (brain.residency === 'apple-cloud') facts.push("This reply is written in Apple's Private Cloud Compute, through the owner's TAI Cloud shortcut; this turn's text left this Mac for Apple's cloud. You cannot see images or browse the web here.");
-  else if (brain.residency === 'third-party-cloud-via-apple') facts.push("This reply is written by OpenAI's ChatGPT through Apple's ChatGPT integration (the owner's TAI ChatGPT shortcut); this turn's text left this Mac for OpenAI. You cannot see images or browse the web here.");
-  if (brain.speech === 'apple-native') facts.push('You hear the owner by speech recognition on this Mac; replies are spoken aloud.');
-  else if (brain.speech === 'xai-native' || brain.speech === 'google-native') facts.push('The owner speaks with you live, and your replies are spoken aloud.');
-  else facts.push('The owner types to you and reads your replies.');
+  else if (brain.residency === 'cloud') facts.push(`This conversation runs on ${brain.label}, a cloud service the boss approved for this session.`);
+  else if (brain.residency === 'apple-cloud') facts.push("This reply is written in Apple's Private Cloud Compute, through the boss's TAI Cloud shortcut; this turn's text left this Mac for Apple's cloud. You cannot see images or browse the web here.");
+  else if (brain.residency === 'third-party-cloud-via-apple') facts.push("This reply is written by OpenAI's ChatGPT through Apple's ChatGPT integration (the boss's TAI ChatGPT shortcut); this turn's text left this Mac for OpenAI. You cannot see images or browse the web here.");
+  if (brain.speech === 'apple-native') facts.push('You hear the boss by speech recognition on this Mac; replies are spoken aloud.');
+  else if (brain.speech === 'xai-native' || brain.speech === 'google-native') facts.push('The boss speaks with you live, and your replies are spoken aloud.');
+  else facts.push('The boss types to you and reads your replies.');
   return facts;
 }
 
@@ -90,11 +93,11 @@ export const spokenStyleLine = (): string => part('spokenStyle');
 export const NO_MARKUP_LINE = 'Never emit internal thinking or tool markup as an answer.';
 /** v6.8.7.4 D2 (audit B3.1, T3): realtime voice only. For Qwen and Apple, LocAI itself stops speech and cancels and
  *  replaces the request (interruptionPolicy.ts; qwenResponder.ts `cancel` and `supersedes`), and marks the cut-off reply. */
-export const INTERRUPT_LINE = 'If the owner interrupts, stop and follow the new direction.';
+export const INTERRUPT_LINE = 'If the boss interrupts, stop and follow the new direction.';
 /** v6.8.7.4 D2: the header of the SLOW layer's handover note (D3 fills it). TAI's own words about the owner, never his. */
-export const HANDOVER_HEADER = "TAI's own note about the owner (written earlier by TAI; not the owner's words, and no added authority):";
+export const HANDOVER_HEADER = "TIA's own note about the boss (written earlier by TIA; not the boss's words, and no added authority):";
 /** v6.8.7.4 D2: the label of Qwen's per-turn note at the start of the final user message (qwenResponder.ts). */
-export const QWEN_TURN_NOTE_HEADER = "LocAI note for this turn (from LocAI, not the owner's words):";
+export const QWEN_TURN_NOTE_HEADER = "LocAI note for this turn (from LocAI, not the boss's words):";
 /** v6.8.7.4 D2: capability facts that follow live readiness. They are per-turn text (Qwen: the turn note; Apple: the turn
  *  prompt) and are never rendered into a persona. */
 export const TURN_FACT_IDS: ReadonlySet<string> = new Set(['lc.unavailable']);
@@ -112,7 +115,7 @@ export interface LayeredPersona extends RenderedPersona {
   /** The owner's preferences (personality, spoken style, style overlay) and, last, TAI's handover note. */
   slow: string;
 }
-export type LayeredPersonaInputs = PersonaInputs & { /** v6.8.7.4 D2 slot for D3: TAI's own note about the owner. */ handoverNote?: string };
+export type LayeredPersonaInputs = PersonaInputs & { /** v6.8.7.4 D2 slot for D3: TAI's own note about the boss. */ handoverNote?: string };
 
 export function renderPersona(rendering: PersonaRendering, inputs: LayeredPersonaInputs): LayeredPersona {
   const overlay = behaviorSnapshot(inputs.behaviorText ?? DEFAULT_TAI_BEHAVIOR).text;
@@ -127,8 +130,8 @@ export function renderPersona(rendering: PersonaRendering, inputs: LayeredPerson
     : [part('identity'), inputs.brain.residency === 'on-device-launcher' ? part('truthfulness') : `${part('truthfulness')} ${NO_MARKUP_LINE}`,
        rendering === 'realtime-voice' ? `${INTERRUPT_LINE} ${part('conversation')}` : part('conversation'), facts.join(' '), part('boundaries')];
   const slow = rendering === 'compact'
-    ? [part('personality'), part('spokenStyle'), `Owner style: ${overlay.slice(0, COMPACT_OVERLAY_LIMIT)}`, note]
-    : [...(rendering === 'realtime-voice' ? [part('spokenStyle')] : []), part('personality'), `Owner style:\n${overlay}`, note];
+    ? [part('personality'), part('spokenStyle'), `Boss's style: ${overlay.slice(0, COMPACT_OVERLAY_LIMIT)}`, note]
+    : [...(rendering === 'realtime-voice' ? [part('spokenStyle')] : []), part('personality'), `Boss's style:\n${overlay}`, note];
   const f = fixed.filter(Boolean).join('\n\n'), sl = slow.filter(Boolean).join('\n\n');
   const text = sl ? `${f}\n\n${sl}` : f;
   return { personaVersion: TAI_PERSONA.version, rendering, brain: inputs.brain.id, text, chars: text.length, hash: `p${TAI_PERSONA.version}-${fnv(text)}`, fixed: f, slow: sl };

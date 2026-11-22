@@ -100,8 +100,8 @@ export class TaiSessionController {
   /** v6.8.5.3 Gate C — the style the live local session uses from its next turn. */
   private liveBehavior: import('./behaviorPrefs').TaiBehaviorPrefs | undefined;
   /**
-   * v6.8.5.3 Gate C — the owner changed TAI's communication style. A live LOCAL session (no egress) uses it from the
-   * next turn: same TAI, same session, no reconnect. A paid/Live realtime session cannot update its instructions safely,
+   * v6.8.5.3 Gate C — the owner changed TIA's communication style. A live LOCAL session (no egress) uses it from the
+   * next turn: same TIA, same session, no reconnect. A paid/Live realtime session cannot update its instructions safely,
    * so the change is PENDING for the next explicitly approved session — never a silent reconnect, bill or "applied".
    * With nothing live, the next explicit start uses it. Returns what happened.
    */
@@ -146,7 +146,7 @@ export class TaiSessionController {
         if (this.waiting && !this.isSpeaking()) this.runWaiting();   // v6.8.7.4 D1.7: the reply finished speaking
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch, event.at);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
-        /* Natural barge-in: the owner started speaking while TAI is audible. One place decides it. */
+        /* Natural barge-in: the owner started speaking while TIA is audible. One place decides it. */
         if (event.type === 'user.speech-started' && this.adapter?.capabilities.bargeIn === 'natural' && this.session.activeResponseId)
           void this.interrupt('user-speech');
       },
@@ -257,7 +257,7 @@ export class TaiSessionController {
     if (!this.dispatch({ type: 'user.typed', epoch, at: this.now(), turnId, text: trimmed, ...(opts.from ? { from: opts.from } : {}) })) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session did not take the turn.' }; }
     const done = adapter.sendText(turnId, trimmed).finally(() => opts.release?.(turnId)).then(() => undefined, (err) => {
       // A responder that refuses the turn outright (e.g. it lost its context) is reported, never silently dropped.
-      if (epoch === this.session.epoch) this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: true, hint: 'Your typed turn was recorded; send it again once TAI is ready.' });
+      if (epoch === this.session.epoch) this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: true, hint: 'Your typed turn was recorded; send it again once TIA is ready.' });
     });
     return { outcome: 'accepted', turnId, done };
   }
@@ -298,7 +298,7 @@ export class TaiSessionController {
     return turnId;
   }
 
-  /** v6.8.7.4 D1.7: TAI's reply has played its first sound and is still going (thinking is not speaking). */
+  /** v6.8.7.4 D1.7: TIA's reply has played its first sound and is still going (thinking is not speaking). */
   private isSpeaking(): boolean {
     const id = this.session.activeResponseId;
     if (!id) return false;

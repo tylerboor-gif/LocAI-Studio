@@ -1,7 +1,7 @@
 // ── ApplePictureTrial (v6.8.7.4 D1.10) — "Try Apple on a picture", a trial in the Workbench ──
 // Ty picks one of five built-in test pictures (the probe's own synthetic ones) or drops a PNG/JPEG, types a question and
 // presses Ask. Apple's on-device model answers through LocAI Senses on this Mac (`appleModel.respondImage`). A trial only:
-// TAI's conversations still send pictures to Qwen, and nothing here is stored or added to Activity.
+// TIA's conversations still send pictures to Qwen, and nothing here is stored or added to Activity.
 // v6.8.8 P0 (Ty, 2026-11-20): any PNG or JPEG is taken; one larger than Apple takes is made smaller here, and the panel
 // says so. The single-look side-by-side became a table of the last eight desk looks (PictureCompare.tsx).
 import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from 'react';
@@ -69,7 +69,7 @@ export function ApplePictureTrial() {
   return (
     <Surface data-wb-picture>
       <SurfaceHead title="Try Apple on a picture" help="Ask Apple's on-device model one question about one picture and see how long it takes." />
-      <p className="ins-fine" data-wb-picture-trial>A trial. TAI's conversations still send pictures to Qwen.</p>
+      <p className="ins-fine" data-wb-picture-trial>A trial. TIA's conversations still send pictures to Qwen.</p>
       <div className="wb-control">
         <div data-wb-picture-choice><Segmented fill label="Picture" tabs={options} value={choice} onChange={choose} /></div>
         <Button variant="quiet" onClick={() => file.current?.click()} data-wb-picture-pick>Choose a picture…</Button>

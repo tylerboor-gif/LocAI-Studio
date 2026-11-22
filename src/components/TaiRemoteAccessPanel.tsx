@@ -31,7 +31,7 @@ export function TaiRemoteAccessPanel() {
   return (
     <Surface data-tai-remote-access aria-labelledby="tai-remote-h">
       <SurfaceHead id="tai-remote-h" level={2} title="Remote access"
-        help="Talk to TAI from your phone over your own Tailscale network. Only your Tailscale login, on a phone you paired here, can use it, and only for TAI: never Hub, spending, model accounts, settings, Self-Build or files."
+        help="Talk to TIA from your phone over your own Tailscale network. Only your Tailscale login, on a phone you paired here, can use it, and only for TAI: never Hub, spending, model accounts, settings, Self-Build or files."
         actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
       {error && <p role="alert" className="ui-alert" data-smoke-status="fail">{error}</p>}
       {!s ? <p className="ui-note">Reading…</p> : <>

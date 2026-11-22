@@ -15,8 +15,8 @@ import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
 const QUESTION: Record<LookSource, string> = { camera: 'TAI, look at me. What am I holding?', screen: "TAI, inspect this LocAI screen. What's wrong?" };
 const PHASE_LABEL: Record<LookPhase, string> = {
   idle: 'Ready for one Look', clarifying: 'Waiting for you to say screen or camera', requested: 'Choose and approve a source', selecting: 'Choosing a source', capturing: 'One-shot capture in progress…',
-  confirming: 'Inspect this exact image, then Show TAI or Discard', armed: 'Confirmed: waiting for your question', sending: 'Sending the approved image to local Qwen…',
-  examining: 'Local Qwen is examining the image', responding: 'TAI is answering', answered: 'TAI answered; the model discarded its image',
+  confirming: 'Inspect this exact image, then Show TIA or Discard', armed: 'Confirmed: waiting for your question', sending: 'Sending the approved image to local Qwen…',
+  examining: 'Local Qwen is examining the image', responding: 'TIA is answering', answered: 'TIA answered; the model discarded its image',
   refused: 'The Look was refused', failed: 'The Look failed', cancelled: 'Cancelled', discarded: 'Look ended',
 };
 const BUSY: ReadonlySet<LookPhase> = new Set(['capturing', 'confirming', 'armed', 'sending', 'examining', 'responding']);
@@ -57,13 +57,13 @@ export function TaiVisionEvidence(props: Props) {
     </section>
   </>;
   return <div className="tai-vision" data-tai-vision data-tai-vision-phase={look.phase}>
-    {active && <span className="tai-fine" role="status" data-tai-vision-status>{look.phase === 'clarifying' ? 'TAI asked: screen or camera? Nothing is selected or captured.' : PHASE_LABEL[look.phase]}</span>}
+    {active && <span className="tai-fine" role="status" data-tai-vision-status>{look.phase === 'clarifying' ? 'TIA asked: screen or camera? Nothing is selected or captured.' : PHASE_LABEL[look.phase]}</span>}
     {opened && <VisionBody {...props} onClose={close} />}
   </div>;
 }
 
 /**
- * v6.8.6.6 — the look sources moved to Test Lab → Native capabilities › Where TAI looks (Ty: Diagnostics was the wrong home).
+ * v6.8.6.6 — the look sources moved to Test Lab → Native capabilities › Where TIA looks (Ty: Diagnostics was the wrong home).
  * Diagnostics keeps one read-only line with what is chosen now.
  */
 function PreferredSourcesSummary() {
@@ -71,7 +71,7 @@ function PreferredSourcesSummary() {
   const display = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('screen'), () => null);
   const desk = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('desk'), () => null);
   return <p className="tai-fine" data-tai-look-preferred-sources>
-    Look sources: desk look {desk ? `Desk View, then ${desk.label}` : 'Desk View only'} · camera {camera ? camera.label : 'ask each time'} · display {display ? display.label : 'ask each time'}. Change them in Test Lab › Native capabilities › Where TAI looks.
+    Look sources: desk look {desk ? `Desk View, then ${desk.label}` : 'Desk View only'} · camera {camera ? camera.label : 'ask each time'} · display {display ? display.label : 'ask each time'}. Change them in Test Lab › Native capabilities › Where TIA looks.
   </p>;
 }
 
@@ -104,7 +104,7 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
     panel.addEventListener('keydown', trap); return () => panel.removeEventListener('keydown', trap);
   }, []);
   const live = !['idle', 'stopped', 'error'].includes(session.state), unsupported = lookUnsupportedReason(session.mode);
-  const why = !live ? 'Start a local Qwen voice session to let TAI look. Opening this pane never starts the microphone.' : unsupported;
+  const why = !live ? 'Start a local Qwen voice session to let TIA look. Opening this pane never starts the microphone.' : unsupported;
   const inFlight = BUSY.has(look.phase) || busyOp === look.operationId;
   const ev = look.evidence, r = look.receipt ?? ev?.receipt;
   const choose = (s: LookSource) => { setSource(s); setQuestion(QUESTION[s]); setError(null); if (!why) { const id = requestLook(s); setLookPhase('selecting', { source: s }, id); } };
@@ -125,7 +125,7 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
       const label = source === 'camera' ? cameras?.find(x => x.id === deviceId)?.label : targets?.find(x => x.id === target)?.label;
       // v6.8.5.3 Gate E reissue (2.5): a capture that returns after this look ended (session stopped, pane closed, a newer
       // look) is discarded unseen — say so instead of leaving a silent, frameless pane after the capture sound.
-      if (!showCapture(c, { targetLabel: label, operationId: id })) setError('The capture finished after this look had ended (the session stopped or a newer look replaced it), so it was discarded unseen. Nothing was shown to TAI. Start a local session and take a new still.');
+      if (!showCapture(c, { targetLabel: label, operationId: id })) setError('The capture finished after this look had ended (the session stopped or a newer look replaced it), so it was discarded unseen. Nothing was shown to TIA. Start a local session and take a new still.');
     } catch (e) { if (lookOperationCurrent(id)) setLookPhase(e instanceof NativeCallError && REFUSED_CODES.has(e.code) ? 'refused' : 'failed', { source, detail: message(e) }, id); }
     finally { setBusyOp(v => v === id ? null : v); }
   };
@@ -140,7 +140,7 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
     const rec = applyOwnerAnswer(await runCheck(c), answer); setAcceptanceRecord(rec); setGraded(`Recorded in Acceptance (Vision): ${rec.status}.`);
   };
   const footer = <>
-    {look.phase === 'confirming' && <button type="button" className="btn btn-primary" disabled={busyOp === look.operationId || !question.trim() && !byVoice || !!why} onClick={() => void show()}>Show TAI this image</button>}
+    {look.phase === 'confirming' && <button type="button" className="btn btn-primary" disabled={busyOp === look.operationId || !question.trim() && !byVoice || !!why} onClick={() => void show()}>Show TIA this image</button>}
     <button type="button" className="btn btn-ghost" onClick={() => discardLook('owner')}>{ev ? 'Discard image' : 'Cancel Look'}</button>
   </>;
   return <HubSheet title="Vision Evidence / Look Results" subtitle="One still · local Qwen · closing this pane ends the Look" anchor="topbar" className="tai-vision-sheet" onClose={onClose} footer={footer}>
@@ -160,13 +160,13 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
           {source === 'camera' && cameras && <select aria-label="Camera" value={deviceId} onChange={e => setDeviceId(e.target.value)}>{cameras.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>}
           {source === 'screen' && targets && <select aria-label="Window or display" value={target} onChange={e => setTarget(e.target.value)}>{targets.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>}
         </div>
-        <label className="tai-vision-question">Question for TAI<input type="text" value={question} disabled={byVoice} onChange={e => setQuestion(e.target.value)} /></label>
+        <label className="tai-vision-question">Question for TIA<input type="text" value={question} disabled={byVoice} onChange={e => setQuestion(e.target.value)} /></label>
         <CapabilitySwitch glyph="◉" label="Ask out loud after approval" blurb="Use the next spoken or typed turn" hint="The image expires after two minutes. The existing session keeps ownership of speech." on={byVoice} onToggle={setByVoice} />
         <button type="button" className="btn btn-primary" disabled={source === 'screen' && !target} onClick={() => void take()}>{source === 'camera' ? 'Take one camera still' : 'Capture this window or display once'}</button>
       </fieldset>}
       {ev && <p className="tai-vision-question-summary"><strong>Question</strong> · {byVoice ? 'Waiting for your next spoken question' : question}</p>}
       {ev && <figure className="tai-vision-frame" data-tai-vision-frame>
-        <img src={ev.capture.preview} alt={`Exact ${ev.capture.source} still ${look.phase === 'confirming' ? 'awaiting your approval' : 'offered to TAI'}`} draggable={false} />
+        <img src={ev.capture.preview} alt={`Exact ${ev.capture.source} still ${look.phase === 'confirming' ? 'awaiting your approval' : 'offered to TIA'}`} draggable={false} />
         <figcaption><dl className="tai-vision-facts">
           <dt>Source</dt><dd>{ev.capture.source} · {ev.targetLabel ?? ev.capture.target ?? 'Selected camera'}</dd>
           <dt>Capture</dt><dd>{ev.capture.width}×{ev.capture.height} · {ev.capture.bytes.toLocaleString()} bytes · {fmt(ev.capture.captureMs, ' ms')}</dd>
@@ -181,9 +181,9 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
         <CapabilitySwitch glyph="◫" label="Save image with conversation" blurb="This exact frame, on this Mac only" hint="Off unless you turn it on. Kept in LocAI's local browser storage with this conversation turn, within the image limits; deleting the conversation deletes it. Never exported, synced or sent anywhere." on={retain} onToggle={setRetain} />
         <p className="tai-fine" data-tai-vision-usage>{usage ? `Saved images: ${usage.images} of ${LOOK_MEDIA_LIMITS.maxImages} · ${fmtMiB(usage.bytes)} of ${fmtMiB(LOOK_MEDIA_LIMITS.maxTotalBytes)}` : 'Saved image usage unavailable.'} · up to {LOOK_MEDIA_LIMITS.maxPerConversation} per conversation · this frame {fmtMiB(ev.capture.bytes)}{ev.capture.bytes > LOOK_MEDIA_LIMITS.maxImageBytes ? ' · over the 32 MiB archival limit, so it would not be kept' : ''}</p>
       </section>}
-      {ev?.retain && <p className="tai-fine" role="status" data-tai-vision-retention={ev.retention?.state ?? 'pending'}>{!ev.retention ? 'Save image with conversation: on · saved when TAI has answered.' : ev.retention.state === 'saving' ? 'Saving this frame with the conversation…' : ev.retention.state === 'retained' ? `Saved with this conversation on this Mac (${fmtMiB(ev.retention.bytes)}).` : ev.retention.reason ?? 'Not retained.'}</p>}
-      {ev?.answer && <section aria-label="TAI response"><h3>Response</h3><blockquote className="tai-vision-answer" aria-label="TAI's answer">{ev.answer}</blockquote></section>}
-      {look.phase === 'answered' && ev && !ev.capture.fixture && <section className="tn-question"><h3>Owner acceptance</h3><p>Did TAI describe what is really in this frame, or honestly admit uncertainty, without inventing details?</p><div className="locai-pill-group"><button type="button" className="locai-pill" onClick={() => void grade('yes')}>Yes</button><button type="button" className="locai-pill" onClick={() => void grade('no')}>No</button></div></section>}
+      {ev?.retain && <p className="tai-fine" role="status" data-tai-vision-retention={ev.retention?.state ?? 'pending'}>{!ev.retention ? 'Save image with conversation: on · saved when TIA has answered.' : ev.retention.state === 'saving' ? 'Saving this frame with the conversation…' : ev.retention.state === 'retained' ? `Saved with this conversation on this Mac (${fmtMiB(ev.retention.bytes)}).` : ev.retention.reason ?? 'Not retained.'}</p>}
+      {ev?.answer && <section aria-label="TIA response"><h3>Response</h3><blockquote className="tai-vision-answer" aria-label="TIA's answer">{ev.answer}</blockquote></section>}
+      {look.phase === 'answered' && ev && !ev.capture.fixture && <section className="tn-question"><h3>Owner acceptance</h3><p>Did TIA describe what is really in this frame, or honestly admit uncertainty, without inventing details?</p><div className="locai-pill-group"><button type="button" className="locai-pill" onClick={() => void grade('yes')}>Yes</button><button type="button" className="locai-pill" onClick={() => void grade('no')}>No</button></div></section>}
       {graded && <p className="tai-fine" role="status">{graded}</p>}{error && <p className="tn-error" role="alert">{error}</p>}
       <p className="tai-fine">The preview stays in memory only while reviewed. Discard, close, session Stop or leaving Test Lab removes it. It is saved only if you turn on "Save image with conversation" (local, bounded); it is never exported, put in telemetry or sent to a cloud model. Apple Intelligence does not receive pixels.</p>
     </div>
@@ -234,7 +234,7 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
     footer={status?.state === 'retained' ? <button type="button" className="btn btn-ghost danger" onClick={() => { if (window.confirm('Delete this saved image? The conversation and its receipts are kept.')) void deleteLookImages({ sessionId: session.sessionId, sha256: r!.sha256! }).catch(e => setError(message(e))); }}>Delete saved image</button> : undefined}>
     <div className="tai-vision-body" data-tai-vision-inspect={responseId}>
       {!turn || !r ? <p>This turn has no vision evidence.</p> : <>
-        {url ? <figure className="tai-vision-frame" data-tai-vision-original><img src={url} alt={`The exact ${r.source} still TAI was shown`} draggable={false} /><figcaption className="tai-fine">Original approved bytes · retained locally · SHA-256 matches the receipt</figcaption></figure>
+        {url ? <figure className="tai-vision-frame" data-tai-vision-original><img src={url} alt={`The exact ${r.source} still TIA was shown`} draggable={false} /><figcaption className="tai-fine">Original approved bytes · retained locally · SHA-256 matches the receipt</figcaption></figure>
           : <p className="tai-vision-gone" role="status" data-tai-vision-original-state={status?.state ?? 'loading'}>{status ? gone : 'Checking for a retained original…'}</p>}
         <dl className="tai-vision-facts">
           <dt>Source</dt><dd>{r.source === 'camera' ? `${r.subject === 'desk' ? 'Desk' : 'Camera'}${r.target ? ` · ${r.target}` : ''}` : `Screen · ${r.target ?? 'display'}`}</dd>
@@ -252,7 +252,7 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
           {r.memoryBudget && <><dt>Memory</dt><dd>{fmt(r.memoryBudget.activeGb, ' GB')} active of {fmt(r.memoryBudget.ceilingGb, ' GB')} ceiling · {fmt(r.memoryBudget.physicalGb, ' GB')} physical{g?.mlxPeakMemoryGb != null ? ` · MLX peak ${fmt(g.mlxPeakMemoryGb, ' GB')}` : ''}</dd></>}
         </dl>
         <section aria-label="Question"><h3>Your question</h3><blockquote className="tai-vision-answer">{question?.role === 'user' ? question.text : 'Not recorded'}</blockquote></section>
-        <section aria-label="TAI response"><h3>TAI's answer</h3><blockquote className="tai-vision-answer" aria-label="TAI's answer">{turn.generatedText || '(No answer text)'}</blockquote></section>
+        <section aria-label="TIA response"><h3>TIA's answer</h3><blockquote className="tai-vision-answer" aria-label="TIA's answer">{turn.generatedText || '(No answer text)'}</blockquote></section>
       </>}
       {error && <p className="tn-error" role="alert">{error}</p>}
       <p className="tai-fine">On this Mac only. Pixels were never sent to a cloud model. Receipts stay with the conversation even when an image is removed.</p>

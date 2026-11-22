@@ -1,6 +1,6 @@
 /* v6.8.5.2 Gate C (#69) — TAI model cards and their settings, in the settings rail only. Same language as the Studio
    sidebar's model list (stacked cards, filled when selected). A provider accent appears ONLY here, on the selected card
-   and its controls; it never reaches TAI, the Event Horizon, the backdrop, the mini orb or either composer. */
+   and its controls; it never reaches TIA, the Event Horizon, the backdrop, the mini orb or either composer. */
 .taui-models{display:grid;gap:5px;min-width:0}
 .taui-models-label{margin:0 0 2px}
 /* v6.8.8 D2 (Ty, 2026-11-20): the same colours also reach the switches on TAI's panels, through the app shell's

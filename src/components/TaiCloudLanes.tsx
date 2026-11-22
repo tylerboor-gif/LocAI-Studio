@@ -4,7 +4,7 @@
  * reserved shortcut and shows its real status only after the owner checks it (checking lists the owner's TAI Shortcuts
  * folder through LocAI Senses; viewing settings never starts anything). Both lanes are $0 to LocAI with a daily limit.
  * v6.8.7.3 D1: Apple's own quota state is shown when this Mac can read it (otherwise LocAI's count of its own uses), and
- * one switch records the owner's standing permission for TAI to use Apple's private cloud by himself. Neither lane is
+ * one switch records the owner's standing permission for TIA to use Apple's private cloud by herself. Neither lane is
  * ever called "local" or "on-device". v6.8.8 U1: Apple Cloud's two switches are one three-way choice; MacGPT's switch is
  * the shared Toggle. v6.8.8 Gate C: that choice is a card like Ambient listening's beneath it, its three options on one line
  * (Off · When I ask · Automatic); the stored settings are unchanged.
@@ -33,10 +33,10 @@ export function LaneStatus({ lane }: { lane: CloudLane }) {
   </div>;
 }
 
-/* v6.8.8 U1 (item 4) — when TAI may use Apple Cloud, as one choice of three. It was two switches drawn in two styles (the
-   older CapabilitySwitch "Apple Cloud" and a Toggle "Let TAI use Apple's private cloud when he needs to") over the same two
+/* v6.8.8 U1 (item 4) — when TIA may use Apple Cloud, as one choice of three. It was two switches drawn in two styles (the
+   older CapabilitySwitch "Apple Cloud" and a Toggle "Let TIA use Apple's private cloud when she needs to") over the same two
    stored settings. Those settings are unchanged underneath: Off is appleCloud off (autoEscalate is kept as Ty left it);
-   "think harder" is appleCloud on and autoEscalate off; "When TAI decides" is both on. Nothing Ty has set is lost. */
+   "think harder" is appleCloud on and autoEscalate off; "When TIA decides" is both on. Nothing Ty has set is lost. */
 export type AppleCloudUse = 'off' | 'think-harder' | 'tai-decides';
 /* v6.8.8 Gate C — the labels are short enough for one line in the ~270 px rail; the help line under them carries what the
    long labels said. The cause of the failed look: the shared Segmented wraps (.ui-segmented is flex-wrap) and three long
@@ -48,9 +48,9 @@ export const appleCloudUse = (p: { appleCloud: boolean; autoEscalate: boolean })
 export const appleCloudPrefsFor = (use: AppleCloudUse): { appleCloud: boolean; autoEscalate?: boolean } =>
   use === 'off' ? { appleCloud: false } : { appleCloud: true, autoEscalate: use === 'tai-decides' };
 export const APPLE_CLOUD_HELP: Readonly<Record<AppleCloudUse, string>> = {
-  off: 'TAI never uses Apple Cloud.',
+  off: 'TIA never uses Apple Cloud.',
   'think-harder': 'Only when you say “think harder”. Applies from your next turn.',
-  'tai-decides': 'TAI may use it when a question is too deep for this Mac or Qwen’s answer falls short, and whenever you say “think harder”; the reply says so. Applies from your next turn.',
+  'tai-decides': 'TIA may use it when a question is too deep for this Mac or Qwen’s answer falls short, and whenever you say “think harder”; the reply says so. Applies from your next turn.',
 };
 
 /** Apple Cloud, on a local card (Qwen + Apple, Apple Intelligence, Qwen). */
@@ -64,7 +64,7 @@ export function AppleCloudSettings() {
       <Segmented fill label="Use Apple Cloud" tabs={APPLE_CLOUD_USE} value={use} onChange={next => saveCloudPrefs(appleCloudPrefsFor(next))} />
     </CapabilityCard>
     <PccQuotaLine className="tai-fine taui-control-note" />
-    <p className="tai-fine taui-control-note">Deeper thinking in {DESTINATION_COPY[LANE_DESTINATION['apple-cloud']]}, through your shortcut. Text only: mail and other private sources never go. Apple Cloud receives TAI’s persona, his memory recall, this conversation (including what he has described seeing) and your turn. No images ever leave this Mac. {LANE_COST_COPY}.</p>
+    <p className="tai-fine taui-control-note">Deeper thinking in {DESTINATION_COPY[LANE_DESTINATION['apple-cloud']]}, through your shortcut. Text only: mail and other private sources never go. Apple Cloud receives TIA’s persona, her memory recall, this conversation (including what she has described seeing) and your turn. No images ever leave this Mac. {LANE_COST_COPY}.</p>
   </div>;
 }
 
@@ -76,9 +76,9 @@ export function MacGptSettings() {
     <p className="field-label">MacGPT</p>
     <LaneStatus lane="macgpt" />
     {/* v6.8.8 U1 (item 5): the current Toggle in place of the older CapabilitySwitch; the same stored setting. */}
-    <SettingRow data-tai-macgpt-share label="Share memory and what TAI has seen with MacGPT"
-      help="Off: MacGPT gets TAI’s persona, the conversation and your turn, without memory or anything TAI saw. Applies from your next turn."
-      control={<Toggle label="Share memory and what TAI has seen with MacGPT" checked={p.macgptShare} onChange={on => saveCloudPrefs({ macgptShare: on })} />} />
+    <SettingRow data-tai-macgpt-share label="Share memory and what TIA has seen with MacGPT"
+      help="Off: MacGPT gets TIA’s persona, the conversation and your turn, without memory or anything TIA saw. Applies from your next turn."
+      control={<Toggle label="Share memory and what TIA has seen with MacGPT" checked={p.macgptShare} onChange={on => saveCloudPrefs({ macgptShare: on })} />} />
     <p className="tai-fine taui-control-note">Destination: {DESTINATION_COPY[LANE_DESTINATION.macgpt]}. Images never leave this Mac either way. Say “ask ChatGPT” in any local mode to use MacGPT for one turn. MacGPT is never chosen automatically. {LANE_COST_COPY}.</p>
   </div>;
 }

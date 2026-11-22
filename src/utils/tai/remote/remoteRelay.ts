@@ -4,8 +4,8 @@
 // LOCAL launcher (behind the D0 boundary), and for each item:
 //   · turn: submits the text exactly like a typed turn, with the remote ORIGIN BOUND TO THAT TURN (Stage 3 F0.2:
 //     provenance, Mac look-senses off unless allowed, approvals asked on the phone; nothing module-global),  (the host's submitTypedTurn: the selected LOCAL option may start with
-//     no microphone; paid/Live options keep their own Start), waits for TAI's reply to finish, and returns its text;
-//   · Stop (its own channel, watched while a turn runs): interrupts TAI's current reply at once (the host's Stop control).
+//     no microphone; paid/Live options keep their own Start), waits for TIA's reply to finish, and returns its text;
+//   · Stop (its own channel, watched while a turn runs): interrupts TIA's current reply at once (the host's Stop control).
 // One item at a time. Nothing here grants authority: every action is the dispatcher's, under the capability contract.
 import { pollHoldMs, whileOpen, QUICK_POLL_GAP_MS } from '../../launcherPool';
 import type { TaiSessionV1 } from '../sessionProtocol';
@@ -21,7 +21,7 @@ export interface RemoteRelayDeps {
   submit: (text: string, origin: RemoteTurnContext) => Promise<TypedTurnOutcome>;
   session: () => TaiSessionV1;
   stop: () => void | Promise<void>;
-  /** A short capability summary for the phone's "What TAI can do" (no words, no data). */
+  /** A short capability summary for the phone's "What TIA can do" (no words, no data). */
   capabilities?: () => Promise<Array<{ id: string; title: string; effect: string; enabled: boolean; readiness: string }>>;
   fetchImpl?: Fetch;
   /** Test seams. */
@@ -41,7 +41,7 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
     // F0.1: the phone shows exactly what would run, in words (a calendar event's title, day and times), plus the exact
     // arguments; it cannot edit them. The launcher binds the answer to this request id.
     const { text: summary, fields } = approvalSummary(capability, args ?? {});
-    setRemotePresence('waiting', deviceName(deviceId));   // U.4: TAI waits on the phone's answer
+    setRemotePresence('waiting', deviceName(deviceId));   // U.4: TIA waits on the phone's answer
     const r = await post('approval', { deviceId, turnId, capabilityId: capability.id, args, title: capability.title, effect: capability.effect, summary, fields });
     if (!r.ok) return { approved: false, by: 'no answer' };
     const { id } = await r.json() as { id: string };
@@ -54,7 +54,7 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
     return { approved: false, by: 'no answer' };
   };
 
-  /* v6.8.6.4 Gate 4 (TAI05): the phone gets TAI's final text as soon as the responder has finished it (textCompletedAt),
+  /* v6.8.6.4 Gate 4 (TAI05): the phone gets TIA's final text as soon as the responder has finished it (textCompletedAt),
    * or the reply ended (heard, shown, interrupted, cancelled). It no longer waits for the Mac to finish SPEAKING it:
    * `done` and activeResponseId both last until the speech ends, so they are only the fallback. */
   async function replyFor(turnId: string, done: Promise<void> | undefined): Promise<string | null> {
@@ -77,9 +77,9 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
     try {
       await origin.validate!();
       const out = await d.submit(item.text, origin);
-      if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TAI did not take the message.' }); return; }
+      if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
       const reply = await replyFor(out.turnId, out.done);
-      await post('outbox', reply != null ? { id: item.id, status: 'answered', reply } : { id: item.id, status: 'failed', reason: 'TAI did not finish a reply in time.' });
+      await post('outbox', reply != null ? { id: item.id, status: 'answered', reply } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.' });
     } catch (e) {
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
     } finally { setRemotePresence('idle'); }   // U.4: cleared when the remote interaction ends

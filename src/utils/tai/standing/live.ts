@@ -123,11 +123,15 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   const doc = typeof document !== 'undefined' ? document : null, win = typeof window !== 'undefined' ? window : null;
   doc?.addEventListener('visibilitychange', nudge); win?.addEventListener('focus', nudge); win?.addEventListener('pageshow', nudge);
   // A job Ty asked for that finishes outside a conversation is offered to speak up (Important: only when he is at the Mac).
+  // v6.8.8 Gate T (item 7). Cause (Ty, 11-21: pressing TAI memory › Rewrite now spoke "About Writing my note for next
+  // time: Note written (Apple's on-device model)."): the button's job carries origin 'conversation' so it is not held back
+  // as idle work, and this loop spoke every finished conversation-origin job. A job started from a settings button
+  // (`fromSettings`) is shown where it was started and is never spoken here.
   const said = new Set<string>();
   const offJobs = taiJobs.subscribe(() => {
     const c = host.conversation();
     setConversationLive(c.live);
-    for (const j of taiJobs.jobs()) if (j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !said.has(j.id) && !c.live && j.result) {
+    for (const j of taiJobs.jobs()) if (speaksUpAboutJob(j, c.live) && !said.has(j.id)) {
       said.add(j.id);
       void speakUp(host, `About ${j.title.slice(0, 60)}: ${j.result.slice(0, 200)}`, 'job-finished', { key: `job:${j.id}` });
     }
@@ -136,6 +140,11 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   (live as { unref?: () => void }).unref?.();
   return () => { clearTimeout(startTimer); hb.stop(); offJobs(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
 }
+
+/** Whether a finished job is one TIA speaks up about when no conversation is live: a job Ty asked for in conversation that
+ *  outlived its turn and has a result. Never a job he started from a settings button (v6.8.8 Gate T, item 7). */
+export const speaksUpAboutJob = (j: Readonly<import('../jobs/queue').Job>, live: boolean): j is Readonly<import('../jobs/queue').Job> & { result: string } =>
+  j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !j.fromSettings && !live && !!j.result;
 
 /** v6.8.7.4 (R3, the close): Ty's own Say automation is one of the speaking-up cases ("a reminder or Say that Ty set"),
  *  so it is counted like every other line TAI speaks up with: `spoke` and a board note "TAI said this: you set it" when it

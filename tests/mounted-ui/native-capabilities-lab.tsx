@@ -37,7 +37,7 @@ try {
     // v6.8.6.4 Gate 5 rewrite: cards are the shared Surface, so count rendered elements only (not the component too).
     assert.deepEqual(r.root.findAll(n => typeof n.type === 'string' && n.props['data-capability']).map(n => n.props['data-capability']).sort(), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight', 'apple-model'].sort());
     // Camera: status only, no smoke button, not available to TAI.
-    assert.match(text(card('camera')), /Built, not enabled for TAI/); assert.match(text(card('camera')), /Not available to TAI/);
+    assert.match(text(card('camera')), /Built, not enabled for TIA/); assert.match(text(card('camera')), /Not available to TIA/);
     assert.equal(card('camera').findAll(n => n.type === 'button' && /smoke/i.test(text(n))).length, 0);
     assert.match(text(card('screen-capture')), /Asked each time/);
     // Calendar read: ask macOS, then turn on and off from the card.
@@ -92,7 +92,7 @@ try {
     await act(async () => { r.root.findAll(n => n.props['data-tai-read-text'])[0].props.onClick(); });
     await until(() => r.root.findAll(n => n.props['data-tai-image-ocr'] === 'done').length > 0, 'text read');
     assert.match(text(r.root.findAll(n => n.props['data-tai-image-ocr'])[0]), /Bounce the mix at -14 LUFS/);
-    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Ask TAI about this text')[0].props.onClick(); });
+    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Ask TIA about this text')[0].props.onClick(); });
     assert.deepEqual(asked, ['Bounce the mix at -14 LUFS']);
     await act(async () => r.unmount());
   });

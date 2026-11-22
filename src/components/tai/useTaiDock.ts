@@ -21,13 +21,13 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
   }
   return null;
 }
-/* ── v6.8.5.3 Gate P review (placement v2) — TAI respects composers first, then the least crowded spot ─────────────
+/* ── v6.8.5.3 Gate P review (placement v2) — TIA respects composers first, then the least crowded spot ─────────────
  * HARD obstacles are never overlapped by the orb + photon ring: rails, sidebars, dialogs, popovers, the Hub inspector,
  * every composer ([data-tai-avoid]) and, as a guard for future composers, the container of ANY visible text-entry control
  * plus toolbars and the top bar. SOFT obstacles (messages, cards, tables, images, text blocks, [data-tai-soft]) are a
  * penalty, not an exclusion. Among hard-free candidates the lowest score wins (soft overlap + distance from the last
- * position, a hysteresis term, + a small edge/corner bias). Size reacts to the space but never diminishes him: 164 → 144 →
- * 128 px (owner, Gate P sign-off); a slightly smaller orb beats covering content. The owner can also MOVE him (Move →
+ * position, a hysteresis term, + a small edge/corner bias). Size reacts to the space but never diminishes her: 164 → 144 →
+ * 128 px (owner, Gate P sign-off); a slightly smaller orb beats covering content. The owner can also MOVE her (Move →
  * preview sphere → warp); a placed spot is kept until a hard obstacle (a composer) claims it.
  * Gathered on layout settle and after scrolling stops, never per frame or keystroke.
  */
@@ -115,7 +115,7 @@ export function taiDockPlan({ width, height, hard, soft, footprint, last = null,
     if (pick?.clean) break;                                   // largest size that covers nothing wins
   }
   if (!best.length) return null;
-  // Clean at the largest size; else the least crowded spot at the smallest size he is allowed (128 px).
+  // Clean at the largest size; else the least crowded spot at the smallest size she is allowed (128 px).
   const choice = best.find(p => p.clean) ?? best[best.length - 1];
   // Hysteresis: stay where we are while it is still hard-free and the new spot is not clearly better.
   if (last) {
@@ -128,10 +128,10 @@ export function taiDockPlan({ width, height, hard, soft, footprint, last = null,
   return choice;
 }
 
-/** v6.8.8 D2 (cause J): a placement after the first. Once placed he moves again only when a hard obstacle claims his spot,
- *  the spot leaves the viewport, the route changes (or he comes back from the Desk Lab), or Ty moves him (`redecide`);
- *  otherwise he stays exactly as he is, same spot and size (`kept`), whatever the soft overlap does. When he does
- *  re-decide, the spot is taiDockPlan's choice (unchanged), except that he never changes size while staying where he is. */
+/** v6.8.8 D2 (cause J): a placement after the first. Once placed she moves again only when a hard obstacle claims her spot,
+ *  the spot leaves the viewport, the route changes (or she comes back from the Desk Lab), or Ty moves her (`redecide`);
+ *  otherwise she stays exactly as she is, same spot and size (`kept`), whatever the soft overlap does. When she does
+ *  re-decide, the spot is taiDockPlan's choice (unchanged), except that she never changes size while staying where she is. */
 export function taiDockReplace(o: DockPlanInput & { redecide: boolean }): { plan: DockPlan | null; kept: boolean } {
   const { last } = o;
   if (last && !o.redecide && taiDockSpotSafe(o.width, o.height, o.hard, o.footprint, last, o.margin)) {
@@ -141,8 +141,8 @@ export function taiDockReplace(o: DockPlanInput & { redecide: boolean }): { plan
   const plan = taiDockPlan(o);
   return { plan: plan && last && plan.left === last.left && plan.top === last.top && plan.size !== last.size ? { ...plan, size: last.size } : plan, kept: false };
 }
-/** v6.8.8 D2: the placement warp's keyframes from where he was (`first`) to where he is (`next`): a translation, and when
- *  his size changed a scale from the top left corner as well, so the size changes with the move. Unchanged (translation
+/** v6.8.8 D2: the placement warp's keyframes from where she was (`first`) to where she is (`next`): a translation, and when
+ *  her size changed a scale from the top left corner as well, so the size changes with the move. Unchanged (translation
  *  only) when the size stays, as for the owner's Move. */
 export function taiDockWarpFrames(first: { left: number; top: number; width: number }, next: { left: number; top: number; width: number }): Keyframe[] {
   const k = next.width > 0 && first.width > 0 && Math.abs(first.width - next.width) > 0.5 ? first.width / next.width : 1;
@@ -195,7 +195,7 @@ export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[
 export const TAI_ROUTE_EVENT = 'locai:route-committed';
 
 /** v6.8.5.3 Gate P sign-off — the owner's Move control. `hard()` is what the preview sphere may not land on; `placeAt`
- *  warps the Mini (the minimize/restore FLIP warp) so his orb centres on the chosen point. False: not a valid spot. */
+ *  warps the Mini (the minimize/restore FLIP warp) so her orb centres on the chosen point. False: not a valid spot. */
 export interface TaiDockMover { orbSize(): number; canPlace(cx: number, cy: number): boolean; placeAt(cx: number, cy: number): boolean }
 /** The placement warp: the same 560 ms curve as TaiCompanion's minimize/restore FLIP, carried by the horizon. */
 export const TAI_MOVE_WARP = { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' } as const;
@@ -216,9 +216,9 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     // v6.8.8 D2: what asked for each placement (counted in dockStats.ts; the dock's data attributes show the last)
     const pendingTriggers = new Set<DockTrigger>(); let placements = 0;
     const queue = (why: DockTrigger = 'observer') => { pendingTriggers.add(why); if (scheduled == null) scheduled = requestAnimationFrame(() => { scheduled = null; place(); }); };
-    /* v6.8.5.3 D2 (owner) — the honeycomb around the resting Mini falls inward into his photon ring, exactly as it falls
-       into a composer (the Surface Field's second void, voidField.ts `orb`). Claimed where he settles: after a placement
-       warp lands, never mid-flight; released when he leaves the dock. */
+    /* v6.8.5.3 D2 (owner) — the honeycomb around the resting Mini falls inward into her photon ring, exactly as it falls
+       into a composer (the Surface Field's second void, voidField.ts `orb`). Claimed where she settles: after a placement
+       warp lands, never mid-flight; released when she leaves the dock. */
     const voidOwner = Symbol('tai-mini-orb');
     const claimOrb = () => {
       const r = orb.getBoundingClientRect(); if (r.width < 1) { releaseOrbVoid(voidOwner); return; }
@@ -239,7 +239,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       if (pane.scrollTop !== before) { e.preventDefault(); e.stopPropagation(); }
     };
     dock.addEventListener('wheel', wheel, { passive: false });
-    /* v6.8.7.3 D10 — while a Desk Lab run is on he sits on its preview (deskPresence.ts says where, as a share of the
+    /* v6.8.7.3 D10 — while a Desk Lab run is on she sits on its preview (deskPresence.ts says where, as a share of the
        stage as shown) and follows it through scrolling, resizing and the 2× view. Arriving, moving aside and leaving use
        the owner's move warp; following the stage does not animate. Off: the normal placement below, unchanged. */
     let onDesk = false, deskPlaceShown: unknown = null, follow: number | null = null;
@@ -247,7 +247,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       const s = deskPresence.state();
       if (!s.on) return false;
       const stage = deskPresenceStage(), r = stage?.getBoundingClientRect();
-      if (!s.place || !r || r.width < 1 || r.height < 1) return true;   // the stage is changing: he holds still
+      if (!s.place || !r || r.width < 1 || r.height < 1) return true;   // the stage is changing: she holds still
       const size = DESK_TAI_ORB, first = dock.getBoundingClientRect();
       const left = r.left + s.place.x * r.width - size / 2, top = r.top + s.place.y * r.height - size / 2;
       dock.dataset.taiDockPlacement = 'desk'; dock.dataset.taiDockSize = String(size);
@@ -272,7 +272,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     const deskChanged = () => {
       if (deskPresence.state().on) { deskPlace(); if (follow == null) follow = requestAnimationFrame(followStage); return; }
       if (follow != null) { cancelAnimationFrame(follow); follow = null; }
-      if (onDesk) { onDesk = false; deskPlaceShown = null; moving = true; pendingTriggers.add('desk'); place(); moving = false; }   // back where he was
+      if (onDesk) { onDesk = false; deskPlaceShown = null; moving = true; pendingTriggers.add('desk'); place(); moving = false; }   // back where she was
     };
     const unsubscribeDesk = deskPresence.subscribe(deskChanged);
     const place = () => {
@@ -280,7 +280,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       const t0 = performance.now();
       const triggers: DockTrigger[] = pendingTriggers.size ? [...pendingTriggers] : [placed ? 'observer' : 'first']; pendingTriggers.clear();
       const { hard, ownerHard, soft, hardEls } = gatherDockObstacles(document, dock);
-      // A composer that grows (multi-line draft) resizes: observed, so TAI moves only if it now overlaps him.
+      // A composer that grows (multi-line draft) resizes: observed, so TIA moves only if it now overlaps her.
       for (const el of observed) if (!hardEls.includes(el)) { ro?.unobserve(el); observed.delete(el); }
       for (const el of hardEls) if (!observed.has(el)) { ro?.observe(el); observed.add(el); }
       const first = dock.getBoundingClientRect();
@@ -298,10 +298,10 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       const inspectionRect = inspection ? visible(inspection) : null;
       const handsSurfaceVisible = !!inspectionRect && inspectionRect.top < window.innerHeight && inspectionRect.bottom > 0;
       const placementHard = dock.querySelector('[data-tai-hands-state]') || handsSurfaceVisible ? ownerHard : hard;
-      /* v6.8.8 D2 (cause J): once placed, he moves again only when a hard obstacle claims his spot, the spot leaves the
-         viewport, the route changes (or he comes back from the Desk Lab), or Ty moves him. A change in soft overlap alone
-         (a scroll, content arriving) never moves him: until then he stays exactly as he is, at the same size, without
-         re-deciding. Where he first lands, and where he goes when something does claim his spot, is taiDockPlan's
+      /* v6.8.8 D2 (cause J): once placed, she moves again only when a hard obstacle claims her spot, the spot leaves the
+         viewport, the route changes (or she comes back from the Desk Lab), or Ty moves her. A change in soft overlap alone
+         (a scroll, content arriving) never moves her: until then she stays exactly as she is, at the same size, without
+         re-deciding. Where she first lands, and where she goes when something does claim her spot, is taiDockPlan's
          choice, unchanged. */
       const redecide = !last || moving || triggers.some(t => t === 'route' || t === 'first' || t === 'desk' || t === 'owner');
       const next = own && ownerSpot ? null : taiDockReplace({ width: window.innerWidth, height: window.innerHeight, hard: placementHard, soft, footprint, last, redecide });
@@ -330,7 +330,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       const after = dock.getBoundingClientRect();
       if (placed && !reduced && dock.animate && (first.left !== after.left || first.top !== after.top)) {
         const warp = moving ? TAI_MOVE_WARP : { duration: 280, easing: 'ease-out' };
-        // v6.8.8 D2: a move that changes his size changes it with the move, not as a jump before it (taiDockWarpFrames)
+        // v6.8.8 D2: a move that changes her size changes it with the move, not as a jump before it (taiDockWarpFrames)
         animation = dock.animate(taiDockWarpFrames(first, after), warp);
         dock.dataset.taiDockAnimation = moving ? 'owner-warp' : 'layout-move';
         horizon.trackTransition(animation);

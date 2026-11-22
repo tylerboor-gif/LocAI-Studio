@@ -1,4 +1,4 @@
-// ── capabilities/actionRecords.ts (v6.8.6.6 Gate 2a, audit A03) — what TAI was approved to do, and what happened ──────
+// ── capabilities/actionRecords.ts (v6.8.6.6 Gate 2a, audit A03) — what TIA was approved to do, and what happened ──────
 //
 // The intent is written BEFORE a consequential action runs (create, send, delete, unknown: calendar, reminders, sends,
 // Shortcuts runs), durably, in this browser's storage:
@@ -129,7 +129,7 @@ export function isUncertainError(e: unknown): boolean {
   return !!err && (err.name === 'TimeoutError' || err.code === 'timeout' || err.code === 'deadline' || /\b(?:timed? ?out|deadline (?:exceeded|passed)|no reply in time)\b/i.test(String(err.message ?? '')));
 }
 
-/** The sentence TAI says for a record that already exists (a retry, another tab, after a restart). */
+/** The sentence TIA says for a record that already exists (a retry, another tab, after a restart). */
 export function existingActionSentence(r: ActionRecord): string {
   const s = actionState(r);
   if (s === 'completed') return `${r.title} was already done (${new Date(r.outcomeAt ?? r.attemptedAt).toLocaleString()}). I didn't do it again.`;

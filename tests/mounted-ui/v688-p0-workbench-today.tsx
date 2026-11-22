@@ -95,7 +95,7 @@ await provesAsync({ ...C, id: 'v688.p0.side_by_side_on_the_last_eight_desk_looks
   const m = await mount(<ApplePictureTrial />);
   try {
     assert.equal(m.qa('[data-wb-compare-row]').length, 8);
-    assert.equal(m.q('[data-wb-compare-qwen-line]')?.textContent, 'A picture you drop in this panel goes to Apple only. Qwen is shown only what the camera or screen captured for TAI.');
+    assert.equal(m.q('[data-wb-compare-qwen-line]')?.textContent, 'A picture you drop in this panel goes to Apple only. Qwen is shown only what the camera or screen captured for TIA.');
     assert.match(m.q('[data-wb-compare-row="0"] [data-wb-compare-qwen]')?.textContent ?? '', /A red circle\.4\.2 s/);
     assert.equal(m.qa('input[type="checkbox"], select').length, 0, 'shared blocks only');
     await click(m.q('[data-wb-compare-ask-all]')); await settle(200);

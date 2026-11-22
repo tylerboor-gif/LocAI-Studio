@@ -6,7 +6,7 @@
  * (docs/build-contract/v6.8.5.2/GATE_A_MATRIX.md). Anything else is listed with its true state — FIXED, UNWIRED (documented
  * upstream but not wired or authorized here), UNSUPPORTED or SDK-DEPENDENT — and never as a switch.
  *
- * These are GENERATION settings. They are not TAI's personality (one identity, edited in Conversation style), and they
+ * These are GENERATION settings. They are not TIA's personality (one identity, edited in Conversation style), and they
  * carry no LocAI authority: permissions, tools, data egress and spending are decided elsewhere and are unchanged here.
  * Turn-bound settings take effect at the next owner turn; session-bound ones apply only when a new session starts.
  */
@@ -87,10 +87,10 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
     facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Looks and file search always go to Qwen.' }], tools: [] },
   /* v6.8.6 Gate B — MacGPT: the owner's "TAI ChatGPT" shortcut (Use Model → ChatGPT extension). Selectable, never automatic. */
   { id: 'macgpt', title: 'MacGPT', family: 'cloud', residency: 'ChatGPT via Apple Intelligence', egress: 'Each turn’s text goes to OpenAI via Apple’s ChatGPT integration', voice: 'Apple voice', model: 'Your “TAI ChatGPT” shortcut · ChatGPT via Apple Intelligence',
-    sections: [], note: '$0 to LocAI · daily limit applies. Never chosen automatically; if it fails, TAI answers on this Mac and says so.',
+    sections: [], note: '$0 to LocAI · daily limit applies. Never chosen automatically; if it fails, TIA answers on this Mac and says so.',
     facts: [{ label: 'Shortcut', state: 'fixed', value: 'TAI ChatGPT', basis: 'A shortcut with exactly this name in your Shortcuts folder named TAI: Receive Text → Use Model (ChatGPT) → Stop and Output.' },
-      { label: 'Images', state: 'unsupported', value: 'Never', basis: 'No pixels leave this Mac. A look is answered by TAI’s local brain.' },
-      { label: 'Context size', state: 'unsupported', value: 'Unknown', basis: 'Shortcuts reports none; TAI sends at most 24,000 characters.' },
+      { label: 'Images', state: 'unsupported', value: 'Never', basis: 'No pixels leave this Mac. A look is answered by TIA’s local brain.' },
+      { label: 'Context size', state: 'unsupported', value: 'Unknown', basis: 'Shortcuts reports none; TIA sends at most 24,000 characters.' },
       { label: 'Daily limit', state: 'unsupported', value: 'Unknown', basis: 'No quota meter is exposed; a failure that may be the limit says so.' }],
     tools: [{ label: 'Model tools', state: 'unsupported', value: 'None', basis: 'Shortcuts run only on your request, through LocAI approvals.' }] },
   { id: 'xai-realtime', title: 'Grok Realtime', family: 'cloud', residency: 'xAI cloud', egress: 'Your voice is sent to xAI', voice: 'Grok voices', model: 'grok-voice-think-fast-2.0 (pinned in the connection)',

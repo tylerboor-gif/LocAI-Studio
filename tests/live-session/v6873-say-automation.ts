@@ -188,7 +188,7 @@ await provesAsync({ ...C, id: 'v6873.d4.not_said_is_kept_for_next_conversation',
   const t = await sayTrigger('Voice not ready', { schedule: { time: '16:00', days: [0, 1, 2, 3, 4, 5, 6] } } as never);
   advanceClock(new Date(2026, 10, 5, 16, 0, 20).getTime()); await triggersView();
   const out = (await claimAndRun({ say: say(voice({ ends: 'held' })) }))!;
-  assert.equal(out.status, 'failed'); assert.match(out.summary, /Not said aloud: TAI’s voice wasn’t ready in time\. You’ll hear it at the start of your next conversation\./);
+  assert.equal(out.status, 'failed'); assert.match(out.summary, /Not said aloud: TIA’s voice wasn’t ready in time\. You’ll hear it at the start of your next conversation\./);
   const n = await notices(t.id); assert.equal(n.length, 1); assert.equal(n[0].kind, 'reminder'); assert.match(n[0].text, /You asked me to say: “Stand up and stretch\.”/);
   // LocAI Voice could not start: not said, and the reason is kept (never a claim that it was said)
   const down = await sayAloud('Hello', { id: 'y', name: 'y' }, { bridge: voice({ state: 'failed' }).bridge, pollMs: 1, readyTimeoutMs: 5 });

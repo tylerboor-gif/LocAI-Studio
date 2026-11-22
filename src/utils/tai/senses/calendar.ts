@@ -1,7 +1,7 @@
 // ── senses/calendar.ts (v6.8.5 M6) — read upcoming events; create one only through a preview the owner confirms ──
 // Reading needs the owner to turn on "Read upcoming calendar events" (for today, or until the owner turns it off). Creating
 // needs a confirmed preview: the launcher's grant is bound to exactly the previewed fields, so a changed event is
-// refused and nothing is written. No edits; the only delete is the undo of an event TAI itself created (v6.8.6.2).
+// refused and nothing is written. No edits; the only delete is the undo of an event TIA herself created (v6.8.6.2).
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
 import { dispatchCapability, registerCapabilityExecutor, confirmCapabilityRun } from '../capabilities/dispatch';
 import { clampCalendarRange, defaultCalendarRange, DEFAULT_CALENDAR_DAYS } from './calendarRange';
@@ -21,7 +21,7 @@ export async function upcomingEvents(opts: { days?: number; limit?: number; sign
   return { events: result.events, ms: receipt.ms };
 }
 
-// Gate S R2: every date TAI reads carries its year (Round 2: Apple described November 2026 events as February 2025).
+// Gate S R2: every date TIA reads carries its year (Round 2: Apple described November 2026 events as February 2025).
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const dayWithYear = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 /** Validate and describe an event before anything is written. */
@@ -54,7 +54,7 @@ export async function createConfirmedEventAgain(preview: CalendarPreview): Promi
   if (run.status !== 'ran') throw run.error instanceof Error ? run.error : new Error(run.reason);
   return run.result!.value;
 }
-/** Gate S R1 (CAL-01): whether events TAI created still exist, from LocAI Senses' own record of what it created (kept
+/** Gate S R1 (CAL-01): whether events TIA created still exist, from LocAI Senses' own record of what it created (kept
  *  across restarts). Reads no other event. `ours: false` means LocAI Senses did not create that id. */
 export interface CreatedEventStatus { eventId: string; ours: boolean; exists?: boolean; start?: string; end?: string; savedStart?: string; savedEnd?: string; timeZone?: string }
 export async function createdEventStatus(eventIds?: string[], opts: { signal?: AbortSignal; deadlineMs?: number } = {}): Promise<{ events: CreatedEventStatus[]; defaultCalendar: string; timeZone: string }> {
@@ -62,11 +62,11 @@ export async function createdEventStatus(eventIds?: string[], opts: { signal?: A
   return result;
 }
 export type DeleteOutcome = { deleted: boolean; alreadyGone?: boolean; confirmedGone?: boolean | null; reason?: string; activityId?: string };
-/** Delete one event TAI created (its undo). Always asks: the caller passes the owner's confirmation for this event.
+/** Delete one event TIA created (its undo). Always asks: the caller passes the owner's confirmation for this event.
  *  Gate S R1 (CAL-01): an event already removed elsewhere is reported as already gone (nothing deleted), and a delete is
  *  confirmed afterwards through createdStatus (`confirmedGone`; null when that check could not run). */
 export async function deleteCreatedEvent(eventId: string, confirmation: string, opts: { why?: string } = {}): Promise<DeleteOutcome> {
-  const run = await dispatchCapability<{ deleted: boolean; alreadyGone?: boolean }>({ id: 'sense.calendar.delete-created', args: { eventId }, requestedBy: 'owner-intent', confirmation, why: opts.why ?? 'Undo an event TAI added', readinessCheckedByBinding: true });
+  const run = await dispatchCapability<{ deleted: boolean; alreadyGone?: boolean }>({ id: 'sense.calendar.delete-created', args: { eventId }, requestedBy: 'owner-intent', confirmation, why: opts.why ?? 'Undo an event TIA added', readinessCheckedByBinding: true });
   if (run.status !== 'ran') return { deleted: false, reason: run.reason, activityId: run.activityId };
   const v = run.result!.value;
   const after = await createdEventStatus([eventId]).then(r => r.events[0], () => null);
@@ -115,21 +115,21 @@ function parseDay(v: string, now: Date, endOfDay = false): Date | null {
   return Number.isFinite(t) ? new Date(t) : (void now, null);
 }
 
-/** Calendar context for a brain: what TAI may read, as plain lines, local time. */
+/** Calendar context for a brain: what TIA may read, as plain lines, local time. */
 export function calendarContextText(events: readonly CalendarEvent[], days: number): string {
-  if (!events.length) return `The owner's calendar, read on this Mac just now: no events in the next ${days} days.`;
-  return [`The owner's calendar, read on this Mac just now (next ${days} days, ${events.length} event${events.length === 1 ? '' : 's'}):`,
+  if (!events.length) return `The boss's calendar, read on this Mac just now: no events in the next ${days} days.`;
+  return [`The boss's calendar, read on this Mac just now (next ${days} days, ${events.length} event${events.length === 1 ? '' : 's'}):`,
     ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)].join('\n');
 }
 
-/** Calendar context for any range: what TAI may read, as plain lines, local time. The default range keeps the v6.8.5 text. */
+/** Calendar context for any range: what TIA may read, as plain lines, local time. The default range keeps the v6.8.5 text. */
 export function calendarRangeText(events: readonly CalendarEvent[], start: Date, end: Date, isDefault = false, limit = 1500): string {
   if (isDefault) return calendarContextText(events, DEFAULT_CALENDAR_DAYS).slice(0, limit);
   const day = dayWithYear;
   const last = new Date(end.getTime() - 1);
   const span = day(start) === day(last) ? day(start) : `${day(start)} – ${day(last)}`;
-  if (!events.length) return `The owner's calendar, read on this Mac just now: no events on ${span}.`;
-  const lines = [`The owner's calendar, read on this Mac just now (${span}, ${events.length} event${events.length === 1 ? '' : 's'}):`,
+  if (!events.length) return `The boss's calendar, read on this Mac just now: no events on ${span}.`;
+  const lines = [`The boss's calendar, read on this Mac just now (${span}, ${events.length} event${events.length === 1 ? '' : 's'}):`,
     ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)];
   let out = '';
   for (const l of lines) { if ((out + l).length + 1 > limit) { out += '- …more events not shown'; break; } out += (out ? '\n' : '') + l; }

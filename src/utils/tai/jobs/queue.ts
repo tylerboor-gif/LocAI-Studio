@@ -52,6 +52,9 @@ export interface Job {
   turnOnly?: boolean;
   /** J1: why a queued job is waiting (a fixed code; its progress line says it in words). Absent once it runs. */
   waitReason?: JobWaitReason;
+  /** v6.8.8 Gate T (item 7): Ty started it from a settings button ("Rewrite now"). It is shown where it was started and
+   *  is never spoken: not by the speak-up path, not into a conversation. It still takes Ty's place in the queue. */
+  fromSettings?: boolean;
   /** v6.8.7.5 Gate 8: this row is the TAI view of a Hub job TAI started (the Hub's id). Its work runs in the Hub; the
    *  queue never starts, pauses or re-runs it, and it is not written to the jobs store (the Hub keeps the job). */
   hub?: { jobId: string };
@@ -71,6 +74,8 @@ export interface JobSpec {
   inTurn?: boolean;
   /** C1: its result means something only to that turn (Job.turnOnly) */
   turnOnly?: boolean;
+  /** v6.8.8 Gate T (item 7): started from a settings button (Job.fromSettings) */
+  fromSettings?: boolean;
   /** the turn's own signal (Stop, a newer turn). C1 (the close): aborting it releases the job from the turn (it goes on,
    *  and is delivered); only "never mind" and Stop (`cancel`, `stopAll`) cancel it. The work itself must use only the
    *  job's own signal (`JobControl.signal`). */
@@ -263,7 +268,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     submit<T>(spec: JobSpec, run: JobRun<T>, opts: { result?: (v: T) => string | null } = {}): JobHandle<T> {
       const job: Job = { id: newId(), kind: spec.kind, title: spec.title.slice(0, 200), state: 'queued', progress: '', result: null, origin: spec.origin, heavy: spec.heavy,
         createdAt: now(), startedAt: null, endedAt: null, sessionId: spec.sessionId ?? null, turnId: spec.turnId ?? null, activityIds: [], error: null, delivered: null, seen: false, offeredAgain: false,
-        restricted: spec.restricted === true, ...(spec.input ? { input: spec.input.slice(0, 400) } : {}), ...(spec.inTurn ? { inTurn: true } : {}), ...(spec.turnOnly ? { turnOnly: true } : {}) };
+        restricted: spec.restricted === true, ...(spec.input ? { input: spec.input.slice(0, 400) } : {}), ...(spec.inTurn ? { inTurn: true } : {}), ...(spec.turnOnly ? { turnOnly: true } : {}), ...(spec.fromSettings ? { fromSettings: true } : {}) };
       let resolve!: (v: T) => void, reject!: (e: unknown) => void;
       const done = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
       done.catch(() => undefined);   // a job nobody awaits never becomes an unhandled rejection

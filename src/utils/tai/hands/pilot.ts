@@ -168,7 +168,7 @@ export class HandsPilot {
     }
     await this.inspect(next[page]!, t.terms ?? DUMMY_PARKING); this.unchanged(epoch);
     if (next[page] === 'payment') { await this.propose(); this.unchanged(epoch); }
-    const detail = next[page] === 'login' ? 'Your turn: complete the simulated sign-in. TAI never types a password.' : next[page] === 'captcha' ? 'Your turn: complete the simulated CAPTCHA. TAI will not solve it.' : next[page] === 'payment' ? 'Review the exact dummy booking details. Only your approval can submit.' : next[page] === 'results' ? 'Dummy parking found. Choose the lot to continue.' : 'Check the parking option, then review the booking.';
+    const detail = next[page] === 'login' ? 'Your turn: complete the simulated sign-in. TIA never types a password.' : next[page] === 'captcha' ? 'Your turn: complete the simulated CAPTCHA. TIA will not solve it.' : next[page] === 'payment' ? 'Review the exact dummy booking details. Only your approval can submit.' : next[page] === 'results' ? 'Dummy parking found. Choose the lot to continue.' : 'Check the parking option, then review the booking.';
     this.publish({ ...this.need(), activity: next[page] === 'payment' ? 'awaiting owner approval' : next[page] === 'login' || next[page] === 'captcha' ? 'owner takeover' : 'verifying', detail }); await this.save(); await this.record('step');
   }
   private async waitVisible(epoch: number) { await new Promise(r => setTimeout(r, 450)); this.unchanged(epoch); }

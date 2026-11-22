@@ -5,7 +5,7 @@
  *   - actions not yet in TAI Activity (A03);
  *   - Qwen: its probed features (prefill abort, prefix cache), self-restarts and the last cancellations with their causes
  *     (§3.1);
- *   - TAI's voice readiness (§3.2);
+ *   - TIA's voice readiness (§3.2);
  *   - the last replies' timings: routing, prompt tokens (and how many came from the prefix cache), prompt processing,
  *     first audio and the longest gap between sentences (§3.5, §3.2b);
  *   - Gate S round 3 (VOICE-01): the voice engine's last 10 synthesis receipts, held, cancelled and failed ones included
@@ -79,11 +79,11 @@ export function TaiReliabilityCard({ session, voiceId, voiceLabel }: { session: 
       <dt>Qwen</dt><dd data-tai-diag-qwen={qwen?.state ?? 'unknown'}>{qwen?.state ?? 'Checking…'}{f.prefillAbort ? ` · prefill cancel ${f.prefillAbort.enabled ? 'on' : `off (${f.prefillAbort.reason ?? 'not probed'})`}` : ''}{f.prefixCache ? ` · prompt reuse ${f.prefixCache.enabled ? 'on' : `off (${f.prefixCache.reason ?? 'not probed'})`}` : ''}</dd>
       <dt>Qwen restarts</dt><dd data-tai-diag-restarts={qwen?.restarts?.length ?? 0}>{qwen?.restarts?.length ? qwen.restarts.slice(-3).map(r => `${new Date(r.at).toLocaleTimeString()} ${r.cause} → ${r.outcome}`).join(' · ') : 'None'}</dd>
       <dt>Recent cancels</dt><dd>{qwen?.cancels?.length ? qwen.cancels.slice(-4).map(c => `${c.cause}: ${c.outcome}${c.prefillWaitMs != null ? ` (waited ${ms(c.prefillWaitMs)} for prefill)` : ''}`).join(' · ') : 'None'}</dd>
-      <dt>TAI’s voice</dt><dd data-tai-diag-voice={voice?.state ?? 'unknown'}>{voiceReadinessLabel(voice)}</dd>
+      <dt>TIA’s voice</dt><dd data-tai-diag-voice={voice?.state ?? 'unknown'}>{voiceReadinessLabel(voice)}</dd>
     </dl>
     {/* Stage 3 U.6: cards in a responsive grid, not wide tables in a narrow column. What matters (what was asked for,
         what actually spoke, why, the outcome, first audio) is always visible; raw timings are one fold away. */}
-    <p className="tai-fine" data-tai-diag-voice-binding>Voice: this session {sessionVoice ? `speaks in ${sessionVoice}` : 'is not running'}{nextVoice ? ` · TAI’s voice for the next session: ${nextVoice}` : ''}{sessionVoice && nextVoice && sessionVoice !== nextVoice ? ' (a change applies when the next session starts)' : ''}.</p>
+    <p className="tai-fine" data-tai-diag-voice-binding>Voice: this session {sessionVoice ? `speaks in ${sessionVoice}` : 'is not running'}{nextVoice ? ` · TIA’s voice for the next session: ${nextVoice}` : ''}{sessionVoice && nextVoice && sessionVoice !== nextVoice ? ' (a change applies when the next session starts)' : ''}.</p>
     {replies.length > 0 && <div className="tai-diag-cards" role="region" aria-label="Recent replies" data-tai-diag-replies>
       <h4>Recent replies</h4>
       <ul className="tai-diag-grid">{replies.map(t => t.role === 'assistant' && <li key={t.responseId} className="tai-diag-item" data-tai-diag-reply={t.responseId}>

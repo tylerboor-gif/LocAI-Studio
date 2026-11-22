@@ -47,17 +47,14 @@ try {
     assert.equal(arm().props.role, 'switch'); assert.equal(arm().props['aria-checked'], false);
     await flip();
     assert.deepEqual(armed, [{ wakePhrases: ['Hey TAI', 'Computer'], minutes: 240 }], 'phrases trimmed; minutes capped at 240');
-    // Gate D: "Hey Ty" is the owner's explicit, remembered choice (off by default); "Ty" alone is always dropped.
-    // v6.8.8 Gate C: the switch is the shared Toggle (it was a raw checkbox): the same remembered choice.
-    const heyTy = () => r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && n.props['aria-label'] === 'Also wake on Hey Ty')[0];
-    assert.equal(heyTy().props['aria-checked'], false, 'off by default');
-    assert.match(text(r.root), /anyone saying “Hey Ty” to you also wakes TIA. “Ty” on its own never does/);
-    await act(async () => { heyTy().props.onClick(); input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Ty' } }); });
+    // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired. No switch, no text about it; "Ty" alone is still
+    // dropped, nothing is added, and the retired preference is never written.
+    assert.equal(r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && /Hey Ty/.test(String(n.props['aria-label'] ?? ''))).length, 0, 'no “Hey Ty” switch');
+    assert.doesNotMatch(text(r.root), /Hey Ty/, 'and no “Hey Ty” text');
+    await act(async () => { input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Ty' } }); });
     await flip();
-    assert.deepEqual(armed.at(-1)!.wakePhrases, ['Hey TAI', 'Hey Ty']);
-    assert.equal(localStorage.getItem('locai.tai.ambientHeyTy'), '1', 'remembered in this browser');
-    await act(async () => { heyTy().props.onClick(); });
-    assert.equal(localStorage.getItem('locai.tai.ambientHeyTy'), null);
+    assert.deepEqual(armed.at(-1)!.wakePhrases, ['Hey TAI'], '"Ty" alone is dropped; no "Hey Ty" is added');
+    assert.equal(localStorage.getItem('locai.tai.ambientHeyTy'), null, 'the retired preference is never written');
     // Not armable while a live session runs or a non-local option is chosen.
     await act(async () => { r.update(<Both ambient={off} canArm={false} />); });
     assert.equal(arm().props.disabled, true); assert.match(text(r.root), /stop any live session first/);
@@ -108,7 +105,7 @@ try {
     localStorage.setItem('locai.tai.alwaysOn', '1');
     await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
     assert.equal(notice(r).length, 1);
-    assert.equal(text(notice(r)[0]).replace('Got it', ''), 'Background presence was replaced by calendar triggers. Create one under What TAI can do › Automations (for example, 10 minutes before each event).');
+    assert.equal(text(notice(r)[0]).replace('Got it', ''), 'Background presence was replaced by calendar triggers. Create one under What TIA can do › Automations (for example, 10 minutes before each event).');
     assert.ok(calls.every(c => c.method === 'GET'), 'read only: no trigger is created and nothing is written');
     // Dismissed: gone, and not shown again.
     await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();

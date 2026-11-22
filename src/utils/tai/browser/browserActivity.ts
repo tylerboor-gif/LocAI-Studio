@@ -1,7 +1,7 @@
 // ── browser/browserActivity.ts (v6.8.7.1 D4) — each LocAI Browser step in TAI Activity, with LocAI's own frame ──
 //
-// Proof of a step is the frame LocAI captured from the page (frame id, SHA-256, time, URL, title), never anything TAI
-// wrote. What TAI says about the step is kept as `taiSummary` and shown as "TAI's summary".
+// Proof of a step is the frame LocAI captured from the page (frame id, SHA-256, time, URL, title), never anything TIA
+// wrote. What TIA says about the step is kept as `taiSummary` and shown as "TIA's summary".
 import { activityAppend, activityEvent, type ActivityEntryInput } from '../activity/client';
 import type { BrowserEvidence } from '../nativeClient';
 import { publishExecution, type ExecutionState } from '../hands/events';
@@ -34,7 +34,7 @@ const hhmmss = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: 
 /**
  * v6.8.7.1.1 (Ty, Checkpoint B: "Opened Apple" stayed "Checking…"). A browser step has no verifier, so its Activity entry
  * waited for an outcome that never came. A step that ran resolves at once: Verified when LocAI itself captured the page
- * (the frame is the proof, deterministic, never TAI's words), otherwise Unverified with the reason.
+ * (the frame is the proof, deterministic, never TIA's words), otherwise Unverified with the reason.
  */
 export function browserStepOutcome(r: Pick<BrowserStepRecord, 'frame' | 'frameError'>): { outcome: 'verified' | 'unverified'; reason: string; evidenceRefs: string[]; basis: 'deterministic' } {
   return r.frame

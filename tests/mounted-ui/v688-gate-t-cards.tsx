@@ -8,7 +8,7 @@ import { TaiPocketVoices } from '../../src/components/TaiPocketVoices';
 import { AmbientListeningSetting } from '../../src/components/TaiAlwaysOnPanel';
 import { POCKET_VOICE_PACK } from '../../scripts/locai-pocket-service.mjs';
 import { loadWakeSetup, type AmbientState } from '../../src/utils/tai/ambient/ambient';
-import { clearWakeTest, noteWakeTestEvent, wakeTestTally } from '../../src/utils/tai/ambient/wakeTest';
+import { beginWakeTest, clearWakeTest, noteWakeTestEvent, wakeTestTally } from '../../src/utils/tai/ambient/wakeTest';
 import { loadTtsPrefs } from '../../src/utils/tai/ttsPrefs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -58,17 +58,20 @@ await provesAsync({ claim: ['v688.t.voice_card_audition_no_carets'], id: 'v688.t
 await provesAsync({ claim: ['v688.t.wake_test_counts_on_screen_only', 'v688.t.wake_phrases_saved'], id: 'v688.t.wake_test_card_mounted', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel.AmbientListeningSetting: Wake test card → onArm{wakeTest}; tally from wakeTest.ts; saveWakeSetup' }, async () => {
   clearWakeTest();
   const armed: Array<{ wakePhrases: string[]; minutes: number; wakeTest?: boolean }> = []; let disarmed = 0;
-  const off: AmbientState = { armed: false, wakePhrases: ['Hey TAI', 'TAI'], until: null, endedBy: null };
+  const off: AmbientState = { armed: false, wakePhrases: ['Hey TIA', 'TIA'], until: null, endedBy: null };
   const Panel = ({ ambient }: { ambient: AmbientState }) => <AmbientListeningSetting ambient={ambient} modeLabel="Qwen + Apple Intelligence" canArm onArm={o => armed.push(o)} onDisarm={() => { disarmed++; }} />;
   let r!: TestRenderer.ReactTestRenderer;
   await act(async () => { r = TestRenderer.create(<Panel ambient={off} />); }); await settle();
   const input = (label: string) => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === label)[0];
   const button = (attr: string) => r.root.findAll(n => n.type === 'button' && n.props[attr] !== undefined)[0];
   // The wake phrases are saved as they are typed, and read back by the next mount.
-  await act(async () => { input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Hey Tia' } }); });
-  assert.equal(loadWakeSetup().phrases, 'Hey TAI, Hey Tia');
+  assert.equal(input('Wake phrases').props.value, 'Hey TIA, TIA', 'item 10: the default');
+  // Item 10: the "Also answer to Hey Ty" switch is retired.
+  assert.equal(r.root.findAll(n => n.props?.role === 'switch' && /Hey Ty/.test(String(n.props['aria-label']))).length, 0); assert.ok(!/Hey Ty/.test(text(r.root)));
+  await act(async () => { input('Wake phrases').props.onChange({ target: { value: 'Hey TIA, Hey Tia' } }); });
+  assert.equal(loadWakeSetup().phrases, 'Hey TIA, Hey Tia');
   await act(async () => { r.unmount(); r = TestRenderer.create(<Panel ambient={off} />); }); await settle();
-  assert.equal(input('Wake phrases').props.value, 'Hey TAI, Hey Tia');
+  assert.equal(input('Wake phrases').props.value, 'Hey TIA, Hey Tia');
   // The test arms with its own phrase only ("Hey TIA" by default), marked as a wake test.
   assert.equal(input('Wake test phrase').props.value, 'Hey TIA');
   assert.match(text(r.root), /only the first letters of the first word heard are shown here, on this screen/);
@@ -88,6 +91,9 @@ await provesAsync({ claim: ['v688.t.wake_test_counts_on_screen_only', 'v688.t.wa
   // Finished: the counts stay on screen with a copy button; they are counts and letters only.
   await act(async () => { r.update(<Panel ambient={{ ...off, endedBy: 'owner' }} />); });
   assert.match(text(r.root), /woke 2 · did not wake 2/); assert.ok(button('data-wake-test-copy'));
+  // A finished test that counted nothing says so.
+  await act(async () => { beginWakeTest('Hey TIA'); });
+  assert.match(text(r.root), /It heard nothing\. Check that the right microphone is chosen/);
   assert.equal(r.root.findAll(n => n.type === 'input' && n.props.type === 'checkbox').length + r.root.findAll(n => n.type === 'select' || n.type === 'details').length, 0);
 });
 

@@ -32,7 +32,7 @@ export interface TaiMemory {
   tier?: 'core' | 'known' | 'noticed';
   reinforcedCount?: number; lastUsedAt?: number | null; expiresAt?: number | null; supersededBy?: string;
   category?: string | null; subject?: string | null; why?: string | null;
-  /** When TAI first confirmed a noticed memory with the owner in passing (he does that once). */
+  /** When TIA first confirmed a noticed memory with the owner in passing (she does that once). */
   confirmedAt?: number | null;
 }
 

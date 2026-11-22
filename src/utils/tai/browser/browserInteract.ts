@@ -1,16 +1,16 @@
 // ── browser/browserInteract.ts (v6.8.7.1 D1/D2, Gate 5) — the Interact tier: "search that site for X" ────────────────
 //
-// TAI types and presses on the page open in LocAI Browser, with one approval for the task and that site:
+// TIA types and presses on the page open in LocAI Browser, with one approval for the task and that site:
 //   1. The HOST observes the page, picks the search field and its button, and classifies each step with the one rule set
 //      (commitRules.ts). Any Commit step → "That step needs you." Nothing is done, and no override exists.
-//   2. TAI reads the exact steps back and asks once for this task and site. "Go ahead" or "yes" approves only while it is
+//   2. TIA reads the exact steps back and asks once for this task and site. "Go ahead" or "yes" approves only while it is
 //      the single pending approval; "no" declines. The launcher's `browser-interact` approval is bound to the task and
 //      the origin and ends with the task (a new task, close, Stop).
 //   3. Each step runs through the one dispatcher (`browser.act`, effect `interact`, recorded in Activity): LocAI Browser
 //      draws the ring, waits the telegraph delay (Stop during it cancels the step), re-checks the page, then acts with
-//      script-driven events. LocAI captures a frame before and after; TAI's sentence is only a caption.
+//      script-driven events. LocAI captures a frame before and after; TIA's sentence is only a caption.
 //   4. Any real mouse or key event in LocAI Browser's window is Ty: the step finds the observation stale (owner-input),
-//      the task pauses, and TAI says "You took over. Say 'go ahead' to resume."
+//      the task pauses, and TIA says "You took over. Say 'go ahead' to resume."
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 import { nativeInvoke, nativeConsentGrant, browserEndTask, captureBrowserEvidence, type BrowserEvidence, type NativeCallError } from '../nativeClient';
@@ -131,7 +131,7 @@ async function runSearch(p: Pending, context: TaiResponderContext): Promise<RunO
     if (code === 'site-ignored-input') return { said: 'The site ignored what I typed, so I stopped.', reason: 'site-ignored-input' };
     return { said: `I couldn’t do that step (${code}), so I stopped.`, reason: `browser.act ${run.status}: ${run.reason}` };
   }
-  // Done: LocAI's frame of the result is the proof; TAI's sentence is the caption.
+  // Done: LocAI's frame of the result is the proof; TIA's sentence is the caption.
   await new Promise(r => setTimeout(r, 300));
   const st = (await nativeInvoke<{ url: string; title: string; origin: string }>('browser', 'browser', 'status', {}, { deadlineMs: 4000 }).catch(() => null))?.result;
   let frame: BrowserEvidence | null = null, frameError: string | null = null;
@@ -147,7 +147,7 @@ export async function endInteractTask(taskId: string, state: 'stopped' | 'done' 
   if (pending?.taskId === taskId) { pending.abort.abort(); pending = null; }
   approved.delete(taskId);
   await browserEndTask(taskId);
-  publishExecution({ taskId, state, caption: state === 'stopped' ? 'You stopped TAI.' : 'Done.' });
+  publishExecution({ taskId, state, caption: state === 'stopped' ? 'You stopped TIA.' : 'Done.' });
 }
 
 // "Hold on" pauses (the step in its telegraph delay is cancelled; nothing resumes until "go ahead"); "stop" ends the task.
@@ -167,7 +167,7 @@ export function withBrowserInteract<T extends TaiResponder>(responder: T): T {
       const p = pending;
       if (NO.test(text)) { await endInteractTask(p.taskId); return say('Okay. I stopped and did nothing more.', 'The owner declined or stopped the Interact task; its approval ended.'); }
       if (YES.test(text)) {
-        // "Go ahead" approves only this single pending approval, which TAI read back word for word.
+        // "Go ahead" approves only this single pending approval, which TIA read back word for word.
         if (!p.consentRef) {
           const prior = approved.get(p.taskId);
           if (prior && prior.origin === p.origin) p.consentRef = prior.consentRef;
@@ -206,7 +206,7 @@ export function withBrowserInteract<T extends TaiResponder>(responder: T): T {
     }
     publishExecution({ taskId: task, step: 1, caption: 'Waiting for your go-ahead', state: 'waiting-approval', origin: o.origin, title: o.title });
     void emitBrowserEvent('browser.approval', task, { asked: true });
-    return say(question, 'Interact tier: TAI read the exact steps back and asked once for this task and site; nothing was done yet.');
+    return say(question, 'Interact tier: TIA read the exact steps back and asked once for this task and site; nothing was done yet.');
   };
   return wrapped;
 }

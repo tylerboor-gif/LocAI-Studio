@@ -1,10 +1,10 @@
-// ── TaiCapabilityRow.tsx (v6.8.8 K2, item 9) — one row per capability on TAI › What TAI can do ──────────────────────────
+// ── TaiCapabilityRow.tsx (v6.8.8 K2, item 9) — one row per capability on TAI › What TIA can do ──────────────────────────
 // Ty, 2026-11-20: the two lists disagreed. Causes: TaiReadersPanel built its rows from SettingRow + Toggle while
 // TaiCapabilitiesView built `tai-capability-row` by hand with raw `locai-pill` buttons; in the second list the Toggle set
 // the capability switch while the consent line's "Turn off" disarmed LocAI's consent ledger, so one row could read On,
 // "Cannot run" and "LocAI: off" together. Both lists now draw each capability with the shared SettingRow (chips on a line
 // under the label, the facts at the row's full width, the shared Toggle and Button) and the pieces here:
-//   · the six standing reads (consent.mjs STANDING_READS) have ONE switch meaning "TAI may use this": it reads On only
+//   · the six standing reads (consent.mjs STANDING_READS) have ONE switch meaning "TIA may use this": it reads On only
 //     when the capability switch is set AND standing consent is armed, so a row shows exactly what was true before it;
 //   · "Cannot run" only when macOS has not granted access, with the one button that asks macOS (from an owner click);
 //   · a capability whose permission is a row of the top list (Reminders, Mail, Contacts, web pages) is not listed below.
@@ -48,7 +48,7 @@ export function macBlocked(c: TaiCapability): string | null {
 const MAC: Record<string, { name: string; pane: string }> = { calendar: { name: 'Calendar', pane: 'Calendars' }, reminders: { name: 'Reminders', pane: 'Reminders' }, contacts: { name: 'Contacts', pane: 'Contacts' } };
 const moduleOf = (id: string) => { const d = DECLARED_CAPABILITIES.find(x => x.id === id); return d?.readinessFrom.kind === 'native' ? d.readinessFrom.module : null; };
 
-/** The chips under a row's label: what it does, whether it is ready, how it runs, and whether TAI's model may call it. */
+/** The chips under a row's label: what it does, whether it is ready, how it runs, and whether TIA's model may call it. */
 export function CapabilityChips({ c, on, callable = false }: { c: TaiCapability; on: boolean; callable?: boolean }) {
   const blocked = macBlocked(c), standing = !!standingReadOf(c.id);
   // One answer for "how it runs": Cannot run only when macOS has not granted access; a standing read that is off says
@@ -58,14 +58,14 @@ export function CapabilityChips({ c, on, callable = false }: { c: TaiCapability;
     <span className="tai-chip" data-effect={c.effect}>{EFFECT[c.effect] ?? c.effect}</span>
     <span className="tai-chip" data-state={c.readiness === 'ready' ? 'ready' : c.readiness === 'unknown' ? 'unknown' : 'missing'} title={c.readinessReason}>{READINESS[c.readiness]}</span>
     {policy && <span className="tai-chip is-passive" data-tai-capability-policy={blocked ? 'refused' : c.approval.policy} title={c.approval.source}>{policy}</span>}
-    {callable && <span className="tai-chip is-passive" data-tai-capability-callable>TAI can call it</span>}
+    {callable && <span className="tai-chip is-passive" data-tai-capability-callable>TIA can call it</span>}
   </>;
 }
 
 const when = (t?: number | null) => t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null;
 const where = (c: TaiCapability) => c.egress ?? (c.residency === 'this-mac' ? 'Nothing leaves this Mac.' : c.residency);
 /** The facts line, at the row's full width: what leaves the Mac, cost, its check afterwards, why it is not ready, and for
- *  a standing read macOS's own state, how long it is on and when TAI last used it. */
+ *  a standing read macOS's own state, how long it is on and when TIA last used it. */
 export function capabilityFacts(c: TaiCapability, extra: ReadonlyArray<string | null | false | undefined> = []): string {
   const a = c.access, standing = !!standingReadOf(c.id), blocked = !!macBlocked(c), parts: string[] = [`${where(c)}`, COST[c.cost.basis] ?? c.cost.basis];
   if (c.verification) parts.push(`checked afterwards through ${c.verification.postcheck.capabilityId}`);
@@ -87,7 +87,7 @@ export function capabilityFacts(c: TaiCapability, extra: ReadonlyArray<string | 
 export function MacAccessNote({ c, onAsked }: { c: TaiCapability; onAsked: () => void }): ReactNode {
   const p = macBlocked(c), mod = moduleOf(c.id), mac = mod ? MAC[mod] : null;
   if (!p || !mod || !mac) return null;
-  if (p === 'not-requested') return <p className="ui-note" data-tai-mac-access={mod}>macOS has not been asked for {mac.name} access yet, so TAI can’t use this.{' '}
+  if (p === 'not-requested') return <p className="ui-note" data-tai-mac-access={mod}>macOS has not been asked for {mac.name} access yet, so TIA can’t use this.{' '}
     <Button size="sm" onClick={() => void nativeInvoke('senses', mod, 'requestAccess', {}, { deadlineMs: 120000 }).catch(() => null).finally(onAsked)} data-tai-mac-ask={mod}>Ask macOS for {mac.name} access</Button></p>;
-  return <p className="ui-note" data-tai-mac-access={mod}>macOS does not let LocAI use your {mac.name.toLowerCase()} ({p}), so TAI can’t use this. Allow LocAI in System Settings › Privacy &amp; Security › {mac.pane}.</p>;
+  return <p className="ui-note" data-tai-mac-access={mod}>macOS does not let LocAI use your {mac.name.toLowerCase()} ({p}), so TIA can’t use this. Allow LocAI in System Settings › Privacy &amp; Security › {mac.pane}.</p>;
 }

@@ -94,7 +94,7 @@ await provesAsync({ claim: 'v6875.gate8.switch', id: 'v6875.gate8.switch_off_by_
   const c = hubCap();
   assert.equal(c.enabled, false, 'off by default'); assert.equal(c.readiness, 'ready', 'the Hub is there; only the switch is off');
   assert.equal(c.sources?.enabled.startsWith('capability switches'), true, 'What TAI can do shows its switch');
-  assert.equal(HUB_OFF, 'The Hub is switched off in What TAI can do.');
+  assert.equal(HUB_OFF, 'The Hub is switched off in What TIA can do.');
   saveHubLimits({ perJobUsd: 1, perDayUsd: 3 });   // even with both limits set, off is off
   assert.equal(hubGuard(), HUB_OFF);
   const start = await startFromWords(WORDS);
@@ -124,7 +124,7 @@ await provesAsync({ claim: 'v6875.gate8.limits', id: 'v6875.gate8.limit_unset_re
   assert.deepEqual(loadHubLimits(), { perJobUsd: null, perDayUsd: null }, 'both unset until Ty sets them');
   assert.equal(hubCap().approval.policy, 'refused', 'with no limits the Hub is refused like every spend');
   const none = await startFromWords(WORDS);
-  assert.match(none.text, /per-job and per-day limits are not set/); assert.match(none.text, /What TAI may do without asking/, 'and where to set them');
+  assert.match(none.text, /per-job and per-day limits are not set/); assert.match(none.text, /What TIA may do without asking/, 'and where to set them');
   saveHubLimits({ perJobUsd: 1 });
   assert.match((await startFromWords(WORDS)).text, /the per-day limit is not set/);
   saveHubLimits({ perJobUsd: null, perDayUsd: 3 });
@@ -136,7 +136,7 @@ await provesAsync({ claim: 'v6875.gate8.limits', id: 'v6875.gate8.limit_unset_re
   // The blanket spend refusal stays for everything else.
   assert.deepEqual(deriveApproval({ effect: 'spend' }).policy, 'refused'); assert.match(deriveApproval({ effect: 'spend' }).source, new RegExp(SPEND_REFUSAL.replace('.', '\\.')));
   const model = await dispatchCapability({ id: HUB_CAPABILITY_ID, args: { op: 'start', text: WORDS }, requestedBy: 'apple-tool-call' });
-  assert.equal(model.status, 'refused', 'a model can never reach it'); assert.match(model.reason, /not something TAI’s model may call/);
+  assert.equal(model.status, 'refused', 'a model can never reach it'); assert.match(model.reason, /not something TIA’s model may call/);
   saveCloudPrefs({ zeroEgress: true });
   setDispatchInputsForTests(() => ({ ...inputs(), cloud: { ...CLOUD_PREF_DEFAULTS, zeroEgress: true } }));
   assert.match((await startFromWords(WORDS)).text, /Zero-egress is on/, 'Zero-egress still refuses it');
@@ -228,11 +228,11 @@ await provesAsync({ claim: 'v6875.gate8.never', id: 'v6875.gate8.each_never_acti
   for (const a of actions) {
     const said = refuseOwnerOnly(a, J(id).name);
     assert.match(said, /is yours to do, not mine: /, a);
-    assert.match(said, /Hub › Mission Control › “|TAI › What TAI may do without asking/, `${a}: says where`);
+    assert.match(said, /Hub › Mission Control › “|TAI › What TIA may do without asking/, `${a}: says where`);
     assert.doesNotMatch(said, /\b(he|him|his)\b/i, 'no pronoun for the assistant');
   }
   assert.match(refuseOwnerOnly('accept', 'X'), /^Accepting the work is yours to do, not mine: Hub › Mission Control › “X” › Job › the decision card › Accept\.$/);
-  assert.match(refuseOwnerOnly('raise-limit', 'X'), /TAI › What TAI may do without asking/);
+  assert.match(refuseOwnerOnly('raise-limit', 'X'), /TAI › What TIA may do without asking/);
   assert.match(ownerOnlyFor(J(id)), /The plan is ready and costs about \$0\.40\..*Go is yours to press: Hub › Mission Control › “.+” › Go\./, 'asked to approve a waiting plan: Go is Ty\'s, and where');
   // Run it to its result, as Ty pressing Go; then TAI is asked to accept: it is Ty's, and nothing is accepted.
   assert.deepEqual(full.go(id), { ok: true });

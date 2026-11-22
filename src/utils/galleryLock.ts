@@ -2,11 +2,11 @@
 //
 // 4–8 digits. The app derives a salted PBKDF2-SHA-256 hash with WebCrypto; the launcher keeps only that record
 // (`.locai/tai/preferences/gallery-pin.json`). With a PIN set, the Gallery is locked when the app starts, after 10 idle
-// minutes, by the Lock button and whenever TAI is about to capture the screen (the capture shield). While locked, the
+// minutes, by the Lock button and whenever TIA is about to capture the screen (the capture shield). While locked, the
 // Gallery page and every Gallery thumbnail elsewhere (Send To sources, "Recent on this tab") show a locked placeholder.
 // Forgotten PIN: `npm run gallery:reset-pin` at the Mac.
 //
-// Capture shield: the app keeps one long poll open to the launcher; when a screen or window capture for TAI is about to
+// Capture shield: the app keeps one long poll open to the launcher; when a screen or window capture for TIA is about to
 // run, the launcher asks, the app locks (or, with no PIN, hides the Gallery's images until that capture finishes, then
 // shows them again by itself) and confirms. The app reports only two booleans: is the Gallery open, is it unlocked.
 import { onCrowded, pollHoldMs, whileOpen, QUICK_POLL_GAP_MS } from './launcherPool';
@@ -138,7 +138,7 @@ async function reportState(ack?: number) {
 }
 
 // ── capture shield poll ─────────────────────────────────────────────────────────────────────────────────────────────
-/** Keep one long poll open; lock and confirm whenever the launcher is about to capture the screen for TAI. */
+/** Keep one long poll open; lock and confirm whenever the launcher is about to capture the screen for TIA. */
 export function startCaptureShield(signal?: AbortSignal) {
   if (shieldRunning) return;
   shieldRunning = true;

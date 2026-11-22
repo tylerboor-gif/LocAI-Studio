@@ -14,7 +14,7 @@ proves({ claim: 'v6872.tai.answers_the_question', id: 'v6872.apple.no_unasked_da
   assert.equal(line, `${NO_TOOLS_LINE}\n\n`);
   assert.match(line, /do not offer to check the calendar, reminders or other data unless the owner asks/);
   const g = workingGuidance(workingProfileFrom({}, 'auto'));   // v6.8.8 P1a: a plain turn (no look, passages, planning decision or task)
-  assert.match(g, /Answer what the owner just asked/);
+  assert.match(g, /Answer what the boss just asked/);
   assert.doesNotMatch(g, /current task/, 'no standing task for the model to carry forward');
   // A calendar question still reads the calendar.
   assert.match(scopeLine('calendar', true, true), /calendar_read/);

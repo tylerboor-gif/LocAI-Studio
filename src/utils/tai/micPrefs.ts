@@ -59,7 +59,7 @@ export function noteMicCapture(c: MicCapture) {
   save({ ...p, lastCapture: c, blockedWithEcho: blocked });
 }
 /** The chosen microphone was not there (or went away): this capture used the system default, said once. v6.8.6 round 5:
- *  the owner's preference is KEPT, so TAI tries that microphone again at the next start (e.g. when the iPhone is back). */
+ *  the owner's preference is KEPT, so TIA tries that microphone again at the next start (e.g. when the iPhone is back). */
 export function noteMicFallback(from: string, reason: string, at = Date.now()) {
   const p = loadMicPrefs();
   save({ ...p, fallbacks: [...p.fallbacks, { at, from, reason }].slice(-20) });

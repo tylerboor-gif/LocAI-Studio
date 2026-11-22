@@ -3,11 +3,11 @@
 // Host logic, deterministic, TAI-only (like navigation): it notices an owner request (shortcutIntents.ts), matches it
 // against the owner's APPROVED shortcuts and runs it through senses/shortcuts.ts, which checks the approval again at
 // execution. "Run freely" runs at once; "Ask first" asks, and only the owner's next "yes" (or the Run chip, which says
-// it for them) in the same session runs it, once. A run shows TAI's deliberating look with "Running ⟨name⟩ · 6s".
+// it for them) in the same session runs it, once. A run shows TIA's deliberating look with "Running ⟨name⟩ · 6s".
 // Output text is shown and spoken; non-text output is reported by size; a failure (for example an iPhone-only action
 // in a shortcut synced from the phone) is said plainly with the shortcut's own error, and never retried.
 //
-// Recipes: "help me make a shortcut that …" asks Apple Cloud for numbered steps (falling back to TAI's local brain:
+// Recipes: "help me make a shortcut that …" asks Apple Cloud for numbered steps (falling back to TIA's local brain:
 // Apple's on-device model or Qwen, as that brain routes). The turn is marked `route.recipe`, which the conversation shows
 // as a "Draft recipe" card with an Open in Shortcuts pill. No .shortcut file is generated.
 import type { TaiResponder, TaiResponderContext } from './responder';
@@ -18,13 +18,13 @@ import { loadShortcutPrefs, recordShortcutListing, shortcutToolCard, type Shortc
 import { nativeConsent } from './nativeClient';
 
 /** v6.8.6.2 Gate C — a tool card that takes "a file" receives a path through the runner's existing text input, bounded:
- *  an absolute path inside a folder the owner chose for TAI (the Spotlight folders in the consent ledger). */
+ *  an absolute path inside a folder the owner chose for TIA (the Spotlight folders in the consent ledger). */
 export async function fileInputProblem(path: string, consent: typeof nativeConsent = nativeConsent): Promise<string | null> {
   const p = path.trim();
   if (!p.startsWith('/') || p.length > 1024 || /(^|\/)\.\.(\/|$)/.test(p)) return 'That needs the full path of a file, like /Users/you/Documents/report.pdf.';
   const scopes = (await consent().catch(() => null))?.capabilities.find(c => c.id === 'spotlight')?.scopes ?? [];
-  if (!scopes.length) return 'Choose the folders TAI may use first (Test Lab → Native capabilities → Spotlight).';
-  return scopes.some(f => p === f || p.startsWith(f.endsWith('/') ? f : `${f}/`)) ? null : 'That file is not in a folder you chose for TAI.';
+  if (!scopes.length) return 'Choose the folders TIA may use first (Test Lab → Native capabilities → Spotlight).';
+  return scopes.some(f => p === f || p.startsWith(f.endsWith('/') ? f : `${f}/`)) ? null : 'That file is not in a folder you chose for TIA.';
 }
 import { runCloudLane, laneReadiness, laneFailureNotice, CloudLaneError, type CloudLaneDeps } from './brains/cloudLane';
 import { loadCloudPrefs } from './cloudPrefs';
@@ -142,7 +142,7 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
       const d: DiscoverySummary = run.status === 'ran' ? run.result!.value : { ok: false, folderMissing: false, total: 0, fresh: [], missing: [], error: run.reason };
       const msg = !d.ok ? `I couldn’t check Shortcuts just now (${d.error}).` : d.folderMissing ? 'There’s no Shortcuts folder named TAI yet. Make one in the Shortcuts app and put the shortcuts you want me to use in it.'
         : `I see ${d.total} shortcut${d.total === 1 ? '' : 's'} in your TAI folder${d.fresh.length ? `; new and not approved yet: ${d.fresh.join(', ')}` : '; nothing new'}.${d.missing.length ? ` Missing now: ${d.missing.join(', ')}.` : ''}`;
-      return say(context, msg, 'Owner asked TAI to check for new shortcuts.');
+      return say(context, msg, 'Owner asked TIA to check for new shortcuts.');
     }
     if (req.kind === 'recipe') return recipe(req.goal, context);
     const known = loadShortcutPrefs().shortcuts.filter(s => !s.missing);
@@ -154,7 +154,7 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
       if (!req.explicit) return responder.respond(text, context);   // "run a mile": not about a shortcut
       return say(context, `I don’t have an approved shortcut called ${req.query}.`, 'No approved shortcut matched; nothing ran.');
     }
-    if ('ambiguous' in m) return say(context, `Which one: ${m.ambiguous.join(', or ')}?`, 'Several approved shortcuts matched; TAI asked which.');
+    if ('ambiguous' in m) return say(context, `Which one: ${m.ambiguous.join(', or ')}?`, 'Several approved shortcuts matched; TIA asked which.');
     const approval = known.find(s => s.name === m.match)!.approval as ShortcutApproval;
     const cap = (await dispatchSnapshot(`shortcut:${m.match}`)).entries.find(e => e.id === `shortcut:${m.match}`);
     // v6.8.6.6 Gate 4b: every run is confirmed with its exact input (macOS can't tell LocAI when a shortcut was edited).

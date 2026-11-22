@@ -319,7 +319,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     },
   },
   {
-    id: 'ambient-listening', capability: 'Ambient listening', loop: 'C', title: 'Ambient listening arms, shows, answers "Hey TAI" and disarms; music wakes nothing',
+    id: 'ambient-listening', capability: 'Ambient listening', loop: 'C', title: 'Ambient listening arms, shows, answers "Hey TIA" and disarms; music wakes nothing',
     passMeans: 'Ambient expression shows; TAI responds to the wake phrase; leaving Test Lab disarms it; music triggers nothing; LocAI Voice reports only counts',
     async run() {
       // Reads LocAI Voice's ambient counters and LocAI's consent ledger (counts and reasons only; no words).
@@ -334,17 +334,17 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
         disarms: log.filter(e => e.action === 'disarm' || e.action === 'expire').length, lastDisarmReason: String(log.filter(e => e.action === 'disarm' || e.action === 'expire').at(-1)?.reason ?? 'none'),
         wakes: c.wakes ?? 0, addressedTurns: c.addressedTurns ?? 0, unaddressedDiscarded: c.unaddressedDiscarded ?? 0, musicGated: c.musicGated ?? 0, ignoredWhileSpeaking: c.ignoredWhileSpeaking ?? 0,
         voiceState: s.apps.voice.state, countsSince: stats?.since ? 'LocAI started' : 'not read',
-        bareWakes: c.bareWakes ?? 0, armedWithHeyTy: c.armedWithHeyTy ?? 0, 'wake.hey-tai': c['wake.hey-tai'] ?? 0, 'wake.tai': c['wake.tai'] ?? 0, 'wake.hey-ty': c['wake.hey-ty'] ?? 0, 'wake.custom': c['wake.custom'] ?? 0,
+        bareWakes: c.bareWakes ?? 0, 'wake.hey-tia': c['wake.hey-tia'] ?? 0, 'wake.tia': c['wake.tia'] ?? 0, 'wake.hey-tai': c['wake.hey-tai'] ?? 0, 'wake.tai': c['wake.tai'] ?? 0, 'wake.custom': c['wake.custom'] ?? 0,
         ...Object.fromEntries(Object.entries(reasons).map(([k, v]) => [`rejected.${k}`, v])) };
-      if (!metrics.arms) return { status: 'needs-owner', detail: 'Not checked yet: switch on Ambient listening in Test Lab (right rail → Ambient listening · background presence), say "Hey TAI, what time is it?", play some music, then leave Test Lab and come back and run this check.', metrics };
+      if (!metrics.arms) return { status: 'needs-owner', detail: 'Not checked yet: switch on Ambient listening in Test Lab (right rail → Ambient listening · background presence), say "Hey TIA, what time is it?", play some music, then leave Test Lab and come back and run this check.', metrics };
       const why = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${AMBIENT_REJECTION_WORDS[k] ?? k}`).join('; ');
-      const tyHint = (reasons['greeting-then-ty'] ?? 0) + (reasons['ty-first'] ?? 0) > 0 ? ' LocAI Voice heard your name "Ty" where a wake phrase was expected: the recognizer may be writing TAI as Ty. TAI keeps your name out of its wake phrases unless you switch on "Also answer to Hey Ty" in the panel (then someone saying "Hey Ty" to you would wake TAI too; "Ty" alone never does).' : '';
+      // v6.8.8 Gate T (item 10): the rules that existed only to tell TAI from Ty are retired (the hint that the recognizer may be
+      // writing TAI as Ty, the "Hey Ty" arm count and its note). Ty's wake test: "Hey TIA" woke 8 of 9, never written as "ty".
+      // The rejection reasons that name Ty himself (began "Hey Ty", began with "Ty") stay: they say what was heard.
       // Gate D: a recognized wake is not yet an answer. "Addressed turns" are wakes that carried a question to TAI.
-      const byPhrase = (['hey-tai', 'tai', 'hey-ty', 'custom'] as const).filter(k => Number(metrics[`wake.${k}`])).map(k => `${metrics[`wake.${k}`]} by "${k.replace('-', ' ')}"`).join(', ');
-      const heyTyNote = Number(metrics.armedWithHeyTy) ? ` "Hey Ty" was switched on for ${metrics.armedWithHeyTy} arm(s).` : '';
-      const tyHintNow = Number(metrics.armedWithHeyTy) ? '' : tyHint;
-      return { status: 'needs-owner', detail: `Armed ${metrics.arms} time(s), ended ${metrics.disarms} time(s) (last: ${metrics.lastDisarmReason}). LocAI Voice since LocAI started: ${metrics.wakes} wake(s) recognized${byPhrase ? ` (${byPhrase})` : ''}, ${metrics.bareWakes} with nothing after them, ${metrics.addressedTurns} addressed turn(s) sent to TAI, ${metrics.unaddressedDiscarded} unaddressed utterance(s) dropped, ${metrics.musicGated} during music.${heyTyNote}${why ? ` Why they did not wake TAI: ${why}.` : ''}${tyHintNow}`, metrics,
-        ownerQuestion: 'While armed, did TAI show its ambient look (a slow calm halo), answer your wake phrase ("Hey TAI…", or "Hey Ty…" if you switched it on) out loud, ignore music and other talk, and turn ambient off when you left Test Lab?' };
+      const byPhrase = (['hey-tia', 'tia', 'hey-tai', 'tai', 'custom'] as const).filter(k => Number(metrics[`wake.${k}`])).map(k => `${metrics[`wake.${k}`]} by "${k.replace('-', ' ')}"`).join(', ');
+      return { status: 'needs-owner', detail: `Armed ${metrics.arms} time(s), ended ${metrics.disarms} time(s) (last: ${metrics.lastDisarmReason}). LocAI Voice since LocAI started: ${metrics.wakes} wake(s) recognized${byPhrase ? ` (${byPhrase})` : ''}, ${metrics.bareWakes} with nothing after them, ${metrics.addressedTurns} addressed turn(s) sent to TIA, ${metrics.unaddressedDiscarded} unaddressed utterance(s) dropped, ${metrics.musicGated} during music.${why ? ` Why they did not wake TIA: ${why}.` : ''}`, metrics,
+        ownerQuestion: 'While armed, did TIA show her ambient look (a slow calm halo), answer your wake phrase ("Hey TIA…") out loud, ignore music and other talk, and turn ambient off when you left Test Lab?' };
     },
   },
   {
@@ -411,10 +411,10 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
   },
   visionLookCheck('camera', 'vision-camera-look', 'TAI, look at me: what am I holding? (one camera still)',
     'TAI names the object you hold, or says honestly it is not sure; the camera light turns off right after the still; nothing is kept',
-    'Looking at the frame shown in Vision Evidence: did TAI name what you were holding correctly, or honestly say it was not sure, without inventing anything? Did the camera light turn off right after the still?'),
+    'Looking at the frame shown in Vision Evidence: did TIA name what you were holding correctly, or honestly say it was not sure, without inventing anything? Did the camera light turn off right after the still?'),
   visionLookCheck('screen', 'vision-screen-look', "TAI, inspect this LocAI screen: what's wrong? (one window or display)",
     'TAI points to real, visible layout problems (clipping, overflow, alignment, spacing) and keeps guesses apart from what it can see',
-    'Looking at the frame shown in Vision Evidence: did TAI point to problems that are really visible there, and label its guesses as guesses, without describing things that are not on the screen?'),
+    'Looking at the frame shown in Vision Evidence: did TIA point to problems that are really visible there, and label its guesses as guesses, without describing things that are not on the screen?'),
 ];
 
 function visionLookCheck(source: LookSource, id: string, title: string, passMeans: string, ownerQuestion: string): AcceptanceCheck {

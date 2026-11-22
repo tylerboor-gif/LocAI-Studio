@@ -1,5 +1,5 @@
 // ── objects/objectDesk.ts (v6.8.7.3 D8) — keeping objects from the Desk Lab stage, outside React ──
-// One per ReplicaStage (`keptDeskFor`). It keeps a copy (its cut-out, other side, name and TAI's notes) through the
+// One per ReplicaStage (`keptDeskFor`). It keeps a copy (its cut-out, other side, name and TIA's notes) through the
 // store client (keptObjects.ts), lists what is kept for the drawer, puts one back on the stage, deletes one or all, and
 // answers the owner's spoken object turns (objectIntents.ts). Every sentence it says comes after the store answered.
 // It remembers which copy on the stage came from which kept object, so "forget this object" deletes the right one.
@@ -14,7 +14,7 @@ const errWords = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 200
 const png = (b: Uint8Array) => new Blob([b as BlobPart], { type: 'image/png' });
 const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
 const q = (s: string) => `“${s}”`;
-/** The plain name a copy is kept under when TAI hasn't named it. */
+/** The plain name a copy is kept under when TIA hasn't named it. */
 export function defaultObjectName(at = new Date()): string { return `Object kept ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`; }
 /** Files the store could not remove, in words (empty when none were left). */
 const leftWords = (n: number) => n > 0 ? ` ${n} file${n === 1 ? '' : 's'} couldn’t be removed from the Mac.` : '';
@@ -40,7 +40,7 @@ export class KeptDesk {
   private unmap(keptId: string | null) { this.set({ kept: Object.fromEntries(Object.entries(this.st.kept).filter(([, v]) => keptId !== null && v.id !== keptId)) }); }
 
   /* ── keeping ── */
-  /** Keep a copy on the stage or the shelf. `name` overrides TAI's (or the plain default when he hasn't named it). */
+  /** Keep a copy on the stage or the shelf. `name` overrides TIA's (or the plain default when she hasn't named it). */
   async keep(replicaId: string, name?: string): Promise<KeepOutcome> {
     const rep = this.replicas().find(r => r.id === replicaId);
     if (!rep) return { ok: false, error: 'That copy isn’t on the stage any more.' };
@@ -128,7 +128,7 @@ export class KeptDesk {
   }
 
   /* ── the owner's spoken turn (only while the Desk Lab is running) ── */
-  /** TAI's line for an object turn, said after the store answered; null when the turn isn't about an object. */
+  /** TIA's line for an object turn, said after the store answered; null when the turn isn't about an object. */
   handleTurn = async (text: string): Promise<{ text: string; reason: string } | null> => {
     const s = this.stage.state();
     const intent = objectIntentOf(text, { replicaExpanded: s.expanded, stageNames: this.replicas().map(r => r.name).filter((n): n is string => !!n) });

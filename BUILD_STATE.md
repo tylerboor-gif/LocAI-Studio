@@ -1,12 +1,18 @@
-# v6.8.8 Block T, Gate T first push (items 1 to 3) - TIA (BUILT · Linux only · items 4 to 10 in progress · NOT RELEASED · NOT QUALIFIED · Ty's two steps pending)
+# v6.8.8 Block T, Gate T (items 1 to 10) - TIA (BUILT · Linux only · Checkpoint T pending · NOT RELEASED · NOT QUALIFIED)
 
 Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: `docs/build-contract/v6.8.8/GATE_T.md`.
 
 - **Item 1:** one persona record (`src/utils/tai/personaRecord.ts`): TIA written, "Tia" spoken, TAI the system name, she/her, spellings, boss, wake test phrase, one stored voice. Read so far by the voice card, the audition sentences, the ambient defaults and the wake test.
 - **Item 2:** `POCKET_VOICE_PACK` has all 21 Kyutai presets; an unlisted preset is offered and served by name; the voice card has Play (three rotating sentences, voice loaded first, nothing spoken if it cannot load) and "Use for TIA"; no carets; her host voice (no conversation open) uses the record's voice first.
 - **Item 3:** wake phrases and minutes are saved; a "Wake test" card (LocAI Voice answers nothing in a test; counts and two-letter stubs for the screen only, never stored or sent). Swift scenario T1 runs on the sandbox Mac only. Known limit: it cannot tell a correct rejection from a missed phrase.
-- **Items 4 to 10:** not built yet.
-- **Tests:** new `v688-gate-t-voice-wake.ts` (4) and `v688-gate-t-cards.tsx` (2), in `V688_REGRESSIONS`; `v6864-pocket-voice.ts` and `tai-always-on-panel.tsx` changed (named in GATE_T).
+- **Item 4:** identity "You are TIA, the conversational voice of LocAI, Ty's private workspace. Call Ty boss, but only now and then."; "the owner" is "the boss" in TIA's own model-facing files; memory frames say "The boss…" with a one-time migration of learned memories; Qwen's fixed prompt changed (check-up run will be asked for). Block P's files (Apple brain, router intents) left; a question for Ty. Risk: she may over-use "boss"; no filter.
+- **Item 5:** "checked" is out of the persona for every brain (the "Checked:" opener). Not proven on the Mac.
+- **Item 6:** more acknowledgment lines (7 thinking, 5 Apple Cloud bridge).
+- **Item 7:** "Rewrite now" is never spoken (`fromSettings`); when an Apple voice stands in for a line with no conversation open, Today gets one note naming it. No fallback change.
+- **Item 8:** typed and heard names read the persona record (TIA and TAI); `Ambient.swift` and `Scribe.swift` carry both spellings, the twin matches.
+- **Item 9:** the surface sweep: her name and pronouns only, about 205 files under `src`; Hub and Desk Lab out of scope.
+- **Item 10:** "Hey TIA" is the default wake phrase (Ty's wake test: woke 8 of 9, never written "ty"; spellings "tia" only); the "Also answer to Hey Ty" switch and the acceptance rules that only told TAI from Ty are retired; a wake test that counts nothing says it heard nothing. Her voice: as Ty set it on the voice card.
+- **Tests:** new `v688-gate-t-voice-wake.ts` (4), `v688-gate-t-cards.tsx` (2) and `v688-gate-t-identity.ts` (7), in `V688_REGRESSIONS`; `v6864-pocket-voice.ts` and `tai-always-on-panel.tsx` changed (named in GATE_T).
 - **Verification:** see GATE_T.
 
 # v6.8.8 Block P, P1b - Apple's Dynamic Profiles and the turn judgement (BUILT · item 0 proven on Ty's Mac · the rest Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint P pending)

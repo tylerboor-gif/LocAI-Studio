@@ -1,5 +1,5 @@
 // ── contracts/persona.ts (v6.8.5 M2) — PersonaContract v1 ──
-// One master persona for TAI, rendered three ways for different brains. The spec itself lives only in
+// One master persona for TIA, rendered three ways for different brains. The spec itself lives only in
 // src/utils/tai/persona.ts; this file holds its shape.
 import type { CapabilityFact } from './capability';
 import type { BrainManifest } from './brain';

@@ -171,7 +171,7 @@ await provesAsync({ ...HOST, id: 'v6863.host.read_before_model_streams_and_is_gu
   const out = await brain.respond("what's on my calendar tomorrow?", { onText: (t: string) => shown.push({ t, at: Date.now() - t0 }), onRoute: (r: TaiTurnRoute) => routes.push(r) } as never);
   assert.equal(reads.length, 1, 'LocAI read the calendar once, before the model');
   const day = daysIn(new Date(reads[0].start), new Date(reads[0].end)); assert.equal(day.length, 1, 'exactly the day named');
-  assert.match(apple.prompts[0], /Dentist/); assert.match(apple.prompts[0], /exactly the days the owner asked about \(tomorrow\)/);
+  assert.match(apple.prompts[0], /Dentist/); assert.match(apple.prompts[0], /exactly the days the boss asked about \(tomorrow\)/);
   assert.ok(shown.length >= 2, 'the answer streamed sentence by sentence (no held reply)');
   assert.match(out, /Dentist/); assert.equal(qwen.calls, 0);
   const merged = Object.assign({}, ...routes) as TaiTurnRoute;

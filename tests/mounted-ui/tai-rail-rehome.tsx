@@ -52,18 +52,10 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
     // "Hey Ty": a visible track and an On/Off word, not prose with an invisible checkbox over it.
     // v6.8.6.3 Gate S round 2 (CORR-07, R-08): Ambient listening and its wake-phrase fold moved into TAI's settings rail,
     // beneath Apple Cloud.
-    // v6.8.8 Gate C: the shared Toggle (it was a raw checkbox under a drawn track), open under Ambient listening.
-    const heyTy = rail.querySelector('[role="switch"][aria-label="Also wake on Hey Ty"]') as HTMLButtonElement;
-    assert.ok(heyTy, 'the Hey Ty switch is in the settings rail (under Ambient listening)');
-    assert.equal(usage.querySelector('[aria-label="Also wake on Hey Ty"]'), null, 'and no longer duplicated beside TAI');
-    const row = heyTy.closest('[data-switch-on]')!;
-    assert.ok(heyTy.querySelector('.ui-toggle-track'), 'the switch is drawn');
-    assert.equal(heyTy.querySelector('.ui-toggle-state')!.textContent, 'Off', 'never silently on');
-    await click(heyTy);
-    assert.equal(heyTy.querySelector('.ui-toggle-state')!.textContent, 'On');
-    assert.equal(row.getAttribute('data-switch-on'), 'true');
-    await click(heyTy);
-    assert.equal(heyTy.getAttribute('aria-checked'), 'false');
+    // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired: neither the settings rail nor the usage rail has it.
+    assert.ok(rail.querySelector('[data-tai-ambient-setup]'), 'Wake phrases and time is in the settings rail (under Ambient listening)');
+    assert.equal([...rail.querySelectorAll('[role="switch"]'), ...usage.querySelectorAll('[role="switch"]')].filter(e => /Hey Ty/.test(e.getAttribute('aria-label') ?? '')).length, 0, 'no “Hey Ty” switch in either rail');
+    assert.doesNotMatch(rail.querySelector('[data-tai-ambient-setup]')!.textContent ?? '', /Hey Ty/, 'and no “Hey Ty” text in the wake card');
     // v6.8.7.2 D9 (rewrite): the status line opens model health in the Decision Lab (TAI's models › Overview); TAI
     // Diagnostics is retired, so no Test Lab area holds a diagnostics stack.
     let asked = 0; const off = subscribeLabView(() => { asked++; });

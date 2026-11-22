@@ -124,7 +124,7 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
       calibration: NATIVE_VOICE_MODES.includes(s.mode) ? pending('The voice calibration in use') : { status: 'UNSUPPORTED', scope: 'none', note: 'Voice calibration applies only to LocAI Voice.' },
       consent: SENSE_MODES.includes(s.mode) ? { ...pending('The consent ledger'), actions: [] } : { status: 'UNSUPPORTED', scope: 'none', note: 'This mode does not use LocAI\'s native senses, so no consent applies.', actions: [] },
       looks: LOOK_MODES.includes(s.mode as typeof LOOK_MODES[number])
-        ? { status: looks.length ? 'OBSERVED' : 'NOT RUN', scope: looks.length ? 'session' : 'none', note: looks.length ? 'Each look\'s own receipt is on its reply (scalars only).' : 'No image was shown to TAI in this session.', count: looks.length, outcomes: tally(looks.map(x => x.generationReceipt!.image!.outcome)), responseIds: looks.map(x => x.responseId) }
+        ? { status: looks.length ? 'OBSERVED' : 'NOT RUN', scope: looks.length ? 'session' : 'none', note: looks.length ? 'Each look\'s own receipt is on its reply (scalars only).' : 'No image was shown to TIA in this session.', count: looks.length, outcomes: tally(looks.map(x => x.generationReceipt!.image!.outcome)), responseIds: looks.map(x => x.responseId) }
         : { status: 'UNSUPPORTED', scope: 'none', note: 'Only the local Qwen modes can be shown an image.', count: 0, outcomes: {}, responseIds: [] },
       telemetry: NO_TELEMETRY_MODES.includes(s.mode)
         ? { status: 'UNSUPPORTED', scope: 'none', note: 'Turn telemetry is not recorded in this mode.', turnRefs: [] }

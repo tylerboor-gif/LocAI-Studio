@@ -7,7 +7,7 @@
 //    instance agreeing with it, and movement (it was seen to leave or shift). With fewer than two the outline is drawn
 //    dashed; it can still be selected. Taken away, an object is "away"; set down again it comes back under the same
 //    number when its size matches.
-//  • DeskSelector: two ways to select, both on the desk, neither needing TAI.
+//  • DeskSelector: two ways to select, both on the desk, neither needing TIA.
 //      Point   index finger out, the others curled; the object at or just beyond the fingertip, held POINT_MS.
 //              Keep pointing LIFT_HOLD_MS more and a copy lifts (for things that can't be picked up).
 //      Grab    an open hand that closes with its grip over a known object. That is what picking something up looks like.

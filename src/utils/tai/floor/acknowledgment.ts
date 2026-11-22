@@ -12,7 +12,9 @@
 import { subscribeTurnFloor, turnFloor, type TurnDoing, type TurnFloorState } from './turnFloor';
 
 export const ACK_LINES: Readonly<Record<TurnDoing, readonly string[]>> = {
-  thinking: ['Thinking about that.', 'Let me think.', 'One moment.'],
+  // v6.8.8 Gate T (item 6, Ty's ask): four more ways to say it. Rotation and voicing ahead are unchanged; every line is
+  // voiced again when her voice changes (ackVoice.ts).
+  thinking: ['Thinking about that.', 'Let me think.', 'One moment.', 'Give me a second.', 'Hmm, let me think.', 'Okay, one sec.', 'Let me work that out.'],
   looking: ['Looking at it.', 'Let me take a look.'],
   calendar: ['Checking your calendar.', 'Let me check your calendar.'],
   'looking-up': ['Let me look that up.', 'Looking that up.'],

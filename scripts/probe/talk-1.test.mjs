@@ -57,7 +57,7 @@ test('restarted with the whole sentence, the routing wait and the quiet before t
 });
 
 test('the step: one question with numbered one-line steps and full paths; a receipt of numbers and true/false only', async () => {
-  assert.match(OWNER_TIME, /about five minutes/); assert.ok(ASK.includes(WHERE_SWITCH)); assert.match(WHERE_SWITCH, /^LocAI › Hub › Test Lab › What TAI can do › /); assert.ok(!/LocAI › TAI ›/.test(ASK), 'v6.8.8 Gate M: the real place is LocAI › Hub › Test Lab');
+  assert.match(OWNER_TIME, /about five minutes/); assert.ok(ASK.includes(WHERE_SWITCH)); assert.match(WHERE_SWITCH, /^LocAI › Hub › Test Lab › What TIA can do › /); assert.ok(!/LocAI › TAI ›/.test(ASK), 'v6.8.8 Gate M: the real place is LocAI › Hub › Test Lab');
   const steps = ASK.split('\n').slice(1);
   assert.equal(steps.length, 8); steps.forEach((l, i) => assert.ok(l.startsWith(`${i + 1}. `), l));
   const records = [rec(T1_FIRST), rec(T1_REST, { turnId: 'apple-u1-l1', route: { ...follow, joined: true } }), ...rest()];

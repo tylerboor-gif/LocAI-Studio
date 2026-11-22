@@ -53,7 +53,7 @@ async function toBase64(b: Blob): Promise<string> {
 }
 const pngBlob = (b64: string) => new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/png' });
 
-/** Keep an object: its cut-out (PNG), optional other side (PNG), name and TAI's notes. Returns what was stored. */
+/** Keep an object: its cut-out (PNG), optional other side (PNG), name and TIA's notes. Returns what was stored. */
 export async function keepObject(input: KeepInput): Promise<KeptObjectMeta> {
   const views = await Promise.all((input.views ?? []).map(async v => ({ png: await toBase64(v.png), over: v.over })));
   const body = { name: input.name, notes: input.notes ?? '', front: await toBase64(input.front), back: input.back ? await toBase64(input.back) : null, ...(views.length ? { views } : {}) };
@@ -68,7 +68,7 @@ export async function getKeptObject(id: string): Promise<KeptObject | null> {
     return { object: r.object, front: pngBlob(r.front), back: r.back ? pngBlob(r.back) : null, views: (r.views ?? []).map(v => ({ png: pngBlob(v.png), over: v.over === true })) };
   } catch (e) { if (e instanceof KeptObjectsError && e.code === 'not-found') return null; throw e; }
 }
-/** Rename it or change TAI's notes. */
+/** Rename it or change TIA's notes. */
 export async function updateKeptObject(id: string, change: { name?: string; notes?: string }): Promise<KeptObjectMeta> {
   return (await call<{ object: KeptObjectMeta }>('update', { id, ...change })).object;
 }

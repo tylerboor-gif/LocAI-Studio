@@ -73,7 +73,7 @@ export function HandsPilotLab({ onShowHistory, active = true }: { onShowHistory?
       <Button variant="quiet" data-hands-takeover disabled={!task?.started || paused || uncertain || confirmed} onClick={() => world.pilot.pause('Owner takeover. Automatic steps stopped; resume explicitly.')}>Take over</Button>
     </ButtonRow>
     <Surface level={2} data-hands-browser data-tai-avoid>
-      <SurfaceHead level={4} title="SIMULATION · local parking webpage" help="TAI reads and clicks this local page. Gold outlines mark the current observed target." />
+      <SurfaceHead level={4} title="SIMULATION · local parking webpage" help="TIA reads and clicks this local page. Gold outlines mark the current observed target." />
       <iframe ref={frame} title="SIMULATION local parking webpage" sandbox="allow-same-origin" srcDoc={PARKING_DOCUMENT} style={{ width: '100%', height: 420, border: 0 }} onLoad={() => {
         const doc = frame.current?.contentDocument; if (!doc?.querySelector('main')) return;
         const next = createDOMParkingSurface(doc, () => world.pilot.invalidateTarget('Local page scrolled. Resume to refresh targets.')); setSurface(next);
@@ -90,7 +90,7 @@ export function HandsPilotLab({ onShowHistory, active = true }: { onShowHistory?
         {task?.started && <Button variant="quiet" disabled={busy} onClick={() => setSetup(false)}>Return to current simulation</Button>}
       </ButtonRow>
     </> : <>
-      <p className="ui-note" role="status" data-hands-presence={task?.activity ?? 'preparing'}>TAI · {task?.activity ?? 'preparing'} · deterministic local simulation</p>
+      <p className="ui-note" role="status" data-hands-presence={task?.activity ?? 'preparing'}>TIA · {task?.activity ?? 'preparing'} · deterministic local simulation</p>
       <p className="ui-note" data-hands-source>Source: {task?.observation?.surface?.source ?? 'Local simulation surface · awaiting observation'}{task?.observation ? ` · captured ${new Date(task.observation.at).toLocaleTimeString()} · observation ${task.observation.id}` : ''}</p>
       <p className="ui-note" data-hands-next>Next: {task?.observation?.surface?.label ?? (confirmed ? 'Review confirmed dummy outcome' : 'Observe the local page')} · {task?.detail}</p>
       <ol className="ui-note" aria-label="Simulation progress" data-hands-progress>{STEPS.map((label, i) => <li key={label} aria-current={step === i ? 'step' : undefined} data-hands-step={i} data-step-state={i < step ? 'complete' : i === step ? 'current' : 'next'}>{label}{i < step ? ' · complete' : i === step ? ' · current' : ''}</li>)}</ol>
@@ -105,7 +105,7 @@ export function HandsPilotLab({ onShowHistory, active = true }: { onShowHistory?
         {paused ? <p className="ui-note">Resume refreshes the current page. You will review and approve again before any simulated submission.</p>
           : uncertain ? <p className="ui-note">Check the saved dummy booking before doing anything else. This reads its outcome and never submits another booking.</p>
           : confirmed ? <p className="ui-note">The dummy booking details match the confirmation. A missing email never causes another submission.</p>
-          : page === 'login' || page === 'captcha' ? <p className="ui-note" data-hands-handoff>TAI has stopped for you. This simulation uses no password, card or real CAPTCHA; press the handoff button to continue.</p>
+          : page === 'login' || page === 'captcha' ? <p className="ui-note" data-hands-handoff>TIA has stopped for you. This simulation uses no password, card or real CAPTCHA; press the handoff button to continue.</p>
           : page === 'search' ? <p className="ui-note">Your dummy trip is ready. Find parking to see the available lot.</p>
           : page === 'results' ? <p className="ui-note">{terms.lot} · {money(terms.amountMinor)} total, including {money(terms.feesMinor)} fees. Choose this lot to continue.</p>
           : page === 'options' ? <p className="ui-note">{terms.options.includes('covered') ? 'Covered parking selected.' : 'Uncovered parking selected.'} Review the full booking before approving.</p>

@@ -1,15 +1,15 @@
-// ── standing/speakUp.ts (v6.8.7.4 Gate 6, D6) — when TAI speaks up, and when he only puts it on the board ──
+// ── standing/speakUp.ts (v6.8.7.4 Gate 6, D6) — when TIA speaks up, and when she only puts it on the board ──
 //
 // One setting: Off, Important only (the default) or Chatty, and quiet hours.
 //   · Important is exactly three cases: a reminder or a Say that Ty set; a job Ty asked for finishing while he is at the
 //     Mac; something due within ten minutes.
 //   · Chatty adds suggestions and "Since last time" when he comes back.
-//   · Never while TAI is taking minutes. Never over Ty, and never over TAI's own reply: it waits (the same rule as a
+//   · Never while TIA is taking minutes. Never over Ty, and never over TIA's own reply: it waits (the same rule as a
 //     finished job's delivery), and if the moment never comes it goes to the board instead. Stop stops it (it is spoken
 //     through the same path as a Say, which Stop ends) and a line queued before Stop is never spoken.
 //   · The Mac's mute is not readable in this build, so it is never assumed: the board and the notification always carry it.
 //   · Everything else goes to the board and a notification that opens Today. No Mail text ever goes in a notification.
-// The board notes why he spoke ("due in 8 minutes"). Pure decisions; the caller speaks.
+// The board notes why she spoke ("due in 8 minutes"). Pure decisions; the caller speaks.
 export type SpeakUpSetting = 'off' | 'important' | 'chatty';
 export type SpeakUpKind = 'set-by-ty' | 'job-finished' | 'due-soon' | 'suggestion' | 'since-last-time' | 'mail' | 'other';
 export interface SpeakUpFacts {
@@ -45,11 +45,11 @@ export function speaksFor(f: Pick<SpeakUpFacts, 'setting' | 'kind' | 'atMac' | '
 }
 export function decideSpeakUp(f: SpeakUpFacts): SpeakUpDecision {
   const why = speaksFor(f);
-  if (!why) return { act: 'board', why: f.setting === 'off' ? 'Speaking up is off.' : 'Not one of the cases TAI speaks up for.' };
+  if (!why) return { act: 'board', why: f.setting === 'off' ? 'Speaking up is off.' : 'Not one of the cases TIA speaks up for.' };
   if (f.fromMail) return { act: 'board', why: 'Mail is never read out unasked.' };
-  if (f.scribing) return { act: 'board', why: 'TAI is taking minutes.' };
+  if (f.scribing) return { act: 'board', why: 'TIA is taking minutes.' };
   if (inQuiet(f.quiet, f.at)) return { act: 'board', why: 'Quiet hours.' };
-  if (f.replyActive || f.ownerSpeaking) return { act: 'wait', why: f.ownerSpeaking ? 'You are talking.' : 'TAI is answering.' };
+  if (f.replyActive || f.ownerSpeaking) return { act: 'wait', why: f.ownerSpeaking ? 'You are talking.' : 'TIA is answering.' };
   return { act: 'speak', why };
 }
 /** A notification never carries Mail text: a line from Mail is replaced by a count-only line. */

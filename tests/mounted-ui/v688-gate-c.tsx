@@ -2,7 +2,7 @@
 //   1. Apple Cloud is a card like Ambient listening's, with Off · When I ask · Automatic (the shared Segmented, fill form)
 //      and one help line for the chosen option, over the same stored settings (one-line layout: v688-gate-c-rail-layout.ts).
 //   2. Conversation style is open in the rail under its heading: no caret fold.
-//   3. Wake phrases and time is open, a card under Ambient listening, with the shared Toggle for "Also answer to Hey Ty"
+//   3. Wake phrases and time is open, a card under Ambient listening (v6.8.8 Gate T item 10: the "Also answer to Hey Ty" Toggle is retired)
 //      and Field inputs; shown only while ambient listening is off; the phrases still reach onArm unchanged.
 //   4. Listening & minutes left the rail; it is in What TAI can do › Discover capabilities with the Take minutes row, once.
 //   5. The settings that were raw checkboxes are the shared Toggle, with the same stored values; the three approvals stay.
@@ -85,7 +85,7 @@ await provesAsync({ claim: 'v688.gatec.apple_cloud_card', id: 'v688.gatec.apple_
     assert.match(help()!, /Only when you say “think harder”/, 'When I ask: only when Ty says "think harder"');
     await click(seg('off'));
     assert.deepEqual([loadCloudPrefs().appleCloud, loadCloudPrefs().autoEscalate], [false, false], 'Off = Apple Cloud off; automatic left as it was');
-    assert.equal(help(), 'TAI never uses Apple Cloud.');
+    assert.equal(help(), 'TIA never uses Apple Cloud.');
     await click(seg('tai-decides'));
     assert.deepEqual([loadCloudPrefs().appleCloud, loadCloudPrefs().autoEscalate], [true, true], 'Automatic = both on');
     assert.equal(card().querySelectorAll('[data-tai-cloud-use-help]').length, 1, 'one help line');
@@ -137,14 +137,15 @@ await provesAsync({ claim: 'v688.gatec.wake_card', id: 'v688.gatec.wake_phrases_
     const surface = (e: HTMLElement) => ['padding', 'borderRadius', 'background', 'border'].map(k => e.style[k as 'padding']);
     assert.deepEqual(surface(wake()!), surface(m.q('[data-tai-ambient-setting] > div')!), 'the same card surface as the Ambient listening card');
     assert.equal(m.qa('input[type="checkbox"]').length, 0, 'no raw checkbox');
-    const heyTy = () => wake()!.querySelector('[role="switch"][aria-label="Also wake on Hey Ty"]') as HTMLButtonElement;
-    assert.ok(heyTy()?.classList.contains('ui-toggle'), '“Also answer to Hey Ty” is the shared Toggle'); assert.equal(heyTy().getAttribute('aria-checked'), 'false');
+    // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired.
+    assert.equal([...wake()!.querySelectorAll('[role="switch"]')].filter(e => /Hey Ty/.test(e.getAttribute('aria-label') ?? '')).length, 0, 'no “Hey Ty” switch in the card');
+    assert.doesNotMatch(wake()!.textContent ?? '', /Hey Ty/, 'and no “Hey Ty” text in it');
     const phrases = wake()!.querySelector('input[aria-label="Wake phrases"]') as HTMLInputElement, minutes = wake()!.querySelector('input[aria-label="Ambient minutes"]') as HTMLInputElement;
     assert.ok(phrases.classList.contains('ui-field') && minutes.classList.contains('ui-field') && minutes.classList.contains('ui-field--sm'), 'the two fields are the shared Field');
     await type(phrases, 'Hey TAI, Computer'); await type(minutes, '45');
-    await click(heyTy()); assert.equal(heyTy().getAttribute('aria-checked'), 'true'); assert.equal(localStorage.getItem('locai.tai.ambientHeyTy'), '1', 'remembered as before');
     await click(m.q('[data-tai-ambient-setting] [role="switch"][aria-label^="Ambient listening"]'));
-    assert.deepEqual(armed, [{ wakePhrases: ['Hey TAI', 'Computer', 'Hey Ty'], minutes: 45 }], 'the phrases, Hey Ty and the minutes reach onArm as before');
+    assert.deepEqual(armed, [{ wakePhrases: ['Hey TAI', 'Computer'], minutes: 45 }], 'the phrases and the minutes reach onArm as before; no “Hey Ty” is added');
+    assert.equal(localStorage.getItem('locai.tai.ambientHeyTy'), null, 'the retired preference is never written');
     await act(async () => { m.root.render(view({ armed: true, wakePhrases: ['Hey TAI'], until: Date.now() + 60_000, endedBy: null })); }); await settle();
     assert.equal(wake(), null, 'hidden while ambient listening is on, as before');
   } finally { await m.unmount(); localStorage.removeItem('locai.tai.ambientHeyTy'); }

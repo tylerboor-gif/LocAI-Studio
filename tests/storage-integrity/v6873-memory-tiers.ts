@@ -27,7 +27,7 @@ function rig() {
 const noticed = (s: any, text: string, extra: Record<string, unknown> = {}) => s.put({ text, kind: 'fact', source: 'tai-noticed', category: 'about-you', ...extra }, { by: 'noticer', turnRef: 'u1' });
 /** A scripted typed decision: keeps what the script says, in the owner's own words. */
 const scripted = (script: (said: string) => Record<string, unknown> | null) => async (prompt: string) => {
-  const said = prompt.replace(/^The owner said: /, ''), v = script(said);
+  const said = prompt.replace(/^The boss said: /, ''), v = script(said);
   return { values: v ?? { keep: false, text: '', kind: 'note', category: 'small-talk', subject: '' } };
 };
 const turn = (id: string, text: string, role: 'user' | 'assistant' = 'user', restricted = false) => ({ id, role, text, ...(restricted ? { restricted } : {}) });
@@ -90,7 +90,7 @@ await provesAsync({ ...C, id: 'v6873.d2.supersede_correct_and_forget_noticed', s
   assert.deepEqual(s.correct(wrong.id, {}), { corrected: true, removed: true }); assert.equal(s.get(wrong.id).text, '');
   const off = noticed(s, 'The owner works on a 16 GB Mac.').memory;
   const fixed = s.correct(off.id, { replacement: "it's a 32 GB Mac", turnRef: 'u7' });
-  assert.equal(fixed.memory.tier, 'known'); assert.match(fixed.memory.text, /^The owner corrected TAI: it's a 32 GB Mac$/); assert.equal(s.get(off.id).supersededBy, fixed.memory.id);
+  assert.equal(fixed.memory.tier, 'known'); assert.match(fixed.memory.text, /^The boss corrected TIA: it's a 32 GB Mac$/); assert.equal(s.get(off.id).supersededBy, fixed.memory.id);
   const core = s.list().find((m: any) => m.tier === 'core');
   assert.deepEqual(s.correct(core.id, {}), { corrected: false, reason: 'core' }, 'a core memory is changed only by the owner’s own hand');
   // Ranking: core first, then similarity weighted by tier.
@@ -132,7 +132,7 @@ await provesAsync({ ...C, id: 'v6873.d2.noticing_from_the_owners_words_only', so
   const report = await noticeSession(session, { decide, store: s });
   assert.equal(report.kept.length, 3); assert.equal(report.proposed, 4);
   const kept = s.list().map((m: TaiMemory) => m.text).sort();
-  assert.deepEqual(kept, ['The owner decided to track drums at 96 kHz from now on.', 'The owner is building a projector workspace for their desk this winter.', 'The owner prefers short answers when recording.']);
+  assert.deepEqual(kept, ['The boss decided to track drums at 96 kHz from now on.', 'The boss is building a projector workspace for their desk this winter.', 'The boss prefers short answers when recording.']);
   assert.ok(s.list().every((m: TaiMemory) => m.tier === 'noticed' && m.source === 'tai-noticed' && /^You mentioned it in conversation on \d{4}-\d\d-\d\d: /.test(m.why!)), 'each lands as noticed, with why it was kept');
   assert.ok(s.list().every((m: TaiMemory) => m.sourceRefs.some(r => /^turn:u\d+$/.test(r))), 'and the turn it came from');
   // Never TAI's words, a question, a remember/keep phrase, or an explicit-only category (those never reach the model).
@@ -182,7 +182,7 @@ await provesAsync({ ...C, id: 'v6873.d2.episodes_and_the_idle_queue', sourceRef:
   assert.equal(pastConversationQuestion('What did we decide about the projector last week?'), true); assert.equal(pastConversationQuestion('What is a short-throw projector?'), false);
   const search = (async (q: any) => s.search(q)) as never;
   const m = await recallFor('What did we decide about the projector last week?', undefined, search, { entry: async () => { throw new Error('none'); }, list: async () => [] }, 'u-now');
-  assert.match(m!.full.text, /Past conversations with the owner/); assert.match(m!.full.text, /- Friday, November 6, 2026: You planned the desk projector and decided on a short-throw model/);
+  assert.match(m!.full.text, /Past conversations with the boss/); assert.match(m!.full.text, /- Friday, November 6, 2026: You planned the desk projector and decided on a short-throw model/);
   assert.match(m!.compact.text, /November 6, 2026/);
   assert.equal(await recallFor('What is a short-throw projector?', undefined, search), null, 'no episode for an ordinary question');
   // Checkpoint A: "last time" names no topic; the newest conversation comes along anyway, and a one-question session is one.

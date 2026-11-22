@@ -2,7 +2,7 @@
 //
 // TAI-only. Two kinds of run reach LocAI Senses, and both are decided here, deterministically, at the moment of
 // execution (never by a model, never by a hidden control):
-//   · lane     the reserved "TAI Cloud" / "TAI ChatGPT" shortcuts behind TAI's Apple Cloud and MacGPT brains;
+//   · lane     the reserved "TAI Cloud" / "TAI ChatGPT" shortcuts behind TIA's Apple Cloud and MacGPT brains;
 //   · owner    a shortcut in the owner's "TAI" folder that the owner approved (Run freely, or Ask first with a
 //              confirmation the owner just gave for that exact name).
 // Hub workers, Roundtable members, build crews and the agent tool loop never import this module
@@ -16,7 +16,7 @@ import { redactText } from '../../redact';
 import { shortcutApproval, shortcutIdentity } from '../shortcutPrefs';
 
 export const TAI_SHORTCUTS_FOLDER = 'TAI';
-/** The reserved shortcut names behind TAI's two cloud brains. The owner names their shortcuts exactly this. */
+/** The reserved shortcut names behind TIA's two cloud brains. The owner names their shortcuts exactly this. */
 export const LANE_SHORTCUTS = Object.freeze({ 'apple-cloud': 'TAI Cloud', macgpt: 'TAI ChatGPT' } as const);
 export type ShortcutLane = keyof typeof LANE_SHORTCUTS;
 export const isLaneShortcut = (name: string) => (Object.values(LANE_SHORTCUTS) as string[]).includes(name);

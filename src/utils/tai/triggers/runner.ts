@@ -80,14 +80,14 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
         else if (r.outcome === 'unconfirmed') { summary = `Asked LocAI Voice to say “${words}”, but it didn’t confirm it finished.`; headline = summary; }
         else {
           status = 'failed';
-          const why = r.outcome === 'held' ? 'TAI’s voice wasn’t ready in time' : r.outcome === 'nothing-to-say' ? 'there was nothing to say aloud' : `LocAI Voice wasn’t available${r.detail ? ` (${r.detail.replace(/\.$/, '')})` : ''}`;
+          const why = r.outcome === 'held' ? 'TIA’s voice wasn’t ready in time' : r.outcome === 'nothing-to-say' ? 'there was nothing to say aloud' : `LocAI Voice wasn’t available${r.detail ? ` (${r.detail.replace(/\.$/, '')})` : ''}`;
           summary = `Not said aloud: ${why}.${trigger.delivery.nextConversation ? ' You’ll hear it at the start of your next conversation.' : ''}`;
           text = `I couldn’t say this aloud when it was due (${why}). You asked me to say: “${words}”`; headline = text.slice(0, 280);
         }
       }
     } else if (trigger.action.kind === 'instruction') {
       const instruction = trigger.action.text;
-      try { text = d.compose ? (await d.compose(`The owner set this reminder for themselves: “${instruction}”. Say it back to them in one or two short, friendly sentences. Do not claim to have done anything.`)).trim() : ''; composedBy = 'apple-on-device'; }
+      try { text = d.compose ? (await d.compose(`The boss set this reminder for themselves: “${instruction}”. Say it back to them in one or two short, friendly sentences. Do not claim to have done anything.`)).trim() : ''; composedBy = 'apple-on-device'; }
       catch { text = ''; }
       if (!text) { text = instruction; composedBy = 'owner-text'; }
       headline = text.slice(0, 280); summary = composedBy === 'owner-text' ? 'Your words, as written (on-device writing unavailable).' : 'Written on this Mac by Apple Intelligence (no tools).';

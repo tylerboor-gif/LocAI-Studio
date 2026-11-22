@@ -1,13 +1,13 @@
 // ── tai/dockStats.ts (v6.8.8 D2) — Mini TAI's placements, counted (numbers only) ──
-// Ty: the Mini stutters when he cannot find a safe landing spot. Which trigger re-ran his placement is not proven, so
+// Ty: the Mini stutters when she cannot find a safe landing spot. Which trigger re-ran her placement is not proven, so
 // first count it (the planner's cause J). useTaiDock notes every placement here; the persistent host (TaiAppHost, outside
 // components/tai: this module imports nothing and writes nothing) takes them every few seconds and writes one `tai-dock`
 // row the probe stage desk-3, part dock, reads. No page content, no position, no name: what triggered it, how it ended,
-// whether he moved or changed size, and the time it took.
+// whether she moved or changed size, and the time it took.
 export type DockTrigger = 'first' | 'scroll' | 'resize' | 'route' | 'mutation' | 'observer' | 'transition' | 'horizon' | 'owner' | 'desk';
 export type DockResult = 'clear' | 'least-crowded' | 'no-safe-region' | 'owner';
 export const DOCK_TRIGGERS: readonly DockTrigger[] = ['first', 'scroll', 'resize', 'route', 'mutation', 'observer', 'transition', 'horizon', 'owner', 'desk'];
-/** One placement. `kept`: nothing had claimed his spot, so he stayed without re-deciding (D2). */
+/** One placement. `kept`: nothing had claimed her spot, so she stayed without re-deciding (D2). */
 export interface DockPlacement { at: number; triggers: DockTrigger[]; result: DockResult; moved: boolean; sizeChanged: boolean; kept: boolean; costMs: number }
 const MAX = 4000;
 let pending: DockPlacement[] = [];
@@ -22,7 +22,7 @@ export function dockSummary(ps: readonly DockPlacement[]): Record<string, number
   for (const t of DOCK_TRIGGERS) out[`trig${cap(t)}`] = ps.filter(p => p.triggers.includes(t)).length;
   for (const r of ['clear', 'least-crowded', 'no-safe-region', 'owner'] as const) out[`res${cap(r)}`] = ps.filter(p => p.result === r).length;
   out.moved = ps.filter(p => p.moved).length; out.sizeChanged = ps.filter(p => p.sizeChanged).length; out.kept = ps.filter(p => p.kept).length;
-  // moves no route, arrival, owner's Move or return from the Desk Lab asked for (a hard obstacle claimed his spot, or the viewport shrank)
+  // moves no route, arrival, owner's Move or return from the Desk Lab asked for (a hard obstacle claimed her spot, or the viewport shrank)
   out.movedUnasked = ps.filter(p => p.moved && !p.triggers.some(t => t === 'route' || t === 'first' || t === 'owner' || t === 'desk')).length;
   const idle = ps.filter(p => !p.moved && !p.sizeChanged);
   out.idle = idle.length;

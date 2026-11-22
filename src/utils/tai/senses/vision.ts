@@ -1,4 +1,4 @@
-// ── senses/vision.ts (v6.8.5 M6) — text recognition on images TAI receives and on one owner-chosen screen capture ──
+// ── senses/vision.ts (v6.8.5 M6) — text recognition on images TIA receives and on one owner-chosen screen capture ──
 // Goes through the ImageSourceContract: the source produces one still inside LocAI Senses and Vision reads it there.
 // Each call needs its own consent grant, created by the owner's action (the drop, or the capture click). The camera is
 // not reachable from here: its only path is the Acceptance camera smoke (acceptance.ts).

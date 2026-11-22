@@ -1,5 +1,5 @@
 // ── components/BrowserEvidenceFrame.tsx (v6.8.7.1 D4) — the proof of a LocAI Browser step ──
-// The image LocAI captured from the page (never anything TAI wrote), with when it was captured and whether the stored
+// The image LocAI captured from the page (never anything TIA wrote), with when it was captured and whether the stored
 // file still matches the hash recorded at capture time.
 import { useEffect, useState } from 'react';
 import { browserEvidenceImage } from '../utils/tai/nativeClient';

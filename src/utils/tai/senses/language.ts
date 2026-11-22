@@ -1,6 +1,6 @@
 // ── senses/language.ts (v6.8.5 M6) — NaturalLanguage on this Mac: sentence embeddings, language, names ──
-// Feeds TAI's memory (M7 "apple-nl" embedding backend) and router features. Standing consent ("on until you turn it
-// off"), because it only reads text TAI already has.
+// Feeds TIA's memory (M7 "apple-nl" embedding backend) and router features. Standing consent ("on until you turn it
+// off"), because it only reads text TIA already has.
 import { nativeInvoke } from '../nativeClient';
 
 export async function embedSentences(sentences: string[], opts: { language?: string; signal?: AbortSignal } = {}): Promise<{ vectors: number[][]; dimension: number; model: string; ms: number }> {

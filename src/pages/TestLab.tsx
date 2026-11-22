@@ -20,13 +20,13 @@ import TaiAppHost from "../components/TaiAppHost";
 import { hostFacts, testLabFacts, TEST_LAB_DEFAULTS, TAI_SETTINGS_VIEWS, loadTestLabView, resolveTestLabView, saveTestLabView, settingsAreaFor, takeRequestedTestLabView, type TaiTestLabFacts } from "../utils/tai/hostBridge";
 
 /** v6.8.5 voice closure (#60) introduced TAI Tuning as a second view of the SAME TAI. v6.8.6.3 Stage 2 Gate C: the header
- *  row is TAI's settings home instead (TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI Diagnostics ·
+ *  row is TAI's settings home instead (TAI Companion · TAI Voice · What TIA can do · TAI Activity · TAI Diagnostics ·
  *  Native capabilities); each settings pill is a view, not an experiment, with no lifecycle record (the experiments store
  *  is unchanged, so earlier builds still read it). The retired "TAI Tuning" id maps to TAI Voice. */
 const TEST_LAB_TABS = [...EXPERIMENTS, ...TAI_SETTINGS_VIEWS];
 
 /**
- * Test Lab presents TAI; it is neither TAI's brain nor his lifetime. Since v6.8.5.3 (Gate A) the app-shell TaiAppHost
+ * Test Lab presents TIA; it is neither TIA's brain nor her lifetime. Since v6.8.5.3 (Gate A) the app-shell TaiAppHost
  * owns the session, composer and the one companion; this page owns the experiment's lifecycle records and tells the
  * host where its stage, tuning view and rails are (taiHostBridge). Without an app host (standalone, tests) it mounts
  * that same host inline.
@@ -82,7 +82,7 @@ export function TestLab({
   const setRecord = (next: ExperimentRecord) =>
     setRecords((list) => (list ?? []).map((r) => (r.id === next.id ? next : r)));
 
-  /* v6.8.5.3 Gate A — tell the persistent host where TAI is presented. */
+  /* v6.8.5.3 Gate A — tell the persistent host where TIA is presented. */
   const host = useSyncExternalStore(hostFacts.subscribe, hostFacts.get, hostFacts.get);
   const [stageEl, setStageEl] = useState<HTMLElement | null>(null), [tuningEl, setTuningEl] = useState<HTMLElement | null>(null);
   const requestView = useCallback((requested: string) => {
@@ -120,7 +120,7 @@ export function TestLab({
     <div className="taui-context" data-taui-context>
       <p className="taui-eyebrow">Test Lab · home-screen prototype</p>
       <h2 className="taui-title">{experiment.name}</h2>
-      <p>Talk or type to TAI; “/” prepares a destination draft. Nothing sends, spends or acts on its own.</p>
+      <p>Talk or type to TIA; “/” prepares a destination draft. Nothing sends, spends or acts on its own.</p>
       <dl className="taui-facts"><dt>Lifecycle</dt><dd>{record?.status ?? "Loading…"}</dd><dt>Production authority</dt><dd>None · experiment only</dd></dl>
     </div>
   );
@@ -239,7 +239,7 @@ export function TestLab({
       </div>
       <p>
         {selected === "tai-companion"
-          ? "Type or speak to TAI. “/” opens a destination with an unsent draft; plain text and voice talk to TAI. Nothing sends, spends or acts on its own."
+          ? "Type or speak to TIA. “/” opens a destination with an unsent draft; plain text and voice talk to TIA. Nothing sends, spends or acts on its own."
           : "Pick an image, then a provider, then a Generate destination. Nothing is sent."}
       </p></>}
       {(error || host.error) && (
@@ -281,7 +281,7 @@ export function TestLab({
       ) : null}
       {/* One TaiCompanion instance at one stable tree position, mounted for as long as Test Lab is, so its single
           canvas survives experiment switches and can live docked. It now hosts the conversation surface. */}
-      {/* One TAI for all of LocAI (v6.8.5.3 Gate A): the app-shell host renders the stage into this slot and TAI
+      {/* One TIA for all of LocAI (v6.8.5.3 Gate A): the app-shell host renders the stage into this slot and TAI
           Tuning into the next; standalone, the same host mounts here inline. */}
       {hostedTai ? <>
         <div ref={setStageEl} data-tai-stage-slot style={{ display: "contents" }} />

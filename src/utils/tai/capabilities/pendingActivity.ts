@@ -1,6 +1,6 @@
 // ── capabilities/pendingActivity.ts (v6.8.6.3 Gate A, audit A03) — the durable pending-action journal ─────────────────
 //
-// The Activity Ledger guarantee: an action TAI ran is always recorded, and a recording failure is visible, never silent.
+// The Activity Ledger guarantee: an action TIA ran is always recorded, and a recording failure is visible, never silent.
 //   1. Before a recordable action (create/send/delete/unknown) executes, the dispatcher writes a PENDING record here
 //      (browser storage, synchronous, independent of the launcher whose storage may be the thing that is failing).
 //   2. When the run ends, the record is completed with the final Activity entry; phase 2 appends it to the ledger and
