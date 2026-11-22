@@ -40,7 +40,7 @@ import { ensureVoiceWarm, noteVoiceDiagnostic } from './voiceReadiness';
 import { speakable, heardAsWritten, type Speakable } from './speakable';
 import { tapSpeechEvent, releaseSpeechStreamHold } from './speechTap';
 import { noteWakeTestEvent } from './ambient/wakeTest';
-import { ECHO_SIMILARITY, echoMeasure, isEchoOfReply } from './memory/echo';
+import { ECHO_MIN_WORDS, ECHO_SIMILARITY, allWordsHers, echoMeasure, herLead, isEchoOfReply } from './memory/echo';
 import { queueDecisionRecord } from './telemetry/client';
 
 /** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
@@ -61,38 +61,124 @@ export const PROVISIONAL_SETTLE_CAP_MS = 6000;
  *  the window is never dropped for being quick: only a turn the shared matcher (memory/echo.ts isEchoOfReply) calls her
  *  words in her order, at least six of them, is. */
 export const ECHO_TAIL_MS = 3000;
+/* v6.8.8 Gate A2 item 6 — judged by when the SOUND happened, not when its text arrived. Cause (Ty's conversation
+   tai-mws71spg-aqgq49, echo cancellation off): three pieces of her replies got through as his turns after LocAI Voice's
+   in-speech judge had caught 28. u7, 13 of 15 words hers, began reaching LocAI 3,387 ms after her playback ended (past
+   ECHO_TAIL_MS) although its audio (22,860–30,795 ms from mic start) began while she was still playing: the recognizer
+   delivered it late. u3 ("Octopuses have 3 hearts.", 4 words) was under ECHO_MIN_WORDS. u9 ran from her words into Ty's
+   real question in one final.
+
+   THE CLOCK. A final carries `audioMs` [start, end]: the recognizer's range, in ms of the audio LocAI Voice fed its
+   analyzer since the microphone started (BargeIn.swift closeTurn, VoiceModule.swift audioRangeSeconds). Her playback is
+   put on the same clock, in this order:
+   1. `micAudioMs` on LocAI Voice's ttsStarted / ttsEnded, when it reports it: the analyzer's own audio clock at that
+      moment (exact; not sent by LocAI Voice yet, see the gate report).
+   2. Otherwise LocAI Voice's own event clock: every helper event carries `at` (VoiceModule.swift emit: its Date, in ms),
+      and its micStarted is emitted right after the engine started, when the analyzer's audio clock is at 0. Her playback
+      in audio ms is ttsStarted.at − micStarted.at and ttsEnded.at − micStarted.at. Both are LocAI Voice's stamps, so the
+      page's own delivery delay never enters. The error is bounded by VOICE_CLOCK_ERROR_MS (below). After `inputRecovered`
+      (the input graph reopened; the analyzer's audio clock paused while the wall clock ran) this mapping is no longer
+      known and is not used until the next micStarted.
+   3. Without either (an older LocAI Voice, the fixture twin, a final without `audioMs`), the turn is judged as Gate A
+      judged it: on when its first words reached the page (ECHO_TAIL_MS), long turns only, never trimmed. */
+/** v6.8.8 Gate A2 item 6: the bound on mapping her playback onto the audio clock through LocAI Voice's event clock. Made
+ *  of: the analyzer's audio 0 against micStarted's stamp (the first tap buffer, 4,096 frames requested ≈ 93 ms at 44.1 kHz,
+ *  carries the first samples; the stamp follows engine.start()), and ttsStarted/ttsEnded against the sound itself (the
+ *  synthesizer's delegate callbacks against built-in output latency, tens of ms). 150 ms covers both with room; a Bluetooth
+ *  output adds its own latency and is not covered. */
+export const VOICE_CLOCK_ERROR_MS = 150;
+/** v6.8.8 Gate A2 item 6: a SHORT turn (under ECHO_MIN_WORDS) is her echo only when every word is hers in order AND its
+ *  audio overlaps her playback by more than this. Derived from the numbers: Ty's genuine u14 overlapped her r5 playback by
+ *  about 170 ms (he began as she finished); read through the clock's error that is at most 170 + 150 = 320 ms. Her echo u3
+ *  lay in her playback: her 4-word reply plays for about 1.5 s and its echo is the same sound, so its overlap is at least
+ *  about 1,000 ms, read at least 1,000 − 150 = 850 ms. 500 sits between the two (180 ms above the genuine reading, 350
+ *  below the echo's). Limit: a one-word echo (under about 650 ms of sound) is not caught by this rule; LocAI Voice's
+ *  in-speech judge is the protection there. A short answer said after she stops overlaps by 0 and is never dropped. */
+export const ECHO_SHORT_OVERLAP_MS = 500;
+/** v6.8.8 Gate A2 item 6: while the sound clock is known, how long after her reply ends partials that so far are her words
+ *  are held back (not shown, not started on early). Partials carry no audio range, the final does and decides; the text of
+ *  an echo can reach LocAI later than ECHO_TAIL_MS (u7: 3,387 ms). Holding only delays showing words that are hers so far;
+ *  a turn of Ty's held this way is shown at its close, as every turn is. Twice the tail. */
+export const ECHO_HOLD_MS = 2 * ECHO_TAIL_MS;
 /** Her reply as it played: what was heard of it, when it ended (null while it plays), and whether LocAI Voice took
  *  speech over it as Ty talking over her (a confirmed barge-in). */
 export interface HeardReply { responseId: string; text: string; endedAt: number | null; bargedIn: boolean;
   /** While it plays: the reply's words as written so far (what she is saying; heard text lags a sentence spoken whole). */
-  saying?: string }
-/** Numbers only (no words): why a turn was dropped as her reply heard back. */
-export interface EchoDrop { msAfterPlaybackEnd: number; beganDuringPlayback: boolean; similarity: number; userWords: number; replyWords: number; shared: number }
-/** Whether a turn that began at `beganAt` is inside the echo window of `heard` (at `at`), and how far from its end. A turn
- *  that began while she was still speaking is inside it only when LocAI Voice did not treat it as an interruption (an
- *  interruption is Ty's; one that was not is normally dropped by LocAI Voice itself, closeTurn). */
-function echoWindow(beganAt: number, heard: HeardReply | null, at: number): { ms: number; during: boolean } | null {
-  if (!heard || !echoReference(heard)) return null;
-  const ms = beganAt - (heard.endedAt ?? at), during = heard.endedAt == null || ms < 0;
-  if (during && heard.bargedIn) return null;
-  return ms <= ECHO_TAIL_MS ? { ms, during } : null;
+  saying?: string;
+  /** v6.8.8 Gate A2 item 6: her sound on the audio clock (ms since mic start; see THE CLOCK above). */
+  sound?: HerSound }
+/** The first sentence's start, the latest sentence's end, whether a sentence is playing now, which clock (`audio`: LocAI
+ *  Voice's micAudioMs; `voice`: its event clock), and `lost` when a stamp was missing or the clock changed under it. */
+export interface HerSound { start: number | null; end: number | null; playing: boolean; clock: 'audio' | 'voice'; lost?: boolean }
+/** Numbers only (no words): why a turn was dropped as her reply heard back. A2-6 adds, when the sound clock judged it: how
+ *  much of the turn's audio lay in her playback (`overlapMs`), where its audio began against her playback's end
+ *  (`soundAfterEndMs`, negative: while she played; absent while she was still playing), and the heard turn's number
+ *  tokens set aside (`numbers`, memory/echo.ts). */
+export interface EchoDrop { msAfterPlaybackEnd: number; beganDuringPlayback: boolean; similarity: number; userWords: number; replyWords: number; shared: number;
+  overlapMs?: number; soundAfterEndMs?: number; numbers?: number }
+/** v6.8.8 Gate A2 item 6, numbers only: a turn that began with her words and went on with his; her words were removed. */
+export interface EchoTrim { msAfterPlaybackEnd: number; beganDuringPlayback: boolean; removedWords: number; keptWords: number; shared: number; replyWords: number;
+  overlapMs?: number; soundAfterEndMs?: number }
+/** How it was judged (codes): `tail` (Gate A: its words reached LocAI within ECHO_TAIL_MS), `sound` (its audio began in her
+ *  playback), `short-sound` (short, all hers, its audio in her playback by more than ECHO_SHORT_OVERLAP_MS); and the clock:
+ *  `audio`, `voice` or `page` (THE CLOCK above). */
+export type EchoRule = 'tail' | 'sound' | 'short-sound';
+export type EchoClock = 'audio' | 'voice' | 'page';
+export type EchoJudgement =
+  | { kind: 'drop'; d: EchoDrop; rule: EchoRule; clock: EchoClock }
+  | { kind: 'trim'; kept: string; d: EchoTrim; rule: EchoRule; clock: EchoClock };
+/** Her sound as a span on the audio clock (end Infinity while a sentence plays), or null when it is not known. */
+function soundSpan(heard: HeardReply | null): { start: number; end: number; clock: 'audio' | 'voice' } | null {
+  const s = heard?.sound;
+  if (!s || s.lost || s.start == null || (!s.playing && s.end == null)) return null;
+  return { start: s.start, end: s.playing ? Infinity : s.end!, clock: s.clock };
 }
 /** The words a turn is compared with: what was heard of her reply; while it still plays, what she is saying if that is more. */
 function echoReference(heard: HeardReply | null): string {
   if (!heard) return '';
   return heard.endedAt == null && (heard.saying?.length ?? 0) > heard.text.length ? heard.saying! : heard.text;
 }
-/** v6.8.8 Gate A item 7 (A): the turn is her reply heard back — it began inside the window and the shared matcher says
- *  its words are hers — with the numbers that say so; otherwise null. Pure (tested). */
-export function echoOfHerReply(text: string, beganAt: number, heard: HeardReply | null, at: number): EchoDrop | null {
-  const w = echoWindow(beganAt, heard, at);
+/** v6.8.8 Gate A item 7 (A), reworked in Gate A2 item 6: is this turn her reply heard back (drop), her words in front of
+ *  his (trim to his part), or his (null)? `beganAt`/`at` are page times (its first words, now); `audio` is the final's
+ *  range on the audio clock. With the sound known (her playback and the turn's audio on one clock):
+ *  - its window is its SOUND: it began inside her playback (± VOICE_CLOCK_ERROR_MS), however late its text arrived, and a
+ *    turn whose sound began after hers ended is his, however soon its text arrived;
+ *  - long turns: isEchoOfReply (memory/echo.ts) → drop;
+ *  - short turns: every word hers in order and an overlap over ECHO_SHORT_OVERLAP_MS → drop;
+ *  - her words in front, then his (memory/echo.ts herLead; a short lead also needs that overlap) → trim.
+ *  Without it, Gate A's rule: began (first words reached the page) within ECHO_TAIL_MS of her end or while she played,
+ *  long turns only, never trimmed. Either way a turn that began while she played and that LocAI Voice took as Ty talking
+ *  over her (a confirmed barge-in) is his, whatever its words. Pure (tested). */
+export function judgeHerTurn(text: string, beganAt: number, heard: HeardReply | null, at: number, audio?: readonly [number, number]): EchoJudgement | null {
   const ref = echoReference(heard);
-  if (!w || !isEchoOfReply(text, ref)) return null;
+  if (!heard || !ref) return null;
+  const ms = beganAt - (heard.endedAt ?? at), pageDuring = heard.endedAt == null || ms < 0;
+  const span = audio ? soundSpan(heard) : null;
+  const sound = span && audio ? { overlap: Math.max(0, Math.min(audio[1], span.end) - Math.max(audio[0], span.start)), afterEnd: audio[0] - span.end,
+    began: audio[0] >= span.start - VOICE_CLOCK_ERROR_MS && audio[0] <= span.end + VOICE_CLOCK_ERROR_MS } : null;
+  const during = sound ? sound.began : pageDuring;
+  if (during && heard.bargedIn) return null;
+  const clock: EchoClock = span && sound ? span.clock : 'page';
+  const base = { msAfterPlaybackEnd: Math.round(ms), beganDuringPlayback: during,
+    ...(sound ? { overlapMs: Math.round(sound.overlap), ...(Number.isFinite(sound.afterEnd) ? { soundAfterEndMs: Math.round(sound.afterEnd) } : {}) } : {}) };
   const m = echoMeasure(text, ref);
-  return { msAfterPlaybackEnd: Math.round(w.ms), beganDuringPlayback: w.during, similarity: Math.round(m.similarity * 100) / 100, userWords: m.userWords, replyWords: m.replyWords, shared: m.shared };
+  const measured = { similarity: Math.round(m.similarity * 100) / 100, userWords: m.userWords, replyWords: m.replyWords, shared: m.shared, ...(m.numbers ? { numbers: m.numbers } : {}) };
+  if ((sound ? sound.began : ms <= ECHO_TAIL_MS) && isEchoOfReply(text, ref)) return { kind: 'drop', d: { ...base, ...measured }, rule: sound ? 'sound' : 'tail', clock };
+  if (!sound?.began) return null;
+  const over = sound.overlap > ECHO_SHORT_OVERLAP_MS;
+  if (m.userWords < ECHO_MIN_WORDS && over && allWordsHers(text, ref)) return { kind: 'drop', d: { ...base, ...measured }, rule: 'short-sound', clock };
+  const lead = herLead(text, ref);
+  if (lead && (!lead.short || over)) return { kind: 'trim', kept: lead.kept, d: { ...base, removedWords: lead.removedWords, keptWords: lead.keptWords, shared: lead.shared, replyWords: m.replyWords }, rule: lead.short ? 'short-sound' : 'sound', clock };
+  return null;
+}
+/** v6.8.8 Gate A item 7 (A): the turn is her reply heard back, with the numbers that say so; otherwise null (a trim is not a
+ *  drop). Pure (tested). */
+export function echoOfHerReply(text: string, beganAt: number, heard: HeardReply | null, at: number, audio?: readonly [number, number]): EchoDrop | null {
+  const j = judgeHerTurn(text, beganAt, heard, at, audio);
+  return j?.kind === 'drop' ? j.d : null;
 }
 /** Counts only: turns dropped as her reply heard back since LocAI started (`shown`: dropped after it was on screen). */
-export const echoDropStats = { dropped: 0, shown: 0 };
+export const echoDropStats = { dropped: 0, shown: 0, /** A2-6: turns whose leading words were hers */ trimmed: 0 };
 const SETTLED_BY = new Set(['final', 'window', 'next-turn', 'stopped']);
 /** v6.8.7.4 D1.4: a partial transcript unchanged this long starts the turn's read-only work early (floor/earlyStart.ts). */
 export const EARLY_START_STABLE_MS = 300;
@@ -225,6 +311,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     /** Round 3 (K1): how many times later words of this turn became a turn of their own, and where its audio ended
      *  (LocAI Voice's range, when it reports one): a revision whose audio ends there re-reports the same speech. */
     splits?: number; audioEnd?: number;
+    /** v6.8.8 Gate A2 item 6: where its audio began (LocAI Voice's range), so a turn settled later is judged by its sound. */
+    audioStart?: number;
+    /** v6.8.8 Gate A2 item 6: it began with her reply's words, which were removed (the reply they were judged against);
+     *  every later result for the same audio is cut the same way. */
+    cut?: { reply: string };
     /** v6.8.8 U2 (item 1): these words continue the turn TAI had begun answering; the brain judges the joined sentence. */
     continues?: { turnId: string; joined: string };
     /** v6.8.8 Gate A item 7 (A): dropped as her reply heard back (the reply's words it was judged against; never sent). */
@@ -237,6 +328,28 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   let heardReply: HeardReply | null = null;
   const firstWordsAt = new Map<string, number>();
   const echoReleased = new Set<string>();
+  /* v6.8.8 Gate A2 item 6: LocAI Voice's own stamp (`at`) of the live microphone's start: the audio clock's 0 on its event
+     clock (THE CLOCK, top of this file). Null when unknown: no stamp, a replayed event, the microphone stopped, or the input
+     graph reopened (the audio clock paused while the event clock ran). */
+  let micAnchor: number | null = null;
+  /** Where on the audio clock this helper event happened: LocAI Voice's micAudioMs when it sends one, else its stamp from
+   *  the microphone's start; null when neither is known. */
+  function voiceAudioMs(e: HelperEvent): { ms: number; clock: 'audio' | 'voice' } | null {
+    if (e.replayed === true) return null;
+    if (typeof e.micAudioMs === 'number' && Number.isFinite(e.micAudioMs)) return { ms: e.micAudioMs, clock: 'audio' };
+    if (micAnchor != null && typeof e.at === 'number' && Number.isFinite(e.at)) return { ms: e.at - micAnchor, clock: 'voice' };
+    return null;
+  }
+  /** v6.8.8 Gate A2 item 6: one of her reply's sentences started or ended sounding (LocAI Voice's ttsStarted/ttsEnded). */
+  function noteSound(replyId: string | null, e: HelperEvent, edge: 'start' | 'end') {
+    if (!replyId || heardReply?.responseId !== replyId) return;
+    const p = voiceAudioMs(e), s = heardReply.sound ??= { start: null, end: null, playing: false, clock: p?.clock ?? 'voice' };
+    if (!p) { s.lost = true; return; }
+    if (p.clock === 'voice') s.clock = 'voice';   // a span is only as exact as its weaker stamp
+    if (edge === 'start') { s.start ??= p.ms; s.playing = true; } else { s.end = p.ms; s.playing = false; }
+  }
+  /** The microphone's clock changed (a new start, a stop, a reopened input): her sound so far is not on the next one. */
+  function micClockChanged(anchor: number | null) { micAnchor = anchor; if (heardReply?.sound) heardReply.sound.lost = true; }
   const bounded = (s: { size: number; keys(): IterableIterator<string>; delete(k: string): boolean }) => { if (s.size > 50) s.delete(s.keys().next().value!); };
   /* v6.8.8 U2 (item 1): how each spoken turn is being answered, from its reply's own route facts. Later words are joined
      to a turn only while a model's plain answer to it is all that happened: once LocAI itself acted or said something for
@@ -672,7 +785,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   /** v6.8.5.3 Gate E reissue — LocAI Voice's `final`: `provisional` (closed on volatile words; wait for it to settle),
    *  a settling repeat (`provisional: false`, same id), or a revision of the same audio (same id, more words). */
   function onFinal(e: HelperEvent, at: number) {
-    const id = String(e.turnId), text = String(e.text), provisional = e.provisional === true;
+    const id = String(e.turnId), provisional = e.provisional === true;
+    let text = String(e.text);
     const t = e.timing && typeof e.timing === 'object' ? e.timing as Record<string, unknown> : {};
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
     const closedOn = t.closedOn === 'provisional' || t.closedOn === 'final' || t.closedOn === 'settled' ? t.closedOn : undefined;
@@ -684,23 +798,30 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (t.partialTurnDelayMs != null || t.finalTurnDelayMs != null) noteTuned(t);
     // v6.8.8 Gate A item 7 (A): a turn dropped as her reply heard back takes later results for the same audio silently while
     // they are still her words. Words that are not make it a turn of Ty's after all, judged afresh as a first result.
+    // (Gate A2 item 6: a short echo, dropped by its sound, is absorbed while every word is still hers.)
     if (turn?.echo) {
-      if (isEchoOfReply(text, turn.echo.reply)) return;
+      if (isEchoOfReply(text, turn.echo.reply) || allWordsHers(text, turn.echo.reply)) return;
       finals.delete(id); turn = undefined;
     }
+    // v6.8.8 Gate A2 item 6: a turn that began with her words keeps only his part in every later result for its audio.
+    if (turn?.cut) text = herLead(text, turn.cut.reply)?.kept ?? text;
     const answeredText = turn?.text ?? '';   // K1: what TAI was answering before this result
     if (!turn) {
       // v6.8.8 Gate A item 7 (A): her reply heard back is dropped here: before it is shown, routed or answered, and before
       // anything else happens for it (no acknowledgment, no reply cancelled or restarted, nothing learned). Recorded as numbers.
-      const echo = echoOfHerReply(text, firstWordsAt.get(id) ?? at, heardReply, at);
-      if (echo) { dropEcho(id, text, at, echo, provisional ? 'provisional' : 'final', false); return; }
+      // Gate A2 item 6: judged by the final's audio range against her playback when both are known; her words in front of
+      // his are removed here, before his part is shown, routed or answered.
+      const judged = judgeHerTurn(text, firstWordsAt.get(id) ?? at, heardReply, at, audio);
+      if (judged?.kind === 'drop') { dropEcho(id, text, at, judged, provisional ? 'provisional' : 'final', false); return; }
+      let cut: SpokenTurn['cut'];
+      if (judged?.kind === 'trim') { cut = { reply: echoReference(heardReply) }; noteTrim(id, at, judged, provisional ? 'provisional' : 'final'); text = judged.kept; }
       // v6.8.7.4 D1.3: LocAI Voice's own close (Ty's delay), recorded as the rule that closed the turn.
       const closeMs = timing ? (timing.closedOn === 'final' ? timing.finalTurnDelayMs : timing.partialTurnDelayMs) : undefined;
       const seen = partialFacts.get(id);
       if (closeMs != null) noteTurnFinish(id, { rule: 'default', silenceMs: closeMs, early: { partials: seen?.partials ?? 0, held: seen?.held ?? 0, qualified: !!seen?.text && closesEarly(seen.text), finalQualified: closesEarly(text),
         sinceChangeMs: seen?.changedAt != null ? Math.max(0, at - seen.changedAt) : null, ...(captureAmbient ? { ambient: true as const } : {}) } });
       // v6.8.5.3 Gate B: the transport sets the origin — a turn heard while ambient listening was armed is ambient.
-      turn = { text, responded: false, origin: captureAmbient ? (e.engagedFollowUp === true ? 'ambient-follow-up' : 'ambient-wake') : 'active-speech', closedAt: at, cap: null, revisions: 0, ...(audio ? { audioEnd: audio[1] } : {}) };
+      turn = { text, responded: false, origin: captureAmbient ? (e.engagedFollowUp === true ? 'ambient-follow-up' : 'ambient-wake') : 'active-speech', closedAt: at, cap: null, revisions: 0, ...(audio ? { audioStart: audio[0], audioEnd: audio[1] } : {}), ...(cut ? { cut } : {}) };
       finals.set(id, turn); if (finals.size > 200) { const first = finals.keys().next().value!; const old = finals.get(first); if (old?.cap) clearTimeout(old.cap); finals.delete(first); }
       emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', origin: turn.origin, ...(captureAmbient && e.ambient === true ? { nativeAmbientAuthorized: true } : {}), ...(timing ? { voiceTiming: timing } : {}) });
     } else if (turn.early && earlyKey(text) === earlyKey(turn.text)) {
@@ -782,7 +903,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   }
   /** v6.8.8 Gate A item 7 (A): drop a turn as her reply heard back. Nothing is answered, spoken, cancelled or restarted for
    *  it; the turn is kept (marked) only so later results for the same audio are absorbed. The record is numbers and codes. */
-  function dropEcho(id: string, text: string, at: number, d: EchoDrop, closedOn: 'provisional' | 'final' | 'complete-request' | 'settled', shown: boolean, turn?: SpokenTurn) {
+  function dropEcho(id: string, text: string, at: number, j: Extract<EchoJudgement, { kind: 'drop' }>, closedOn: 'provisional' | 'final' | 'complete-request' | 'settled', shown: boolean, turn?: SpokenTurn) {
     const echo = { reply: echoReference(heardReply) };
     if (turn) { if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; } turn.responded = true; turn.echo = echo; }
     else {
@@ -790,18 +911,37 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (finals.size > 200) { const first = finals.keys().next().value!; const old = finals.get(first); if (old?.cap) clearTimeout(old.cap); finals.delete(first); }
     }
     if (open?.id === id) clearOpen();
+    shown ||= (partialFacts.get(id)?.partials ?? 0) > 0;   // Gate A2 item 6: its words were on screen as a partial
     echoDropStats.dropped++; if (shown) echoDropStats.shown++;
     const began = firstWordsAt.get(id), sessionId = ctx?.sessionId;
     try {
-      (opts.recordDecision ?? queueDecisionRecord)({ id: `echo-${sessionId ?? 'none'}-${id}`, kind: 'echo-dropped', at, ...(sessionId ? { sessionId } : {}), turnId: id, ...d, closedOn,
+      (opts.recordDecision ?? queueDecisionRecord)({ id: `echo-${sessionId ?? 'none'}-${id}`, kind: 'echo-dropped', at, ...(sessionId ? { sessionId } : {}), turnId: id, ...j.d, rule: j.rule, clock: j.clock, closedOn,
+        ...(began != null ? { msToClose: Math.max(0, Math.round(at - began)) } : {}), shown });
+    } catch { /* a record never breaks a turn */ }
+  }
+  /** v6.8.8 Gate A2 item 6: a turn that began with her reply's words keeps his part only. Recorded as numbers and codes:
+   *  how many words were removed and kept (`echo-trimmed`); `shown` when her words had been on screen before the cut. */
+  function noteTrim(id: string, at: number, j: Extract<EchoJudgement, { kind: 'trim' }>, closedOn: 'provisional' | 'final' | 'settled') {
+    echoDropStats.trimmed++;
+    const began = firstWordsAt.get(id), sessionId = ctx?.sessionId, shown = (partialFacts.get(id)?.partials ?? 0) > 0 || closedOn === 'settled';
+    try {
+      (opts.recordDecision ?? queueDecisionRecord)({ id: `echo-trim-${sessionId ?? 'none'}-${id}`, kind: 'echo-trimmed', at, ...(sessionId ? { sessionId } : {}), turnId: id, ...j.d, rule: j.rule, clock: j.clock, closedOn,
         ...(began != null ? { msToClose: Math.max(0, Math.round(at - began)) } : {}), shown });
     } catch { /* a record never breaks a turn */ }
   }
   function respond(id: string, turn: SpokenTurn) {
     if (turn.responded) return;
     // v6.8.8 Gate A item 7 (A): words that settled into her reply heard back (its first close did not show it) are not answered.
-    const echo = echoOfHerReply(turn.text, firstWordsAt.get(id) ?? turn.closedAt, heardReply, now());
-    if (echo) { dropEcho(id, turn.text, now(), echo, 'settled', true, turn); return; }
+    // Gate A2 item 6: judged by the turn's sound when it is known; her words in front of his are removed (a turn already cut
+    // was judged at its close).
+    if (!turn.cut) {
+      const judged = judgeHerTurn(turn.text, firstWordsAt.get(id) ?? turn.closedAt, heardReply, now(), turn.audioStart != null && turn.audioEnd != null ? [turn.audioStart, turn.audioEnd] : undefined);
+      if (judged?.kind === 'drop') { dropEcho(id, turn.text, now(), judged, 'settled', true, turn); return; }
+      if (judged?.kind === 'trim') {
+        turn.cut = { reply: echoReference(heardReply) }; turn.text = judged.kept; turn.revisions++; noteTrim(id, now(), judged, 'settled');
+        emit({ type: 'user.final', at: now(), turnId: id, text: turn.text, source: 'apple-transcribed', revision: true, voiceTiming: { closedOn: 'settled', revisions: turn.revisions } });
+      }
+    }
     if (revising && revising.id !== id) clearRevising();   // a new turn: the old turn's pending restart is dropped
     turn.responded = true; if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; }
     void speakReply(turn.text, id, turn.origin, lastPartialAt.get(id) ?? turn.closedAt, 'replaced', turn.continues);
@@ -824,8 +964,15 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   function echoLike(id: string, text: string, at: number): boolean {
     if (finals.get(id)?.echo) return true;
     if (echoReleased.has(id)) return false;
-    const w = echoWindow(firstWordsAt.get(id) ?? at, heardReply, at), m = w ? echoMeasure(text, echoReference(heardReply)) : null;
-    if (m && m.userWords > 0 && m.similarity >= ECHO_SIMILARITY) return true;
+    // Gate A2 item 6: partials carry no audio range; while her sound is known the final judges by it, and its text can
+    // arrive after ECHO_TAIL_MS, so her words so far are held for ECHO_HOLD_MS. The first partials of an echo are a few
+    // words and one misheard word is half of two ("two pumped" for her "two pump"): with the sound known, one word not hers
+    // is allowed while some of hers are there (the final decides by its sound; a word of Ty's alone is never held).
+    const ref = echoReference(heardReply), began = firstWordsAt.get(id) ?? at, sound = !!soundSpan(heardReply);
+    const ms = heardReply ? began - (heardReply.endedAt ?? at) : Infinity, during = !!heardReply && (heardReply.endedAt == null || ms < 0);
+    const hold = !!ref && !(during && heardReply!.bargedIn) && ms <= (sound ? ECHO_HOLD_MS : ECHO_TAIL_MS);
+    const m = hold ? echoMeasure(text, ref) : null;
+    if (m && m.userWords > 0 && (m.similarity >= ECHO_SIMILARITY || (sound && m.shared > 0 && m.userWords - m.shared <= 1))) return true;
     echoReleased.add(id); bounded(echoReleased);
     return false;
   }
@@ -843,8 +990,12 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   function closeOnCompleteRequest(id: string, text: string, silenceMs: number) {
     clearOpen();
     if (finals.has(id) || !ctx || ctx.signal.aborted) return;
-    const echo = echoOfHerReply(text, firstWordsAt.get(id) ?? now(), heardReply, now());   // v6.8.8 Gate A item 7 (A)
-    if (echo) { dropEcho(id, text, now(), echo, 'complete-request', false); return; }
+    // v6.8.8 Gate A2 item 6: with her sound known, words of hers in front are judged on LocAI Voice's own close (its final
+    // carries the audio range); this early close would answer them with her words in front.
+    const ref = echoReference(heardReply);
+    if (ref && soundSpan(heardReply) && herLead(text, ref)) return;
+    const judged = judgeHerTurn(text, firstWordsAt.get(id) ?? now(), heardReply, now());   // v6.8.8 Gate A item 7 (A); no audio range here
+    if (judged?.kind === 'drop') { dropEcho(id, text, now(), judged, 'complete-request', false); return; }
     const turn: SpokenTurn = { text, responded: false, origin: 'active-speech', closedAt: now(), cap: null, revisions: 0, early: true };
     finals.set(id, turn); if (finals.size > 200) { const first = finals.keys().next().value!; const old = finals.get(first); if (old?.cap) clearTimeout(old.cap); finals.delete(first); }
     noteTurnFinish(id, { rule: 'complete-request', silenceMs });
@@ -880,13 +1031,16 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         // v6.8.6 Gate E: what LocAI Voice actually captured from (and whether echo cancellation could be combined with it).
         if (e.input && typeof e.input === 'object') { const i = e.input as Record<string, unknown>, v = (e.voiceProcessing ?? {}) as MicCapture['voiceProcessing'];
           noteMicCapture({ at, requested: typeof i.requested === 'string' ? i.requested : null, uid: typeof i.uid === 'string' ? i.uid : null, name: typeof i.name === 'string' ? i.name : null, reason: String(i.reason ?? ''), ...(typeof i.route === 'string' ? { route: i.route } : {}), streaming: false, voiceProcessing: { requested: v.requested === true, enabled: v.enabled === true, ...(v.overridesDevice ? { overridesDevice: true, reason: String(v.reason ?? '') } : {}), ...(v.error ? { error: String(v.error) } : {}) } }); }
+        micClockChanged(typeof e.at === 'number' && Number.isFinite(e.at) && e.replayed !== true ? e.at : null);   // Gate A2 item 6: the audio clock's 0
         emit({ type: 'mic.started', at }); break;
       // v6.8.6 Gate E: the owner's chosen microphone was not there at start, or went away mid-session: TAI falls back to the
       // system default once, records it, and keeps listening (never a silent substitution).
       case 'inputFallback': if (typeof e.requested === 'string' && e.requested) noteMicFallback(e.requested, String(e.reason ?? 'not-available')); break;
       case 'inputLost': if (typeof e.uid === 'string') lostInput = e.uid; break;
       case 'micStreaming': noteMicStreaming(); break;   // v6.8.6 round 5: audio really reached the recognizer
+      case 'inputRecovered': micClockChanged(null); break;   // Gate A2 item 6: the audio clock paused while the input reopened
       case 'micStopped':
+        micClockChanged(null);
         noteAmbientEngagement(false);
         if (e.reason === 'device-lost' && lostInput && ctx && !ctx.signal.aborted) {
           const from = lostInput; lostInput = null; noteMicFallback(from, 'disconnected');
@@ -922,7 +1076,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         const id = String(e.turnId), text = String(e.text);
         if (!firstWordsAt.has(id)) { firstWordsAt.set(id, at); bounded(firstWordsAt); }   // Gate A item 7 (A): when the turn began
         const pending = finals.get(id);
-        if (pending?.cap && !pending.responded && e.held !== true) { pending.heardSince = text; armSettleCap(id, pending); }   // Gate A item 7 (B): still hearing it
+        if (pending?.cap && !pending.responded && e.held !== true) { pending.heardSince = pending.cut ? herLead(text, pending.cut.reply)?.kept ?? text : text; armSettleCap(id, pending); }   // Gate A item 7 (B): still hearing it (A2-6: his part only)
         if (e.held === true) { notePartialSeen(id, null, at); break; }
         noteOwnerActivity();
         // Gate A item 7 (A): words that so far are her reply heard back are not shown (or started on early) until they stop being.
@@ -964,6 +1118,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         }
         if (segment && current(segment.reply) && !segment.reply.started) { segment.reply.started = true; if (segment.reply.turnId) sendTurnBoundary(segment.reply.turnId, 'answered'); emit({ type: 'playback.started', at, responseId: segment.reply.id }); }
         else if (!segment && reply && reply.id === e.utteranceId && current(reply)) { reply.started = true; if (reply.turnId) sendTurnBoundary(reply.turnId, 'answered'); emit({ type: 'playback.started', at, responseId: String(e.utteranceId) }); }
+        noteSound(segment ? segment.reply.id : reply && reply.id === e.utteranceId ? reply.id : null, e, 'start');   // Gate A2 item 6
         break;
       }
       case 'ttsProgress': {
@@ -978,6 +1133,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         if (ack) { ack.finish(); break; }   // v6.8.7.4 D1.2: the answer, queued behind the line, may speak now
         if (activeUtterance === e.utteranceId) activeUtterance = null;
         const segment = speech.get(String(e.utteranceId));
+        noteSound(segment ? segment.reply.id : reply && reply.id === e.utteranceId ? reply.id : null, e, 'end');   // Gate A2 item 6
         if (segment) segment.finish(e);
         else if (reply && reply.id === e.utteranceId) { reply.heard = reply.spoken ? heardAsWritten(reply.spoken, String(e.heardText ?? '')) : String(e.heardText ?? ''); if (e.completed === true) reportDelivery(reply, 'spoken'); emit({ type: 'playback.ended', at, responseId: String(e.utteranceId), heardText: reply.heard, heardMs: Number(e.heardMs ?? 0), completed: e.completed === true, basis: playbackBasis(e), ...(typeof e.stopLatencyMs === 'number' ? { stopLatencyMs: e.stopLatencyMs } : {}) }); }
         if (!segment && reply && reply.id === e.utteranceId) reply = null;
@@ -1098,7 +1254,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     },
     async connect(c) {
       ctx = c; voiceId = usableVoiceId(c.voiceId); sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
-      heardReply = null; firstWordsAt.clear(); echoReleased.clear();   // v6.8.8 Gate A item 7 (A)
+      heardReply = null; firstWordsAt.clear(); echoReleased.clear(); micAnchor = null;   // v6.8.8 Gate A item 7 (A); A2-6
       clearOpen(); clearRevising(); ackSaid.clear(); startLagMeter(); widenResourceTimings(); lastPartialAt.clear(); partialFacts.clear(); ackBank.drop();   // v6.8.7.4 D1.2: the lines are prepared afresh for this voice below
       if (isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // v6.8.6.3 Gate A: load TAI's voice before his first reply
       await responder.prepare?.(c.signal);

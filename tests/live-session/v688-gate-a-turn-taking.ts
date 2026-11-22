@@ -11,9 +11,14 @@
 //      latest word of the turn, so the half sentence is not answered and then restarted.
 //   C  the decision's in-app time: the decision's record carries what else Apple's model was doing (counts from LocAI
 //      Senses) and the page's round trip.
+//   A2-6 (v6.8.8 Gate A2 item 6) her voice heard back, judged by when the SOUND happened (Ty's conversation
+//      tai-mws71spg-aqgq49, echo cancellation off): a final's audio range against her playback on LocAI Voice's clock
+//      (its micStarted/ttsStarted/ttsEnded stamps). u3 "Octopuses have 3 hearts." (short, a digit for her word) dropped;
+//      u7 (long, its text 3,387 ms after she stopped, its audio begun in her playback) dropped; u9 (her words, then his
+//      question) keeps his part; u14 (his, overlapping her by about 170 ms) and short answers after she stops are kept.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { createAppleSpeechAdapter, echoOfHerReply, ECHO_TAIL_MS, PROVISIONAL_SETTLE_CAP_MS, echoDropStats, type HelperEvent, type SpeechBridge, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, echoOfHerReply, judgeHerTurn, ECHO_TAIL_MS, ECHO_SHORT_OVERLAP_MS, ECHO_HOLD_MS, VOICE_CLOCK_ERROR_MS, PROVISIONAL_SETTLE_CAP_MS, echoDropStats, type HelperEvent, type SpeechBridge, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import type { TaiAssistantTurnV1, TaiUserTurnV1 } from '../../src/utils/tai/sessionProtocol';
@@ -52,6 +57,10 @@ let push: (e: HelperEvent) => void = () => {};
 const commands: Array<Record<string, unknown>> = [];
 let endPlayback = true, playbackMs = 2;
 const playing = new Set<string>();
+/* A2-6: LocAI Voice's own event clock (`at` on its events, ms). When set, micStarted is stamped micAt (the audio clock's 0)
+   and her sentences start at micAt + startAt and end at micAt + endAt (audio ms from mic start). Null: no stamps (as before). */
+let voice: { micAt: number; startAt: number; endAt: number } | null = null;
+const stampAt = (ms: number) => (voice ? { at: voice.micAt + ms } : {});
 const bridge: SpeechBridge = {
   get: async () => ({ ok: true, status: 200, body: { running: true, ready: true } }),
   post: async (path, body) => {
@@ -59,10 +68,10 @@ const bridge: SpeechBridge = {
     if (path === '/tai/speech/command') {
       commands.push(b);
       if (b.cmd === 'hello') setTimeout(() => push({ type: 'ready', transcriberAvailable: true, fixture: true }), 1);
-      if (b.cmd === 'start') setTimeout(() => push({ type: 'micStarted' }), 1);
+      if (b.cmd === 'start') setTimeout(() => push({ type: 'micStarted', ...stampAt(0) }), 1);
       if (b.cmd === 'speak') {
         const id = String(b.utteranceId); playing.add(id);
-        setTimeout(() => push({ type: 'ttsStarted', utteranceId: id }), 1);
+        setTimeout(() => push({ type: 'ttsStarted', utteranceId: id, ...stampAt(voice?.startAt ?? 0) }), 1);
         if (endPlayback) setTimeout(() => endUtterance(id, String(b.text)), 1 + playbackMs);
       }
     }
@@ -70,16 +79,17 @@ const bridge: SpeechBridge = {
   },
   events: async (onEvent, signal) => { push = onEvent; await new Promise<void>(r => signal.addEventListener('abort', () => r(), { once: true })); },
 };
-function endUtterance(id: string, text: string) { if (playing.delete(id)) push({ type: 'ttsEnded', utteranceId: id, completed: true, heardText: text, heardMs: 5 }); }
+function endUtterance(id: string, text: string) { if (playing.delete(id)) push({ type: 'ttsEnded', utteranceId: id, completed: true, heardText: text, heardMs: 5, ...stampAt(voice?.endAt ?? 0) }); }
 const asked: string[] = [];
-const responder: TaiResponder = { source: 'fixture', label: 'scripted', async respond(text) { asked.push(text); return /shelf|note/.test(text) ? REPLY : 'Okay.'; } };
+const answers: string[] = [];   // A2-6: her next replies, in order (otherwise the scripted rule below)
+const responder: TaiResponder = { source: 'fixture', label: 'scripted', async respond(text) { asked.push(text); return answers.length ? answers.shift()! : /shelf|note/.test(text) ? REPLY : 'Okay.'; } };
 const records: Array<Record<string, unknown>> = [];
 let skew = 0;   // the adapter's clock runs ahead of the wall clock by this much (time passing between events)
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const until = async (f: () => boolean, label: string, ms = 3000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await sleep(5); } };
 const timing = (closedOn: 'final' | 'provisional') => ({ closedOn, partialTurnDelayMs: 1600, finalTurnDelayMs: 900, appliedRevision: 1, pending: false });
-async function session() {
-  commands.length = 0; asked.length = 0; records.length = 0; playing.clear(); endPlayback = true; playbackMs = 2; skew = 0;
+async function session(clock: typeof voice = null) {
+  commands.length = 0; asked.length = 0; records.length = 0; playing.clear(); endPlayback = true; playbackMs = 2; skew = 0; answers.length = 0; voice = clock;
   const c = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge, responder, now: () => Date.now() + skew, recordDecision: d => records.push(d), speechTimeoutMs: 3000 }) } });
   await c.start('apple-local'); await sleep(10);
   return c;
@@ -150,7 +160,7 @@ await provesAsync({ claim: undefined as never, id: 'v688.a7.a_quick_genuine_answ
   }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v688.a7.a_turn_begun_while_she_spoke_is_judged_unless_it_interrupted_her', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts echoWindow (endedAt null / bargedIn), bargeIn → heardReply.bargedIn' }, async () => {
+await provesAsync({ claim: undefined as never, id: 'v688.a7.a_turn_begun_while_she_spoke_is_judged_unless_it_interrupted_her', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts judgeHerTurn (endedAt null / bargedIn), bargeIn → heardReply.bargedIn' }, async () => {
   // Not taken as an interruption: the turn began while she was still speaking and is her words → dropped.
   let c = await session();
   endPlayback = false;
@@ -179,6 +189,160 @@ await provesAsync({ claim: undefined as never, id: 'v688.a7.a_turn_begun_while_s
   hear('apple-u2', ECHO);
   await until(() => asked.length === 2, 'the interruption is answered');
   assert.equal(records.length, 0);
+  await c.stop();
+});
+
+/* ── A2-6: judged by when the sound happened (Ty's conversation tai-mws71spg-aqgq49) ── */
+const R1 = 'Octopuses have three hearts!';
+const R2 = 'Right, they do. Two pump blood to their gills, and one pumps it to the rest of their body.';
+const R3 = "Exactly! It's a fascinating adaptation for their aquatic lifestyle.";
+const U3 = 'Octopuses have 3 hearts.';
+const U7 = 'two pumped blood to their gills and one pumps into the rest of their body.';
+const U9 = "It's a fascinating adaptation for their aquatic lifestyle.  Why is the sky blue?  Keep it short.";
+const U14 = 'Why is the sky blue? Keep it short.';
+/** Her reply as the adapter keeps it: page end 100,000; her sound [start, end] in audio ms from mic start (LocAI Voice's clock). */
+const heardAt = (text: string, start: number, end: number): HeardReply => ({ responseId: 'r', text, endedAt: 100_000, bargedIn: false, sound: { start, end, playing: false, clock: 'voice' } });
+const noWords = (r: Record<string, unknown>, ...texts: string[]) => {
+  const json = JSON.stringify(r).toLowerCase();
+  for (const w of texts.flatMap(t => t.toLowerCase().split(/[^a-z]+/)).filter(w => w.length > 3)) assert.ok(!json.includes(w), `no words in the record (${w})`);
+};
+
+proves({ claim: undefined as never, id: 'v688.a2_6.her_voice_is_judged_by_when_its_sound_happened', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.ts judgeHerTurn (VOICE_CLOCK_ERROR_MS, ECHO_SHORT_OVERLAP_MS) → memory/echo.ts allWordsHers, herLead, isEchoOfReply' }, () => {
+  // u3: four words, "3" for her "three"; its audio inside her playback; its text 1.7 s after she stopped.
+  const r1 = heardAt(R1, 10_000, 11_600);
+  const u3 = judgeHerTurn(U3, 101_700, r1, 102_000, [10_150, 11_700]);
+  assert.equal(u3?.kind, 'drop'); assert.equal(u3!.rule, 'short-sound'); assert.equal(u3!.clock, 'voice');
+  assert.deepEqual([u3!.d.overlapMs, u3!.d.userWords, u3!.d.shared, (u3!.d as { numbers?: number }).numbers, u3!.d.beganDuringPlayback], [1450, 3, 3, 1, true]);
+  assert.ok(Object.values(u3!.d).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers only');
+  // The margin: all her words, overlapping her playback by u14's ~170 ms, is his; by exactly the margin, his; by one more, hers.
+  assert.equal(judgeHerTurn(U3, 100_300, r1, 101_000, [11_430, 12_600]), null, 'u14\'s overlap (170 ms)');
+  assert.equal(judgeHerTurn(U3, 100_300, r1, 101_000, [11_600 - ECHO_SHORT_OVERLAP_MS, 12_600]), null, 'at the margin');
+  assert.equal(judgeHerTurn(U3, 100_300, r1, 101_000, [11_600 - ECHO_SHORT_OVERLAP_MS - 1, 12_600])?.kind, 'drop', 'over the margin');
+  assert.ok(ECHO_SHORT_OVERLAP_MS > 170 + VOICE_CLOCK_ERROR_MS && ECHO_SHORT_OVERLAP_MS < 1000 - VOICE_CLOCK_ERROR_MS, 'the margin sits between u14\'s reading and an echo\'s');
+  // Without her sound on the clock, or without the final's audio range: Gate A's rule, and a short turn is never dropped.
+  assert.equal(judgeHerTurn(U3, 101_700, { ...r1, sound: undefined }, 102_000, [10_150, 11_700]), null);
+  assert.equal(judgeHerTurn(U3, 101_700, r1, 102_000), null);
+  assert.equal(judgeHerTurn(U3, 101_700, { ...r1, sound: { ...r1.sound!, lost: true } }, 102_000, [10_150, 11_700]), null, 'a lost stamp');
+  // Ty's short answers after she stops are his, even when her reply holds the same words.
+  const rq = heardAt('Yes, they do. Want me to add it to your notes?', 10_000, 11_600);
+  for (const [text, audio] of [['yes', [12_600, 12_900]], ['add it', [12_100, 12_600]], ['yes, add it to your notes', [12_000, 13_400]]] as const)
+    assert.equal(judgeHerTurn(text, 100_400, rq, 101_000, audio), null, text);
+  // A confirmed barge-in while she played: his, whatever its words and overlap.
+  assert.equal(judgeHerTurn(U3, 101_700, { ...r1, bargedIn: true }, 102_000, [10_150, 11_700]), null);
+
+  // u7: 13 of 15 words hers; its text began reaching LocAI 3,387 ms after she stopped, past ECHO_TAIL_MS; its audio began in her playback.
+  const r2 = heardAt(R2, 21_000, 28_000);
+  assert.equal(echoOfHerReply(U7, 103_387, { ...r2, sound: undefined }, 110_000), null, 'Gate A\'s rule alone let it through');
+  const u7 = judgeHerTurn(U7, 103_387, r2, 110_000, [22_860, 30_795]);
+  assert.equal(u7?.kind, 'drop'); assert.equal(u7!.rule, 'sound');
+  assert.deepEqual([u7!.d.msAfterPlaybackEnd, u7!.d.soundAfterEndMs, u7!.d.beganDuringPlayback, u7!.d.shared, u7!.d.userWords], [3387, -5140, true, 13, 15]);
+  // Her words whose SOUND began after hers ended are his, however soon the text arrived (Ty quoting her).
+  assert.equal(judgeHerTurn(U7, 100_800, r2, 103_000, [28_000 + VOICE_CLOCK_ERROR_MS + 200, 33_000]), null);
+  assert.ok(judgeHerTurn(U7, 100_800, r2, 103_000, [28_000 + VOICE_CLOCK_ERROR_MS, 33_000]), 'within the clock\'s error of her end: judged');
+  // While she still plays, her sound runs on.
+  assert.equal(judgeHerTurn(U7, 99_000, { ...r2, endedAt: null, sound: { start: 21_000, end: null, playing: true, clock: 'audio' } }, 99_500, [22_860, 30_795])?.clock, 'audio');
+
+  // u9: her words, then his question in the same final → his part only; the numbers say how many words were removed.
+  const r3 = heardAt(R3, 32_000, 36_000);
+  const u9 = judgeHerTurn(U9, 100_200, r3, 128_000, [35_100, 61_590]);
+  assert.equal(u9?.kind, 'trim'); assert.equal(u9!.kind === 'trim' && u9!.kept, U14);
+  assert.deepEqual([u9!.d.removedWords, (u9!.d as { keptWords: number }).keptWords, u9!.rule, u9!.d.beganDuringPlayback], [8, 8, 'sound', true]);
+  assert.ok(Object.values(u9!.d).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers only');
+  assert.equal(judgeHerTurn(U9, 100_200, { ...r3, sound: undefined }, 128_000, [35_100, 61_590]), null, 'without the sound: kept whole, as before');
+  assert.equal(judgeHerTurn(U9, 100_200, r3, 128_000, [37_000, 61_590]), null, 'begun after her sound: his words, kept whole');
+
+  // u14: Ty's question; its audio overlapped her r5 playback (about 70,516–72,527) by about 170 ms.
+  assert.equal(judgeHerTurn(U14, 100_300, heardAt('Honey never spoils; jars thousands of years old are still good to eat.', 70_516, 72_527), 113_000, [72_360, 84_594]), null);
+});
+
+/** The recognizer's words for one turn, then LocAI Voice's final with the turn's audio range (ms from mic start). */
+function hearSound(id: string, text: string, audio: [number, number]) {
+  const w = text.split(/\s+/);
+  for (let i = 2; i <= w.length; i += 3) push({ type: 'partial', turnId: id, text: w.slice(0, i).join(' ') });
+  push({ type: 'partial', turnId: id, text });
+  push({ type: 'final', turnId: id, text, provisional: false, timing: timing('final'), audioMs: audio });
+}
+/** Ty says `text` (audio range), she answers `reply`, her sound playing [start, end] on LocAI Voice's clock. */
+async function exchange(c: TaiSessionController, id: string, text: string, audio: [number, number], reply: string, start: number, end: number) {
+  const n = replies(c).length;
+  voice = { ...voice!, startAt: start, endAt: end }; answers.push(reply);
+  hearSound(id, text, audio);
+  await until(() => replies(c).length === n + 1 && replies(c)[n]!.delivery === 'heard', `she answered ${id}`);
+}
+
+await provesAsync({ claim: undefined as never, id: 'v688.a2_6.tys_octopus_conversation_by_the_sound', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts onHelper micStarted/ttsStarted/ttsEnded (noteSound, micAnchor) → onFinal judgeHerTurn → dropEcho / noteTrim; echoLike (ECHO_HOLD_MS)' }, async () => {
+  const c = await session({ micAt: 1_763_837_520_000, startAt: 0, endAt: 0 });
+  await exchange(c, 'apple-u1', 'Do octopuses have more than one heart?', [5_000, 7_500], R1, 10_000, 11_600);
+  const before = { ...echoDropStats };
+  // u3, 1.7 s after she stopped: four words, a digit for her "three", its audio inside her playback → dropped.
+  skew += 1700;
+  hearSound('apple-u3', U3, [10_150, 11_700]);
+  await sleep(60);
+  assert.equal(users(c).length, 1, 'u3 is not his turn'); assert.equal(asked.length, 1, 'not answered');
+  assert.equal(records.length, 1); let r = records[0];
+  assert.deepEqual([r.kind, r.rule, r.clock, r.overlapMs, r.numbers, r.userWords, r.shown], ['echo-dropped', 'short-sound', 'voice', 1450, 1, 3, false]);
+  noWords(r, U3, R1);
+  // u5, then her r2; u7's text reaches LocAI 3,387 ms after she stopped, its audio began while she played → dropped.
+  skew += 2000;
+  await exchange(c, 'apple-u5', 'How do they work?', [14_000, 15_200], R2, 21_000, 28_000);
+  skew += 3387;
+  hearSound('apple-u7', U7, [22_860, 30_795]);
+  await sleep(60);
+  assert.equal(users(c).length, 2, 'u7 is not his turn'); assert.equal(asked.length, 2);
+  assert.ok(!users(c).some(u => u.id === 'apple-u7'), 'its words were never shown (held for ECHO_HOLD_MS)'); assert.ok(3387 < ECHO_HOLD_MS);
+  assert.equal(records.length, 2); r = records[1];
+  assert.deepEqual([r.kind, r.rule, r.beganDuringPlayback, r.soundAfterEndMs, r.shared, r.userWords, r.shown], ['echo-dropped', 'sound', true, -5140, 13, 15, false]);
+  assert.ok(Math.abs(Number(r.msAfterPlaybackEnd) - 3387) <= 60, `msAfterPlaybackEnd ${r.msAfterPlaybackEnd}`);
+  noWords(r, U7, R2);
+  // u8, then her r3; u9 runs from her words into his question → only his part is shown, routed and answered.
+  skew += 1500;
+  await exchange(c, 'apple-u8', 'Is that unusual?', [31_000, 31_700], R3, 32_000, 36_000);
+  skew += 800;
+  answers.push('Sunlight scatters in the air, and blue light scatters the most.');
+  hearSound('apple-u9', U9, [35_100, 61_590]);
+  await until(() => asked.length === 4, 'u9 answered');
+  assert.equal(asked[3], U14, 'his part only'); assert.equal(users(c).find(u => u.id === 'apple-u9')?.text, U14);
+  assert.equal(records.length, 3); r = records[2];
+  assert.deepEqual([r.kind, r.rule, r.clock, r.removedWords, r.keptWords, r.closedOn], ['echo-trimmed', 'sound', 'voice', 8, 8, 'final']);
+  noWords(r, U9);
+  assert.equal(echoDropStats.dropped - before.dropped, 2); assert.equal(echoDropStats.trimmed - before.trimmed, 1);
+  // A later result for u3's audio (her words still) is absorbed, not made his turn.
+  push({ type: 'final', turnId: 'apple-u3', text: 'Octopuses have 3 hearts', provisional: false, revision: 1, timing: timing('final'), audioMs: [10_150, 11_700] });
+  await sleep(30);
+  assert.equal(asked.length, 4);
+  await until(() => replies(c)[3]?.delivery === 'heard', 'her answer to u9');
+  // u14: his question, its audio overlapping her r5 by about 170 ms → his, answered.
+  skew += 2000;
+  await exchange(c, 'apple-u12', 'Tell me a fun fact.', [67_000, 68_500], 'Honey never spoils.', 70_516, 72_527);
+  skew += 12_500;
+  hearSound('apple-u14', U14, [72_360, 84_594]);
+  await until(() => asked.length === 6, 'u14 answered');
+  assert.equal(asked[5], U14); assert.equal(records.length, 3, 'nothing recorded for his turn');
+  await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v688.a2_6.his_short_answers_and_barge_in_are_kept', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts judgeHerTurn (ECHO_SHORT_OVERLAP_MS, bargedIn) at onFinal; bargeIn → heardReply.bargedIn' }, async () => {
+  const ASK = 'Yes, they do. Want me to add it to your notes?';
+  for (const [text, audio, after] of [['yes', [12_600, 12_900], 1000], ['add it', [12_100, 12_500], 500], ['add it to your notes', [11_430, 12_800], 1200]] as const) {
+    const c = await session({ micAt: 1_763_837_520_000, startAt: 0, endAt: 0 });
+    await exchange(c, 'apple-u1', 'Do octopuses have three hearts?', [5_000, 7_500], ASK, 10_000, 11_600);
+    skew += after;
+    hearSound('apple-u2', text, [...audio]);
+    await until(() => asked.length === 2, `answered: ${text}`);
+    assert.equal(asked[1], text); assert.equal(users(c)[1].text, text); assert.equal(records.length, 0, `nothing dropped: ${text}`);
+    await c.stop();
+  }
+  // Ty talks over her (LocAI Voice confirms the barge-in): his turn, though its words are hers and its sound is in her playback.
+  const c = await session({ micAt: 1_763_837_520_000, startAt: 10_000, endAt: 11_600 });
+  endPlayback = false; answers.push(R1);
+  push({ type: 'final', turnId: 'apple-u1', text: 'Do octopuses have three hearts?', provisional: false, timing: timing('final'), audioMs: [5_000, 7_500] });
+  await until(() => playing.size === 1 && replies(c).some(x => x.playbackStartedAt != null), 'her reply is playing');
+  push({ type: 'partial', turnId: 'apple-u2', text: 'octopuses have', held: true });
+  push({ type: 'bargeIn', replyId: replies(c)[0]!.responseId, cause: 'speech' });
+  await until(() => replies(c)[0]?.delivery === 'interrupted' || replies(c)[0]?.delivery === 'cancelled', 'Ty talked over her');
+  hearSound('apple-u2', U3, [10_400, 11_500]);
+  await until(() => asked.length === 2, 'the barge-in is answered');
+  assert.equal(asked[1], U3); assert.equal(records.length, 0);
   await c.stop();
 });
 

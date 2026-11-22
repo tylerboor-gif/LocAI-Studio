@@ -16,7 +16,7 @@ import { learnFromOwnerText } from '../../src/utils/tai/memory/learner';
 import { OWNER_FRAME, MEMORY_HEADERS } from '../../src/utils/tai/memory/packer';
 import { NOTE_INSTRUCTIONS, NOTE_SCHEMA } from '../../src/utils/tai/memory/handoverNote';
 import { summaryToSave } from '../../src/utils/tai/memory/rollingSummary';
-import { isEchoOfReply, echoMeasure, lastReplyBefore, echoStats, ECHO_MIN_WORDS, ECHO_SIMILARITY } from '../../src/utils/tai/memory/echo';
+import { isEchoOfReply, echoMeasure, lastReplyBefore, echoStats, ECHO_MIN_WORDS, ECHO_SIMILARITY, allWordsHers, herLead } from '../../src/utils/tai/memory/echo';
 import { createMemoryObserver, endedSession } from '../../src/utils/tai/memory/observer';
 import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
@@ -107,6 +107,40 @@ proves({ claim: ['v6875.a.echo_is_not_his_turn'], evidence: ['production-behavio
   assert.equal(isEchoOfReply(REPLY, null), false, 'no reply, no echo');
   assert.equal(lastReplyBefore([{ id: 'a', role: 'assistant', t: 'one' }, { id: 'u', role: 'user', t: 'x' }, { id: 'b', role: 'assistant', t: 'two' }], 'u', x => x.t), 'one');
   assert.equal(lastReplyBefore(undefined, 'u', () => 'x'), null);
+});
+
+/* ── v6.8.8 Gate A2 item 6: numbers in digits, and her words in front of his (Ty's conversation tai-mws71spg-aqgq49) ── */
+proves({ claim: undefined as never, evidence: ['production-behavior'], id: 'v688.a2_6.digits_and_her_words_in_front', sourceRef: 'memory/echo.ts echoMeasure (number tokens), allWordsHers, herLead' }, () => {
+  // u3: "3" for her "three" is set aside: neither shared nor unshared.
+  const R1 = 'Octopuses have three hearts!';
+  const m = echoMeasure('Octopuses have 3 hearts.', R1);
+  assert.deepEqual([m.userWords, m.shared, m.numbers], [3, 3, 1]);
+  assert.ok(allWordsHers('Octopuses have 3 hearts.', R1));
+  assert.equal(isEchoOfReply('Octopuses have 3 hearts.', R1), false, 'short: words alone never make it an echo (the voice side adds its sound)');
+  // A long echo with digits for her spoken numbers, and her digits heard as words.
+  assert.ok(isEchoOfReply('i set a timer for 10 minutes and i will tell you when the pasta is ready', 'Okay, I set a timer for ten minutes and I will tell you when the pasta is ready.'));
+  const weather = "It's 72 degrees and sunny in Pittsburgh this afternoon, with a light breeze from the west.";
+  assert.ok(isEchoOfReply('its seventy two degrees and sunny in pittsburgh this afternoon with a light breeze from the west', weather), JSON.stringify(echoMeasure('its seventy two degrees and sunny in pittsburgh this afternoon with a light breeze from the west', weather)));
+  // Not hers: digits alone have no words to judge; his own numbers and words stay his.
+  for (const genuine of ['42', 'set it for 20 minutes', 'what about 3 eggs'])
+    assert.equal(allWordsHers(genuine, 'Okay, I set a timer for ten minutes.'), false, genuine);
+  assert.equal(isEchoOfReply('set it for 20 minutes instead of 10 please', 'Okay, I set a timer for 10 minutes.'), false);
+
+  // u9: one final ran from her words into his question. Whole, it is half hers (kept whole before); his part is the lead's rest.
+  const R3 = "Exactly! It's a fascinating adaptation for their aquatic lifestyle.";
+  const U9 = "It's a fascinating adaptation for their aquatic lifestyle.  Why is the sky blue?  Keep it short.";
+  assert.equal(echoMeasure(U9, R3).similarity, 0.5); assert.equal(isEchoOfReply(U9, R3), false);
+  const lead = herLead(U9, R3);
+  assert.deepEqual(lead && { kept: lead.kept, removedWords: lead.removedWords, keptWords: lead.keptWords, short: lead.short }, { kept: 'Why is the sky blue? Keep it short.', removedWords: 8, keptWords: 8, short: false });
+  // A common word of his that is also later in her reply does not pull the cut into his sentence.
+  assert.equal(herLead(U9, `${R3} Down in the deep, the blue light is all they see.`)?.kept, 'Why is the sky blue? Keep it short.');
+  // His words first: no lead. A one-word lead is short (the voice side must also have its sound in her playback).
+  assert.equal(herLead('Why is the sky blue? Keep it short.', R3), null);
+  assert.deepEqual(herLead('Exactly why is the sky blue', R3) && { kept: herLead('Exactly why is the sky blue', R3)!.kept, short: herLead('Exactly why is the sky blue', R3)!.short }, { kept: 'why is the sky blue', short: true });
+  // A chunk holding her last word and his first is kept whole: his words are never removed.
+  assert.equal(herLead("It's a fascinating adaptation for their aquatic lifestyle.Why is the sky blue?", R3)?.kept, 'lifestyle.Why is the sky blue?');
+  // All hers is not a lead (the whole turn is judged as an echo, or not); none of hers is not a lead.
+  assert.equal(herLead(R3, R3), null); assert.equal(herLead('yes', R3), null);
 });
 
 await provesAsync({ claim: ['v6875.a.echo_is_not_his_turn'], evidence: ['production-behavior'], id: 'v6875.a.observer_skips_echo_for_learning_and_noticing', sourceRef: 'memory/observer.ts observe(user.final) + endedSession/echoTurnIds; memory/rollingSummary.ts summaryToSave(leaveOut)' }, async () => {
