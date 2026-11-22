@@ -212,7 +212,8 @@ await provesAsync({ ...C, id: 'v6874.d4.handover_note_runs_as_a_job', sourceRef:
   q.turnBegan('t');                                        // a conversation turn is in progress
   const p = scheduleHandoverNote(deps);
   const job = q.jobs().find(j => j.kind === 'handover-note')!;
-  assert.deepEqual([job.state, job.heavy, job.origin, job.title], ['queued', true, 'heartbeat', 'Writing my note for next time'], 'the note is a heavy job of TAI’s own: it does not start during a turn');
+  // v6.8.8 Gate A2 (A2-7): the job is named for the note, not the writing (it showed "Writing…" for minutes while it only waited).
+  assert.deepEqual([job.state, job.heavy, job.origin, job.title], ['queued', true, 'heartbeat', 'My note for next time'], 'the note is a heavy job of TAI’s own: it does not start during a turn');
   assert.equal(idleCalls.length, 0, 'nothing of it ran');
   q.turnEnded('t'); advance(IDLE_AFTER_TURN_MS);
   await p;

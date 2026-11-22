@@ -165,6 +165,11 @@
      "name": "needs_frontier",
      "kind": "boolean",
      "description": "True if only a frontier cloud model could answer well."
+    },
+    {
+     "name": "about_ty",
+     "kind": "boolean",
+     "description": "True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about Tia."
     }
    ]
   },

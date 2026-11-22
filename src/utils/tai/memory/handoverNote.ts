@@ -220,6 +220,17 @@ export async function noticerIdle(signal?: AbortSignal, maxMs = 5 * 60_000, ever
   }
   return false;
 }
+/* v6.8.8 Gate A2 (A2-7): what the note's job says. Cause: on 11-22 "Writing my note for next time" showed for 7+ minutes
+   while nothing was written: the job waited in noticerIdle (polls every 5 s, up to 5 minutes) for the Mac-side noticer,
+   and a conversation that ended meanwhile set `again`, so a second pass waited again. Why the noticer stayed busy that
+   long (scripts/tai-store/noticer.mjs createNoticeQueue): each conversation that starts aborts the summary being made
+   (setActive(true); it stays queued and is redone from its start 20 s after that conversation ends), and each one that
+   ends adds a session; with several short test conversations in a row (Ty's echo runs) the queue was never empty for long,
+   and `active` is true for as long as a conversation is open. The note was waiting, not writing, and not holding any
+   conversation up (a turn stops it and puts it back: jobs/queue.ts rules 2 and 6). So the job is named for the note, not
+   the writing, and its progress line says what it waits for; "Writing the note." only once it writes. */
+export const HANDOVER_JOB_TITLE = 'My note for next time';
+export const HANDOVER_WAIT_LINE = "Waiting for the last conversation's summary to be saved.";
 let inFlight: Promise<HandoverNote | null> | null = null, again = false;
 export const handoverStats = { scheduled: 0, written: 0, failed: 0, lastBy: null as HandoverBy | null };
 /**
@@ -241,7 +252,7 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
     do {
       again = false;
       try {
-        say?.('Waiting until the Mac is idle.');
+        say?.(HANDOVER_WAIT_LINE);
         const idle = await (deps.idle ?? noticerIdle)(signal);
         if (signal?.aborted || idle === false) return note;   // not idle (or not known to be): nothing is written now
         say?.('Writing the note.');
@@ -255,7 +266,7 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
   // it never starts while a conversation turn is in progress and is put back if one begins; its insides are unchanged.
   const queue = deps.jobs === undefined ? taiJobs : deps.jobs;
   const running = queue
-    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: 'Writing my note for next time', origin: deps.asked ? 'conversation' : 'heartbeat', heavy: true, signal: deps.signal },
+    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: HANDOVER_JOB_TITLE, origin: deps.asked ? 'conversation' : 'heartbeat', heavy: true, signal: deps.signal },
         ctl => pass(ctl.signal, ctl.progress), { result: n => (n ? `Note written (${n.by === 'apple-model' ? "Apple's on-device model" : 'template'}).` : 'Nothing to write yet.') }).done.catch(() => null)
     : pass(deps.signal);
   inFlight = running.finally(() => { inFlight = null; });

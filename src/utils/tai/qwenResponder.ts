@@ -5,7 +5,7 @@ import { workingProfileFrom, workingStateOf, workingGuidance, noteWorkingState }
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine } from './persona';
-import { CONTINUED_TURN_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
+import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
@@ -127,8 +127,8 @@ export function qwenOwnerWords(content: string): string {
   return at >= 0 ? content.slice(at + 2 + QWEN_OWNER_LABEL.length) : content;
 }
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
@@ -315,7 +315,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // rode only with turns Ty spoke, so a typed question answered aloud had no spoken-style line at all.
         ...(context.spokenReply || (context.origin && context.origin !== 'typed') ? { spoken: spokenStyleLine() } : {}),
         // v6.8.8 U4 (item 1): on a turn LocAI could look up, Qwen is told he may hand it up for the web (never with a picture or a host read).
-        ...(context.currentFactsExit && !look && !context.hostRead ? { currentFacts: true } : {}) });
+        ...(context.currentFactsExit && !look && !context.hostRead ? { currentFacts: true } : {}),
+        // v6.8.8 Gate A2 (A2-3): a question about Ty himself: answer only from what he told her.
+        ...(context.aboutTy && !look ? { aboutTy: true } : {}) });
       const said = look ? lookText : userText;
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor), historyIds = prior.ids;

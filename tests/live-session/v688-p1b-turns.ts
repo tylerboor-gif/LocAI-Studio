@@ -15,7 +15,9 @@ import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, appleDecide, deterministicIntent, type Decide } from '../../src/utils/tai/router/router';
 import { ROUTER_SCHEMA, ROUTER_VERSION } from '../../src/utils/tai/router/intents';
-import { DECISION_HOLD_MS, ROUTING_ARRANGEMENTS, staysWithThread, followsQwen } from '../../src/utils/tai/router/conversation';
+import { DECISION_HOLD_MS, ROUTING_ARRANGEMENTS, staysWithThread, followsQwen, ABOUT_TY_TURN_LINE } from '../../src/utils/tai/router/conversation';
+import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
+import { appleLightPrompt } from '../../src/utils/tai/brains/appleBrain';
 import { calendarReadRequest, calendarToolRequest } from '../../src/utils/tai/senses/calendarRange';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { modelConfigValues, saveModelSection, resetModelConfigForTests } from '../../src/utils/tai/modelConfig';
@@ -32,7 +34,7 @@ const OWN = { claim: 'v688.p1b.own_things_honest_answer', evidence: 'production-
 const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
 
 /** Stand-in values for Apple's typed decision. `QWEN`: not a fast-lane turn. `APPLE`: light and in the fast lane. */
-type Values = { intent: string; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: string; needs_frontier: boolean };
+type Values = { intent: string; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: string; needs_frontier: boolean; about_ty?: boolean };
 const QWEN: Values = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false };
 const APPLE: Values = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
 const FRESH_NEWS: Values = { intent: 'news', fast_lane_ok: false, needs_fresh_information: true, reasoning_depth: 'light', needs_frontier: false };
@@ -285,7 +287,8 @@ await provesAsync({ ...JUDGE, id: 'v688.p1b.the_decision_record_carries_its_part
     saveModelSection('apple', { ...before, guardrails: 'default' });
     const d = await appleDecide('What is the capital of Australia?');
     assert.equal(sent[0]!.op, 'decide'); assert.equal('guardrails' in sent[0]!.args, false, 'Default: nothing extra is sent');
-    assert.deepEqual(d.parts, { queuedMs: 2, setupMs: 4, modelMs: 890, fields: 5, instructionChars: sent[0]!.args.instructions.length, guardrails: 'default' }); assert.equal(d.ms, 901);
+    // Gate A2 (A2-3): the schema carries about_ty, so the count follows the schema (was a fixed 5).
+    assert.deepEqual(d.parts, { queuedMs: 2, setupMs: 4, modelMs: 890, fields: ROUTER_SCHEMA.fields.length, instructionChars: sent[0]!.args.instructions.length, guardrails: 'default' }); assert.equal(d.ms, 901);
     saveModelSection('apple', { ...before, guardrails: 'permissive-content-transformations' });
     const p = await appleDecide('How do I crush this drum solo?');
     assert.equal(sent[1]!.args.guardrails, 'permissive-content-transformations', 'the decision runs under Ty’s setting');
@@ -295,40 +298,66 @@ await provesAsync({ ...JUDGE, id: 'v688.p1b.the_decision_record_carries_its_part
 });
 
 /* ── item 4: an honest "I don't know" about Ty is an answer ── */
-await provesAsync({ ...OWN, id: 'v688.p1b.tys_desk_question_with_nothing_recalled_is_answered_honestly_no_cloud', sourceRef: 'hybridBrain.respond ownThings (Gate T corrective 6b: recall ran and brought nothing; the decision asked for neither fresh information nor a frontier model): no non-answer catch; no cloudAuto on a memory question' }, async () => {
+/* v6.8.8 Gate A2 (A2-3, GATE_A item 3): the rule now reads the decision's about_ty field (and not fresh), not recall's
+   state. Changed expectations, each with its reason: (1) a turn about Ty with a memory recalled is still about Ty, so a
+   question back stands (before: the recall made it a non-answer); (2) recall that did not run no longer decides (the field
+   does); (3) a general question with nothing recalled is NOT an own-things turn (Ty's conversation tai-mws71spg-aqgq49:
+   all six turns, octopuses and the sky included, read as his own things), so its non-answer goes up as before P1b item 4;
+   (4) needs_frontier no longer decides; needs_fresh_information does. */
+await provesAsync({ ...OWN, id: 'v688.p1b.tys_desk_question_with_nothing_recalled_is_answered_honestly_no_cloud', sourceRef: 'hybridBrain.respond ownThings (Gate A2: the decision\'s about_ty and not fresh): the about-Ty turn line to both models; no non-answer catch; no cloud' }, async () => {
   const DESK = 'What am I building above my desk?';   // Ty's 11-21 turn (tai-mwqvf338-iqttmd): 14.5 s to an "I don't know" from the cloud
-  const ABOUT_TY: Values = { intent: 'memory', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+  const ABOUT_TY: Values = { intent: 'memory', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false, about_ty: true };
   const cloudRig = (o: RigOptions) => { const r = rig(o), cloud: string[] = []; const cloudAuto = async (_d: unknown, why: string) => { cloud.push(why); return why === 'route' ? null : 'The cloud does not know either.'; }; return { ...r, cloud, cloudAuto }; };
   for (const honest of ['What are you building? Tell me and I will remember it?', "I'm not sure what you mean. I have nothing about what is above your desk."]) {
     const r = cloudRig({ decide: () => ABOUT_TY, qwen: () => honest }); await r.ready();
     const a = await r.ask(DESK, { cloudAuto: r.cloudAuto as never, recallRan: true });
     assert.equal(a.out, honest, 'the honest reply is the turn’s answer'); assert.equal(a.heard, honest);
-    assert.deepEqual(r.cloud, [], 'the private cloud is never asked'); assert.equal(a.route.ownThings, true); assert.equal(a.route.answeredBy, 'qwen');
+    assert.deepEqual(r.cloud, [], 'the private cloud is never asked'); assert.equal(a.route.ownThings, true); assert.equal(a.route.aboutTy, true); assert.equal(a.route.answeredBy, 'qwen');
     assert.equal(a.routes.some(x => x.nonAnswer), false, 'no non-answer is recorded'); assert.equal(a.route.escalationReason, undefined);
+    assert.equal((r.asked.qwen.at(-1)!.ctx as { aboutTy?: boolean }).aboutTy, true, 'Qwen is given the about-Ty line for this turn');
   }
-  // A memory was recalled for it: he had the facts, so a question back is still a non-answer and may go up.
+  // (1) A memory was recalled for it: still about Ty, so a question back stands and nothing goes up.
   const withMemory = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'Which project is that? Can you say more?' }); await withMemory.ready();
   const rm = await withMemory.ask(DESK, { cloudAuto: withMemory.cloudAuto as never, memory: memory(1), recallRan: true });
-  assert.equal(rm.route.ownThings, undefined); assert.ok(withMemory.cloud.includes('qwen-non-answer'), 'the earlier catch still applies');
-  assert.equal(rm.out, 'The cloud does not know either.'); assert.equal(rm.routes.find(x => x.nonAnswer)?.nonAnswer.kind, 'clarifying');
-  // Gate T corrective (6b), Ty's 11-22 turn: the decision called the same question planning. The rule reads the recall's
-  // state, not the intent, so the honest reply still stands and no non-answer goes up.
+  assert.equal(rm.route.ownThings, true); assert.deepEqual(withMemory.cloud, []); assert.equal(rm.out, 'Which project is that? Can you say more?');
+  // The decision called it planning: the field decides, not the intent.
   const planning = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'planning' }), qwen: () => 'What do you mean by building?' }); await planning.ready();
   const rp = await planning.ask(DESK, { cloudAuto: planning.cloudAuto as never, recallRan: true });
   assert.equal(rp.route.ownThings, true); assert.equal(rp.out, 'What do you mean by building?'); assert.equal(planning.cloud.includes('qwen-non-answer'), false);
-  assert.equal(rp.routes.some(x => x.nonAnswer), false);
-  // Recall did not run to its end (skipped, or it gave up): nothing is known about what he told her, so the earlier catch applies.
-  const other = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'planning' }), qwen: () => 'What do you mean by building?' }); await other.ready();
-  const ro = await other.ask(DESK, { cloudAuto: other.cloudAuto as never });
-  assert.equal(ro.route.ownThings, undefined); assert.ok(other.cloud.includes('qwen-non-answer')); assert.equal(ro.out, 'The cloud does not know either.');
-  // The decision asked for a frontier model: not an own-things turn, whatever recall found.
-  const frontier = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'planning', needs_frontier: true }), qwen: () => 'What do you mean by building?' }); await frontier.ready();
-  const rf = await frontier.ask(DESK, { cloudAuto: frontier.cloudAuto as never, recallRan: true });
-  assert.equal(rf.route.ownThings, undefined);
+  // (2) Recall did not run: the field still decides.
+  const norecall = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'What do you mean by building?' }); await norecall.ready();
+  const rn = await norecall.ask(DESK, { cloudAuto: norecall.cloudAuto as never });
+  assert.equal(rn.route.ownThings, true); assert.deepEqual(norecall.cloud, []);
+  // (3) A general question with nothing recalled (about_ty false): an ordinary turn. Its non-answer goes up, and no line.
+  const general = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'quick-fact', about_ty: false }), qwen: () => 'What do you mean by hearts?' }); await general.ready();
+  const rg = await general.ask('How many hearts does an octopus have?', { cloudAuto: general.cloudAuto as never, recallRan: true });
+  assert.equal(rg.route.ownThings, undefined); assert.ok(general.cloud.includes('qwen-non-answer'), 'the non-answer catch applies again'); assert.equal(rg.out, 'The cloud does not know either.');
+  assert.equal((general.asked.qwen[0]!.ctx as { aboutTy?: boolean }).aboutTy, undefined, 'no about-Ty line on a general question');
+  // A decision without the field (an older record, a fixture) reads as not about Ty.
+  const { about_ty: _drop, ...noField } = ABOUT_TY;
+  const old = cloudRig({ decide: () => noField as Values, qwen: () => 'What do you mean by building?' }); await old.ready();
+  assert.equal((await old.ask(DESK, { cloudAuto: old.cloudAuto as never, recallRan: true })).route.ownThings, undefined);
+  // (4) About Ty but needing fresh information: not an own-things turn.
+  const fresh = cloudRig({ decide: () => ({ ...ABOUT_TY, needs_fresh_information: true }), qwen: () => 'What do you mean by building?' }); await fresh.ready();
+  assert.equal((await fresh.ask(DESK, { cloudAuto: fresh.cloudAuto as never, recallRan: true })).route.ownThings, undefined);
+  // Apple answers an about-Ty turn the decision calls light: it gets the line too, and its speculative answer (begun without
+  // the line) is not kept.
+  const apple = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'quick-fact', fast_lane_ok: true }), apple: () => "I don't know what you're building yet. Tell me?" }); await apple.ready();
+  const ra = await apple.ask(DESK, { cloudAuto: apple.cloudAuto as never, recallRan: true });
+  assert.equal(ra.route.ownThings, true); assert.equal(ra.out, "I don't know what you're building yet. Tell me?"); assert.deepEqual(apple.cloud, []);
+  assert.equal((apple.asked.apple.at(-1)!.ctx as { aboutTy?: boolean }).aboutTy, true, 'Apple is given the about-Ty line for this turn');
   // A hand-up is still a hand-up on an own-things turn (LocAI looks it up).
   const hands = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'NEEDS_WEB', lookup: () => WEB }); await hands.ready();
   const rh = await hands.ask(DESK, { cloudAuto: hands.cloudAuto as never, recallRan: true });
   assert.equal(rh.out, WEB); assert.deepEqual(hands.cloud, []);
+});
+
+proves({ ...OWN, id: 'v688.a2.the_about_ty_line_reaches_both_models', sourceRef: 'router/conversation.ts ABOUT_TY_TURN_LINE; qwenResponder.ts qwenTurnNote; appleBrain.ts appleLightPrompt; router/intents.ts ROUTER_SCHEMA about_ty' }, () => {
+  assert.equal(ROUTER_SCHEMA.fields.at(-1)!.name, 'about_ty', 'the field is last in the schema, as measured');
+  assert.match(ROUTER_SCHEMA.fields.at(-1)!.description, /^True if the question asks about Ty himself or something of his: .* or questions about Tia\.$/);
+  assert.ok(qwenTurnNote({ now: 'now', aboutTy: true }).includes(ABOUT_TY_TURN_LINE)); assert.ok(!qwenTurnNote({ now: 'now' }).includes(ABOUT_TY_TURN_LINE));
+  assert.ok(appleLightPrompt({ aboutTy: true }, 'Hi.').includes(ABOUT_TY_TURN_LINE)); assert.ok(!appleLightPrompt({}, 'Hi.').includes(ABOUT_TY_TURN_LINE));
+  assert.doesNotMatch(ABOUT_TY_TURN_LINE, /\bowner\b|\bTAI\b/);
 });
 
 /* ── Gate T corrective (item 4): every Apple reply is judged for a hand-up word; what LocAI did not use leaves Apple's history ── */

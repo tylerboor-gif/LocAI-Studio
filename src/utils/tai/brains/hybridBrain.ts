@@ -64,6 +64,8 @@ export interface RouteDecision {
   needsFreshInformation?: boolean;
   reasoningDepth?: 'light' | 'moderate' | 'deep';
   needsFrontier?: boolean;
+  /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field: the question is about Ty himself or something of his. */
+  aboutTy?: boolean;
   schemaValid?: boolean;
   refusal?: boolean;
   /** v6.8.7.3 D1: the arrangement in force on macOS 27, and whether the decision arrived after Apple's words were released.
@@ -485,21 +487,27 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          a don't-know or a question back is an answer (it is not judged as a non-answer, for Apple or Qwen). The private
          cloud is still kept from a turn the decision calls a memory question (P1b's rule, unchanged); a turn that
          needs deep thought still goes up by the route as before. */
-      const nothingRecalled = context.recallRan === true && !(context.memory?.full.ids.length);
-      const ownThings = nothingRecalled && decision.needsFreshInformation !== true && decision.needsFrontier !== true;
-      const ownMemoryQuestion = ownThings && decision.intent === 'memory';
+      /* v6.8.8 Gate A2 (A2-3, GATE_A item 3): from the decision's about_ty field, not from recall's state. Cause: "nothing
+         recalled, not fresh, not frontier" was true on every general question (Ty's conversation tai-mws71spg-aqgq49:
+         all six turns, octopuses and the sky included), so the cloud and the clarifying escalation were kept from them.
+         Now an about-Ty turn that does not need fresh information: both models get the about-Ty line for this turn
+         (router/conversation.ts ABOUT_TY_TURN_LINE), a don't-know or a question back is its answer (no non-answer
+         escalation, no cloud), and an answer begun before the decision (Apple's speculative answer, Qwen's head start)
+         is not kept, because it was begun without the line. Every other turn escalates as before P1b item 4. */
+      const ownThings = decision.aboutTy === true && decision.needsFreshInformation !== true;
+      if (ownThings) context = { ...context, aboutTy: true };
       // A speculative Apple answer is kept only for a plain Apple turn; anything else (Qwen, the cloud, fresh information,
       // a calendar turn) cancels it before a word was shown or spoken.
       const spec = speculative as SpeculativeApple | null;
       const adopt = !!spec && decision.answer === 'apple' && decision.intent !== 'calendar' && decision.needsFreshInformation !== true
-        && !(remarkRule && context.memory);   // P1a (item 5): an answer begun with recalled memory is not a remark's answer
+        && !(remarkRule && context.memory) && !ownThings;   // P1a (item 5): an answer begun with recalled memory is not a remark's answer
       if (spec && !adopt) spec.drop();
       // v6.8.7.4 D1.1: Qwen's head start is kept only when the decision is plainly Qwen's; otherwise it ends unheard, unshown.
       let headStart = head as SpeculativeQwen | null;
       // After the web or the private cloud answered, the fact carries no `answeredBy` (the reducer keeps the one already
       // reported), so the drop never relabels who answered.
       const dropHead = (answered = false) => { if (headStart) { headStart.drop(); headStart = null; context.onRoute?.((answered ? { headStart: 'dropped' } : { answeredBy: decision.answer, headStart: 'dropped' }) as import('../sessionProtocol').TaiTurnRoute); } };
-      if (headStart && !(decision.answer === 'qwen' && decision.intent !== 'calendar')) dropHead();
+      if (headStart && !(decision.answer === 'qwen' && decision.intent !== 'calendar' && !ownThings)) dropHead();
       // The floor's reading of the turn: light is LocAI's own rule sending it straight to Apple for a short answer.
       // P1b (item 3): also when the typed decision calls the turn light and Apple's (tier apple-model). Before, only a
       // turn LocAI's own rules sent to Apple was light, and a turn the decision gave him ran with the full tool prompt.
@@ -581,7 +589,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
-      if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownMemoryQuestion) {   // a turn with a picture never goes up; nor one only Ty can answer (P1b item 4)
+      if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownThings) {   // a turn with a picture never goes up; nor one only Ty can answer (Gate A2: about_ty)
         const cloud = await timedWait(id, 'private-cloud', context.cloudAuto(decision, 'route'));
         if (cloud != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
       }
@@ -689,7 +697,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         answeredByQwen();
         return settle(by, out);
       };
-      if (context.cloudAuto && !calendarAsk && !context.hostRead && decision.intent !== 'look' && decision.needsFreshInformation !== true && completeRequest(text) && !ownThings) {   // the private cloud has no web access; P1b item 4 (Gate T corrective 6b: from the recall's state): a question only Ty can answer is not judged as a non-answer
+      if (context.cloudAuto && !calendarAsk && !context.hostRead && decision.intent !== 'look' && decision.needsFreshInformation !== true && completeRequest(text) && !ownThings) {   // the private cloud has no web access; a question about Ty (Gate A2: about_ty) is not judged as a non-answer
         const gate = createReplyGate({ question: text, currentFacts: qwenExit, previousWasClarifying: lastWasClarifying, emit: d => context.onText?.(d) });
         const held = await askQwen(context.onText ? (d: string) => gate.push(d) : undefined);
         const caught = gate.end(held);

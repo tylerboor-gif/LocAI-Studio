@@ -1,6 +1,6 @@
 // A bounded projection of existing host task/action records, never a new task ledger.
-import { readHandsTaskForContext, handsPresence, type HandsTask } from './pilot';
-import { NATIVE_DUMMY_PLAN, nativeExecutionPresence, recoverNativeExecution, type NativeExecutionView } from './nativeExecution';
+import { readHandsTaskForContext, handsPresence, subscribeHandsPresence, type HandsTask } from './pilot';
+import { NATIVE_DUMMY_PLAN, nativeExecutionPresence, recoverNativeExecution, subscribeNativeExecution, type NativeExecutionView } from './nativeExecution';
 import { actionRecords } from '../capabilities/actionRecords';
 import type { TaiResponderContext } from '../responder';
 const relevant = (text: string) => /\b(?:parking|booking|reservation|covered|trip|this task|where were we|what (?:are you|am I) looking at|resume (?:the |this )?(?:task|rehearsal|simulation))\b/i.test(text);
@@ -36,10 +36,35 @@ export async function withHandsTaskContext(text: string, context: TaiResponderCo
 }
 /** v6.8.8 P1a (item 4): whether a Hands task is running or has just finished, from the host's own records (the started
  *  pilot task and the native rehearsal), never from the owner's words. Finished means its last state is a result that has
- *  not been dismissed or replaced: confirmed, or uncertain (an attempt whose outcome must be checked). Null: no task. */
-export function handsTaskState(): 'running' | 'finished' | null {
+ *  not been dismissed or replaced: confirmed, or uncertain (an attempt whose outcome must be checked), and (Gate A2) for at
+ *  most 10 minutes after LocAI saw it finish. Null: no task. */
+/* v6.8.8 Gate A2 (A2-8, Ty's P1a answer 3): a Hands task counts as just finished for 10 minutes, or until it is dismissed
+   or replaced, whichever comes first. Before, "finished" had no time bound: a result kept the working state on Verify for
+   as long as its record stayed. The records carry no time, so the moment a task is seen to finish is noted when the host
+   publishes it (both records announce every change): the moment LocAI saw it go from running to a result. A finished task
+   LocAI never saw running (one restored at start-up) is not "just" finished. Dismissed: the record is gone. Replaced:
+   another task, or the same task in another result state. */
+export const HANDS_JUST_FINISHED_MS = 10 * 60_000;
+let finishedSeen: { key: string; at: number } | null = null, runningSeen: string | null = null;
+function presence() {
   const native = nativeExecutionPresence(), task = handsPresence();
-  if (native?.state === 'running' || task?.phase === 'executing') return 'running';
-  if (native?.state === 'confirmed' || native?.state === 'uncertain' || task?.phase === 'confirmed' || task?.phase === 'uncertain') return 'finished';
-  return null;
+  return { native, task, running: native?.state === 'running' ? `native:${native.id}` : task?.phase === 'executing' ? `task:${task.id}` : null,
+    finished: native?.state === 'confirmed' || native?.state === 'uncertain' ? { id: `native:${native.id}`, key: `native:${native.id}:${native.state}` }
+      : task?.phase === 'confirmed' || task?.phase === 'uncertain' ? { id: `task:${task.id}`, key: `task:${task.id}:${task.phase}` } : null };
+}
+/** The host published a change: note when a task is seen to finish. Exported for tests (`at`: the clock). */
+export function noteHandsChange(at = Date.now()) {
+  const p = presence();
+  if (p.running) runningSeen = p.running;
+  if (!p.finished) { finishedSeen = null; return; }
+  if (finishedSeen?.key !== p.finished.key) finishedSeen = { key: p.finished.key, at: runningSeen === p.finished.id ? at : Number.NEGATIVE_INFINITY };
+}
+export function resetHandsFinishedForTests() { finishedSeen = null; runningSeen = null; }
+subscribeHandsPresence(() => noteHandsChange()); subscribeNativeExecution(() => noteHandsChange());
+export function handsTaskState(now = Date.now()): 'running' | 'finished' | null {
+  const p = presence();
+  if (p.running) return 'running';
+  if (!p.finished) return null;
+  if (finishedSeen?.key !== p.finished.key) noteHandsChange(now);
+  return now - finishedSeen!.at <= HANDS_JUST_FINISHED_MS ? 'finished' : null;
 }

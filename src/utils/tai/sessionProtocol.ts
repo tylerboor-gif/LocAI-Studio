@@ -298,9 +298,12 @@ export interface TaiTurnRoute {
    *  naming where the in-app decision's extra second goes; `preScreen` is only ever 'follow-up' from P1b on (state). */
   decisionAlongside?: Array<'apple-answer' | 'qwen-head-start' | 'summary'>;
   decisionParts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string; /** Gate A (item 7): what else Apple's model was doing while it decided */ appleRepliesAtStart?: number; appleRepliesAtEnd?: number; appleRepliesEndedDuring?: number; appleRepliesBegunDuring?: number; otherAppleCallsAtStart?: number };
-  /** v6.8.8 P1b (item 4): the typed decision calls this a question about Ty's own things (intent memory) and nothing was
-   *  recalled for it, so a reply that says so, or asks him, stood: no non-answer escalation, no cloud. */
+  /** v6.8.8 Gate A2 (A2-3): the typed decision calls this a question about Ty himself or something of his (about_ty) and
+   *  not one needing fresh information, so both models got the about-Ty line and a reply that says it does not know, or
+   *  asks him, stood: no non-answer escalation, no cloud. (P1b to Gate A: intent memory, or nothing recalled.) */
   ownThings?: boolean;
+  /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field as it came. */
+  aboutTy?: boolean;
   /** v6.8.8 P1b (item 1): the Apple profile this turn's reply ran in. `session`: 'profiles' is one native session with a
    *  light and a tool profile; 'sessions' is the earlier pair of sessions (then `notRun` says why the profiles did not
    *  run). `name`: the active profile (light or tool). `switched`: it differs from the profile of the Apple reply before

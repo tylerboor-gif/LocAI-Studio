@@ -14,6 +14,12 @@ export type Intent = typeof INTENTS[number];
 export const DEFAULT_FAST_SET: readonly Intent[] = Object.freeze(['small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help']);
 export const REASONING_DEPTHS = Object.freeze(['light', 'moderate', 'deep'] as const);
 
+/* v6.8.8 Gate A2 (A2-3): the field that says a question is about Ty himself, with Ty's wording (11-22; the probe's
+   ABOUT_TY_CANDIDATE_DESCRIPTION with her name as A2-2 writes it). Measured on 45dc48a2 (afm3-about-ty, three samples):
+   15/18 about Ty (misses only "What is my sister's name?"), 15/15 not about Ty, fresh 15/15 and stale 18/18 unchanged. */
+export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
+  description: `True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about ${PERSONA_RECORD.spokenName}.` } as const);
+
 /** The runtime schema sent to Apple's model (DynamicGenerationSchema): no fractional ordinals, no invented choices. */
 /* v6.8.8 P1b (item 2): needs_fresh_information. Cause: the description named "current events, today, prices, weather or
    live data", and Apple's decision read "the latest ChatGPT models" as not fresh (Ty's tai-mwqt6quq turn 1). Measured on
@@ -27,14 +33,10 @@ export const ROUTER_SCHEMA = Object.freeze({
     { name: 'needs_fresh_information', kind: 'boolean', description: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data.' },
     { name: 'reasoning_depth', kind: 'enum', choices: [...REASONING_DEPTHS], description: 'How much careful thought the answer needs.' },
     { name: 'needs_frontier', kind: 'boolean', description: 'True if only a frontier cloud model could answer well.' },
+    // Gate A2 (A2-3): last, as measured. The desk's and the Hub's fields come after it when those are live.
+    ABOUT_TY_FIELD,
   ],
 } as const);
-
-/* v6.8.8 Gate A2 (A2-3): the field that says a question is about Ty himself, with Ty's wording (11-22; the probe's
-   ABOUT_TY_CANDIDATE_DESCRIPTION with her name as A2-2 writes it). Measured on 45dc48a2 (afm3-about-ty, three samples):
-   15/18 about Ty (misses only "What is my sister's name?"), 15/15 not about Ty, fresh 15/15 and stale 18/18 unchanged. */
-export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
-  description: `True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about ${PERSONA_RECORD.spokenName}.` } as const);
 
 /* v6.8.8 Gate A2 (A2-2). Where the decision's text names her it writes "Tia", her spoken name read from the persona record
    (a proper noun), not the abbreviation "TIA" (Ty, 11-22). Cause looked at: Ty's afm3-about-ty receipt on 45dc48a2 (issue
@@ -89,7 +91,9 @@ export function hubFieldsOf(values: unknown): { workSize: 'reply' | 'job'; hubRe
   return { workSize, hubRequest, hubJob: hubRequest !== 'none' && Number.isInteger(n) && n >= 1 && n <= 4 ? n : null };
 }
 
-export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean }
+/** `about_ty` (Gate A2): Apple's schema-constrained output always carries it; a decision without it (a fixture, an older
+ *  record) reads as not about Ty, which is the old behaviour of every escalation. */
+export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean; about_ty?: boolean }
 
 /** Strict validation of a typed decision. Apple's schema-constrained output should always pass; a fixture or a
  *  future model that does not is caught here, never trusted. */
@@ -98,5 +102,6 @@ export function validateTypedRoute(v: unknown): { ok: true; value: TypedRoute } 
   if (!(INTENTS as readonly string[]).includes(String(o.intent))) problems.push(`intent "${String(o.intent)}" is not a choice`);
   for (const b of ['fast_lane_ok', 'needs_fresh_information', 'needs_frontier']) if (typeof o[b] !== 'boolean') problems.push(`${b} is not a boolean`);
   if (!(REASONING_DEPTHS as readonly string[]).includes(String(o.reasoning_depth))) problems.push(`reasoning_depth "${String(o.reasoning_depth)}" is not an ordinal level`);
+  if (o.about_ty !== undefined && typeof o.about_ty !== 'boolean') problems.push('about_ty is not a boolean');
   return problems.length ? { ok: false, problems } : { ok: true, value: o as unknown as TypedRoute };
 }

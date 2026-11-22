@@ -103,7 +103,8 @@ await provesAsync({ ...C, id: 'v6874.close.c1_rewrite_now_is_a_job_ty_asked_for_
   const said: string[] = [];
   const stop = startJobDelivery({ queue: q, conversation: () => ({ live: true, sessionId: 's1', replyActive: false, ownerSpeaking: false }), say: async t => { said.push(t); return true; } });
   await sleep(5); stop();
-  assert.deepEqual(said, ['About writing my note for next time: Note written (template).'], 'delivered like any job Ty asked for');
+  // v6.8.8 Gate A2 (A2-7): the job's title is "My note for next time" (it named the writing while it only waited).
+  assert.deepEqual(said, ['About my note for next time: Note written (template).'], 'delivered like any job Ty asked for');
 });
 
 /* ── C2: the voice starts at the first natural break ── */
@@ -217,13 +218,14 @@ await provesAsync({ ...C, id: 'v6874.close.j1_rewrite_now_is_never_held_by_tais_
     idle: (signal?: AbortSignal) => new Promise<boolean>(res => { signal?.addEventListener('abort', () => { ownSeen.push(String(signal.reason)); res(false); }, { once: true }); }) } as never);
   own.catch(() => undefined);
   const byOrigin = (o: Job['origin']) => q.jobs().find(x => x.kind === 'handover-note' && x.origin === o);
-  assert.deepEqual([byOrigin('heartbeat')!.state, byOrigin('heartbeat')!.progress], ['running', 'Waiting until the Mac is idle.'], 'TAI’s own pass is running, and only waiting');
+  // v6.8.8 Gate A2 (A2-7): it says what it waits for (was "Waiting until the Mac is idle." under "Writing my note for next time").
+  assert.deepEqual([byOrigin('heartbeat')!.state, byOrigin('heartbeat')!.title, byOrigin('heartbeat')!.progress], ['running', 'My note for next time', "Waiting for the last conversation's summary to be saved."], 'TAI’s own pass is running, and only waiting, and says what for');
   // Ty presses "Rewrite now" (TaiHandoverNote: no idle wait). Before J1 it sat "Waiting" with no reason for up to five minutes.
   const asked = scheduleHandoverNote({ jobs: q, asked: true, list: async () => [], get: async () => null, put: async (n: unknown) => n, decide: null, idle: async () => undefined } as never);
   const mine = byOrigin('conversation')!;
   assert.equal(mine.state === 'running' || mine.state === 'done', true, `Ty’s job starts at once (was: ${mine.state} · ${mine.progress || 'no reason'})`);
   const theirs = byOrigin('heartbeat')!;
-  assert.deepEqual([theirs.state, theirs.waitReason, theirs.progress, ownSeen], ['queued', 'heavy-job', WAIT_LINE.heavyJob('Writing my note for next time'), [PUT_BACK_FOR_OWNER]], 'TAI’s own pass is stopped and put back, and says why it waits');
+  assert.deepEqual([theirs.state, theirs.waitReason, theirs.progress, ownSeen], ['queued', 'heavy-job', WAIT_LINE.heavyJob('My note for next time'), [PUT_BACK_FOR_OWNER]], 'TAI’s own pass is stopped and put back, and says why it waits');
   assert.equal((await asked)?.by, 'template', 'Ty’s note is written');
   await tick(); assert.equal(byOrigin('conversation')!.state, 'done');
 });

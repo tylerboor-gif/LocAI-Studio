@@ -181,3 +181,10 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; curre
     },
   };
 }
+
+/* v6.8.8 Gate A2 (A2-3): on a turn the routing decision calls a question about Ty himself (about_ty, and not fresh), Qwen
+   and Apple each get this one line for that turn. Cause: ownThings was "nothing recalled, not fresh, not frontier", so it
+   was true on every general question (Ty's conversation tai-mws71spg-aqgq49: all six turns, octopuses and the sky
+   included) and kept the cloud and the clarifying escalation away from them. Now only an about-Ty turn is answered from
+   what Ty told her, and there a don't-know or a question back is the answer. */
+export const ABOUT_TY_TURN_LINE = "Ty is asking about himself or something of his. Answer only from what he told you: the memory lines, this conversation, your note. If those don't answer it, say you don't know, or ask him.";

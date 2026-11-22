@@ -21,7 +21,7 @@ import { noteAppleContextTokens, estimateAppleRequest } from '../appleContext';
 import { sliceChars } from '../context/budget';
 import { packContextExact } from '../context/appleCounts';
 import { nowLine, shortNowLine } from '../now';
-import { APPLE_EXIT_LINE, CONTINUED_TURN_LINE } from '../router/conversation';
+import { ABOUT_TY_TURN_LINE, APPLE_EXIT_LINE, CONTINUED_TURN_LINE } from '../router/conversation';
 import { PERSONA_RECORD } from '../personaRecord';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
@@ -221,8 +221,8 @@ interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; 
 
 /** v6.8.8 U3 (item 4b): a light turn's prompt, as one pure function, so the probe part `light-facts` asks Apple's model
  *  with exactly the prompt a light turn sends. Parts in order; empty ones are left out; Ty's words come last. */
-export function appleLightPrompt(p: { catchUp?: string; dateLine?: string; notNow?: string; hostRead?: string; memory?: string; hostData?: string; working?: string; continues?: boolean; appleExit?: boolean }, userText: string): string {
-  return `${[p.catchUp, p.dateLine, p.notNow, p.hostRead, p.memory, p.hostData, p.working, p.continues ? CONTINUED_TURN_LINE : '', p.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(x => `${x}\n\n`).join('')}Ty says: ${userText}`;
+export function appleLightPrompt(p: { catchUp?: string; dateLine?: string; notNow?: string; hostRead?: string; memory?: string; hostData?: string; working?: string; continues?: boolean; appleExit?: boolean; /** Gate A2 (A2-3) */ aboutTy?: boolean }, userText: string): string {
+  return `${[p.catchUp, p.dateLine, p.notNow, p.hostRead, p.memory, p.hostData, p.working, p.continues ? CONTINUED_TURN_LINE : '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(x => `${x}\n\n`).join('')}Ty says: ${userText}`;
 }
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
@@ -409,11 +409,15 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
          In a profile session the offer is now a line of the light profile's instructions for that turn only
          (LocAI Senses `lightTurnLine`); the prompt, and so the history, never carries it. Without the profiles, or on
          a LocAI Senses build that does not take the line, the prompt carries it as before. */
-      const exitInInstructions = profiled && isLight && !!s.turnLine && !!context.appleExit;
+      /* v6.8.8 Gate A2 (A2-3): the about-Ty line rides the same way (a turn line of the light profile where LocAI Senses
+         takes one, else in the prompt), so it is for that turn only where it can be. */
+      const turnLines = [context.aboutTy ? ABOUT_TY_TURN_LINE : '', context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean);
+      const linesInInstructions = profiled && isLight && !!s.turnLine && turnLines.length > 0;
+      const exitInInstructions = linesInInstructions && !!context.appleExit;
       const prompt = isLight
-        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, appleExit: !!context.appleExit && !exitInInstructions }, userText)
-        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}Ty says: ${userText}`;
-      const requestBudget = estimateAppleRequest({ prompt, instructions: exitInInstructions ? `${instructions}\n\n${APPLE_EXIT_LINE}` : instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
+        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, aboutTy: !!context.aboutTy && !linesInInstructions, appleExit: !!context.appleExit && !exitInInstructions }, userText)
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.aboutTy ? `${ABOUT_TY_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}Ty says: ${userText}`;
+      const requestBudget = estimateAppleRequest({ prompt, instructions: linesInInstructions ? `${instructions}\n\n${turnLines.join('\n\n')}` : instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
       markTurn(context.currentTurnId, 'appleRequestStart');
@@ -428,7 +432,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       let alive = false;
       const watchdog = profiled ? setTimeout(() => { if (!alive) { profileSilent = true; ac.abort(); } }, opts.profileFirstWordMs ?? PROFILE_FIRST_WORD_MS) : undefined;
       const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number; profileSwitched?: boolean; guardrails?: string }>(
-        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, replyKey, stream: profiled || !!context.onText, ...(profiled ? { profile: profileName } : {}), ...(exitInInstructions ? { lightTurnLine: APPLE_EXIT_LINE } : {}),
+        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, replyKey, stream: profiled || !!context.onText, ...(profiled ? { profile: profileName } : {}), ...(linesInInstructions ? { lightTurnLine: turnLines.join('\n\n') } : {}),
           ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
         { signal: ac.signal, deadlineMs: 60000, onChunk: (c) => { alive = true; const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal: ac.signal })
         .finally(() => { clearTimeout(watchdog); signal.removeEventListener('abort', onAbort); });
