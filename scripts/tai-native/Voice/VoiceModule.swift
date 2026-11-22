@@ -368,6 +368,11 @@ final class Listener: @unchecked Sendable {
     var input: AsyncStream<AnalyzerInput>.Continuation?
     var resultsTask: Task<Void, Never>?
     var converter: AVAudioConverter?
+    /// v6.8.8 Gate A2 (A2-4): the tap channel that feeds the recognizer (InputChoice.swift RecognizerChannelPicker; tap
+    /// thread), the channel the current converter maps, and the capture the picker's re-pick count belongs to.
+    var channelPicker = RecognizerChannelPicker()
+    var converterChannel = -1
+    var channelPickerEpoch = -1
     var running = false
     /// v6.8.6 Gate E: the input LocAI Voice set on its own engine (nil = the system default) and the echo-cancellation test.
     var chosenInputUID: String?
@@ -631,6 +636,9 @@ final class Listener: @unchecked Sendable {
     func openInputGraph(route: CaptureRoute, voiceProcessing: Bool, target: AVAudioFormat) -> InputGraph {
         engine = AVAudioEngine()
         converter = nil; tapActive = false; streamingClaimed = false; yieldedBuffers = 0; formatChanges = 0
+        // A2-4: every graph settles its recognizer channel again; re-picks are bounded per capture, not per graph.
+        converterChannel = -1
+        if channelPickerEpoch != captureEpoch { channelPicker = RecognizerChannelPicker(); channelPickerEpoch = captureEpoch } else { channelPicker.newGraph() }
         var g = InputGraph()
         let fail = { (code: String, message: String) -> InputGraph in
             InputGraph(failure: ["code": code, "message": message, "route": route.effective, "capture": self.diagnostics()], inputError: g.inputError, vpReport: g.vpReport)
@@ -647,20 +655,21 @@ final class Listener: @unchecked Sendable {
             withDiag { $0.noteBound("selected", bound) }
         }
         // Echo-cancellation test (Gate E): after the device, before formats are read (voice processing may change them).
+        // v6.8.8 Gate A2 (A2-5): decided from the route before the engine is touched (InputChoice.swift voiceProcessingPlan).
+        // Apple's voice processing listens through the Mac's input, so with a mic chosen by name that is not the Mac's
+        // input it is never turned on (never on-then-off on one engine) and the report carries notEnabledReason.
+        let vpPlan = voiceProcessingPlan(route: route, requested: voiceProcessing)
         var vpError: String? = nil
-        if voiceProcessing { vpError = setVoiceProcessing(engine, true) }
-        // Gate A (item 1): which input the engine is bound to once voice processing is on (it can replace the chosen one).
-        if voiceProcessing { let vpBound = engineInputUID(engine); withDiag { $0.noteBound("voice-processing", vpBound) } }
-        voiceProcessingOn = voiceProcessing && vpError == nil
-        g.vpReport = voiceProcessingReport(requestedUID: route.deviceToSet, actualUID: engineInputUID(engine), requested: voiceProcessing, enabled: voiceProcessingOn, error: vpError)
-        if g.vpReport["overridesDevice"] as? Bool == true {
-            // Keep the owner's microphone: the combination is reported and not used.
-            _ = setVoiceProcessing(engine, false); voiceProcessingOn = false
-            if let uid = route.deviceToSet { g.inputError = selectEngineInput(engine, uid: uid) }
-            g.vpReport["enabled"] = false
+        if vpPlan.turnOn {
+            vpError = setVoiceProcessing(engine, true)
+            // Gate A (item 1): which input the engine reports once voice processing is on (Apple's own device, by design).
+            let vpBound = engineInputUID(engine); withDiag { $0.noteBound("voice-processing", vpBound) }
         }
-        let vpNow = voiceProcessingOn
-        withDiag { $0.voiceProcessing = vpNow }   // Gate A item 1: voice processing as this graph really runs it
+        voiceProcessingOn = vpPlan.turnOn && vpError == nil
+        g.vpReport = voiceProcessingReport(requested: voiceProcessing, enabled: voiceProcessingOn, notEnabledReason: vpPlan.notEnabledReason, error: vpError)
+        let vpNow = voiceProcessingOn, vpReason = vpPlan.notEnabledReason
+        // As this graph really runs it; the capture's reason code survives a recovery graph (which passes the on/off state).
+        withDiag { d in d.voiceProcessing = vpNow; d.voiceProcessingNotEnabledReason = vpNow ? nil : (vpReason ?? d.voiceProcessingNotEnabledReason) }
         let node = engine.inputNode
         if route.deviceToSet != nil && !voiceProcessingOn {
             let hw = node.inputFormat(forBus: 0), out = node.outputFormat(forBus: 0)
@@ -798,20 +807,29 @@ final class Listener: @unchecked Sendable {
         if buffer.floatChannelData != nil { soundGate?.analyze(buffer) }   // ambient sound classifier: unchanged input
         let rawPeak = Double(device.map { $0.peak }.max() ?? 0), rawRms = Double(device.map { $0.rms }.max() ?? 0)
         let chPeaks = device.map { Double($0.peak) }, chRms = device.map { Double($0.rms) }   // ≤ 8 scalars, no extra pass
+        // v6.8.8 Gate A2 (A2-4): the one tap channel that feeds the recognizer, from these same levels (InputChoice.swift).
+        let bufferChannels = Int(buffer.format.channelCount)
+        let fedChannel = channelPicker.note(channels: bufferChannels, rms: chRms)
+        let fedPick = channelPicker.pick, fedRepicks = channelPicker.repicks
         withDiag { d in
-            d.noteTapBuffer(rate: buffer.format.sampleRate, channels: Int(buffer.format.channelCount), peak: rawPeak, rms: rawRms)
-            d.noteTapChannels(rate: buffer.format.sampleRate, channels: Int(buffer.format.channelCount), peaks: chPeaks, rms: chRms)
+            d.noteTapBuffer(rate: buffer.format.sampleRate, channels: bufferChannels, peak: rawPeak, rms: rawRms)
+            d.noteTapChannels(rate: buffer.format.sampleRate, channels: bufferChannels, peaks: chPeaks, rms: chRms)
+            d.noteRecognizerChannel(fedChannel, pick: fedPick, repicks: fedRepicks)
         }
         guard tapActive else { return }
         // Owner-Mac round 4: the converter comes from the tap's actual buffer format: built on the first buffer, and after
-        // a reset (settle restart). The comparison stays only as a cheap guard.
+        // a reset (settle restart). The comparison stays only as a cheap guard. A2-4: it is rebuilt when the pick changes.
         let converter: AVAudioConverter
-        if let existing = self.converter, existing.inputFormat == buffer.format { converter = existing }
+        if let existing = self.converter, existing.inputFormat == buffer.format, converterChannel == fedChannel { converter = existing }
         else {
             guard buffer.format.sampleRate > 0, let built = AVAudioConverter(from: buffer.format, to: target) else {
                 withDiag { $0.noteConverterError("No converter from \(buffer.format.sampleRate) Hz × \(buffer.format.channelCount) to the analyzer format") }; return
             }
-            if self.converter != nil {
+            // v6.8.8 Gate A2 (A2-4): LocAI always sets the channel map; the converter never chooses. Left to itself it
+            // mapped no channel ([-1]) for a discrete layout of more than two channels and the recognizer heard silence.
+            built.channelMap = recognizerChannelMap(inputChannels: bufferChannels, outputChannels: Int(target.channelCount), channel: fedChannel).map { NSNumber(value: $0) }
+            converterChannel = fedChannel
+            if let previous = self.converter, previous.inputFormat != buffer.format {
                 formatChanges += 1
                 let rate = buffer.format.sampleRate, ch = Int(buffer.format.channelCount)
                 DispatchQueue.main.async { emit("inputFormatChanged", ["sampleRate": rate, "channels": ch]) }

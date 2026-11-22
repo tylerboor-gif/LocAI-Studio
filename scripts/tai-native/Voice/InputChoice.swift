@@ -52,15 +52,40 @@ func resolveAudioInput(requested: String?, available: [AudioInputInfo]) -> Input
     return InputResolution(uid: nil, fellBack: true, reason: "not-available")
 }
 
-/// After enabling Apple voice processing, did the engine keep the chosen device? Voice processing may replace the
-/// input with its own aggregate device (VERIFY); then that combination is reported, never presented as working.
-func voiceProcessingReport(requestedUID: String?, actualUID: String?, requested: Bool, enabled: Bool, error: String?) -> [String: Any] {
+/* v6.8.8 Gate A2 (A2-5) — the echo-cancellation switch, any microphone. Cause (Ty's export, 2026-11-22 18:52 UTC, a
+   webcam chosen by name, another microphone the Mac's input, switch on): the old report compared the chosen mic's UID
+   with the engine's input AFTER voice processing was on. With voice processing on, the engine reports Apple's own
+   device (CADefaultDeviceAggregate-… or BuiltInSpeakerDevice), never the microphone, so every mic chosen by name that
+   was not the Mac's input was flagged overridesDevice; LocAI then turned voice processing off again on the same engine
+   and re-selected the mic, and the engine stayed on CADefaultDeviceAggregate-… (it may have listened through the Mac's
+   input, not the chosen mic). Apple's voice processing listens through the Mac's input. So LocAI decides BEFORE the
+   engine is touched: echo cancellation is turned on only when the capture already follows the Mac's input (System
+   default, or the chosen mic IS the Mac's input); with a mic chosen by name that is not the Mac's input it is never
+   turned on (never on-then-off on one engine) and the report says why with a code. LocAI never changes the Mac's input. */
+
+/// Why echo cancellation was requested but not turned on (a code, for the record and the switch's line).
+let VP_NOT_ENABLED_CHOSEN_MIC_NOT_MAC_INPUT = "chosen-mic-not-mac-input"
+
+struct VoiceProcessingPlan: Equatable {
+    let turnOn: Bool
+    /// nil when turned on or not requested; otherwise a code (VP_NOT_ENABLED_…).
+    let notEnabledReason: String?
+}
+
+/// Whether to turn Apple voice processing on for this capture route. Only a route that sets a device explicitly (a mic
+/// chosen by name that is not the Mac's input) is refused; System default and preferred-is-default follow the Mac's input.
+func voiceProcessingPlan(route: CaptureRoute, requested: Bool) -> VoiceProcessingPlan {
+    guard requested else { return VoiceProcessingPlan(turnOn: false, notEnabledReason: nil) }
+    if route.deviceToSet != nil { return VoiceProcessingPlan(turnOn: false, notEnabledReason: VP_NOT_ENABLED_CHOSEN_MIC_NOT_MAC_INPUT) }
+    return VoiceProcessingPlan(turnOn: true, notEnabledReason: nil)
+}
+
+/// What micStarted carries as `voiceProcessing`: {requested, enabled}, plus `notEnabledReason` (a code) when LocAI chose
+/// not to turn it on, or `error` when turning it on failed. Never presented as working when it is not.
+func voiceProcessingReport(requested: Bool, enabled: Bool, notEnabledReason: String?, error: String?) -> [String: Any] {
     var r: [String: Any] = ["requested": requested, "enabled": enabled]
+    if let notEnabledReason, requested, !enabled { r["notEnabledReason"] = notEnabledReason }
     if let error { r["error"] = String(error.prefix(300)) }
-    if requested && enabled, let requestedUID, actualUID != requestedUID {
-        r["overridesDevice"] = true
-        r["reason"] = "Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used."
-    }
     return r
 }
 
@@ -169,6 +194,17 @@ struct CaptureDiag {
     var zeroFrameOutputs = 0
     /// Converted RMS below `captureSilenceEpsilon` while the loudest raw tap channel was above it: "the converter outputs silence".
     var silentOutputWhileInputMoves = 0
+    /* v6.8.8 Gate A2: which tap channel feeds the recognizer (A2-4, RecognizerChannelPicker: the converter's channel map
+       is always set by LocAI), how that pick was made (a RECOGNIZER_CHANNEL_… code), the re-picks used this capture, and
+       why echo cancellation was requested but not turned on (A2-5, a VP_NOT_ENABLED_… code). Numbers and codes only. */
+    var recognizerChannel: Int? = nil
+    var recognizerChannelPick: String? = nil
+    var channelRepicks = 0
+    var voiceProcessingNotEnabledReason: String? = nil
+
+    mutating func noteRecognizerChannel(_ channel: Int, pick: String, repicks: Int) {
+        recognizerChannel = channel; recognizerChannelPick = pick; channelRepicks = repicks
+    }
 
     mutating func noteBound(_ stage: String, _ uid: String?) { if bound.count < 16 { bound.append((stage, uid)) } }
     mutating func noteFormats(hwRate: Double, hwChannels: Int, nodeRate: Double, nodeChannels: Int) {
@@ -240,6 +276,10 @@ struct CaptureDiag {
                 "recognizerResults": recognizerResults, "inputSilentFired": inputSilentFired, "configChanges": configChanges,
                 "route": route ?? NSNull(), "recoveries": recoveries, "reroutes": reroutes, "streaming": streaming]
         for (k, v) in extra { d[k] = v }
+        d["recognizerChannel"] = recognizerChannel.map { $0 as Any } ?? NSNull()
+        d["recognizerChannelPick"] = recognizerChannelPick.map { $0 as Any } ?? NSNull()
+        d["channelRepicks"] = channelRepicks
+        d["voiceProcessingNotEnabledReason"] = voiceProcessingNotEnabledReason.map { $0 as Any } ?? NSNull()
         return d
     }
 }
@@ -305,3 +345,107 @@ func inputFormatValid(hwRate: Double, hwChannels: Int, nodeRate: Double, nodeCha
 /// No audio reached the recognizer (the 5-second watchdog): one recovery on a fresh graph for the same preferred
 /// microphone, then the plain "no audio" message. Never a loop.
 func silentInputAction(recoveriesUsed: Int) -> String { recoveriesUsed < 1 ? "recover" : "report" }
+
+/* ── v6.8.8 Gate A2 (A2-4): what the recognizer hears, from any microphone ──────────────────────────────────────────
+   Cause (Ty's export, 2026-11-22 18:49 UTC; the same as his 4-channel failure at 14:42): with voice processing on, the
+   tap gave 6 channels at 44.1 kHz in Core Audio's discrete-in-order layout (tag 9633798), every channel loud and equal
+   (RMS 64.1 per mille), yet converterChannelMap was [-1], outRmsMilli 0, silentOutputWhileInputMoves 100 and
+   recognizerResults 0. onBuffer built AVAudioConverter(from:to:) and set no channel map; for a discrete layout of more
+   than two channels the converter mapped NO channel into the mono output and handed the recognizer silence (with 2
+   channels it chose [0] and worked). The corrective: LocAI always sets the converter's channel map itself, from the
+   channel this picker chooses; the converter never chooses. One channel is fed, never an average (one live mic on an
+   8-input interface would lose most of its level in an average). With voice processing every channel carries the same
+   processed voice, so it needs no special case. */
+
+/// Tap buffers whose levels settle the first pick (about 0.75 s at 4096 frames, 44.1 kHz).
+let RECOGNIZER_CHANNEL_SETTLE_BUFFERS = 8
+/// Consecutive buffers the fed channel must stay below the silence floor while another channel moves before a re-pick.
+let RECOGNIZER_CHANNEL_SILENT_BUFFERS = 16
+/// Re-picks allowed per capture after the first pick is settled (never a loop between channels).
+let MAX_CHANNEL_REPICKS = 3
+
+/// How the channel feeding the recognizer was picked (the capture record's `recognizerChannelPick`).
+let RECOGNIZER_CHANNEL_MONO = "mono"                              // one channel: that one
+let RECOGNIZER_CHANNEL_PROVISIONAL_LOUDEST = "provisional-loudest" // before the pick settles: the loudest so far
+let RECOGNIZER_CHANNEL_PROVISIONAL_FIRST = "provisional-first"     // before the pick settles, nothing above the floor yet: 0
+let RECOGNIZER_CHANNEL_LOUDEST = "loudest"                         // settled: the loudest above the floor over the first buffers
+let RECOGNIZER_CHANNEL_FIRST_ALL_SILENT = "first-all-silent"       // settled with nothing above the floor: 0 (a re-pick can follow)
+let RECOGNIZER_CHANNEL_REPICK_SILENT = "repick-silent-channel"     // the fed channel fell silent while another moved
+
+/// The loudest level strictly above `floor` (ties: the lowest index), or nil when none is above it.
+func loudestChannel(_ levels: [Double], floor: Double) -> Int? {
+    var best: Int? = nil, bestLevel = floor
+    for (c, v) in levels.enumerated() where v.isFinite && v > bestLevel { best = c; bestLevel = v }
+    return best
+}
+
+/// The converter's channel map: every output channel takes the picked input channel (a mono output is [k]).
+func recognizerChannelMap(inputChannels: Int, outputChannels: Int, channel: Int) -> [Int] {
+    let k = max(0, min(channel, max(1, inputChannels) - 1))
+    return Array(repeating: k, count: max(1, outputChannels))
+}
+
+/// Picks the tap channel that feeds the recognizer from the tap's channel count and each channel's level (RMS, 0…1).
+/// Before the pick settles (the first RECOGNIZER_CHANNEL_SETTLE_BUFFERS buffers) it feeds the loudest so far, or channel 0
+/// while nothing is above the floor: feeding channel 0 blindly would hand the recognizer silence for the first ~0.75 s
+/// whenever the voice is on another input (and lose the first words), while with equal channels (voice processing, a
+/// stereo USB mic) ties resolve to channel 0 anyway. Then the pick holds; if the fed channel stays below the silence floor
+/// for RECOGNIZER_CHANNEL_SILENT_BUFFERS buffers while another channel moves, it re-picks the loudest of that stretch, at
+/// most MAX_CHANNEL_REPICKS times per capture. Levels only: no audio is kept.
+struct RecognizerChannelPicker {
+    private(set) var channel = 0
+    private(set) var pick = RECOGNIZER_CHANNEL_PROVISIONAL_FIRST
+    private(set) var repicks = 0
+    private(set) var settled = false
+    private(set) var channels = 0
+    private var buffersSeen = 0
+    private var sums: [Double] = []
+    private var silentRun = 0
+    private var runSums: [Double] = []
+
+    /// A new input graph (or a new channel count) settles its pick again; the capture's re-pick count is kept.
+    mutating func newGraph() {
+        channel = 0; pick = RECOGNIZER_CHANNEL_PROVISIONAL_FIRST; settled = false; channels = 0
+        buffersSeen = 0; sums = []; silentRun = 0; runSums = []
+    }
+
+    /// One tap buffer: its channel count and each measured channel's RMS (at most the meter's channels). Returns the
+    /// channel to feed the recognizer.
+    @discardableResult mutating func note(channels n: Int, rms: [Double], floor: Double = captureSilenceEpsilon) -> Int {
+        let count = max(1, n)
+        if count != channels { newGraph(); channels = count }   // a new channel count settles again; re-picks are kept
+        if count == 1 { channel = 0; pick = RECOGNIZER_CHANNEL_MONO; settled = true; return 0 }
+        let measured = min(count, rms.count)
+        let lv: [Double] = (0..<measured).map { rms[$0].isFinite ? max(0, rms[$0]) : 0 }
+        if !settled {
+            while sums.count < lv.count { sums.append(0) }
+            for c in 0..<lv.count { sums[c] += lv[c] }
+            buffersSeen += 1
+            let seen = Double(buffersSeen)
+            let loud = loudestChannel(sums.map { $0 / seen }, floor: floor)
+            channel = loud ?? 0
+            if buffersSeen >= RECOGNIZER_CHANNEL_SETTLE_BUFFERS {
+                settled = true
+                pick = loud == nil ? RECOGNIZER_CHANNEL_FIRST_ALL_SILENT : RECOGNIZER_CHANNEL_LOUDEST
+            } else {
+                pick = loud == nil ? RECOGNIZER_CHANNEL_PROVISIONAL_FIRST : RECOGNIZER_CHANNEL_PROVISIONAL_LOUDEST
+            }
+            return channel
+        }
+        let fed = channel < lv.count ? lv[channel] : 0
+        guard fed < floor, let moving = loudestChannel(lv, floor: floor), moving != channel else {
+            silentRun = 0; runSums = []; return channel
+        }
+        silentRun += 1
+        while runSums.count < lv.count { runSums.append(0) }
+        for c in 0..<lv.count { runSums[c] += lv[c] }
+        if silentRun >= RECOGNIZER_CHANNEL_SILENT_BUFFERS {
+            let run = Double(silentRun)
+            if repicks < MAX_CHANNEL_REPICKS, let next = loudestChannel(runSums.map { $0 / run }, floor: floor), next != channel {
+                channel = next; repicks += 1; pick = RECOGNIZER_CHANNEL_REPICK_SILENT
+            }
+            silentRun = 0; runSums = []
+        }
+        return channel
+    }
+}
