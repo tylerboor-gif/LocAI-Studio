@@ -39,6 +39,7 @@ export function loadMicPrefs(): MicPrefs {
     const { blockedWithEcho: _retired, ...kept } = v && typeof v === 'object' ? v : {};
     memory = v && typeof v === 'object' ? { ...DEFAULTS, ...kept, inputUID: typeof v.inputUID === 'string' && v.inputUID.length <= 200 ? v.inputUID : null, echoCancellation: v.echoCancellation === true,
       fallbacks: Array.isArray(v.fallbacks) ? v.fallbacks.slice(-20) : [], known: Array.isArray(v.known) ? v.known.slice(0, 40) : [] } : { ...DEFAULTS };
+    if (v && typeof v === 'object' && 'blockedWithEcho' in v) { try { taiPrefSet(KEY, JSON.stringify(memory)); } catch { /* private mode */ } }   // the stored lock is dropped from storage too
   } catch { memory = { ...DEFAULTS }; }
   return memory;
 }

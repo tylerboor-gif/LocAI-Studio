@@ -220,6 +220,14 @@ proves({ claim: ['v686.mic_picker'], id: 'v686.e.route_fresh_graph_validated_bou
   const stopFn = src.slice(src.indexOf('    func stop(reason: String) async {'), src.indexOf('\n    }\n', src.indexOf('    func stop(reason: String) async {')));
   assert.match(stopFn, /if let o = configObserver \{ NotificationCenter\.default\.removeObserver\(o\); configObserver = nil \}/);
   assert.match(src, /out\["capture"\] = listener\.diagnostics\(\)/);
+  // v6.8.8 Gate A2 (A2-5): a mic start that cannot start says why: every failure reaches the session as an error event with a code.
+  assert.equal((start.match(/"code": "microphone-denied"/g) ?? []).length, 2, 'both denied paths say so');
+  assert.match(start, /Privacy & Security › Microphone/);
+  assert.match(reopen, /if let failure = g\.failure \{ reopenFailure = failure; return false \}/, 'reopen keeps openInputGraph\'s failure');
+  assert.doesNotMatch(reopen, /try\? engine\.start\(\)/, 'a failed reopen start is caught, not dropped');
+  assert.doesNotMatch(observe, /try\? self\.engine\.start\(\)/);
+  const failEmit = observe.indexOf('if let failure = restartFailure { emit("error", failure) }');
+  assert.ok(failEmit >= 0 && failEmit < observe.indexOf('stop(reason: "device-lost")'), 'a failed settle restart emits its error before the stop');
 });
 
 const inputs: MicInput[] = [{ uid: 'usb', name: 'Studio Interface', kind: 'usb', isDefault: true, channels: 2 }, { uid: 'phone', name: 'Ty’s iPhone Microphone', kind: 'iphone', isDefault: false, channels: 1 }];
