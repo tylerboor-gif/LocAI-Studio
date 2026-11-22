@@ -2,8 +2,8 @@
 // (Linux simulation). (2) Through the real launcher and the fixture LocAI Voice twin: listing inputs (System default
 // first, then real names, iPhone included), the chosen input and the echo test sent at the next mic start, a missing
 // device falling back to the system default (recorded, not silent), a device lost mid-session switching to the default
-// without ending the session, and a voice-processing/device combination LocAI Voice reports it cannot honour being
-// disabled with its reason. (3) Voice phrases, persistence and the picker popover. Native behaviour (Core Audio,
+// without ending the session, and (v6.8.8 A2-5) echo cancellation asked for with any microphone, reported per capture and
+// never stored as a lock. (3) Voice phrases, persistence and the picker popover. Native behaviour (Core Audio,
 // Continuity, voice processing) is owner-Mac smoke (Gate S). $0, loopback only.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -16,7 +16,7 @@ import { runVoiceInputSim } from '../../scripts/tai-native/voice-input-sim.mjs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createAppleSpeechAdapter, launcherSpeechBridge, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
-import { listMicInputs, loadMicPrefs, chooseMic, setEchoCancellation, micStartFields, echoBlockedFor, resetMicPrefsForTests, type MicInput } from '../../src/utils/tai/micPrefs';
+import { listMicInputs, loadMicPrefs, chooseMic, setEchoCancellation, micStartFields, micNotMacInput, noteMicCapture, resetMicPrefsForTests, type MicInput } from '../../src/utils/tai/micPrefs';
 import { micChoiceRequest, withMicChoice } from '../../src/utils/tai/micIntent';
 import { MicPill } from '../../src/components/TaiMicPill';
 import type { TaiResponder } from '../../src/utils/tai/responder';
@@ -71,7 +71,10 @@ try {
     commands = []; c = await session(L, commands);
     const start = commands.find(x => x.cmd === 'start')!;
     assert.equal(start.inputUID, 'fixture-iphone-mic'); assert.equal(start.voiceProcessing, true, 'both apply at the next mic start');
-    assert.equal(loadMicPrefs().lastCapture?.uid, 'fixture-iphone-mic'); assert.equal(loadMicPrefs().lastCapture?.voiceProcessing.enabled, true);
+    // v6.8.8 A2-5 (changed expectation, not a weaker test): the iPhone is not the Mac's input here (route explicit), and
+    // echo cancellation listens through the Mac's input, so LocAI Voice reports it asked for and not on. Was `enabled: true`.
+    assert.equal(loadMicPrefs().lastCapture?.uid, 'fixture-iphone-mic'); assert.equal(loadMicPrefs().lastCapture?.route, 'explicit');
+    assert.deepEqual([loadMicPrefs().lastCapture?.voiceProcessing.requested, loadMicPrefs().lastCapture?.voiceProcessing.enabled], [true, false], 'asked for, not pretended on');
     // Mid-session: the iPhone walks away. TAI keeps listening on the system default, says so, and (round 5) KEEPS the
     // owner's preference: the restart asks for the iPhone again and LocAI Voice reports the fallback honestly.
     commands.length = 0;
@@ -100,21 +103,54 @@ try {
   });
 } finally { await L.close(); }
 
-L = await launcher(env('mic-vp-override'));
+/* v6.8.8 Gate A2 (A2-5) — CHANGED PROMISE (not a weakened test). This test proved that a mic + echo-cancellation
+   combination LocAI Voice reported it could not honour was stored, disabled and never asked for again. Ty's decision 4
+   retires that promise: echo cancellation and capture must work with any microphone, and nothing may depend on a
+   device's name. The stored lock was the fault: LocAI Voice flagged every mic chosen by name that was not the Mac's input
+   (voice processing makes the engine report Apple's own device), so the switch locked for good on Ty's Yeti and webcam.
+   The new promise: no stored lock (old entries dropped on load, never written); echo cancellation is asked for with a
+   chosen mic at every start; LocAI Voice reports per capture whether it is on and why not; with System default or the
+   Mac's own input it turns on. */
+L = await launcher(env());
 try {
-  await provesAsync({ claim: ['v686.echo_test'], id: 'v686.e.blocked_combination_disabled_with_reason', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'fixture twin voiceProcessing.overridesDevice → noteMicCapture → echoBlockedFor → micStartFields' }, async () => {
-    resetMicPrefsForTests(); await listMicInputs();
-    chooseMic('fixture-iphone-mic', 'iPhone Microphone (fixture)'); setEchoCancellation(true);
-    let commands: Array<Record<string, unknown>> = [];
-    let c = await session(L, commands);
-    assert.equal(loadMicPrefs().lastCapture?.voiceProcessing.enabled, false, 'not pretended');
-    assert.match(String(echoBlockedFor('fixture-iphone-mic')), /replaced the chosen microphone/);
-    await c.stop();
-    commands = []; c = await session(L, commands);
-    assert.equal(commands.find(x => x.cmd === 'start')!.voiceProcessing, undefined, 'the blocked combination is not requested again');
-    assert.equal(commands.find(x => x.cmd === 'start')!.inputUID, 'fixture-iphone-mic', 'the owner keeps their microphone');
-    await c.stop();
-    chooseMic(null); assert.deepEqual(micStartFields(), { voiceProcessing: true }, 'echo cancellation still works with the system default');
+  await provesAsync({ claim: ['v686.echo_test'], id: 'v688.a2.echo_with_any_mic_no_stored_lock', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'micPrefs loadMicPrefs/micStartFields/noteMicCapture → appleSpeechAdapter VERBS.start(voiceProcessing) → fixture twin micStarted.voiceProcessing (explicit route: not enabled, chosen-mic-not-mac-input)' }, async () => {
+    // A save from before A2-5 carries a lock: it is dropped on load and never written again.
+    resetMicPrefsForTests();
+    localStorage.setItem('locai:tai:mic:v1', JSON.stringify({ inputUID: 'fixture-iphone-mic', inputName: 'iPhone Microphone (fixture)', echoCancellation: true, blockedWithEcho: { 'fixture-iphone-mic': 'Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used.' }, lastCapture: null, fallbacks: [], known: [] }));
+    assert.equal('blockedWithEcho' in loadMicPrefs(), false, 'the stored lock is dropped on load');
+    assert.deepEqual(micStartFields(), { inputUID: 'fixture-iphone-mic', voiceProcessing: true }, 'a chosen mic still asks for echo cancellation');
+    await listMicInputs();
+    assert.equal('blockedWithEcho' in JSON.parse(localStorage.getItem('locai:tai:mic:v1')!), false, 'saving never writes it');
+    // With the chosen mic (not the Mac's input): asked for at every start; reported not on; nothing remembered.
+    for (const round of [1, 2]) {
+      const commands: Array<Record<string, unknown>> = []; const c = await session(L, commands);
+      const start = commands.find(x => x.cmd === 'start')!;
+      assert.equal(start.voiceProcessing, true, `start ${round}: echo cancellation is asked for with a chosen mic`); assert.equal(start.inputUID, 'fixture-iphone-mic', 'the owner keeps their microphone');
+      const cap = loadMicPrefs().lastCapture!;
+      assert.equal(cap.route, 'explicit'); assert.equal(cap.voiceProcessing.requested, true); assert.equal(cap.voiceProcessing.enabled, false, 'not pretended');
+      assert.equal(loadMicPrefs().echoCancellation, true, 'the switch keeps the stored setting');
+      assert.equal('blockedWithEcho' in JSON.parse(localStorage.getItem('locai:tai:mic:v1')!), false, 'no lock stored');
+      await c.stop();
+    }
+    // A capture LocAI Voice reports with a reason code stores that fact for that capture only, never a lock.
+    noteMicCapture({ at: Date.now(), requested: 'fixture-iphone-mic', uid: 'fixture-iphone-mic', name: 'iPhone Microphone (fixture)', reason: 'selected', route: 'explicit', voiceProcessing: { requested: true, enabled: false, notEnabledReason: 'chosen-mic-not-mac-input' } });
+    assert.equal(loadMicPrefs().lastCapture?.voiceProcessing.notEnabledReason, 'chosen-mic-not-mac-input');
+    assert.deepEqual(micStartFields(), { inputUID: 'fixture-iphone-mic', voiceProcessing: true }, 'the next start asks again');
+    assert.equal('blockedWithEcho' in JSON.parse(localStorage.getItem('locai:tai:mic:v1')!), false);
+    // The Mac's own input chosen by name, and System default: echo cancellation turns on.
+    for (const [uid, name, route] of [['fixture-usb-interface', 'Studio Interface (fixture)', 'preferred-is-default'], [null, null, 'system-default']] as const) {
+      chooseMic(uid, name);
+      const commands: Array<Record<string, unknown>> = []; const c = await session(L, commands);
+      assert.equal(commands.find(x => x.cmd === 'start')!.voiceProcessing, true);
+      const cap = loadMicPrefs().lastCapture!;
+      assert.equal(cap.route, route); assert.deepEqual([cap.voiceProcessing.requested, cap.voiceProcessing.enabled], [true, true], `${route}: echo cancellation on`);
+      assert.equal(cap.voiceProcessing.notEnabledReason, undefined);
+      await c.stop();
+    }
+    // The picker's "not the Mac's input" line is for a mic chosen by name that is not the default only.
+    chooseMic('fixture-iphone-mic', 'iPhone Microphone (fixture)'); assert.equal(micNotMacInput(), 'iPhone Microphone (fixture)');
+    chooseMic('fixture-usb-interface', 'Studio Interface (fixture)'); assert.equal(micNotMacInput(), null);
+    chooseMic(null); assert.equal(micNotMacInput(), null); assert.deepEqual(micStartFields(), { voiceProcessing: true });
   });
 } finally { await L.close(); }
 
@@ -225,15 +261,29 @@ await provesAsync({ claim: ['v686.mic_picker', 'v686.echo_test'], id: 'v686.e.pi
     assert.match(popup.textContent!, /Echo cancellation · Test/); assert.match(popup.textContent!, /may lower other audio/);
     await click([...popup.querySelectorAll('[role="option"]')][2]);
     assert.equal(loadMicPrefs().inputUID, 'phone'); assert.equal(host.querySelector('[data-tai-mic-picker] button')!.textContent, 'Mic · Ty’s iPhone Microphone ▾');
-    // A combination LocAI Voice reported it cannot honour is disabled with its reason.
+    assert.equal(host.querySelector('[data-tai-mic-picker] button')!.getAttribute('aria-label'), 'TIA microphone: Mic · Ty’s iPhone Microphone', 'she reads TIA (Ty’s ruling)');
+    // v6.8.8 A2-5 (changed promise, Ty's decision 4): was "a combination LocAI Voice reported it cannot honour is
+    // disabled with its reason", from a stored lock even for an old save that carries one. Now the switch is never
+    // disabled, always shows the stored setting, and with a mic that is not the Mac's input says how to use it there.
     const prefs = loadMicPrefs();
     resetMicPrefsForTests(); localStorage.setItem('locai:tai:mic:v1', JSON.stringify({ ...prefs, blockedWithEcho: { phone: 'Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used.' } }));
     setEchoCancellation(true);
     await click(host.querySelector('[data-tai-mic-picker] button'));
-    // v6.8.8 Gate C: Echo cancellation is the shared Toggle (it was a raw checkbox); disabled and off the same way.
-    const box = document.querySelector('[data-tai-mic-popup] [role="switch"]') as HTMLButtonElement;
-    assert.equal(box.disabled, true); assert.equal(box.getAttribute('aria-checked'), 'false');
-    assert.match(document.querySelector('[data-tai-mic-popup]')!.textContent!, /replaced the chosen microphone/);
+    const popup2 = () => document.querySelector('[data-tai-mic-popup]')!;
+    // v6.8.8 Gate C: Echo cancellation is the shared Toggle (it was a raw checkbox).
+    const box = popup2().querySelector('[role="switch"]') as HTMLButtonElement;
+    assert.equal(box.disabled, false, 'never disabled'); assert.equal(box.getAttribute('aria-checked'), 'true', 'the stored setting');
+    assert.equal(popup2().querySelector('[role="listbox"]')!.getAttribute('aria-label'), 'TIA microphone');
+    assert.equal(popup2().querySelector('[data-tai-echo-help]')!.textContent, 'Echo cancellation listens through your Mac’s input. To use it with Ty’s iPhone Microphone, choose Ty’s iPhone Microphone in System Settings › Sound › Input.');
+    assert.doesNotMatch(popup2().textContent!, /replaced the chosen microphone/, 'the old lock is gone');
+    await click(box); assert.equal(loadMicPrefs().echoCancellation, false, 'the switch works with this mic'); await click(popup2().querySelector('[role="switch"]')); assert.equal(loadMicPrefs().echoCancellation, true);
+    // The Mac's own input chosen by name, and System default: the usual help line.
+    for (const option of [1, 0]) {
+      await click([...popup2().querySelectorAll('[role="option"]')][option]);
+      await click(host.querySelector('[data-tai-mic-picker] button'));
+      assert.equal(popup2().querySelector('[data-tai-echo-help]')!.getAttribute('data-tai-echo-help'), 'default', `option ${option}`);
+      assert.match(popup2().textContent!, /may lower other audio/); assert.doesNotMatch(popup2().textContent!, /listens through your Mac/);
+    }
   } finally { await act(async () => root.unmount()); host.remove(); setNativeTransportForTests(null); }
   chooseMic('phone', 'Ty’s iPhone Microphone');
   assert.equal(loadMicPrefs().inputName, 'Ty’s iPhone Microphone');

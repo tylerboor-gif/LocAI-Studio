@@ -232,8 +232,11 @@ const voice = {
         /* Round 5 twin of resolveCaptureRoute: the preferred microphone that IS the system default uses the default path. */
         const sysDefault = inputs.find(i => i.isDefault)?.uid ?? null;
         const route = !requested ? 'system-default' : !found ? 'system-default' : found.uid === sysDefault ? 'preferred-is-default' : 'explicit';
-        const vpRequested = c.voiceProcessing === true, overrides = vpRequested && !!chosenInput && behave.has('mic-vp-override');
-        voiceProcessingOn = vpRequested && !overrides;
+        /* v6.8.8 A2-5 twin of the LocAI Voice contract: echo cancellation listens through the Mac's input, so with a mic
+           chosen by name that is not the Mac's input (route "explicit") voice processing is not turned on and the capture
+           says why with a code; with the Mac's input or System default it turns on. No `overridesDevice` any more. */
+        const vpRequested = c.voiceProcessing === true, notMacInput = vpRequested && route === 'explicit';
+        voiceProcessingOn = vpRequested && !notMacInput;
         playbackRoute = c.playbackRoute === 'listening' ? 'listening' : 'separate';
         const actual = chosenInput ?? sysDefault ?? 'fixture-usb-interface';
         /* Owner-Mac round 3 twin: `mic-iphone-silent` — the iPhone microphone opens but no audio reaches the recognizer;
@@ -244,7 +247,7 @@ const voice = {
         captureRoute = route;
         capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US',
           input: { requested, uid: actual, name: inputs.find(i => i.uid === actual)?.name ?? null, reason: requested ? (found ? 'selected' : 'not-available') : 'system-default', route, error: null, systemDefault: route !== 'explicit' },
-          voiceProcessing: { requested: vpRequested, enabled: voiceProcessingOn, ...(overrides ? { overridesDevice: true, reason: 'Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used.' } : {}) } });
+          voiceProcessing: { requested: vpRequested, enabled: voiceProcessingOn, ...(notMacInput ? { notEnabledReason: 'chosen-mic-not-mac-input' } : {}) } });
         if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {}, wakeTest: c.ambient.wakeTest === true }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true, wakeTest: ambient.wakeTest }); }
         break;
       }

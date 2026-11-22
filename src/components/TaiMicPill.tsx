@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { loadMicPrefs, subscribeMicPrefs, micPrefsRevision, listMicInputs, chooseMic, setEchoCancellation, echoBlockedFor } from '../utils/tai/micPrefs';
+import { loadMicPrefs, subscribeMicPrefs, micPrefsRevision, listMicInputs, chooseMic, setEchoCancellation, micNotMacInput } from '../utils/tai/micPrefs';
 import { taiVoiceMenuRect, taiComposerMenuRect, composerOpening } from './tai/TaiConversation';
 import { Toggle } from './ui';
 
@@ -24,7 +24,7 @@ export function MicPill({ live }: { live: boolean }) {
   const recentFallback = lastFallback && p.inputUID === lastFallback.from && !usedPreferred && Date.now() - lastFallback.at < 10 * 60000 ? lastFallback : null;
   const fellFrom = recentFallback ? p.known.find(i => i.uid === recentFallback.from)?.name ?? 'Your chosen microphone' : null;
   const current = `Mic · ${p.inputUID ? p.inputName ?? 'Chosen input' : 'System default'}`;
-  const blocked = echoBlockedFor(p.inputUID);
+  const notMacInput = micNotMacInput(p);
   const load = async () => { setState({ loading: true }); try { await listMicInputs(); setState({ loading: false }); } catch (e) { setState({ loading: false, error: String((e as Error).message ?? e).slice(0, 160) }); } };
   const close = (focus = false) => { setOpen(false); if (focus) button.current?.focus(); };
   useEffect(() => {
@@ -46,21 +46,25 @@ export function MicPill({ live }: { live: boolean }) {
   }, [open, p.known.length]);
   const pick = (uid: string | null, name: string | null) => { chooseMic(uid, name); close(true); };
   return <div className="taui-voice" data-tai-mic-picker ref={box}>
-    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`TAI microphone: ${current}${fellFrom ? ' (fallback)' : ''}`} title={fellFrom ? `${fellFrom} isn’t available; using the system default for now.` : current}
+    <button ref={button} type="button" className="btn btn-ghost taui-voice-pill" aria-haspopup="listbox" aria-expanded={open} aria-controls={listId} aria-label={`TIA microphone: ${current}${fellFrom ? ' (fallback)' : ''}`} title={fellFrom ? `${fellFrom} isn’t available; using the system default for now.` : current}
       onKeyDown={e => { if (e.key === 'Escape') close(true); }} onClick={() => { if (open) { close(true); return; } setOpen(true); void load(); }}><span className="taui-label-roomy">{current}{fellFrom ? ' · fallback' : ''} ▾</span><span className="taui-label-compact"><MicPickGlyph /></span></button>
     {open && createPortal(<div ref={list} className="taui-voice-list tai-mic-list" data-tai-mic-popup style={placement} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); close(true); } }}>
       {fellFrom && <p className="tai-fine" role="status" data-tai-mic-fallback>{fellFrom} isn’t available, so TIA is using the system default for now. TIA tries {fellFrom} again next time you start.</p>}
       {live && <p className="tai-fine" role="status">Changes apply the next time the mic starts.</p>}
-      <div id={listId} role="listbox" aria-label="TAI microphone">
+      <div id={listId} role="listbox" aria-label="TIA microphone">
         <button type="button" role="option" aria-selected={!p.inputUID} onClick={() => pick(null, null)}>System default</button>
         {state.error ? <p className="tai-fine" role="alert">LocAI Voice could not list microphones: {state.error}</p>
           : state.loading && !p.known.length ? <p className="tai-fine" role="status">Asking this Mac for microphones…</p>
           : p.known.map(i => <button key={i.uid} type="button" role="option" aria-selected={p.inputUID === i.uid} title={i.name} onClick={() => pick(i.uid, i.name)}>{i.name}{i.kind === 'iphone' ? ' · iPhone' : ''}{i.isDefault ? ' · system default' : ''}</button>)}
       </div>
       <div className="tai-mic-echo" data-tai-echo-test={p.echoCancellation ? 'on' : 'off'}>
-        {/* v6.8.8 Gate C: the shared Toggle in place of a raw checkbox; the same stored setting. */}
-        <div className="tai-mic-echo-row"><span>Echo cancellation · Test</span><Toggle label="Echo cancellation" checked={p.echoCancellation && !blocked} disabled={!!blocked} onChange={setEchoCancellation} /></div>
-        <p className="tai-fine">{blocked ? blocked : 'Can reduce TIA hearing herself. It may lower other audio while it’s on.'}{live && !blocked ? ' Applies next time the mic starts.' : ''}</p>
+        {/* v6.8.8 Gate C: the shared Toggle in place of a raw checkbox; the same stored setting. v6.8.8 A2-5: never
+            disabled and always the stored setting. With a mic that is not the Mac's input, one line says how to use it
+            (echo cancellation listens through the Mac's input; LocAI never changes that setting). */}
+        <div className="tai-mic-echo-row"><span>Echo cancellation · Test</span><Toggle label="Echo cancellation" checked={p.echoCancellation} onChange={setEchoCancellation} /></div>
+        <p className="tai-fine" data-tai-echo-help={notMacInput ? 'not-mac-input' : 'default'}>{notMacInput
+          ? `Echo cancellation listens through your Mac’s input. To use it with ${notMacInput}, choose ${notMacInput} in System Settings › Sound › Input.`
+          : `Can reduce TIA hearing herself. It may lower other audio while it’s on.${live ? ' Applies next time the mic starts.' : ''}`}</p>
       </div>
     </div>, document.body)}
   </div>;

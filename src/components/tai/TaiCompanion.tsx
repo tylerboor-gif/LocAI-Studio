@@ -219,9 +219,21 @@ export interface TaiCompanionProps {
   /** v6.8.6.6 Gate 5b — the workspace on screen (route identity). A change re-places the Mini composer beside the orb at
    *  the new page, or closes it cleanly (the draft lives in the host and is kept) when the orb is not on screen there. */
   routeKey?: string;
+  /** v6.8.8 A2-5 — the host's own message when a start it made could not start, or the microphone could not be turned on
+   *  in a typed session (cleared at the next start). Shown as Mini TIA's one line by the mic control. */
+  micStartError?: string;
 }
 
-export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
+/** v6.8.8 A2-5 — Mini TIA's line by the mic control: the host's start error, else why the last voice session ended with an
+ *  error (the controller's own message). One line, bounded; never a word Ty said. Null when all is well. */
+export const MIC_START_LINE_MAX = 160;
+export function micStartLine(s: TaiConversationProps['session'] | undefined, hostError = ''): string | null {
+  const text = hostError.trim() ? hostError : s && s.mode !== 'text' && s.error && ['idle', 'stopped', 'error'].includes(s.state) ? s.error.reason : '';
+  const one = text.replace(/\s+/g, ' ').trim();
+  return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
+}
+
+export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -378,6 +390,11 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
   const liveSession = !!conversation && conversation.session.mode !== 'text' && !['idle', 'stopped', 'error'].includes(conversation.session.state);
   const stopSession = conversation?.onStop;
   useEffect(() => { if (mode === 'closed' && liveSession) stopSession?.(); }, [mode, liveSession, stopSession]);
+  /* v6.8.8 A2-5 — a mic start that cannot start says why, where Ty pressed. Mini TIA showed only a muted settle (11-22:
+     the mic showed a start and went back to resting every time). The controller's error (its own message) or a start the
+     host could not make (`micStartError`) is one short line by the mic control. A pure read of the session: the Activity
+     row is written by the host's controller observer (utils/tai/voiceStartFailure.ts), never from this view. */
+  const startLine = conversation ? micStartLine(conversation.session, micStartError) : null;
 
   // Leaving the experiment while it is full-size docks the companion rather than dropping it. v6.8.5 (TAI Tuning):
   // coming back restores it to full size if it was docked only because the owner switched views (same canvas, moved).
@@ -582,13 +599,13 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     if (!desk.on) return {};
     const dx = desk.facing && desk.place ? desk.facing.x - desk.place.x : 0, dy = desk.facing && desk.place ? desk.facing.y - desk.place.y : 0, d = Math.hypot(dx, dy) || 1;
     // B: a copy is being carried — she holds still and shows she is ready to take it (open the hand over her).
-    return { 'data-tai-desk': 'on', 'data-tai-desk-receiving': desk.receiving ? 'on' : undefined, ...(desk.receiving ? { 'aria-label': 'TAI docked · ready to take the copy' } : {}),
+    return { 'data-tai-desk': 'on', 'data-tai-desk-receiving': desk.receiving ? 'on' : undefined, ...(desk.receiving ? { 'aria-label': 'TIA docked · ready to take the copy' } : {}),
       'data-tai-desk-facing': !desk.facing ? 'ahead' : dx < -0.02 ? 'left' : dx > 0.02 ? 'right' : 'ahead',
       style: { '--tai-desk-lean': `${desk.facing ? Math.max(-14, Math.min(14, dx * 40)).toFixed(1) : 0}deg`, '--tai-desk-dx': `${desk.facing ? (dx / d * 6).toFixed(1) : 0}px`, '--tai-desk-dy': `${desk.facing ? (dy / d * 6).toFixed(1) : 0}px` } as CSSProperties };
   })();
   const fallback = !canWebgl || failed;
   const summon = <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
-            aria-label={whisperOpen ? 'Close the TAI composer' : 'Talk to TIA (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TIA · Ctrl+Shift+Space'}
+            aria-label={whisperOpen ? 'Close the TIA composer' : 'Talk to TIA (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TIA · Ctrl+Shift+Space'}
             onPointerDownCapture={e => { summonPointer.current = { x: e.clientX, y: e.clientY, moved: 0, cancelled: false }; }}
             onPointerMoveCapture={e => { const p = summonPointer.current; if (p) { p.moved += Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; } }}
             onPointerCancelCapture={() => { if (summonPointer.current) summonPointer.current.cancelled = true; }}
@@ -765,7 +782,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
               <div className="tai-slot" ref={slotRef}>{tooltip}</div>
             ) : (
               <div className="tai-away">
-                <p>{mode === 'expanded' ? 'TAI is expanded over the workspace.' : 'TAI is docked in the corner and still live.'}</p>
+                <p>{mode === 'expanded' ? 'TIA is expanded over the workspace.' : 'TIA is docked in the corner and still live.'}</p>
                 <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={() => setMode('full')}>Bring TIA back here</button>
               </div>
             )}
@@ -801,14 +818,14 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
       )}
 
       {mode === 'expanded' && (
-        <div className="tai-overlay" role="dialog" aria-modal="false" aria-label="TAI expanded">
+        <div className="tai-overlay" role="dialog" aria-modal="false" aria-label="TIA expanded">
           <div className="tai-overlay-frame" ref={overlayRef}>
             {fallback && <div className="tai-fallback" role="status"><StaticNet /><p>3D unavailable. {failed ?? 'WebGL is not supported.'}</p>{failed && <button className="locai-pill" onClick={retryRenderer}>Retry visualization</button>}</div>}
             {tooltip}
             <div className="tai-overlay-bar">
-              <span className="tai-overlay-title">TAI</span>
+              <span className="tai-overlay-title">TIA</span>
               {hud}
-              {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && <button type="button" className="btn btn-ghost" aria-label="Stop TAI session" title="End session · Ctrl+Alt+." onClick={conversation.onStop}>Stop session</button>}
+              {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && <button type="button" className="btn btn-ghost" aria-label="Stop TIA session" title="End session · Ctrl+Alt+." onClick={conversation.onStop}>Stop session</button>}
               {modeButtons('overlay')}
             </div>
           </div>
@@ -816,7 +833,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
       )}
 
       {mode === 'minimized' && portalTo(deskHost ?? undefined, (
-        <div className="tai-dock" aria-label="TAI docked" data-tai-dock data-tai-whisper-open={whisperOpen || undefined} {...deskLook}>
+        <div className="tai-dock" aria-label="TIA docked" data-tai-dock data-tai-whisper-open={whisperOpen || undefined} {...deskLook}>
           {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
           {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
             : <div className="tai-dock-orb" ref={dockAt}>{fallback && <StaticNet size={132} />}</div>}
@@ -841,17 +858,18 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
             </span>
           )}
+          {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}
           {handsStop}
           {liveView}
-          <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
+          <div className="tai-dock-actions" role="group" aria-label="Mini TIA controls">
             {dockBadge}
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
               : <button type="button" className="btn btn-ghost" data-tai-action="end-session" onClick={conversation.onStop} aria-label="End session" title="End session"><span aria-hidden="true">⏻</span></button>)}
             {/* v6.8.7.1 D6: icon buttons from the shared block; aria-labels unchanged, tooltips added. */}
-            <IconButton icon="restore" data-tai-action="restore" onClick={restore} label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'} title="Restore" />
+            <IconButton icon="restore" data-tai-action="restore" onClick={restore} label={selected ? 'Restore TIA to the experiment panel' : 'Expand TIA'} title="Restore" />
             <IconButton ref={moveButton} icon="move" data-tai-action="move" onClick={startMove} label="Move TIA: choose where she rests" title="Move" aria-haspopup="dialog" aria-expanded={!!moving} />
-            <IconButton icon="close" data-tai-action="close" onClick={() => setMode('closed')} label="Close TAI" title="Close" />
+            <IconButton icon="close" data-tai-action="close" onClick={() => setMode('closed')} label="Close TIA" title="Close" />
           </div>
           {desk.on && desk.bubble && <Surface level={2} as="div" className="tai-desk-bubble" role="status" data-tai-desk-bubble data-side={desk.place && desk.place.x > 0.5 ? 'left' : 'right'}><p className="ui-note">{desk.bubble.text}</p></Surface>}
         </div>
@@ -918,7 +936,7 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         <div className="taui-conversation" aria-label="TIA conversation">
           {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}
           <div className="taui-composer" data-taui-composer-held={composerHeld != null ? '' : undefined} style={composerHeld != null ? { minHeight: composerHeld } : undefined}>
-            {composerHeld != null ? <p className="tai-fine taui-composer-away">The composer is open beside the docked TAI.</p> : conversation.renderComposer ? conversation.renderComposer('full') : conversation.composer}
+            {composerHeld != null ? <p className="tai-fine taui-composer-away">The composer is open beside the docked TIA.</p> : conversation.renderComposer ? conversation.renderComposer('full') : conversation.composer}
           </div>{conversation.approvals}{conversation.vision}{parts.inspector}
         </div>
       </div>
