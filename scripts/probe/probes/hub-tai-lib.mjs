@@ -19,4 +19,4 @@ export const FLAGS = ['hubOn', 'perJobSet', 'perDaySet', 'startedByTai', 'starte
   'goPressed', 'goByTai', 'waitingOnYou', 'accepted', 'stopped'];
 export const metricsOf = (row, rows = row ? 1 : 0) => ({ rows, ...Object.fromEntries(COUNTS.map(k => [k, count(row?.metrics?.[k])])), ...Object.fromEntries(FLAGS.map(k => [k, row?.metrics?.[k] === true])) });
 /** The full path to TAI's view of the job, the same in both parts. */
-export const WHERE = 'TAI › Today › What TAI is working on';
+export const WHERE = 'TIA › Today › What TIA is working on';

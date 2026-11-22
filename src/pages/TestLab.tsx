@@ -214,7 +214,7 @@ export function TestLab({
       <summary>Universal Composer evaluation (retired {LEGACY_EXPERIMENTS[0].retiredIn}, merged into TAI) · read-only</summary>
       <dl><dt>Status</dt><dd>{legacy.status}</dd><dt>Owner notes</dt><dd>{legacy.note || "None recorded"}</dd>{legacy.updatedAt ? <><dt>Last saved</dt><dd>{new Date(legacy.updatedAt).toLocaleString()}</dd></> : null}</dl>
       {legacy.plan && <><pre>{legacy.plan}</pre><button className="btn btn-ghost" onClick={() => { const url = URL.createObjectURL(new Blob([legacy.plan!], { type: "text/markdown" })); const a = document.createElement("a"); a.href = url; a.download = proposalFileName(legacy.id); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}>Download Composer proposal</button></>}
-      <p className="hub-fine">Kept exactly as saved. TAI's own proposal is separate and never borrows this one.</p>
+      <p className="hub-fine">Kept exactly as saved. TIA's own proposal is separate and never borrows this one.</p>
     </details>
   );
   return (

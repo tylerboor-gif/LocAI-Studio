@@ -100,7 +100,8 @@ try {
     assert.ok(Number(ended.metrics?.['qwen-local.bargeIns']) >= 1);
     // Gate D: the check names why the energy gate refused and the owner's own speaking level (counts, no audio).
     assert.match(ended.detail, /Energy refusals: 1 just under the threshold; loudest level then \(thousandths RMS\): 15-20: 1/);
-    assert.match(ended.detail, /Your speaking level when talking to TAI \(thousandths RMS, per turn\): 15-20: \d+/); assert.match(ended.detail, /Qwen \+ Apple voice \(control\): \d+ replies, [1-9]\d* barge-ins/);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.match(ended.detail, /Your speaking level when talking to TIA \(thousandths RMS, per turn\): 15-20: \d+/); assert.match(ended.detail, /Qwen \+ Apple voice \(control\): \d+ replies, [1-9]\d* barge-ins/);
   });
 } finally { await L.close(); }
 

@@ -201,7 +201,7 @@ export function createActivityStore({ dir, now = () => Date.now() }) {
   function exportAll(format = 'json') {
     const entries = list({ limit: 2000 });
     if (format === 'csv') return [CSV_COLUMNS.join(','), ...entries.map(e => CSV_COLUMNS.map(c => csvCell(c === 'createdAt' ? new Date(e.createdAt).toISOString() : c === 'why' ? e.why?.paraphrase : c === 'approval' ? (e.approval ? `${e.approval.policy} · ${e.approval.by}` : '') : c === 'undo' ? (e.undo?.kind ?? '') : c === 'globalLedgerRefs' ? (e.globalLedgerRefs ?? []).join(' ') : e[c])).join(','))].join('\n') + '\n';
-    return { schema: 'locai-tai-activity-v1', exportedAt: now(), retention: retention(), note: 'TAI’s actions. Model costs are in the Global Ledger; entries link to its receipts and never copy amounts.', entries };
+    return { schema: 'locai-tai-activity-v1', exportedAt: now(), retention: retention(), note: 'TIA’s actions. Model costs are in the Global Ledger; entries link to its receipts and never copy amounts.', entries };
   }
   function status() {
     const n = db.prepare('SELECT COUNT(*) AS n FROM entries').get().n;

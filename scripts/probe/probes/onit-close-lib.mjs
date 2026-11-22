@@ -33,7 +33,7 @@ export async function waitFor(ctx, what, limitMs, check, everyMs = ctx.pollMs ??
 }
 
 /* ── part: onit-close-speed (C2) ── */
-export const ASK_CLOSE_SPEED = 'Thinking turns (about two minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Thinking turns only". TAI answers ten fixed questions out loud (five short ones, each followed by a harder one); after each answer begins he stops and goes on by himself. Don\'t talk over him. Wait until the card says "Done".';
+export const ASK_CLOSE_SPEED = 'Thinking turns (about two minutes): in LocAI open Decision Lab → TIA\'s models → Health. On the "Feels fast" card press "Thinking turns only". TIA answers ten fixed questions out loud (five short ones, each followed by a harder one); after each answer begins she stops and goes on by herself. Don\'t talk over her. Wait until the card says "Done".';
 /** The speed part's light and thinking sentences, in order (the Health button's "Thinking turns only"). */
 export const thinkingScript = (root) => loadScript(root).filter((t) => t.part === 'speed' && (t.kind === 'light' || t.kind === 'thinking'));
 export async function closeThinkingStep(ctx) {
@@ -65,7 +65,7 @@ export async function closeThinkingStep(ctx) {
  *  the job's own state and the line on its card, and it never waits more than three minutes in all. Ty may talk or not:
  *  whether a turn held the job is reported, not required. Only "never mind" and Stop end a job (C1). Counts from the jobs
  *  table and the turn records only; the note's text and job titles are printed here, never posted. */
-export const ASK_CLOSE_JOBS = 'Jobs (about three minutes). Start a voice conversation with TAI and leave it on. In LocAI open TAI\'s Memory and press "Rewrite now" on TAI\'s note to himself. Then answer y here. Nothing else to time: talk to TAI or don\'t. For up to three minutes this prints what the job\'s card says every 15 seconds; TAI says when the note is written ("About writing my note for next time: …"), or it becomes a card.';
+export const ASK_CLOSE_JOBS = 'Jobs (about three minutes). Start a voice conversation with TIA and leave it on. In LocAI open TIA\'s Memory and press "Rewrite now" on TIA\'s note to herself. Then answer y here. Nothing else to time: talk to TIA or don\'t. For up to three minutes this prints what the job\'s card says every 15 seconds; TIA says when the note is written ("About writing my note for next time: …"), or it becomes a card.';
 export const NOTE_KIND = 'handover-note';
 export const JOBS_EVERY_MS = 15_000, JOBS_LIMIT_MS = 180_000;
 const TIME_ASK = /\bwhat time is it\b/i;
@@ -144,7 +144,7 @@ export async function closeJobsStep(ctx) {
       if (job.state === 'running' && seen.firstStartAt == null) seen.firstStartAt = job.startedAt ?? nowOf(ctx);
       const others = job.state === 'queued' ? otherHeavy(jobs, job.id) : '';
       say(ctx, `[${at} s] ${job.title}: ${cardLine(job)}  (state ${job.state}${job.waitReason ? `, waiting: ${job.waitReason}` : ''}${job.held ? `, held ${job.held}` : ''}${job.delivered ? `, delivered: ${job.delivered}` : ''})${others ? `\n        running now: ${others}` : ''}`);
-    } else say(ctx, `[${at} s] No "Rewrite now" job yet.${ownPassRunning(jobs) ? ' TAI\'s own note pass is running.' : ''}`);
+    } else say(ctx, `[${at} s] No "Rewrite now" job yet.${ownPassRunning(jobs) ? ' TIA\'s own note pass is running.' : ''}`);
     const settled = job && !OPEN_STATES.includes(job.state) && (job.state !== 'done' || job.delivered === 'spoken' || job.delivered === 'board');
     if (settled || nowOf(ctx) - t0 >= limit) break;
     await sleepOf(ctx)(Math.min(every, Math.max(0, limit - (nowOf(ctx) - t0))));
@@ -158,7 +158,7 @@ export async function closeJobsStep(ctx) {
  *  Step 1 asks once for two things, so their waits overlap: a Say automation three minutes ahead, then a restart of LocAI.
  *  The start-up beat must follow (C4: and be the last beat), then the Say must be spoken and counted (R3). Step 3 is the
  *  sleep (C3). Mail is left out: it needs Mail switched on for the brief (R5), which this close does not test. */
-export const ASK_CLOSE_START = 'Heartbeat, step 1 (about three minutes). First, in LocAI open Automations and make a "Say" automation (any short words) for THREE minutes from now, once, and turn it on. Then quit LocAI completely and start it again (open the app and its window). Answer y when LocAI\'s window is back. Then leave LocAI open and don\'t talk to TAI: a start-up beat comes about 30 seconds after LocAI opens, and TAI says your words when they are due.';
+export const ASK_CLOSE_START = 'Heartbeat, step 1 (about three minutes). First, in LocAI open Automations and make a "Say" automation (any short words) for THREE minutes from now, once, and turn it on. Then quit LocAI completely and start it again (open the app and its window). Answer y when LocAI\'s window is back. Then leave LocAI open and don\'t talk to TIA: a start-up beat comes about 30 seconds after LocAI opens, and TIA says your words when they are due.';
 export const ASK_CLOSE_WAKE = 'Heartbeat, step 2 (about three and a half minutes): put the Mac to sleep from the Apple menu and leave it asleep for about TWO AND A HALF minutes (LocAI sees a wake when its clock has not ticked for more than 100 seconds). Wake it, log in, then answer y here. This probe sleeps too, which is fine.';
 const STATE = '/tai/standing/state';
 const readState = async (ctx) => { const r = await launcher(ctx, STATE); return r.notRunning ? { notRunning: true } : r.ok && r.body && typeof r.body === 'object' && r.body.heartbeat ? { state: r.body } : { bad: r.status || 'ERROR' }; };
@@ -187,12 +187,12 @@ export async function closeStartStep(ctx) {
   if (!r.ok) return { status: 'fail', code: 'START_UP_BEAT_NOT_SEEN', metrics: m };
   return m.lastReasonStartUp ? { status: 'pass', code: 'START_UP_BEAT_SEEN', metrics: m } : { status: 'fail', code: 'LAST_BEAT_REASON_NOT_START_UP', metrics: m };
 }
-/** R3: Ty's own Say automation is spoken and counted ("spoke", and a board note "TAI said this: you set it"). No question. */
+/** R3: Ty's own Say automation is spoken and counted ("spoke", and a board note "TIA said this: you set it"). No question. */
 export async function closeSpeakStep(ctx) {
   if (!closeBase) return { status: 'not-run', code: 'STEP_1_NOT_RUN' };
   const limit = Math.max(30_000, (ctx.speakByMs ?? 300_000) - (nowOf(ctx) - closeBase.askedAt));   // about five minutes after step 1 was asked
   const before = closeBase.state, wasSetByTy = heartbeatMetrics(before).whySetByTy;
-  const r = await waitFor(ctx, 'TAI to say your Say automation', limit, stateCheck(ctx, (s) => rise(s, before, 'spoke') > 0 && heartbeatMetrics(s).whySetByTy > wasSetByTy));
+  const r = await waitFor(ctx, 'TIA to say your Say automation', limit, stateCheck(ctx, (s) => rise(s, before, 'spoke') > 0 && heartbeatMetrics(s).whySetByTy > wasSetByTy));
   const cur = r.state ?? before, now = heartbeatMetrics(cur, nowOf(ctx));
   const m = { spokeRose: rise(cur, before, 'spoke'), boardedRose: rise(cur, before, 'boarded'), droppedByStopRose: rise(cur, before, 'droppedByStop'), setByTyRose: now.whySetByTy - wasSetByTy, waitedMs: Math.round(r.waitedMs), spoke: now.spoke, whySetByTy: now.whySetByTy };
   if (r.ok) return { status: 'pass', code: 'SAY_AUTOMATION_SPOKEN_AND_COUNTED', metrics: m };
@@ -208,7 +208,7 @@ export async function closeWakeStep(ctx) {
   put(m, 'wakeGapMs', num(cur?.heartbeat?.gapMs));
   return r.ok ? { status: 'pass', code: m.lastReasonWake ? 'WAKE_BEAT_SEEN' : 'WAKE_BEAT_SEEN_NOT_LAST', metrics: m } : { status: 'fail', code: 'WAKE_BEAT_NOT_SEEN', metrics: m };
 }
-export const ASK_CLOSE_NOTIFICATION = 'Heartbeat, step 3 (under a minute): if a TAI notification appeared during this part (the banner, or in Notification Centre), click it so LocAI opens Today, then answer y. If none appeared, answer n.';
+export const ASK_CLOSE_NOTIFICATION = 'Heartbeat, step 3 (under a minute): if a TIA notification appeared during this part (the banner, or in Notification Centre), click it so LocAI opens Today, then answer y. If none appeared, answer n.';
 export async function closeNotificationStep(ctx) {
   const s0 = await readState(ctx);
   if (s0.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };

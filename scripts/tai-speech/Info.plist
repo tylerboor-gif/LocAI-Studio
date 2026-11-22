@@ -5,7 +5,7 @@
   <key>CFBundleIdentifier</key><string>local.locai.tai-speech-helper</string>
   <key>CFBundleName</key><string>LocAI TAI Speech Helper</string>
   <key>CFBundleShortVersionString</key><string>6.8.3</string>
-  <key>NSMicrophoneUsageDescription</key><string>LocAI TAI listens only while you have started a Live Session, to transcribe your speech on this Mac. Audio is not stored or sent anywhere.</string>
-  <key>NSSpeechRecognitionUsageDescription</key><string>LocAI TAI recognizes your speech on this Mac during a Live Session you started.</string>
+  <key>NSMicrophoneUsageDescription</key><string>TIA listens only while you have started a Live Session, to transcribe your speech on this Mac. Audio is not stored or sent anywhere.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>TIA recognizes your speech on this Mac during a Live Session you started.</string>
 </dict>
 </plist>

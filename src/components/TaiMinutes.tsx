@@ -52,7 +52,7 @@ export function ScribeStrip({ onOpenMinutes, now: nowOverride }: { onOpenMinutes
         </button>
       ) : <span className="taui-scribe-readout is-passive" title={head}><span className="taui-scribe-head">{head}</span></span>}
       {s.warning && ticking && <span className="tai-chip" data-state="ask" title={s.warning}>Heads up</span>}
-      {ticking && <button type="button" className="locai-pill tai-pill-tertiary taui-scribe-stop" data-scribe-action="stop" disabled={s.phase === 'stopping'} title="Stop taking minutes (or say “TAI, that’s a wrap”)" onClick={() => void stopScribe()}>Stop</button>}
+      {ticking && <button type="button" className="locai-pill tai-pill-tertiary taui-scribe-stop" data-scribe-action="stop" disabled={s.phase === 'stopping'} title="Stop taking minutes (or say “TIA, that’s a wrap”)" onClick={() => void stopScribe()}>Stop</button>}
       {s.phase === 'done' && s.minutes && onOpenMinutes && <button type="button" className="locai-pill tai-pill-tertiary" data-scribe-action="open" onClick={() => onOpenMinutes(s.minutes!.id)}>Open</button>}
       {(s.phase === 'done' || s.phase === 'cancelled' || s.phase === 'error') && <button type="button" className="locai-pill tai-pill-tertiary" data-scribe-action="dismiss" aria-label="Dismiss" onClick={dismissScribe}>Dismiss</button>}
       {open && ticking && <ScribePreview onClose={() => setOpen(false)} />}
@@ -88,7 +88,7 @@ export function ScribePreview({ onClose, segments: injected, title = 'Live trans
   for (let i = first; i < last; i++) rows.push(<SegmentRow key={segs[i].seq} seg={segs[i]} top={i * ROW} />);
   return (
     <section id={injected ? undefined : 'taui-scribe-preview'} className="taui-scribe-pane" aria-label={injected ? title : 'Live meeting transcript'} data-scribe-preview>
-      <header><strong>{title}</strong><span className="tai-fine">{segs.length.toLocaleString('en-US')} segments · kept in TAI’s storage</span>
+      <header><strong>{title}</strong><span className="tai-fine">{segs.length.toLocaleString('en-US')} segments · kept in TIA’s storage</span>
         <button type="button" className="locai-pill tai-pill-tertiary" onClick={onClose}>Close</button></header>
       <div ref={box} className="taui-scribe-scroll" style={{ height: VIEW }} onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - ROW; setTop(el.scrollTop); }}>
         {segs.length === 0 ? <p className="tai-fine taui-scribe-empty">Nothing finalized yet. Words appear once the recognizer settles them.</p>
@@ -149,7 +149,7 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
             <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setMoving(false)}>Cancel</button></span>}
         {retained ? <button type="button" className="locai-pill tai-pill-tertiary" data-minutes-action="transcript" aria-expanded={!!full} title={transcript}
             onClick={() => { if (full) setFull(null); else void loadTranscript(m.provenance.transcriptId).then(t => setFull(t?.segments ?? [])); }}>{full ? 'Hide transcript' : 'Full transcript'}</button>
-          : transcript && <span className="tai-chip is-passive" title="The raw transcript is kept in TAI’s own storage under your retention setting">{transcript}</span>}
+          : transcript && <span className="tai-chip is-passive" title="The raw transcript is kept in TIA’s own storage under your retention setting">{transcript}</span>}
         {record.notes?.outcome === 'sent' && <span className="tai-chip" data-state="ready">In Notes</span>}
       </div>
       {!notes?.ready && notes?.reason && <p className="tai-fine taui-minutes-recipe">Recipe: in Shortcuts, make “{NOTES_SHORTCUT}” in your TAI folder: Receive Text → If there’s no input: Stop and Respond → Create Note with Shortcut Input → Stop and Output “Saved”. Turn on Provide Output.</p>}
@@ -221,12 +221,12 @@ export function TaiMinutesSettings({ cloudAvailable }: { cloudAvailable: boolean
       <div className="taui-minutes-setting">
         <span className="taui-minutes-label">Take minutes</span>
         {live(s) ? <button type="button" className="locai-pill" onClick={() => void stopScribe()}>Stop taking minutes</button>
-          : <button type="button" className="locai-pill tai-pill-primary" disabled={s.phase === 'writing'} title={s.phase === 'writing' ? 'The last minutes are still being written' : 'Start listen-only meeting capture (or say “TAI, take minutes”)'} onClick={() => void startScribe({ origin: 'tap' })}>Take minutes</button>}
+          : <button type="button" className="locai-pill tai-pill-primary" disabled={s.phase === 'writing'} title={s.phase === 'writing' ? 'The last minutes are still being written' : 'Start listen-only meeting capture (or say “TIA, take minutes”)'} onClick={() => void startScribe({ origin: 'tap' })}>Take minutes</button>}
       </div>
       <label className="taui-minutes-setting" data-minutes-setting="project"><span className="taui-minutes-label">Minutes project</span>
         <input value={project} maxLength={80} onChange={e => setProject(e.target.value)} onBlur={() => set({ project: project.trim() || 'Meetings' })} onKeyDown={e => { if (e.key === 'Enter') set({ project: project.trim() || 'Meetings' }); }} /></label>
       {choice('Keep raw transcripts for', p.transcriptRetentionDays, TRANSCRIPT_RETENTION_DAYS, retentionLabel, v => set({ transcriptRetentionDays: v }), 'retention')}
-      <p className="tai-fine">Only raw meeting transcripts expire, in TAI’s own storage. Minutes, Projects, Hub and Gallery never do.</p>
+      <p className="tai-fine">Only raw meeting transcripts expire, in TIA’s own storage. Minutes, Projects, Hub and Gallery never do.</p>
       {/* v6.8.8 Gate C: these two switches are the shared Toggle (they were raw checkboxes); the same stored settings. */}
       {cloudAvailable ? <SettingRow data-minutes-setting="polish" label="Polish minutes with Apple Cloud"
           control={<Toggle label="Polish minutes with Apple Cloud" checked={p.polishWithAppleCloud} onChange={on => set({ polishWithAppleCloud: on })} />} />

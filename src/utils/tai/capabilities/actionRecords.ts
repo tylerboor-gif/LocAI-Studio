@@ -85,18 +85,18 @@ export const actionRecords = (): readonly ActionRecord[] => readSafe();
  */
 export function beginAction(r: Omit<ActionRecord, 'pageId' | 'outcome' | 'outcomeAt' | 'detail'>): ActionRecord {
   let list: ActionRecord[];
-  try { list = read(); } catch (e) { throw new ActionIntentError(`TAI's action records could not be read (${String((e as Error)?.message ?? e).slice(0, 80)}).`); }
+  try { list = read(); } catch (e) { throw new ActionIntentError(`TIA's action records could not be read (${String((e as Error)?.message ?? e).slice(0, 80)}).`); }
   const existing = list.find(x => x.actionId === r.actionId);
   if (existing) throw new DuplicateActionError(existing);
   const rec: ActionRecord = { ...r, pageId: PAGE, outcome: null, outcomeAt: null, detail: null };
-  try { write([...list, rec]); } catch (e) { throw new ActionIntentError(`TAI's action record could not be saved (${String((e as Error)?.message ?? e).slice(0, 80)}).`); }
+  try { write([...list, rec]); } catch (e) { throw new ActionIntentError(`TIA's action record could not be saved (${String((e as Error)?.message ?? e).slice(0, 80)}).`); }
   // Read back: another tab may have claimed the same id between our read and write (storage is per origin).
   const back = readSafe().filter(x => x.actionId === r.actionId);
   if (back.length !== 1 || back[0].activityId !== rec.activityId) {
     const other = back.find(x => x.activityId !== rec.activityId);
     try { write(readSafe().filter(x => !(x.actionId === r.actionId && x.activityId === rec.activityId))); } catch { /* leave it; it reads as uncertain, never as done */ }
     if (other) throw new DuplicateActionError(other);
-    throw new ActionIntentError("TAI's action record could not be confirmed after saving.");
+    throw new ActionIntentError("TIA's action record could not be confirmed after saving.");
   }
   running.add(r.actionId);
   return rec;

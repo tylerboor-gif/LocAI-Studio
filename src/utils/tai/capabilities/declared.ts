@@ -150,7 +150,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
   { id: 'sense.desk.look', title: 'Look at your desk', description: 'While the Desk Lab is on: one picture of the desk, or of one object on it, when you ask about it or hand it to TIA. Read on this Mac and discarded after TIA answers.', method: 'native-sense',
     binding: { app: 'senses', module: 'handPose', op: 'desk', handler: 'sense.desk.look' }, inputs: { type: 'object', fields: [{ name: 'kind', kind: 'enum', required: true, description: 'one object or the whole desk', choices: ['object', 'desk'] }] }, outputs: { type: 'file', mime: 'image/png' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
-    readinessFrom: { kind: 'native', app: 'senses', module: 'handPose' }, consentFrom: { kind: 'card', card: 'the Desk Lab’s switch “Let TAI see the desk while the Desk Lab is on”' }, switchFrom: 'not-switchable' },
+    readinessFrom: { kind: 'native', app: 'senses', module: 'handPose' }, consentFrom: { kind: 'card', card: 'the Desk Lab’s switch “Let TIA see the desk while the Desk Lab is on”' }, switchFrom: 'not-switchable' },
   { id: 'desk.highlight', title: 'Point out an object on your desk', description: 'While the Desk Lab is on: TIA outlines one numbered object on the camera picture. Nothing on your Mac changes.', method: 'host-rule',
     binding: { handler: 'desk.highlight' }, inputs: { type: 'object', fields: [{ name: 'number', kind: 'string', required: true, description: 'The object’s number tag.', maxChars: 2 }] }, outputs: { type: 'text', maxChars: 80 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
@@ -207,7 +207,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
   { id: 'memory.remember', title: 'Remember something', description: 'Saves what you ask TIA to remember to her one memory on this Mac.', method: 'memory',
     binding: { handler: 'memory.remember' }, inputs: { type: 'text', maxChars: 2000 }, outputs: { type: 'none' },
-    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete it in TAI memory.' }, provenance: code,
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete it in TIA memory.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'not-switchable' },
   // ── cloud lanes (brains, not tools: never offered to a model, never in tool cards) ──
   { id: 'cloud.apple-cloud', title: 'Think harder with Apple Cloud', description: 'Sends one turn to Apple Private Cloud Compute through your “TAI Cloud” shortcut.', method: 'cloud-lane',

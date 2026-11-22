@@ -25,7 +25,7 @@ const offEvidence = (reason: string) => `${reason} Nothing was retrieved; do not
 export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling; capabilityFacts?: () => readonly import('./contracts').CapabilityFact[] }): TaiResponder {
   const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain, getSampling: opts.getSampling, capabilityFacts: opts.capabilityFacts });
   const ask = (name: string, args: Record<string, unknown>, context: TaiResponderContext) => requestToolApproval({ name, args,
-    provider: 'tai-local', providerLabel: 'TAI · local Qwen · read only / $0 model charge', signal: context.signal });
+    provider: 'tai-local', providerLabel: 'TIA · local Qwen · read only / $0 model charge', signal: context.signal });
   const card = (name: string, context: TaiResponderContext) => async (_c: unknown, args: Record<string, unknown>): Promise<ApprovalAnswer> => { const a = await ask(name, args, context); return { approved: a.approved, args: a.args, by: 'owner (approval card)' }; };
   return { ...base, get model() { return base.model; }, async respond(text, context) {
     // v6.8.5.1: a look turn is about the one image the owner shared; no keyword retrieval or Governor advice rides on it.

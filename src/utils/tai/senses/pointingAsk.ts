@@ -138,7 +138,7 @@ export function withPointingAsk<T extends TaiResponder>(responder: T, deps: Poin
           return responder.respond(text, context);
         }
         const rule = lookClarificationAnswer(text);
-        if (rule === 'cancel') return say('Okay.', 'You dropped the question TAI asked about; nothing was looked at.');
+        if (rule === 'cancel') return say('Okay.', 'You dropped the question TIA asked about; nothing was looked at.');
         let refers: PointingRefersTo = rule === 'screen' ? 'screen' : rule === 'camera' ? 'holding' : 'nothing', by = rule ? 'rule' : 'model';
         if (!rule) {
           noteTurnPath(id, 'slow');
@@ -157,7 +157,7 @@ export function withPointingAsk<T extends TaiResponder>(responder: T, deps: Poin
           return responder.respond(text, context);
         }
         // TAI's last reply, or nothing: the conversation carries on as an ordinary turn (the question and the ask are in it).
-        context.onRoute?.({ tier: 'rules', reason: refers === 'last-reply' ? `Your answer to “${POINTING_ASK_LINE}” was read as being about TAI's last reply; nothing was looked at.` : `Your answer to “${POINTING_ASK_LINE}” named nothing to look at (${by}); nothing was looked at.` } as import('../sessionProtocol').TaiTurnRoute);
+        context.onRoute?.({ tier: 'rules', reason: refers === 'last-reply' ? `Your answer to “${POINTING_ASK_LINE}” was read as being about TIA's last reply; nothing was looked at.` : `Your answer to “${POINTING_ASK_LINE}” named nothing to look at (${by}); nothing was looked at.` } as import('../sessionProtocol').TaiTurnRoute);
         return responder.respond(text, context);
       }
     }
@@ -178,7 +178,7 @@ export function withPointingAsk<T extends TaiResponder>(responder: T, deps: Poin
     }
     pending = { question: text.trim(), lastReply, sessionId: session, until: now() + POINTING_ASK_TTL_MS };
     return say(POINTING_ASK_LINE, lastReply
-      ? 'A pointing question that is not about what TAI just said, with the Desk Lab off: LocAI asked what you meant. Nothing was turned on.'
+      ? 'A pointing question that is not about what TIA just said, with the Desk Lab off: LocAI asked what you meant. Nothing was turned on.'
       : 'A pointing question with nothing said yet in this conversation and the Desk Lab off: LocAI asked what you meant. Nothing was turned on, and the earlier conversation was not used to answer it.');
   };
   return wrapped;

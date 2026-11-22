@@ -36,8 +36,6 @@ export const PERSONA_RECORD = Object.freeze({
   wakePhrases: Object.freeze(['Hey TIA', 'TIA']) as readonly string[],
   /** The defaults before item 10. A saved wake setup that is exactly these is read as the new defaults. */
   formerWakePhrases: Object.freeze(['Hey TAI', 'TAI']) as readonly string[],
-  /** The phrase the wake test arms with by default. */
-  wakeTestPhrase: 'Hey TIA',
 });
 
 /** Every lower-case spelling that means her, by either name. */

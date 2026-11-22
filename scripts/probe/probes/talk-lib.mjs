@@ -29,7 +29,7 @@ export const T1_FIRST = 'What is the difference between', T1_REST = 'a violin an
 export const WHERE_SWITCH = 'LocAI › Hub › Test Lab › What TIA can do › Discover capabilities › The Hub';
 export const OWNER_TIME = 'Expected owner time: about five minutes (two of them waiting in silence). No spend.';
 export const ASK = [
-  'Talk part. Do these in order, out loud, waiting for TAI to finish before the next:',
+  'Talk part. Do these in order, out loud, waiting for TIA to finish before the next:',
   `1. In ${WHERE_SWITCH}, make sure the switch is OFF. Turn the Desk Lab off.`,
   '2. In LocAI › Hub › Test Lab, choose Qwen + Apple Intelligence and start a new voice conversation.',
   `3. Say: "${T1_FIRST}", stop for about two seconds, then say: "${T1_REST}?"`,
@@ -37,7 +37,7 @@ export const ASK = [
   `5. Say: "${TALK[2].text}."`,
   '6. Say nothing for two full minutes (leave the conversation on).',
   `7. Say: "${TALK[3].text}?"`,
-  '8. When TAI has answered, come back here.',
+  '8. When TIA has answered, come back here.',
 ].join('\n');
 
 const words = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/\bwhat's\b/g, 'what is').replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);

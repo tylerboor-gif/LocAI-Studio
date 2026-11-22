@@ -140,7 +140,8 @@ await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.trigger_or
   bindTurnOrigin('trig-run-1', { kind: 'trigger', triggerId: 'trg-1', name: 'Morning', allowCloud: false, approve: async (c) => { filed.push(c.id); return { approved: false, by: 'unattended (trigger): pending approval filed' }; } });
   const create = await dispatchCapability({ id: 'sense.calendar.create', args: { title: 'T', start: '2026-11-05T09:00:00.000Z', end: '2026-11-05T09:30:00.000Z', notes: '' }, requestedBy: 'system', turnId: 'trig-run-1', approve: async () => ({ approved: true }) });
   assert.equal(create.status, 'declined'); assert.deepEqual(filed, ['sense.calendar.create'], 'filed as pending, never approved'); assert.equal(writes.length, 0);
-  assert.match(create.reason, /waiting for you in TAI Activity/);
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.match(create.reason, /waiting for you in TIA Activity/);
   const look = await dispatchCapability({ id: 'sense.look', args: { source: 'camera' }, requestedBy: 'system', turnId: 'trig-run-1', readinessCheckedByBinding: true, exec: async () => ({ value: 'x' }) });
   assert.equal(look.status, 'refused'); assert.match(look.reason, /never runs unattended/);
   await new Promise(r => setTimeout(r, 5));

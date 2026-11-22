@@ -56,7 +56,7 @@ export async function inspection(ctx) {
   const page = await ensureDummyWindow(ctx);
   if (page.code) return { status: 'not-run', code: page.code };
   const since = Date.now();
-  const a = answer(await ctx.ask('The dummy page is open in LocAI\'s practice Chrome. In LocAI: Test Lab → Native capabilities → Select dummy page → Capture & ask TAI and check the answer. Capture again and press Stop & discard while it works. Answer right, and did Stop end it? (y/n/s)'));
+  const a = answer(await ctx.ask('The dummy page is open in LocAI\'s practice Chrome. In LocAI: Test Lab → Native capabilities → Select dummy page → Capture & ask TIA and check the answer. Capture again and press Stop & discard while it works. Answer right, and did Stop end it? (y/n/s)'));
   const events = (await collect(ctx, since)).filter(r => String(r.runId).startsWith('inspect-'));
   return judged(a, events, classifyInspection, 'OWNER_NATIVE_INSPECTION_FAILED');
 }
@@ -65,7 +65,7 @@ export async function execution(ctx) {
   const page = await ensureDummyWindow(ctx);
   if (page.code) return { status: 'not-run', code: page.code };
   const since = Date.now();
-  const a = answer(await ctx.ask('Same page: Select dummy page, then Approve five dummy steps & run and let go of the mouse (TAI waits until you do); press Stop once mid-run, then Inspect & resume. All 5 changes on the dummy page and nothing repeated? (y/n/s)'));
+  const a = answer(await ctx.ask('Same page: Select dummy page, then Approve five dummy steps & run and let go of the mouse (TIA waits until you do); press Stop once mid-run, then Inspect & resume. All 5 changes on the dummy page and nothing repeated? (y/n/s)'));
   const events = (await collect(ctx, since)).filter(r => !String(r.runId).startsWith('inspect-'));
   return judged(a, events, classifyExecution, 'OWNER_NATIVE_EXECUTION_FAILED');
 }

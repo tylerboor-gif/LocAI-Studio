@@ -70,10 +70,11 @@ const runsOf = async (id: string) => (await triggersView()).runs.filter(r => r.t
 const notices = async (id: string) => (await triggerNotices('next')).filter(n => n.triggerId === id);
 
 await provesAsync({ ...C, id: 'v6873.d4.say_validated_through_the_same_store', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'triggers.mjs validateTrigger (say) → POST /tai/triggers/save; new automations start paused' }, async () => {
-  assert.equal(validateTrigger({ name: 'x', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: '   ' } }).error, 'Write what TAI should say.');
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.equal(validateTrigger({ name: 'x', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: '   ' } }).error, 'Write what TIA should say.');
   const ok = validateTrigger({ name: 'x', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: `Stand\u0007 up ${'a'.repeat(500)}` } }).trigger!;
   assert.equal(ok.action.kind, 'say'); assert.equal(ok.action.text.length, 400, 'at most 400 characters'); assert.doesNotMatch(ok.action.text, /\u0007/, 'control characters removed');
-  await assert.rejects(saveTrigger({ name: 'Empty', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: '' } } as never), /Write what TAI should say/);
+  await assert.rejects(saveTrigger({ name: 'Empty', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: '' } } as never), /Write what TIA should say/);
   const v = await saveTrigger({ name: 'Stand up', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: 'Stand up.' } } as never);
   const t = v.triggers.find(x => x.name === 'Stand up')!;
   assert.deepEqual(t.action, { kind: 'say', text: 'Stand up.' }); assert.equal(t.enabled, false, 'a new automation starts paused, like every other');

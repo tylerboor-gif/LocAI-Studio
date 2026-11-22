@@ -20,7 +20,7 @@ export const CLOSURE_QUESTIONS: ReadonlyArray<{ id: string; text: string }> = [
   { id: 'bargein.qwen-apple', text: 'Qwen + Apple Intelligence: talking over TIA stopped her audibly.' },
   { id: 'no-self-interrupt', text: 'TIA never interrupted herself while you stayed silent.' },
   { id: 'live-apply', text: 'Apply and Revert took effect during a session with no reload, no restart and no microphone reconnection.' },
-  { id: 'navigation', text: 'TAI Companion ↔ TAI Tuning kept the same session, transcript, TAI and visual settings.' },
+  { id: 'navigation', text: 'TIA Companion ↔ TIA Tuning kept the same session, transcript, TIA and visual settings.' },
   { id: 'persistence', text: 'A saved calibration came back after restarting LocAI.' },
 ];
 

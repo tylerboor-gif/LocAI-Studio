@@ -71,7 +71,7 @@ export async function saveTaiTranscript(s:TaiSessionV1,at=Date.now(),evidence?:T
   await idbAtomicUpdate([INDEX,LOOK_MEDIA_INDEX],values=>{
     const index=decode(values[INDEX]);if(!index.preferences.enabled||index.deletedIds.includes(s.sessionId))return{};
     const first=s.turns.find(t=>t.role==='user');
-    const entry:TaiHistoryEntry={id:s.sessionId,title:first?.role==='user'?first.text.slice(0,96):'TAI conversation',mode:s.mode,startedAt:s.startedAt,updatedAt:at,bytes,state:s.state};
+    const entry:TaiHistoryEntry={id:s.sessionId,title:first?.role==='user'?first.text.slice(0,96):'TIA conversation',mode:s.mode,startedAt:s.startedAt,updatedAt:at,bytes,state:s.state};
     index.entries=[entry,...index.entries.filter(e=>e.id!==s.sessionId)];
     const writes:Record<string,IdbValue|null>={[key(s.sessionId)]:encoded};prune(index,at,writes);media=pruneMedia(values[LOOK_MEDIA_INDEX],index,at,writes);saved=index.entries.some(e=>e.id===s.sessionId);writes[INDEX]=JSON.stringify(index);return writes;
   });if(saved)changed();if(media)notifyLookMediaChanged();return saved;

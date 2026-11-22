@@ -39,7 +39,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   const sources = () => [
     { id: 'drop', kind: 'drop', consent: 'owner-provided', readiness: exchangeDir ? 'ready' : 'unavailable', detail: '' },
     { id: 'screen', kind: 'screen', consent: 'each-capture', readiness: 'ready', detail: '' },
-    { id: 'camera', kind: 'camera', consent: 'owner-initiated-only', readiness: camera.length ? 'built-not-enabled' : 'not-applicable', detail: camera.length ? 'Built; TAI cannot use the camera on his own. Only your camera smoke or Look click takes one still.' : 'No camera is connected.' },
+    { id: 'camera', kind: 'camera', consent: 'owner-initiated-only', readiness: camera.length ? 'built-not-enabled' : 'not-applicable', detail: camera.length ? 'Built; TIA cannot use the camera on her own. Only your camera smoke or Look click takes one still.' : 'No camera is connected.' },
   ];
   const screenPermission = behave.has('screen-denied') ? 'not-granted' : 'granted';
   const counters = { cameraStills: 0, cameraFrames: 0, cameraLooks: 0, screenLooks: 0 };
@@ -62,7 +62,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return { text: target.startsWith('window') ? 'Fixture window: Build succeeded' : 'Fixture display text', width: 1920, height: 1080 };
     }
     if (id === 'camera') {
-      if (!(FIXTURE_TAI_CAMERA_USE || args.purpose === CAMERA_SMOKE_PURPOSE || args.purpose === CAMERA_LOOK_PURPOSE)) throw { code: 'refused', message: 'TAI cannot use the camera on his own. Only the owner\'s camera smoke or Look click can take one still.', cls: 'refused' };
+      if (!(FIXTURE_TAI_CAMERA_USE || args.purpose === CAMERA_SMOKE_PURPOSE || args.purpose === CAMERA_LOOK_PURPOSE)) throw { code: 'refused', message: 'TIA cannot use the camera on her own. Only the owner\'s camera smoke or Look click can take one still.', cls: 'refused' };
       if (!camera.length) throw { code: 'unavailable', message: 'No camera is connected.', cls: 'unavailable' };
       // v6.8.6.4 Gate 4 (TAI12), twin of CameraSource.device: a chosen camera that disappeared is reported, never replaced.
       if (args.deviceId && !camera.some(c => c.id === String(args.deviceId))) throw { code: 'unavailable', message: "The camera you chose is no longer connected, so I didn't switch to another one. Nothing was captured.", cls: 'unavailable' };
@@ -213,7 +213,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.op === 'deleteCreated') {
         if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
         if (typeof a.consentRef !== 'string') return call.fail('consent', 'Deleting an event needs the owner’s confirmation.', 'refused');
-        if (!ownedId(a.eventId)) return call.fail('not-found', 'That event is not one TAI created, so it was not touched.', 'invalid');
+        if (!ownedId(a.eventId)) return call.fail('not-found', 'That event is not one TIA created, so it was not touched.', 'invalid');
         const i = created.findIndex(x => x.eventId === a.eventId);
         delete createdIds[a.eventId];
         if (i < 0) { persist(); return call.finish({ deleted: false, alreadyGone: true, fixture: true }); }
@@ -323,7 +323,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       const grants = Array.isArray(call.args.accounts) ? call.args.accounts : [];
       const { allowed, ambiguous } = mailAllowed(accts, grants);
       if (call.op === 'list') {
-        if (!grants.length) return call.fail('consent', 'No Mail account is switched on for TAI.', 'refused');
+        if (!grants.length) return call.fail('consent', 'No Mail account is switched on for TIA.', 'refused');
         const mode = ['recent', 'unread', 'search'].includes(call.args.mode) ? call.args.mode : 'recent', limit = Math.max(1, Math.min(Number(call.args.limit) || 10, 25));
         const sender = String(call.args.sender ?? '').toLowerCase(), subject = String(call.args.subject ?? '').toLowerCase();
         if (mode === 'search' && !sender && !subject) return call.fail('invalid', 'A mail search needs a sender or a subject.', 'invalid');
@@ -331,7 +331,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         const onlyKind = ['icloud', 'gmail'].includes(call.args.kind) ? call.args.kind : null;
         const since = call.args.since ? Date.parse(call.args.since) : null, until = call.args.until ? Date.parse(call.args.until) : null, dated = since != null || until != null;
         const chosen = allowed.filter(a => !onlyKind || a.kind === onlyKind);
-        if (!chosen.length) { const what = onlyKind === 'icloud' ? 'iCloud' : onlyKind === 'gmail' ? 'Gmail' : 'Mail'; return call.fail('no-authorized-account', ambiguous.length ? `More than one ${what} account exists and none is chosen for TAI, so I didn't read anything.` : `No ${what} account is switched on for TAI, so I didn't read anything.`, 'refused'); }
+        if (!chosen.length) { const what = onlyKind === 'icloud' ? 'iCloud' : onlyKind === 'gmail' ? 'Gmail' : 'Mail'; return call.fail('no-authorized-account', ambiguous.length ? `More than one ${what} account exists and none is chosen for TIA, so I didn't read anything.` : `No ${what} account is switched on for TIA, so I didn't read anything.`, 'refused'); }
         let unread = 0, matched = 0, windowExhausted = false; const out = [], results = [], failures = ambiguous.map(k => `ambiguous-${k}`);
         reads.push(...chosen.map(a => ({ op: 'list', accountId: a.id })));   // which accounts a read touched (ids only), for tests
         for (const a of chosen) {
@@ -357,7 +357,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (!refAccount || !Number.isFinite(mi) || !grants.length) return call.fail('invalid', 'Which message? Ask for your recent mail first.', 'invalid');
         const a = accts.find(x => x.id === refAccount);   // by identity, never by position
         if (!a) return call.fail('invalid', 'That message reference is from before LocAI tracked accounts by identity. Ask for your recent mail again.', 'invalid');
-        if (!allowed.some(x => x.id === a.id)) return call.fail('consent', "That message is in an account you haven't switched on for TAI.", 'refused');
+        if (!allowed.some(x => x.id === a.id)) return call.fail('consent', "That message is in an account you haven't switched on for TIA.", 'refused');
         const m = (inbox[a.box] ?? []).find(x => x.id === mi);
         if (!m) return call.fail('not-found', 'That message is no longer in the inbox.', 'invalid');
         return call.finish({ ref: call.args.ref, account: a.kind, accountId: `acct:${a.id}`, accountName: a.name, subject: m.subject, from: m.from, body: m.body, truncated: false, date: iso(now() - m.at * 3600000), fixture: true });

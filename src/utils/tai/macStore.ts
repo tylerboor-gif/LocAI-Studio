@@ -59,7 +59,7 @@ const KV_PREFIXES = ['tai:transcript', 'tai:media:'];
 export async function startMacStore(opts: { fetch?: Fetch; timeoutMs?: number } = {}): Promise<MacStoreStart> {
   if (opts.fetch) fetchImpl = opts.fetch;
   try {
-    const timed = <T,>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, j) => setTimeout(() => j(new Error('TAI’s store on the Mac did not answer in time')), opts.timeoutMs ?? 4000))]);
+    const timed = <T,>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, j) => setTimeout(() => j(new Error('TIA’s store on the Mac did not answer in time')), opts.timeoutMs ?? 4000))]);
     const status = await timed(call<{ import: { verified?: boolean } | null }>('status'));
     let result: MacStoreStart = { onMac: true };
     if (!status.import?.verified) {
@@ -75,7 +75,7 @@ export async function startMacStore(opts: { fetch?: Fetch; timeoutMs?: number } 
     attachMacPrefs(all, (key, value) => { void call('prefs/set', { key, value }).catch(() => undefined); });
     onMac = true;
     return result;
-  } catch (e) { return { onMac: false, reason: `TAI’s store on the Mac is not reachable (${String((e as Error)?.message ?? e).slice(0, 120)}); using the browser copy for now.` }; }
+  } catch (e) { return { onMac: false, reason: `TIA’s store on the Mac is not reachable (${String((e as Error)?.message ?? e).slice(0, 120)}); using the browser copy for now.` }; }
 }
 export function resetMacStoreForTests(): void { onMac = false; fetchImpl = (...a) => fetch(...a); }
 export { macPrefsAttached };

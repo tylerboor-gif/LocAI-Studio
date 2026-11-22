@@ -26,7 +26,8 @@ const LOCAL_MODES = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', '
 const MODE_LABEL: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelligence', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-local': 'Local Apple voice', macgpt: 'MacGPT · Apple voice' };
 /** v6.8.5.1 — the areas that exist. Each mounts only while it is open, so only the open area reads anything.
  *  v6.8.8 Gate A item 9 (Ty's ruling, 11-22): her spaces read TIA (TIA Voice, TIA Activity, "Test Lab · TIA settings").
- *  "Saying “TAI…”" in the talk-over help stays: LocAI Voice's talk-over names (BargeIn.swift) do not include "TIA" yet.
+ *  v6.8.8 Gate A2 (item 9, Ty 11-22): the talk-over help says "Saying “TIA…”": LocAI Voice's talk-over names
+ *  (BargeIn.swift addressNames) now take her spellings from the persona record.
  *  v6.8.6.3 Stage 2 Gate C: the Test Lab header pills choose the area (TAI Voice · What TIA can do · TAI Activity · TAI
  *  Diagnostics · Native capabilities). This view no longer has its own area row: Personality is chosen from TAI's
  *  siderail (Conversation style), saved Appearance lives in the TAI Companion's graphics fold, and the "Senses" and
@@ -40,7 +41,7 @@ const AREAS: Array<{ id: TuningArea; title: string; lede: string }> = [
   { id: 'capabilities', title: 'What TIA can do', lede: 'Everything TIA can do for you, how each one runs, what leaves this Mac and how it is approved. Switch any of them off, or let TIA decide when to look things up herself.' },
   { id: 'activity', title: 'TIA Activity', lede: 'Your conversations, actions and their receipts. Practice a parking booking from the Actions panel; simulated activity is clearly marked. Model costs stay in the Global Ledger.' },
   { id: 'allowed', title: 'What TIA may do without asking', lede: 'Everything TIA may do on her own, each with its own switch. She asks before doing anything else.' },
-  { id: 'native', title: 'Native capabilities', lede: "What TIA can sense on this Mac, what macOS allows, and what you've switched on. Remote access to TAI from your phone is here too." },
+  { id: 'native', title: 'Native capabilities', lede: "What TIA can sense on this Mac, what macOS allows, and what you've switched on. Remote access to TIA from your phone is here too." },
   { id: 'desk-lab', title: 'Desk Lab', lede: 'Your workbench for hand tracking on the desk. Pick a camera, press Start, and watch exactly the frames Apple Vision analyzes with the joints it finds. Nothing is saved, nothing leaves this Mac, and TIA has no access.' },
 ];
 
@@ -140,7 +141,7 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
       setTuning(next);
       if (action === 'apply' || action === 'defaults' || action === 'revert') tuningSession.setDraft(null);
       const uses = next.native ? ` LocAI Voice now uses revision ${next.native.appliedRevision}${next.native.pending ? ' once you pause' : ''}.` : ' LocAI Voice is not running; it receives these values when a local voice session starts.';
-      setNotice({ kind: 'ok', text: action === 'save' ? 'Calibration saved. LocAI uses it again after a restart.' : action === 'revert' ? `Previous values restored.${uses}` : action === 'defaults' ? `Recommended values restored.${uses}` : `Applied without restarting TAI or the microphone.${uses}` });
+      setNotice({ kind: 'ok', text: action === 'save' ? 'Calibration saved. LocAI uses it again after a restart.' : action === 'revert' ? `Previous values restored.${uses}` : action === 'defaults' ? `Recommended values restored.${uses}` : `Applied without restarting TIA or the microphone.${uses}` });
     } catch (e) { if (mounted.current) setNotice({ kind: 'error', text: String((e as Error).message ?? e) }); }
     finally { if (mounted.current) setBusy(null); }
   };
@@ -225,7 +226,7 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
               <button type="button" className="btn btn-ghost" data-ttune-action="discard" disabled={!dirty || !!busy} onClick={() => tuningSession.setDraft(null)}>Discard changes</button>
               <button type="button" className="btn btn-ghost" data-ttune-action="revert" disabled={legacy || !tuning?.previous || !!busy} title={tuning?.previous ? 'Return to the values in use before the last change' : 'Nothing applied yet in this LocAI session'} onClick={() => void run('revert')}>Revert</button>
               <button type="button" className="btn btn-ghost" data-ttune-action="defaults" disabled={legacy || !!busy || (!!tuning?.activeIsDefault && !dirty)} onClick={() => void run('defaults')}>Restore defaults</button>
-              <button type="button" className="btn btn-ghost" data-ttune-action="save" disabled={legacy || !tuning || dirty || !!busy || !!tuning?.activeIsSaved} title={dirty ? 'Apply first: Save keeps the values TAI is using' : tuning?.activeIsSaved ? 'Already saved' : 'Use these values again after LocAI restarts'} onClick={() => void run('save')}>{busy === 'save' ? 'Saving…' : 'Save calibration'}</button>
+              <button type="button" className="btn btn-ghost" data-ttune-action="save" disabled={legacy || !tuning || dirty || !!busy || !!tuning?.activeIsSaved} title={dirty ? 'Apply first: Save keeps the values TIA is using' : tuning?.activeIsSaved ? 'Already saved' : 'Use these values again after LocAI restarts'} onClick={() => void run('save')}>{busy === 'save' ? 'Saving…' : 'Save calibration'}</button>
             </div>
             <p className="ttune-applied" role="status" data-ttune-applied>
               {notice ? <span className={notice.kind === 'error' ? 'is-error' : 'is-ok'}>{notice.text}</span>
@@ -382,7 +383,7 @@ function InterruptionPolicyCard({ session, live, onChange }: { session: TaiSessi
       {(['conversational', 'immediate'] as const).map(p => <button key={p} type="button" role="radio" aria-checked={policy === p} data-ttune-policy={p} className={`locai-pill${policy === p ? ' on' : ''}`} onClick={() => choose(p)}>{p === 'conversational' ? 'Conversational' : 'Immediate cutoff'}</button>)}
     </div>
     <p className="ttune-fine">{policy === 'conversational'
-      ? 'Speech TIA cannot tell is for her (someone nearby, an aside) makes TIA finish her sentence and wait, then continue where she paused. Saying "TAI…", "wait", "no", "hold on", "actually…" or "stop" interrupts at once. If the other speech goes on for more than 8 seconds, TIA stops that answer.'
+      ? 'Speech TIA cannot tell is for her (someone nearby, an aside) makes TIA finish her sentence and wait, then continue where she paused. Saying "TIA…", "wait", "no", "hold on", "actually…" or "stop" interrupts at once. If the other speech goes on for more than 8 seconds, TIA stops that answer.'
       : 'Any clear speech over TIA stops her answer, as in v6.8.5.'}</p>
     <details><summary>Decisions on the latest reply</summary><p className="ttune-fine">Detection and a temporary pause do not mean an interruption was accepted. These decisions belong to this reply; no audio or recognized words are stored here.</p><ol>{session.turns.filter(t => t.role === 'assistant').slice(-1).flatMap(t => t.role === 'assistant' ? (t.interruptions ?? []).map((m, i) => <li key={i}>{m.kind}{m.cause ? ` · ${m.cause}` : ''}{m.ms != null ? ` · ${m.ms} ms` : ''} · {new Date(m.at).toLocaleTimeString()}</li>) : [])}</ol></details>
     <p className="ttune-fine" data-ttune-policy-confirmed={confirmed ?? 'none'}>{live ? confirmed === 'unavailable' ? 'This LocAI Voice build has no conversational pause; it behaves as Immediate cutoff until rebuilt.' : confirmed ? `LocAI Voice confirmed: ${confirmed === 'conversational' ? 'Conversational' : 'Immediate cutoff'}.` : 'Sent when the session starts.' : 'Applies when a local voice session starts, and right away to one that is running.'}</p>

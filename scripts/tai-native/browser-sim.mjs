@@ -91,7 +91,7 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
 
     // Window: opened without taking focus, title starts with "TAI · ".
     const st = await call('status');
-    if (st.ok) step('window', !st.result.windowFocused && String(st.result.windowTitle).startsWith('TAI · ') ? 'pass' : 'fail', st.result.windowFocused ? 'WINDOW_TOOK_FOCUS' : String(st.result.windowTitle).startsWith('TAI · ') ? 'OK' : 'TITLE_PREFIX_MISSING', { focused: !!st.result.windowFocused });
+    if (st.ok) step('window', !st.result.windowFocused && String(st.result.windowTitle).startsWith('TIA · ') ? 'pass' : 'fail', st.result.windowFocused ? 'WINDOW_TOOK_FOCUS' : String(st.result.windowTitle).startsWith('TIA · ') ? 'OK' : 'TITLE_PREFIX_MISSING', { focused: !!st.result.windowFocused });
     else step('window', 'fail', 'STATUS_FAILED');
 
     // Excluded fields are listed without a value; the password value never appears.

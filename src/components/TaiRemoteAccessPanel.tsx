@@ -31,7 +31,7 @@ export function TaiRemoteAccessPanel() {
   return (
     <Surface data-tai-remote-access aria-labelledby="tai-remote-h">
       <SurfaceHead id="tai-remote-h" level={2} title="Remote access"
-        help="Talk to TIA from your phone over your own Tailscale network. Only your Tailscale login, on a phone you paired here, can use it, and only for TAI: never Hub, spending, model accounts, settings, Self-Build or files."
+        help="Talk to TIA from your phone over your own Tailscale network. Only your Tailscale login, on a phone you paired here, can use it, and only for TIA: never Hub, spending, model accounts, settings, Self-Build or files."
         actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
       {error && <p role="alert" className="ui-alert" data-smoke-status="fail">{error}</p>}
       {!s ? <p className="ui-note">Reading…</p> : <>
@@ -60,7 +60,7 @@ export function TaiRemoteAccessPanel() {
         <Disclosure title="Set up Tailscale Serve" hint="You run this once" style={{ marginTop: 10 }}>
           <p>LocAI never changes Tailscale. Run the read-only check first (<code>bash scripts/remote/tailscale-probe.sh</code>), then, on this Mac:</p>
           <pre><code>tailscale serve --bg --https=443 http://127.0.0.1:{s.port}</code></pre>
-          <p>That makes Remote TAI reachable only on your tailnet, at your Mac's <code>*.ts.net</code> address, with HTTPS. Never use <code>tailscale funnel</code> (the public internet). To stop: <code>tailscale serve --https=443 off</code>.</p>
+          <p>That makes Remote TIA reachable only on your tailnet, at your Mac's <code>*.ts.net</code> address, with HTTPS. Never use <code>tailscale funnel</code> (the public internet). To stop: <code>tailscale serve --https=443 off</code>.</p>
         </Disclosure>
       </>}
     </Surface>

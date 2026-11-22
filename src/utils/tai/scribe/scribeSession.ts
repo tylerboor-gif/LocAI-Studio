@@ -172,7 +172,7 @@ function queueWrite(seg: ScribeSegment) {
   const id = state.meetingId!;
   writing = writing.then(async () => {
     const batch = pendingWrites.splice(0);
-    if (batch.length) await appendSegments(id, batch).catch(() => { set({ warning: 'Part of the transcript could not be saved to TAI’s storage.' }); });
+    if (batch.length) await appendSegments(id, batch).catch(() => { set({ warning: 'Part of the transcript could not be saved to TIA’s storage.' }); });
   });
 }
 
@@ -254,7 +254,7 @@ let typedCancelUntil = 0;
 let finishing: string | null = null;
 /** A test capture (the smoke panel's power check): however it ends, nothing is kept and no minutes are written. */
 let discardAtEnd = false;
-const HOLD = 'I’m taking minutes right now, so I’m only listening. Say “TAI, that’s a wrap” when you’re done.';
+const HOLD = 'I’m taking minutes right now, so I’m only listening. Say “TIA, that’s a wrap” when you’re done.';
 /** v6.8.6.2 — a Notes save the duplicate guard stopped, waiting for the owner's "yes" (one session, two minutes). */
 const pendingNoteAgain = new Map<string, { body: string; title: string; expiresAt: number }>();
 async function saveNote(body: string, title: string, context: TaiResponderContext, again: boolean): Promise<string> {
@@ -296,7 +296,7 @@ export function withScribe<T extends TaiResponder>(responder: T, deps: { start?:
     if (note) return saveNote(note.body, note.title, context, false);
     const req = scribeStartRequest(text);
     if (!req) return responder.respond(text, context);
-    const reply = 'Taking minutes. Say “TAI, that’s a wrap” when you’re done.';
+    const reply = 'Taking minutes. Say “TIA, that’s a wrap” when you’re done.';
     host(context, reply, 'Start taking minutes (host rule).');
     // v6.8.6.2 Gate B — scribe mode starts as capability `scribe.start` through the governed dispatcher (create, Run
     // freely: the v6.8.6.1 behavior). The phrase, the reply and its timing are unchanged.

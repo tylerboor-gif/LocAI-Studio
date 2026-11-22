@@ -64,7 +64,7 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
   let secondStarted = false;
   const report = (p: Omit<SpeedScriptProgress, 'part' | 'elapsedMs'>) => { const full = { ...p, part, elapsedMs: now() - began }; o.onProgress?.(full); return full; };
   const h = host;
-  if (!h) return report({ done: 0, total, state: 'failed', reason: 'TAI is not open in this window.' });
+  if (!h) return report({ done: 0, total, state: 'failed', reason: 'TIA is not open in this window.' });
   /* v6.8.8 Gate M (item 1): the check's sentences are LocAI's, not Ty's. Cause: TIA's memory kept them as Ty's words
      (sentence 16 came back to Ty on 2026-11-21). A scripted window is open from before the first sentence (so the
      conversation it starts begins inside it) until the part ends or is stopped; the launcher then learns nothing from

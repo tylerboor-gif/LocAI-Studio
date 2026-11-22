@@ -40,7 +40,7 @@ export function DeskObjectsLayer({ session, watch, stage, mirror, marking, onMar
     {!handling && !marking && resting.map(o => { const [x, y] = at([o.box.x + (mirror ? o.box.w : 0), o.box.y]); const selected = o.number === w.selected;
       return <span key={o.number} className={`desk-tag${selected ? ' is-selected' : ''}`} style={{ left: pct(x), top: pct(y) }} data-desk-tag={o.number}>
         <Button size="sm" variant="quiet" disabled={copy} aria-pressed={selected} aria-label={`Object ${tagName(o)}${o.dashed ? ', outline not certain' : ''}`} onClick={() => watch.selectByTag(o.number)}>{tagName(o)}</Button>
-        {w.suggestions[o.number] && !o.name && <Button size="sm" variant="quiet" title="TAI’s suggestion. Tap to accept the name." aria-label={`Name object ${o.number} ${w.suggestions[o.number]}`} onClick={() => watch.acceptSuggestion(o.number)} data-desk-suggestion={o.number}>{w.suggestions[o.number]}?</Button>}
+        {w.suggestions[o.number] && !o.name && <Button size="sm" variant="quiet" title="TIA’s suggestion. Tap to accept the name." aria-label={`Name object ${o.number} ${w.suggestions[o.number]}`} onClick={() => watch.acceptSuggestion(o.number)} data-desk-suggestion={o.number}>{w.suggestions[o.number]}?</Button>}
         {o.number === w.highlight?.number && w.highlight.label && <span className="desk-tag-label" data-desk-highlight-label>{w.highlight.label}</span>}
         {selected && !copy && <Button size="sm" variant="primary" disabled={r.busy} onClick={() => watch.liftSelected(mirror)} data-desk-lift>{r.busy ? 'Lifting…' : 'Lift'}</Button>}
       </span>; })}

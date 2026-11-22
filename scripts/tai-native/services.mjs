@@ -461,10 +461,10 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       // into the local model's single-use slot, exactly as a look's still does; the page then confirms the hash of what it
       // shows before the model can receive it. Nothing is captured here, and bytes the page supplies are never accepted.
       if (app !== 'senses') { json(422, { error: 'Looks come from LocAI Senses.' }); return true; }
-      if (!lookSink) { json(424, { error: 'This launcher has no local vision model; nothing was shown to TAI.', code: 'unsupported-model' }); return true; }
+      if (!lookSink) { json(424, { error: 'This launcher has no local vision model; nothing was shown to TIA.', code: 'unsupported-model' }); return true; }
       const sha256 = String(body?.sha256 ?? ''), lift = /^[0-9a-f]{64}$/.test(sha256) ? lifts.get(sha256) : null;
-      if (!deskRuns || !lift) { json(410, { error: 'That object is no longer on the stage; nothing was shown to TAI.', code: 'lift-gone' }); return true; }
-      if (lift.bytes.length > LOOK_MAX_BYTES) { json(413, { error: 'That cut-out is too large to show TAI.', code: 'too-large' }); return true; }
+      if (!deskRuns || !lift) { json(410, { error: 'That object is no longer on the stage; nothing was shown to TIA.', code: 'lift-gone' }); return true; }
+      if (lift.bytes.length > LOOK_MAX_BYTES) { json(413, { error: 'That cut-out is too large to show TIA.', code: 'too-large' }); return true; }
       const vision = await lookSink.ready();
       if (!vision.ready) { json(409, { error: vision.reason, code: 'vision-not-ready' }); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;

@@ -27,7 +27,7 @@ export function InsightsOverview({ summary, error, reload, visible, open }: Insi
   const view = useMemo(() => (summary ? overviewView(summary, live, { stalls: recentStalls(), currentOsBuild: live?.osBuild ?? null }) : null), [summary, live]);
 
   if (error) return <Gap>{error}</Gap>;
-  if (!view) return <Gap>Reading how TAI is doing…</Gap>;
+  if (!view) return <Gap>Reading how TIA is doing…</Gap>;
   const runButton = (
     <ButtonRow>
       <Button variant="primary" onClick={() => void checkup.start('quick')} disabled={checkup.running || !checkup.status} data-ins-run-checkup>
@@ -42,7 +42,7 @@ export function InsightsOverview({ summary, error, reload, visible, open }: Insi
     return (
       <div className="ins-grid" data-ins-overview data-ins-empty>
         <Surface className="ins-wide">
-          <SurfaceHead title="How is TAI doing?" />
+          <SurfaceHead title="How is TIA doing?" />
           <p>A check-up asks Apple's on-device model and Qwen a fixed set of questions on this Mac (how well each understands you, follows instructions, uses tools and stays fast) and scores the answers. Nothing leaves the Mac. The quick check-up takes {checkup.estimate('quick')}.</p>
           {runButton}{runState}
         </Surface>

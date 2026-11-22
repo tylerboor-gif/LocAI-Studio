@@ -240,7 +240,7 @@ final class CIContextHolder {
 final class CameraSource: ImageSource {
     let id = "camera", kind = "camera", consent = "owner-initiated-only"
     func readiness() -> (state: String, detail: String) {
-        cameraDevices().isEmpty ? ("not-applicable", "No camera is connected.") : ("built-not-enabled", "Built; TAI cannot use the camera on his own. Only your camera smoke or Look click takes one still.")
+        cameraDevices().isEmpty ? ("not-applicable", "No camera is connected.") : ("built-not-enabled", "Built; TIA cannot use the camera on her own. Only your camera smoke or Look click takes one still.")
     }
     private func device(_ args: [String: Any]) throws -> AVCaptureDevice {
         let all = cameraDevices()
@@ -258,7 +258,7 @@ final class CameraSource: ImageSource {
         // and the Look click. The launcher sets the purpose from its consent grant.
         let purpose = args["purpose"] as? String
         guard TAI_CAMERA_USE || purpose == CAMERA_SMOKE_PURPOSE || purpose == CAMERA_LOOK_PURPOSE else {
-            throw ImageSourceError.refused("TAI cannot use the camera on his own. Only the owner's camera smoke or Look click can take one still.")
+            throw ImageSourceError.refused("TIA cannot use the camera on her own. Only the owner's camera smoke or Look click can take one still.")
         }
         let d = try device(args)
         if cameraPermission() == "not-requested" { guard await AVCaptureDevice.requestAccess(for: .video) else { throw ImageSourceError.refused("Camera permission was not given.") } }
@@ -269,7 +269,7 @@ final class CameraSource: ImageSource {
         return image
     }
     func frames(_ args: [String: Any], maxFrames: Int, onFrame: @escaping (CGImage) -> Void) async throws {
-        guard TAI_CAMERA_USE else { throw ImageSourceError.refused("TAI cannot use the camera in this version; camera frames are built but not enabled.") }
+        guard TAI_CAMERA_USE else { throw ImageSourceError.refused("TIA cannot use the camera in this version; camera frames are built but not enabled.") }
         try await CameraCapture().capture(device: try device(args), frames: min(maxFrames, 20), maxFps: CAMERA_MAX_FPS, onFrame: onFrame)
     }
 }

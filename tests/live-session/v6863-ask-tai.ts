@@ -112,7 +112,8 @@ try {
 
   await provesAsync({ claim: 'v6863.f_ask_tai', id: 'v6863.f.approval_is_pending_never_auto_approved_then_answered_on_the_page', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'ask → calendarIntent → dispatcher remote approval (turnId, anyDevice) → GET/POST /remote/api/approvals on the page device' }, async () => {
     const r = await ask(shortcut, { text: 'Add Dentist to my calendar on December 2, 2026 at 3 PM for 30 minutes' });
-    assert.equal(r.json.status, 'waiting-approval'); assert.match(r.json.reply, /^Waiting for your approval in TAI: Add a calendar event/); assert.match(r.json.approval.summary, /Dentist/);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.equal(r.json.status, 'waiting-approval'); assert.match(r.json.reply, /^Waiting for your approval in TIA: Add a calendar event/); assert.match(r.json.approval.summary, /Dentist/);
     assert.equal(writes.length, 0, 'nothing written by asking');
     const list = (await remote('/remote/api/approvals', { token: page })).json.approvals; assert.equal(list.length, 1); assert.equal(list[0].fromThisDevice, false);
     assert.deepEqual(list[0].fields.map((f: { label: string }) => f.label), ['Title', 'Starts', 'Ends']); assert.equal(list[0].fields[0].value, 'Dentist');

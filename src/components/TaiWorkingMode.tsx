@@ -24,7 +24,7 @@ export function TaiWorkingMode({ local }: { local: boolean }) {
   const mode = loadWorkingMode();
   // Only with Auto, on a local session: a pinned state is the state the next reply runs in, and other sessions take no working state.
   const ran = local && mode === 'auto' ? lastWorkingStateRan() : null;
-  const help = !local ? 'Saved for local TAI. This session keeps its current settings.'
+  const help = !local ? 'Saved for local TIA. This session keeps its current settings.'
     : mode !== 'auto' ? `Pinned to ${nameOf(mode)}. Auto lets TIA pick. Permissions stay the same.`
     : ran ? `Auto · last reply ran as ${nameOf(ran)}.`
     : 'Auto follows what TIA is doing.';

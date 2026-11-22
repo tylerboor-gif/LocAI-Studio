@@ -171,7 +171,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
               on; an approval still waiting is cancelled, never completed); between replies, End session. */}
           {sessionAction.live && (replyActive && onStopReply
             ? <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop-reply" data-tai-session="stop-reply" aria-label="Stop reply" title="Stop TIA's reply; the session stays on" onClick={() => onStopReply()}><span aria-hidden="true">■</span>{presentation !== 'mini' && <span>Stop reply</span>}</button>
-            : <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop" data-tai-session="stop" aria-label="End session" aria-keyshortcuts="Control+Alt+." title="End the TAI session · Ctrl+Alt+." onClick={() => requestTaiStop()}><span aria-hidden="true">⏻</span>{presentation !== 'mini' && <span>End session</span>}</button>)}
+            : <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop" data-tai-session="stop" aria-label="End session" aria-keyshortcuts="Control+Alt+." title="End the TIA session · Ctrl+Alt+." onClick={() => requestTaiStop()}><span aria-hidden="true">⏻</span>{presentation !== 'mini' && <span>End session</span>}</button>)}
           {(model.conversational&&model.canSay)||executable ? primary : sessionSlot}
         </div>
       </div>

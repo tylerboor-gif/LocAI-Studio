@@ -138,7 +138,8 @@ await provesAsync({ ...C, id: 'v688.p1b.not_local_shows_the_choice_and_cannot_ch
     assert.equal(m.qa('[role="radio"]').length, 7, 'the choices are still shown'); assert.deepEqual(m.checked(), ['research'], 'with the saved one selected');
     assert.equal(m.group().getAttribute('aria-disabled'), 'true'); assert.ok(m.group().classList.contains('is-disabled'));
     assert.ok(m.qa('[role="radio"]').every(b => (b as HTMLButtonElement).disabled), 'every choice is disabled');
-    assert.match(m.help(), /Saved for local TAI/);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.match(m.help(), /Saved for local TIA/);
     for (const id of ['auto', 'planning', 'execution']) { await click(m.seg(id)); assert.equal(loadWorkingMode(), 'research', `clicking ${id} changes nothing`); }
     for (const k of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) { await key(m.seg('research'), k); assert.equal(loadWorkingMode(), 'research', `${k} changes nothing`); }
     assert.deepEqual(m.checked(), ['research']);

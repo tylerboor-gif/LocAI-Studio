@@ -18,6 +18,7 @@ import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
 import { resetInstructionOverridesForTests } from '../../src/utils/instructions/store';
 import { PERSONA_RECORD, personaSelfNames } from '../../src/utils/tai/personaRecord';
+import { ADDRESS_NAMES, addressedToTai, recognitionLed } from '../../scripts/tai-native/interruption-words.mjs';
 import { learnFromOwnerText } from '../../src/utils/tai/memory/learner';
 import { OWNER_FRAME } from '../../src/utils/tai/memory/packer';
 import { memorySearch, setMemoryTransportForTests } from '../../src/utils/tai/memory/client';
@@ -57,8 +58,9 @@ proves({ claim: ['v688.t.she_is_tia_and_ty_is_the_boss'], id: 'v688.t.identity_a
     assert.match(p.text, /\bTy\b/, `${brain.id}: says Ty`);
     assert.equal((p.text.match(/\bboss\b/gi) ?? []).length, 1, `${brain.id}: the word appears once, in the identity sentence`);
     assert.doesNotMatch(p.text, /You are TAI\b/);
-    // A place keeps TAI: the settings she is told about, the shortcut names.
-    assert.doesNotMatch(p.text, /TIA’s settings|TIA Cloud|TIA Save to Notes/);
+    // The shortcut names keep TAI. Ty's 11-22 ruling (v6.8.8 decision 6): the settings she is told about are TIA's settings.
+    assert.doesNotMatch(p.text, /TIA Cloud|TIA Save to Notes/);
+    assert.doesNotMatch(p.text, /TAI’s settings/, `${brain.id}: her settings read TIA`);
   }
   assert.match(TAI_REQUIRED_BOUNDARIES, /Ty’s style never authorizes/);
   assert.match(HANDOVER_HEADER, /^TIA's own note about Ty/); assert.match(QWEN_TURN_NOTE_HEADER, /not Ty's words/);
@@ -175,6 +177,27 @@ proves({ claim: ['v688.t.she_hears_tia_and_tai'], id: 'v688.t.voice_spelling_lis
   assert.deepEqual(set(swift, 'static let taiSpellings'), [...PERSONA_RECORD.systemSpellings].sort());
   assert.deepEqual(set(twin, 'const TIA_SPELLINGS'), [...PERSONA_RECORD.spellings].sort());
   assert.deepEqual(set(twin, 'const TAI_SPELLINGS'), [...PERSONA_RECORD.systemSpellings].sort());
+});
+
+proves({ claim: ['v688.t.she_hears_tia_and_tai'], id: 'v688.a2.her_talk_over_names_are_the_records', evidence: ['source-static'], sourceRef: 'Voice/BargeIn.swift VoiceTurnEngine.addressNames = system spellings ∪ AmbientEngine.tiaSpellings; bargein-sim.mjs compiles Ambient.swift' }, () => {
+  // v6.8.8 Gate A2 (item 9, Ty 11-22): saying her name interrupts her. LocAI Voice's talk-over names take her spellings
+  // from Ambient.swift's tiaSpellings (kept the record's by the test above), never a list of their own.
+  const bargeIn = readFileSync('scripts/tai-native/Voice/BargeIn.swift', 'utf8');
+  const line = /static let addressNames[^\n]*/.exec(bargeIn)![0];
+  assert.ok(line.includes('.union(AmbientEngine.tiaSpellings)'), line);
+  assert.equal(/tia/i.test(line.replace('AmbientEngine.tiaSpellings', '')), false, 'no TIA spelling written into BargeIn.swift itself');
+  const sim = readFileSync('scripts/tai-native/bargein-sim.mjs', 'utf8');
+  assert.ok(/'Ambient\.swift':/.test(sim) && sim.includes("join(dir, 'Ambient.swift')"), 'the barge-in simulation compiles Ambient.swift with BargeIn.swift');
+});
+
+proves({ claim: ['v688.t.she_hears_tia_and_tai'], id: 'v688.a2.saying_tia_interrupts_her', evidence: ['production-behavior'], sourceRef: 'interruption-words.mjs ADDRESS_NAMES, addressedToTai, recognitionLed (the LocAI Voice twin)' }, () => {
+  // The Linux twin: every one of her spellings addresses her, alone or in the first three words.
+  for (const s of PERSONA_RECORD.spellings) {
+    assert.ok(ADDRESS_NAMES.includes(s), s);
+    assert.equal(addressedToTai(`${s} wait`), true, s); assert.equal(addressedToTai(`um so ${s} stop`), true, s);
+    assert.equal(recognitionLed(s, 'Here are ten tips for recording vocals at home.'), 'command', s);
+  }
+  assert.equal(addressedToTai('Ty wait'), false, "Ty's own name is not hers");
 });
 
 finishEvidenceSuite();

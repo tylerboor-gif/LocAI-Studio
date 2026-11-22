@@ -7,20 +7,19 @@
 // The tally lives in this module's memory for the page that ran the test and nowhere else: it is never stored, logged,
 // exported, sent or put in a receipt, and it is gone when LocAI restarts or the next test starts. What Ty can paste back
 // (wakeTestSummary) is the counts and those letter stubs only.
+// v6.8.8 Gate A2 (item 9, Ty 11-22): the wake test is done (Gate T: "Hey TIA", spelling "tia"); its card left the rail, and
+// the page-only parts went with it (the change listeners, the "heard nothing" line). The tally stays: the speech adapter
+// still hands LocAI Voice's wake-test results here, and with no test begun it keeps nothing.
 export interface WakeMiss { stub: string; greeted: boolean }
 export interface WakeTestTally { phrase: string; wakes: number; misses: WakeMiss[]; startedAt: number | null }
 
 const MAX_MISSES = 80;
-let tally: WakeTestTally | null = null, revision = 0;
-const listeners = new Set<() => void>();
-const changed = () => { revision++; for (const f of [...listeners]) f(); };
+let tally: WakeTestTally | null = null;
 export const wakeTestTally = (): WakeTestTally | null => tally;
-export const wakeTestRevision = () => revision;
-export const subscribeWakeTest = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 
 /** A new run: the last run's tally is dropped. */
-export function beginWakeTest(phrase: string, now = Date.now()): void { tally = { phrase: phrase.trim().slice(0, 40), wakes: 0, misses: [], startedAt: now }; changed(); }
-export function clearWakeTest(): void { tally = null; changed(); }
+export function beginWakeTest(phrase: string, now = Date.now()): void { tally = { phrase: phrase.trim().slice(0, 40), wakes: 0, misses: [], startedAt: now }; }
+export function clearWakeTest(): void { tally = null; }
 
 /** One utterance's result from LocAI Voice. Only a boolean and at most two letters are kept, whatever arrives. */
 export function noteWakeTestEvent(e: Record<string, unknown>): void {
@@ -30,10 +29,9 @@ export function noteWakeTestEvent(e: Record<string, unknown>): void {
     const stub = typeof e.stub === 'string' && /^[a-z0-9]{0,2}$/.test(e.stub) ? e.stub : '';
     tally = { ...tally, misses: [...tally.misses, { stub, greeted: e.greeted === true }].slice(-MAX_MISSES) };
   }
-  changed();
 }
-/** How one miss reads on screen: "hey te…" when a greeting led, else "te…". */
-export const missLabel = (m: WakeMiss): string => `${m.greeted ? 'hey ' : ''}${m.stub}…`;
+/** How one miss reads: "hey te…" when a greeting led, else "te…". */
+const missLabel = (m: WakeMiss): string => `${m.greeted ? 'hey ' : ''}${m.stub}…`;
 /** What Ty pastes back: counts and letter stubs only. */
 export function wakeTestSummary(t: WakeTestTally, echoCancellation?: boolean): string {
   const misses = t.misses.length ? ` (${t.misses.map(missLabel).join(', ')})` : '';
@@ -41,8 +39,3 @@ export function wakeTestSummary(t: WakeTestTally, echoCancellation?: boolean): s
   if (t.wakes + t.misses.length === 0) return `Wake test, “${t.phrase}”${echo}: heard nothing`;
   return `Wake test, “${t.phrase}”${echo}: woke ${t.wakes}, did not wake ${t.misses.length}${misses}`;
 }
-/** A finished test that counted nothing heard nothing: say so, and name echo cancellation first when it is on (with it on,
- *  LocAI Voice can hear nothing at all on some microphones). */
-export const nothingHeardLine = (echoCancellation: boolean): string => echoCancellation
-  ? 'It heard nothing. Echo cancellation is on: switch it off in TAI Voice (the microphone’s echo-cancellation test) and run the wake test again.'
-  : 'It heard nothing. Check that the right microphone is chosen in TAI Voice and that it is not muted, then run the wake test again.';

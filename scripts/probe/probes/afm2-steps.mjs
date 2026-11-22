@@ -182,8 +182,8 @@ export function compareResult(row) {
    skip), and then reads the row once. Without Ty at the keyboard (--no-ask) it reads once, as before. */
 export const COMPARE_STEPS = Object.freeze([
   'THIS STEP IS WAITING FOR YOU. About 10 minutes, no spend.',
-  "1. In a conversation with the Desk Lab on, point at three or four objects one at a time and ask 'what is this?'; let TAI answer each.",
-  "2. Then LocAI › Hub › Decision Lab › TAI's models › Workbench › Try Apple on a picture: press \"Ask Apple about all of them\" and mark each answer Right or Wrong (at least one of Apple's and one of Qwen's). The table there appears only once those desk looks exist.",
+  "1. In a conversation with the Desk Lab on, point at three or four objects one at a time and ask 'what is this?'; let TIA answer each.",
+  "2. Then LocAI › Hub › Decision Lab › TIA's models › Workbench › Try Apple on a picture: press \"Ask Apple about all of them\" and mark each answer Right or Wrong (at least one of Apple's and one of Qwen's). The table there appears only once those desk looks exist.",
 ]);
 export const COMPARE_ASK = 'Type y when every answer is marked (s to skip).';
 export async function runCompare(ctx, { read = newestRow } = {}) {

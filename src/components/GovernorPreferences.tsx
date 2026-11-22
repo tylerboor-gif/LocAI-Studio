@@ -98,7 +98,7 @@ export function GovernorPreferences({ disabled = false }: { disabled?: boolean }
           ['escalate-qwen', 'Escalate to Qwen', 'Qwen decides next, after you approve sending it the evidence.'],
           ['escalate-luna', 'Escalate to Luna', 'Points you to a Luna audition in Decision Lab; paid runs always need your approval.'],
         ] as const} />
-        <p className="gp-fact" data-gp-fresh>Fresh information: TAI's existing tools and approval cards only. No new automatic sources.</p>
+        <p className="gp-fact" data-gp-fresh>Fresh information: TIA's existing tools and approval cards only. No new automatic sources.</p>
       </Card>
       <Card title="What may Apple's Governor see?" why="Personal sources Apple's on-device Governor candidate may receive as evidence. All off by default; no Governor question uses them in this version.">
         {(['calendar', 'screen', 'files'] as const).map(k => <PolicySwitch key={k} title={k === 'calendar' ? 'Calendar' : k === 'screen' ? 'Screen captures' : 'Files (names and details)'} aria={`Apple data access: ${k}`}

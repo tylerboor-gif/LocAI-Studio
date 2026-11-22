@@ -8,7 +8,7 @@ export function taiTranscriptJson(r:TaiTranscriptRecord):string {
 }
 export function taiTranscriptMarkdown(r:TaiTranscriptRecord):string {
   const s=r.session;
-  const head=[`# TAI conversation · ${s.sessionId}`,`Mode: ${s.mode} · model: ${s.model?.resolved??s.model?.requested??'Unknown'}`,`Started: ${new Date(s.startedAt).toISOString()} · last retained: ${new Date(r.retainedAt).toISOString()}`,
+  const head=[`# TIA conversation · ${s.sessionId}`,`Mode: ${s.mode} · model: ${s.model?.resolved??s.model?.requested??'Unknown'}`,`Started: ${new Date(s.startedAt).toISOString()} · last retained: ${new Date(r.retainedAt).toISOString()}`,
     `Recorded state: ${s.state}. This export never opens or resumes a connection.`, `Egress: ${s.privacy.egress} · profile/tier: ${s.billing?`${s.billing.profileId} / ${s.billing.tier} (entitlement unverified)`:'local or recorded adapter'}`,
     `Cost basis: ${s.spend.source} · ${s.spend.confidence} · estimate: ${s.spend.estimateUsd==null?'Unknown':`$${s.spend.estimateUsd}`} · economic reference: ${s.economicRequestId??'None recorded'}`,`Raw audio retained: no.`, ''];
   for(const t of s.turns){head.push(`## ${t.role==='user'?(t.from?`You (${t.from})`:'You'):PERSONA_RECORD.writtenName} · ${new Date(t.startedAt).toISOString()}`);

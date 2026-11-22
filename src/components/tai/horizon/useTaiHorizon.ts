@@ -85,7 +85,7 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
   useEffect(() => {
     const el = o.dockEl ?? o.dockRef.current;
     if (!present || o.mode !== 'minimized' || !el) return;
-    try { const ring = new DockRing(el); return () => ring.dispose(); } catch { setFault('Mini horizon unavailable; neural TAI remains usable.'); }
+    try { const ring = new DockRing(el); return () => ring.dispose(); } catch { setFault('Mini horizon unavailable; neural TIA remains usable.'); }
   }, [present, o.mode, o.dockRef, o.dockEl]);
 
   // Real playback receipts → marks. Fixture dialogue is not speech and emits none.

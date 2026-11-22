@@ -149,7 +149,7 @@ try {
     writeFileSync(store, JSON.stringify(rows));
     assert.deepEqual((await createdEventStatus(['lookalike-not-tais'])).events, [{ eventId: 'lookalike-not-tais', ours: false }], 'same title and time but another item: not TAI’s');
     const refused = await deleteCreatedEvent('lookalike-not-tais', confirmCapabilityRun('sense.calendar.delete-created', { eventId: 'lookalike-not-tais' }));
-    assert.equal(refused.deleted, false); assert.match(String(refused.reason), /not one TAI created/);
+    assert.equal(refused.deleted, false); assert.match(String(refused.reason), /not one TIA created/);   // Ty's 11-22 ruling (v6.8.8 decision 6): she says TIA
     const resynced = await deleteCreatedEvent(newId, confirmCapabilityRun('sense.calendar.delete-created', { eventId: newId }));
     assert.equal(resynced.deleted, true, 'a prior-session event under its new id is found and deleted');
     assert.deepEqual((await createdEventStatus([newId])).events.map(e => [e.ours, e.exists]), [[false, undefined]], 'removed from the ledger after deletion');
@@ -157,7 +157,7 @@ try {
     // Not TAI's: never touched, never read.
     assert.deepEqual((await createdEventStatus(['someone-elses-event'])).events, [{ eventId: 'someone-elses-event', ours: false }]);
     const foreign = await deleteCreatedEvent('someone-elses-event', confirmCapabilityRun('sense.calendar.delete-created', { eventId: 'someone-elses-event' }));
-    assert.equal(foreign.deleted, false); assert.match(String(foreign.reason), /not one TAI created/);
+    assert.equal(foreign.deleted, false); assert.match(String(foreign.reason), /not one TIA created/);
     // Without the owner's confirmation nothing is deleted.
     const again = await createConfirmedEvent(previewEvent({ title: 'R1 unconfirmed delete', start: new Date(day.getTime() + 7200000), end: new Date(day.getTime() + 8100000) }));
     assert.equal((await deleteCreatedEvent(again.eventId!, 'not-a-confirmation')).deleted, false);

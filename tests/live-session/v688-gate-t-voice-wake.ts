@@ -15,7 +15,7 @@ import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createAppleSpeechAdapter, launcherSpeechBridge, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { armAmbient, armedPhrases, disarmAmbient, getAmbient, resetAmbientForTests, loadWakeSetup, saveWakeSetup, DEFAULT_WAKE_PHRASES } from '../../src/utils/tai/ambient/ambient';
-import { beginWakeTest, clearWakeTest, wakeTestTally, wakeTestSummary, noteWakeTestEvent, nothingHeardLine } from '../../src/utils/tai/ambient/wakeTest';
+import { beginWakeTest, clearWakeTest, wakeTestTally, wakeTestSummary, noteWakeTestEvent } from '../../src/utils/tai/ambient/wakeTest';
 import { PERSONA_RECORD, personaNamePattern, personaSelfNames, personaVoice, setPersonaVoice } from '../../src/utils/tai/personaRecord';
 import { auditionSentences, auditionVoice, resetAuditionsForTests } from '../../src/utils/tai/voiceAudition';
 import { resetSayForTests } from '../../src/utils/tai/triggers/sayAloud';
@@ -35,7 +35,9 @@ proves({ claim: ['v688.t.one_persona_record'], id: 'v688.t.record_names_pronoun_
   assert.ok(!heard.test('ty'), '"ty" is Ty');
   assert.ok(new RegExp(`^(?:${personaNamePattern(['ty'])})$`).test('ty'), 'a site may add its own');
   // Item 10 (after Ty's wake test, 11-22): "Hey TIA" is the armed default; the recognizer's spelling is "tia" and nothing else.
-  assert.deepEqual([...DEFAULT_WAKE_PHRASES], ['Hey TIA', 'TIA']); assert.equal(PERSONA_RECORD.wakeTestPhrase, 'Hey TIA');
+  assert.deepEqual([...DEFAULT_WAKE_PHRASES], ['Hey TIA', 'TIA']);
+  // Ty, 11-22: the wake test is done (Gate T: 'Hey TIA', spelling 'tia'); the card leaves the rail, and with it the
+  // record's wake-test phrase (only the card read it).
   assert.deepEqual([...PERSONA_RECORD.spellings], ['tia']); assert.ok(!heard.test('he') && !heard.test('tea'));
   // Her voice is one stored choice.
   setPersonaVoice(null); assert.equal(personaVoice(), null);
@@ -165,7 +167,8 @@ await provesAsync({ claim: ['v688.t.wake_test_counts_on_screen_only'], id: 'v688
     beginWakeTest('Hey TIA'); assert.equal(wakeTestTally()!.misses.length, 0, 'the next run starts clean');
     // A test that counted nothing says it heard nothing, and names echo cancellation first when it is on.
     assert.equal(wakeTestSummary(wakeTestTally()!, true), 'Wake test, “Hey TIA” (echo cancellation on): heard nothing');
-    assert.match(nothingHeardLine(true), /^It heard nothing\. Echo cancellation is on: switch it off/); assert.match(nothingHeardLine(false), /^It heard nothing\. Check that the right microphone/);
+    // Ty, 11-22: the wake test is done (Gate T: 'Hey TIA', spelling 'tia'); the card leaves the rail, and its on-screen
+    // "It heard nothing" line (nothingHeardLine) with it.
   } finally { await W.close(); }
 });
 

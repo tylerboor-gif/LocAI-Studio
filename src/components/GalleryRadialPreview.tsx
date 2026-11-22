@@ -87,7 +87,7 @@ export function GalleryRadialPreview({ context }: { context?: RadialContext }) {
         <ul>
           <li>Routes come from the existing Generate registry plus, one Interact <em>Chat · image input</em> route checked against Interact's image-input capability for eligible models. Unsupported or unverified routes stay disabled with their reason.</li>
           <li>Kimi appears when its existing Gallery → Chat handler has an eligible image-capable Interact model. Providers without an existing attachment consumer remain unavailable; no production handler is invented.</li>
-          <li>Choosing a destination produces a draft-only receipt. Real promotion (Gallery production, TAI image drop #33) is a separate owner-approved step.</li>
+          <li>Choosing a destination produces a draft-only receipt. Real promotion (Gallery production, TIA image drop #33) is a separate owner-approved step.</li>
         </ul>
       </details>
     </section>

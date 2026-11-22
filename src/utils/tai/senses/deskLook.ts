@@ -346,7 +346,7 @@ export class DeskLooks {
     return `Each object LocAI has outlined on the desk has its number drawn beside it in a small black tag. Numbers on the desk now: ${list}. When you point Ty to one object, call it by its number, like "number 2", so LocAI can outline it for them. Use only a number you can see drawn in the picture; if the thing you mean has no number, describe where it is instead.`;
   }
   private async toActivity(kind: 'object' | 'desk', number: number, objects: number, by: DeskLookBy, side: PictureSide, conversation: boolean, model: 'apple' | 'qwen' = 'qwen'): Promise<boolean> {
-    const at = this.now(), why = { demonstrative: 'You asked about what you were pointing at or holding.', router: 'Your question was about the things on your desk.', 'hand-over': 'You handed TAI a copy.', button: 'You pressed “Ask TAI what this is”.' }[by];
+    const at = this.now(), why = { demonstrative: 'You asked about what you were pointing at or holding.', router: 'Your question was about the things on your desk.', 'hand-over': 'You handed TIA a copy.', button: 'You pressed “Ask TAI what this is”.' }[by];
     const entry: ActivityEntryInput = {
       id: `act-desk-look-${at.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, createdAt: at, capabilityId: 'sense.desk.look', title: kind === 'desk' ? 'Looked at your desk' : `Looked at object ${number > 0 ? number : ''}`.trim(), method: 'native-sense', effect: 'read',
       status: 'ran', reason: `${why} One picture, read on this Mac by ${model === 'apple' ? 'Apple’s on-device model' : 'the on-device model'} and discarded after the answer.`,

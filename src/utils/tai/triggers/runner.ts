@@ -95,11 +95,11 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
       const { capabilityId, args } = trigger.action;
       const r = await dispatch<unknown>({ id: capabilityId, args, requestedBy: 'system', turnId, why: `Trigger ${trigger.name}` });
       if (r.status === 'ran') { const v = r.result?.value; text = typeof v === 'string' ? v.slice(0, 4000) : `${r.capability?.title ?? capabilityId} ran.`; headline = `${trigger.name}: ${r.capability?.title ?? capabilityId} ran.`; summary = headline; }
-      else if (r.status === 'declined' && pendingFiled) { status = 'waiting-approval'; summary = `${r.capability?.title ?? capabilityId} is waiting for your approval in TAI Activity.`; headline = summary; text = summary; }
+      else if (r.status === 'declined' && pendingFiled) { status = 'waiting-approval'; summary = `${r.capability?.title ?? capabilityId} is waiting for your approval in TIA Activity.`; headline = summary; text = summary; }
       else { status = r.status === 'failed' ? 'failed' : 'refused'; summary = r.reason; headline = `${trigger.name}: not done. ${r.reason}`.slice(0, 280); text = headline; }
     }
     await api.validateTriggerRun(run.id);
-    const mac = trigger.delivery.mac && text ? (d.notify ?? browserNotify)(`TAI · ${trigger.name}`, headline || text.slice(0, 200)) : undefined;
+    const mac = trigger.delivery.mac && text ? (d.notify ?? browserNotify)(`TIA · ${trigger.name}`, headline || text.slice(0, 200)) : undefined;
     return { runId: run.id, status, summary, actions: actions(), text, headline, ...(mac ? { delivered: { mac, permission: (globalThis as { Notification?: { permission: string } }).Notification?.permission ?? 'unavailable' } } : {}), ...(composedBy ? { composedBy } : {}) };
   } catch (e) {
     return { runId: run.id, status: 'failed', summary: String((e as Error)?.message ?? e).slice(0, 300), actions: actions(), text: null };
@@ -150,5 +150,5 @@ export function startTriggerRunner(d: TriggerRunnerDeps = {}): () => void {
  *  policy; send/delete always wait for approval; spend never). */
 export function triggerChoices() {
   return currentCapabilitySnapshot().entries.filter(c => c.enabled && c.method !== 'hub-escalation' && c.effect !== 'spend' && c.effect !== 'configure' && c.id !== 'sense.look' && !c.id.startsWith('mic.') && c.id !== 'scribe.start')
-    .map(c => ({ id: c.id, title: c.title, effect: c.effect, note: c.effect === 'read' ? 'Runs unattended (a read).' : c.approval.policy === 'auto' ? 'Runs unattended (you set it to run freely).' : 'Waits for your approval in TAI Activity each time.' }));
+    .map(c => ({ id: c.id, title: c.title, effect: c.effect, note: c.effect === 'read' ? 'Runs unattended (a read).' : c.approval.policy === 'auto' ? 'Runs unattended (you set it to run freely).' : 'Waits for your approval in TIA Activity each time.' }));
 }

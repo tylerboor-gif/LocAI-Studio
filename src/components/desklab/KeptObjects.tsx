@@ -62,7 +62,7 @@ export function KeptObjectsDrawer({ stage, running }: { stage: ReplicaStage; run
       </ul>}
       {list.length > 0 && !confirming && <ButtonRow><Button variant="danger" size="sm" disabled={busy} onClick={() => setConfirming(true)} data-kept-clear>Clear all</Button></ButtonRow>}
       {confirming && <Surface level={2} role="alertdialog" aria-labelledby="kept-clear-h" data-kept-clear-confirm>
-        <SurfaceHead id="kept-clear-h" level={4} title={`Delete all ${list.length} kept object${list.length === 1 ? '' : 's'}?`} help="Their pictures and TAI’s notes are removed from this Mac. This can’t be undone." />
+        <SurfaceHead id="kept-clear-h" level={4} title={`Delete all ${list.length} kept object${list.length === 1 ? '' : 's'}?`} help="Their pictures and TIA’s notes are removed from this Mac. This can’t be undone." />
         <ButtonRow>
           <Button variant="danger" size="sm" disabled={busy} onClick={() => void act(async () => { await desk.clearAll(); setConfirming(false); })} data-kept-clear-yes>Delete all</Button>
           <Button variant="quiet" size="sm" disabled={busy} onClick={() => setConfirming(false)} data-kept-clear-no>Cancel</Button>

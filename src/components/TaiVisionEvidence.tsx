@@ -12,7 +12,7 @@ import { LOOK_MEDIA_LIMITS, lookMediaUsage, lookImageStatus, loadLookImage, dele
 import type { TaiAssistantTurnV1 } from '../utils/tai/sessionProtocol';
 import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
 
-const QUESTION: Record<LookSource, string> = { camera: 'TAI, look at me. What am I holding?', screen: "TAI, inspect this LocAI screen. What's wrong?" };
+const QUESTION: Record<LookSource, string> = { camera: 'TIA, look at me. What am I holding?', screen: "TIA, inspect this LocAI screen. What's wrong?" };
 const PHASE_LABEL: Record<LookPhase, string> = {
   idle: 'Ready for one Look', clarifying: 'Waiting for you to say screen or camera', requested: 'Choose and approve a source', selecting: 'Choosing a source', capturing: 'One-shot capture in progress…',
   confirming: 'Inspect this exact image, then Show TIA or Discard', armed: 'Confirmed: waiting for your question', sending: 'Sending the approved image to local Qwen…',

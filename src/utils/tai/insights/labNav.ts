@@ -9,7 +9,7 @@ export const TAI_TABS: ReadonlyArray<{ id: TaiTab; label: string }> = [
   { id: 'overview', label: 'Overview' }, { id: 'health', label: 'Health' }, { id: 'skills', label: 'Skills' },
   { id: 'routing', label: 'Routing' }, { id: 'turns', label: 'Turns' }, { id: 'workbench', label: 'Workbench' },
 ];
-export const LENSES: ReadonlyArray<{ id: Lens; label: string }> = [{ id: 'tai', label: "TAI's models" }, { id: 'governor', label: 'Governor' }];
+export const LENSES: ReadonlyArray<{ id: Lens; label: string }> = [{ id: 'tai', label: "TIA's models" }, { id: 'governor', label: 'Governor' }];
 
 const KEY = 'locai:decision-lab:view:v1';
 export interface LabView { lens: Lens; tab: TaiTab; governorTab?: string; model?: string; prompt?: string }

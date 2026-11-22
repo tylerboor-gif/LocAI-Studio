@@ -90,7 +90,7 @@ export async function readMacSense({ seeApps = true, health = null, ownPids = []
     swapUsedBytes: swap?.usedBytes ?? null, swapTotalBytes: swap?.totalBytes ?? null,
     freeDiskBytes: Number.isFinite(disk) ? disk : null,
     power, appsCounted: apps.length, topByMemory, topByCpu,
-    ...(seeApps ? {} : { appsHidden: 'Let TAI see which apps are running is off: no app is named.' }),
+    ...(seeApps ? {} : { appsHidden: 'Let TIA see which apps are running is off: no app is named.' }),
   };
 }
 
@@ -106,6 +106,6 @@ export function macSenseText(r) {
   if (r.seeApps) {
     lines.push(`- using the most memory: ${r.topByMemory.map((a) => `${a.name}${a.ours ? ' (part of LocAI)' : ''} ${gb(a.bytes)}`).join('; ') || 'not measured'}`);
     lines.push(`- using the most processor: ${r.topByCpu.map((a) => `${a.name}${a.ours ? ' (part of LocAI)' : ''} ${a.percent}%`).join('; ') || 'not measured'}`);
-  } else lines.push('- app names: hidden (the owner turned off "Let TAI see which apps are running").');
+  } else lines.push('- app names: hidden (the owner turned off "Let TIA see which apps are running").');
   return lines.join('\n');
 }

@@ -43,7 +43,7 @@ const presenceListeners = new Set<() => void>();
 export const subscribeHandsPresence = (fn: () => void) => { presenceListeners.add(fn); return () => { presenceListeners.delete(fn); }; };
 export const handsPresence = () => [...hosts].map(h => h.snapshot()).find(t => t?.started) ?? null;
 let leasedTask: string | null = null;
-export function pauseHandsForOwnerAction() { stopTripPreparationReads(); stopNativeExecution(); for (const h of hosts) h.pause('Paused by your gesture. Resume the simulation in TAI Activity.'); }
+export function pauseHandsForOwnerAction() { stopTripPreparationReads(); stopNativeExecution(); for (const h of hosts) h.pause('Paused by your gesture. Resume the simulation in TIA Activity.'); }
 /** Owner utterances revise host facts only; they cannot approve or dispatch a step. */
 export async function applyHandsOwnerUtterance(text: string) {
   const words = text.trim().replace(/^(?:hey\s+)?tai[,\s]+/i, '').replace(/[.!?]+$/, '').trim();
@@ -333,7 +333,7 @@ export class HandsPilot {
     this.publish({ ...this.need(), activity: 'completed', phase: 'confirmed', page: 'confirmation', profile: 'verification', confirmation: observed.id, approval: null, observation: null, mail: 'pending', detail: 'Later fake-site inspection matched the approved terms. Original attempt remains recorded as uncertain; no second submission.' });
     await this.save(); await this.record('reconciled');
   }
-  dispose() { this.pause('Simulation paused when you left TAI Activity. Resume when you return.'); hosts.delete(this); for (const fn of presenceListeners) fn(); }
+  dispose() { this.pause('Simulation paused when you left TIA Activity. Resume when you return.'); hosts.delete(this); for (const fn of presenceListeners) fn(); }
 }
 
 /** Read-only recovery projection; never starts a task or reuses an old observation/approval. */

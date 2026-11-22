@@ -33,7 +33,7 @@ export const DESK_LOOK_KINDS: readonly DeskLookKind[] = Object.freeze(['none', '
 
 /* ── Ty's standing permission (2026-11-14): one switch, on by default ── */
 const SEE_KEY = 'locai:tai:desk-see:v1';
-export const DESK_SEE_LABEL = 'Let TAI see the desk while the Desk Lab is on';
+export const DESK_SEE_LABEL = 'Let TIA see the desk while the Desk Lab is on';
 /** What TAI says when asked to look with the switch off (the look path, the copy's panel and the turn code all say this). */
 export const SWITCH_OFF_LINE = `I can’t see the desk: “${DESK_SEE_LABEL}” is off.`;
 export function deskSeeAllowed(): boolean { try { return taiPrefGet(SEE_KEY) !== 'off'; } catch { return false; } }   // unreadable: no looks

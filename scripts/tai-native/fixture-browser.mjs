@@ -130,7 +130,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
       };
       const checked = () => { const c = checkBrowserUrl(a.url, { allowLoopback }); if (!c.ok) { record(c.code, a.url); call.fail(c.code, c.reason, 'refused'); return null; } return c.url; };
       switch (call.op) {
-        case 'status': return call.finish({ ...facts(), ...ownerLayers(), open: !!page, loading: false, refusals: { ...refusalCounts }, recentRefusals: refusals.slice(-10), windowFocused: false, windowTitle: page ? `TAI · ${page.title || originOf(page.url)}` : '', dataStore: 'non-persistent' });
+        case 'status': return call.finish({ ...facts(), ...ownerLayers(), open: !!page, loading: false, refusals: { ...refusalCounts }, recentRefusals: refusals.slice(-10), windowFocused: false, windowTitle: page ? `TIA · ${page.title || originOf(page.url)}` : '', dataStore: 'non-persistent' });
         case 'open': {
           const url = checked(); if (!url) return;
           const task = String(a.taskId ?? '').slice(0, 100);
@@ -197,7 +197,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
         case 'stale': return call.finish({ observationId: String(a.observationId ?? ''), stale: staleReason(String(a.observationId ?? '')) });
         case 'highlight': {
           const clear = a.clear === true, oid = String(a.observationId ?? '');
-          if (!clear) { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed since TAI looked (${why}). Nothing was highlighted.`, 'refused'); }
+          if (!clear) { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed since TIA looked (${why}). Nothing was highlighted.`, 'refused'); }
           try { const r = await run('highlight', { observationId: oid, ref: String(a.ref ?? ''), clear }); return r.error ? call.fail(r.error, 'That element is not on the page any more.', 'refused') : call.finish(r); }
           catch (e) { return call.fail('script-failed', String(e.message ?? e), 'error'); }
         }
@@ -210,7 +210,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           const kind = String(a.kind ?? ''), oid = String(a.observationId ?? ''), ref = String(a.ref ?? '');
           if (!['press', 'type', 'select', 'scroll'].includes(kind)) return call.fail('invalid', 'Unknown step kind.', 'invalid');
           const telegraph = Math.min(2000, Math.max(0, Number.isInteger(a.telegraphMs) ? a.telegraphMs : 700));
-          if (kind !== 'scroll') { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed since TAI looked (${why}). Nothing was done.`, 'refused'); await run('highlight', { observationId: oid, ref, clear: false }); }
+          if (kind !== 'scroll') { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed since TIA looked (${why}). Nothing was done.`, 'refused'); await run('highlight', { observationId: oid, ref, clear: false }); }
           const ownerAtStart = ownerRevision;   // v6.8.7.2 Gate 0: owner input during the pause wins (as in the app)
           await new Promise(r => setTimeout(r, telegraph));
           if (call.done || call.finished) { try { await run('highlight', { observationId: oid, ref, clear: true }); } catch { /* page gone */ } return; }

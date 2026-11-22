@@ -108,7 +108,7 @@ export async function saveLookImage(req: LookMediaSaveRequest, historyKey: strin
     await idbAtomicUpdate([historyKey, LOOK_MEDIA_INDEX], values => {
       const history = decodeHistory(values[historyKey]), index = decodeLookMediaIndex(values[LOOK_MEDIA_INDEX]);
       const writes: Record<string, IdbValue | null> = {};
-      if (!history.preferences.enabled) { bury(index, req, 'not-retained', 'Not retained: local TAI history is turned off.', at); outcome = { state: 'not-retained', reason: 'Not retained: local TAI history is turned off.', bytes: n }; return { [LOOK_MEDIA_INDEX]: JSON.stringify(index) }; }
+      if (!history.preferences.enabled) { bury(index, req, 'not-retained', 'Not retained: local TIA history is turned off.', at); outcome = { state: 'not-retained', reason: 'Not retained: local TIA history is turned off.', bytes: n }; return { [LOOK_MEDIA_INDEX]: JSON.stringify(index) }; }
       if (history.deletedIds.includes(req.sessionId)) { outcome = { state: 'not-retained', reason: 'Not retained: this conversation was deleted.', bytes: n }; return {}; }
       index.entries = [{ sessionId: req.sessionId, sha256: req.sha256, responseId: req.responseId, source: req.source, type: req.type, bytes: n, savedAt: at },
         ...index.entries.filter(e => !(e.sessionId === req.sessionId && e.sha256 === req.sha256))];

@@ -80,7 +80,10 @@ final class VoiceTurnEngine {
 
     /// Clearly addressed to TAI, or a correction of what it is saying: words that interrupt at once under either policy.
     /// Recognizer spellings of "TAI" count in the first three words; correction words count as the first word or two.
-    static let addressNames: Set<String> = ["tai", "tie", "tye", "thai", "taiy"]
+    /// v6.8.8 Gate A2 (item 9, Ty 11-22): saying "TIA" interrupts her too. Her spellings are AmbientEngine.tiaSpellings
+    /// (Ambient.swift, the persona record's `spellings`), not a list of their own here; bargein-sim.mjs compiles
+    /// Ambient.swift with this file so the simulation reads the same set.
+    static let addressNames: Set<String> = Set(["tai", "tie", "tye", "thai", "taiy"]).union(AmbientEngine.tiaSpellings)
     static let correctionFirst: Set<String> = ["wait", "stop", "no", "nope", "actually", "pause", "listen", "sorry", "cancel", "quiet", "enough", "nevermind", "hold", "hang"]
     static let correctionPairs: Set<String> = ["never mind", "one sec", "one second", "hold on", "hang on", "excuse me", "hey stop", "shut up", "be quiet"]
     static func addressed(_ text: String) -> Bool {

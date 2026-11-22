@@ -267,7 +267,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     if (c && req.turnId && recordsActivity(c.effect)) {
       const by = status === 'declined' ? (approval?.by?.startsWith('no answer') ? 'no answer' as const : approval?.by?.startsWith('unattended') || trigger ? 'unattended' as const : 'owner' as const) : status === 'refused' || status === 'duplicate' || status === 'cancelled' ? 'policy' as const : undefined;
       const st: TaiActionState = status === 'ran' || status === 'uncertain' ? 'unknown' : status === 'failed' ? 'failed' : 'refused';
-      const detail = status === 'uncertain' ? 'outcome uncertain: check it' : status === 'ran' ? (c.verification ? 'checking' : 'not checked automatically') : status === 'duplicate' ? 'already done recently' : status === 'cancelled' ? 'cancelled' : status === 'declined' && trigger ? 'waiting for your approval in TAI Activity' : reason;
+      const detail = status === 'uncertain' ? 'outcome uncertain: check it' : status === 'ran' ? (c.verification ? 'checking' : 'not checked automatically') : status === 'duplicate' ? 'already done recently' : status === 'cancelled' ? 'cancelled' : status === 'declined' && trigger ? 'waiting for your approval in TIA Activity' : reason;
       setActionState({ turnId: req.turnId, capabilityId: c.id, title: c.title, state: st, activityId, detail, ...(by ? { by } : {}) });
     }
     let pending: Promise<unknown> | null = null;
@@ -335,7 +335,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       const w = performance.now();
       let answer: ApprovalAnswer;
       try { answer = trigger.approve ? await trigger.approve(c, args) : { approved: false, by: 'unattended' }; } catch { answer = { approved: false, by: 'unattended' }; } finally { waited += performance.now() - w; }
-      if (!(answer.approved && policyEffect(c.effect) === 'read' && !answer.args)) return done('declined', `${c.title} needs your approval; it is waiting for you in TAI Activity.`, c, {}, { policy: c.approval.policy, by: answer.approved ? 'unattended (trigger): only reads can be pre-approved' : answer.by ?? 'unattended (trigger)', at: Date.now() });
+      if (!(answer.approved && policyEffect(c.effect) === 'read' && !answer.args)) return done('declined', `${c.title} needs your approval; it is waiting for you in TIA Activity.`, c, {}, { policy: c.approval.policy, by: answer.approved ? 'unattended (trigger): only reads can be pre-approved' : answer.by ?? 'unattended (trigger)', at: Date.now() });
       approval = { policy: c.approval.policy, by: (answer.by ?? `owner standing approval (trigger ${trigger.name})`).slice(0, 80), at: Date.now() };
     } else if (remote) {
       // v6.8.6.3 Gate D: the owner is on a paired remote device, so the ask goes there: exact arguments, read-only (no
@@ -423,7 +423,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       const ok = finishAction(actionId, o, detail);
       return ok ? { actionId, outcomeRecorded: true } : { actionId, outcomeRecorded: false };
     };
-    const unrecorded = (r: { outcomeRecorded?: boolean }, text: string) => r.outcomeRecorded === false ? `${text} I couldn't record the outcome, so it shows as uncertain in TAI Activity.` : text;
+    const unrecorded = (r: { outcomeRecorded?: boolean }, text: string) => r.outcomeRecorded === false ? `${text} I couldn't record the outcome, so it shows as uncertain in TIA Activity.` : text;
     try {
       const result = await exec(args, { capability: c, request: req, signal: req.signal }) as ExecResult<T>;
       execMs = performance.now() - e0;

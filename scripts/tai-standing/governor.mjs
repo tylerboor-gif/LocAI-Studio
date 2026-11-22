@@ -59,7 +59,7 @@ export function createGovernor({ readPressure, release = async () => [], notify 
     const l = await refresh();
     const ok = !holds(l, kind);
     count(kind, !ok, l);
-    return { ok, level: l, ...(ok ? {} : { why: kind === 'apple' ? `Memory pressure is ${l}: work on Apple's on-device model waits until it is no longer critical.` : `Memory pressure is ${l}: TAI's own background work waits until it is normal.` }) };
+    return { ok, level: l, ...(ok ? {} : { why: kind === 'apple' ? `Memory pressure is ${l}: work on Apple's on-device model waits until it is no longer critical.` : `Memory pressure is ${l}: TIA's own background work waits until it is normal.` }) };
   }
   /** The same rule from the level last read, without waiting (for a caller that cannot wait). Counted the same way. */
   function heldNow(kind = 'idle') {

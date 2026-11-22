@@ -55,14 +55,14 @@ export function withCalendarRequests<T extends TaiResponder>(responder: T, deps:
       return say(context, noAnswer ? `Nothing was added: no one approved “${preview.title}” in time.` : `Okay, I didn’t add “${preview.title}”. Nothing was written to your calendar.`, 'Calendar create declined.');
     }
     if (run.status === 'refused') return say(context, `I didn’t add “${preview.title}”: ${run.reason}`, 'Calendar create refused.');
-    if (run.status === 'failed' || run.status === 'cancelled') return say(context, `Adding “${preview.title}” failed: ${run.reason} Nothing should be on your calendar from this; TAI Activity has the record.`, 'Calendar create failed.');
+    if (run.status === 'failed' || run.status === 'cancelled') return say(context, `Adding “${preview.title}” failed: ${run.reason} Nothing should be on your calendar from this; TIA Activity has the record.`, 'Calendar create failed.');
     const created = run.result?.value;
-    if (!created?.created) return say(context, `Your calendar didn’t confirm that “${preview.title}” was created. I can’t say it’s there; TAI Activity has the record.`, 'Calendar create ran without a confirmed write.');
+    if (!created?.created) return say(context, `Your calendar didn’t confirm that “${preview.title}” was created. I can’t say it’s there; TIA Activity has the record.`, 'Calendar create ran without a confirmed write.');
     // Verified only when verification says so (bounded wait; it keeps going in the background and updates the chip).
     if (run.pendingVerification) await Promise.race([run.pendingVerification.catch(() => undefined), new Promise(r => setTimeout(r, deps.verifyWaitMs ?? 6000))]);
     const state = actionStatesFor(context.currentTurnId ?? '').find(a => a.capabilityId === 'sense.calendar.create' && a.activityId === run.activityId)?.state;
     const where = created.calendar ? ` in ${created.calendar}` : '';
-    const tail = state === 'verified' ? ' I checked: it’s on your calendar.' : state === 'failed' ? ' But when I checked, I couldn’t find it on your calendar; please look. It’s in TAI Activity.' : ' I haven’t confirmed it’s on your calendar yet; TAI Activity will show the check.';
+    const tail = state === 'verified' ? ' I checked: it’s on your calendar.' : state === 'failed' ? ' But when I checked, I couldn’t find it on your calendar; please look. It’s in TIA Activity.' : ' I haven’t confirmed it’s on your calendar yet; TIA Activity will show the check.';
     return say(context, `Added “${preview.title}”${where}: ${span}.${assumedLength ? ' (You didn’t say how long, so it’s 30 minutes.)' : ''}${tail}`, 'Calendar create ran through the governed dispatcher.');
   }
 
@@ -73,7 +73,7 @@ export function withCalendarRequests<T extends TaiResponder>(responder: T, deps:
       if (pend.expiresAt > Date.now() && /^\s*(?:yes[,.]?\s*)?(?:please\s+)?add (?:it|that) again\b/i.test(text)) return create(pend.preview, context, true, false);
     }
     if (calendarModifyRequest(text) && !calendarCreateRequest(text))
-      return say(context, 'I can’t move, change or delete calendar events from a conversation. I can add a new event, and an event I added can be undone from its entry in TAI Activity.', 'Calendar change outside what TAI may do (host rule).');
+      return say(context, 'I can’t move, change or delete calendar events from a conversation. I can add a new event, and an event I added can be undone from its entry in TIA Activity.', 'Calendar change outside what TIA may do (host rule).');
     if (!calendarCreateRequest(text)) return responder.respond(text, context);
     const d = draftCalendarEvent(text, (deps.now ?? (() => new Date()))());
     if (d.kind === 'unclear') return say(context, d.sentence, `Calendar request: draft incomplete (${d.missing.length} missing).`);

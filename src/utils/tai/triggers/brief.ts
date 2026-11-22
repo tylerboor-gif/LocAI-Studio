@@ -44,7 +44,7 @@ export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
   const sections: BriefSection[] = [];
   // TAI Activity (LocAI's own record; no capability needed), read first so carried events can be matched to today's list.
   let entries: ActivityEntry[] = [];
-  try { entries = d.activity ? await d.activity() : []; } catch { notes.push('TAI Activity could not be read.'); }
+  try { entries = d.activity ? await d.activity() : []; } catch { notes.push('TIA Activity could not be read.'); }
   const yStart = start.getTime() - 86400000;
   const carriedLines = entries.filter(e => e.capabilityId === 'sense.calendar.create' && e.status === 'ran' && e.outcome === 'verified' && e.createdAt >= yStart && e.createdAt < start.getTime())
     .map(e => { const ev = ((e as unknown as { evidence?: Record<string, unknown> }).evidence ?? {}); return { e, s: String(ev.savedStart ?? ''), eventId: String(ev.eventId ?? ''), name: carriedName(e.title, ev.savedTitle) }; })
@@ -76,8 +76,8 @@ export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
     if (seenTargets.has(target)) return false; seenTargets.add(target);
     return e.createdAt > Math.max(week, now.getTime() - 86400000) && e.status === 'ran' && !!e.verification?.spec && ['unverified', 'failed', 'needs-owner-look'].includes(e.outcome ?? '');
   }).slice(0, 3).map(e => `Check: ${e.title} (${e.outcome === 'needs-owner-look' ? 'needs your look' : e.outcome})`);
-  if (d.pendingApprovals) follow.push(`${d.pendingApprovals} trigger action${d.pendingApprovals === 1 ? '' : 's'} waiting for your approval in TAI Activity`);
-  sections.push({ id: 'follow-ups', title: 'Follow-ups', status: follow.length ? 'read' : 'empty', lines: follow.length ? bound(follow) : ['Nothing waiting on you in TAI Activity.'] });
+  if (d.pendingApprovals) follow.push(`${d.pendingApprovals} trigger action${d.pendingApprovals === 1 ? '' : 's'} waiting for your approval in TIA Activity`);
+  sections.push({ id: 'follow-ups', title: 'Follow-ups', status: follow.length ? 'read' : 'empty', lines: follow.length ? bound(follow) : ['Nothing waiting on you in TIA Activity.'] });
   /* v6.8.6.4 Gate 4 (#96): an event named only by its Activity title ("Add a calendar event") produced "You added  yesterday".
    * The name comes from the saved title in the create receipt (or a real name after the Activity prefix); an unnamed
    * event is left out rather than described badly, and one already listed under Today is marked there, not repeated. */

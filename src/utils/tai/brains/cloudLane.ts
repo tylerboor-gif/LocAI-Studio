@@ -224,7 +224,7 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
     if (lane === 'macgpt') return viaLane('macgpt', text, context, 'explicit', () => local(text, context));
     const quota = deps.quota ?? (() => readPccQuota());
     if (lane === 'apple-cloud') {
-      if (!prefs().appleCloud) { context.onRoute?.({ answeredBy: 'none', reason: 'Apple Cloud is off in TAI’s settings; answered on this Mac.' }); return local(text, context); }
+      if (!prefs().appleCloud) { context.onRoute?.({ answeredBy: 'none', reason: 'Apple Cloud is off in TIA’s settings; answered on this Mac.' }); return local(text, context); }
       // v6.8.7.3 D1: when the quota is spent, say so plainly instead of running the shortcut and failing.
       const q = await quota().catch(() => null);
       if (q?.level === 'spent') {

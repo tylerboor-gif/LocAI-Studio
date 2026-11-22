@@ -202,7 +202,8 @@ await provesAsync({ ...C, id: 'v6874.close.answer5_the_note_waits_only_under_cri
 await provesAsync({ ...C, id: 'v6874.close.r3_a_say_automation_is_counted_as_you_set_it', sourceRef: 'standing/live.countSaid ← TaiAppHost trigger runner say' }, async () => {
   const counts: string[] = [], notes: Array<{ why: string }> = [];
   await countSaid('Stretch your legs', 'spoken', { count: n => counts.push(n), note: async n => { notes.push(n); } });
-  assert.deepEqual(counts, ['spoke']); assert.equal(notes[0]!.why, 'TAI said this: you set it', 'the probe reads this reason (onit-b whyKind setByTy)');
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.deepEqual(counts, ['spoke']); assert.equal(notes[0]!.why, 'TIA said this: you set it', 'the probe reads this reason (onit-b whyKind setByTy)');
   await countSaid('Stretch', 'stopped', { count: n => counts.push(n), note: async n => { notes.push(n); } });
   await countSaid('Stretch', 'unavailable', { count: n => counts.push(n), note: async n => { notes.push(n); } });
   assert.deepEqual(counts, ['spoke', 'droppedByStop']); assert.equal(notes.length, 1, 'only a line really spoken is noted as said');

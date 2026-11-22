@@ -323,7 +323,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     if ((v.source === 'tai-noticed') !== (by === 'noticer')) throw invalid('Only LocAI’s noticer writes a noticed memory, and it writes nothing else.');
     expire();
     const tier = tierFor(v, by);
-    if (db.prepare('SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL').get().n >= MAX_MEMORIES) throw invalid('TAI memory is full (10,000 memories).');
+    if (db.prepare('SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL').get().n >= MAX_MEMORIES) throw invalid('TIA memory is full (10,000 memories).');
     const importKey = typeof m?.importKey === 'string' ? m.importKey.slice(0, 80) : null;
     if (importKey) { const dup = db.prepare('SELECT id FROM memories WHERE import_key = ?').get(importKey); if (dup) return { memory: get(dup.id), duplicate: true }; }
     // The same words already remembered (and not deleted) are not stored twice.
@@ -369,7 +369,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     if (m.tier !== 'noticed') { db.prepare('UPDATE memories SET last_used_at = ? WHERE id = ?').run(now(), id); return get(id); }
     const count = m.reinforcedCount + 1, promoted = count >= PROMOTE_AFTER;
     db.prepare('UPDATE memories SET reinforced_count = ?, expires_at = ?, tier = ?, updated_at = ? WHERE id = ?').run(count, promoted ? null : now() + NOTICED_TTL_MS, promoted ? 'known' : 'noticed', now(), id);
-    logLearned(promoted ? 'promoted' : 'reinforced', id, null, reason === 'said-again' ? 'You said it again.' : 'TAI used it and you did not correct it.', by, turnRef);
+    logLearned(promoted ? 'promoted' : 'reinforced', id, null, reason === 'said-again' ? 'You said it again.' : 'TIA used it and you did not correct it.', by, turnRef);
     journal('reinforce', { id, count, promoted });
     return get(id);
   }
@@ -377,7 +377,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const m = get(id);
     if (!m || m.deletedAt || m.tier === 'core') return;
     db.prepare("UPDATE memories SET tier = 'core', expires_at = NULL, updated_at = ? WHERE id = ?").run(now(), id);
-    logLearned('promoted', id, null, 'You asked TAI to remember it.', by, turnRef);
+    logLearned('promoted', id, null, 'You asked TIA to remember it.', by, turnRef);
   }
   /** The old memory leaves the store (text scrubbed there); the "TAI learned" log keeps what it said and what replaced it. */
   function supersede(oldId, newId, by, turnRef, newText) {
@@ -521,7 +521,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
    *  probe session or turn): the owner's memories can never be aged by this. Refused for everything, with its own code,
    *  while the owner has the setting off. */
   function probeExpire(id) {
-    if (!probeAgingAllowed()) throw Object.assign(new Error('Aging a probe’s memory is switched off in TAI memory’s settings.'), { code: PROBE_AGING_OFF });
+    if (!probeAgingAllowed()) throw Object.assign(new Error('Aging a probe’s memory is switched off in TIA memory’s settings.'), { code: PROBE_AGING_OFF });
     const m = get(String(id));
     if (!m || m.deletedAt) return { expired: false, reason: 'no-such-memory' };
     if (!isProbeMarked(m)) throw invalid('Only a probe’s own memory can be aged.');

@@ -36,7 +36,7 @@ function read(): PendingRecord[] {
     const v = JSON.parse(raw);
     return Array.isArray(v) ? v.filter((r): r is PendingRecord => !!r && typeof r === 'object' && typeof r.activityId === 'string' && !!r.entry) : [];
   } catch (e) {
-    storageError = `TAI’s pending-action records could not be read (${String((e as Error)?.message ?? e).slice(0, 80)}).`;
+    storageError = `TIA’s pending-action records could not be read (${String((e as Error)?.message ?? e).slice(0, 80)}).`;
     return [];
   }
 }
@@ -50,7 +50,7 @@ function write(list: PendingRecord[]): void {
   } catch (e) {
     // Not durable: keep them for this page and say so (the banner shows it), never pretend.
     memoryFallback = bounded;
-    storageError = `TAI’s pending-action records are kept only until LocAI closes: browser storage refused them (${String((e as Error)?.message ?? e).slice(0, 80)}).`;
+    storageError = `TIA’s pending-action records are kept only until LocAI closes: browser storage refused them (${String((e as Error)?.message ?? e).slice(0, 80)}).`;
   }
   changed();
 }

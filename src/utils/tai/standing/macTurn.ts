@@ -74,10 +74,10 @@ export function withMacSense<T extends TaiResponder>(responder: T, deps: { now?:
       if (!a) return say('I could not check which apps are running just now.', 'The Mac sense did not answer.');
       if (a.ok) {
         pending = { approvalId: a.approvalId, app: a.app, sessionId: session, until: Math.min(a.expiresAt, now() + QUIT_YES_WINDOW_MS) };
-        return say(`Quit ${a.app}? It will close the way its own Quit does, and it may ask you to save first. Say yes to quit it.`, `TAI asked before quitting ${a.app} (a Commit: it needs your yes, for this app only).`, 'commit');
+        return say(`Quit ${a.app}? It will close the way its own Quit does, and it may ask you to save first. Say yes to quit it.`, `TIA asked before quitting ${a.app} (a Commit: it needs your yes, for this app only).`, 'commit');
       }
       if (a.code === 'protected') return say(a.app === 'Finder' ? 'I never quit the Finder.' : `I won't quit ${a.app ?? 'that'}: it is part of LocAI.`, 'A protected app is never quit.');
-      if (a.code === 'apps-hidden') return say("I can't see which apps are running: that's switched off in Settings.", '"Let TAI see which apps are running" is off.');
+      if (a.code === 'apps-hidden') return say("I can't see which apps are running: that's switched off in Settings.", '"Let TIA see which apps are running" is off.');
       if (a.code === 'which-app') return say(`Which one: ${(a.candidates ?? []).slice(0, 3).join(', ')}?`, 'More than one running app matched; nothing was quit.');
       return say(`${app} isn't running.`, 'No running app matched; nothing was quit.');
     }

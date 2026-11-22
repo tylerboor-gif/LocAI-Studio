@@ -216,9 +216,9 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       if (typeof t !== 'string' || !t.trim() || t.length > INSTRUCTIONS_MAX_CHARS) return { code: 422, body: { error: `appleLightInstructions is text (at most ${INSTRUCTIONS_MAX_CHARS} characters).`, code: 'instructions' } };
       appleLight = t;
     }
-    if (voiceActive()) return { code: 409, body: { error: 'TAI is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
+    if (voiceActive()) return { code: 409, body: { error: 'TIA is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
     // v6.8.7.4 Gate 5 (the memory governor): a check-up nobody asked for waits while memory is under pressure. One Ty starts runs.
-    if (body?.startedBy === 'idle' && idleHeld()) return { code: 409, body: { error: 'Memory is under pressure; TAI\'s own check-up waits until it is normal.', code: 'memory-pressure' } };
+    if (body?.startedBy === 'idle' && idleHeld()) return { code: 409, body: { error: 'Memory is under pressure; TIA\'s own check-up waits until it is normal.', code: 'memory-pressure' } };
     const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,

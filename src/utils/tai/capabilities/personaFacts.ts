@@ -38,6 +38,6 @@ export function compactCapabilityFacts(snapshot: CapabilitySnapshot): Capability
   // v6.8.8 U2 (item 4): the same rule without quoting a word for a small model to repeat ("Confirmed." ended replies),
   // and how he speaks is the owner's setting, not something he changes.
   // v6.8.8 Gate T corrective (item 6a): where facts about Ty come from (persona.ts truthfulness says the same to Qwen).
-  lines.push({ id: 'lc.truth', sentence: 'Only say LocAI looked at or did something when it did. Say things about Ty only from what he told you; if that does not answer, say you don’t know or ask him. Your voice and conversation style are Ty’s settings in TAI’s settings; never say you changed them.' });
+  lines.push({ id: 'lc.truth', sentence: 'Only say LocAI looked at or did something when it did. Say things about Ty only from what he told you; if that does not answer, say you don’t know or ask him. Your voice and conversation style are Ty’s settings in TIA’s settings; never say you changed them.' });
   return lines.slice(0, COMPACT_FACT_LINES);
 }

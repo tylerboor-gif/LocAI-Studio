@@ -228,11 +228,12 @@ await provesAsync({ claim: 'v6875.gate8.never', id: 'v6875.gate8.each_never_acti
   for (const a of actions) {
     const said = refuseOwnerOnly(a, J(id).name);
     assert.match(said, /is yours to do, not mine: /, a);
-    assert.match(said, /Hub › Mission Control › “|TAI › What TIA may do without asking/, `${a}: says where`);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): the path to her space reads TIA.
+    assert.match(said, /Hub › Mission Control › “|TIA › What TIA may do without asking/, `${a}: says where`);
     assert.doesNotMatch(said, /\b(he|him|his)\b/i, 'no pronoun for the assistant');
   }
   assert.match(refuseOwnerOnly('accept', 'X'), /^Accepting the work is yours to do, not mine: Hub › Mission Control › “X” › Job › the decision card › Accept\.$/);
-  assert.match(refuseOwnerOnly('raise-limit', 'X'), /TAI › What TIA may do without asking/);
+  assert.match(refuseOwnerOnly('raise-limit', 'X'), /TIA › What TIA may do without asking/);
   assert.match(ownerOnlyFor(J(id)), /The plan is ready and costs about \$0\.40\..*Go is yours to press: Hub › Mission Control › “.+” › Go\./, 'asked to approve a waiting plan: Go is Ty\'s, and where');
   // Run it to its result, as Ty pressing Go; then TAI is asked to accept: it is Ty's, and nothing is accepted.
   assert.deepEqual(full.go(id), { ok: true });

@@ -55,7 +55,7 @@ const WITHHELD = [
   'Ephemeral tokens and resume handles; consent appears only by reference ID.',
   'Prompt and reply text in turn telemetry (already in this transcript; not duplicated).',
 ];
-const WINDOW_NOTE = 'Launcher-wide facts limited to this session\'s time window. Anything else in that window (TAI Tuning, another tab, a second session) is included; they do not show that an event belonged to this session.';
+const WINDOW_NOTE = 'Launcher-wide facts limited to this session\'s time window. Anything else in that window (TIA Tuning, another tab, a second session) is included; they do not show that an event belonged to this session.';
 
 const within = <T,>(p: Promise<T>): Promise<T> => Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timed out')), READ_TIMEOUT_MS))]);
 const tally = (values: Array<string | undefined | null>) => values.reduce<Record<string, number>>((n, v) => { if (v) n[v] = (n[v] ?? 0) + 1; return n; }, {});

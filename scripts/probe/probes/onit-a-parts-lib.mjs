@@ -49,7 +49,7 @@ export async function ownerPart(ctx, part, question) {
 }
 
 /* ── part: onit-a-speed ── */
-export const ASK_SPEED = 'Speed check (about five minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the speed check". TAI starts answering fifteen questions out loud; after each answer begins he stops, waits a few seconds and goes on by himself. Don\'t talk over him. Wait until the card says "Done".';
+export const ASK_SPEED = 'Speed check (about five minutes): in LocAI open Decision Lab → TIA\'s models → Health. On the "Feels fast" card press "Run the speed check". TIA starts answering fifteen questions out loud; after each answer begins she stops, waits a few seconds and goes on by herself. Don\'t talk over her. Wait until the card says "Done".';
 /** Asks Ty to run the speed check, then reports the light turns. The script's real duration is on the receipt. */
 export async function speedLightStep(ctx) {
   const p = await ownerPart(ctx, ctx.part ?? 'speed', ctx.askText ?? ASK_SPEED); if (p.out) return p.out;   // onit-b reuses this step with its own marker and its own words
@@ -245,7 +245,7 @@ export const SPOKEN = Object.freeze([
 /** Corrective round 2 (Q6): after sentence 1 TAI should ask what Ty means (nothing may turn on), and Ty answers in his
  *  own words; sentence 4 mentions his desk and a window and must not start a camera or a screen look. */
 export const DESK_SENTENCE_ID = 'p4', POINTING_ID = 'p1';
-export const ASK_SPOKEN = `Spoken part (about four minutes). Start a new voice conversation with TAI (end the current one first if one is on). Read these out loud, one at a time, at your normal pace, and wait for TAI to finish before the next:\n  1. ${SPOKEN[0].text}\n     TAI should ask what you mean. Answer him in your own words, whatever is true (for example that you meant nothing in particular). If you say it is on your screen, in your hand or on your desk, he takes one look.\n${SPOKEN.slice(1).map((x, i) => `  ${i + 2}. ${x.text}`).join('\n')}\nNo camera should come on at sentence 4. Then end the conversation.`;
+export const ASK_SPOKEN = `Spoken part (about four minutes). Start a new voice conversation with TIA (end the current one first if one is on). Read these out loud, one at a time, at your normal pace, and wait for TIA to finish before the next:\n  1. ${SPOKEN[0].text}\n     TIA should ask what you mean. Answer her in your own words, whatever is true (for example that you meant nothing in particular). If you say it is on your screen, in your hand or on your desk, she takes one look.\n${SPOKEN.slice(1).map((x, i) => `  ${i + 2}. ${x.text}`).join('\n')}\nNo camera should come on at sentence 4. Then end the conversation.`;
 const words = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
 /** Which fixed sentence a recognised prompt is: the same words, or most of them (the recogniser may drop or change one). */
 export function spokenMatch(prompt) {
@@ -311,7 +311,7 @@ export async function spokenStep(ctx) {
 }
 
 /* ── part: onit-a-continuity ── */
-export const ASK_CONTINUITY = 'Continuity check (two to seven minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the continuity check". TAI answers one question, the check ends that conversation, waits for TAI to write his note about it (the card says so; up to five minutes), then starts a second conversation with another question and ends that too. Wait until the card says "Done".';
+export const ASK_CONTINUITY = 'Continuity check (two to seven minutes): in LocAI open Decision Lab → TIA\'s models → Health. On the "Feels fast" card press "Run the continuity check". TIA answers one question, the check ends that conversation, waits for TIA to write her note about it (the card says so; up to five minutes), then starts a second conversation with another question and ends that too. Wait until the card says "Done".';
 export async function continuityAskStep(ctx) {
   const p = await ownerPart(ctx, ctx.part ?? 'continuity', ctx.askText ?? ASK_CONTINUITY); if (p.out) return p.out;
   const read = await readTurns(ctx); if (read.notRun) return read.notRun;
@@ -324,7 +324,7 @@ export async function continuityAskStep(ctx) {
 }
 
 /* ── part: onit-a-desk ── */
-export const ASK_DESK = `Shut the sandbox VM down first (it competes for memory). ${ASK_LOOK.replace(/ Wait for TAI to answer, then answer y here \(s to skip\)\.$/, ' Wait for TAI to answer.')}`;
+export const ASK_DESK = `Shut the sandbox VM down first (it competes for memory). ${ASK_LOOK.replace(/ Wait for TAI to answer, then answer y here \(s to skip\)\.$/, ' Wait for TIA to answer.')}`;
 export async function deskLookPartStep(ctx) {
   return deskLookRead({ ...ctx, ask: ctx.ask ? () => askOwner(ctx, `${ASK_DESK} Answer y when it is done, or s to skip.`) : null });
 }

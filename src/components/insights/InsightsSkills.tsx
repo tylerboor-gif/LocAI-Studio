@@ -79,7 +79,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         {(checkup.stateLine || checkup.error) && <p className="ins-run-state" role="status" data-sk-state>{checkup.error ?? checkup.stateLine}</p>}
         {checkup.running && checkup.run && <progress className="sk-progress" max={checkup.run.total ?? 0} value={checkup.run.done} aria-label="Check-up progress" data-sk-progress />}
       </Surface>
-      {rows.length === 0 && <Gap>No skills checked yet. Run a check-up to see how TAI does.</Gap>}
+      {rows.length === 0 && <Gap>No skills checked yet. Run a check-up to see how TIA does.</Gap>}
       {rows.map(r => (
         <Surface key={r.skillId} data-sk-skill={r.skillId}>
           <SurfaceHead title={r.name} help={skillMeaning(r.skillId) || r.judged ? <>{skillMeaning(r.skillId) && <span data-sk-meaning>{skillMeaning(r.skillId)}</span>}{skillMeaning(r.skillId) && r.judged && ' '}{r.judged && <span data-sk-judged>Judged by Apple's model · <span data-sk-agreement>{agreement}</span></span>}</> : undefined} />

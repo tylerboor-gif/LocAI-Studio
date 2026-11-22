@@ -37,7 +37,8 @@ await provesAsync({...C,id:'corrective.brief_facts_once_current_followups_and_ne
  {id:'old',capabilityId:'sense.calendar.create',createdAt:+now-2000,status:'ran',outcome:'unverified',inputs:'same target',verification:{spec:'calendar'}},
  {id:'irrelevant',capabilityId:'memory.remember',createdAt:+now-1000,status:'ran',outcome:'unverified',inputs:'memory',verification:{spec:null}},
  ],compose:async()=> 'Good morning! Dentist at 8:00 PM. Dentist at 8:00 PM.'} as never;
- const b=await buildMorningBrief(d);assert.equal(b.composedBy,'template');assert.doesNotMatch(b.full,/Good morning/);assert.equal(b.full.split('Dentist').length-1,1);assert.deepEqual(b.sections.find(s=>s.id==='follow-ups')!.lines,['Nothing waiting on you in TAI Activity.']);
+ // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+ const b=await buildMorningBrief(d);assert.equal(b.composedBy,'template');assert.doesNotMatch(b.full,/Good morning/);assert.equal(b.full.split('Dentist').length-1,1);assert.deepEqual(b.sections.find(s=>s.id==='follow-ups')!.lines,['Nothing waiting on you in TIA Activity.']);
  const composed=await buildMorningBrief({...d as object,compose:async(prompt:string)=>'Here is your brief.\n\n'+prompt.split('\n\n').slice(1).join('\n\n')} as never);assert.equal(composed.composedBy,'apple-on-device');assert.equal(composed.full.split('Dentist').length-1,1);
 });
 await provesAsync({...C,claim:'v6863.u_corrections',id:'corrective.native_reply_ids_gate_bargein_and_delivery'},async()=>{

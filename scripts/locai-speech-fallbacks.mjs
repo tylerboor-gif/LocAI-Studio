@@ -17,8 +17,8 @@ export function createSpeechFallbackLog({ now = () => Date.now() } = {}) {
     if (!url.pathname.startsWith('/tai/tts/')) return false;
     const g = guard ? guard(req, { mutating: req.method !== 'GET' }) : { ok: true };
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
-    if (req.method === 'GET' && url.pathname === '/tai/tts/status') { json(200, { retired: true, engine: 'pocket', note: 'Qwen3-TTS is retired. TAI speaks with Kyutai Pocket TTS.', fallbacks: fallbacks.slice(0, 10), receipts: [] }); return true; }
-    json(410, { error: 'Qwen3-TTS is retired. TAI speaks with Kyutai Pocket TTS.', code: 'qwen-retired' });
+    if (req.method === 'GET' && url.pathname === '/tai/tts/status') { json(200, { retired: true, engine: 'pocket', note: 'Qwen3-TTS is retired. TIA speaks with Kyutai Pocket TTS.', fallbacks: fallbacks.slice(0, 10), receipts: [] }); return true; }
+    json(410, { error: 'Qwen3-TTS is retired. TIA speaks with Kyutai Pocket TTS.', code: 'qwen-retired' });
     return true;
   }
   return { handle, noteFallback, fallbacks: () => fallbacks.slice(0, 10), shutdown: () => {} };

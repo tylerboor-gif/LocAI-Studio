@@ -11,7 +11,7 @@ export async function run(ctx) {
   if (sp.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   if (!ctx.twin) {
     if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
-    const ok = await ctx.ask('Check-up yields to voice (about 20 seconds).\nThis starts a TAI voice session for a few seconds (LocAI Voice listens, nothing is recorded or kept), then stops it. End any live session first. Start? Type y (yes) or s (skip):');
+    const ok = await ctx.ask('Check-up yields to voice (about 20 seconds).\nThis starts a TIA voice session for a few seconds (LocAI Voice listens, nothing is recorded or kept), then stops it. End any live session first. Start? Type y (yes) or s (skip):');
     if (!/^y/i.test(String(ok ?? '').trim())) return { status: 'not-run', code: 'OWNER_SKIPPED' };
   }
   const s = await startRun(ctx, { subjects: ['apple', 'qwen'], size: 'full' });

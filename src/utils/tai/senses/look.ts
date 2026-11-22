@@ -326,11 +326,11 @@ export async function confirmLook(opts: { question?: string; retain?: boolean; a
   const current = () => lookOperationCurrent(operationId) && state.evidence?.capture === capture && state.phase === 'confirming' && now() < capture.expiresAt;
   let shown: string;
   try { shown = await previewSha256(capture.preview); } catch (e) { if (current()) discardLook('preview-missing'); throw e; }
-  if (!current()) throw new Error('That capture expired or was cancelled; nothing was shown to TAI.');
-  if (shown !== capture.sha256) { discardLook('preview-mismatch'); throw new Error('The image shown here does not match the capture; it was discarded and nothing was shown to TAI.'); }
+  if (!current()) throw new Error('That capture expired or was cancelled; nothing was shown to TIA.');
+  if (shown !== capture.sha256) { discardLook('preview-mismatch'); throw new Error('The image shown here does not match the capture; it was discarded and nothing was shown to TIA.'); }
   try { await confirm(capture.imageRef, shown); }
   catch (e) { if (current()) { dropEvidence(); set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); } throw e; }
-  if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TAI.'); }
+  if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TIA.'); }
   const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true, ...(opts.accept ? { accept: opts.accept } : {}), ...(opts.note ? { note: opts.note.slice(0, 900) } : {}), ...(state.subject ? { subject: state.subject } : {}) };
   schedule(armed.expiresAt, () => { if (state.armed === armed) discardLook('expired'); });
   set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now(), retain: armed.retain } });
@@ -396,8 +396,8 @@ const VISION_STAGE: Readonly<Record<LookPhase, LookVisionStage>> = {
   examining: 'examining', responding: 'responding', answered: 'done', refused: 'refused', failed: 'failed', cancelled: 'cancelled', discarded: 'cancelled',
 };
 const VISION_NOTE: Partial<Record<LookPhase, string>> = {
-  confirming: 'One capture came back; waiting for you to show it to TAI or discard it', examining: 'Local Qwen received the approved image',
-  answered: 'TAI answered; the image is discarded', refused: 'The look was refused; nothing was shown to the model', failed: 'The look failed; nothing was kept',
+  confirming: 'One capture came back; waiting for you to show it to TIA or discard it', examining: 'Local Qwen received the approved image',
+  answered: 'TIA answered; the image is discarded', refused: 'The look was refused; nothing was shown to the model', failed: 'The look failed; nothing was kept',
   cancelled: 'The look was cancelled', discarded: 'The capture was discarded unseen',
 };
 /** What TAI's companion shows for the current look: kind, stage and a reaction-log note. Pure. */

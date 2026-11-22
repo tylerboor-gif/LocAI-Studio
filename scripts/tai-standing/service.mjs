@@ -77,7 +77,7 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
     readPressure: async () => (health?.sample ? (await health.sample())?.memoryPressure : 'unknown'),
     release: async () => (pocket?.releaseIdle ? pocket.releaseIdle() : []),
     largestApps: async () => { const p = prefs.load(); if (!p.seeApps) return []; const r = await sense(true); return r.topByMemory.filter((a) => !a.ours).map((a) => a.name); },
-    notify: (n) => { state.note({ kind: 'governor', at: n.at, text: `Memory is very tight, so TAI let go of his own idle parts${n.released?.length ? ` (${n.released.join(', ')})` : ''}.${n.apps?.length ? ` Using the most memory: ${n.apps.join(', ')}.` : ''}`, why: 'memory pressure critical' }); onBoard({ kind: 'governor', ...n }); },
+    notify: (n) => { state.note({ kind: 'governor', at: n.at, text: `Memory is very tight, so TIA let go of her own idle parts${n.released?.length ? ` (${n.released.join(', ')})` : ''}.${n.apps?.length ? ` Using the most memory: ${n.apps.join(', ')}.` : ''}`, why: 'memory pressure critical' }); onBoard({ kind: 'governor', ...n }); },
   });
   const quit = createQuitApp({ ...(execFile ? { execFile } : {}), now });
 
@@ -93,7 +93,7 @@ export function createStandingService({ prefsDir, health = null, pocket = null, 
       if (p === 'governor' && !mutating) { await governor.refresh(url.searchParams.get('fresh') === '1'); json(200, governor.state()); return true; }
       if (p === 'governor/may-run' && mutating) { json(200, await governor.mayRunHeavyIdle(WORK_KINDS.includes(body.kind) ? body.kind : 'idle')); return true; }
       if (p === 'quit/ask' && mutating) {
-        if (!prefs.load().seeApps) { json(409, { ok: false, code: 'apps-hidden', error: 'Let TAI see which apps are running is off.' }); return true; }
+        if (!prefs.load().seeApps) { json(409, { ok: false, code: 'apps-hidden', error: 'Let TIA see which apps are running is off.' }); return true; }
         json(200, await quit.ask(String(body.app ?? '').slice(0, 80))); return true;
       }
       if (p === 'state') { json(200, mutating ? state.patch(body) : state.load()); return true; }

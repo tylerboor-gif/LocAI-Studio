@@ -38,7 +38,7 @@ export function TaiAppearancePanel({ current, onDoc }: { current: SavedAppearanc
       {file?.source === 'unreadable' && <p className="ttune-banner is-warn" role="status">{file.note}</p>}
       {!!file?.dropped?.length && <p className="ttune-banner is-warn" role="status">Some saved values were not recognised by this version and were left out: {file.dropped.join(', ')}. Everything else was kept.</p>}
       {notice && <p className="ttune-banner" role="status">{notice}</p>}
-      <p className="tai-fine">Change TIA's look with the graphics controls above, then press <strong>Save appearance</strong>. Mini and full TAI share it. Saved on this Mac in <code>.locai/tai/preferences/appearance.json</code>; the save before it is kept beside it.</p>
+      <p className="tai-fine">Change TIA's look with the graphics controls above, then press <strong>Save appearance</strong>. Mini and full TIA share it. Saved on this Mac in <code>.locai/tai/preferences/appearance.json</code>; the save before it is kept beside it.</p>
       <button type="button" className="btn btn-ghost" disabled={busy || !file?.hasPrevious} onClick={() => void restore()}>{file?.hasPrevious ? 'Restore previous save' : 'No previous save'}</button>
     </section>
   );

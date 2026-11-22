@@ -9,6 +9,7 @@
  *   3. LocAI Voice's VoiceTurnEngine (scripts/tai-native/Voice/BargeIn.swift),
  *   4. LocAI Voice's level meter (scripts/tai-native/Voice/SignalMeter.swift; v6.8.5 voice closure),
  *   5. tests/support/voice-bargein/{harness,scenarios}.swift,
+ *   6. LocAI Voice's ambient engine (scripts/tai-native/Voice/Ambient.swift; v6.8.8 Gate A2: her TIA spellings),
  * then prints one JSON line per scenario and listener. Scripted inputs only: not acoustic evidence and not the owner's
  * Mac comparison of the two speech paths.
  */
@@ -55,6 +56,9 @@ export function assembleSim(root = ROOT) {
     'main.swift': ['import Foundation', policy, harness, readFileSync(join(root, 'tests/support/voice-bargein/scenarios.swift'), 'utf8')].join('\n'),
     'BargeIn.swift': 'import Foundation\n' + readFileSync(join(root, 'scripts/tai-native/Voice/BargeIn.swift'), 'utf8'),
     'SignalMeter.swift': readFileSync(join(root, 'scripts/tai-native/Voice/SignalMeter.swift'), 'utf8'),
+    // v6.8.8 Gate A2 (item 9): VoiceTurnEngine.addressNames takes her TIA spellings from AmbientEngine.tiaSpellings, so
+    // the engine is compiled with Ambient.swift, as in LocAI Voice (words() comes from the R2 policy in main.swift).
+    'Ambient.swift': 'import Foundation\n' + readFileSync(join(root, 'scripts/tai-native/Voice/Ambient.swift'), 'utf8'),
   };
 }
 
@@ -78,7 +82,7 @@ export function runSim({ root = ROOT, env = process.env } = {}) {
     const files = assembleSim(root);
     for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
     const exe = join(dir, 'bargein-sim');
-    const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-O', '-module-name', 'BargeInSim', '-o', exe, join(dir, 'main.swift'), join(dir, 'BargeIn.swift'), join(dir, 'SignalMeter.swift')], { encoding: 'utf8', timeout: 600000 });
+    const c = spawnSync(tool.swiftc, ['-swift-version', '5', '-O', '-module-name', 'BargeInSim', '-o', exe, join(dir, 'main.swift'), join(dir, 'BargeIn.swift'), join(dir, 'SignalMeter.swift'), join(dir, 'Ambient.swift')], { encoding: 'utf8', timeout: 600000 });
     if (c.status !== 0) return { ran: false, compiled: false, reason: 'Swift compile failed', compiler: tool.version, output: `${c.stdout}${c.stderr}`.slice(-4000) };
     const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 120000 });
     if (r.status !== 0) return { ran: false, compiled: true, reason: `simulation exited ${r.status}`, compiler: tool.version, output: `${r.stdout}${r.stderr}`.slice(-4000) };

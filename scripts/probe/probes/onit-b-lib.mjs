@@ -89,12 +89,12 @@ export function matchSentence(prompt, list) {
 }
 
 /* ── part: onit-b-speed (the onit-a speed part again, with the round-3 figures) ── */
-export const ASK_SPEED_B = 'Speed check (about six minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the speed check". TAI starts answering fifteen questions out loud; after each answer begins he stops, waits for the voice and Qwen\'s warm read to finish, then two seconds, and goes on by himself. Don\'t talk over him. Wait until the card says "Done".';
+export const ASK_SPEED_B = 'Speed check (about six minutes): in LocAI open Decision Lab → TIA\'s models → Health. On the "Feels fast" card press "Run the speed check". TIA starts answering fifteen questions out loud; after each answer begins she stops, waits for the voice and Qwen\'s warm read to finish, then two seconds, and goes on by herself. Don\'t talk over her. Wait until the card says "Done".';
 /** The same step as onit-a-speed-light (same questions, same figures) with its own "read again" marker. */
 export const speedBStep = (ctx) => speedLightStep({ ...ctx, part: 'b-speed', askText: ASK_SPEED_B });
 
 /* ── part: onit-b-continuity (the onit-a part again, its own marker) ── */
-export const ASK_CONTINUITY_B = 'Continuity check (three to eight minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the continuity check". TAI answers one question, the check ends that conversation, waits for TAI to write his note about it (the card says so; up to five minutes), then starts a second conversation with another question and ends that too. Wait until the card says "Done".';
+export const ASK_CONTINUITY_B = 'Continuity check (three to eight minutes): in LocAI open Decision Lab → TIA\'s models → Health. On the "Feels fast" card press "Run the continuity check". TIA answers one question, the check ends that conversation, waits for TIA to write her note about it (the card says so; up to five minutes), then starts a second conversation with another question and ends that too. Wait until the card says "Done".';
 export const continuityBStep = (ctx) => continuityAskStep({ ...ctx, part: 'b-continuity', askText: ASK_CONTINUITY_B });
 
 /* ── part: onit-b-spoken ── */
@@ -107,15 +107,15 @@ export const SPOKEN_B = Object.freeze([
 export const QUIT_APP = 'Notes';
 /** Ty's own sentences, counted: the four fixed ones, his answer to "what are you asking about?", and his "no". */
 export const SPOKEN_B_UNITS = 6;
-export const ASK_SPOKEN_B = `Spoken part (about six minutes). Turn the Desk Lab off. Start a new voice conversation with TAI (end the current one first if one is on). The part gives you one sentence at a time and holds the next until TAI has stopped speaking and his warm read is done (it waits, then two seconds). Read each aloud, then wait for TAI.`;
+export const ASK_SPOKEN_B = `Spoken part (about six minutes). Turn the Desk Lab off. Start a new voice conversation with TIA (end the current one first if one is on). The part gives you one sentence at a time and holds the next until TIA has stopped speaking and her warm read is done (it waits, then two seconds). Read each aloud, then wait for TIA.`;
 const SPOKEN_B_STEPS = Object.freeze([
-  `Sentence 1: read this out loud: "${SPOKEN_B[0].text}". TAI should ask what you are asking about, and nothing should turn on.`,
+  `Sentence 1: read this out loud: "${SPOKEN_B[0].text}". TIA should ask what you are asking about, and nothing should turn on.`,
   'Now answer him in your own words, whatever is true (for example that you meant nothing in particular). Say about half of it, stop for about two seconds on purpose, then say the rest.',
-  `Sentence 2: read this out loud: "${SPOKEN_B[1].text}". TAI should just answer; no camera, no screen.`,
-  `Sentence 3: read this out loud: "${SPOKEN_B[2].text}". TAI should just answer; no camera.`,
+  `Sentence 2: read this out loud: "${SPOKEN_B[1].text}". TIA should just answer; no camera, no screen.`,
+  `Sentence 3: read this out loud: "${SPOKEN_B[2].text}". TIA should just answer; no camera.`,
 ]);
 const OPEN_APP_STEP = `Open Apple ${QUIT_APP} and leave it open (do not type in it).`;
-const QUIT_STEP = `Read this out loud: "${SPOKEN_B[3].text}". TAI should ask "Quit ${QUIT_APP}? …". Answer "no" out loud. ${QUIT_APP} must stay open.`;
+const QUIT_STEP = `Read this out loud: "${SPOKEN_B[3].text}". TIA should ask "Quit ${QUIT_APP}? …". Answer "no" out loud. ${QUIT_APP} must stay open.`;
 
 export const ASKED = /\basked before\b/i, ANSWERED_YES = /after your yes|approved but not done/i, SAID_NO = /\byou said no\b|\bwas not quit\b/i;
 const commit = (r) => r?.route?.intent === 'commit';
@@ -212,11 +212,11 @@ export const JOB_SENTENCES = Object.freeze([
   { id: 'j3', text: 'Look up train times from Paris to Lyon' },
   { id: 'j4', text: 'never mind' },
 ]);
-export const ASK_JOBS = 'Jobs part (about five minutes): a web lookup runs as a job. Talk to TAI by typing or by voice (a new conversation). The part gives you one sentence at a time and holds it until TAI has stopped speaking and his warm read is done, except the last pair, which you say one right after the other on purpose.';
+export const ASK_JOBS = 'Jobs part (about five minutes): a web lookup runs as a job. Talk to TIA by typing or by voice (a new conversation). The part gives you one sentence at a time and holds it until TIA has stopped speaking and her warm read is done, except the last pair, which you say one right after the other on purpose.';
 const JOB_STEPS = Object.freeze({
-  weather: `Say or type: "${JOB_SENTENCES[0].text}". TAI should say he is looking it up.`,
-  time: `While that is running, say or type: "${JOB_SENTENCES[1].text}". TAI answers, or says the lookup is still running.`,
-  trains: `Say or type: "${JOB_SENTENCES[2].text}" and, right after it without waiting, say or type: "${JOB_SENTENCES[3].text}". TAI should stop the lookup.`,
+  weather: `Say or type: "${JOB_SENTENCES[0].text}". TIA should say she is looking it up.`,
+  time: `While that is running, say or type: "${JOB_SENTENCES[1].text}". TIA answers, or says the lookup is still running.`,
+  trains: `Say or type: "${JOB_SENTENCES[2].text}" and, right after it without waiting, say or type: "${JOB_SENTENCES[3].text}". TIA should stop the lookup.`,
 });
 const NEVER_MIND_REASON = /never mind/i, STILL_RUNNING = /still running|is still/i;
 /** Pure: jobs since the part began (from the jobs table) and the turn records, as counts. */
@@ -374,8 +374,9 @@ export const BEAT_EVERY_MS = 15 * 60_000;
 export const MAIL_NOTE = /^\d{1,4} new emails? since /;
 export const COUNTERS = Object.freeze(['beatsStartUp', 'beatsWake', 'beatsTimer', 'spoke', 'boarded', 'droppedByStop', 'notificationsShown', 'notificationsOpened', 'suggestionsAccepted', 'suggestionsDismissed', 'loopsClosed']);
 /** Which of the four reasons a spoken note gives (the note's `why`, never its text): you set it, due in N minutes, a job you asked for finished, Chatty. */
+// v6.8.8 Gate A2 (item 9, Ty 11-22): new notes say "TIA said this:"; notes written before keep "TAI said this:".
 export function whyKind(why) {
-  const m = /^TAI said this: (.*)$/.exec(String(why ?? '')); if (!m) return null;
+  const m = /^(?:TIA|TAI) said this: (.*)$/.exec(String(why ?? '')); if (!m) return null;
   const w = m[1];
   if (/^you set it$/i.test(w)) return 'setByTy';
   if (/^due in \d+ minutes?$/i.test(w)) return 'dueSoon';
@@ -485,10 +486,10 @@ export async function heartbeatMailStep(ctx) {
   if (!m.mailMarkerSet) return { status: 'not-run', code: 'NO_MAIL_MARKER', metrics: m };
   return { status: 'pass', code: m.mailNotes ? 'MAIL_COUNTS_ONLY' : 'MAIL_MARKER_SET_NO_MAIL_NOTES', metrics: m };
 }
-export const ASK_SPEAK = 'Heartbeat, step 3 (about four minutes): in LocAI open Automations and make a "Say" automation (any short words) for TWO MINUTES from now, once. Turn it on, then answer y and leave LocAI open without talking to TAI. The part waits up to five minutes for TAI to say it.';
+export const ASK_SPEAK = 'Heartbeat, step 3 (about four minutes): in LocAI open Automations and make a "Say" automation (any short words) for TWO MINUTES from now, once. Turn it on, then answer y and leave LocAI open without talking to TIA. The part waits up to five minutes for TIA to say it.';
 export async function heartbeatSpeakStep(ctx) {
   const a = await beatAsk(ctx, 'speak', ASK_SPEAK); if (a.out) return a.out;
-  const r = await pollState(ctx, (s) => rise(s, a.before, 'spoke') > 0 && heartbeatMetrics(s).whySetByTy > heartbeatMetrics(a.before).whySetByTy, a.reread ? 0 : ctx.speakWaitMs ?? 300_000, 'TAI to speak up');
+  const r = await pollState(ctx, (s) => rise(s, a.before, 'spoke') > 0 && heartbeatMetrics(s).whySetByTy > heartbeatMetrics(a.before).whySetByTy, a.reread ? 0 : ctx.speakWaitMs ?? 300_000, 'TIA to speak up');
   const cur = r.state ?? a.before, now = heartbeatMetrics(cur, nowOf(ctx)), was = heartbeatMetrics(a.before);
   const m = { ...now, spokeRose: rise(cur, a.before, 'spoke'), boardedRose: rise(cur, a.before, 'boarded'), setByTyRose: now.whySetByTy - was.whySetByTy, speakUpOffRose: now.silentSpeakUpOff - was.silentSpeakUpOff, waitedMs: Math.round(r.waitedMs), rereadLastRun: a.reread };
   if (r.ok) return { status: 'pass', code: 'SPOKE_FOR_A_SAY_AUTOMATION', metrics: m };
@@ -506,7 +507,7 @@ export async function heartbeatSilenceStep(ctx) {
   if (!m.silentNotCase && !m.silentSpeakUpOff) return { status: 'not-run', code: 'NO_SILENT_CASE_SEEN', metrics: m };
   return { status: 'pass', code: 'STAYED_SILENT_OTHERWISE', metrics: m };
 }
-export const ASK_NOTIFICATION = 'Heartbeat, step 4 (about one minute): if a TAI notification appeared during this part (the banner, or in Notification Centre), click it so LocAI opens Today, then answer y. If none appeared, answer n.';
+export const ASK_NOTIFICATION = 'Heartbeat, step 4 (about one minute): if a TIA notification appeared during this part (the banner, or in Notification Centre), click it so LocAI opens Today, then answer y. If none appeared, answer n.';
 export async function heartbeatNotificationStep(ctx) {
   const s0 = await readState(ctx);
   if (s0.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };

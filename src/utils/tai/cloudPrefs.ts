@@ -41,14 +41,14 @@ export function loadCloudPrefs(): CloudPrefsRead {
 function readStored(): CloudPrefsRead {
   let raw: string | null;
   try { raw = isolation && 'raw' in isolation ? isolation.raw ?? null : globalThis.localStorage ? taiPrefGet(KEY) : null; }
-  catch (e) { return { ...FAIL_CLOSED, unreadable: `LocAI could not read TAI’s cloud settings (${String((e as Error)?.message ?? e).slice(0, 80)}).` }; }
+  catch (e) { return { ...FAIL_CLOSED, unreadable: `LocAI could not read TIA’s cloud settings (${String((e as Error)?.message ?? e).slice(0, 80)}).` }; }
   if (raw == null) return { ...CLOUD_PREF_DEFAULTS };
   let v: unknown;
-  try { v = JSON.parse(raw); } catch { return { ...FAIL_CLOSED, unreadable: 'TAI’s saved cloud settings are damaged (not readable as settings).' }; }
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return { ...FAIL_CLOSED, unreadable: 'TAI’s saved cloud settings are damaged (not a settings record).' };
+  try { v = JSON.parse(raw); } catch { return { ...FAIL_CLOSED, unreadable: 'TIA’s saved cloud settings are damaged (not readable as settings).' }; }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return { ...FAIL_CLOSED, unreadable: 'TIA’s saved cloud settings are damaged (not a settings record).' };
   const o = v as Record<string, unknown>;
   const wrong = FIELDS.filter(k => k in o && typeof o[k] !== 'boolean');
-  if (wrong.length) return { ...FAIL_CLOSED, unreadable: `TAI’s saved cloud settings are damaged (${wrong.join(', ')}).` };
+  if (wrong.length) return { ...FAIL_CLOSED, unreadable: `TIA’s saved cloud settings are damaged (${wrong.join(', ')}).` };
   const pick = (k: keyof CloudPrefs) => (typeof o[k] === 'boolean' ? o[k] as boolean : CLOUD_PREF_DEFAULTS[k]);
   return { appleCloud: pick('appleCloud'), autoEscalate: pick('autoEscalate'), macgptShare: pick('macgptShare'), zeroEgress: pick('zeroEgress') };
 }

@@ -18,8 +18,8 @@ import { PERF_MODES, baselineFor, comparePerf, perfRuns } from './perf/baselines
 /** Plain words for LocAI Voice's ambient rejection categories (Ambient.swift rejectionReason). */
 const AMBIENT_REJECTION_WORDS: Record<string, string> = {
   'no-wake-word': 'had no wake phrase', 'greeting-then-other': 'began with a greeting and another word', 'greeting-then-ty': 'began "Hey Ty" (your name)', 'ty-first': 'began with your name "Ty"',
-  'tai-not-standalone': 'began with TAI but ran straight on (no pause or comma)', 'greeting-then-tai-unmatched': 'began with a greeting and TAI that is not one of your wake phrases',
-  'spelled-letters': 'spelled T-A-I as letters', 'fused-greeting': 'ran "Hey" and TAI into one word', 'tai-or-ty-later': 'had TAI or Ty later in the utterance, not at its start', empty: 'were empty',
+  'tai-not-standalone': 'began with her name but ran straight on (no pause or comma)', 'greeting-then-tai-unmatched': 'began with a greeting and her name that is not one of your wake phrases',
+  'spelled-letters': 'spelled T-A-I as letters', 'fused-greeting': 'ran "Hey" and her name into one word', 'tai-or-ty-later': 'had her name or Ty later in the utterance, not at its start', empty: 'were empty',
 };
 import { runSyntheticStall, getStallSnapshot, startStallMonitor } from '../perf/stallMonitor';
 import { appleDecide } from './router/router';
@@ -37,8 +37,8 @@ export interface AcceptanceCheck { id: string; capability: string; loop: MacLoop
 /** `view` is shown on screen only; buildAcceptanceReport never copies it. */
 export interface CheckRecord { id: string; capability: string; loop: MacLoop; status: CheckStatus; detail: string; metrics?: CheckOutcome['metrics']; ownerQuestion?: string; ownerAnswer?: 'yes' | 'no'; ms?: number; at?: string; view?: SmokeOutcome['view'] }
 
-const FIXED_SENTENCE = 'This is TAI, speaking through LocAI Voice on this Mac.';
-const LONG_SENTENCE = 'This is a longer sentence so that you can interrupt TAI in the middle of it. Keep listening, and the speech should stop the moment LocAI sends interrupt.';
+const FIXED_SENTENCE = 'This is TIA, speaking through LocAI Voice on this Mac.';
+const LONG_SENTENCE = 'This is a longer sentence so that you can interrupt TIA in the middle of it. Keep listening, and the speech should stop the moment LocAI sends interrupt.';
 
 const micState = (s: NativeStatus): string => {
   const voice = s.apps.voice.manifest?.find(m => m.id === 'voice');
@@ -74,7 +74,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     },
   },
   {
-    id: 'voice-speak', capability: 'Voice', loop: 'A', title: 'TAI speaks a fixed sentence through LocAI Voice',
+    id: 'voice-speak', capability: 'Voice', loop: 'A', title: 'TIA speaks a fixed sentence through LocAI Voice',
     passMeans: 'Speech heard',
     async run() {
       const r = await nativeInvoke('voice', 'voice', 'speak', { utteranceId: `smoke-${Date.now()}`, text: FIXED_SENTENCE }, { deadlineMs: 5000 });
@@ -127,13 +127,13 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     },
   },
   {
-    id: 'telemetry', capability: 'Telemetry', loop: 'B', title: 'The last TAI turn was recorded, and the export opens',
+    id: 'telemetry', capability: 'Telemetry', loop: 'B', title: 'The last TIA turn was recorded, and the export opens',
     passMeans: 'Record has fingerprint and stage timings; export opens',
     async run() {
       await flushTelemetry();
       const { turns } = await telemetryTurns(1);
       const last = turns[0];
-      if (!last) return { status: 'fail', detail: 'No TAI turn has been recorded yet. Talk to TAI once in Test Lab, then run this check again.' };
+      if (!last) return { status: 'fail', detail: 'No TIA turn has been recorded yet. Talk to TIA once in Test Lab, then run this check again.' };
       const stages = Object.entries(last.stages).filter(([, v]) => Number.isFinite(v)).map(([k]) => k);
       const rows = (JSON.parse(await fetchTelemetryExport('turns', 'json')) as { rows?: unknown[] }).rows?.length ?? 0;
       const metrics = { mode: last.mode, answeredBy: last.answeredBy, fingerprint: !!last.fingerprintId, stages: stages.length, exportRows: rows };
@@ -158,8 +158,8 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     },
   },
   {
-    id: 'natural-barge-in', capability: 'Voice', loop: 'B', title: 'Talking over TAI stops it (natural barge-in, observed by you)',
-    passMeans: 'Speaking over TAI in a live voice session stops its speech, and the transcript says you interrupted it',
+    id: 'natural-barge-in', capability: 'Voice', loop: 'B', title: 'Talking over TIA stops her (natural barge-in, observed by you)',
+    passMeans: 'Speaking over TIA in a live voice session stops her speech, and the transcript says you interrupted her',
     async run() {
       // Tracked separately since Loop A: the explicit interrupt passed there, but a microphone-triggered barge-in in a
       // real conversation has not been observed on v6.8.5. This check records what the owner sees; it proves nothing alone.
@@ -168,12 +168,12 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       // Gate B: a stopped LocAI Voice is a missing precondition, not evidence about barge-in (the Oct 17 report recorded
       // it as FAIL; that record stands). Start a session, then run the check again.
       if (s.apps.voice.state !== 'ready') return { status: 'needs-owner', detail: `Not checked: LocAI Voice is ${s.apps.voice.state}. Start a Qwen + Apple Intelligence voice session, then run this check again.`, metrics };
-      return { status: 'needs-owner', detail: 'LocAI Voice is running. Use your normal speakers or headphones, and note which.', metrics, ownerQuestion: 'In a "Qwen + Apple Intelligence" voice session, ask a question that needs a long answer and start talking while TAI speaks. Did TAI stop, and does the transcript note say "interrupted when you spoke" (not "stopped" or "cut off")?' };
+      return { status: 'needs-owner', detail: 'LocAI Voice is running. Use your normal speakers or headphones, and note which.', metrics, ownerQuestion: 'In a "Qwen + Apple Intelligence" voice session, ask a question that needs a long answer and start talking while TIA speaks. Did TIA stop, and does the transcript note say "interrupted when you spoke" (not "stopped" or "cut off")?' };
     },
   },
   {
-    id: 'natural-barge-in-c', capability: 'Voice', loop: 'C', title: 'Talking over TAI stops it (after the Gate B correction)',
-    passMeans: 'Speaking over TAI stops its speech in each local mode; LocAI Voice counts the barge-in; the transcript says you interrupted it',
+    id: 'natural-barge-in-c', capability: 'Voice', loop: 'C', title: 'Talking over TIA stops her (after the Gate B correction)',
+    passMeans: 'Speaking over TIA stops her speech in each local mode; LocAI Voice counts the barge-in; the transcript says you interrupted her',
     async run() {
       // Loop B found natural barge-in unreliable (owner-observed). LocAI Voice now keys barge-in to the whole reply
       // (BargeIn.swift). This check reads LocAI Voice's scalar counters for the session (no words, no audio) and asks
@@ -188,7 +188,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       const live = s.apps.voice.state === 'ready' ? (await nativeInvoke<{ counters: Record<string, number>; noiseFloorMilli: number; lastThresholdMilli: number; peakPlaybackRmsMilli: number }>('voice', 'voice', 'bargeInStats', {}, { deadlineMs: 3000 }).catch(() => null))?.result : null;
       const stats = { noiseFloorMilli: live?.noiseFloorMilli ?? null, lastThresholdMilli: live?.lastThresholdMilli ?? null, peakPlaybackRmsMilli: live?.peakPlaybackRmsMilli ?? null };
       const c = retainedStats?.bargeIn ?? live?.counters ?? {};
-      if (!Object.keys(c).length) return { status: 'needs-owner', detail: `Not checked: LocAI Voice has no barge-in counts since LocAI started (it is ${s.apps.voice.state}). Start a voice session, talk over TAI, then run this check again.`, metrics };
+      if (!Object.keys(c).length) return { status: 'needs-owner', detail: `Not checked: LocAI Voice has no barge-in counts since LocAI started (it is ${s.apps.voice.state}). Start a voice session, talk over TIA, then run this check again.`, metrics };
       Object.assign(metrics, { replies: c.episodes ?? 0, sentences: c.segments ?? 0, energyQualified: c.energyQualified ?? 0, bargeIns: (c.bargeIn ?? 0) + (c.bargeInBetweenSentences ?? 0),
         echoSuppressed: c.echoSuppressed ?? 0, playbackTurnsSuppressed: c.playbackTurnsSuppressed ?? 0, lateResultsAbsorbed: c.lateResultsAbsorbed ?? 0,
         tooFewWords: c['decision.too-few-words'] ?? 0, energyNotQualified: c['decision.energy-not-qualified'] ?? 0, energyExpired: c['decision.energy-expired'] ?? 0,
@@ -210,9 +210,9 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       for (const [k, v] of Object.entries(c)) if (/^(input\.|stop\.|align\.|tuning\.|nq\.thresholdMilli\.|nq\.ch\d)/.test(k) || k === 'partialsHeldDuringPlayback') metrics[k] = v;
       const WHY: Record<string, string> = { 'below-half-threshold': 'well under the threshold', 'below-threshold': 'just under the threshold', 'loud-not-sustained': 'loud enough but not for 200 ms' };
       const levels = why.length ? ` Energy refusals: ${why.map(([k, v]) => `${v} ${WHY[k] ?? k}`).join(', ')}; loudest level then (thousandths RMS): ${peaks.map(([k, v]) => `${k}: ${v}`).join(', ')}.` : '';
-      const ownerLevel = owner.length ? ` Your speaking level when talking to TAI (thousandths RMS, per turn): ${owner.map(([k, v]) => `${k}: ${v}`).join(', ')}.` : '';
+      const ownerLevel = owner.length ? ` Your speaking level when talking to TIA (thousandths RMS, per turn): ${owner.map(([k, v]) => `${k}: ${v}`).join(', ')}.` : '';
       const detail = `LocAI Voice since LocAI started: ${metrics.replies} replies, ${metrics.bargeIns} barge-ins, ${metrics.energyNotQualified} interruptions too quiet for the energy gate, ${metrics.echoSuppressed} echo rejections.${perMode.length ? ` By option — ${perMode.join('; ')}.` : ''}${levels}${ownerLevel}`;
-      return { status: 'needs-owner', detail, metrics, ownerQuestion: 'In each of "Qwen + Apple Intelligence", "Apple Intelligence · on-device" and "Qwen + Apple voice (control)", ask for a long answer and talk over TAI. Did TAI stop every time, with the note "interrupted when you spoke"?' };
+      return { status: 'needs-owner', detail, metrics, ownerQuestion: 'In each of "Qwen + Apple Intelligence", "Apple Intelligence · on-device" and "Qwen + Apple voice (control)", ask for a long answer and talk over TIA. Did TIA stop every time, with the note "interrupted when you spoke"?' };
     },
   },
   // ── M6 senses (loop C). Smokes are shared with Decision Lab → Native capabilities (senses/smoke.ts). ──
@@ -227,8 +227,8 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     async run() { const o = asCheck(await smokeScreen()); return { ...o, ownerQuestion: 'Was the screen captured only after you clicked, and does the text shown match what was on screen? (Nothing was saved.)' }; },
   },
   {
-    id: 'camera-source', capability: 'Camera source', loop: 'C', manual: 'Camera smoke', title: 'Camera smoke: one still on your click, read and discarded; a TAI-side request is refused',
-    passMeans: 'Capture happens only on your click; Vision result shown; frame not kept; a TAI-side request is refused. No camera connected: not applicable',
+    id: 'camera-source', capability: 'Camera source', loop: 'C', manual: 'Camera smoke', title: 'Camera smoke: one still on your click, read and discarded; a TIA-side request is refused',
+    passMeans: 'Capture happens only on your click; Vision result shown; frame not kept; a TIA-side request is refused. No camera connected: not applicable',
     async run() {
       // 1. A request that is not the owner's smoke is refused by the launcher (no grant) and by LocAI Senses (TAI_CAMERA_USE).
       let taiRefused = false, purposeRefused = false;
@@ -238,12 +238,12 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       const cams = (await nativeInvoke<{ cameras: unknown[] }>('senses', 'imageSource', 'cameras', {}, { deadlineMs: 8000 })).result.cameras;
       const metrics: Record<string, number | string | boolean | null> = { taiCameraUse: TAI_CAMERA_USE, taiSideRefused: taiRefused, nonSmokePurposeRefused: purposeRefused, cameras: cams.length };
       if (!taiRefused || !purposeRefused) return { status: 'fail', detail: 'A camera request that was not your smoke was not refused.', metrics };
-      if (!cams.length) return { status: 'not-applicable', detail: 'No camera is connected. TAI-side requests are refused.', metrics };
+      if (!cams.length) return { status: 'not-applicable', detail: 'No camera is connected. TIA-side requests are refused.', metrics };
       // 2. The owner's smoke: one still, read in LocAI Senses, discarded.
       const grant = await nativeConsentGrant('camera-smoke', { purpose: CAMERA_SMOKE_PURPOSE });
       const r = (await nativeInvoke<{ lines: unknown[]; kept: boolean; width: number; height: number }>('senses', 'vision', 'recognizeText', { source: 'camera' }, { consentRef: grant.consentRef, deadlineMs: 30000 })).result;
       Object.assign(metrics, { lines: r.lines.length, kept: r.kept, width: r.width, height: r.height });
-      return { status: r.kept ? 'fail' : 'needs-owner', detail: `One still (${r.width}×${r.height}) was read: ${r.lines.length} line(s) of text; the frame was discarded. TAI-side requests were refused.`, metrics,
+      return { status: r.kept ? 'fail' : 'needs-owner', detail: `One still (${r.width}×${r.height}) was read: ${r.lines.length} line(s) of text; the frame was discarded. TIA-side requests were refused.`, metrics,
         ownerQuestion: 'Did macOS ask about the camera the first time, did the camera light come on only briefly and then turn off?' };
     },
   },
@@ -268,7 +268,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     async run() { const o = asCheck(smokeCalendarPreview()); return { ...o, ownerQuestion: 'Is the preview "LocAI smoke test", starting at the next full hour (for example 3:00 if it is now 2:20), 30 minutes long? (Optional: create it from Test Lab → Native capabilities and check it appears in Calendar.)' }; },
   },
   {
-    id: 'memory-store', capability: 'Memory store', loop: 'C', title: 'TAI remembers a test fact through Apple and Qwen, then forgets it',
+    id: 'memory-store', capability: 'Memory store', loop: 'C', title: 'TIA remembers a test fact through Apple and Qwen, then forgets it',
     passMeans: 'Both brains recall the test memory from the one launcher-side memory; deleting it removes it',
     async run() {
       // M7: one memory for every brain. Write a test memory, recall it as each brain would, ask each brain, delete it.
@@ -320,7 +320,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
   },
   {
     id: 'ambient-listening', capability: 'Ambient listening', loop: 'C', title: 'Ambient listening arms, shows, answers "Hey TIA" and disarms; music wakes nothing',
-    passMeans: 'Ambient expression shows; TAI responds to the wake phrase; leaving Test Lab disarms it; music triggers nothing; LocAI Voice reports only counts',
+    passMeans: 'Ambient expression shows; TIA responds to the wake phrase; leaving Test Lab disarms it; music triggers nothing; LocAI Voice reports only counts',
     async run() {
       // Reads LocAI Voice's ambient counters and LocAI's consent ledger (counts and reasons only; no words).
       const s = await nativeStatus();
@@ -379,7 +379,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
         metrics[`${mode}.regressed`] = flagged.length;
         if (flagged.length) slower.push(`${mode} (${flagged.join(', ')})`);
       }
-      if (missing.length) return { status: 'needs-owner', detail: `Not yet: no speed baseline on macOS ${build ?? 'Unknown'} for ${missing.join(', ')}. Run TAI native → Speed pass (TAI speaks aloud).`, metrics };
+      if (missing.length) return { status: 'needs-owner', detail: `Not yet: no speed baseline on macOS ${build ?? 'Unknown'} for ${missing.join(', ')}. Run TIA native → Speed pass (TIA speaks aloud).`, metrics };
       if (slower.length) return { status: 'fail', detail: `Slower than its baseline: ${slower.join('; ')}.`, metrics };
       return { status: 'pass', detail: `Baselines recorded for all three local options on macOS ${build}; the latest runs are not slower.`, metrics };
     },
@@ -409,11 +409,11 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
       return { status: r.passed ? 'pass' : 'fail', detail: r.passed ? `Both synthetic cases answered correctly in ${r.ms} ms.` : `Expected circle=red, square=blue and "no" for the blank image; got ${(r.cases ?? []).map(c => `${c.id}: "${c.answer}"`).join('; ')}.`, metrics };
     },
   },
-  visionLookCheck('camera', 'vision-camera-look', 'TAI, look at me: what am I holding? (one camera still)',
-    'TAI names the object you hold, or says honestly it is not sure; the camera light turns off right after the still; nothing is kept',
+  visionLookCheck('camera', 'vision-camera-look', 'TIA, look at me: what am I holding? (one camera still)',
+    'TIA names the object you hold, or says honestly she is not sure; the camera light turns off right after the still; nothing is kept',
     'Looking at the frame shown in Vision Evidence: did TIA name what you were holding correctly, or honestly say it was not sure, without inventing anything? Did the camera light turn off right after the still?'),
-  visionLookCheck('screen', 'vision-screen-look', "TAI, inspect this LocAI screen: what's wrong? (one window or display)",
-    'TAI points to real, visible layout problems (clipping, overflow, alignment, spacing) and keeps guesses apart from what it can see',
+  visionLookCheck('screen', 'vision-screen-look', "TIA, inspect this LocAI screen: what's wrong? (one window or display)",
+    'TIA points to real, visible layout problems (clipping, overflow, alignment, spacing) and keeps guesses apart from what she can see',
     'Looking at the frame shown in Vision Evidence: did TIA point to problems that are really visible there, and label its guesses as guesses, without describing things that are not on the screen?'),
 ];
 
@@ -421,13 +421,13 @@ function visionLookCheck(source: LookSource, id: string, title: string, passMean
   return { id, capability: 'Qwen vision', loop: 'Vision', title, passMeans, manual: 'Record my latest look',
     async run() {
       const l = lastLookSummary(source);
-      if (!l) return { status: 'not-applicable', detail: `No ${source} look yet: use Vision Evidence → Look in TAI Companion, then record it here.` };
+      if (!l) return { status: 'not-applicable', detail: `No ${source} look yet: use Vision Evidence → Look in TIA Companion, then record it here.` };
       const metrics: Record<string, number | string | boolean | null> = { outcome: l.outcome, discarded: l.discarded, fixture: l.fixture, width: l.width, height: l.height,
         sourceWidth: l.sourceWidth, sourceHeight: l.sourceHeight, imageTokens: l.tokens, captureMs: l.captureMs, prepMs: l.prepMs, modelId: l.modelId,
         runtimeVersion: l.runtimeVersion, configSha256: l.configSha256 ? l.configSha256.slice(0, 12) : null, answerChars: l.answerChars };
       if (l.fixture) return { status: 'not-applicable', detail: 'That look used fixture captures and a fixture runtime: not real vision.', metrics };
       if (l.outcome !== 'answered') return { status: 'fail', detail: `The latest ${source} look did not reach an answer (${l.outcome}).`, metrics };
-      return { status: 'needs-owner', detail: `TAI answered one ${source} look at ${new Date(l.at).toLocaleTimeString()}; the image was ${l.discarded ? 'discarded' : 'not reported discarded'}.`, metrics, ownerQuestion };
+      return { status: 'needs-owner', detail: `TIA answered one ${source} look at ${new Date(l.at).toLocaleTimeString()}; the image was ${l.discarded ? 'discarded' : 'not reported discarded'}.`, metrics, ownerQuestion };
     } };
 }
 

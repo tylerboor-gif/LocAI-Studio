@@ -70,7 +70,7 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
       <div className="replica-turn" style={{ transform: `rotate(${rep.rotation}deg)` }}><div key={face} className={`replica-face${flipped.current.has(rep.id) ? ' is-flipping' : ''}`} data-replica-face={face}>
         <img className={`replica-image${rep.mirrored ? ' is-mirrored' : ''}`} data-replica-mirrored={rep.mirrored ? 'yes' : 'no'} src={side.dataUri} alt={nameOf(rep)} draggable={false} /></div></div>
       {s.expanded && rep.callouts.map((c, i) => { const [cx, cy] = CALLOUT_SLOTS[i % CALLOUT_SLOTS.length]!; return <Button key={c.id} size="sm" variant="quiet" className="replica-callout" data-replica-callout={c.kind}
-        style={{ left: pct(0.5 + cx), top: pct(0.5 + cy) }} title="Have TAI say more about this" onClick={() => stage.sayMore(c.id)}>{c.label}</Button>; })}
+        style={{ left: pct(0.5 + cx), top: pct(0.5 + cy) }} title="Have TIA say more about this" onClick={() => stage.sayMore(c.id)}>{c.label}</Button>; })}
       {s.expanded && several && !capture && <>
         <Button size="sm" variant="quiet" className="replica-step replica-step-previous" aria-label="Previous view" title="Previous view (left arrow key)" onClick={() => stage.apply({ type: 'step', dir: -1 })} data-replica-view-previous>‹</Button>
         <Button size="sm" variant="quiet" className="replica-step replica-step-next" aria-label="Next view" title="Next view (right arrow key)" onClick={() => stage.apply({ type: 'step', dir: 1 })} data-replica-view-next>›</Button>
@@ -131,7 +131,7 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot, onAsk }: { stag
     </ButtonRow>}
     {rep && s.expanded && <Surface level={2} data-replica-panel aria-label="This object, enlarged">
       <SurfaceHead level={4} title={nameOf(rep)} help={look.phase === 'looking' ? LOOKING_LINE : look.phase === 'unavailable' || look.phase === 'failed' ? look.detail
-        : rep.notes ? 'TAI’s notes on it.' : 'Enlarged for you. TAI looks when you ask about it, hand it to him, or press a button below.'} />
+        : rep.notes ? 'TIA’s notes on it.' : 'Enlarged for you. TIA looks when you ask about it, hand it to her, or press a button below.'} />
       {rep.notes && rep.notes.split(/\n{2,}/).map((p, i) => <p key={i} className="ui-note" data-replica-notes>{p}</p>)}
       <ButtonRow>
         <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.what) : void stage.ask(QUESTIONS.what)} data-replica-ask="what">Ask TAI what this is</Button>

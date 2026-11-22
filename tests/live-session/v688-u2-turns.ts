@@ -201,10 +201,11 @@ proves({ ...C, id: 'v688.u2.the_persona_hands_no_word_to_repeat_and_says_voice_a
   const qwen = personaFor(BRAIN_MANIFESTS.qwen).text, apple = personaFor(BRAIN_MANIFESTS['apple-intelligence'], undefined, compactCapabilityFacts(currentCapabilitySnapshot())).text;
   for (const [who, text] of [['Qwen', qwen], ['Apple', apple]] as const) {
     assert.doesNotMatch(text, /[“"]confirmed[”"]/i, `${who}: no quoted word to repeat`);
-    assert.match(text, /TAI’s settings/, `${who}: where his voice and style are set`);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.match(text, /TIA’s settings/, `${who}: where her voice and style are set`);
   }
-  assert.match(qwen, /Say an action ran only if LocAI reports it; else say so\. You never change your voice or style: Ty does in TAI’s settings\./);
-  assert.match(apple, /Only say LocAI looked at or did something when it did\. Say things about Ty only from what he told you; if that does not answer, say you don’t know or ask him\. Your voice and conversation style are Ty’s settings in TAI’s settings; never say you changed them\./);
+  assert.match(qwen, /Say an action ran only if LocAI reports it; else say so\. You never change your voice or style: Ty does in TIA’s settings\./);
+  assert.match(apple, /Only say LocAI looked at or did something when it did\. Say things about Ty only from what he told you; if that does not answer, say you don’t know or ask him\. Your voice and conversation style are Ty’s settings in TIA’s settings; never say you changed them\./);
 });
 
 /* ── items 5 and 6: the Hub's lines ── */

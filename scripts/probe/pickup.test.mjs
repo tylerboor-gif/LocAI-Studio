@@ -225,10 +225,14 @@ test('pickup-bargein: a round that did not stop is named by what LocAI Voice dec
   // words for TAI's own from that sentence on, under either setting (the earlier paragraph did, from its second sentence).
   for (let i = 1; i <= PARAGRAPH.length; i++) {
     const said = PARAGRAPH.slice(0, i).join(' ');
-    assert.equal(looksLikeEcho('TAI, wait', said), false, `sentence ${i}`);
-    assert.equal(recognitionLed('TAI, wait', said), 'command', `sentence ${i}`);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): the probe asks him to say "TIA, wait"; her older name stays a command too.
+    for (const words of ['TIA, wait', 'TAI, wait']) {
+      assert.equal(looksLikeEcho(words, said), false, `${words}: sentence ${i}`);
+      assert.equal(recognitionLed(words, said), 'command', `${words}: sentence ${i}`);
+    }
   }
   assert.equal(looksLikeEcho('TAI, wait', 'Whenever you are ready, say TAI, wait, in your normal speaking voice.'), true);
+  assert.equal(looksLikeEcho('TIA, wait', 'Whenever you are ready, say TIA, wait, in your normal speaking voice.'), true);
 
   // The whole probe against the LocAI Voice twin: Ty's words written as something that does not name TAI.
   assert.equal(addressedToTai('Ty wait'), false);

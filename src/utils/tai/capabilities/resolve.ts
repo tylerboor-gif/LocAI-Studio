@@ -59,7 +59,7 @@ export function readinessOf(d: DeclaredCapability, inp: ResolverInputs): { readi
   switch (r.kind) {
     case 'always': return { readiness: 'ready', source: 'LocAI code' };
     case 'host': if (r.check === 'hub') return (inp.hub ?? hubProbe()) ? { readiness: 'ready', source: 'the Hub in this window' } : { readiness: 'not-ready', reason: 'The Hub is not loaded in this window yet.', source: 'the Hub in this window' };
-      return inp.navigator ? { readiness: 'ready', source: 'host navigator' } : { readiness: 'unavailable', reason: 'TAI is not mounted in the app.', source: 'host navigator' };
+      return inp.navigator ? { readiness: 'ready', source: 'host navigator' } : { readiness: 'unavailable', reason: 'TIA is not mounted in the app.', source: 'host navigator' };
     case 'not-in-this-build': return { readiness: 'unavailable', reason: r.reason, source: 'declared' };
     case 'reserved-shortcut': {
       const present = inp.reserved[r.name];

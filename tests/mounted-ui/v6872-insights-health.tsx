@@ -248,7 +248,8 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
     // The speed check button: with TAI not open here it says so, and nothing is typed.
     registerSpeedScriptHost(null);
     await click(q(card, '[data-ins-speed-check-start]'));
-    assert.match(q(card, '[data-ins-speed-check="failed"]')!.textContent!, new RegExp(`Stopped after 0 of ${SPEED_PART.length}: TAI is not open in this window\\.`));
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.match(q(card, '[data-ins-speed-check="failed"]')!.textContent!, new RegExp(`Stopped after 0 of ${SPEED_PART.length}: TIA is not open in this window\\.`));
   } finally { await m.unmount(); }
   feelsReply = null;
   const down = await mount(props(summary()));

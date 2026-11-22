@@ -153,7 +153,8 @@ try {
     assert.equal(a.ok, true); assert.equal(a.args.purpose, 'owner-look');
     assert.equal(ledger.authorize('imageSource', 'look', { source: 'camera' }, ledger.grant('camera-look', { purpose: 'owner-look' }).consentRef, { taiCameraUse: undefined as unknown as boolean }).ok, false);
     assert.equal(capabilityFor('imageSource', 'list', {}), null); assert.equal(capabilityFor('imageSource', 'look', { source: 'screen' }), 'screen-look');
-    assert.deepEqual(capabilityFor('imageSource', 'look', { source: 'drop' }), { refuse: 'TAI can look only through the camera or a screen capture, not drop.' });
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.deepEqual(capabilityFor('imageSource', 'look', { source: 'drop' }), { refuse: 'TIA can look only through the camera or a screen capture, not drop.' });
   });
 
   let capture: LookCapture;

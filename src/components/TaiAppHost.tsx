@@ -396,7 +396,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
   }), [controller]);
   const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.'
-    : TYPED_START_MODES.has(preferredMode) ? `Enter starts ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} for typing (the microphone stays off) and sends this to TIA.` : `Start ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} first; typing does not start a paid or Live session.`) : 'Enter sends this to TAI in the current session.';
+    : TYPED_START_MODES.has(preferredMode) ? `Enter starts ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} for typing (the microphone stays off) and sends this to TIA.` : `Start ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} first; typing does not start a paid or Live session.`) : 'Enter sends this to TIA in the current session.';
 
   /* v6.8.5.1 #57 — TAI's saved look: this browser's copy of the saved file restores it on launch without any request. */
   const [savedLook, setSavedLook] = useState<SavedAppearanceDoc | null>(() => cachedAppearance());
@@ -593,7 +593,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return () => window.removeEventListener('keydown', emergencyStop, true);
   }, [controller, ownerStop]);
   const canArm = AMBIENT_MODES.has(preferredMode) && !live && !sessionBusy;
-  const armAmbientListening = async (o: { wakePhrases: string[]; minutes: number; wakeTest?: boolean }) => {
+  const armAmbientListening = async (o: { wakePhrases: string[]; minutes: number }) => {
     setAmbientError('');
     if (!AMBIENT_MODES.has(preferredMode)) { setAmbientError('Choose a local voice option first.'); return; }
     try { await armAmbient(o); await startSession(preferredMode); if (ENDED.includes(controller.getSnapshot().state)) throw new Error(controller.getSnapshot().error?.reason ?? 'The session did not start.'); }

@@ -125,7 +125,7 @@ export class TaiScene {
     this.resize();
     this.on(this.canvas, 'webglcontextlost', ev => { ev.preventDefault(); this.fail(new Error('Graphics context lost. Retry to restore the visualization.')); });
     // Shader failures may be reported without throwing from render().
-    if (this.renderer.debug) this.renderer.debug.onShaderError = () => this.fail(new Error('The graphics driver could not compile the TAI shader.'));
+    if (this.renderer.debug) this.renderer.debug.onShaderError = () => this.fail(new Error('The graphics driver could not compile the TIA shader.'));
     } catch (error) { this.dispose(); throw error; }
   }
 

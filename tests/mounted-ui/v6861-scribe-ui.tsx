@@ -196,7 +196,8 @@ proves({ claim: ['v6861.transcript_retention'], id: 'v6861.d.project_overview_no
   const el = document.createElement('div'); document.body.appendChild(el);
   const root = createRoot(el);
   act(() => { root.render(<ProjectMinutesNote files={[{ name: 'Minutes – Launch planning – 2026-10-28.md' }]} />); });
-  assert.equal(el.textContent, 'Raw meeting transcripts expire after 30 days · Change in TAI settings');
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.equal(el.textContent, 'Raw meeting transcripts expire after 30 days · Change in TIA settings');
   assert.equal(el.querySelectorAll('button, input, select').length, 0, 'read-only');
   act(() => { root.render(<ProjectMinutesNote files={[{ name: 'notes.md' }]} />); });
   assert.equal(el.textContent, '', 'only projects that hold minutes');

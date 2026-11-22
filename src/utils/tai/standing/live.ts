@@ -47,7 +47,7 @@ function notify(text: string, host: StandingHost): void {
   try {
     const N = (globalThis as { Notification?: typeof Notification }).Notification;
     if (!N || N.permission !== 'granted') return;
-    const n = new N('TAI', { body: text }); standingCount('notificationsShown');
+    const n = new N('TIA', { body: text }); standingCount('notificationsShown');
     n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } host.openToday(); n.close(); };
   } catch { /* notifications are best effort */ }
 }
@@ -66,7 +66,7 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
     if (d.act === 'wait' && tries < SPEAK_TRIES) { await wait(SPEAK_WAIT_MS); continue; }
     if (d.act === 'speak') {
       const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TAI' }).catch(() => 'unavailable')) === 'spoken';
-      if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TAI said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
+      if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TIA said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
     }
     // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
     if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
@@ -149,12 +149,12 @@ export const speaksUpAboutJob = (j: Readonly<import('../jobs/queue').Job>, live:
   j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !live && !!j.result;
 
 /** v6.8.7.4 (R3, the close): Ty's own Say automation is one of the speaking-up cases ("a reminder or Say that Ty set"),
- *  so it is counted like every other line TAI speaks up with: `spoke` and a board note "TAI said this: you set it" when it
+ *  so it is counted like every other line TAI speaks up with: `spoke` and a board note "TIA said this: you set it" (Ty's 11-22 ruling; "TAI said this:" before) when it
  *  was spoken, `droppedByStop` when a Stop dropped it. Before, it went straight to the voice and the heartbeat's counters
  *  never saw it (Ty's onit-b-heartbeat run: spoken, never counted). `outcome` is how the say ended. */
 export async function countSaid(text: string, outcome: string, deps: { count?: (name: string) => unknown; note?: (n: { kind: 'notice'; text: string; why: string }) => Promise<unknown> } = {}): Promise<void> {
   const count = deps.count ?? standingCount, note = deps.note ?? boardNote;
-  if (outcome === 'spoken') { count('spoke'); await Promise.resolve(note({ kind: 'notice', text: text.slice(0, 240), why: `TAI said this: ${speaksFor({ setting: 'important', kind: 'set-by-ty', atMac: true })}` })).catch(() => undefined); }
+  if (outcome === 'spoken') { count('spoke'); await Promise.resolve(note({ kind: 'notice', text: text.slice(0, 240), why: `TIA said this: ${speaksFor({ setting: 'important', kind: 'set-by-ty', atMac: true })}` })).catch(() => undefined); }
   else if (outcome === 'stopped') count('droppedByStop');
 }
 /** A Say automation Ty set: spoken through the same turn rules (never over Ty or TAI's reply: it waits; a Stop after it

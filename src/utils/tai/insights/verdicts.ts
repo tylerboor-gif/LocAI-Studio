@@ -199,9 +199,9 @@ export function verdictFor(metricId: MetricId | string, value: number | string |
   if (value === null || value === undefined || (typeof value === 'number' && !Number.isFinite(value)) || value === '') {
     return notMeasured(opts.unmeasuredReason ?? `${band.name} has not been measured yet.`);
   }
-  if (band.direction === 'categorical' ? typeof value !== 'string' : typeof value !== 'number') return notMeasured(opts.unmeasuredReason ?? `${band.name} gave a reading TAI does not recognise.`);
+  if (band.direction === 'categorical' ? typeof value !== 'string' : typeof value !== 'number') return notMeasured(opts.unmeasuredReason ?? `${band.name} gave a reading TIA does not recognise.`);
   let base = startingWord(band, value);
-  if (!base) return notMeasured(opts.unmeasuredReason ?? `${band.name} gave a reading TAI does not recognise.`);
+  if (!base) return notMeasured(opts.unmeasuredReason ?? `${band.name} gave a reading TIA does not recognise.`);
 
   let word: 'Good' | 'OK' | 'Struggling' = base;
   let basis: Basis = 'starting-band';

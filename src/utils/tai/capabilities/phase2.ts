@@ -152,8 +152,8 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
     if (recorded) pendingClear(r.activityId);
     else {
       // Never silent: kept durably for recovery, a chip on the turn, a banner in TAI Activity.
-      pendingUnrecorded(entry, turnId, lastError || 'TAI Activity did not answer.');
-      if (turnId) setRecordingIssue({ turnId, activityId: r.activityId, title: c.title, reason: `Not in TAI Activity yet: ${(lastError || 'TAI Activity did not answer').slice(0, 160)}. LocAI kept it on this Mac and will add it.` });
+      pendingUnrecorded(entry, turnId, lastError || 'TIA Activity did not answer.');
+      if (turnId) setRecordingIssue({ turnId, activityId: r.activityId, title: c.title, reason: `Not in TIA Activity yet: ${(lastError || 'TIA Activity did not answer').slice(0, 160)}. LocAI kept it on this Mac and will add it.` });
     }
     // A failed act is already said in TIA's reply; its chip says Failed (no second line).
     if (r.status === 'failed' && turnId && c.verification) setVerificationChip({ turnId, activityId: r.activityId, capabilityId: c.id, title: c.title, state: 'failed', reason: r.error ?? r.reason, retrying: false, followUp: null });

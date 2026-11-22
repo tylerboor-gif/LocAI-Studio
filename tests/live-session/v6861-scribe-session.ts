@@ -84,7 +84,8 @@ try {
     await until(() => scribeState().phase === 'scribing', 'scribing');
     assert.equal(scribeState().title, 'Design review'); assert.equal(scribeState().via, 'voice-session');
     const said = c.getSnapshot().turns.filter(t => t.role === 'assistant').map(t => (t as { generatedText?: string }).generatedText);
-    assert.ok(said.includes('Taking minutes. Say “TAI, that’s a wrap” when you’re done.'), 'TAI confirms in one spoken line');
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.ok(said.includes('Taking minutes. Say “TIA, that’s a wrap” when you’re done.'), 'TIA confirms in one spoken line');
     assert.deepEqual(brainCalls, [], 'starting is a host action, not a model turn');
     const order = commands.map(x => x.cmd).filter(x => x === 'stop' || x === 'scribeStart' || x === 'speak');
     assert.ok(order.indexOf('stop') >= 0 && order.indexOf('stop') < order.indexOf('scribeStart'), 'the live capture stops before scribe mode starts (one capture)');

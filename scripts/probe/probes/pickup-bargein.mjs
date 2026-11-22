@@ -1,12 +1,12 @@
 // v6.8.7.3 pickup-a (D9): how fast TAI goes quiet when Ty talks over him, under each interruption setting
 // (`conversational`, `immediate`; src/utils/tai/interruptionPolicy.ts). For each setting, with Ty's OK: LocAI Voice gets
-// the setting, starts listening, and TAI reads a fixed paragraph aloud as one reply; Ty says "TAI, wait" over it. From
+// the setting, starts listening, and TAI reads a fixed paragraph aloud as one reply; Ty says "TIA, wait" over it. From
 // LocAI Voice's own events (the stream the app reads; nothing Ty says is kept):
 //   voiceToSilenceMs  his voice's onset as LocAI Voice's energy gate saw it (bargeIn.voiceOnsetAt) → the sentence stopped
 //                     (ttsEnded.at), both on the Mac's clock
 //   detectMs          onset → the interruption was confirmed (bargeIn.detectedAt)
 //   stopLatencyMs     confirmed → the synthesizer reported the stop (LocAI Voice's own measure)
-// "TAI, wait" names TAI, so it stops him at once under both settings (a short "mm-hm" would not under conversational;
+// "TIA, wait" names her (TIA since Ty's 11-22 ruling; BargeIn.swift addressNames), so it stops her at once under both settings (a short "mm-hm" would not under conversational;
 // the D9 test matrix covers that). Without Ty (--no-ask) it is NOT RUN.
 //
 // Checkpoint B receipt (c34e6835: CONVERSATIONAL_NOT_STOPPED, immediate stopped): the receipt could not say why. Two
@@ -90,7 +90,7 @@ async function oneSetting(ctx, policy, events) {
   if (!start.ok) return { error: `START_${start.status || 'FAILED'}` };
   try {
     await sleep(ctx.settleMs ?? 2000);
-    const go = await ctx.ask(`Setting "${policy}". Press Enter, and when TAI starts reading, say "TAI, wait" in your normal voice (type s to skip):`);
+    const go = await ctx.ask(`Setting "${policy}". Press Enter, and when TIA starts reading, say "TIA, wait" in your normal voice (type s to skip):`);
     if (/^s/i.test(String(go ?? '').trim())) return { skipped: true };
     const replyId = `probe-bargein-${policy}-${Date.now()}`;
     const from = events.length;
@@ -114,7 +114,7 @@ export async function run(ctx) {
   if (status.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   if (status.body?.path === 'legacy') return { status: 'not-run', code: 'LEGACY_VOICE_PATH' };
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
-  const ok = await ctx.ask(['Barge-in timing (about 2 minutes, two rounds).', 'End any TAI voice session in LocAI first. In each round TAI reads a fixed paragraph aloud; say "TAI, wait" over him.', 'Start? Type y (yes) or s (skip):'].join('\n'));
+  const ok = await ctx.ask(['Barge-in timing (about 2 minutes, two rounds).', 'End any TIA voice session in LocAI first. In each round TIA reads a fixed paragraph aloud; say "TIA, wait" over her.', 'Start? Type y (yes) or s (skip):'].join('\n'));
   if (!/^y/i.test(String(ok ?? '').trim())) return { status: 'not-run', code: 'OWNER_SKIPPED' };
   // LocAI Voice is started the way a session starts it (launch; the first run after a change builds it once).
   let launched = await launcher(ctx, '/tai/speech/launch', {});

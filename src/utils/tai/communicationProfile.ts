@@ -8,7 +8,7 @@ export type TaiProfileId = 'casual' | 'professional' | 'family' | 'custom';
 export const TAI_PROFILES: ReadonlyArray<{ id: TaiProfileId; label: string; blurb: string }> = Object.freeze([
   { id: 'casual', label: 'Casual', blurb: 'Warm, direct, informal. Comfortable with your natural style, benign swearing included.' },
   { id: 'professional', label: 'Professional', blurb: 'Concise and structured, work-appropriate. Same factual standards.' },
-  { id: 'family', label: 'Family', blurb: 'Kid-friendly wording; no profanity in TAI’s replies. Never assumes a child is present.' },
+  { id: 'family', label: 'Family', blurb: 'Kid-friendly wording; no profanity in TIA’s replies. Never assumes a child is present.' },
   { id: 'custom', label: 'Custom', blurb: 'Your own conversational and spoken-style preferences.' },
 ]);
 export const TAI_PROFILE_STYLE: Readonly<Record<Exclude<TaiProfileId, 'custom'>, string>> = Object.freeze({

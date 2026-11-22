@@ -48,7 +48,7 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.6.6 Gate 6: the Desk Lab (Test Lab). One tracking run per Start click. Per use, never standing: it ends on Stop,
   // leaving the page, a hidden tab or a locked screen. v6.8.7.3 D7: each lift, standby and look takes its own grant; a
   // lifted cut-out reaches the local model only when the owner enlarges it.
-  'desk-lab':        { kind: 'per-use',  label: 'Desk Lab: track your hands and lift an object you hold up', how: 'Only while the Desk Lab is running; it stops on Stop, when you leave, or when the screen locks. Frames stay on this Mac and aren’t saved. TAI sees a still only when you enlarge an object you lifted', purposes: ['desk-lab'] },
+  'desk-lab':        { kind: 'per-use',  label: 'Desk Lab: track your hands and lift an object you hold up', how: 'Only while the Desk Lab is running; it stops on Stop, when you leave, or when the screen locks. Frames stay on this Mac and aren’t saved. TIA sees a still only when you enlarge an object you lifted', purposes: ['desk-lab'] },
   'language':        { kind: 'standing', label: 'Recognise language and names in text TIA already has', how: 'On until you turn it off', defaultArmed: true },
   'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on for today, or until you turn it off' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
@@ -132,7 +132,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     case 'imageSource': {
       if (op !== 'look') return null;   // list, targets and cameras describe sources; they capture nothing
       const source = String(args?.source ?? '');
-      return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TAI can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
+      return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TIA can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
     }
     // v6.8.7.1 D1/D2: LocAI Browser. Read tier needs the standing `browser-read`; status and close need nothing.
     // `act` (Interact tier, Gate 5) needs the task's `browser-interact` approval, bound to the task and the site's origin;
@@ -318,21 +318,21 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
         if (def.needsScopes) {
           const asked = Array.isArray(args?.scopes) && args.scopes.length ? args.scopes.map(p => resolve(String(p))) : s.scopes;   // normalised: no ../ escapes
           const inside = asked.every(a => s.scopes.some(f => a === f || String(a).startsWith(f.endsWith('/') ? f : `${f}/`)));
-          if (!inside) { log({ action: 'refuse', capability: need, reason: 'outside-scopes' }); return { ok: false, code: 'consent', error: 'That folder is not one you chose for TAI to search.' }; }
+          if (!inside) { log({ action: 'refuse', capability: need, reason: 'outside-scopes' }); return { ok: false, code: 'consent', error: 'That folder is not one you chose for TIA to search.' }; }
           out = { ...args, scopes: asked };
         }
         // v6.8.6.4 Gate 7: the reader sees exactly what the owner switched on, whatever the caller asked for. Mail: only the
         // armed account kinds (a request for another kind is refused). Reminders: the owner's left-out lists always apply.
         if (def.needsAccounts) {
           const asked = Array.isArray(args?.accounts) && args.accounts.length ? cleanKinds(args.accounts) : s.accounts;
-          if (!asked.length || !asked.every(k => s.accounts.includes(k))) { log({ action: 'refuse', capability: need, reason: 'account-not-on' }); return { ok: false, code: 'consent', error: 'That Mail account is not one you switched on for TAI.' }; }
+          if (!asked.length || !asked.every(k => s.accounts.includes(k))) { log({ action: 'refuse', capability: need, reason: 'account-not-on' }); return { ok: false, code: 'consent', error: 'That Mail account is not one you switched on for TIA.' }; }
           out = { ...out, accounts: asked };
         }
         if (def.excludes) out = { ...out, excludeLists: [...new Set([...cleanLists(args?.excludeLists), ...(s.exclude ?? [])])] };
         return { ok: true, args: out, capability: need, consume: () => { noteUse(need); log({ action: 'use', capability: need, op }); } };
       }
       const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
-      if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : need === 'camera-look' ? 'TAI cannot use the camera on his own. Only your Look click in Test Lab can take one still.' : `${def.label} needs your go-ahead each time.` }; }
+      if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TIA cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : need === 'camera-look' ? 'TIA cannot use the camera on her own. Only your Look click in Test Lab can take one still.' : `${def.label} needs your go-ahead each time.` }; }
       if (now() > g.expiresAt) { grants.delete(consentRef); log({ action: 'expire', capability: need, consentRef }); return { ok: false, code: 'consent', error: 'That approval expired. Try again.' }; }
       if (need === 'hands-native-action' && g.binding !== handsExecutionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The native action differs from the exact approved step.' }; }
       if (need === 'hands-inspect' && g.binding !== handsInspectionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The selected window, task or pixel scope changed. Approve a new inspection.' }; }

@@ -171,7 +171,7 @@ export function minutesMarkdown(m: MeetingMinutes, transcriptLine?: string): str
     '## Provenance', '',
     `- Written by: ${brains} (rolling notes: ${m.provenance.rolling.notes}, ${m.provenance.rolling.brain}${m.provenance.rolling.failures ? `, ${m.provenance.rolling.failures} retried` : ''}; final: ${m.provenance.final === 'qwen' ? 'Qwen' : 'assembled from the rolling notes'})`,
     `- Apple Cloud polish: ${m.provenance.cloudPolish === 'ran' ? 'ran' : m.provenance.cloudPolish === 'failed' ? 'failed; the local minutes stand' : m.provenance.cloudPolish === 'off' ? 'off' : 'not available'}`,
-    `- Transcript: ${transcriptLine ?? `kept in TAI's storage for ${m.provenance.transcriptRetentionDays > 0 ? `${m.provenance.transcriptRetentionDays} days` : 'as long as you keep it'}`} (id ${m.provenance.transcriptId})`,
+    `- Transcript: ${transcriptLine ?? `kept in TIA's storage for ${m.provenance.transcriptRetentionDays > 0 ? `${m.provenance.transcriptRetentionDays} days` : 'as long as you keep it'}`} (id ${m.provenance.transcriptId})`,
     ...(m.provenance.ungrounded.who || m.provenance.ungrounded.when ? [`- Removed because not said aloud: ${m.provenance.ungrounded.who} owner${m.provenance.ungrounded.who === 1 ? '' : 's'}, ${m.provenance.ungrounded.when} date${m.provenance.ungrounded.when === 1 ? '' : 's'}`] : []),
     ...m.provenance.notes.map(n => `- ${n}`),
     '',

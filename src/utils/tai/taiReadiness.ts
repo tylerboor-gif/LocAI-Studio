@@ -154,8 +154,8 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
       const v = r.value;
       return v.state === 'ready' ? { id: 'tai-voice', label, state: 'ready', reason: opts.prepare ? 'Loaded: TIA’s first reply speaks in this voice.' : 'Loaded now.' }
         : v.state === 'warming' ? { id: 'tai-voice', label, state: 'warming', reason: 'Loading now.', started: true }
-        : v.state === 'cold' ? { id: 'tai-voice', label, state: 'degraded', reason: 'Not loaded yet: an Apple voice speaks the first reply until it is.', action: 'Turn on “Keep TAI ready while LocAI is open” in TAI Voice, or press Check Readiness again.' }
-        : v.state === 'unavailable' ? { id: 'tai-voice', label, state: 'unavailable', reason: v.reason, action: 'Run the voice setup script, or choose another voice in TAI Voice.' }
+        : v.state === 'cold' ? { id: 'tai-voice', label, state: 'degraded', reason: 'Not loaded yet: an Apple voice speaks the first reply until it is.', action: 'Turn on “Keep TIA ready while LocAI is open” in TIA Voice, or press Check Readiness again.' }
+        : v.state === 'unavailable' ? { id: 'tai-voice', label, state: 'unavailable', reason: v.reason, action: 'Run the voice setup script, or choose another voice in TIA Voice.' }
         : { id: 'tai-voice', label, state: 'unknown', reason: v.reason };
     })) : Promise.resolve(notNeeded('tai-voice', 'TIA’s voice', VOICE_MODES.has(mode) ? 'An Apple voice is selected: no load needed.' : 'Text only.')),
     timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {

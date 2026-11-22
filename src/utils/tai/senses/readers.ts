@@ -186,7 +186,7 @@ export function mailAnswer(m: MailList, opts: { range?: MailRange; recheck?: boo
   const failedText = failedRows.length
     ? ` I couldn't read ${[...new Set(failedRows.map(label))].join(' and ')} (${[...new Set(failedRows.map(r => failWhy(r.status)))].join('; ')}), so this doesn't cover ${failedRows.length === 1 ? 'it' : 'them'}.`
     : failedOther ? ' One account did not answer, so this is incomplete.' : '';
-  const ambiguousText = ambiguous.length ? ` You have more than one ${ambiguous.join(' and ')} account, so I didn't read ${ambiguous.length === 1 ? 'them' : 'those'}: choose which ones in What TAI can do.` : '';
+  const ambiguousText = ambiguous.length ? ` You have more than one ${ambiguous.join(' and ')} account, so I didn't read ${ambiguous.length === 1 ? 'them' : 'those'}: choose which ones in What TIA can do.` : '';
   const windowText = m.windowExhausted ? " I only looked through the newest messages in the inbox, so there may be more from earlier." : '';
   const tail = `${failedText}${ambiguousText}${windowText}`;
   const fresh = opts.recheck ? 'I checked Mail again just now. ' : '';

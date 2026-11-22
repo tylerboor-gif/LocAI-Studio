@@ -45,13 +45,13 @@ export function withShelf<T extends TaiResponder>(responder: T): T {
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     const kind = shelfRequest(text);
     if (!kind) return responder.respond(text, context);
-    if (kind === 'manage') return say(context, 'You manage the Shelf in What TAI can do, under Shelf: add a folder, preview it, pause it or remove it there.', 'A Shelf management request: LocAI pointed to the Shelf screen; nothing changed.');
+    if (kind === 'manage') return say(context, 'You manage the Shelf in What TIA can do, under Shelf: add a folder, preview it, pause it or remove it there.', 'A Shelf management request: LocAI pointed to the Shelf screen; nothing changed.');
     if (responder.source === 'macgpt' || explicitCloudLane(text)) return say(context, `${sourceLocalNotice(['shelf'])} Ask with a local brain to use them; nothing was sent.`, 'A Shelf question with a cloud model selected: Shelf documents are local-only, so LocAI answered and nothing left this Mac.');
     void reconcileShelfOnce();
     let folders: string[];
     try { folders = (await shelfStatus()).folders.filter(f => f.state === 'active').map(f => f.id); }
     catch { return say(context, 'I can\'t reach your Shelf right now, so I won\'t guess.', 'Shelf status unavailable: LocAI said so; no model.'); }
-    if (!folders.length) return say(context, 'Your Shelf has no folders to read yet. Add one in What TAI can do, under Shelf.', 'A Shelf question with no active Shelf folder: LocAI answered; no model.');
+    if (!folders.length) return say(context, 'Your Shelf has no folders to read yet. Add one in What TIA can do, under Shelf.', 'A Shelf question with no active Shelf folder: LocAI answered; no model.');
     // v6.8.6.6 corrective: LocAI catches the Shelf up when it starts; an answer waits a bounded time for it, or says so.
     const catchUp = await shelfCatchUp(folders, { waitMs: SHELF_CATCH_UP_WAIT_MS, signal: context.signal });
     const { passages: found, search } = await searchShelfDetailed(text, { folders, signal: context.signal });

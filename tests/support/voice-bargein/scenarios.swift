@@ -470,10 +470,10 @@ for c in yieldCases {
 // The address words as LocAI Voice defines them (compared with scripts/tai-native/interruption-words.mjs by the tests).
 let ledSpoken = "Here are ten tips for recording vocals at home. First, pick a quiet room with soft furnishings."
 print(json(["interruptionWords": ["names": VoiceTurnEngine.addressNames.sorted(), "first": VoiceTurnEngine.correctionFirst.sorted(), "pairs": VoiceTurnEngine.correctionPairs.sorted(), "maxYieldMs": VoiceTurnEngine.maxYieldMs,
-            "probes": ["TAI wait", "um so TAI stop", "can I have a snack", "hold on a second", "no that is wrong", "the stop sign", "excuse me sir", "tell me more", "Thai food tonight"].map { ["text": $0, "addressed": VoiceTurnEngine.addressed($0)] },
+            "probes": ["TAI wait", "um so TAI stop", "can I have a snack", "hold on a second", "no that is wrong", "the stop sign", "excuse me sir", "tell me more", "Thai food tonight", "TIA wait", "um so Tia stop"].map { ["text": $0, "addressed": VoiceTurnEngine.addressed($0)] },
             // v6.8.7.3 Checkpoint A: the recognition-led rule, on the same reply text the twin's test uses.
             "single": VoiceTurnEngine.commandSingle.sorted(), "ledWords": VoiceTurnEngine.recognitionLedWords, "ledSpoken": ledSpoken,
-            "led": ["wait", "stop", "no", "mhm", "uh huh", "no stop", "TAI", "wait what about drums", "tell me about the weather instead", "pick a quiet room", "first pick a quiet room with hard furnishings", "actually pick a quiet", "what is the room with soft"].map { ["text": $0, "led": VoiceTurnEngine.recognitionLed($0, spoken: ledSpoken) ?? ""] }]]))
+            "led": ["wait", "stop", "no", "mhm", "uh huh", "no stop", "TAI", "TIA", "wait what about drums", "tell me about the weather instead", "pick a quiet room", "first pick a quiet room with hard furnishings", "actually pick a quiet", "what is the room with soft"].map { ["text": $0, "led": VoiceTurnEngine.recognitionLed($0, spoken: ledSpoken) ?? ""] }]]))
 
 // Reissue III: continuous capture, cumulative recognizer ranges, completed replies between new questions.
 // Drives the real VoiceTurnEngine; no microphone, speech framework or paid responder.

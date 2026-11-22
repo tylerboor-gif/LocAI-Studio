@@ -750,10 +750,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       saved: { source: t.saved.source, savedAt: t.saved.savedAt ?? null, hash: t.saved.source === 'saved' ? t.saved.hash : null, values: t.saved.source === 'saved' ? { ...t.saved.values } : null, note: t.saved.note ?? null },
       activeIsSaved: t.saved.source === 'saved' && sameVoiceTuning(t.active, t.saved.values), activeIsDefault: sameVoiceTuning(t.active, VOICE_TUNING_DEFAULTS),
       defaults: { ...VOICE_TUNING_DEFAULTS }, parameters: VOICE_TUNING_PARAMETERS, native: nativeState, nativeError, ...(extra.pushed != null ? { pushed: extra.pushed } : {}),
-      basis: 'TAI Tuning values for LocAI Voice; scalars only. Changing them never restarts capture or changes the microphone.' };
+      basis: 'TIA Tuning values for LocAI Voice; scalars only. Changing them never restarts capture or changes the microphone.' };
   }
   async function changeTuning(body) {
-    if (voicePath !== 'broker') return { code: 409, body: { error: 'TAI Tuning needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) keeps its fixed v6.8.3 values for comparison.' } };
+    if (voicePath !== 'broker') return { code: 409, body: { error: 'TIA Tuning needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) keeps its fixed v6.8.3 values for comparison.' } };
     const t = tuningState(), action = String(body?.action ?? '');
     const set = (values, source) => { t.previous = { ...t.active }; t.previousSource = t.source; t.active = { ...values }; t.source = source; t.changedAt = now(); };
     if (action === 'apply') {
@@ -1009,11 +1009,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/retired/')) return backgroundRetired.handle(url, req, json);
-    if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
     if (url.pathname === '/tai/knowing/embed') return knowingEmbed(req, json);
     if (url.pathname.startsWith('/tai/objects/')) { try { return await objectStore().handle(url, req, json); } catch (e) { json(503, { error: `Kept objects are unavailable: ${e.message}`, code: 'objects-unavailable' }); return true; } }
-    if (url.pathname.startsWith('/tai/store/')) { try { return await taiStore().handle(url, req, json); } catch (e) { json(503, { error: `TAI's store is unavailable: ${e.message}`, code: 'store-unavailable' }); return true; } }
-    if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/store/')) { try { return await taiStore().handle(url, req, json); } catch (e) { json(503, { error: `TIA's store is unavailable: ${e.message}`, code: 'store-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
@@ -1058,7 +1058,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
     if (url.pathname === '/tai/speech/retained-stats') { json(200, voicePath === 'broker' ? await retainedStats() : { since: null, voiceRunning: false, bargeIn: {}, ambient: {}, path: 'legacy', basis: 'the legacy helper keeps no counters' }); return true; }
     if (url.pathname === '/tai/speech/levels') { json(200, await readLevels()); return true; }
-    if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TAI Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
+    if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TIA Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
     if (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET') { json(200, galleryPinStore().load()); return true; }

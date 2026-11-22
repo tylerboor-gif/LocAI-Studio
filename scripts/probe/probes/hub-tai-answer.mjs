@@ -5,7 +5,7 @@ import { askAndRead, freezesOf, notRunOf, say } from './hub-rows.mjs';
 import { SUITE, WHERE, metricsOf } from './hub-tai-lib.mjs';
 
 export const OWNER_TIME = 'Expected owner time: under a minute (after you answered a question by voice in Checkpoint 4).';
-export const ASK = `Answer: in LocAI keep ${WHERE} open on the same “Hub job: …” row, after you answered TAI’s relayed question by voice. Answer y when it is showing.`;
+export const ASK = `Answer: in LocAI keep ${WHERE} open on the same “Hub job: …” row, after you answered TIA’s relayed question by voice. Answer y when it is showing.`;
 
 export function classifyAnswer(row, rows = row ? 1 : 0) {
   const metrics = metricsOf(row, rows);
@@ -23,7 +23,7 @@ export function classifyAnswer(row, rows = row ? 1 : 0) {
 
 export async function run(ctx) {
   say(ctx, OWNER_TIME);
-  const r = await askAndRead(ctx, { suite: SUITE, ask: ASK, ready: m => m?.startedByTai === true && (m?.answersCarried ?? 0) > 0, waitingFor: 'TAI’s counts for a Hub job in which TAI carried your answer back' });
+  const r = await askAndRead(ctx, { suite: SUITE, ask: ASK, ready: m => m?.startedByTai === true && (m?.answersCarried ?? 0) > 0, waitingFor: 'TIA’s counts for a Hub job in which TIA carried your answer back' });
   const nr = notRunOf(r); if (nr) return nr;
   const out = classifyAnswer(r.row, r.rows);
   return { ...out, metrics: { ...out.metrics, waitedMs: r.waitedMs }, ...freezesOf(r.row) };

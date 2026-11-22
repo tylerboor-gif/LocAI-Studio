@@ -57,7 +57,7 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
             do {
                 if call.op == "acquire" {
                     guard self.lease == nil, let document = call.args["document"] as? String, handsFixtureURL(document) else { throw HandsError.refused("Release the previous lease and choose the local rehearsal document.") }
-                    guard self.observations.beginSupervision() else { throw HandsError.diagnosed(.monitorSilent, "TAI watches your mouse and keyboard so you can take over, and has not seen them yet. Move the mouse, then approve again. No action was sent.", self.observations.supervisionCounts()) }
+                    guard self.observations.beginSupervision() else { throw HandsError.diagnosed(.monitorSilent, "TIA watches your mouse and keyboard so you can take over, and has not seen them yet. Move the mouse, then approve again. No action was sent.", self.observations.supervisionCounts()) }
                     // v6.8.7 R3: the owner's approval click is input. Wait until they let go (750 ms quiet, 15 s limit), then lease.
                     let waitStarted = brokerNowMs()
                     while !handsQuietEnough(secondsSinceInput: self.observations.secondsSinceOwnerInput()) {
@@ -72,7 +72,7 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     guard leaseEpoch == self.observations.observationRevision, !call.cancelled,
                           handsFixtureWindow(window, tree: tree, document: document) else {
                         if window.application["bundleId"] as? String == "com.google.Chrome" && !tree.practiceProfile { throw HandsError.diagnosed(.practiceChromeRequired, "This dummy page is in your own Chrome. Use Open dummy page, which opens LocAI's separate practice Chrome.", ["practiceProfile": false, "launchedWithFlag": tree.launchedWithFlag]) }
-                        if leaseEpoch != self.observations.observationRevision, self.observations.ownerInputCount != leaseInputs { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed while TAI was starting, so it paused. Nothing was sent.", self.observations.supervisionCounts()) }
+                        if leaseEpoch != self.observations.observationRevision, self.observations.ownerInputCount != leaseInputs { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed while TIA was starting, so she paused. Nothing was sent.", self.observations.supervisionCounts()) }
                         // Name the failing check with numbers only; the refusal itself is unchanged.
                         if tree.webAreaFound == false { throw HandsError.diagnosed(.chromeWebAreaMissing, "The dummy page content is not exposed to Accessibility yet. Reload it and approve again.", ["webAreaFound": false, "webAreaWaitMs": tree.webAreaWaitMs, "launchedWithFlag": tree.launchedWithFlag, "practiceProfile": tree.practiceProfile]) }
                         if tree.sensitive { throw HandsError.diagnosed(.sensitiveField, "A sensitive field is present, so the rehearsal will not run.", ["controls": tree.controls.count]) }
@@ -86,7 +86,7 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                 }
                 // v6.8.7 R3: input after the lease began pauses it, exactly as before; now the refusal says so with a code.
                 if let held = self.lease, held.ownerInputs != self.observations.ownerInputCount {
-                    throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed, so TAI paused. Inspect & resume when you are ready.", self.observations.supervisionCounts())
+                    throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed, so TIA paused. Inspect & resume when you are ready.", self.observations.supervisionCounts())
                 }
                 guard ["press", "type", "select", "scroll"].contains(call.op), var lease = self.lease,
                       lease.target == target, lease.taskId == taskId, lease.taskRevision == revision,

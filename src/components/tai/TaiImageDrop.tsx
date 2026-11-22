@@ -89,7 +89,7 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     {children}
     {/* v6.8.5.3 Gate P: nothing floats between TAI and the composer. The picker is reached from the composer's "+";
         the only text is transient (while dragging or reading). */}
-    {enabled&&<input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TAI Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
+    {enabled&&<input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TIA Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
     {enabled&&(drag||reading)&&!source&&<div className="tai-image-actions" role="status"><span>{reading?'Reading image locally…':'Drop image to choose a destination'}</span>
       {reading&&<button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>}</div>}
     {drag&&<div className="tai-image-target" aria-hidden>Drop image onto TIA<span>PNG · JPEG · WebP · up to 32 MB</span></div>}

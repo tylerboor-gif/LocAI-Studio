@@ -146,7 +146,7 @@ final class CalendarModule: BrokerModule {
             guard calendarPermission() == "granted" else { call.fail("permission", "Calendar access is \(calendarPermission()) for LocAI Senses.", .denied); return }
             guard call.args["consentRef"] is String else { call.fail("consent", "Deleting an event needs the owner's confirmation.", .refused); return }
             guard let asked = call.args["eventId"] as? String, !asked.isEmpty, let eventId = ownedId(for: asked) else {
-                call.fail("not-found", "That event is not one TAI created, so it was not touched.", .invalid); return
+                call.fail("not-found", "That event is not one TIA created, so it was not touched.", .invalid); return
             }
             // TAI's own event, already removed elsewhere (in Calendar, on another device): nothing to delete, said plainly.
             guard let event = store.event(withIdentifier: eventId) else { created.removeValue(forKey: eventId); saveCreated(); call.finish(["deleted": false, "alreadyGone": true], receiptExtra: ["count": 0]); return }
