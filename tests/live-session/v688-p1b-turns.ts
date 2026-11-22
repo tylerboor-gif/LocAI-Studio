@@ -87,7 +87,7 @@ proves({ ...FRESH, id: 'v688.p1b.the_fresh_field_is_the_description_measured_on_
   const field = ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information')!;
   assert.equal(field.description, CANDIDATE_DESCRIPTION, 'the candidate afm-3 measured, word for word');
   assert.equal(field.kind, 'boolean');
-  assert.equal(ROUTER_VERSION, 2, 'a changed description is a new router version');
+  assert.equal(ROUTER_VERSION, 3, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field)');
   assert.equal(FRESH_QUESTIONS.length, 6); assert.equal(STALE_QUESTIONS.length, 6);
 });
 

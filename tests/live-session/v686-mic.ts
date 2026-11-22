@@ -24,7 +24,13 @@ import { proves, provesAsync, provesRan, finishEvidenceSuite } from '../support/
 
 const sim = runVoiceInputSim();
 provesRan({ claim: ['v686.mic_picker'], id: 'v686.e.input_choice_sim', evidence: 'artifact', sourceRef: `voice-input-sim (${sim.compiler}): Voice/InputChoice.swift unchanged + tests/support/voice-input/scenarios.swift`, detail: 'Linux simulation of the decisions; Core Audio is owner-Mac smoke' }, sim.ran, sim.reason, () => {
-  assert.equal(sim.rows.length, 15); for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
+  // v6.8.8 Gate A2 (A2-1): the expected rows are the row() calls written in scenarios.swift, in order, so a row added there
+  // (Gate A's E11b, A2-4's channel rows) needs no count edited here, and a run that stops early still fails. Was a fixed
+  // 15, which stopped this test before its row loop on the sandbox Mac once E11b made 16 (CI runs 45042345118, 45047134278).
+  const written = [...readFileSync('tests/support/voice-input/scenarios.swift', 'utf8').matchAll(/^row\("([^"]+)"/gm)].map(x => x[1]);
+  assert.ok(written.length >= 15, `scenarios.swift rows found: ${written.length}`);
+  assert.deepEqual((sim.rows as Array<{ scenario: string }>).map(r => r.scenario), written, 'every written row ran, in order');
+  for (const r of sim.rows as Array<{ scenario: string; correct: boolean }>) assert.equal(r.correct, true, r.scenario);
 });
 
 const realFetch = globalThis.fetch;

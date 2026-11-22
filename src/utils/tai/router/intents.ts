@@ -1,8 +1,10 @@
 // ── router/intents.ts (v6.8.5 M5) — the typed decision Apple's model makes for every turn ──
 // Shared by the router, the Apple probe, the benchmark suites and the launcher's adaptation rules.
+import { PERSONA_RECORD } from '../personaRecord';
 /* v6.8.8 P1b (item 2): version 2. The needs_fresh_information description changed (below), so decisions and benchmark
-   results are not comparable with version 1. */
-export const ROUTER_VERSION = 2;
+   results are not comparable with version 1. v6.8.8 Gate A2: version 3. The instructions name her "Tia" (A2-2) and the
+   schema gains about_ty (A2-3); the check-up's routing datasets carry the same router. */
+export const ROUTER_VERSION = 3;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -28,7 +30,25 @@ export const ROUTER_SCHEMA = Object.freeze({
   ],
 } as const);
 
-export const ROUTER_INSTRUCTIONS = "You classify one message Ty said to TIA, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one.";
+/* v6.8.8 Gate A2 (A2-3): the field that says a question is about Ty himself, with Ty's wording (11-22; the probe's
+   ABOUT_TY_CANDIDATE_DESCRIPTION with her name as A2-2 writes it). Measured on 45dc48a2 (afm3-about-ty, three samples):
+   15/18 about Ty (misses only "What is my sister's name?"), 15/15 not about Ty, fresh 15/15 and stale 18/18 unchanged. */
+export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
+  description: `True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about ${PERSONA_RECORD.spokenName}.` } as const);
+
+/* v6.8.8 Gate A2 (A2-2). Where the decision's text names her it writes "Tia", her spoken name read from the persona record
+   (a proper noun), not the abbreviation "TIA" (Ty, 11-22). Cause looked at: Ty's afm3-about-ty receipt on 45dc48a2 (issue
+   #101, comment 7083375377): "What can you tell me about the latest ChatGPT models?" was declined 3/3 under Permissive and
+   3/3 under Default with the app's own schema; it decided on 245a4f8, and between the two the router's text changed only
+   by names ("the owner said to TAI" became "Ty said to TIA"). Probe part afm3-about-ty asks that question under the text
+   naming "TIA", naming "Tia" and naming nobody (`routerInstructionsNaming(null)`), so which one decides is measured, not
+   assumed. Ty stays Ty. */
+const ROUTER_INSTRUCTIONS_REST = 'Return only the fields asked for. Do not answer the message. Choose intent "unknown" when unsure; never guess a different one.';
+/** The decision's instructions naming the assistant `name`, or naming nobody (null). The app sends her spoken name. */
+export function routerInstructionsNaming(name: string | null): string {
+  return name ? `You classify one message Ty said to ${name}, LocAI's assistant. ${ROUTER_INSTRUCTIONS_REST}` : `You classify one message said to LocAI's assistant. ${ROUTER_INSTRUCTIONS_REST}`;
+}
+export const ROUTER_INSTRUCTIONS = routerInstructionsNaming(PERSONA_RECORD.spokenName);
 
 /* v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and Ty lets TAI see the desk, the same decision gains
  * one field, and its instructions carry the desk's fact (senses/deskSense.ts deskFactLine). With the desk off the
@@ -52,7 +72,7 @@ export const WORK_SIZE_FIELD = Object.freeze({ name: 'work_size', kind: 'enum', 
 export const HUB_REQUESTS = Object.freeze(['none', 'report', 'answer', 'stop', 'decide'] as const);
 export const HUB_JOB_CHOICES = Object.freeze(['none', '1', '2', '3', '4'] as const);
 export const HUB_REQUEST_FIELD = Object.freeze({ name: 'hub_request', kind: 'enum', choices: [...HUB_REQUESTS],
-  description: 'Is the message about one of the Hub jobs listed in the instructions? report: it asks how that job is going or what it found. answer: it is Ty’s answer to the question that job is waiting on. stop: it asks to stop that job. decide: it asks TIA to accept the job’s result or send it back, raise a spending limit, or approve something the job is waiting on. none: anything else, including every message when no listed job fits.' } as const);
+  description: `Is the message about one of the Hub jobs listed in the instructions? report: it asks how that job is going or what it found. answer: it is Ty’s answer to the question that job is waiting on. stop: it asks to stop that job. decide: it asks ${PERSONA_RECORD.spokenName} to accept the job’s result or send it back, raise a spending limit, or approve something the job is waiting on. none: anything else, including every message when no listed job fits.` } as const);
 export const HUB_JOB_FIELD = Object.freeze({ name: 'hub_job', kind: 'enum', choices: [...HUB_JOB_CHOICES], description: 'The number of the listed Hub job the message is about; none when hub_request is none or it is not clear which.' } as const);
 /** The schema with the Hub's fields (and the desk's, when the desk is live too). `jobs`: TAI has Hub jobs listed in the fact line. */
 export function hubRouterSchema(o: { desk?: boolean; jobs?: boolean }) {

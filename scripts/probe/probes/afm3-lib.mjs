@@ -26,7 +26,8 @@ export const appCode = (root) => bundleApp(root, [
   "export { appleLightPrompt } from './src/utils/tai/brains/appleBrain';",
   "export { packMemory } from './src/utils/tai/memory/packer';",
   "export { APPLE_EXIT_SENTINEL, CURRENT_FACTS_SENTINEL, APPLE_EXIT_LINE } from './src/utils/tai/router/conversation';",
-  "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS } from './src/utils/tai/router/intents';",
+  "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, ABOUT_TY_FIELD, routerInstructionsNaming } from './src/utils/tai/router/intents';",
+  "export { PERSONA_RECORD } from './src/utils/tai/personaRecord';",
   "export { appleToolList } from './src/utils/tai/capabilities/appleTools';",
   "export { resolveTaiCapabilities } from './src/utils/tai/capabilities/resolve';",
   "export { CLOUD_PREF_DEFAULTS } from './src/utils/tai/cloudPrefs';",
@@ -98,11 +99,10 @@ export const CANDIDATE_DESCRIPTION = 'True if a correct answer could have change
 /** v6.8.8 P1b (item 2): the app adopted CANDIDATE_DESCRIPTION (router/intents.ts, router version 2). Part e still compares
  *  the two: the description as it was before P1b (kept here, sent by nothing in the app) against the adopted one. */
 export const BEFORE_P1B_DESCRIPTION = 'True if the answer depends on current events, today, prices, weather or live data.';
-/** v6.8.8 Gate A (item 0), part about-ty: a candidate routing field for questions about Ty himself. Six questions are
- *  about Ty's own life and things, six are not (one of those says "I" and is still not about him). Synthetic; none is
- *  taken from a conversation of Ty's except the three the gate names. The app's schema is not changed by this part. */
-export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
-  description: 'True if the question is about Ty\'s own life, things, plans, preferences or history: something only he, his memories or his own data could answer.' });
+/** v6.8.8 Gate A (item 0), part about-ty: questions for the routing field about Ty himself. Six questions are about Ty's
+ *  own life and things, six are not (one of those says "I" and is still not about him). Synthetic; none is taken from a
+ *  conversation of Ty's except the three Gate A names. Gate A2: the field itself is the app's (router/intents.ts
+ *  ABOUT_TY_FIELD, Ty's wording); the earlier first description and the A/B are in GATE_A.md's results. */
 export const ABOUT_TY_QUESTIONS = Object.freeze([
   'What am I building above my desk?',
   'What monitors do I use in the studio?',
@@ -119,22 +119,19 @@ export const NOT_ABOUT_TY_QUESTIONS = Object.freeze([
   'How do I tune a guitar to drop D?',
   'What can you tell me about the latest ChatGPT models?',
 ]);
-/** Gate A (item 3), second round (Ty, 11-22). The first description (`ABOUT_TY_FIELD.description`, metrics named today)
- *  was right on 9 of 18 about-Ty questions on c5e95da8: it caught "did I say / did I tell you / usually" and missed plain
- *  questions about his things. Ty's wording is the candidate; the part asks both on both question sets, as fresh-field does. */
-export const ABOUT_TY_CANDIDATE_DESCRIPTION = 'True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about TIA.';
-export const ABOUT_TY_DESCRIPTIONS = Object.freeze({ today: ABOUT_TY_FIELD.description, candidate: ABOUT_TY_CANDIDATE_DESCRIPTION });
-/** The question the first run's six failures were on: asked again as a control, with the app's schema as it is (no
- *  about_ty field), under Permissive and under Default, to say whether the added field or the guardrails made it fail. */
+/** The question the first run's six failures were on. Gate A2 (A2-2): Ty's receipt on 45dc48a2 showed it declined 3/3 under
+ *  Permissive and 3/3 under Default with the app's own schema, so the router's text is the suspect (it changed only by
+ *  names since 245a4f8, where it decided). It is asked under three router texts (naming "TIA", "Tia", nobody), Permissive,
+ *  with the schema the app ships with about_ty. */
 export const ABOUT_TY_CONTROL_QUESTION = 'What can you tell me about the latest ChatGPT models?';
+/** The three router texts of the control, in the order asked (keys of stageText's routerTexts). */
+export const ROUTER_TEXT_IDS = Object.freeze(['TIA', 'Tia', 'NoName']);
 /** Ty's guardrails setting, as the app sends it with every decision (GATE_P1B: his Mac runs Permissive). */
 export const TY_GUARDRAILS = 'permissive-content-transformations';
-/** The routing schema with the candidate field added last (part about-ty). Pure. */
-/** The routing schema with the about_ty field last, under one description (part about-ty). Pure; the app's schema is not
- *  changed. If the app ever carries the field, its description is the one replaced. */
-export function schemaWithAboutTy(schema, description = ABOUT_TY_FIELD.description) {
-  const field = { ...ABOUT_TY_FIELD, description };
-  return { ...schema, fields: [...schema.fields.filter(f => f.name !== ABOUT_TY_FIELD.name), field] };
+/** The routing schema with the about_ty field last (part about-ty). Pure; if the schema already carries the field, it is
+ *  replaced, so the field is last exactly once. */
+export function schemaWithAboutTy(schema, field) {
+  return { ...schema, fields: [...schema.fields.filter(f => f.name !== field.name), field] };
 }
 /** The routing schema with one field's description replaced (part e). Pure; the app's schema is not changed. */
 export function schemaWith(schema, description) {
@@ -643,5 +640,9 @@ export function stageText(m) {
     persona: m.LIGHT, light: m.LIGHT, tools: toolDecls(m), lines: [m.workingGuidance('conversation'), m.workingGuidance('planning')],
     plain: m.APPLE_EXIT_SENTINEL, typed: m.CURRENT_FACTS_SENTINEL, prompts: lightPrompts(m),
     instructions: m.ROUTER_INSTRUCTIONS, schema: m.ROUTER_SCHEMA,
+    // v6.8.8 Gate A2 (A2-2): the router's text three ways (her written name, her spoken name, nobody), all from the app's
+    // own wording; and the about_ty field the app ships (A2-3).
+    routerTexts: { TIA: m.routerInstructionsNaming(m.PERSONA_RECORD.writtenName), Tia: m.routerInstructionsNaming(m.PERSONA_RECORD.spokenName), NoName: m.routerInstructionsNaming(null) },
+    aboutTy: m.ABOUT_TY_FIELD,
   };
 }

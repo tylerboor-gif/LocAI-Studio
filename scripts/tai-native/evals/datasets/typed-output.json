@@ -112,7 +112,7 @@
   }
  ],
  "router": {
-  "version": 2,
+  "version": 3,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -168,6 +168,6 @@
     }
    ]
   },
-  "instructions": "You classify one message Ty said to TIA, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
+  "instructions": "You classify one message Ty said to Tia, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
  }
 }

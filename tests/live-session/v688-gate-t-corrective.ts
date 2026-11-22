@@ -27,7 +27,9 @@ proves({ claim: ['v688.t2.boss_is_an_address_not_a_title'], evidence: ['producti
   assert.equal(TAI_PERSONA.identity, "You are TIA, the conversational voice of LocAI, Ty's private workspace. You talk with Ty, and call him boss now and then.");
   assert.equal(QWEN_OWNER_LABEL, 'Ty asks: '); assert.equal(OWNER_FRAME, 'Ty told you: ');
   assert.match(WEB_INSTRUCTION, /^Ty asked something/); assert.equal(learnFromOwnerText('Remember that my snare is a Ludwig.')!.text, 'Ty said: "my snare is a Ludwig"');
-  assert.match(ROUTER_INSTRUCTIONS, /^You classify one message Ty said to TIA, LocAI's assistant\./);
+  // Gate A2 (A2-2, Ty 11-22): the routing decision names her "Tia" (her spoken name, a proper noun, from the persona record);
+  // Ty stays Ty. Was "TIA", the abbreviation.
+  assert.match(ROUTER_INSTRUCTIONS, /^You classify one message Ty said to Tia, LocAI's assistant\./);
   assert.ok(appleLightPrompt({}, 'Hi.').endsWith('Ty says: Hi.'));
   for (const text of [QWEN_OWNER_LABEL, OWNER_FRAME, WEB_INSTRUCTION, ROUTER_INSTRUCTIONS, NO_TOOLS_LINE, appleLightPrompt({}, 'Hi.')]) assert.doesNotMatch(text, /\bboss\b|\bowner\b/i);
   // The word reaches a model once: in the identity sentence, as an address.

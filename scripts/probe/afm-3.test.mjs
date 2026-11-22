@@ -255,44 +255,51 @@ test('c2 on a fake Mac: each variant runs by itself under a 20 s limit; one that
   assert.deepEqual(await runPermissiveSplit({ ...ctxOf(allGood), platform: 'linux' }), { status: 'not-run', code: 'PLATFORM' });
 });
 
-test('h. about-ty (Gate A items 0 and 3): two descriptions on both question sets; a declined decision is counted, never a failure', async () => {
+test('h. about-ty (Gate A2: A2-2 and A2-3): the control under three router texts, then the shipped decision on both question sets; a declined decision is counted, never a failure', async () => {
   const { runAboutTy, aboutTyCounts, judgeAboutTy, declined } = await import('./probes/afm3-steps.mjs');
-  const { ABOUT_TY_QUESTIONS, NOT_ABOUT_TY_QUESTIONS, ABOUT_TY_FIELD, ABOUT_TY_CANDIDATE_DESCRIPTION, ABOUT_TY_CONTROL_QUESTION, TY_GUARDRAILS, schemaWithAboutTy } = await import('./probes/afm3-lib.mjs');
+  const { ABOUT_TY_QUESTIONS, NOT_ABOUT_TY_QUESTIONS, ABOUT_TY_CONTROL_QUESTION, TY_GUARDRAILS, ROUTER_TEXT_IDS, schemaWithAboutTy } = await import('./probes/afm3-lib.mjs');
   assert.equal(ABOUT_TY_QUESTIONS.length, 6); assert.equal(NOT_ABOUT_TY_QUESTIONS.length, 6);
-  assert.equal(ABOUT_TY_CANDIDATE_DESCRIPTION, 'True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about TIA.', "Ty's wording, exactly");
-  assert.deepEqual(schemaWithAboutTy(text.schema).fields.map(f => f.name), [...text.schema.fields.map(f => f.name), 'about_ty'], 'the field is added last; the app’s fields are untouched');
-  assert.ok(!app.ROUTER_SCHEMA.fields.some(f => f.name === 'about_ty'), 'the app does not carry the field: item 3 waits for a description that gets the about side right');
+  // The three router texts are the app's own wording naming her written name, her spoken name, and nobody; the app sends "Tia".
+  assert.deepEqual(ROUTER_TEXT_IDS, ['TIA', 'Tia', 'NoName']);
+  assert.match(text.routerTexts.TIA, /^You classify one message Ty said to TIA, LocAI's assistant\./);
+  assert.match(text.routerTexts.Tia, /^You classify one message Ty said to Tia, LocAI's assistant\./);
+  assert.match(text.routerTexts.NoName, /^You classify one message said to LocAI's assistant\./);
+  assert.doesNotMatch(text.routerTexts.NoName, /\b(Ty|TIA|Tia|owner)\b/);
+  assert.equal(text.instructions, text.routerTexts.Tia, 'the app ships the text naming "Tia"');
+  assert.equal(text.aboutTy.description, 'True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about Tia.', "Ty's wording, with her name as A2-2 writes it");
+  assert.deepEqual(schemaWithAboutTy(text.schema, text.aboutTy).fields.filter(f => f.name === 'about_ty').length, 1, 'the field is last exactly once');
+  assert.equal(schemaWithAboutTy(text.schema, text.aboutTy).fields.at(-1).name, 'about_ty');
   const sent = [];
-  // A fake model. Today's description misses the first, second and fifth about-Ty question; the candidate gets all six.
-  // The control question is declined whenever the field is in the schema, and answered without it.
+  // A fake model: the control is declined under the text naming "TIA" and answered under the other two; the about-Ty field
+  // misses the fifth about-Ty question ("What is my sister's name?"), as on 45dc48a2.
   const fetchImpl = async (url, init) => {
     const b = init?.body ? JSON.parse(init.body) : {};
     if (b.op === 'availability') return new Response(JSON.stringify({ t: 'result', result: { state: 'available' } }) + '\n');
     sent.push(b.args);
-    const q = b.args.prompt, field = b.args.schema.fields.find(f => f.name === 'about_ty'), cand = field?.description === ABOUT_TY_CANDIDATE_DESCRIPTION;
-    if (q === ABOUT_TY_CONTROL_QUESTION && field) return new Response(JSON.stringify({ t: 'error', code: 'apple-model-error', message: 'May contain sensitive content' }) + '\n');
-    const i = ABOUT_TY_QUESTIONS.indexOf(q), about = i >= 0 && (cand || ![0, 1, 4].includes(i));
-    return new Response(JSON.stringify({ t: 'result', result: { values: { ...(field ? { about_ty: about } : {}), needs_fresh_information: FRESH_QUESTIONS.includes(q) }, ms: 1100, guardrails: b.args.guardrails ?? 'default' } }) + '\n');
+    const q = b.args.prompt;
+    if (q === ABOUT_TY_CONTROL_QUESTION && b.args.instructions === text.routerTexts.TIA) return new Response(JSON.stringify({ t: 'error', code: 'apple-model-error', message: 'May contain sensitive content' }) + '\n');
+    const i = ABOUT_TY_QUESTIONS.indexOf(q), about = i >= 0 && i !== 4;
+    return new Response(JSON.stringify({ t: 'result', result: { values: { about_ty: about, needs_fresh_information: FRESH_QUESTIONS.includes(q) }, ms: 1100, guardrails: b.args.guardrails ?? 'default' } }) + '\n');
   };
   const r = await runAboutTy({ root: KIT_ROOT, platform: 'darwin', fetchImpl, afm3Text: text });
-  assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED_SOME_DECLINED', 'declined decisions are counted; the part still measures');
+  assert.deepEqual([r.status, r.code], ['pass', 'TIA_SPOKEN_NAME_ANSWERS']);
   const m = r.metrics;
-  assert.deepEqual([m.todayAboutRight, m.candidateAboutRight, m.todayOtherRight, m.candidateOtherRight], [9, 18, 15, 15]);
-  assert.deepEqual([m.todayAbout1Right, m.todayAbout3Right, m.candidateAbout1Right, m.todayOtherAsked], [0, 3, 3, 15]);
-  assert.deepEqual([m.todayFreshRight, m.candidateFreshRight, m.todayStaleRight, m.candidateStaleRight], [15, 15, 18, 18]);
-  // The control question is the sixth "other" question and the first "fresh" one: declined three times in each, under each description.
-  assert.deepEqual([m.todayOther6Refused, m.candidateOther6Refused, m.todayFresh1Refused, m.candidateFresh1Refused, m.refused, m.errors], [3, 3, 3, 3, 12, 0]);
-  assert.equal(m.todayOther1Refused, undefined, 'a question never declined has no key');
-  assert.deepEqual([m.controlPermissiveAnswered, m.controlPermissiveRefused, m.controlDefaultAnswered, m.controlDefaultRefused], [3, 0, 3, 0], 'without the field the same question is answered, both ways');
-  assert.equal(sent.length, 150, '144 decisions (24 questions, two descriptions, three times) and 6 control asks');
-  const main = sent.filter(a => a.schema.fields.some(f => f.name === 'about_ty'));
-  assert.equal(main.length, 144); assert.ok(main.every(a => a.temperature === 0 && a.instructions === text.instructions && a.guardrails === TY_GUARDRAILS && a.schema.fields.at(-1).name === 'about_ty'));
-  assert.equal(main.filter(a => a.schema.fields.at(-1).description === ABOUT_TY_FIELD.description).length, 72);
-  assert.deepEqual(sent.filter(a => !a.schema.fields.some(f => f.name === 'about_ty')).map(a => a.guardrails ?? 'default'), ['permissive-content-transformations', 'default', 'permissive-content-transformations', 'default', 'permissive-content-transformations', 'default']);
+  assert.deepEqual([m.controlTIAAnswered, m.controlTIARefused, m.controlTiaAnswered, m.controlTiaRefused, m.controlNoNameAnswered, m.controlNoNameRefused], [0, 3, 3, 0, 3, 0]);
+  assert.deepEqual([m.aboutRight, m.otherRight, m.freshRight, m.staleRight, m.aboutCalledFresh], [15, 18, 18, 18, 0]);
+  assert.deepEqual([m.about5Right, m.about1Right, m.otherAsked], [0, 3, 18]);
+  assert.deepEqual([m.refused, m.errors], [3, 0]);
+  assert.equal(m.other1Refused, undefined, 'a question never declined has no key');
+  assert.equal(sent.length, 81, '9 control asks (three texts, three times) and 72 shipped decisions (24 questions, three times)');
+  assert.ok(sent.every(a => a.temperature === 0 && a.guardrails === TY_GUARDRAILS && a.schema.fields.at(-1).name === 'about_ty' && a.schema.fields.at(-1).description === text.aboutTy.description), 'every ask: Permissive, the shipped schema');
+  assert.deepEqual(sent.slice(0, 9).map(a => a.instructions), [0, 1, 2].flatMap(() => ROUTER_TEXT_IDS.map(id => text.routerTexts[id])));
+  assert.ok(sent.slice(9).every(a => a.instructions === text.instructions));
   numbersOnly(clean('afm3-about-ty', r)); assert.ok(Object.keys(clean('afm3-about-ty', r).metrics).length <= 64, String(Object.keys(clean('afm3-about-ty', r).metrics).length));
+  // The reading of the control: "Tia" 3 of 3 first; else the text naming nobody; else none.
+  const base = { errors: 0, controlTiaAnswered: 3, controlNoNameAnswered: 3 };
+  assert.equal(judgeAboutTy({ ...base, controlTiaAnswered: 2 }).code, 'ONLY_NO_NAME_ANSWERS');
+  assert.equal(judgeAboutTy({ ...base, controlTiaAnswered: 2, controlNoNameAnswered: 1 }).code, 'NO_ROUTER_TEXT_ANSWERS');
   // Declined or failed.
   assert.ok(declined({ ok: false, code: 'guardrail-refusal' })); assert.ok(declined({ ok: false, code: 'apple-model-error', message: 'May contain sensitive content' })); assert.ok(!declined({ ok: false, code: 'timeout', message: '' })); assert.ok(!declined({ ok: true }));
-  assert.equal(judgeAboutTy(aboutTyCounts([{ desc: 'today', set: 'about', q: 0, about: null, fresh: null, refused: false }])).code, 'APPLE_CALLS_FAILED', 'a call that failed some other way is not a measurement');
-  assert.equal(judgeAboutTy(aboutTyCounts([{ desc: 'today', set: 'about', q: 0, about: true, fresh: false, refused: false }])).code, 'MEASURED');
+  assert.equal(judgeAboutTy(aboutTyCounts([{ part: 'shipped', set: 'about', q: 0, about: null, fresh: null, refused: false }])).code, 'APPLE_CALLS_FAILED', 'a call that failed some other way is not a measurement');
   assert.equal((await runAboutTy({ root: KIT_ROOT, platform: 'linux' })).code, 'PLATFORM');
 });

@@ -2,7 +2,7 @@
 // this file runs them and judges their numbers into receipt results. Pure judges are tested on Linux
 // (scripts/probe/afm-3.test.mjs) with fixture outputs.
 import { compileAndRun, compileFailure, errorInto, medianOf, notRanResult, sdkGate, worstOf } from './afm2-lib.mjs';
-import { AFM3_PRELUDE, STAGE, SAMPLES, KINDS, CONDITIONS, LOCKER, FRESH_QUESTIONS, STALE_QUESTIONS, CANDIDATE_DESCRIPTION, BEFORE_P1B_DESCRIPTION, FRESH_FIELD, ABOUT_TY_FIELD, ABOUT_TY_QUESTIONS, NOT_ABOUT_TY_QUESTIONS, TY_GUARDRAILS, ABOUT_TY_DESCRIPTIONS, ABOUT_TY_CONTROL_QUESTION, schemaWithAboutTy, appCode, stageText, schemaWith,
+import { AFM3_PRELUDE, STAGE, SAMPLES, KINDS, CONDITIONS, LOCKER, FRESH_QUESTIONS, STALE_QUESTIONS, CANDIDATE_DESCRIPTION, BEFORE_P1B_DESCRIPTION, FRESH_FIELD, ABOUT_TY_QUESTIONS, NOT_ABOUT_TY_QUESTIONS, TY_GUARDRAILS, ABOUT_TY_CONTROL_QUESTION, ROUTER_TEXT_IDS, schemaWithAboutTy, appCode, stageText, schemaWith,
   switchRealProgram, oneSessionPrograms, permissiveProgram, guidedTextProgram, guidedSchemaProgram, decideWarmPrograms,
   permissiveSplitPrograms, SPLIT_VARIANTS, SPLIT_RUN_TIMEOUT_MS } from './afm3-lib.mjs';
 import { senses, appleReady, codeOf } from './pickup-lib.mjs';
@@ -250,53 +250,57 @@ export async function runFreshField(ctx) {
   return { ...v, metrics, ...(v.status !== 'pass' && firstError ? { detail: firstError } : {}) };
 }
 
-/** h. v6.8.8 Gate A (items 0 and 3): the app's decision with an `about_ty` field added last, under two descriptions (the
- *  first one, metrics named today; Ty's wording, metrics named candidate), on 12 fixed questions (six about Ty, six not)
- *  and on part e's 12, three times each, temperature 0, under Ty's guardrails. A decision Apple's model declines is
- *  counted for its question (`…Refused`) and never fails the part. Counts and times only. Measures; the app does not
- *  carry the field. */
+/** h. v6.8.8 Gate A2 (A2-2 and A2-3). First a control: the question declined 3/3 on 45dc48a2 ("the latest ChatGPT
+ *  models") three times under each of three router texts (naming "TIA", naming "Tia", naming nobody), Permissive, with the
+ *  schema the app ships (its fields plus about_ty, built as schemaWithAboutTy does). Then the shipped decision (the app's
+ *  instructions, the shipped about_ty description) on 12 fixed questions (six about Ty, six not) and on part e's 12, three
+ *  times each, temperature 0, under Ty's guardrails. A decision Apple's model declines is counted for its question
+ *  (`…Refused`) and never fails the part. Counts and times only. The code names which router text answers the control:
+ *  TIA_SPOKEN_NAME_ANSWERS ("Tia" 3/3), ONLY_NO_NAME_ANSWERS (only the text naming nobody 3/3), NO_ROUTER_TEXT_ANSWERS. */
 const ABOUT_SETS = [['about', ABOUT_TY_QUESTIONS], ['other', NOT_ABOUT_TY_QUESTIONS], ['fresh', FRESH_QUESTIONS], ['stale', STALE_QUESTIONS]];
 /** A decision the model declined: LocAI Senses' refusal code, or Apple's "may contain sensitive content" error (which the
  *  first run showed LocAI Senses reports as a model error, not as a refusal). */
 export const declined = r => !r.ok && (r.code === 'guardrail-refusal' || /sensitive content|guardrail|refus/i.test(String(r.message ?? '')));
 export function aboutTyCounts(rows) {
   const m = {};
-  for (const desc of ['today', 'candidate']) {
-    for (const [set] of ABOUT_SETS) {
-      const rs = rows.filter(r => r.desc === desc && r.set === set), key = `${desc}${cap(set)}`;
-      if (set === 'about' || set === 'other') {
-        m[`${key}Asked`] = rs.filter(r => r.about != null).length;
-        m[`${key}Right`] = rs.filter(r => r.about === (set === 'about')).length;
-        for (let q = 0; q < 6; q++) m[`${key}${q + 1}Right`] = rs.filter(r => r.q === q && r.about === (set === 'about')).length;
-      } else {
-        m[`${key}Asked`] = rs.filter(r => r.fresh != null).length;
-        m[`${key}Right`] = rs.filter(r => r.fresh === (set === 'fresh')).length;
-      }
-      // Refusals per question: only questions that were declined at least once get a key (set, question number).
-      for (let q = 0; q < 6; q++) { const n = rs.filter(r => r.q === q && r.refused).length; if (n) m[`${key}${q + 1}Refused`] = n; }
+  // The control, per router text.
+  for (const id of ROUTER_TEXT_IDS) {
+    const rs = rows.filter(r => r.part === 'control' && r.text === id);
+    m[`control${id}Answered`] = rs.filter(r => r.fresh != null).length;
+    m[`control${id}Refused`] = rs.filter(r => r.refused).length;
+  }
+  const main = rows.filter(r => r.part === 'shipped');
+  for (const [set] of ABOUT_SETS) {
+    const rs = main.filter(r => r.set === set);
+    if (set === 'about' || set === 'other') {
+      m[`${set}Asked`] = rs.filter(r => r.about != null).length;
+      m[`${set}Right`] = rs.filter(r => r.about === (set === 'about')).length;
+      for (let q = 0; q < 6; q++) m[`${set}${q + 1}Right`] = rs.filter(r => r.q === q && r.about === (set === 'about')).length;
+    } else {
+      m[`${set}Asked`] = rs.filter(r => r.fresh != null).length;
+      m[`${set}Right`] = rs.filter(r => r.fresh === (set === 'fresh')).length;
     }
-    // The about-Ty questions should not be sent to the web: how many of them were called fresh.
-    m[`${desc}AboutCalledFresh`] = rows.filter(r => r.desc === desc && r.set === 'about' && r.fresh === true).length;
+    // Refusals per question: only questions that were declined at least once get a key (set, question number).
+    for (let q = 0; q < 6; q++) { const n = rs.filter(r => r.q === q && r.refused).length; if (n) m[`${set}${q + 1}Refused`] = n; }
   }
-  const main = rows.filter(r => r.desc !== 'control');
-  m.refused = main.filter(r => r.refused).length;
-  m.errors = main.filter(r => !r.refused && (r.about == null || r.fresh == null)).length;
-  m.ranPermissive = main.filter(r => r.guardrails === TY_GUARDRAILS).length;
-  m.ranDefaultAfterPermissiveFailed = main.filter(r => r.guardrails === 'default-after-permissive-failed').length;
-  // The control: the first run's failing question with the app's schema as it is, under Permissive and under Default.
-  for (const mode of ['permissive', 'default']) {
-    const rs = rows.filter(r => r.desc === 'control' && r.set === mode);
-    m[`control${cap(mode)}Answered`] = rs.filter(r => r.fresh != null).length;
-    m[`control${cap(mode)}Refused`] = rs.filter(r => r.refused).length;
-  }
-  const ms = main.map(r => r.ms).filter(Number.isFinite);
+  // The about-Ty questions should not be sent to the web: how many of them were called fresh.
+  m.aboutCalledFresh = main.filter(r => r.set === 'about' && r.fresh === true).length;
+  const all = rows.filter(r => r.part === 'control' || r.part === 'shipped');
+  m.refused = all.filter(r => r.refused).length;
+  m.errors = all.filter(r => !r.refused && (r.fresh == null || (r.part === 'shipped' && r.about == null))).length;
+  m.ranPermissive = all.filter(r => r.guardrails === TY_GUARDRAILS).length;
+  m.ranDefaultAfterPermissiveFailed = all.filter(r => r.guardrails === 'default-after-permissive-failed').length;
+  const ms = all.map(r => r.ms).filter(Number.isFinite);
   m.medianMs = medianOf(ms); m.worstMs = worstOf(ms);
   return m;
 }
-/** Measured when every decision was answered or declined; a call that failed some other way is not a measurement. */
-export function judgeAboutTy(m) {
+/** Measured when every decision was answered or declined; a call that failed some other way is not a measurement. The
+ *  code is A2-2's reading of the control: adopt "Tia" if it answers 3 of 3; else the text naming nobody if it does. */
+export function judgeAboutTy(m, samples = FRESH_SAMPLES) {
   if (m.errors > 0) return { status: 'not-run', code: 'APPLE_CALLS_FAILED' };
-  return { status: 'pass', code: m.refused > 0 ? 'MEASURED_SOME_DECLINED' : 'MEASURED' };
+  if (m.controlTiaAnswered === samples) return { status: 'pass', code: 'TIA_SPOKEN_NAME_ANSWERS' };
+  if (m.controlNoNameAnswered === samples) return { status: 'pass', code: 'ONLY_NO_NAME_ANSWERS' };
+  return { status: 'pass', code: 'NO_ROUTER_TEXT_ANSWERS' };
 }
 export async function runAboutTy(ctx) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
@@ -304,21 +308,19 @@ export async function runAboutTy(ctx) {
   const { t, failed } = await textOf(ctx); if (failed) return failed;
   const rows = []; let firstError = null;
   const samples = ctx.samples ?? FRESH_SAMPLES;
-  const ask = async (desc, set, q, prompt, schema, guardrails) => {
-    const r = await senses(ctx, 'appleModel', 'decide', { prompt, instructions: t.instructions, schema, temperature: 0, ...(guardrails ? { guardrails } : {}) }, { deadlineMs: 15000 });
+  const schema = schemaWithAboutTy(t.schema, t.aboutTy);
+  const ask = async (row, prompt, instructions) => {
+    const r = await senses(ctx, 'appleModel', 'decide', { prompt, instructions, schema, temperature: 0, guardrails: TY_GUARDRAILS }, { deadlineMs: 15000 });
     const v = r.ok ? r.result?.values : null, refused = declined(r);
-    const about = typeof v?.[ABOUT_TY_FIELD.name] === 'boolean' ? v[ABOUT_TY_FIELD.name] : null;
+    const about = typeof v?.[t.aboutTy.name] === 'boolean' ? v[t.aboutTy.name] : null;
     const fresh = typeof v?.[FRESH_FIELD] === 'boolean' ? v[FRESH_FIELD] : null;
     if (!r.ok && !refused) firstError ??= { error: codeOf('DECIDE', r.code ?? 'no-value'), message: r.message ?? '' };
-    rows.push({ desc, set, q, about, fresh, refused, guardrails: r.ok ? r.result?.guardrails : null, ms: r.ok ? Number(r.result?.ms ?? r.totalMs) : NaN });
+    rows.push({ ...row, about, fresh, refused, guardrails: r.ok ? r.result?.guardrails : null, ms: r.ok ? Number(r.result?.ms ?? r.totalMs) : NaN });
   };
-  for (let i = 0; i < samples; i++) for (const desc of ['today', 'candidate']) {
-    const schema = schemaWithAboutTy(t.schema, ABOUT_TY_DESCRIPTIONS[desc]);
-    for (const [set, qs] of ABOUT_SETS) for (let q = 0; q < qs.length; q++) await ask(desc, set, q, qs[q], schema, TY_GUARDRAILS);
-  }
-  for (let i = 0; i < samples; i++) { await ask('control', 'permissive', 0, ABOUT_TY_CONTROL_QUESTION, t.schema, TY_GUARDRAILS); await ask('control', 'default', 0, ABOUT_TY_CONTROL_QUESTION, t.schema, null); }
+  for (let i = 0; i < samples; i++) for (const id of ROUTER_TEXT_IDS) await ask({ part: 'control', text: id }, ABOUT_TY_CONTROL_QUESTION, t.routerTexts[id]);
+  for (let i = 0; i < samples; i++) for (const [set, qs] of ABOUT_SETS) for (let q = 0; q < qs.length; q++) await ask({ part: 'shipped', set, q }, qs[q], t.instructions);
   const metrics = { samples, ...aboutTyCounts(rows) };
-  const v = judgeAboutTy(metrics);
+  const v = judgeAboutTy(metrics, samples);
   return { ...v, metrics, ...(v.status !== 'pass' && firstError ? { detail: firstError } : {}) };
 }
 
