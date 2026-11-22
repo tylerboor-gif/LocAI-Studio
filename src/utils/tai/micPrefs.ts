@@ -14,10 +14,7 @@ export interface MicInput { uid: string; name: string; kind: 'iphone' | 'built-i
  *  turns true only when real audio reached the recognizer (micStreaming), never at engine start. */
 export interface MicCapture { at: number; requested: string | null; uid: string | null; name: string | null; reason: string; route?: string; streaming?: boolean; voiceProcessing: { requested: boolean; enabled: boolean;
   /** Why it was asked for and is not on for this capture, as a code (e.g. `chosen-mic-not-mac-input`). Never stored as a lock. */
-  notEnabledReason?: string; reason?: string; error?: string;
-  /** @deprecated Retired in A2-5: LocAI Voice no longer reports it and nothing here reads it. Kept only while
-   *  appleSpeechAdapter's micStarted parser still names it; delete with that line. */
-  overridesDevice?: boolean } }
+  notEnabledReason?: string; reason?: string; error?: string } }
 export interface MicPrefs {
   /** null = System default. */
   inputUID: string | null; inputName: string | null; echoCancellation: boolean;
