@@ -235,7 +235,7 @@ export class TaiSessionController {
     const trimmed = text.trim();
     if (!trimmed) return { outcome: 'blocked', reason: 'Nothing to send.' };
     const s = this.session;
-    if (!this.adapter || s.mode === 'text') return { outcome: 'blocked', reason: 'No TAI conversation is running, so nothing would answer.' };
+    if (!this.adapter || s.mode === 'text') return { outcome: 'blocked', reason: 'No TIA conversation is running, so nothing would answer.' };
     if (this.adapter.capabilities.responder === 'none') return { outcome: 'blocked', reason: 'This session has no responder.' };
     if (['idle', 'stopped', 'error', 'requesting-permission', 'connecting', 'recovering'].includes(s.state)) return { outcome: 'blocked', reason: s.state === 'error' ? `The session stopped: ${s.error?.reason ?? 'an error'}.` : `The session is ${s.state}; try again in a moment.` };
     // v6.8.7.4 D1.7: a reply already speaking is not cut off by a newer typed turn: the turn waits its turn (Ty's Stop and
@@ -270,7 +270,7 @@ export class TaiSessionController {
    */
   async startCapture(): Promise<{ started: boolean; reason?: string }> {
     const adapter = this.adapter, s = this.session, epoch = s.epoch;
-    if (!adapter || s.mode === 'text' || ['idle', 'stopped', 'error', 'requesting-permission', 'connecting', 'recovering'].includes(s.state)) return { started: false, reason: 'No TAI conversation is running.' };
+    if (!adapter || s.mode === 'text' || ['idle', 'stopped', 'error', 'requesting-permission', 'connecting', 'recovering'].includes(s.state)) return { started: false, reason: 'No TIA conversation is running.' };
     if (!adapter.capabilities.capture) return { started: false, reason: 'This option has no microphone.' };
     if (this.mic || s.captureActive) return { started: false, reason: 'The microphone is already on.' };
     try {

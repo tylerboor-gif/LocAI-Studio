@@ -383,7 +383,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         </p>
       )}
       {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>{s.billing?.tier==='free' ? 'Free session' : 'Token billing'} · {s.providerUsage?.length??0} usage reports from Google · session total Unknown until reconciled{s.recovery?.canResume ? ' · resumable with a new approval' : ''}.</p>}
-      {showSessionFacts && s.error && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      {/* v6.8.8 Gate A2 (A2-5): a start that could not start says why where Ty pressed, even when another transport is picked now. */}
+      {s.error && (showSessionFacts || !live) && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
       {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
       {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && (() => {
         const last = [...s.turns].reverse().find(t => t.role === 'assistant' && t.generationReceipt);

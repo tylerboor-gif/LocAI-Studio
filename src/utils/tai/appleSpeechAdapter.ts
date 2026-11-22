@@ -1221,7 +1221,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       egress: 'none',
       // v6.8.6: audio never leaves the Mac in any local mode; a turn's TEXT may (MacGPT always; Apple Cloud when it escalates).
       billing: opts.mode === 'macgpt' ? 'No paid provider. $0 to LocAI · daily limit applies.' : opts.mode && opts.mode !== 'apple-local' ? 'No paid provider request. $0 (Apple Cloud: $0 to LocAI · daily limit applies).' : 'No provider request. $0.',
-      privacy: `macOS recognizes and speaks on this Mac; audio never leaves it and is not stored.${opts.mode === 'macgpt' ? ' Each turn’s text goes to OpenAI via Apple’s ChatGPT integration (memory and what TAI has seen only if you allow it).' : opts.mode && opts.mode !== 'apple-local' ? ' A deep question, or one you ask TAI to think harder about, may go as text to Apple Private Cloud Compute when Apple Cloud is on.' : ''} Headphones make talking over TAI reliable; without them TAI rejects obvious echo and Stop always works.`,
+      privacy: `macOS recognizes and speaks on this Mac; audio never leaves it and is not stored.${opts.mode === 'macgpt' ? ' Each turn’s text goes to OpenAI via Apple’s ChatGPT integration (memory and what TIA has seen only if you allow it).' : opts.mode && opts.mode !== 'apple-local' ? ' A deep question, or one you ask TIA to think harder about, may go as text to Apple Private Cloud Compute when Apple Cloud is on.' : ''} Headphones make talking over TIA reliable; without them TIA rejects obvious echo and Stop always works.`,
       ratePerMinuteUsd: null, rateSource: null, rateAsOf: null,
     },
     get helperRuntime() { return runtime; },

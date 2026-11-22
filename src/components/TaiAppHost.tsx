@@ -1,4 +1,5 @@
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
+import { observeVoiceStartFailure } from '../utils/tai/voiceStartFailure';   // v6.8.8 Gate A2 (A2-5): a voice start that could not start is in TIA Activity
 import { setPacketRunner } from '../utils/tai/analyst/runs';
 import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
 import { taiJobs, registerJobRerun } from '../utils/tai/jobs/client';
@@ -231,7 +232,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const [recorder] = useState(() => createTaiTranscriptRecorder(setTranscriptStatus, { evidence: sessionEvidence }));
   const [lookRetention] = useState(() => createLookRetention());   // v6.8.5.2: the owner's per-frame Save image with conversation
   const [tuningSession] = useState(() => createTuningSession());   // TAI Tuning drafts, answers and evidence survive navigation
-  const [controller] = useState(() => createTaiController({ observe: (event, session) => { if (event.type === 'user.speech-started' || event.type === 'user.typed' || event.type === 'session.stopped') { stopTripPreparationReads(); stopNativeExecution(); } if (event.type === 'user.final' || event.type === 'user.typed') void applyHandsOwnerUtterance(event.text); testLabObserverRef(event, session); recorder.observe(event, session); lookRetention.observe(event, session); telemetry.observe(event, session); memoryObserver.observe(event, session); tuningSession.observe(event, session); }, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
+  const [controller] = useState(() => createTaiController({ observe: (event, session) => { if (event.type === 'user.speech-started' || event.type === 'user.typed' || event.type === 'session.stopped') { stopTripPreparationReads(); stopNativeExecution(); } if (event.type === 'user.final' || event.type === 'user.typed') void applyHandsOwnerUtterance(event.text); testLabObserverRef(event, session); recorder.observe(event, session); lookRetention.observe(event, session); telemetry.observe(event, session); observeVoiceStartFailure(event, session); memoryObserver.observe(event, session); tuningSession.observe(event, session); }, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles, geminiLiveProfilesVersion);
   const nativeHandsTask = useSyncExternalStore(subscribeNativeExecution, nativeExecutionPresence, nativeExecutionPresence);
@@ -715,6 +716,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion
+        micStartError={error || undefined}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}
         {...companion}
