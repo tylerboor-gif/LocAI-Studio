@@ -56,7 +56,9 @@ const VERBS = {
   voices: () => ({}),
   start: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US', maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(10, Math.min(1800, c.maxSeconds)) : 300,
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
-    ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
+    ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5),
+      /* v6.8.8 Gate T (item 3): the owner's wake test. LocAI Voice then only counts each utterance as woke or not. */
+      ...(c.ambient.wakeTest === true ? { wakeTest: true } : {}) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
     ...(typeof c.inputUID === 'string' && c.inputUID.length >= 1 && c.inputUID.length <= 200 && !/[\u0000-\u001f]/.test(c.inputUID) ? { inputUID: c.inputUID } : {}),
     ...(c.voiceProcessing === true ? { voiceProcessing: true } : {}),
@@ -334,6 +336,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const voiceTaps = new Set();
   const deliver = (event) => {
     if (event?.type === 'voices') { for (const tap of [...voiceTaps]) tap(event); if (!subscriber) return; }   // informational; never queued for a later subscriber
+    /* v6.8.8 Gate T (item 3): a wake-test result (woke or not; for a miss, the first letters of one word) is for the screen of
+       the page that is running the test, now. It is written to that page or dropped: never queued, kept, counted or logged here. */
+    if (event?.type === 'ambientWakeTest') { if (subscriber) safeWrite(subscriber, JSON.stringify(event) + '\n', 'subscriber-write'); return; }
     if (event?.type === 'micStarted' && event.voiceProcessing && typeof event.voiceProcessing === 'object') lastVoiceProcessing = { requested: event.voiceProcessing.requested === true, enabled: event.voiceProcessing.enabled === true, at: now() };
     if (event?.type === 'ttsStarted' && event.generated === true && typeof event.playbackRoute === 'string') {
       lastPlaybackRoute = event.playbackRoute === 'listening' ? 'listening' : 'separate'; routeStarts[lastPlaybackRoute]++;

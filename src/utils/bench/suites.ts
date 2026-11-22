@@ -319,6 +319,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-p1b-turns.ts',              // P1b: one typed decision judges every turn the rules do not own, the fresh field, Ty's own things answered honestly
   'tests/live-session/v688-p1b-profiles.ts',           // P1b: one Apple session with a light and a tool profile, each turn names its profile, why it did not run, and the fallback
   'tests/mounted-ui/v688-p1b-working-mode.tsx',        // P1b: the working mode is one segmented control of seven, Auto marks and names the state the last reply ran in
+  'tests/live-session/v688-gate-t-voice-wake.ts',       // T (first push): one persona record, all 21 Kyutai presets offered, the wake test counts on screen only, wake phrases saved
+  'tests/mounted-ui/v688-gate-t-cards.tsx',            // T (first push): the voice card auditions with no carets, the wake test card and saved wake phrases
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

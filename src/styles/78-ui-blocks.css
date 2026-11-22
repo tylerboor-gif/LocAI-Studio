@@ -320,6 +320,10 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-list-row:first-child { border-top: 0; }
 .ui-list-title { font-size: 13.5px; font-weight: 580; }
 .ui-list-meta { font-size: 12px; color: var(--text-dim); }
+/* v6.8.8 Gate T: a row's buttons side by side (a voice's Play and Use), and a list's credits shown open (no fold). */
+.ui-row-actions { display: inline-flex; align-items: center; gap: 6px; }
+.ui-credits { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--ui-glass-border); }
+.ui-credits p { margin: 0; }
 .ui-note { font-size: 12.5px; line-height: 1.45; color: var(--text-dim); margin: 6px 0 0; }
 .ui-alert { padding: 9px 12px; border-radius: var(--ui-radius-sm); font-size: 13px; background: var(--red-bg); color: var(--red); border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); }
 .ui-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13px; }

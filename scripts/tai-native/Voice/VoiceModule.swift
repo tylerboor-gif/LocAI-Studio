@@ -442,7 +442,7 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false) async {
+    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil, ambientWakeTest: Bool = false, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false) async {
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -505,6 +505,7 @@ final class Listener: @unchecked Sendable {
         if let phrases = ambientWake {
             var tuning = AmbientEngine.Tuning()
             if !phrases.isEmpty { tuning.wakePhrases = phrases }
+            tuning.wakeTest = ambientWakeTest   // v6.8.8 Gate T (item 3)
             let a = AmbientEngine(tuning: tuning, totals: ambientTotals, now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { [weak self] type, fields in
                 emit(type, fields)
                 if type == "ambientEndRequested", fields["stopCapture"] as? Bool == true {
@@ -519,7 +520,7 @@ final class Listener: @unchecked Sendable {
             }
             ambient = a
             soundGate = try? SoundGate(format: inFormat) { [weak a] music, speech in a?.sound(music: music, speech: speech) }
-            emit("ambientArmed", ["wakePhrases": tuning.wakePhrases.map { $0.joined(separator: " ") }, "soundGate": soundGate != nil])
+            emit("ambientArmed", ["wakePhrases": tuning.wakePhrases.map { $0.joined(separator: " ") }, "soundGate": soundGate != nil, "wakeTest": tuning.wakeTest])
         }
         if scribeMode {
             // v6.8.6.1 Gate A: no SoundGate, no ambient engine, no barge-in. The wall clock starts here.
@@ -966,13 +967,14 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let wake: [[String]]? = (cmd["ambient"] as? [String: Any]).map { a in
                 ((a["wakePhrases"] as? [String]) ?? []).prefix(5).map { words(String($0.prefix(40))) }.filter { !$0.isEmpty && $0 != ["ty"] }   // the owner's name alone never wakes TAI (Gate D)
             }
+            let wakeTest = ((cmd["ambient"] as? [String: Any])?["wakeTest"] as? Bool) == true   // v6.8.8 Gate T (item 3)
             let l = listener
             // v6.8.6 Gate E: the owner's microphone (UID) and the echo-cancellation test; both apply at this capture start.
             let inputUID = (cmd["inputUID"] as? String).flatMap { $0.count <= 200 && !$0.isEmpty ? $0 : nil }
             let vp = (cmd["voiceProcessing"] as? Bool) == true
             // v6.8.6.4 Gate 6 (echo experiment): which engine plays generated speech during this capture.
             speaker.playbackRoute = (cmd["playbackRoute"] as? String) == "listening" ? "listening" : "separate"
-            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
+            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake, ambientWakeTest: wakeTest, inputUID: inputUID, voiceProcessing: vp) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }

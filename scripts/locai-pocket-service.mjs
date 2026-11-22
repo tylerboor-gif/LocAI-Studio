@@ -20,7 +20,7 @@
  * chunk and the worker stays loaded for the next reply. Every job gets a receipt (engine, voice, first audio, cancel).
  *
  * LOCAI_POCKET_FIXTURE=1 replaces the worker with a deterministic twin (Linux CI cannot run Pocket);
- * LOCAI_POCKET_FIXTURE_BEHAVE: not-installed, no-manifest, slow-load, slow-first, cold-first-gen (the first generation after a load pays initialization unless prepare ran its silent warm-up), no-warmup (the pre-fix behavior: load never generates), fail, fail-mid, missing-voice:<id>.
+ * LOCAI_POCKET_FIXTURE_BEHAVE: not-installed, no-manifest, manifest-nine (the manifest lists only the first nine voices), slow-load, slow-first, cold-first-gen (the first generation after a load pays initialization unless prepare ran its silent warm-up), no-warmup (the pre-fix behavior: load never generates), fail, fail-mid, missing-voice:<id>.
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -34,9 +34,13 @@ export const POCKET_VERSION = '4.0.1';
 export const POCKET_LANGUAGE = 'english_2026-10';
 export const POCKET_SAMPLE_RATE = 24000;
 export const POCKET_MAX_TEXT = 400;
-/** The voice pack the plan names (conversational variants), with the PLANNER's licence findings. They are recorded as
- *  unverified until a builder or the owner checks Kyutai's tts-voices repository (this build's container could not reach
- *  huggingface.co): the manifest's `voiceLicensesVerified` stays false and the picker says "licence not yet verified". */
+/** Kyutai's 21 English preset voices (v6.8.8 Gate T item 2: the first nine were the v6.8.6.4 pack; the twelve below them
+ *  were added so Ty can choose TIA's voice). Sources and licences are the planner's reading of `kyutai/tts-voices`
+ *  (2026-11-21); a gender is set only where the source states it. The manifest's `voiceLicensesVerified` still decides
+ *  whether the picker says "licence not yet verified".
+ *  The roster lives in two places: here, and the manifest written by the owner's setup script (not in this repo). A voice
+ *  the manifest does not list is still offered (`listed: false`): pocket-tts serves a preset by its name, and a voice that
+ *  does not load says so (`voice-missing`). LocAI never downloads a voice. */
 export const POCKET_VOICE_PACK = Object.freeze([
   { id: 'paul', name: 'Paul', gender: 'man', source: 'VCTK', license: 'CC BY 4.0' },
   { id: 'charles', name: 'Charles', gender: 'man', source: 'VCTK', license: 'CC BY 4.0' },
@@ -47,7 +51,22 @@ export const POCKET_VOICE_PACK = Object.freeze([
   { id: 'eve', name: 'Eve', gender: 'woman', source: 'VCTK', license: 'CC BY 4.0' },
   { id: 'mary', name: 'Mary', gender: 'woman', source: 'VCTK', license: 'CC BY 4.0' },
   { id: 'vera', name: 'Vera', gender: 'woman', source: 'VCTK', license: 'CC BY 4.0' },
+  { id: 'alba', name: 'Alba', source: 'alba-mackenna (casual)', license: 'CC BY 4.0' },
+  { id: 'azelma', name: 'Azelma', gender: 'woman', source: 'VCTK p303', license: 'CC BY 4.0' },
+  { id: 'eponine', name: 'Eponine', gender: 'woman', source: 'VCTK p262', license: 'CC BY 4.0' },
+  { id: 'fantine', name: 'Fantine', gender: 'woman', source: 'VCTK p244', license: 'CC BY 4.0' },
+  { id: 'george', name: 'George', gender: 'man', source: 'VCTK p315', license: 'CC BY 4.0' },
+  { id: 'cosette', name: 'Cosette', source: 'Expresso ex04', license: 'CC BY-NC 4.0', nonCommercial: true },
+  { id: 'bill_boerst', name: 'Bill Boerst', source: 'voice-zero', license: 'CC0' },
+  { id: 'caro_davy', name: 'Caro Davy', source: 'voice-zero', license: 'CC0' },
+  { id: 'peter_yearsley', name: 'Peter Yearsley', source: 'voice-zero', license: 'CC0' },
+  { id: 'stuart_bell', name: 'Stuart Bell', source: 'voice-zero', license: 'CC0' },
+  { id: 'javert', name: 'Javert', source: 'voice-donations (Butter.wav)', license: 'CC0' },
+  { id: 'marius', name: 'Marius', source: 'voice-donations (Selfie.wav)', license: 'CC0' },
 ]);
+/** v6.8.8 Gate T item 2: the pack's voices a manifest does not list, as roster rows. Served by name; never claimed listed. */
+export const unlistedPackVoices = (listedIds) => POCKET_VOICE_PACK.filter(p => !listedIds.includes(p.id))
+  .map(p => ({ id: p.id, name: p.name, gender: p.gender ?? null, source: p.source ?? null, license: p.license ?? null, nonCommercial: !!p.nonCommercial, prompt: p.id, installed: true, listed: false }));
 export const POCKET_CREDIT = 'Voice: Kyutai Pocket TTS (CC BY 4.0).';
 export const POCKET_VOICE_ID = /^pocket:[a-z][a-z0-9_-]{0,39}$/;
 export const isPocketVoiceId = (id) => typeof id === 'string' && POCKET_VOICE_ID.test(id);
@@ -261,7 +280,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   const manifest = () => {
     if (fixture) return behave.has('no-manifest') ? { ok: false, code: 'no-manifest', reason: 'Kyutai Pocket TTS is not set up on this Mac yet (fixture).' }
       : { ok: true, path: 'fixture', runtime: 'python', python: 'fixture', version: POCKET_VERSION, language: POCKET_LANGUAGE, voiceLicensesVerified: false, noCloning: true,
-        voices: POCKET_VOICE_PACK.map(v => ({ ...v, nonCommercial: !!v.nonCommercial, prompt: v.id, installed: !behave.has(`missing-voice:${v.id}`) })) };
+        voices: (behave.has('manifest-nine') ? POCKET_VOICE_PACK.slice(0, 9) : POCKET_VOICE_PACK).map(v => ({ ...v, gender: v.gender ?? null, nonCommercial: !!v.nonCommercial, prompt: v.id, installed: !behave.has(`missing-voice:${v.id}`) })) };
     try { const m = statSync(manifestPath).mtimeMs; if (cached?.ok && cached.mtimeMs === m) return cached; } catch { /* re-read gives the reason */ }
     return (cached = readPocketManifest(manifestPath, home));
   };
@@ -280,7 +299,9 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   const boundedReason = (v) => typeof v === 'string' && v ? v.replace(/[\r\n]+/g, ' ').slice(0, 160) : null;
   const serialized = (fn) => { const p = queue.then(fn); queue = p.catch(() => undefined); return p; };
   const voiceOf = (voiceId) => String(voiceId).slice('pocket:'.length);
-  const findVoice = (id) => { const m = manifest(); return m.ok ? m.voices.find(v => v.id === id) ?? null : null; };
+  /* v6.8.8 Gate T item 2: every voice LocAI offers: the manifest's, then the presets it does not list (served by name). */
+  const offered = (m) => [...m.voices, ...unlistedPackVoices(m.voices.map(v => v.id))];
+  const findVoice = (id) => { const m = manifest(); return m.ok ? offered(m).find(v => v.id === id) ?? null : null; };
   function armIdle() {
     clearTimeout(idleTimer);
     if (active || settings.keepWarm) return;   // v6.8.6.5 close: "Keep TAI ready" pauses the idle unload
@@ -329,7 +350,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   async function readiness(voiceId) {
     const id = voiceOf(voiceId), m = manifest();
     if (!m.ok) return { voiceId, engine: 'pocket', state: 'unavailable', code: m.code, reason: m.reason };
-    const v = m.voices.find(x => x.id === id);
+    const v = offered(m).find(x => x.id === id);
     if (!v) return { voiceId, engine: 'pocket', state: 'unavailable', code: 'voice-unknown', reason: `The ${id} voice is not in your Pocket manifest.` };
     if (!v.installed) return { voiceId, engine: 'pocket', state: 'unavailable', code: 'voice-missing', reason: `The ${v.name} voice is listed but not installed.` };
     if (warming.has(id)) return { voiceId, engine: 'pocket', state: 'warming', reason: 'Loading Kyutai Pocket TTS and this voice now.' };
@@ -397,7 +418,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     const installedIds = m.voices.filter(v => v.installed).map(v => v.id);
     const defaultId = m.defaultVoice && installedIds.includes(m.defaultVoice) ? m.defaultVoice : installedIds.includes('paul') ? 'paul' : null;
     return { ok: true, version: m.version, language: m.language, runtime: m.runtime, voiceLicensesVerified: m.voiceLicensesVerified, credit: POCKET_CREDIT, defaultVoice: defaultId ? `pocket:${defaultId}` : null,
-      voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`), ...(v.id === defaultId ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
+      voices: offered(m).map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, listed: v.listed !== false, warm: isWarm(`pocket:${v.id}`), ...(warmErrors.has(v.id) ? { loadError: String(warmErrors.get(v.id).message).slice(0, 200) } : {}), ...(v.id === defaultId ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
   }
   async function status() {
     const m = manifest(), h = await health().catch(() => null);

@@ -37,7 +37,7 @@ try {
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<Both ambient={off} />); }); await settle();
     // Disarmed: explains itself and the arming controls.
-    assert.match(text(r.root), /Call TAI by name while you work\. Uses Qwen \+ Apple Intelligence/);
+    assert.match(text(r.root), /Call TIA by name while you work\. Uses Qwen \+ Apple Intelligence/);
     assert.match(text(r.root), /You switch it on each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes\./);
     const input = (label: string) => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === label)[0];
     await act(async () => { input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Computer ,  ' } }); input('Ambient minutes').props.onChange({ target: { value: '999' } }); });
@@ -51,7 +51,7 @@ try {
     // v6.8.8 Gate C: the switch is the shared Toggle (it was a raw checkbox): the same remembered choice.
     const heyTy = () => r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && n.props['aria-label'] === 'Also wake on Hey Ty')[0];
     assert.equal(heyTy().props['aria-checked'], false, 'off by default');
-    assert.match(text(r.root), /anyone saying “Hey Ty” to you also wakes TAI. “Ty” on its own never does/);
+    assert.match(text(r.root), /anyone saying “Hey Ty” to you also wakes TIA. “Ty” on its own never does/);
     await act(async () => { heyTy().props.onClick(); input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Ty' } }); });
     await flip();
     assert.deepEqual(armed.at(-1)!.wakePhrases, ['Hey TAI', 'Hey Ty']);
@@ -65,7 +65,7 @@ try {
     const until = Date.now() + 30 * 60000;
     await act(async () => { r.update(<Both ambient={{ armed: true, wakePhrases: ['Hey TAI'], until, endedBy: null }} />); });
     assert.equal(r.root.findAll(n => n.props['data-ambient'])[0].props['data-ambient'], 'armed');
-    assert.match(text(r.root), /TAI answers only when you start with “Hey TAI”\./); assert.match(String(arm().props['aria-label']), /Anything else is dropped inside LocAI Voice: never sent, stored or recorded\./);
+    assert.match(text(r.root), /TIA answers only when you start with “Hey TAI”\./); assert.match(String(arm().props['aria-label']), /Anything else is dropped inside LocAI Voice: never sent, stored or recorded\./);
     assert.equal(arm().props['aria-checked'], true, 'the switch shows it armed');
     await flip();
     assert.equal(disarmed, 1, 'switching it off disarms');

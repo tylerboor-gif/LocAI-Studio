@@ -95,6 +95,7 @@ import { DeskLab } from './DeskLab';
 import { KEPT_OBJECT_SLOTS } from './desklab/KeptObjects';
 import { TaiVoiceDelivery } from './TaiVoiceDelivery';
 import { TaiPocketVoices } from './TaiPocketVoices';
+import { personaVoice, setPersonaVoice } from '../utils/tai/personaRecord';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { TaiToday } from './TaiToday';
@@ -144,6 +145,8 @@ const TAI_CARDS: TaiModelCardView[] = MODEL_CARDS.map(c => ({ id: c.id, title: c
 const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join('+') : undefined; };
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */
 const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local']);
+/** The local ways of talking to her: they all speak in the persona record's voice (v6.8.8 Gate T). */
+const LOCAL_VOICE_MODES = ['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt'] as const;
 /** v6.8.5 M6 — text in a dropped image, read by LocAI Senses on this Mac (one consent per image; nothing kept). */
 const readImageText = async (dataUri: string, signal: AbortSignal) => { const r = await readDroppedImageText(dataUri, { signal }); return { text: r.text, lines: r.lines.length }; };
 const ENDED = ['idle', 'stopped', 'error'];
@@ -332,7 +335,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       // v6.8.7.3 D4: a Say automation speaks in TAI's current voice, with or without a conversation open.
       // v6.8.7.4 Gate 6: through the same turn rules as a reply (never over Ty or TAI; a Stop drops it; not while taking minutes).
       // v6.8.7.4 (R3, the close): counted by the heartbeat's speaking-up counters like every other spoken line.
-      say: async (text, o) => { const r = await sayWhenQuiet(standingHostRef.current, () => sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') }),
+      say: async (text, o) => { const r = await sayWhenQuiet(standingHostRef.current, () => sayAloud(text, o, { voiceId: () => hostVoiceRef.current() }),
         () => ({ outcome: 'stopped' as const, heard: '' }), () => ({ outcome: 'unavailable' as const, heard: '', detail: 'TAI was taking minutes' })); void countSaid(text, r.outcome); return r; },
     });
   }, []);
@@ -343,9 +346,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     compose: async (prompt, signal) => { briefBrain.current ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return briefBrain.current.respond(prompt, { turnIndex: 0, history: [], signal } as never); } }), []);
   /* The saved "Idle work" choice reaches the jobs queue as soon as TAI's host mounts. */
   /* v6.8.7.4 Gate 6: the standing layer while LocAI is open (the heartbeat, speaking up, the board, suggestions). */
+  const hostVoiceRef = useRef<() => string | null>(() => null);
   const standingHostRef = useRef<StandingHost>({ say: async () => 'unavailable', sayInConversation: async () => false, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => lastSayStopAt(), openToday: () => {} });
   standingHostRef.current = {
-    say: async (text, o) => (await sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') })).outcome,
+    say: async (text, o) => (await sayAloud(text, o, { voiceId: () => hostVoiceRef.current() })).outcome,
     sayInConversation: text => sayHostLine(text),
     conversation: () => { const s = controller.getSnapshot(), last = s.turns.at(-1); return { live: !!s.sessionId && !ENDED.includes(s.state), replyActive: replyInProgress(s), ownerSpeaking: !!last && last.role === 'user' && last.status !== 'final' }; },
     lastStopAt: () => lastSayStopAt(),
@@ -566,7 +570,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return () => window.removeEventListener('keydown', emergencyStop, true);
   }, [controller, ownerStop]);
   const canArm = AMBIENT_MODES.has(preferredMode) && !live && !sessionBusy;
-  const armAmbientListening = async (o: { wakePhrases: string[]; minutes: number }) => {
+  const armAmbientListening = async (o: { wakePhrases: string[]; minutes: number; wakeTest?: boolean }) => {
     setAmbientError('');
     if (!AMBIENT_MODES.has(preferredMode)) { setAmbientError('Choose a local voice option first.'); return; }
     try { await armAmbient(o); await startSession(preferredMode); if (ENDED.includes(controller.getSnapshot().state)) throw new Error(controller.getSnapshot().error?.reason ?? 'The session did not start.'); }
@@ -579,7 +583,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => {
     let applied: string[] = []; try { applied = JSON.parse(taiPrefGet(DEFAULT_APPLIED_KEY) ?? '[]'); if (!Array.isArray(applied)) applied = []; } catch { applied = []; }
     const next = { ...voiceIds }; let changed = false;
-    for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) {
+    for (const mode of LOCAL_VOICE_MODES) {
       if (applied.includes(mode) || (!voices[mode] && !pocketRoster)) continue;
       const dflt = resolveEffectiveVoice({ saved: null, roster: pocketRoster }) ?? (voices[mode]?.some(v => v.id === DEFAULT_TAI_VOICE) ? DEFAULT_TAI_VOICE : null);
       if (!next[mode] && dflt) { next[mode] = dflt; changed = true; applied.push(mode); }
@@ -592,7 +596,15 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const effectiveVoiceFor = (mode: TaiSessionMode, prefs: VoicePrefs = voiceIds): string | null => resolveEffectiveVoice({ saved: prefs[mode], systemDefaultChosen: systemDefaultChosen(mode), roster: pocketRoster });
   const effectiveVoiceRef = useRef<(m: TaiSessionMode) => string | null>(() => null);
   useLayoutEffect(() => { effectiveVoiceRef.current = (m) => resolveEffectiveVoice({ saved: voiceIdsRef.current[m], systemDefaultChosen: systemDefaultChosen(m), roster: pocketRosterRef.current }); });
-  const chooseVoice = (mode: TaiSessionMode, id: string) => { if (isQwenVoice(id)) return; const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isGeneratedVoice(id)) void ensureVoiceWarm(id); };
+  /* v6.8.8 Gate T (items 1, 2): her voice is one voice, held by the persona record. "Use for TIA" on the voice card, and a
+     voice picked in the composer for a local option, set it and every local option's choice with it. "System default" in the
+     composer (an empty id) stays that one option's own choice, as before. Realtime options keep their own voice lists. */
+  const chooseHerVoice = (id: string) => { if (!id || isQwenVoice(id)) return; setPersonaVoice(id); const next = { ...voiceIds }; for (const m of LOCAL_VOICE_MODES) next[m] = id; setVoiceIds(next); saveVoicePrefs(next); if (isGeneratedVoice(id)) void ensureVoiceWarm(id); };
+  const chooseVoice = (mode: TaiSessionMode, id: string) => { if (isQwenVoice(id)) return; if (id && (LOCAL_VOICE_MODES as readonly string[]).includes(mode)) { chooseHerVoice(id); return; } const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isGeneratedVoice(id)) void ensureVoiceWarm(id); };
+  /* What she says with no conversation open (an automation's Say, a job update): her own voice from the record; else the
+     chosen option's voice. Cause (item 7, part): this read the chosen option's voice only, so with Notes only chosen it fell
+     to the manifest default, not the voice Ty picked. */
+  useLayoutEffect(() => { hostVoiceRef.current = () => personaVoice() ?? effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple'); });
   // …and at LocAI start, when the preferred mode already has one. A Pocket voice loads at start only when the owner chose
   // "at LocAI start"; otherwise with the first voice session (the adapter warms it on connect).
   useEffect(() => { const id = effectiveVoiceFor(preferredMode); if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -739,7 +751,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
             <CapabilitySwitch glyph="◇" label="Rehearsal sessions" blurb="Scripted conversations, no model" hint="Lists the rehearsal sessions in TAI's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
             <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · rehearsal sessions are listed in the session rail.' : 'Off · only real conversations are listed.'}</p>
           </Disclosure></section></>}
-        voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={effectiveVoiceFor(preferredMode)} onUse={id => chooseVoice(preferredMode, id)} /></>}
+        voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={personaVoice() ?? effectiveVoiceFor(preferredMode)} onUse={chooseHerVoice} /></>}
         today={<TaiToday buildBrief={buildBriefNow} />}
         allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />}
         capabilities={<TaiCapabilitiesWorkspace minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />} vision={<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><Disclosure lazy title="Vision" hint="What TAI looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></Disclosure></section>} />}

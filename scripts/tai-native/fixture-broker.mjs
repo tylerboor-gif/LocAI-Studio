@@ -104,6 +104,13 @@ function ambientRejection(text) {
   if (w.slice(1).some(x => TAI_SPELLINGS.has(x) || x === 'ty')) return 'tai-or-ty-later';
   return greeted ? 'greeting-then-other' : 'no-wake-word';
 }
+/** Twin of AmbientEngine.wakeTestStub: the first letters of the word where the name was expected; never a whole word. */
+function wakeTestStub(text) {
+  const w = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!w.length) return { stub: '', greeted: false };
+  const greeted = ['hey', 'hi', 'hay', 'hello', 'okay', 'ok', 'a'].includes(w[0]) && w.length > 1, word = greeted ? w[1] : w[0];
+  return { stub: word.slice(0, Math.min(2, Math.max(0, word.length - 1))), greeted };
+}
 const ambientBucket = (n) => (n <= 3 ? '1-3' : n <= 10 ? '4-10' : n <= 30 ? '11-30' : '31+');
 /* v6.8.5 Gate B — twin of VoiceTurnEngine's reply-scoped barge-in and its scalar counters. */
 const bargeCounters = {};
@@ -236,7 +243,7 @@ const voice = {
         capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US',
           input: { requested, uid: actual, name: inputs.find(i => i.uid === actual)?.name ?? null, reason: requested ? (found ? 'selected' : 'not-available') : 'system-default', route, error: null, systemDefault: route !== 'explicit' },
           voiceProcessing: { requested: vpRequested, enabled: voiceProcessingOn, ...(overrides ? { overridesDevice: true, reason: 'Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used.' } : {}) } });
-        if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
+        if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {}, wakeTest: c.ambient.wakeTest === true }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true, wakeTest: ambient.wakeTest }); }
         break;
       }
       case 'scribeStart': {
@@ -332,6 +339,8 @@ const voice = {
           if (speaking) { bump('ignoredWhileSpeaking'); break; }
           if (n) { bump('wakes'); const label = ambientWords(text).slice(0, n).join('-'); bump(`wake.${['hey-tai', 'tai', 'hey-ty'].includes(label) ? label : 'custom'}`); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
           if (c.music === true) { bump('musicGated'); if (n || windowed) voiceEvent('ambientDiscarded', { reason: 'music' }); break; }
+          // v6.8.8 Gate T (item 3), twin of AmbientEngine's wake test: counted as woke or not, nothing becomes a turn.
+          if (a.wakeTest) { bump(n ? 'wakeTest.wakes' : 'wakeTest.misses'); voiceEvent('ambientWakeTest', n ? { woke: true } : { woke: false, ...wakeTestStub(text) }); break; }
           if (!n && !windowed) { bump('unaddressedDiscarded'); bump(`reject.${ambientRejection(text)}`); bump(`utteranceWords.${ambientBucket(text.split(/\s+/).filter(Boolean).length)}`); break; }
           a.until = null;
           const rest = text.split(/\s+/).filter(Boolean).slice(n).join(' ');

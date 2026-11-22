@@ -1,3 +1,14 @@
+# v6.8.8 Block T, Gate T first push (items 1 to 3) - TIA (BUILT · Linux only · items 4 to 10 in progress · NOT RELEASED · NOT QUALIFIED · Ty's two steps pending)
+
+Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: `docs/build-contract/v6.8.8/GATE_T.md`.
+
+- **Item 1:** one persona record (`src/utils/tai/personaRecord.ts`): TIA written, "Tia" spoken, TAI the system name, she/her, spellings, boss, wake test phrase, one stored voice. Read so far by the voice card, the audition sentences, the ambient defaults and the wake test.
+- **Item 2:** `POCKET_VOICE_PACK` has all 21 Kyutai presets; an unlisted preset is offered and served by name; the voice card has Play (three rotating sentences, voice loaded first, nothing spoken if it cannot load) and "Use for TIA"; no carets; her host voice (no conversation open) uses the record's voice first.
+- **Item 3:** wake phrases and minutes are saved; a "Wake test" card (LocAI Voice answers nothing in a test; counts and two-letter stubs for the screen only, never stored or sent). Swift scenario T1 runs on the sandbox Mac only. Known limit: it cannot tell a correct rejection from a missed phrase.
+- **Items 4 to 10:** not built yet.
+- **Tests:** new `v688-gate-t-voice-wake.ts` (4) and `v688-gate-t-cards.tsx` (2), in `V688_REGRESSIONS`; `v6864-pocket-voice.ts` and `tai-always-on-panel.tsx` changed (named in GATE_T).
+- **Verification:** see GATE_T.
+
 # v6.8.8 Block P, P1b - Apple's Dynamic Profiles and the turn judgement (BUILT · item 0 proven on Ty's Mac · the rest Linux only · NOT RELEASED · NOT QUALIFIED · Checkpoint P pending)
 
 Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Items 1 to 5 are **not verified on Ty's Mac**; nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: `docs/build-contract/v6.8.8/GATE_P1B.md`.
