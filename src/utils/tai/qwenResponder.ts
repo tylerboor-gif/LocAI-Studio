@@ -311,7 +311,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working, now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
         ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}), ...(context.continues ? { continued: true } : {}),
         // v6.8.8 U3 (item 6): a turn Ty spoke is answered aloud, so the spoken-style line rides with it (see persona.ts spokenStyleLine).
-        ...(context.origin && context.origin !== 'typed' ? { spoken: spokenStyleLine() } : {}),
+        // Gate A (item 8): also a typed turn in a voice conversation, which is spoken too (`spokenReply`). Cause: the line
+        // rode only with turns Ty spoke, so a typed question answered aloud had no spoken-style line at all.
+        ...(context.spokenReply || (context.origin && context.origin !== 'typed') ? { spoken: spokenStyleLine() } : {}),
         // v6.8.8 U4 (item 1): on a turn LocAI could look up, Qwen is told he may hand it up for the web (never with a picture or a host read).
         ...(context.currentFactsExit && !look && !context.hostRead ? { currentFacts: true } : {}) });
       const said = look ? lookText : userText;

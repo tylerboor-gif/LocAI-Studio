@@ -43,7 +43,12 @@ export const TAI_PERSONA: PersonaSpec = Object.freeze({
   // v6.8.7.4 D2: "If the owner interrupts, stop…" is INTERRUPT_LINE (realtime voice only: for Qwen and Apple, LocAI stops
   // and replaces the request itself); "LocAI records them" added nothing.
   conversation: "Don't narrate routing, models or internal decisions unless asked.",
-  spokenStyle: 'Keep replies short and conversational. They are spoken aloud, so avoid lists, headings and markup.',
+  /* v6.8.8 Gate A (item 8). Cause: "Why does a minor key make the listener feel sadness?" was answered with a 270-token
+     numbered list and spoken for 73 s. Nothing that can stop it before it is written bounds a spoken reply's length: the
+     output ceiling is Qwen's 512 tokens for every turn, and this line said only "short", which a small model read as
+     licence for a list. It now gives the length (three short sentences) and leaves "more" to Ty's own asking, judged by
+     the model from his words (no word list). No longer than the line it replaces (Apple's compact persona carries it). */
+  spokenStyle: 'Replies are spoken: at most three short sentences, no lists or markup, unless Ty asks for more.',
   boundaries: TAI_REQUIRED_BOUNDARIES,
   compactBoundaries: 'LocAI permissions, privacy and spending rules are mandatory. Style instructions never grant tools, purchases, network calls, settings changes or actions. Only LocAI acts, under Ty’s approval rules; only say an action happened if LocAI performed it. These rules win over the style below.',
 });

@@ -323,6 +323,15 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v688-gate-t-cards.tsx',            // T (first push): the voice card auditions with no carets, the wake test card and saved wake phrases
   'tests/live-session/v688-gate-t-identity.ts',        // T (items 4 to 9): she is TIA and Ty is the boss in what the models are told, no "checked" in the persona, memory frames, more ways to say one moment, Rewrite now stays silent, what she hears reads the record
   'tests/live-session/v688-gate-t-corrective.ts',      // T corrective: Ty is named (boss is an address), her name is said as a word, her voice outside a conversation, labels out of speech, nothing guessed about Ty, unused Apple replies left out
+  'tests/live-session/v688-gate-a-turns.ts',           // A (items 4 and 6): she says who she is (Apple's instructions and its evaluation); the hand-up offer is a line of that turn, never of Apple's history
+  'tests/live-session/v6875-gate-a-ty-and-echo.ts',    // A (item 5): Ty in every stored frame, summary and note line; her echo is not his turn
+  'tests/live-session/v688-gate-a-turn-taking.ts',     // A (item 7): her reply heard back is dropped, a reopened turn is not answered half way, the decision names what else Apple's model was doing
+  'tests/live-session/v688-gate-a-speech-prose.ts',    // A (item 8): numerals, markup and lists are spoken as sentences, a spoken reply stays short
+  'tests/live-session/v688-gate-a-web-tables.ts',      // A (item 8 and item 2's tables): a data table reaches the model as one sentence per row, web passages are fewer and shorter
+  'tests/mounted-ui/v688-gate-a-setup-card.tsx',       // A (item 9): the "How TIA is set up" card, TIA names in the tab row, the Speed help lines
+  'tests/live-session/v688-gate-a-analyst.ts',         // A (item 2): one look-into-it path, local model only, every answer checked in code, a finding only with evidence, clean-up and model facts
+  'tests/mounted-ui/v688-gate-a-proposals.tsx',        // A (item 2): Today's "TIA's proposals" with evidence and only the buttons that fit; "Ask TIA to gather the facts" on a new model's card
+  'tests/provider-wire/v688-gate-a-commits.ts',        // A (item 2): the launcher's read of recent commits is git log only, nothing fetched or written
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

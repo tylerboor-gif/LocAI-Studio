@@ -17,7 +17,7 @@ export function TaiPersonalityPanel({ session, compact = false }: { session: Tai
     : session.behaviorHash === effective.hash ? `Applied · ${effective.hash}. TIA uses it from her next reply in this session.`
     : `Saved · ${effective.hash}. The current session uses ${session.behaviorHash ?? 'its start style'}.`;
   const pick = (id: TaiProfileId) => { if (id !== profile) saveTaiProfile(id); };
-  return <section className={`tai-personality${compact ? ' is-compact' : ''}`} aria-label="TAI personality" data-tai-personality={profile}>
+  return <section className={`tai-personality${compact ? ' is-compact' : ''}`} aria-label="TIA personality" data-tai-personality={profile}>
     {!compact && <p className="tai-fine">One TIA, four communication styles. Styles change how she talks, never what she may do: tools, permissions, memory, Apple's guardrails, spend approval and where your data goes stay exactly as they are.</p>}
     <div className="locai-pill-group" role="radiogroup" aria-label="Communication style">
       {TAI_PROFILES.map(p => <button key={p.id} type="button" role="radio" aria-checked={profile === p.id} data-tai-profile={p.id}

@@ -5,20 +5,21 @@ import { requestLabView } from './insights/labNav';
  * slots its context and owner-evaluation panes portal into). Nothing here starts, stops, routes, speaks or spends.
  */
 
-/** v6.8.6.3 Stage 2 Gate C — Test Lab's header pills are TAI's settings home: TAI Companion · TAI Voice · What TIA can
- *  do · TAI Activity · TAI Diagnostics · Native capabilities. Every pill after the first is one area of the same TAI
- *  settings view (the former TAI Tuning). Ids are stable; `tai-tuning` (the retired pill) maps to TAI Voice. */
+/** v6.8.6.3 Stage 2 Gate C — Test Lab's header pills are TIA's settings home. Every pill after the first is one area of
+ *  the same settings view (the former TAI Tuning). Ids are stable; `tai-tuning` (the retired pill) maps to TIA Voice.
+ *  v6.8.8 Gate A item 9 (Ty's ruling, 11-22): her spaces read TIA (TIA Companion, Today, TIA Voice, What TIA can do,
+ *  TIA Activity, What TIA may do without asking). Only the names changed: ids, routes and saved views keep theirs. */
 export type TaiSettingsArea = 'today' | 'voice' | 'capabilities' | 'activity' | 'allowed' | 'native' | 'desk-lab';
 export const TAI_SETTINGS_VIEWS = [
   // v6.8.7.4 Gate 6: the first thing shown when TAI opens (inside TAI's area; not a new top-level space).
   { id: 'tai-today', area: 'today', name: 'Today', description: "Today's brief, what is still open, suggestions, what TIA is working on, and what happened since last time." },
-  { id: 'tai-voice', area: 'voice', name: 'TAI Voice', description: 'How TIA sounds and listens: voice calibration, voice engines, voice delivery and the voice studio.' },
+  { id: 'tai-voice', area: 'voice', name: 'TIA Voice', description: 'How TIA sounds and listens: voice calibration, voice engines, voice delivery and the voice studio.' },
   { id: 'tai-capabilities', area: 'capabilities', name: 'What TIA can do', description: 'Everything TIA can do for you, how each one runs, what leaves this Mac and how it is approved.' },
-  { id: 'tai-activity', area: 'activity', name: 'TAI Activity', description: 'What TIA created, sent or deleted for you, whether it was checked, and how to undo it.' },
+  { id: 'tai-activity', area: 'activity', name: 'TIA Activity', description: 'What TIA created, sent or deleted for you, whether it was checked, and how to undo it.' },
   { id: 'tai-allowed', area: 'allowed', name: 'What TIA may do without asking', description: 'Every thing TIA may do on her own, each with its own switch: the private cloud, looking at the desk, seeing running apps, reading for the brief, speaking up and idle work.' },
   { id: 'tai-native', area: 'native', name: 'Native capabilities', description: "TIA's senses and permissions on this Mac: macOS permission, LocAI consent, last used and one-tap revoke." },
   // v6.8.6.6 Gate 6: Ty's workbench for hand tracking, ahead of the projected desk. Not TIA watching: TIA has no access.
-  { id: 'tai-desk-lab', area: 'desk-lab', name: 'Desk Lab', description: 'Track your hands with Apple Vision on the camera you choose, and lift a copy of an object you hold up onto the stage. Frames stay on this Mac and aren’t saved; TAI sees a still only when you enlarge an object.' },
+  { id: 'tai-desk-lab', area: 'desk-lab', name: 'Desk Lab', description: 'Track your hands with Apple Vision on the camera you choose, and lift a copy of an object you hold up onto the stage. Frames stay on this Mac and aren’t saved; TIA sees a still only when you enlarge an object.' },
 ] as const satisfies ReadonlyArray<{ id: string; area: TaiSettingsArea; name: string; description: string }>;
 export type TaiSettingsViewId = (typeof TAI_SETTINGS_VIEWS)[number]['id'];
 /** Retired ids (deep links, saved navigation) → their new home. Unknown ids → null (the caller keeps its default).

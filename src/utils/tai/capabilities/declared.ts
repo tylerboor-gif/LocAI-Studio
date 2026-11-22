@@ -193,6 +193,13 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { app: 'browser', module: 'browser', op: 'act', handler: 'browser.act' }, inputs: { type: 'object', fields: [{ name: 'kind', kind: 'enum', required: true, description: 'press, type, select or scroll', choices: ['press', 'type', 'select', 'scroll'] }, { name: 'value', kind: 'string', required: false, description: 'What to type or choose.', maxChars: 500 }] }, outputs: { type: 'text', maxChars: 300 },
     effect: 'interact', residency: 'network-service', egress: 'What TIA types goes to that site, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the task approval (once per task and site)' }, switchFrom: 'capability' },
+  // v6.8.8 Gate A (Block A): TIA prepares a new model's packet with her free web lookup. Read only and free; a model may
+  // ask for it (Ty said "prepare the packet for Astra"). It starts the look-up and returns at once; the result goes on
+  // the model's card in Hub › Squad › New models. Web pages must be on (browser-read), as for any lookup.
+  { id: 'prepare.model-packet', title: 'Look up a new model’s facts', description: 'Looks up a new model the Hub detected, in LocAI Browser, and fills in its facts, each with its source page. Free. Prices wait for Ty to confirm.', method: 'host-rule',
+    binding: { handler: 'prepare.model-packet' }, inputs: { type: 'object', fields: [{ name: 'model', kind: 'string', required: true, description: 'The new model’s name as Ty said it, for example GPT-6.2 Astra.', maxChars: 120 }] }, outputs: { type: 'text', maxChars: 400 },
+    effect: 'read', residency: 'network-service', egress: 'The model’s name and the facts being looked up go to the search engine, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: { declaredBy: 'code', version: '6.8.8' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
   // ── memory ──
   { id: 'memory.recall', title: 'Recall from memory', description: 'Recalls what TIA knows about you for this turn, from TIA’s one memory on this Mac.', method: 'memory',
     binding: { handler: 'memory.recall' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Packed into the brain’s prompt.' },

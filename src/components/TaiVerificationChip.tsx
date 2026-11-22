@@ -25,7 +25,7 @@ export function TaiVerificationChip({ turnId, onOpen }: { turnId: string; onOpen
   if (!chip && !issue && !actions.length) return null;
   const l = chip ? LABEL[chip.state] ?? LABEL.unverified : null;
   return <span className="tai-turn-chips tai-verify" data-tai-verify={chip?.state ?? 'unrecorded'} data-tai-verify-turn={turnId}>
-    {chip && l && <button type="button" className="tai-chip tai-verify-chip" data-state={l.state} title={`${chip.title}: ${chip.reason}${onOpen ? ' · Open in TAI Activity' : ''}`} disabled={!onOpen} onClick={() => onOpen?.(chip.activityId)}>
+    {chip && l && <button type="button" className="tai-chip tai-verify-chip" data-state={l.state} title={`${chip.title}: ${chip.reason}${onOpen ? ' · Open in TIA Activity' : ''}`} disabled={!onOpen} onClick={() => onOpen?.(chip.activityId)}>
       {chip.retrying && chip.state === 'checking' ? 'Checking again…' : l.label}
     </button>}
     {actions.map(a => <span key={`${a.capabilityId}-${a.activityId ?? ''}`} className="tai-chip" data-tai-action-state={a.state} data-state={a.state === 'refused' || a.state === 'failed' ? 'failed' : a.state === 'unknown' ? 'unknown' : a.state === 'awaiting-approval' ? 'ask' : 'checking'} title={actionSentence(a)}>{a.state === 'unknown' && a.detail === 'not checked automatically' ? 'Done · not checked' : ACTION_STATE_LABEL[a.state]}</span>)}

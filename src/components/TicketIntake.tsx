@@ -15,7 +15,7 @@ import { rateOrNull } from '../utils/pricing';
 import {
   ensureTicketDraftLoaded, getTicketDraft, patchTicketDraft, getTicketAttachments,
   setTicketAttachments, clearTicketDraft, subscribeTicketDraft, ticketDraftIsDirty,
-  attachmentWarning,
+  attachmentWarning, takeTicketSheetRequest, subscribeTicketSheetRequests,
 } from '../utils/ticketDraft';
 import { HubSheet } from './HubMissionControlUI';
 import { Overlay } from './Overlay';
@@ -54,6 +54,8 @@ function TicketThumb({ file }: { file: File }) {
 export function TicketPill({ providers, compact }: { providers: IntakeProvider[]; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  /* v6.8.8 Gate A — one of TIA's proposals on Today prefilled the draft and asked for the sheet: open it here. */
+  useEffect(() => { const take = () => { if (takeTicketSheetRequest()) setOpen(true); }; take(); return subscribeTicketSheetRequests(take); }, []);
   useEffect(() => { if (!toast) return; const t = window.setTimeout(() => setToast(null), 4200); return () => window.clearTimeout(t); }, [toast]);
   return (
     <>

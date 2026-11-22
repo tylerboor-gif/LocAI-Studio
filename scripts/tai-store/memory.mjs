@@ -108,7 +108,104 @@ const MIGRATIONS = [
     UPDATE memories SET text = 'Ty' || substr(text, 9) WHERE source = 'tai-learned' AND substr(text, 1, 9) IN ('The boss ', 'The boss''');
     UPDATE memories SET text = 'Ty' || substr(text, 10) WHERE source = 'tai-learned' AND substr(text, 1, 10) IN ('The owner ', 'The owner''');
     UPDATE memories SET text = 'Ty corrected TIA:' || substr(text, 18) WHERE source = 'tai-learned' AND substr(text, 1, 17) = 'Ty corrected TAI:';`),
+  // v6.8.7.5 Gate A (item 5): every stored frame and summary names Ty. Cause (Ty's check): the migration above rewrote
+  // only `tai-learned` rows, so noticed memories ("The boss said: …", "The owner …"), saved conversation summaries
+  // ("the owner", "Owner:", "Boss:") and the stored note's lines kept the old role words, and Qwen answered "the owner is
+  // still unsure about the build" from a Lately line. The rules are tyInMemory / tyInHandoverNote below.
+  (db) => migrateToTy(db),
 ];
+
+/* ── v6.8.7.5 Gate A (item 5): the rewrite of what the system itself wrote about Ty, to "Ty" ─────────────────────────
+   Not a list deciding behaviour: these are the fixed frames and role nouns LocAI's own writers used for him across
+   builds ("The owner …" to v6.8.8 Gate T, "The boss …" to the T corrective; labels "Owner:"/"Boss:" and "TAI:"). What
+   is rewritten, exactly:
+   · tyFrame (a frame the store or learner wrote; `tai-learned`): a leading "The owner" or "The boss" followed by a space
+     or an apostrophe ("The owner said: …", "The owner's name is …", "The boss prefers …", "The owner told you: …",
+     "The owner corrected TAI: …") becomes "Ty"; "Ty corrected TAI:" becomes "Ty corrected TIA:". The rest is Ty's own
+     words and is never touched.
+   · tyInModelText (a sentence or summary a model wrote; `tai-noticed`): outside quotation marks only (Ty's or her quoted
+     words stay as they are), the role word the text uses for him (the first of "owner"/"boss" found as a role noun) is
+     rewritten wherever it is a role noun: "the owner" / "The boss" → "Ty", "the owner's" → "Ty's", and a capitalised
+     "Owner"/"Boss" at the start of the text or of a sentence or clause, or as a label ("Owner:") → "Ty". Never: a bare
+     "boss" (how she addresses him), "boss"/"owner" after any other word ("my boss", "the studio owner"), "the owner
+     of …" / "the boss of …", longer words ("ownership", "bossa"), or the other role word in a text that uses one
+     (in a summary that calls Ty "the owner", "the boss" is someone else), and nothing in a text that already names
+     "Ty" before any role noun (it was written calling him Ty, so a role noun there is someone else).
+   · tyInSummary (a saved conversation summary, an episode): tyInModelText on the summary; in the part the app appends
+     after " After that: " (turns as they were said), only the labels: "Owner:"/"Boss:" → "Ty:", "TAI:" → "TIA:".
+   · The note (one row, kind 'handover'): a line Ty edited is his and stays; a line that is a memory's text (or its
+     start, cut) gets that memory's rule, and a line from Ty's own memory stays; any other line (the model's rewrite) gets
+     tyInModelText; Lately lines get tyInSummary.
+   Idempotent: none of the results contains a pattern it rewrites. Runs once, as the store's migration (user_version). */
+const QUOTED = /"[^"]*(?:"|$)|“[^”]*(?:”|$)/g;
+const outsideQuotes = (text, f) => { let out = '', at = 0; for (const m of text.matchAll(QUOTED)) { out += f(text.slice(at, m.index)) + m[0]; at = m.index + m[0].length; } return out + f(text.slice(at)); };
+const ROLE_LEAD = /^The (?:owner|boss)(?=['’\s])/;
+export function tyFrame(text) {
+  return String(text).replace(ROLE_LEAD, 'Ty').replace(/^Ty corrected TAI:/, 'Ty corrected TIA:');
+}
+// A role noun: "the owner"/"the boss" (any case of "the" and of the noun), or a capitalised "Owner"/"Boss" opening the text,
+// a sentence or a clause; never followed by "of", a hyphen or more letters.
+const roleRe = (noun, flags) => new RegExp(`\\b[Tt]he (?:${noun}|${noun[0].toUpperCase()}${noun.slice(1)})(?![\\w-])(?!\\s+of\\b)|(^|[.!?:]\\s+|\\n\\s*)${noun[0].toUpperCase()}${noun.slice(1)}(?![\\w-])(?!\\s+of\\b)`, flags);
+const ROLE_RES = { owner: roleRe('owner', 'g'), boss: roleRe('boss', 'g') };
+export function tyInModelText(text) {
+  const s = String(text);
+  // The role word this text uses for Ty: whichever role noun comes first outside quotation marks. A text that names
+  // "Ty" before any role noun already calls him Ty (so a later "the boss" is someone else); that also makes the rewrite
+  // idempotent.
+  let role = null, decided = false;
+  outsideQuotes(s, (seg) => {
+    if (decided) return seg;
+    const at = (re) => { const m = re.exec(seg); return m ? m.index + (m[1]?.length ?? 0) : Infinity; };
+    const o = at(new RegExp(ROLE_RES.owner.source)), b = at(new RegExp(ROLE_RES.boss.source)), t = at(/\bTy\b/);
+    const first = Math.min(o, b, t);
+    if (first !== Infinity) { decided = true; role = first === t ? null : first === o ? 'owner' : 'boss'; }
+    return seg;
+  });
+  return role ? outsideQuotes(s, (seg) => seg.replace(ROLE_RES[role], (_all, lead) => `${lead ?? ''}Ty`)) : s;
+}
+const AFTER_THAT = ' After that: ';
+export function tyInSummary(text) {
+  const s = String(text), i = s.indexOf(AFTER_THAT);
+  if (i < 0) return tyInModelText(s);
+  return tyInModelText(s.slice(0, i)) + s.slice(i).replace(/(\s)(?:Owner|Boss):(?=\s|$)/g, '$1Ty:').replace(/(\s)TAI:(?=\s|$)/g, '$1TIA:');
+}
+/** The rule for one stored memory, by who wrote it. Ty's own memories (`owner`), imported files and verified records stay. */
+export function tyInMemory(m) {
+  const text = String(m?.text ?? '');
+  if (m?.kind === HANDOVER_KIND) return text;
+  if (m?.source === 'tai-learned') return tyFrame(text);
+  if (m?.source === 'tai-noticed') return m.kind === 'episode' ? tyInSummary(text) : tyInModelText(text);
+  return text;
+}
+/** The stored note, its lines rewritten (see above). `memories`: the live memories as they were before the rewrite. */
+export function tyInHandoverNote(note, memories) {
+  if (!note || typeof note !== 'object' || !note.sections || typeof note.sections !== 'object') return note;
+  const lineRule = (text) => {
+    const body = text.endsWith('…') ? text.slice(0, -1) : null;
+    const m = memories.find(r => r.text === text || (body && body.length >= 20 && r.text.startsWith(body)));
+    if (m) return m.source === 'tai-learned' ? tyFrame(text) : m.source === 'tai-noticed' ? (m.kind === 'episode' ? tyInSummary(text) : tyInModelText(text)) : text;
+    return tyInModelText(text);
+  };
+  const sections = {};
+  for (const [k, lines] of Object.entries(note.sections)) {
+    sections[k] = Array.isArray(lines) ? lines.map(l => {
+      if (!l || typeof l.text !== 'string' || l.edited === true) return l;
+      return { ...l, text: k === 'lately' ? tyInSummary(l.text) : lineRule(l.text) };
+    }) : lines;
+  }
+  return { ...note, sections };
+}
+function migrateToTy(db) {
+  const rows = db.prepare('SELECT id, text, kind, source FROM memories WHERE deleted_at IS NULL').all();
+  const set = db.prepare('UPDATE memories SET text = ? WHERE id = ?');
+  const memories = rows.filter(r => r.kind !== HANDOVER_KIND);
+  for (const r of memories) { const t = tyInMemory(r); if (t !== r.text) set.run(t, r.id); }
+  for (const r of rows.filter(r => r.kind === HANDOVER_KIND)) {
+    let note; try { note = JSON.parse(r.text); } catch { continue; }
+    const t = JSON.stringify(tyInHandoverNote(note, memories));
+    if (t !== r.text) set.run(t, r.id);
+  }
+}
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const words = (s) => String(s).toLowerCase().match(/[a-z0-9']+/g)?.filter(w => w.length > 2 && !STOP.has(w)) ?? [];

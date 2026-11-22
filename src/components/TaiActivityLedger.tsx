@@ -51,7 +51,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     try { const [list, st] = await Promise.all([activityList({ limit: 500 }), activityStatus()]); if (sequence !== loadSequence.current) return; setEntries(list); setRetention(st.retention); setError(''); }
-    catch (e) { if (sequence !== loadSequence.current) return; setError(`TAI Activity is not reachable: ${String((e as Error).message ?? e).slice(0, 160)}`); setEntries([]); }
+    catch (e) { if (sequence !== loadSequence.current) return; setError(`TIA Activity is not reachable: ${String((e as Error).message ?? e).slice(0, 160)}`); setEntries([]); }
   }, []);
   // v6.8.6.3 Gate A (A03): actions that ran but are not in this list yet. Opening TAI Activity retries them (records only).
   useSyncExternalStore(subscribePendingActivity, pendingActivityRevision, pendingActivityRevision);
@@ -117,7 +117,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
           <dt>Result</dt><dd>{simulated(e) && e.evidence?.stepKind === 'proposed' ? 'Proposed only; no action executed' : simulated(e) && e.evidence?.stepKind === 'observed' ? 'Observed; no action executed' : e.status === 'ran' ? 'Ran' : OUTCOME_CHIP[e.status]?.label ?? e.status}{e.reason ? ` · ${e.reason}` : ''}</dd>
           <dt>Verification</dt><dd>{simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? `A later read-only simulation check matched confirmation ${laterChecks.get(String(e.evidence?.actionId))!.evidence!.confirmation}. The original attempt outcome is preserved.` : e.verification.spec ? `${outcomeLabel(e)}${outcomeReasonOf(e) ? ` · ${outcomeReasonOf(e)}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : outcomeReasonOf(e) ? `${outcomeLabel(e)} · ${outcomeReasonOf(e)}` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
           <dt>Receipt</dt><dd>{e.id}{simulated(e) ? ` · simulated action ${e.evidence?.actionId ?? 'task step'}` : ''}</dd>
-          <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <button type="button" className="locai-pill tai-pill-tertiary" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TAI memory)</button></> : null}</dd>
+          <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <button type="button" className="locai-pill tai-pill-tertiary" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TIA memory)</button></> : null}</dd>
           <dt>Undo</dt><dd>{!e.undo || e.undo.kind === 'none' ? 'No undo.' : e.undo.kind === 'manual' ? e.undo.instructions : e.undo.args?.eventId
             ? (undoing === e.id
               ? <span className="tai-activity-confirm" role="alertdialog" aria-label={`Delete ${e.title}`} data-tai-activity-undo-confirm>Delete “{e.title}” from your calendar? <button type="button" className="locai-pill tai-pill-danger" onClick={() => void undo(e)}>Delete</button><button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setUndoing(null)}>Keep</button></span>
@@ -138,7 +138,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
       <Button variant="quiet" disabled={!shown.length} onClick={() => setConfirmDelete(shown.map(e=>e.id))}>Delete shown…</Button>
     </ButtonRow>
     {confirmDelete && <div className="tai-activity-confirm" role="alertdialog" aria-label="Delete activity entries" data-tai-activity-confirm>
-      <span>Delete {confirmDelete.length} {confirmDelete.length === 1 ? 'entry' : 'entries'} from TAI Activity? This cannot be undone. Memories and Global Ledger receipts are not affected.</span>
+      <span>Delete {confirmDelete.length} {confirmDelete.length === 1 ? 'entry' : 'entries'} from TIA Activity? This cannot be undone. Memories and Global Ledger receipts are not affected.</span>
       <button type="button" className="locai-pill tai-pill-danger" onClick={async () => { await activityDelete(confirmDelete); setConfirmDelete(null); void load(); }}>Delete</button>
       <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setConfirmDelete(null)}>Keep</button>
     </div>}

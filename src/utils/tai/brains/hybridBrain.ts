@@ -74,7 +74,7 @@ export interface RouteDecision {
    *  record: the in-app decision takes about a second longer than the standalone one, cause not yet named), and the
    *  decision's own time split as LocAI Senses measured it. */
   decisionAlongside?: Array<'apple-answer' | 'qwen-head-start' | 'summary'>;
-  decisionParts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string };
+  decisionParts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string; /** Gate A (item 7): what else Apple's model was doing while it decided */ appleRepliesAtStart?: number; appleRepliesAtEnd?: number; appleRepliesEndedDuring?: number; appleRepliesBegunDuring?: number; otherAppleCallsAtStart?: number };
   /** v6.8.8 P1b (item 4): the question is about Ty's own things and nothing was recalled for it, so a reply that says so,
    *  or asks him, is an answer. */
   ownThings?: boolean;

@@ -119,10 +119,23 @@ export const NOT_ABOUT_TY_QUESTIONS = Object.freeze([
   'How do I tune a guitar to drop D?',
   'What can you tell me about the latest ChatGPT models?',
 ]);
+/** Gate A (item 3), second round (Ty, 11-22). The first description (`ABOUT_TY_FIELD.description`, metrics named today)
+ *  was right on 9 of 18 about-Ty questions on c5e95da8: it caught "did I say / did I tell you / usually" and missed plain
+ *  questions about his things. Ty's wording is the candidate; the part asks both on both question sets, as fresh-field does. */
+export const ABOUT_TY_CANDIDATE_DESCRIPTION = 'True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about TIA.';
+export const ABOUT_TY_DESCRIPTIONS = Object.freeze({ today: ABOUT_TY_FIELD.description, candidate: ABOUT_TY_CANDIDATE_DESCRIPTION });
+/** The question the first run's six failures were on: asked again as a control, with the app's schema as it is (no
+ *  about_ty field), under Permissive and under Default, to say whether the added field or the guardrails made it fail. */
+export const ABOUT_TY_CONTROL_QUESTION = 'What can you tell me about the latest ChatGPT models?';
 /** Ty's guardrails setting, as the app sends it with every decision (GATE_P1B: his Mac runs Permissive). */
 export const TY_GUARDRAILS = 'permissive-content-transformations';
 /** The routing schema with the candidate field added last (part about-ty). Pure. */
-export function schemaWithAboutTy(schema) { return { ...schema, fields: [...schema.fields, ABOUT_TY_FIELD] }; }
+/** The routing schema with the about_ty field last, under one description (part about-ty). Pure; the app's schema is not
+ *  changed. If the app ever carries the field, its description is the one replaced. */
+export function schemaWithAboutTy(schema, description = ABOUT_TY_FIELD.description) {
+  const field = { ...ABOUT_TY_FIELD, description };
+  return { ...schema, fields: [...schema.fields.filter(f => f.name !== ABOUT_TY_FIELD.name), field] };
+}
 /** The routing schema with one field's description replaced (part e). Pure; the app's schema is not changed. */
 export function schemaWith(schema, description) {
   return { ...schema, fields: schema.fields.map(f => (f.name === FRESH_FIELD ? { ...f, description } : f)) };

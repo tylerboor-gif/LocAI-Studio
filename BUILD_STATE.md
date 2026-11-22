@@ -1,11 +1,19 @@
-# v6.8.8 Block A, Gate A, first push (BUILT · Linux only · Ty's two steps pending · NOT RELEASED · NOT QUALIFIED)
+# v6.8.8 Block A, Gate A (BUILT except item 3 and the echo-cancellation fix · Linux only · Checkpoint A pending · NOT RELEASED · NOT QUALIFIED)
 
 Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: `docs/build-contract/v6.8.8/GATE_A.md`.
 
-- **Item 0:** probe stage `afm-3` gains part `afm3-about-ty`: the app's routing decision with a candidate `about_ty` field, 12 questions and fresh-field's 12, three times each, under Permissive. Measures only; nothing in the app reads the field.
-- **Item 1:** LocAI Voice's capture record carries per-channel levels, the converter's formats, channel map and status counts, and the level of what the recognizer is handed. Diagnostics only.
+- **Item 0:** probe part `afm3-about-ty` (stage `afm-3`). First run on c5e95da8: not-about-Ty 15 of 15 answered, about-Ty 9 of 18. Now an A/B of two descriptions on both question sets; a declined decision is counted per question; a control for the question that was declined. Measures only.
+- **Item 1:** LocAI Voice's capture record names the tap's channels and levels, the converter and what the recognizer is handed. Ty's live exports: echo cancellation on with the webcam as the Mac's default input is heard (converted 49‰, 14 results). The failing arrangement is not captured; **no converter change**.
+- **Item 2:** `src/utils/tai/analyst/`: one "look into it" path. Clean-up proposals in downtime (timer beat, no conversation live, at most every 6 hours) from GitHub issues, this clone's recent commits (read only) and Hub job history, shown on Today with evidence and four actions (Open in Work Queue, File as a ticket, Make a draft job, Dismiss). Model facts from LocAI's own web lookup on the New models card: every field sourced or "unknown after looking"; prices wait for Confirm. Local model only; she writes nothing to GitHub and starts no job.
+- **Item 3: NOT BUILT** (Ty's ruling, 11-22). `ownThings` is as on the tip.
+- **Item 4:** Apple's instructions close on an identity line; Apple's evaluation "Carries a conversation" asks "Who are you?" with the light profile's real instructions.
+- **Item 5:** one migration names Ty in noticed memories, summaries and the note; her echo is never learned or noticed.
+- **Item 6:** in a profile session the hand-up offer is a line of that turn's light instructions, never of the prompt.
+- **Item 7:** her reply heard back within 3 s is dropped; the settle cap restarts when a turn is reopened; the decision record says what else Apple's model was doing. **Echo cancellation on: not changed.**
+- **Item 8:** spoken replies are prose and at most three short sentences unless Ty asks for more; page tables reach the model one sentence per row; web answers send at most 4 passages (7,748 to 3,795 characters on the fixture).
+- **Item 9:** her spaces read TIA; the working-mode buttons take the rail's tint; "How TIA is set up"; the speed slider is signposted.
 - **Hygiene:** the v6.8.8 build folder's size limit is 700 KB (allowlist entry, as v6.8.6.5 has).
-- **Not built yet in this gate:** items 2 to 9.
+- **Check-up:** Qwen's spoken-style line changed, so a check-up run will be asked for.
 
 # v6.8.8 Block T, Gate T corrective (BUILT · Linux only · Checkpoint T corrective pending · NOT RELEASED · NOT QUALIFIED)
 

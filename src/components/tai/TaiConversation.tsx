@@ -462,7 +462,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
 export function TaiConversation(p: TaiConversationProps) {
   const parts = useTaiConversationParts(p);
   return (
-    <section className="tai-conversation" aria-label="TAI conversation">
+    <section className="tai-conversation" aria-label="TIA conversation">
       {parts.status}
       {parts.sessionPanel}
       {parts.transcript}

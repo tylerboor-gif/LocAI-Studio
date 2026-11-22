@@ -124,10 +124,12 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     // with it below); Skills.swift reads it for the conversation skills and falls back to the stand-in without it.
     const production = instructionsFor(step, run.qwenInstructions)?.startsWith('production') ? join(out, 'instructions.txt') : null;
     if (production) writeFileSync(production, run.qwenInstructions.text, { mode: 0o600 });
+    const lightFile = run.appleLight && step.subject === 'apple' && step.skillId === 'carries-conversation' ? join(out, 'apple-light.txt') : null;
+    if (lightFile) writeFileSync(lightFile, run.appleLight, { mode: 0o600 });
     const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
       cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
       // An installed Xcode when xcode-select points at the Command Line Tools: Apple's Evaluations ships with Xcode.
-      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}) },
+      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}), ...(lightFile ? { LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile } : {}) },
     });
     run.child = child;
     let tail = '';
@@ -186,6 +188,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : 'done';
     run.endedAt = now();
     if (run.qwenInstructions) run.qwenInstructions = { label: run.qwenInstructions.label };   // the text is not kept after the run
+    run.appleLight = null;
     if (run.state === 'done') { try { await sampleNow?.({ source: 'evaluation', refId: run.runId }); } catch { /* a missing sample is not a failed run */ } }
     recent.set(run.runId, run); if (recent.size > 20) recent.delete(recent.keys().next().value);
     if (current === run) current = null;
@@ -205,13 +208,21 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         return { code: 422, body: { error: `qwenInstructions is { label: ${INSTRUCTION_LABELS.join(' | ')}, text } (at most ${INSTRUCTIONS_MAX_CHARS} characters).`, code: 'instructions' } };
       qwenInstructions = { label: qi.label, text: qi.text };
     }
+    // v6.8.8 Gate A (item 4): Apple's light profile's real instructions, handed in by the app with the run, for the identity
+    // cases of "Carries a conversation" (the persona has one home, persona.ts, so the dataset carries no copy of it).
+    let appleLight = null;
+    if (body?.appleLightInstructions !== undefined) {
+      const t = body.appleLightInstructions;
+      if (typeof t !== 'string' || !t.trim() || t.length > INSTRUCTIONS_MAX_CHARS) return { code: 422, body: { error: `appleLightInstructions is text (at most ${INSTRUCTIONS_MAX_CHARS} characters).`, code: 'instructions' } };
+      appleLight = t;
+    }
     if (voiceActive()) return { code: 409, body: { error: 'TAI is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
     // v6.8.7.4 Gate 5 (the memory governor): a check-up nobody asked for waits while memory is under pressure. One Ty starts runs.
     if (body?.startedBy === 'idle' && idleHeld()) return { code: 409, body: { error: 'Memory is under pressure; TAI\'s own check-up waits until it is normal.', code: 'memory-pressure' } };
     const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
-      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), results: [], abort: new AbortController(), child: null, qwenInstructions };
+      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), results: [], abort: new AbortController(), child: null, qwenInstructions, appleLight };
     current = run;
     void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); });
     return { code: 202, body: view(run) };

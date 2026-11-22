@@ -97,6 +97,7 @@ const TestLabPage = lazy(() => import('./pages/TestLab').then(m => ({default:m.T
 const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
 import { requestTestLabView, subscribeTestLabRequests } from './utils/tai/hostBridge';
 import { subscribeLabView } from './utils/tai/insights/labNav';
+import { subscribeWorkQueueFocus } from './utils/tickets';
 import { onModelReplied } from './utils/modelReplies';
 import { recordProvenMessage } from './utils/modelIntake';
 type IntakeReplyProvider = Parameters<typeof recordProvenMessage>[0];
@@ -3390,6 +3391,8 @@ export default function App() {
      view from another page navigates there; the page takes the pending view when it shows. */
   const navigateRef = React.useRef(navigate); navigateRef.current = navigate;
   React.useEffect(() => subscribeLabView(() => navigateRef.current('hub-decision-lab')), []);
+  // v6.8.8 Gate A (item 2): "Open in Work Queue" on one of TIA's proposals goes to Hub › Work Queue, where that issue is selected.
+  React.useEffect(() => subscribeWorkQueueFocus(() => navigateRef.current('hub-queue')), []);
   React.useEffect(() => subscribeTestLabRequests(() => navigateRef.current('hub-test-lab')), []);
   React.useEffect(() => onModelReplied(r => recordProvenMessage(r.provider as IntakeReplyProvider, r.model)), []);   // D12: Proven after one real reply
   React.useEffect(() => { void migrateLegacyCore().then(() => cleanupOrphanProvenance()); }, []);

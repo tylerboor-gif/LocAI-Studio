@@ -93,7 +93,8 @@ try {
     assert.deepEqual(qa('[data-tai-activity-outcome]').map(e => e.textContent), ['Refused'], 'filter by effect');
     await choose('[data-tai-activity-filter="effect"]', '');
     await act(async () => button('Delete shown…').click());
-    assert.match(q('[data-tai-activity-confirm]')!.textContent!, /Delete 3 entries from TAI Activity\? This cannot be undone\. Memories and Global Ledger receipts are not affected\./);
+    // v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA): the place is TIA Activity.
+    assert.match(q('[data-tai-activity-confirm]')!.textContent!, /Delete 3 entries from TIA Activity\? This cannot be undone\. Memories and Global Ledger receipts are not affected\./);
     await act(async () => button('Keep', q('[data-tai-activity-confirm]')!).click());
     assert.equal(qa('[data-tai-activity-entry]').length, 3, 'nothing deleted without the confirmation');
     assert.ok(q('[data-tai-activity-export="json"]') && q('[data-tai-activity-export="csv"]'));
@@ -109,7 +110,7 @@ try {
     const li = qa('li').find(x => x.textContent?.includes('Saved “Smoke” to Apple Notes'))!;
     assert.ok(li.querySelector('[data-tai-memory-verified]'), 'a Verified badge'); assert.ok(!Array.from(li.querySelectorAll('button')).some(b => b.textContent === 'Correct'), 'a verified outcome is deleted, not corrected');
     await act(async () => button('Delete', li).click()); await settle();
-    assert.ok(host.textContent!.includes('The action stays in TAI Activity'), 'the UI says the audit trail stays');
+    assert.ok(host.textContent!.includes('The action stays in TIA Activity'), 'the UI says the audit trail stays');   // v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA)
     await act(async () => root.render(<></>));
   });
 } finally { setActivityTransportForTests(null); setMemoryTransportForTests(null); services.shutdown(); await services.tai?.native.shutdown(); await new Promise<void>(r => server.close(() => r())); }

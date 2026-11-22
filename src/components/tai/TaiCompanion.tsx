@@ -150,7 +150,7 @@ function StaticNet({ size = 260 }: { size?: number }) {
   const s = size / 320, o = size / 2;
   const col = (c: readonly number[], a: number) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
   return (
-    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TAI network: five coloured clusters for Interact, Generate, Projects, Compare & Roundtable, and Hub">
+    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TIA network: five coloured clusters for Interact, Generate, Projects, Compare & Roundtable, and Hub">
       {Array.from({ length: shape.g.edges.length / 2 }, (_, k) => {
         const a = shape.pts[shape.g.edges[k * 2]], b = shape.pts[shape.g.edges[k * 2 + 1]];
         return <line key={k} x1={o + a.x * s} y1={o - a.y * s} x2={o + b.x * s} y2={o - b.y * s} stroke={col(TAI_CLUSTERS[a.c].color, 0.12 + 0.18 * ((a.z + 140) / 280))} strokeWidth={0.7} />;
@@ -197,6 +197,8 @@ export interface TaiCompanionProps {
   renderSettings?: (content:ReactNode)=>ReactNode;
   /** v6.8.7 — the working-mode control, built and persisted by the host; this view only places it. */
   workingMode?: ReactNode;
+  /** v6.8.8 Gate A item 9 — "How TIA is set up", built by the host; placed at the top of her settings rail. */
+  setup?: ReactNode;
   /** Existing Tuning Diagnostics owns reaction previews; no session or graphics authority is duplicated. */
   diagnosticsHost?: HTMLElement | null;
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai'>;
@@ -219,7 +221,7 @@ export interface TaiCompanionProps {
   routeKey?: string;
 }
 
-export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -392,7 +394,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     return () => document.removeEventListener('visibilitychange', on);
   }, []);
 
-  host.setAttribute('aria-label', 'TAI visualization. Drag or use arrow keys to rotate. A product visualization, not model internals.');
+  host.setAttribute('aria-label', 'TIA visualization. Drag or use arrow keys to rotate. A product visualization, not model internals.');
 
   const appendLog = useCallback((entry: Omit<ReactionLogEntry, 'id'>) => {
     setLog(l => [{ ...entry, id: Date.now() + Math.random() }, ...l].slice(0, 6));
@@ -603,7 +605,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
   if (!active) return null;
 
   const modeButtons = (where: 'panel' | 'overlay') => (
-    <div className="tai-modes" role="group" aria-label="TAI view">
+    <div className="tai-modes" role="group" aria-label="TIA view">
       {where === 'panel'
         ? <button type="button" className="btn btn-ghost" data-tai-action="expand" onClick={() => setMode('expanded')} disabled={mode === 'closed'}>Expand</button>
         : <button type="button" className="btn btn-ghost" data-tai-action="collapse" onClick={() => setMode(selected ? 'full' : 'minimized')}>Collapse</button>}
@@ -709,7 +711,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
   );
   const reactionsNode = (
               <div className="tai-reactions" aria-live="polite">
-                <h3>What TAI reacted to</h3>
+                <h3>What TIA reacted to</h3>
                 {log.length === 0
                   ? <p className="tai-empty">Nothing yet. Type a / command or talk to TIA — it reacts only to real events.</p>
                   : <ol>{log.map(r => (
@@ -724,7 +726,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
   const rehearseNode = (
               <div className="tai-rehearse">
                 <h3>Rehearse a reaction</h3>
-                <p>Preview how TAI responds without a real event. Rehearsals are labelled in the log.</p>
+                <p>Preview how TIA responds without a real event. Rehearsals are labelled in the log.</p>
                 <div className="tai-rehearse-grid">
                   <button type="button" className="btn btn-ghost" onClick={() => rehearse('route to Generate', { kind: 'focus', cluster: 'generate' })}>Route → Generate</button>
                   <button type="button" className="btn btn-ghost" onClick={() => rehearse('handoff to Hub', { kind: 'handoff', cluster: 'hub' })}>Handoff → Hub</button>
@@ -750,13 +752,13 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
           <div className="tai-stage-frame" ref={frameRef}>
             {mode === 'closed' ? (
               <div className="tai-asleep">
-                <p>TAI is closed. Its renderer is released and nothing is running.</p>
-                <button type="button" className="btn btn-primary" data-tai-action="wake" onClick={() => setMode('full')}>Wake TAI</button>
+                <p>TIA is closed. The renderer is released and nothing is running.</p>
+                <button type="button" className="btn btn-primary" data-tai-action="wake" onClick={() => setMode('full')}>Wake TIA</button>
               </div>
             ) : fallback ? (
               <div className="tai-fallback" data-tai-fallback>
                 <StaticNet />
-                <p>{failed ? `The 3D visualization stopped (${failed}).` : 'This browser has no WebGL, so TAI is shown as a still network.'} Reactions are still recorded below.</p>
+                <p>{failed ? `The 3D visualization stopped (${failed}).` : 'This browser has no WebGL, so TIA is shown as a still network.'} Reactions are still recorded below.</p>
                 {failed && <button className="locai-pill" onClick={retryRenderer}>Retry visualization</button>}
               </div>
             ) : mode === 'full' ? (
@@ -764,7 +766,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
             ) : (
               <div className="tai-away">
                 <p>{mode === 'expanded' ? 'TAI is expanded over the workspace.' : 'TAI is docked in the corner and still live.'}</p>
-                <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={() => setMode('full')}>Bring TAI back here</button>
+                <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={() => setMode('full')}>Bring TIA back here</button>
               </div>
             )}
 
@@ -774,9 +776,9 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
   );
   const honesty = (
           <p className="tai-honesty">
-            A product visualization language for TAI. Nodes, clusters and pulses are not model internals or neural activations;
+            A product visualization language for TIA. Nodes, clusters and pulses are not model internals or neural activations;
             clusters stand for LocAI destinations and motion follows real Test Lab events and your own interaction.
-            TAI cannot open, send, spend or choose anything. The composer is LocAI's: it opens and prefills only when you act, and voice never acts.
+            TIA cannot open, send, spend or choose anything. The composer is LocAI's: it opens and prefills only when you act, and voice never acts.
           </p>
   );
 
@@ -787,9 +789,9 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
         <TaiStage hidden={!selected} conversation={stageConversation!} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={livenessLines} liveView={liveView} controls={controlsNode} reactions={reactionsNode}
-          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} workingMode={workingMode} />)}
+          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} workingMode={workingMode} setup={setup} />)}
       {selected && stageVisible && !conversation && (
-        <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
+        <section className="tai-panel" aria-label="TIA Companion experiment" data-tai-mode={mode}>
           {stageFrame}
           {liveness}
           {renderer}
@@ -887,17 +889,17 @@ function SavedAppearanceFold({ children }: { children: ReactNode }) {
   return <details className="taui-fold" data-tai-saved-appearance onToggle={e => setOpen(e.currentTarget.open)}><summary>Saved appearance</summary>{open && children}</details>;
 }
 
-function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, liveView, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode }: {
+function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, liveView, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode, setup }: {
   hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; liveView?: ReactNode; controls: ReactNode; reactions: ReactNode;
-  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode;
+  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode; setup?: ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
-  const settings=<section className="tai-contextual-settings" aria-label="TAI contextual settings" data-tai-contextual-settings>
-    <h3>TAI · intelligence &amp; session</h3>{workingMode}{parts.interrupt}{parts.sessionPanel}
+  const settings=<section className="tai-contextual-settings" aria-label="TIA contextual settings" data-tai-contextual-settings>
+    <h3>TIA · intelligence &amp; session</h3>{setup}{workingMode}{parts.interrupt}{parts.sessionPanel}
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
   </section>;
   return (
-    <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui hidden={hidden} style={hidden ? { display: 'none' } : undefined} data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
+    <section className="tai-panel" aria-label="TIA Companion experiment" data-tai-mode={mode} data-taui hidden={hidden} style={hidden ? { display: 'none' } : undefined} data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
       <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
         {context}
         <details className="taui-fold taui-readout" data-taui-readout data-taui-visual-controls open><summary>Visualization &amp; advanced graphics</summary><p className="tai-fine">Temporary Test Lab placement · the same session graphics controls.</p>{controls}</details>
@@ -905,7 +907,7 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         {parts.tools()}
         {/* v6.8.3.2 reissue — long copy and owner evaluation are disclosures, not permanent rail height. */}
         <details className="taui-fold taui-about" data-taui-about><summary>About this visualization</summary>{honesty}</details>
-        <details className="taui-fold" open><summary>What TAI reacted to</summary>{reactions}</details>
+        <details className="taui-fold" open><summary>What TIA reacted to</summary>{reactions}</details>
         {lifecycle && <details className="taui-fold taui-owner-eval" data-owner-eval><summary>Owner evaluation</summary>{lifecycle}</details>}
       </aside>
       <div className="taui-center">
@@ -913,7 +915,7 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         {hud && <div className="taui-hud-slot" data-taui-hud>{hud}</div>}
         {/* v6.8.7.1.3 (Ty): TAI's summary display, with the same controls as MiniTAI, floats just above the transcript. */}
         <div className="taui-stage">{stageFrame}{liveView != null && <div className="taui-live-pop" data-taui-live-pop>{liveView}</div>}{parts.streamer}</div>
-        <div className="taui-conversation" aria-label="TAI conversation">
+        <div className="taui-conversation" aria-label="TIA conversation">
           {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}
           <div className="taui-composer" data-taui-composer-held={composerHeld != null ? '' : undefined} style={composerHeld != null ? { minHeight: composerHeld } : undefined}>
             {composerHeld != null ? <p className="tai-fine taui-composer-away">The composer is open beside the docked TAI.</p> : conversation.renderComposer ? conversation.renderComposer('full') : conversation.composer}

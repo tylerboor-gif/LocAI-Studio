@@ -39,6 +39,12 @@
 // the tool profile. If one is wrong this file does not typecheck and the profiles do not run (see below): the turn
 // record then says "not-compiled".
 //
+// v6.8.8 Gate A (item 6) — the hand-up offer is a line of the light profile's instructions for that turn, not of the prompt.
+// Cause: "thanks" was still answered with the hand-up word after the corrective above. The replies were gone from the
+// history, but the offer itself ("… reply with only PASS_TO_QWEN …") was written into every ordinary turn's prompt, and
+// prompts are history: a turn that was not offered a hand-up still read the offer in the turns before it. The state now
+// holds the turn's line and the light profile's Instructions carry it (plain String work; no new framework spelling).
+//
 // This file depends on nothing else in LocAI Senses (so it typechecks alone); the profile is generic over the tool type.
 
 import Foundation
@@ -68,10 +74,14 @@ final class AppleTurnProfileState: @unchecked Sendable {
     }
     var active: String { lock.lock(); defer { lock.unlock() }; return name }
     func activate(_ value: String) { lock.lock(); name = value; lock.unlock() }
-    var lightInstructions: String { lock.lock(); defer { lock.unlock() }; return light }
+    /// v6.8.8 Gate A (item 6): the light profile's line for this turn only (the hand-up offer), placed after its fixed
+    /// instructions. It is not part of the prompt, so it is never stored in the history a later turn sees.
+    private var turnLine = ""
+    func setTurnLine(_ line: String) { lock.lock(); turnLine = line; lock.unlock() }
+    var lightInstructions: String { lock.lock(); defer { lock.unlock() }; return turnLine.isEmpty ? light : light + "\n\n" + turnLine }
     var toolInstructions: String { lock.lock(); defer { lock.unlock() }; return tool }
     /// The instructions of the profile that is active now (for the request's token counts).
-    var activeInstructions: String { lock.lock(); defer { lock.unlock() }; return name == "light" ? light : tool }
+    var activeInstructions: String { lock.lock(); defer { lock.unlock() }; return name == "light" ? (turnLine.isEmpty ? light : light + "\n\n" + turnLine) : tool }
     func setInstructions(light l: String, tool t: String) { lock.lock(); light = l; tool = t; lock.unlock() }
     func noteRefusal() { lock.lock(); refused += 1; lock.unlock() }
     /// Gate T corrective (item 4): history entries (by id) of replies LocAI did not use. Bounded; ids are never reused.

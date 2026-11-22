@@ -55,7 +55,7 @@ export function TaiMemoryPanel() {
       if (!s?.manifest) throw new Error('LocAI answered without a memory status');
       setStatus(s); setMemories(Array.isArray(m) ? m : []); setLog(Array.isArray(l) ? l : []); setError('');   // an unexpected reply never breaks TAI Activity
       setBrowser(await browserMemorySources().catch(() => []));
-    } catch (e) { setError(`TAI memory is not reachable: ${(e as Error).message}. Restart LocAI (npm run dev).`); }
+    } catch (e) { setError(`TIA memory is not reachable: ${(e as Error).message}. Restart LocAI (npm run dev).`); }
   }, [filter]);
   useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
   const act = async (fn: () => Promise<unknown>, done?: string) => { try { await fn(); if (done !== undefined) setNote(done); setError(''); } catch (e) { setError((e as Error).message); } await refresh(); };
@@ -65,7 +65,7 @@ export function TaiMemoryPanel() {
     const a = document.createElement('a'); a.href = url; a.download = `locai-tai-memory-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   if (error && !status) return <p className="tai-fine" role="status">{error}</p>;
-  if (!status) return <p className="tai-fine">Reading TAI memory…</p>;
+  if (!status) return <p className="tai-fine">Reading TIA memory…</p>;
   const remembered = memories.filter(m => m.kind !== 'episode');
   const episodes = memories.filter(m => m.kind === 'episode').sort((a, b) => b.createdAt - a.createdAt);
   const shown = found ? remembered.filter(m => found.ids.includes(m.id)).sort((a, b) => found.ids.indexOf(a.id) - found.ids.indexOf(b.id)) : remembered.slice(0, 20);
@@ -81,7 +81,7 @@ export function TaiMemoryPanel() {
         <SurfaceHead title="What TIA remembers" help={`${count} thing${count === 1 ? '' : 's'} remembered · kept by LocAI on this Mac, not in the browser`} actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
         {error && <p className="tn-error" role="alert">{error}</p>}
         {note && <p className="tai-fine" role="status">{note}</p>}
-        <div className="tmem-row"><Field width="lg" aria-label="Search TAI memory" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} placeholder="Search what TIA remembers" />
+        <div className="tmem-row"><Field width="lg" aria-label="Search TIA memory" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} placeholder="Search what TIA remembers" />
           <Button disabled={!query.trim()} onClick={() => void search()}>Search</Button></div>
         {found && <p className="tai-fine">{found.ids.length} found by {found.basis === 'embedding' ? 'meaning' : 'keywords'}.</p>}
         <ol className="tmem-list" data-memory-list>
@@ -102,7 +102,7 @@ export function TaiMemoryPanel() {
                   </div>
                   <ButtonRow>
                     {m.source !== 'tai-verified' && <Button variant="quiet" size="sm" onClick={() => setEditing({ id: m.id, text: m.text })}>Correct</Button>}
-                    <Button variant="danger" size="sm" onClick={() => void act(() => memoryRemove(m.id), m.source === 'tai-verified' ? 'Deleted from TAI memory. The action stays in TAI Activity (the audit trail is kept).' : 'Deleted. The text is gone from TAI memory.')}>Delete</Button>
+                    <Button variant="danger" size="sm" onClick={() => void act(() => memoryRemove(m.id), m.source === 'tai-verified' ? 'Deleted from TIA memory. The action stays in TIA Activity (the audit trail is kept).' : 'Deleted. The text is gone from TIA memory.')}>Delete</Button>
                   </ButtonRow>
                 </>}
           </li>)}
@@ -119,7 +119,7 @@ export function TaiMemoryPanel() {
         <ol className="tmem-list">
           {episodes.map(e => <li key={e.id} data-tai-episode={e.id}>
             <div className="tmem-item"><time className="tmem-date" dateTime={new Date(e.createdAt).toISOString()}>{new Date(e.createdAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</time><span className="tmem-text">{e.text}</span></div>
-            <ButtonRow><Button variant="danger" size="sm" onClick={() => void act(() => memoryRemove(e.id), 'Deleted. That summary is gone from TAI memory.')}>Delete</Button></ButtonRow>
+            <ButtonRow><Button variant="danger" size="sm" onClick={() => void act(() => memoryRemove(e.id), 'Deleted. That summary is gone from TIA memory.')}>Delete</Button></ButtonRow>
           </li>)}
           {!episodes.length && <li><span>No past conversations kept yet.</span></li>}
         </ol>
@@ -151,21 +151,21 @@ export function TaiMemoryPanel() {
       </Disclosure>
 
       <Disclosure title="Matching and storage" hint="How TIA finds what fits">
-        <SettingRow label="Match memories by" help={`${status.manifest.embedding?.backend === 'apple-nl' ? `Apple NaturalLanguage${model ? ` (${model})` : ''}` : status.manifest.embedding?.backend === 'keyword' ? 'Keywords only' : 'Browser embeddings'}${status.pending ? ` · ${status.pending} waiting to be indexed` : ''}. Every local TAI option recalls from this one memory.`}
+        <SettingRow label="Match memories by" help={`${status.manifest.embedding?.backend === 'apple-nl' ? `Apple NaturalLanguage${model ? ` (${model})` : ''}` : status.manifest.embedding?.backend === 'keyword' ? 'Keywords only' : 'Browser embeddings'}${status.pending ? ` · ${status.pending} waiting to be indexed` : ''}. Every local TIA option recalls from this one memory.`}
           control={<Select label="Match memories by" value={(status.manifest.embedding?.backend === 'apple-nl' ? 'apple-nl' : 'keyword') as 'apple-nl' | 'keyword'} width="lg"
             options={[{ value: 'apple-nl', label: 'Apple NaturalLanguage (on this Mac)' }, { value: 'keyword', label: 'Keywords only' }]}
             onChange={v => void act(() => memorySetBackend(v), 'Changed; memories are re-indexed.')} />} />
         <SettingRow label="Let the memory probe age its own test memory" help="The probe makes one memory of its own fade early to prove fading works; it can never touch yours. Off: LocAI refuses, and that step is reported as not run."
           control={<Toggle label="Let the memory probe age its own test memory" checked={status.probeAging !== false} data-tai-probe-aging
             onChange={on => void act(() => memorySetProbeAging(on), on ? 'The memory probe may age its own test memory.' : 'LocAI now refuses to age a memory for the probe.')} />} />
-        <ButtonRow><Button onClick={() => void download()}>Export TAI memory</Button></ButtonRow>
+        <ButtonRow><Button onClick={() => void download()}>Export TIA memory</Button></ButtonRow>
         <p className="tai-fine">Stored at {status.path}.</p>
       </Disclosure>
 
       <Disclosure title="Browser copy" hint="Read-only rollback view" data-memory-import>
         <p className="tai-fine">{status.import ? `Imported ${status.import.imported} memor${status.import.imported === 1 ? 'y' : 'ies'} on ${new Date(status.import.at).toLocaleString()}.` : 'Not imported yet.'} The browser's copy is never changed by this; importing again adds only what is new and never brings back something you deleted.</p>
         <ul className="tmem-list">{(browser ?? []).map(f => <li key={f.path}><div className="tmem-item"><span className="tmem-text">{f.path}</span><span className="tai-fine">{f.chars} characters</span></div></li>)}{browser && !browser.length && <li><span>No browser memory files to import.</span></li>}</ul>
-        <ButtonRow><Button disabled={!browser?.length} onClick={() => void act(async () => { const r = await importBrowserMemory(); setNote(`Imported ${r.imported} new, ${r.skipped} already present, from ${r.files} file(s).`); }, undefined)}>Import into TAI memory</Button></ButtonRow>
+        <ButtonRow><Button disabled={!browser?.length} onClick={() => void act(async () => { const r = await importBrowserMemory(); setNote(`Imported ${r.imported} new, ${r.skipped} already present, from ${r.files} file(s).`); }, undefined)}>Import into TIA memory</Button></ButtonRow>
       </Disclosure>
     </div>
   );

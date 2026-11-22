@@ -67,6 +67,9 @@ export interface TaiResponderContext {
   /** v6.8.8 U4: Qwen may hand this turn up with the typed hand-up (it needs current or online facts): the line rides
    *  her turn note. Set by the hybrid brain only on a turn LocAI could look up (router/conversation.ts). */
   currentFactsExit?: boolean;
+  /** v6.8.8 Gate A (item 8): the reply will be spoken aloud whatever the turn's origin (a typed turn in a voice
+   *  conversation is spoken too), so the spoken-style line rides with it. */
+  spokenReply?: boolean;
   /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route
    *  before answering; when the route says the turn needs fresh information and web pages are on, LocAI searches and
    *  answers from the pages (resolves the answer). Null: answer as usual. */

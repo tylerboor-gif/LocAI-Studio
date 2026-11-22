@@ -1,7 +1,11 @@
 // ── personaRecord.ts (v6.8.8 Gate T, item 1) — the one record of who the assistant is ──────────────────────────────────
 //
-// The system is TAI; the assistant is TIA, she/her. A place, setting or feature keeps "TAI" (TAI Activity, TAI memory, TAI
-// Voice). Anything she says, hears, sees or does reads "TIA". Ty is "boss" to her, never "the owner".
+// The system is TAI; the assistant is TIA, she/her. Anything she says, hears, sees or does reads "TIA". Ty is "boss" to
+// her, never "the owner".
+// Her spaces read "TIA" too (Ty's ruling, 11-22; v6.8.8 Gate A item 9; it replaces Gate T's "places keep TAI"): TIA
+// Companion, TIA Voice, TIA Activity, TIA memory, "TIA · intelligence & session". Their names live with each space
+// (hostBridge.ts TAI_SETTINGS_VIEWS, testLab/experiments.ts), not here. Other surfaces that still show "TAI" (Mini TAI,
+// Remote TAI, the Shortcuts folder named TAI) wait for Ty's ruling.
 //
 // This is the only place her written name, spoken name, the ways the recognizer writes her name, her pronouns, her voice
 // and how she addresses Ty are stated. The persona (persona.ts), the memory frames, what she hears by name (wake words,
@@ -18,7 +22,7 @@ export const PERSONA_RECORD = Object.freeze({
   writtenName: 'TIA',
   /** Her name as handed to a voice, so it is said as a word and never spelled out letter by letter. */
   spokenName: 'Tia',
-  /** The system's name. Places, settings and features keep it. Until Ty's wake test she also answers to it. */
+  /** The system's name. Until Ty's wake test she also answers to it. (Her spaces read TIA from Ty's ruling of 11-22.) */
   systemName: 'TAI',
   pronoun: Object.freeze({ subject: 'she', object: 'her', possessive: 'her', reflexive: 'herself' }) as PersonaPronoun,
   /** How Apple's recognizer writes "TIA" (lower case). Ty's wake test (11-22) showed "tia" and nothing else. */

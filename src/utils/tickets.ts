@@ -611,3 +611,17 @@ export async function refreshGitHubTickets():Promise<void>{
  catch(e){if(sequence!==refreshSequence)return;syncError=e instanceof Error?e.message:'GitHub unavailable. Drafts remain unsent.';}
  loaded=true;emit();
 }
+
+/* ── v6.8.8 Gate A (TIA's proposals on Today) — "Open in Work Queue" with one GitHub issue focused ──────────────────────
+   Today asks; Work Queue takes the request when it shows (or at once when it is showing) and selects that issue, where
+   Ty resolves or closes it with the owner actions that already exist. Holds an issue number only. */
+let wqFocus: { issueNumber: number; at: number } | null = null;
+const wqFocusListeners = new Set<() => void>();
+export function requestWorkQueueFocus(issueNumber: number): void {
+  if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) return;
+  wqFocus = { issueNumber, at: Date.now() };
+  for (const fn of [...wqFocusListeners]) { try { fn(); } catch { /* keep going */ } }
+}
+export function peekWorkQueueFocus(): number | null { return wqFocus?.issueNumber ?? null; }
+export function takeWorkQueueFocus(): number | null { const n = wqFocus?.issueNumber ?? null; wqFocus = null; return n; }
+export function subscribeWorkQueueFocus(fn: () => void): () => void { wqFocusListeners.add(fn); return () => { wqFocusListeners.delete(fn); }; }

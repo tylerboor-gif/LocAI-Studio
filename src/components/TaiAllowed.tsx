@@ -38,7 +38,7 @@ export function TaiAllowed({ onOpenReaders }: { onOpenReaders?: () => void }) {
   const limitHelp = (k: 'perJobUsd' | 'perDayUsd', each: string) => limits[k] != null ? `Set: ${usd(limits[k]!)} ${each}. Clear the box to unset it.` : `Not set. TIA can’t start a Hub job until both limits are set.`;
 
   const refresh = useCallback(async () => {
-    try { const p = await standingPrefsGet(); setPrefs(p); if (p.quietHours) setQuiet(p.quietHours); } catch (e) { setError(`TAI’s settings could not be read: ${(e as Error).message}`); }
+    try { const p = await standingPrefsGet(); setPrefs(p); if (p.quietHours) setQuiet(p.quietHours); } catch (e) { setError(`TIA’s settings could not be read: ${(e as Error).message}`); }
     try { const c = await nativeConsent(); setLedger(Object.fromEntries(c.capabilities.filter(x => (READ_IDS as readonly string[]).includes(x.id)).map(x => [x.id, x]))); } catch { /* shown as not reachable below */ }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);

@@ -5,7 +5,8 @@
 .taui-models-label{margin:0 0 2px}
 /* v6.8.8 D2 (Ty, 2026-11-20): the same colours also reach the switches on TAI's panels, through the app shell's
    `data-tai-brain` (the selected card's accent; src/utils/tai/brainAccent.ts), as each provider space's `data-space`
-   carries its own accent. Only the switches read it (91-v688-d2.css); nothing else of TAI is tinted. */
+   carries its own accent. Only the switches and the working mode's choices read it (91-v688-d2.css; the choices from
+   v6.8.8 Gate A item 9); nothing else of TIA is tinted. */
 .taui-model-card{--card-accent:var(--accent);border-radius:10px;min-width:0}
 .taui-model-card[data-provider="apple"],.app-shell[data-tai-brain="apple"]{--card-accent:#d97757}
 .taui-model-card[data-provider="qwen"],.app-shell[data-tai-brain="qwen"]{--card-accent:#7c5cff}

@@ -132,7 +132,7 @@ function RunList({ runs }: { runs: api.TriggerRun[] }) {
     <div><strong>{STATUS[r.status] ?? r.status}</strong> <time>{when(r.at)}</time></div><p>{r.summary}</p>
     <small>Scheduled: {when(r.scheduledFor)}{r.finishedAt ? ` · Finished: ${when(r.finishedAt)}` : ''}{r.by ? ` · ${r.by}` : ''}</small>
     {r.delivered?.mac && <p>Mac notification: {r.delivered.mac === 'shown' ? 'Legacy browser request accepted; visible delivery unconfirmed' : r.delivered.mac}</p>}
-    {r.actions.map((a, i) => <Disclosure key={`${a.capabilityId}-${i}`} title={`${a.title} · ${a.state}`}><p>{a.detail || 'See TAI Activity for the dispatcher receipt and verification.'}</p></Disclosure>)}
+    {r.actions.map((a, i) => <Disclosure key={`${a.capabilityId}-${i}`} title={`${a.title} · ${a.state}`}><p>{a.detail || 'See TIA Activity for the dispatcher receipt and verification.'}</p></Disclosure>)}
   </Surface></li>)}</ul>;
 }
 

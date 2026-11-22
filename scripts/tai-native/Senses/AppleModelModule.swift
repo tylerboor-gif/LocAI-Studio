@@ -290,7 +290,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             toolBroker.setDeadline(session: sid, ms: a["toolDeadlineMs"] as? Int)
             conversations[sid] = conv
-            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.workingProfileLabel, "profiles": profiles])
+            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.workingProfileLabel, "profiles": profiles, "turnLine": profiles == "native"])
         case "prewarm":
             if refuseUnlessReady(call) { return }
             if let sid = a["sessionId"] as? String, let conv = conversations[sid] {
@@ -333,6 +333,8 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             guard appleTurnProfileNames.contains(profile) else { call.fail("invalid", "Unknown profile.", .invalid); return }
             // v6.8.8 Gate T corrective (item 4): TypeScript's name for this reply, so it can say later that it did not use it.
             let replyKey = ((a["replyKey"] as? String) ?? "").prefix(64)
+            let lightTurnLine = (a["lightTurnLine"] as? String) ?? ""
+            guard lightTurnLine.count <= appleWorkingLineMaxChars else { call.fail("invalid", "The turn line is too long.", .invalid); return }
             guard conv.replyInFlight == nil else { call.fail("busy", "This Apple conversation is already replying.", .refused); return }
             if let problem = appleOptionsProblem(temperature: a["temperature"], maxTokens: a["maxTokens"]) { call.fail("invalid", problem, .invalid); return }
             let options = appleOptions(temperature: a["temperature"] as? Double, maxTokens: a["maxTokens"] as? Int)
@@ -344,6 +346,8 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             let profileSwitched = profiled && conv.lastProfile != nil && conv.lastProfile != profile
             let refusalsBefore = conv.profileState?.refusals ?? 0
             conv.profileState?.activate(profile)
+            // Gate A (item 6): the light profile's line for this turn only (the hand-up offer); empty on a turn not offered one.
+            conv.profileState?.setTurnLine(profile == "light" ? lightTurnLine : "")
             conv.sink.call = call
             toolBroker.beginTurn(sid)
             let broker = toolBroker
@@ -467,6 +471,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             guard appleGuardrailModes.contains(decideMode) else { call.fail("invalid", "Unknown guardrail mode \(decideMode).", .invalid); return }
             let permissiveDecision = decideMode == "permissive-content-transformations"
             let started = brokerNowMs()
+            // v6.8.8 Gate A item 7 (C): what else Apple's model was doing when this decision arrived (counts only): the
+            // conversation replies in flight (each `respond` holds its call id in `replyInFlight` until it ends), and the
+            // other model calls running (another decision, a token count, a picture). The same replies are counted again
+            // when it finishes. In the app the decision's modelMs is 1.5 to 3.3 s against 1.1 s alone; these say whether
+            // it shared the one on-device model with Apple's speculative answer.
+            let repliesAtStart = Set(conversations.values.compactMap { $0.replyInFlight })
+            let otherCallsAtStart = tasks.keys.filter { !repliesAtStart.contains($0) }.count
             let task = Task { @MainActor [weak self] in
                 // P1b (item 3): the decision's time, split: waiting for LocAI Senses' main thread, building the schema and
                 // the session, and the model's own time (for the turn record; the in-app decision takes about a second
@@ -487,8 +498,12 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                         values = try await appleDecide(session, prompt: prompt, schema: schema, fields: fields, options: options)
                     }
                     let end = brokerNowMs()
+                    let repliesAtEnd = Set((self?.conversations.values.map { $0 } ?? []).compactMap { $0.replyInFlight })
                     call.finish(["values": values, "ms": Int(end - started), "schemaValid": true, "queuedMs": Int(began - started), "setupMs": Int(ready - began), "modelMs": Int(end - ready),
-                                 "fields": fields.count, "instructionChars": instructions.count, "guardrails": ranUnder])
+                                 "fields": fields.count, "instructionChars": instructions.count, "guardrails": ranUnder,
+                                 "appleRepliesAtStart": repliesAtStart.count, "appleRepliesAtEnd": repliesAtEnd.count,
+                                 "appleRepliesEndedDuring": repliesAtStart.subtracting(repliesAtEnd).count, "appleRepliesBegunDuring": repliesAtEnd.subtracting(repliesAtStart).count,
+                                 "otherAppleCallsAtStart": otherCallsAtStart])
                 } catch {
                     let cls = appleErrorClass(error)
                     if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this decision.", .guardrail) }

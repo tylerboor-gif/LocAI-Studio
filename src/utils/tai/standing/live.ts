@@ -109,6 +109,9 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
       speakUp: (text, kind, o) => speakUp(host, text, kind, o ?? { key: String(now) }),
     }, { announced, comingBack });
     announce();
+    // v6.8.8 Gate A: a timer beat may look for clean-up proposals (analyst/downtime.ts decides: at most every 6 hours,
+    // no conversation live, idle work allowed, the Mac idle, GitHub connected). Read only; it starts nothing.
+    if (reason === 'timer') void import('../analyst/live').then(m => m.cleanupOnBeat(reason)).then(() => announce(), () => undefined);
   };
   const hb = createHeartbeat({ load: async () => (await standingStateGet()).heartbeat, save: s => standingStatePatch({ heartbeat: s }), beat });
   // TAI appearing reads nothing from the launcher (round 2): the standing layer's first read, the start-up beat, comes

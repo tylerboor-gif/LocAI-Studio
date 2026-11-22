@@ -1,4 +1,5 @@
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
+import { setPacketRunner } from '../utils/tai/analyst/runs';
 import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
 import { taiJobs, registerJobRerun } from '../utils/tai/jobs/client';
 import { startStanding, sayWhenQuiet, countSaid, registerSuggestionHost, type StandingHost } from '../utils/tai/standing/live';
@@ -129,6 +130,7 @@ import { startTaiLibraryRetention } from '../utils/tai/library/taiLibrary';
 import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { TaiWorkingMode } from './TaiWorkingMode';
+import { TaiSetupCard } from './TaiSetupCard';
 import { CARD_ACCENT } from '../utils/tai/brainAccent';
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
 import { emitHandsEvent } from '../utils/tai/hands/events';
@@ -206,6 +208,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   /* Whether TAI exists at all: the TAI experiment is not archived. Test Lab is the authority once it has loaded its
      records; before Test Lab is first opened, the host reads the same local record itself. */
   const [ownMounted, setOwnMounted] = useState<boolean | null>(null);
+  // v6.8.8 Gate A (item 2): the New models card asks TIA for a model's facts; her host runs it (never the Hub itself).
+  useEffect(() => setPacketRunner(async target => { const { preparePacketFor } = await import('../utils/tai/analyst/live'); await preparePacketFor(target as never, { requestedBy: 'owner-intent' }); }), []);
   useEffect(() => {
     if (embedded) return;
     let cancelled = false;
@@ -720,6 +724,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         stageVisible={labActive}
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
+        setup={<TaiSetupCard session={session} local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} onOpenCapabilities={() => facts.requestView?.('tai-capabilities')} />}
         imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
         selected={selected}
         ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? DEFAULT_WAKE_PHRASES[0] }}
@@ -738,7 +743,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
             ambient={AMBIENT_MODES.has(mode) ? <AmbientListeningSetting ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} /> : undefined} />,
           usagePanel: !facts.usageRailEl ? <TaiSessionUsage session={session} /> : undefined,
           // v6.8.6.3 Stage 3 U.5: the conversation library lives in TAI Activity; the companion keeps the live exchange and one link.
-          historyPanel: <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · TAI Activity</button>,
+          historyPanel: <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · TIA Activity</button>,
           behaviorEditor: <TaiPersonalityPanel session={session} compact />,
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
           onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0,
@@ -765,9 +770,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         voiceEngines={<><section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>
           {/* v6.8.7.2 D9: this session's voice reliability and the rehearsal transports live with TAI's voice. */}
           <section className="ttune-card" aria-label="Voice reliability" data-tai-voice-reliability><Disclosure lazy title="Voice reliability" hint="Is Qwen ready, is the voice ready, and the last replies' speech receipts."><TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} /></Disclosure></section>
-          <section className="ttune-card" aria-label="Rehearsal sessions" data-ttune-fixtures><Disclosure title="Rehearsal sessions" hint="Scripted conversations with no model, for trying TAI's screens.">
+          <section className="ttune-card" aria-label="Rehearsal sessions" data-ttune-fixtures><Disclosure title="Rehearsal sessions" hint="Scripted conversations with no model, for trying TIA's screens.">
             <div ref={setRehearsalEl} data-tai-rehearsal-slot />
-            <CapabilitySwitch glyph="◇" label="Rehearsal sessions" blurb="Scripted conversations, no model" hint="Lists the rehearsal sessions in TAI's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
+            <CapabilitySwitch glyph="◇" label="Rehearsal sessions" blurb="Scripted conversations, no model" hint="Lists the rehearsal sessions in TIA's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
             <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · rehearsal sessions are listed in the session rail.' : 'Off · only real conversations are listed.'}</p>
           </Disclosure></section></>}
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={personaVoice() ?? effectiveVoiceFor(preferredMode)} onUse={chooseHerVoice} /></>}
@@ -782,7 +787,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           { id: 'actions', title: 'Actions & inspector', span: 8, content: (<section className="tai-activity-col" data-tai-activity-actions aria-label="Actions">
             <TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory} />
           </section>) },
-          { id: 'memory', title: 'TAI memory', span: 12, content: (<section className="tai-activity-col" data-tai-activity-memory aria-label="TAI memory"><TaiMemoryPanel /></section>) },
+          { id: 'memory', title: 'TIA memory', span: 12, content: (<section className="tai-activity-col" data-tai-activity-memory aria-label="TIA memory"><TaiMemoryPanel /></section>) },
         ]} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>}

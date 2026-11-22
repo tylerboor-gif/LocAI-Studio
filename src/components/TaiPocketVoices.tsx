@@ -19,6 +19,13 @@ type PocketVoice = { id: string; name: string; gender: string | null; source: st
 type Roster = { ok: boolean; reason?: string; version?: string; language?: string; voiceLicensesVerified?: boolean; credit: string; voices: PocketVoice[] };
 const H = { 'X-LocAI-Client': 'locai-app' };
 const HER = PERSONA_RECORD.writtenName;
+/** The Speed slider in How TIA speaks (TaiVoiceDelivery), on the same page: bring it into view and put the focus on it. */
+function goToSpeed() {
+  const el = document.querySelector<HTMLInputElement>('[data-tai-voice-speed] input[type="range"]');
+  if (!el) return;
+  el.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  el.focus({ preventScroll: true });
+}
 
 export function TaiPocketVoices({ activeVoiceId, onUse }: { activeVoiceId?: string | null; onUse?: (voiceId: string) => void }) {
   useSyncExternalStore(subscribeTtsPrefs, ttsPrefsRevision, ttsPrefsRevision);
@@ -47,6 +54,9 @@ export function TaiPocketVoices({ activeVoiceId, onUse }: { activeVoiceId?: stri
       {error && <p className="ui-alert" role="alert">{error}</p>}
       {roster && !roster.ok && <p className="ui-note" data-pocket-missing-manifest>{roster.reason}</p>}
       {active && <p className="ui-note" data-pocket-active-state={active.state}>Now: {voiceReadinessLabel(active)}</p>}
+      {/* v6.8.8 Gate A item 9: Speed is set once for every voice, in How TIA speaks above; this card points there. */}
+      <p className="ui-note" data-pocket-speed-pointer>How fast she talks: {HER} Voice › How {HER} speaks › Speed.{' '}
+        <Button size="sm" variant="quiet" data-pocket-speed-jump onClick={goToSpeed}>Go to Speed</Button></p>
       {roster?.ok && <ul className="ui-list" aria-label="Pocket voices">
         {installed.map(v => {
           const note = notes[v.id] || (v.loadError ? `This voice did not load: ${v.loadError}` : '');

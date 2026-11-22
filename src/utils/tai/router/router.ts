@@ -21,8 +21,26 @@ import type { RouteDecision, TurnRouter } from '../brains/hybridBrain';
 import type { TaiResponderContext } from '../responder';
 import { calendarReadRequest } from '../senses/calendarRange';
 
-/** `parts` (v6.8.8 P1b item 3): the decision's time as LocAI Senses split it, and what it ran with. */
-export interface DecideResult { values: Record<string, unknown>; ms: number; parts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string } }
+/** `parts` (v6.8.8 P1b item 3): the decision's time as LocAI Senses split it, and what it ran with.
+ *  v6.8.8 Gate A item 7 (C): and what else Apple's model was doing (counts only, from LocAI Senses' own state): Apple replies
+ *  in flight on a conversation session when the decision arrived and when it finished, how many of those ended or began
+ *  while it ran, the other Apple model calls running when it arrived (another decision, a token count), and the page's own
+ *  round trip (`roundTripMs` − `ms` is the launcher and bridge, outside LocAI Senses). In the app the decision takes 1.5 to
+ *  3.3 s with queuedMs 0 and setupMs ≤ 3 ms, so the time is the model's; standalone it is 1.1 s. These name whether it
+ *  shared the one on-device model with Apple's speculative answer, which hybridBrain starts just before it. */
+export interface DecideParts { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string;
+  appleRepliesAtStart?: number; appleRepliesAtEnd?: number; appleRepliesEndedDuring?: number; appleRepliesBegunDuring?: number; otherAppleCallsAtStart?: number }
+/** `roundTripMs` (Gate A item 7 C): the page's own time for the call; minus `ms` it is the launcher and bridge. Kept on the
+ *  decision record (timings), not in `parts`, which stay exactly what LocAI Senses reported. */
+export interface DecideResult { values: Record<string, unknown>; ms: number; parts?: DecideParts; roundTripMs?: number }
+const DECIDE_PART_NUMBERS = ['queuedMs', 'setupMs', 'modelMs', 'fields', 'instructionChars', 'appleRepliesAtStart', 'appleRepliesAtEnd', 'appleRepliesEndedDuring', 'appleRepliesBegunDuring', 'otherAppleCallsAtStart'] as const;
+/** The parts LocAI Senses reported, numbers only (pure, tested); a field it did not send is left out. */
+export function decideParts(result: Record<string, unknown>): DecideParts | undefined {
+  const parts: DecideParts = {};
+  for (const k of DECIDE_PART_NUMBERS) { const v = result[k]; if (typeof v === 'number' && Number.isFinite(v)) parts[k] = v; }
+  if (typeof result.guardrails === 'string') parts.guardrails = result.guardrails;
+  return Object.keys(parts).length ? parts : undefined;
+}
 /** `deskFact` (v6.8.7.3 D11): the desk's fact in words while the Desk Lab is live; the decision then also fills in `needs_desk_look`. */
 /** `hub` (v6.8.7.5 Gate 8): the Hub's fact line while its engine is registered with TAI; the decision then also fills in
  *  `work_size` (and `hub_request` / `hub_job` while TAI has Hub jobs of its own: `jobs`). */
@@ -41,11 +59,11 @@ export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: b
 export const appleDecide: Decide = async (prompt, signal, deskFact, hub) => {
   let guardrails: string = 'default';
   try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
-  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; schemaValid?: boolean; queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string }>('senses', 'appleModel', 'decide',
+  const asked = Date.now();
+  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; schemaValid?: boolean } & Record<string, unknown>>('senses', 'appleModel', 'decide',
     { prompt, ...decisionRequest(deskFact, hub), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
-  const parts = { ...(Number.isFinite(result.queuedMs) ? { queuedMs: result.queuedMs } : {}), ...(Number.isFinite(result.setupMs) ? { setupMs: result.setupMs } : {}), ...(Number.isFinite(result.modelMs) ? { modelMs: result.modelMs } : {}),
-    ...(Number.isFinite(result.fields) ? { fields: result.fields } : {}), ...(Number.isFinite(result.instructionChars) ? { instructionChars: result.instructionChars } : {}), ...(typeof result.guardrails === 'string' ? { guardrails: result.guardrails } : {}) };
-  return { values: result.values, ms: result.ms, ...(Object.keys(parts).length ? { parts } : {}) };
+  const parts = decideParts(result), roundTripMs = Math.max(0, Date.now() - asked);
+  return { values: result.values, ms: result.ms, ...(parts ? { parts } : {}), roundTripMs };
 };
 
 /** The keyword rules: the fallback tier, used only when Apple's typed decision is unavailable (Qwen answers either way;
@@ -189,6 +207,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) }, { decideMs: d.value.ms });
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
+      { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }

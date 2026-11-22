@@ -649,6 +649,8 @@ final class Listener: @unchecked Sendable {
         // Echo-cancellation test (Gate E): after the device, before formats are read (voice processing may change them).
         var vpError: String? = nil
         if voiceProcessing { vpError = setVoiceProcessing(engine, true) }
+        // Gate A (item 1): which input the engine is bound to once voice processing is on (it can replace the chosen one).
+        if voiceProcessing { let vpBound = engineInputUID(engine); withDiag { $0.noteBound("voice-processing", vpBound) } }
         voiceProcessingOn = voiceProcessing && vpError == nil
         g.vpReport = voiceProcessingReport(requestedUID: route.deviceToSet, actualUID: engineInputUID(engine), requested: voiceProcessing, enabled: voiceProcessingOn, error: vpError)
         if g.vpReport["overridesDevice"] as? Bool == true {

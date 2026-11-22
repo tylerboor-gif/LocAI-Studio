@@ -40,7 +40,7 @@ export function TaiHandoverNote({ deps = {}, note: given, reload }: { note?: Han
       {note === undefined && <p className="tai-fine">Reading the note…</p>}
       {note === null && !error && <p className="tai-fine" data-tai-handover-empty>No note yet. TIA writes one after your next conversation ends.</p>}
       {note && <>
-        <p className="tai-fine" data-tai-handover-written>{writtenLine(note)}. Pinned lines stay as they are when TAI rewrites it.</p>
+        <p className="tai-fine" data-tai-handover-written>{writtenLine(note)}. Pinned lines stay as they are when TIA rewrites it.</p>
         {HANDOVER_SECTIONS.map(k => (
           <section key={k} data-tai-handover-section={k}>
             <h4 className="tmem-subhead">{SECTION_TITLE[k]}</h4>

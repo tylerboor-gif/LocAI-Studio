@@ -18,7 +18,8 @@ type Box = { left: number; top: number; right: number; bottom: number; width: nu
 type Shot = { dark: boolean; rail: Box | null; card: Box | null; group: Box | null; help: Box | null; groupClass: string | null;
   radios: Array<{ text: string | null; box: Box | null; truncated: boolean; checked: string | null }>;
   ambient: Box | null; wake: Box | null; heyTy: Box | null; heyTyClass: string | null; fields: Array<Box | null>; cardBg: string | null; cardText: string | null;
-  switches: Array<{ name: string; on: string | null; cls: string; w: number; h: number; bg: string | null }> };
+  switches: Array<{ name: string; on: string | null; cls: string; w: number; h: number; bg: string | null }>;
+  segments?: Array<{ name: string; border: string; bg: string; color: string }>; setup?: Box | null; setupRail?: Box | null; setupLines?: string[] };
 type Result = { notRun?: string; failed?: string; errors?: string[]; light?: Shot; dark?: Shot };
 
 const S = { claim: 'v688.gatec.apple_cloud_one_line', evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.gatec.apple_cloud_pills_on_one_line_in_the_card_at_270px_light_and_dark',
@@ -83,6 +84,30 @@ else proves(D2, () => {
     for (const n of ['ambient-on', 'calm-on', 'toggle-on']) assert.equal(sw[n]!.bg, 'rgb(14, 147, 132)', `${scheme}: ${n} on TAI's panels is Qwen + Apple's colour`);
     assert.notEqual(sw['ambient-off']!.bg, 'rgb(14, 147, 132)', `${scheme}: off is not the accent`);
     assert.notEqual(sw['elsewhere-on']!.bg, 'rgb(14, 147, 132)', `${scheme}: outside TAI's panels the shared Toggle keeps its own colour`);
+  }
+});
+// v6.8.8 Gate A item 9: the working mode's selected choice in TIA's settings rail wears the rail's tint (the selected card's
+// accent, as the switches above do), in light and dark; outside her panels the same control keeps its own colour. Cause it
+// guards: the fill Segmented's selection read --accent, which in Test Lab is the Hub space's neutral accent. And "How TIA
+// is set up" sits inside the rail at its width, with its four lines (style, working mode, Apple's profile, tools).
+const A9 = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.gatea.working_mode_wears_the_rail_tint_and_the_setup_card_fits',
+  sourceRef: 'TaiWorkingMode → ui Segmented fill; 91-v688-d2.css (.tai-contextual-settings … .ui-segment.is-selected → --card-accent); TaiSetupCard → CapabilityCard; headless Chrome, light and dark' };
+if (r.notRun) notRun(A9, `headless Chrome not available: ${r.notRun}`);
+else proves(A9, () => {
+  assert.equal(r.failed, undefined, r.failed);
+  // A computed colour is rgb(0–255 …) or, from color-mix, color(srgb 0–1 …); the alpha is left out.
+  const lum = (rgb: string) => { const unit = rgb.startsWith('color(') ? 1 : 255; const [R, G, B] = (rgb.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(v => { const c = v / unit; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * R + 0.7152 * G + 0.0722 * B; };
+  const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const scheme of ['light', 'dark'] as const) {
+    const s = r[scheme]!, seg = Object.fromEntries((s.segments ?? []).map(x => [x.name, x]));
+    assert.deepEqual(Object.keys(seg).sort(), ['elsewhere', 'rail'], `${scheme}: both working-mode controls measured`);
+    assert.equal(seg.rail!.border, 'rgb(14, 147, 132)', `${scheme}: in the rail the chosen working mode's edge is Qwen + Apple's colour`);
+    assert.notEqual(seg.elsewhere!.border, 'rgb(14, 147, 132)', `${scheme}: outside her panels it keeps its own colour`);
+    assert.ok(contrast(seg.rail!.color, seg.rail!.bg) >= 7, `${scheme}: the chosen label reads on its tint (${contrast(seg.rail!.color, seg.rail!.bg).toFixed(1)}:1)`);
+    assert.ok(s.setup && s.setupRail && s.setup.left >= s.setupRail.left - 0.5 && s.setup.right <= s.setupRail.right + 0.5, `${scheme}: How TIA is set up fits the rail`);
+    assert.equal(s.setupLines?.length, 4, `${scheme}: four lines`);
+    assert.match(s.setupLines![1]!, /Auto chose Inspection for the last reply/, `${scheme}: the working mode line reads the last turn`);
+    assert.match(s.setupLines![2]!, /^Tool for the last turn/, `${scheme}: Apple's profile reads the last turn`);
   }
 });
 finishEvidenceSuite('v6.8.8 Gate C — Apple Cloud on one line in its card at the rail’s 270 px, light and dark (headless Chrome)');

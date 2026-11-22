@@ -15,6 +15,17 @@
 //     between two letters or digits ("2*3", "snake_case") and when it stands alone between spaces ("3 * 4");
 //   · heading marks: "#" to "######" at the start of a line;
 //   · list marks at the start of a line: "1." / "2)" numbering and "*", "-", "+", "•" bullets.
+// v6.8.8 Gate A (item 8): a reply is spoken as prose. Cause: Ty's "Why does a minor key make the listener feel sadness?"
+// was answered with a numbered markdown list and spoken for 73 s; what U3 left in speech were code marks, quote marks,
+// rule lines and table pipes ("| Model | Price |" is read out). Also removed from speech:
+//   · code marks: backticks ("`npm test`" is said "npm test") and a code fence's own line ("```js");
+//   · a quote mark (">") at the start of a line, and a rule line ("---", "***", "___");
+//   · a markdown link's address whatever it is ("[the guide](/docs/guide)" is "the guide"), and an image's "!";
+// and said as sentences (the map stays monotonic; an added character maps to the written character before it):
+//   · a list item is a sentence: the item's text in order, with a full stop added when it ends without one. Every item is
+//     spoken (nothing is dropped; U3 drops only the marks). A heading is said as written;
+//   · a markdown table row is a sentence: its cells joined by commas, with a full stop ("| Opus | $15 |" → "Opus, $15.");
+//     the separator row ("|---|---|") is not said.
 // Kept (not addresses): "e.g.", "i.e.", "3.5", "Dr. Smith", "node.js", "Next.js" (".js" is no web ending), e-mail
 // addresses (ty@example.com), and words whose ending has a capital letter ("ASP.NET", a missing space as in "done.It").
 import { PERSONA_RECORD } from './personaRecord';
@@ -23,7 +34,7 @@ const ENDINGS = 'com|org|net|edu|gov|mil|int|io|ai|co|dev|app|info|biz|me|tv|fm|
 const URL = /\b(?:https?|ftp):\/\/[^\s<>"'`]+/gi;
 const WWW = /\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s<>"'`]*)?/gi;
 const BARE = new RegExp(`(?<![@\\w./:-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(${ENDINGS})(?![\\w-])(?:\\/[^\\s<>"'\`]*)?`, 'gi');
-const MD_LINK = /\[([^\]\n]{1,300})\]\(\s*<?(?:https?|ftp):\/\/[^)\s]+>?\s*\)/gi;
+const MD_LINK = /\[([^\]\n]{1,300})\]\(\s*<?(?:(?:https?|ftp):\/\/[^)\s]+|[/#.][^)\s]*|[^)\s]*[./][^)\s]*)>?\s*\)/gi;
 const AUTO = /<(?:https?|ftp):\/\/[^>\s]+>/gi;
 /* v6.8.8 Gate T corrective (item 7): source labels were spoken (Ty's Checkpoint P). A single "[W6]" was already removed;
    what was not: several labels in one pair of brackets ("[W6, W3]", "[W1-W3]"), and such a group cut in two by the
@@ -79,6 +90,7 @@ function addressRanges(text: string): Range[] {
   for (const m of text.matchAll(MD_LINK)) {
     const s = m.index!, e = s + m[0].length, words = m[1];
     ranges.push([s, s + 1], [s + 1 + words.length, e]); taken.push([s, e]);
+    if (text[s - 1] === '!') ranges.push([s - 1, s]);   // an image: ![the words](address)
   }
   const address = (s: number, e: number) => {
     // a lead-in that only pointed at the address goes with it ("available at example.com." → "available.")
@@ -104,6 +116,11 @@ function addressRanges(text: string): Range[] {
 const EMPHASIS = /[*_]+/g;
 const HEADING = /^[ \t]*#{1,6}[ \t]+/gm;
 const LIST_MARK = /^[ \t]*(?:\d{1,2}[.)]|[-*+•])[ \t]+(?=\S)/gm;
+// v6.8.8 Gate A (item 8): code, quote and rule marks.
+const FENCE_LINE = /^[ \t]*(?:```|~~~)[^\n]*(?:\n|$)/gm;
+const RULE_LINE = /^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*(?:\n|$)/gm;
+const QUOTE_MARK = /^[ \t]*(?:>[ \t]?)+/gm;
+const BACKTICKS = /`+/g;
 const wordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c);
 const blank = (c: string | undefined) => c === undefined || /\s/.test(c);
 /** v6.8.8 U3 (item 6): emphasis marks, heading marks and list marks, as ranges of the written text. */
@@ -111,6 +128,7 @@ function markRanges(text: string): Range[] {
   const r: Range[] = [];
   for (const m of text.matchAll(HEADING)) r.push([m.index!, m.index! + m[0].length]);
   for (const m of text.matchAll(LIST_MARK)) r.push([m.index!, m.index! + m[0].length]);
+  for (const re of [FENCE_LINE, RULE_LINE, QUOTE_MARK, BACKTICKS]) for (const m of text.matchAll(re)) r.push([m.index!, m.index! + m[0].length]);
   for (const m of text.matchAll(EMPHASIS)) {
     const s = m.index!, e = s + m[0].length, before = text[s - 1], after = text[e];
     if (wordChar(before) && wordChar(after)) continue;   // 2*3, snake_case
@@ -128,6 +146,62 @@ function tidyRanges(text: string): Range[] {
   for (const m of text.matchAll(/[,;:](?=[ \t]*[.!?])/g)) r.push([m.index!, m.index! + 1]);
   for (const m of text.matchAll(/^[ \t]+/gm)) r.push([m.index!, m.index! + m[0].length]);
   return r;
+}
+
+/* v6.8.8 Gate A (item 8): list items and table rows said as sentences. Works on the cleaned text and its map; each edit
+   replaces [s, e) of the cleaned text with `put`, whose characters map to the written character before the edit (or the
+   first one), so the map never goes backwards and "what you heard" stays a prefix of the reply as written. */
+interface Edit { s: number; e: number; put: string }
+function applyEdits(text: string, map: number[], edits: Edit[]): { text: string; map: number[] } {
+  if (!edits.length) return { text, map };
+  edits.sort((a, b) => a.s - b.s);
+  let out = '', i = 0; const m2: number[] = [];
+  for (const ed of edits) {
+    if (ed.s < i) continue;
+    for (; i < ed.s; i++) { out += text[i]; m2.push(map[i]); }
+    const anchor = ed.s > 0 ? map[ed.s - 1] : map[0];
+    for (const c of ed.put) { out += c; m2.push(anchor); }
+    i = ed.e;
+  }
+  for (; i < text.length; i++) { out += text[i]; m2.push(map[i]); }
+  m2.push(map[text.length]);
+  return { text: out, map: m2 };
+}
+const TABLE_ROW = /^[ \t]*\|(.*)\|[ \t]*$/gm;
+const ENDS_SENTENCE = /[.!?:;,…]["'”’)\]]*$/;
+function sentenceEdits(text: string, map: number[], items: ReadonlyArray<readonly [number, number]>): Edit[] {
+  const edits: Edit[] = [];
+  for (const m of text.matchAll(TABLE_ROW)) {
+    const ls = m.index!, le = ls + m[0].length;
+    const cells: Array<[number, number]> = [];
+    let cs = text.indexOf('|', ls) + 1;
+    for (let k = cs; k <= le; k++) {
+      if (k < le && text[k] !== '|') continue;
+      let a = cs, b = k; while (a < b && /\s/.test(text[a])) a++; while (b > a && /\s/.test(text[b - 1])) b--;
+      if (b > a) cells.push([a, b]);
+      cs = k + 1;
+    }
+    if (!cells.length || cells.every(([a, b]) => /^:?-+:?$/.test(text.slice(a, b)))) {   // the separator row, or nothing to say
+      edits.push({ s: ls, e: text[le] === '\n' ? le + 1 : le, put: '' }); continue;
+    }
+    edits.push({ s: ls, e: cells[0][0], put: '' });
+    for (let k = 1; k < cells.length; k++) edits.push({ s: cells[k - 1][1], e: cells[k][0], put: ', ' });
+    const [, end] = cells[cells.length - 1];
+    edits.push({ s: end, e: le, put: ENDS_SENTENCE.test(text.slice(0, end)) ? '' : '.' });
+  }
+  // A list item that ends without a stop gets one: the last character said on a line that was written as a list item.
+  if (!items.length) return edits;
+  const taken = (k: number) => edits.some(ed => k >= ed.s && k < ed.e);
+  for (let k = 0; k < text.length; k++) {
+    if (/\s/.test(text[k]) || !/^[ \t]*(?:\n|$)/.test(text.slice(k + 1, k + 200)) || taken(k)) continue;
+    if (!items.some(([a, b]) => map[k] >= a && map[k] < b)) continue;
+    if (!ENDS_SENTENCE.test(text.slice(0, k + 1))) edits.push({ s: k + 1, e: k + 1, put: '.' });
+  }
+  return edits;
+}
+/** The written lines that are list items: [start, end) of each, without its new line. */
+function itemLines(original: string): Array<[number, number]> {
+  return [...original.matchAll(LIST_MARK)].map(m => { const nl = original.indexOf('\n', m.index!); return [m.index!, nl < 0 ? original.length : nl]; });
 }
 
 /* v6.8.8 Gate T corrective (item 2): she said her name letter by letter ("T-I-A", Ty's check on 245a4f8c). Cause: the
@@ -160,6 +234,7 @@ export function speakable(text: string): Speakable {
     const b = cut(a.text, tidyRanges(a.text));
     cleaned = { text: b.text, map: b.map.map(i => a.map[i]) };
   }
+  cleaned = applyEdits(cleaned.text, cleaned.map, sentenceEdits(cleaned.text, cleaned.map, itemLines(original)));
   const said = sayName(cleaned.text, cleaned.map);
   return { text: said.text, original, map: said.map, changed: said.text !== original };
 }

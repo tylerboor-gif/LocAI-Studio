@@ -22,6 +22,7 @@ import { sliceChars } from '../context/budget';
 import { packContextExact } from '../context/appleCounts';
 import { nowLine, shortNowLine } from '../now';
 import { APPLE_EXIT_LINE, CONTINUED_TURN_LINE } from '../router/conversation';
+import { PERSONA_RECORD } from '../personaRecord';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
@@ -82,6 +83,18 @@ export const NO_TOOLS_LINE = 'Answer Ty\'s question directly from what you know.
 /** The sentence a turn with no tools carries. v6.8.8 P1b (item 1): it also closes the light profile's fixed instructions
  *  (that profile declares the session's tools, so the tool set is one for the session, and refuses every call). */
 export const NO_TOOLS_NEEDED_LINE = 'Answer directly. No tools are needed for this.';
+/* v6.8.8 Gate A (item 4): "Who are you?" was answered "I am an AI developed by Apple." Cause, from the instructions the
+   light profile really carries: the persona names her once, in its opening identity sentence, and its very next paragraph
+   says "You run on Apple's on-device model on this Mac". Nothing told the model what to say when it is asked about
+   itself, so its built-in answer won. The late-decision path is not the cause: a late decision lets Apple's answer go
+   ahead with these same instructions, as a decision for Apple does. The answer to a question about her is now stated,
+   as the last line of her instructions before the no-tools sentence (and of the tool profile's and the two sessions'),
+   and Apple's evaluation "Carries a conversation" asks it with these exact instructions (cases i01 to i03). */
+export const APPLE_IDENTITY_LINE = `If Ty asks who or what you are, you are ${PERSONA_RECORD.writtenName}, LocAI's assistant, and you say so. Apple's on-device model is only what you run on: never say you are Apple's AI or that Apple developed you.`;
+/** The instructions an Apple session is opened with: the persona, then the identity line. */
+export const appleInstructions = (personaText: string) => `${personaText}\n\n${APPLE_IDENTITY_LINE}`;
+/** The light profile's fixed instructions: the light persona, the identity line, the no-tools sentence. */
+export const appleLightInstructions = (lightPersonaText: string) => `${appleInstructions(lightPersonaText)}\n\n${NO_TOOLS_NEEDED_LINE}`;
 /* v6.8.8 P1b (item 1) — one Apple session per conversation, with profiles.
    Cause: this brain kept two native sessions per conversation, one with the tools and a tool-less light one, and each
    was caught up on the other's turns by re-sending them as text. On Ty's Mac (afm-3 on d41f15ae, TAI's real size) one
@@ -201,7 +214,10 @@ interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; 
   note?: string; answered?: boolean; openedWhy?: 'first' | 'note' | 'instructions' | 'tools';
   /** v6.8.8 P1b (item 1): this session runs the light and tool profiles (LocAI Senses said "native"), and the light
    *  profile's instructions it was opened with. */
-  profiles?: boolean; lightInstructions?: string }
+  profiles?: boolean; lightInstructions?: string;
+  /** v6.8.8 Gate A (item 6): LocAI Senses takes the light profile's line for one turn (`lightTurnLine`), so the hand-up
+   *  offer is a line of that turn's instructions and never of a prompt the history keeps. */
+  turnLine?: boolean }
 
 /** v6.8.8 U3 (item 4b): a light turn's prompt, as one pure function, so the probe part `light-facts` asks Apple's model
  *  with exactly the prompt a light turn sends. Parts in order; empty ones are left out; Ty's words come last. */
@@ -245,7 +261,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     try { await invoke('senses', 'appleModel', 'prewarm', { sessionId: s.id }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
   };
   const closeSlot = async (s: AppleSlot) => {
-    const id = s.id; s.id = null; s.hash = ''; s.personaHash = ''; s.instructions = ''; s.tools = NO_TOOLS; s.profiles = false; s.lightInstructions = undefined;
+    const id = s.id; s.id = null; s.hash = ''; s.personaHash = ''; s.instructions = ''; s.tools = NO_TOOLS; s.profiles = false; s.lightInstructions = undefined; s.turnLine = false;
     if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
   };
   let replySeq = 0, lastReply: AppleReplyRef | null = null;
@@ -387,10 +403,17 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // v6.8.7.4 Gate 1: a light turn carries no full date line, scope line or conversation guidance (its session has no
       // tools to scope; the hand-up line and Ty's words say what to answer); a short date line only when the
       // owner's words are about a date or time; another working state's guidance stays.
+      /* v6.8.8 Gate A (item 6): "thanks" still came back as the hand-up word after the Gate T corrective took unused
+         replies out of Apple's history. Cause: the offer itself was written into every ordinary turn's prompt, and
+         prompts are history, so a turn that was not offered a hand-up still read the offer in the turns before it.
+         In a profile session the offer is now a line of the light profile's instructions for that turn only
+         (LocAI Senses `lightTurnLine`); the prompt, and so the history, never carries it. Without the profiles, or on
+         a LocAI Senses build that does not take the line, the prompt carries it as before. */
+      const exitInInstructions = profiled && isLight && !!s.turnLine && !!context.appleExit;
       const prompt = isLight
-        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, appleExit: !!context.appleExit }, userText)
+        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, appleExit: !!context.appleExit && !exitInInstructions }, userText)
         : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}Ty says: ${userText}`;
-      const requestBudget = estimateAppleRequest({ prompt, instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
+      const requestBudget = estimateAppleRequest({ prompt, instructions: exitInInstructions ? `${instructions}\n\n${APPLE_EXIT_LINE}` : instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
       markTurn(context.currentTurnId, 'appleRequestStart');
@@ -405,7 +428,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       let alive = false;
       const watchdog = profiled ? setTimeout(() => { if (!alive) { profileSilent = true; ac.abort(); } }, opts.profileFirstWordMs ?? PROFILE_FIRST_WORD_MS) : undefined;
       const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number; profileSwitched?: boolean; guardrails?: string }>(
-        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, replyKey, stream: profiled || !!context.onText, ...(profiled ? { profile: profileName } : {}),
+        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, replyKey, stream: profiled || !!context.onText, ...(profiled ? { profile: profileName } : {}), ...(exitInInstructions ? { lightTurnLine: APPLE_EXIT_LINE } : {}),
           ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
         { signal: ac.signal, deadlineMs: 60000, onChunk: (c) => { alive = true; const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal: ac.signal })
         .finally(() => { clearTimeout(watchdog); signal.removeEventListener('abort', onAbort); });
@@ -413,7 +436,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       const switched = profiled ? result.profileSwitched === true : lastProfileName != null && lastProfileName !== profileName;
       lastProfileName = profileName;
       const appleProfile = { session: profiled ? 'profiles' as const : 'sessions' as const, name: profileName, switched, guardrails: result.guardrails ?? openedGuardrails ?? 'default',
-        ...(!profiled && (profilesNotRun ?? profilesStopped) ? { notRun: (profilesNotRun ?? profilesStopped)! } : {}), ...(forced.toolProfile ? { lightRefusedATool: true } : {}) };
+        ...(!profiled && (profilesNotRun ?? profilesStopped) ? { notRun: (profilesNotRun ?? profilesStopped)! } : {}), ...(forced.toolProfile ? { lightRefusedATool: true } : {}),
+        ...(context.appleExit ? { handUpOffer: exitInInstructions ? 'instructions' as const : 'prompt' as const } : {}) };
       const ownBefore = seen.ownReplyAfter, sawBefore = context.currentTurnId ? seen.ids.has(context.currentTurnId) : true;
       markAppleSupplied(seen, catchUpDetail, context.currentTurnId); s.answered = true;
       const ref: AppleReplyRef = { sessionId: sessionId ?? '', key: replyKey, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}) };
@@ -511,7 +535,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     // light persona (not told it may ask LocAI to look things up) and the no-tools sentence.
     const askProfiles = s.kind === 'tools' && wantProfiles();
     const lightPersona = askProfiles ? personaFor(manifest, behaviorText, facts?.filter(f => f.id !== 'lc.tools'), note) : null;
-    const lightInstructions = lightPersona ? `${lightPersona.text}\n\n${NO_TOOLS_NEEDED_LINE}` : undefined;
+    const lightInstructions = lightPersona ? appleLightInstructions(lightPersona.text) : undefined;
+    const instructionText = appleInstructions(persona.text);
     const tools = s.kind === 'light' ? NO_TOOLS : currentTools(), wanted = `${persona.hash}|${tools.hash}${lightPersona ? `|profiles:${lightPersona.hash}` : ''}`;
     lastBehavior = behaviorText; lastNote = note;
     if (s.id && s.hash === wanted) return false;
@@ -521,7 +546,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     const c = closes;
     const id = `${opts.sessionPrefix ?? 'tai'}-${s.kind === 'light' ? 'light-' : ''}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const permissive = sessionGuardrails !== 'default';
-    const { result } = await invoke<{ guardrails?: string; workingProfile?: string; profiles?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, workingLine: workingGuidance(openingWorkingMode()), ...(permissive ? { guardrails: sessionGuardrails } : {}),
+    const { result } = await invoke<{ guardrails?: string; workingProfile?: string; profiles?: string; turnLine?: boolean }>('senses', 'appleModel', 'open', { sessionId: id, instructions: instructionText, workingLine: workingGuidance(openingWorkingMode()), ...(permissive ? { guardrails: sessionGuardrails } : {}),
       ...(askProfiles ? { profiles: true, lightInstructions } : {}),
       ...(tools.decls.length ? { tools: tools.decls, ...(opts.toolDeadlineMs ? { toolDeadlineMs: opts.toolDeadlineMs } : {}) } : {}) }, { signal, deadlineMs: 15000, trace: false });
     // The mode is what LocAI Senses says it opened, never what was asked. Asking for Permissive from a build that cannot
@@ -535,10 +560,10 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       throw new AppleUnavailable('unknown', 'The Apple session was closed while it opened.');
     }
     s.seen.ids.clear(); s.seen.ownReplyAfter = null;   // a new native session has no transcript: the next turn catches it up
-    s.id = id; s.hash = wanted; s.personaHash = persona.hash; s.instructions = persona.text; s.tools = tools; s.note = note; s.answered = false; s.nativeProfile = result?.workingProfile === 'native-dynamic-profile'; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
+    s.id = id; s.hash = wanted; s.personaHash = persona.hash; s.instructions = instructionText; s.tools = tools; s.note = note; s.answered = false; s.nativeProfile = result?.workingProfile === 'native-dynamic-profile'; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
     if (s.kind === 'tools') {
       // What LocAI Senses says it opened, never what was asked.
-      s.profiles = askProfiles && result?.profiles === 'native'; s.lightInstructions = s.profiles ? lightInstructions : undefined;
+      s.profiles = askProfiles && result?.profiles === 'native'; s.lightInstructions = s.profiles ? lightInstructions : undefined; s.turnLine = s.profiles && result?.turnLine === true;
       profilesNotRun = s.profiles ? null : askProfiles ? profilesNotRunReason(result?.profiles) : profilesStopped;
     }
     // v6.8.7.4 Gate 1: every (re)open is prewarmed at once, never awaited by the turn that opened it.

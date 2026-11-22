@@ -297,7 +297,7 @@ export interface TaiTurnRoute {
    *  and session, the model's own time), with the size of what it was asked with and the guardrails it ran under. For
    *  naming where the in-app decision's extra second goes; `preScreen` is only ever 'follow-up' from P1b on (state). */
   decisionAlongside?: Array<'apple-answer' | 'qwen-head-start' | 'summary'>;
-  decisionParts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string };
+  decisionParts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string; /** Gate A (item 7): what else Apple's model was doing while it decided */ appleRepliesAtStart?: number; appleRepliesAtEnd?: number; appleRepliesEndedDuring?: number; appleRepliesBegunDuring?: number; otherAppleCallsAtStart?: number };
   /** v6.8.8 P1b (item 4): the typed decision calls this a question about Ty's own things (intent memory) and nothing was
    *  recalled for it, so a reply that says so, or asks him, stood: no non-answer escalation, no cloud. */
   ownThings?: boolean;
@@ -307,7 +307,10 @@ export interface TaiTurnRoute {
    *  it in this conversation. `guardrails`: what the session ran under, as LocAI Senses reported it. */
   appleProfile?: { session: 'profiles' | 'sessions'; name: 'light' | 'tool'; switched: boolean; guardrails: string; notRun?: string;
     /** The light profile's hook refused a tool call, so this turn ran again in the tool profile. */
-    lightRefusedATool?: boolean };
+    lightRefusedATool?: boolean;
+    /** v6.8.8 Gate A (item 6): where this turn's hand-up offer was placed: a line of the light profile's instructions
+     *  for this turn (never kept in Apple's history), or the prompt (kept). Absent on a turn not offered a hand-up. */
+    handUpOffer?: 'instructions' | 'prompt' };
   /** v6.8.8 P1b (item 5): the working state this turn's reply ran in (Auto's pick from the turn's state, or Ty's pin). */
   workingState?: string;
   /** v6.8.7.4 D1.1: `path` is the floor's reading of the turn (`light`: LocAI's own rule sent it straight to Apple);

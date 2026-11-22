@@ -345,7 +345,26 @@ export function __resetDiscoveriesForTests(): void { cache = []; save([]); try {
 
 // ── Gate E — the portable Qualification Packet ────────────────────────────
 export type PacketSurface = Extract<ModelSurface, 'interact' | 'projects' | 'roundtable' | 'hub'>;
-export interface PacketFact { value: string | number | null; status: 'known' | 'unknown'; source?: string }
+export interface PacketFact {
+  value: string | number | null; status: 'known' | 'unknown'; source?: string;
+  /* v6.8.8 Gate A (TIA prepares the packet, analyst/packet.ts) — optional, so every older packet reads as before. */
+  /** who filled it: TIA from her web lookup, or Ty by hand */
+  by?: 'tia' | 'ty';
+  /** the page the value was read from, its title, and when LocAI read it (epoch ms) */
+  sourceUrl?: string; sourceTitle?: string; fetchedAt?: number;
+  /** the value as the page states it ("$2.00 per 1M input tokens"), when `value` is the number taken from it */
+  stated?: string;
+  /** every page read for this fact, kept for "unknown after looking" */
+  pagesRead?: string[];
+  /** when TIA looked (epoch ms) */
+  lookedAt?: number;
+  /** a price TIA found: kept here, NOT as the value, until Ty confirms it (status stays 'unknown' until then) */
+  candidate?: { stated: string; amount?: number; sourceUrl: string; sourceTitle: string; fetchedAt: number };
+  /** when Ty confirmed a price TIA found (epoch ms) */
+  confirmedAt?: number;
+}
+export const PRICE_FIELDS: readonly PacketField[] = ['pricing.input', 'pricing.output', 'pricing.cachedInput', 'pricing.tools'];
+export const isPriceField = (f: string): boolean => (PRICE_FIELDS as readonly string[]).includes(f);
 export const PACKET_FIELDS = [
   'modalities.input', 'modalities.output', 'limits.context', 'limits.maxOutput', 'reasoning.effortLevels', 'reasoning.defaultEffort',
   'thinking', 'temperature', 'tools.functionCalling', 'tools.structuredOutput', 'tools.hosted', 'transport.restrictions',
@@ -421,6 +440,28 @@ export function updatePacketFact(packetId: string, field: PacketField, fact: Pac
   savePackets(loadPackets().map(p => p.id !== packetId ? p : { ...p, facts: { ...p.facts, [field]: fact }, updatedAt: Date.now(),
     state: Object.values({ ...p.facts, [field]: fact }).every(f => f.status === 'known') ? 'researched' : p.state }));
 }
+/** v6.8.8 Gate A — Ty confirms prices TIA found (Confirm on the New models card). Each named price field that holds a
+ *  candidate becomes known, with its page and the date he confirmed it. A field without a candidate is left as it is.
+ *  Returns the fields confirmed. Nothing downstream reads a candidate as a price: only this makes one known. */
+export function confirmPacketPrices(packetId: string, fields: readonly PacketField[] = PRICE_FIELDS, now = Date.now()): PacketField[] {
+  const p = loadPackets().find(x => x.id === packetId);
+  if (!p) return [];
+  const done: PacketField[] = [];
+  const facts = { ...p.facts };
+  for (const f of fields) {
+    const c = isPriceField(f) ? facts[f]?.candidate : undefined;
+    if (!c || facts[f].status === 'known') continue;
+    const when = new Date(now).toISOString().slice(0, 10), read = new Date(c.fetchedAt).toISOString().slice(0, 10);
+    facts[f] = { ...facts[f], value: c.amount ?? c.stated, stated: c.stated, status: 'known', by: 'tia', sourceUrl: c.sourceUrl, sourceTitle: c.sourceTitle, fetchedAt: c.fetchedAt, confirmedAt: now,
+      source: `${c.sourceTitle || c.sourceUrl} (${c.sourceUrl}), read ${read}; confirmed by Ty ${when}` };
+    done.push(f);
+  }
+  if (done.length) savePackets(loadPackets().map(x => x.id !== packetId ? x : { ...x, facts, updatedAt: now, state: Object.values(facts).every(f => f.status === 'known') ? 'researched' : x.state }));
+  return done;
+}
+/** Prices TIA found that are waiting for Ty to confirm. */
+export const unconfirmedPrices = (p: QualificationPacket | undefined): PacketField[] => p ? PRICE_FIELDS.filter(f => p.facts[f]?.status !== 'known' && !!p.facts[f]?.candidate) : [];
+
 /** Canonical packet drafts are durable per destination; reopening never overwrites edits. */
 export function openPacketDraft(packetId:string,surface:PacketSurface,now=Date.now()):QualificationPacket {
   const list=loadPackets(),p=list.find(p=>p.id===packetId);if(!p)throw new Error('Qualification packet is unavailable. Retry from discovery.');

@@ -14,14 +14,27 @@ import { effectiveRestrictions } from '../sourcePolicy';
 import { deliveredText } from '../brains/appleBrain';
 import { scheduleHandoverNote } from './handoverNote';
 import { summaryToSave, takeRollingSummary } from './rollingSummary';
+import { isEchoOfReply, lastReplyBefore, echoStats } from './echo';
 
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
-/** What the noticer is given: each turn's delivered words, and whether a private source touched it. */
-export function endedSession(s: TaiSessionV1): EndedSession {
+type EndedTurn = EndedSession['turns'][number];
+/** Each turn's delivered words, and whether a private source touched it (every turn, echoes included). */
+function endedTurns(s: TaiSessionV1): EndedTurn[] {
   const eff = effectiveRestrictions(s.turns);
-  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(),
-    turns: s.turns.map(t => ({ id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length ? { restricted: true } : {}) })).filter(t => t.text) };
+  return s.turns.map(t => ({ id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length ? { restricted: true } : {}) })).filter(t => t.text);
+}
+/** v6.8.7.5 Gate A (item 5): the user turns that are TIA's previous reply heard back (echo.ts), by id. */
+export function echoTurnIds(turns: ReadonlyArray<Pick<EndedTurn, 'id' | 'role' | 'text'>>): Set<string> {
+  const out = new Set<string>();
+  let reply: string | null = null;
+  for (const t of turns) { if (t.role === 'assistant') reply = t.text; else if (isEchoOfReply(t.text, reply)) out.add(t.id); }
+  return out;
+}
+/** What the noticer is given: each turn's delivered words, and whether a private source touched it. A user turn that is
+ *  her own reply heard back (an echo) is left out: it is not Ty's, so nothing is noticed from it (Gate A, item 5). */
+export function endedSession(s: TaiSessionV1, turns: EndedTurn[] = endedTurns(s), echo: ReadonlySet<string> = echoTurnIds(turns)): EndedSession {
+  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(), turns: turns.filter(t => !echo.has(t.id)) };
 }
 
 export interface MemoryObserverDeps { learn?: typeof learnFromTurn; used?: typeof memoryUsed; correct?: typeof memoryCorrect; ended?: typeof memorySessionEnded; active?: typeof memorySessionActive;
@@ -43,7 +56,9 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         if (sent.has(s.sessionId)) return;
         sent.add(s.sessionId); if (sent.size > 50) sent.delete(sent.values().next().value!);
         // Decision J (Checkpoint A): the rolling summary made during the conversation is what gets saved, when it may be.
-        const closed = endedSession(s), rolling = summaryToSave(takeRollingSummary(), closed.turns);
+        const all = endedTurns(s), echo = echoTurnIds(all);
+        echoStats.ended += echo.size;
+        const closed = endedSession(s, all, echo), rolling = summaryToSave(takeRollingSummary(), all, undefined, echo);
         const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;
         later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) { await ended(session); void handover().catch(() => undefined); } });
         return;
@@ -66,6 +81,11 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
          reinforcement, and now a correction (sessionStartedAt) from a scripted conversation are refused there. */
       if ((e.type !== 'user.final' && e.type !== 'user.typed') || seen.has(e.turnId)) return;
       seen.add(e.turnId); if (seen.size > 500) seen.delete(seen.values().next().value!);
+      /* v6.8.7.5 Gate A (item 5): her own reply heard back is not Ty's turn. Cause (Ty's check, echo cancellation off):
+         the reply came back as his turn 1.6 s after it played and was noticed as his commitment. An echo of her last
+         reply (echo.ts: measured word-order overlap, not a word list) is not learned from and does not decide a used
+         memory; that waits for his own next turn. Counted, never kept as text. */
+      if (isEchoOfReply(e.text, lastReplyBefore(s.turns, e.turnId, deliveredText))) { echoStats.live++; return; }
       const text = e.text, was = pending; pending = null;
       if (was) {
         const c = correctionOf(text);

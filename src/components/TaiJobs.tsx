@@ -98,5 +98,5 @@ export function TaiJobsBadge({ queue = taiJobs }: { queue?: JobQueue }) {
   useJobs(queue);
   const n = unseenJobs(queue);
   if (!n) return null;
-  return <span className="tai-jobs-badge" data-tai-jobs-badge role="status" aria-label={`${n} finished ${n === 1 ? 'job' : 'jobs'} to look at in TAI Activity`} title={`${n} finished ${n === 1 ? 'job' : 'jobs'} to look at in TAI Activity`}>{n}</span>;
+  return <span className="tai-jobs-badge" data-tai-jobs-badge role="status" aria-label={`${n} finished ${n === 1 ? 'job' : 'jobs'} to look at in TIA Activity`} title={`${n} finished ${n === 1 ? 'job' : 'jobs'} to look at in TIA Activity`}>{n}</span>;
 }

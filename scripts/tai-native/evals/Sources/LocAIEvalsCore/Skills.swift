@@ -233,7 +233,13 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
     case "carries-conversation":
         // v6.8.7.3 D1: the earlier turns are fixed; only the reply to the owner's latest message is the model's.
         let q = (s["question"] as? String) ?? ""
-        let a = try await subject.answer(threadPrompt(s), instructions: (ds.raw["instructions"] as? String) ?? TAI_INSTRUCTIONS, turns: [], prewarm: false)
+        // v6.8.8 Gate A (item 4): an identity case (kind "identity") is asked as a light turn is (its own prompt) with Apple's
+        // light profile's real instructions when the app handed them in, else the dataset's stand-in closed with the
+        // identity line. Every other case is asked as before.
+        let base = (ds.raw["instructions"] as? String) ?? TAI_INSTRUCTIONS
+        let identity = ((s["kind"] as? String) ?? "") == "identity"
+        let instr = identity ? (c.appleLight ?? "\(base)\n\n\((ds.raw["identityLine"] as? String) ?? "")") : base
+        let a = try await subject.answer(identity ? ((s["prompt"] as? String) ?? q) : threadPrompt(s), instructions: instr, turns: [], prewarm: false)
         let why = threadVerdict(a, s, nonAnswer: (ds.raw["nonAnswer"] as? [String]) ?? [])
         out.row = Row(id: id, input: q, expected: (s["expected"] as? String) ?? "an answer that follows the conversation", actual: why.map { "\($0): \(a.text)" } ?? a.text, pass: why == nil, grade: why == nil ? "good" : "wrong", ms: a.totalMs)
         out.row.timing = timingOf(a)

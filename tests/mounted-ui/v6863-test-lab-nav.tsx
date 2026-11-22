@@ -29,7 +29,8 @@ const settle = async (ms = 60) => { await act(async () => { await new Promise(r 
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
 
 provesStatic({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.retired_ids_and_deep_links_map', sourceRef: 'utils/tai/hostBridge resolveTestLabView / settingsAreaFor / TAI_SETTINGS_VIEWS' }, () => {
-  assert.deepEqual(TAI_SETTINGS_VIEWS.map(v => v.name), ['Today', 'TAI Voice', 'What TIA can do', 'TAI Activity', 'What TIA may do without asking', 'Native capabilities', 'Desk Lab']);
+  /* v6.8.8 Gate A item 9 (Ty's ruling, 11-22): her spaces read TIA; it replaces Gate T's "places keep TAI". */ 
+  assert.deepEqual(TAI_SETTINGS_VIEWS.map(v => v.name), ['Today', 'TIA Voice', 'What TIA can do', 'TIA Activity', 'What TIA may do without asking', 'Native capabilities', 'Desk Lab']);
   assert.equal(resolveTestLabView('tai-diagnostics'), null, 'v6.8.7.2 D9: TAI Diagnostics is retired; its links open Decision Lab › Health (insights/labNav)');
   assert.equal(resolveTestLabView('tai-desk-lab'), 'tai-desk-lab');
   assert.equal(resolveTestLabView('tai-tuning'), 'tai-voice', 'the retired TAI Tuning pill lands on TAI Voice');
@@ -48,7 +49,8 @@ await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.header_pills_o
   try {
     await act(async () => root.render(page())); await settle(150);
     const nav = host.querySelector('.studio-banner [data-page-header-nav="test-lab"]')!;
-    assert.deepEqual([...nav.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent), ['TAI Companion', 'Today', 'TAI Voice', 'What TIA can do', 'TAI Activity', 'What TIA may do without asking', 'Native capabilities', 'Desk Lab'] /* v6.8.7.4 Gate 6: Today first, and the one page of what TAI may do without asking */);
+    /* v6.8.8 Gate A item 9 (Ty's ruling, 11-22): her spaces read TIA; it replaces Gate T's "places keep TAI". */ 
+    assert.deepEqual([...nav.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent), ['TIA Companion', 'Today', 'TIA Voice', 'What TIA can do', 'TIA Activity', 'What TIA may do without asking', 'Native capabilities', 'Desk Lab'] /* v6.8.7.4 Gate 6: Today first, and the one page of what TAI may do without asking */);
     assert.equal(nav.querySelector('[aria-selected="true"]')!.getAttribute('data-tl-experiment'), 'tai-voice', 'saved "TAI Tuning" opens TAI Voice');
     assert.equal(nav.querySelectorAll('[aria-selected="true"]').length, 1);
     assert.ok(!/TAI Tuning|Personality|Appearance|planned/i.test(nav.textContent!), 'retired and placeholder pills are gone');

@@ -114,7 +114,7 @@ await provesAsync({ ...C, id: 'v688.p1b.one_session_answers_light_and_tool_turns
     assert.match(t1.last.prompt, /Working state: conversation\./, 'the working line rides in the prompt');
     const t2 = await c.turn('u2', 'thanks, that helps', { light: true, appleExit: true });
     assert.equal(t2.last.sessionId, open.sessionId, 'the light turn runs in the same session'); assert.equal(t2.last.profile, 'light');
-    assert.deepEqual(t2.route.appleProfile, { session: 'profiles', name: 'light', switched: true, guardrails: 'default' });
+    assert.deepEqual(t2.route.appleProfile, { session: 'profiles', name: 'light', switched: true, guardrails: 'default', handUpOffer: 'prompt' });   // Gate A (item 6): the record now says where the hand-up offer was placed (this stand-in does not take the turn line)
     assert.doesNotMatch(t2.last.prompt, /sidechain|Earlier in this conversation/, 'no catch-up text for a turn this same session answered');
     const t3 = await c.turn('u3', 'nice', { light: true });
     assert.equal(t3.route.appleProfile?.switched, false, 'light after light: no switch'); assert.equal(t3.last.profile, 'light');

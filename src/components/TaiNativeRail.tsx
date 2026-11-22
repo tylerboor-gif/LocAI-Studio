@@ -171,8 +171,8 @@ export function AppleAssistIndicator() {
 export function TaiRailStatus({ onOpenDiagnostics }: { onOpenDiagnostics?: () => void }) {
   useEffect(() => { startStallMonitor(); }, []);
   return (
-    <section className="tn-rail tn-rail-status" data-tai-rail-status aria-label="TAI native status">
-      <header className="tn-head"><h3>TAI native</h3><StallBadge /></header>
+    <section className="tn-rail tn-rail-status" data-tai-rail-status aria-label="TIA native status">
+      <header className="tn-head"><h3>TIA native</h3><StallBadge /></header>
       <AppleAssistIndicator />
       <p className="tai-fine tn-moved">
         {onOpenDiagnostics ? <Button variant="quiet" size="sm" data-open-diagnostics onClick={onOpenDiagnostics}>Model health is in the Decision Lab</Button> : 'Model health is in the Decision Lab.'}

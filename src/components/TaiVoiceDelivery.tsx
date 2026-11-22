@@ -21,11 +21,14 @@ export function TaiVoiceDelivery({ voiceId }: { voiceId?: string | null }) {
   const state = qwen ? ready?.state ?? 'unknown' : 'apple';
   /* v6.8.6.4 Gate 5: a Surface sized to its content in the TAI Voice side column; Toggle and Select from the shared blocks. */
   return <Surface className="tai-voice-delivery" aria-labelledby="tai-voice-delivery-h" data-tai-voice-delivery>
-    <SurfaceHead id="tai-voice-delivery-h" title="How TIA speaks" help="Speed applies from TIA’s next sentence, in every voice." />
+    <SurfaceHead id="tai-voice-delivery-h" title="How TIA speaks" help="How fast she talks, and whether her voice is ready." />
     <label className="tai-voice-speed" data-tai-voice-speed={p.speed}>
       <span>Speed <output>{p.speed.toFixed(2).replace(/0$/, '')}×</output></span>
-      <input type="range" aria-label="TIA’s speaking speed" min={SPEED_MIN} max={SPEED_MAX} step={0.05} value={p.speed} onChange={e => saveTtsPrefs({ speed: Number(e.target.value) })} />
+      <input type="range" aria-label="TIA’s speaking speed" aria-describedby="tai-voice-speed-help" min={SPEED_MIN} max={SPEED_MAX} step={0.05} value={p.speed} onChange={e => saveTtsPrefs({ speed: Number(e.target.value) })} />
       <span className="tai-voice-speed-scale" aria-hidden><span>0.75×</span><span>1×</span><span>1.5×</span></span>
+      {/* v6.8.8 Gate A item 9: Speed's own help line. Checked in code: an Apple voice takes it as its rate, and a Pocket or
+          other generated voice as LocAI Voice's time-stretch (speechVoiceFields → the launcher's speak → playAudio's speed). */}
+      <span className="ui-setting-help" id="tai-voice-speed-help" data-tai-voice-speed-help>Applies to every voice, Pocket voices included, from TIA’s next sentence.</span>
     </label>
     {p.speed !== 1 && <Button size="sm" variant="quiet" onClick={() => saveTtsPrefs({ speed: 1 })}>Reset to 1×</Button>}
     <SettingRow label="TIA’s voice" help={<span className="tai-voice-ready" data-tai-voice-ready={state}><span className="tai-chip" data-state={state === 'ready' || state === 'apple' ? 'ready' : state === 'warming' || state === 'cold' || state === 'loaded' ? 'checking' : state === 'unavailable' ? 'failed' : 'unknown'}>{qwen ? voiceReadinessLabel(ready) : 'Ready (Apple voice)'}</span></span>}

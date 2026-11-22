@@ -10,6 +10,10 @@ import { standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } f
 import { closeLoop, MAX_SUGGESTIONS, type Suggestion } from '../utils/tai/standing/board';
 import { acceptSuggestion, dismissSuggestionKind, lastBeat, subscribeBeat } from '../utils/tai/standing/live';
 import type { BriefSection, MorningBrief } from '../utils/tai/triggers/brief';
+import { evidenceLabel, openProposals, type Finding, type FindingAction } from '../utils/tai/analyst/finding';
+import { findingsNow, findingsRevision, loadAnalyst, subscribeFindings } from '../utils/tai/analyst/store';
+import { actOnProposal, liveActionHost, type ActionHost } from '../utils/tai/analyst/actions';
+import { hubRowActions } from '../utils/tai/controls/seam';
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?(AM|PM)$/i, (_m, p: string) => ` ${p.toLowerCase()}`);
 export const LOOP_OWNER_WORD: Readonly<Record<OpenLoop['owner'], string>> = { tai: 'TIA is doing this', ty: 'Yours' };
@@ -82,6 +86,8 @@ export function TaiToday({ buildBrief }: { buildBrief?: () => Promise<MorningBri
       </ul>
     </Surface>}
 
+    <TaiProposals />
+
     <TaiJobs />
 
     <Surface aria-labelledby="tai-today-since-h" data-tai-today-since>
@@ -94,4 +100,50 @@ export function TaiToday({ buildBrief }: { buildBrief?: () => Promise<MorningBri
       </ul>}
     </Surface>
   </>} />;
+}
+
+/* ── v6.8.8 Gate A — TIA's proposals: what she found while the Mac was idle (analyst/cleanup.ts) ──────────────────────
+   Each shows its evidence as links and only the actions that fit. None starts a job or writes to GitHub: Work Queue opens
+   on the issue, the New ticket sheet opens prefilled (Ty presses Create), or a Hub draft opens (Ty runs it). */
+export const PROPOSAL_ACTION_LABEL: Readonly<Record<FindingAction, string>> = {
+  'open-in-work-queue': 'Open in Work Queue', 'file-as-ticket': 'File as a ticket', 'make-draft-job': 'Make a draft job', dismiss: 'Dismiss',
+};
+const ACTION_ORDER: readonly FindingAction[] = ['open-in-work-queue', 'make-draft-job', 'file-as-ticket', 'dismiss'];
+function EvidenceLinks({ f }: { f: Finding }) {
+  return <span data-tai-proposal-evidence>{f.evidence.map((e, i) => <span key={`${e.kind}:${e.ref}`}>{i > 0 ? ' · ' : ''}{
+    e.kind === 'job'
+      ? <Button size="sm" variant="quiet" data-tai-evidence="job" disabled={!hubRowActions()} onClick={() => hubRowActions()?.open(e.ref)}>{evidenceLabel(e)}</Button>
+      : e.url ? <a href={e.url} target="_blank" rel="noreferrer" data-tai-evidence={e.kind}>{evidenceLabel(e)}</a> : <span data-tai-evidence={e.kind}>{evidenceLabel(e)}</span>
+  }</span>)}</span>;
+}
+export function TaiProposals({ host }: { host?: ActionHost } = {}) {
+  useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
+  useEffect(() => { void loadAnalyst(); }, []);
+  const [notes, setNotes] = useState<Record<string, string>>({}), [status, setStatus] = useState(''), [busy, setBusy] = useState<string | null>(null);
+  const proposals = openProposals(findingsNow());
+  const act = async (f: Finding, a: FindingAction) => {
+    setBusy(f.id);
+    try {
+      const r = await actOnProposal(f, a, host ?? await liveActionHost());
+      if (r.ok) { setStatus(r.text); setNotes(n => { const { [f.id]: _gone, ...rest } = n; return rest; }); } else setNotes(n => ({ ...n, [f.id]: r.text }));
+    } catch (e) { setNotes(n => ({ ...n, [f.id]: `That didn’t work: ${(e as Error).message}` })); }
+    setBusy(null);
+  };
+  return <Surface aria-labelledby="tai-today-proposals-h" data-tai-today-proposals>
+    <SurfaceHead id="tai-today-proposals-h" title="TIA’s proposals" help="What TIA noticed in GitHub and the Hub’s job history while the Mac was idle. Nothing happens until you choose." />
+    {status && <p className="ui-list-meta" role="status" data-tai-proposals-status>{status}</p>}
+    {!proposals.length ? <p className="ui-list-meta" data-tai-proposals-empty>Nothing to propose right now.</p> : <ul className="ui-list">
+      {proposals.map(f => <li key={f.id} className="ui-list-row" data-tai-proposal={f.id} data-kind={f.kind}>
+        <div>
+          <div className="ui-list-title">{f.title}</div>
+          <div className="ui-list-meta">{f.summary}</div>
+          <div className="ui-list-meta">Evidence: <EvidenceLinks f={f} /></div>
+          {notes[f.id] && <div className="ui-list-meta" role="status" data-tai-proposal-note>{notes[f.id]}</div>}
+        </div>
+        <ButtonRow>{ACTION_ORDER.filter(a => f.actions.includes(a)).map(a =>
+          <Button key={a} size="sm" variant={a === 'dismiss' ? 'quiet' : a === ACTION_ORDER.find(x => f.actions.includes(x)) ? 'primary' : 'secondary'} disabled={busy === f.id} data-tai-proposal-action={a} onClick={() => void act(f, a)}>{PROPOSAL_ACTION_LABEL[a]}</Button>)}
+        </ButtonRow>
+      </li>)}
+    </ul>}
+  </Surface>;
 }

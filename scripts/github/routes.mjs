@@ -8,7 +8,7 @@ export function githubGuard(req,{mutating=false,capability='',origins=UI_ORIGINS
  if(mutating){if(req.method!=='POST'||!origins.has(origin))return false;const actual=String(req.headers['x-locai-capability']??'');return capability.length>0&&actual.length===capability.length&&timingSafeEqual(Buffer.from(actual),Buffer.from(capability));}return true;
 }
 export async function readGithubBody(req,limit=256*1024){let bytes=0,parts=[];for await(const c of req){bytes+=c.length;if(bytes>limit)throw new GitHubFault('invalid',413);parts.push(c);}try{return JSON.parse(Buffer.concat(parts).toString());}catch{throw new GitHubFault('invalid',400);}}
-export function createGitHubRoutes({service,credentialStore,now=Date.now,mutations=null,publisher=null,remote=null}={}) {
+export function createGitHubRoutes({service,credentialStore,now=Date.now,mutations=null,publisher=null,remote=null,commits=null}={}) {
  let capability='',expiresAt=0;
  return {async handle(url,req,json){if(!url.pathname.startsWith('/github/'))return false;
   const mutating=req.method!=='GET';if(!githubGuard(req,{mutating,capability:now()<expiresAt?capability:''})){json(403,{ok:false,code:'forbidden',error:'GitHub client authorization required.'});return true;}
@@ -18,6 +18,7 @@ export function createGitHubRoutes({service,credentialStore,now=Date.now,mutatio
    else if(path==='issues'&&req.method==='GET')value=await service.list(url.searchParams.get('state')??'all');
    else if(/^issues\/\d+$/.test(path)&&req.method==='GET')value=await service.detail(path.split('/')[1]);
    else if(path==='metadata'&&req.method==='GET')value=await service.metadata();
+   else if(path==='commits'&&req.method==='GET'&&commits)value=await commits.recent();   // v6.8.8 Gate A: read only, this Mac's clone
    else if(path==='mutations'&&req.method==='POST'&&mutations)value=await mutations.handle(await readGithubBody(req));
    else if(path==='remote'&&req.method==='POST'&&remote)value=await remote.handle(await readGithubBody(req,45*1024*1024));
    else if(path==='publisher'&&req.method==='POST'&&publisher)value=await publisher.handle(await readGithubBody(req));

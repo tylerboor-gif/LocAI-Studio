@@ -44,8 +44,8 @@ try {
     await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
     await until(() => !/drummer is called Alex/.test(text(r.root.findAll(n => n.props['data-memory-list'])[0])), 'deleted');
     assert.ok(!(await memoryList()).some(m => /drummer/.test(m.text)));
-    // Import from the browser copy; the copy itself is unchanged.
-    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Import into TAI memory')[0].props.onClick(); });
+    // Import from the browser copy; the copy itself is unchanged. (v6.8.8 Gate A item 9, Ty's ruling, 11-22: her spaces read TIA: "TIA memory".)
+    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Import into TIA memory')[0].props.onClick(); });
     await until(() => /Imported 1 new/.test(panel()), 'imported');
     assert.equal(await readMemory(SHARED_MEMORY_FILE), browserBefore, 'the browser copy stays as it was');
     await act(async () => r.unmount());
