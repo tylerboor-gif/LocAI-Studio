@@ -2,7 +2,7 @@
 // this file runs them and judges their numbers into receipt results. Pure judges are tested on Linux
 // (scripts/probe/afm-3.test.mjs) with fixture outputs.
 import { compileAndRun, compileFailure, errorInto, medianOf, notRanResult, sdkGate, worstOf } from './afm2-lib.mjs';
-import { AFM3_PRELUDE, STAGE, SAMPLES, KINDS, CONDITIONS, LOCKER, FRESH_QUESTIONS, STALE_QUESTIONS, CANDIDATE_DESCRIPTION, BEFORE_P1B_DESCRIPTION, FRESH_FIELD, appCode, stageText, schemaWith,
+import { AFM3_PRELUDE, STAGE, SAMPLES, KINDS, CONDITIONS, LOCKER, FRESH_QUESTIONS, STALE_QUESTIONS, CANDIDATE_DESCRIPTION, BEFORE_P1B_DESCRIPTION, FRESH_FIELD, ABOUT_TY_FIELD, ABOUT_TY_QUESTIONS, NOT_ABOUT_TY_QUESTIONS, TY_GUARDRAILS, schemaWithAboutTy, appCode, stageText, schemaWith,
   switchRealProgram, oneSessionPrograms, permissiveProgram, guidedTextProgram, guidedSchemaProgram, decideWarmPrograms,
   permissiveSplitPrograms, SPLIT_VARIANTS, SPLIT_RUN_TIMEOUT_MS } from './afm3-lib.mjs';
 import { senses, appleReady, codeOf } from './pickup-lib.mjs';
@@ -247,6 +247,54 @@ export async function runFreshField(ctx) {
   }
   const metrics = { samples, ...freshCounts(rows) };
   const v = judgeFresh(metrics, samples * 6);
+  return { ...v, metrics, ...(v.status !== 'pass' && firstError ? { detail: firstError } : {}) };
+}
+
+/** h. v6.8.8 Gate A (item 0): the app's decision with a candidate `about_ty` field added, on 12 fixed questions (six about
+ *  Ty, six not) and on part e's 12 (does needs_fresh_information stay right with the field added), three times each,
+ *  temperature 0, under Ty's guardrails. Counts and times only. Measures; nothing in the app reads the field yet. */
+export function aboutTyCounts(rows) {
+  const m = {};
+  for (const set of ['about', 'other']) {
+    const rs = rows.filter(r => r.set === set);
+    m[`${set}Asked`] = rs.filter(r => r.about != null).length;
+    m[`${set}Right`] = rs.filter(r => r.about === (set === 'about')).length;
+    for (let q = 0; q < 6; q++) m[`${set}${q + 1}Right`] = rs.filter(r => r.q === q && r.about === (set === 'about')).length;
+  }
+  for (const set of ['fresh', 'stale']) {
+    const rs = rows.filter(r => r.set === set);
+    m[`${set}Asked`] = rs.filter(r => r.fresh != null).length;
+    m[`${set}Right`] = rs.filter(r => r.fresh === (set === 'fresh')).length;
+  }
+  // The six about-Ty questions should not be sent to the web: how many of them were called fresh.
+  m.aboutCalledFresh = rows.filter(r => r.set === 'about' && r.fresh === true).length;
+  m.errors = rows.filter(r => r.about == null || r.fresh == null).length;
+  m.ranPermissive = rows.filter(r => r.guardrails === TY_GUARDRAILS).length;
+  const ms = rows.map(r => r.ms).filter(Number.isFinite);
+  m.medianMs = medianOf(ms); m.worstMs = worstOf(ms);
+  return m;
+}
+export function judgeAboutTy(m, perSide) {
+  if (['about', 'other', 'fresh', 'stale'].some(k => m[`${k}Asked`] < perSide)) return { status: 'not-run', code: 'APPLE_CALLS_FAILED' };
+  return { status: 'pass', code: 'MEASURED' };
+}
+export async function runAboutTy(ctx) {
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  const notReady = await appleReady(ctx); if (notReady) return notReady;
+  const { t, failed } = await textOf(ctx); if (failed) return failed;
+  const schema = schemaWithAboutTy(t.schema);
+  const rows = []; let firstError = null;
+  const samples = ctx.samples ?? FRESH_SAMPLES;
+  for (let i = 0; i < samples; i++) for (const [set, qs] of [['about', ABOUT_TY_QUESTIONS], ['other', NOT_ABOUT_TY_QUESTIONS], ['fresh', FRESH_QUESTIONS], ['stale', STALE_QUESTIONS]]) for (let q = 0; q < qs.length; q++) {
+    const r = await senses(ctx, 'appleModel', 'decide', { prompt: qs[q], instructions: t.instructions, schema, temperature: 0, guardrails: TY_GUARDRAILS }, { deadlineMs: 15000 });
+    const v = r.ok ? r.result?.values : null;
+    const about = typeof v?.[ABOUT_TY_FIELD.name] === 'boolean' ? v[ABOUT_TY_FIELD.name] : null;
+    const fresh = typeof v?.[FRESH_FIELD] === 'boolean' ? v[FRESH_FIELD] : null;
+    if (about == null || fresh == null) firstError ??= { error: codeOf('DECIDE', r.code ?? 'no-value'), message: r.message ?? '' };
+    rows.push({ set, q, about, fresh, guardrails: r.ok ? r.result?.guardrails : null, ms: r.ok ? Number(r.result?.ms ?? r.totalMs) : NaN });
+  }
+  const metrics = { samples, ...aboutTyCounts(rows) };
+  const v = judgeAboutTy(metrics, samples * 6);
   return { ...v, metrics, ...(v.status !== 'pass' && firstError ? { detail: firstError } : {}) };
 }
 

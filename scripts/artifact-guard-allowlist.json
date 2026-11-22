@@ -16,6 +16,7 @@
   "docs/reference/TAI_Wormhole/src/components/tai/wormhole/wormholeShader.ts"
  ],
  "folderLimits": {
-  "docs/build-contract/v6.8.6.5": 716800
+  "docs/build-contract/v6.8.6.5": 716800,
+  "docs/build-contract/v6.8.8": 716800
  }
 }

@@ -52,6 +52,41 @@ row("E11-capture-diag", dd["tapBuffers"] as? Int == 2 && dd["rawPeakMilli"] as? 
     && dd["yieldedFrames"] as? Int == 1365 && dd["converterErrors"] as? Int == 1 && (dd["lastConverterError"] as? String)?.count == 300
     && ((dd["firstBufferFormat"] as? [String: Any])?["sampleRate"] as? Double) == 48000 && (dd["bound"] as? [[String: Any]])?.count == 2
     && JSONSerialization.isValidJSONObject(dd), ["diag": "\(dd)".prefix(200)])
+// v6.8.7.5 Gate A item 1: echo cancellation on, four tap channels moving, the recognizer hearing nothing. The record
+// names where the signal is lost: per-channel levels, the converter as built, convert statuses, the converted level.
+var vp = CaptureDiag()
+let vpEmpty = vp.dictionary()
+vp.voiceProcessing = true
+vp.noteTapChannels(rate: 48000, channels: 4, peaks: [0.2, 0.1, 0.0, 0.05], rms: [0.03, 0.01, 0.0, .nan])
+vp.noteTapChannels(rate: 48000, channels: 4, peaks: [0.1, 0.3, 0.0, 0.01], rms: [0.02, 0.04, 0.0, 0.002])
+vp.noteTapChannels(rate: 48000, channels: 10, peaks: Array(repeating: 0.01, count: 10), rms: Array(repeating: 0.001, count: 10))
+vp.noteConverterBuilt(input: ConverterFormatDiag(sampleRate: 48000, channels: 4, interleaved: false, sampleFormat: "float32"),
+                      output: ConverterFormatDiag(sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: "int16"),
+                      inputLayoutTag: 0, channelMap: [0], downmix: false)
+vp.noteConvertStatus(0); vp.noteConvertStatus(0); vp.noteConvertStatus(1); vp.noteConvertStatus(3); vp.noteConvertStatus(9)
+vp.noteConverted(frames: 1365, peak: 0, rms: 0, inputRms: 0.03)            // silent output while the input moves
+vp.noteConverted(frames: 1365, peak: 0.0001, rms: 0.0001, inputRms: 0.0002) // both quiet: not counted
+vp.noteConverted(frames: 1365, peak: 0.25, rms: 0.0204, inputRms: 0.03)     // real output
+vp.noteConverted(frames: 0, peak: 0, rms: 0, inputRms: 0.03)               // zero frames: counted apart
+let vd = vp.dictionary()
+let statusCounts = vd["convertStatusCounts"] as? [String: Int]
+let convIn = vd["converterInput"] as? [String: Any], convOut = vd["converterOutput"] as? [String: Any]
+row("E11b-capture-diag-converter", vpEmpty["voiceProcessing"] as? Bool == false && vpEmpty["converterInput"] is NSNull && vpEmpty["lastConvertStatus"] is NSNull
+    && (vpEmpty["channelRmsMilli"] as? [Double]) == []
+    && vd["voiceProcessing"] as? Bool == true
+    && (vd["latestBufferFormat"] as? [String: Any])?["channels"] as? Int == 10
+    && (vd["channelPeakMilli"] as? [Double]) == [200, 300, 10, 50, 10, 10, 10, 10]
+    && (vd["channelRmsMilli"] as? [Double]) == [30, 40, 1, 2, 1, 1, 1, 1]
+    && convIn?["channels"] as? Int == 4 && convIn?["sampleFormat"] as? String == "float32" && convIn?["interleaved"] as? Bool == false
+    && convOut?["sampleRate"] as? Double == 16000 && convOut?["channels"] as? Int == 1
+    && vd["converterInputLayoutTag"] as? Int == 0 && (vd["converterChannelMap"] as? [Int]) == [0] && vd["converterDownmix"] as? Bool == false
+    && vp.converterBuilds == 1
+    && vd["lastConvertStatus"] as? Int == 9
+    && statusCounts == ["haveData": 2, "inputRanDry": 1, "endOfStream": 0, "error": 1, "other": 1]
+    && vd["outPeakMilli"] as? Double == 250 && vd["outRmsMilli"] as? Double == 20.4
+    && vd["zeroFrameOutputs"] as? Int == 1 && vd["silentOutputWhileInputMoves"] as? Int == 1 && vd["silenceEpsilonMilli"] as? Double == 0.5
+    && dd["voiceProcessing"] as? Bool == false && dd["silentOutputWhileInputMoves"] as? Int == 0
+    && JSONSerialization.isValidJSONObject(vd), ["diag": "\(vd)".prefix(200)])
 // Owner-Mac round 5 (final corrective): route before engine; default-matched preferred mic uses the proven default path.
 let phoneDefault = AudioInputInfo(uid: "cc-1", name: "Ty’s iPhone Microphone", transport: "ccwl", isDefault: true, channels: 1)
 let r1 = resolveCaptureRoute(requested: "cc-1", available: [usb, phoneDefault], systemDefaultUID: "cc-1")

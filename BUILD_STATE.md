@@ -1,3 +1,12 @@
+# v6.8.8 Block A, Gate A, first push (BUILT · Linux only · Ty's two steps pending · NOT RELEASED · NOT QUALIFIED)
+
+Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: `docs/build-contract/v6.8.8/GATE_A.md`.
+
+- **Item 0:** probe stage `afm-3` gains part `afm3-about-ty`: the app's routing decision with a candidate `about_ty` field, 12 questions and fresh-field's 12, three times each, under Permissive. Measures only; nothing in the app reads the field.
+- **Item 1:** LocAI Voice's capture record carries per-channel levels, the converter's formats, channel map and status counts, and the level of what the recognizer is handed. Diagnostics only.
+- **Hygiene:** the v6.8.8 build folder's size limit is 700 KB (allowlist entry, as v6.8.6.5 has).
+- **Not built yet in this gate:** items 2 to 9.
+
 # v6.8.8 Block T, Gate T corrective (BUILT · Linux only · Checkpoint T corrective pending · NOT RELEASED · NOT QUALIFIED)
 
 Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: the corrective section of `docs/build-contract/v6.8.8/GATE_T.md`.

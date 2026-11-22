@@ -657,6 +657,8 @@ final class Listener: @unchecked Sendable {
             if let uid = route.deviceToSet { g.inputError = selectEngineInput(engine, uid: uid) }
             g.vpReport["enabled"] = false
         }
+        let vpNow = voiceProcessingOn
+        withDiag { $0.voiceProcessing = vpNow }   // Gate A item 1: voice processing as this graph really runs it
         let node = engine.inputNode
         if route.deviceToSet != nil && !voiceProcessingOn {
             let hw = node.inputFormat(forBus: 0), out = node.outputFormat(forBus: 0)
@@ -793,7 +795,11 @@ final class Listener: @unchecked Sendable {
         let durationMs = buffer.format.sampleRate > 0 ? Double(buffer.frameLength) / buffer.format.sampleRate * 1000 : nil
         if buffer.floatChannelData != nil { soundGate?.analyze(buffer) }   // ambient sound classifier: unchanged input
         let rawPeak = Double(device.map { $0.peak }.max() ?? 0), rawRms = Double(device.map { $0.rms }.max() ?? 0)
-        withDiag { $0.noteTapBuffer(rate: buffer.format.sampleRate, channels: Int(buffer.format.channelCount), peak: rawPeak, rms: rawRms) }
+        let chPeaks = device.map { Double($0.peak) }, chRms = device.map { Double($0.rms) }   // ≤ 8 scalars, no extra pass
+        withDiag { d in
+            d.noteTapBuffer(rate: buffer.format.sampleRate, channels: Int(buffer.format.channelCount), peak: rawPeak, rms: rawRms)
+            d.noteTapChannels(rate: buffer.format.sampleRate, channels: Int(buffer.format.channelCount), peaks: chPeaks, rms: chRms)
+        }
         guard tapActive else { return }
         // Owner-Mac round 4: the converter comes from the tap's actual buffer format: built on the first buffer, and after
         // a reset (settle restart). The comparison stays only as a cheap guard.
@@ -809,20 +815,32 @@ final class Listener: @unchecked Sendable {
                 DispatchQueue.main.async { emit("inputFormatChanged", ["sampleRate": rate, "channels": ch]) }
             }
             converter = built; self.converter = built
-            withDiag { $0.converterBuilds += 1 }
+            // Gate A item 1: the converter exactly as built (formats, the input's channel layout tag, channelMap, downmix).
+            let inL = layout(built.inputFormat), outL = layout(built.outputFormat)
+            let inDiag = ConverterFormatDiag(sampleRate: inL.sampleRate, channels: inL.channels, interleaved: inL.interleaved, sampleFormat: inL.sampleFormat)
+            let outDiag = ConverterFormatDiag(sampleRate: outL.sampleRate, channels: outL.channels, interleaved: outL.interleaved, sampleFormat: outL.sampleFormat)
+            let tag = built.inputFormat.channelLayout.map { Int($0.layoutTag) } ?? 0
+            let map = built.channelMap.map { $0.intValue }, downmix = built.downmix
+            withDiag { $0.noteConverterBuilt(input: inDiag, output: outDiag, inputLayoutTag: tag, channelMap: map, downmix: downmix) }
         }
         let ratio = target.sampleRate / buffer.format.sampleRate
         guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32) else { return }
         var supplied = false, err: NSError?
-        converter.convert(to: out, error: &err) { _, status in
+        let convertStatus = converter.convert(to: out, error: &err) { _, status in
             if supplied { status.pointee = .noDataNow; return nil }
             supplied = true; status.pointee = .haveData; return buffer
         }
-        if let err { withDiag { $0.noteConverterError(err.localizedDescription) }; return }
-        guard out.frameLength > 0 else { return }
+        let statusRaw = convertStatus.rawValue
+        if let err { withDiag { d in d.noteConvertStatus(statusRaw); d.noteConverterError(err.localizedDescription) }; return }
         // …and the barge-in gate measures the very buffer handed to SpeechAnalyzer, so the gate and the recognizer hear
-        // one signal (before this, the gate read channel 0 of the device buffer).
-        let heard = combinedLevel(levels(of: out))
+        // one signal (before this, the gate read channel 0 of the device buffer). Gate A item 1: the same levels also
+        // go to the capture record (converted level, zero-frame outputs, silent output while the input moves).
+        let outLevels = out.frameLength > 0 ? levels(of: out) : []
+        let outPeak = Double(outLevels.map { $0.peak }.max() ?? 0), outRms = Double(outLevels.map { $0.rms }.max() ?? 0)
+        let outFrameCount = Int(out.frameLength)
+        withDiag { d in d.noteConvertStatus(statusRaw); d.noteConverted(frames: outFrameCount, peak: outPeak, rms: outRms, inputRms: rawRms) }
+        guard out.frameLength > 0 else { return }
+        let heard = combinedLevel(outLevels)
         let channels = device.map { $0.rms }, dc = device.map { $0.dc }
         let outFrames = Double(out.frameLength)
         DispatchQueue.main.async { [weak self] in

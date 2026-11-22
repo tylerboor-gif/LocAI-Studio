@@ -36,7 +36,7 @@ const numbersOnly = (r) => { for (const [k, v] of Object.entries(r.metrics ?? {}
 test('the stage: setup steps, then the parts, each with its module', () => {
   const { list } = loadProbeList(KIT_ROOT);
   assert.deepEqual(list.stages['afm-3'], ['kit-self-check', 'os-build', 'locai-launcher', 'native-apps-build', 'senses-sdk27-build',
-    'afm3-switch-real', 'afm3-one-session', 'afm3-permissive-profile', 'afm3-permissive-split', 'afm3-guided-light', 'afm3-fresh-field', 'afm3-decide-warm', 'afm3-qwen-contention']);
+    'afm3-switch-real', 'afm3-one-session', 'afm3-permissive-profile', 'afm3-permissive-split', 'afm3-guided-light', 'afm3-fresh-field', 'afm3-about-ty', 'afm3-decide-warm', 'afm3-qwen-contention']);
   for (const id of list.stages['afm-3'].filter(s => s.startsWith('afm3-'))) { assert.ok(existsSync(join(KIT_ROOT, list.probes[id].module)), id); assert.equal(list.probes[id].detail, true); }
 });
 
@@ -253,4 +253,30 @@ test('c2 on a fake Mac: each variant runs by itself under a 20 s limit; one that
   const none = await runPermissiveSplit(ctxOf(fakeMac({ compileError: () => ({ line: 90, message: "cannot find type 'DynamicInstructions' in scope" }) })));
   assert.equal(none.code, 'NO_PERMISSIVE_ROUTE_WORKS'); assert.equal(none.detail.dynamicTool, 'DOES_NOT_COMPILE'); assert.equal(none.detail.dynamicToolHistoryErrorKind, 'CANNOT_FIND');
   assert.deepEqual(await runPermissiveSplit({ ...ctxOf(allGood), platform: 'linux' }), { status: 'not-run', code: 'PLATFORM' });
+});
+
+test('h. about-ty (Gate A item 0): the app’s decision with the candidate field, under Ty’s guardrails; counts per side and question', async () => {
+  const { runAboutTy, aboutTyCounts, judgeAboutTy } = await import('./probes/afm3-steps.mjs');
+  const { ABOUT_TY_QUESTIONS, NOT_ABOUT_TY_QUESTIONS, ABOUT_TY_FIELD, TY_GUARDRAILS, schemaWithAboutTy } = await import('./probes/afm3-lib.mjs');
+  assert.equal(ABOUT_TY_QUESTIONS.length, 6); assert.equal(NOT_ABOUT_TY_QUESTIONS.length, 6);
+  assert.deepEqual(schemaWithAboutTy(text.schema).fields.map(f => f.name), [...text.schema.fields.map(f => f.name), 'about_ty'], 'the field is added last; the app’s fields are untouched');
+  assert.ok(!app.ROUTER_SCHEMA.fields.some(f => f.name === 'about_ty') || app.ROUTER_SCHEMA.fields.find(f => f.name === 'about_ty').description === ABOUT_TY_FIELD.description, 'if the app adopts the field, it is the measured description');
+  const sent = [];
+  // A fake model: right on every question but the third about-Ty one, and it calls one about-Ty question fresh.
+  const fetchImpl = async (url, init) => {
+    const b = init?.body ? JSON.parse(init.body) : {};
+    if (b.op === 'availability') return new Response(JSON.stringify({ t: 'result', result: { state: 'available' } }) + '\n');
+    sent.push(b.args);
+    const q = b.args.prompt, about = ABOUT_TY_QUESTIONS.includes(q) && q !== ABOUT_TY_QUESTIONS[2];
+    return new Response(JSON.stringify({ t: 'result', result: { values: { about_ty: about, needs_fresh_information: FRESH_QUESTIONS.includes(q) || q === ABOUT_TY_QUESTIONS[0] }, ms: 1100, guardrails: b.args.guardrails } }) + '\n');
+  };
+  const r = await runAboutTy({ root: KIT_ROOT, platform: 'darwin', fetchImpl, afm3Text: text });
+  assert.equal(r.code, 'MEASURED');
+  assert.deepEqual([r.metrics.aboutRight, r.metrics.otherRight, r.metrics.freshRight, r.metrics.staleRight], [15, 18, 18, 18]);
+  assert.deepEqual([r.metrics.about3Right, r.metrics.about1Right, r.metrics.aboutCalledFresh, r.metrics.errors, r.metrics.ranPermissive, r.metrics.medianMs], [0, 3, 3, 0, 72, 1100]);
+  assert.equal(sent.length, 72);
+  assert.ok(sent.every(a => a.temperature === 0 && a.instructions === text.instructions && a.guardrails === TY_GUARDRAILS && a.schema.fields.at(-1).name === 'about_ty'));
+  numbersOnly(clean('afm3-about-ty', r)); assert.ok(Object.keys(clean('afm3-about-ty', r).metrics).length <= 64);
+  assert.equal(judgeAboutTy(aboutTyCounts([{ set: 'about', q: 0, about: null, fresh: null }]), 18).code, 'APPLE_CALLS_FAILED');
+  assert.equal((await runAboutTy({ root: KIT_ROOT, platform: 'linux' })).code, 'PLATFORM');
 });

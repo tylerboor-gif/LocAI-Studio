@@ -323,7 +323,15 @@ const voice = {
         capture: capturing ? { route: captureRoute, recoveries: silentInput ? 1 : 0, reroutes: 0, streaming: !silentInput, requestedUID: chosenInput, bound: [{ stage: 'selected', uid: chosenInput ?? 'fixture-usb-interface' }, { stage: 'prepared', uid: chosenInput ?? 'fixture-usb-interface' }, { stage: 'started', uid: chosenInput ?? 'fixture-usb-interface' }],
           hwInputFormat: { sampleRate: 48000, channels: 1 }, nodeOutputFormat: { sampleRate: 48000, channels: 1 }, firstBufferFormat: silentInput ? null : { sampleRate: 48000, channels: 1 },
           tapBuffers: silentInput ? 0 : 50, rawPeakMilli: silentInput ? 0 : 12.5, rawRmsMilli: silentInput ? 0 : 3.1, converterBuilds: silentInput ? 0 : 1, converterOutputFrames: silentInput ? 0 : 68250,
-          converterErrors: 0, lastConverterError: null, yieldedBuffers: silentInput ? 0 : 50, yieldedFrames: silentInput ? 0 : 68250, recognizerResults: silentInput ? 0 : 3, inputSilentFired: silentInput, configChanges: 0 } : null,
+          converterErrors: 0, lastConverterError: null, yieldedBuffers: silentInput ? 0 : 50, yieldedFrames: silentInput ? 0 : 68250, recognizerResults: silentInput ? 0 : 3, inputSilentFired: silentInput, configChanges: 0,
+          /* v6.8.7.5 Gate A item 1 twin: voice processing, per-channel tap levels, the converter as built, convert statuses, converted level. */
+          voiceProcessing: voiceProcessingOn, latestBufferFormat: silentInput ? null : { sampleRate: 48000, channels: 1 },
+          channelRmsMilli: silentInput ? [] : [3.1], channelPeakMilli: silentInput ? [] : [12.5],
+          converterInput: silentInput ? null : { sampleRate: 48000, channels: 1, interleaved: false, sampleFormat: 'float32' },
+          converterOutput: silentInput ? null : { sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: 'int16' },
+          converterInputLayoutTag: silentInput ? 0 : 6553601, converterChannelMap: silentInput ? [] : [0], converterDownmix: false,
+          lastConvertStatus: silentInput ? null : 0, convertStatusCounts: { haveData: silentInput ? 0 : 50, inputRanDry: 0, endOfStream: 0, error: 0, other: 0 },
+          outPeakMilli: silentInput ? 0 : 12.1, outRmsMilli: silentInput ? 0 : 3, zeroFrameOutputs: 0, silentOutputWhileInputMoves: 0, silenceEpsilonMilli: 0.5 } : null,
         ...(capturing ? { device: { sampleRate: 44100, channels: 1, interleaved: false, sampleFormat: 'float32' }, analyzer: { sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: 'int16' } } : {}),
         tuningRevision: voiceTuning.appliedRevision, basis: 'levels LocAI Voice measured in the last second; scalars only, nothing recorded', fixture: true });
       case 'interrupt': { if (yielding) endYield('stopped'); const dropped = dropHeld(c.cause || 'interrupt'); const had = stopSpeaking(c.cause || 'interrupt') || dropped; voiceEvent('interruptAck', { wasSpeaking: had }); return call.finish({ accepted: true, wasSpeaking: had }); }

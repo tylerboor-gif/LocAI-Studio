@@ -146,6 +146,29 @@ struct CaptureDiag {
     var recoveries = 0
     var reroutes = 0
     var streaming = false
+    /* v6.8.7.5 Gate A item 1 (diagnostics only): with echo cancellation on, Ty's device channels moved and the recognizer
+       heard 0. These scalars name where the signal is lost: the graph's voice processing, every tap channel's level, the
+       converter exactly as built (formats, channel layout tag, channelMap, downmix), each convert status, and the level of
+       what was actually handed to the recognizer. Numbers and short codes only: no audio, no words. */
+    var voiceProcessing = false
+    var latestBufferFormat: (rate: Double, channels: Int)? = nil
+    /// Per tap channel (at most `captureDiagMaxChannels`), the loudest RMS and peak seen this capture, per mille.
+    var channelRmsMilli: [Double] = []
+    var channelPeakMilli: [Double] = []
+    var converterInput: ConverterFormatDiag? = nil
+    var converterOutput: ConverterFormatDiag? = nil
+    var converterInputLayoutTag = 0
+    var converterChannelMap: [Int] = []
+    var converterDownmix = false
+    /// The last AVAudioConverterOutputStatus raw value (0 haveData · 1 inputRanDry · 2 endOfStream · 3 error) and a count per status.
+    var lastConvertStatus: Int? = nil
+    var convertStatusCounts: [Int] = [0, 0, 0, 0, 0]   // haveData, inputRanDry, endOfStream, error, other
+    /// The converted buffer handed to the recognizer: its loudest peak and RMS this capture (per mille, all channels).
+    var outPeakMilli: Double = 0
+    var outRmsMilli: Double = 0
+    var zeroFrameOutputs = 0
+    /// Converted RMS below `captureSilenceEpsilon` while the loudest raw tap channel was above it: "the converter outputs silence".
+    var silentOutputWhileInputMoves = 0
 
     mutating func noteBound(_ stage: String, _ uid: String?) { if bound.count < 16 { bound.append((stage, uid)) } }
     mutating func noteFormats(hwRate: Double, hwChannels: Int, nodeRate: Double, nodeChannels: Int) {
@@ -161,16 +184,78 @@ struct CaptureDiag {
     mutating func noteConverterError(_ message: String) { converterErrors += 1; lastConverterError = String(message.prefix(300)) }
     mutating func noteYield(frames: Int) { converterOutputFrames += frames; yieldedBuffers += 1; yieldedFrames += frames; if frames > 0 { streaming = true } }
 
+    /// The latest tap buffer's format and each channel's level (0…1 scale; reuses the levels onBuffer already measured).
+    mutating func noteTapChannels(rate: Double, channels: Int, peaks: [Double], rms: [Double]) {
+        latestBufferFormat = (rate, channels)
+        let n = min(max(peaks.count, rms.count), captureDiagMaxChannels)
+        while channelPeakMilli.count < n { channelPeakMilli.append(0) }
+        while channelRmsMilli.count < n { channelRmsMilli.append(0) }
+        for c in 0..<n {
+            if c < peaks.count, peaks[c].isFinite { channelPeakMilli[c] = max(channelPeakMilli[c], peaks[c] * 1000) }
+            if c < rms.count, rms[c].isFinite { channelRmsMilli[c] = max(channelRmsMilli[c], rms[c] * 1000) }
+        }
+    }
+    /// The converter as built: input and output formats, the input's channel layout tag (0: none), channelMap, downmix.
+    mutating func noteConverterBuilt(input: ConverterFormatDiag, output: ConverterFormatDiag, inputLayoutTag: Int, channelMap: [Int], downmix: Bool) {
+        converterBuilds += 1
+        converterInput = input; converterOutput = output
+        converterInputLayoutTag = inputLayoutTag; converterChannelMap = Array(channelMap.prefix(16)); converterDownmix = downmix
+    }
+    /// One convert(to:error:withInputFrom:) call's AVAudioConverterOutputStatus raw value.
+    mutating func noteConvertStatus(_ raw: Int) {
+        lastConvertStatus = raw
+        convertStatusCounts[(0...3).contains(raw) ? raw : 4] += 1
+    }
+    /// One converted buffer (0…1 scale): zero frames are counted; otherwise its level, and whether it was silent while
+    /// the device input moved.
+    mutating func noteConverted(frames: Int, peak: Double, rms: Double, inputRms: Double) {
+        guard frames > 0 else { zeroFrameOutputs += 1; return }
+        if peak.isFinite { outPeakMilli = max(outPeakMilli, peak * 1000) }
+        if rms.isFinite { outRmsMilli = max(outRmsMilli, rms * 1000) }
+        let outSilent = !rms.isFinite || rms < captureSilenceEpsilon
+        if outSilent && inputRms.isFinite && inputRms > captureSilenceEpsilon { silentOutputWhileInputMoves += 1 }
+    }
+
     func dictionary() -> [String: Any] {
         let fmt: ((rate: Double, channels: Int)?) -> Any = { f in f.map { ["sampleRate": $0.rate, "channels": $0.channels] as [String: Any] } ?? NSNull() }
-        return ["requestedUID": requestedUID ?? NSNull(), "bound": bound.map { ["stage": $0.stage, "uid": $0.uid ?? NSNull()] as [String: Any] },
+        let milli: (Double) -> Double = { ($0 * 10).rounded() / 10 }
+        let counts = convertStatusCounts
+        let convIn: Any = converterInput.map { $0.dictionary as Any } ?? NSNull()
+        let convOut: Any = converterOutput.map { $0.dictionary as Any } ?? NSNull()
+        let lastStatus: Any = lastConvertStatus.map { $0 as Any } ?? NSNull()
+        let statusCounts: [String: Int] = ["haveData": counts[0], "inputRanDry": counts[1], "endOfStream": counts[2], "error": counts[3], "other": counts[4]]
+        let extra: [String: Any] = [
+            "voiceProcessing": voiceProcessing, "latestBufferFormat": fmt(latestBufferFormat),
+            "channelRmsMilli": channelRmsMilli.map(milli), "channelPeakMilli": channelPeakMilli.map(milli),
+            "converterInput": convIn, "converterOutput": convOut,
+            "converterInputLayoutTag": converterInputLayoutTag, "converterChannelMap": converterChannelMap, "converterDownmix": converterDownmix,
+            "lastConvertStatus": lastStatus, "convertStatusCounts": statusCounts,
+            "outPeakMilli": milli(outPeakMilli), "outRmsMilli": milli(outRmsMilli), "zeroFrameOutputs": zeroFrameOutputs,
+            "silentOutputWhileInputMoves": silentOutputWhileInputMoves, "silenceEpsilonMilli": captureSilenceEpsilon * 1000]
+        var d: [String: Any] = ["requestedUID": requestedUID ?? NSNull(), "bound": bound.map { ["stage": $0.stage, "uid": $0.uid ?? NSNull()] as [String: Any] },
                 "hwInputFormat": fmt(hwFormat), "nodeOutputFormat": fmt(nodeFormat), "firstBufferFormat": fmt(firstBufferFormat),
                 "tapBuffers": tapBuffers, "rawPeakMilli": (rawPeakMilli * 10).rounded() / 10, "rawRmsMilli": (rawRmsMilli * 10).rounded() / 10,
                 "converterBuilds": converterBuilds, "converterOutputFrames": converterOutputFrames, "converterErrors": converterErrors,
                 "lastConverterError": lastConverterError ?? NSNull(), "yieldedBuffers": yieldedBuffers, "yieldedFrames": yieldedFrames,
                 "recognizerResults": recognizerResults, "inputSilentFired": inputSilentFired, "configChanges": configChanges,
                 "route": route ?? NSNull(), "recoveries": recoveries, "reroutes": reroutes, "streaming": streaming]
+        for (k, v) in extra { d[k] = v }
+        return d
     }
+}
+
+/// At most this many tap channels are kept in the capture record (the meter measures at most 8).
+let captureDiagMaxChannels = 8
+/// Below this RMS (0…1 scale; 0.5 per mille, about −66 dBFS) a buffer counts as silent; above it the input "moves".
+let captureSilenceEpsilon = 0.0005
+
+/// One AVAudioFormat as scalars (the converter's input or output, as built). Foundation only.
+struct ConverterFormatDiag: Equatable {
+    var sampleRate: Double
+    var channels: Int
+    var interleaved: Bool
+    var sampleFormat: String      // "float32" · "int16" · "int32" · "float64" · "other"
+    var dictionary: [String: Any] { ["sampleRate": sampleRate, "channels": channels, "interleaved": interleaved, "sampleFormat": sampleFormat] }
 }
 
 /* ── Owner-Mac round 5 (final iPhone microphone corrective, 2026-10-27) ─────────────────────────────────────────────
