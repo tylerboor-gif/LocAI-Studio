@@ -139,7 +139,7 @@
       "memory",
       "unknown"
      ],
-     "description": "What the owner wants. Use unknown when unsure."
+     "description": "What Ty wants. Use unknown when unsure."
     },
     {
      "name": "fast_lane_ok",
@@ -168,6 +168,6 @@
     }
    ]
   },
-  "instructions": "You classify one message the owner said to TAI, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
+  "instructions": "You classify one message Ty said to TIA, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
  }
 }

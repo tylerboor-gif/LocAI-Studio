@@ -20,7 +20,7 @@ export const REASONING_DEPTHS = Object.freeze(['light', 'moderate', 'deep'] as c
 export const ROUTER_SCHEMA = Object.freeze({
   name: 'TaiTurnRoute',
   fields: [
-    { name: 'intent', kind: 'enum', choices: [...INTENTS], description: 'What the owner wants. Use unknown when unsure.' },
+    { name: 'intent', kind: 'enum', choices: [...INTENTS], description: 'What Ty wants. Use unknown when unsure.' },
     { name: 'fast_lane_ok', kind: 'boolean', description: 'True only if a short, direct answer from a small on-device model is enough.' },
     { name: 'needs_fresh_information', kind: 'boolean', description: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data.' },
     { name: 'reasoning_depth', kind: 'enum', choices: [...REASONING_DEPTHS], description: 'How much careful thought the answer needs.' },
@@ -28,13 +28,13 @@ export const ROUTER_SCHEMA = Object.freeze({
   ],
 } as const);
 
-export const ROUTER_INSTRUCTIONS = "You classify one message the owner said to TAI, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one.";
+export const ROUTER_INSTRUCTIONS = "You classify one message Ty said to TIA, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one.";
 
-/* v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and the owner lets TAI see the desk, the same decision gains
+/* v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and Ty lets TAI see the desk, the same decision gains
  * one field, and its instructions carry the desk's fact (senses/deskSense.ts deskFactLine). With the desk off the
  * schema and the instructions are exactly the ones above. */
 export const DESK_LOOK_FIELD = Object.freeze({ name: 'needs_desk_look', kind: 'enum', choices: ['none', 'object', 'desk'],
-  description: 'Does answering need a picture from the desk camera? object: the message is about the one object the owner is pointing at or holding. desk: it is about the things on the desk in general (which one, where, where to start, what is there). none: anything else, including questions the desk has nothing to do with.' } as const);
+  description: 'Does answering need a picture from the desk camera? object: the message is about the one object Ty is pointing at or holding. desk: it is about the things on the desk in general (which one, where, where to start, what is there). none: anything else, including questions the desk has nothing to do with.' } as const);
 export const DESK_ROUTER_SCHEMA = Object.freeze({ name: ROUTER_SCHEMA.name, fields: [...ROUTER_SCHEMA.fields, DESK_LOOK_FIELD] } as const);
 export const deskRouterInstructions = (factLine: string) => `${ROUTER_INSTRUCTIONS} ${factLine} Set needs_desk_look to "none" unless the message is about those objects or the desk.`;
 /** The desk field of a typed decision: one of its three choices, or none for anything else. */
@@ -48,11 +48,11 @@ export function deskLookOf(values: unknown): 'none' | 'object' | 'desk' { const 
  * instructions are exactly the ones above. Rules only guard afterwards (the switch, the limits). */
 export const WORK_SIZES = Object.freeze(['reply', 'job'] as const);
 export const WORK_SIZE_FIELD = Object.freeze({ name: 'work_size', kind: 'enum', choices: [...WORK_SIZES],
-  description: 'How much work does the message ask for? reply: it can be answered here, in one reply: a question, a fact or a lookup, a sum, advice, an explanation, a summary, a short piece of writing, or anything about the owner’s own calendar, files or settings. job: it asks for something to be made that takes a crew real work: several steps, one or more files, a program, a page or a document built and checked, minutes of work rather than seconds. When unsure, reply.' } as const);
+  description: 'How much work does the message ask for? reply: it can be answered here, in one reply: a question, a fact or a lookup, a sum, advice, an explanation, a summary, a short piece of writing, or anything about Ty’s own calendar, files or settings. job: it asks for something to be made that takes a crew real work: several steps, one or more files, a program, a page or a document built and checked, minutes of work rather than seconds. When unsure, reply.' } as const);
 export const HUB_REQUESTS = Object.freeze(['none', 'report', 'answer', 'stop', 'decide'] as const);
 export const HUB_JOB_CHOICES = Object.freeze(['none', '1', '2', '3', '4'] as const);
 export const HUB_REQUEST_FIELD = Object.freeze({ name: 'hub_request', kind: 'enum', choices: [...HUB_REQUESTS],
-  description: 'Is the message about one of the Hub jobs listed in the instructions? report: it asks how that job is going or what it found. answer: it is the owner’s answer to the question that job is waiting on. stop: it asks to stop that job. decide: it asks TAI to accept the job’s result or send it back, raise a spending limit, or approve something the job is waiting on. none: anything else, including every message when no listed job fits.' } as const);
+  description: 'Is the message about one of the Hub jobs listed in the instructions? report: it asks how that job is going or what it found. answer: it is Ty’s answer to the question that job is waiting on. stop: it asks to stop that job. decide: it asks TIA to accept the job’s result or send it back, raise a spending limit, or approve something the job is waiting on. none: anything else, including every message when no listed job fits.' } as const);
 export const HUB_JOB_FIELD = Object.freeze({ name: 'hub_job', kind: 'enum', choices: [...HUB_JOB_CHOICES], description: 'The number of the listed Hub job the message is about; none when hub_request is none or it is not clear which.' } as const);
 /** The schema with the Hub's fields (and the desk's, when the desk is live too). `jobs`: TAI has Hub jobs listed in the fact line. */
 export function hubRouterSchema(o: { desk?: boolean; jobs?: boolean }) {

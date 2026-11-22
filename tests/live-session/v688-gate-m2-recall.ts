@@ -152,7 +152,7 @@ await provesAsync({ ...TYPED, id: 'v688.m2.a_typed_turn_is_learned_reinforces_an
   // Ty's typed line from 2026-11-21.
   send({ type: 'user.typed', turnId: 't1', text: 'Remember that my studio monitors are Mackie Thump Pro XLs' }); await flush();
   assert.deepEqual(calls.find(c => c[0] === 'learn'), ['learn', 't1', 'Remember that my studio monitors are Mackie Thump Pro XLs'], 'a typed "remember…" is learned');
-  assert.deepEqual(learnFromOwnerText('Remember that my studio monitors are Mackie Thump Pro XLs'), { text: 'The boss said: "my studio monitors are Mackie Thump Pro XLs"', kind: 'fact' });
+  assert.deepEqual(learnFromOwnerText('Remember that my studio monitors are Mackie Thump Pro XLs'), { text: 'Ty said: "my studio monitors are Mackie Thump Pro XLs"', kind: 'fact' });
   // TAI used a noticed memory; Ty's next typed turn is not a correction: it reinforces.
   noteRecall('t2', [{ id: 'n1', text: 'The owner works on a 16 GB Mac.', tier: 'noticed' }]);
   send({ type: 'user.typed', turnId: 't2', text: 'How big should my buffer be?' });

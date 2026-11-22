@@ -123,10 +123,9 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   const doc = typeof document !== 'undefined' ? document : null, win = typeof window !== 'undefined' ? window : null;
   doc?.addEventListener('visibilitychange', nudge); win?.addEventListener('focus', nudge); win?.addEventListener('pageshow', nudge);
   // A job Ty asked for that finishes outside a conversation is offered to speak up (Important: only when he is at the Mac).
-  // v6.8.8 Gate T (item 7). Cause (Ty, 11-21: pressing TAI memory › Rewrite now spoke "About Writing my note for next
-  // time: Note written (Apple's on-device model)."): the button's job carries origin 'conversation' so it is not held back
-  // as idle work, and this loop spoke every finished conversation-origin job. A job started from a settings button
-  // (`fromSettings`) is shown where it was started and is never spoken here.
+  // v6.8.8 Gate T corrective (item 3; Ty, 11-22, correcting Gate T's item 7): the line spoken after TAI memory › Rewrite
+  // now is wanted. What was wrong was the voice (Apple's fallback), which is fixed where the line is said
+  // (TaiAppHost.tsx sayInHerVoice); the silence Gate T added for jobs started from a settings button is undone.
   const said = new Set<string>();
   const offJobs = taiJobs.subscribe(() => {
     const c = host.conversation();
@@ -142,9 +141,9 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
 }
 
 /** Whether a finished job is one TIA speaks up about when no conversation is live: a job Ty asked for in conversation that
- *  outlived its turn and has a result. Never a job he started from a settings button (v6.8.8 Gate T, item 7). */
+ *  outlived its turn and has a result ("Rewrite now" in TAI memory is one: Ty, 11-22). */
 export const speaksUpAboutJob = (j: Readonly<import('../jobs/queue').Job>, live: boolean): j is Readonly<import('../jobs/queue').Job> & { result: string } =>
-  j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !j.fromSettings && !live && !!j.result;
+  j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !live && !!j.result;
 
 /** v6.8.7.4 (R3, the close): Ty's own Say automation is one of the speaking-up cases ("a reminder or Say that Ty set"),
  *  so it is counted like every other line TAI speaks up with: `spoke` and a board note "TAI said this: you set it" when it

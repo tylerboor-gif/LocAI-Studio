@@ -152,7 +152,7 @@ export const AFTER_DESK_LOOK_LINE = 'TIA’s reply just before this message was 
 export function deskFactLine(fact: DeskFact, afterLook = false): string {
   const list = fact.objects.length ? fact.objects.map(o => o.name ? `${o.number} (${o.name})` : String(o.number)).join(', ') : 'none yet';
   const how = { pointing: 'is pointing at', selected: 'has selected', holding: 'is holding', grabbed: 'has grabbed a copy of' } as const;
-  const ind = fact.holding ? 'The boss is holding something up to the camera.'
-    : fact.indicated ? `The boss ${how[fact.indicated.how]} object ${fact.indicated.number}${fact.indicated.name ? ` (${fact.indicated.name})` : ''}.` : 'The boss is not pointing at or holding any of them.';
-  return `The boss's desk camera is on (the Desk Lab). Numbered objects on the desk: ${list}. ${ind}${afterLook ? ` ${AFTER_DESK_LOOK_LINE}` : ''}`;
+  const ind = fact.holding ? 'Ty is holding something up to the camera.'
+    : fact.indicated ? `Ty ${how[fact.indicated.how]} object ${fact.indicated.number}${fact.indicated.name ? ` (${fact.indicated.name})` : ''}.` : 'Ty is not pointing at or holding any of them.';
+  return `Ty's desk camera is on (the Desk Lab). Numbered objects on the desk: ${list}. ${ind}${afterLook ? ` ${AFTER_DESK_LOOK_LINE}` : ''}`;
 }

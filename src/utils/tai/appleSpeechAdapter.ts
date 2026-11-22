@@ -283,7 +283,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       const next = j.texts[k];   // sentence k+1 (texts are 0-based)
       if (!next || j.prefetched.has(k + 1)) continue;
       j.prefetched.add(k + 1);
-      void command({ cmd: 'ttsPrefetch', utteranceId: `${j.id}-s${k + 1}`, text: next, voiceId, replyId: j.id }).catch(() => undefined);
+      // Gate T corrective: the sentence is made ahead from the words that will be spoken (speakable), so the launcher
+      // reuses it (it matches by text). Before, a sentence with a source label or her name was made twice.
+      const ahead = speakable(next).text;
+      if (!ahead.trim() || ahead.length > 400) continue;
+      void command({ cmd: 'ttsPrefetch', utteranceId: `${j.id}-s${k + 1}`, text: ahead, voiceId, replyId: j.id }).catch(() => undefined);
     }
   }
   /** v6.8.6.3 Gate A (§3.2b): how TAI's chosen voice speaks this sentence: never switching voices inside a reply. */

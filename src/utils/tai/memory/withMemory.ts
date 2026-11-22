@@ -187,12 +187,12 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     let noted = false;
     if (!memory) {
       const none = { ...noRecall(run ? performance.now() - t0 : waitMs, !run), ...(gate ?? {}) };
-      return responder.respond(text, { ...context, onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? none }); noted = true; } });
+      return responder.respond(text, { ...context, ...(run && run.status === 'ran' ? { recallRan: true } : {}), onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? none }); noted = true; } });
     }
     const ids = memory.full.ids.slice(0, 12);
     const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}), ...(gate ?? {}),
       ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores) };
-    const out = await responder.respond(text, { ...context, memory,
+    const out = await responder.respond(text, { ...context, memory, recallRan: true,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });
     const dated = context.signal?.aborted ? '' : episodeDateNote(out, memory.episodes);
     if (dated) context.onText?.(dated);

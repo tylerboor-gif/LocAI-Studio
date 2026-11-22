@@ -340,10 +340,10 @@ export class DeskLooks {
   private note(kind: 'object' | 'desk', target: DeskObject | null, objects: readonly DeskObject[]): string {
     if (kind === 'object') {
       const how = this.deps.indicatedHow?.() ?? null, doing = how === 'pointing' ? 'pointing at' : how === 'holding' ? 'holding' : how === 'grabbed' ? 'handling a copy of' : 'asking about';
-      return `This picture is a close view of one object on the boss's desk${target ? `, object number ${target.number}` : ''}${target?.name ? ` (the boss calls it "${target.name}")` : ''}: the thing they are ${doing}. "This", "that" and "it" in their message mean this object. Say what it is first, in a few words, then answer.`;
+      return `This picture is a close view of one object on Ty's desk${target ? `, object number ${target.number}` : ''}${target?.name ? ` (Ty calls it "${target.name}")` : ''}: the thing they are ${doing}. "This", "that" and "it" in their message mean this object. Say what it is first, in a few words, then answer.`;
     }
     const list = objects.filter(x => x.state === 'resting').map(x => x.name ? `${x.number} (${x.name})` : String(x.number)).join(', ') || 'none';
-    return `Each object LocAI has outlined on the desk has its number drawn beside it in a small black tag. Numbers on the desk now: ${list}. When you point the boss to one object, call it by its number, like "number 2", so LocAI can outline it for them. Use only a number you can see drawn in the picture; if the thing you mean has no number, describe where it is instead.`;
+    return `Each object LocAI has outlined on the desk has its number drawn beside it in a small black tag. Numbers on the desk now: ${list}. When you point Ty to one object, call it by its number, like "number 2", so LocAI can outline it for them. Use only a number you can see drawn in the picture; if the thing you mean has no number, describe where it is instead.`;
   }
   private async toActivity(kind: 'object' | 'desk', number: number, objects: number, by: DeskLookBy, side: PictureSide, conversation: boolean, model: 'apple' | 'qwen' = 'qwen'): Promise<boolean> {
     const at = this.now(), why = { demonstrative: 'You asked about what you were pointing at or holding.', router: 'Your question was about the things on your desk.', 'hand-over': 'You handed TAI a copy.', button: 'You pressed “Ask TAI what this is”.' }[by];

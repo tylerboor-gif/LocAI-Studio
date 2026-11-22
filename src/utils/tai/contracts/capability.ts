@@ -34,10 +34,10 @@ export function capabilityFromManifest(app: CapabilityState['app'], m: NativeMod
 
 /** Plain sentences for persona capability facts. Unlisted ids never become facts. */
 export const CAPABILITY_SENTENCES: Readonly<Record<string, string>> = {
-  'calendar-read': 'You can read the boss\'s upcoming calendar events on this Mac when asked.',
-  'calendar-create': 'You can propose a calendar event; it is created only after the boss confirms a preview.',
-  'vision-text': 'You can read text in an image the boss gives you or a screen capture the boss takes, on this Mac.',
-  'spotlight': 'You can search file names and details in folders the boss chose, on this Mac.',
+  'calendar-read': 'You can read Ty\'s upcoming calendar events on this Mac when asked.',
+  'calendar-create': 'You can propose a calendar event; it is created only after Ty confirms a preview.',
+  'vision-text': 'You can read text in an image Ty gives you or a screen capture Ty takes, on this Mac.',
+  'spotlight': 'You can search file names and details in folders Ty chose, on this Mac.',
   'language': 'You can recognise languages and names in text on this Mac.',
 };
 

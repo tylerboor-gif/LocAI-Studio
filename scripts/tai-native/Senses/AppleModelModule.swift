@@ -17,7 +17,7 @@ import Foundation
 import FoundationModels
 import ImageIO
 
-// ── adapters (VERIFY against the owner's SDK 26.5) ───────────────────────────────────────────────
+// ── adapters (VERIFY against Ty's SDK 26.5) ───────────────────────────────────────────────
 /// Readiness, mapped to LocAI's exact states. Never guessed: an unrecognised state is reported as "unknown".
 func appleModelReadiness() -> (state: String, detail: String) {
     switch SystemLanguageModel.default.availability {
@@ -35,10 +35,10 @@ func appleModelReadiness() -> (state: String, detail: String) {
 
 /// v6.8.5.2 — the guardrail modes this build can open a conversation with (reported in the manifest and availability, and
 /// echoed by `open`, so the TAI model card never offers or records a mode the installed build did not really use).
-/// v6.8.8 P1b: a typed decision is asked under the owner's setting too (`decide`), and says which mode it ran under.
+/// v6.8.8 P1b: a typed decision is asked under Ty's setting too (`decide`), and says which mode it ran under.
 let appleGuardrailModes = ["default", "permissive-content-transformations"]
 
-/// VERIFY on the owner's SDK 26.5: `SystemLanguageModel(guardrails: .permissiveContentTransformations)`
+/// VERIFY on Ty's SDK 26.5: `SystemLanguageModel(guardrails: .permissiveContentTransformations)`
 /// (Apple, "Improving the safety of generative model output").
 func appleMakeSession(instructions: String, permissive: Bool = false, tools: [any Tool] = [], workingState: AppleWorkingProfileState? = nil) -> LanguageModelSession {
     if !permissive, tools.isEmpty, let workingState, let session = appleWorkingSession(workingState) { return session }
@@ -52,7 +52,7 @@ func appleMakeSession(instructions: String, permissive: Bool = false, tools: [an
 /// v6.8.6.2 Gate D — where a tool's chunk goes: the session's active `respond` call (set at each turn).
 final class AppleToolSink: @unchecked Sendable { var call: BrokerCall? }
 
-/// VERIFY on the owner's SDK 26.5: the `Tool` protocol shape (name, description, parameters: GenerationSchema,
+/// VERIFY on Ty's SDK 26.5: the `Tool` protocol shape (name, description, parameters: GenerationSchema,
 /// Arguments = GeneratedContent, async `call` returning a PromptRepresentable String) and `GeneratedContent.jsonString`.
 /// If the SDK differs, this adapter changes; execution never moves into Swift (escalate instead).
 struct AppleDynamicTool: Tool {
@@ -86,7 +86,7 @@ func appleToolSchema(_ d: AppleToolDecl) throws -> GenerationSchema {
     return try GenerationSchema(root: DynamicGenerationSchema(name: "\(d.name)_args", properties: props), dependencies: [])
 }
 
-/// v6.8.5.2 — bounds for the owner's generation settings; anything else is refused, never clamped.
+/// v6.8.5.2 — bounds for Ty's generation settings; anything else is refused, never clamped.
 func appleOptionsProblem(temperature: Any?, maxTokens: Any?) -> String? {
     if let t = temperature, !(t is NSNull) {
         guard let v = t as? Double, v.isFinite, v >= 0, v <= 1 else { return "temperature must be a number from 0 to 1." }
@@ -183,6 +183,8 @@ final class AppleConversation {
     /// generic over it); `lightBase` is the light profile's instructions as opened (kept for compaction); `lastProfile`
     /// is the profile of the reply before, so a turn can say whether it switched.
     var profileState: AppleTurnProfileState? = nil
+    /// v6.8.8 Gate T corrective (item 4): the history entries (ids) each recent reply added, by TypeScript's key for it.
+    var replyEntries: [(key: String, ids: [String], turnIndex: Int)] = []
     var typedTools: [AppleDynamicTool] = []
     var lightBase = ""
     var lastProfile: String? = nil
@@ -223,7 +225,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let r = appleModelReadiness()
         let context = appleRuntimeContextSize()
         return ["id": id, "version": version,
-                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult", "countTokens", "respondImage"],
+                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult", "discard", "countTokens", "respondImage"],
                 "tools": ["supported": true, "maxTools": AppleToolLimits.maxTools, "maxDescriptionChars": AppleToolLimits.maxDescriptionChars,
                           "maxCallsPerTurn": AppleToolLimits.maxCallsPerTurn, "maxResultChars": AppleToolLimits.maxResultChars, "defaultDeadlineMs": AppleToolLimits.defaultDeadlineMs],
                 "readiness": r.state == "available" ? "ready" : r.state, "readinessReason": r.detail,
@@ -271,7 +273,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             // v6.8.8 P1b (item 1): TypeScript asks for one session with a light and a tool profile (`profiles`, with the
             // light profile's own instructions). The answer says what was opened, never what was asked: "native" (the
-            // profiles run), or why not. Under Permissive the profiles run on the permissive model (proven on the owner's
+            // profiles run), or why not. Under Permissive the profiles run on the permissive model (proven on Ty's
             // Mac: afm-3 part afm3-permissive-split on 5a9c4ea7, ALL_FOUR_WORK).
             var profiles = "not-asked"
             if (a["profiles"] as? Bool) == true {
@@ -300,6 +302,18 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         case "close":
             if let sid = a["sessionId"] as? String { if let callId = conversations[sid]?.replyInFlight { tasks[callId]?.cancel() }; conversations[sid] = nil; toolBroker.forget(sid) }
             call.finish(["closed": true])
+        case "discard":
+            // v6.8.8 Gate T corrective (item 4): TypeScript did not use this reply (a hand-up word, a non-answer, an answer
+            // begun alongside a decision and dropped). Its entries are left out of what the model sees from now on, and it
+            // is not kept as a turn for a later summary. Unknown keys change nothing.
+            guard let sid = a["sessionId"] as? String, let conv = conversations[sid], let key = a["replyKey"] as? String else { call.fail("invalid", "discard needs an open sessionId and a replyKey.", .invalid); return }
+            var left = 0
+            if let i = conv.replyEntries.firstIndex(where: { $0.key == key }) {
+                let r = conv.replyEntries.remove(at: i)
+                conv.profileState?.leaveOut(r.ids); left = r.ids.count
+                if r.turnIndex + 2 == conv.turns.count { conv.turns.removeLast(2) }   // only when it is still the newest turn held
+            }
+            call.finish(["discarded": left > 0, "entries": left, "profiles": conv.profileState != nil])
         case "toolResult":
             // v6.8.6.2 Gate D — TypeScript's answer to one toolCall chunk (the dispatcher's result or refusal).
             guard let sid = a["sessionId"] as? String, let callId = a["callId"] as? String else { call.fail("invalid", "toolResult needs sessionId and callId.", .invalid); return }
@@ -317,6 +331,8 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             // v6.8.8 P1b (item 1): the profile this reply runs in (a session opened with profiles; ignored otherwise).
             let profile = (a["profile"] as? String) ?? "tool"
             guard appleTurnProfileNames.contains(profile) else { call.fail("invalid", "Unknown profile.", .invalid); return }
+            // v6.8.8 Gate T corrective (item 4): TypeScript's name for this reply, so it can say later that it did not use it.
+            let replyKey = ((a["replyKey"] as? String) ?? "").prefix(64)
             guard conv.replyInFlight == nil else { call.fail("busy", "This Apple conversation is already replying.", .refused); return }
             if let problem = appleOptionsProblem(temperature: a["temperature"], maxTokens: a["maxTokens"]) { call.fail("invalid", problem, .invalid); return }
             let options = appleOptions(temperature: a["temperature"] as? Double, maxTokens: a["maxTokens"] as? Int)
@@ -345,6 +361,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 }
                 var accounting: [String: Any] = ["basis": "unavailable", "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
                 var compacted = false
+                // Gate T corrective (item 4): what the session's history held before this reply (profile sessions only).
+                var entriesBefore = Set(profiled ? appleHistoryEntryIds(conv.session) : [])
+                func entriesAdded() -> [String] { profiled ? appleHistoryEntryIds(conv.session).filter { !entriesBefore.contains($0) } : [] }
                 do {
                     // v6.8.7.4 Gate 1: the reply starts first. The request's component counts (three tokenizer calls on macOS
                     // 27) are taken after it, below; they only describe the request, and nothing here refuses on them (the
@@ -358,6 +377,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                         conv.overflowEvents += 1
                         try await self.compact(conv)
                         compacted = true
+                        entriesBefore = Set(profiled ? appleHistoryEntryIds(conv.session) : [])   // a new session after compaction
                         state.sent = 0
                         try Task.checkCancellation()
                         text = try await attempt()
@@ -368,7 +388,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     if let counted = try? await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools) { accounting = counted }
                     conv.turnCount += 1
                     if profiled { conv.lastProfile = profile }
-                    conv.turns.append((role: "owner", text: prompt)); conv.turns.append((role: "tai", text: text))
+                    // Gate T corrective (item 4): this reply's entries, by its key (the last 16 replies). One that was
+                    // cancelled as it finished was not used: it is left out now, and not kept as a turn.
+                    let added = entriesAdded()
+                    let unused = Task.isCancelled
+                    if unused { conv.profileState?.leaveOut(added) }
+                    else if !replyKey.isEmpty { conv.replyEntries.append((key: String(replyKey), ids: added, turnIndex: conv.turns.count)); if conv.replyEntries.count > 16 { conv.replyEntries.removeFirst() } }
+                    if !unused { conv.turns.append((role: "owner", text: prompt)); conv.turns.append((role: "tai", text: text)) }
                     if conv.turns.count > 40 { conv.turns.removeFirst(conv.turns.count - 40) }
                     // v6.8.7.3 D1: what this native session retains, measured (Apple's tokenizer over the turns LocAI Senses
                     // holds for it). After the reply, so it never delays first words. Null when it cannot be counted.
@@ -390,6 +416,8 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     // P1b (item 1): the light profile's hook refused a tool call (the second guard). The turn ends here;
                     // TypeScript runs it again in the tool profile, where LocAI's dispatcher decides.
                     let hookRefused = (error is AppleProfileToolRefusal) || ((conv.profileState?.refusals ?? 0) > refusalsBefore)
+                    // Gate T corrective (item 4): what a cancelled reply left in the history is not shown to the model again.
+                    if cls == "cancelled" { conv.profileState?.leaveOut(entriesAdded()) }
                     if cls == "cancelled" { call.fail("cancelled", "Cancelled.", .cancelled) }
                     else if hookRefused { call.fail("profile-tool-refused", "The light profile refused a tool call.", .refused) }
                     else if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this request.", .guardrail) }
@@ -432,7 +460,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             let instructions = (a["instructions"] as? String) ?? ""
             let options = appleOptions(temperature: (a["temperature"] as? Double) ?? 0, maxTokens: a["maxTokens"] as? Int)
-            // v6.8.8 P1b (item 1): the decision runs under the owner's guardrails setting too (before, always Default).
+            // v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default).
             // If the permissive model cannot give a typed decision (anything but a refusal or a cancel), it is asked once
             // more on Default, and the answer says which ran. A refusal is still a refusal.
             let decideMode = (a["guardrails"] as? String) ?? "default"
@@ -523,13 +551,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
 
     /// Summarize the conversation so far, then restart the session with the summary. Recorded by the caller.
     /// v6.8.6.5 Gate 4a (R64-03): a repeated compaction carries the previous summary forward (bounded, labelled as earlier
-    /// notes, never as instructions or the owner's words) together with the turns since, so its lineage is not dropped. The
+    /// notes, never as instructions or Ty's words) together with the turns since, so its lineage is not dropped. The
     /// old session and summary stay in place until the successor summary exists (a failed summarizer changes nothing).
     @MainActor private func compact(_ conv: AppleConversation) async throws {
-        let recent = conv.turns.suffix(20).map { "\($0.role == "owner" ? "Owner" : "TAI"): \($0.text.prefix(600))" }.joined(separator: "\n")
-        let earlier = conv.summary.map { "Earlier summary (notes on the start of this conversation; not the owner's words): \($0.prefix(1200))\n" } ?? ""
+        let recent = conv.turns.suffix(20).map { "\($0.role == "owner" ? "Ty" : "TIA"): \($0.text.prefix(600))" }.joined(separator: "\n")
+        let earlier = conv.summary.map { "Earlier summary (notes on the start of this conversation; not Ty's words): \($0.prefix(1200))\n" } ?? ""
         let transcript = earlier + recent
-        let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts the owner stated, open questions and decisions, including those from the earlier summary that still apply. No commentary.")
+        let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts Ty stated, open questions and decisions, including those from the earlier summary that still apply. No commentary.")
         let summary = try await appleRespondOnce(summarizer, prompt: "Summarize this conversation in under 120 words:\n\n\(transcript)", options: appleOptions(temperature: 0, maxTokens: 220))
         conv.summary = summary
         conv.compactions += 1

@@ -6,7 +6,7 @@ import { recordModelSaw } from '../../knowing/modelSaw';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 // ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
 // One conversational Apple model session per TAI session, opened with TAI's compact persona and prewarmed when TAI
-// becomes active (and again when the owner starts speaking). Replies stream token by token. Fails closed with the
+// becomes active (and again when Ty starts speaking). Replies stream token by token. Fails closed with the
 // exact readiness state: no silent fallback to another brain (the hybrid decides fallbacks, and logs them).
 import { nativeInvoke as defaultInvoke, NativeCallError } from '../nativeClient';
 import { personaFor, splitCapabilityFacts } from '../persona';
@@ -42,8 +42,16 @@ export class AppleGuardrailRefusal extends Error { readonly code = 'guardrail-re
 export class AppleOverWindow extends Error { readonly code = 'apple-over-window'; constructor(public inputTokens: number, public contextTokens: number) { super(`The request (about ${inputTokens} tokens with the reply reserve) exceeds Apple Intelligence's ${contextTokens}-token window.`); this.name = 'AppleOverWindow'; } }
 export class AppleUnavailable extends Error { readonly code = 'apple-unavailable'; constructor(public state: AppleReadiness, detail: string) { super(detail); this.name = 'AppleUnavailable'; } }
 
+/** v6.8.8 Gate T corrective (item 4): one finished Apple reply, as its native session holds it. */
+export interface AppleReplyRef { readonly sessionId: string; readonly key: string; readonly turnId?: string; discarded?: boolean }
 export interface AppleBrain extends Brain {
   readonly lastMetrics: AppleReplyMetrics | null;
+  /** v6.8.8 Gate T corrective (item 4): the reply `respond` last returned (read straight after it resolves). */
+  lastReplyRef?(): AppleReplyRef | null;
+  /** v6.8.8 Gate T corrective (item 4): take a reply LocAI did not use (a hand-up word, a non-answer, an answer begun
+   *  alongside a decision and dropped) out of the history Apple sees (LocAI Senses `discard`; the profile session's
+   *  historyTransform leaves it out). The turn is then one Apple did not answer, so it is caught up on it as text. */
+  discardReply?(ref: AppleReplyRef | null): void;
   /** v6.8.6.5 Gate 4a (R64-02): the last turn's catch-up coverage. */
   readonly lastCatchUp: { supplied: number; partial: number; omitted: number; omittedIds: string[] } | null;
   readonly readiness: AppleReadiness | null;
@@ -70,7 +78,7 @@ export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. 
 /** v6.8.6.3 Gate S round 3 (TOOLS-01): the one line that tells Apple's model which tools this turn may use. A simple turn
  *  (no date line either: round 2 R.2 answered "12 plus 30" with date and memory commentary first) and a turn no offered tool
  *  is relevant to answer directly; a calendar question routed to the tool reads the calendar now, not from earlier turns. */
-export const NO_TOOLS_LINE = 'Answer the owner\'s question directly from what you know. Do not use any tools, and do not offer to check the calendar, reminders or other data unless the owner asks for it.';
+export const NO_TOOLS_LINE = 'Answer Ty\'s question directly from what you know. Do not use any tools, and do not offer to read Ty\'s calendar, reminders or other data unless Ty asks for it.';
 /** The sentence a turn with no tools carries. v6.8.8 P1b (item 1): it also closes the light profile's fixed instructions
  *  (that profile declares the session's tools, so the tool set is one for the session, and refuses every call). */
 export const NO_TOOLS_NEEDED_LINE = 'Answer directly. No tools are needed for this.';
@@ -98,8 +106,12 @@ export function profilesNotRunReason(opened: string | undefined): string {
 }
 export function scopeLine(scope: 'none' | 'calendar' | undefined, offered: boolean, anyEligible: boolean): string {
   if (scope === 'none') return `${NO_TOOLS_NEEDED_LINE}\n\n`;
-  if (scope === 'calendar') return 'Read the calendar with the calendar_read tool for this question; earlier turns may be out of date.\n\n';
-  // v6.8.7.2: and no unasked offers to read the owner's data (Ty, 2026-11-13: three answers offered the calendar instead).
+  /* v6.8.8 Gate T corrective (item 5): a calendar reply opened "Calendar_read: checked." (Ty, 11-22). Cause E again: this
+     line named the tool to the model, which then repeated the name as a label; "check" sat in NO_TOOLS_LINE on earlier
+     turns of the same session. Neither line quotes a tool's name or that word now; the tool is declared to the model
+     by LocAI Senses as before, and this turn is still held until its receipts show the calendar was read. */
+  if (scope === 'calendar') return 'Read Ty\'s calendar now to answer this; what earlier turns said about it may be out of date.\n\n';
+  // v6.8.7.2: and no unasked offers to read Ty's data (Ty, 2026-11-13: three answers offered the calendar instead).
   return offered && !anyEligible ? `${NO_TOOLS_LINE}\n\n` : '';
 }
 /** v6.8.6.4 Gate 4 (TAI09): Apple's native session keeps its own transcript, which only holds the turns Apple answered.
@@ -133,7 +145,7 @@ export function appleCatchUpDetail(history: readonly TaiTurnV1[], seen: AppleSee
     ownReply = false;
     if (seen.ids.has(t.id) || t.id === 'assist-summary' || t.id.startsWith('sense-')) continue;
     const text = deliveredText(t).replace(/\s+/g, ' ').trim();
-    if (text) missed.push({ id: t.id, line: `${t.role === 'user' ? 'Owner' : 'TAI'}: ${text}` }); else empty.push(t.id);
+    if (text) missed.push({ id: t.id, line: `${t.role === 'user' ? 'Ty' : 'TIA'}: ${text}` }); else empty.push(t.id);
   }
   const kept: Array<{ id: string; line: string; cut: boolean }> = []; let chars = 0;
   // v6.8.7.3 D1: the last question and answer are carried in full (they are what a follow-up is about); older lines keep
@@ -171,7 +183,7 @@ export function isLightTurn(context: TaiResponderContext): boolean {
   return (context as { light?: boolean }).light === true && (context.toolScope ?? context.toolFocus) !== 'calendar';
 }
 const TIME_WORDS = /\b(?:today|tonight|tomorrow|yesterday|date|dates|day|days|week|weekend|month|year|years|time|clock|o'?clock|now|morning|afternoon|evening|ago|age|old|birthday|until|since|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:19|20)\d\d\b/i;
-/** v6.8.7.4 Gate 1: a light turn's clock line. Only when the owner's words touch a date or time (round 2 R.2: a date line on
+/** v6.8.7.4 Gate 1: a light turn's clock line. Only when Ty's words touch a date or time (round 2 R.2: a date line on
  *  every simple turn made Apple open "12 plus 30" with date commentary), and then short: the date, the time, whose clock. */
 export function lightDateLine(userText: string, d: Date = new Date()): string {
   if (!TIME_WORDS.test(userText)) return '';
@@ -192,9 +204,9 @@ interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; 
   profiles?: boolean; lightInstructions?: string }
 
 /** v6.8.8 U3 (item 4b): a light turn's prompt, as one pure function, so the probe part `light-facts` asks Apple's model
- *  with exactly the prompt a light turn sends. Parts in order; empty ones are left out; the owner's words come last. */
+ *  with exactly the prompt a light turn sends. Parts in order; empty ones are left out; Ty's words come last. */
 export function appleLightPrompt(p: { catchUp?: string; dateLine?: string; notNow?: string; hostRead?: string; memory?: string; hostData?: string; working?: string; continues?: boolean; appleExit?: boolean }, userText: string): string {
-  return `${[p.catchUp, p.dateLine, p.notNow, p.hostRead, p.memory, p.hostData, p.working, p.continues ? CONTINUED_TURN_LINE : '', p.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(x => `${x}\n\n`).join('')}The owner says: ${userText}`;
+  return `${[p.catchUp, p.dateLine, p.notNow, p.hostRead, p.memory, p.hostData, p.working, p.continues ? CONTINUED_TURN_LINE : '', p.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(x => `${x}\n\n`).join('')}Ty says: ${userText}`;
 }
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
@@ -236,7 +248,17 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     const id = s.id; s.id = null; s.hash = ''; s.personaHash = ''; s.instructions = ''; s.tools = NO_TOOLS; s.profiles = false; s.lightInstructions = undefined;
     if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
   };
+  let replySeq = 0, lastReply: AppleReplyRef | null = null;
+  const undoSeen = new WeakMap<AppleReplyRef, () => void>();
   const brain: AppleBrain = {
+    lastReplyRef: () => lastReply,
+    discardReply(ref) {
+      if (!ref || ref.discarded) return;
+      ref.discarded = true;
+      undoSeen.get(ref)?.(); undoSeen.delete(ref);
+      // An older LocAI Senses has no `discard`: the call fails and nothing else changes.
+      void invoke('senses', 'appleModel', 'discard', { sessionId: ref.sessionId, replyKey: ref.key }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
+    },
     manifest, source: 'apple-intelligence', label: "Apple Intelligence · Apple's on-device model", streaming: true,
     get model() { return { requested: 'apple-on-device', resolved: osBuild === 'Unknown' ? null : `apple-on-device · macOS ${osBuild}` }; },
     get lastMetrics() { return lastMetrics; },
@@ -276,10 +298,10 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     async prewarm() { await Promise.all([prewarmSlot(main), prewarmSlot(light)]); },
     async summarize(text: string, signal?: AbortSignal) {
       // v6.8.6.5 Gate 5: a summary is background work: it waits while an owner-facing Apple reply runs (bounded by fairness).
-      // v6.8.6.6 Gate 1e: the signal it is given carries a preemption when the owner speaks or types; aborting the call
+      // v6.8.6.6 Gate 1e: the signal it is given carries a preemption when Ty speaks or types; aborting the call
       // cancels it in LocAI Senses (the end-to-end abort path), so Apple's model is released, then the summary resumes.
       const { result } = await withPriority(RESOURCES.appleModel, 'background', (s) => invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
-        prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts the owner stated, open questions and decisions.\n\n${text.slice(0, APPLE_SUMMARY_MAX_CHARS)}`,
+        prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts Ty stated, open questions and decisions.\n\n${text.slice(0, APPLE_SUMMARY_MAX_CHARS)}`,
         instructions: APPLE_COMPACTION_INSTRUCTIONS, schema: { name: 'Compaction', fields: [{ name: 'summary', kind: 'string', description: 'The summary.' }] }, temperature: 0 },
         { signal: s, deadlineMs: 15000, trace: false }), { signal });
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
@@ -361,13 +383,13 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // so the two copies cannot drift. Whether the conversation line also leaves the prompt is P1b's (from afm-3).
       const workingLine = workingGuidance(workingMode);
       const working = s.nativeProfile && workingMode !== 'conversation' ? '' : workingLine;
-      // Working-state guidance sits next to the owner's words so the turn still opens with its date or scope line.
+      // Working-state guidance sits next to Ty's words so the turn still opens with its date or scope line.
       // v6.8.7.4 Gate 1: a light turn carries no full date line, scope line or conversation guidance (its session has no
-      // tools to scope; the hand-up line and the owner's words say what to answer); a short date line only when the
+      // tools to scope; the hand-up line and Ty's words say what to answer); a short date line only when the
       // owner's words are about a date or time; another working state's guidance stays.
       const prompt = isLight
         ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, appleExit: !!context.appleExit }, userText)
-        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}The owner says: ${userText}`;
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}Ty says: ${userText}`;
       const requestBudget = estimateAppleRequest({ prompt, instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
@@ -377,10 +399,13 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // none within the bound the call is cancelled and the catch below goes on with the two sessions.
       const ac = new AbortController(), onAbort = () => ac.abort();
       if (signal.aborted) ac.abort(); else signal.addEventListener('abort', onAbort, { once: true });
+      // Gate T corrective (item 4): this reply's name in LocAI Senses, so one LocAI does not use can be left out of the
+      // history Apple sees. A reply cancelled while it was written is left out by LocAI Senses itself.
+      const replyKey = `r${(++replySeq).toString(36)}-${Date.now().toString(36)}`;
       let alive = false;
       const watchdog = profiled ? setTimeout(() => { if (!alive) { profileSilent = true; ac.abort(); } }, opts.profileFirstWordMs ?? PROFILE_FIRST_WORD_MS) : undefined;
       const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number; profileSwitched?: boolean; guardrails?: string }>(
-        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, stream: profiled || !!context.onText, ...(profiled ? { profile: profileName } : {}),
+        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, replyKey, stream: profiled || !!context.onText, ...(profiled ? { profile: profileName } : {}),
           ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
         { signal: ac.signal, deadlineMs: 60000, onChunk: (c) => { alive = true; const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal: ac.signal })
         .finally(() => { clearTimeout(watchdog); signal.removeEventListener('abort', onAbort); });
@@ -389,7 +414,12 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       lastProfileName = profileName;
       const appleProfile = { session: profiled ? 'profiles' as const : 'sessions' as const, name: profileName, switched, guardrails: result.guardrails ?? openedGuardrails ?? 'default',
         ...(!profiled && (profilesNotRun ?? profilesStopped) ? { notRun: (profilesNotRun ?? profilesStopped)! } : {}), ...(forced.toolProfile ? { lightRefusedATool: true } : {}) };
+      const ownBefore = seen.ownReplyAfter, sawBefore = context.currentTurnId ? seen.ids.has(context.currentTurnId) : true;
       markAppleSupplied(seen, catchUpDetail, context.currentTurnId); s.answered = true;
+      const ref: AppleReplyRef = { sessionId: sessionId ?? '', key: replyKey, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}) };
+      lastReply = ref;
+      undoSeen.set(ref, () => { if (context.currentTurnId && seen.ownReplyAfter === context.currentTurnId) { seen.ownReplyAfter = ownBefore; if (!sawBefore) seen.ids.delete(context.currentTurnId); } });
+      if (signal.aborted) brain.discardReply!(ref);   // finished after its caller had already let it go
       /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
       void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
         supplied: [...catchUpDetail.supplied.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })), ...catchUpDetail.partial.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'partial' as const })),

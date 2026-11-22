@@ -1,5 +1,5 @@
-// v6.8.8 Gate T, items 4 to 8: she is TIA and Ty is the boss in what the models are told; no "checked" in either persona;
-// memory frames say the boss, stored ones are rewritten once, and the frame is still found by shape; the names recall never
+// v6.8.8 Gate T, items 4 to 8: she is TIA and Ty is Ty in what the models are told; no "checked" in either persona;
+// memory frames say Ty, stored ones are rewritten once, and the frame is still found by shape; the names recall never
 // counts are set from the record; more acknowledgment lines; a job started from a settings button is never spoken; every
 // matcher that hears her name takes it from the record (TIA as well as TAI). $0, no network.
 import '../support/setup';
@@ -48,19 +48,22 @@ const personas = Object.values(BRAIN_MANIFESTS).map(brain => ({ brain, p: person
 proves({ claim: ['v688.t.she_is_tia_and_ty_is_the_boss'], id: 'v688.t.identity_and_boss_in_every_persona', evidence: ['production-behavior'], sourceRef: 'persona.ts TAI_PERSONA.identity + renderPersona, capabilities/personaFacts.ts, behaviorContract.ts, qwenResponder.ts QWEN_OWNER_LABEL' }, () => {
   // The identity sentence names her and Ty as the record does, and says how often "boss" is for.
   assert.ok(TAI_PERSONA.identity.startsWith(`You are ${PERSONA_RECORD.writtenName}, the conversational voice of LocAI, ${PERSONA_RECORD.boss.name}'s private workspace.`));
-  assert.match(TAI_PERSONA.identity, new RegExp(`Call ${PERSONA_RECORD.boss.name} ${PERSONA_RECORD.boss.address}, but only now and then\\.`));
+  assert.match(TAI_PERSONA.identity, new RegExp(`You talk with ${PERSONA_RECORD.boss.name}, and call him ${PERSONA_RECORD.boss.address} now and then\\.`));
   for (const { brain, p } of personas) {
     assert.ok(p.text.startsWith(TAI_PERSONA.identity), `${brain.id}: opens with the identity`);
     assert.doesNotMatch(p.text, /\bowner\b/i, `${brain.id}: never "the owner"`);
-    assert.match(p.text, /\bthe boss\b/, `${brain.id}: says the boss`);
+    // Gate T corrective (item 1): "boss" is how she addresses him, never a title. In what she is told he is Ty.
+    assert.doesNotMatch(p.text, /\bthe boss\b|\bBoss(?:’|')s\b|\bBoss:/i, `${brain.id}: never "the boss"`);
+    assert.match(p.text, /\bTy\b/, `${brain.id}: says Ty`);
+    assert.equal((p.text.match(/\bboss\b/gi) ?? []).length, 1, `${brain.id}: the word appears once, in the identity sentence`);
     assert.doesNotMatch(p.text, /You are TAI\b/);
     // A place keeps TAI: the settings she is told about, the shortcut names.
     assert.doesNotMatch(p.text, /TIA’s settings|TIA Cloud|TIA Save to Notes/);
   }
-  assert.match(TAI_REQUIRED_BOUNDARIES, /the boss’s style never authorizes/);
-  assert.match(HANDOVER_HEADER, /^TIA's own note about the boss/); assert.match(QWEN_TURN_NOTE_HEADER, /not the boss's words/);
-  assert.equal(QWEN_OWNER_LABEL, 'The boss asks: ');
-  assert.match(NOTICE_INSTRUCTIONS, /one thing the boss said to TIA/); assert.doesNotMatch(NOTICE_INSTRUCTIONS, /owner|TAI/);
+  assert.match(TAI_REQUIRED_BOUNDARIES, /Ty’s style never authorizes/);
+  assert.match(HANDOVER_HEADER, /^TIA's own note about Ty/); assert.match(QWEN_TURN_NOTE_HEADER, /not Ty's words/);
+  assert.equal(QWEN_OWNER_LABEL, 'Ty asks: ');
+  assert.match(NOTICE_INSTRUCTIONS, /one thing Ty said to TIA/); assert.doesNotMatch(NOTICE_INSTRUCTIONS, /owner|TAI/);
 });
 
 proves({ claim: ['v688.t.no_checked_in_the_persona'], id: 'v688.t.neither_persona_says_checked', evidence: ['production-behavior'], sourceRef: 'persona.ts truthfulness + capabilities/personaFacts.ts lc.truth, rendered full and compact' }, () => {
@@ -75,19 +78,21 @@ proves({ claim: ['v688.t.no_checked_in_the_persona'], id: 'v688.t.neither_person
 });
 
 await provesAsync({ claim: ['v688.t.memory_frames_say_the_boss'], id: 'v688.t.frames_new_and_stored_and_found_by_shape', evidence: ['production-behavior'], sourceRef: 'memory/learner.ts, memory/packer.ts OWNER_FRAME, tai-store/memory.mjs migration + correct + memoryParts + STOP, memory/client.ts memorySearch{selfNames} → tai-store noteSelfNames' }, async () => {
-  assert.equal(learnFromOwnerText('Remember that my snare is a Ludwig Black Beauty.')!.text, 'The boss said: "my snare is a Ludwig Black Beauty"');
-  assert.equal(OWNER_FRAME, 'The boss told you: ');
+  assert.equal(learnFromOwnerText('Remember that my snare is a Ludwig Black Beauty.')!.text, 'Ty said: "my snare is a Ludwig Black Beauty"');
+  assert.equal(OWNER_FRAME, 'Ty told you: ');
   // M2b's frame-by-shape check finds the new frame and the old one.
-  for (const frame of ['The boss said', 'The owner said', 'The boss corrected TIA', 'The owner corrected TAI'])
+  for (const frame of ['Ty said', 'The owner said', 'Ty corrected TIA', 'The owner corrected TAI'])
     assert.deepEqual(memoryParts({ source: 'tai-learned', text: `${frame}: "my snare is a Ludwig"` }), { own: 'my snare is a Ludwig', frame });
   // The frame's words never make two memories alike (the keyword and near-duplicate paths, which do not use the tagger).
-  assert.equal(wordSimilarity('The boss said: "my snare is a Ludwig"', 'The boss said: "Genelec monitors in the studio"'), 0);
+  assert.equal(wordSimilarity('Ty said: "my snare is a Ludwig"', 'Ty said: "Genelec monitors in the studio"'), 0);
 
   // Stored memories framed the old way are rewritten once, when the store opens after this build.
   const dir = mkdtempSync(join(tmpdir(), 'locai-gate-t-memory-'));
   let store = createMemoryStore({ dir });
   const mk = (text: string, source = 'tai-learned') => store.put({ text, kind: 'fact', source, sourceRefs: [] }, { by: source === 'owner' ? 'owner' : 'tai' }).memory.id as string;
   const ids = { said: mk('The owner said: "my snare is a Ludwig Black Beauty"'), name: mk("The owner's name is Ty."), prefers: mk('The owner prefers short answers.'), corrected: mk('The owner corrected TAI: dinner is at seven'),
+    // Gate T corrective (item 1): the frames Gate T wrote ("The boss …"), as Ty's store holds them today.
+    bossSaid: mk('The boss said: "the hi-hat is a 14 inch"'), bossName: mk("The boss's name is Ty."), bossFixed: mk('The boss corrected TIA: lunch is at noon'), bossa: mk('The bossa nova record is on the shelf.'),
     mine: mk('The owner of the studio next door is Sam.', 'owner'), plain: mk('The ownership papers are in the blue folder.') };
   const path = store.path as string; store.close();
   // Put the store back to the version before the rewrite, as Ty's is today, and open it again.
@@ -95,13 +100,15 @@ await provesAsync({ claim: ['v688.t.memory_frames_say_the_boss'], id: 'v688.t.fr
   db.exec(`PRAGMA user_version = ${v - 1}`); db.close();
   store = createMemoryStore({ dir });
   const text = (id: string) => store.get(id).text as string;
-  assert.equal(text(ids.said), 'The boss said: "my snare is a Ludwig Black Beauty"');
-  assert.equal(text(ids.name), "The boss's name is Ty."); assert.equal(text(ids.prefers), 'The boss prefers short answers.');
-  assert.equal(text(ids.corrected), 'The boss corrected TIA: dinner is at seven');
+  assert.equal(text(ids.said), 'Ty said: "my snare is a Ludwig Black Beauty"');
+  assert.equal(text(ids.name), "Ty's name is Ty."); assert.equal(text(ids.prefers), 'Ty prefers short answers.');
+  assert.equal(text(ids.corrected), 'Ty corrected TIA: dinner is at seven');
+  assert.equal(text(ids.bossSaid), 'Ty said: "the hi-hat is a 14 inch"'); assert.equal(text(ids.bossName), "Ty's name is Ty.");
+  assert.equal(text(ids.bossFixed), 'Ty corrected TIA: lunch is at noon'); assert.equal(text(ids.bossa), 'The bossa nova record is on the shelf.', 'a word that only starts the same is untouched');
   assert.equal(text(ids.mine), 'The owner of the studio next door is Sam.', 'Ty’s own memory is his words: untouched');
   assert.equal(text(ids.plain), 'The ownership papers are in the blue folder.', 'only the frame is rewritten');
   // Opening again changes nothing more.
-  store.close(); store = createMemoryStore({ dir }); assert.equal(text(ids.said), 'The boss said: "my snare is a Ludwig Black Beauty"');
+  store.close(); store = createMemoryStore({ dir }); assert.equal(text(ids.said), 'Ty said: "my snare is a Ludwig Black Beauty"');
 
   // selfNames is set from the record: each recall carries the names, and the store keeps them.
   const server = createServer((req, res) => { void store.handle(new URL(req.url ?? '/', 'http://127.0.0.1'), req, (code: number, body: unknown) => { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); }); });
@@ -126,27 +133,23 @@ proves({ claim: ['v688.t.more_ways_to_say_one_moment'], id: 'v688.t.ack_and_brid
   assert.equal(new Set(said.slice(0, 7)).size, 7);
 });
 
-await provesAsync({ claim: ['v688.t.settings_job_is_never_spoken'], id: 'v688.t.rewrite_now_is_shown_not_said', evidence: ['production-behavior'], sourceRef: 'jobs/queue.ts Job.fromSettings; jobs/conversation.ts deliverJob; standing/live.ts speak-up filter; memory/handoverNote.ts scheduleHandoverNote({ asked })' }, async () => {
-  const queue = createJobQueue({});
-  const h = queue.submit<string>({ kind: 'handover-note', title: 'Writing my note for next time', origin: 'conversation', heavy: false, fromSettings: true }, async () => 'ok', { result: () => "Note written (Apple's on-device model)." });
-  await h.done;
-  const job = queue.get(h.job.id) as Job;
-  assert.equal(job.state, 'done'); assert.equal(job.fromSettings, true); assert.equal(job.origin, 'conversation', 'still Ty’s job in the queue: not held back as idle work');
-  // The speak-up path's own condition (standing/live.ts): this job is not one it speaks.
-  assert.equal(speaksUpAboutJob(job, false), false);
-  assert.equal(speaksUpAboutJob({ ...job, fromSettings: undefined }, false), true, 'a job Ty asked for in conversation still is');
-  // Nor is it said into a live conversation: it is marked shown, and seen.
-  let said = 0;
-  const how = await deliverJob(job, { queue, say: async () => { said++; return true; }, conversation: () => ({ live: true, replyActive: false, ownerSpeaking: false, sessionId: null }) } as never);
-  assert.equal(how, 'board'); assert.equal(said, 0);
-  assert.equal(queue.get(job.id)!.seen, true);
-  // The button's own path: "Rewrite now" (asked) submits its job marked that way; TIA's own idle pass does not.
+// Gate T corrective (item 3; Ty, 11-22): the line after "Rewrite now" is wanted. Gate T's silence for it is undone.
+await provesAsync({ claim: ['v688.t.rewrite_now_is_spoken'], id: 'v688.t.rewrite_now_is_said_like_any_job_ty_asked_for', evidence: ['production-behavior'], sourceRef: 'memory/handoverNote.ts scheduleHandoverNote({ asked }); standing/live.ts speaksUpAboutJob; jobs/conversation.ts deliverJob' }, async () => {
   const q2 = createJobQueue({});
   await scheduleHandoverNote({ jobs: q2, asked: true, idle: async () => undefined });
-  assert.equal(q2.jobs()[0].fromSettings, true); assert.equal(q2.jobs()[0].origin, 'conversation');
+  const job = q2.jobs()[0] as Job;
+  assert.equal(job.origin, 'conversation', 'Ty’s job: not held back as idle work'); assert.equal('fromSettings' in job, false);
+  assert.equal(job.state, 'done');
+  // With no conversation open the speak-up path says it; in a live conversation it is said there.
+  assert.equal(speaksUpAboutJob({ ...job, result: 'Note written (template).' }, false), true);
+  let said = 0;
+  const how = await deliverJob({ ...job, result: 'Note written (template).' }, { queue: q2, say: async () => { said++; return true; }, conversation: () => ({ live: true, replyActive: false, ownerSpeaking: false, sessionId: null }) } as never);
+  assert.equal(how, 'spoken'); assert.equal(said, 1);
+  // TIA's own idle pass is still not Ty's job, and is not spoken.
   const q3 = createJobQueue({});
   await scheduleHandoverNote({ jobs: q3, idle: async () => false });
-  assert.equal(q3.jobs()[0]?.fromSettings, undefined); assert.equal(q3.jobs()[0]?.origin, 'heartbeat');
+  assert.equal(q3.jobs()[0]?.origin, 'heartbeat');
+  if (q3.jobs()[0]) assert.equal(speaksUpAboutJob(q3.jobs()[0], false), false);
 });
 
 proves({ claim: ['v688.t.she_hears_tia_and_tai'], id: 'v688.t.every_name_matcher_reads_the_record', evidence: ['production-behavior'], sourceRef: 'shortcutIntents.ts LEAD, navIntent.ts, standing/macTurn.ts, scribe/scribeIntent.ts NAME, router/router.ts SMALL_TALK; Voice/Ambient.swift tiaSpellings, taiSpellings; fixture-broker.mjs' }, () => {

@@ -29,6 +29,16 @@
 // turnProfileFlags), and only then is -D LOCAI_TURN_PROFILES passed. A wrong spelling can never stop LocAI Senses
 // building: `open` then answers profiles "not-compiled", and TypeScript keeps the two sessions and says so on each turn.
 //
+// v6.8.8 Gate T corrective (item 4) — replies LocAI did not use are left out of what the model sees.
+// Cause: "thanks" was answered aloud with the hand-up word. One session keeps every reply: the hand-up words, and the
+// answers begun alongside a routing decision and then dropped. The light profile showed the model the last eight entries
+// of that history, so a turn with no hand-up line in its prompt still had the word in front of it. TypeScript now names
+// each reply (`replyKey`) and says which ones it did not use (`discard`); a reply cancelled while it was written is noted
+// here too. Both profiles' historyTransform leave those entries out (by the entry's id). The stored history is not
+// changed. New spellings, not yet proven on Ty's SDK: `session.transcript`, an entry's `id`, and historyTransform on
+// the tool profile. If one is wrong this file does not typecheck and the profiles do not run (see below): the turn
+// record then says "not-compiled".
+//
 // This file depends on nothing else in LocAI Senses (so it typechecks alone); the profile is generic over the tool type.
 
 import Foundation
@@ -48,6 +58,7 @@ final class AppleTurnProfileState: @unchecked Sendable {
     private var light: String
     private var tool: String
     private var refused = 0
+    private var left = Set<String>()
     /// The model both profiles run on: one value, made once (permissive content transformations, or the default model).
     let model: SystemLanguageModel
     let permissive: Bool
@@ -63,6 +74,10 @@ final class AppleTurnProfileState: @unchecked Sendable {
     var activeInstructions: String { lock.lock(); defer { lock.unlock() }; return name == "light" ? light : tool }
     func setInstructions(light l: String, tool t: String) { lock.lock(); light = l; tool = t; lock.unlock() }
     func noteRefusal() { lock.lock(); refused += 1; lock.unlock() }
+    /// Gate T corrective (item 4): history entries (by id) of replies LocAI did not use. Bounded; ids are never reused.
+    func leaveOut(_ ids: [String]) { lock.lock(); if left.count > 4000 { left.removeAll() }; left.formUnion(ids); lock.unlock() }
+    func isLeftOut(_ id: String) -> Bool { lock.lock(); defer { lock.unlock() }; return left.contains(id) }
+    var leftOutCount: Int { lock.lock(); defer { lock.unlock() }; return left.count }
     var refusals: Int { lock.lock(); defer { lock.unlock() }; return refused }
 }
 
@@ -78,13 +93,20 @@ func appleTurnProfilesCompiled() -> Bool {
 /// The light profile's view of the history: the last `keep` entries, opened on an owner prompt (never on a reply, a tool
 /// call or a tool result whose prompt was cut off). The stored history is not changed.
 @available(macOS 27.0, *)
-func appleLightHistory<C: Collection>(_ history: C, keep: Int) -> [Transcript.Entry] where C.Element == Transcript.Entry {
-    var view = Array(history.suffix(keep))
+func appleLightHistory<C: Collection>(_ history: C, keep: Int, state: AppleTurnProfileState) -> [Transcript.Entry] where C.Element == Transcript.Entry {
+    var view = Array(appleUsedHistory(history, state: state).suffix(keep))
     while let first = view.first {
         if case .prompt = first { break }
         view.removeFirst()
     }
     return view
+}
+
+/// Gate T corrective (item 4): the history without the entries of replies LocAI did not use.
+@available(macOS 27.0, *)
+func appleUsedHistory<C: Collection>(_ history: C, state: AppleTurnProfileState) -> [Transcript.Entry] where C.Element == Transcript.Entry {
+    if state.leftOutCount == 0 { return Array(history) }
+    return history.filter { !state.isLeftOut($0.id) }
 }
 
 @available(macOS 27.0, *)
@@ -106,7 +128,7 @@ struct AppleTurnProfiles<T: Tool>: LanguageModelSession.DynamicProfile {
             }
             .model(state.model)
             .historyTransform { history in
-                return appleLightHistory(history, keep: appleLightHistoryEntries)
+                return appleLightHistory(history, keep: appleLightHistoryEntries, state: state)
             }
             .onToolCall { _ in
                 state.noteRefusal()
@@ -125,10 +147,22 @@ struct AppleTurnProfiles<T: Tool>: LanguageModelSession.DynamicProfile {
                 if tools.count > 7 { tools[7] }
             }
             .model(state.model)
+            .historyTransform { history in
+                return appleUsedHistory(history, state: state)
+            }
         }
     }
 }
 #endif
+
+/// Gate T corrective (item 4): the ids of the entries a session's history holds now, oldest first. Empty when this build
+/// does not carry the profiles (then nothing is ever left out, as before).
+func appleHistoryEntryIds(_ session: LanguageModelSession) -> [String] {
+#if LOCAI_TURN_PROFILES
+    if #available(macOS 27.0, *) { return session.transcript.map { $0.id } }
+#endif
+    return []
+}
 
 /// One session with the two profiles, or nil when this build does not carry them.
 func appleTurnProfileSession<T: Tool>(_ state: AppleTurnProfileState, tools: [T]) -> LanguageModelSession? {

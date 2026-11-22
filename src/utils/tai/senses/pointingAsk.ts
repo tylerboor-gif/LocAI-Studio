@@ -67,13 +67,13 @@ export const replyMayTurnOnASense = (text: string): boolean => !isQuestion(text)
 export const endsPendingQuestion = (text: string): boolean => completeRequest(text) && !pointsAtOne(text);
 
 export const POINTING_REPLY_SCHEMA = Object.freeze({ name: 'TaiPointingReply', fields: [
-  { name: 'refers_to', kind: 'enum', choices: [...POINTING_REFERS], description: 'What the boss\'s earlier question was about, judged from his reply. holding: something in his hands or in front of the camera. screen: something on his Mac\'s screen. pointing: something on his desk, or that he is pointing at. last-reply: something TIA said just before. nothing: he dropped it, changed the subject, or it is still not clear.' },
+  { name: 'refers_to', kind: 'enum', choices: [...POINTING_REFERS], description: 'What Ty\'s earlier question was about, judged from his reply. holding: something in his hands or in front of the camera. screen: something on his Mac\'s screen. pointing: something on his desk, or that he is pointing at. last-reply: something TIA said just before. nothing: he dropped it, changed the subject, or it is still not clear.' },
 ] } as const);
-export const POINTING_REPLY_INSTRUCTIONS = 'The boss asked TIA, LocAI\'s assistant, a question that did not say what it was about, and TIA asked what he meant. Read the boss\'s reply and return only what the question was about. Do not answer the question. If the reply is a new question or about something else, choose "nothing". Choose "nothing" when unsure.';
+export const POINTING_REPLY_INSTRUCTIONS = 'Ty asked TIA, LocAI\'s assistant, a question that did not say what it was about, and TIA asked what he meant. Read Ty\'s reply and return only what the question was about. Do not answer the question. If the reply is a new question or about something else, choose "nothing". Choose "nothing" when unsure.';
 export const POINTING_ABOUT_SCHEMA = Object.freeze({ name: 'TaiPointingAbout', fields: [
-  { name: 'about_last_reply', kind: 'boolean', description: 'True only if the boss\'s question is clearly about something in TIA\'s last reply. False if it could be about something he is looking at, holding or pointing at, or if unsure.' },
+  { name: 'about_last_reply', kind: 'boolean', description: 'True only if Ty\'s question is clearly about something in TIA\'s last reply. False if it could be about something he is looking at, holding or pointing at, or if unsure.' },
 ] } as const);
-export const POINTING_ABOUT_INSTRUCTIONS = 'The boss asked TIA, LocAI\'s assistant, a short question right after TIA\'s last reply. Return only whether the question is about that reply. Do not answer the question.';
+export const POINTING_ABOUT_INSTRUCTIONS = 'Ty asked TIA, LocAI\'s assistant, a short question right after TIA\'s last reply. Return only whether the question is about that reply. Do not answer the question.';
 
 export interface PointingReader {
   /** After a reply of TAI's: is the pointing question about that reply? */
@@ -91,7 +91,7 @@ export const applePointingReader: PointingReader = {
   },
   async refersTo(o, signal) {
     const { result } = await nativeInvoke<{ values: Record<string, unknown> }>('senses', 'appleModel', 'decide',
-      { prompt: `${o.lastReply ? `TIA's last reply before the question: "${clip(o.lastReply, 400)}"\n` : 'Nothing had been said before the question.\n'}The boss's question: "${clip(o.question, 120)}"\nTIA asked: "${POINTING_ASK_LINE}"\nThe owner's reply: "${clip(o.reply, 300)}"\nWhat TAI can look at now: ${o.senses.length ? o.senses.join(', ') : 'nothing'}.`,
+      { prompt: `${o.lastReply ? `TIA's last reply before the question: "${clip(o.lastReply, 400)}"\n` : 'Nothing had been said before the question.\n'}Ty's question: "${clip(o.question, 120)}"\nTIA asked: "${POINTING_ASK_LINE}"\nThe owner's reply: "${clip(o.reply, 300)}"\nWhat TAI can look at now: ${o.senses.length ? o.senses.join(', ') : 'nothing'}.`,
         instructions: POINTING_REPLY_INSTRUCTIONS, schema: POINTING_REPLY_SCHEMA, temperature: 0 }, { signal, deadlineMs: POINTING_READ_MS, trace: false });
     const v = result.values?.refers_to;
     return (POINTING_REFERS as readonly unknown[]).includes(v) ? v as PointingRefersTo : 'nothing';

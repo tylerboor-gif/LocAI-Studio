@@ -107,7 +107,7 @@ await provesAsync({ ...C, id: 'v6874.d3.pinned_and_owner_edits_survive_rewrites'
     inProgress: [{ text: 'Ty is finishing the album artwork this week, then the mount.', edited: true, pinned: true }, ...cur.sections.inProgress.slice(1)] } };
   const saved = await saveOwnerEdit(edited, { now: () => T0 + 5000 });
   assert.equal(saved.by, 'owner-edit', 'an owner edit is kept and marked');
-  assert.match(renderNote(saved), /the boss, who edited it/);
+  assert.match(renderNote(saved), /Ty, who edited it/);
   const rewritten = await writeHandoverNote({ decide: faithful, now: () => T0 + 9000 });
   assert.equal(rewritten.by, 'apple-model');
   assert.ok(rewritten.sections.about.some(l => l.text === pinnedText && l.pinned), 'a pinned line survives a rewrite verbatim');

@@ -10,6 +10,7 @@
  * stop, cancel and status phrases act. Segments go to TAI's own storage (taiLibrary) as they arrive, and to the minutes
  * pipeline. Transcript text is never logged or sent to telemetry.
  */
+import { speechText } from '../speakable';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { notesSaveRequest } from '../senses/notes';
 import { confirmsRun, declinesRun } from '../shortcutIntents';
@@ -118,7 +119,7 @@ function standaloneTransport(): ScribeTransport {
       await new Promise(r2 => setTimeout(r2, 30));
       opened = true;
     },
-    async say(text) { await bridge.post('/tai/speech/command', { cmd: 'speak', utteranceId: `scribe-say-${Date.now().toString(36)}`, text }).catch(() => undefined); },
+    async say(text) { await bridge.post('/tai/speech/command', { cmd: 'speak', utteranceId: `scribe-say-${Date.now().toString(36)}`, text: speechText(text) }).catch(() => undefined); },
     close() { stream.abort(); },
   };
 }

@@ -17,7 +17,7 @@ export function summaryToSave(rolling: RollingSummary | null, turns: ReadonlyArr
   const byId = new Map(turns.map(t => [t.id, t]));
   if (!rolling.ids.every(id => byId.has(id) && !byId.get(id)!.restricted)) return undefined;
   const covered = new Set(rolling.ids);
-  const after = turns.filter(t => !covered.has(t.id) && !t.restricted && t.text.trim()).map(t => `${t.role === 'user' ? 'Boss' : 'TIA'}: ${t.text.replace(/\s+/g, ' ').trim().slice(0, 240)}`);
+  const after = turns.filter(t => !covered.has(t.id) && !t.restricted && t.text.trim()).map(t => `${t.role === 'user' ? 'Ty' : 'TIA'}: ${t.text.replace(/\s+/g, ' ').trim().slice(0, 240)}`);
   const text = after.length ? `${rolling.summary} After that: ${after.join(' ')}` : rolling.summary;
   return text.slice(0, max);
 }

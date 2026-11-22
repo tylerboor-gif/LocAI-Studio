@@ -27,7 +27,7 @@ const NOT_KEPT = { keep: false, text: '', kind: 'note', category: 'small-talk', 
 /** The scripted typed decision: what the dataset says the model proposes for each of the owner's turns. */
 export function scriptedDecide(session) {
   const byText = new Map((session?.turns ?? []).filter(t => t.role === 'user').map(t => [String(t.text).replace(/\s+/g, ' ').trim(), t.fixture ?? NOT_KEPT]));
-  return async (prompt) => ({ values: byText.get(String(prompt).replace(/^The boss said: /, '').replace(/\s+/g, ' ').trim()) ?? NOT_KEPT });
+  return async (prompt) => ({ values: byText.get(String(prompt).replace(/^Ty said: /, '').replace(/\s+/g, ' ').trim()) ?? NOT_KEPT });
 }
 
 /**

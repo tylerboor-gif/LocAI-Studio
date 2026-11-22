@@ -99,7 +99,7 @@ The system is called TAI. The assistant is TIA, she/her, and Ty is "boss" to her
 - **Fix.** `ACK_LINES.thinking` gains "Give me a second.", "Hmm, let me think.", "Okay, one sec.", "Let me work that out." (7 lines). `BRIDGE_LINES['apple-cloud']` gains "Hang on, let me dig into that.", "Let me think that one through properly." (5 lines). Rotation and voicing ahead are unchanged (`ALL_ACK_LINES` is derived; `ackVoice.ts` rebuilds every line when her voice changes).
 - **Test.** `v688.t.more_ways_to_say_one_moment`.
 
-## Item 7: "Rewrite now" stays silent
+## Item 7: "Rewrite now" stays silent (undone by the corrective, C3)
 
 - **Cause.** The button's job carries origin `conversation` so it is not held back as idle work, and `standing/live.ts` spoke every finished conversation-origin job when no conversation was live.
 - **Fix.** A job flag `fromSettings` (`jobs/queue.ts`), set by `scheduleHandoverNote({ asked: true })`. The speak-up rule (now `speaksUpAboutJob` in `standing/live.ts`) and `deliverJob` (`jobs/conversation.ts`) never say such a job; it is marked shown and seen. It still takes Ty's place in the queue.
@@ -214,3 +214,80 @@ After item 10; about 10 minutes, typed.
 3. TAI memory › Rewrite now: nothing is spoken.
 4. Say "Hey TIA, what time is it?" with Ambient listening armed: she wakes, in the voice he picked.
 5. A look at three places: the voice card, the Apple Cloud card, Today: she reads TIA and she/her; place names still say TAI.
+
+
+# Gate T corrective (after Ty's Checkpoint P and M2+T check on 245a4f8c)
+
+From Ty's spoken Checkpoint P (`tai-mwr70kdf-5uylxp`) and typed M2+T check (`tai-mwr7a1h1-qkq6ny`). His receipts were not read on Linux: each cause below is named from the code, and the item says so where the code alone could not settle it. P1b's session is finished, so this gate now owns the wording in `appleBrain.ts`, `hybridBrain.ts`, `router/` and the two Swift files.
+
+## C1: "boss" is how she addresses Ty, never a title
+
+- **Evidence.** "Who are you?" was answered "I'm here to help Ty—your boss—…"; memories read "The boss said: …".
+- **Cause.** Gate T wrote "the boss" wherever the text had said "the owner", so every instruction, label and memory frame used the word as his title, and a small model repeats what it is handed.
+- **Fix.** In instructions, labels and memory frames he is Ty. The identity is "You are TIA, the conversational voice of LocAI, Ty's private workspace. You talk with Ty, and call him boss now and then." The word reaches a model once, there. Changed: `QWEN_OWNER_LABEL` "Ty asks: ", `WEB_INSTRUCTION`, the capability list, the cloud prompt ("Ty:"), `OWNER_FRAME` "Ty told you: ", the learner ("Ty said: …"), the noticer ("Ty:", "Ty said: …"), and P1b's lines: Apple's turn label "Ty says: ", its catch-up labels "Ty:" / "TIA:", the router instruction "one message Ty said to TIA", the summary lines in `hybridBrain.ts` and `AppleModelModule.swift`. The two evaluation datasets that hold the router's instruction were updated to match.
+- **Stored frames.** One more migration in `tai-store/memory.mjs` rewrites "The boss …" (and any "The owner …" left) to "Ty …" on learned memories only. Gate T's own migration is unchanged (migrations are positional). M2b's frame-by-shape check finds "Ty said"; "ty" never counts in recall (frame word and `selfNames`).
+- **Kept.** `APPLE_EXIT_LINE_BEFORE_U4` (a record of a past line) still says "the owner". Receipt reasons shown to Ty ("The owner asked for Qwen.") and the Hub, Desk Lab and `legacyQwenPrompt.ts` were not touched.
+- **Tests.** `v688.t2.boss_is_an_address_not_a_title`; `v688.t.she_is_tia_and_ty_is_the_boss` and `v688.t.memory_frames_say_the_boss` updated.
+
+## C2: she said her name letter by letter
+
+- **Cause.** `spokenName` in the persona record was read by the voice audition only. Every other spoken line gave the voice "TIA" in capitals.
+- **Fix.** `speakable.ts`, the one path all speech takes, says her written name in the record's spoken form (whole word only; the text and "what you heard" keep "TIA"). The sentence made ahead for a Pocket voice (`ttsPrefetch`) is now made from the spoken words too (before, a sentence that needed cleaning was made twice), and the scribe's own line goes through the same cleaning.
+- **Test.** `v688.t2.her_name_is_said_as_a_word`.
+
+## C3: "Rewrite now" is spoken, in her voice
+
+- **Ty's correction.** The line after TAI memory › Rewrite now is wanted. Gate T's item 7 silence is undone: the `fromSettings` flag is removed everywhere.
+- **Cause of the Apple voice.** Outside a conversation nothing has loaded her Pocket voice, and the launcher's rule for a voice not loaded at that instant is "Apple speaks now" (built for a live reply).
+- **Fix.** `sayInHerVoice` (`TaiAppHost.tsx`) loads her voice first and waits at most 20 seconds (`sayAloud` `warmFirst` + `warmOrAppleMs`). Apple speaks only if it has not loaded by then or cannot load, and Today gets one note that says which. A live reply's rule is unchanged.
+- **Tests.** `v688.t2.a_line_outside_a_conversation_waits_for_her_voice`, `v688.t.rewrite_now_is_spoken` (replaces `v688.t.settings_job_is_never_spoken`).
+- **Not known from Linux.** How long her voice takes to load cold on Ty's Mac. If it is over 20 seconds, Today's note will say so.
+
+## C4: "thanks" was answered aloud with "PASS_TO_QWEN"
+
+- **Cause, confirmed in code.** Two halves. (a) A simple turn LocAI's rules recognise was the one Apple path with no reply gate (`hybridBrain.ts`, the `simple` branch called `apple.respond` directly). (b) Its prompt has no hand-up line, so the word came from the history: P1b's one session keeps every Apple reply, including hand-up words and answers begun alongside a decision and then dropped, and the light profile shows the model the last eight entries.
+- **Fix (a).** Every Apple reply is judged for a hand-up word before a character is shown or spoken: the simple branch now goes through `appleAnswer` (hand-up words only, and still not offered the hand-up), and the calendar hold checks its held reply. A caught reply goes to Qwen.
+- **Fix (b).** TypeScript names each reply (`replyKey`) and tells LocAI Senses which ones it did not use (`appleModel.discard`): a caught hand-up or non-answer, and a finished speculative answer that was dropped. A reply cancelled while being written is left out by LocAI Senses itself. Both profiles' `historyTransform` leave those entries out. TypeScript also un-marks the turn, so Apple is caught up on it as text with the answer Ty was actually given.
+- **Swift risk.** New spellings not proven on Ty's SDK: `session.transcript`, an entry's `id`, `historyTransform` on the tool profile. They are all in `AppleTurnProfiles.swift`, which is typechecked alone before the build. If one is wrong, LocAI Senses still builds, the profiles do not run, and each turn's record says "not-compiled" (the two-session fallback). **Check the native build report after the pull.**
+- **Tests.** `v688.t2.a_hand_up_word_is_never_spoken` (real hybrid brain), `v688.t2.unused_replies_leave_apples_history`.
+
+## C5: "Calendar_read: checked. No events on …"
+
+- **Cause.** Cause E again. The calendar turn's scope line named the tool to the model ("Read the calendar with the calendar_read tool…"), and the model used the name as a label. "check" sat in `NO_TOOLS_LINE` ("do not offer to check the calendar…"), which earlier turns of the same session carry. The tool's own result text has neither.
+- **Fix.** The scope line is "Read Ty's calendar now to answer this; what earlier turns said about it may be out of date." and `NO_TOOLS_LINE` says "read". No word is quoted to the model. The tool is still declared by name to Apple's framework (that cannot change), so whether the label is gone is for the checkpoint to show.
+- **Test.** `v688.t2.no_tool_name_is_quoted_to_apple`.
+
+## C6: "What am I building above my desk?" was answered with a guess
+
+- **(a) Persona.** Nothing said where facts about Ty come from. Qwen's fixed prompt now has "Say things about Ty only from what he told you: memory, this conversation, your note. If those don't answer, say you don't know, or ask him." and Apple's has the same in one fact line. Qwen's fixed prompt still fits its budget (the room came from C1). **A Qwen check-up run will be needed: the fixed prompt changed.**
+- **(b) From state, not intent.** `ownThings` is now: recall ran to its end and brought nothing (`context.recallRan`, set by `withMemory.ts`), and the decision asked for neither fresh information nor a frontier model. Then a don't-know or a question back is an answer for Apple and for Qwen. P1b's "no private cloud by the route" still applies only when the decision calls the turn a memory question, so a deep question with nothing recalled still goes up as before.
+- **Tests.** `v688.t2.she_does_not_guess_about_ty`; `v688.p1b.own_things_honest_answer` updated to the new rule (a spec change: its "not a memory intent, still caught" case is now "recall did not run, still caught").
+
+## C7: source labels were spoken
+
+- **What the code showed.** A single "[W6]" was already removed from speech. Not removed: several labels in one pair of brackets ("[W6, W3]"), and such a group cut in two by the reply's first natural break (it cuts after a comma), which leaves "[W6," and "W3]" in two spoken pieces.
+- **Fix.** All three shapes are removed from speech; the text keeps them.
+- **Not confirmed.** Which shape Qwen wrote on Ty's turn. If labels are still spoken at the checkpoint, the transcript line is needed.
+- **Test.** `v688.t2.source_labels_are_not_spoken`.
+
+## C8: a current-facts question got only "Looking that up."
+
+- **Cause, from the code.** The turn followed one Qwen answered, so Qwen had a head start. A head start was kept through the lookup whenever the decision's answer was Qwen. A held head start stops reading its stream at the first word, so Qwen's one request stays in flight; the pages' answer is written by Qwen through the same brain, and that request could not start behind the held one.
+- **Fix (bounded).** The head start is ended before any lookup begins. If the lookup gives nothing (web pages off), Qwen is asked afresh.
+- **Confidence.** This matches the order of Ty's typed check, but his turn record was not read. If the answer is still missing at the checkpoint, the turn's record (waits and the Qwen request) is needed.
+- **Test.** `v688.t2.a_lookup_never_waits_behind_a_head_start`.
+
+## Not in this corrective
+
+Echo phantom turns, the settle wait and the decision's in-app time (the next gate, turn-taking). The Hub, the Desk Lab.
+
+## Checkpoint T (corrective)
+
+About 10 minutes.
+
+1. Pull, quit and restart LocAI. Look at the native build report: LocAI Senses built, and the turn profiles compiled.
+2. Type: "Who are you?" · "What am I building above my desk?" · "thanks". She is TIA and does not call Ty a boss in the third person; with nothing remembered she says she doesn't know or asks; "thanks" gets a plain reply.
+3. Ask one calendar question. The reply has no tool name and does not open with "checked".
+4. Ask one current-facts question after a turn Qwen answered. An answer from the pages follows "Looking that up."; spoken, it has no "W" labels.
+5. With no conversation open, press TAI memory › Rewrite now. The line is spoken in her voice. If Apple's voice speaks, Today says why.
+6. Listen for her name anywhere she says it: "Tia", not letters.

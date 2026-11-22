@@ -37,7 +37,7 @@ export const CURRENT_FACTS_SENTINEL = 'NEEDS_WEB';
 /** The hand-up line as it was on dc5be44f (U2). Sent by nothing in the app: the probe part `light-facts` asks under it
  *  and under the line below, to count what the wording changes. */
 export const APPLE_EXIT_LINE_BEFORE_U4 = `If a good answer needs more than a sentence or two of reasoning, or current or online facts, reply with exactly ${APPLE_EXIT_SENTINEL} and nothing else. If the owner's message is a complete question, answer it; do not ask what they mean.`;
-export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of reasoning, reply with only ${APPLE_EXIT_SENTINEL}; if it needs current or online facts, with only ${CURRENT_FACTS_SENTINEL}. If the owner's message is a complete question, answer it; do not ask what they mean.`;
+export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of reasoning, reply with only ${APPLE_EXIT_SENTINEL}; if it needs current or online facts, with only ${CURRENT_FACTS_SENTINEL}. If Ty's message is a complete question, answer it; do not ask what they mean.`;
 /** Qwen's side of the typed hand-up. It rides with the turn (qwenResponder.ts qwenTurnNote), never in the fixed layer,
  *  and only on a turn LocAI could look up (hybridBrain.ts). */
 export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs current or online facts you do not have, reply with exactly ${CURRENT_FACTS_SENTINEL} and nothing else: LocAI then looks it up on the web. Anything else, answer yourself.`;
@@ -75,11 +75,11 @@ export function followsQwen(previousAnsweredBy: string | null | undefined): bool
 
 /** v6.8.8 U2 (item 1): said with a turn whose words continue the one before it (responder.ts `continues`). The model is
  *  given the whole sentence; this says why, and that what was already said is not said again. */
-export const CONTINUED_TURN_LINE = 'The owner paused and then went on, so the message below is the whole of what was said, earlier words included. Answer it as one message, and do not repeat what you already said in reply to its first part.';
+export const CONTINUED_TURN_LINE = 'Ty paused and then went on, so the message below is the whole of what was said, earlier words included. Answer it as one message, and do not repeat what you already said in reply to its first part.';
 
 /** v6.8.8 U2 (item 1b/1c), P1b (item 3): after a turn Qwen (or the cloud) answered, does the thread stay with Qwen
  *  whatever the typed decision says about this turn's own words? Read from the conversation's state only: the words
- *  continue a sentence TAI was still answering, the reply before was cut short (the owner talked over it: he is
+ *  continue a sentence TAI was still answering, the reply before was cut short (Ty talked over it: he is
  *  correcting or going on), or that reply asked him something (his words are the answer). Otherwise the typed decision
  *  says who answers. (Before P1b a word list, followUpKind, also read the turn's wording here; it is removed.) */
 export function staysWithThread(state: { continues?: boolean; previousCutShort?: boolean; previousAsked?: boolean }): boolean {
@@ -98,7 +98,7 @@ export function completeRequest(text: string): boolean {
 const NON_ANSWER_WORDING = /\b(not sure what you mean|not sure what you('re| are) (asking|referring to)|i('m| am) not sure i understand|i don't understand (what|the|your)|could you (please )?(clarify|rephrase|be more specific)|can you (please )?(clarify|rephrase|be more specific)|what do you mean( by)?|i can('t|not) help with that|i('m| am) (unable|not able) to (help|assist) with that|i can('t|not) assist with that|please provide more (context|details|information))\b/;
 const sentences = (s: string) => s.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(x => x.trim()).filter(Boolean) ?? [];
 
-/** A reply made only of questions back to the owner (short, every sentence a question). */
+/** A reply made only of questions back to Ty (short, every sentence a question). */
 export function clarifyingReply(reply: string): boolean {
   const s = sentences(reply);
   return s.length > 0 && reply.trim().length <= 280 && s.every(x => x.endsWith('?'));

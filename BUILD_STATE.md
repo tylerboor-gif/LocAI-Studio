@@ -1,3 +1,17 @@
+# v6.8.8 Block T, Gate T corrective (BUILT · Linux only · Checkpoint T corrective pending · NOT RELEASED · NOT QUALIFIED)
+
+Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: the corrective section of `docs/build-contract/v6.8.8/GATE_T.md`.
+
+- **C1:** in instructions, labels and memory frames he is Ty; "boss" appears once, in the identity sentence, as an address. Learned memories are rewritten once more ("Ty said: …"). P1b's labels and router instruction changed too.
+- **C2:** speech says her name as "Tia" (`speakable.ts`, from the persona record).
+- **C3:** "Rewrite now" is spoken again; a line outside a conversation waits up to 20 s for her voice, then Apple, and Today says why.
+- **C4:** every Apple reply is judged for a hand-up word; replies LocAI did not use are left out of the history Apple sees (new `appleModel.discard`; Swift spellings unproven on Ty's SDK).
+- **C5:** no tool name and no "check" in the lines Apple is given for a calendar turn.
+- **C6:** both personas say facts about Ty come only from what he told her; the honest-answer rule reads recall's state, not the decision's intent.
+- **C7:** grouped and split source labels are kept out of speech.
+- **C8:** Qwen's head start is ended before a lookup begins (cause named from code; Ty's record not read).
+- **Known failing, not from this gate:** `tests/hub-execution/v6875-gate8.ts` "planning the Hub refuses…" times out, as on the tips before Gate T.
+
 # v6.8.8 Block T, Gate T (items 1 to 10) - TIA (BUILT · Linux only · Checkpoint T pending · NOT RELEASED · NOT QUALIFIED)
 
 Branch `claude/zealous-lamport-joay5y`; **the candidate is the branch tip** named in the session report. Nothing here is owner-Mac acceptance. **Swift not compiled on Linux.** Details: `docs/build-contract/v6.8.8/GATE_T.md`.

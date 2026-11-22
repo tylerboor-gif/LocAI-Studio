@@ -64,7 +64,7 @@ export function workingGuidance(mode: WorkingProfile): string {
   const goal: Record<WorkingProfile, string> = {
     // v6.8.7.2: "preserving the current task" read as a standing task to Apple's model, which then offered the owner's calendar
     // and reminders instead of answering (Ty, 2026-11-13). The owner's words this turn are the task.
-    conversation: 'Answer what the boss just asked, directly and briefly.',
+    conversation: 'Answer what Ty just asked, directly and briefly.',
     // v6.8.7.4 D2 (audit C2): "General web research … unavailable" contradicted the web capabilities LocAI may have on;
     // which web reads run is decided by the capability switches and the dispatcher, not by this line.
     research: 'Review only supplied or explicitly authorized sources.',

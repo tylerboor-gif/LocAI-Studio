@@ -137,8 +137,6 @@ export async function deliverJob(job: Job, deps: DeliveryDeps): Promise<'spoken'
   const queue = deps.queue ?? taiJobs, c = deps.conversation();
   const sameTalk = c.live && (job.sessionId == null ? !job.restricted : job.sessionId === c.sessionId);
   // C1 (the close): a job released from its turn whose result meant something only to that turn (a look) is a card.
-  // v6.8.8 Gate T (item 7): a job Ty started from a settings button is shown there; it is never said, and it is not news.
-  if (job.fromSettings) { jobStats.deliveredBoard++; queue.mark(job.id, { delivered: 'board', seen: true }); return 'board'; }
   const sayable = !(job.turnOnly && job.state === 'done');
   if (sameTalk && sayable && !c.replyActive && !c.ownerSpeaking) {
     const said = await deps.say(deliveryLine(job)).catch(() => false);

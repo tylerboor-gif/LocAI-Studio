@@ -60,11 +60,11 @@ const titleStart: DuplicateKeySpec = { fields: ['title', 'start'], windowMs: DAY
 
 export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freeze([
   // ── host rules (deterministic, the model never runs them) ──
-  { id: 'nav.open', title: 'Open a LocAI destination', description: 'Opens Projects, Gallery, Hub or another LocAI destination when the boss asks.', method: 'host-rule',
+  { id: 'nav.open', title: 'Open a LocAI destination', description: 'Opens Projects, Gallery, Hub or another LocAI destination when Ty asks.', method: 'host-rule',
     binding: { handler: 'nav.open' }, inputs: { type: 'object', fields: [{ name: 'destination', kind: 'string', required: true, description: 'Destination id.' }] }, outputs: { type: 'text', maxChars: 200 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'host', check: 'navigator' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'capability' },
-  { id: 'mic.choose', title: 'Choose TIA’s microphone', description: 'Uses the microphone the boss names from the next time the mic starts. The Mac’s own input setting is not changed.', method: 'host-rule',
+  { id: 'mic.choose', title: 'Choose TIA’s microphone', description: 'Uses the microphone Ty names from the next time the mic starts. The Mac’s own input setting is not changed.', method: 'host-rule',
     binding: { handler: 'mic.choose' }, inputs: { type: 'object', fields: [{ name: 'uid', kind: 'string', required: false, description: 'Input uid, or empty for the system default.' }] }, outputs: { type: 'text', maxChars: 300 },
     effect: 'configure', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Say “use the default mic”.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'capability' },
@@ -73,7 +73,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'shortcuts' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'not-switchable' },
   // ── scribe and minutes (v6.8.6.1) ──
-  { id: 'scribe.start', title: 'Take minutes', description: 'Starts scribe mode: TIA listens without talking until the boss says “that’s a wrap”.', method: 'host-rule',
+  { id: 'scribe.start', title: 'Take minutes', description: 'Starts scribe mode: TIA listens without talking until Ty says “that’s a wrap”.', method: 'host-rule',
     binding: { handler: 'scribe.start' }, inputs: { type: 'object', fields: [{ name: 'title', kind: 'string', required: false, description: 'Meeting title.', maxChars: 120 }] }, outputs: { type: 'text', maxChars: 300 },
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Say “cancel minutes”, then “yes, discard”.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'capability' },
@@ -119,7 +119,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'spotlight' }, consentFrom: { kind: 'ledger', id: 'spotlight', needsScopes: true }, switchFrom: 'capability' },
   // v6.8.6.4 Gate 7: the first readers, read only (nothing is created, completed, sent, moved, marked or deleted).
-  { id: 'sense.reminders.read', title: 'Read your reminders', description: 'Reads your open reminders on this Mac: everything, what is overdue, or what is due today. All lists unless the boss left some out.', method: 'native-sense',
+  { id: 'sense.reminders.read', title: 'Read your reminders', description: 'Reads your open reminders on this Mac: everything, what is overdue, or what is due today. All lists unless Ty left some out.', method: 'native-sense',
     binding: { app: 'senses', module: 'reminders', op: 'read', handler: 'sense.reminders.read' },
     inputs: { type: 'object', fields: [{ name: 'scope', kind: 'enum', required: false, description: 'all, overdue or today. Default all.', choices: ['all', 'overdue', 'today'] }] },
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
@@ -130,9 +130,9 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'The name asked about.', maxChars: 80 }] },
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'contacts', permissionKey: 'contacts' }, consentFrom: { kind: 'ledger', id: 'contacts-read' }, switchFrom: 'capability' },
-  { id: 'sense.mail.read', title: 'Read your Mail', description: 'Recent or unread messages, or a search by sender or subject, in the Mail accounts the boss switched on (sender, subject and date only).', method: 'native-sense',
+  { id: 'sense.mail.read', title: 'Read your Mail', description: 'Recent or unread messages, or a search by sender or subject, in the Mail accounts Ty switched on (sender, subject and date only).', method: 'native-sense',
     binding: { app: 'senses', module: 'mail', op: 'list', handler: 'sense.mail.read' },
-    inputs: { type: 'object', fields: [{ name: 'mode', kind: 'enum', required: false, description: 'recent, unread or search.', choices: ['recent', 'unread', 'search'] }, { name: 'sender', kind: 'string', required: false, description: 'Words in the sender.', maxChars: 80 }, { name: 'subject', kind: 'string', required: false, description: 'Words in the subject.', maxChars: 80 }, { name: 'kind', kind: 'enum', required: false, description: 'Read only this account kind (icloud or gmail), when the boss asked about one.', choices: ['icloud', 'gmail'] }, { name: 'since', kind: 'string', required: false, description: 'Only messages received at or after this ISO time (a date-scoped read such as today).', maxChars: 40 }, { name: 'until', kind: 'string', required: false, description: 'Only messages received at or before this ISO time.', maxChars: 40 }] },
+    inputs: { type: 'object', fields: [{ name: 'mode', kind: 'enum', required: false, description: 'recent, unread or search.', choices: ['recent', 'unread', 'search'] }, { name: 'sender', kind: 'string', required: false, description: 'Words in the sender.', maxChars: 80 }, { name: 'subject', kind: 'string', required: false, description: 'Words in the subject.', maxChars: 80 }, { name: 'kind', kind: 'enum', required: false, description: 'Read only this account kind (icloud or gmail), when Ty asked about one.', choices: ['icloud', 'gmail'] }, { name: 'since', kind: 'string', required: false, description: 'Only messages received at or after this ISO time (a date-scoped read such as today).', maxChars: 40 }, { name: 'until', kind: 'string', required: false, description: 'Only messages received at or before this ISO time.', maxChars: 40 }] },
     // Mail is never a model tool in this build: message text is untrusted data (Gate 7), so only the host reads it.
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'mail' }, consentFrom: { kind: 'ledger', id: 'mail-read' }, switchFrom: 'capability' },
@@ -180,7 +180,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
   // v6.8.7.1 Gate 3 (D3): search and fetch the way a person does, in LocAI Browser. The host runs them, never a model.
   { id: 'web.search', title: 'Search the web', description: 'Searches the web in LocAI Browser (DuckDuckGo, then Brave, Bing and Google if one is blocked) and reads the results off the page. A bot check is never attempted.', method: 'native-sense',
-    binding: { app: 'browser', module: 'browser', op: 'results', handler: 'web.search' }, inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'The boss’s own words.', maxChars: 300 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 4000 },
+    binding: { app: 'browser', module: 'browser', op: 'results', handler: 'web.search' }, inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'Ty’s own words.', maxChars: 300 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 4000 },
     effect: 'read', residency: 'network-service', egress: 'Your search words go to the search engine, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
   { id: 'web.fetch', title: 'Read web pages', description: 'Reads up to three result pages in LocAI Browser (60,000 characters each). The text stays in memory for 30 minutes; Activity keeps address, title, text hash and time.', method: 'native-sense',

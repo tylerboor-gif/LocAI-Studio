@@ -5,7 +5,7 @@
 // current routing rules; (3) when Apple's model is unavailable, the existing keyword rules run as a labelled
 // fallback tier. Apple answers only intents in the fast set (default set, adapted by recorded outcomes, overridden
 // by owner pins) when the turn is light, fast-lane-ok, needs nothing fresh and no frontier model. Fresh information
-// goes to Qwen, whose existing tools ask the owner through approval cards: no new automatic egress.
+// goes to Qwen, whose existing tools ask Ty through approval cards: no new automatic egress.
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
@@ -79,9 +79,9 @@ export function keywordIntent(text: string): Intent {
 }
 
 /** v6.8.6.3 Gate A (§3.5): turns LocAI recognizes deterministically take the fast path without the router model (about
- *  1.5 s per turn on the owner's Mac). Only short, clearly light turns: greetings and thanks, arithmetic, unit
+ *  1.5 s per turn on Ty's Mac). Only short, clearly light turns: greetings and thanks, arithmetic, unit
  *  conversions and definitions. Anything that needs fresh information (today, now, news, prices, weather…) or names a
- *  LocAI action never matches, and the owner's pins still decide. Returns the intent, or null to use the router. */
+ *  LocAI action never matches, and Ty's pins still decide. Returns the intent, or null to use the router. */
 /* v6.8.8 P1b (item 3): this list decides nothing about fresh information any more (the follow-up rule in
    brains/hybridBrain.ts that read it is removed; needs_fresh_information comes from the typed decision). It is kept, no
    longer exported, for one thing: a message that names any of these is not claimed by the three shape rules below
@@ -90,7 +90,7 @@ export function keywordIntent(text: string): Intent {
    conversion. Question for Ty in GATE_P1B. */
 const NOT_A_SIMPLE_SHAPE = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
 /** v6.8.6.3 Gate S round 2 (CORR-04): ordinary greetings and check-ins, as whole messages only ("Hi TAI, how is your day
- *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on the owner's Mac). Each alternative is a complete
+ *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on Ty's Mac). Each alternative is a complete
  *  pleasantry; anything that continues into a request ("…, can you check my calendar") does not match. Checked before the
  *  fresh-information words, which only make sense for requests ("how are you today" is not asking about today). */
 // v6.8.8 Gate T (item 8, the one line of this file in that gate): her name comes from the persona record (TIA as well as TAI).
@@ -152,10 +152,10 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       return out;
     };
     // (1) Deterministic rules: explicit owner commands, then readiness.
-    if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'The owner asked for Qwen.' });
-    if (/^\s*(ask|use)\s+apple\b/i.test(text) && state.appleReady) return finish({ answer: 'apple', tier: 'rules', reason: 'The owner asked for Apple Intelligence.' });
+    if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'Ty asked for Qwen.' });
+    if (/^\s*(ask|use)\s+apple\b/i.test(text) && state.appleReady) return finish({ answer: 'apple', tier: 'rules', reason: 'Ty asked for Apple Intelligence.' });
     if (!state.appleReady) return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: "Apple Intelligence is unavailable, so LocAI's keyword rules route this turn (fallback tier)." });
-    // (1b) v6.8.6.3: recognized light turns skip the router model (the owner's pins and demotions still apply).
+    // (1b) v6.8.6.3: recognized light turns skip the router model (Ty's pins and demotions still apply).
     const known = deterministicIntent(text);
     if (known && !state.deskFact) {
       if (!cachedRules || now() - cachedAt > RULES_MAX_AGE_MS) await Promise.race([refreshRules(), new Promise(r => setTimeout(r, 250))]);

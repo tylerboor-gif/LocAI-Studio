@@ -71,7 +71,7 @@ export function carryThread(prior: PriorConversation | null, summary: string | n
   const turns: TaiTurnV1[] = [];
   const s = summary?.replace(/\s+/g, ' ').trim();
   if (s) turns.push({ id: `carried-summary:${prior.sessionId}`, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: prior.endedAt, updatedAt: prior.endedAt,
-    text: `Earlier conversation (it ended at ${at}; TIA's own summary of it, not the boss's words): ${s}`, ...marks(all) });
+    text: `Earlier conversation (it ended at ${at}; TIA's own summary of it, not Ty's words): ${s}`, ...marks(all) });
   for (const t of last) {
     const own = eff.get(t.id) ?? [];
     turns.push(t.role === 'user'

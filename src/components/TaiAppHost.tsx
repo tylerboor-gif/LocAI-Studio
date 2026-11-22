@@ -146,15 +146,21 @@ const TAI_CARDS: TaiModelCardView[] = MODEL_CARDS.map(c => ({ id: c.id, title: c
 /** Identity of the settings a mode would start with (an approval for a paid or Live session is bound to it). */
 const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join('+') : undefined; };
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */
-/* v6.8.8 Gate T (item 7, the second half): why a line spoken with no conversation open came out in the Apple fallback voice.
-   Read from the code, not from a receipt, so nothing about when Apple stands in is changed here: a Say asks LocAI Voice for
-   her Pocket voice, and the launcher's rule for a Pocket voice that is not loaded at that instant is "the Apple voice speaks
-   now" (locai-tai-services.mjs, `pocket-not-ready`), the rule built for a live reply. Outside a conversation nothing has
-   loaded her voice for the line. What is shipped is the check that names it on Ty's Mac: when Apple stood in, Today gets one
-   note with the reason LocAI Voice gave. (The voice asked for is now her own: hostVoiceRef.) */
+/* v6.8.8 Gate T corrective (item 3): a line spoken with no conversation open came out in Apple's fallback voice (Ty,
+   11-21 and 11-22: the line after TAI memory › Rewrite now). Cause: a Say asks LocAI Voice for her Pocket voice, and the
+   launcher's rule for a Pocket voice that is not loaded at that instant is "the Apple voice speaks now"
+   (locai-tai-services.mjs, `pocket-not-ready`), the rule built for a live reply, where a wait is silence in the middle of
+   talking. Outside a conversation nothing has loaded her voice, so Apple spoke every time. Here the line waits for her
+   voice to load, at most HER_VOICE_WAIT_MS; an Apple voice speaks only if it has not loaded by then, and Today gets one
+   note that says why. A live reply's rule is unchanged. */
+const HER_VOICE_WAIT_MS = 20_000;
+const FALLBACK_WHY: Record<string, string> = {
+  'voice-still-loading': `TIA’s voice had not loaded after ${HER_VOICE_WAIT_MS / 1000} seconds.`,
+  'voice-did-not-load': 'TIA’s voice could not be loaded.',
+};
 const sayInHerVoice = async (text: string, o: { id: string; name: string }, voiceId: () => string | null) => {
-  const r = await sayAloud(text, o, { voiceId });
-  if (r.fallback) void boardNote({ kind: 'notice', text: 'An Apple voice spoke that line instead of TIA’s voice.', why: `LocAI Voice’s reason: ${r.fallback}.` }).catch(() => undefined);
+  const r = await sayAloud(text, o, { voiceId, warmFirst: true, warmOrAppleMs: HER_VOICE_WAIT_MS });
+  if (r.fallback) void boardNote({ kind: 'notice', text: 'An Apple voice spoke that line instead of TIA’s voice.', why: FALLBACK_WHY[r.fallback] ?? `LocAI Voice’s reason: ${r.fallback}.` }).catch(() => undefined);
   return r;
 };
 const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local']);

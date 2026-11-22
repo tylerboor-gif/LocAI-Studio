@@ -14,11 +14,11 @@ export function learnFromOwnerText(raw: string): LearnedCandidate | null {
   const t = clean(raw);
   if (t.length < 6 || t.length > 400 || /\?$/.test(raw.trim())) return null;
   let m = /^(?:(?:hey\s+)?tai[,\s]+)?(?:please\s+)?(?:remember|don't forget|do not forget|note)(?:\s+that)?[,:\s]+(.{3,300})$/i.exec(t);
-  if (m) return { text: `The boss said: "${clean(m[1])}"`, kind: 'fact' };
+  if (m) return { text: `Ty said: "${clean(m[1])}"`, kind: 'fact' };
   m = /\b(?:call me|my name is)\s+([A-Z][\w'-]{1,30})\b/.exec(t);
-  if (m) return { text: `The boss's name is ${m[1]}.`, kind: 'person' };
+  if (m) return { text: `Ty's name is ${m[1]}.`, kind: 'person' };
   m = /^(?:i prefer|i'd rather|i would rather|i like it when)\s+(.{3,200})$/i.exec(t);
-  if (m) return { text: `The boss prefers ${clean(m[1])}.`, kind: 'preference' };
+  if (m) return { text: `Ty prefers ${clean(m[1])}.`, kind: 'preference' };
   return null;
 }
 

@@ -108,7 +108,7 @@ export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string |
 /* ── v6.8.7.4 D2 — one prompt layout, three layers ─────────────────────────────────────────────────────────────────
    Qwen's prefix cache reuses a request only up to the first token that changed (in 512-token checkpoints). So the system
    message holds only the two stable layers: FIXED (identity, rules, where it runs, what LocAI can do for these settings,
-   the boundaries) and SLOW (the boss's preferences, then TAI's handover note). Everything that changes on its own (the
+   the boundaries) and SLOW (Ty's preferences, then TAI's handover note). Everything that changes on its own (the
    working line, the date and time, what is not available right now, senses, a look instruction, the host read) is
    LocAI's note at the start of the FINAL user message, after the earlier turns, so the system message and the earlier
    history stay byte-identical from turn to turn. Recalled memories and host data follow the note as labelled DATA. */
@@ -119,7 +119,7 @@ export { QWEN_TURN_NOTE_HEADER };
 export const QWEN_HISTORY_TRIM_TO = 0.7;
 
 /** v6.8.7.4 D2: the label before the owner's words in Qwen's final user message (after the note, memory and host data). */
-export const QWEN_OWNER_LABEL = 'The boss asks: ';
+export const QWEN_OWNER_LABEL = 'Ty asks: ';
 /** The owner's words in a final user message Qwen was sent (the whole text when it carries no LocAI blocks). For tests and
  *  probes that look for the current turn. */
 export function qwenOwnerWords(content: string): string {

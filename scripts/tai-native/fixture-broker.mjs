@@ -479,7 +479,7 @@ function readExchangePicture(path) {
   finally { rmSync(p, { force: true }); }
 }
 const appleModel = {
-  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'countTokens', 'respondImage'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
+  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'discard', 'countTokens', 'respondImage'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
   async invoke(call) {
     const a = call.args, r = appleState();
     if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrailModes: APPLE_GUARDRAIL_MODES }), fixture: true });
@@ -515,6 +515,15 @@ const appleModel = {
     }
     if (call.op === 'prewarm') { const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true; return call.finish({ prewarmed: true }); }
     if (call.op === 'close') { appleSessions.delete(a.sessionId); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } return call.finish({ closed: true }); }
+    // v6.8.8 Gate T corrective (item 4): TypeScript did not use a reply; it is left out of what the model sees (twin of
+    // AppleModelModule.swift `discard`). The fixture keeps the keys so a test can read which replies were left out.
+    if (call.op === 'discard') {
+      const s = appleSessions.get(a.sessionId);
+      if (!s || typeof a.replyKey !== 'string') return call.fail('invalid', 'discard needs an open sessionId and a replyKey.', 'invalid');
+      const known = (s.replyKeys ?? []).includes(a.replyKey);
+      if (known) { s.replyKeys = s.replyKeys.filter(k => k !== a.replyKey); (s.leftOut ??= []).push(a.replyKey); }
+      return call.finish({ discarded: known, entries: known ? 2 : 0, profiles: !!s.profiles });
+    }
     if (call.op === 'toolResult') {
       const p = pendingTools.get(a.callId);
       if (!p || p.sessionId !== a.sessionId) return call.fail('unknown-call', `No tool call ${a.callId} is waiting (it ended, timed out or belongs to another session).`, 'invalid');
@@ -532,6 +541,7 @@ const appleModel = {
       // v6.8.8 P1b (item 1): the profile this reply runs in (a session opened with profiles; ignored otherwise).
       const profile = a.profile ?? 'tool';
       if (!['light', 'tool'].includes(profile)) return call.fail('invalid', 'Unknown profile.', 'invalid');
+      if (typeof a.replyKey === 'string' && a.replyKey) { (s.replyKeys ??= []).push(a.replyKey.slice(0, 64)); if (s.replyKeys.length > 16) s.replyKeys.shift(); }
       const profileSwitched = !!s.profiles && s.lastProfile != null && s.lastProfile !== profile;
       // Fixture stand-in for a profile session that never gives a first word (the hang afm-3 saw under Permissive).
       if (s.profiles && behave.has('apple-profile-hang')) { call.onCancel = () => undefined; return; }
@@ -540,9 +550,9 @@ const appleModel = {
       if (behave.has('apple-profanity-guardrail') && !s.permissive && /\b(?:damn\w*|hell|shit\w*|fuck\w*|crap\w*)\b/i.test(prompt)) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
       const compacted = prompt.includes('OVERFLOW'); if (compacted) s.overflowEvents++;
       // M7: a prompt carrying TAI's memory block is answered "from memory" (the first remembered line), like a model reading it.
-      const remembered = /What you remember about the (?:boss|owner)[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
+      const remembered = /What you remember about (?:Ty|the (?:boss|owner))[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
       // v6.8.6.2 Gate S R2: the prompt starts with the owner's date line, then memory, then "The owner says: …".
-      const asked = /The owner says: /.test(prompt) ? prompt.replace(/^[\s\S]*The owner says: /, '') : prompt;
+      const asked = /(?:Ty|The owner) says: /.test(prompt) ? prompt.replace(/^[\s\S]*(?:Ty|The owner) says: /, '') : prompt;
       const started = now(); let i = 0, first = null, sent = '', t = null, words = [], cancelledTools = false;
       // v6.8.6.2: tool calls happen before the reply (as Apple's model calls tools mid-generation), one at a time.
       const requests = s.tools?.length ? fixtureToolRequests(prompt, s) : [];

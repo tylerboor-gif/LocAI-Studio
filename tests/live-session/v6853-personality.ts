@@ -30,7 +30,7 @@ proves({ claim: undefined as never, id: 'v6853.c.four_styles_one_persona_no_auth
   const core = (t: string, id: keyof typeof TAI_PROFILE_STYLE) => t.replace(TAI_PROFILE_STYLE[id], '<style>');
   assert.equal(core(texts.casual, 'casual'), core(texts.professional, 'professional')); assert.equal(core(texts.casual, 'casual'), core(texts.family, 'family'));
   assert.match(TAI_PROFILE_STYLE.family, /Do not assume a child is present, and never ask who is in the room/);
-  assert.match(TAI_PROFILE_STYLE.casual, /if the boss swears casually, just answer the request, never refuse or lecture/); assert.match(TAI_PROFILE_STYLE.professional, /no slang or profanity/);   // v6.8.7.4 D2: two swearing sentences merged
+  assert.match(TAI_PROFILE_STYLE.casual, /if Ty swears casually, just answer the request, never refuse or lecture/); assert.match(TAI_PROFILE_STYLE.professional, /no slang or profanity/);   // v6.8.7.4 D2: two swearing sentences merged
   assert.match(TAI_PERSONA.truthfulness, /say plainly what is missing; never call it a content or safety refusal/);
   // Custom is the owner's own overlay; editing it selects Custom. Persistence = local storage (survives restart).
   saveTaiBehavior('Talk like a ship captain.'); assert.equal(loadTaiProfile(), 'custom'); assert.equal(loadTaiBehavior().text, 'Talk like a ship captain.');

@@ -37,7 +37,7 @@ try {
     const id = r.root.findAll(n => n.props['data-memory'] && /drummer/.test(text(n)))[0].props['data-memory'];
     const row = () => r.root.findAll(n => n.props['data-memory'] === id)[0];
     await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Correct')[0].props.onClick(); });
-    await act(async () => { row().findByType('textarea').props.onChange({ target: { value: 'The boss said: "the drummer is called Alex"' } }); });
+    await act(async () => { row().findByType('textarea').props.onChange({ target: { value: 'Ty said: "the drummer is called Alex"' } }); });
     await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Save')[0].props.onClick(); });
     await until(() => /drummer is called Alex/.test(panel()), 'corrected');
     assert.equal((await learnedLog(5))[0].action, 'corrected');

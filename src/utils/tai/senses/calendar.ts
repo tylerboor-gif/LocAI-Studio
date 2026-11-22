@@ -117,8 +117,8 @@ function parseDay(v: string, now: Date, endOfDay = false): Date | null {
 
 /** Calendar context for a brain: what TIA may read, as plain lines, local time. */
 export function calendarContextText(events: readonly CalendarEvent[], days: number): string {
-  if (!events.length) return `The boss's calendar, read on this Mac just now: no events in the next ${days} days.`;
-  return [`The boss's calendar, read on this Mac just now (next ${days} days, ${events.length} event${events.length === 1 ? '' : 's'}):`,
+  if (!events.length) return `Ty's calendar, read on this Mac just now: no events in the next ${days} days.`;
+  return [`Ty's calendar, read on this Mac just now (next ${days} days, ${events.length} event${events.length === 1 ? '' : 's'}):`,
     ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)].join('\n');
 }
 
@@ -128,8 +128,8 @@ export function calendarRangeText(events: readonly CalendarEvent[], start: Date,
   const day = dayWithYear;
   const last = new Date(end.getTime() - 1);
   const span = day(start) === day(last) ? day(start) : `${day(start)} – ${day(last)}`;
-  if (!events.length) return `The boss's calendar, read on this Mac just now: no events on ${span}.`;
-  const lines = [`The boss's calendar, read on this Mac just now (${span}, ${events.length} event${events.length === 1 ? '' : 's'}):`,
+  if (!events.length) return `Ty's calendar, read on this Mac just now: no events on ${span}.`;
+  const lines = [`Ty's calendar, read on this Mac just now (${span}, ${events.length} event${events.length === 1 ? '' : 's'}):`,
     ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)];
   let out = '';
   for (const l of lines) { if ((out + l).length + 1 > limit) { out += '- …more events not shown'; break; } out += (out ? '\n' : '') + l; }

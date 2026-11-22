@@ -120,7 +120,7 @@ proves({ ...C, id: 'v6873.desk_sense.pre_screen_is_a_demonstrative_with_somethin
   assert.equal(deskPreScreen('What is this?', null), 'none', 'no fact: no look');
   const line = deskFactLine(ind);
   assert.match(line, /Numbered objects on the desk: 1, 2\./); assert.match(line, /is pointing at object 2\./);
-  assert.match(deskFactLine({ live: true, objects: [{ number: 3, name: 'capo' }], indicated: null }), /3 \(capo\)\. The boss is not pointing at or holding any of them\./);
+  assert.match(deskFactLine({ live: true, objects: [{ number: 3, name: 'capo' }], indicated: null }), /3 \(capo\)\. Ty is not pointing at or holding any of them\./);
 });
 
 proves({ ...C, id: 'v6873.desk_sense.call_this_the_capo_names_what_is_indicated', sourceRef: 'DeskSense.nameRequest → namer(number, name)' }, () => {

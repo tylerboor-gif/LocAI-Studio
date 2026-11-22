@@ -402,17 +402,17 @@ export function stopHubJob(job: HubJob): { ok: boolean; text: string } {
 
 /* ── the turn's side: the fact line the routing decision reads, and acting on what it decided (hubTurn.ts) ── */
 export const HUB_FACT_JOBS = 4;
-const PHASE_WORDS: Record<TaiHubPhase, string> = { planning: 'being planned', asking: 'waiting for the boss’s answer', 'plan-ready': 'plan ready, waiting for the boss', working: 'the crew is working', result: 'has a result, waiting for the owner’s decision', accepted: 'accepted', rejected: 'rejected by the owner', stopped: 'stopped', held: 'held, waiting for the owner' };
+const PHASE_WORDS: Record<TaiHubPhase, string> = { planning: 'being planned', asking: 'waiting for Ty’s answer', 'plan-ready': 'plan ready, waiting for Ty', working: 'the crew is working', result: 'has a result, waiting for the owner’s decision', accepted: 'accepted', rejected: 'rejected by the owner', stopped: 'stopped', held: 'held, waiting for the owner' };
 /** What the routing decision is told about the Hub: that it exists, and TIA's own jobs there, numbered. It goes only to
  *  the model on this Mac that takes the decision. Null without the Hub's engine. */
 export function hubFactLine(): HubFact | null {
   if (!host) return null;
   const jobs = taiHubJobs().filter(j => { const p = taiHubView(j).phase; return p !== 'accepted' && p !== 'rejected' && p !== 'stopped' || Date.now() - j.updatedAt < 6 * 3600_000; }).slice(0, HUB_FACT_JOBS);
-  const base = 'The boss also has the Hub: a crew of models that makes things as a job, for work too large to answer in one reply.';
+  const base = 'Ty also has the Hub: a crew of models that makes things as a job, for work too large to answer in one reply.';
   // v6.8.8 U2 (item 2a): in play while the switch is on, or while a job TIA started has not ended (accepted, rejected, stopped).
   const ENDED: ReadonlySet<TaiHubPhase> = new Set(['accepted', 'rejected', 'stopped']);
   const inPlay = hubSwitchedOn() || taiHubJobs().some(j => !ENDED.has(taiHubView(j).phase));
   if (!jobs.length) return { fact: `${base} Set work_size from the amount of work the message asks for.`, jobs: false, listed: [], inPlay };
   const list = jobs.map((j, i) => { const v = taiHubView(j); return `${i + 1}. “${j.name.slice(0, 80)}” (${PHASE_WORDS[v.phase]}${v.asks[0] ? `: “${v.asks[0].text.slice(0, 160)}”` : ''})`; }).join(' ');
-  return { fact: `${base} Set work_size from the amount of work the message asks for. Hub jobs TIA started for the boss: ${list} Set hub_request to "none" unless the message is about one of them.`, jobs: true, listed: jobs.map(j => j.id), inPlay };
+  return { fact: `${base} Set work_size from the amount of work the message asks for. Hub jobs TIA started for Ty: ${list} Set hub_request to "none" unless the message is about one of them.`, jobs: true, listed: jobs.map(j => j.id), inPlay };
 }

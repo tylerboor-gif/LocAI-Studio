@@ -87,7 +87,7 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
       }
     } else if (trigger.action.kind === 'instruction') {
       const instruction = trigger.action.text;
-      try { text = d.compose ? (await d.compose(`The boss set this reminder for themselves: “${instruction}”. Say it back to them in one or two short, friendly sentences. Do not claim to have done anything.`)).trim() : ''; composedBy = 'apple-on-device'; }
+      try { text = d.compose ? (await d.compose(`Ty set this reminder for themselves: “${instruction}”. Say it back to them in one or two short, friendly sentences. Do not claim to have done anything.`)).trim() : ''; composedBy = 'apple-on-device'; }
       catch { text = ''; }
       if (!text) { text = instruction; composedBy = 'owner-text'; }
       headline = text.slice(0, 280); summary = composedBy === 'owner-text' ? 'Your words, as written (on-device writing unavailable).' : 'Written on this Mac by Apple Intelligence (no tools).';

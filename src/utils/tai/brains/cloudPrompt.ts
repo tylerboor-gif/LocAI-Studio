@@ -61,7 +61,7 @@ export function scrubForCloud(text: string): string {
     .replace(/\blook-[a-f0-9]{8,}\.jpe?g\b/gi, '[capture omitted]');
 }
 const stripBridge = (text: string) => { let t = text.trimStart(); for (const b of ALL_BRIDGES) if (t.startsWith(b)) t = t.slice(b.length).trimStart(); return t; };
-const line = (t: TaiTurnV1) => t.role === 'user' ? `Boss: ${scrubForCloud(t.text)}` : `TIA: ${scrubForCloud(stripBridge(t.generatedText))}`;
+const line = (t: TaiTurnV1) => t.role === 'user' ? `Ty: ${scrubForCloud(t.text)}` : `TIA: ${scrubForCloud(stripBridge(t.generatedText))}`;
 
 export function buildCloudPrompt(input: CloudPromptInput): CloudPrompt {
   const budget = input.budgetChars ?? CLOUD_PROMPT_BUDGET_CHARS;
@@ -77,9 +77,9 @@ export function buildCloudPrompt(input: CloudPromptInput): CloudPrompt {
     const convo = eligible.slice(dropped).map(line).join('\n');
     return [
       scrubForCloud(input.persona.trim()),
-      memory ? `What TIA remembers about the boss (recalled for this turn; use only if relevant):\n${scrubForCloud(memory)}` : '',
+      memory ? `What TIA remembers about Ty (recalled for this turn; use only if relevant):\n${scrubForCloud(memory)}` : '',
       convo ? `The conversation so far:\n${convo}` : '',
-      `The boss says now:\n${scrubForCloud(input.turn.trim())}`,
+      `Ty says now:\n${scrubForCloud(input.turn.trim())}`,
       'Reply as TIA, in plain sentences that will be spoken aloud. No lists, headings or markup.',
     ].filter(Boolean).join('\n\n');
   };

@@ -174,9 +174,9 @@ await provesAsync({ ...C, id: 'v688.u4.qwens_line_rides_the_turn_only_where_loca
 /* ── item 2: Apple's hand-up line ── */
 proves({ ...C, id: 'v688.u4.the_hand_up_line_gives_each_kind_its_own_exit', sourceRef: 'router/conversation.ts APPLE_EXIT_LINE, APPLE_EXIT_LINE_BEFORE_U4; scripts/probe/probes/light-facts.mjs prompts' }, () => {
   assert.equal(APPLE_EXIT_LINE_BEFORE_U4, "If a good answer needs more than a sentence or two of reasoning, or current or online facts, reply with exactly PASS_TO_QWEN and nothing else. If the owner's message is a complete question, answer it; do not ask what they mean.", 'the line on dc5be44f, word for word');
-  assert.equal(APPLE_EXIT_LINE, `If a good answer needs more than a sentence or two of reasoning, reply with only ${APPLE_EXIT_SENTINEL}; if it needs current or online facts, with only ${CURRENT_FACTS_SENTINEL}. If the owner's message is a complete question, answer it; do not ask what they mean.`);
+  assert.equal(APPLE_EXIT_LINE, `If a good answer needs more than a sentence or two of reasoning, reply with only ${APPLE_EXIT_SENTINEL}; if it needs current or online facts, with only ${CURRENT_FACTS_SENTINEL}. If Ty's message is a complete question, answer it; do not ask what they mean.`);
   assert.doesNotMatch(APPLE_EXIT_LINE, /reasoning, or current/, 'no longer one exit for both: the plain hand-up is for reasoning only, the typed one for current facts');
-  assert.ok(APPLE_EXIT_LINE.endsWith(APPLE_EXIT_LINE_BEFORE_U4.slice(APPLE_EXIT_LINE_BEFORE_U4.indexOf("If the owner's message"))), 'the rest of the line is unchanged');
+  assert.ok(APPLE_EXIT_LINE.endsWith(APPLE_EXIT_LINE_BEFORE_U4.slice(APPLE_EXIT_LINE_BEFORE_U4.indexOf("If the owner's message")).replace("the owner's", "Ty's")), 'the rest of the line is unchanged (Gate T corrective, item 1: he is named Ty in it, nothing else)');
   assert.ok(APPLE_EXIT_LINE.length - APPLE_EXIT_LINE_BEFORE_U4.length <= 12, 'a light turn’s prompt stays shorter than a full one');
   assert.notEqual(CURRENT_FACTS_SENTINEL, APPLE_EXIT_SENTINEL); assert.ok(!APPLE_EXIT_SENTINEL.includes(CURRENT_FACTS_SENTINEL) && !CURRENT_FACTS_SENTINEL.includes(APPLE_EXIT_SENTINEL));
   // The probe asks with the app's own builder; its two prompts differ in the hand-up line alone.

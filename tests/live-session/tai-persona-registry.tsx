@@ -41,10 +41,10 @@ proves({ claim: ['v685.persona_single'], id: 'v685.m2.persona_renders_for_every_
   }
   assert.ok(personaFor(BRAIN_MANIFESTS['grok-realtime']).text.includes(TAI_PERSONA.spokenStyle), 'realtime-voice adds the spoken style');
   assert.ok(!personaFor(BRAIN_MANIFESTS.qwen).text.includes(TAI_PERSONA.spokenStyle));
-  assert.match(personaFor(BRAIN_MANIFESTS['grok-realtime']).text, /runs on Grok Realtime voice \(xAI\), a cloud service the boss approved/);
+  assert.match(personaFor(BRAIN_MANIFESTS['grok-realtime']).text, /runs on Grok Realtime voice \(xAI\), a cloud service Ty approved/);
   assert.match(personaFor(BRAIN_MANIFESTS.qwen).text, /local model on this Mac; this conversation does not leave it/);
   assert.match(personaFor(BRAIN_MANIFESTS['apple-intelligence']).text, /Apple's on-device model on this Mac/);
-  assert.match(personaFor(brainForMode('qwen-text')).text, /The boss types to you/);
+  assert.match(personaFor(brainForMode('qwen-text')).text, /Ty types to you/);
   const long = renderPersona('compact', { brain: BRAIN_MANIFESTS['apple-intelligence'], behaviorText: 'x'.repeat(3000) });
   assert.ok(!long.text.includes('x'.repeat(COMPACT_OVERLAY_LIMIT + 1)), 'compact keeps the overlay within its budget');
   // Capability facts: only usable capabilities become facts.

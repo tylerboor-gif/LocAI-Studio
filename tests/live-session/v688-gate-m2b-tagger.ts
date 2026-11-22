@@ -93,22 +93,23 @@ await provesAsync({ ...TAGGER, id: 'v688.m2b.m2s_four_cases_still_hold', sourceR
 
 await provesAsync({ ...TAGGER, id: 'v688.m2b.the_framing_and_names_never_count', sourceRef: 'memory.mjs memoryParts (frame), selfWords (frame words + selfNames setting), indexWords' }, async () => {
   const s = store();
-  // Block T's framing: "The boss said: …". Its frame is tagged apart and its words never count.
-  const boss = learned(s, 'The boss said: "the studio monitors are Mackie Thump Pro XLs"').id;
-  const wants = noticed(s, 'The boss wants three shelves above the desk.').id;
+  // Block T's framing: "Ty said: …". Its frame is tagged apart and its words never count.
+  const boss = learned(s, 'Ty said: "the studio monitors are Mackie Thump Pro XLs"').id;
+  const wants = noticed(s, 'Ty wants three shelves above the desk.').id;
   await s.idle();
-  assert.deepEqual(memoryParts({ text: 'The boss said: "the studio monitors are Mackie"', source: 'tai-learned' }), { own: 'the studio monitors are Mackie', frame: 'The boss said' });
+  assert.deepEqual(memoryParts({ text: 'Ty said: "the studio monitors are Mackie"', source: 'tai-learned' }), { own: 'the studio monitors are Mackie', frame: 'Ty said' });
   assert.deepEqual(memoryParts({ text: 'Note: buy strings', source: 'owner' }), { own: 'Note: buy strings', frame: '' }, 'only the store’s own framing, on what TAI learned');
-  const r = await find(s, 'What did my boss tell you?');
-  assert.ok(!ids(r).includes(boss) && !ids(r).includes(wants), '"boss" recalls neither');
+  const r = await find(s, 'What did Ty tell you?');
+  assert.ok(!ids(r).includes(boss) && !ids(r).includes(wants), '"Ty" recalls neither');
   assert.equal(r.noContentWords, true, 'the frame word is the only noun: no content words');
-  assert.ok(ids(await find(s, 'Which monitors did my boss pick?')).includes(boss), 'the memory’s own words still count');
+  assert.ok(ids(await find(s, 'Which monitors did Ty pick?')).includes(boss), 'the memory’s own words still count');
   // Ty's and TAI's names come from the owner's setting, not a list.
-  const named = noticed(s, 'Ty keeps a spare cable in the drawer.').id;
+  // (Gate T corrective: "Ty" is now a frame word, "Ty said: …", so it never counts from the data; the setting is shown with "TAI".)
+  const named = noticed(s, 'TAI keeps a spare cable in the drawer.').id;
   await s.idle();
-  assert.ok(ids(await find(s, 'Hey Ty')).includes(named), 'before the setting, "Ty" matches');
+  assert.ok(ids(await find(s, 'Hey TAI')).includes(named), 'before the setting, "TAI" matches');
   s.setSelfNames(['Ty', 'TAI']);
-  const after = await find(s, 'Hey Ty');
+  const after = await find(s, 'Hey TAI');
   assert.ok(!ids(after).includes(named) && after.noContentWords === true, 'after it, a name alone recalls nothing');
 });
 

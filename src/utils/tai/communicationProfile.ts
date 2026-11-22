@@ -15,9 +15,9 @@ export const TAI_PROFILE_STYLE: Readonly<Record<Exclude<TaiProfileId, 'custom'>,
   // v6.8.7.4 D2 (audit B5.1, B5.4-B5.5, T7): the "Communication style: X." label left (the overlay's header says it is the
   // owner's style); Casual's two swearing sentences are one. Professional (audit C6): "structured" read as lists in a
   // spoken reply; "lead with the answer, then the essential detail" says the order.
-  casual: 'Be warm, direct and informal: contractions, everyday words, a little humor when it fits. Match the boss\'s natural way of talking. Mild, benign profanity is fine when it fits, never aimed at anyone; if the boss swears casually, just answer the request, never refuse or lecture.',
-  professional: 'Be concise: lead with the answer, then the essential detail; use clear, work-appropriate language with no slang or profanity. If the boss swears, simply answer the request professionally. Accuracy and honesty are unchanged.',
-  family: 'Use kid-friendly, gentle, clear wording, with no profanity or crude jokes in your replies. Do not assume a child is present, and never ask who is in the room or watch for them. If the boss swears, answer the request normally without repeating the words.',
+  casual: 'Be warm, direct and informal: contractions, everyday words, a little humor when it fits. Match Ty\'s natural way of talking. Mild, benign profanity is fine when it fits, never aimed at anyone; if Ty swears casually, just answer the request, never refuse or lecture.',
+  professional: 'Be concise: lead with the answer, then the essential detail; use clear, work-appropriate language with no slang or profanity. If Ty swears, simply answer the request professionally. Accuracy and honesty are unchanged.',
+  family: 'Use kid-friendly, gentle, clear wording, with no profanity or crude jokes in your replies. Do not assume a child is present, and never ask who is in the room or watch for them. If Ty swears, answer the request normally without repeating the words.',
 });
 export const normalizeProfile = (v: unknown): TaiProfileId => (v === 'casual' || v === 'professional' || v === 'family' || v === 'custom' ? v : 'casual');
 export const profileLabel = (id: TaiProfileId) => TAI_PROFILES.find(p => p.id === id)!.label;

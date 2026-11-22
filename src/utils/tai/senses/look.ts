@@ -419,15 +419,15 @@ export function resetLookForTests(clock?: () => number) {
 /** The instruction Qwen receives on a look turn only (appended to its one system message). */
 export function lookInstruction(look: ArmedLook): string {
   const desk = look.subject === 'desk' && look.capture.source === 'camera';
-  const what = desk ? `one still of the boss's desk${look.targetLabel ? ` from "${look.targetLabel}"` : ''}` : look.capture.source === 'camera' ? 'one camera still the boss just took for you' : `one capture of ${look.targetLabel ? `"${look.targetLabel}"` : 'the window or display the boss chose'}`;
+  const what = desk ? `one still of Ty's desk${look.targetLabel ? ` from "${look.targetLabel}"` : ''}` : look.capture.source === 'camera' ? 'one camera still Ty just took for you' : `one capture of ${look.targetLabel ? `"${look.targetLabel}"` : 'the window or display Ty chose'}`;
   return [
-    `LOOK (this reply only): the boss approved ${what}; it is attached to their latest message. You can see that single image now. You could not see before it, and it is discarded after this reply, so do not offer to keep watching.`,
+    `LOOK (this reply only): Ty approved ${what}; it is attached to their latest message. You can see that single image now. You could not see before it, and it is discarded after this reply, so do not offer to keep watching.`,
     'Describe only what is actually visible. If something is unclear, small, cut off or ambiguous, say you are not sure rather than guess. Never invent objects, text or details.',
     desk
-      ? 'For a desk: list the objects, papers and devices you can actually see on the desk surface and roughly where they are (front, back, left, right). Read printed or handwritten text only where it is legible, and say when it is not. If the boss asked about something specific, answer that first. Do not identify people or guess personal traits from hands or reflections.'
+      ? 'For a desk: list the objects, papers and devices you can actually see on the desk surface and roughly where they are (front, back, left, right). Read printed or handwritten text only where it is legible, and say when it is not. If Ty asked about something specific, answer that first. Do not identify people or guess personal traits from hands or reflections.'
       : look.capture.source === 'screen'
       ? 'For a screen: name concrete visible problems (text clipped or cut off, content overflowing its box or the window, overlapping elements, misalignment, uneven spacing, unreadable contrast) and where they are. Use two labelled parts: "What I can see" (visible evidence only) and "Possible causes" (your guesses, marked as guesses). If nothing looks wrong, say so.'
-      : 'For a camera still: say what the boss appears to be holding or showing and how sure you are. Do not identify people or guess their age, ethnicity, health or other personal traits.',
+      : 'For a camera still: say what Ty appears to be holding or showing and how sure you are. Do not identify people or guess their age, ethnicity, health or other personal traits.',
     ...(look.note ? [look.note] : []),
   ].join('\n');
 }

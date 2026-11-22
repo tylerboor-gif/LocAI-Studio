@@ -24,8 +24,8 @@ export async function calendarReadUsable(): Promise<boolean> {
 
 /** Gate S R1 (CAL-02, SWITCH-01): what TIA is told when the owner asks about the calendar and no read happened. */
 export const CALENDAR_NOT_READ = Object.freeze({
-  off: 'Calendar reading is switched off in What TIA can do. You cannot see the boss’s calendar right now: say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it.',
-  consent: (why: string) => `You cannot see the boss’s calendar right now. Why: ${why} Say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it yourself.`,
+  off: 'Calendar reading is switched off in What TIA can do. You cannot see Ty’s calendar right now: say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it.',
+  consent: (why: string) => `You cannot see Ty’s calendar right now. Why: ${why} Say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it yourself.`,
   failed: 'The calendar read just failed. Say you could not read the calendar this time; do not guess events or list them from memory.',
 });
 

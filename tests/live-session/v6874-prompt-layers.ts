@@ -89,7 +89,7 @@ await provesAsync({ ...C, id: 'v6874.d2.system_and_history_byte_stable_across_tu
     assert.ok(text.startsWith(QWEN_TURN_NOTE_HEADER), 'the final user message opens with LocAI\'s labelled note');
     assert.ok(text.includes(time), 'the date and time (minute precision) are in the request'); assert.ok(text.includes(mem), 'this turn\'s memory is in the request');
   }
-  assert.ok(a.endsWith('The boss asks: Tell me about minor chords.') && b.endsWith("The boss asks: Let's plan the next build."));
+  assert.ok(a.endsWith('Ty asks: Tell me about minor chords.') && b.endsWith("Ty asks: Let's plan the next build."));
   assert.match(b, /Working state: planning\./); assert.doesNotMatch(a, /Working state/, 'plain conversation adds no working line');
   assert.match(b, /Not available right now, so do not offer them or say you will do them: [^\n]*finding files \(not turned on today\)/, 'the readiness flip is said this turn');
   assert.doesNotMatch(sys, /Right now it is|Working state|Not available|plays guitar|builds LocAI/, 'nothing per-turn in the system message');

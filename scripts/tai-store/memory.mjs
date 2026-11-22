@@ -101,11 +101,18 @@ const MIGRATIONS = [
   (db) => db.exec(`
     UPDATE memories SET text = 'The boss' || substr(text, 10) WHERE source = 'tai-learned' AND substr(text, 1, 10) IN ('The owner ', 'The owner''');
     UPDATE memories SET text = 'The boss corrected TIA:' || substr(text, 24) WHERE source = 'tai-learned' AND substr(text, 1, 23) = 'The boss corrected TAI:';`),
+  // v6.8.8 Gate T corrective (item 1): "boss" is how she addresses Ty, never a title, so a frame that read "The boss
+  // said: …" made her say "your boss" (Ty's check, 11-22). In a frame he is Ty. Rewritten once more; frames from before
+  // Gate T that an interrupted run left as "The owner …" are covered too. Only the frame changes.
+  (db) => db.exec(`
+    UPDATE memories SET text = 'Ty' || substr(text, 9) WHERE source = 'tai-learned' AND substr(text, 1, 9) IN ('The boss ', 'The boss''');
+    UPDATE memories SET text = 'Ty' || substr(text, 10) WHERE source = 'tai-learned' AND substr(text, 1, 10) IN ('The owner ', 'The owner''');
+    UPDATE memories SET text = 'Ty corrected TIA:' || substr(text, 18) WHERE source = 'tai-learned' AND substr(text, 1, 17) = 'Ty corrected TAI:';`),
 ];
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const words = (s) => String(s).toLowerCase().match(/[a-z0-9']+/g)?.filter(w => w.length > 2 && !STOP.has(w)) ?? [];
-const STOP = new Set(['the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'are', 'was', 'what', 'who', 'how', 'when', 'where', 'his', 'her', 'its', 'our', 'has', 'have', 'did', 'does', 'boss', 'said', 'tia']);
+const STOP = new Set(['the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'are', 'was', 'what', 'who', 'how', 'when', 'where', 'his', 'her', 'its', 'our', 'has', 'have', 'did', 'does', 'boss', 'said', 'tia', 'ty']);
 const cosine = (a, b) => { let d = 0, na = 0, nb = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) { d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; } return na && nb ? d / Math.sqrt(na * nb) : 0; };
 const invalid = (m) => Object.assign(new Error(m), { code: 'invalid' });
 const SIM_STOP = new Set([...STOP, 'is', 'on', 'in', 'to', 'of', 'a', 'an', 'it', 'at', 'as', 'be', 'i', 'my', 'me', 'we']);
@@ -132,7 +139,7 @@ export function sharesContentWord(turnWords, memoryText) {
   return false;
 }
 /** v6.8.8 M2b: a memory TAI learned is framed by the store ("The owner said: \"…\"", "The owner corrected TAI: …"; after
- *  Block T "The boss said: …"). Only the memory's own words are tagged; the frame's words are kept apart. Structural: a
+ *  Block T "Ty said: …"). Only the memory's own words are tagged; the frame's words are kept apart. Structural: a
  *  short lead clause (at most six words, no quote) ending in a colon, on a tai-learned memory only. */
 const FRAME = /^([^:"“”\n]{1,60}):\s*([\s\S]+)$/;
 export function memoryParts(m) {
@@ -394,7 +401,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     if (old.tier === 'core' || old.source === 'tai-verified') return { corrected: false, reason: 'core' };
     const text = typeof replacement === 'string' ? replacement.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
     if (!text) { remove(old.id, { by: 'owner-correction' }); return { corrected: true, removed: true }; }
-    const id2 = `mem-${randomBytes(8).toString('hex')}`, t = now(), newText = `The boss corrected TIA: ${text}`;
+    const id2 = `mem-${randomBytes(8).toString('hex')}`, t = now(), newText = `Ty corrected TIA: ${text}`;
     db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, tier, category, subject, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id2, newText, old.kind, 'tai-learned', t, t, JSON.stringify(turnRef ? [`turn:${turnRef}`] : []), 'known', old.category, old.subject, 'You corrected what TIA had picked up.');
     logLearned('learned', id2, null, newText, 'owner-correction', turnRef);

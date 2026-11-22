@@ -32,15 +32,15 @@ proves({ ...C, id: 'v6862.g.two_truths_separated', evidence: 'production-behavio
   // v6.8.7.4 D2: the same truths, said once each (audit 9C/9D). The model's lack of authority is the boundaries' "Only
   // LocAI acts"; "never invent execution" is enforced by withActionTruth and said once here; the markup rule reaches only
   // brains whose output LocAI does not filter.
-  assert.match(TAI_PERSONA.truthfulness, /LocAI performs only the capabilities the boss approved; offer one only when it helps with what the boss asked, or ask for it\./);
+  assert.match(TAI_PERSONA.truthfulness, /LocAI performs only the capabilities Ty approved; offer one only when it helps with what Ty asked, or ask for it\./);
   assert.match(TAI_PERSONA.truthfulness, /Say an action ran only if LocAI reports it; else say so\./, 'never present an unverified action as done');
   assert.match(TAI_PERSONA.truthfulness, /Don't present training-data guesses as current facts or finished actions/);
   assert.match(TAI_PERSONA.truthfulness, /say plainly what is missing; never call it a content or safety refusal/);
   assert.doesNotMatch(TAI_PERSONA.truthfulness, /no tools of your own/, 'the old blanket claim is gone');
   assert.ok(personaFor(BRAIN_MANIFESTS['grok-realtime']).text.includes(NO_MARKUP_LINE) && personaFor(BRAIN_MANIFESTS['apple-cloud']).text.includes(NO_MARKUP_LINE));
   assert.ok(!personaFor(BRAIN_MANIFESTS.qwen).text.includes(NO_MARKUP_LINE), 'Qwen: the worker and qwenResponder filter markup');
-  assert.match(TAI_REQUIRED_BOUNDARIES, /Only LocAI acts, under the boss’s approvals; nothing can spend money\./);
-  assert.match(TAI_PERSONA.compactBoundaries, /Only LocAI acts, under the boss’s approval rules; only say an action happened if LocAI performed it\./);
+  assert.match(TAI_REQUIRED_BOUNDARIES, /Only LocAI acts, under Ty’s approvals; nothing can spend money\./);
+  assert.match(TAI_PERSONA.compactBoundaries, /Only LocAI acts, under Ty’s approval rules; only say an action happened if LocAI performed it\./);
 });
 
 proves({ ...C, id: 'v6862.g.renderings_per_brain', evidence: 'production-behavior', sourceRef: 'persona.ts renderPersona + capabilities/personaFacts.ts over a resolver snapshot' }, () => {
@@ -52,7 +52,7 @@ proves({ ...C, id: 'v6862.g.renderings_per_brain', evidence: 'production-behavio
     const p = personaFor(brain, undefined, facts);
     assert.doesNotMatch(p.text, NO_TOOLS_UNQUALIFIED, `${brain.id}: no unqualified “no tools”`);
     assert.doesNotMatch(p.text.replace(/Nothing (?:in this build|here) can spend money\.?|nothing can spend money\.?|spending (?:rules|boundaries)/gi, ''), IMPLIES_SPEND, `${brain.id}: nothing implies spending`);
-    assert.match(p.text, /You are TIA, the conversational voice of LocAI, Ty's private workspace\. Call Ty boss, but only now and then\./, `${brain.id}: the identity sentence`);
+    assert.match(p.text, /You are TIA, the conversational voice of LocAI, Ty's private workspace\. You talk with Ty, and call him boss now and then\./, `${brain.id}: the identity sentence`);
     // ≤ 6 short fact lines; with them the compact persona stays under 1,700 characters (about 425 tokens of Apple's 4K
     // context; PROGRESS D-17). Without facts it stays under the v6.8.5 1,400 (tai-persona-registry.tsx).
     if (brain.persona === 'compact') { assert.ok(p.fixed.endsWith(TAI_PERSONA.compactBoundaries)); assert.ok(p.chars < 1700, `compact persona is small (${p.chars})`); assert.ok(personaFor(brain).chars < 1400); }
@@ -61,13 +61,13 @@ proves({ ...C, id: 'v6862.g.renderings_per_brain', evidence: 'production-behavio
   // Gate S R1 (PROGRESS R-06, PERSONA-01): a tool call is a request LocAI runs, not the model's own authority.
   assert.match(apple, /You may ask LocAI to look things up \(the calendar, files by name, LocAI Projects, Morning Brief\); LocAI runs those reads and gives you the result\./);
   assert.match(apple, /Only say LocAI looked at or did something when it did\./); assert.doesNotMatch(apple, /Nothing here can spend money/, 'D4: said once (compact boundaries, policy.ts)');
-  assert.match(apple, /Only LocAI acts, under the boss’s approval rules/);
+  assert.match(apple, /Only LocAI acts, under Ty’s approval rules/);
   assert.doesNotMatch(apple, /Buy Coffee/, 'a spend shortcut is never offered');
   const qwen = personaFor(BRAIN_MANIFESTS.qwen, undefined, full).text;
   // v6.8.7.4 D2 (T8, T11): one list; the dispatcher enforces each approval, so it is not repeated per capability.
-  assert.match(qwen, /LocAI can, under the boss’s approval rules: [^\n]*read the boss’s calendar up to 90 days ahead, on this Mac;/);
-  assert.match(qwen, /; add an event to the boss’s calendar from a preview the boss confirms;/);
-  assert.match(qwen, /run the boss’s approved shortcuts \(Morning Brief\)/); assert.doesNotMatch(qwen, /Buy Coffee/); assert.doesNotMatch(qwen, /after the boss says yes\./);
+  assert.match(qwen, /LocAI can, under Ty’s approval rules: [^\n]*read Ty’s calendar up to 90 days ahead, on this Mac;/);
+  assert.match(qwen, /; add an event to Ty’s calendar from a preview Ty confirms;/);
+  assert.match(qwen, /run Ty’s approved shortcuts \(Morning Brief\)/); assert.doesNotMatch(qwen, /Buy Coffee/); assert.doesNotMatch(qwen, /after Ty says yes\./);
   // Gate S R1 (PROGRESS R-06, PERSONA-01): the spend fact lives once, in the locked boundaries; the boundaries are said once
   // (v6.8.7.4 D2: closing the fixed layer); no fact repeats the truthfulness part's authority sentence.
   assert.match(qwen, /nothing can spend money\./); assert.doesNotMatch(qwen, /Nothing in this build can spend money/);
@@ -84,7 +84,7 @@ proves({ ...C, id: 'v6862.g.renderings_per_brain', evidence: 'production-behavio
 proves({ ...C, id: 'v6862.g.disabled_and_unready_absent', evidence: 'production-behavior', sourceRef: 'personaFacts.ts usable() over the snapshot (switches, readiness, consent)' }, () => {
   setCapabilitySwitch('sense.calendar.read', false);
   let s = resolveTaiCapabilities(inputs());
-  assert.doesNotMatch(personaFor(BRAIN_MANIFESTS.qwen, undefined, fullCapabilityFacts(s)).text, /read the boss’s calendar/, 'switched off: absent');
+  assert.doesNotMatch(personaFor(BRAIN_MANIFESTS.qwen, undefined, fullCapabilityFacts(s)).text, /read Ty’s calendar/, 'switched off: absent');
   assert.doesNotMatch(personaFor(BRAIN_MANIFESTS['apple-intelligence'], undefined, compactCapabilityFacts(s)).text, /the calendar,/);
   // Gate S R1 (SWITCH-01): switched off is said as not available, so it is not offered. v6.8.7.4 D2: that sentence follows
   // live readiness, so it is a TURN fact (the brain says it with the turn), never part of the persona.
@@ -123,7 +123,7 @@ proves({ ...C, id: 'v6862.g.locked_parts_stay_locked', evidence: 'production-beh
   const p = renderPersona('full', { brain: BRAIN_MANIFESTS.qwen });
   assert.doesNotMatch(p.text, /buy anything/, 'a stored override for a locked part is ignored');
   assert.match(p.text, /Be extra cheerful\./, 'personality stays owner-editable');
-  assert.match(p.text, /LocAI performs only the capabilities the boss approved/);
+  assert.match(p.text, /LocAI performs only the capabilities Ty approved/);
   resetInstructionOverridesForTests();
 });
 

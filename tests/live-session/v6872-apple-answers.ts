@@ -12,12 +12,13 @@ proves({ claim: 'v6872.tai.answers_the_question', id: 'v6872.apple.no_unasked_da
   // Tools offered (calendar etc.) but none relevant to the question: the line forbids tools and unasked offers.
   const line = scopeLine(undefined, true, false);
   assert.equal(line, `${NO_TOOLS_LINE}\n\n`);
-  assert.match(line, /do not offer to check the calendar, reminders or other data unless the owner asks/);
+  assert.match(line, /do not offer to read Ty's calendar, reminders or other data unless Ty asks/);
   const g = workingGuidance(workingProfileFrom({}, 'auto'));   // v6.8.8 P1a: a plain turn (no look, passages, planning decision or task)
-  assert.match(g, /Answer what the boss just asked/);
+  assert.match(g, /Answer what Ty just asked/);
   assert.doesNotMatch(g, /current task/, 'no standing task for the model to carry forward');
   // A calendar question still reads the calendar.
-  assert.match(scopeLine('calendar', true, true), /calendar_read/);
+  assert.equal(scopeLine('calendar', true, true), 'Read Ty\'s calendar now to answer this; what earlier turns said about it may be out of date.\n\n');   // Gate T corrective (item 5): the tool's name is not quoted to the model
+  assert.doesNotMatch(scopeLine('calendar', true, true) + line, /calendar_read|\bcheck/i);
 });
 
 finishEvidenceSuite('v6.8.7.2 — Apple answers the question it was asked');

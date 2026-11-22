@@ -48,7 +48,7 @@ const memory = (n = 3): TurnMemory => {
 
 type Ctx = TaiResponderContext;
 interface RigOptions { decide?: (text: string) => Values; decideMs?: number; parts?: Record<string, unknown>; apple?: (t: string) => string; qwen?: (t: string) => string;
-  lookup?: (d: Record<string, unknown>) => string | null; headStart?: boolean; holdMs?: number; /** Apple's stand-in takes this long before it writes. */ appleMs?: number }
+  lookup?: (d: Record<string, unknown>) => string | null; headStart?: boolean; holdMs?: number; /** Apple's stand-in takes this long before it writes. */ appleMs?: number; /** the tool names Apple's session offers */ tools?: string[] }
 /** One conversation on the real hybrid brain. `events` is the order things happened in: Apple's and Qwen's stand-ins
  *  being asked and writing, the decision landing, and what the turn itself was given to show or speak (`heard`). */
 function rig(o: RigOptions = {}) {
@@ -59,8 +59,13 @@ function rig(o: RigOptions = {}) {
     return { values: { ...(o.decide?.(prompt) ?? QWEN) }, ms: o.decideMs ?? 5, ...(o.parts ? { parts: o.parts } : {}) } as never;
   };
   const asked = { apple: [] as Array<{ text: string; ctx: Ctx }>, qwen: [] as Array<{ text: string; ctx: Ctx }> }, lookups: Array<Record<string, unknown>> = [];
-  const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }),
-    respond: async (t: string, c: Ctx) => { asked.apple.push({ text: t, ctx: c }); events.push('apple-asked'); if (o.appleMs) await wait(o.appleMs); const a = o.apple ? o.apple(t) : APPLE_SAID; c.onText?.(a); events.push('apple-wrote'); return a; } };
+  // Gate T corrective (item 4): each finished stand-in reply has a ref, and `leftOut` lists the ones the brain discarded.
+  const leftOut: string[] = []; let lastRef: { sessionId: string; key: string; discarded?: boolean } | null = null;
+  const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => o.tools ?? [], summarize: async () => ({ summary: '', ms: 0 }),
+    lastReplyRef: () => lastRef, discardReply: (r: typeof lastRef) => { if (r && !r.discarded) { r.discarded = true; leftOut.push(r.key); } },
+    respond: async (t: string, c: Ctx) => { asked.apple.push({ text: t, ctx: c }); events.push('apple-asked'); if (o.appleMs) await wait(o.appleMs); const a = o.apple ? o.apple(t) : APPLE_SAID;
+      if (o.tools?.length && (c as { toolFocus?: string }).toolFocus === 'calendar') c.onRoute?.({ answeredBy: 'apple', tools: [{ name: 'calendar_read', capability: 'sense.calendar.read', ms: 1, outcome: 'ok', resultChars: 10 }] } as never);
+      c.onText?.(a); events.push('apple-wrote'); lastRef = { sessionId: 's', key: a }; return a; } };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
     respond: async (t: string, c: Ctx) => { asked.qwen.push({ text: t, ctx: c }); events.push('qwen-asked'); const a = o.qwen ? o.qwen(t) : QWEN_SAID; c.onText?.(a); events.push('qwen-wrote'); return a; } };
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
@@ -74,7 +79,7 @@ function rig(o: RigOptions = {}) {
       { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery } as never);
     return { out, heard: heard.join(''), routes, route: Object.assign({}, ...routes) as Record<string, any> };
   };
-  return { ask, asked, lookups, decided, events, brain, history, ready: () => brain.prepare!(new AbortController().signal) };
+  return { ask, asked, lookups, decided, events, brain, history, leftOut, ready: () => brain.prepare!(new AbortController().signal) };
 }
 
 /* ── item 2: the fresh-information field ── */
@@ -290,30 +295,87 @@ await provesAsync({ ...JUDGE, id: 'v688.p1b.the_decision_record_carries_its_part
 });
 
 /* ── item 4: an honest "I don't know" about Ty is an answer ── */
-await provesAsync({ ...OWN, id: 'v688.p1b.tys_desk_question_with_nothing_recalled_is_answered_honestly_no_cloud', sourceRef: 'hybridBrain.respond ownThings (decision intent memory, tier apple-model, nothing recalled): no cloudAuto, no non-answer catch' }, async () => {
+await provesAsync({ ...OWN, id: 'v688.p1b.tys_desk_question_with_nothing_recalled_is_answered_honestly_no_cloud', sourceRef: 'hybridBrain.respond ownThings (Gate T corrective 6b: recall ran and brought nothing; the decision asked for neither fresh information nor a frontier model): no non-answer catch; no cloudAuto on a memory question' }, async () => {
   const DESK = 'What am I building above my desk?';   // Ty's 11-21 turn (tai-mwqvf338-iqttmd): 14.5 s to an "I don't know" from the cloud
   const ABOUT_TY: Values = { intent: 'memory', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
   const cloudRig = (o: RigOptions) => { const r = rig(o), cloud: string[] = []; const cloudAuto = async (_d: unknown, why: string) => { cloud.push(why); return why === 'route' ? null : 'The cloud does not know either.'; }; return { ...r, cloud, cloudAuto }; };
   for (const honest of ['What are you building? Tell me and I will remember it?', "I'm not sure what you mean. I have nothing about what is above your desk."]) {
     const r = cloudRig({ decide: () => ABOUT_TY, qwen: () => honest }); await r.ready();
-    const a = await r.ask(DESK, { cloudAuto: r.cloudAuto as never });
+    const a = await r.ask(DESK, { cloudAuto: r.cloudAuto as never, recallRan: true });
     assert.equal(a.out, honest, 'the honest reply is the turn’s answer'); assert.equal(a.heard, honest);
     assert.deepEqual(r.cloud, [], 'the private cloud is never asked'); assert.equal(a.route.ownThings, true); assert.equal(a.route.answeredBy, 'qwen');
     assert.equal(a.routes.some(x => x.nonAnswer), false, 'no non-answer is recorded'); assert.equal(a.route.escalationReason, undefined);
   }
   // A memory was recalled for it: he had the facts, so a question back is still a non-answer and may go up.
   const withMemory = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'Which project is that? Can you say more?' }); await withMemory.ready();
-  const rm = await withMemory.ask(DESK, { cloudAuto: withMemory.cloudAuto as never, memory: memory(1) });
+  const rm = await withMemory.ask(DESK, { cloudAuto: withMemory.cloudAuto as never, memory: memory(1), recallRan: true });
   assert.equal(rm.route.ownThings, undefined); assert.ok(withMemory.cloud.includes('qwen-non-answer'), 'the earlier catch still applies');
   assert.equal(rm.out, 'The cloud does not know either.'); assert.equal(rm.routes.find(x => x.nonAnswer)?.nonAnswer.kind, 'clarifying');
-  // A question that is not about Ty's own things, nothing recalled: still caught.
-  const other = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'music-studio' }), qwen: () => 'What do you mean by building?' }); await other.ready();
+  // Gate T corrective (6b), Ty's 11-22 turn: the decision called the same question planning. The rule reads the recall's
+  // state, not the intent, so the honest reply still stands and no non-answer goes up.
+  const planning = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'planning' }), qwen: () => 'What do you mean by building?' }); await planning.ready();
+  const rp = await planning.ask(DESK, { cloudAuto: planning.cloudAuto as never, recallRan: true });
+  assert.equal(rp.route.ownThings, true); assert.equal(rp.out, 'What do you mean by building?'); assert.equal(planning.cloud.includes('qwen-non-answer'), false);
+  assert.equal(rp.routes.some(x => x.nonAnswer), false);
+  // Recall did not run to its end (skipped, or it gave up): nothing is known about what he told her, so the earlier catch applies.
+  const other = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'planning' }), qwen: () => 'What do you mean by building?' }); await other.ready();
   const ro = await other.ask(DESK, { cloudAuto: other.cloudAuto as never });
   assert.equal(ro.route.ownThings, undefined); assert.ok(other.cloud.includes('qwen-non-answer')); assert.equal(ro.out, 'The cloud does not know either.');
+  // The decision asked for a frontier model: not an own-things turn, whatever recall found.
+  const frontier = cloudRig({ decide: () => ({ ...ABOUT_TY, intent: 'planning', needs_frontier: true }), qwen: () => 'What do you mean by building?' }); await frontier.ready();
+  const rf = await frontier.ask(DESK, { cloudAuto: frontier.cloudAuto as never, recallRan: true });
+  assert.equal(rf.route.ownThings, undefined);
   // A hand-up is still a hand-up on an own-things turn (LocAI looks it up).
   const hands = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'NEEDS_WEB', lookup: () => WEB }); await hands.ready();
-  const rh = await hands.ask(DESK, { cloudAuto: hands.cloudAuto as never });
+  const rh = await hands.ask(DESK, { cloudAuto: hands.cloudAuto as never, recallRan: true });
   assert.equal(rh.out, WEB); assert.deepEqual(hands.cloud, []);
+});
+
+/* ── Gate T corrective (item 4): every Apple reply is judged for a hand-up word; what LocAI did not use leaves Apple's history ── */
+await provesAsync({ claim: 'v688.t2.a_hand_up_word_is_never_spoken', evidence: 'production-behavior' as const, id: 'v688.t2.every_apple_path_is_gated_and_unused_replies_leave_apples_history', sourceRef: 'hybridBrain.respond: simple turn → appleAnswer({ exitLine: false, only: hand-ups }); calendar hold → nonAnswer; appleAnswer caught → apple.discardReply; speculateApple.drop → discardReply' }, async () => {
+  // Ty's 11-22 turn: "thanks" (LocAI's small-talk rule, the light profile, no hand-up line in its prompt) came back as the hand-up word.
+  for (const word of ['PASS_TO_QWEN', 'PASS_TO_QWEN.', 'NEEDS_WEB']) {
+    const r = rig({ apple: () => word, qwen: () => 'You are welcome.' }); await r.ready();
+    const a = await r.ask('thanks');
+    assert.equal(a.out, 'You are welcome.'); assert.equal(a.heard, 'You are welcome.', `${word}: not a character of it was shown or spoken`);
+    assert.equal(r.asked.apple.length, 1); assert.equal((r.asked.apple[0].ctx as { appleExit?: boolean }).appleExit, undefined, 'a simple turn is still not offered the hand-up');
+    assert.equal(a.route.answeredBy, 'apple-then-qwen'); assert.match(a.route.escalationReason, /hand-up word/); assert.equal(r.lookups.length, 0, 'a simple turn is not looked up');
+    assert.deepEqual(r.leftOut, [word], 'and the reply is taken out of the history Apple sees');
+  }
+  // An ordinary simple answer is unchanged: Apple's words, nothing left out.
+  const ok = rig({ apple: () => 'Any time.' }); await ok.ready();
+  const b = await ok.ask('thanks');
+  assert.equal(b.out, 'Any time.'); assert.equal(b.heard, 'Any time.'); assert.equal(b.route.answeredBy, 'apple'); assert.deepEqual(ok.leftOut, []);
+  // An ordinary Apple turn's hand-up is left out of the history too.
+  const up = rig({ decide: () => APPLE, apple: () => 'PASS_TO_QWEN' }); await up.ready();
+  const c = await up.ask('Why do minor chords sound sad?');
+  assert.equal(c.out, QWEN_SAID); assert.equal(c.heard, QWEN_SAID); assert.deepEqual(up.leftOut, ['PASS_TO_QWEN']);
+  // An answer begun alongside the decision, finished, then dropped because the decision gave the turn to Qwen: left out.
+  const spec = rig({ decide: () => QWEN, decideMs: 40 }); await spec.ready();
+  const d = await spec.ask('Why do minor chords sound sad?'); await wait(5);
+  assert.equal(d.out, QWEN_SAID); assert.equal(d.heard, QWEN_SAID); assert.deepEqual(spec.leftOut, [APPLE_SAID]);
+  // One that is adopted stays.
+  const kept = rig({ decide: () => APPLE, decideMs: 40 }); await kept.ready();
+  const e = await kept.ask('What is the capital of Australia?'); await wait(5);
+  assert.equal(e.out, APPLE_SAID); assert.deepEqual(kept.leftOut, []);
+  // The calendar hold: a hand-up word after a real read is not shown; Qwen answers from LocAI's read.
+  const cal = rig({ tools: ['calendar_read'], apple: () => 'PASS_TO_QWEN', qwen: () => 'Nothing on Friday.' }); await cal.ready();
+  const f = await cal.ask('Am I free on the Friday after next?');
+  assert.equal(f.out, 'Nothing on Friday.'); assert.equal(f.heard, 'Nothing on Friday.'); assert.deepEqual(cal.leftOut, ['PASS_TO_QWEN']);
+});
+
+/* ── Gate T corrective (item 8): a lookup's answer is never written behind a held head start ── */
+await provesAsync({ claim: 'v688.t2.a_lookup_never_waits_behind_a_head_start', evidence: 'production-behavior' as const, id: 'v688.t2.the_head_start_is_ended_before_the_lookup_begins', sourceRef: 'hybridBrain.respond: decision.needsFreshInformation → dropHead() → context.freshLookup; qwenResponder.ts context.hold (a held request stays in flight)' }, async () => {
+  // Ty's 11-22 turn: a follow-up after a turn Qwen answered (so Qwen has a head start), the decision asks for fresh information and gives the turn to Qwen.
+  let headAbortedAtLookup: boolean | null = null;
+  const r = rig({ headStart: true, decide: t => (/ChatGPT/.test(t) ? FRESH_NEWS : QWEN), lookup: () => { headAbortedAtLookup = r.asked.qwen.at(-1)!.ctx.signal?.aborted === true; return WEB; } }); await r.ready();
+  await r.ask('Why do minor chords sound sad?');
+  const before = r.asked.qwen.length;
+  const a = await r.ask('What can you tell me about the latest ChatGPT models?');
+  assert.equal(r.asked.qwen.length, before + 1, 'Qwen had a head start on the follow-up');
+  assert.equal(headAbortedAtLookup, true, 'and it was ended before the lookup began, so the pages’ answer can be written');
+  assert.equal(a.out, WEB); assert.equal(a.heard, '', 'nothing of the head start was shown or spoken');
+  assert.equal(a.route.headStart, 'dropped');
 });
 
 finishEvidenceSuite('v6.8.8 P1b — the fresh field, every turn judged by the typed decision, an honest answer about Ty · real hybrid brain and router, stand-in models');

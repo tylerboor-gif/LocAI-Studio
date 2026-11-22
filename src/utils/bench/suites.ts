@@ -322,6 +322,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-gate-t-voice-wake.ts',       // T (first push): one persona record, all 21 Kyutai presets offered, the wake test counts on screen only, wake phrases saved
   'tests/mounted-ui/v688-gate-t-cards.tsx',            // T (first push): the voice card auditions with no carets, the wake test card and saved wake phrases
   'tests/live-session/v688-gate-t-identity.ts',        // T (items 4 to 9): she is TIA and Ty is the boss in what the models are told, no "checked" in the persona, memory frames, more ways to say one moment, Rewrite now stays silent, what she hears reads the record
+  'tests/live-session/v688-gate-t-corrective.ts',      // T corrective: Ty is named (boss is an address), her name is said as a word, her voice outside a conversation, labels out of speech, nothing guessed about Ty, unused Apple replies left out
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

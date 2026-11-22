@@ -36,10 +36,10 @@ import { noteRecall } from '../memory/usage';
 import { workingStateOf } from '../workingMode';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
-import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain } from './appleBrain';
+import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain, type AppleReplyRef } from './appleBrain';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent } from '../router/router';
-import { followsQwen, staysWithThread, completeRequest, clarifyingReply, createReplyGate, DECISION_HOLD_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
+import { followsQwen, staysWithThread, completeRequest, clarifyingReply, createReplyGate, nonAnswer, DECISION_HOLD_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
@@ -102,17 +102,17 @@ export type HybridEvent =
 export const SIMPLE_INTENTS: ReadonlySet<string> = new Set(['small-talk', 'math', 'unit-conversion', 'definition']);
 /** Compaction assist: when the history Qwen would read is long, Apple summarizes the older turns.
  *  v6.8.7.1 Gate 4 (D5): the host's rolling summary. The last 2 turns stay verbatim; the summary is rewritten in the
- *  background lane once 4 more turns are not yet in it (it yields to the owner: workPriority.ts), and it carries the
+ *  background lane once 4 more turns are not yet in it (it yields to Ty: workPriority.ts), and it carries the
  *  source restrictions of every turn it covers (sourcePolicy.ts lineage). */
 export const ASSIST_COMPACTION = Object.freeze({ minChars: 6000, minTurns: 6, keepRecent: 2, refreshEvery: 4 });
 /** v6.8.6.3: a cached summary is reused while at most this many older turns are not yet covered by it. */
 export const ASSIST_REUSE_MAX_UNCOVERED = 4;
 const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText);
-/** v6.8.6.4 Gate 4 (TAI06): what the summary is made from is what the owner actually got. An interrupted or cancelled
+/** v6.8.6.4 Gate 4 (TAI06): what the summary is made from is what Ty actually got. An interrupted or cancelled
  *  reply contributes only what was heard, marked as interrupted; text that was generated but never delivered is not
  *  summarised as something TAI said. */
-const summaryLine = (t: TaiTurnV1) => t.role === 'user' ? `Owner: ${t.text}`
-  : t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ? `TAI (interrupted after): ${t.heardText}` : '') : `TAI: ${t.generatedText}`;
+const summaryLine = (t: TaiTurnV1) => t.role === 'user' ? `Ty: ${t.text}`
+  : t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ? `TIA (interrupted after): ${t.heardText}` : '') : `TIA: ${t.generatedText}`;
 /** v6.8.6.4 Gate 4 (TAI08): where a cached summary still applies when the oldest turns have scrolled out of the history
  *  (the conversation window moved). The summary covered `cached` in order; it carries over when the older turns now
  *  start somewhere inside `cached` and follow it from there. Returns how many of `older` it covers, or -1. */
@@ -282,7 +282,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           return qwen.respond(text, { ...context, cloudAuto: undefined, hostRead: HOST_READ_FAILED });
         }
       }
-      // v6.8.7.3 Desk Lab rework (D11): the desk is a sense. While the Desk Lab runs and the owner lets TAI see the desk,
+      // v6.8.7.3 Desk Lab rework (D11): the desk is a sense. While the Desk Lab runs and Ty lets TAI see the desk,
       // a demonstrative about what he is indicating takes a look at that object (LocAI's rule, no model); otherwise the
       // typed decision says whether the turn needs the object or the whole desk (its one extra field). The look is armed
       // for this turn, and the look rule just below sends the turn to the model that sees, on this Mac. With the desk
@@ -311,7 +311,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const unrecognised = appleReady && want === 'none' && !calendarAsk && !context.hostRead && !deterministicIntent(text)
         && !(lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId) || fileSearchRequest(text) || calendarToolRequest(text));
       // v6.8.8 U3 (item 7): was the reply before this turn, in this conversation, answered from a desk look? From the
-      // conversation's own record (the owner's turn before this one is the turn that looked), never from the wording.
+      // conversation's own record (Ty's turn before this one is the turn that looked), never from the wording.
       const turnBefore = [...(context.history ?? [])].reverse().find(t => t.role === 'user' && t.id !== context.currentTurnId);
       const afterDeskLook = deskLookTurn != null && turnBefore?.id === deskLookTurn;
       if (context.currentTurnId) lastTurn = context.currentTurnId;
@@ -479,7 +479,15 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          state, not words: the typed decision calls the turn a question about what TAI remembers of him (intent memory),
          and recall brought nothing for it. Then a reply that says so, or asks him, stands: no non-answer escalation and
          no cloud. A hand-up is still a hand-up. */
-      const ownThings = decision.tier === 'apple-model' && decision.intent === 'memory' && !(context.memory?.full.ids.length);
+      /* v6.8.8 Gate T corrective (item 6b): read from the recall's own state, not the decision's intent. Cause: on Ty's
+         11-22 turn the decision called the same question planning, so the rule above did not apply. Now: recall ran for
+         this turn and brought nothing, and the decision asked for neither fresh information nor a frontier model. Then
+         a don't-know or a question back is an answer (it is not judged as a non-answer, for Apple or Qwen). The private
+         cloud is still kept from a turn the decision calls a memory question (P1b's rule, unchanged); a turn that
+         needs deep thought still goes up by the route as before. */
+      const nothingRecalled = context.recallRan === true && !(context.memory?.full.ids.length);
+      const ownThings = nothingRecalled && decision.needsFreshInformation !== true && decision.needsFrontier !== true;
+      const ownMemoryQuestion = ownThings && decision.intent === 'memory';
       // A speculative Apple answer is kept only for a plain Apple turn; anything else (Qwen, the cloud, fresh information,
       // a calendar turn) cancels it before a word was shown or spoken.
       const spec = speculative as SpeculativeApple | null;
@@ -516,7 +524,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       }
       // v6.8.6 Gate B: a deep or frontier-level turn may go to Apple Cloud first (withCloudLanes decides from the typed
       // route; a failure is recorded there and this turn continues below with the brain the route chose).
-      // v6.8.7.1 Gate 3 (D3): a turn that needs fresh information is looked up on the web first, when the owner turned
+      // v6.8.7.1 Gate 3 (D3): a turn that needs fresh information is looked up on the web first, when Ty turned
       // web pages on (browser/webLookup.ts). Null: web pages are off or the turn is not fresh; answer as before.
       /* v6.8.8 U4 (item 1): a current question reaches the web without the typed decision. Cause: the lookup just below
          ran only when the decision set needsFreshInformation; a turn LocAI's own rules sent on without one (the follow-up
@@ -538,7 +546,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           case 'answered': return `${head}; LocAI looked it up on the web and answered from the pages.`;
           case 'nothing-found': return `${head}; LocAI looked it up on the web, found nothing it could use, and said so.`;
           case 'refused': return `${head}; LocAI's web search was refused, and it said why.`;
-          case 'stopped': return `${head}; the owner stopped the lookup.`;
+          case 'stopped': return `${head}; Ty stopped the lookup.`;
           case 'asked-first': return `${head}; this conversation holds private-source facts, so LocAI asked before searching.`;
           case 'off': return `${head}; web pages are off, so nothing was searched and Qwen answered.`;
           case 'no-query': return `${head}; its words gave LocAI nothing to search for, so Qwen answered.`;
@@ -551,19 +559,29 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         if (!canLookUp || webAsked) { if (!canLookUp) lookupOutcome = 'not-offered'; handUpFact(by, canLookUp ? 'none' : 'not-offered'); return null; }   // already run this turn and empty, or no lookup on this turn
         webAsked = true;
         let told: FreshLookupOutcome | null = null;
+        dropHead();   // Gate T corrective (item 8): never a held head start while the lookup's answer is written
         const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true, handUp: by }, o => { told = o; }));
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         handUpFact(by, web != null ? 'answered' : 'none');
         return web;
       };
       if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead) {
+        /* v6.8.8 Gate T corrective (item 8). Ty's 11-22 turn "What can you tell me about the latest ChatGPT models?":
+           the decision asked for fresh information, two pages were read, the reply was only "Looking that up." and no
+           answer followed. Cause, from the code (his receipt was not read here): the turn followed one Qwen answered, so
+           Qwen had a head start, and a head start was kept through the lookup whenever the decision's answer was Qwen.
+           A held head start stops reading its stream at the first word (qwenResponder.ts `decided`), so Qwen's one
+           request stays in flight; the pages' answer is written by Qwen through this brain again (webLookup.ts
+           answerFromDocs), and that request could not start behind the held one. The head start is now ended before
+           the lookup begins. If the lookup gives nothing (web pages off), Qwen is asked afresh. */
+        dropHead();
         webAsked = true;
         let told: FreshLookupOutcome | null = null;
         const web = await timedWait(id, 'web-lookup', context.freshLookup(decision, o => { told = o; }));
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
-      if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownThings) {   // a turn with a picture never goes up; nor one only Ty can answer (P1b item 4)
+      if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownMemoryQuestion) {   // a turn with a picture never goes up; nor one only Ty can answer (P1b item 4)
         const cloud = await timedWait(id, 'private-cloud', context.cloudAuto(decision, 'route'));
         if (cloud != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
       }
@@ -582,7 +600,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           // Gate S R2: the held reply must agree with what was read: a year or month outside every read range (and today)
           // is a contradiction, so the reply is not shown.
           const wrong = reads.length ? calendarReplyContradicts(out, reads.flatMap(t => t.range ? [t.range] : [])) : null;
-          if (reads.length && wrong) escalationReason = `Apple's calendar answer named ${wrong}, which is not what LocAI read; Qwen answered from LocAI's read.`;
+          // Gate T corrective (item 4): every Apple reply is judged for a hand-up word before it is shown or spoken.
+          const handWord = nonAnswer(text, out, { sentinel: true, currentFacts: true, only: 'hand-ups' });
+          if (handWord) { apple.discardReply?.(apple.lastReplyRef?.() ?? null); context.onRoute?.({ answeredBy: 'apple', nonAnswer: { by: 'apple', kind: handWord.kind } }); escalationReason = "Apple replied to a calendar question with a hand-up word; it was not shown or spoken, and Qwen answered from LocAI's read."; }
+          else if (reads.length && wrong) escalationReason = `Apple's calendar answer named ${wrong}, which is not what LocAI read; Qwen answered from LocAI's read.`;
           else if (reads.length) {
             context.onText?.(out);
             brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
@@ -600,15 +621,24 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           const simple = decision.tier === 'rules' && !!decision.intent && SIMPLE_INTENTS.has(decision.intent);
           // v6.8.7.3 D1: an ordinary Apple turn may hand the question up (the exact sentinel), and a non-answer is caught
           // before it is shown or spoken; either way Qwen answers. Simple turns LocAI recognized are answered as before.
-          const r = adopt && spec ? await spec.adopt() : simple ? { out: await apple.respond(text, { ...context, cloudAuto: undefined, toolScope: 'none' as const, light: true }) } : await appleAnswer(text, path === 'light' ? { ...context, light: true } : context);
+          /* v6.8.8 Gate T corrective (item 4): "thanks" (typed) was answered aloud with Apple's hand-up word. Cause: a
+             simple turn was the one Apple path with no reply gate, and its prompt carries no hand-up line; the word came
+             from the session's own history, where every earlier Apple reply was kept, the hand-ups and the answers begun
+             alongside a decision and then dropped. Both halves are closed: every Apple reply is now judged for a hand-up
+             word before a character is shown or spoken (a simple turn for nothing else, and it is still not offered the
+             hand-up), and a caught or dropped reply is taken out of the history Apple sees (appleBrain.ts discardReply). */
+          const r = adopt && spec ? await spec.adopt()
+            : simple ? await appleAnswer(text, { ...context, toolScope: 'none' as const, light: true }, undefined, { exitLine: false, only: 'hand-ups' })
+            : await appleAnswer(text, path === 'light' ? { ...context, light: true } : context, undefined, ownThings ? { only: 'hand-ups' } : {});
           if ('out' in r) {
             if (apple.model) context.onRoute?.({ answeredBy: 'apple', answeredModel: apple.model });   // the label names who answered
             brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
             return settle('apple', r.out);
           }
-          appleWantsWeb = r.caught.kind === 'current-facts';
+          appleWantsWeb = !simple && r.caught.kind === 'current-facts';
           // v6.8.8 P1a (item 2): the current-facts reason is set below, once the lookup has run, from what it did.
-          escalationReason = r.caught.kind === 'sentinel' ? 'Apple handed this question up (it needs more than a short answer); Qwen answered.'
+          escalationReason = simple ? 'Apple replied to a simple turn with a hand-up word (it was not offered one); it was not shown or spoken, and Qwen answered.'
+            : r.caught.kind === 'sentinel' ? 'Apple handed this question up (it needs more than a short answer); Qwen answered.'
             : appleWantsWeb ? undefined
             : `Apple's reply was not an answer (it ${r.caught.reason}); it was not shown or spoken, and Qwen answered.`;
           context.onRoute?.({ answeredBy: 'apple', nonAnswer: { by: 'apple', kind: r.caught.kind } });
@@ -644,7 +674,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
       };
       // v6.8.7.3 D1: when Apple's private cloud may be used automatically, Qwen's first words are held until they can be
-      // judged. A non-answer to a complete question goes up once (context.cloudAuto decides: the owner's setting, the
+      // judged. A non-answer to a complete question goes up once (context.cloudAuto decides: Ty's setting, the
       // quota, private sources). If it cannot go, Qwen's answer stands.
       // v6.8.7.3 D11: a turn that carries a picture (a look) is never sent up automatically, not even its words.
       /* v6.8.8 U4: Qwen's typed hand-up. Nothing of it was shown or spoken. LocAI looks it up and that answer is the turn's.
@@ -659,7 +689,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         answeredByQwen();
         return settle(by, out);
       };
-      if (context.cloudAuto && !calendarAsk && !context.hostRead && decision.intent !== 'look' && decision.needsFreshInformation !== true && completeRequest(text) && !ownThings) {   // the private cloud has no web access; P1b item 4: a question only Ty can answer is not judged as a non-answer
+      if (context.cloudAuto && !calendarAsk && !context.hostRead && decision.intent !== 'look' && decision.needsFreshInformation !== true && completeRequest(text) && !ownThings) {   // the private cloud has no web access; P1b item 4 (Gate T corrective 6b: from the recall's state): a question only Ty can answer is not judged as a non-answer
         const gate = createReplyGate({ question: text, currentFacts: qwenExit, previousWasClarifying: lastWasClarifying, emit: d => context.onText?.(d) });
         const held = await askQwen(context.onText ? (d: string) => gate.push(d) : undefined);
         const caught = gate.end(held);
@@ -720,20 +750,24 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   }
   /** v6.8.7.3 D1: one ordinary Apple answer behind the reply gate. Apple's words reach `emit` only once they are judged
    *  not to be the exit sentinel or a non-answer; a caught reply is cancelled and nothing of it (text or receipt) is kept. */
-  async function appleAnswer(text: string, context: TaiResponderContext, sink?: { emit: (d: string) => void; route: (r: import('../sessionProtocol').TaiTurnRoute) => void; signal: AbortSignal }): Promise<{ out: string } | { caught: NonAnswer }> {
+  async function appleAnswer(text: string, context: TaiResponderContext, sink?: { emit: (d: string) => void; route: (r: import('../sessionProtocol').TaiTurnRoute) => void; signal: AbortSignal },
+    /** Gate T corrective (item 4). `exitLine: false`: the turn is not offered the hand-up (a simple turn). `only:
+     *  'hand-ups'`: nothing but a hand-up word is caught (a simple turn; a question only Ty can answer). */
+    o: { exitLine?: boolean; only?: 'hand-ups' } = {}): Promise<{ out: string; ref?: AppleReplyRef | null } | { caught: NonAnswer }> {
     const ac = new AbortController(), outer = sink?.signal ?? context.signal;
     const onAbort = () => ac.abort();
     if (outer?.aborted) ac.abort(); else outer?.addEventListener('abort', onAbort, { once: true });
     const routes: import('../sessionProtocol').TaiTurnRoute[] = [];
     const emit = sink?.emit ?? ((d: string) => context.onText?.(d));
-    const gate = createReplyGate({ question: text, sentinel: true, currentFacts: true, previousWasClarifying: lastWasClarifying, emit });
+    const gate = createReplyGate({ question: text, sentinel: true, currentFacts: true, ...(o.only ? { only: o.only } : {}), previousWasClarifying: lastWasClarifying, emit });
     try {
-      const out = await apple.respond(text, { ...context, signal: ac.signal, cloudAuto: undefined, appleExit: true, onRoute: r => { routes.push(r); },
+      const out = await apple.respond(text, { ...context, signal: ac.signal, cloudAuto: undefined, ...(o.exitLine === false ? {} : { appleExit: true }), onRoute: r => { routes.push(r); },
         ...(context.onText ? { onText: (d: string) => { gate.push(d); if (gate.caught) ac.abort(); } } : {}) });
+      const ref = apple.lastReplyRef?.() ?? null;   // this reply, in Apple's own history
       const caught = gate.end(out);
-      if (caught) return { caught };
+      if (caught) { apple.discardReply?.(ref); return { caught }; }   // a hand-up or a non-answer: Apple never sees it again
       for (const r of routes) (sink?.route ?? context.onRoute)?.(r);
-      return { out };
+      return { out, ref };
     } catch (e) {
       if (gate.caught && !outer?.aborted) return { caught: gate.caught };
       for (const r of routes) if (r.refusal) (sink?.route ?? context.onRoute)?.(r);   // a guardrail refusal is still recorded
@@ -755,7 +789,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     run.catch(() => undefined);
     return {
       adopt() { live = true; for (const d of text0) context.onText?.(d); for (const r of routes0) context.onRoute?.(r); return run.finally(() => context.signal?.removeEventListener('abort', onAbort)); },
-      drop() { ac.abort(); context.signal?.removeEventListener('abort', onAbort); },
+      // Gate T corrective (item 4): an answer that had already finished when it was dropped is taken out of Apple's history
+      // (one still being written is cancelled, and LocAI Senses leaves a cancelled reply out by itself).
+      drop() { ac.abort(); context.signal?.removeEventListener('abort', onAbort); void run.then(r => { if ('out' in r) apple.discardReply?.(r.ref ?? null); }, () => undefined); },
     };
   }
   /** v6.8.7 decision 4: LocAI's deterministic local-brain rule (no router model). `null` keeps the typed route. */
@@ -805,20 +841,20 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const first = older[0];
     // D5: the summary inherits the restrictions of every turn it stands for (a Mail fact in a summary stays on this Mac).
     const eff = effectiveRestrictions(history), inherited = [...new Set(cached.ids.flatMap(id => eff.get(id) ?? []))];
-    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not the owner's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0, ...(inherited.length ? { restrictedSources: inherited } : {}) };
+    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not Ty's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0, ...(inherited.length ? { restrictedSources: inherited } : {}) };
     brain.onEvent?.({ type: 'assisted', kind: 'compaction', ms: 0, charsSaved });
     context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true, reused: true, awaited: false, uncoveredTurns: uncovered.length, summaryMs: cached.ms }] });
     return { ...context, summaryCovers: cached.ids.slice(), history: [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };
   }
   /* v6.8.6.5 Gate 4a (R64-01): a summary claims exactly the turns whose whole text it was given. Whole turns are packed,
      oldest first, under the summarizer's input bound; a turn that does not fit whole is not claimed (it stays verbatim as
-     "uncovered"). A later summary continues from the previous one (given as labelled earlier notes, never as the owner's
+     "uncovered"). A later summary continues from the previous one (given as labelled earlier notes, never as Ty's
      words) plus the next whole turns, so coverage grows without re-reading the whole transcript or dropping lineage. */
   function summarizeInBackground(older: TaiTurnV1[]) {
     if (summarizing) return;
     const prior = summaryCache && summaryCoverage(summaryCache.ids, older.map(t => t.id)) > 0 ? summaryCache : null;
     const start = prior ? summaryCoverage(prior.ids, older.map(t => t.id)) : 0;
-    const head = prior ? `Earlier summary (TAI's notes on the start of this conversation; not the owner's words): ${prior.summary}\n` : '';
+    const head = prior ? `Earlier summary (TIA's notes on the start of this conversation; not Ty's words): ${prior.summary}\n` : '';
     let budget = APPLE_SUMMARY_MAX_CHARS - head.length;
     const lines: string[] = [], ids: string[] = [];
     for (const t of older.slice(start)) {
