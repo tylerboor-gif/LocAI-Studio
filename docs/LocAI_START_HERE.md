@@ -1,10 +1,10 @@
-# LocAI start here — current work: v6.8.7.5 "Bring It Home" (the Hub build)
+# LocAI start here — v6.8.8 "TIA" is closed (the build before it was v6.8.7.5, the Hub build)
 
-**IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `073dae0b` (v6.8.7.4 plus grid modernization). App version
-6.8.7.4 until the close. One gate per builder session; the candidate is the tip of the gate's branch and Ty tests it by pulling
-in GitHub Desktop. Plan: [build plan](build-contract/v6.8.7.5/LocAI_v6_8_7_5_BRING_IT_HOME_BUILD_PLAN_2026-11-17.md). Status
-and next steps: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). Gate reports live in
-`build-contract/v6.8.7.5/`. Every section below is history, not current instructions.
+**NOT RELEASED · NOT QUALIFIED.** v6.8.8 "TIA" is built and its close is written: [CLOSEOUT](build-contract/v6.8.8/CLOSEOUT.md).
+Status and next steps: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). Every section below
+is history, not current instructions.
+
+> **v6.8.8 close:** links below into `docs/build-contract/v6.8.6` … `v6.8.7.5`, and into v6.8.8's gate reports other than the plan, Amendment 1, GATE_A, GATE_A2 and CLOSEOUT, point at files that now live on the archive branch `archive/build-contracts-to-v6.8.8` (same paths).
 
 ---
 

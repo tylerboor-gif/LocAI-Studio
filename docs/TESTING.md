@@ -107,14 +107,14 @@ Linux CI can't build Swift helpers, launch the native apps or see notification b
 
 ## Evidence and artifacts
 
-- Evidence never goes in git (house rule 8). Old evidence and build contracts before v6.8.6 are on the archive branch `archive/evidence-pre-v6873` (v6.8.7.3 cleanup; report in `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`).
+- Evidence never goes in git (house rule 8). Old evidence and build contracts before v6.8.6 are on the archive branch `archive/evidence-pre-v6873` (v6.8.7.3 cleanup; report in `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`). The build folders v6.8.6 to v6.8.7.5, and v6.8.8's superseded gate reports, are on `archive/build-contracts-to-v6.8.8` (moved at the v6.8.8 close, house rule 16; same paths).
 - **Repository hygiene check:** `npm run check:artifacts` (`scripts/check-no-artifacts.mjs`). The quick lane runs it first, and the quick-lane workflow runs it too. It checks file types and sizes on the tracked tree, never a document's wording. It fails when:
   - an image, video, audio file, archive, log, HAR, trace, packet capture, NDJSON/JSONL stream, PDF or office file is tracked anywhere except `public/`, `src/assets/` or a small fixture folder (`fixture*/` or `fixtures/` under `scripts/` or `tests/`, 256 KB per file at most);
   - a JSON file sits in a run-output folder (`receipts/`, `evidence/`, `smoke/`, `screens/`, `screenshots/`, `traces/`, `runs/`) outside a fixture folder;
   - a file under `docs/` is not a text document (`.md`, `.txt`; `.html` only inside a build folder or `docs/reference/`), or is larger than 512 KB;
   - a file sits loose in `docs/build-contract/` instead of its version folder (house rule 11);
   - a `docs/build-contract/<version>/` folder is over 400 KB in total.
-- `scripts/artifact-guard-allowlist.json` names the 13 files that predate the check (the first archive's ledgers in `docs/engineering/modernization/`, the TAI Wormhole reference source) and one larger folder limit (`v6.8.6.5`, 700 KB, for the owner's audit register). It only shrinks.
+- `scripts/artifact-guard-allowlist.json` names the 13 files that predate the check (the first archive's ledgers in `docs/engineering/modernization/`, the TAI Wormhole reference source). It has no folder limits: every build folder stays under 400 KB. It only shrinks; nothing is added to it to fit a folder.
 - CI output goes to GitHub Actions artifacts with 14-day retention (every workflow).
 - Before-and-after screenshots for UI work go in the pull request description.
 

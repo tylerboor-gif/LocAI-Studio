@@ -1,5 +1,5 @@
 {
- "about": "Files and folders that predate the repository hygiene check (scripts/check-no-artifacts.mjs). v6.8.7.3 (D10) moved the 2,637 grandfathered evidence files to the archive branch archive/evidence-pre-v6873; what is left: the first archive's ledgers and receipts (docs/engineering/modernization, read by scripts/historical-evidence.mjs and the manual modernization workflow) and the TAI Wormhole reference source the horizon was built from. folderLimits: v6.8.6.5 holds the owner-supplied 450 KB audit register (its findings say the register wins), so its folder may reach 700 KB. This file only shrinks; nothing new may be added.",
+ "about": "Files and folders that predate the repository hygiene check (scripts/check-no-artifacts.mjs). v6.8.7.3 (D10) moved the 2,637 grandfathered evidence files to the archive branch archive/evidence-pre-v6873; what is left: the first archive's ledgers and receipts (docs/engineering/modernization, read by scripts/historical-evidence.mjs and the manual modernization workflow) and the TAI Wormhole reference source the horizon was built from. This file only shrinks; nothing new may be added. No build folder has a larger limit: each stays under the hygiene limit (400 KB).",
  "files": [
   "docs/engineering/modernization/ARCHIVE_RECEIPT.json",
   "docs/engineering/modernization/BASELINE.json",
@@ -14,9 +14,5 @@
   "docs/reference/TAI_Wormhole/src/components/tai/horizon/horizonShader.ts",
   "docs/reference/TAI_Wormhole/src/components/tai/wormhole/wormhole.ts",
   "docs/reference/TAI_Wormhole/src/components/tai/wormhole/wormholeShader.ts"
- ],
- "folderLimits": {
-  "docs/build-contract/v6.8.6.5": 716800,
-  "docs/build-contract/v6.8.8": 716800
- }
+ ]
 }
