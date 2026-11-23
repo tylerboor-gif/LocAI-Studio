@@ -12,7 +12,7 @@ export function LockedThumb({ label = 'Gallery locked' }: { label?: string }) {
 
 function UnlockForm({ shielded }: { shielded: boolean }) {
   const [pin, setPin] = useState(''), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
-  // No PIN: the images come back by themselves when TAI's capture finishes. The button is only a fallback.
+  // No PIN: the images come back by themselves when TIA's capture finishes. The button is only a fallback.
   if (shielded) return (
     <ButtonRow><Button variant="quiet" onClick={() => void unlockGallery('')} data-gallery-show-again>Show the Gallery now</Button></ButtonRow>
   );
@@ -38,7 +38,7 @@ export function GalleryLockGate({ active = true, children }: { active?: boolean;
   }, [active]);
   if (lock.locked) return (
     <Surface className="gallery-lock-screen" data-gallery-locked aria-live="polite">
-      <SurfaceHead title="Gallery locked" help={lock.shielded ? 'Hidden while TAI looks at the screen. Your images come back when he’s done.' : 'Enter your PIN to show your images.'} />
+      <SurfaceHead title="Gallery locked" help={lock.shielded ? 'Hidden while TIA looks at the screen. Your images come back when she’s done.' : 'Enter your PIN to show your images.'} />
       <UnlockForm shielded={lock.shielded} />
     </Surface>
   );
@@ -74,7 +74,7 @@ export function GalleryPinSettings({ open, onOpenChange }: { open?: boolean; onO
   const digits = (v: string) => v.replace(/\D/g, '').slice(0, 8);
   return (
     <Disclosure title="Gallery PIN" hint={lock.configured ? 'On' : 'Off'} open={open} onOpenChange={onOpenChange} data-gallery-pin-settings>
-      <p className="ui-surface-help">A privacy screen, not encryption: it hides your images in LocAI behind a 4 to 8 digit PIN. The files on this Mac are not encrypted. With a PIN, the Gallery locks when LocAI starts, after 10 minutes without use, with the Lock button, and before TAI looks at your screen. Without one, your images are only hidden while TAI looks at your screen.</p>
+      <p className="ui-surface-help">A privacy screen, not encryption: it hides your images in LocAI behind a 4 to 8 digit PIN. The files on this Mac are not encrypted. With a PIN, the Gallery locks when LocAI starts, after 10 minutes without use, with the Lock button, and before TIA looks at your screen. Without one, your images are only hidden while TIA looks at your screen.</p>
       {lock.configured && <SettingRow label="Current PIN" htmlFor="gallery-pin-current" control={<Field id="gallery-pin-current" width="sm" type="password" inputMode="numeric" autoComplete="off" value={current} onChange={e => setCurrent(digits(e.target.value))} />} />}
       <SettingRow label={lock.configured ? 'New PIN' : 'PIN'} htmlFor="gallery-pin-new" help={note ?? '4 to 8 digits.'}
         control={<Field id="gallery-pin-new" width="sm" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={e => setPin(digits(e.target.value))} />} />

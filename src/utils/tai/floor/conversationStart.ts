@@ -1,7 +1,7 @@
 // ── floor/conversationStart.ts (v6.8.7.4 D1.9) — conversations that drop out at the start, measured ──
 //
 // Measurement only: there is no evidence of the cause yet, and house rule 15 forbids a blind fix. Each conversation
-// leaves at most two decision records (telemetry/client.ts `queueDecisionRecord`): `answered` with the time to TAI's
+// leaves at most two decision records (telemetry/client.ts `queueDecisionRecord`): `answered` with the time to TIA's
 // first sound, when it made one, and `ended-before-reply` when it ended within 20 s without any. Counts, times and codes
 // only: no transcript text, and the error is a code, never its message.
 import type { TaiSessionV1 } from '../sessionProtocol';

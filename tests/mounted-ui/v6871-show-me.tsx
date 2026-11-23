@@ -51,7 +51,7 @@ await provesAsync({ ...C, id: 'v6871.d4.live_view_controls', evidence: ['mounted
   const img = host.querySelector('[data-tai-live-thumb] img') as HTMLImageElement;
   assert.ok(img, 'the live frame is shown');
   assert.match(img.src, /^data:image\/jpeg;base64,/);
-  assert.match(host.querySelector('.tai-live-caption')!.textContent!, /^TAI’s summary: Opened Example$/, 'what TAI says is labelled as his summary');
+  assert.match(host.querySelector('.tai-live-caption')!.textContent!, /^TIA’s summary: Opened Example$/, 'what TIA says is labelled as her summary');
   await act(async () => (host.querySelector('[data-tai-live-thumb]') as HTMLButtonElement).click());
   assert.equal(shown, 1, 'clicking the thumbnail brings the real window forward');
   await act(async () => (host.querySelector('[data-tai-live-pause]') as HTMLButtonElement).click());

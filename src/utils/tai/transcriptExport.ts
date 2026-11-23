@@ -1,5 +1,6 @@
 import type { TaiTranscriptRecord } from './transcriptStore';
 import { evidenceMarkdown } from './sessionEvidence';
+import { PERSONA_RECORD } from './personaRecord';
 export function taiTranscriptJson(r:TaiTranscriptRecord):string {
   return JSON.stringify({format:'locai-tai-transcript',version:1,exportedAt:Date.now(),record:r,
     interpretation:'Retained text/event snapshot, not proof of a still-live connection or invoice. Generated and reported heard text remain separate. Raw microphone audio and ephemeral credentials/handles are not included.',
@@ -7,10 +8,10 @@ export function taiTranscriptJson(r:TaiTranscriptRecord):string {
 }
 export function taiTranscriptMarkdown(r:TaiTranscriptRecord):string {
   const s=r.session;
-  const head=[`# TAI conversation · ${s.sessionId}`,`Mode: ${s.mode} · model: ${s.model?.resolved??s.model?.requested??'Unknown'}`,`Started: ${new Date(s.startedAt).toISOString()} · last retained: ${new Date(r.retainedAt).toISOString()}`,
+  const head=[`# TIA conversation · ${s.sessionId}`,`Mode: ${s.mode} · model: ${s.model?.resolved??s.model?.requested??'Unknown'}`,`Started: ${new Date(s.startedAt).toISOString()} · last retained: ${new Date(r.retainedAt).toISOString()}`,
     `Recorded state: ${s.state}. This export never opens or resumes a connection.`, `Egress: ${s.privacy.egress} · profile/tier: ${s.billing?`${s.billing.profileId} / ${s.billing.tier} (entitlement unverified)`:'local or recorded adapter'}`,
     `Cost basis: ${s.spend.source} · ${s.spend.confidence} · estimate: ${s.spend.estimateUsd==null?'Unknown':`$${s.spend.estimateUsd}`} · economic reference: ${s.economicRequestId??'None recorded'}`,`Raw audio retained: no.`, ''];
-  for(const t of s.turns){head.push(`## ${t.role==='user'?(t.from?`You (${t.from})`:'You'):'TAI'} · ${new Date(t.startedAt).toISOString()}`);
+  for(const t of s.turns){head.push(`## ${t.role==='user'?(t.from?`You (${t.from})`:'You'):PERSONA_RECORD.writtenName} · ${new Date(t.startedAt).toISOString()}`);
     if(t.role==='user')head.push(`Source: ${t.source} · recognition: ${t.recognizedOn} · ${t.status}`,t.text||'(No transcript text)',...(t.transcriptionReceipt?[`Recognition diagnostics (character counts only): ${JSON.stringify(t.transcriptionReceipt)}`]:[]),'');
     else{head.push(`Source: ${t.source} · model: ${t.model?.resolved??t.model?.requested??'Unknown'} · speech: ${t.speechSource??'Recorded adapter / unspecified'}`,`Delivery: ${t.delivery}${t.endedBy?` (${t.endedBy})`:''} · heard basis: ${t.heardBasis??'Unknown'} · reported played ${t.heardMs} ms`,
       '### Generated text (may not have been heard)',t.generatedText||'(No generated transcript recorded)', '### Reported heard/shown text',t.heardText||'(Nothing reported heard/shown)',...(t.route?.webLookup?.sources?.length?['### Sources',...t.route.webLookup.sources.map(w=>`- ${w.title} — ${w.url} (read ${new Date(w.fetchedAt).toISOString()})`)]:[]),...(t.evidenceReceipts??[]).map(x=>`Evidence: ${x}`),'');}

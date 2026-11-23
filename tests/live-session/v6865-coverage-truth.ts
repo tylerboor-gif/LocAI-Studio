@@ -53,7 +53,7 @@ await provesAsync({ ...C, id: 'v6865.g4a.r64_01_summary_never_claims_text_it_did
   if (used[0]?.id === 'assist-summary') assert.ok(used.some(t => t.id === 'oa9'), '…so they are kept verbatim, not claimed by the summary');
   else assert.ok(used.some(t => t.id === 'oa9'), 'full history fallback keeps them too');
   assert.ok(s.transcripts.length >= 2, 'the uncovered turns are summarized next');
-  assert.match(s.transcripts[1], /^Earlier summary \(TAI's notes on the start of this conversation; not the owner's words\): SUMMARY#1/, 'repeated compaction merges the previous summary');
+  assert.match(s.transcripts[1], /^Earlier summary \(TIA's notes on the start of this conversation; not Ty's words\): SUMMARY#1/, 'repeated compaction merges the previous summary');
 });
 
 proves({ ...C, id: 'v6865.g4a.r64_02_catch_up_marks_only_what_it_supplied', evidence: 'production-behavior', sourceRef: 'appleBrain.appleCatchUpDetail + markAppleSupplied' }, () => {

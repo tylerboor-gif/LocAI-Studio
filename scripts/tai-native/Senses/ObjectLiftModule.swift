@@ -8,6 +8,8 @@
 //                                would cost a second or more.
 //   release {}                   ends standby (the camera indicator turns off).
 //   lift {object, purpose}       v6.8.7.3 Desk Lab rework: the picture desk memory took of a known object at rest.
+//   lift {deviceId, purpose, boxOnly: true, measure: true, restPalm2}
+//                                v6.8.8 D0, the Desk Lab's measuring switch: one still measured (liftMeasure), no picture.
 //   lift {deviceId, purpose, focus?, mode?, boxOnly?}
 //                                one still → cut-out. Uses the standby camera when it is the same one; otherwise opens
 //                                the camera for this one still. The cut-out (base64 PNG) is streamed in pieces before
@@ -193,6 +195,36 @@ func liftObject(from still: CGImage, focus: CGRect? = nil, framed: Bool = false,
     return result
 }
 
+/// v6.8.8 D0, the Desk Lab's measuring switch: one close-up still measured the four ways of deskMeasureSide
+/// (DeskVision.swift) around the largest hand in it, the crop grown from that hand as the desk camera's is
+/// (DESK_SIDES_CROP_PALMS). No picture is made or kept: `found` is false and `measure` holds numbers and reason codes
+/// only. The still is first scaled to at most 1920 pixels a side. The object's area at rest is not known on this camera,
+/// so `restPalm2` (its area at rest in square palm lengths, from the desk camera's try) times this hand's palm squared
+/// stands in for it. Misses: "vision-failed", "no-hand", "no-size" (no `restPalm2`).
+func liftMeasure(from full: CGImage, restPalm2: Double) -> [String: Any] {
+    let still = deskScaled(full, maxSide: 1920)
+    let W = still.width, H = still.height
+    var result: [String: Any] = ["found": false, "stillWidth": full.width, "stillHeight": full.height, "hands": 0]
+    let handsRequest = VNDetectHumanHandPoseRequest(); handsRequest.maximumHandCount = 2
+    do { try VNImageRequestHandler(cgImage: still, orientation: .up, options: [:]).perform([handsRequest]) } catch { result["reason"] = "vision-failed"; return result }
+    let observations = handsRequest.results ?? []
+    result["hands"] = observations.count
+    // each hand's joints as the Desk Lab's track sends them: 0–1 of the picture, top-left origin, with confidence
+    let hands: [[String: [Double]]] = observations.map { o in
+        var j: [String: [Double]] = [:]
+        for (name, key) in HAND_JOINTS { if let q = try? o.recognizedPoint(name) { j[key] = [Double(q.location.x), 1 - Double(q.location.y), Double(q.confidence)] } }
+        return j
+    }
+    guard let hand = hands.compactMap({ deskPalm($0, width: W, height: H) }).max(by: { $0.palm < $1.palm }) else { result["reason"] = "no-hand"; return result }
+    guard restPalm2 > 0 else { result["reason"] = "no-size"; return result }
+    let grow = hand.palm * DESK_SIDES_CROP_PALMS
+    let crop = CGRect(x: hand.x0 - grow, y: hand.y0 - grow, width: hand.x1 - hand.x0 + grow * 2, height: hand.y1 - hand.y0 + grow * 2)
+    var m = deskMeasureSide(in: still, crop: crop, zones: deskHandZones(hands, width: W, height: H), restArea: restPalm2 * hand.palm * hand.palm, gridPerPixel: 1, palm: hand.palm)
+    m["hands"] = observations.count
+    result["measure"] = m
+    return result
+}
+
 /// One part of the still → the object in it. `box` is 0–1 of this part.
 func liftFromRegion(_ image: CGImage, framed: Bool, boxOnly: Bool, maxSide: Int) -> [String: Any] {
     var result: [String: Any] = ["found": false]
@@ -292,6 +324,9 @@ final class ObjectLiftModule: BrokerModule {
         let focus = liftFocus(call.args)
         let framed = (call.args["mode"] as? String) == "framed"
         let boxOnly = (call.args["boxOnly"] as? Bool) == true
+        // v6.8.8 D0, the Desk Lab's measuring switch: measure the still instead of cutting it (liftMeasure; no picture)
+        let measure = (call.args["measure"] as? Bool) == true
+        let restPalm2 = (call.args["restPalm2"] as? NSNumber)?.doubleValue ?? -1
         Task { @MainActor in
             if cameraPermission() == "not-requested" { _ = await AVCaptureDevice.requestAccess(for: .video) }
             guard cameraPermission() == "granted" else { call.fail("permission", "Camera permission is off for LocAI Senses.", .denied); return }
@@ -312,7 +347,7 @@ final class ObjectLiftModule: BrokerModule {
                 if !warm { camera.stop() }   // a camera opened for one still closes again
                 guard let image else { DispatchQueue.main.async { call.fail("camera", "The camera gave no image in time.", .unavailable) }; return }
                 let stillMs = Int(Date().timeIntervalSince1970 * 1000 - asked)
-                var result = liftObject(from: image, focus: focus, framed: framed, boxOnly: boxOnly)
+                var result = measure ? liftMeasure(from: image, restPalm2: restPalm2) : liftObject(from: image, focus: focus, framed: framed, boxOnly: boxOnly)
                 result["stillMs"] = stillMs; result["warm"] = warm; result["camera"] = cameraKind(device)
                 result["totalMs"] = Int(Date().timeIntervalSince1970 * 1000 - asked)
                 // The cut-out goes ahead in pieces (see LIFT_PIECE_CHARS); the result then says how many there were.

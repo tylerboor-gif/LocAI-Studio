@@ -56,7 +56,7 @@ await provesAsync({ ...C, id: 'v6872.g4.workbench.nothing_runs_without_a_click',
     assert.equal((q(m.host, '[data-wb-prompt]') as HTMLTextAreaElement).value, 'what is the weather in Lisbon', 'prefilled from the failure');
     assert.equal(asks.length, 0); assert.equal(q(m.host, '[data-wb-answers]'), null);
     // settings are real blocks with plain labels
-    for (const l of ['Model', 'Use TAI\'s personality', 'Warm up first', 'Answer format', 'Style', 'Length']) assert.match(m.host.textContent ?? '', new RegExp(l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    for (const l of ['Model', 'Use TIA\'s personality', 'Warm up first', 'Answer format', 'Style', 'Length']) assert.match(m.host.textContent ?? '', new RegExp(l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.equal(m.host.querySelectorAll('input[type="checkbox"], select').length, 0);
     assert.equal(m.host.querySelectorAll('[role="switch"]').length, 2);
     await click(q(m.host, '[data-wb-ask-one]'));

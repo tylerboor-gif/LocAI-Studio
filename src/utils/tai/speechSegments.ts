@@ -7,6 +7,23 @@
  *  first piece: every later piece still ends at a sentence, so the voice speaks whole sentences once it has started. */
 export type FirstCut = 'sentence' | 'break' | 'size' | 'end';
 export const FIRST_BREAK = /[,;:](?=\s)|\s[–—-](?=\s)/g;
+/* v6.8.8 Gate A (item 8): a numbered list's numeral is not a sentence. Cause: "1. The minor third…" ended a "sentence" at
+   "1. ", so the piece "1. " went to the voice on its own; speakable.ts removes a list mark only when the item's words
+   follow it in the same piece, so the numeral was said ("one"). A full stop after a number of one or two digits that is all
+   of its line so far is not an end. Nor is one inside a markdown table row (a line that starts with "|"): the row ends at
+   its new line, so it reaches speakable.ts whole and is said as one sentence. */
+const SENTENCE_END = /[.!?]\s|\n/g;
+const LIST_NUMERAL = /^[ \t]*\d{1,2}[.)]$/;
+/** Where the first sentence of `text` ends (the index just after it), or 0. */
+export function sentenceEndIn(text: string): number {
+  SENTENCE_END.lastIndex = 0;
+  for (let m = SENTENCE_END.exec(text); m; m = SENTENCE_END.exec(text)) {
+    const line = text.slice(text.lastIndexOf('\n', m.index) + 1, m.index + 1);
+    if (m[0] !== '\n' && (LIST_NUMERAL.test(line) || /^[ \t]*\|/.test(line))) continue;
+    return m.index + m[0].length;
+  }
+  return 0;
+}
 export class SpeechSegments {
   private pending = '';
   private emitted = 0;
@@ -20,6 +37,7 @@ export class SpeechSegments {
     FIRST_BREAK.lastIndex = 0;
     for (let m = FIRST_BREAK.exec(this.pending); m; m = FIRST_BREAK.exec(this.pending)) {
       const cut = m.index + m[0].length;
+      if (/^[ \t]*\|/.test(this.pending.slice(this.pending.lastIndexOf('\n', m.index) + 1))) continue;   // Gate A: a table row stays whole
       if (cut >= min && cut <= this.maxChars) return cut;
     }
     return -1;
@@ -28,8 +46,8 @@ export class SpeechSegments {
     this.pending += delta;
     const result: string[] = [];
     for (;;) {
-      const end = /[.!?]\s|\n/.exec(this.pending);
-      const sentence = end && end.index + end[0].length <= this.maxChars ? end.index + end[0].length : 0;
+      const end = sentenceEndIn(this.pending);
+      const sentence = end && end <= this.maxChars ? end : 0;
       const brk = this.firstBreakAt();
       // Bound one native utterance below its 4,000-character limit.
       let size = sentence, how: FirstCut = 'sentence';

@@ -27,7 +27,7 @@ const props = (el: Element) => (el as unknown as Record<string, Record<string, (
 
 proves({ claim: undefined as never, id: 'v6866.look_sources.order_in_plain_words', evidence: 'production-behavior', sourceRef: 'LookSourcesSettings.deskOrderWords' }, () => {
   assert.match(deskOrderWords(null, [WEBCAM, DESK]), /Desk View \(iPhone\), which is offered now.*never switches to your webcam/);
-  assert.match(deskOrderWords(null, [WEBCAM]), /Desk View from your iPhone, when it is offered\. Otherwise TAI tells you and captures nothing/);
+  assert.match(deskOrderWords(null, [WEBCAM]), /Desk View from your iPhone, when it is offered\. Otherwise TIA tells you and captures nothing/);
   assert.match(deskOrderWords({ id: USB.id, label: USB.label }, [WEBCAM, USB, DESK]), /Desk View \(iPhone\), which is offered now; when it isn't, Logitech C960\. If neither/);
   assert.match(deskOrderWords({ id: USB.id, label: USB.label }, [WEBCAM]), /Logitech C960 \(not connected now\)/);
 });

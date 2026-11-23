@@ -79,10 +79,12 @@ await provesAsync({ claim: 'v6875.say_it.one_sticky_row', id: 'v6875.gate4.stick
     assert.ok(pills[0].querySelector('[data-state-section="blocked"] [data-blocked-actions]'), 'the blocked section keeps its actions');
     assert.match(pills[0].querySelector('[data-state-section="attention"]')!.textContent!, /Writer: Write notes · result ready/);
     const needs = [...head.querySelectorAll('[data-need]')];
-    assert.ok(needs.length >= 2);
+    assert.ok(needs.length >= 1);
     assert.equal(needs[0].getAttribute('data-need-job'), mine.id, 'this job\'s pill comes first');
     assert.ok(needs[0].hasAttribute('data-need-mine'));
-    assert.equal(needs.at(-1)!.getAttribute('data-need-job'), other.id, 'other jobs\' pills follow');
+    /* v6.8.8 Gate 0 (issue 31): other jobs' pills are not on this job's row; the job list marks them (issue 32). */
+    assert.ok(needs.every(n => n.getAttribute('data-need-job') === mine.id), 'only this job\'s pills are on its row');
+    assert.ok([...m.host.querySelectorAll('.hub-jobs [data-job-needs-you]')].some(r => r.querySelector('.hub-job-name')!.textContent === other.name), 'the other plan is marked in the job list');
     const row = head.querySelector('[data-primary-row]')!;
     assert.ok(row.querySelector('[data-primary-action]'), 'the primary action');
     assert.ok(row.querySelector('[data-open-more]'), 'More');

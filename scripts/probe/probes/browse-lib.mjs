@@ -46,7 +46,7 @@ export async function withBrowser(ctx, fn) {
 export async function webRoute(ctx, path, body, timeoutMs = 60000) {
   const r = await launcher(ctx, `/tai/native/web/${path}`, body, timeoutMs);
   if (r.notRunning) return { notRun: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } };
-  if (r.status === 403 && r.body?.code === 'consent') return { notRun: { status: 'not-run', code: 'BROWSER_READ_OFF', detail: { how: 'Turn on "Let TAI open, search and read public web pages" in TAI\'s Capabilities, then run again.' } } };
+  if (r.status === 403 && r.body?.code === 'consent') return { notRun: { status: 'not-run', code: 'BROWSER_READ_OFF', detail: { how: 'Turn on "Let TIA open, search and read public web pages" in TIA\'s Capabilities, then run again.' } } };
   if (r.status === 404) return { notRun: { status: 'not-run', code: 'LAUNCHER_TOO_OLD', detail: { how: 'Restart LocAI after pulling, then run again.' } } };
   return r;
 }

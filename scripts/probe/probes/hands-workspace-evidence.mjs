@@ -41,7 +41,7 @@ export function classifyDemo(rows, claim) {
 export async function demo(ctx) {
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
   boundaries.set(ctx.identity.commit, Date.now());
-  const a = answer(await ctx.ask('In TAI Activity → Parking simulation: Start a normal demo; press Pause once while it advances, then Resume. Watch the visible webpage/target and TAI, approve the exact dummy terms, view its single history run, then reload LocAI. Was the visible flow clear and the restored result correct? (y/n/s; optional notes stay local)'));
+  const a = answer(await ctx.ask('In TIA Activity → Parking simulation: Start a normal demo; press Pause once while it advances, then Resume. Watch the visible webpage/target and TIA, approve the exact dummy terms, view its single history run, then reload LocAI. Was the visible flow clear and the restored result correct? (y/n/s; optional notes stay local)'));
   if (a === 'n' || a === 'no') return { status: 'fail', code: 'OWNER_WORKSPACE_FAILED' };
   if (a !== 'y' && a !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
   return classifyDemo(await rows(ctx), 'progression');

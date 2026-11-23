@@ -1,12 +1,12 @@
 // ── taiReadiness.ts (v6.8.6.3 Gate S round 2, CORR-02) — one "Check Readiness" for TAI ──────────────────────────────
 //
 // The owner's decision: one action performs TAI's non-conversational startup preparation and reports, per component,
-// what is ready and what is not (with what to do about it). TAI ends up ready to respond; he is NOT listening.
+// what is ready and what is not (with what to do about it). TIA ends up ready to respond; she is NOT listening.
 //
 //   - LocAI Senses and LocAI Voice: started only when the selected option needs them and they are not already running.
 //   - The selected local model: Qwen is launched (loading continues in the background past the deadline); Apple
 //     Intelligence is asked for its availability (no session is opened).
-//   - TAI's Qwen voice: warmed through the one shared warm path (voiceReadiness.ensureVoiceWarm), which the voice menu,
+//   - TIA's Qwen voice: warmed through the one shared warm path (voiceReadiness.ensureVoiceWarm), which the voice menu,
 //     session start and each turn also use.
 //   - Calendar reading consent: reported, never granted. Service availability is not permission to read.
 //
@@ -117,7 +117,7 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
   const pocketVoice = VOICE_MODES.has(mode) && isPocketVoice(opts.voiceId);
   const slotVoiceApp = claim(VOICE_MODES.has(mode)), slotVoice = claim(pocketVoice || (VOICE_MODES.has(mode) && isQwenVoice(opts.voiceId))), slotApple = claim(APPLE_MODES.has(mode)), slotQwen = claim(QWEN_MODES.has(mode));
   const [voiceApp, qwen, apple, ttsVoice, calendar] = await Promise.all([
-    VOICE_MODES.has(mode) ? staggered(slotVoiceApp, () => native('voice', 'LocAI Voice')) : Promise.resolve(notNeeded('voice-app', 'LocAI Voice', 'Text only: TAI does not speak in this option.')),
+    VOICE_MODES.has(mode) ? staggered(slotVoiceApp, () => native('voice', 'LocAI Voice')) : Promise.resolve(notNeeded('voice-app', 'LocAI Voice', 'Text only: TIA does not speak in this option.')),
     QWEN_MODES.has(mode) ? staggered(slotQwen, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       const s0 = await within(d.qwenStatus(), dl.consentMs);
       if (!s0.ok) return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: s0.timeout ? 'The launcher did not answer.' : s0.error, action: 'Start LocAI with npm run dev.' };
@@ -147,24 +147,24 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
     })) : Promise.resolve(notNeeded('apple', 'Apple Intelligence', 'This option does not use it.')),
     pocketVoice ? staggered(slotVoice, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       // v6.8.6.5 close: Kyutai Pocket TTS reports its real state (it was shown as "an Apple voice is selected" before).
-      const label = 'TAI’s voice (Kyutai Pocket)';
+      const label = 'TIA’s voice (Kyutai Pocket)';
       const r = await within(opts.prepare ? d.warmVoice(opts.voiceId!) : d.checkVoice(opts.voiceId!), dl.pocketMs);
       if (!r.ok) return opts.prepare && r.timeout ? { id: 'tai-voice', label, state: 'warming', reason: `Still loading after ${Math.round(dl.pocketMs / 1000)} s; it keeps loading in the background.`, started: true }
         : { id: 'tai-voice', label, state: 'unknown', reason: r.timeout ? 'The voice engine did not answer in time.' : r.error };
       const v = r.value;
-      return v.state === 'ready' ? { id: 'tai-voice', label, state: 'ready', reason: opts.prepare ? 'Loaded: TAI’s first reply speaks in this voice.' : 'Loaded now.' }
+      return v.state === 'ready' ? { id: 'tai-voice', label, state: 'ready', reason: opts.prepare ? 'Loaded: TIA’s first reply speaks in this voice.' : 'Loaded now.' }
         : v.state === 'warming' ? { id: 'tai-voice', label, state: 'warming', reason: 'Loading now.', started: true }
-        : v.state === 'cold' ? { id: 'tai-voice', label, state: 'degraded', reason: 'Not loaded yet: an Apple voice speaks the first reply until it is.', action: 'Turn on “Keep TAI ready while LocAI is open” in TAI Voice, or press Check Readiness again.' }
-        : v.state === 'unavailable' ? { id: 'tai-voice', label, state: 'unavailable', reason: v.reason, action: 'Run the voice setup script, or choose another voice in TAI Voice.' }
+        : v.state === 'cold' ? { id: 'tai-voice', label, state: 'degraded', reason: 'Not loaded yet: an Apple voice speaks the first reply until it is.', action: 'Turn on “Keep TIA ready while LocAI is open” in TIA Voice, or press Check Readiness again.' }
+        : v.state === 'unavailable' ? { id: 'tai-voice', label, state: 'unavailable', reason: v.reason, action: 'Run the voice setup script, or choose another voice in TIA Voice.' }
         : { id: 'tai-voice', label, state: 'unknown', reason: v.reason };
-    })) : Promise.resolve(notNeeded('tai-voice', 'TAI’s voice', VOICE_MODES.has(mode) ? 'An Apple voice is selected: no load needed.' : 'Text only.')),
+    })) : Promise.resolve(notNeeded('tai-voice', 'TIA’s voice', VOICE_MODES.has(mode) ? 'An Apple voice is selected: no load needed.' : 'Text only.')),
     timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       const c = await within(d.nativeConsent(), dl.consentMs);
       if (!c.ok) return { id: 'calendar', label: 'Calendar reading', state: 'unknown', reason: 'LocAI could not read its consent ledger.' };
       const row = Array.isArray(c.value?.capabilities) ? c.value.capabilities.find(x => x.id === 'calendar-read') : undefined;
       if (!row) return { id: 'calendar', label: 'Calendar reading', state: 'unknown', reason: 'No calendar consent row.' };
       return row.armed ? { id: 'calendar', label: 'Calendar reading', state: 'ready', reason: row.standing ? 'On until you turn it off.' : 'On for today.' }
-        : { id: 'calendar', label: 'Calendar reading', state: 'degraded', reason: 'Off: TAI will say he cannot read your calendar.', action: 'Turn it on in Native capabilities if you want calendar answers (Check Readiness never turns it on).' };
+        : { id: 'calendar', label: 'Calendar reading', state: 'degraded', reason: 'Off: TIA will say she cannot read your calendar.', action: 'Turn it on in Native capabilities if you want calendar answers (Check Readiness never turns it on).' };
     }),
   ]);
   const transport: ReadinessItem | null = d.transportAvailability ? await timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {

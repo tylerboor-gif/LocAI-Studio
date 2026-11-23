@@ -16,9 +16,9 @@ const H = { host: '127.0.0.1:8890', 'x-locai-client': 'locai-app' };
 /** A scripted decision: keep the probe's statements in its own words; never anything else. */
 const keepProbeLines = async (prompt, _instructions, schema) => {
   if (schema?.name === 'Episode') return { values: { summary: 'A short probe conversation about cables, a dashboard theme and cable tags in the probe studio.' } };
-  const said = prompt.replace(/^The owner said: /, '');
+  const said = prompt.replace(/^Ty said: /, '');
   if (!/cobalt/.test(said)) return { values: { keep: false, text: '', kind: 'note', category: 'small-talk', subject: '' } };
-  return { values: { keep: true, text: `The owner said ${said.replace(/[.]+$/, '')}.`.replace(/\bI\b/, 'they'), kind: 'fact', category: /prefer/.test(said) ? 'preference' : /decided/.test(said) ? 'decision' : 'about-you', subject: said.split(' ').slice(-3).join(' ') } };
+  return { values: { keep: true, text: `Ty said ${said.replace(/[.]+$/, '')}.`.replace(/\bI\b/, 'they'), kind: 'fact', category: /prefer/.test(said) ? 'preference' : /decided/.test(said) ? 'decision' : 'about-you', subject: said.split(' ').slice(-3).join(' ') } };
 };
 
 /** The launcher's memory routes (memory.mjs `handle`) and noticing routes (as locai-tai-services.mjs routes them). */

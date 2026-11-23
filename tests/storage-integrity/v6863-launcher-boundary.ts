@@ -12,13 +12,21 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { ingressDecision, benchInputPath } from '../../scripts/launcher-boundary.mjs';
 import { isLauncherUrl } from '../../src/utils/launcherCredential';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+import { currentBuildFolder } from '../../scripts/heal/remote-lane.mjs';
+// v6.8.8 close: CHANGED EXPECTATION, NOT A WEAKENED TEST. These checks used to name docs/build-contract/v6.8.6.3/PROGRESS.md as "a committed
+// build-contract document". At the v6.8.8 close that folder moved to the archive branch archive/build-contracts-to-v6.8.8, so the file is gone and
+// the launcher correctly answers 404 for a missing file. The checks prove the same things: the same route still refuses a foreign host, origin,
+// credential or forged header, is not reachable from the phone, and a committed document under the approved root reads back (200).
+// They now name the plan of the newest build folder (found as scripts/heal/remote-lane.mjs currentBuildFolder finds it; its file name holds
+// BUILD_PLAN), a document every close keeps.
+const BUILD_DOC = (() => { const f = currentBuildFolder(process.cwd())!; const plan = readdirSync(join(process.cwd(), 'docs/build-contract', f)).find(n => n.includes('BUILD_PLAN') && n.endsWith('.md'))!; return `docs/build-contract/${f}/${plan}`; })();
 
 const PORT = 18890 + Math.floor(Math.random() * 900);
 const H = { 'X-LocAI-Client': 'locai-app' };
@@ -42,7 +50,7 @@ let log = ''; child.stdout.on('data', c => { log += c; }); child.stderr.on('data
 try {
   const end = Date.now() + 20000;
   while (!/listening on 127\.0\.0\.1:/.test(log)) { if (Date.now() > end || child.exitCode != null) throw new Error(`launcher did not start: ${log.slice(-800)}`); await new Promise(r => setTimeout(r, 50)); }
-  const ROUTES = ['/status', '/repo/status', '/source/status', '/bench/runs', '/bench/input?path=docs/build-contract/v6.8.6.3/PROGRESS.md', '/workspace/list', '/heal/status', '/tai/tts/status', '/governor/status', '/github/status', '/launch/forge', '/no-such-route'];
+  const ROUTES = ['/status', '/repo/status', '/source/status', '/bench/runs', `/bench/input?path=${BUILD_DOC}`, '/workspace/list', '/heal/status', '/tai/tts/status', '/governor/status', '/github/status', '/launch/forge', '/no-such-route'];
 
   await provesAsync({ claim: 'v6863.d0_launcher_boundary', id: 'v6863.d0.canary_outside_approved_inputs_unreadable', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'dev-local.mjs /bench/input → launcher-boundary.benchInputPath (approved roots, realpath)' }, async () => {
     for (const p of [`.locai/zz-d0-canary-${process.pid}.md`, `../${outside.split('/').pop()}/canary.md`, canaryOutside, `.locai/bench-inputs/zz-d0-link-${process.pid}.md`, 'package.json', '.locai/tai/consent/standing.json', 'docs/build-contract/../../.locai/zz-d0-canary-' + process.pid + '.md']) {
@@ -75,7 +83,7 @@ try {
       { 'X-Forwarded-For': '100.101.102.103' }, { 'X-Forwarded-For': '127.0.0.1, 100.64.0.9' }, { 'X-Real-IP': '203.0.113.7' },
       { 'X-Forwarded-Host': 'mac.tailnet-1234.ts.net' }, { Forwarded: 'for=100.64.0.9;host=mac.tailnet-1234.ts.net' },
     ];
-    for (const route of ['/status', '/tai/tts/status', '/bench/input?path=docs/build-contract/v6.8.6.3/PROGRESS.md', '/governor/status'])
+    for (const route of ['/status', '/tai/tts/status', `/bench/input?path=${BUILD_DOC}`, '/governor/status'])
       for (const f of forged) { const r = await call(route, { headers: { ...H, ...f } }); assert.equal(r.status, 403, `${route} ${JSON.stringify(f)}`); assert.match(r.body, /"boundary":"forwarded"/); }
   });
 
@@ -88,7 +96,7 @@ try {
     assert.ok(staged.ok, JSON.stringify(staged));
     const back = await call(`/bench/input?path=${encodeURIComponent(staged.path)}`, { headers: H });
     assert.equal(back.status, 200); assert.equal(JSON.parse(back.body).text, '# plan\n', 'a staged input reads back');
-    const doc = await call('/bench/input?path=docs/build-contract/v6.8.6.3/PROGRESS.md', { headers: H });
+    const doc = await call(`/bench/input?path=${BUILD_DOC}`, { headers: H });
     assert.equal(doc.status, 200, 'a committed build-contract document reads back');
     rmSync(join(process.cwd(), staged.path), { force: true });
   });

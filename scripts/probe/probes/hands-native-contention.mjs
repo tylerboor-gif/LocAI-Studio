@@ -12,7 +12,7 @@ export async function run(ctx) {
   const page=await ensureDummyWindow(ctx);
   if(page.code)return {status:'not-run',code:page.code};
   const since=Date.now(), target=page.target;
-  const ready=choice(await ctx.ask('In LocAI: Test Lab → Desk Lab → Start (camera on). Say hello to TAI while this runs; it captures only the dummy page window once, and camera pixels never go to AFM. Ready? (y/n/s)'));
+  const ready=choice(await ctx.ask('In LocAI: Test Lab → Desk Lab → Start (camera on). Say hello to TIA while this runs; it captures only the dummy page window once, and camera pixels never go to AFM. Ready? (y/n/s)'));
   if(!['y','yes'].includes(ready))return {status:'not-run',code:'OWNER_SKIPPED_CONTENTION'};
   const taskId=`probe-native-contention-${Date.now()}`;
   const inspect=async(operation,args)=>{
@@ -29,7 +29,7 @@ export async function run(ctx) {
   const image=await inspect('interpret',{...scope,document:documents[0],includeOCR:true,question:'Describe this dummy rehearsal window in one short sentence. Do not act.'});
   const ended=Date.now();loading=false;await load;
   const resources=await invokeNative(ctx,'system','resources',{},5000);
-  const grade=choice(await ctx.ask('Press Stop camera in Desk Lab now. Did camera feedback, TAI\'s spoken reply and Stop stay usable, and did the camera light go off? (y/n/s)'));
+  const grade=choice(await ctx.ask('Press Stop camera in Desk Lab now. Did camera feedback, TIA\'s spoken reply and Stop stay usable, and did the camera light go off? (y/n/s)'));
   const response=await launcher(ctx,'/tai/telemetry/bench?suite=hands-workspace&limit=500');
   const events=response.ok?sourceRows(response.body.runs,ctx.identity,since):[];
   const samples=events.filter(r=>['gesture-sample','gesture-accepted'].includes(r.event)&&r.at>=started-1000&&r.at<=ended+1000&&r.metrics?.fps>0);

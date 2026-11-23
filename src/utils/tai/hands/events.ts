@@ -2,7 +2,11 @@ import { putBenchRun } from '../telemetry/client';
 
 export type HandsEvent = 'intent' | 'receipt' | 'started' | 'observed' | 'proposed' | 'approved' | 'dispatch' | 'result' | 'reconciled' | 'mail' | 'paused' | 'step' | 'denied' | 'restored' | 'camera-request' | 'camera-on' | 'camera-off' | 'gesture-sample' | 'gesture-accepted'
   /* v6.8.7.3 D7, the replicator (numbers and flags only; the pickup-b probes read these) */ | 'replica-standby' | 'replica-lift' | 'replica-spot' | 'replica-gesture' | 'replica-look'
-  /* v6.8.7.3 Desk Lab rework (deskProtocol.ts DeskRecords; the desk-1 probes read these) */ | 'desk-calibrated' | 'desk-sample' | 'desk-relearn' | 'desk-object' | 'desk-select' | 'desk-lift' | 'desk-hold' | 'desk-debug' | 'desk-replay' | 'desk-tai' | 'desk-look' | 'desk-decision' | 'desk-highlight' | 'desk-side' | 'desk-name';
+  /* v6.8.7.3 Desk Lab rework (deskProtocol.ts DeskRecords; the desk-1 probes read these) */ | 'desk-calibrated' | 'desk-sample' | 'desk-relearn' | 'desk-object' | 'desk-select' | 'desk-lift' | 'desk-hold' | 'desk-debug' | 'desk-replay' | 'desk-tai' | 'desk-look' | 'desk-decision' | 'desk-highlight' | 'desk-side' | 'desk-name'
+  /* v6.8.8 D0, only with the Desk Lab's measuring switch on (desk-3-capture-measure reads it) */ | 'desk-side-measure'
+  /* v6.8.8 D1, guided capture and the turntable (the probe stage desk-3 reads them) */ | 'desk-capture' | 'desk-turntable'
+  /* v6.8.8 D2, every open-hand move that started on the copy (the probe stage desk-3, part handling, reads it) */ | 'desk-shove'
+  /* v6.8.8 D2, Mini TAI's placements counted (TaiAppHost from tai/dockStats.ts; desk-3 part dock reads it) */ | 'tai-dock';
 /* v6.8.7.4 D0: the two once-a-second readings (`gesture-sample`, `desk-sample`) used to be a stored row each: two rows a
  * second for as long as the Desk Lab ran (479 in one of Ty's sessions). They are now kept in the page and stored together
  * as one `sample-batch` row every ten seconds, and when the camera stops or the page is hidden. The probes that read them
@@ -38,9 +42,9 @@ export function emitHandsEvent(event: HandsEvent, runId: string, metrics: Record
 }
 
 /* ── v6.8.7.1 D4: the one execution view ─────────────────────────────────────────────────────────────────────────────
- * What TAI is doing right now, for MiniTAI, TAI Activity and voice supervision. One in-memory object (no new store):
- * the durable record of each step is the Activity ledger (hands/activity.ts). Captions here are TAI's summary; proof is
- * the frame LocAI captured (frameId), never anything TAI wrote. */
+ * What TIA is doing right now, for MiniTAI, TAI Activity and voice supervision. One in-memory object (no new store):
+ * the durable record of each step is the Activity ledger (hands/activity.ts). Captions here are TIA's summary; proof is
+ * the frame LocAI captured (frameId), never anything TIA wrote. */
 export type ExecutionState = 'working' | 'waiting-approval' | 'paused' | 'stopped' | 'done' | 'uncertain';
 export interface ExecutionBox { x: number; y: number; w: number; h: number }
 export interface ExecutionView {

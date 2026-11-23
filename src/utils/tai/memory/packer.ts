@@ -14,13 +14,23 @@ export const MEMORY_BUDGETS: Readonly<Record<'compact' | 'full', { chars: number
 });
 // Gate S R2: memories describe the past; they are never the current calendar, notes or state (Round 2: Qwen, with calendar
 // reading off, recalled a deleted smoke event as if it were on the calendar).
-const HEADER = "What you remember about the owner (TAI's memory on this Mac): past notes, maybe stale, not tasks, never the current state; only LocAI's reads this turn say what is there now:";
+/* v6.8.8 U3 (item 4a): the compact rendering (Apple's light turns) has its own header. Cause (strong; the probe part
+   `light-facts` measures it): the one header closed with "only LocAI's reads this turn say what is there now", the block
+   sits ahead of "Ty says:" on every light turn, and recall's floor lets unrelated notes ride along, so Apple's
+   model treated the notes as the only source and answered "What is the capital of Australia?" from them. The compact
+   header says what the notes are for; a question about anything else is answered from what the model knows (or handed
+   up by the line that follows it in the prompt). It is no longer than the header it replaces (174 characters), so Apple's
+   memory budget holds what it held. The full header (Qwen) is unchanged. */
+export const MEMORY_HEADERS = Object.freeze({
+  full: "What you remember about Ty (TIA's memory on this Mac): past notes, maybe stale, not tasks, never the current state; only LocAI's reads this turn say what is there now:",
+  compact: "What you remember about Ty (notes: maybe stale, not tasks, never the current state). Use one only if Ty's message is about it; else answer from what you know:",
+} as const);
 
 // v6.8.6.2 Gate S R4 (FINAL-01): LocAI's own verified action records are not "past notes that may be out of date": they
 // say what LocAI did, with the verifier's proof. They come first, under their own header, with each record's Activity
 // outcome and any later repeat the duplicate guard stopped (Round 4: after a declined repeat, Qwen denied a verified save).
 const RECORDS_HEADER = {
-  full: "What LocAI did (its own verified action records): these are authoritative about whether LocAI did these things, so answer from them when asked. A later repeat that was stopped as a duplicate or that the owner declined does not undo an earlier action. They do not say what is in Notes or on the calendar right now:",
+  full: "What LocAI did (its own verified action records): these are authoritative about whether LocAI did these things, so answer from them when asked. A later repeat that was stopped as a duplicate or that Ty declined does not undo an earlier action. They do not say what is in Notes or on the calendar right now:",
   compact: "What LocAI did (verified records; authoritative about these past actions, not about what exists now; a declined repeat does not undo them):",
 } as const;
 /** One verified action record for packing: the memory id and its full line (memory text + Activity facts). */
@@ -28,9 +38,20 @@ export interface ActionRecord { id: string; line: string }
 
 /** v6.8.7.3 D2: the first time TAI uses a memory he merely noticed, he confirms it in passing, once (house rule 4: a
  *  noticed memory is not claimed as certain the first time). */
-export const CONFIRM_NOTE = '(you picked this up from conversation and have not checked it: if you use it, confirm it in passing, once, like "…, right?")';
-const EPISODES_HEADER = "Past conversations with the owner (TAI's own summaries, newest first, each with its date; \"last time\" means the first one; when you answer from one, say its date, like \"On Friday, November 6, we…\"):";
+/* v6.8.8 U4 (item 3): the note gave a phrase to paste ('like "…, right?"') and said "if you use it" loosely. Cause: on
+   Ty's Mac Qwen ended an answer about something else (a violin) with ", right?": he copied the phrase onto an answer
+   the note had nothing to do with. It now says what to do, in his own words, and only when this note is what the
+   answer is built on. No phrase to copy. */
+export const CONFIRM_NOTE = '(you picked this up from conversation and have not checked it. Only when your answer rests on this note, check it with Ty once, briefly, in your own words. When your answer is about anything else, leave this note out and ask nothing about it.)';
+const EPISODES_HEADER = "Past conversations with Ty (TIA's own summaries, newest first, each with its date; \"last time\" means the first one; when you answer from one, say its date, like \"On Friday, November 6, we…\"):";
 export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+/** v6.8.8 Gate M2 (item 4): a memory the owner added himself is packed as his words. Cause (Ty's export of 2026-11-21):
+ *  "My studio monitors are Mackie Thump Pro XLs" (source owner) was packed as bare first-person text, and Apple answered
+ *  with it as its own sentence ("My studio monitors are…"). The short frame says the owner told TAI this. It is counted
+ *  in the line, so the budget holds. The prompts' word for him is used (Block T renames it everywhere at once). */
+export const OWNER_FRAME = 'Ty told you: ';
+export const ownerWords = (m: { source: string; text: string }, body: string): string =>
+  m.source === 'owner' && !/^(?:ty|the (?:boss|owner))\b/i.test(body.trim()) ? `${OWNER_FRAME}"${body}"` : body;
 export interface PackOptions { /** the one noticed memory to confirm in passing this turn */ confirmId?: string; /** past conversations recalled for a question about one */ episodes?: readonly MemoryHit[] }
 
 export interface PackedMemory { text: string; ids: string[]; chars: number; basis: 'embedding' | 'keyword' | 'none' }
@@ -56,13 +77,14 @@ export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'f
     if (!episodeLines.length) used += EPISODES_HEADER.length;
     episodeLines.push(line); ids.push(e.memory.id); used += line.length + 1;
   }
+  const HEADER = MEMORY_HEADERS[rendering];
   used += HEADER.length;
   // Core memories (what the owner told TAI to remember) are first in line for the budget; the store ranks the rest.
   const ordered = [...hits.filter(h => h.memory.tier === 'core'), ...hits.filter(h => h.memory.tier !== 'core')];
   for (const h of ordered) {
     if (recorded.has(h.memory.id) || h.memory.kind === 'episode') continue;
     if (ids.length >= budget.items) break;
-    const line = `- ${h.memory.text.length > 280 && rendering === 'compact' ? `${h.memory.text.slice(0, 277)}…` : h.memory.text}${h.memory.id === opts.confirmId ? ` ${CONFIRM_NOTE}` : ''}`;
+    const line = `- ${ownerWords(h.memory, h.memory.text.length > 280 && rendering === 'compact' ? `${h.memory.text.slice(0, 277)}…` : h.memory.text)}${h.memory.id === opts.confirmId ? ` ${CONFIRM_NOTE}` : ''}`;
     if (used + line.length + 1 > budget.chars) continue;
     lines.push(line); ids.push(h.memory.id); used += line.length + 1;
   }

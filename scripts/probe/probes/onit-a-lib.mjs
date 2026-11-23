@@ -225,7 +225,7 @@ export async function startsStep(ctx) {
 }
 
 /** Step 7: one desk look, asked by Ty in the Desk Lab. */
-export const ASK_LOOK = 'Desk look: in LocAI open Test Lab → Desk Lab, press Start, and have a conversation with TAI on. Point at one object on the desk and say out loud, once, "what is this?". Wait for TAI to answer, then answer y here (s to skip).';
+export const ASK_LOOK = 'Desk look: in LocAI open Test Lab → Desk Lab, press Start, and have a conversation with TIA on. Point at one object on the desk and say out loud, once, "what is this?". Wait for TIA to answer, then answer y here (s to skip).';
 export function lookMetrics(r) {
   const m = {};
   put(m, 'toAckMs', ackMs(r));

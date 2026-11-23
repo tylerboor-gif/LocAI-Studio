@@ -1,11 +1,13 @@
 import { idbGetStrict, idbAtomicUpdate } from "../idb";
-/** v6.8.3 — visible Test Lab experiments. The Universal Composer now lives INSIDE the TAI Companion. */
+/** v6.8.3 — visible Test Lab experiments. The Universal Composer now lives INSIDE the TAI Companion.
+ *  v6.8.8 Gate A item 9 (Ty's ruling, 11-22): the tab reads "TIA Companion". The id, and the saved proposal's title and
+ *  file name below, keep "TAI" (no data migration). */
 export const EXPERIMENTS = [
   {
     id: "tai-companion",
-    name: "TAI Companion",
+    name: "TIA Companion",
     description:
-      "TAI with one surface to type or speak: the Composer's slash navigation, a Live Session (fixture, local Apple or Grok voice) and a visualization that reacts only to real events. No send, spend or tool authority.",
+      "TIA with one surface to type or speak: the Composer's slash navigation, a Live Session (fixture, local Apple or Grok voice) and a visualization that reacts only to real events. No send, spend or tool authority.",
   },
 ] as const;
 /** Retired experiments whose saved records and plans stay readable. Never shown as a tab; never rewritten. */

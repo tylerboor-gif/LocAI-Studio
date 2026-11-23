@@ -7,8 +7,7 @@ import '../support/setup';
 import assert from 'node:assert/strict';
 import { createHybridBrain, type RouteDecision, type TurnRouter } from '../../src/utils/tai/brains/hybridBrain';
 import { AppleGuardrailRefusal } from '../../src/utils/tai/brains/appleBrain';
-import { deterministicIntent, FRESH_WORDS } from '../../src/utils/tai/router/router';
-import { preScreen, followUpKind } from '../../src/utils/tai/router/conversation';
+import { deterministicIntent } from '../../src/utils/tai/router/router';
 import { beginTurnFloor, noteTurnPath, noteTurnDoing, whileTurnDoing, turnFloor, endTurnFloor, subscribeTurnFloor, resetTurnFloorForTests, type TurnFloorState } from '../../src/utils/tai/floor/turnFloor';
 import { earlyKey, registerEarlyWork, beginEarly, takeEarly, discardEarly, earlyStats, resetEarlyStartForTests } from '../../src/utils/tai/floor/earlyStart';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
@@ -40,7 +39,7 @@ interface RigOpts {
   decide?: (text: string) => Partial<RouteDecision>;
   /** When set, each typed decision waits for this (or the call's abort) before it answers. */
   gate?: () => Promise<void>;
-  headStart?: boolean; arrangement?: 'parallel' | 'prescreen';
+  headStart?: boolean;
   apple?: (text: string) => string | Error;
   /** What Qwen says to a turn (default: `Qwen: <text>`). */
   qwenSays?: (text: string) => string;
@@ -79,7 +78,7 @@ function rig(o: RigOpts = {}) {
     },
   };
   const desk = { fact: () => null, look: async () => false, nameRequest: () => null, refusal: () => null };
-  const hybrid = createHybridBrain({ qwen, apple: apple as never, route, assists: false, localBrain: () => AUTO27, arrangement: () => o.arrangement ?? 'prescreen',
+  const hybrid = createHybridBrain({ qwen, apple: apple as never, route, assists: false, localBrain: () => AUTO27,
     desk: desk as never, qwenHeadStart: () => o.headStart ?? true });
   const history: TaiTurnV1[] = [];
   const ask = async (text: string, extra: Partial<TaiResponderContext> = {}) => {
@@ -105,54 +104,71 @@ function rig(o: RigOpts = {}) {
   return { ask, start, routeCalls, qwenCalls, appleCalls, hybrid, ready: () => hybrid.prepare!(new AbortController().signal), close: () => hybrid.close!() };
 }
 
-/* ── LocAI's follow-up rule: no typed decision after a Qwen answer, unless the turn needs fresh information ── */
+/* ── After a Qwen answer (v6.8.8 P1b item 3): a follow-up is read from state and still takes the typed decision ──
+   Before P1b a word-list rule (followUpKind, FRESH_WORDS) kept a follow-up with Qwen, or sent a "remark" to Apple, with
+   no decision, so a current follow-up was never looked up. Now the decision runs alongside Qwen's head start; the thread
+   stays with Qwen only when the conversation's state says so. */
 const REMARK = 'Nice, I like that.';
 const FRESH_FOLLOW = 'And the weather tomorrow?';
-await provesAsync({ ...C, id: 'v6874.d1.follow_up_rule_skips_the_typed_decision', sourceRef: 'hybridBrain.respond → preScreen follow-up → followUpKind (question → Qwen, remark → Apple light); FRESH_WORDS keeps the decision' }, async () => {
-  assert.equal(deterministicIntent(REMARK), null); assert.equal(followUpKind(REMARK), 'remark'); assert.equal(FRESH_WORDS.test(REMARK), false);
-  assert.equal(followUpKind('Why is that?'), 'question'); assert.equal(FRESH_WORDS.test(FRESH_FOLLOW), true);
-  const r = rig(); await r.ready();
+const FOLLOW_Q = 'Why is that, exactly';
+const appleFor = (...texts: string[]) => (t: string): Partial<RouteDecision> => (texts.includes(t) ? { answer: 'apple', intent: 'small-talk' } : {});
+await provesAsync({ ...C, id: 'v6874.d1.a_follow_up_takes_the_typed_decision_alongside_qwens_head_start', sourceRef: 'hybridBrain.respond → followsQwen(lastAnsweredBy) → speculateQwen + typedDecision; staysWithThread(state); the decision says who answers' }, async () => {
+  assert.equal(deterministicIntent(REMARK), null); assert.equal(deterministicIntent(FOLLOW_Q), null);
+  const r = rig({ decide: appleFor(REMARK) }); await r.ready();
   const one = await r.ask(QUESTION);
   assert.equal(one.receipt.answeredBy, 'qwen'); assert.equal(r.routeCalls.length, 1, 'the first question is decided');
-  // A question after Qwen answered: Qwen keeps the thread by LocAI's rule.
-  const q = await r.ask('Why is that, exactly?');
-  assert.equal(r.routeCalls.length, 1, 'no typed decision for a follow-up question');
-  assert.equal(q.receipt.answeredBy, 'qwen'); assert.equal(q.receipt.tier, 'rules'); assert.equal(q.receipt.preScreen, 'follow-up'); assert.equal(q.receipt.path, 'slow');
-  assert.equal(q.receipt.headStart, undefined, 'no head start without a decision to wait for');
+  assert.equal(one.receipt.preScreen, undefined, 'not a follow-up: nothing of Qwen came before it'); assert.equal(one.receipt.headStart, undefined);
+  assert.equal(one.shown, `Qwen: ${QUESTION}`, "nothing of the answer Apple began alongside the decision was shown");
+  // A question after Qwen answered: the decision is taken alongside Qwen's head start, and it says Qwen.
+  const q = await r.ask(FOLLOW_Q);
+  assert.equal(r.routeCalls.length, 2, 'the follow-up takes the typed decision');
+  assert.equal(q.receipt.answeredBy, 'qwen'); assert.equal(q.receipt.tier, 'apple-model'); assert.equal(q.receipt.preScreen, 'follow-up'); assert.equal(q.receipt.path, 'slow');
+  assert.equal(q.receipt.headStart, 'adopted', "Qwen's head start was kept"); assert.equal(r.qwenCalls.length, 2, 'Qwen was asked once for it');
   assert.match(q.out, /^Qwen: Why is that/);
-  // A short remark after Qwen answered: Apple, light.
+  // A turn after Qwen answered that the decision calls light and Apple's: Apple answers it, light; Qwen's head start ends unheard.
   const appleBefore = r.appleCalls.length;
   const rem = await r.ask(REMARK);
-  assert.equal(r.routeCalls.length, 1, 'no typed decision for a remark');
-  assert.equal(rem.receipt.answeredBy, 'apple'); assert.equal(rem.receipt.tier, 'rules'); assert.equal(rem.receipt.path, 'light');
+  assert.equal(r.routeCalls.length, 3, 'the decision, not the wording, called it a remark');
+  assert.equal(rem.receipt.answeredBy, 'apple'); assert.equal(rem.receipt.tier, 'apple-model'); assert.equal(rem.receipt.path, 'light'); assert.equal(rem.receipt.preScreen, 'follow-up');
+  assert.equal(rem.receipt.headStart, 'dropped'); assert.equal(r.qwenCalls.at(-1)!.c.signal?.aborted, true); assert.equal(rem.shown, 'Apple: noted.');
   assert.equal(r.appleCalls.length, appleBefore + 1); assert.equal(turnFloor(rem.id)?.path, 'light');
   await r.close();
-  // Fresh information after Qwen answered: the typed decision is still taken.
-  const f = rig(); await f.ready();
+  // v6.8.8 U2 (item 1b), by state: the same short words after a reply that asked Ty something are his answer. Qwen keeps
+  // the thread even though the decision, reading the words alone, said Apple.
+  const k = rig({ decide: appleFor(REMARK), qwenSays: t => t === QUESTION ? 'Do you mean in pop songs or in classical pieces?' : `Qwen: ${t}` }); await k.ready();
+  await k.ask(QUESTION);
+  const ans = await k.ask(REMARK);
+  assert.equal(k.routeCalls.length, 2, 'the decision was still taken'); assert.equal(ans.receipt.answeredBy, 'qwen'); assert.equal(ans.receipt.preScreen, 'follow-up');
+  assert.match(ans.routes.find(x => x.decisionId === 'd2')!.reason!, /The reply before asked you something, so Qwen keeps the thread\./); assert.equal(ans.out, `Qwen: ${REMARK}`);
+  await k.close();
+  // Fresh information after Qwen answered: the decision says so, and LocAI's own lookup answers the turn.
+  const f = rig({ decide: t => (t === FRESH_FOLLOW ? { needsFreshInformation: true } : {}) }); await f.ready();
   await f.ask(QUESTION);
-  const fr = await f.ask(FRESH_FOLLOW);
+  const looked: string[] = [];
+  const fr = await f.ask(FRESH_FOLLOW, { freshLookup: (async (d: { needsFreshInformation?: boolean }) => { looked.push(String(d.needsFreshInformation)); return d.needsFreshInformation ? 'Looked up: sunny tomorrow.' : null; }) as never });
   assert.equal(f.routeCalls.length, 2, 'a fresh-information follow-up takes the typed decision');
   assert.equal(fr.receipt.tier, 'apple-model'); assert.equal(fr.receipt.preScreen, 'follow-up');
+  assert.deepEqual(looked, ['true'], 'the lookup ran once, from the decision'); assert.equal(fr.out, 'Looked up: sunny tomorrow.');
+  assert.equal(fr.receipt.headStart, 'dropped', "Qwen's head start ended unheard");
   await f.close();
 });
 
-/* ── A follow-up Qwen answers by LocAI's rule still goes up when Qwen's reply is a non-answer ── */
-await provesAsync({ ...C, id: 'v6874.d1.follow_up_non_answer_still_goes_to_the_private_cloud', sourceRef: "hybridBrain.respond follow-up rule (no typed decision) → createReplyGate → context.cloudAuto(decision, 'qwen-non-answer')" }, async () => {
+/* ── A follow-up Qwen answers still goes up when Qwen's reply is a non-answer ── */
+await provesAsync({ ...C, id: 'v6874.d1.follow_up_non_answer_still_goes_to_the_private_cloud', sourceRef: "hybridBrain.respond follow-up (typed decision alongside the head start) → createReplyGate → context.cloudAuto(decision, 'qwen-non-answer')" }, async () => {
   const FOLLOW = 'Why does that happen in a minor key?';
   const NON_ANSWER = "I'm not sure what you mean. Could you clarify?";
-  assert.equal(followUpKind(FOLLOW), 'question'); assert.equal(FRESH_WORDS.test(FOLLOW), false);
   for (const cloudAnswers of [true, false]) {
     const r = rig({ qwenSays: t => t === FOLLOW ? NON_ANSWER : `Qwen: ${t}` }); await r.ready();
     await r.ask(QUESTION);
     const asked: Array<{ why: string; decisionId: string; tier?: string }> = [];
     const cloudAuto = async (d: RouteDecision, why: string) => { asked.push({ why, decisionId: d.decisionId, tier: d.tier }); return why === 'qwen-non-answer' && cloudAnswers ? 'Cloud: because the minor third is lower.' : null; };
     const f = await r.ask(FOLLOW, { cloudAuto: cloudAuto as never });
-    assert.equal(r.routeCalls.length, 1, 'no typed decision for the follow-up'); assert.equal(f.receipt.preScreen, 'follow-up'); assert.equal(f.receipt.tier, 'rules');
-    assert.equal(r.qwenCalls.length, 2, 'Qwen answered the follow-up'); assert.equal(r.qwenCalls[1]!.c.cloudAuto, undefined);
+    assert.equal(r.routeCalls.length, 2, 'the follow-up took the typed decision'); assert.equal(f.receipt.preScreen, 'follow-up'); assert.equal(f.receipt.tier, 'apple-model');
+    assert.equal(r.qwenCalls.length, 2, 'Qwen answered the follow-up (his head start, kept)'); assert.equal(r.qwenCalls[1]!.c.cloudAuto, undefined);
     assert.ok(f.routes.some(x => x.nonAnswer?.by === 'qwen' && x.nonAnswer.kind === 'wording'), "Qwen's reply was caught as a non-answer");
     if (cloudAnswers) {
       assert.deepEqual(asked.map(a => a.why), ['route', 'qwen-non-answer'], 'asked once on the route (declined), once after the catch');
-      assert.match(asked[1]!.decisionId, /^follow-/); assert.equal(asked[1]!.tier, 'rules');
+      assert.equal(asked[1]!.decisionId, 'd2', "with this turn's own decision"); assert.equal(asked[1]!.tier, 'apple-model');
       assert.equal(f.out, 'Cloud: because the minor third is lower.'); assert.equal(f.receipt.answeredBy, 'cloud');
       assert.match(f.receipt.escalationReason!, /Qwen's reply was not an answer/);
       assert.equal(f.shown.includes('not sure'), false, "Qwen's words never reached the turn"); assert.equal(f.shown, '');
@@ -164,72 +180,85 @@ await provesAsync({ ...C, id: 'v6874.d1.follow_up_non_answer_still_goes_to_the_p
   }
 });
 
-/* ── Qwen's head start ── */
+/* ── Qwen's head start (after a turn Qwen answered: the state that starts it since P1b) ── */
+/** A rig whose first turn (QUESTION, answered by Qwen) is done, with the decision gate closed for the turn after it. */
+async function afterQwen(o: RigOpts = {}) {
+  let open = deferred(); open.resolve();
+  const r = rig({ ...o, gate: () => open.promise }); await r.ready();
+  const first = await r.ask(QUESTION);
+  assert.equal(first.receipt.answeredBy, 'qwen'); assert.equal(r.qwenCalls.length, 1); assert.equal(r.routeCalls.length, 1);
+  open = deferred();
+  return { r, release: () => open.resolve() };
+}
 await provesAsync({ ...C, id: 'v6874.d1.head_start_runs_alongside_the_decision_and_surfaces_only_after_adoption', sourceRef: 'hybridBrain speculateQwen (context.hold, later()) → typedDecision → adopt' }, async () => {
-  let gate = deferred();
-  const r = rig({ gate: () => gate.promise }); await r.ready();
-  const t = r.start(QUESTION);
-  await until(() => r.qwenCalls.length === 1);
-  assert.equal(r.routeCalls.length, 1, 'the decision is under way'); assert.ok(r.qwenCalls[0]!.startedAt >= r.routeCalls[0]!.at);
-  assert.ok(r.qwenCalls[0]!.c.hold instanceof Promise, 'the head start is held'); assert.equal(r.qwenCalls[0]!.c.cloudAuto, undefined);
+  const { r, release } = await afterQwen();
+  const t = r.start(FOLLOW_Q);
+  await until(() => r.qwenCalls.length === 2);
+  assert.equal(r.routeCalls.length, 2, 'the decision is under way'); assert.ok(r.qwenCalls[1]!.startedAt >= r.routeCalls[1]!.at);
+  assert.ok(r.qwenCalls[1]!.c.hold instanceof Promise, 'the head start is held'); assert.equal(r.qwenCalls[1]!.c.cloudAuto, undefined);
   await tick();
   assert.deepEqual([t.shown, t.receipts, t.routes.filter(x => x.reason === 'QWEN-OWN-FACT')], [[], [], []], "nothing of Qwen's reaches the turn before the decision");
-  let held = true; void r.qwenCalls[0]!.c.hold!.then(() => { held = false; });
+  let held = true; void r.qwenCalls[1]!.c.hold!.then(() => { held = false; });
   await tick(); assert.equal(held, true);
-  gate.resolve();
+  release();
   const out = await t.done;
   assert.equal(held, false, 'the hold is released on adoption');
-  assert.equal(out, `Qwen: ${QUESTION}`); assert.equal(t.shown.join(''), `Qwen: ${QUESTION}`);
+  assert.equal(out, `Qwen: ${FOLLOW_Q}`); assert.equal(t.shown.join(''), `Qwen: ${FOLLOW_Q}`);
   assert.equal(t.receipts.length, 1, "Qwen's receipt arrives after adoption");
-  assert.equal(r.qwenCalls.length, 1, 'Qwen was asked once (the head start was kept)'); assert.equal(r.qwenCalls[0]!.c.signal?.aborted, false);
+  assert.equal(r.qwenCalls.length, 2, 'Qwen was asked once for this turn (the head start was kept)'); assert.equal(r.qwenCalls[1]!.c.signal?.aborted, false);
   const rc = t.receipt();
-  assert.equal(rc.headStart, 'adopted'); assert.equal(rc.reason, 'QWEN-OWN-FACT'); assert.equal(rc.path, 'slow'); assert.equal(rc.preScreen, 'question-word');
-  const decided = t.routes.findIndex(x => x.decisionId === 'd1'), qwenFact = t.routes.findIndex(x => x.reason === 'QWEN-OWN-FACT');
+  assert.equal(rc.headStart, 'adopted'); assert.equal(rc.reason, 'QWEN-OWN-FACT'); assert.equal(rc.path, 'slow'); assert.equal(rc.preScreen, 'follow-up');
+  const decided = t.routes.findIndex(x => x.decisionId === 'd2'), qwenFact = t.routes.findIndex(x => x.reason === 'QWEN-OWN-FACT');
   assert.ok(decided >= 0 && qwenFact > decided, "Qwen's own route fact follows the decision");
   await r.close();
   // A decision for Apple drops the head start: cancelled, nothing of it shown or recorded.
-  gate = deferred();
-  const a = rig({ gate: () => gate.promise, decide: () => ({ answer: 'apple', intent: 'small-talk' }), apple: () => 'Apple: short answer.' }); await a.ready();
-  const u = a.start(QUESTION);
-  await until(() => a.qwenCalls.length === 1);
-  gate.resolve();
+  const a = await afterQwen({ decide: appleFor(FOLLOW_Q), apple: () => 'Apple: short answer.' });
+  const u = a.r.start(FOLLOW_Q);
+  await until(() => a.r.qwenCalls.length === 2);
+  a.release();
   const said = await u.done;
   assert.equal(said, 'Apple: short answer.'); assert.equal(u.shown.join(''), 'Apple: short answer.');
-  assert.equal(a.qwenCalls[0]!.c.signal?.aborted, true, 'the head start was aborted');
+  assert.equal(a.r.qwenCalls[1]!.c.signal?.aborted, true, 'the head start was aborted');
   assert.deepEqual([u.receipts.length, u.routes.some(x => x.reason === 'QWEN-OWN-FACT')], [0, false], 'nothing of the dropped head start surfaced');
   assert.equal(u.receipt().headStart, 'dropped'); assert.equal(u.receipt().answeredBy, 'apple');
-  await a.close();
+  await a.r.close();
   // A calendar decision for Qwen also drops it (the calendar turn takes its own path).
-  gate = deferred();
-  const cal = rig({ gate: () => gate.promise, decide: () => ({ answer: 'qwen', intent: 'calendar' }) }); await cal.ready();
-  const v = cal.start(QUESTION);
-  await until(() => cal.qwenCalls.length === 1);
-  gate.resolve(); await v.done;
-  assert.equal(cal.qwenCalls[0]!.c.signal?.aborted, true); assert.equal(cal.qwenCalls.length, 2, 'Qwen answered afresh'); assert.equal(v.receipt().headStart, 'dropped');
-  await cal.close();
+  const cal = await afterQwen({ decide: t => (t === FOLLOW_Q ? { answer: 'qwen', intent: 'calendar' } : {}) });
+  const v = cal.r.start(FOLLOW_Q);
+  await until(() => cal.r.qwenCalls.length === 2);
+  cal.release(); await v.done;
+  assert.equal(cal.r.qwenCalls[1]!.c.signal?.aborted, true); assert.equal(cal.r.qwenCalls.length, 3, 'Qwen answered afresh'); assert.equal(v.receipt().headStart, 'dropped');
+  await cal.r.close();
+  // P1b: a turn that follows nothing of Qwen's starts no head start; Apple's light answer is what begins alongside the decision.
+  let gate = deferred();
+  const fresh = rig({ gate: () => gate.promise }); await fresh.ready();
+  const w = fresh.start(QUESTION);
+  await until(() => fresh.routeCalls.length === 1 && fresh.appleCalls.length === 1); await tick();
+  assert.equal(fresh.qwenCalls.length, 0, 'Qwen is not started on a first turn'); assert.deepEqual(w.shown, [], "nothing of Apple's is shown before the decision");
+  gate.resolve();
+  assert.equal(await w.done, `Qwen: ${QUESTION}`); assert.equal(w.shown.join(''), `Qwen: ${QUESTION}`); assert.equal(w.receipt().headStart, undefined);
+  await fresh.close();
 });
 
 await provesAsync({ ...C, id: 'v6874.d1.head_start_off_and_stop', sourceRef: 'createHybridBrain({ qwenHeadStart }) / loadQwenHeadStart; context.signal → speculateQwen abort' }, async () => {
-  let gate = deferred();
-  const off = rig({ gate: () => gate.promise, headStart: false }); await off.ready();
-  const t = off.start(QUESTION);
-  await until(() => off.routeCalls.length === 1); await tick(); await tick();
-  assert.equal(off.qwenCalls.length, 0, 'with the head start off, Qwen waits for the decision');
-  gate.resolve(); await t.done;
-  assert.equal(off.qwenCalls.length, 1); assert.ok(off.qwenCalls[0]!.startedAt >= off.routeCalls[0]!.at); assert.equal(off.qwenCalls[0]!.c.hold, undefined);
+  const off = await afterQwen({ headStart: false });
+  const t = off.r.start(FOLLOW_Q);
+  await until(() => off.r.routeCalls.length === 2); await tick(); await tick();
+  assert.equal(off.r.qwenCalls.length, 1, 'with the head start off, Qwen waits for the decision');
+  off.release(); await t.done;
+  assert.equal(off.r.qwenCalls.length, 2); assert.ok(off.r.qwenCalls[1]!.startedAt >= off.r.routeCalls[1]!.at); assert.equal(off.r.qwenCalls[1]!.c.hold, undefined);
   assert.equal(t.receipt().headStart, undefined);
-  await off.close();
+  await off.r.close();
   // Stop while the decision is pending: the head start is aborted and the turn ends cancelled, silent.
-  gate = deferred();
-  const stop = rig({ gate: () => gate.promise }); await stop.ready();
+  const stop = await afterQwen();
   const ac = new AbortController();
-  const s = stop.start(QUESTION, { signal: ac.signal });
-  await until(() => stop.qwenCalls.length === 1);
+  const s = stop.r.start(FOLLOW_Q, { signal: ac.signal });
+  await until(() => stop.r.qwenCalls.length === 2);
   ac.abort();
   await assert.rejects(s.done, (e: Error) => e.name === 'AbortError');
-  assert.equal(stop.qwenCalls[0]!.c.signal?.aborted, true, 'Stop aborts the head start');
+  assert.equal(stop.r.qwenCalls[1]!.c.signal?.aborted, true, 'Stop aborts the head start');
   assert.deepEqual([s.shown, s.receipts], [[], []]);
-  await stop.close();
+  await stop.r.close();
 });
 
 /* ── The early routing decision (floor/earlyStart.ts) ── */
@@ -251,11 +280,15 @@ await provesAsync({ ...C, id: 'v6874.d1.early_decision_adopted_only_for_the_same
   assert.equal(d.routeCalls.length, 2, 'different words: decided afresh'); assert.equal(d.routeCalls[0]!.signal?.aborted, true, 'the early work is cancelled');
   assert.equal(u.receipt.earlyRoute, undefined);
   await d.close();
-  // A light turn (not flagged) never begins a decision early.
+  // A turn LocAI's own rule recognises takes no decision, so none begins early for it.
   resetEarlyStartForTests();
   const l = rig(); await l.ready();
-  beginEarly('I painted the fence blue'); await tick();
+  beginEarly('What is 12 plus 30'); await tick();
   assert.equal(l.routeCalls.length, 0);
+  // v6.8.8 P1b: any other turn takes the decision whatever its wording (before, only one a word list flagged), so it begins early too.
+  beginEarly('I painted the fence blue');
+  await until(() => l.routeCalls.length === 1);
+  assert.equal(l.routeCalls[0]!.turnIndex, -1);
   await l.close(); resetEarlyStartForTests();
 });
 
@@ -263,25 +296,28 @@ await provesAsync({ ...C, id: 'v6874.d1.early_decision_adopted_only_for_the_same
 await provesAsync({ ...C, id: 'v6874.d1.path_light_and_slow_and_the_floor_state', sourceRef: 'hybridBrain noteTurnPath / noteTurnDoing → floor/turnFloor.ts; route fact path' }, async () => {
   resetTurnFloorForTests();
   const LIGHT = 'I painted the fence blue';
-  assert.equal(preScreen(LIGHT).flagged, false); assert.equal(deterministicIntent(LIGHT), null);
-  const r = rig({ arrangement: 'prescreen' }); await r.ready();
+  assert.equal(deterministicIntent(LIGHT), null);
+  // v6.8.8 P1b: a light turn is one the typed decision calls light and Apple's (before, one no word list flagged).
+  const r = rig({ decide: appleFor(LIGHT) }); await r.ready();
   const seen: TurnFloorState[] = []; subscribeTurnFloor(s => seen.push(s));
   const light = await r.ask(LIGHT);
   assert.equal(light.receipt.answeredBy, 'apple'); assert.equal(light.receipt.path, 'light'); assert.equal(turnFloor(light.id)?.path, 'light');
+  assert.equal(light.receipt.tier, 'apple-model'); assert.equal(r.routeCalls.length, 1); assert.equal(r.appleCalls.length, 1, 'the answer begun alongside the decision is the answer');
   const slow = await r.ask(QUESTION);
   assert.equal(slow.receipt.path, 'slow'); assert.equal(turnFloor(slow.id)?.path, 'slow', 'a decided Qwen turn is slow');
   await r.close();
   // Apple's guardrail declines a light turn: the floor turns slow, and Qwen answers.
-  const g = rig({ arrangement: 'prescreen', apple: () => new AppleGuardrailRefusal() }); await g.ready();
+  const g = rig({ decide: appleFor(LIGHT), apple: () => new AppleGuardrailRefusal() }); await g.ready();
   const before = seen.length;
   const t = await g.ask(LIGHT);
   assert.equal(t.receipt.answeredBy, 'apple-then-qwen'); assert.match(t.receipt.escalationReason!, /guardrail/);
   assert.equal(turnFloor(t.id)?.path, 'slow', 'slow after the refusal');
   assert.deepEqual(seen.slice(before).filter(s => s.turnId === t.id).map(s => s.path), ['light', 'slow'], 'light, then handed up');
   await g.close();
-  // An Apple decision taken by the router model (not LocAI's rule) is slow too; a look is "looking".
+  // v6.8.8 P1b: an Apple decision taken by the router model is a light turn whatever the words (before, it was slow and
+  // only a word-list rule made a turn light); a look is "looking".
   const m = rig({ decide: () => ({ answer: 'apple', intent: 'small-talk' }) }); await m.ready();
-  assert.equal((await m.ask(QUESTION)).receipt.path, 'slow');
+  assert.equal((await m.ask(QUESTION)).receipt.path, 'light');
   await m.close();
   const look = rig({ decide: () => ({ answer: 'qwen', intent: 'look' }), headStart: false }); await look.ready();
   const lk = await look.ask(QUESTION);

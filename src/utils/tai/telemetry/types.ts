@@ -41,7 +41,7 @@ export interface TaiTurnRecord {
    *  reported stays on the record with `heard: false`. `repeat`: the launcher played the same line as the one before. */
   ack?: { doing: string; line: number; heard?: boolean; repeat?: boolean };
   /** Checkpoint A (C7): how the acknowledgment plan for this reply ended when no line was asked for: `answered` (the answer's
-   *  sound came first), `not-ready` (no line's audio was held in TAI's voice), `said-already` (this owner turn already had
+   *  sound came first), `not-ready` (no line's audio was held in TIA's voice), `said-already` (this owner turn already had
    *  its line), `cancelled`, `waiting`/`postponed` (the reply ended before the deadline). */
   ackState?: string;
   /** Checkpoint A (C1/C3/C4): where launcher calls spent their time during this turn (telemetry/pageLoad.ts). Numbers only. */

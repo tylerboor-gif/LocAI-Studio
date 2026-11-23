@@ -36,7 +36,7 @@ export function createBrowserStore({ dir, now = () => Date.now() }) {
   const fileFor = (key) => join(dir, 'kv', createHash('sha256').update(key).digest('hex'));
 
   function read(key) {
-    if (!validKey(key)) throw invalid('Not one of TAI’s records.');
+    if (!validKey(key)) throw invalid('Not one of TIA’s records.');
     const e = index[key];
     if (!e) return { found: false, rev: null };
     const bytes = readFileSync(fileFor(key));
@@ -52,10 +52,10 @@ export function createBrowserStore({ dir, now = () => Date.now() }) {
   /** Compare-and-swap: `expect` names the revision read for every key touched or relied on (null: absent). */
   function update(expect, writes) {
     const exp = expect && typeof expect === 'object' ? expect : {}, w = writes && typeof writes === 'object' ? writes : {};
-    for (const k of [...Object.keys(exp), ...Object.keys(w)]) if (!validKey(k)) throw invalid('Not one of TAI’s records.');
+    for (const k of [...Object.keys(exp), ...Object.keys(w)]) if (!validKey(k)) throw invalid('Not one of TIA’s records.');
     for (const [k, rev] of Object.entries(exp)) if ((index[k]?.rev ?? null) !== (rev ?? null)) throw conflict('That record changed; read it again.');
     const decoded = Object.entries(w).map(([k, v]) => [k, decode(v)]);
-    if (Object.keys(index).length + decoded.filter(([k, v]) => v && !index[k]).length > MAX_KEYS) throw invalid('TAI’s store is full.');
+    if (Object.keys(index).length + decoded.filter(([k, v]) => v && !index[k]).length > MAX_KEYS) throw invalid('TIA’s store is full.');
     const revs = {};
     for (const [k, v] of decoded) {
       if (v === null) { rmSync(fileFor(k), { force: true }); delete index[k]; revs[k] = null; continue; }
@@ -69,7 +69,7 @@ export function createBrowserStore({ dir, now = () => Date.now() }) {
   const keys = (prefix) => Object.keys(index).filter(k => k.startsWith(String(prefix ?? ''))).sort();
 
   function setPref(key, value) {
-    if (!PREF_KEY.test(String(key))) throw invalid('Not one of TAI’s preferences.');
+    if (!PREF_KEY.test(String(key))) throw invalid('Not one of TIA’s preferences.');
     if (value == null) delete prefs[key];
     else { if (typeof value !== 'string' || value.length > MAX_PREF_BYTES) throw invalid('A preference is a short piece of text.'); prefs[key] = value; }
     writeJson(prefsPath, prefs);

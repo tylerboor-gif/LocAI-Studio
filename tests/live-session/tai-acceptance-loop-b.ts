@@ -48,7 +48,8 @@ await provesAsync({ claim: ['v685.acceptance_report', 'v685.apple_brain', 'v685.
     assert.match(apple.detail, /typed decision "math".*streamed pieces.*cancel confirmed/);
 
     const none = await runCheck(check('telemetry'));
-    assert.equal(none.status, 'fail'); assert.match(none.detail, /No TAI turn has been recorded yet/);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.equal(none.status, 'fail'); assert.match(none.detail, /No TIA turn has been recorded yet/);
     queueTurnRecord(turn('no-fp', Date.now(), null)); await flushTelemetry();
     assert.match((await runCheck(check('telemetry'))).detail, /no environment fingerprint/);
     queueTurnRecord(turn('ok', Date.now() + 10, 'fp-1')); await flushTelemetry();

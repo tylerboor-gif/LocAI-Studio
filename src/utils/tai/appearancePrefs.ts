@@ -1,7 +1,7 @@
-/** v6.8.5.1 #57 — the owner's saved look for TAI.
+/** v6.8.5.1 #57 — the owner's saved look for TIA.
  *  The launcher's versioned file (`.locai/tai/preferences/appearance.json`) is the saved copy; "Save appearance" writes
  *  it and is reported as failed if the launcher does not answer. This browser keeps a copy of the last file it saw, so
- *  TAI comes back with the saved look on launch without contacting anything while Test Lab renders. TAI Tuning →
+ *  TIA comes back with the saved look on launch without contacting anything while Test Lab renders. TAI Tuning →
  *  Appearance reads the file itself and refreshes that copy (for example after site data was cleared or the port
  *  changed). Validation of values happens in the launcher and again in the companion before anything is applied. */
 import { taiPrefGet, taiPrefSet } from './prefsStore';

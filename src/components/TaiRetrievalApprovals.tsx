@@ -34,5 +34,5 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
 }
 export function TaiRetrievalApprovals() {
   const pending = useSyncExternalStore(subscribeApprovals,getPendingApprovals);
-  return <div aria-label="TAI approvals">{pending.filter(r => r.provider === 'tai-local').map(r => <Approval key={r.id} request={r}/>)}</div>;
+  return <div aria-label="TIA approvals">{pending.filter(r => r.provider === 'tai-local').map(r => <Approval key={r.id} request={r}/>)}</div>;
 }

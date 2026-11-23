@@ -306,7 +306,8 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(mini.querySelector('#tl-commands'),null);
     const slot = document.querySelector('.tai-panel[data-taui] .taui-composer, .taui-composer[data-taui-composer-held]')!;
     assert.ok(slot.hasAttribute('data-taui-composer-held'), 'the stage keeps the composer space');
-    assert.match(slot.textContent!, /The composer is open beside the docked TAI/);
+    // v6.8.8 A2-5 (Ty's decision 6: what she shows reads TIA): the copy changed from "the docked TAI"; same promise.
+    assert.match(slot.textContent!, /The composer is open beside the docked TIA/);
     assert.deepEqual(currentVoid()?.geom, { x: 106, y: 730, w: 434, h: 122, r: 18 }, 'the Mini is now the one void');
     boxes.set('mini', { left: 90, top: 700, width: 434, height: 122 });   // the dock re-places it: same size, new position
     await act(async () => { window.dispatchEvent(new Event(SURFACE_LAYOUT_EVENT)); }); await settle();

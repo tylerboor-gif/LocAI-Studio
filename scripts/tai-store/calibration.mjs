@@ -35,7 +35,7 @@ export function createCalibrationStore({ dir, now = () => Date.now() }) {
     if (!v.ok) return { ok: false, errors: v.errors };
     mkdirSync(dir, { recursive: true });
     const doc = { schema: VOICE_TUNING_SCHEMA, savedAt: now(), values: v.values, hash: voiceTuningHash(v.values), voiceBuild, ...(note ? { note: String(note).slice(0, 200) } : {}),
-      basis: 'TAI Tuning voice calibration accepted by the owner; scalars only, no audio' };
+      basis: 'TIA Tuning voice calibration accepted by the owner; scalars only, no audio' };
     if (existsSync(file)) copyFileSync(file, previous);
     const tmp = `${file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(doc, null, 2) + '\n');

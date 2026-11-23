@@ -106,7 +106,7 @@ try {
     assert.equal(routes.find(r => r.tools)!.tools![0].outcome, 'refused');
     assert.ok(!dispatchLog().some(e => e.id === 'sense.calendar.create'), 'nothing created, nothing even dispatched');
     const forged = await answerAppleToolCall({ decls: [], byName: new Map([['calendar_create', 'sense.calendar.create']]), hash: 'x' }, { callId: 'c', name: 'calendar_create', arguments: { title: 'x' } }, {});
-    assert.equal(forged.receipt.outcome, 'refused'); assert.match(forged.error!, /not something TAI’s model may call/, 'even a forged mapping is refused by the dispatcher');
+    assert.equal(forged.receipt.outcome, 'refused'); assert.match(forged.error!, /not something TIA’s model may call/, 'even a forged mapping is refused by the dispatcher');
     await brain.close!();
   });
 

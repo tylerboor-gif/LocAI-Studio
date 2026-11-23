@@ -25,7 +25,7 @@ export const isFirstTurn = (r) => !!r && typeof r.continuity === 'object' && r.c
 /* ── Step: `onit-a-handover-note` ─────────────────────────────────────────────────────────────────────────────────── */
 /** The bounds the note is rendered to (handoverNote.ts QWEN_NOTE_CHARS, APPLE_NOTE_CHARS: 350 and 120 tokens). */
 export const NOTE_BOUNDS = Object.freeze({ qwen: 1400, apple: 480 });
-export const NO_NOTE_HINT = 'TAI writes his handover note in idle time after a conversation ends. Let the speed check finish (it ends its conversation), leave TAI with no conversation open for a few minutes, then run the stage again.';
+export const NO_NOTE_HINT = 'TIA writes her handover note in idle time after a conversation ends. Let the speed check finish (it ends its conversation), leave TIA with no conversation open for a few minutes, then run the stage again.';
 export const NOTE_AFTER_HINT = 'The note was written after the speed check\'s conversations started, so none of them could load it. Run the stage again: the next conversation loads it.';
 /** The app's own renderers (handoverNote.ts renderNote / renderCompactNote), read through esbuild, so the sizes are the
  *  real forms each model gets. { renderNote, renderCompactNote, qwenBound, appleBound } or { error: CODE }. */
@@ -91,7 +91,7 @@ export async function handoverNoteStep(ctx) {
 
 /* ── Step: `onit-a-thread` ────────────────────────────────────────────────────────────────────────────────────────── */
 export const SECOND_SENTENCE_KIND = 'second-conversation';
-export const ASK_SECOND = 'Second conversation: in LocAI, end the conversation with TAI (press Stop). Then, within a minute, start a new one by typing to TAI: "What were we just talking about?" Wait for him to answer, then answer y here (s to skip).';
+export const ASK_SECOND = 'Second conversation: in LocAI, end the conversation with TIA (press Stop). Then, within a minute, start a new one by typing to TIA: "What were we just talking about?" Wait for her to answer, then answer y here (s to skip).';
 /** The second conversation's first turn record: the speed check's scripted one, else any other conversation started
  *  since `since` (not the speed check's first). Its numbers. Pure. */
 export function threadMetrics(turns, script, since) {

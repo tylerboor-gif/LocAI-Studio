@@ -1,4 +1,4 @@
-// ── memory/withHandoverNote.ts (v6.8.7.4 D3) — every local conversation starts with TAI's note, and carries on a recent one ──
+// ── memory/withHandoverNote.ts (v6.8.7.4 D3) — every local conversation starts with TIA's note, and carries on a recent one ──
 // Sits next to withMemory (host.ts wraps every local mode: withHandoverNote(withMemory(…))). At the start of a
 // conversation it loads, once:
 //   · the handover note (handoverNote.ts): passed on every turn of the conversation as `context.handoverNote` (Qwen's

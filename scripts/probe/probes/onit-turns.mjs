@@ -4,7 +4,7 @@
 import { launcher } from './launcher-client.mjs';
 import { kindResult, loadScript, setScriptSince } from './onit-lib.mjs';
 
-export const ASK = 'Speed check: in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the speed check" and let TAI answer every question out loud (about six minutes; don\'t talk over him). When the card says "Done", answer y here (s to skip).';
+export const ASK = 'Speed check: in LocAI open Decision Lab → TIA\'s models → Health. On the "Feels fast" card press "Run the speed check" and let TIA answer every question out loud (about six minutes; don\'t talk over her). When the card says "Done", answer y here (s to skip).';
 
 export async function run(ctx) {
   const ping = await launcher(ctx, '/tai/telemetry/retention');

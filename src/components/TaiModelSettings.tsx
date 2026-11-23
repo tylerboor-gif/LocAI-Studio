@@ -1,7 +1,7 @@
 /**
  * v6.8.5.2 Gate C (#60/#69) — the selected TAI model card's settings, in the settings rail. Only controls the exact model,
  * runtime and transport accept are adjustable (modelConfig.ts); everything else is stated with its true state. Generation
- * settings are not TAI's personality and carry no LocAI authority. Turn settings apply from the next owner turn; session
+ * settings are not TIA's personality and carry no LocAI authority. Turn settings apply from the next owner turn; session
  * settings show as pending while a session runs and apply only when a new session is started by the owner.
  */
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -12,7 +12,7 @@ import {
 } from '../utils/tai/modelConfig';
 import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
 import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
-import { SettingRow, Select } from './ui';
+import { SettingRow, Select, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
 
@@ -72,7 +72,8 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
               return <button key={o.value} type="button" role="radio" aria-checked={v === o.value} disabled={off} className={`locai-pill${v === o.value ? ' on' : ''}`} title={off ? 'This LocAI Senses build has not reported this mode. Rebuild LocAI Senses on this Mac, then check readiness.' : undefined} onClick={() => onSet(c.key, o.value)}>{o.label}</button>;
             })}</div>
           : <div className="taui-control-row">
-              {c.defaultValue === null && <label className="taui-control-default"><input type="checkbox" checked={v === null} onChange={e => onSet(c.key, e.target.checked ? null : snap(c, (c.min + c.max) / 2))} />{c.nullLabel}</label>}
+              {/* v6.8.8 Gate C: the shared Toggle in place of a raw checkbox; the same stored value (null = the default). */}
+              {c.defaultValue === null && <Toggle className="taui-control-default" label={c.nullLabel ?? 'Use the default'} showLabel checked={v === null} onChange={on => onSet(c.key, on ? null : snap(c, (c.min + c.max) / 2))} />}
               <input type="range" aria-label={c.label} min={c.min} max={c.max} step={c.step} disabled={v === null} value={typeof v === 'number' ? v : c.min} onChange={e => onSet(c.key, snap(c, Number(e.target.value)))} />
             </div>}
         <p className="tai-fine taui-control-note">{c.binding === 'turn' ? (live ? 'Applies from your next turn.' : 'Applies to each turn.') : pending ? <strong data-tai-control-pending>Pending · this session started with {fmt(c, started![c.key])}; applies when you start a new session.</strong> : 'Chosen when a session starts.'}{sdkBlocked ? ' Permissive needs a LocAI Senses build that reports it (checked when you check readiness).' : ''}</p>
@@ -90,8 +91,8 @@ function LocalBrainSetting() {
   const [error, setError] = useState('');
   const reported = appleContextBasis() === 'runtime-reported';
   return <div data-tai-local-brain>
-    <SettingRow label="TAI's local brain" help={`Automatic: Apple Intelligence answers quick things; Qwen answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. Qwen also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}
-      control={<Select label="TAI's local brain" width="sm" value={loadLocalBrainPreference()} options={LOCAL_BRAIN_OPTIONS} onChange={value => { try { saveLocalBrainPreference(value); setError(''); } catch { setError("TAI's local brain could not be saved."); } }} />} />
+    <SettingRow label="TIA's local brain" help={`Automatic: Apple Intelligence answers quick things; Qwen answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. Qwen also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}
+      control={<Select label="TIA's local brain" width="sm" value={loadLocalBrainPreference()} options={LOCAL_BRAIN_OPTIONS} onChange={value => { try { saveLocalBrainPreference(value); setError(''); } catch { setError("TIA's local brain could not be saved."); } }} />} />
     {error && <p className="ui-alert" role="alert">{error}</p>}
   </div>;
 }

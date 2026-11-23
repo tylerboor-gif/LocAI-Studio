@@ -145,7 +145,7 @@
 /* v6.8.5.3 Gate P — compact attachment "+" in the composer's control row (same size as the round send control). */
 :is(.tai-panel[data-taui], .tai-whisper) .tai-void .taui-composer-bar .taui-attach { flex: 0 0 30px; width: 30px; min-width: 30px; padding: 0; font-size: 17px; line-height: 1; }
 /* v6.8.5.3 Gate P review (placement v2, rule D) — ONE layer rule for the Mini everywhere: above page content, below
-   composers, rails, popovers and dialogs. Placement keeps him off composers; this decides only the forced fallback. */
+   composers, rails, popovers and dialogs. Placement keeps her off composers; this decides only the forced fallback. */
 :root { --tai-dock-layer: 48; --tai-composer-layer: 58; }  /* fixed command bars sit at 50 */
 .tai-dock { z-index: var(--tai-dock-layer); }
 [data-tai-avoid] { z-index: var(--tai-composer-layer); }
@@ -158,12 +158,12 @@
 .tai-move-hint { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px;
   background: color-mix(in srgb, var(--bg2) 88%, transparent); color: var(--text); font-size: 12px; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .tai-move-ghost { transition: none; } }
-/* Mini energy is bounded by his horizon, not his square canvas (also without bloom: Low quality, fallback tiers).
-   v6.8.5.3 Gate E reissue (owner: "TAI should only be bound by his photon ring"): the mask covered only the <canvas>. The
+/* Mini energy is bounded by her horizon, not her square canvas (also without bloom: Low quality, fallback tiers).
+   v6.8.5.3 Gate E reissue (owner: "TIA should only be bound by her photon ring"): the mask covered only the <canvas>. The
    scene's handoff overlay (.tai-flash, a SQUARE inset:0 div, screen-blended in the destination cluster's colour) sits
-   beside it in the same host: a composer/route handoff that lands as TAI becomes the Mini (or a compact handoff pulse)
-   painted a pink square around him. The WHOLE Mini host is now bound to the ring — canvas, flash and ambient halo alike —
-   and the flash itself is round wherever TAI is drawn. */
+   beside it in the same host: a composer/route handoff that lands as TIA becomes the Mini (or a compact handoff pulse)
+   painted a pink square around her. The WHOLE Mini host is now bound to the ring — canvas, flash and ambient halo alike —
+   and the flash itself is round wherever TIA is drawn. */
 .tai-dock-orb .tai-host,
 .tai-dock-orb .tai-host canvas { -webkit-mask-image: radial-gradient(circle closest-side, #000 82%, transparent 98%); mask-image: radial-gradient(circle closest-side, #000 82%, transparent 98%); }
 .tai-host > .tai-flash { border-radius: 50%; }

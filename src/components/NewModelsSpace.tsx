@@ -2,12 +2,14 @@
    The home of the new-model intake. Every model card shows the same five steps; the step is READ from the registries
    (modelIntake.ts), never declared. One primary button per step; the other routes sit under "More ways to do this".
    Nothing here wires a model in: that changes LocAI's source, so it is handed to a builder. */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Disclosure, Field, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle } from './ui';
 import {
   discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact, isHubCandidate,
-  type DiscoveredModel, type PacketField, type PacketSurface, type QualificationPacket,
+  packetFor, confirmPacketPrices, unconfirmedPrices, fitsPacketField, localDay, PACKET_FIELDS,
+  type DiscoveredModel, type PacketFact, type PacketField, type PacketSurface, type QualificationPacket,
 } from '../utils/modelDiscovery';
+import { packetRunFor, packetRunsRevision, requestPacketRun, subscribePacketRuns } from '../utils/tai/analyst/runs';
 import { prepareIntegrationBatch, type IntegrationBatch } from '../utils/integrationBatch';
 import {
   RECENTLY_ADDED, STAGES, STAGE_NAMES, essentialsMissing, factsChecklist, intakeKey, intakeKind, intakeStage, integrationBrief,
@@ -51,6 +53,61 @@ function deliverBrief(text: string, name: string): void {
     const a = document.createElement('a'); a.href = url; a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch { /* no downloads here */ }
+}
+
+/* ── v6.8.8 Gate A — "Ask TIA to gather the facts" (the lead's "prepare the packet"; the card keeps plain words, see v6872 "no builder jargon"): her free web lookup fills every fact with its source page, or
+   "unknown after looking" with the pages she read. Prices stay unresolved until Ty presses Confirm. ── */
+export const PACKET_FIELD_LABEL: Readonly<Record<PacketField, string>> = {
+  'modalities.input': 'Input kinds', 'modalities.output': 'Output kinds', 'limits.context': 'Context window', 'limits.maxOutput': 'Longest reply',
+  'reasoning.effortLevels': 'Thinking levels', 'reasoning.defaultEffort': 'Default thinking level', thinking: 'Thinking', temperature: 'Temperature',
+  'tools.functionCalling': 'Function calling', 'tools.structuredOutput': 'Structured output', 'tools.hosted': 'Built-in tools', 'transport.restrictions': 'How it can be called',
+  'pricing.input': 'Input price', 'pricing.output': 'Output price', 'pricing.cachedInput': 'Cached input price', 'pricing.tools': 'Tool prices',
+  'lifecycle.aliases': 'Other names', 'lifecycle.deprecation': 'Retirement date',
+};
+/* v6.8.8 close (F9): every TIA date on the card and in the summary under it comes from one formatter, in Ty's own zone. */
+const readOn = (t?: number) => localDay(t);
+const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u.slice(0, 40); } };
+/* v6.8.8 close (F6, F7, F8): a fact TIA kept before the field-type and provider-page checks, that fails them, shows as
+   unknown after looking (as the summary does) until she looks again; such a price is not offered for confirmation. */
+function PacketFactLine({ field, fact, offered }: { field: PacketField; fact: PacketFact; offered: boolean }) {
+  const label = PACKET_FIELD_LABEL[field];
+  if (fact.status === 'known' && fact.sourceUrl && (fact.confirmedAt || fitsPacketField(field, fact.value))) return <li data-tia-fact={field} data-state="found">{label}: {fact.stated ?? String(fact.value)} · <a href={fact.sourceUrl} target="_blank" rel="noreferrer">{fact.sourceTitle || hostOf(fact.sourceUrl)}</a>, read {readOn(fact.fetchedAt)}{fact.confirmedAt ? ` · confirmed by you ${readOn(fact.confirmedAt)}` : ''}</li>;
+  if (fact.candidate && offered) return <li data-tia-fact={field} data-state="price-unresolved">{label}: {fact.candidate.stated} · <a href={fact.candidate.sourceUrl} target="_blank" rel="noreferrer">{fact.candidate.sourceTitle || hostOf(fact.candidate.sourceUrl)}</a>, read {readOn(fact.candidate.fetchedAt)} · not confirmed yet</li>;
+  const pages = fact.pagesRead ?? [];
+  return <li data-tia-fact={field} data-state="unknown-after-looking" className="is-unknown">{label}: unknown after looking{pages.length ? <> · pages read: {pages.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : ' · no page loaded'}</li>;
+}
+function TiaPacket({ model }: { model: Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'> }) {
+  useSyncExternalStore(subscribePacketRuns, packetRunsRevision, packetRunsRevision);
+  const run = packetRunFor(intakeKey(model));
+  const packet = packetFor(model.provider, model.model);
+  const tia = packet ? PACKET_FIELDS.filter(f => packet.facts[f]?.by === 'tia') : [];
+  const prices = unconfirmedPrices(packet);
+  const [error, setError] = useState('');
+  const ask = async () => {
+    setError('');
+    try { await requestPacketRun(model as never); }   // TIA's host runs it (analyst/runs.ts): the Hub never imports the runner
+    catch (e) { setError(`It didn’t start: ${(e as Error).message}`); }
+  };
+  const running = run?.state === 'running';
+  return <div className="ui-stack" data-tia-packet>
+    <ButtonRow>
+      <Button variant="secondary" size="sm" data-tia-packet-ask disabled={running} onClick={() => void ask()}>{tia.length ? 'Ask TIA to look again' : 'Ask TIA to gather the facts'}</Button>
+    </ButtonRow>
+    <p className="nm-sentence" data-tia-packet-how>TIA looks each fact up on the web in LocAI Browser, for free, and keeps a fact only when its page says it for this model. Prices wait for you to confirm.</p>
+    {running && <p className="nm-status" role="status" data-tia-packet-progress>TIA is looking up the facts: {run!.step}{run!.total ? ` (${run!.done} of ${run!.total} facts)` : ''}.</p>}
+    {run?.state === 'web-off' && <p className="nm-status" role="status" data-tia-packet-web-off>{run.text}</p>}
+    {run?.state === 'failed' && <p className="ui-alert" role="alert">{run.text}</p>}
+    {error && <p className="ui-alert" role="alert">{error}</p>}
+    {tia.length > 0 && packet && <>
+      <ul className="nm-facts-list" aria-label="What TIA found" data-tia-packet-facts>
+        {tia.map(f => <PacketFactLine key={f} field={f} fact={packet.facts[f]} offered={prices.includes(f)} />)}
+      </ul>
+      {prices.length > 0 && <div className="ui-stack" data-tia-packet-prices>
+        <p className="nm-sentence">The {prices.map(f => PACKET_FIELD_LABEL[f].toLowerCase()).join(', ')} {prices.length === 1 ? 'is' : 'are'} not used until you confirm {prices.length === 1 ? 'it' : 'them'} against the page.</p>
+        <ButtonRow><Button size="sm" variant="primary" data-tia-packet-confirm onClick={() => { confirmPacketPrices(packet.id, prices); }}>Confirm {prices.length === 1 ? 'this price' : 'these prices'}</Button></ButtonRow>
+      </div>}
+    </>}
+  </div>;
 }
 
 function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
@@ -106,6 +163,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       </ol>
       <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{stageSentence(model, stage)}</p>
       {stage <= 2 && <p className="nm-sentence" data-nm-facts-how>Facts are read from what the provider&rsquo;s model list reported and from LocAI&rsquo;s own price and limit tables, plus anything you add by hand below. This screen makes no model call and no paid request; &ldquo;Gather facts&rdquo; only opens a research draft, which is sent only if you send it.</p>}
+      {selectable && stage < 4 && <TiaPacket model={asDiscovered} />}
       <ul className="nm-facts-list" aria-label="What is known" data-nm-facts>
         {checklist.map(f => <li key={f.id} className={f.known ? '' : 'is-unknown'} data-fact={f.id}>{f.label}: {f.known ? `known (${f.detail})` : 'not known yet'}</li>)}
       </ul>

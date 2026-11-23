@@ -113,7 +113,8 @@ proves({ ...C, id: 'v6873.d6.closing_over_it_grabs_and_moves_one_to_one', source
     const m = r.sum('move');
     assert.ok(Math.abs(m.dx - 0.2) < 0.003 && Math.abs(m.dy + 0.1) < 0.003, `${shape}: one to one (${m.dx}, ${m.dy})`);
     r.hold(() => [hand('open', 0.7, py - 0.1)], 200);
-    assert.deepEqual(r.of('drop'), [{ type: 'drop' }], `${shape}: opening drops it`); assert.equal(r.of('dock').length, 0);
+    // v6.8.8 D2: the drop says how it let go (read open) and that its last definite reading was not closed
+    assert.deepEqual(r.of('drop'), [{ type: 'drop', by: 'open', closed: false }], `${shape}: opening drops it`); assert.equal(r.of('dock').length, 0);
     assert.equal(r.last().mode, 'free');
     const before = r.all.length; r.hold(() => [hand('open', 0.7, py - 0.1)], 1000); assert.equal(r.all.length, before, 'it stays where it was put');
   }
@@ -187,7 +188,10 @@ proves({ ...C, id: 'v6873.d6.a_fast_open_hand_shove_lets_it_go', sourceRef: 'Rep
   assert.deepEqual(shove(-0.25, 0), [{ type: 'dismiss', how: 'swipe' }]);
   assert.deepEqual(shove(0, 0.25), [], 'toward you: nothing');
   assert.deepEqual(shove(0, -0.25, { x: 0.85, y: 0.6 }), [], 'starting off the copy: nothing');
-  assert.deepEqual(shove(0.25, 0, undefined, { x: 1, y: 0 }), [{ type: 'dismiss', how: 'push' }], 'the calibrated away direction decides');
+  // v6.8.8 D2: "away" comes from the hands seen (these point up the picture), not from the order the corners were
+  // clicked: the corners' value is only the start, before any hand is seen
+  assert.deepEqual(shove(0, -0.25, undefined, { x: 1, y: 0 }), [{ type: 'dismiss', how: 'push' }], 'the hands decide, not the corners');
+  assert.deepEqual(shove(0.25, 0, undefined, { x: 1, y: 0 }), [{ type: 'dismiss', how: 'swipe' }], 'sideways to the hands is a swipe whatever the corners say');
   // Slowly is not a shove.
   const slow = rig({ copy }); slow.hold(() => [hand('open', 0.5, 0.6)], 300); slow.hold((i, n) => [hand('open', 0.5, 0.6 - 0.25 * i / n)], 1500);
   assert.equal(slow.of('dismiss').length, 0);
@@ -212,8 +216,13 @@ proves({ ...C, id: 'v6873.d6.lost_frames_do_not_end_a_grab', sourceRef: `Replica
   r.feed([hand('pinch', 0.75, 0.75)], 50, { stale: true }); r.feed([hand('rest', 0.75, 0.75)], 50);
   r.feed([hand('pinch', 0.75, 0.75)], 50);
   assert.equal(r.of('drop').length, 0, 'unclear hands, a stale frame and an unreadable shape for 200 ms: still held'); assert.equal(r.last().mode, 'grabbed');
+  // v6.8.8 D2: a holding hand not seen at all lets go only after HOLD_LOST_MS (1,200 ms; it was 300 ms)
   for (let i = 0; i < 6; i++) r.feed([], 50);
-  assert.deepEqual(r.of('drop'), [{ type: 'drop' }], '300 ms without the hand lets it go');
+  assert.equal(r.of('drop').length, 0, '300 ms without the hand: still held');
+  for (let i = 0; i < 18; i++) r.feed([], 50);
+  assert.equal(r.of('drop').length, 0, '1,200 ms exactly: still held');
+  r.feed([], 50);
+  assert.deepEqual(r.of('drop'), [{ type: 'drop', by: 'lost', closed: true }], 'more than 1,200 ms without the hand lets it go (its last reading was closed)');
 });
 
 proves({ ...C, id: 'v6873.d6.apparent_size_triggers_nothing', sourceRef: 'ReplicaGestureTracker: no gesture compares a hand size across frames (the old push guessed depth from growth)' }, () => {

@@ -205,7 +205,7 @@ await provesAsync({ claim: ['v686.cloud_data_policy'], id: 'v686.b.policy_reache
   const ctx = { history, memory };
   let r = await turn(withCloudLanes(qwen, deps()), 'Ask ChatGPT about my master bus', ctx);
   assert.doesNotMatch(runs[0].input ?? '', /MEMORY|SEEN:/); assert.equal(r.merged.cloud?.memoryIncluded, false); assert.equal(r.merged.cloud?.sensoryIncluded, false);
-  assert.equal(r.merged.cloud?.destination, 'openai-via-apple'); assert.match(routeChip(r.merged), /OpenAI via Apple’s ChatGPT integration.*memory and what TAI saw not shared/);
+  assert.equal(r.merged.cloud?.destination, 'openai-via-apple'); assert.match(routeChip(r.merged), /OpenAI via Apple’s ChatGPT integration.*memory and what TIA saw not shared/);
   reset(); prefs.macgptShare = true;
   r = await turn(withCloudLanes(qwen, deps()), 'Ask ChatGPT about my master bus', ctx);
   assert.match(runs[0].input ?? '', /MEMORY-FULL/); assert.match(runs[0].input ?? '', /SEEN:/); assert.equal(r.merged.cloud?.sensoryIncluded, true);

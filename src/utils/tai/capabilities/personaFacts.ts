@@ -32,6 +32,12 @@ export function compactCapabilityFacts(snapshot: CapabilitySnapshot): Capability
   if (off.length) lines.push({ id: 'lc.unavailable', sentence: `Not available now, do not offer: ${off.map(o => o.what).join(', ')}.` });
   // v6.8.7.4 D2 (audit D4): "Nothing here can spend money" left: the compact boundaries already make spending rules
   // mandatory, and capabilities/policy.ts refuses every spend.
-  lines.push({ id: 'lc.truth', sentence: 'Say “confirmed” only when LocAI verified it.' });
+  // v6.8.8 Gate T (item 5). Cause (Ty's tai-mwqvf338-iqttmd: "thanks" → "Checked: preheating a cast iron pan."): the line
+  // named the word it restricted ("Say something was checked only when LocAI checked it"), and Apple's small model opened
+  // replies with it: U2's Cause E again. The rule is the same, said without that word; persona.ts truthfulness too.
+  // v6.8.8 U2 (item 4): the same rule without quoting a word for a small model to repeat ("Confirmed." ended replies),
+  // and how he speaks is the owner's setting, not something he changes.
+  // v6.8.8 Gate T corrective (item 6a): where facts about Ty come from (persona.ts truthfulness says the same to Qwen).
+  lines.push({ id: 'lc.truth', sentence: 'Only say LocAI looked at or did something when it did. Say things about Ty only from what he told you; if that does not answer, say you don’t know or ask him. Your voice and conversation style are Ty’s settings in TIA’s settings; never say you changed them.' });
   return lines.slice(0, COMPACT_FACT_LINES);
 }

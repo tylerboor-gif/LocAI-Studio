@@ -13,6 +13,7 @@ import { effectiveRestrictions } from '../sourcePolicy';
 import { taiHistoryIndex, loadTaiTranscript, type TaiHistoryIndex, type TaiTranscriptRecord } from '../transcriptStore';
 import { memorySearch } from './client';
 import { clockTime } from './handoverNote';
+import { leftOutTurns } from './rollingSummary';
 
 export const THREAD_WINDOW_MS = 4 * 3_600_000;
 export const CARRIED_TURNS = 2;
@@ -67,11 +68,16 @@ export function carryThread(prior: PriorConversation | null, summary: string | n
   const eff = effectiveRestrictions(prior.turns);
   const all = [...new Set([...eff.values()].flat())];
   const at = clockTime(prior.endedAt);
-  const last = prior.turns.filter(t => !!delivered(t)).slice(-CARRIED_TURNS);
+  /* v6.8.8 close (F16). Cause (Ty's run c, tai-mwtcq341-9oqqji, carried:apple-u9 and carried:a-apple-r4-yl5niw): the last
+     CARRIED_TURNS delivered turns were taken blindly, so an echo of her reply (u9) came along as Ty's words. A user turn
+     that is wordless or an echo of her reply before it, and every reply that answered one, is never carried
+     (rollingSummary.ts leftOutTurns, with echo.ts's measure); the last turns are taken from what is left. */
+  const skip = leftOutTurns(prior.turns.filter(t => !!delivered(t)), delivered);
+  const last = prior.turns.filter(t => !!delivered(t) && !skip.has(t.id)).slice(-CARRIED_TURNS);
   const turns: TaiTurnV1[] = [];
   const s = summary?.replace(/\s+/g, ' ').trim();
   if (s) turns.push({ id: `carried-summary:${prior.sessionId}`, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: prior.endedAt, updatedAt: prior.endedAt,
-    text: `Earlier conversation (it ended at ${at}; TAI's own summary of it, not the owner's words): ${s}`, ...marks(all) });
+    text: `Earlier conversation (it ended at ${at}; TIA's own summary of it, not Ty's words): ${s}`, ...marks(all) });
   for (const t of last) {
     const own = eff.get(t.id) ?? [];
     turns.push(t.role === 'user'

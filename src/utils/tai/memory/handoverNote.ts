@@ -24,6 +24,7 @@ import type { TaiMemory } from '../contracts';
 import { handoverGet, handoverPut, memoryList, memoryNoticeStatus } from './client';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 import { nativeInvoke } from '../nativeClient';
+import { ownerWords, OWNER_FRAME } from './packer';
 
 export type HandoverBy = 'apple-model' | 'template' | 'owner-edit';
 export type HandoverSection = 'about' | 'inProgress' | 'lately';
@@ -33,7 +34,7 @@ export const HANDOVER_SECTIONS: readonly HandoverSection[] = ['about', 'inProgre
 /** The parts as Ty reads them in TAI Memory ("About Ty" in the plan). */
 export const SECTION_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About you', inProgress: 'In progress', lately: 'Lately' };
 /** The parts as the model reads them. */
-const PROMPT_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About the owner:', inProgress: 'In progress:', lately: 'Lately:' };
+const PROMPT_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About Ty:', inProgress: 'In progress:', lately: 'Lately:' };
 
 /** 4 characters a token: about 350 tokens for Qwen, 120 for Apple. */
 export const QWEN_NOTE_CHARS = 350 * 4, APPLE_NOTE_CHARS = 120 * 4;
@@ -43,7 +44,7 @@ const ABOUT_MAX = 6, IN_PROGRESS_MAX = 5, LINE_MAX = 160;
 export const IN_PROGRESS_CATEGORIES: readonly string[] = ['project', 'commitment'];
 /** The one instruction that travels with the note (in the same block), not a global rule. */
 export const NOTE_GUIDANCE = 'The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.';
-const BY_WORDS: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: "LocAI's plain template (no model)", 'owner-edit': 'the owner, who edited it' };
+const BY_WORDS: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: "LocAI's plain template (no model)", 'owner-edit': 'Ty, who edited it' };
 
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 const cut = (s: string, n = LINE_MAX) => { const t = tidy(s); if (t.length <= n) return t; const w = t.slice(0, n - 1); return `${w.slice(0, Math.max(w.lastIndexOf(' '), n * 0.6))}…`; };
@@ -65,9 +66,10 @@ export interface NoteSources { about: string[]; inProgress: string[]; lately: Ar
 /** The lines LocAI lets into the note, from the memory list (and open loops, when they exist). */
 export function noteSources(memories: readonly TaiMemory[], openLoops: readonly string[] = []): NoteSources {
   const ok = memories.filter(noteEligible);
-  const about = ok.filter(m => m.kind !== 'episode' && m.tier === 'core').sort((a, b) => b.updatedAt - a.updatedAt).map(m => cut(m.text));
+  // v6.8.8 close (F15): a memory Ty added himself keeps his frame here too (packer.ts ownerWords), as recall gives it.
+  const about = ok.filter(m => m.kind !== 'episode' && m.tier === 'core').sort((a, b) => b.updatedAt - a.updatedAt).map(m => cut(ownerWords(m, tidy(m.text))));
   const inProgress = [...openLoops.filter(l => tidy(l) && !explicitOnly(l)).map(l => cut(l)),
-    ...ok.filter(m => m.kind !== 'episode' && m.tier !== 'core' && m.category && IN_PROGRESS_CATEGORIES.includes(m.category)).sort((a, b) => b.updatedAt - a.updatedAt).map(m => cut(m.text))];
+    ...ok.filter(m => m.kind !== 'episode' && m.tier !== 'core' && m.category && IN_PROGRESS_CATEGORIES.includes(m.category)).sort((a, b) => b.updatedAt - a.updatedAt).map(m => cut(ownerWords(m, tidy(m.text))))];
   const lately = ok.filter(m => m.kind === 'episode').sort((a, b) => b.createdAt - a.createdAt).slice(0, LATELY_MAX).map(m => ({ at: m.createdAt, text: tidy(m.text) }));
   return { about: [...new Set(about)].slice(0, ABOUT_MAX), inProgress: [...new Set(inProgress)].slice(0, IN_PROGRESS_MAX), lately };
 }
@@ -79,7 +81,7 @@ export function templateSections(src: NoteSources): Record<HandoverSection, Hand
 }
 
 /* ── Apple's on-device model, grounded ─────────────────────────────────────────────────────────────────────────── */
-const STOP = new Set(['the', 'owner', "owner's", 'owners', 'and', 'that', 'this', 'with', 'from', 'about', 'they', 'them', 'their', 'have', 'been', 'were', 'will', 'would', 'into', 'what', 'when', 'which', 'said', 'says', 'some', 'there', 'then', 'than', 'also', 'just', 'over', 'your', 'tai', 'conversation', 'talked', 'discussed']);
+const STOP = new Set(['the', 'owner', "owner's", 'owners', 'boss', "boss's", 'ty', "ty's", 'and', 'that', 'this', 'with', 'from', 'about', 'they', 'them', 'their', 'have', 'been', 'were', 'will', 'would', 'into', 'what', 'when', 'which', 'said', 'says', 'some', 'there', 'then', 'than', 'also', 'just', 'over', 'your', 'tai', 'conversation', 'talked', 'discussed']);
 const words = (s: string) => (s.toLowerCase().match(/[a-z0-9']+/g) ?? []).filter(w => w.length > 3 && !STOP.has(w)).map(w => w.replace(/(ing|ed|es|s)$/, ''));
 /** A model line is kept only when most of its content words are in the lines it was given (it invents nothing). */
 export function grounded(line: string, source: string, min = 0.6): boolean {
@@ -88,9 +90,9 @@ export function grounded(line: string, source: string, min = 0.6): boolean {
   return lw.filter(w => sw.has(w)).length / lw.length >= min;
 }
 export type NoteDecide = (prompt: string, instructions: string, schema: unknown, signal?: AbortSignal) => Promise<Record<string, unknown>>;
-export const NOTE_INSTRUCTIONS = 'You write short private notes for TAI, an assistant, about its owner. Use only the facts given. Never add, guess or combine facts. Plain short lines, no commentary.';
+export const NOTE_INSTRUCTIONS = 'You write short private notes for TIA, an assistant, about Ty. Use only the facts given. Never add, guess or combine facts. Plain short lines, no commentary.';
 export const NOTE_SCHEMA = Object.freeze({ name: 'HandoverNote', fields: [
-  { name: 'about', kind: 'string', description: 'One short line per fact about the owner, from the About list only, separated by new lines.' },
+  { name: 'about', kind: 'string', description: 'One short line per fact about Ty, from the About list only, separated by new lines.' },
   { name: 'inProgress', kind: 'string', description: 'One short line per project or commitment, from the In progress list only, separated by new lines.' },
   { name: 'lately', kind: 'string', description: 'One short line per numbered conversation, starting with its number and a colon, separated by new lines.' },
 ] });
@@ -98,7 +100,7 @@ const lines = (v: unknown) => String(v ?? '').split(/\n+/).map(l => tidy(l.repla
 /** Ask Apple's model to condense the chosen lines. Throws when the model fails or any part comes back ungrounded. */
 export async function appleSections(src: NoteSources, decide: NoteDecide, signal?: AbortSignal): Promise<Record<HandoverSection, HandoverLine[]>> {
   const prompt = [
-    'Rewrite these notes as TAI\'s handover note. Keep each line short (under 20 words).',
+    'Rewrite these notes as TIA\'s handover note. Keep each line short (under 20 words).',
     `About (at most ${ABOUT_MAX}):\n${src.about.map(l => `- ${l}`).join('\n') || '(none)'}`,
     `In progress (at most ${IN_PROGRESS_MAX}):\n${src.inProgress.map(l => `- ${l}`).join('\n') || '(none)'}`,
     `Recent conversations (one line each, keep the number):\n${src.lately.map((e, i) => `${i + 1}: ${e.text}`).join('\n') || '(none)'}`,
@@ -131,10 +133,22 @@ export function mergeKept(prev: HandoverNote | null, fresh: Record<HandoverSecti
   }
   return out;
 }
+/* v6.8.8 close (F15). Cause (Ty's run a, tai-mwtclhl7-yr9bzc: Qwen said "My desk faces the window" as hers): the note is
+   headed "TIA's own note about Ty (… not Ty's words …)" (persona.ts HANDOVER_HEADER), and a line of it could still be Ty's
+   own first-person sentence, bare: a memory he added himself ("My studio monitors are Mackie Thump Pro XLs", source
+   owner) went in as its text, and Apple's rewrite may drop a "Ty said:" frame and keep his "my" (grounded() counts content
+   words only). Under that header a bare "my" reads as hers. An About or In progress line in the first person (the
+   first-person pronouns: a closed grammatical class, not a phrase list) is his words, so it is given as his, with the
+   frame recall uses (packer.ts OWNER_FRAME), when the note is rendered: notes already stored are framed too. */
+const FIRST_PERSON = /\bI(?:['’](?:m|ve|ll|d))?\b|\b(?:me|my|mine|myself|we|our|ours|ourselves)\b/i;
+const TY_FIRST = /^(?:ty|the (?:boss|owner))\b/i;
+/** A note line as the model reads it: his own first-person words are framed as his. */
+export const asHis = (text: string): string => (FIRST_PERSON.test(text) && !TY_FIRST.test(text.trim()) ? `${OWNER_FRAME}"${text.trim()}"` : text);
+const shown = (k: HandoverSection, l: HandoverLine) => (k === 'lately' ? l.text : asHis(l.text));
 // The persona labels the block as TAI's own note (persona.ts HANDOVER_HEADER); this line says when and by what it was
 // written (house rule 4), and carries the one instruction that goes with it.
 const header = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(Written ${noteDay(note.writtenAt)} at ${clockTime(note.writtenAt)} by ${BY_WORDS[note.by]}. Background from earlier conversations: maybe out of date, never the current state. ${NOTE_GUIDANCE})`;
-const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : 'the owner'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
+const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : 'Ty'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
 /** Qwen's form: every part, cut at whole lines to QWEN_NOTE_CHARS (latest-first parts keep their newest lines). */
 export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS): string {
   const out = [header(note)];
@@ -144,7 +158,7 @@ export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS): string {
     const title = PROMPT_TITLE[k];
     const block: string[] = [];
     let cost = title.length + 1;
-    for (const l of ls) { const line = `- ${l.text}`; if (used + cost + line.length + 1 > max) break; block.push(line); cost += line.length + 1; }
+    for (const l of ls) { const line = `- ${shown(k, l)}`; if (used + cost + line.length + 1 > max) break; block.push(line); cost += line.length + 1; }
     if (block.length) { out.push(title, ...block); used += cost; }
   }
   return out.length > 1 ? out.join('\n') : '';
@@ -155,7 +169,7 @@ export function renderCompactNote(note: HandoverNote, max = APPLE_NOTE_CHARS): s
   const all = HANDOVER_SECTIONS.flatMap(k => note.sections[k].map(l => ({ k, l })));
   const order = [...all.filter(x => x.l.pinned), ...note.sections.about.filter(l => !l.pinned).map(l => ({ k: 'about' as const, l })), ...note.sections.lately.filter(l => !l.pinned).slice(0, 1).map(l => ({ k: 'lately' as const, l }))];
   const out: string[] = []; let used = head.length;
-  for (const { l } of order) { const line = `- ${l.text}`; if (used + line.length + 1 > max) break; out.push(line); used += line.length + 1; }
+  for (const { k, l } of order) { const line = `- ${shown(k, l)}`; if (used + line.length + 1 > max) break; out.push(line); used += line.length + 1; }
   return out.length ? [head, ...out].join('\n') : '';
 }
 /** The stored note itself is held to Qwen's bound: unpinned lines go, oldest Lately first, then In progress, then About. */
@@ -220,6 +234,17 @@ export async function noticerIdle(signal?: AbortSignal, maxMs = 5 * 60_000, ever
   }
   return false;
 }
+/* v6.8.8 Gate A2 (A2-7): what the note's job says. Cause: on 11-22 "Writing my note for next time" showed for 7+ minutes
+   while nothing was written: the job waited in noticerIdle (polls every 5 s, up to 5 minutes) for the Mac-side noticer,
+   and a conversation that ended meanwhile set `again`, so a second pass waited again. Why the noticer stayed busy that
+   long (scripts/tai-store/noticer.mjs createNoticeQueue): each conversation that starts aborts the summary being made
+   (setActive(true); it stays queued and is redone from its start 20 s after that conversation ends), and each one that
+   ends adds a session; with several short test conversations in a row (Ty's echo runs) the queue was never empty for long,
+   and `active` is true for as long as a conversation is open. The note was waiting, not writing, and not holding any
+   conversation up (a turn stops it and puts it back: jobs/queue.ts rules 2 and 6). So the job is named for the note, not
+   the writing, and its progress line says what it waits for; "Writing the note." only once it writes. */
+export const HANDOVER_JOB_TITLE = 'My note for next time';
+export const HANDOVER_WAIT_LINE = "Waiting for the last conversation's summary to be saved.";
 let inFlight: Promise<HandoverNote | null> | null = null, again = false;
 export const handoverStats = { scheduled: 0, written: 0, failed: 0, lastBy: null as HandoverBy | null };
 /**
@@ -241,7 +266,7 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
     do {
       again = false;
       try {
-        say?.('Waiting until the Mac is idle.');
+        say?.(HANDOVER_WAIT_LINE);
         const idle = await (deps.idle ?? noticerIdle)(signal);
         if (signal?.aborted || idle === false) return note;   // not idle (or not known to be): nothing is written now
         say?.('Writing the note.');
@@ -255,7 +280,7 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
   // it never starts while a conversation turn is in progress and is put back if one begins; its insides are unchanged.
   const queue = deps.jobs === undefined ? taiJobs : deps.jobs;
   const running = queue
-    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: 'Writing my note for next time', origin: deps.asked ? 'conversation' : 'heartbeat', heavy: true, signal: deps.signal },
+    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: HANDOVER_JOB_TITLE, origin: deps.asked ? 'conversation' : 'heartbeat', heavy: true, signal: deps.signal },
         ctl => pass(ctl.signal, ctl.progress), { result: n => (n ? `Note written (${n.by === 'apple-model' ? "Apple's on-device model" : 'template'}).` : 'Nothing to write yet.') }).done.catch(() => null)
     : pass(deps.signal);
   inFlight = running.finally(() => { inFlight = null; });

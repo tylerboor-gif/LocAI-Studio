@@ -10,7 +10,7 @@
 // Receipt (house rule 1): booleans, durations and codes only. No text, no voice name, no times of day.
 import { launcher, sleep as realSleep } from './launcher-client.mjs';
 
-export const SENTENCE = 'This is TAI. Your automation check worked.';
+export const SENTENCE = 'This is TIA. Your automation check worked.';
 export const PROBE_NAME = 'Probe: Say check';
 const pad = (n) => String(n).padStart(2, '0');
 /** The next whole minute at least `leadMs` away (local time), as HH:MM, its weekday and its time in ms. */
@@ -39,7 +39,7 @@ export async function run(ctx) {
   let st = await launcher(ctx, '/tai/speech/status');
   metrics.conversationOpen = st.body?.subscribed === true;
   if (metrics.conversationOpen) {
-    await ctx.ask('A TAI conversation is open. End it (Stop session), keep the LocAI window open, then press Enter:');
+    await ctx.ask('A TIA conversation is open. End it (Stop session), keep the LocAI window open, then press Enter:');
     st = await launcher(ctx, '/tai/speech/status');
     if (st.body?.subscribed === true) return { status: 'not-run', code: 'CONVERSATION_STILL_OPEN', metrics };
   }
@@ -65,7 +65,7 @@ export async function run(ctx) {
     })();
     const answer = String(await ctx.ask([
       'Say automation check (pickup-a).',
-      `In about ${Math.max(1, Math.round((when.at - now()) / 1000))} seconds TAI should say: "${SENTENCE}"`,
+      `In about ${Math.max(1, Math.round((when.at - now()) / 1000))} seconds TIA should say: "${SENTENCE}"`,
       'Keep the LocAI window open; no conversation needed. Press Enter when you hear it, or type n if nothing by two minutes (s to skip):',
     ].join('\n')) ?? '').trim().toLowerCase();
     const heard = (x) => x === '' || x === 'y' || x === 'yes' ? true : x === 'n' || x === 'no' ? false : null;
@@ -76,7 +76,7 @@ export async function run(ctx) {
     const runNow = async () => ((await launcher(ctx, '/tai/triggers')).body?.runs ?? []).find(x => x.triggerId === trigger.id) ?? null;
     if (metrics.ownerHeard === true && now() < when.at && !(record ??= await runNow())) {
       metrics.answeredBeforeDue = true;
-      const again = String(await ctx.ask(`That was before it was due (about ${Math.max(1, Math.round((when.at - now()) / 1000))} seconds to go). Wait for TAI's voice, then press Enter (n if nothing by two minutes, s to skip):`) ?? '').trim().toLowerCase();
+      const again = String(await ctx.ask(`That was before it was due (about ${Math.max(1, Math.round((when.at - now()) / 1000))} seconds to go). Wait for TIA's voice, then press Enter (n if nothing by two minutes, s to skip):`) ?? '').trim().toLowerCase();
       metrics.ownerHeard = heard(again);
       if (metrics.ownerHeard === true && now() < when.at && !(record ??= await runNow())) { done = true; await watch; return { status: 'not-run', code: 'ANSWERED_BEFORE_IT_WAS_DUE', metrics }; }
     }

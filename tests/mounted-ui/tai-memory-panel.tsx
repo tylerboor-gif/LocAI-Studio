@@ -33,19 +33,19 @@ try {
     await until(() => r.root.findAll(n => n.props['data-memory-list']).length === 1, 'panel read');
     const n0 = calls; await settle(250); assert.equal(calls, n0, 'no polling');
     const panel = () => text(r.root.findAll(n => n.props['data-tai-memory'])[0]);
-    assert.match(panel(), /drummer is called Sam/); assert.match(panel(), /TAI learned/); assert.match(panel(), /kept by LocAI on this Mac/);
+    assert.match(panel(), /drummer is called Sam/); assert.match(panel(), /TIA learned/); assert.match(panel(), /kept by LocAI on this Mac/);
     const id = r.root.findAll(n => n.props['data-memory'] && /drummer/.test(text(n)))[0].props['data-memory'];
     const row = () => r.root.findAll(n => n.props['data-memory'] === id)[0];
     await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Correct')[0].props.onClick(); });
-    await act(async () => { row().findByType('textarea').props.onChange({ target: { value: 'The owner said: "the drummer is called Alex"' } }); });
+    await act(async () => { row().findByType('textarea').props.onChange({ target: { value: 'Ty said: "the drummer is called Alex"' } }); });
     await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Save')[0].props.onClick(); });
     await until(() => /drummer is called Alex/.test(panel()), 'corrected');
     assert.equal((await learnedLog(5))[0].action, 'corrected');
     await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
     await until(() => !/drummer is called Alex/.test(text(r.root.findAll(n => n.props['data-memory-list'])[0])), 'deleted');
     assert.ok(!(await memoryList()).some(m => /drummer/.test(m.text)));
-    // Import from the browser copy; the copy itself is unchanged.
-    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Import into TAI memory')[0].props.onClick(); });
+    // Import from the browser copy; the copy itself is unchanged. (v6.8.8 Gate A item 9, Ty's ruling, 11-22: her spaces read TIA: "TIA memory".)
+    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Import into TIA memory')[0].props.onClick(); });
     await until(() => /Imported 1 new/.test(panel()), 'imported');
     assert.equal(await readMemory(SHARED_MEMORY_FILE), browserBefore, 'the browser copy stays as it was');
     await act(async () => r.unmount());

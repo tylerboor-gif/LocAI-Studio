@@ -92,6 +92,42 @@ export function sdkCompileFlags(sdkVersion, env = process.env) {
   const major = Number(String(sdkVersion ?? '').split('.')[0]);
   return Number.isFinite(major) && major >= 27 ? ['-D', 'LOCAI_SDK_27'] : [];
 }
+/** v6.8.8 P0: the probe-only Private Cloud Compute profile (Senses/AppleProbeAFM2.swift) uses `.model(_:)` on a profile,
+ *  a spelling not yet proven on the owner's SDK. Before LocAI Senses is compiled, this exact code is typechecked on its
+ *  own; only if it compiles is `-D LOCAI_PCC_PROFILE` passed, so a wrong spelling can never stop LocAI Senses building
+ *  (the operation then answers "not-compiled"). PCC_PROFILE_CHECK_LINES appear verbatim in AppleProbeAFM2.swift. */
+export const PCC_PROFILE_CHECK_LINES = Object.freeze([
+  'let profile = LanguageModelSession.Profile { Instructions(AFM2_PCC_INSTRUCTION) }.model(PrivateCloudComputeLanguageModel())',
+  'let session = LanguageModelSession(profile: profile)   // fresh and thrown away: no tools, no history',
+  'return try await session.respond(to: AFM2_PCC_PROMPT, options: GenerationOptions(temperature: 0, maximumResponseTokens: 16)).content',
+]);
+export const PCC_PROFILE_CHECK_SOURCE = ['import Foundation', 'import FoundationModels',
+  'let AFM2_PCC_PROMPT = "Reply with the single word ready."', 'let AFM2_PCC_INSTRUCTION = "Reply with one word."',
+  '@available(macOS 27.0, *)', '@MainActor func afm2PccCheck() async throws -> String {', ...PCC_PROFILE_CHECK_LINES.map(l => `    ${l}`), '}', ''].join('\n');
+export async function pccProfileFlags(selfRoot, app, sdkFlags, target, run) {
+  if (app !== 'senses' || !sdkFlags.includes('LOCAI_SDK_27')) return { flags: [], checked: false };
+  const dir = join(outDirFor(selfRoot), 'build'); mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'pcc-profile-check.swift');
+  writeFileSync(file, PCC_PROFILE_CHECK_SOURCE);
+  const r = await run('xcrun', ['swiftc', '-typecheck', '-swift-version', '5', '-target', target, file], { timeout: 120000 });
+  rmSync(file, { force: true });
+  const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
+  return r.code === 0 ? { flags: ['-D', 'LOCAI_PCC_PROFILE'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
+}
+/** v6.8.8 P1b (item 1): the turn profiles (Senses/AppleTurnProfiles.swift) use two spellings not yet proven on the
+ *  owner's SDK (a plain `if` around a tool inside a Profile's builder; `case .prompt` over the history's entries). The
+ *  file depends on nothing else in LocAI Senses, so it is typechecked by itself first; only if it compiles is
+ *  `-D LOCAI_TURN_PROFILES` passed. A wrong spelling can never stop LocAI Senses building: `open` then answers profiles
+ *  "not-compiled" and TypeScript keeps the two sessions, saying so on each turn. */
+export const TURN_PROFILES_SOURCE = 'Senses/AppleTurnProfiles.swift';
+export async function turnProfileFlags(selfRoot, app, sdkFlags, target, run) {
+  if (app !== 'senses' || !sdkFlags.includes('LOCAI_SDK_27')) return { flags: [], checked: false };
+  const file = join(nativeDirFor(selfRoot), TURN_PROFILES_SOURCE);
+  if (!existsSync(file)) return { flags: [], checked: false };
+  const r = await run('xcrun', ['swiftc', '-typecheck', '-parse-as-library', '-swift-version', '5', '-target', target, ...sdkFlags, '-D', 'LOCAI_TURN_PROFILES', file], { timeout: 120000 });
+  const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
+  return r.code === 0 ? { flags: ['-D', 'LOCAI_TURN_PROFILES'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
+}
 export const OS_UPGRADE_PERMISSION_WARNING = 'macOS or the SDK changed since the last build, so the native apps were rebuilt. With ad-hoc signing, macOS may ask again for microphone, camera, screen recording and other permissions.';
 
 const home = homedir();
@@ -131,8 +167,11 @@ async function buildOne(selfRoot, app, facts, run) {
   const nativeDir = nativeDirFor(selfRoot);
   const sources = spec.sources(nativeDir).map(f => join(nativeDir, f));
   const flags = sdkCompileFlags(facts.sdkVersion);
-  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
-  const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+  const pcc = await pccProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P0: the probe-only profile, only if it typechecks
+  const turnProfiles = await turnProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P1b: the turn profiles, only if they typecheck
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, ...(pcc.checked ? { pccProfile: { compiled: pcc.compiled, ...(pcc.firstError ? { firstError: pcc.firstError } : {}) } } : {}),
+    ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
   writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');

@@ -9,21 +9,32 @@
 //             it, twist the wrist to turn it, close both hands to turn and resize it (past ENLARGE_AT it is enlarged
 //             for Ty to see, under RETURN_AT it returns), release at a side edge for the shelf (up to three), a fast
 //             open-hand shove lets it go. Magnifier and flip are buttons.
-//   Look      Enlarging does NOT make TAI look. The enlarged copy's two buttons ("What is this?", "Read the label") are
+//   Look      Enlarging does NOT make TIA look. The enlarged copy's two buttons ("What is this?", "Read the label") are
 //             Ty's own explicit ask: the launcher puts that copy's cut-out in the local model's single-use slot
-//             (objectLift.liftLook) and it goes down the existing look path (look.ts). His answer becomes the notes
-//             beside the replica; the name and the parts he names become callouts.
+//             (objectLift.liftLook) and it goes down the existing look path (look.ts). Her answer becomes the notes
+//             beside the replica; the name and the parts she names become callouts.
 //   Nothing is saved. Cut-outs live in this object's memory and go when the run stops (`clear`).
-//   Sides     D5 "more sides" (Desk Checkpoint 2): closer views LocAI Senses took while the picked-up object was held in
-//             view and steady arrive as `addSide` (up to SIDES_MAX); "Next side" (the flip) cycles front → side 1 → … →
-//             front. While views can still come (SIDES_WINDOW_MS after a pick-up) the panel says "Hold it still and turn
-//             it to add sides · N of 5" and, after a try that found nothing, why (`sideMissed`, one plain line). A copy
-//             lifted with the button or by pointing says "Pick the object up to add more sides." until it is (`openSides`).
+//   Turntable v6.8.8 D1 (it replaces D5 "more sides"). A copy has its at-rest picture and the views guided capture kept,
+//             in capture order, in two sets: round (the front, then the views kept while the object was raised and
+//             turned) and turned over. The rotate gesture steps through the set that is showing; the flip gesture, or
+//             Turn over, goes to the other set; the arrow keys and the previous / next buttons go through every view
+//             of both. TIA looks at the view showing.
+//   Capture   v6.8.8 D1R, from the hand, BEFORE any copy exists (`startCapture`: one control on the preview, or the C
+//             key). It is tied to no desk object, no "removed" event and no copy: LocAI Senses follows the hand that
+//             holds something and tries views of it (deskLab.deskCapture; DeskMemory.swift decides what is kept: sharp
+//             enough, big enough, mostly not hand, different enough). The preview prompts one step at a time (raise
+//             it; turn it slowly, all the way round; turn it over) and it advances by itself: from start to end nothing
+//             needs a click, a key or a scroll. It ends when the hand holds nothing for CAPTURE_RELEASED_TRIES tries in
+//             a row, when the sets are full, or when no new view came for CAPTURE_IDLE_MS. Then the copy is MADE from
+//             the kept views (the first is its front) and put on the stage with its turntable; with none kept there is
+//             no copy and the preview says why. `discard` (the ✕ on the preview, Escape) ends a capture keeping
+//             nothing, or lets the copy on the stage go. A copy lifted by pointing keeps its one picture.
 // Seam for keeping objects: `expandedReplica()` (front and back PNG bytes, name, notes) and `addReplica()`.
 import { noteReplacingCause } from '../floor/replySpeaking';
 import { confirmLook, discardCapture, discardLook, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
 import { liftLook, liftKnownObject, liftRelease, liftStandby, pngDataUri, type LiftBox, type LiftResult } from './objectLift';
 import { deskVisionReady } from './deskLook';
+import { SWITCH_OFF_LINE, deskSeeAllowed } from './deskSense';
 import { ReplicaGestureTracker, type HandsFrame, type ReplicaEvent, type ReplicaMode, type ReplicaReading } from './replicaGestures';
 import type { DeskRecords, DeskSideReason } from './deskProtocol';
 import { SHELF, SHELF_ROWS } from './replicaShelf';
@@ -39,47 +50,101 @@ export const ENLARGE_AT = 1.6, SHRINK_AT = 1.3, RETURN_AT = 0.8, SCALE_MIN = 0.4
 export const CALLOUT_SLOTS: ReadonlyArray<readonly [number, number]> = [[-0.6, -0.38], [0.6, -0.38], [-0.6, 0.38], [0.6, 0.38], [0, -0.62], [0, 0.62], [-0.64, 0], [0.64, 0]];
 export const MOMENT_MS = 1400;
 export const NO_PICTURE_YET = 'I don’t have a picture of that one at rest yet. Set it down, take your hand away, and try again.';
-export const LOOKING_LINE = 'TAI is looking at this object.';
+export const LOOKING_LINE = 'TIA is looking at this object.';
 export const QUESTIONS = { what: 'What is this object? Say its name first, then name the parts you can see.', label: 'Read the label on this object.' } as const;
 const SHELF_FULL = 'The shelf is full. Shove one away to make room.';
-/** D5 "more sides": at most this many closer views per copy, offered for this long after a pick-up (LocAI Senses' DeskSides). */
-export const SIDES_MAX = 4, SIDES_WINDOW_MS = 30_000;
-export const sidesLine = (n: number) => `Hold it still and turn it to add sides · ${n} of ${1 + SIDES_MAX}`;
-/** D5: what Ty can do about a try that found nothing (null: say nothing). */
-const CLOSER = 'Too small in the picture. Bring it closer to the camera.', PICK_OUT = 'I couldn’t pick it out. Hold it over a clear part of the desk.';
+/** v6.8.8 D1, the turntable: a copy has at most VIEWS_MAX views: its at-rest picture, up to ROUND_MAX kept while the
+ *  object was raised and turned, and up to OVER_MAX kept after it was turned over (LocAI Senses' DESK_CAPTURE_MAX is
+ *  their sum). TURN_STEP_DEG of the rotate gesture steps one view. */
+export const ROUND_MAX = 8, OVER_MAX = 3, VIEWS_MAX = 1 + ROUND_MAX + OVER_MAX, TURN_STEP_DEG = 25;
+/** A capture's prompts, one at a time, short enough to read large on the preview and to be spoken. */
+export type CaptureStep = 'raise' | 'round' | 'over';
+export const CAPTURE_LINES: Readonly<Record<CaptureStep, string>> = { raise: 'Raise it to the camera.', round: 'Turn it slowly, all the way round.', over: 'Turn it over.' };
+/** The prompt until a hand is seen to hold something (no hand is followed yet). */
+export const CAPTURE_HOLD_UP = 'Hold it up to the camera.';
+export const CAPTURE_START = 'Capture what I’m holding';
+export const CAPTURE_STARTED = 'Capture started · set it down or open your hand to finish';
+export const CAPTURE_HAND_LOST = 'I lost your hand. Bring it back into the picture.';
+export const CAPTURE_DISCARDED = 'Capture discarded. Nothing was kept.';
+const CAPTURE_SHELF_FULL = 'The shelf is full. Let a copy go before you capture another.';
+/** A capture advances by itself. "Raise it": until the first view is kept (the front). "Turn it round": until the round
+ *  set is full, or no new view has been kept for CAPTURE_IDLE_MS. "Turn it over": the same, and then the capture ends. */
+export const CAPTURE_IDLE_MS = 12_000;
+/** "Raise it" gives up when no view at all has been kept for this long. */
+export const CAPTURE_RAISE_IDLE_MS = 30_000;
+/** v6.8.8 D1R: after at least one kept view, this many tries in a row in which no hand held anything end the capture
+ *  (Ty set it down or opened his hand). A first value. */
+export const CAPTURE_RELEASED_TRIES = 3;
+/** v6.8.8 D1R: after at least one kept view, no hand in the picture at all for this long ends it too (he set it down and
+ *  took his hand away: with no hand there is no try to count). A first value. */
+export const CAPTURE_GONE_MS = 6_000;
+/** What Ty can do about a try that kept nothing (null: say nothing). */
+const CLOSER = 'Too small in the picture. Raise it to the camera.', PICK_OUT = 'I couldn’t pick it out. Hold it over a clear part of the desk.';
 export const SIDE_REASON_LINES: Readonly<Record<DeskSideReason, string | null>> = {
-  'only-hand': 'I mostly saw your hand. Hold it by the edges.', 'too-small': CLOSER, sliver: CLOSER, 'crop-too-small': CLOSER,
-  'too-big': 'That looked bigger than the object. Hold only the object.', 'no-foreground': PICK_OUT, 'no-mask': PICK_OUT, 'no-picture': null };
-/** D5: a copy that was not picked up (Lift button, pointing) gets no more sides until the object itself is picked up. */
-export const PICK_UP_FOR_SIDES = 'Pick the object up to add more sides.';
-/** The copy's sides line: views can still come (`open`, with the reason the last try found nothing), none can until the
- *  object is picked up (`pickUp`), or nothing to say (null). */
-export function sidesStatus(r: Replica): { open: true; line: string; why: string | null } | { open: false; line: string } | null {
-  if (r.origin !== 'lift') return null;
-  if (r.sidesOpen && r.sides.length < SIDES_MAX) return { open: true, line: sidesLine(1 + r.sides.length), why: r.sidesWhy ? SIDE_REASON_LINES[r.sidesWhy] : null };
-  if (!r.sidesOpen && r.sides.length === 0 && r.liftedBy !== 'pickup') return { open: false, line: PICK_UP_FOR_SIDES };
-  return null;
+  'only-hand': 'I mostly saw your hand. Hold it by the edges.', 'mostly-hand': 'I mostly saw your hand. Hold it by the edges.', 'too-small': CLOSER, sliver: CLOSER, 'crop-too-small': CLOSER,
+  'too-big': 'That looked bigger than the object. Hold only the object.', 'no-foreground': PICK_OUT, 'no-mask': PICK_OUT, 'no-picture': null,
+  blurry: 'That one was blurred. Hold it still for a moment.', 'same-view': 'That looks like the last view. Turn it a little more.',
+  // v6.8.8 D2: what happened, not "your hand": only what was already on the desk was at the hand
+  'nothing-new': 'I saw only what was already on the desk there, nothing new in your hand.' };
+/** Why a capture ended: no new view for CAPTURE_IDLE_MS (CAPTURE_RAISE_IDLE_MS before the first) / every view it can
+ *  hold was kept / the hand held nothing CAPTURE_RELEASED_TRIES tries in a row / no hand in the picture for
+ *  CAPTURE_GONE_MS / Ty discarded it / the run stopped. */
+export type CaptureEnd = 'idle' | 'full' | 'released' | 'hand-gone' | 'discarded' | 'stopped';
+/** A capture from the hand, in progress. It owns its views until it ends: `front` (the first kept), `sides` (round),
+ *  `over` (turned over). `number`: this run's captures counted from 1 (what the preview and the records call it);
+ *  `sense`: LocAI Senses' own id for it, once known. `why`: why the last try kept nothing (null once a view is kept);
+ *  `tried`, `kept`, `missed`: its tries so far. `following`: LocAI Senses follows a hand that holds something;
+ *  `handLost`: the followed hand left the picture and is not back. `quietSince`: when this step began or last kept a
+ *  view. `notHeld`: tries in a row in which no hand held anything. */
+export interface CaptureState { number: number; sense: number | null; step: CaptureStep; why: DeskSideReason | null; since: number; tried: number; kept: number; missed: Partial<Record<DeskSideReason, number>>; by: 'button' | 'key'; quietSince: number;
+  front: ReplicaSide | null; sides: ReplicaSide[]; over: ReplicaSide[]; following: boolean; handLost: boolean; lost: number; handsAtStart: number; notHeld: number; notHeldAll: number; followed: boolean }
+/** The prompt showing for a capture. */
+export const captureLine = (c: Pick<CaptureState, 'step' | 'following'>): string => c.step === 'raise' && !c.following ? CAPTURE_HOLD_UP : CAPTURE_LINES[c.step];
+/** The dots under the prompt: views kept in this step's set, and how many are wanted. */
+export function captureDots(c: Pick<CaptureState, 'step' | 'sides' | 'over'>): { kept: number; wanted: number } {
+  return c.step === 'raise' ? { kept: 0, wanted: 1 } : c.step === 'round' ? { kept: Math.min(c.sides.length, ROUND_MAX), wanted: ROUND_MAX } : { kept: Math.min(c.over.length, OVER_MAX), wanted: OVER_MAX };
 }
+/** The view a capture kept last (shown small beside the dots), or null before the first. */
+export const captureNewest = (c: Pick<CaptureState, 'front' | 'sides' | 'over'>): ReplicaSide | null => c.over[c.over.length - 1] ?? c.sides[c.sides.length - 1] ?? c.front;
+/** Why a capture that kept nothing made no copy, in one line. */
+export function noCopyLine(c: Pick<CaptureState, 'followed' | 'missed'>): string {
+  if (!c.followed) return 'No copy was made: I never saw anything in your hand.';
+  const top = (Object.entries(c.missed) as Array<[DeskSideReason, number]>).sort((a, b) => b[1] - a[1])[0]?.[0], line = top ? SIDE_REASON_LINES[top] : null;
+  return `No copy was made: no view was kept.${line ? ` ${line}` : ''}`;
+}
+/** LocAI Senses' ids for captures from the hand are above this (DeskMemory.swift DESK_HELD_ID_MIN): never a desk
+ *  object's id (1 on), a pointed object's (100001 on) or a kept view's (200001 on). */
+export const CAPTURE_ID_MIN = 300000;
+/** What LocAI Senses says about a capture with each analysed frame (HandPoseModule.swift `held`). */
+export interface HeldStatus { object: number; following: boolean; lost: number; views: number }
+/** One try at a view, as LocAI Senses reports it (deskProtocol DeskSideInfo; only what a capture reads). */
+export interface CaptureTry { object: number; side: number; found: boolean; reason?: DeskSideReason | null; held?: boolean; following?: boolean }
 
 export interface ReplicaSide { png: Uint8Array; dataUri: string; width: number; height: number; /** what the launcher knows this cut-out by; null for one put back from keeping */ sha256: string | null }
 export interface Callout { id: string; label: string; kind: 'text' | 'part' }
 export type ReplicaLook =
   | { phase: 'none' }
-  | { phase: 'looking' }                       // the still is on its way to TAI, or he is answering
+  | { phase: 'looking' }                       // the still is on its way to TIA, or she is answering
   | { phase: 'answered' }
   | { phase: 'unavailable' | 'failed'; detail: string };
 export interface Replica {
-  id: string; front: ReplicaSide; back: ReplicaSide | null; showing: 'front' | 'back';
-  /** D5: closer views of a picked-up object (at most SIDES_MAX); `sideIndex` is the view shown in [front, ...sides, back?]
-   *  (0 the front); `sidesOpen`: LocAI Senses may still add views (the pick-up's window); `sidesWhy`: why the last try
-   *  in this window found nothing (null once a view is added); `liftedBy`: how it lifted (null for one put back from keeping) */
-  sides: ReplicaSide[]; sideIndex: number; sidesOpen: boolean; sidesWhy: DeskSideReason | null; liftedBy: LiftVia | null;
+  /** `showing`: which set of the turntable is showing: 'front' the round set, 'back' the turned-over set */
+  id: string; front: ReplicaSide; showing: 'front' | 'back';
+  /** v6.8.8 D1, the turntable. `sides`: the views kept while the object was raised and turned, in capture order (at
+   *  most ROUND_MAX); the round set is [front, ...sides] and `sideIndex` is the one shown in it. `over`: the views
+   *  kept after it was turned over (at most OVER_MAX; a kept object's other side is the first), `overIndex` the one
+   *  shown. `liftedBy`: how it lifted (null for one captured from the hand or put back from keeping). */
+  sides: ReplicaSide[]; sideIndex: number; over: ReplicaSide[]; overIndex: number; liftedBy: LiftVia | null;
   /** With only one view, "the other side" of the copy is that picture mirrored left to right (the flip toggles it). */
   mirrored: boolean;
   /** centre on the stage, 0–1 of its width and height; scale 1 is the resting size; rotation in degrees */
   x: number; y: number; scale: number; rotation: number;
-  name: string | null; notes: string | null; callouts: Callout[]; look: ReplicaLook; origin: 'lift' | 'kept'; liftedAt: number;
-  /** the desk object it is a copy of (its number tag), or null for one put back from keeping */ objectNumber: number | null;
+  name: string | null; notes: string | null; callouts: Callout[]; look: ReplicaLook;
+  /** `lift`: a copy of a desk object, from its picture at rest. `capture` (v6.8.8 D1R): made from the views of a capture
+   *  from the hand. `kept`: put back from a kept object. */
+  origin: 'lift' | 'capture' | 'kept'; liftedAt: number;
+  /** the desk object it is a copy of (its number tag); null for one captured from the hand or put back from keeping */ objectNumber: number | null;
+  /** v6.8.8 D1R: which of this run's captures made it (from 1); absent for any other copy */ captureNumber?: number;
   /** its still came from the close-up camera (the iPhone): that picture is the inset while it is enlarged */ closeUp: boolean;
 }
 export interface ReplicaMoment { id: string; box: LiftBox; side: 'front' | 'back'; at: number }
@@ -95,36 +160,61 @@ export interface ReplicaState {
   closeUp: { id: string; label: string; standby: 'off' | 'warm' | 'on-demand' } | null;
   /** The shelf copy an open hand rests over (it highlights: closing the hand there brings it back), or null. */
   shelfHover: string | null;
+  /** v6.8.8 D1R: the capture from the hand in progress, or null */
+  capture: CaptureState | null;
+  /** the capture that last made a copy, said on the preview until the copy is turned, another capture starts or it leaves */
+  captured: { replicaId: string; views: number } | null;
+  /** v6.8.8 D1R: the camera is running (a run is on and it is not a replayed clip): a capture can be started */
+  live: boolean;
+  /** v6.8.8 D1R: one line on the preview about the last capture that made no copy (or could not start), until the next starts */
+  note: string | null;
 }
 export type LiftVia = 'pickup' | 'point-hold' | 'button';
 export type LiftOutcome = 'lifted' | 'nothing' | 'busy';
-/** What the Desk Lab hands over so TAI can look: the conversation's own "say this" and whether he can look right now. */
-export interface ReplicaTai { /** null when TAI can look now; otherwise one plain line saying why not */ unavailable(): string | null; ask(text: string): Promise<unknown> | void }
+/** What the Desk Lab hands over so TIA can look: the conversation's own "say this" and whether she can look right now. */
+export interface ReplicaTai { /** null when TIA can look now; otherwise one plain line saying why not */ unavailable(): string | null; ask(text: string): Promise<unknown> | void }
 type RecordName = keyof DeskRecords | 'replica-standby' | 'replica-look';
 export interface ReplicaStageDeps {
   lift?: typeof liftKnownObject; standby?: typeof liftStandby; release?: typeof liftRelease; look?: typeof liftLook;
   show?: typeof showCapture; confirm?: typeof confirmLook; discard?: typeof discardLook;
+  /** Ty's switch "Let TIA see the desk while the Desk Lab is on" (default: the stored setting). */
+  allowed?: () => boolean;
   /** Text Apple Vision reads on the cut-out (lines), asked with Ty's first question about an enlarged copy. */
   readText?: (dataUri: string) => Promise<string[]>;
   /** One numbers-and-flags record per standby, lift, first use of a gesture, hold and look (no picture, no text). */
   record?: (event: RecordName, metrics: Record<string, number | boolean>) => void;
   now?: () => number; cue?: () => void; aspect?: () => number; momentMs?: number;
-  /** D11: Ty opened his hand and left the copy here (the Desk Lab checks whether that is on TAI: handing it to him). */
+  /** D11: Ty opened his hand and left the copy here (the Desk Lab checks whether that is on TIA: handing it to her). */
   onDrop?: (rep: Replica) => void;
-  /** D11: a look at this copy was armed for TAI by `ask` (the Desk Lab flashes, and writes it to TAI Activity). */
+  /** D11: a look at this copy was armed for TIA by `ask` (the Desk Lab flashes, and writes it to TAI Activity). */
   onLook?: (rep: Replica) => void;
+  /** v6.8.8 D1R: start or end LocAI Senses' capture from the hand (deskLab.deskCapture). On answers with its id. */
+  capture?: (on: boolean) => Promise<{ object?: number } | null | undefined | void> | void;
+  /** D1 correction: a capture's step began: its prompt, once (the Desk Lab speaks it when a voice session is on). */
+  say?: (text: string, step: CaptureStep) => void;
 }
 
-const EMPTY: ReplicaState = { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null, shelfHover: null };
+const EMPTY: ReplicaState = { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null, shelfHover: null, capture: null, captured: null, live: false, note: null };
 const NO_GESTURE = { grab: false, grabPinch: false, grabFist: false, move: false, turn: false, twoHand: false, resize: false, enlarged: false, drop: false, dock: false, shovePush: false, shoveSwipe: false, hover: false, flip: false, fromShelf: false };
 const clamp = (n: number, lo = 0.04, hi = 0.96) => Math.max(lo, Math.min(hi, n));
-/** Every view of a copy, in the order "Next side" shows them: the front, the closer views, the back (kept objects). */
-export const replicaViews = (r: Replica): ReplicaSide[] => [r.front, ...r.sides, ...(r.back ? [r.back] : [])];
-/** The view of a copy shown now. */
-export const shownSide = (r: Replica): ReplicaSide => replicaViews(r)[r.sideIndex] ?? r.front;
+/** The set of a copy's turntable that is showing, in capture order: the round set (the front first), or the turned-over set. */
+export const replicaViews = (r: Replica): ReplicaSide[] => r.showing === 'back' && r.over.length ? r.over : [r.front, ...r.sides];
+/** The view of a copy shown now (what Ty sees, and what TIA looks at). */
+export const shownSide = (r: Replica): ReplicaSide => (r.showing === 'back' && r.over.length ? r.over[r.overIndex] : [r.front, ...r.sides][r.sideIndex]) ?? r.front;
+/** Where the turntable is: view `index` (from 1) of `of` in the set showing, `over` when that is the turned-over set, and how many views the copy has in all. */
+export function turntableOf(r: Replica): { index: number; of: number; over: boolean; views: number; hasOver: boolean } {
+  const over = r.showing === 'back' && r.over.length > 0;
+  return { index: 1 + (over ? Math.min(r.overIndex, r.over.length - 1) : Math.min(r.sideIndex, r.sides.length)), of: over ? r.over.length : 1 + r.sides.length, over, views: 1 + r.sides.length + r.over.length, hasOver: r.over.length > 0 };
+}
+/** One plain line for the stage: how many views and which one. */
+export function turntableLine(r: Replica): string {
+  const t = turntableOf(r);
+  if (t.views === 1) return 'One view';
+  return `View ${t.index} of ${t.of}${t.over ? ' · turned over' : ''}${t.hasOver ? ` · ${t.views} views in all` : ''}`;
+}
 let ids = 0;
 
-/** TAI's first answer → a short name and the parts he names. Lenient: no name is better than a wrong one. */
+/** TIA's first answer → a short name and the parts she names. Lenient: no name is better than a wrong one. */
 export function readAnswer(text: string): { name: string | null; parts: string[] } {
   const clean = text.replace(/\s+/g, ' ').trim();
   const first = (clean.split(/(?<=[.!?])\s/)[0] ?? '').replace(/^(?:name\s*:\s*)/i, '')
@@ -144,7 +234,12 @@ export class ReplicaStage {
   private tai: ReplicaTai | null = null;
   private deskCamera: string | null = null;
   private momentTimer: ReturnType<typeof setTimeout> | null = null;
-  private sidesTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** degrees of the rotate gesture not yet spent on a step of the turntable */
+  private turnCarry = 0;
+  /** v6.8.8 D1R: captures started in this run; the highest LocAI Senses id of a capture that has ended (a late try of
+   *  an ended capture is never counted for the next); hands in the last frame; since when no hand has been in view. */
+  private captures = 0; private endedSense = CAPTURE_ID_MIN; private lastHands = 0; private goneSince: number | null = null;
+
   private lookOp = 0;
   private lookFor: string | null = null;   // the replica the current look operation belongs to
   private unsubLook: (() => void) | null = null;
@@ -171,11 +266,11 @@ export class ReplicaStage {
   /* ── the run ── */
   /** A Desk Lab run started on `deskCamera`. The iPhone is held ready only when Ty chose it AND turned "keep it ready"
    *  on (`standby` 'warm'); frames are dropped in Senses. Copies themselves come from the desk webcam's at-rest picture. */
-  runStarted(deskCamera: string, closeUp: { id: string; label: string } | null, standby: 'warm' | 'on-demand' = 'on-demand') {
-    this.deskCamera = deskCamera; this.gen++;
+  runStarted(deskCamera: string, closeUp: { id: string; label: string } | null, standby: 'warm' | 'on-demand' = 'on-demand', camera = true) {
+    this.deskCamera = deskCamera; this.gen++; this.captures = 0; this.endedSense = CAPTURE_ID_MIN; this.lastHands = 0; this.goneSince = null;
     this.unsubLook ??= subscribeLook(s => this.onLook(s));
-    if (!closeUp || closeUp.id === deskCamera) { this.set({ closeUp: null }); return; }
-    this.set({ closeUp: { ...closeUp, standby: standby === 'warm' ? 'off' : 'on-demand' } });
+    if (!closeUp || closeUp.id === deskCamera) { this.set({ closeUp: null, live: camera }); return; }
+    this.set({ live: camera, closeUp: { ...closeUp, standby: standby === 'warm' ? 'off' : 'on-demand' } });
     if (standby !== 'warm') this.record('replica-standby', { warm: false, onDemand: true, standbyMs: -1 });
     else this.wantStandby = true;
   }
@@ -190,11 +285,11 @@ export class ReplicaStage {
   }
   /** The run stopped: the close-up camera is released and every replica goes (nothing was saved). */
   clear() {
+    this.endCapture('stopped');
     this.gen++; this.deskCamera = null; this.wantStandby = false;
     if (this.st.closeUp) void (this.deps.release ?? liftRelease)();
     this.dropLook(); this.unsubLook?.(); this.unsubLook = null;
     if (this.momentTimer) clearTimeout(this.momentTimer); this.momentTimer = null;
-    for (const t of this.sidesTimers.values()) clearTimeout(t); this.sidesTimers.clear();
     this.tracker.reset(); this.grab = null; this.cursor = null; this.st = EMPTY; for (const f of [...this.fns]) f();
   }
   /** Is a copy being held, turned or shown enlarged? Then the desk shows no selection borders and no lift hints (D7). */
@@ -222,9 +317,8 @@ export class ReplicaStage {
     const side: ReplicaSide = { png: r.png, dataUri: r.dataUri, width: r.width, height: r.height, sha256: r.sha256 };
     const box = opts.mirror ? { ...o.box, x: 1 - o.box.x - o.box.w } : o.box, current = this.st.stage;
     if (this.st.expanded) this.collapse();
-    const rep: Replica = { id: `replica-${++ids}`, front: side, back: null, showing: 'front', sides: [], sideIndex: 0, sidesOpen: via === 'pickup', sidesWhy: null, liftedBy: via, mirrored: false, x: clamp(box.x + box.w / 2), y: clamp(box.y + box.h / 2), scale: 1, rotation: 0, name: o.name, notes: null, callouts: [], look: { phase: 'none' }, origin: 'lift', liftedAt: this.now(), closeUp: false, objectNumber: o.number };
+    const rep: Replica = { id: `replica-${++ids}`, front: side, showing: 'front', sides: [], sideIndex: 0, over: [], overIndex: 0, liftedBy: via, mirrored: false, x: clamp(box.x + box.w / 2), y: clamp(box.y + box.h / 2), scale: 1, rotation: 0, name: o.name, notes: null, callouts: [], look: { phase: 'none' }, origin: 'lift', liftedAt: this.now(), closeUp: false, objectNumber: o.number };
     this.set({ stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, loupe: null });
-    if (rep.sidesOpen) this.sidesTimer(rep.id);
     this.moment(rep.id, box, 'front'); this.deps.cue?.();
     return done(r, 'lifted', { line: null });
   }
@@ -236,14 +330,21 @@ export class ReplicaStage {
 
   /* ── handling with the hands ── */
   /** Every analysed frame while the run is on. Without a replica on the stage it only places the hand cursor. */
-  frame(f: HandsFrame, o: { armed: boolean; mirror: boolean; sensitivity: number; aspect?: number; away?: { x: number; y: number } }, now = this.now()) {
+  frame(f: HandsFrame & { held?: HeldStatus }, o: { armed: boolean; mirror: boolean; sensitivity: number; aspect?: number; away?: { x: number; y: number } }, now = this.now()) {
     if (this.wantStandby) { this.wantStandby = false; void this.warmUp(); }
+    this.lastHands = f.hands.length;
+    this.captureTick(now, f.held);
     // Active with a copy on the stage, or with one on the shelf (a hand may close over it to bring it back).
-    const rep0 = this.st.stage, active = o.armed && (!!rep0 || this.st.shelf.length > 0) && !this.st.busy;
+    // Not during a capture: the hand in view then holds the real object, closed. Read as handling, it would grab,
+    // turn or shove a copy away.
+    const rep0 = this.st.stage, active = o.armed && (!!rep0 || this.st.shelf.length > 0) && !this.st.busy && !this.st.capture;
     // Where the copy is, as shown, and how far a hand may be from its middle and still be "on" it (generous: Ty reaches for it).
     const copy = rep0 ? { x: this.st.expanded ? 0.5 : rep0.x, y: this.st.expanded ? 0.5 : rep0.y, r: Math.max(0.14, replicaWidth(rep0, this.st.expanded) * 0.75) } : null;
     const r = this.tracker.update(f, { active, mirror: o.mirror, sensitivity: o.sensitivity, copy, aspect: o.aspect, away: o.away, shelf: this.st.shelf.length }, now);
     this.cursor = r.cursor;
+    // v6.8.8 D2: every open-hand move that started on the copy, fired or not (numbers only)
+    for (const t of r.shoves) this.record('desk-shove', { fired: t.fired !== null, push: t.fired === 'push', swipe: t.fired === 'swipe', distance: t.distance, speed: t.speed, angle: t.angle, stayedOpen: t.stayedOpen, notOpen: t.notOpen,
+      failedDistance: t.failed === 'distance', failedSpeed: t.failed === 'speed', failedDirection: t.failed === 'direction', failedNotOpen: t.failed === 'not-open', awayFromHands: t.awayFromHands, awayVsCornersDeg: t.awayVsCornersDeg });
     for (const e of r.events) this.onGesture(e, r, f.hands.length === 2, now);
     if (r.mode === 'hover' && this.st.mode !== 'hover' && now - this.hoverAt > 5000) { this.hoverAt = now; this.record('replica-gesture', { ...NO_GESTURE, hover: true, twoHandsInView: f.hands.length === 2 }); }
     if (r.mode === 'turning' && this.grab && !this.grab.seen.has('twoHand')) { this.grab.seen.add('twoHand'); this.record('replica-gesture', { ...NO_GESTURE, twoHand: true, twoHandsInView: true }); }
@@ -273,26 +374,65 @@ export class ReplicaStage {
       this.record('replica-gesture', { ...NO_GESTURE, drop: e.type === 'drop', dock: e.type === 'dock', twoHandsInView: two });
       // pinch against fist: how well the closed shape that grabbed was read while the copy was carried
       const g = this.grab;
-      if (g) this.record('desk-hold', { pinch: g.shape === 'pinch', fist: g.shape === 'fist', held: r.hold[g.shape].held - g.held, missed: r.hold[g.shape].missed - g.missed, ms: Math.round(now - g.at) });
+      // v6.8.8 D2: how it was let go: the hand read open, or not seen for HOLD_LOST_MS (`whileClosed`: its last reading was closed)
+      if (g) this.record('desk-hold', { pinch: g.shape === 'pinch', fist: g.shape === 'fist', held: r.hold[g.shape].held - g.held, missed: r.hold[g.shape].missed - g.missed, ms: Math.round(now - g.at),
+        dock: e.type === 'dock', byOpen: e.type === 'drop' && e.by === 'open', byLost: e.type === 'drop' && e.by === 'lost', whileClosed: e.type === 'drop' && e.by === 'lost' && e.closed === true });
       this.grab = null;
     }
-    this.apply(e);
+    this.apply(e, 'gesture');
     if (e.type === 'drop' && this.st.stage) { try { this.deps.onDrop?.(this.st.stage); } catch { /* handing over never breaks handling */ } }
   }
-  apply(e: Exclude<ReplicaEvent, { type: 'unshelve' }> | { type: 'loupe'; on: boolean }) {
+  /** `by`: the hands did it, or a button (the mouse). `step`: the turntable's Previous / Next view buttons. */
+  apply(e: Exclude<ReplicaEvent, { type: 'unshelve' }> | { type: 'loupe'; on: boolean } | { type: 'step'; dir: 1 | -1 }, by: 'gesture' | 'button' = 'button') {
     const rep = this.st.stage;
     if (!rep) return;
     if (e.type === 'move') { if (!this.st.expanded) this.patchReplica(rep.id, { x: clamp(rep.x + e.dx), y: clamp(rep.y + e.dy) }); }
-    else if (e.type === 'rotate') this.patchReplica(rep.id, { rotation: Math.round(((rep.rotation + e.degrees) % 360) * 10) / 10 });
+    else if (e.type === 'step') this.step(rep, e.dir, by, true);
+    else if (e.type === 'rotate') {
+      // The turntable: with more than one view in the set showing, turning steps through them (TURN_STEP_DEG a view);
+      // a copy with one view turns in the plane, as it always did.
+      if (replicaViews(rep).length > 1) {
+        this.turnCarry += e.degrees;
+        while (Math.abs(this.turnCarry) >= TURN_STEP_DEG) { const dir = this.turnCarry > 0 ? 1 : -1; this.turnCarry -= dir * TURN_STEP_DEG; const now = this.st.stage; if (now) this.step(now, dir, by); }
+      } else this.patchReplica(rep.id, { rotation: Math.round(((rep.rotation + e.degrees) % 360) * 10) / 10 });
+    }
     else if (e.type === 'scale') this.resize(rep, rep.scale * e.factor);
     else if (e.type === 'loupe') this.set({ loupe: e.on ? { x: this.st.expanded ? 0.5 : rep.x, y: this.st.expanded ? 0.5 : rep.y, u: 0.5, v: 0.5 } : null });
-    else if (e.type === 'flip') {   // "Next side": front → side 1 → … → (back) → front; one view: its mirror image is the other side
-      const views = replicaViews(rep);
-      if (views.length > 1) { const next = (rep.sideIndex + 1) % views.length; this.patchReplica(rep.id, { sideIndex: next, mirrored: false, showing: rep.back && next === views.length - 1 ? 'back' : 'front' }); }
+    else if (e.type === 'flip') {   // the turned-over set and back; with none, the picture's mirror image stands in for the other side
+      this.turnCarry = 0;
+      if (this.st.captured) this.set({ captured: null });
+      if (rep.over.length) { this.patchReplica(rep.id, { showing: rep.showing === 'back' ? 'front' : 'back', mirrored: false }); this.recordTurn(rep.id, by, true); }
       else this.patchReplica(rep.id, { mirrored: !rep.mirrored });
     }
     else if (e.type === 'dock') this.dock();
     else if (e.type === 'dismiss') this.dismiss(rep.id);
+  }
+  /** One step of the turntable. The rotate gesture goes round and round the set that is showing. `through` (v6.8.8
+   *  D1R: the arrow keys and the previous / next buttons): every view in turn, the round set and then the turned-over
+   *  set, so all of them can be reached without a gesture. */
+  private step(rep: Replica, dir: 1 | -1, by: 'gesture' | 'button', through = false) {
+    if (through && rep.over.length) {
+      const round = 1 + rep.sides.length, all = round + rep.over.length, wasOver = rep.showing === 'back';
+      const to = ((wasOver ? round + Math.min(rep.overIndex, rep.over.length - 1) : Math.min(rep.sideIndex, rep.sides.length)) + dir + all) % all, over = to >= round;
+      if (this.st.captured) this.set({ captured: null });
+      this.turnCarry = 0;
+      this.patchReplica(rep.id, over ? { showing: 'back', overIndex: to - round, mirrored: false } : { showing: 'front', sideIndex: to, mirrored: false });
+      this.recordTurn(rep.id, by, over !== wasOver);
+      return;
+    }
+    const n = replicaViews(rep).length;
+    if (n < 2) return;
+    if (this.st.captured) this.set({ captured: null });
+    if (rep.showing === 'back' && rep.over.length) this.patchReplica(rep.id, { overIndex: (rep.overIndex + dir + n) % n, mirrored: false });
+    else this.patchReplica(rep.id, { sideIndex: (rep.sideIndex + dir + n) % n, mirrored: false });
+    this.recordTurn(rep.id, by, false);
+  }
+  /** One `desk-turntable` row: where the turntable is after a step or a turn-over (numbers and flags only). */
+  private recordTurn(id: string, by: 'gesture' | 'button', flip: boolean) {
+    const r = [this.st.stage, ...this.st.shelf].find(x => x?.id === id);
+    if (!r) return;
+    const t = turntableOf(r);
+    this.record('desk-turntable', { number: r.captureNumber ?? r.objectNumber ?? -1, index: t.index, of: t.of, views: t.views, over: t.over, flip, byGesture: by === 'gesture', byButton: by === 'button', kept: r.origin === 'kept', captured: r.origin === 'capture' });
   }
   /** Two hands stretch or squeeze it. Past ENLARGE_AT it is enlarged for Ty to see; under RETURN_AT it returns. */
   private resize(rep: Replica, to: number) {
@@ -313,7 +453,7 @@ export class ReplicaStage {
     if (!rep) return;
     if (this.st.shelf.length >= SHELF_MAX) { this.set({ line: SHELF_FULL }); return; }
     if (this.st.expanded) this.collapse();
-    this.set({ stage: null, shelf: [...this.st.shelf, rep], loupe: null, line: null });
+    this.set({ stage: null, shelf: [...this.st.shelf, rep], loupe: null, line: null, captured: null });
   }
   /** Bring a docked replica back to the stage (the one there, if any, takes its place on the shelf). */
   undock(id: string, at?: { x: number; y: number }) {
@@ -329,18 +469,18 @@ export class ReplicaStage {
     this.set({ stage: rep, shelf: this.st.stage ? [...rest, this.st.stage] : rest, loupe: null, line: null, shelfHover: null });
   }
   dismiss(id: string) {
-    if (this.st.stage?.id === id) { if (this.st.expanded) this.collapse(); this.set({ stage: null, loupe: null, moment: null, inset: null, line: null }); }
+    if (this.st.stage?.id === id) { if (this.st.expanded) this.collapse(); this.set({ stage: null, loupe: null, moment: null, inset: null, line: null, captured: null }); }
     else this.set({ shelf: this.st.shelf.filter(r => r.id !== id) });
   }
 
-  /* ── enlarge: for Ty to see. TAI does not look unless Ty asks with one of the panel's buttons. ── */
+  /* ── enlarge: for Ty to see. TIA does not look unless Ty asks with one of the panel's buttons. ── */
   expand() {
     const rep = this.st.stage;
     if (!rep || this.st.expanded) return;
     if (rep.scale < ENLARGE_AT) this.patchReplica(rep.id, { scale: ENLARGE_AT });
     this.set({ expanded: true, loupe: null, line: null });
   }
-  /** Shrink it back. A look that TAI hasn't taken yet is withdrawn. */
+  /** Shrink it back. A look that TIA hasn't taken yet is withdrawn. */
   collapse() {
     if (!this.st.expanded) return;
     const rep = this.st.stage;
@@ -350,55 +490,154 @@ export class ReplicaStage {
   }
   private side(rep: Replica) { return shownSide(rep); }
 
-  /* ── more sides (D5, Desk Checkpoint 2) ── */
-  private copyOf(objectNumber: number) { return [this.st.stage, ...this.st.shelf].find(r => r?.origin === 'lift' && r.objectNumber === objectNumber) ?? null; }
-  /** LocAI Senses found a closer view of a picked-up object (`pictureId`: its `side`). It is added to that object's copy,
-   *  wherever it is, up to SIDES_MAX. Returns the copy's views now (the at-rest picture included), or null when it was
-   *  not added (no copy of that object, already SIDES_MAX, or the picture could not be fetched). */
-  async addSide(objectNumber: number, pictureId: number): Promise<number | null> {
-    const gen = this.gen, rep0 = this.copyOf(objectNumber);
-    if (!rep0 || rep0.sides.length >= SIDES_MAX) return null;
-    const r = await (this.deps.lift ?? liftKnownObject)(pictureId);
-    const rep = gen === this.gen ? this.copyOf(objectNumber) : null;
-    if (!rep || !r.found || rep.sides.length >= SIDES_MAX) return null;
-    const sides = [...rep.sides, { png: r.png, dataUri: r.dataUri, width: r.width, height: r.height, sha256: r.sha256 }];
-    // the back (kept objects) stays last: a view shown after the new side moves along with it
-    const sideIndex = rep.sideIndex > rep.sides.length ? rep.sideIndex + 1 : rep.sideIndex;
-    this.patchReplica(rep.id, { sides, sideIndex, sidesWhy: null, ...(sides.length >= SIDES_MAX ? { sidesOpen: false } : {}) });
-    return 1 + sides.length;
+  /* ── capture from the hand (v6.8.8 D1R) ── */
+  /** Start a capture of what Ty is holding. Nothing has to be selected, lifted or enlarged: it is tied to no desk object
+   *  and no copy. LocAI Senses starts following the hand that holds something and trying views of it; the preview
+   *  prompts one step at a time. False when one cannot start (the camera is not running, one is on already, or the
+   *  stage and the shelf are both full: then the preview says so). */
+  startCapture(by: 'button' | 'key' = 'button'): boolean {
+    if (!this.st.live || this.st.capture || this.st.busy) return false;
+    if (this.st.stage && this.st.shelf.length >= SHELF_MAX) { this.set({ note: CAPTURE_SHELF_FULL }); return false; }
+    if (this.st.expanded) this.collapse();   // an enlarged copy would cover the hand
+    const now = this.now(), number = ++this.captures, gen = this.gen;
+    const c: CaptureState = { number, sense: null, step: 'raise', why: null, since: now, tried: 0, kept: 0, missed: {}, by, quietSince: now, front: null, sides: [], over: [],
+      following: false, handLost: false, lost: 0, handsAtStart: this.lastHands, notHeld: 0, notHeldAll: 0, followed: false };
+    this.goneSince = null;
+    this.set({ capture: c, captured: null, note: null, line: null, loupe: null });
+    // LocAI Senses answers with its own id for this capture: tries are counted for it by that id
+    void Promise.resolve(this.deps.capture?.(true)).then(r => {
+      const object = r && typeof r.object === 'number' ? r.object : 0, now = this.st.capture;
+      if (gen !== this.gen || object <= 0) return;
+      if (now && now.number === number) { if (now.sense == null) this.set({ capture: { ...now, sense: object } }); }
+      else this.endedSense = Math.max(this.endedSense, object);
+    }).catch(() => undefined);
+    this.sayStep(c);
+    return true;
   }
-  /** How many views the copy of an object has (the at-rest picture included); 0 without a copy. */
-  sidesOf(objectNumber: number): number { const r = this.copyOf(objectNumber); return r ? 1 + r.sides.length : 0; }
-  /** A try at a closer view of this object found nothing: its copy's panel says why while views can still come. */
-  sideMissed(objectNumber: number, why: DeskSideReason | null) { const r = this.copyOf(objectNumber); if (r && r.sidesOpen && r.sidesWhy !== why) this.patchReplica(r.id, { sidesWhy: why }); }
-  /** The object was picked up while its copy (lifted with the button or by pointing) was already out: views may come now. */
-  openSides(objectNumber: number) {
-    const r = this.copyOf(objectNumber);
-    if (!r || r.sidesOpen || r.sides.length >= SIDES_MAX) return;
-    this.patchReplica(r.id, { sidesOpen: true, sidesWhy: null }); this.sidesTimer(r.id);
+  private sayStep(c: CaptureState) { try { this.deps.say?.(captureLine(c), c.step); } catch { /* a spoken prompt never breaks a capture */ } }
+  /** The capture a try or a status from LocAI Senses belongs to: the one that is on, when the id is its own (or, before
+   *  LocAI Senses' answer is in, newer than every capture that has ended: then it is taken as its own). */
+  private captureFor(object: number): CaptureState | null {
+    const c = this.st.capture;
+    if (!c || !(c.sense == null ? object > this.endedSense : object === c.sense)) return null;
+    if (c.sense != null) return c;
+    const known = { ...c, sense: object };
+    this.set({ capture: known });
+    return known;
   }
-  private sidesTimer(id: string) {
-    const old = this.sidesTimers.get(id); if (old) clearTimeout(old);
-    this.sidesTimers.set(id, setTimeout(() => { this.sidesTimers.delete(id); this.closeSidesOf(id); }, SIDES_WINDOW_MS));
+  /** Every analysed frame. What LocAI Senses says about the followed hand goes to the preview; a step with no new view
+   *  for CAPTURE_IDLE_MS moves on by itself ("Turn it round" to "Turn it over"; after "Turn it over" the capture ends);
+   *  "Raise it" waits for its first view, CAPTURE_RAISE_IDLE_MS at most; with a view kept and no hand in the picture
+   *  for CAPTURE_GONE_MS it ends. */
+  private captureTick(now: number, held?: HeldStatus) {
+    let c = this.st.capture;
+    if (!c) return;
+    if (held) {
+      const mine = this.captureFor(held.object);
+      if (mine) {
+        c = mine;
+        const handLost = !held.following && (c.handLost || held.lost > c.lost);
+        if (held.following !== c.following || handLost !== c.handLost || held.lost !== c.lost) { c = { ...c, following: held.following, followed: c.followed || held.following, handLost, lost: held.lost }; this.set({ capture: c }); }
+      }
+    }
+    this.goneSince = this.lastHands > 0 ? null : this.goneSince ?? now;
+    if (c.kept > 0 && this.goneSince != null && now - this.goneSince >= CAPTURE_GONE_MS) { this.endCapture('hand-gone'); return; }
+    if (now - c.quietSince < (c.step === 'raise' ? CAPTURE_RAISE_IDLE_MS : CAPTURE_IDLE_MS)) return;
+    if (c.step === 'round') this.toStep(c, 'over', now); else this.endCapture('idle');
   }
-  /** No more views will come for this object's copy (it was set down again). */
-  closeSides(objectNumber: number) { const r = this.copyOf(objectNumber); if (r) this.closeSidesOf(r.id); }
-  private closeSidesOf(id: string) {
-    const t = this.sidesTimers.get(id); if (t) { clearTimeout(t); this.sidesTimers.delete(id); }
-    if ([this.st.stage, ...this.st.shelf].some(r => r?.id === id && r.sidesOpen)) this.patchReplica(id, { sidesOpen: false, sidesWhy: null });
+  private toStep(c: CaptureState, step: CaptureStep, now: number) {
+    const next: CaptureState = { ...c, step, why: null, quietSince: now };
+    this.set({ capture: next });
+    this.sayStep(next);
   }
+  /** The capture ends: LocAI Senses stops trying, one `desk-capture` row says what it kept and why not, and, with at
+   *  least one view kept (and not discarded), the copy is made from the views and put on the stage with its turntable;
+   *  the copy there, if any, moves to the shelf. With none kept there is no copy and the preview says why. */
+  endCapture(why: CaptureEnd = 'idle') {
+    const c = this.st.capture;
+    if (!c) return;
+    if (c.sense != null) this.endedSense = Math.max(this.endedSense, c.sense);
+    void Promise.resolve(this.deps.capture?.(false)).catch(() => undefined);
+    // v6.8.8 D2: the hand that held the real object is still in view, often closed: it cannot grab, move or shove the
+    // new copy (or a shelf copy) until it has been read open once or has left the picture
+    if (why !== 'stopped') this.tracker.holdOff();
+    const front = why === 'discarded' || why === 'stopped' ? null : c.front, m = (k: DeskSideReason) => c.missed[k] ?? 0, views = c.front ? 1 + c.sides.length + c.over.length : 0;
+    if (front) {
+      const current = this.st.stage;
+      const rep: Replica = { id: `replica-${++ids}`, front, showing: 'front', sides: c.sides, sideIndex: 0, over: c.over, overIndex: 0, liftedBy: null, mirrored: false, x: 0.5, y: 0.55, scale: 1, rotation: 0,
+        name: null, notes: null, callouts: [], look: { phase: 'none' }, origin: 'capture', liftedAt: this.now(), closeUp: false, objectNumber: null, captureNumber: c.number };
+      this.turnCarry = 0;
+      this.set({ capture: null, stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, captured: { replicaId: rep.id, views }, note: null, loupe: null, line: null });
+      this.deps.cue?.();
+    } else this.set({ capture: null, captured: null, note: why === 'stopped' ? null : why === 'discarded' ? CAPTURE_DISCARDED : noCopyLine(c) });
+    this.record('desk-capture', { number: c.number, views, round: c.sides.length, over: c.over.length, tried: c.tried, kept: c.kept, ms: Math.round(this.now() - c.since), copy: !!front,
+      byButton: c.by === 'button', byKey: c.by === 'key', idle: why === 'idle', full: why === 'full', released: why === 'released', handGone: why === 'hand-gone', discarded: why === 'discarded', stopped: why === 'stopped',
+      handsAtStart: c.handsAtStart, followed: c.followed, lost: c.lost, notHeld: c.notHeldAll,
+      noForeground: m('no-foreground'), onlyHand: m('only-hand'), mostlyHand: m('mostly-hand'), tooSmall: m('too-small') + m('crop-too-small') + m('sliver'), tooBig: m('too-big'), blurry: m('blurry'), sameView: m('same-view'), noMask: m('no-mask') + m('no-picture'), nothingNew: m('nothing-new') });
+  }
+  /** Discard, always on the preview (the ✕, Escape): a capture in progress ends and keeps nothing; otherwise the copy on
+   *  the stage is let go (the same as "Let it go"). False when there was neither. */
+  discard(): boolean {
+    if (this.st.capture) { this.endCapture('discarded'); return true; }
+    const rep = this.st.stage;
+    if (!rep) return false;
+    this.dismiss(rep.id);
+    return true;
+  }
+  /** LocAI Senses kept a view of what the hand holds (`side`: the id its picture is held under). While that capture is
+   *  on, it becomes the capture's front (the first), joins the round set, or the turned-over set once the prompt is
+   *  "Turn it over". Returns the capture's views now and whether it went to the turned-over set, or null when it was not
+   *  added (not this capture's, the set is full, or the picture could not be fetched). */
+  async addView(t: CaptureTry): Promise<{ views: number; over: boolean; number: number } | null> {
+    const gen = this.gen, c0 = this.captureFor(t.object);
+    if (!c0) return null;
+    const r = await (this.deps.lift ?? liftKnownObject)(t.side);
+    const c = this.st.capture;
+    if (gen !== this.gen || !c || c.number !== c0.number || !r.found) return null;
+    const view: ReplicaSide = { png: r.png, dataUri: r.dataUri, width: r.width, height: r.height, sha256: r.sha256 }, over = !!c.front && c.step === 'over';
+    if (c.front && (over ? c.over.length >= OVER_MAX : c.sides.length >= ROUND_MAX)) return null;
+    // a kept view restarts the step's quiet time; the first one is the front and moves "Raise it" on to "Turn it round", a full round set to "Turn it over"
+    const at = this.now();
+    this.goneSince = null;   // a view was just kept: a hand was there
+    const next: CaptureState = { ...c, ...(!c.front ? { front: view } : over ? { over: [...c.over, view] } : { sides: [...c.sides, view] }), tried: c.tried + 1, kept: c.kept + 1, why: null, quietSince: at, notHeld: 0, following: true, followed: true, handLost: false };
+    this.set({ capture: next });
+    const views = 1 + next.sides.length + next.over.length;
+    if (next.over.length >= OVER_MAX) this.endCapture('full');
+    else if (!over && next.sides.length >= ROUND_MAX) this.toStep(next, 'over', at);
+    else if (c.step === 'raise') this.toStep(next, 'round', at);
+    return { views, over, number: c.number };
+  }
+  /** A try kept nothing: the preview says why. After a view was kept, CAPTURE_RELEASED_TRIES tries in a row in which
+   *  no hand held anything end the capture (Ty set it down or opened his hand). Returns the capture's number, or null
+   *  when the try was not this capture's. */
+  viewMissed(t: CaptureTry): number | null {
+    const c = this.captureFor(t.object);
+    if (!c) return null;
+    const why = t.reason ?? null, empty = t.held === false, notHeld = empty ? c.notHeld + 1 : 0;
+    const following = t.following ?? c.following;
+    this.set({ capture: { ...c, tried: c.tried + 1, why, missed: why ? { ...c.missed, [why]: (c.missed[why] ?? 0) + 1 } : c.missed, notHeld, notHeldAll: c.notHeldAll + (empty ? 1 : 0), following, followed: c.followed || following || t.held === true } });
+    if (c.kept > 0 && notHeld >= CAPTURE_RELEASED_TRIES) this.endCapture('released');
+    return c.number;
+  }
+  /** Is this a try of the capture that is on? (Its number, or null.) */
+  captureOf(object: number): number | null { return this.captureFor(object)?.number ?? null; }
+  /** The views a capture has so far (0 with none on). */
+  captureViews(): number { const c = this.st.capture; return c?.front ? 1 + c.sides.length + c.over.length : 0; }
   private dropLook() {
     if (this.lookFor && lookState().operationId === this.lookOp && ['confirming', 'armed'].includes(lookState().phase)) (this.deps.discard ?? discardLook)('owner');
     this.lookFor = null;
   }
-  /** Ty asks TAI about the enlarged replica (one of the panel's buttons, or a callout): one look, with that question. */
+  /** Ty asks TIA about the enlarged replica (one of the panel's buttons, or a callout): one look, with that question. */
   async ask(text: string) {
     const rep = this.st.stage;
     if (!rep || !this.st.expanded) return;
-    const side = this.side(rep), why = this.tai ? this.tai.unavailable() : 'Start a conversation with TAI and he can look at it.', first = !rep.notes;
+    const side = this.side(rep), why = this.tai ? this.tai.unavailable() : 'Start a conversation with TIA and she can look at it.', first = !rep.notes;
     const fail = (phase: 'unavailable' | 'failed', detail: string) => this.patchReplica(rep.id, { look: { phase, detail } });
+    // v6.8.8 U3 (3a). Cause: only the panel's buttons checked Ty's switch (DeskLab.tsx onAsk); a callout pressed on an
+    // enlarged copy (sayMore) came straight here and looked with the switch off. The check is here now, for every caller.
+    if (!(this.deps.allowed ?? deskSeeAllowed)()) { this.record('replica-look', { sent: false, unavailable: true, expanded: this.st.expanded, first, asked: true }); return fail('unavailable', SWITCH_OFF_LINE); }
     if (why) { this.record('replica-look', { sent: false, unavailable: true, expanded: this.st.expanded, first, asked: true }); return fail('unavailable', why); }
-    if (!side.sha256) return fail('unavailable', 'This copy came back from your kept objects, so TAI has the notes he made then.');
+    if (!side.sha256) return fail('unavailable', 'This copy came back from your kept objects, so TIA has the notes she made then.');
     this.patchReplica(rep.id, { look: { phase: 'looking' } });
     try {
       this.record('replica-look', { sent: true, unavailable: false, expanded: this.st.expanded, first, asked: true });
@@ -409,7 +648,7 @@ export class ReplicaStage {
       if (this.st.stage?.id !== rep.id || !this.st.expanded) { void discardCapture(capture.imageRef).catch(() => undefined); return; }
       // One look operation, run by the host for the owner (no "Show TAI this image" card): the same path a spoken look takes.
       const operationId = requestLook('camera', text, { direct: true });
-      if (!(this.deps.show ?? showCapture)(capture, { targetLabel: 'the object you lifted', operationId })) return fail('failed', 'The picture expired before TAI could look. Ask again.');
+      if (!(this.deps.show ?? showCapture)(capture, { targetLabel: 'the object you lifted', operationId })) return fail('failed', 'The picture expired before TIA could look. Ask again.');
       this.lookOp = operationId; this.lookFor = rep.id;
       await (this.deps.confirm ?? confirmLook)({ question: text });
       try { this.deps.onLook?.(rep); } catch { /* a record never breaks the look */ }
@@ -417,10 +656,10 @@ export class ReplicaStage {
       noteReplacingCause('desk-event');   // v6.8.7.4 D0 (D1.7: nothing while a reply is speaking; the ask waits for it)
       await this.tai!.ask(text);
     } catch (e) {
-      fail('failed', `TAI couldn’t look: ${String((e as Error)?.message ?? e).slice(0, 160)}`);
+      fail('failed', `TIA couldn’t look: ${String((e as Error)?.message ?? e).slice(0, 160)}`);
     }
   }
-  /** A callout was pressed: TAI says more about that part or that text. */
+  /** A callout was pressed: TIA says more about that part or that text. */
   sayMore(calloutId: string) {
     const c = this.st.stage?.callouts.find(x => x.id === calloutId);
     if (c && this.st.expanded) void this.ask(c.kind === 'text' ? `Tell me more about the text “${c.label}” on this object.` : `Tell me more about the ${c.label} on this object.`);
@@ -432,7 +671,7 @@ export class ReplicaStage {
     const add = labels.map(l => l.trim().slice(0, 40)).filter(l => l.length >= 2 && !have.has(l.toLowerCase()) && have.add(l.toLowerCase())).slice(0, 4).map((label, i) => ({ id: `${kind}-${rep.callouts.length + i}-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, label, kind }));
     if (add.length) this.patchReplica(id, { callouts: [...rep.callouts, ...add].slice(0, 8) });
   }
-  /** The look path's own state: TAI's answer (or why not) for the look this stage started. */
+  /** The look path's own state: TIA's answer (or why not) for the look this stage started. */
   private onLook(s: LookState) {
     const id = this.lookFor;
     if (!id || s.operationId !== this.lookOp) return;
@@ -446,32 +685,36 @@ export class ReplicaStage {
       this.addCallouts(id, read.parts, 'part');
     } else if (s.phase === 'refused' || s.phase === 'failed' || s.phase === 'cancelled' || s.phase === 'discarded') {
       this.lookFor = null;
-      if (rep.look.phase === 'looking') this.patchReplica(id, { look: s.phase === 'discarded' || s.phase === 'cancelled' ? { phase: 'none' } : { phase: 'failed', detail: s.detail ?? 'TAI couldn’t look at it.' } });
+      if (rep.look.phase === 'looking') this.patchReplica(id, { look: s.phase === 'discarded' || s.phase === 'cancelled' ? { phase: 'none' } : { phase: 'failed', detail: s.detail ?? 'TIA couldn’t look at it.' } });
     }
   }
 
   /* ── the seam for keeping objects (Gate 6) ── */
-  /** The enlarged replica as something that can be kept: its cut-out (and other side), TAI's name for it and his notes. */
-  expandedReplica(): { id: string; front: Uint8Array; back: Uint8Array | null; name: string | null; notes: string | null } | null {
+  /** The enlarged replica as something that can be kept: its cut-out (and other side), TIA's name for it and her notes. */
+  expandedReplica(): { id: string; front: Uint8Array; views: Array<{ png: Uint8Array; over: boolean }>; name: string | null; notes: string | null } | null {
     const r = this.st.stage;
-    return r ? { id: r.id, front: r.front.png, back: r.back?.png ?? null, name: r.name, notes: r.notes } : null;
+    return r ? { id: r.id, front: r.front.png, views: turntableViews(r), name: r.name, notes: r.notes } : null;
   }
   /** The name a copy was kept under (Gate 6): the stage shows it and "keep ⟨name⟩" / "show me my ⟨name⟩" use it. */
   setName(id: string, name: string) { if ([this.st.stage, ...this.st.shelf].some(r => r?.id === id)) this.patchReplica(id, { name }); }
-  /** Put a kept object on the stage (PNG bytes with transparency). The replica there, if any, moves to the shelf.
-   *  Returns its id, or null when the shelf is full. */
-  addReplica(o: { front: Uint8Array; back?: Uint8Array | null; name?: string | null; notes?: string | null; width?: number; height?: number }): string | null {
+  /** Put a kept object on the stage (PNG bytes with transparency), with its turntable: `views` in capture order, each
+   *  in the round or the turned-over set (`back`: an object kept before the turntable had one other side; it is the
+   *  first of the turned-over set). The replica there, if any, moves to the shelf. Returns its id, or null when the shelf is full. */
+  addReplica(o: { front: Uint8Array; back?: Uint8Array | null; views?: Array<{ png: Uint8Array; over: boolean }>; name?: string | null; notes?: string | null; width?: number; height?: number }): string | null {
     const current = this.st.stage;
     if (current && this.st.shelf.length >= SHELF_MAX) { this.set({ line: SHELF_FULL }); return null; }
     if (this.st.expanded) this.collapse();
     const size = pngSize(o.front), side = (png: Uint8Array): ReplicaSide => { const s = pngSize(png); return { png, dataUri: pngDataUri(png), width: s.width, height: s.height, sha256: null }; };
-    const rep: Replica = { id: `replica-${++ids}`, front: { ...side(o.front), width: o.width ?? size.width, height: o.height ?? size.height }, back: o.back ? side(o.back) : null, showing: 'front', sides: [], sideIndex: 0, sidesOpen: false, sidesWhy: null, liftedBy: null, mirrored: false, x: 0.5, y: 0.5, scale: 1, rotation: 0,
+    const rep: Replica = { id: `replica-${++ids}`, front: { ...side(o.front), width: o.width ?? size.width, height: o.height ?? size.height }, showing: 'front', sides: (o.views ?? []).filter(v => !v.over).slice(0, ROUND_MAX).map(v => side(v.png)), sideIndex: 0,
+      over: [...(o.back ? [o.back] : []), ...(o.views ?? []).filter(v => v.over).map(v => v.png)].slice(0, OVER_MAX).map(side), overIndex: 0, liftedBy: null, mirrored: false, x: 0.5, y: 0.5, scale: 1, rotation: 0,
       name: o.name ?? null, notes: o.notes ?? null, callouts: [], look: { phase: 'none' }, origin: 'kept', liftedAt: this.now(), closeUp: false, objectNumber: null };
     this.set({ stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, loupe: null, line: null });
     return rep.id;
   }
 }
 
+/** A copy's turntable beyond its front, in capture order within each set: what is kept with the object. */
+export const turntableViews = (r: Replica): Array<{ png: Uint8Array; over: boolean }> => [...r.sides.map(s => ({ png: s.png, over: false })), ...r.over.map(s => ({ png: s.png, over: true }))];
 /** A replica's width as a share of the stage's width: its own size times how far Ty stretched it; enlarged, at least 0.46. */
 export function replicaWidth(r: Replica, expanded: boolean) { return expanded ? Math.max(0.46, Math.min(0.8, 0.24 * r.scale)) : 0.24 * r.scale; }
 /** Width and height from a PNG's header (0 when it isn't one). */

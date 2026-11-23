@@ -11,7 +11,7 @@ export function approvalSummary(capability: Pick<TaiCapability, 'id' | 'title'>,
     if (args.notes) fields.push({ label: 'Notes', value: String(args.notes).slice(0, 200) });
     return { text: `Add “${String(args.title ?? '').slice(0, 120)}” to your calendar: ${when(args.start)} – ${when(args.end)}.`, fields };
   }
-  if (capability.id === 'sense.calendar.delete-created') return { text: 'Delete one event TAI added.', fields: [{ label: 'Event', value: String(args.eventId ?? '').slice(0, 80) }] };
+  if (capability.id === 'sense.calendar.delete-created') return { text: 'Delete one event TIA added.', fields: [{ label: 'Event', value: String(args.eventId ?? '').slice(0, 80) }] };
   const fields = Object.entries(args).slice(0, 8).map(([k, v]) => ({ label: k.slice(0, 40), value: (typeof v === 'string' ? v : JSON.stringify(v) ?? '').slice(0, 200) }));
   return { text: `${capability.title}: ${JSON.stringify(args).slice(0, 400)}`, fields };
 }

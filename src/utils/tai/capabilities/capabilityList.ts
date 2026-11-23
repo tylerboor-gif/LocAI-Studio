@@ -13,28 +13,28 @@ export const usable = (c: TaiCapability) => c.enabled && c.readiness === 'ready'
 export const possible = (c: TaiCapability) => c.enabled && c.effect !== 'spend' && !INTERNAL.has(c.id);
 
 export const PHRASE: Record<string, string> = {
-  'sense.calendar.read': 'read the owner’s calendar up to 90 days ahead, on this Mac',
-  'sense.calendar.create': 'add an event to the owner’s calendar from a preview the owner confirms',
-  'sense.spotlight.search': 'find files by name in the folders the owner chose (never their contents)',
-  'sense.look': 'look at one screen or camera capture the owner asks for and confirms',
-  'sense.desk.look': 'look at the desk, or at the object the owner points at, holds or hands you, while the Desk Lab is on',
+  'sense.calendar.read': 'read Ty’s calendar up to 90 days ahead, on this Mac',
+  'sense.calendar.create': 'add an event to Ty’s calendar from a preview Ty confirms',
+  'sense.spotlight.search': 'find files by name in the folders Ty chose (never their contents)',
+  'sense.look': 'look at one screen or camera capture Ty asks for and confirms',
+  'sense.desk.look': 'look at the desk, or at the object Ty points at, holds or hands you, while the Desk Lab is on',
   'desk.highlight': 'point out one numbered object on the desk by saying its number, while the Desk Lab is on',
   'projects.files.list': 'list the files saved in a LocAI Project',
   // v6.8.7.4 D2 (audit T10): "read only; nothing is clicked or sent" and "never pays, sends, posts, deletes or signs in" are
   // enforced by code (web capabilities are effect `read`; browser/commitRules.ts classifyStep refuses every commit step).
-  'browser.open': 'open a public web page the owner names in LocAI Browser, a window the owner can watch',
+  'browser.open': 'open a public web page Ty names in LocAI Browser, a window Ty can watch',
   'web.search': 'search the web in LocAI Browser when asked or when a question needs current information, answering from the pages read, with their sources',
   'web.fetch': 'read up to three web pages in LocAI Browser to answer a question, citing them',
-  'browser.act': 'type and press on one web page in LocAI Browser for a task, after the owner says yes once for that task and site',
+  'browser.act': 'type and press on one web page in LocAI Browser for a task, after Ty says yes once for that task and site',
   'nav.open': 'open LocAI destinations (Projects, Gallery, Hub and others) when asked',
-  'mic.choose': 'switch TAI’s microphone when the owner names one',
-  'scribe.start': 'take meeting minutes when the owner says “take minutes”',
-  'minutes.notes-send': 'save text or minutes to Apple Notes through the owner’s “TAI Save to Notes” shortcut and check it landed',
-  'retrieval.weather': 'look up current weather for coordinates the owner approves',
-  'retrieval.locai-source': 'read LocAI’s own source code, read only, after the owner approves',
-  'retrieval.governor-advice': 'give advisory model recommendations from LocAI’s evidence after the owner approves the preview',
-  'memory.remember': 'remember what the owner explicitly asks TAI to remember',
-  'cloud.apple-cloud': 'think harder through Apple Private Cloud Compute when the owner asks (that text leaves this Mac for Apple)',
+  'mic.choose': 'switch TIA’s microphone when Ty names one',
+  'scribe.start': 'take meeting minutes when Ty says “take minutes”',
+  'minutes.notes-send': 'save text or minutes to Apple Notes through Ty’s “TAI Save to Notes” shortcut and check it landed',
+  'retrieval.weather': 'look up current weather for coordinates Ty approves',
+  'retrieval.locai-source': 'read LocAI’s own source code, read only, after Ty approves',
+  'retrieval.governor-advice': 'give advisory model recommendations from LocAI’s evidence after Ty approves the preview',
+  'memory.remember': 'remember what Ty explicitly asks TIA to remember',
+  'cloud.apple-cloud': 'think harder through Apple Private Cloud Compute when Ty asks (that text leaves this Mac for Apple)',
 };
 
 /** What LocAI can do for these settings, as one list (fixed layer), then what is not available right now (per turn). For
@@ -48,11 +48,11 @@ export function fullCapabilityFacts(snapshot: CapabilitySnapshot): CapabilityFac
   const items: string[] = [];
   for (const c of list.filter(c => !c.id.startsWith('shortcut:'))) {
     const p = PHRASE[c.id];
-    if (p) items.push(c.approval.policy === 'always-ask' ? `${p} (the owner confirms it each time)` : p);
+    if (p) items.push(c.approval.policy === 'always-ask' ? `${p} (Ty confirms it each time)` : p);
   }
   const sc = list.filter(c => c.id.startsWith('shortcut:'));
-  if (sc.length) items.push(`run the owner’s approved shortcuts (${sc.slice(0, 12).map(c => c.title).join(', ')}${sc.length > 12 ? ', …' : ''}), each as its approval says; one that sends or deletes asks every time`);
-  const facts: CapabilityFact[] = items.length ? [{ id: 'lc.can', sentence: `LocAI can, under the owner’s approval rules: ${items.join('; ')}.` }] : [];
+  if (sc.length) items.push(`run Ty’s approved shortcuts (${sc.slice(0, 12).map(c => c.title).join(', ')}${sc.length > 12 ? ', …' : ''}), each as its approval says; one that sends or deletes asks every time`);
+  const facts: CapabilityFact[] = items.length ? [{ id: 'lc.can', sentence: `LocAI can, under Ty’s approval rules: ${items.join('; ')}.` }] : [];
   const off = [...unavailable(snapshot).map(o => `${o.what} (${o.why})`),
     ...sc.filter(c => !usable(c)).map(c => `the ${c.title} shortcut (${c.readiness === 'not-set-up' ? 'not set up' : 'not ready'})`)];
   if (off.length) facts.push({ id: 'lc.unavailable', sentence: `Not available right now, so do not offer them or say you will do them: ${off.join('; ')}.` });

@@ -1,0 +1,113 @@
+// ── analyst/finding.ts (v6.8.8 Gate A, item 2) — what TIA found when she looked into something, and the pure rules ─────
+//
+// One ability, "look into it" (lookInto.ts): gather read-only sources, ask a local model small typed questions over
+// labelled passages, check every claim against those passages in code, and write a Finding with its sources. Two
+// subjects use it today: clean-up proposals (cleanup.ts) and model packets (packet.ts).
+//
+// A Finding always carries evidence (an issue, a commit, a job, a web page). One without evidence is never written.
+// Nothing here starts anything: a Finding only says what fits (its actions), and Ty presses the button.
+import type { PacketField } from '../../modelDiscovery';
+
+export type FindingSubject = 'cleanup' | 'model-packet';
+export type FindingKind = 'issue-addressed' | 'housekeeping' | 'job-follow-up' | 'packet';
+export type FindingState = 'open' | 'dismissed' | 'acted';
+/** What Ty can do with a finding. Each is a plain button on Today; none starts a job or writes to GitHub. */
+export type FindingAction = 'dismiss' | 'open-in-work-queue' | 'file-as-ticket' | 'make-draft-job';
+export type EvidenceKind = 'issue' | 'commit' | 'job' | 'web';
+
+export interface Evidence {
+  kind: EvidenceKind;
+  /** issue number ("12"), commit sha (full), job id, or a web passage label ("W1") */
+  ref: string;
+  url?: string;
+  title?: string;
+  /** ISO date or epoch ms as text */
+  date?: string;
+}
+
+/** One packet field after looking: a value with its source page, or unknown after looking with the pages read. Prices
+ *  are found-but-unresolved until Ty confirms (`price-unresolved`). */
+export type PacketFieldState = 'found' | 'unknown-after-looking' | 'price-unresolved' | 'already-known';
+export interface PacketFieldResult {
+  field: PacketField;
+  state: PacketFieldState;
+  value?: string;
+  sourceUrl?: string;
+  sourceTitle?: string;
+  /** when LocAI read the page (epoch ms) */
+  fetchedAt?: number;
+  /** every page read for this field's lookup (urls) */
+  pagesRead: string[];
+  /** why a value the model gave was not kept (a code), when one was dropped */
+  dropped?: string;
+}
+
+export interface Finding {
+  id: string;
+  subject: FindingSubject;
+  kind: FindingKind;
+  /** a short code naming what was found (e.g. 'addressed', 'duplicate-title', 'unlabelled', 'stale', 'stopped-job') */
+  code: string;
+  title: string;
+  /** one or two plain sentences, written by LocAI's template, never by the model */
+  summary: string;
+  evidence: Evidence[];
+  createdAt: number;
+  state: FindingState;
+  stateAt?: number;
+  actions: FindingAction[];
+  /** when it would become a code job: the pack's touches (hubPacks) */
+  pack?: { touches: string[] };
+  /** when it should become a GitHub issue: what the New ticket sheet is prefilled with */
+  ticket?: { title: string; type: 'bug' | 'feature' | 'task' | 'maintenance' | 'integration'; description: string };
+  /** when it would become a Hub draft job: the request text */
+  job?: { name: string; goal: string };
+  /** for a Work Queue focus: the issue to select */
+  focusIssue?: number;
+  packet?: { modelKey: string; fields: PacketFieldResult[]; webOff?: boolean };
+}
+
+/** A labelled passage a model reads: I1 (an issue), C1 (a commit), W1… (web pages). Its `evidence` is where it came from. */
+export interface Passage { label: string; text: string; evidence: Evidence }
+
+export const MAX_OPEN_PROPOSALS = 5;
+export const MAX_ASKS_PER_RUN = 3;
+export const CLEANUP_EVERY_MS = 6 * 3_600_000;
+export const STALE_DAYS = 90;
+
+export const shortSha = (sha: string) => sha.slice(0, 7);
+/** A title compared for duplicates: lower case, words only. */
+export const normaliseTitle = (t: string) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** A model name compared across page text and ids: letters and digits only ("GPT-6.2 Astra" = "gpt-6.2-astra"). */
+export const squash = (t: string) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** A finding may be written only with at least one piece of evidence, each with a ref. Pure. */
+export function hasEvidence(f: Pick<Finding, 'evidence'>): boolean {
+  return Array.isArray(f.evidence) && f.evidence.length > 0 && f.evidence.every(e => !!e && typeof e.ref === 'string' && e.ref.length > 0);
+}
+
+/** Evidence refs exist in what was gathered (an issue number among the issues read, a sha among the commits read…). */
+export function evidenceExists(evidence: readonly Evidence[], known: { issues?: ReadonlySet<string>; commits?: ReadonlySet<string>; jobs?: ReadonlySet<string>; web?: ReadonlySet<string> }): boolean {
+  return evidence.every(e => {
+    const set = e.kind === 'issue' ? known.issues : e.kind === 'commit' ? known.commits : e.kind === 'job' ? known.jobs : known.web;
+    return !set || set.has(e.ref);
+  });
+}
+
+/** Which proposals Today shows: open ones of a subject, newest first, at most MAX_OPEN_PROPOSALS. Pure. */
+export function openProposals(all: readonly Finding[], subject: FindingSubject = 'cleanup'): Finding[] {
+  return all.filter(f => f.subject === subject && f.state === 'open').sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_OPEN_PROPOSALS);
+}
+
+/** How a GitHub-linked evidence item reads as a link label: "#12", "abc1234", "job 3f2a…", "W1". */
+export function evidenceLabel(e: Evidence): string {
+  if (e.kind === 'issue') return `#${e.ref}`;
+  if (e.kind === 'commit') return shortSha(e.ref);
+  if (e.kind === 'job') return `job ${e.ref.slice(0, 8)}`;
+  return e.title ? e.title.slice(0, 60) : e.ref;
+}
+
+/** The evidence as plain lines with links, for a ticket description or a draft job. */
+export function evidenceLines(evidence: readonly Evidence[]): string[] {
+  return evidence.map(e => `- ${e.kind === 'issue' ? 'Issue' : e.kind === 'commit' ? 'Commit' : e.kind === 'job' ? 'Hub job' : 'Page'} ${evidenceLabel(e)}${e.title && e.kind !== 'web' ? `: ${e.title.slice(0, 120)}` : ''}${e.url ? ` (${e.url})` : ''}`);
+}

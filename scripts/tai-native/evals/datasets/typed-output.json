@@ -112,7 +112,7 @@
   }
  ],
  "router": {
-  "version": 1,
+  "version": 3,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -139,7 +139,7 @@
       "memory",
       "unknown"
      ],
-     "description": "What the owner wants. Use unknown when unsure."
+     "description": "What Ty wants. Use unknown when unsure."
     },
     {
      "name": "fast_lane_ok",
@@ -149,7 +149,7 @@
     {
      "name": "needs_fresh_information",
      "kind": "boolean",
-     "description": "True if the answer depends on current events, today, prices, weather or live data."
+     "description": "True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data."
     },
     {
      "name": "reasoning_depth",
@@ -165,9 +165,14 @@
      "name": "needs_frontier",
      "kind": "boolean",
      "description": "True if only a frontier cloud model could answer well."
+    },
+    {
+     "name": "about_ty",
+     "kind": "boolean",
+     "description": "True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about Tia."
     }
    ]
   },
-  "instructions": "You classify one message the owner said to TAI, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
+  "instructions": "You classify one message Ty said to Tia, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
  }
 }

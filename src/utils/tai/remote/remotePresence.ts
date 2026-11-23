@@ -1,7 +1,7 @@
-// ── remote/remotePresence.ts (v6.8.6.3 Stage 3 U.4) — is a paired device talking to TAI right now? ─────────────────────
+// ── remote/remotePresence.ts (v6.8.6.3 Stage 3 U.4) — is a paired device talking to TIA right now? ─────────────────────
 // Set ONLY by the remote relay from real remote events (a remote turn received, its approval asked on the phone, the turn
-// answered), never guessed from the UI route. `waiting`: the phone's turn is with TAI but TAI is waiting (queued behind the
-// session, or an approval is open on the phone). `responding`: TAI is working on the phone's turn. `idle`: no remote turn.
+// answered), never guessed from the UI route. `waiting`: the phone's turn is with TIA but TIA is waiting (queued behind the
+// session, or an approval is open on the phone). `responding`: TIA is working on the phone's turn. `idle`: no remote turn.
 // No device id here: the owner's own device label only. Plain module state.
 export type RemotePhase = 'idle' | 'waiting' | 'responding';
 export interface RemotePresence { phase: RemotePhase; device: string | null; since: number | null }

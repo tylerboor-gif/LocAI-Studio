@@ -5,11 +5,13 @@
 // current routing rules; (3) when Apple's model is unavailable, the existing keyword rules run as a labelled
 // fallback tier. Apple answers only intents in the fast set (default set, adapted by recorded outcomes, overridden
 // by owner pins) when the turn is light, fast-lane-ok, needs nothing fresh and no frontier model. Fresh information
-// goes to Qwen, whose existing tools ask the owner through approval cards: no new automatic egress.
+// goes to Qwen, whose existing tools ask Ty through approval cards: no new automatic egress.
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
-import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
+import { personaWrittenNamePattern } from '../personaRecord';
+import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
+import { modelConfigValues } from '../modelConfig';
 
 /** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
 export const RULES_MAX_AGE_MS = 30_000;
@@ -19,11 +21,32 @@ import type { RouteDecision, TurnRouter } from '../brains/hybridBrain';
 import type { TaiResponderContext } from '../responder';
 import { calendarReadRequest } from '../senses/calendarRange';
 
-export interface DecideResult { values: Record<string, unknown>; ms: number }
+/** `parts` (v6.8.8 P1b item 3): the decision's time as LocAI Senses split it, and what it ran with.
+ *  v6.8.8 Gate A item 7 (C): and what else Apple's model was doing (counts only, from LocAI Senses' own state): Apple replies
+ *  in flight on a conversation session when the decision arrived and when it finished, how many of those ended or began
+ *  while it ran, the other Apple model calls running when it arrived (another decision, a token count), and the page's own
+ *  round trip (`roundTripMs` − `ms` is the launcher and bridge, outside LocAI Senses). In the app the decision takes 1.5 to
+ *  3.3 s with queuedMs 0 and setupMs ≤ 3 ms, so the time is the model's; standalone it is 1.1 s. These name whether it
+ *  shared the one on-device model with Apple's speculative answer, which hybridBrain starts just before it. */
+export interface DecideParts { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string;
+  appleRepliesAtStart?: number; appleRepliesAtEnd?: number; appleRepliesEndedDuring?: number; appleRepliesBegunDuring?: number; otherAppleCallsAtStart?: number }
+/** `roundTripMs` (Gate A item 7 C): the page's own time for the call; minus `ms` it is the launcher and bridge. Kept on the
+ *  decision record (timings), not in `parts`, which stay exactly what LocAI Senses reported. */
+export interface DecideResult { values: Record<string, unknown>; ms: number; parts?: DecideParts; roundTripMs?: number }
+const DECIDE_PART_NUMBERS = ['queuedMs', 'setupMs', 'modelMs', 'fields', 'instructionChars', 'appleRepliesAtStart', 'appleRepliesAtEnd', 'appleRepliesEndedDuring', 'appleRepliesBegunDuring', 'otherAppleCallsAtStart'] as const;
+/** The parts LocAI Senses reported, numbers only (pure, tested); a field it did not send is left out. */
+export function decideParts(result: Record<string, unknown>): DecideParts | undefined {
+  const parts: DecideParts = {};
+  for (const k of DECIDE_PART_NUMBERS) { const v = result[k]; if (typeof v === 'number' && Number.isFinite(v)) parts[k] = v; }
+  if (typeof result.guardrails === 'string') parts.guardrails = result.guardrails;
+  return Object.keys(parts).length ? parts : undefined;
+}
 /** `deskFact` (v6.8.7.3 D11): the desk's fact in words while the Desk Lab is live; the decision then also fills in `needs_desk_look`. */
 /** `hub` (v6.8.7.5 Gate 8): the Hub's fact line while its engine is registered with TAI; the decision then also fills in
  *  `work_size` (and `hub_request` / `hub_job` while TAI has Hub jobs of its own: `jobs`). */
-export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string, hub?: { fact: string; jobs: boolean }) => Promise<DecideResult>;
+/** `exchange` (v6.8.8 close, F2): on a follow-up, the exchange the message continues; it is asked ahead of the message
+ *  (intents.ts decisionPrompt). `prompt` stays the message alone, so a decision's record and the rules read it as before. */
+export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string, hub?: { fact: string; jobs: boolean }, exchange?: DecisionExchange | null) => Promise<DecideResult>;
 
 /** The schema and instructions one decision is asked with. Pure (tested): without the desk and the Hub, exactly the base ones. */
 export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
@@ -31,10 +54,18 @@ export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: b
   if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs }) };
   return { instructions: base, schema: deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA };
 }
-export const appleDecide: Decide = async (prompt, signal, deskFact, hub) => {
-  const { result } = await nativeInvoke<DecideResult & { schemaValid?: boolean }>('senses', 'appleModel', 'decide',
-    { prompt, ...decisionRequest(deskFact, hub), temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
-  return result;
+/* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
+   the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
+   Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;
+   whether a typed decision is still refused under it is shown by the record, not assumed. */
+export const appleDecide: Decide = async (prompt, signal, deskFact, hub, exchange) => {
+  let guardrails: string = 'default';
+  try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
+  const asked = Date.now();
+  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; schemaValid?: boolean } & Record<string, unknown>>('senses', 'appleModel', 'decide',
+    { prompt: decisionPrompt(prompt, exchange), ...decisionRequest(deskFact, hub), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
+  const parts = decideParts(result), roundTripMs = Math.max(0, Date.now() - asked);
+  return { values: result.values, ms: result.ms, ...(parts ? { parts } : {}), roundTripMs };
 };
 
 /** The keyword rules: the fallback tier, used only when Apple's typed decision is unavailable (Qwen answers either way;
@@ -68,26 +99,35 @@ export function keywordIntent(text: string): Intent {
 }
 
 /** v6.8.6.3 Gate A (§3.5): turns LocAI recognizes deterministically take the fast path without the router model (about
- *  1.5 s per turn on the owner's Mac). Only short, clearly light turns: greetings and thanks, arithmetic, unit
+ *  1.5 s per turn on Ty's Mac). Only short, clearly light turns: greetings and thanks, arithmetic, unit
  *  conversions and definitions. Anything that needs fresh information (today, now, news, prices, weather…) or names a
- *  LocAI action never matches, and the owner's pins still decide. Returns the intent, or null to use the router. */
-export const FRESH_WORDS = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
+ *  LocAI action never matches, and Ty's pins still decide. Returns the intent, or null to use the router. */
+/* v6.8.8 P1b (item 3): this list decides nothing about fresh information any more (the follow-up rule in
+   brains/hybridBrain.ts that read it is removed; needs_fresh_information comes from the typed decision). It is kept, no
+   longer exported, for one thing: a message that names any of these is not claimed by the three shape rules below
+   (arithmetic, a unit conversion, a definition), so it goes on to the typed decision instead of being answered as a
+   sum or a definition with no tools. Removing it here would let "how many meetings are in my schedule" read as a unit
+   conversion. Question for Ty in GATE_P1B. */
+const NOT_A_SIMPLE_SHAPE = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
 /** v6.8.6.3 Gate S round 2 (CORR-04): ordinary greetings and check-ins, as whole messages only ("Hi TAI, how is your day
- *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on the owner's Mac). Each alternative is a complete
+ *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on Ty's Mac). Each alternative is a complete
  *  pleasantry; anything that continues into a request ("…, can you check my calendar") does not match. Checked before the
  *  fresh-information words, which only make sense for requests ("how are you today" is not asking about today). */
+// v6.8.8 Gate T (item 8, the one line of this file in that gate): her name comes from the persona record (TIA as well as TAI).
+const HER = personaWrittenNamePattern();
+const LEAD_NAME = new RegExp(`^(ok |okay )?(${HER})[,!.]?\\s*`);
 const GREETING = "(hi|hello|hey|hiya|howdy|yo|morning|evening|good (morning|afternoon|evening|night|day)|hi there|hello there|hey there)";
-const CHECK_IN = "(how are you( doing| feeling)?( today| this (morning|afternoon|evening))?|how('s| is| has) (it going|your (day|morning|afternoon|evening|week)( going| been)?|everything|life|things)|how have you been|how are things|how('s| is) tai|what's up|what's new|sup|how do you do|nice to (see|meet|talk to) you|good to (see|hear from|talk to) you|long time no see)";
-const CLOSING = "(thanks?( you)?( so much| a lot| tai)?|thank you( so much| very much)?|cheers|ok(ay)?|cool|great|nice|perfect|awesome|got it|sounds good|bye|goodbye|good ?night|see you( later| soon| tomorrow)?|night|talk (to you )?later|have a good (one|day|night|evening))";
-const SMALL_TALK = new RegExp(`^(${GREETING}([,!.]?\\s+(tai|there|buddy|friend|mate))?[,!.]?\\s*)?(${CHECK_IN}|${CLOSING}|${GREETING})?([,!.]?\\s*(tai|buddy|friend|mate))?[.!?]*$`);
+const CHECK_IN = "(how are you( doing| feeling)?( today| this (morning|afternoon|evening))?|how('s| is| has) (it going|your (day|morning|afternoon|evening|week)( going| been)?|everything|life|things)|how have you been|how are things|how('s| is) (HER)|what's up|what's new|sup|how do you do|nice to (see|meet|talk to) you|good to (see|hear from|talk to) you|long time no see)";
+const CLOSING = "(thanks?( you)?( so much| a lot| (HER))?|thank you( so much| very much)?|cheers|ok(ay)?|cool|great|nice|perfect|awesome|got it|sounds good|bye|goodbye|good ?night|see you( later| soon| tomorrow)?|night|talk (to you )?later|have a good (one|day|night|evening))";
+const SMALL_TALK = new RegExp(`^(${GREETING}([,!.]?\\s+(${HER}|there|buddy|friend|mate))?[,!.]?\\s*)?(${CHECK_IN}|${CLOSING}|${GREETING})?([,!.]?\\s*(${HER}|buddy|friend|mate))?[.!?]*$`.split('(HER)').join(`(${HER})`));
 export function smallTalk(text: string): boolean {
-  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').replace(/^(ok |okay )?tai[,!.]?\s*/, '');
+  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').replace(LEAD_NAME, '');
   return !!t && t.length <= 80 && SMALL_TALK.test(t);
 }
 export function deterministicIntent(text: string): Intent | null {
   if (smallTalk(text)) return 'small-talk';
   const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/^(hey |hi |ok |okay )?tai[,!.]?\s*/, '');
-  if (!t || t.length > 120 || FRESH_WORDS.test(t)) return null;
+  if (!t || t.length > 120 || NOT_A_SIMPLE_SHAPE.test(t)) return null;
   if (/^(what('s| is)|calculate|compute)?\s*-?\d[\d.,]*\s*(\+|-|\*|x|×|times|plus|minus|divided by|over|\/)\s*-?\d[\d.,]*\s*\??$/.test(t)) return 'math';
   if (/^(convert\s+)?-?\d[\d.,]*\s*[a-z°]+\s+(to|in|into)\s+[a-z°]+\??$/.test(t) || /^how many [a-z ]{2,20} (are )?in (a |an |one |\d+ )?[a-z ]{2,20}\??$/.test(t)) return 'unit-conversion';
   if (/^(define|what does [a-z' -]{1,40} mean|what's the meaning of [a-z' -]{1,40})\b[^?]{0,50}\??$/.test(t)) return 'definition';
@@ -120,22 +160,22 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
   let cachedRules: RoutingRules | null = null, cachedAt = 0, refreshingRules: Promise<void> | null = null;
   const refreshRules = () => { refreshingRules ??= getRules().then(r => { cachedRules = r; cachedAt = now(); }, () => undefined).finally(() => { refreshingRules = null; }); return refreshingRules; };
   onRoutingRulesChanged(() => { cachedRules = null; cachedAt = 0; });
-  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean } }): Promise<RouteDecision> => {
+  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
       record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION,
-        inputs: { text, chars: text.length, appleReady: state.appleReady }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
-        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null,
+        inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
+        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null,
           ...(out.workSize ? { workSize: out.workSize, hubRequest: out.hubRequest ?? 'none' } : {}) },
         schemaValid: out.schemaValid ?? null, refusal: out.refusal ?? false, timings: { routeMs: out.routeMs, ...extra }, outcome: null });
       return out;
     };
     // (1) Deterministic rules: explicit owner commands, then readiness.
-    if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'The owner asked for Qwen.' });
-    if (/^\s*(ask|use)\s+apple\b/i.test(text) && state.appleReady) return finish({ answer: 'apple', tier: 'rules', reason: 'The owner asked for Apple Intelligence.' });
+    if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'Ty asked for Qwen.' });
+    if (/^\s*(ask|use)\s+apple\b/i.test(text) && state.appleReady) return finish({ answer: 'apple', tier: 'rules', reason: 'Ty asked for Apple Intelligence.' });
     if (!state.appleReady) return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: "Apple Intelligence is unavailable, so LocAI's keyword rules route this turn (fallback tier)." });
-    // (1b) v6.8.6.3: recognized light turns skip the router model (the owner's pins and demotions still apply).
+    // (1b) v6.8.6.3: recognized light turns skip the router model (Ty's pins and demotions still apply).
     const known = deterministicIntent(text);
     if (known && !state.deskFact) {
       if (!cachedRules || now() - cachedAt > RULES_MAX_AGE_MS) await Promise.race([refreshRules(), new Promise(r => setTimeout(r, 250))]);
@@ -149,7 +189,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     // v6.8.6.4 Gate 4 (TAI11): the rules read is bounded; a slow or stuck launcher read never holds the turn. The last
     // copy is used instead, and the read keeps refreshing that copy in the background.
     const bounded = Promise.race([refreshRules().then(() => cachedRules), new Promise<null>(res => { const t = setTimeout(() => res(null), RULES_READ_BOUND_MS) as unknown as { unref?: () => void }; t.unref?.(); })]);
-    const [d, r] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub), bounded]);
+    const [d, r] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded]);
     const rules = (r.status === 'fulfilled' ? r.value : null) ?? cachedRules;
     if (d.status === 'rejected') {
       const e = d.reason as NativeCallError;
@@ -169,6 +209,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}) }, { decideMs: d.value.ms });
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
+      { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }

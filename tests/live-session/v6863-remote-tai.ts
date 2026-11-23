@@ -10,7 +10,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { dispatchCapability, setDispatchInputsForTests, resetDispatcherForTests, onCapabilityPhase2, type Phase2Record } from '../../src/utils/tai/capabilities/dispatch';
@@ -23,6 +23,14 @@ import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { REMOTE_ROUTES } from '../../scripts/remote/remote-tai.mjs';
 import { REMOTE_PAGE } from '../../scripts/remote/remote-page.mjs';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+import { currentBuildFolder } from '../../scripts/heal/remote-lane.mjs';
+// v6.8.8 close: CHANGED EXPECTATION, NOT A WEAKENED TEST. These checks used to name docs/build-contract/v6.8.6.3/PROGRESS.md as "a committed
+// build-contract document". At the v6.8.8 close that folder moved to the archive branch archive/build-contracts-to-v6.8.8, so the file is gone and
+// the launcher correctly answers 404 for a missing file. The checks prove the same things: the same route still refuses a foreign host, origin,
+// credential or forged header, is not reachable from the phone, and a committed document under the approved root reads back (200).
+// They now name the plan of the newest build folder (found as scripts/heal/remote-lane.mjs currentBuildFolder finds it; its file name holds
+// BUILD_PLAN), a document every close keeps.
+const BUILD_DOC = (() => { const f = currentBuildFolder(process.cwd())!; const plan = readdirSync(join(process.cwd(), 'docs/build-contract', f)).find(n => n.includes('BUILD_PLAN') && n.endsWith('.md'))!; return `docs/build-contract/${f}/${plan}`; })();
 
 
 const LP = 20000 + Math.floor(Math.random() * 4000), RP = LP + 5000, OWNER = 'owner@example.com', TS_HOST = 'mac.tailnet-1234.ts.net';
@@ -106,7 +114,7 @@ try {
   });
 
   await provesAsync({ claim: 'v6863.d_remote_tai', id: 'v6863.d.allowlist_cannot_be_escaped', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'remote-tai.mjs REMOTE_ROUTES / handleRemote path normalisation' }, async () => {
-    for (const p of ['/status', '/tai/tts/status', '/tai/remote/state', '/bench/input?path=docs/build-contract/v6.8.6.3/PROGRESS.md', '/repo/status', '/governor/status', '/launcher/status', '/remote/api/../../status', '/remote/%2e%2e/status', '/remote//api/state/../../../status', '/remote/api/settings', '/remote/api/pair/start'])
+    for (const p of ['/status', '/tai/tts/status', '/tai/remote/state', `/bench/input?path=${BUILD_DOC}`, '/repo/status', '/governor/status', '/launcher/status', '/remote/api/../../status', '/remote/%2e%2e/status', '/remote//api/state/../../../status', '/remote/api/settings', '/remote/api/pair/start'])
       { const r = await phone(p, { token }); assert.equal(r.status, 404, `${p} → ${r.status}`); }
     assert.equal((await phone('/remote/api/say', { token, method: 'GET' })).status, 404, 'method is part of the allowlist');
     assert.equal((await phone('/remote/api/kill', { token, method: 'GET' })).status, 404);

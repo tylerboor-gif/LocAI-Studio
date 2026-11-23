@@ -78,14 +78,14 @@ export function validateTrigger(input, existing = null, now = Date.now()) {
   const a = t.action ?? {};
   let action;
   if (a.kind === 'brief') action = { kind: 'brief' };
-  else if (a.kind === 'instruction') { const text = clean(a.text, 400); if (!text) return { error: 'Write what TAI should do.' }; action = { kind: 'instruction', text }; }
-  else if (a.kind === 'say') { const text = clean(a.text, 400); if (!text) return { error: 'Write what TAI should say.' }; action = { kind: 'say', text }; }
+  else if (a.kind === 'instruction') { const text = clean(a.text, 400); if (!text) return { error: 'Write what TIA should do.' }; action = { kind: 'instruction', text }; }
+  else if (a.kind === 'say') { const text = clean(a.text, 400); if (!text) return { error: 'Write what TIA should say.' }; action = { kind: 'say', text }; }
   else if (a.kind === 'capability') {
-    const capabilityId = clean(a.capabilityId, 80); if (!capabilityId) return { error: 'Choose what TAI should do.' };
+    const capabilityId = clean(a.capabilityId, 80); if (!capabilityId) return { error: 'Choose what TIA should do.' };
     const args = a.args && typeof a.args === 'object' && !Array.isArray(a.args) ? a.args : {};
     if (JSON.stringify(args).length > 2000) return { error: 'Those details are too long.' };
     action = { kind: 'capability', capabilityId, args };
-  } else return { error: 'Choose what TAI should do.' };
+  } else return { error: 'Choose what TIA should do.' };
   const quietHours = t.quietHours && HHMM.test(String(t.quietHours.start ?? '')) && HHMM.test(String(t.quietHours.end ?? '')) ? { start: t.quietHours.start, end: t.quietHours.end } : null;
   const delivery = { mac: t.delivery?.mac !== false, remote: t.delivery?.remote === true, nextConversation: t.delivery?.nextConversation !== false };
   // Owner standing approvals for READ capabilities only, bound to exact arguments (e.g. the brief's weather coordinates).
@@ -234,8 +234,8 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
   function fireExternal(ref, by, deviceId = null) {
     const want = clean(ref, 80).toLowerCase();
     const t = state.triggers.find((x) => x.kind === 'external' && (x.id === want || x.name.toLowerCase() === want));
-    if (!t) return { code: 404, body: { status: 'unknown', reply: 'There is no shortcut trigger with that name in TAI.' } };
-    if (!t.enabled) return { code: 409, body: { status: 'paused', reply: `${t.name} is paused in TAI.` } };
+    if (!t) return { code: 404, body: { status: 'unknown', reply: 'There is no shortcut trigger with that name in TIA.' } };
+    if (!t.enabled) return { code: 409, body: { status: 'paused', reply: `${t.name} is paused in TIA.` } };
     const times = (ext.get(t.id) ?? []).filter((x) => now() - x < 10 * 60_000); if (times.length >= 6) return { code: 429, body: { status: 'rate', reply: `${t.name} ran several times just now; try again later.` } };
     times.push(now()); ext.set(t.id, times);
     if (inQuietHours(t.quietHours, now())) { keepSayForNext(t, addRun(t, { scheduledFor: now(), status: 'held-quiet', summary: 'Quiet hours: not run.', finishedAt: now(), by: clean(by, 60) }), 'quiet'); save(); return { code: 200, body: { status: 'held-quiet', reply: `${t.name} is in its quiet hours, so it didn’t run.` } }; }

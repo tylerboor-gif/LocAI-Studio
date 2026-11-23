@@ -15,12 +15,30 @@ row("E2-fourcc", fourCC(0x626c746e) == "bltn" && fourCC(0x75736220) == "usb " &&
 let def = resolveAudioInput(requested: nil, available: all), chosen = resolveAudioInput(requested: "cc-1", available: all), gone = resolveAudioInput(requested: "cc-9", available: all), noIn = resolveAudioInput(requested: "hdmi", available: all)
 row("E3-resolution", def.uid == nil && !def.fellBack && def.reason == "system-default" && chosen.uid == "cc-1" && !chosen.fellBack && gone.uid == nil && gone.fellBack && gone.reason == "not-available" && noIn.fellBack,
     ["gone": gone.reason])
-let keep = voiceProcessingReport(requestedUID: "cc-1", actualUID: "cc-1", requested: true, enabled: true, error: nil)
-let over = voiceProcessingReport(requestedUID: "cc-1", actualUID: "VPAUAggregate-1", requested: true, enabled: true, error: nil)
-let failed = voiceProcessingReport(requestedUID: nil, actualUID: "usb-1", requested: true, enabled: false, error: "Error -10875")
-let defVP = voiceProcessingReport(requestedUID: nil, actualUID: "VPAUAggregate-1", requested: true, enabled: true, error: nil)
-row("E4-voice-processing-override", keep["overridesDevice"] == nil && over["overridesDevice"] as? Bool == true && (over["reason"] as? String ?? "").contains("not used")
-    && failed["enabled"] as? Bool == false && (failed["error"] as? String) == "Error -10875" && defVP["overridesDevice"] == nil)
+/* v6.8.8 Gate A2 (A2-5) — a CHANGED expectation, not a weakened test. This row used to assert overridesDevice when the
+   engine's input after voice processing was not the chosen mic. With voice processing on, the engine always reports
+   Apple's own device (CADefaultDeviceAggregate-… or BuiltInSpeakerDevice), never the mic, so that flag fired for every
+   mic chosen by name that was not the Mac's input (Ty's export, 2026-11-22 18:52 UTC), and LocAI then turned voice
+   processing on and off again on one engine. Apple's voice processing listens through the Mac's input; so now a mic
+   chosen by name that is not the Mac's input never turns it on, and the report says why with a code. System default and
+   a chosen mic that IS the Mac's input turn it on as before; a failure still carries its error. */
+let vpRouteExplicit = CaptureRoute(preferredUID: "cc-1", deviceToSet: "cc-1", effective: "explicit")
+let vpRouteDefault = CaptureRoute(preferredUID: nil, deviceToSet: nil, effective: "system-default")
+let vpRouteMacInput = CaptureRoute(preferredUID: "usb-1", deviceToSet: nil, effective: "preferred-is-default")
+let skipPlan = voiceProcessingPlan(route: vpRouteExplicit, requested: true)
+let skipped = voiceProcessingReport(requested: true, enabled: false, notEnabledReason: skipPlan.notEnabledReason, error: nil)
+let onDefault = voiceProcessingReport(requested: true, enabled: true, notEnabledReason: voiceProcessingPlan(route: vpRouteDefault, requested: true).notEnabledReason, error: nil)
+let failed = voiceProcessingReport(requested: true, enabled: false, notEnabledReason: nil, error: "Error -10875")
+let notAsked = voiceProcessingReport(requested: false, enabled: false, notEnabledReason: voiceProcessingPlan(route: vpRouteExplicit, requested: false).notEnabledReason, error: nil)
+row("E4-voice-processing-override", skipPlan == VoiceProcessingPlan(turnOn: false, notEnabledReason: "chosen-mic-not-mac-input")
+    && voiceProcessingPlan(route: vpRouteDefault, requested: true) == VoiceProcessingPlan(turnOn: true, notEnabledReason: nil)
+    && voiceProcessingPlan(route: vpRouteMacInput, requested: true) == VoiceProcessingPlan(turnOn: true, notEnabledReason: nil)
+    && voiceProcessingPlan(route: vpRouteExplicit, requested: false) == VoiceProcessingPlan(turnOn: false, notEnabledReason: nil)
+    && skipped["requested"] as? Bool == true && skipped["enabled"] as? Bool == false && skipped["notEnabledReason"] as? String == "chosen-mic-not-mac-input"
+    && skipped["overridesDevice"] == nil && skipped["reason"] == nil && skipped["error"] == nil && skipped.count == 3
+    && onDefault["enabled"] as? Bool == true && onDefault["notEnabledReason"] == nil && onDefault["overridesDevice"] == nil
+    && failed["enabled"] as? Bool == false && (failed["error"] as? String) == "Error -10875" && failed["notEnabledReason"] == nil
+    && notAsked.count == 2 && notAsked["requested"] as? Bool == false, ["skipped": skipped["notEnabledReason"] as? String ?? ""])
 let rows = inputRows(all)
 row("E5-rows-only-inputs", rows.count == 2 && rows.first?["kind"] as? String == "usb" && rows.last?["kind"] as? String == "iphone", ["count": rows.count])
 row("E6-lost", chosenInputLost(chosenUID: "cc-1", available: [usb]) && !chosenInputLost(chosenUID: "cc-1", available: all) && !chosenInputLost(chosenUID: nil, available: []))
@@ -52,6 +70,41 @@ row("E11-capture-diag", dd["tapBuffers"] as? Int == 2 && dd["rawPeakMilli"] as? 
     && dd["yieldedFrames"] as? Int == 1365 && dd["converterErrors"] as? Int == 1 && (dd["lastConverterError"] as? String)?.count == 300
     && ((dd["firstBufferFormat"] as? [String: Any])?["sampleRate"] as? Double) == 48000 && (dd["bound"] as? [[String: Any]])?.count == 2
     && JSONSerialization.isValidJSONObject(dd), ["diag": "\(dd)".prefix(200)])
+// v6.8.7.5 Gate A item 1: echo cancellation on, four tap channels moving, the recognizer hearing nothing. The record
+// names where the signal is lost: per-channel levels, the converter as built, convert statuses, the converted level.
+var vp = CaptureDiag()
+let vpEmpty = vp.dictionary()
+vp.voiceProcessing = true
+vp.noteTapChannels(rate: 48000, channels: 4, peaks: [0.2, 0.1, 0.0, 0.05], rms: [0.03, 0.01, 0.0, .nan])
+vp.noteTapChannels(rate: 48000, channels: 4, peaks: [0.1, 0.3, 0.0, 0.01], rms: [0.02, 0.04, 0.0, 0.002])
+vp.noteTapChannels(rate: 48000, channels: 10, peaks: Array(repeating: 0.01, count: 10), rms: Array(repeating: 0.001, count: 10))
+vp.noteConverterBuilt(input: ConverterFormatDiag(sampleRate: 48000, channels: 4, interleaved: false, sampleFormat: "float32"),
+                      output: ConverterFormatDiag(sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: "int16"),
+                      inputLayoutTag: 0, channelMap: [0], downmix: false)
+vp.noteConvertStatus(0); vp.noteConvertStatus(0); vp.noteConvertStatus(1); vp.noteConvertStatus(3); vp.noteConvertStatus(9)
+vp.noteConverted(frames: 1365, peak: 0, rms: 0, inputRms: 0.03)            // silent output while the input moves
+vp.noteConverted(frames: 1365, peak: 0.0001, rms: 0.0001, inputRms: 0.0002) // both quiet: not counted
+vp.noteConverted(frames: 1365, peak: 0.25, rms: 0.0204, inputRms: 0.03)     // real output
+vp.noteConverted(frames: 0, peak: 0, rms: 0, inputRms: 0.03)               // zero frames: counted apart
+let vd = vp.dictionary()
+let statusCounts = vd["convertStatusCounts"] as? [String: Int]
+let convIn = vd["converterInput"] as? [String: Any], convOut = vd["converterOutput"] as? [String: Any]
+row("E11b-capture-diag-converter", vpEmpty["voiceProcessing"] as? Bool == false && vpEmpty["converterInput"] is NSNull && vpEmpty["lastConvertStatus"] is NSNull
+    && (vpEmpty["channelRmsMilli"] as? [Double]) == []
+    && vd["voiceProcessing"] as? Bool == true
+    && (vd["latestBufferFormat"] as? [String: Any])?["channels"] as? Int == 10
+    && (vd["channelPeakMilli"] as? [Double]) == [200, 300, 10, 50, 10, 10, 10, 10]
+    && (vd["channelRmsMilli"] as? [Double]) == [30, 40, 1, 2, 1, 1, 1, 1]
+    && convIn?["channels"] as? Int == 4 && convIn?["sampleFormat"] as? String == "float32" && convIn?["interleaved"] as? Bool == false
+    && convOut?["sampleRate"] as? Double == 16000 && convOut?["channels"] as? Int == 1
+    && vd["converterInputLayoutTag"] as? Int == 0 && (vd["converterChannelMap"] as? [Int]) == [0] && vd["converterDownmix"] as? Bool == false
+    && vp.converterBuilds == 1
+    && vd["lastConvertStatus"] as? Int == 9
+    && statusCounts == ["haveData": 2, "inputRanDry": 1, "endOfStream": 0, "error": 1, "other": 1]
+    && vd["outPeakMilli"] as? Double == 250 && vd["outRmsMilli"] as? Double == 20.4
+    && vd["zeroFrameOutputs"] as? Int == 1 && vd["silentOutputWhileInputMoves"] as? Int == 1 && vd["silenceEpsilonMilli"] as? Double == 0.5
+    && dd["voiceProcessing"] as? Bool == false && dd["silentOutputWhileInputMoves"] as? Int == 0
+    && JSONSerialization.isValidJSONObject(vd), ["diag": "\(vd)".prefix(200)])
 // Owner-Mac round 5 (final corrective): route before engine; default-matched preferred mic uses the proven default path.
 let phoneDefault = AudioInputInfo(uid: "cc-1", name: "Ty’s iPhone Microphone", transport: "ccwl", isDefault: true, channels: 1)
 let r1 = resolveCaptureRoute(requested: "cc-1", available: [usb, phoneDefault], systemDefaultUID: "cc-1")
@@ -79,3 +132,130 @@ row("E15-recovery-is-bounded-and-same-device", silentInputAction(recoveriesUsed:
     && MAX_REROUTES == 2
     && resolveCaptureRoute(requested: r1.preferredUID, available: all, systemDefaultUID: "usb-1") == CaptureRoute(preferredUID: "cc-1", deviceToSet: "cc-1", effective: "explicit")
     && resolveCaptureRoute(requested: r1.preferredUID, available: [usb], systemDefaultUID: "usb-1").effective == "unavailable")
+/* v6.8.8 Gate A2 (A2-4): which tap channel feeds the recognizer. Cause (Ty's export, 2026-11-22 18:49 UTC): 6 equal, loud
+   channels in a discrete layout, a converter left to choose mapped none ([-1]) and the recognizer heard silence. LocAI
+   now always picks one channel and sets the map itself; never an average. Levels are RMS on the 0…1 scale. */
+func feed(_ p: inout RecognizerChannelPicker, _ channels: Int, _ rms: [Double], _ times: Int) -> Int {
+    var c = p.channel
+    for _ in 0..<times { c = p.note(channels: channels, rms: rms) }
+    return c
+}
+var monoPick = RecognizerChannelPicker()
+row("E16-channel-mono", feed(&monoPick, 1, [0.03], 1) == 0 && monoPick.pick == "mono" && monoPick.settled
+    && feed(&monoPick, 1, [0], 40) == 0 && monoPick.repicks == 0 && recognizerChannelMap(inputChannels: 1, outputChannels: 1, channel: 0) == [0])
+// A stereo USB mic (Ty's Blue Yeti): both sides carry the same voice; ties resolve to channel 0 from the first buffer.
+var yeti = RecognizerChannelPicker()
+let yetiFirst = feed(&yeti, 2, [0.0641, 0.0641], 1), yetiFirstPick = yeti.pick
+row("E17-channel-stereo-equal", yetiFirst == 0 && yetiFirstPick == "provisional-loudest" && feed(&yeti, 2, [0.0641, 0.0641], RECOGNIZER_CHANNEL_SETTLE_BUFFERS - 1) == 0
+    && yeti.settled && yeti.pick == "loudest" && recognizerChannelMap(inputChannels: 2, outputChannels: 1, channel: yeti.channel) == [0], ["pick": yeti.pick])
+// Stereo with only one side live (a mono mic on input 2 of a two-input interface): that side, from the first buffer.
+var oneSide = RecognizerChannelPicker()
+let oneSideFirst = feed(&oneSide, 2, [0.0, 0.03], 1)
+row("E18-channel-stereo-one-side-live", oneSideFirst == 1 && feed(&oneSide, 2, [0.0001, 0.03], RECOGNIZER_CHANNEL_SETTLE_BUFFERS) == 1
+    && oneSide.settled && oneSide.pick == "loudest" && recognizerChannelMap(inputChannels: 2, outputChannels: 1, channel: oneSide.channel) == [1])
+// Voice processing: 4 and 6 channels in Core Audio's discrete-in-order layout, every channel the same processed voice
+// (Ty's 14:42 and 18:49 exports). The map is LocAI's [0], never the converter's [-1]; no special case for voice processing.
+var vp4 = RecognizerChannelPicker(), vp6 = RecognizerChannelPicker()
+let vp4ch = feed(&vp4, 4, Array(repeating: 0.0641, count: 4), RECOGNIZER_CHANNEL_SETTLE_BUFFERS)
+let vp6ch = feed(&vp6, 6, Array(repeating: 0.0641, count: 6), RECOGNIZER_CHANNEL_SETTLE_BUFFERS)
+let vp6map = recognizerChannelMap(inputChannels: 6, outputChannels: 1, channel: vp6ch)
+row("E19-channel-voice-processing-discrete-4-and-6", vp4ch == 0 && vp6ch == 0 && vp4.pick == "loudest" && vp6.pick == "loudest"
+    && recognizerChannelMap(inputChannels: 4, outputChannels: 1, channel: vp4ch) == [0] && vp6map == [0] && !vp6map.contains(-1)
+    && feed(&vp6, 6, Array(repeating: 0.0641, count: 6), 100) == 0 && vp6.repicks == 0, ["map": vp6map])
+// An 8-input interface with the one live mic on input 3 (counting from 1), which is channel INDEX 2; the other seven
+// inputs carry only their noise floor (below the silence floor). Fed from the first buffer, settled, never averaged: the
+// map names one source channel (an average over 8 would lose most of the mic's level). A start in a silent room settles
+// on channel 0 and the first words on input 3 re-pick it.
+let interfaceRms: [Double] = [0.0001, 0.0002, 0.025, 0.0001, 0.0, 0.0001, 0.0, 0.0002]
+var interface8 = RecognizerChannelPicker()
+let i8first = feed(&interface8, 8, interfaceRms, 1), i8firstPick = interface8.pick
+let i8settled = feed(&interface8, 8, interfaceRms, RECOGNIZER_CHANNEL_SETTLE_BUFFERS)
+var quietStart = RecognizerChannelPicker()
+let quietSettled = feed(&quietStart, 8, Array(repeating: 0.0, count: 8), RECOGNIZER_CHANNEL_SETTLE_BUFFERS), quietPick = quietStart.pick
+let quietThenVoice = feed(&quietStart, 8, interfaceRms, RECOGNIZER_CHANNEL_SILENT_BUFFERS)
+let i8monoMap: [Int] = recognizerChannelMap(inputChannels: 8, outputChannels: 1, channel: i8settled)
+let i8stereoMap: [Int] = recognizerChannelMap(inputChannels: 8, outputChannels: 2, channel: i8settled)
+row("E20-channel-8-input-mic-on-input-3", i8first == 2 && i8firstPick == "provisional-loudest" && i8settled == 2 && interface8.pick == "loudest"
+    && i8monoMap == [2] && i8stereoMap == [2, 2]
+    && quietSettled == 0 && quietPick == "first-all-silent" && quietThenVoice == 2 && quietStart.repicks == 1 && quietStart.pick == "repick-silent-channel",
+    ["inputIndex": i8settled])
+// The fed channel falls silent while another moves: one re-pick after RECOGNIZER_CHANNEL_SILENT_BUFFERS buffers, not before;
+// a silent room (nothing moving) never re-picks.
+var drop = RecognizerChannelPicker()
+let dropSettled = feed(&drop, 2, [0.03, 0.0002], RECOGNIZER_CHANNEL_SETTLE_BUFFERS)
+let dropAlmost = feed(&drop, 2, [0.0001, 0.03], RECOGNIZER_CHANNEL_SILENT_BUFFERS - 1), dropAlmostRepicks = drop.repicks
+let dropAfter = feed(&drop, 2, [0.0001, 0.03], 1)
+let dropBothMove = feed(&drop, 2, [0.02, 0.03], 5), dropRoomSilent = feed(&drop, 2, [0.0, 0.0], 60)
+row("E21-channel-repick-once-when-fed-channel-falls-silent", dropSettled == 0 && dropAlmost == 0 && dropAlmostRepicks == 0 && dropAfter == 1
+    && drop.repicks == 1 && drop.pick == "repick-silent-channel" && dropBothMove == 1 && dropRoomSilent == 1 && drop.repicks == 1, ["repicks": drop.repicks])
+// Re-picks stop at the bound (MAX_CHANNEL_REPICKS per capture); a new graph settles again but keeps the capture's count.
+var flip = RecognizerChannelPicker()
+let onA: [Double] = [0.03, 0.0, 0.0], onB: [Double] = [0.0, 0.03, 0.0]
+var flips: [Int] = [feed(&flip, 3, onA, RECOGNIZER_CHANNEL_SETTLE_BUFFERS)]
+for i in 0..<5 { flips.append(feed(&flip, 3, i % 2 == 0 ? onB : onA, RECOGNIZER_CHANNEL_SILENT_BUFFERS)) }
+let flipRepicks = flip.repicks
+flip.newGraph()
+let afterGraph = feed(&flip, 3, onA, RECOGNIZER_CHANNEL_SETTLE_BUFFERS), afterGraphPick = flip.pick
+let afterGraphHeld = feed(&flip, 3, onB, RECOGNIZER_CHANNEL_SILENT_BUFFERS * 3)
+row("E22-channel-repicks-stop-at-bound", MAX_CHANNEL_REPICKS == 3 && flips == [0, 1, 0, 1, 1, 1] && flipRepicks == 3
+    && afterGraph == 0 && afterGraphPick == "loudest" && afterGraphHeld == 0 && flip.repicks == 3, ["flips": flips])
+// The capture record: which channel feeds the recognizer, how it was picked, the re-picks, and why echo cancellation was
+// requested but not on. Numbers and codes only.
+var chDiag = CaptureDiag()
+let chEmpty = chDiag.dictionary()
+chDiag.noteRecognizerChannel(2, pick: "repick-silent-channel", repicks: 1)
+chDiag.voiceProcessingNotEnabledReason = skipPlan.notEnabledReason
+let chD = chDiag.dictionary()
+row("E23-capture-record-channel-and-echo-reason", chEmpty["recognizerChannel"] is NSNull && chEmpty["recognizerChannelPick"] is NSNull && chEmpty["channelRepicks"] as? Int == 0
+    && chEmpty["voiceProcessingNotEnabledReason"] is NSNull
+    && chD["recognizerChannel"] as? Int == 2 && chD["recognizerChannelPick"] as? String == "repick-silent-channel" && chD["channelRepicks"] as? Int == 1
+    && chD["voiceProcessingNotEnabledReason"] as? String == "chosen-mic-not-mac-input" && JSONSerialization.isValidJSONObject(chD), ["recognizerChannel": chDiag.recognizerChannel ?? -1])
+/* v6.8.8 close (F12): where her generated (Pocket) speech plays. Cause (the closing check's run a, the Blue Yeti the Mac's
+   input, echo cancellation requested and on): her voice played on LocAI Voice's separate engine and came back as Ty's
+   turns; Apple's voice processing subtracts only what its own I/O unit plays. With no route asked for she now follows the
+   capture: voice processing on → the listening engine; off → separate, as before. A route asked for by name (the
+   echo-route probe) is kept. When the listening engine stops or is replaced while she speaks, that sentence ends
+   ("capture-ended") and is never moved mid-sentence; a sentence on the separate engine plays on. */
+let followReq = playbackRouteRequest(nil)
+let vpOnRunning = generatedPlaybackRoute(requested: followReq, voiceProcessingOn: true, listeningRunning: true)
+let vpOffFollow = generatedPlaybackRoute(requested: followReq, voiceProcessingOn: false, listeningRunning: false)
+let vpOnStopped = generatedPlaybackRoute(requested: followReq, voiceProcessingOn: true, listeningRunning: false)
+let probeSeparate = generatedPlaybackRoute(requested: playbackRouteRequest("separate"), voiceProcessingOn: true, listeningRunning: true)
+let probeListening = generatedPlaybackRoute(requested: playbackRouteRequest("listening"), voiceProcessingOn: true, listeningRunning: true)
+let probeListeningVpOff = generatedPlaybackRoute(requested: playbackRouteRequest("listening"), voiceProcessingOn: false, listeningRunning: false)
+var routeDiag = CaptureDiag()
+let routeEmpty = routeDiag.dictionary()
+routeDiag.notePlaybackRoute(vpOnRunning.route, refused: vpOnRunning.refused)
+routeDiag.notePlaybackRoute(vpOnRunning.route, refused: vpOnRunning.refused)
+routeDiag.playbackEndedByCapture += 1   // macOS stopped the listening engine while her second sentence played on it
+routeDiag.notePlaybackRoute(vpOnStopped.route, refused: vpOnStopped.refused)   // her next sentence, before it restarts
+let routeD = routeDiag.dictionary()
+row("E24-her-voice-plays-where-echo-is-cancelled", followReq == "follow-voice-processing" && playbackRouteRequest("other") == "follow-voice-processing"
+    && vpOnRunning == PlaybackRouteChoice(route: "listening", refused: nil)
+    && vpOffFollow == PlaybackRouteChoice(route: "separate", refused: nil)
+    && vpOnStopped == PlaybackRouteChoice(route: "separate", refused: "listening-engine-stopped")
+    && probeSeparate == PlaybackRouteChoice(route: "separate", refused: nil)
+    && probeListening == PlaybackRouteChoice(route: "listening", refused: nil)
+    && probeListeningVpOff == PlaybackRouteChoice(route: "separate", refused: "voice-processing-off")
+    && playbackAtListeningEngineEnd(sentenceRoute: "listening") == "end-sentence" && playbackAtListeningEngineEnd(sentenceRoute: "separate") == "play-on"
+    && playbackAtListeningEngineEnd(sentenceRoute: nil) == "nothing-playing" && PLAYBACK_END_CAPTURE_ENDED == "capture-ended"
+    && routeEmpty["playbackRouteLast"] is NSNull && routeEmpty["playbackRouteListening"] as? Int == 0 && routeEmpty["playbackRouteSeparate"] as? Int == 0
+    && routeEmpty["playbackRouteRefused"] is NSNull && routeEmpty["playbackEndedByCapture"] as? Int == 0
+    && routeD["playbackRouteLast"] as? String == "separate" && routeD["playbackRouteListening"] as? Int == 2 && routeD["playbackRouteSeparate"] as? Int == 1
+    && routeD["playbackRouteRefused"] as? String == "listening-engine-stopped" && routeD["playbackEndedByCapture"] as? Int == 1
+    && JSONSerialization.isValidJSONObject(routeD), ["on": vpOnRunning.route, "off": vpOffFollow.route])
+/* Ty's decision 3.4: the picker's first values stay (8-buffer settle, 16-buffer silence, 3 re-picks). The closing check's
+   runs settled before Ty spoke in a and c ("first-all-silent") and b ("loudest", channel 0), and none needed a re-pick
+   (channelRepicks 0; outRmsMilli 74.1, 34.5, 49; recognizerResults 29, 31, 28): no run exercised a re-pick, so no
+   number supports another value. What a first-all-silent start needs to find a mic on input 3 (channel index 2):
+   RECOGNIZER_CHANNEL_SILENT_BUFFERS buffers in a row in which channel 0 stays below the silence floor while input 3 is
+   above it; a buffer in which no channel is above the floor (a pause) starts that count again. */
+var pausePick = RecognizerChannelPicker()
+let pauseSettled = feed(&pausePick, 8, Array(repeating: 0.0, count: 8), RECOGNIZER_CHANNEL_SETTLE_BUFFERS), pauseSettledPick = pausePick.pick
+let beforePause = feed(&pausePick, 8, interfaceRms, RECOGNIZER_CHANNEL_SILENT_BUFFERS - 6)
+let duringPause = feed(&pausePick, 8, Array(repeating: 0.0, count: 8), 1)
+let afterPauseAlmost = feed(&pausePick, 8, interfaceRms, RECOGNIZER_CHANNEL_SILENT_BUFFERS - 1), afterPauseAlmostRepicks = pausePick.repicks
+let afterPause = feed(&pausePick, 8, interfaceRms, 1)
+row("E25-channel-first-all-silent-finds-input-3-after-a-pause", pauseSettled == 0 && pauseSettledPick == "first-all-silent"
+    && beforePause == 0 && duringPause == 0 && afterPauseAlmost == 0 && afterPauseAlmostRepicks == 0
+    && afterPause == 2 && pausePick.repicks == 1 && pausePick.pick == "repick-silent-channel", ["inputIndex": afterPause])

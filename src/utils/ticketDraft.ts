@@ -233,3 +233,14 @@ export function __resetTicketDraftForTests(): void {
   loaded = false; loading = null;
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
 }
+
+/* ── v6.8.8 Gate A (TIA's proposals on Today) — "open the New ticket sheet" from outside the topbar ──────────────────
+   A proposal that should become a GitHub issue prefills the one draft (never a draft Ty has started: the caller checks
+   ticketDraftIsDirty first) and asks for the sheet. The topbar's Ticket pill takes the request and opens the sheet; Ty
+   presses Create himself. Nothing is sent by asking. */
+let sheetRequested = false;
+const sheetListeners = new Set<() => void>();
+export function requestTicketSheet(): void { sheetRequested = true; for (const fn of [...sheetListeners]) { try { fn(); } catch { /* keep going */ } } }
+/** True once per request (the first reader opens the sheet). */
+export function takeTicketSheetRequest(): boolean { const r = sheetRequested; sheetRequested = false; return r; }
+export function subscribeTicketSheetRequests(fn: () => void): () => void { sheetListeners.add(fn); return () => { sheetListeners.delete(fn); }; }

@@ -17,6 +17,11 @@ const conv = loadDataset('carries-conversation', DIR) as { samples: Sample[]; qu
 const session = (loadDataset('memory-session', DIR) as { session: { sessionId: string; mode: string; turns: Array<{ id: string; role: string; text: string; restricted?: boolean; fixture?: Record<string, unknown> }> } }).session;
 
 proves({ ...C, id: 'v6873.checkup.carries_conversation_dataset', sourceRef: 'datasets/carries-conversation.json' }, () => {
+  // v6.8.8 Gate A (item 4): the dataset gained three identity cases (i01 to i03), which carry their own instructions and
+  // prompt and no thread. The six multi-turn cases are held as before; v688-gate-a-turns.ts holds the identity ones.
+  const all = conv.samples; conv.samples = all.filter(s => (s as { kind?: string }).kind !== 'identity');
+  // v6.8.8 close (F1): five identity cases (i04 and i05, "who are you" typed lower case, joined i01 to i03).
+  assert.equal(all.length - conv.samples.length, 5, 'five identity cases');
   assert.equal(conv.samples.length, 6, 'six multi-turn cases');
   const t01 = conv.samples[0];
   assert.equal(t01.id, 't01', 'Ty\'s transcript is case one');

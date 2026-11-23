@@ -26,9 +26,20 @@ final class AmbientEngine {
         var musicThreshold = 0.6                // music confidence that marks a window as music…
         var speechFloor = 0.4                   // …unless speech is at least this confident
         var musicMemoryMs: Double = 2000        // a music window covers this long
+        /// v6.8.8 Gate T (item 3): the owner's wake test. Every utterance is only counted as woke or did not wake; nothing
+        /// becomes a turn, nothing engages, and no window opens after a bare wake phrase.
+        var wakeTest = false
     }
     /// How the recognizer often writes "TAI". "Ty" is deliberately absent: it is the owner's name.
     static let taiSpellings: Set<String> = ["tai", "tie", "thai", "tye", "tay"]
+    /// v6.8.8 Gate T (item 8): how the recognizer writes "TIA". The same lists as the persona record
+    /// (src/utils/tai/personaRecord.ts `spellings` and `systemSpellings`); a test keeps the two files the same. Ty's
+    /// wake test adds to this one in item 10.
+    static let tiaSpellings: Set<String> = ["tia"]
+    /// Every spelling that means her, by either name.
+    static let nameSpellings: Set<String> = taiSpellings.union(tiaSpellings)
+    /// A heard or configured word in its compared form: any TAI spelling is "tai", any TIA spelling is "tia".
+    static func canonical(_ w: String) -> String { taiSpellings.contains(w) ? "tai" : tiaSpellings.contains(w) ? "tia" : w }
 
     let tuning: Tuning
     private let totals: AmbientTotals
@@ -42,7 +53,7 @@ final class AmbientEngine {
     init(tuning: Tuning = Tuning(), totals: AmbientTotals = AmbientTotals(), now: @escaping () -> Double, schedule: @escaping (Int, @escaping () -> Void) -> VoiceTimer, emit: @escaping (String, [String: Any]) -> Void) {
         var t = tuning
         // Configured phrases are compared in the same normalized form as what is heard ("Hey Thai" means "hey tai").
-        t.wakePhrases = tuning.wakePhrases.map { $0.map { AmbientEngine.taiSpellings.contains($0) ? "tai" : $0 } }
+        t.wakePhrases = tuning.wakePhrases.map { $0.map { AmbientEngine.canonical($0) } }
         self.tuning = t; self.totals = totals; self.now = now; self.schedule = schedule; self.emit = emit
         // Gate D: whether the owner opted in to "Hey Ty" for this arm (how Apple's recognizer writes TAI in their voice).
         if t.wakePhrases.contains(["hey", "ty"]) { totals.counts["armedWithHeyTy", default: 0] += 1 }
@@ -119,11 +130,11 @@ final class AmbientEngine {
     private(set) var counters: [String: Int] = [:]
     private func bump(_ k: String) { counters[k, default: 0] += 1; totals.counts[k, default: 0] += 1 }
 
-    private func normalized(_ s: String) -> [String] { words(s).map { AmbientEngine.taiSpellings.contains($0) ? "tai" : $0 } }
+    private func normalized(_ s: String) -> [String] { words(s).map { AmbientEngine.canonical($0) } }
     /// Which configured phrase matched, as a label (known phrases only; anything else is "custom").
     private func phraseLabel(_ n: Int, _ text: String) -> String {
         let w = normalized(text).prefix(n).joined(separator: "-")
-        return ["hey-tai", "tai", "hey-ty"].contains(w) ? w : "custom"
+        return ["hey-tai", "tai", "hey-ty", "hey-tia", "tia"].contains(w) ? w : "custom"
     }
     /// Number of leading words that form a wake phrase, or 0. A one-word phrase must stand alone ("TAI, …" or just
     /// "TAI"), so "Thai food is great" or "Tai chi tomorrow" never wake TAI.
@@ -193,6 +204,17 @@ final class AmbientEngine {
         if duringSpeech { bump("ignoredWhileSpeaking"); return }
         if echo(heard) { bump("echoGated"); return }
         if musicDuringTurn() { bump("musicGated"); if addressed { emit("ambientDiscarded", ["reason": "music"]) }; return }
+        if tuning.wakeTest {
+            // v6.8.8 Gate T (item 3). Cause: a ten-try wake test gave a hit rate but could not say how the recognizer wrote the
+            // misses, because only counts leave LocAI Voice. For a miss, the first letters of the word where her name was
+            // expected leave, for the screen only (never the word, never the rest); the app shows them and keeps nothing.
+            let woke = wakeLength(heard) > 0
+            bump(woke ? "wakeTest.wakes" : "wakeTest.misses")
+            var fields: [String: Any] = ["woke": woke]
+            if !woke { let s = AmbientEngine.wakeTestStub(heard); fields["stub"] = s.stub; fields["greeted"] = s.greeted }
+            emit("ambientWakeTest", fields)
+            return
+        }
         if wakeWords > 0 && wakeLength(heard) == 0 { addressed = false }
         guard addressed else {   // never emitted, never stored: only a count and why it did not wake
             bump("unaddressedDiscarded"); bump("reject.\(rejectionReason(heard))")
@@ -222,20 +244,31 @@ final class AmbientEngine {
         emit("final", ["turnId": turnId, "text": rest, "ambient": true, "engagedFollowUp": followUp])
     }
 
+    static let greetings: Set<String> = ["hey", "hi", "hay", "hello", "okay", "ok", "a"]
+    /// v6.8.8 Gate T (item 3): what the wake test shows for a miss. The first two letters of the first heard word, or of the
+    /// word after a leading greeting ("hey tea" gives "te"), and whether a greeting led. Never a whole word: a word of one
+    /// or two letters gives one letter fewer than it has.
+    static func wakeTestStub(_ text: String) -> (stub: String, greeted: Bool) {
+        let w = words(text)
+        guard let w0 = w.first else { return ("", false) }
+        let greeted = greetings.contains(w0) && w.count > 1
+        let word = greeted ? w[1] : w0
+        return (String(word.prefix(min(2, max(0, word.count - 1)))), greeted)
+    }
+
     /// Why an utterance did not wake TAI, as one category of the wake vocabulary only (never its words). Says, for
     /// example, whether the recognizer wrote the owner's name "Ty" where a wake phrase was expected.
     func rejectionReason(_ text: String) -> String {
         let w = words(text)
         guard let w0 = w.first else { return "empty" }
-        let greetings: Set<String> = ["hey", "hi", "hay", "hello", "okay", "ok", "a"]
-        let greeted = greetings.contains(w0)
+        let greeted = AmbientEngine.greetings.contains(w0)
         let head = greeted ? Array(w.dropFirst()) : w
         let first = head.first ?? ""
         if first == "ty" { return greeted ? "greeting-then-ty" : "ty-first" }
-        if AmbientEngine.taiSpellings.contains(first) { return greeted ? "greeting-then-tai-unmatched" : "tai-not-standalone" }
+        if AmbientEngine.nameSpellings.contains(first) { return greeted ? "greeting-then-tai-unmatched" : "tai-not-standalone" }
         if head.count >= 3 && head[0] == "t" && head[1] == "a" && head[2] == "i" { return "spelled-letters" }
         if ["haiti", "heytai", "heytie"].contains(w0) { return "fused-greeting" }
-        if w.dropFirst().contains(where: { AmbientEngine.taiSpellings.contains($0) || $0 == "ty" }) { return "tai-or-ty-later" }
+        if w.dropFirst().contains(where: { AmbientEngine.nameSpellings.contains($0) || $0 == "ty" }) { return "tai-or-ty-later" }
         return greeted ? "greeting-then-other" : "no-wake-word"
     }
     private func bucket(_ n: Int) -> String { n <= 3 ? "1-3" : n <= 10 ? "4-10" : n <= 30 ? "11-30" : "31+" }

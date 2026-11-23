@@ -191,7 +191,7 @@ export interface GovernorPolicy {
   firstPass?: "apple-on-device" | "qwen" | "luna" | "rules-only";
   /** v6.8.5 M8 — when the first pass abstains, fails or cannot answer. */
   whenUnsure?: "escalate-qwen" | "escalate-luna" | "ask";
-  /** v6.8.5 M8 — fresh information comes only through TAI's existing tools and approval cards. */
+  /** v6.8.5 M8 — fresh information comes only through TIA's existing tools and approval cards. */
   freshInformationSource?: "existing-tools";
   /** v6.8.5 M8 — which personal sources Apple's Governor candidate may receive as evidence. */
   appleDataAccess?: { calendar: boolean; screen: boolean; files: boolean };

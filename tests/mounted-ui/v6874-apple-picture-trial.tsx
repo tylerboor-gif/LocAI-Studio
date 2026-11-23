@@ -41,18 +41,22 @@ const click = async (el: Element | null) => { assert.ok(el); await act(async () 
 const reactProps = (el: Element) => (el as unknown as Record<string, Record<string, ((e: unknown) => unknown) & string>>)[Object.keys(el).find(k => k.startsWith('__reactProps$'))!];
 const typeInto = async (el: Element | null, value: string) => { assert.ok(el); await act(async () => { reactProps(el).onChange({ target: { value }, currentTarget: { value } }); await settle(); }); };
 const pickFile = async (el: Element | null, file: Blob) => { assert.ok(el); await act(async () => { reactProps(el).onChange({ target: { files: [file] } }); await settle(60); }); };
-const choose = async (host: Element, label: string, option: string) => {
-  await click(host.querySelector(`.ui-select-button[aria-label^="${label}:"]`));
-  await click([...host.querySelectorAll('.ui-select-option')].find(o => o.textContent === option) ?? null);
+// v6.8.8 K2 (item 8b): the picker is the shared segmented control (one choice per picture), never a caret dropdown.
+const choose = async (host: Element, label: string, id: string) => {
+  await click(host.querySelector(`[role="radiogroup"][aria-label="${label}"] [data-segment="${id}"]`));
 };
+const chosen = (host: Element, label: string) => host.querySelector(`[role="radiogroup"][aria-label="${label}"] [aria-checked="true"]`)?.getAttribute('data-segment') ?? null;
 
 await provesAsync({ ...C, id: 'v6874.apple_picture.nothing_asked_until_ask_and_the_trial_is_said', sourceRef: 'src/components/insights/ApplePictureTrial.tsx' }, async () => {
   const m = await mount(<ApplePictureTrial />);
   try {
     assert.equal(sent.length, 0, 'nothing is asked on open');
-    assert.equal(text(m.host, '[data-wb-picture-trial]'), "A trial. TAI's conversations still send pictures to Qwen.");
+    assert.equal(text(m.host, '[data-wb-picture-trial]'), "A trial. TIA's conversations still send pictures to Qwen.");
     assert.match(text(m.host, '[data-wb-picture-privacy]'), /stays on this Mac.*only to Apple's on-device model.*Nothing is saved or added to Activity/);
     assert.equal(m.host.querySelectorAll('input[type="checkbox"], select').length, 0, 'shared blocks only');
+    assert.equal(m.host.querySelectorAll('.ui-select-button').length, 0, 'no caret dropdown: the picture is chosen on a segmented control');
+    assert.deepEqual([...m.host.querySelectorAll('[data-wb-picture-choice] .ui-segmented.is-fill [data-segment]')].map(b => b.textContent), ['Circle', 'Square', 'Word', 'Triangles', 'Arrow']);
+    assert.equal(chosen(m.host, 'Picture'), 'red-circle');
     assert.equal(reactProps(q(m.host, '[data-wb-picture-question]')!).value, 'What shape and colour is this?');
     assert.match(q(m.host, '[data-wb-picture-preview]')?.getAttribute('src') ?? '', /^data:image\/png;base64,/);
     assert.equal(BUILT_IN_PICTURES.length, 5);
@@ -62,7 +66,7 @@ await provesAsync({ ...C, id: 'v6874.apple_picture.nothing_asked_until_ask_and_t
 await provesAsync({ ...C, id: 'v6874.apple_picture.a_built_in_picture_goes_to_respond_image_and_the_answer_shows', sourceRef: 'ApplePictureTrial → askApplePicture → nativeInvoke(senses, appleModel, respondImage)' }, async () => {
   const m = await mount(<ApplePictureTrial />);
   try {
-    await choose(m.host, 'Picture', 'Three green triangles');
+    await choose(m.host, 'Picture', 'three-triangles');
     assert.equal(reactProps(q(m.host, '[data-wb-picture-question]')!).value, 'How many triangles are there?');
     await click(q(m.host, '[data-wb-picture-ask]'));
     assert.equal(sent.length, 1);
@@ -88,18 +92,20 @@ await provesAsync({ ...C, id: 'v6874.apple_picture.unavailable_and_older_builds_
   } finally { forced = null; await m.unmount(); sent.length = 0; }
 });
 
-await provesAsync({ ...C, id: 'v6874.apple_picture.a_dropped_picture_is_used_in_memory_and_bounded', sourceRef: 'ApplePictureTrial take → readDroppedPicture (PNG/JPEG, ≤ 200 KB, arrayBuffer in memory)' }, async () => {
+await provesAsync({ ...C, id: 'v6874.apple_picture.a_dropped_picture_is_used_in_memory_and_bounded', sourceRef: 'ApplePictureTrial take → readDroppedPicture (PNG/JPEG, any size fitted to Apple\'s bound, arrayBuffer in memory)' }, async () => {
   const m = await mount(<ApplePictureTrial />);
   try {
     await pickFile(q(m.host, '[data-wb-picture-file]'), new Blob(['GIF89a'], { type: 'image/gif' }));
     assert.match(text(m.host, '[data-wb-picture-problem]'), /PNG or JPEG/);
+    // v6.8.8 P0 (Ty, 2026-11-20): any size is taken now (v688-p0-workbench-today proves a 300 KB picture goes through the
+    // exchange directory); a file that is not a readable picture is still refused plainly and never sent.
     await pickFile(q(m.host, '[data-wb-picture-file]'), new Blob([new Uint8Array(BRIDGE_MAX_PICTURE_BYTES + 1)], { type: 'image/png' }));
-    assert.match(text(m.host, '[data-wb-picture-problem]'), /over 200 KB/);
+    assert.match(text(m.host, '[data-wb-picture-problem]'), /couldn't be read/);
     assert.equal(sent.length, 0, 'a refused picture is never sent');
     const mine = pngOf('arrow-left');
     await pickFile(q(m.host, '[data-wb-picture-file]'), new Blob([mine], { type: 'image/png' }));
     assert.equal(q(m.host, '[data-wb-picture-problem]'), null);
-    assert.match(q(m.host, '.ui-select-button[aria-label^="Picture:"]')?.getAttribute('aria-label') ?? '', /Your picture/);
+    assert.equal(chosen(m.host, 'Picture'), 'dropped', 'your picture is chosen');
     await typeInto(q(m.host, '[data-wb-picture-question]'), 'Which way does the arrow point?');
     await click(q(m.host, '[data-wb-picture-ask]'));
     assert.equal(sent.length, 1);

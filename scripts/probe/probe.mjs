@@ -6,6 +6,8 @@
 //   npm run probe -- --stage foundations-a --no-post     run and save to the outbox only
 //   npm run probe -- --stage foundations-a --resend      post the saved outbox entry for HEAD again (no re-run)
 //   options: --issue N (default: trackingIssue in the probe list) · --no-ask (skip owner-observation questions)
+//            --only <step id> (repeatable, v6.8.8 K2): run only that step of the stage, with the stage's set-up steps;
+//            every other step reads NOT RUN · NOT_SELECTED on the receipt
 //
 // Results go to .locai/probe/outbox/ first. Raw probe output stays in .locai/probe/logs/ on the Mac.
 import { createInterface } from 'node:readline/promises';
@@ -13,13 +15,16 @@ import { pathToFileURL } from 'node:url';
 import { gitIdentity, outboxPath, produceReceipt, readOutbox, writeOutbox } from './kit.mjs';
 import { isSha, isStage } from './receipt.mjs';
 
-const USAGE = 'Usage: npm run probe -- --stage <name> [--sha <40-char sha>] [--no-post] [--resend] [--issue N] [--no-ask]';
+const USAGE = 'Usage: npm run probe -- --stage <name> [--sha <40-char sha>] [--only <step id>]... [--no-post] [--resend] [--issue N] [--no-ask]';
+const STEP_ID = /^[a-z][a-z0-9-]{1,63}$/;
 
 export async function main(argv = process.argv.slice(2), { root = process.cwd(), log = console.log, prompt, postWith } = {}) {
   const flag = n => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefined : argv[i + 1]; };
   const has = n => argv.includes(`--${n}`);
   const stage = flag('stage'), sha = flag('sha'), issueArg = flag('issue');
-  if (!isStage(stage) || (sha !== undefined && !isSha(sha)) || (issueArg !== undefined && !/^\d+$/.test(issueArg))) { log(USAGE); return 2; }
+  // v6.8.8 K2 (item 1): --only is repeatable; a comma list is taken too.
+  const only = argv.flatMap((a, i) => (a === '--only' ? String(argv[i + 1] ?? '').split(',') : [])).map(x => x.trim());
+  if (!isStage(stage) || (sha !== undefined && !isSha(sha)) || (issueArg !== undefined && !/^\d+$/.test(issueArg)) || only.some(x => !STEP_ID.test(x))) { log(USAGE); return 2; }
   const interactive = !!prompt || (process.stdin.isTTY && process.stdout.isTTY);
   let rl = null;
   // v6.8.7.4 (R1, the close): a step's question can be cancelled (its `signal`): a step that times out takes its question
@@ -46,11 +51,11 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
       log(`Checked-out commit: ${id.commit ?? 'NOT A GIT CHECKOUT'}`);
       log(`Tree: ${id.tree ?? '-'} · ${id.dirty ? 'UNCOMMITTED CHANGES (receipt will be INVALID)' : 'clean'}`);
       if (sha && sha !== id.commit) log(`Expected commit: ${sha} — HEAD does not match (receipt will be INVALID).`);
-      log(`Running stage ${stage}…`);
+      log(only.length ? `Running stage ${stage}, only ${only.join(', ')} (and its set-up steps)…` : `Running stage ${stage}…`);
       let kept = null;
       ({ entry, path, keptUnposted: kept } = await produceReceipt({
         root, stage, expectedCommit: sha ?? null, issue: issueArg ? Number(issueArg) : null,
-        ask: has('no-ask') ? null : ask, out: { write: (t) => log(String(t).replace(/\n$/, '')) },
+        ask: has('no-ask') ? null : ask, only: only.length ? only : null, out: { write: (t) => log(String(t).replace(/\n$/, '')) },
         onResult: (r, def) => { log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`); if (r.status !== 'pass') for (const [k, v] of Object.entries(r.detail ?? {})) log(`          ${k}: ${v}`); },
       }));
       if (kept) log(`The earlier unposted result was kept: ${kept.slice(root.length + 1)}`);
@@ -71,7 +76,7 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
     const { postEntry } = await import('./post.mjs');
     const { service, mutations } = await post();
     const outcome = await postEntry({ service, mutations, entry, confirm: async p => {
-      log(p.target ? `This replaces the earlier receipt comment for the same commit and stage (comment ${p.target}).` : 'This adds one new comment.');
+      log(p.target ? `This replaces the earlier receipt comment for the same commit and stage${only.length ? ' and the same steps (--only)' : ''} (comment ${p.target}).` : `This adds one new comment${only.length ? ' for these steps; the stage\'s full receipt is left as it is' : ''}.`);
       const a = String(await ask(`Post it to issue #${entry.issue}? macOS will then ask you to approve the exact write. [y/N]`)).trim().toLowerCase();
       return a === 'y' || a === 'yes';
     } });

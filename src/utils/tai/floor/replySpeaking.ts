@@ -1,4 +1,4 @@
-// ── floor/replySpeaking.ts (v6.8.7.4 D1.7) — is TAI's reply speaking? (a newer turn then waits instead of stopping it) ──
+// ── floor/replySpeaking.ts (v6.8.7.4 D1.7) — is TIA's reply speaking? (a newer turn then waits instead of stopping it) ──
 //
 // A newer typed turn or a Desk Lab event no longer cuts off a reply that has played its first sound: the session
 // controller keeps it waiting until the reply finishes. Code that notes why a reply was stopped (turnTimings

@@ -49,6 +49,19 @@ export function makeBrief(ask: string, acceptance: string | readonly string[] = 
   return { ask: ask.trim(), acceptance: [...new Set(lines)].slice(0, MAX_ACCEPTANCE_LINES).map(l => l.slice(0, 400)), questions: [] };
 }
 
+/** v6.8.8 Gate 0 (issue 62) — the job's name, from the request's first line. It used to be the first 60 characters, so a
+ *  long request was cut mid-phrase ("…my next gig with") and TAI read all of it in every update. A name that fits is kept;
+ *  a longer one is cut at the last space inside the limit, loses any trailing comma or dash, and ends with "…" so it
+ *  is plain that it is short. No word lists. */
+export const JOB_NAME_MAX = 40;
+export function jobNameFrom(text: string, max = JOB_NAME_MAX): string {
+  const line = (text.split('\n').find(l => l.trim()) ?? '').replace(/\s+/g, ' ').trim();
+  if (line.length <= max) return line;
+  const head = line.slice(0, max + 1), cut = head.lastIndexOf(' ');
+  const kept = (cut > 0 ? head.slice(0, cut) : line.slice(0, max)).replace(/[\s,;:–—-]+$/u, '');
+  return `${kept}…`;
+}
+
 /** Every line the plan must cover: the ask, then each acceptance line. */
 export const briefLines = (brief: HubBrief): string[] => [clean(brief.ask), ...brief.acceptance];
 

@@ -90,7 +90,7 @@ function rig(o: RigOpts = {}) {
   const looks = new DeskLooks({
     objects: () => objects, indicatedHow: () => sense.fact()?.indicated?.how ?? null,
     suggest: (n, name) => { seen.suggest.push([n, name]); }, highlight: (n) => { seen.highlight.push(n); return objects.some(x => x.number === n); },
-    conversation: () => ({ live: true, cantSee: null }), say: async () => undefined, oneShot: async () => '', bubble: () => undefined, flash: () => undefined,
+    conversation: () => ({ live: true, cantSee: null }), say: async () => undefined, bubble: () => undefined, flash: () => undefined,
     record: (event, metrics) => { seen.records.push({ event, metrics: metrics as unknown as Record<string, unknown> }); },
     allowed: () => o.allowed ?? true, now: () => 1_000,
     lift: async id => { seen.lifts.push(id); const png = new Uint8Array(fixtureCutoutPng(48, 32, ++made)); return { found: true, png, dataUri: pngDataUri(png), sha256: createHash('sha256').update(png).digest('hex'), width: 48, height: 32, bytes: png.length, box: { x: 0, y: 0, w: 1, h: 1 }, analyzeMs: 1, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 1, warm: false, camera: 'desk-memory' }; },

@@ -96,7 +96,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
   function holdImage({ bytes, format, source, meta = {} }) {
     if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > IMAGE_MAX_BYTES) throw new Error('The capture must be 1 byte to 6 MB.');
     if (!IMAGE_MAGIC[format] || !IMAGE_MAGIC[format].every((b, i) => bytes[i] === b)) throw new Error('The capture is not a JPEG or PNG image.');
-    if (source !== 'camera' && source !== 'screen') throw new Error('Only camera and screen captures can be shown to TAI.');
+    if (source !== 'camera' && source !== 'screen') throw new Error('Only camera and screen captures can be shown to TIA.');
     discardImage('replaced');
     const ref = `img-${randomBytes(9).toString('hex')}`, at = now();
     const timer = setTimeout(() => { if (slot?.ref === ref) discardImage('expired'); }, IMAGE_SLOT_TTL_MS); timer.unref?.();
@@ -106,9 +106,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
   }
   /** The owner's "Show TAI this image": binds the slot to the hash of the preview the owner saw. Fails closed. */
   function confirmImage(ref, sha256) {
-    if (!slot || slot.ref !== ref) return { code: 410, body: { error: 'That capture expired, was replaced or was discarded; nothing was shown to TAI.', code: 'image-expired' } };
-    if (now() > slot.expiresAt) { discardImage('expired'); return { code: 410, body: { error: 'That capture expired; nothing was shown to TAI.', code: 'image-expired' } }; }
-    if (typeof sha256 !== 'string' || !SHA256.test(sha256) || sha256 !== slot.sha256) { discardImage('preview-mismatch'); return { code: 409, body: { error: 'The image you saw does not match the capture; it was discarded and nothing was shown to TAI.', code: 'image-mismatch' } }; }
+    if (!slot || slot.ref !== ref) return { code: 410, body: { error: 'That capture expired, was replaced or was discarded; nothing was shown to TIA.', code: 'image-expired' } };
+    if (now() > slot.expiresAt) { discardImage('expired'); return { code: 410, body: { error: 'That capture expired; nothing was shown to TIA.', code: 'image-expired' } }; }
+    if (typeof sha256 !== 'string' || !SHA256.test(sha256) || sha256 !== slot.sha256) { discardImage('preview-mismatch'); return { code: 409, body: { error: 'The image you saw does not match the capture; it was discarded and nothing was shown to TIA.', code: 'image-mismatch' } }; }
     slot.confirmed = true;
     return { code: 200, body: { ok: true, confirmed: true, expiresAt: slot.expiresAt } };
   }
@@ -129,7 +129,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     const check = s.health?.visionCheck ?? null;
     if (s.state !== 'ready') return { ready: false, reason: 'Start Qwen first; nothing was captured.' };
     if (!check) return { ready: false, reason: 'Run the vision readiness check first; nothing was captured.' };
-    if (!check.passed) return { ready: false, reason: 'Qwen did not pass its vision readiness check, so TAI cannot look; nothing was captured.' };
+    if (!check.passed) return { ready: false, reason: 'Qwen did not pass its vision readiness check, so TIA cannot look; nothing was captured.' };
     return { ready: true, fixture: check.fixture === true || s.health?.identity?.fixture === true };
   }
 
@@ -348,7 +348,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (!ready.ready) { if (slot?.ref === ref) discardImage('vision-not-ready'); json(409, { error: ready.reason, code: 'vision-not-ready' }); return true; }
       const taken = takeImage(ref, sha);
       if (!taken.image) {
-        const why = { 'image-expired': [410, 'That capture expired, was replaced or was already used; nothing was shown to TAI. Capture again.'], 'image-not-confirmed': [409, 'You have not confirmed this image, so it was discarded and nothing was shown to TAI.'], 'image-mismatch': [409, 'The image differs from the one you confirmed; it was discarded and nothing was shown to TAI.'] }[taken.error];
+        const why = { 'image-expired': [410, 'That capture expired, was replaced or was already used; nothing was shown to TIA. Capture again.'], 'image-not-confirmed': [409, 'You have not confirmed this image, so it was discarded and nothing was shown to TIA.'], 'image-mismatch': [409, 'The image differs from the one you confirmed; it was discarded and nothing was shown to TIA.'] }[taken.error];
         json(why[0], { error: why[1], code: taken.error }); return true;
       }
       image = taken.image;

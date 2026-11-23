@@ -79,15 +79,15 @@ export function useWhatsRunning(visible: boolean): WhatsRunning {
             <h4 className="ins-sub">Most processor</h4>
             <ul className="ins-feels-waits">{reading.topByCpu.slice(0, 5).map((a, i) => row(a, i, 'cpu'))}</ul>
           </div>
-        ) : <p className="ins-fine" data-wr-hidden>App names are hidden (Let TAI see which apps are running is off).</p>}
+        ) : <p className="ins-fine" data-wr-hidden>App names are hidden (Let TIA see which apps are running is off).</p>}
       </>
     );
   }
   const card = <Surface data-wr-card>{head}{body}{fine}</Surface>;
   const setting = (
     <Surface data-wr-setting>
-      <SettingRow label="Let TAI see which apps are running" help="TAI can name the apps using the most memory and processor, and offer to quit one (he always asks first)."
-        control={<Toggle label="Let TAI see which apps are running" checked={seeApps !== false} disabled={seeApps === null} onChange={save} data-wr-see-apps />} />
+      <SettingRow label="Let TIA see which apps are running" help="TIA can name the apps using the most memory and processor, and offer to quit one (she always asks first)."
+        control={<Toggle label="Let TIA see which apps are running" checked={seeApps !== false} disabled={seeApps === null} onChange={save} data-wr-see-apps />} />
       {saveNote && <p className="ins-fine is-bad" role="status">{saveNote}</p>}
     </Surface>
   );

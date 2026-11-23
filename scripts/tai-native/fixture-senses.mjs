@@ -39,7 +39,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   const sources = () => [
     { id: 'drop', kind: 'drop', consent: 'owner-provided', readiness: exchangeDir ? 'ready' : 'unavailable', detail: '' },
     { id: 'screen', kind: 'screen', consent: 'each-capture', readiness: 'ready', detail: '' },
-    { id: 'camera', kind: 'camera', consent: 'owner-initiated-only', readiness: camera.length ? 'built-not-enabled' : 'not-applicable', detail: camera.length ? 'Built; TAI cannot use the camera on his own. Only your camera smoke or Look click takes one still.' : 'No camera is connected.' },
+    { id: 'camera', kind: 'camera', consent: 'owner-initiated-only', readiness: camera.length ? 'built-not-enabled' : 'not-applicable', detail: camera.length ? 'Built; TIA cannot use the camera on her own. Only your camera smoke or Look click takes one still.' : 'No camera is connected.' },
   ];
   const screenPermission = behave.has('screen-denied') ? 'not-granted' : 'granted';
   const counters = { cameraStills: 0, cameraFrames: 0, cameraLooks: 0, screenLooks: 0 };
@@ -62,7 +62,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return { text: target.startsWith('window') ? 'Fixture window: Build succeeded' : 'Fixture display text', width: 1920, height: 1080 };
     }
     if (id === 'camera') {
-      if (!(FIXTURE_TAI_CAMERA_USE || args.purpose === CAMERA_SMOKE_PURPOSE || args.purpose === CAMERA_LOOK_PURPOSE)) throw { code: 'refused', message: 'TAI cannot use the camera on his own. Only the owner\'s camera smoke or Look click can take one still.', cls: 'refused' };
+      if (!(FIXTURE_TAI_CAMERA_USE || args.purpose === CAMERA_SMOKE_PURPOSE || args.purpose === CAMERA_LOOK_PURPOSE)) throw { code: 'refused', message: 'TIA cannot use the camera on her own. Only the owner\'s camera smoke or Look click can take one still.', cls: 'refused' };
       if (!camera.length) throw { code: 'unavailable', message: 'No camera is connected.', cls: 'unavailable' };
       // v6.8.6.4 Gate 4 (TAI12), twin of CameraSource.device: a chosen camera that disappeared is reported, never replaced.
       if (args.deviceId && !camera.some(c => c.id === String(args.deviceId))) throw { code: 'unavailable', message: "The camera you chose is no longer connected, so I didn't switch to another one. Nothing was captured.", cls: 'unavailable' };
@@ -213,7 +213,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.op === 'deleteCreated') {
         if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
         if (typeof a.consentRef !== 'string') return call.fail('consent', 'Deleting an event needs the owner’s confirmation.', 'refused');
-        if (!ownedId(a.eventId)) return call.fail('not-found', 'That event is not one TAI created, so it was not touched.', 'invalid');
+        if (!ownedId(a.eventId)) return call.fail('not-found', 'That event is not one TIA created, so it was not touched.', 'invalid');
         const i = created.findIndex(x => x.eventId === a.eventId);
         delete createdIds[a.eventId];
         if (i < 0) { persist(); return call.finish({ deleted: false, alreadyGone: true, fixture: true }); }
@@ -323,7 +323,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       const grants = Array.isArray(call.args.accounts) ? call.args.accounts : [];
       const { allowed, ambiguous } = mailAllowed(accts, grants);
       if (call.op === 'list') {
-        if (!grants.length) return call.fail('consent', 'No Mail account is switched on for TAI.', 'refused');
+        if (!grants.length) return call.fail('consent', 'No Mail account is switched on for TIA.', 'refused');
         const mode = ['recent', 'unread', 'search'].includes(call.args.mode) ? call.args.mode : 'recent', limit = Math.max(1, Math.min(Number(call.args.limit) || 10, 25));
         const sender = String(call.args.sender ?? '').toLowerCase(), subject = String(call.args.subject ?? '').toLowerCase();
         if (mode === 'search' && !sender && !subject) return call.fail('invalid', 'A mail search needs a sender or a subject.', 'invalid');
@@ -331,7 +331,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         const onlyKind = ['icloud', 'gmail'].includes(call.args.kind) ? call.args.kind : null;
         const since = call.args.since ? Date.parse(call.args.since) : null, until = call.args.until ? Date.parse(call.args.until) : null, dated = since != null || until != null;
         const chosen = allowed.filter(a => !onlyKind || a.kind === onlyKind);
-        if (!chosen.length) { const what = onlyKind === 'icloud' ? 'iCloud' : onlyKind === 'gmail' ? 'Gmail' : 'Mail'; return call.fail('no-authorized-account', ambiguous.length ? `More than one ${what} account exists and none is chosen for TAI, so I didn't read anything.` : `No ${what} account is switched on for TAI, so I didn't read anything.`, 'refused'); }
+        if (!chosen.length) { const what = onlyKind === 'icloud' ? 'iCloud' : onlyKind === 'gmail' ? 'Gmail' : 'Mail'; return call.fail('no-authorized-account', ambiguous.length ? `More than one ${what} account exists and none is chosen for TIA, so I didn't read anything.` : `No ${what} account is switched on for TIA, so I didn't read anything.`, 'refused'); }
         let unread = 0, matched = 0, windowExhausted = false; const out = [], results = [], failures = ambiguous.map(k => `ambiguous-${k}`);
         reads.push(...chosen.map(a => ({ op: 'list', accountId: a.id })));   // which accounts a read touched (ids only), for tests
         for (const a of chosen) {
@@ -357,7 +357,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (!refAccount || !Number.isFinite(mi) || !grants.length) return call.fail('invalid', 'Which message? Ask for your recent mail first.', 'invalid');
         const a = accts.find(x => x.id === refAccount);   // by identity, never by position
         if (!a) return call.fail('invalid', 'That message reference is from before LocAI tracked accounts by identity. Ask for your recent mail again.', 'invalid');
-        if (!allowed.some(x => x.id === a.id)) return call.fail('consent', "That message is in an account you haven't switched on for TAI.", 'refused');
+        if (!allowed.some(x => x.id === a.id)) return call.fail('consent', "That message is in an account you haven't switched on for TIA.", 'refused');
         const m = (inbox[a.box] ?? []).find(x => x.id === mi);
         if (!m) return call.fail('not-found', 'That message is no longer in the inbox.', 'invalid');
         return call.finish({ ref: call.args.ref, account: a.kind, accountId: `acct:${a.id}`, accountName: a.name, subject: m.subject, from: m.from, body: m.body, truncated: false, date: iso(now() - m.at * 3600000), fixture: true });
@@ -412,9 +412,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   // object pictures are fixture PNGs held in memory for the lift, forgotten when the run ends. Scene time runs at the
   // wall clock (behave desk-fast: ten times faster, for tests). behave: desk-quiet · desk-colour-shift · desk-bumped (the
   // scene) · desk-low-agreement (the instance mask disagrees) · desk-point-nothing · desk-point-too-big · desk-clip-fast
-  // (a clip is 0.3 s of scene time) · desk-sides (the scene where the box is picked up; after its "removed", two
-  // `deskSide` messages as HandTracker.takeSide sends them: a closer view found, whose PNG the lift returns, then a try
-  // that found nothing, with its reason and ratio: mostly the hand, 0.12 of the size at rest).
+  // (a clip is 0.3 s of scene time) · desk-sides (v6.8.8 D1R, a capture from the hand: after `desk {do: capture, on,
+  // from: hand}`, two `deskSide` messages as HandTracker.takeSide sends them, under the capture's own id: a view found,
+  // whose PNG the lift returns, then a try that found nothing, with its reason. No desk event starts or ends it.
   const DESK_CLIP_FILE = 'desk-clip.ldc', DESK_SCENE_MS = 10000, DESK_CAMERA_FPS = 30, DESK_PICTURES_KEEP = 24, DESK_OBJECT_DELAY_MS = 30;
   const deskSpeed = behave.has('desk-fast') ? 10 : 1;
   const deskPictures = new Map();   // object id → { png, width, height, box, stillWidth, stillHeight } (DeskPictures.shared)
@@ -424,7 +424,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   const deskCorners = (v) => Array.isArray(v) && v.length === 4 && v.every(p => Array.isArray(p) && p.length >= 2 && [p[0], p[1]].every(n => typeof n === 'number' && Number.isFinite(n) && n >= -0.2 && n <= 1.2)) ? v.map(p => [p[0], p[1]]) : null;
   /** deskEventInfo (HandPoseModule.swift): 0–1 of the frame, outline points at pixel centres, four places. */
   const deskEventInfo = (e, gw, gh) => ({ id: e.id, kind: e.kind, box: { x: r4(e.box[0] / gw), y: r4(e.box[1] / gh), w: r4((e.box[2] - e.box[0]) / gw), h: r4((e.box[3] - e.box[1]) / gh) },
-    outline: e.hull.map(p => [r4((p[0] + 0.5) / gw), r4((p[1] + 0.5) / gh)]), share: r4(e.share), cells: e.cells, live: e.live, ref: e.ref });
+    outline: e.hull.map(p => [r4((p[0] + 0.5) / gw), r4((p[1] + 0.5) / gh)]), share: r4(e.share), cells: e.cells, live: e.live, ref: e.ref, edge: e.edge === true });
   const deskStatusInfo = (r, events) => ({ state: r.state, noise: r4(r.noise), changed: r4(r.changedShare), recalibrate: r.suggestRecalibrate, relearned: r.relearned, events });
   const NO_AREA = () => ({ state: 'no-area', noise: 0, changed: 0, recalibrate: false, relearned: false, events: [] });
   const deskScene = () => SCENES[behave.has('desk-quiet') ? 'quiet' : behave.has('desk-colour-shift') ? 'colourShift' : behave.has('desk-bumped') ? 'cameraBumped' : behave.has('desk-sides') ? 'objectTaken' : 'threeObjects'];
@@ -460,21 +460,22 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         r.call.chunk({ deskObject: { id: e.id, found: true, fromInstance: !low, instances: 2, inside: low ? 0.3 : 0.9, cover: low ? 0.2 : 0.85, score: low ? 0.2 : 0.85, picture: true, box: e.box, outline: e.outline, width: 48, height: 32, bytes: png.length } });
       }, DESK_OBJECT_DELAY_MS);
       r.timers.add(timer);
-      if (e.kind === 'removed' && behave.has('desk-sides')) sendSides(r, e.id);
     }
     return deskStatusInfo(step, events);
   }
-  /** More sides (D5): two tries after a pick-up, as HandTracker.takeSide reports them (ids 200001 on). */
+  /** Capture from the hand (v6.8.8 D1R): two tries after it starts, as HandTracker.takeSide reports them (views are
+   *  ids 200001 on; `object` is the capture's own id, 300001 on). */
   function sendSides(r, object) {
     [1, 2].forEach(k => {
       const timer = setTimeout(() => {
         r.timers.delete(timer);
         if (r.ended) return;
         const side = ++r.sideId;
-        if (k === 2) return r.call.chunk({ deskSide: { object, side, n: 1, found: false, width: 0, height: 0, bytes: 0, reason: 'only-hand', ratio: 0.12 } });
+        if (r.held !== object) return;   // the capture ended
+        if (k === 2) return r.call.chunk({ deskSide: { object, side, n: 1, found: false, held: false, following: true, hands: 1, width: 0, height: 0, bytes: 0, reason: 'only-hand', ratio: -1 } });
         const png = fixtureCutoutPng(40, 40, side);
         putPicture(side, { png, width: 40, height: 40, box: { x: 0.6, y: 0.4, w: 0.2, h: 0.3 }, stillWidth: 1920, stillHeight: 1080 });
-        r.call.chunk({ deskSide: { object, side, n: 1, found: true, width: 40, height: 40, bytes: png.length } });
+        r.call.chunk({ deskSide: { object, side, n: 1, found: true, held: true, following: true, hands: 1, width: 40, height: 40, bytes: png.length } });
       }, DESK_OBJECT_DELAY_MS * (2 + k));
       r.timers.add(timer);
     });
@@ -499,6 +500,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     const frame = { seq: r.seq, w: 1920, h: 1080, sourceWidth: 1920, sourceHeight: 1080, hands, analyzeMs: 12.5, rateFps: fps, moving, preview: r.preview };
     if (r.corners) { const t1 = performance.now(); frame.desk = deskFrame(r, fr, t); frame.deskMs = r1(performance.now() - t1); }
     Object.assign(frame, { captureToSendMs: 41.2, cpuPercent: 18.3, sentAt: now(), fixture: true });
+    if (r.held) frame.held = { object: r.held, following: true, lost: 0, views: 0 };   // v6.8.8 D1R: a capture from the hand is on
     r.call.chunk(frame);
   }
   /** `desk {do: …}` on the running track (HandPoseModule.deskOp). Each answers once. */
@@ -524,6 +526,11 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       putPicture(id, { png, width: 48, height: 32, box, stillWidth: 1920, stillHeight: 1080 });
       return call.finish({ id, found: true, fromInstance: true, instances: 2, inside: 0, cover: 0, score: 0, picture: true, box,
         outline: [[r4(bx), r4(by)], [r4(bx + bw), r4(by)], [r4(bx + bw), r4(by + bh)], [r4(bx), r4(by + bh)]], width: 48, height: 32, bytes: png.length, calm: true });
+    }
+    if (what === 'capture') {   // v6.8.8 D1R: a capture from the hand has its own id; anything else ends the one that is on
+      r.held = call.args.on === true && call.args.from === 'hand' ? ++r.heldId : 0;
+      if (r.held && behave.has('desk-sides')) sendSides(r, r.held);
+      return call.finish({ capturing: r.held > 0, object: r.held, hands: r.lastWrists.length });
     }
     if (what === 'yield') { r.yielding = call.args.on === true; return call.finish({ yielding: r.yielding }); }   // D11: hold the rate while TAI's model reads a picture
     if (what === 'look') {   // D11: the work area with the numbers drawn on it, held like an object's picture
@@ -581,7 +588,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (!camera.some(c => c.id === call.args.deviceId)) return call.fail('camera-gone', "The camera you chose isn't connected, so the Desk Lab didn't switch to another one.", 'unavailable');
       const maxFps = Number(call.args.fps) || 10, preview = call.args.preview === true && !!exchangeDir;
       const corners = deskCorners(call.args.desk && typeof call.args.desk === 'object' ? call.args.desk.corners : null);
-      const r = { call, maxFps, rate: new AnalysisRate({ maxFps }), preview, seq: 0, lastPreview: -Infinity, timer: null, timers: new Set(), corners, scene: null, desk: null, lastStep: null, lastWrists: [], lastT: 0, pointed: 100000, sideId: 200000, clip: null, ended: false };
+      const r = { call, maxFps, rate: new AnalysisRate({ maxFps }), preview, seq: 0, lastPreview: -Infinity, timer: null, timers: new Set(), corners, scene: null, desk: null, lastStep: null, lastWrists: [], lastT: 0, pointed: 100000, sideId: 200000, heldId: 300000, held: 0, clip: null, ended: false };
       if (corners) startScene(r);
       r.timer = setInterval(() => {
         const t = now();
@@ -602,7 +609,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         r.seq++;
         if (behave.has('hand-camera-gone') && r.seq > 3) return cameraGone();
         const f = handFrame(r.seq);
-        call.chunk({ ...f, rateFps: r.rate.observe(f.hands.length, t), moving: false, preview: r.preview });
+        call.chunk({ ...f, rateFps: r.rate.observe(f.hands.length, t), moving: false, preview: r.preview, ...(r.held ? { held: { object: r.held, following: true, lost: 0, views: 0 } } : {}) });
       }, 1000 / 30);
       handRun = r;
       call.onCancel = () => endHandRun(r);

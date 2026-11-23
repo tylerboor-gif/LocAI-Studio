@@ -8,7 +8,7 @@
 import '../support/setup';
 import { setFixtureTransports } from '../../src/utils/tai/voicePrefs';
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
@@ -76,7 +76,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     await click(permissive());
     assert.equal(modelConfigValues().apple.guardrails, 'permissive-content-transformations');
     assert.match(rail.querySelector('[data-tai-control="apple.guardrails"]')!.textContent!, /Chosen when a session starts/);
-    assert.match(panel.textContent!, /Typed decisions always keep Default; the model can still decline; LocAI's own permissions are unchanged/);
+    assert.match(panel.textContent!, /The routing decision runs under the same setting; the model can still decline; LocAI's own permissions are unchanged/);
     assert.match(panel.querySelector('[data-tai-model-tools]')!.textContent!, /Eligible read tools only/, 'tool truth: Apple is offered validated read tools (v6.8.6.2 Gate D), nothing more is invented');
 
     // Qwen: sliders write validated values, the settings id changes, Restore Defaults returns to the baseline.
@@ -168,7 +168,14 @@ provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_
   const css = readFileSync('src/styles/70-v6852-tai-models.css', 'utf8');
   const accentRules = css.split('}').filter(r => /--card-accent:#/.test(r));
   assert.ok(accentRules.length >= 6);
-  for (const r of accentRules) assert.match(r.trim(), /^(@media[^{]*\{)?\s*\.taui-model-(card|settings)/, `accent only on cards/settings: ${r.trim().slice(0, 80)}`);
+  // v6.8.8 D2 (Ty, 2026-11-20: a switch's "on" colour on TAI's panels follows the selected card): the same colours are also
+  // set on the app shell by `data-tai-brain`, and only the switch track reads them there (91-v688-d2.css)
+  for (const r of accentRules) for (const sel of r.trim().replace(/^@media[^{]*\{/, '').split('{')[0]!.split(',')) assert.match(sel.trim(), /^(\.taui-model-(card|settings)|\.app-shell\[data-tai-brain="[a-z]+"\])/, `accent only on cards/settings and the shell's selected brain: ${sel.trim().slice(0, 80)}`);
+  const readers = readdirSync('src/styles').filter(f => f.endsWith('.css') && f !== '70-v6852-tai-models.css').flatMap(f => readFileSync(`src/styles/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('}').filter(r => r.includes('var(--card-accent')).map(r => `${f}: ${r.trim().split('{')[0]!.trim()}`));
+  // v6.8.8 Gate A item 9 (Ty, 11-22): the working mode's chosen part in her settings rail wears the same tint as the
+  // rail's switches. Exactly these two rules read it, both in 91-v688-d2.css; nothing else does.
+  assert.ok(readers.length === 2 && /91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[0]!) && readers[1] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
+    `outside the cards only the switch track and the rail's working-mode choice read it: ${readers.join(' | ')}`);
   assert.doesNotMatch(css, /tai-horizon|surface-field|tai-dock|tl-composer|taui-stage/, 'never TAI, horizon, backdrop, orb or composer');
 });
 

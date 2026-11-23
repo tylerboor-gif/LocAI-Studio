@@ -128,4 +128,29 @@ proves({ ...C, id: 'v6873.d8.clear_all_removes_every_file', sourceRef: 'objects.
   assert.deepEqual(readdirSync(dir), []); assert.deepEqual(store.status(), { count: 0, bytes: 0, path: dir });
 });
 
+// v6.8.8 D1: a kept object keeps its turntable (views beyond the front, in capture order, each in the round or the
+// turned-over set), within 11 views and 12 MB for all its pictures; deleting it removes them.
+await provesAsync({ ...C, id: 'v688.d1.a_kept_object_keeps_its_turntable_on_the_mac', sourceRef: 'keptObjects.ts keepObject({views}) / getKeptObject → objects.mjs keep/get/remove (view-NN.png, meta.views; MAX_VIEWS, MAX_OBJECT_BYTES)' }, async () => {
+  const { dir, store } = rig();
+  const views = [{ png: blob(png(5, 6, 100)), over: false }, { png: blob(png(7, 8, 120)), over: false }, { png: blob(png(9, 10, 140)), over: true }];
+  const kept = await keepObject({ name: 'capo', front: blob(png(4, 3, 64)), views });
+  assert.deepEqual(kept.views, [{ bytes: 100, width: 5, height: 6, over: false }, { bytes: 120, width: 7, height: 8, over: false }, { bytes: 140, width: 9, height: 10, over: true }]);
+  assert.deepEqual(readdirSync(join(dir, kept.id)).sort(), ['front.png', 'meta.json', 'view-01.png', 'view-02.png', 'view-03.png']);
+  const got = (await getKeptObject(kept.id))!;
+  assert.deepEqual(got.views.map(v => [v.png.size, v.over]), [[100, false], [120, false], [140, true]], 'the same views, in capture order, each in its set');
+  assert.equal(store.status().bytes, 64 + 100 + 120 + 140 + statSync(join(dir, kept.id, 'meta.json')).size);
+  // an object kept before the turntable still comes back, with no views
+  const plain = await keepObject({ name: 'mug', front: blob(png()), back: blob(png(4, 3, 80)) });
+  assert.equal(plain.views, undefined); assert.deepEqual((await getKeptObject(plain.id))!.views, []); assert.ok((await getKeptObject(plain.id))!.back);
+  // the caps: at most 11 views; at most 12 MB of pictures for one object
+  const refused = async (input: Parameters<typeof keepObject>[0]) => { try { await keepObject(input); return 'kept'; } catch (e) { return (e as KeptObjectsError).code; } };
+  assert.equal(await refused({ name: 'x', front: blob(png()), views: Array.from({ length: 12 }, () => ({ png: blob(png()), over: false })) }), 'too-many-views');
+  const MB = 1024 * 1024;
+  assert.equal(await refused({ name: 'x', front: blob(png(4, 3, 5 * MB)), views: [{ png: blob(png(4, 3, 4 * MB)), over: false }, { png: blob(png(4, 3, 4 * MB)), over: true }] }), 'too-large', '13 MB together');
+  assert.equal(await refused({ name: 'x', front: blob(png(4, 3, 5 * MB)), views: [{ png: blob(png(4, 3, 4 * MB)), over: false }] }), 'kept', '9 MB together');
+  assert.equal(await refused({ name: 'x', front: blob(png()), views: [{ png: new Blob([new Uint8Array(40)]), over: false }] }), 'not-png', 'a view that is not a PNG');
+  // deleting removes the views with it
+  assert.deepEqual(await deleteKeptObject(kept.id), { removed: true, filesLeft: 0 }); assert.equal(existsSync(join(dir, kept.id)), false);
+});
+
 finishEvidenceSuite('v6.8.7.3 D8 — kept objects on the Mac: keep, list, get, rename, find by name or notes, delete and clear remove the files, bad bytes and path-like ids refused');

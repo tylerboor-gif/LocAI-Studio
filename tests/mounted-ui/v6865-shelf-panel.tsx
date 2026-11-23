@@ -17,7 +17,7 @@ mkdirSync(join(root, '.git'), { recursive: true });
 writeFileSync(join(root, 'plan.md'), 'The garden plan: tulips in October.');
 writeFileSync(join(root, 'id_rsa'), 'fixture');
 writeFileSync(join(root, '.git', 'HEAD'), 'ref');
-const launcher = createShelf({ dir: join(base, 'state'), locationPolicy: () => null });
+/* v6.8.8 Gate 0: the drive check stands in, as the location rule does, so this tests the Shelf the same way on a Mac (where the real check fails closed without LocAI Senses). */ const launcher = createShelf({ dir: join(base, 'state'), locationPolicy: () => null, volumeCheck: async () => ({ verdict: 'local', detail: 'An internal drive.' }) });
 setShelfTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
   const u = new URL(String(input).replace('/launcher', 'http://launcher.invalid'));
   let code = 0, body: unknown = null;
@@ -47,7 +47,7 @@ await provesAsync({ claim: 'v6865.shelf', id: 'v6865.g6.screen_previews_then_add
   assert.match(text(card()), /Paused · not indexed and not read/);
   await act(async () => { button(/^Remove$/).props.onClick(); }); await settle(150);
   assert.equal(r.root.findAll(n => n.props['data-shelf-folder'] !== undefined && typeof n.type === 'string').length, 0);
-  assert.match(text(r.root), /out of TAI's reach/);
+  assert.match(text(r.root), /out of TIA's reach/);
   assert.equal(r.root.findAll(n => n.type === 'input' && n.props.type === 'checkbox').length + r.root.findAll(n => n.type === 'select').length, 0, 'shared blocks only');
   await act(async () => { r.unmount(); });
 });

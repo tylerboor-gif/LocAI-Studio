@@ -150,10 +150,14 @@ const bridge: SpeechBridge = {
 };
 let replyDelay = 0, replyText = 'Paris.', onAsk: (turnId: string) => void = () => {}, stubborn = 0;
 const asked: string[] = [];
+/* v6.8.8 U2 (item 1): what each turn was told it continues, and the route fact the scripted reply reports. */
+const continued: Array<{ turnId: string; joined: string } | null> = [];
+let routeAs: Record<string, unknown> | null = null;
 const responder: TaiResponder = {
   source: 'qwen-local', label: 'scripted',
   async respond(text, ctx) {
-    asked.push(text); onAsk(ctx.currentTurnId ?? '');
+    asked.push(text); onAsk(ctx.currentTurnId ?? ''); continued.push(ctx.continues ?? null);
+    if (routeAs) ctx.onRoute?.(routeAs as never);   // v6.8.8 U2: how this reply says it is being answered (none by default, as before)
     const deaf = stubborn > 0 && stubborn-- > 0;   // a reply that does not notice it was cancelled (stuck in a call that ignores the signal)
     await new Promise<void>((resolve, reject) => { const t = setTimeout(resolve, deaf ? 3000 : replyDelay); ctx.signal?.addEventListener('abort', () => { if (deaf) return; clearTimeout(t); reject(new DOMException('aborted', 'AbortError')); }, { once: true }); });
     return text.startsWith('again') ? `Again: ${text}` : `${replyText} (${text})`;
@@ -163,7 +167,7 @@ const records: TaiTurnRecord[] = [], decisions: Array<Record<string, unknown>> =
 const recorder = createTurnRecorder({ queue: r => { const i = records.findIndex(x => x.turnId === r.turnId); if (i >= 0) records[i] = r; else records.push(r); }, queueDecision: d => decisions.push(d) });
 async function session(voiceId: string | null = null) {
   resetTurnTimingsForTests(); setTurnTimingClockForTests(null); resetTurnFloorForTests(); resetAcknowledgmentForTests(); resetEarlyStartForTests(); setEarlyClose(false);
-  cmds.length = 0; events.length = 0; asked.length = 0; records.length = 0; decisions.length = 0; replyDelay = 0; stubborn = 0; startDelay = 20; speakMs = 120; ackMs = 120; onAsk = () => {};
+  cmds.length = 0; events.length = 0; asked.length = 0; continued.length = 0; routeAs = null; records.length = 0; decisions.length = 0; replyDelay = 0; stubborn = 0; startDelay = 20; speakMs = 120; ackMs = 120; onAsk = () => {};
   const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder, speechTimeoutMs: 5000 }) }, observe: (e, s) => recorder.observe(e, s) });
   await c.start('qwen-local', { voiceId }); await sleep(10);
   return c;
@@ -533,6 +537,30 @@ await provesAsync({ claim: undefined as never, id: 'v6874.k1.words_after_reply_b
   await until(() => asked.length === 3, 'the third sentence is answered too');
   assert.equal(asked[2], 'What is the capital of France?');
   await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v688.u2.words_after_reply_began_say_which_turn_they_continue', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.onFinal late revision → new turn with `continues` {turnId, joined} only while a model\'s plain answer was under way (noteAnswerRoute)' }, async () => {
+  const final = (text: string) => push({ type: 'final', turnId: 'apple-u1', text, provisional: false, timing: { closedOn: 'final', partialTurnDelayMs: 2200, finalTurnDelayMs: 2200 } });
+  // A model's plain answer was under way: the later words are their own turn, and it says what it continues.
+  let c = await session(); speakMs = 400; routeAs = { answeredBy: 'qwen', tier: 'rules', reason: 'scripted' };
+  final('Have you heard anything about');
+  await until(() => replies(c)[0]?.delivery === 'playing', 'TAI is answering the first half');
+  final('Have you heard anything about GPT 6.2 that came out this week');
+  await until(() => asked.length === 2, 'the later words are answered');
+  assert.equal(asked[1], 'GPT 6.2 that came out this week', 'the turn itself is the new words (host rules never see the first half twice)');
+  assert.deepEqual(continued[1], { turnId: 'apple-u1', joined: 'Have you heard anything about GPT 6.2 that came out this week' }, 'and the brain is told the joined sentence');
+  assert.equal(continued[0], null);
+  const u = users(c); assert.equal(u[0].text, 'Have you heard anything about'); assert.equal(u[1].text, 'GPT 6.2 that came out this week', 'the transcript shows what was said, once');
+  await c.stop();
+  // LocAI itself acted on the first words (a Hub job started, an object named, a look): judging the joined sentence
+  // could do it twice, so the later words stay a turn of their own, as before.
+  for (const acted of [{ answeredBy: 'none', tier: 'rules', intent: 'hub' }, { answeredBy: 'qwen', tier: 'rules', intent: 'look' }, { answeredBy: 'apple', tools: [{ capability: 'sense.calendar.read', outcome: 'ok' }] }]) {
+    c = await session(); speakMs = 400; routeAs = acted;
+    final('Make me a web page'); await until(() => replies(c)[0]?.delivery === 'playing', 'answering');
+    final('Make me a web page with a countdown'); await until(() => asked.length === 2, 'the later words are answered');
+    assert.equal(asked[1], 'with a countdown'); assert.equal(continued[1], null, `${JSON.stringify(acted)}: not joined`);
+    await c.stop();
+  }
 });
 
 await provesAsync({ claim: undefined as never, id: 'v6874.k1.boundary_only_to_a_voice_that_takes_it', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter ready.turnBoundary → sendTurnBoundary; closeOnCompleteRequest → closed' }, async () => {

@@ -1,5 +1,5 @@
 /**
- * v6.8.6.6 — one list of the cameras this Mac offers, shared by Native capabilities (where TAI looks) and the Desk Lab.
+ * v6.8.6.6 — one list of the cameras this Mac offers, shared by Native capabilities (where TIA looks) and the Desk Lab.
  * Listing captures nothing: it asks LocAI Senses which cameras exist (webcam, Desk View, Continuity Camera, USB).
  * Each place keeps its OWN choice (the desk look's camera and the Desk Lab's camera are separate settings); only the list
  * of what is connected is shared, so both see the same devices with the same names.

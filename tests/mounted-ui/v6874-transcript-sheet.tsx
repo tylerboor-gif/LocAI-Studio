@@ -53,7 +53,7 @@ try {
 
   await provesAsync({ ...C, id: 'v6874.sheet.one_header', sourceRef: 'TaiTranscriptSheet → HubSheet header only' }, async () => {
     assert.equal(sheet.querySelectorAll('header').length, 1, 'a single header');
-    assert.equal(sheet.querySelector('header strong')?.textContent, 'TAI transcript');
+    assert.equal(sheet.querySelector('header strong')?.textContent, 'TIA transcript');   // v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA)
     assert.match(sheet.querySelector('header')?.textContent ?? '', /Current conversation/, 'the conversation kind is in that one header');
     assert.equal(sheet.querySelector('.tai-review-heading'), null, 'no second heading inside the body');
     assert.equal(sheet.querySelectorAll('[aria-label="Close"]').length, 1, 'one close control');
@@ -67,7 +67,7 @@ try {
     assert.ok(turns[1].classList.contains('tai-turn--tai') && !turns[1].classList.contains('tai-turn--ty'));
     assert.notEqual(turns[0].querySelector('.ui-surface')?.className, turns[1].querySelector('.ui-surface')?.className, 'different surface levels');
     assert.match(turns[0].querySelector('.tai-review-speaker')?.textContent ?? '', /^You/);
-    assert.equal(turns[1].querySelector('.tai-review-speaker')?.textContent, 'TAI');
+    assert.equal(turns[1].querySelector('.tai-review-speaker')?.textContent, 'TIA');
   });
 
   await provesAsync({ ...C, id: 'v6874.sheet.plain_detail_and_folded_timings', sourceRef: 'TaiTranscriptSheet answeredByPhrase + Disclosure(Timings)' }, async () => {

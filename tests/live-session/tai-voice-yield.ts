@@ -44,11 +44,14 @@ else {
     assert.equal(w.maxYieldMs, MAX_YIELD_MS);
     for (const p of w.probes) assert.equal(addressedToTai(p.text), p.addressed, `twin = LocAI Voice for "${p.text}"`);
     assert.equal(w.probes.find(p => p.text === 'Thai food tonight')!.addressed, true, 'a known limit, stated: words only, no speaker identity');
+    // v6.8.8 Gate A2 (item 9, Ty 11-22): saying her name, TIA, interrupts her (her spellings are the persona record's).
+    for (const t of ['TIA wait', 'um so Tia stop']) assert.equal(w.probes.find(p => p.text === t)!.addressed, true, t);
     // v6.8.7.3 Checkpoint A: the recognition-led rule is the same in LocAI Voice and in the twin.
     const l = sim.interruptionWords as { single: string[]; ledWords: number; ledSpoken: string; led: Array<{ text: string; led: string }> };
     assert.deepEqual(l.single, [...COMMAND_SINGLE].sort()); assert.equal(l.ledWords, RECOGNITION_LED_WORDS);
     assert.ok(l.led.length >= 10);
     for (const p of l.led) assert.equal(recognitionLed(p.text, l.ledSpoken) ?? '', p.led, `twin = LocAI Voice for "${p.text}"`);
+    assert.equal(l.led.find(p => p.text === 'TIA')!.led, 'command', 'her name alone stops her, as TAI does');
   });
 }
 

@@ -218,7 +218,7 @@ export async function browserLiveFrame(signal?: AbortSignal): Promise<BrowserLiv
   if (!r.ok) return null;
   return ((await r.json()) as { frame: BrowserLiveFrame | null }).frame ?? null;
 }
-/** Ask LocAI (never TAI) to capture, hash and keep a full-size frame of the page now. */
+/** Ask LocAI (never TIA) to capture, hash and keep a full-size frame of the page now. */
 export async function captureBrowserEvidence(taskId: string, purpose: BrowserEvidence['purpose'], step: number): Promise<BrowserEvidence> {
   const r = await fetchImpl('/launcher/tai/native/browser/evidence', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId, purpose, step }) });
   const body = await r.json().catch(() => ({}));

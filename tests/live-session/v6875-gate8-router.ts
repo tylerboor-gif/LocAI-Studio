@@ -151,41 +151,50 @@ await provesAsync({ ...C, id: 'v6875.gate8.switch_off_a_short_request_is_still_r
   setDispatchInputsForTests(() => ({ asOf: Date.now(), native: null, consent: null, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: {}, navigator: true }));
   const started: string[] = [];
   setTaiHubHost({ jobs: () => [], crew: () => ({ roles: [{ id: 'lead' }] as never }), view: () => ({ phase: 'planning', needs: [] }), commands: { start: (b: { ask?: string }) => { started.push(b.ask ?? ''); return { ok: true, jobId: 'j1', planning: true }; } } as never });
-  // Short, no technical word: before this gate's correction the pre-screen let Apple answer such a turn with no decision.
+  // Short, no technical word: before Gate 8's correction the pre-screen let Apple answer such a turn with no decision.
   const SHORT = 'Make me a birthday card.', CHAT = 'Tell me a joke.';
   const automatic = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) as never;
-  for (const arrangement of ['prescreen', 'parallel'] as const) {
+  // v6.8.8 P1b (item 3): one arrangement. 'prescreen' (a light turn took no decision at all) is removed with its word lists.
+  for (const arrangement of ['parallel'] as const) {
     const d = decider({ [SHORT]: { work_size: 'job' }, [CHAT]: { work_size: 'reply', fast_lane_ok: true, reasoning_depth: 'light', intent: 'small-talk' } }), m = models();
-    const brain = createHybridBrain({ qwen: m.qwen as never, apple: m.apple as never, route: router(d.decide), hub: taiHubSense, localBrain: automatic, arrangement: () => arrangement, qwenHeadStart: () => false });
+    const brain = createHybridBrain({ qwen: m.qwen as never, apple: m.apple as never, route: router(d.decide), hub: taiHubSense, localBrain: automatic, qwenHeadStart: () => false });
     await brain.prepare(new AbortController().signal);
     const shown: string[] = [];
     const ctx = (i: number, origin = 'active-speech') => ({ turnIndex: i, currentTurnId: `${arrangement}-${i}`, sessionId: 's', origin, history: [], onRoute: () => {}, onText: (t: string) => shown.push(t) }) as never;
-    // Off: refused in plain words, from the decision; no model answers and nothing starts.
-    assert.equal(await brain.respond(SHORT, ctx(1)), HUB_OFF, `${arrangement}: a short request is refused, not answered as chat`);
-    assert.deepEqual([m.asked.qwen, started.length, shown.at(-1)], [0, 0, HUB_OFF]);
-    assert.equal(d.calls.length, 1, 'one decision');
-    // A turn that is not a Hub request is answered as before, on the same single decision.
+    // v6.8.8 U2 (Ty's decision 2a, 2026-11-20): with the switch off and no Hub job of TAI's alive, the turn does not wait
+    // for the Hub's reading. It is answered as an ordinary turn, the decision (where the flow takes one) is asked without
+    // the Hub's fields, and nothing starts. Before: refused with HUB_OFF from a decision every turn waited for.
+    const off = await brain.respond(SHORT, ctx(1));
+    assert.ok(off === 'apple answer' || off === 'qwen answer', `${arrangement}: with the switch off a short request is an ordinary turn (${off})`);
+    assert.deepEqual([started.length, shown.includes(HUB_OFF)], [0, false], 'nothing started, and no refusal was said');
+    assert.ok(d.calls.every(c => !c.hub), 'no decision was asked about the Hub');
+    assert.equal(d.calls.length, 1, 'the ordinary turn took its one typed decision (asked without the Hub, above)');
+    setCapabilitySwitch(HUB_CAPABILITY_ID, true);
+    const before = d.calls.length;
+    // On: a turn that is not a Hub request is answered as before, on one decision (asked about the Hub).
     const chat = await brain.respond(CHAT, ctx(2));
-    assert.equal(chat, 'apple answer', `${arrangement}: an ordinary light turn is still Apple's`); assert.equal(d.calls.length, 2, 'one decision for it, not two');
+    assert.equal(chat, 'apple answer', `${arrangement}: an ordinary light turn is still Apple's`); assert.equal(d.calls.length, before + 1, 'one decision for it, not two');
+    assert.ok(d.calls.at(-1)!.hub, 'asked with the Hub\'s field');
     // Turns LocAI's own rules recognize take no decision and wait for nothing.
     for (const light of ['Thanks, TAI!', 'What is 17 times 23?', 'Convert 5 miles to kilometres']) await brain.respond(light, ctx(3));
-    assert.equal(d.calls.length, 2, 'small talk, a sum and a conversion never ask the decision');
+    assert.equal(d.calls.length, before + 1, 'small talk, a sum and a conversion never ask the decision');
     // On: the same short sentence starts a job.
-    setCapabilitySwitch(HUB_CAPABILITY_ID, true);
     assert.match(await brain.respond(SHORT, ctx(4)), /^I’ve started it: /); assert.deepEqual(started, [SHORT]);
     setCapabilitySwitch(HUB_CAPABILITY_ID, false); started.length = 0;
   }
-  assert.equal(refusedWhileOff(), 2);
+  assert.equal(refusedWhileOff(), 0, 'v6.8.8 U2 (2a): nothing was refused, because nothing asked the Hub');
   resetTaiHubForTests();
 });
 
 proves({ ...C, id: 'v6875.gate8.the_cost_of_the_decision_is_measured_hub_on_and_off', evidence: 'production-behavior', sourceRef: 'controls/speed.ts noteTurnSpeed / hubSpeedRow → hubProbeRows.taiRow' }, () => {
   resetHubSpeedForTests();
   const turn = (end: number, sound: number, waits: Array<{ name: string; ms: number }> = [], mode = 'qwen-apple') => ({ mode, stages: { speechEnd: end, firstAudioOut: sound }, waits: waits.map(w => ({ ...w, phase: 'before-routing' as const })) }) as never;
+  /* v6.8.8 Gate 0 (issue 66): each turn is a reply to its own end of speech (only the first sound after an end counts),
+     so the four turns now end at four different moments; the times from each end to its sound are as before. */
   assert.equal(noteTurnSpeed(turn(1000, 2900, [{ name: 'routing-decision', ms: 1100 }]), true), true);
-  assert.equal(noteTurnSpeed(turn(1000, 3100, [{ name: 'routing-decision', ms: 1300 }]), true), true);
-  assert.equal(noteTurnSpeed(turn(1000, 1500), true), true, 'a turn that took no decision (LocAI\'s own rule) is counted as such');
-  assert.equal(noteTurnSpeed(turn(1000, 2700, [{ name: 'routing-decision', ms: 1000 }]), false), true);
+  assert.equal(noteTurnSpeed(turn(2000, 4100, [{ name: 'routing-decision', ms: 1300 }]), true), true);
+  assert.equal(noteTurnSpeed(turn(3000, 3500), true), true, 'a turn that took no decision (LocAI\'s own rule) is counted as such');
+  assert.equal(noteTurnSpeed(turn(4000, 5700, [{ name: 'routing-decision', ms: 1000 }]), false), true);
   assert.equal(noteTurnSpeed(turn(1000, 2000, [], 'qwen-local'), true), false, 'another brain is not this measurement');
   assert.equal(noteTurnSpeed({ mode: 'qwen-apple', stages: { turnStart: 1 } } as never, true), false, 'a typed turn has no end of speech and no sound');
   const row = hubSpeedRow();

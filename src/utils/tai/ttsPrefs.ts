@@ -1,20 +1,20 @@
 /** v6.8.6.1 Gate F — TAI's voice settings (TAI settings › Voice engines), kept locally like voicePrefs. Choices only.
- *   fallbackAppleVoice the Apple voice that speaks a reply when TAI's own voice (Kyutai Pocket TTS) is not ready, is too
+ *   fallbackAppleVoice the Apple voice that speaks a reply when TIA's own voice (Kyutai Pocket TTS) is not ready, is too
  *                      slow to start (more than firstAudioMs) or fails — never a silent gap.
  * v6.8.6.6 Gate 5d: Qwen3-TTS is removed, and with it the Apple / Qwen3-TTS / Both engine choice. A saved Qwen voice is
- * dropped when read, so TAI's voice comes from the resolver (saved Pocket choice, else the manifest default).
+ * dropped when read, so TIA's voice comes from the resolver (saved Pocket choice, else the manifest default).
  * Storage failures degrade to the defaults and never throw. Fallbacks are recorded (bounded) with their reason. */
 import { taiPrefGet, taiPrefSet } from './prefsStore';
 const KEY = 'locai:tai:voice-engines:v1';
 /** v6.8.6.3 Gate A (§3.2b) adds:
- *   speed               TAI's speaking speed for every engine, 0.75×–1.5× (default 1.0×): Apple voices at their native
+ *   speed               TIA's speaking speed for every engine, 0.75×–1.5× (default 1.0×): Apple voices at their native
  *                       rate, Qwen3-TTS audio time-stretched at playback with the pitch kept. Applies from the next sentence.
- *   warmWaitMs          when TAI's chosen Qwen3-TTS voice is still loading, how long the first sentence of a reply waits for
+ *   warmWaitMs          when TIA's chosen Qwen3-TTS voice is still loading, how long the first sentence of a reply waits for
  *                       it (default 3 s) before the reply stays silent with its text shown.
  *   appleWhileWarming   "Use the Apple voice while warming up" (off by default): only then may an Apple voice stand in, and
  *                       then for the whole reply (a reply never switches voices). */
 /** v6.8.6.4 Gate 6 adds:
- *   pocketPreload      when Kyutai Pocket TTS and TAI's Pocket voice load: at LocAI start, or with the first voice session
+ *   pocketPreload      when Kyutai Pocket TTS and TIA's Pocket voice load: at LocAI start, or with the first voice session
  *                      (default). Either way they stay warm until the idle unload. */
 /** v6.8.6.5 close adds:
  *   keepReady          "Keep TAI ready while LocAI is open" (on by default): TAI's parts are prepared in the background and
@@ -23,7 +23,7 @@ const KEY = 'locai:tai:voice-engines:v1';
 export interface TtsPrefs { fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number; speed: number; warmWaitMs: number; appleWhileWarming: boolean; pocketPreload: 'start' | 'first-session'; keepReady: boolean }
 export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10, speed: 1, warmWaitMs: 3000, appleWhileWarming: false, pocketPreload: 'first-session', keepReady: true });
 export const SPEED_MIN = 0.75, SPEED_MAX = 1.5;
-/** AVSpeechUtterance's default rate is 0.5 (its range is 0–1); TAI's speed scales it. 1.0× sends no rate (unchanged path). */
+/** AVSpeechUtterance's default rate is 0.5 (its range is 0–1); TIA's speed scales it. 1.0× sends no rate (unchanged path). */
 export const appleRateFor = (speed: number): number | null => speed === 1 ? null : Math.max(0.1, Math.min(1, 0.5 * speed));
 const listeners = new Set<() => void>();
 let cache: TtsPrefs | null = null, revision = 0;
@@ -65,7 +65,7 @@ export const isGeneratedVoice = (id: string | null | undefined) => isQwenVoice(i
 /** Which engine a voice id belongs to. */
 export const engineOfVoice = (id: string | null | undefined): 'pocket' | 'qwen' | 'apple' => isPocketVoice(id) ? 'pocket' : isQwenVoice(id) ? 'qwen' : 'apple';
 
-/** The voice menu: installed Kyutai Pocket TTS voices first (TAI's voice), then the Apple voices (the fallback). */
+/** The voice menu: installed Kyutai Pocket TTS voices first (TIA's voice), then the Apple voices (the fallback). */
 export function voiceMenu<T extends { id: string; engine?: string }>(apple: readonly T[], pocket: readonly T[] = []): T[] { return [...pocket, ...apple]; }
 
 /* ── fallback receipts (bounded; reasons only, never text) ── */
@@ -74,12 +74,12 @@ const fallbacks: TtsFallback[] = [];
 export function noteTtsFallback(f: TtsFallback) { fallbacks.unshift(f); fallbacks.length = Math.min(fallbacks.length, 50); revision++; for (const l of listeners) l(); }
 export const ttsFallbacks = (): readonly TtsFallback[] => fallbacks;
 export const FALLBACK_COPY: Readonly<Record<string, string>> = Object.freeze({
-  'slow-first-audio': 'TAI’s voice took too long to start, so Apple spoke this reply',
+  'slow-first-audio': 'TIA’s voice took too long to start, so Apple spoke this reply',
     'no-voice': 'That voice is gone, so Apple spoke',
-  'synthesis': 'TAI’s voice failed, so Apple spoke this reply',
-  'synthesis-failed': 'TAI’s voice failed, so Apple spoke this reply',
-  'failed-mid-sentence': 'TAI’s voice stopped mid-sentence; Apple repeated the sentence',
-  'no-audio': 'TAI’s voice produced no audio, so Apple spoke',
+  'synthesis': 'TIA’s voice failed, so Apple spoke this reply',
+  'synthesis-failed': 'TIA’s voice failed, so Apple spoke this reply',
+  'failed-mid-sentence': 'TIA’s voice stopped mid-sentence; Apple repeated the sentence',
+  'no-audio': 'TIA’s voice produced no audio, so Apple spoke',
   'worker-crash': 'The Pocket voice engine crashed, so Apple spoke the rest of this reply',
   'pocket-not-ready': 'Kyutai Pocket TTS was not loaded yet, so Apple spoke this whole reply',
   'voice-missing': 'That Pocket voice is not installed, so Apple spoke this whole reply',

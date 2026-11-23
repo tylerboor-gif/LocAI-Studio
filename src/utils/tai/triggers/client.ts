@@ -2,7 +2,7 @@
 // Types and calls for scripts/tai-store/triggers.mjs (behind the D0 boundary; the credential header is added here and by
 // the global launcher credential).
 export type TriggerKind = 'schedule' | 'calendar' | 'external';
-/** v6.8.7.3 D4: `say` — TAI speaks the owner's own words aloud at the set time (no model, no capability). */
+/** v6.8.7.3 D4: `say` — TIA speaks the owner's own words aloud at the set time (no model, no capability). */
 export type TriggerAction = { kind: 'brief' } | { kind: 'instruction'; text: string } | { kind: 'say'; text: string } | { kind: 'capability'; capabilityId: string; args: Record<string, unknown> };
 export interface TaiTrigger {
   id: string; name: string; kind: TriggerKind; enabled: boolean; builtin: string | null;

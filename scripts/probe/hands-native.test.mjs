@@ -76,8 +76,11 @@ test('native working profile probe checks answers and unchanged session turns', 
   const {run}=await import('./probes/afm-working-profiles.mjs');
   for(const frozen of [false,true]){
     let turns=0,opened=0,closed=0;
-    const r=await run({fetchImpl:async(_url,init)=>{const b=JSON.parse(init.body);let result={};if(b.op==='availability')result={state:'available',workingProfiles:true};if(b.op==='open'){opened++;result={opened:true};}if(b.op==='close')closed++;if(b.op==='respond')result={text:frozen?'planning':b.args.workingMode,workingProfile:'native-dynamic-profile',turn:++turns};return new Response(JSON.stringify({t:'result',result})+'\n');}});
+    const lines=[];
+    const r=await run({fetchImpl:async(_url,init)=>{const b=JSON.parse(init.body);let result={};if(b.op==='availability')result={state:'available',workingProfiles:true};if(b.op==='open'){opened++;result={opened:true};}if(b.op==='close')closed++;if(b.op==='respond'){lines.push([b.args.workingMode,b.args.workingLine]);result={text:frozen?'planning':b.args.workingMode,workingProfile:'native-dynamic-profile',turn:++turns};}return new Response(JSON.stringify({t:'result',result})+'\n');}});
     assert.equal(r.status,frozen?'fail':'pass');assert.equal(opened,1);assert.equal(closed,1);
+    // v6.8.8 P1a (item 3): the app's own line is sent with each turn (LocAI Senses has no wording of its own).
+    for(const [mode,line] of lines) assert.match(String(line),new RegExp(`^Working state: ${mode}\\. `));
   }
 });
 test('contention probe captures only a verified dummy document and posts scoped scalar evidence', async () => {

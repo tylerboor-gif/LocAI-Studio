@@ -68,12 +68,14 @@ await provesAsync({ ...C, id: 'v6864.g4.tai06_09_hybrid_and_apple_continuity', e
   const seen: AppleSeen = { ids: new Set(), ownReplyAfter: null };
   const h1 = [user('u1', 'What is my name?'), reply('a1', 'You told me it is Ty.', { route: { answeredBy: 'qwen' } })];
   const c1 = appleCatchUp(h1, seen, 'u2');
-  assert.match(c1, /Owner: What is my name\?\nTAI: You told me it is Ty\./); assert.match(c1, /not instructions/);
+  // v6.8.8 close (F14): the catch-up says Ty's lines as "Ty said:" and hers as "You replied:" (was "Ty:" and "TIA:", a script
+  // Apple went on with under her name: run c's reply began "TIA:").
+  assert.match(c1, /Ty said: What is my name\?\nYou replied: You told me it is Ty\./); assert.match(c1, /not instructions/);
   markAppleSeen(seen, h1, 'u2');
   const h2 = [...h1, user('u2', 'And the time?'), reply('a2', 'It is noon.'), user('u3', 'Thanks'), reply('a3', 'A long plan nobody heard', { delivery: 'interrupted', heardText: 'A long' })];
   const c2 = appleCatchUp(h2, seen, 'u4');
   assert.doesNotMatch(c2, /What is my name|It is noon/, 'already seen, and Apple’s own reply, are not repeated');
-  assert.match(c2, /Owner: Thanks\nTAI: A long \[interrupted\]/); assert.doesNotMatch(c2, /nobody heard/, 'unheard text is not presented as said');
+  assert.match(c2, /Ty said: Thanks\nYou replied: A long \[interrupted\]/); assert.doesNotMatch(c2, /nobody heard/, 'unheard text is not presented as said');
 });
 
 await provesAsync({ ...C, id: 'v6864.g4.tai10_recall_never_waits_for_indexing', evidence: ['production-behavior'], sourceRef: 'scripts/tai-store/memory.mjs search' }, async () => {

@@ -25,7 +25,7 @@ import { estimateTurn, formatUsd } from './hubCost';
 import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
 import { requestScopedRepair } from './hubRepair';
 import { verificationDecision } from './hubNextStep';
-import { makeBrief, briefGoal, answerBriefQuestion, type HubBrief } from './hubBrief';
+import { makeBrief, briefGoal, answerBriefQuestion, jobNameFrom, type HubBrief } from './hubBrief';
 import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
 import { runRecheck, stopRecheck } from './hubRecheck';
@@ -122,7 +122,7 @@ export function hubCommands(deps: HubEngineDeps) {
     if (stored && input.open?.length) stored.open = [...new Set(input.open.map(q => q.replace(/\s+/g, ' ').trim()).filter(Boolean))].slice(0, 12).map(q => q.slice(0, 500));
     const goal = stored ? briefGoal(stored) : (brief.goal ?? '').trim();
     if (!goal) return refuse('Say what you want made first.');
-    const name = brief.name?.trim() || (stored?.ask ?? goal).split('\n')[0].slice(0, 60);
+    const name = brief.name?.trim() || jobNameFrom(stored?.ask ?? goal);   // v6.8.8 Gate 0 (issue 62): a short name on a word boundary
     /* A job with no Project is born Standalone (its files live in its own workspace), exactly as ＋ New job always made it. */
     const draft = brief.draftId ? jobOf(brief.draftId) : undefined;
     if (brief.draftId && (!draft || draft.status !== 'draft' || draft.tasks.length || isJobBusy(draft.id))) return refuse('Those settings belong to a job that has already started.');

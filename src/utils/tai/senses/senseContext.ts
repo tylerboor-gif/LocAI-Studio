@@ -2,7 +2,7 @@
 // v6.8.6.2: the hard-wired 7-day prefetch is gone. A calendar turn reads through capability `sense.calendar.read` (the
 // governed dispatcher), for the days the owner's words name ("Thursday", "the 14th", "next week"; default today and the
 // next 6 days, the v6.8.5 window). The capability is usable only when the owner armed it and macOS granted access, and
-// its switch is on; only then does the persona get the fact, so TAI never claims an ability he lacks. The Apple model
+// its switch is on; only then does the persona get the fact, so TIA never claims an ability she lacks. The Apple model
 // reads the calendar through the same capability as a tool (Gate D). The turn's route record keeps counts only.
 import { CAPABILITY_SENTENCES, type CapabilityFact } from '../contracts';
 import { currentCapabilitySnapshot, dispatchCapability, dispatchSnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
@@ -22,10 +22,10 @@ export async function calendarReadUsable(): Promise<boolean> {
   return !!c && c.enabled && c.readiness === 'ready' && c.approval.policy === 'auto';
 }
 
-/** Gate S R1 (CAL-02, SWITCH-01): what TAI is told when the owner asks about the calendar and no read happened. */
+/** Gate S R1 (CAL-02, SWITCH-01): what TIA is told when the owner asks about the calendar and no read happened. */
 export const CALENDAR_NOT_READ = Object.freeze({
-  off: 'Calendar reading is switched off in What TAI can do. You cannot see the owner’s calendar right now: say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it.',
-  consent: (why: string) => `You cannot see the owner’s calendar right now. Why: ${why} Say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it yourself.`,
+  off: 'Calendar reading is switched off in What TIA can do. You cannot see Ty’s calendar right now: say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it.',
+  consent: (why: string) => `You cannot see Ty’s calendar right now. Why: ${why} Say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it yourself.`,
   failed: 'The calendar read just failed. Say you could not read the calendar this time; do not guess events or list them from memory.',
 });
 
@@ -34,7 +34,7 @@ export function createSenseContext(): HybridSenses {
     async calendarBlocked() {
       const c = (await dispatchSnapshot('sense.calendar.read').catch(() => null))?.entries.find(e => e.id === 'sense.calendar.read') ?? null;
       if (c && c.enabled && c.readiness === 'ready' && c.approval.policy === 'auto') return null;
-      const why = !c ? 'LocAI could not check whether calendar reading is available.' : !c.enabled ? 'Calendar reading is switched off in What TAI can do.' : consentOffReason(c) ?? `Calendar reading is ${c.readiness}${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
+      const why = !c ? 'LocAI could not check whether calendar reading is available.' : !c.enabled ? 'Calendar reading is switched off in What TIA can do.' : consentOffReason(c) ?? `Calendar reading is ${c.readiness}${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
       return `I can’t check your calendar right now, so I can’t tell you what’s on it. ${why}`;
     },
     async forTurn(intent, signal, text) {
@@ -61,7 +61,7 @@ export function createSenseContext(): HybridSenses {
         args: { start: range.start.toISOString(), end: range.end.toISOString() }, why: `Calendar for ${range.label}` });
       if (run.status !== 'ran') {
         if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-        return { facts: [{ id: 'calendar-not-read', sentence: CALENDAR_NOT_READ.failed }] };   // TAI does not claim it read anything
+        return { facts: [{ id: 'calendar-not-read', sentence: CALENDAR_NOT_READ.failed }] };   // TIA does not claim it read anything
       }
       const { events, ms } = run.result!.value;
       return { facts, context: { kind: 'calendar', text: calendarRangeText(events, range.start, range.end, range.isDefault), count: events.length, ms } };

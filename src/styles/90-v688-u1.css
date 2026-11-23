@@ -1,0 +1,7 @@
+/* v6.8.8 U1 — TAI's surfaces.
+   Item 1: the status spot on Mini TAI (and the full stage's status lines) says what TIA is doing in one short line. A long
+   line (a Hub job's name and state) ends with an ellipsis; the whole line is in its tooltip. */
+.tai-doing { display: block; max-width: 260px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+.tai-dock .tai-doing { padding: 4px 8px; border-radius: 8px; background: var(--bg-panel); color: var(--text); }
+/* Item 4: Apple Cloud's three-way choice sits under its label in the narrow settings rail rather than squeezing beside it. */
+[data-tai-cloud-use] .ui-setting-control { flex: 1 1 100%; }

@@ -1,7 +1,9 @@
 // v6.8.5.2 Gate D — the words that make speech over TAI "addressed" (an interruption at once), as LocAI Voice defines
 // them in VoiceTurnEngine.addressed (scripts/tai-native/Voice/BargeIn.swift). The fixture twin uses this module; the
 // tests compare it with the Swift sets printed by the barge-in simulator. Not speaker identification: words only.
-export const ADDRESS_NAMES = ['tai', 'tie', 'tye', 'thai', 'taiy'];
+// v6.8.8 Gate A2 (item 9, Ty 11-22): saying "TIA" interrupts her. LocAI Voice adds AmbientEngine.tiaSpellings (the persona
+// record's `spellings`); this twin adds the same 'tia', and tests/live-session/v688-gate-t-identity.ts keeps it the record's.
+export const ADDRESS_NAMES = ['tai', 'tie', 'tye', 'thai', 'taiy', 'tia'];
 export const CORRECTION_FIRST = ['wait', 'stop', 'no', 'nope', 'actually', 'pause', 'listen', 'sorry', 'cancel', 'quiet', 'enough', 'nevermind', 'hold', 'hang'];
 export const CORRECTION_PAIRS = ['never mind', 'one sec', 'one second', 'hold on', 'hang on', 'excuse me', 'hey stop', 'shut up', 'be quiet'];
 export const MAX_YIELD_MS = 8000;

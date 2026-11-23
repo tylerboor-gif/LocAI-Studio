@@ -23,7 +23,7 @@ proves({ claim: ['anthropic.sonnet_5_5.profile', 'anthropic.sonnet_5_5.pricing',
   assert.equal(c.defaultEffort, 'high');
   assert.equal(c.thinking, 'adaptive-default-between-tools');
   assert.equal(c.lifecycle, 'active');
-  assert.deepEqual([c.pricing.input, c.pricing.output, c.pricing.cachedInput, c.pricing.cacheWrite, c.pricing.cacheWrite1h], [2, 10, 0.2, 2.5, 4]);
+  assert.deepEqual([c.pricing.input, c.pricing.output, c.pricing.cachedInput, c.pricing.cacheWrite, c.pricing.cacheWrite1h], [2, 10, 0.1, 2.5, 4]);   // v6.8.8 Gate 0 (issue 52): cache read $0.10, Anthropic's pricing table read 2026-11-19
   assert.equal(c.params.temperature, 'unknown', 'not confirmed first-party ⇒ stays unknown, is not inherited');
   assert.ok(c.restrictions.some(r => /disabled.*400/.test(r)) && c.restrictions.some(r => /between_tools/.test(r)));
   assert.ok(c.sources.every(u => u.startsWith('https://platform.claude.com/')));
@@ -31,7 +31,7 @@ proves({ claim: ['anthropic.sonnet_5_5.profile', 'anthropic.sonnet_5_5.pricing',
   assert.ok(staticHubRoster().some(r => r.provider === 'anthropic' && r.model === S55), 'Hub-selectable');
   assert.ok(hubModelContract('anthropic', S55).exact, 'census reads the exact contract');
   const p = exactTextPrice('anthropic', S55)!;
-  assert.deepEqual([p.input, p.output, p.cachedInput], [2, 10, 0.2]);
+  assert.deepEqual([p.input, p.output, p.cachedInput], [2, 10, 0.1]);   // v6.8.8 Gate 0 (issue 52)
   assert.deepEqual(CLAUDE_PRICING[S55], [c.pricing.input, c.pricing.output], 'source table mirrors the contract');
   assert.equal(FALLBACK_CLAUDE_CHAT.find(m => m.id === S55)?.context, c.contextWindow, 'static roster in parity');
   assert.ok(PRICE_CHANGES.some(x => x.model === S55 && x.field === 'input' && x.from === null && x.to === 2), 'Unknown → published is recorded');
@@ -64,7 +64,7 @@ proves({ claim: 'anthropic.family_rules.exact_precedence', id: 'v67.sonnet55.fam
 
 proves({ claim: ['anthropic.sonnet_5_5.pricing', 'pricing.every_consumer_shared_authority', 'anthropic.sonnet_5_5.exact_contract'], id: 'v67.sonnet55.no_borrowed_prices', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'anthropic.claudeCost' }, () => {
   assert.equal(claudeCost(S55, 1_000_000, 1_000_000).cost, 12);
-  assert.equal(claudeCost(S55, 1_000_000, 0, { cacheRead: 1_000_000 }).cost, 0.2, 'cache read at the contract rate');
+  assert.equal(claudeCost(S55, 1_000_000, 0, { cacheRead: 1_000_000 }).cost, 0.1, 'cache read at the contract rate');   // v6.8.8 Gate 0 (issue 52)
   const unknown = claudeCost('claude-sonnet-9-9', 1_000_000, 1_000_000);
   assert.equal(unknown.unknown, true, 'an unlisted Claude id is UNKNOWN…');
   assert.equal(unknown.cost, 0);

@@ -34,7 +34,7 @@ export interface EffectRule {
 
 export const EFFECT_POLICY: Readonly<Record<CapabilityEffect, EffectRule>> = Object.freeze({
   read:   { base: 'consent', note: 'Looks something up. Runs on its own once its consent is in place.', rememberable: true },
-  configure: { base: 'free', note: 'Changes LocAI’s own settings only. Runs freely; not recorded in TAI Activity.', rememberable: true },
+  configure: { base: 'free', note: 'Changes LocAI’s own settings only. Runs freely; not recorded in TIA Activity.', rememberable: true },
   create: { base: 'owner-choice', note: 'Creates something. Runs freely or asks first, as you choose.', rememberable: true },
   send:   { base: 'always-ask', note: 'Sends something to someone. Asks every time.', rememberable: false },
   delete: { base: 'always-ask', note: 'Deletes something. Asks every time.', rememberable: false },
@@ -86,7 +86,7 @@ export function deriveApproval(input: PolicyInput): DerivedApproval {
   } else if (effect === 'spend' && input.ownerSpendLimits === true) {
     out = { policy: 'auto', source: 'spend · only inside the per-job and per-day limits you set' };
   } else if (effect === 'spend' && input.ownerSpendLimits === false) {
-    out = { policy: 'refused', source: 'spend · set a per-job and a per-day limit in What TAI may do without asking first' };
+    out = { policy: 'refused', source: 'spend · set a per-job and a per-day limit in What TIA may do without asking first' };
   } else {
     out = { policy: rule.base, source: input.effect === 'unknown' ? 'unknown effect · treated as send until its tool details are filled in' : `${effect} · ${rule.note}` };
   }

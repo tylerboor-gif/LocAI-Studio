@@ -1,0 +1,112 @@
+// ── analyst/store.ts (v6.8.8 Gate A, item 2) — TIA's findings, kept on this Mac ──
+//
+// One store, persisted the way tickets are (IndexedDB through idb.ts; the backing is injectable for tests). It survives a
+// restart, is bounded (findings, judged pairs, remembered dismissals), and remembers what Ty dismissed so the same
+// proposal is never made again. A finding without evidence is refused here, whatever wrote it.
+import { hasEvidence, type Finding, type FindingState, type FindingSubject } from './finding';
+
+export interface AnalystState {
+  findings: Finding[];
+  /** keys of findings Ty dismissed (never proposed again) */
+  dismissed: string[];
+  /** candidate keys a model already judged, with the verdict code (never asked again) */
+  judged: Record<string, string>;
+  /** when the downtime clean-up last ran (epoch ms) */
+  lastCleanupAt: number | null;
+}
+export interface AnalystBacking { load(): Promise<string | null>; save(text: string): Promise<void> }
+
+export const MAX_FINDINGS = 200, MAX_DISMISSED = 500, MAX_JUDGED = 500;
+const KEY = 'tai:analyst:v1';
+const EMPTY = (): AnalystState => ({ findings: [], dismissed: [], judged: {}, lastCleanupAt: null });
+
+const idbBacking: AnalystBacking = {
+  async load() { const { idbGet } = await import('../../idb'); const v = await idbGet(KEY); return typeof v === 'string' && v ? v : null; },
+  async save(text) { const { idbPut } = await import('../../idb'); await idbPut(KEY, text); },
+};
+let backing: AnalystBacking = idbBacking;
+let state: AnalystState | null = null, loading: Promise<AnalystState> | null = null;
+const listeners = new Set<() => void>();
+let revision = 0;
+
+export function setAnalystBackingForTests(b: AnalystBacking | null): void { backing = b ?? idbBacking; state = null; loading = null; }
+export const subscribeFindings = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+export const findingsRevision = () => revision;
+const emit = () => { revision++; for (const f of [...listeners]) { try { f(); } catch { /* a reader never breaks the store */ } } };
+
+function bound(s: AnalystState): AnalystState {
+  const judged = Object.entries(s.judged);
+  return {
+    findings: s.findings.slice(-MAX_FINDINGS),
+    dismissed: [...new Set(s.dismissed)].slice(-MAX_DISMISSED),
+    judged: Object.fromEntries(judged.slice(-MAX_JUDGED)),
+    lastCleanupAt: s.lastCleanupAt,
+  };
+}
+export async function loadAnalyst(): Promise<AnalystState> {
+  if (state) return state;
+  loading ??= (async () => {
+    let s = EMPTY();
+    try {
+      const raw = await backing.load();
+      if (raw) { const v = JSON.parse(raw) as Partial<AnalystState>; s = { findings: Array.isArray(v.findings) ? v.findings.filter(hasEvidence) : [], dismissed: Array.isArray(v.dismissed) ? v.dismissed.map(String) : [], judged: v.judged && typeof v.judged === 'object' ? v.judged as Record<string, string> : {}, lastCleanupAt: typeof v.lastCleanupAt === 'number' ? v.lastCleanupAt : null }; }
+    } catch { /* unreadable: start empty; the next save replaces it */ }
+    state = s; return s;
+  })();
+  return loading;
+}
+/** The findings as held now (synchronous; empty until the store has loaded). */
+export const findingsNow = (): readonly Finding[] => state?.findings ?? [];
+
+async function commit(next: AnalystState): Promise<void> {
+  state = bound(next);
+  emit();
+  try { await backing.save(JSON.stringify(state)); } catch { /* kept in memory; the next change saves again */ }
+}
+
+export const isDismissed = (s: AnalystState, id: string) => s.dismissed.includes(id);
+/** Is a finding with this id already written (open, acted or dismissed)? Then it is not proposed again. */
+export const isKnown = (s: AnalystState, id: string) => s.dismissed.includes(id) || s.findings.some(f => f.id === id);
+
+/** Write a finding. Refused (false) without evidence, when dismissed before, or when one with its id exists. A packet
+ *  finding replaces the previous packet finding for the same model. */
+export async function writeFinding(f: Finding): Promise<boolean> {
+  const s = await loadAnalyst();
+  if (!hasEvidence(f)) return false;
+  if (f.subject === 'model-packet') { await commit({ ...s, findings: [...s.findings.filter(x => x.id !== f.id), f] }); return true; }
+  if (isKnown(s, f.id)) return false;
+  await commit({ ...s, findings: [...s.findings, f] });
+  return true;
+}
+export async function setFindingState(id: string, next: Exclude<FindingState, 'open'>, at = Date.now()): Promise<Finding | null> {
+  const s = await loadAnalyst();
+  const f = s.findings.find(x => x.id === id);
+  if (!f) return null;
+  const updated: Finding = { ...f, state: next, stateAt: at };
+  await commit({ ...s, findings: s.findings.map(x => (x.id === id ? updated : x)), dismissed: next === 'dismissed' ? [...s.dismissed, id] : s.dismissed });
+  return updated;
+}
+export const dismissFinding = (id: string, at?: number) => setFindingState(id, 'dismissed', at);
+export const markFindingActed = (id: string, at?: number) => setFindingState(id, 'acted', at);
+
+export async function rememberJudged(entries: Record<string, string>): Promise<void> {
+  if (!Object.keys(entries).length) return;
+  const s = await loadAnalyst();
+  await commit({ ...s, judged: { ...s.judged, ...entries } });
+}
+export async function setLastCleanupAt(at: number): Promise<void> { const s = await loadAnalyst(); await commit({ ...s, lastCleanupAt: at }); }
+
+export function findingsOf(subject: FindingSubject): Finding[] { return (state?.findings ?? []).filter(f => f.subject === subject); }
+export function packetFindingFor(modelKey: string): Finding | undefined { return (state?.findings ?? []).find(f => f.subject === 'model-packet' && f.packet?.modelKey === modelKey); }
+
+/** What a clean-up run needs from the store, read fresh at each call (cleanup.ts CleanupStore). Load first. */
+export function cleanupStore() {
+  const cur = () => state ?? EMPTY();
+  return {
+    known: (id: string) => isKnown(cur(), id),
+    judged: (key: string) => key in cur().judged,
+    openCount: () => cur().findings.filter(f => f.subject === 'cleanup' && f.state === 'open').length,
+    write: writeFinding,
+    rememberJudged,
+  };
+}

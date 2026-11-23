@@ -8,7 +8,7 @@ import { RecordedRequestTrace } from './RequestTracePanel';
 import { fullPayloadsEnabled, listModelSaw, setFullPayloads, MODEL_SAW_COVERAGE, type ModelSawRecord, type SawSurface } from '../utils/knowing/modelSaw';
 
 const SURFACES: ReadonlyArray<{ value: SawSurface | 'all'; label: string }> = [
-  { value: 'all', label: 'Everything' }, { value: 'tai', label: 'TAI' }, { value: 'chat', label: 'Chat' }, { value: 'projects', label: 'Projects' },
+  { value: 'all', label: 'Everything' }, { value: 'tai', label: 'TIA' }, { value: 'chat', label: 'Chat' }, { value: 'projects', label: 'Projects' },
   { value: 'hub', label: 'Hub' }, { value: 'roundtable', label: 'Roundtable' },
 ];
 const EXTENT: Record<string, string> = { full: 'in full', partial: 'in part', listed: 'by name only' };
@@ -36,7 +36,7 @@ export function ModelSawPanel() {
         <li>Size: {r.budget.inputTokens != null ? `${r.budget.inputTokens.toLocaleString()} tokens (${r.budget.basis})` : r.budget.chars != null ? `${r.budget.chars.toLocaleString()} characters (${r.budget.basis})` : 'unknown'}</li>
         <li>Destination: {r.destination.reason}</li>
         <li>Request fingerprint: {r.requestDigest ? r.requestDigest.slice(0, 16) : 'unknown'} · coverage {r.coverage === 'itemized' ? 'itemized' : r.coverage === 'kinds' ? 'by kind of source only' : 'unknown'}</li>
-        <li>Request: {r.trace ? `${r.trace.economicRequestId ?? 'economic request not recorded'} · trace ${r.trace.traceId} · action ${r.trace.actionId}` : r.turnId ? `TAI turn ${r.turnId} (no provider receipt for this transport)` : 'no linked request'}</li>
+        <li>Request: {r.trace ? `${r.trace.economicRequestId ?? 'economic request not recorded'} · trace ${r.trace.traceId} · action ${r.trace.actionId}` : r.turnId ? `TIA turn ${r.turnId} (no provider receipt for this transport)` : 'no linked request'}</li>
       </ul>
       {r.trace && <Disclosure data-model-saw-receipt={r.trace.traceId} title="Usage receipt for this request" hint="Whether the provider answered and what it cost are recorded there, not here">
         <RecordedRequestTrace requestId={r.trace.economicRequestId ?? r.trace.traceId} />

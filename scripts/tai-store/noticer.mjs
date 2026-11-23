@@ -27,12 +27,12 @@ export const MODEL_CATEGORIES = Object.freeze([...NOTICE_CATEGORIES, 'health', '
 const KEEPABLE = new Set(NOTICE_CATEGORIES);
 const KINDS = Object.freeze(['fact', 'preference', 'event', 'note']);
 
-export const NOTICE_INSTRUCTIONS = "You read one thing the owner said to TAI, their assistant, and decide whether it states something lasting about the owner that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, one-off questions and passing remarks are not worth keeping. Use only what the owner's own words say; never add or guess anything. When unsure, set keep to false.";
+export const NOTICE_INSTRUCTIONS = "You read one thing Ty said to TIA, their assistant, and decide whether it states something lasting about Ty that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, one-off questions and passing remarks are not worth keeping. Use only what Ty's own words say; never add or guess anything. When unsure, set keep to false.";
 export const NOTICE_SCHEMA = Object.freeze({
   name: 'NoticedMemory',
   fields: [
-    { name: 'keep', kind: 'boolean', description: 'True only if this states something lasting about the owner worth remembering.' },
-    { name: 'text', kind: 'string', description: 'One short sentence starting with "The owner", restating only what they said. Empty when keep is false.' },
+    { name: 'keep', kind: 'boolean', description: 'True only if this states something lasting about Ty worth remembering.' },
+    { name: 'text', kind: 'string', description: 'One short sentence starting with "Ty", restating only what they said. Empty when keep is false.' },
     { name: 'kind', kind: 'enum', choices: [...KINDS], description: 'fact, preference, event (a commitment or date), or note.' },
     { name: 'category', kind: 'enum', choices: [...MODEL_CATEGORIES], description: 'What it is about. Use health, money or other-person when it concerns those.' },
     { name: 'subject', kind: 'string', description: 'Two or three words naming the subject, e.g. "Mac memory" or "favourite DAW".' },
@@ -63,6 +63,7 @@ export function candidateTurns(session) {
     if (t?.restricted) { restrictedSeen = true; continue; }
     if (t?.role !== 'user' || restrictedSeen) continue;
     const text = clean(t.text);
+    if (wordless(text)) continue;   // v6.8.8 close (F13): a turn with no words is never noticed
     const n = wordCount(text);
     if (n < 4 || n > 80 || text.length > 600) continue;
     if (/\?\s*$/.test(text) || /^(what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|did|will)\b/i.test(text)) continue;
@@ -72,7 +73,7 @@ export function candidateTurns(session) {
   return out.slice(-MAX_TURNS_READ);
 }
 
-const STOP = new Set(['the', 'owner', 'owners', 'and', 'that', 'this', 'with', 'for', 'are', 'was', 'has', 'have', 'had', 'his', 'her', 'their', 'they', 'them', 'you', 'your', 'said', 'says', 'likes', 'prefers', 'uses', 'use', 'like', 'prefer', 'is', 'on', 'in', 'to', 'of', 'a', 'an', 'it', 'its', 'at', 'as', 'be', 'i', 'my', 'me', 'we', 'our', "i'm", "i've"]);
+const STOP = new Set(['the', 'owner', 'owners', 'boss', 'ty', 'and', 'that', 'this', 'with', 'for', 'are', 'was', 'has', 'have', 'had', 'his', 'her', 'their', 'they', 'them', 'you', 'your', 'said', 'says', 'likes', 'prefers', 'uses', 'use', 'like', 'prefer', 'is', 'on', 'in', 'to', 'of', 'a', 'an', 'it', 'its', 'at', 'as', 'be', 'i', 'my', 'me', 'we', 'our', "i'm", "i've"]);
 const stem = (w) => w.replace(/(ing|ed|es|s)$/, '');
 const content = (s) => (String(s).toLowerCase().match(/[a-z0-9']+/g) ?? []).filter(w => w.length > 1 && !STOP.has(w)).map(stem);
 /** How much of a proposed memory's content is in the owner's own words (0–1). */
@@ -93,7 +94,7 @@ export function judgeProposal(turn, values) {
   if (text.length < 8 || text.length > 240) return { refuse: 'text-length' };
   if (explicitOnly(text)) return { refuse: `explicit-only:${explicitOnly(text)}` };
   if (grounding(text, turn.text) < GROUNDING) return { refuse: 'not-in-the-owners-words' };
-  return { keep: { text: /^the owner\b/i.test(text) ? text : `The owner said: "${clean(turn.text).slice(0, 200)}"`, kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, turnId: turn.id } };
+  return { keep: { text: /^(?:ty|the (?:boss|owner))\b/i.test(text) ? text.replace(/^the (?:boss|owner)\b/i, 'Ty') : `Ty said: "${clean(turn.text).slice(0, 200)}"`, kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, turnId: turn.id } };
 }
 
 const WHY = { 'about-you': 'a fact about you', preference: 'a preference of yours', project: 'something you are working on', decision: 'a decision you made', commitment: 'something you committed to', date: 'a date that matters to you' };
@@ -114,7 +115,7 @@ export async function noticeSession(session, { decide, store, now = () => Date.n
     const screen = explicitOnly(turn.text);
     if (screen) { report.refused.push({ turnId: turn.id, reason: `explicit-only:${screen}` }); continue; }   // never shown to the model
     let values;
-    try { values = (await decide(`The owner said: ${turn.text}`, NOTICE_INSTRUCTIONS, NOTICE_SCHEMA, signal)).values; }
+    try { values = (await decide(`Ty said: ${turn.text}`, NOTICE_INSTRUCTIONS, NOTICE_SCHEMA, signal)).values; }
     catch (e) { if (signal?.aborted) return { ...report, skipped: 'interrupted' }; report.refused.push({ turnId: turn.id, reason: 'model-unavailable' }); continue; }
     if (values?.keep === true) report.proposed++;
     const j = judgeProposal(turn, values);
@@ -129,17 +130,24 @@ export async function noticeSession(session, { decide, store, now = () => Date.n
   return report;
 }
 
-/** The lines an episode summary is made from: the owner's words and what TAI delivered, without private-source turns. */
+/** A turn with no letter or digit in any script ("." from the recognizer): no words to notice or summarize. */
+export const wordless = (text) => !/[\p{L}\p{N}]/u.test(String(text ?? ''));
+/** The lines an episode summary is made from: the owner's words and what TAI delivered, without private-source turns.
+ *  v6.8.8 close (F16, F13): without a wordless user turn and the replies that answered it either. Echoes of her reply
+ *  never reach here: the app leaves them (and the replies to them) out of the session it sends (memory/observer.ts
+ *  endedSession, with memory/echo.ts's measure); this is the same rule for a wordless turn, on this side too. */
 export function episodeTranscript(session, maxChars = 12_000) {
   const lines = [];
+  let answering = false;
   for (const t of Array.isArray(session?.turns) ? session.turns : []) {
-    if (t?.restricted) continue;
+    if (t?.role === 'user') answering = wordless(t?.text);
+    if (t?.restricted || answering) continue;
     const text = clean(t?.text);
-    if (text) lines.push(`${t.role === 'user' ? 'Owner' : 'TAI'}: ${text.slice(0, 800)}`);
+    if (text) lines.push(`${t.role === 'user' ? 'Ty' : 'TIA'}: ${text.slice(0, 800)}`);
   }
   let out = lines.join('\n');
   if (out.length > maxChars) out = out.slice(out.length - maxChars);
-  return { text: out, ownerTurns: lines.filter(l => l.startsWith('Owner:')).length, hasReply: lines.some(l => l.startsWith('TAI:')) };
+  return { text: out, ownerTurns: lines.filter(l => l.startsWith('Ty:')).length, hasReply: lines.some(l => l.startsWith('TIA:')) };
 }
 
 /** Save a finished session's summary as an episode (dated, linked to its transcript). A session with no owner turn or no reply leaves none. */

@@ -10,7 +10,7 @@
 //   • every LocAI page script runs in the isolated "locai" content world, so page scripts cannot see or alter it;
 //   • refused and recorded: downloads (cancelled), camera/microphone requests (denied), file uploads (none chosen),
 //     new-window requests (loaded in the same view), JavaScript confirm/prompt (answered cancel), alert (dismissed);
-//   • the window opens without taking focus (orderFront, never activate) and its title starts with "TAI · ";
+//   • the window opens without taking focus (orderFront, never activate) and its title starts with "TIA · " (v6.8.8 Gate A2: her name, Ty 11-22);
 //   • TAI never sends real mouse or key events to this window, so every real one is the owner: it is counted and makes
 //     every earlier observation stale.
 import Foundation
@@ -130,7 +130,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         let win = NSWindow(contentRect: NSRect(x: 140, y: 140, width: 1180, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
         win.contentView = wv
-        win.title = "TAI · LocAI Browser"
+        win.title = "TIA · LocAI Browser"
         win.delegate = self
         win.orderFront(nil)   // never activate and never make key: the window opens without taking focus
         window = win
@@ -386,7 +386,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         let oid = (call.args["observationId"] as? String) ?? "", ref = (call.args["ref"] as? String) ?? "", clear = (call.args["clear"] as? Bool) ?? false
         Task { @MainActor [weak self] in
             guard let self else { return }
-            if !clear, let why = await self.staleReason(oid) { call.fail("stale-observation", "The page changed since TAI looked (\(why)). Nothing was highlighted.", .refused, details: ["stale": why]); return }
+            if !clear, let why = await self.staleReason(oid) { call.fail("stale-observation", "The page changed since TIA looked (\(why)). Nothing was highlighted.", .refused, details: ["stale": why]); return }
             do {
                 let r = try await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": clear])
                 if call.finished { return }
@@ -412,7 +412,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
             guard let self else { return }
             if browserOrigin(self.webView?.url) != expectedOrigin || expectedTask != self.taskId { call.fail("origin-changed", "The page is no longer the site and task you approved. Nothing was done.", .refused); return }
             if kind != "scroll" {
-                if let why = await self.staleReason(oid) { call.fail("stale-observation", "The page changed since TAI looked (\(why)). Nothing was done.", .refused, details: ["stale": why]); return }
+                if let why = await self.staleReason(oid) { call.fail("stale-observation", "The page changed since TIA looked (\(why)). Nothing was done.", .refused, details: ["stale": why]); return }
                 _ = try? await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": false])
             }
             // v6.8.7.2 Gate 0: owner input during the pause wins over every other staleness reason. On Ty's browse-b
@@ -628,7 +628,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let title = (webView.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        window?.title = "TAI · " + (title.isEmpty ? (webView.url?.host ?? "LocAI Browser") : String(title.prefix(120)))
+        window?.title = "TIA · " + (title.isEmpty ? (webView.url?.host ?? "LocAI Browser") : String(title.prefix(120)))
         resolve(for: navigation, BrowserLoadOutcome(loaded: true, code: "ok", message: ""))
     }
 

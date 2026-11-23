@@ -1,6 +1,6 @@
 // ── keepReady.ts (v6.8.6.5 close) — "Keep TAI ready while LocAI is open" ─────────────────────────────────────────────
 //
-// TAI prepares himself in the background so the owner does not press Check Readiness and the first reply is not spoken by
+// TIA prepares herself in the background so the owner does not press Check Readiness and the first reply is not spoken by
 // the Apple voice because Pocket was cold. This file is only the scheduler. The work is the existing coordinator
 // (taiReadiness.checkTaiReadiness with `prepare`), which reuses the one voice warm path, Qwen's launch, the native apps
 // and Apple's `appleModel prewarm`. It never opens the microphone, starts a session, changes a consent or contacts a cloud
@@ -36,7 +36,7 @@ export interface KeepReadyDeps {
   clearTimer?: (h: unknown) => void;
 }
 
-/** The parts TAI needs that are not ready. Calendar consent (owner's choice), the microphone and "not needed" never count. */
+/** The parts TIA needs that are not ready. Calendar consent (owner's choice), the microphone and "not needed" never count. */
 export function partsNotReady(r: ReadinessReport): string[] {
   return r.items.filter(i => i.id !== 'calendar' && i.id !== 'microphone' && i.state !== 'ready' && i.state !== 'not-needed').map(i => i.id);
 }

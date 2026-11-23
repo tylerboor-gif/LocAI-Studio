@@ -76,7 +76,7 @@ await provesAsync({ ...C, id: 'v6874.g5.whats_running_toggle_hides_names', sourc
   try {
     const sw = q(m.host, '[data-wr-see-apps]')!;
     assert.equal(sw.getAttribute('role'), 'switch'); assert.equal(sw.getAttribute('aria-checked'), 'true');
-    assert.match(m.host.textContent!, /TAI can name the apps using the most memory and processor, and offer to quit one \(he always asks first\)\./);
+    assert.match(m.host.textContent!, /TIA can name the apps using the most memory and processor, and offer to quit one \(she always asks first\)\./);
     await click(sw);
     assert.deepEqual(posts, [{ seeApps: false }]);
     assert.equal(q(m.host, '[data-wr-see-apps]')!.getAttribute('aria-checked'), 'false');
@@ -84,7 +84,7 @@ await provesAsync({ ...C, id: 'v6874.g5.whats_running_toggle_hides_names', sourc
     for (const n of NAMES) assert.ok(!m.host.textContent!.includes(n), `${n} is not shown anywhere`);
     for (const n of ['LocAI Qwen', 'LocAI Voice']) assert.ok(!text.includes(n), `${n} is not in the card`);
     assert.equal(qa(m.host, '[data-wr-app]').length, 0);
-    assert.match(text, /App names are hidden \(Let TAI see which apps are running is off\)\./);
+    assert.match(text, /App names are hidden \(Let TIA see which apps are running is off\)\./);
     assert.match(text, /Swap in use/, 'the numbers still show');
   } finally { await m.unmount(); }
   prefs = { seeApps: false, speakUp: 'important' };

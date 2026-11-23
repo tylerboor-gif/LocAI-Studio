@@ -70,3 +70,30 @@ export function researchFindings(target:ResearchTarget,text:string):ResearchFind
   return {field,value,claim:[...new Set(proposed.map(p=>p.claim).filter(Boolean))].join(' · ')||undefined,sources,issues:notes,evidence:proposed.map(p=>p.evidence)};
  });
 }
+
+/* ── v6.8.8 Gate A (TIA prepares the packet, tai/analyst/packet.ts) — the same field names and "unknown" words, shared ── */
+/** A field label as a page or a reply writes it ("Context window", "input price") → the packet field, or undefined. */
+export const packetFieldFor=(label:string):PacketField|undefined=>fieldFor(label);
+/** "Unknown", "not documented", "N/A", "—": a value that says nothing was found. */
+export const isUnknownValue=(s:string):boolean=>!clean(String(s??''))||unknown(String(s??''));
+/** What each field asks, in plain words, for one small typed question per field. */
+export const PACKET_FIELD_QUESTION:Readonly<Record<PacketField,string>>=Object.freeze({
+ 'modalities.input':'what kinds of input it accepts (text, images, audio, video, files)',
+ 'modalities.output':'what kinds of output it produces (text, images, audio)',
+ 'limits.context':'its context window: the most tokens it accepts in one request',
+ 'limits.maxOutput':'the most output tokens it can write in one reply',
+ 'reasoning.effortLevels':'the reasoning or thinking effort levels it offers',
+ 'reasoning.defaultEffort':'its default reasoning effort level',
+ 'thinking':'whether it has a thinking or reasoning mode, and how it is turned on',
+ 'temperature':'whether the temperature setting is supported, and its range',
+ 'tools.functionCalling':'whether it supports function calling (tool calls)',
+ 'tools.structuredOutput':'whether it supports structured output (JSON schema)',
+ 'tools.hosted':'which built-in tools the provider runs for it (web search, code interpreter, file search)',
+ 'transport.restrictions':'any restriction on how it is called (only one API, no streaming, batch only)',
+ 'pricing.input':'its price for input tokens, in dollars per million tokens',
+ 'pricing.output':'its price for output tokens, in dollars per million tokens',
+ 'pricing.cachedInput':'its price for cached input tokens, in dollars per million tokens',
+ 'pricing.tools':'what its built-in tools cost, per call or per thousand calls',
+ 'lifecycle.aliases':'its other names or aliases (a dated snapshot id, a "latest" alias)',
+ 'lifecycle.deprecation':'its deprecation or shutdown date, if one is announced',
+});

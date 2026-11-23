@@ -2,7 +2,7 @@
 //
 // A turn whose whole content asks to open a web address ("open apple.com", "TAI, go to bbc.co.uk/news", "pull up
 // https://example.org") is answered by the HOST, never the model: it runs capability `browser.open` through the one
-// dispatcher (Read tier, consent `browser-read`, armed by the owner), and TAI's sentence is said only after the page
+// dispatcher (Read tier, consent `browser-read`, armed by the owner), and TIA's sentence is said only after the page
 // has loaded, or is the truthful refusal. LocAI's own destinations ("open Gallery") stay with navIntent; questions and
 // quoted text are not requests. The page's text is never read into the conversation by this step.
 import type { TaiResponder, TaiResponderContext } from '../responder';
@@ -14,7 +14,7 @@ import { recordBrowserActivity } from './browserActivity';
 import { captureBrowserEvidence, type BrowserEvidence } from '../nativeClient';
 
 export const HTTP_REFUSAL = 'LocAI Browser opens only secure (https) pages. That address is http, so I didn’t open it.';
-export const BROWSER_CONSENT_OFF = 'Web pages are off. To let me open them, turn on “Let TAI open, search and read web pages” in TAI’s Capabilities, beside the other readers. Pages load from the internet when it’s on.';
+export const BROWSER_CONSENT_OFF = 'Web pages are off. To let me open them, turn on “Let TIA open, search and read web pages” in TIA’s Capabilities, beside the other readers. Pages load from the internet when it’s on.';
 
 const VERB = /^(?:please\s+)?(?:can you\s+|could you\s+|would you\s+)?(?:open(?: up)?|go to|visit|pull up|load|show me|bring up|navigate to|take me to)\s+/i;
 
@@ -49,7 +49,7 @@ registerCapabilityExecutor('browser.open', async (args, { signal }) => {
 
 const titleOf = (r: OpenResult) => r.title?.trim() || r.origin.replace(/^https?:\/\//, '');
 
-/** Run a browser turn on the host and return TAI's truthful sentence, or null when the turn is not one. */
+/** Run a browser turn on the host and return TIA's truthful sentence, or null when the turn is not one. */
 export async function hostBrowse(text: string, turn: { turnId?: string; sessionId?: string; signal?: AbortSignal } = {}): Promise<{ text: string; reason: string } | null> {
   const req = browserOpenRequest(text);
   if (!req) return null;
@@ -58,7 +58,7 @@ export async function hostBrowse(text: string, turn: { turnId?: string; sessionI
   if (run.status === 'refused') return { text: /consent|is off/i.test(run.reason ?? '') ? BROWSER_CONSENT_OFF : run.reason ?? 'I can’t open web pages right now.', reason: `browser.open refused by the capability policy: ${run.reason}` };
   if (run.status === 'ran' && run.result) {
     const r = run.result.value;
-    // D4: the claimed outcome ("Here's …") is backed by a frame LocAI captures from the page now, never by TAI's words.
+    // D4: the claimed outcome ("Here's …") is backed by a frame LocAI captures from the page now, never by TIA's words.
     let frame: BrowserEvidence | null = null, frameError: string | null = null;
     try { frame = await captureBrowserEvidence(taskId, 'outcome', 1); } catch (e) { frameError = String((e as Error)?.message ?? e).slice(0, 200); }
     const summary = `Opened ${titleOf(r)}`;

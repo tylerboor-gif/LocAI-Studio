@@ -1,4 +1,4 @@
-import { Disclosure, PillGroup } from '../ui';
+import { Disclosure, PillGroup, SettingRow, Toggle } from '../ui';
 import {taiSessionPresentation} from './sessionPresentation';
 import { createPortal } from 'react-dom';
 /**
@@ -80,7 +80,7 @@ export interface TaiConversationProps {
   renderComposer?: (presentation: 'full' | 'mini', opts?: { autoFocus?: boolean }) => ReactNode;
   tools?: ReactNode;
   approvals?:ReactNode;
-  /** v6.8.5.1 (#59) — Vision Evidence: inspect, confirm and grade one TAI look. Beside the conversation, never over TAI. */
+  /** v6.8.5.1 (#59) — Vision Evidence: inspect, confirm and grade one TIA look. Beside the conversation, never over TAI. */
   vision?: ReactNode;
   /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */
   renderVisionEvidence?: (session: TaiSessionV1, responseId: string, onClose: () => void) => ReactNode;
@@ -93,9 +93,8 @@ export interface TaiConversationProps {
   historyPanel?: ReactNode;
   usagePanel?:ReactNode;
   /** v6.8.6.1 Gate D — items after the turns in the live conversation (the minutes cards), and the host's
-   *  "Listening & minutes" and "Voice engines" settings sections. */
+   *  "Voice engines" settings section. (v6.8.8 Gate C: "Listening & minutes" left the rail for What TIA can do.) */
   afterTurns?: ReactNode;
-  minutesPanel?: ReactNode;
   voiceEnginesPanel?: ReactNode;
   /** v6.8.6 Gate D — say a short owner turn for them (the Ask-first Run / Not now chips go through the same turn path). */
   onSay?: (text: string) => void;
@@ -199,7 +198,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
 /** Its passive result lives in the composer's shared horizontal footer. No readiness overlay or session authority. */
 export function ComposerReadiness({ mode, readiness, reason, onProbe }: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }) {
   return <button type="button" className="btn btn-ghost" data-composer-readiness disabled={readiness==='checking'||['text','fixture'].includes(mode)}
-    title={reason??'Prepares TAI for the selected option (native apps, model, voice) and reports each part. Never starts a session, the microphone, a consent change or a cloud call.'} onClick={onProbe} aria-label="Check Readiness"><span className="taui-label-roomy">Check Readiness</span><span className="taui-label-compact" aria-hidden="true">Check</span></button>;
+    title={reason??'Prepares TIA for the selected option (native apps, model, voice) and reports each part. Never starts a session, the microphone, a consent change or a cloud call.'} onClick={onProbe} aria-label="Check Readiness"><span className="taui-label-roomy">Check Readiness</span><span className="taui-label-compact" aria-hidden="true">Check</span></button>;
 }
 
 export function useTaiConversationParts(p: TaiConversationProps) {
@@ -281,7 +280,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const capturePending = live && s.mode.startsWith('gemini-live-') && !s.captureActive && !['error','stopped'].includes(s.state);
   const statusWord = capturePending ? s.privacy.microphone==='requested' ? 'Awaiting microphone permission' : s.connectedAt!=null ? 'Initializing microphone capture' : 'Connecting' : live && s.mode==='qwen-text' && s.state==='listening' ? 'Ready for typed conversation' : live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
 
-  const interrupt = speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" title={s.mode.startsWith('gemini-live-') ? 'Ends the Google Live connection. You can also just talk over TAI.' : undefined} onClick={p.onInterrupt}>Stop speaking</button>;
+  const interrupt = speaking && <button type="button" className="btn btn-ghost" data-tai-session="interrupt" title={s.mode.startsWith('gemini-live-') ? 'Ends the Google Live connection. You can also just talk over TIA.' : undefined} onClick={p.onInterrupt}>Stop speaking</button>;
   const status = (
     <div className="tai-conv-head" data-tai-posture={posture} data-tai-session-state={s.state} data-tai-readiness={transport?.readiness ?? 'unchecked'}>
       <span className="tai-posture" role="status" data-posture={posture}>{statusWord}</span>
@@ -335,7 +334,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
           {!google && <p><strong>{paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>}
-          {!google && <p className="tai-fine">{transport.privacy}{transport.bargeIn === 'natural' ? ' You can talk over TAI to interrupt; Stop always works.' : ' Use Stop to interrupt.'}</p>}
+          {!google && <p className="tai-fine">{transport.privacy}{transport.bargeIn === 'natural' ? ' You can talk over TIA to interrupt; Stop always works.' : ' Use Stop to interrupt.'}</p>}
           {transport.readiness && transport.readiness !== 'ready' && <p role="status" className="tai-fine taui-readiness" data-readiness={transport.readiness}>{READINESS_COPY[transport.readiness]}{transport.reason ? ` — ${transport.reason}` : ''}</p>}
           {paid && (
             <fieldset className="tai-consent" aria-label="Paid session consent">
@@ -356,13 +355,14 @@ export function useTaiConversationParts(p: TaiConversationProps) {
                 only Paid carries financial authority. Every fact appears once. */}
             <p className="taui-tier-head"><strong>{googlePaid ? 'Paid profile' : 'Free profile'}</strong><span className="taui-chip">{googlePaid ? 'Token billing' : '$0 eligible rate'}</span></p>
             <p className="tai-fine">{transport.billing}</p>
-            <p className="tai-fine">{transport.privacy} You can talk over TAI to interrupt; Stop always works.</p>
+            <p className="tai-fine">{transport.privacy} You can talk over TIA to interrupt; Stop always works.</p>
             {googlePaid && <p className="tai-fine">{transport.tokenRatesLabel ?? 'Published token rates Unknown.'}</p>}
             {googlePaid && <label className="taui-target">Alert target
               <span className="taui-target-input">$<input aria-label="Google advisory target" type="number" step="0.05" min="0.01" value={budgetUsd} onChange={e=>setBudgetUsd(Number(e.target.value))}/></span>
               <small className="tai-fine">Warns when crossed. Not a ceiling.</small>
             </label>}
-            {compatibleResume && <label className="taui-consent-row taui-resume"><input type="checkbox" data-google-live-resume checked={resume} onChange={e=>setResume(e.target.checked)}/><span>Resume the last conversation state for this profile</span></label>}
+            {/* v6.8.8 Gate C: a setting, so the shared Toggle (it was a raw checkbox); the consent below stays as it is. */}
+            {compatibleResume && <SettingRow className="taui-resume" label="Resume the last conversation state for this profile" control={<Toggle data-google-live-resume label="Resume the last conversation state for this profile" checked={resume} onChange={setResume} />} />}
             <label className={`taui-consent-row${approved ? ' on' : ''}`}><input type="checkbox" data-google-live-consent checked={approved} disabled={!ready||!!p.busy||(googlePaid&&!budgetOk)} onChange={e=>approve(e.target.checked)}/>
               {googlePaid
                 ? <span>Approve one Paid Google Live session · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}. Audio goes to Google under the Paid terms. Billing is <strong>Unknown until Google reports usage</strong>; I accept Advisory with a {fmtUsd(budgetUsd)} alert target, <strong>not a ceiling</strong>.</span>
@@ -383,7 +383,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
         </p>
       )}
       {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>{s.billing?.tier==='free' ? 'Free session' : 'Token billing'} · {s.providerUsage?.length??0} usage reports from Google · session total Unknown until reconciled{s.recovery?.canResume ? ' · resumable with a new approval' : ''}.</p>}
-      {showSessionFacts && s.error && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      {/* v6.8.8 Gate A2 (A2-5): a start that could not start says why where Ty pressed, even when another transport is picked now. */}
+      {s.error && (showSessionFacts || !live) && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
       {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
       {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && (() => {
         const last = [...s.turns].reverse().find(t => t.role === 'assistant' && t.generationReceipt);
@@ -410,9 +411,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       })()}
       {p.usagePanel&&<details className="taui-fold"><summary>Session usage &amp; diagnostics</summary><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></details>}
 
-      {p.minutesPanel&&<details className="taui-fold" data-tai-minutes-fold><summary>Listening &amp; minutes</summary>{p.minutesPanel}</details>}
       {p.voiceEnginesPanel&&<details className="taui-fold" data-tai-voice-engines-fold><summary>Voice engines</summary>{p.voiceEnginesPanel}</details>}
-      {p.behaviorEditor&&<details className="taui-fold" data-tai-behavior-fold><summary>Conversation style</summary>{p.behaviorEditor}</details>}
+      {/* v6.8.8 Gate C: Conversation style is open in the rail, under its heading (it was a caret fold). */}
+      {p.behaviorEditor&&<section className="taui-open-section" data-tai-behavior-fold aria-labelledby={`${consentHelp}-style`}><h4 className="taui-open-head" id={`${consentHelp}-style`}>Conversation style</h4>{p.behaviorEditor}</section>}
     </div>
   );
 
@@ -425,9 +426,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     {/* v6.8.7.3 D5: a web answer's sources, as pills, as soon as LocAI knows them (before and while the reply streams). */}
     <SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId} />
     {asked && p.renderTurnChip?.(asked.id)}
-    {/* v6.8.6.3 Gate A (§3.2b): TAI's chosen voice is still loading for this reply, or this reply stayed text-only. */}
-    {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TAI’s voice is warming up</span>}
-    {turn.speechPlayback?.held && <span className="tai-chip tai-voice-warming" data-state="unknown" data-tai-voice-held={turn.speechPlayback.held} title={`TAI’s voice was not ready in time (${turn.speechPlayback.held}); this reply is text only. An Apple voice stands in only if you turn that on in TAI Voice.`}>Text only · voice not ready</span>}
+    {/* v6.8.6.3 Gate A (§3.2b): TIA's chosen voice is still loading for this reply, or this reply stayed text-only. */}
+    {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TIA’s voice is warming up</span>}
+    {turn.speechPlayback?.held && <span className="tai-chip tai-voice-warming" data-state="unknown" data-tai-voice-held={turn.speechPlayback.held} title={`TIA’s voice was not ready in time (${turn.speechPlayback.held}); this reply is text only. An Apple voice stands in only if you turn that on in TIA Voice.`}>Text only · voice not ready</span>}
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
     {turn.route?.recipe && <div className="tai-recipe" data-tai-recipe={turn.responseId}><div className="tai-recipe-head"><strong>Draft recipe</strong>
       {p.onOpenShortcuts && <button type="button" className="locai-pill tai-pill-tertiary" onClick={p.onOpenShortcuts}>Open in Shortcuts</button>}</div>
@@ -438,12 +439,12 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     {turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null}
   </>; };
   const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0
-        ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TAI; “/” opens a destination.</li>
-        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}
+        ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TIA; “/” opens a destination.</li>
+        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}
       {p.afterTurns}
     </ol>
   );
@@ -462,7 +463,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
 export function TaiConversation(p: TaiConversationProps) {
   const parts = useTaiConversationParts(p);
   return (
-    <section className="tai-conversation" aria-label="TAI conversation">
+    <section className="tai-conversation" aria-label="TIA conversation">
       {parts.status}
       {parts.sessionPanel}
       {parts.transcript}
@@ -477,7 +478,7 @@ export function TaiConversation(p: TaiConversationProps) {
 
 // ── v6.8.7.3 D5: a web answer's sources, as pills under the reply ─────────────────────────────────────────────────────
 // The site's name on each pill; opened: the page title, its address, when LocAI read it, the passage the answer was given,
-// and Open. The sources arrive on the turn's route before the answer streams, so the pills show while TAI is still
+// and Open. The sources arrive on the turn's route before the answer streams, so the pills show while TIA is still
 // answering. Used by this conversation view (stage and stacked) and the saved-conversation view alike. Presentation only.
 type TaiWebSourceView = NonNullable<TaiTurnRoute['webLookup']>['sources'][number];
 const readAt = (t: number) => (Number.isFinite(t) && t > 0 ? new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Not recorded');
@@ -493,7 +494,7 @@ function SourceDetail({ source: s }: { source: TaiWebSourceView }) {
     <strong>{s.title}</strong>
     <p className="tai-source-address">{s.url}</p>
     <p>Read {readAt(s.fetchedAt)}</p>
-    {s.passages.length ? s.passages.map((p, i) => <blockquote key={i}>{p}</blockquote>) : <p>TAI summarized the whole page.</p>}
+    {s.passages.length ? s.passages.map((p, i) => <blockquote key={i}>{p}</blockquote>) : <p>TIA summarized the whole page.</p>}
     {href && <a className="ui-button ui-button--secondary ui-button--sm" href={href} target="_blank" rel="noopener noreferrer">Open</a>}
   </div>;
 }

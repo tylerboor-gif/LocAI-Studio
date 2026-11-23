@@ -239,8 +239,8 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
     assert.match(q(card, '[data-ins-feels-measure="deskAnswer"]')!.textContent!, /Not measured yet · target within 10 s/);
     assert.match(q(card, '[data-ins-feels-unheard]')!.textContent!, /28%.*Target under 10% · missed · 150 replies/);
     assert.doesNotMatch(card.textContent!, /provisional/i);
-    assert.match(q(card, '[data-ins-feels-unheard-why]')!.textContent!, /42 of 150 replies were never heard: 20 a newer turn replaced it, 12 the Desk Lab handed him something, 8 recorded before reasons were kept, 2 you talked over him\./);
-    assert.match(q(card, '[data-ins-feels-replaced-silently]')!.textContent!, /4 more were replaced by a newer question before TAI said anything/);
+    assert.match(q(card, '[data-ins-feels-unheard-why]')!.textContent!, /42 of 150 replies were never heard: 20 a newer turn replaced it, 12 the Desk Lab handed her something, 8 recorded before reasons were kept, 2 you talked over her\./);
+    assert.match(q(card, '[data-ins-feels-replaced-silently]')!.textContent!, /4 more were replaced by a newer question before TIA said anything/);
     await click(q(card, '[data-ins-feels-waits] .ui-disclosure-button'));
     assert.deepEqual(qa(card, '[data-ins-feels-wait]').map(li => li.dataset.insFeelsWait), ['desk-look', 'memory-recall'], 'the slowest wait first');
     assert.match(q(card, '[data-ins-feels-wait="desk-look"]')!.textContent!, /Looking at the desk \(whole look\): 34 s typical, 55 s worst tenth \(6 turns\)/);
@@ -248,7 +248,8 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
     // The speed check button: with TAI not open here it says so, and nothing is typed.
     registerSpeedScriptHost(null);
     await click(q(card, '[data-ins-speed-check-start]'));
-    assert.match(q(card, '[data-ins-speed-check="failed"]')!.textContent!, new RegExp(`Stopped after 0 of ${SPEED_PART.length}: TAI is not open in this window\\.`));
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    assert.match(q(card, '[data-ins-speed-check="failed"]')!.textContent!, new RegExp(`Stopped after 0 of ${SPEED_PART.length}: TIA is not open in this window\\.`));
   } finally { await m.unmount(); }
   feelsReply = null;
   const down = await mount(props(summary()));

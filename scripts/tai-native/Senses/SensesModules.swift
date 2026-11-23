@@ -3,9 +3,10 @@
 // v6.8.6.4 Gate 7: the first readers, read only: reminders (EventKit) and mail (the Mail app, Apple automation).
 // v6.8.7.3 D1: privateCloud (PrivateCloudQuotaModule.swift): reads Apple's Private Cloud Compute quota state; never calls the model.
 // v6.8.7.3 D7: objectLift (ObjectLiftModule.swift over the Foundation-only ObjectCutout.swift): one still → the cut-out of the object in hand.
+// v6.8.8 P0: afm2Probe (AppleProbeAFM2.swift), PROBE ONLY: one fixed prompt to Apple's private cloud through a profile.
 import Foundation
 
 func sensesModules() -> [BrokerModule] {
     let hands = HandsModule()
-    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), hands, HandsExecutorModule(observations: hands), LanguageModule(), CalendarModule(), SpotlightModule(), ShortcutsModule(), RemindersModule(), MailModule(), VolumeModule(), HandPoseModule(), ContactsModule(), PrivateCloudQuotaModule(), ObjectLiftModule()]
+    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), hands, HandsExecutorModule(observations: hands), LanguageModule(), CalendarModule(), SpotlightModule(), ShortcutsModule(), RemindersModule(), MailModule(), VolumeModule(), HandPoseModule(), ContactsModule(), PrivateCloudQuotaModule(), ObjectLiftModule(), AFM2ProbeModule()]
 }

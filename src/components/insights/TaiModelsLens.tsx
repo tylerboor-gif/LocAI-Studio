@@ -45,8 +45,8 @@ export function TaiModelsLens({ active, lens, tab, onTab, context }: { active: b
     workbench: <InsightsWorkbench {...props} />,
   };
   return (
-    <section className="decision-lab ins-lens" aria-label="TAI's models" data-workspace-root="decision-lab" data-workspace-scroll data-ins-lens data-ins-tab={tab}>
-      <LocalSurfaceHeader title="Decision Lab" label="TAI's models views" surface="decision-lab" active={active} lead={lens}>
+    <section className="decision-lab ins-lens" aria-label="TIA's models" data-workspace-root="decision-lab" data-workspace-scroll data-ins-lens data-ins-tab={tab}>
+      <LocalSurfaceHeader title="Decision Lab" label="TIA's models views" surface="decision-lab" active={active} lead={lens}>
         {TAI_TABS.map(t => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} data-ins-tab-button={t.id} onClick={() => onTab(t.id)}>{t.label}</button>
         ))}

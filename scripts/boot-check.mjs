@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// ── scripts/boot-check.mjs (v6.8.8 Gate 0, issue 37) — open the built app in a real browser before a push ──
+//
+// Two launch crashes in v6.8.7.5 (bbdd6e7c: "Illegal invocation" at every launch; cfc910c9: the Gemini settings panel on
+// a space change) passed every test and the sandbox CI and were found on Ty's Mac, because nothing loaded the whole app
+// in a browser first. This does: it builds the app (unless --no-build), serves the build with `vite preview`, opens it
+// in headless Chromium, and visits every top-bar space, every page in each space's side list, and every TAI area in
+// Hub › Test Lab. No Mac, no provider key, no launcher: requests to the launcher fail, and that is expected.
+//
+// It FAILS when, on any visit:
+//   · the "Something in this view failed to render" panel (CrashGuard) is on the page;
+//   · the page throws an uncaught error (Playwright `pageerror`), or the console reports an uncaught one ("Uncaught …").
+// Failed network requests are not failures here (there is no launcher in this container).
+//
+//   node scripts/boot-check.mjs              build, then check
+//   node scripts/boot-check.mjs --no-build   check the build already in dist/
+//
+// Exit 0 PASS · 1 FAIL · 2 NOT RUN (no Playwright/Chromium here; this is not a pass). Prints one line per visit and a
+// summary. Nothing is written into the repository; a failing visit's screenshot goes to the system temp folder.
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { existsSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const argv = process.argv.slice(2);
+const has = (f) => argv.includes(f);
+const SETTLE_MS = Number(process.env.BOOT_CHECK_SETTLE_MS ?? 1200);
+const CRASH_TEXT = 'Something in this view failed to render';
+const require = createRequire(import.meta.url);
+
+let chromium;
+try { ({ chromium } = require('playwright')); }
+catch { console.log('BOOT CHECK NOT RUN: Playwright is not installed here (it is pre-installed in the builders\' Linux container). This is not a pass.'); process.exit(2); }
+
+if (!has('--no-build')) {
+  console.log('Building (npm run build)…');
+  const b = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit' });
+  if (b.status !== 0) { console.log('BOOT CHECK FAIL: the build failed.'); process.exit(1); }
+}
+if (!existsSync(join(ROOT, 'dist', 'index.html'))) { console.log('BOOT CHECK FAIL: dist/index.html is missing. Run without --no-build.'); process.exit(1); }
+
+/* Serve the build exactly as `npm run preview` does: through the app-env wrapper, the pinned Vite entry under Node. */
+const port = 4900 + Math.floor(Math.random() * 90);
+const vite = join(dirname(require.resolve('vite/package.json')), 'bin', 'vite.js');
+const server = spawn(process.execPath, ['scripts/with-app-env.mjs', process.execPath, vite, 'preview', '--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+let serverOut = '';
+server.stdout.on('data', d => { serverOut += d; }); server.stderr.on('data', d => { serverOut += d; });
+const stopServer = () => { try { server.kill('SIGTERM'); } catch { /* gone */ } };
+process.on('exit', stopServer);
+for (let i = 0; i < 200 && !/Local:|localhost:|127\.0\.0\.1:/.test(serverOut); i++) await new Promise(r => setTimeout(r, 100));
+if (!/Local:|127\.0\.0\.1:/.test(serverOut)) { console.log(`BOOT CHECK FAIL: the preview server did not start.\n${serverOut.slice(-2000)}`); process.exit(1); }
+const URL_ = `http://127.0.0.1:${port}/`;
+
+let browser;
+try { browser = await chromium.launch(); }
+catch (e) {
+  try { browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); }
+  catch { console.log(`BOOT CHECK NOT RUN: Chromium could not start (${String(e?.message ?? e).split('\n')[0]}). This is not a pass.`); process.exit(2); }
+}
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+const problems = [];          // { where, what }
+let where = 'launch';
+page.on('pageerror', e => problems.push({ where, what: `uncaught: ${String(e?.message ?? e).split('\n')[0].slice(0, 300)}` }));
+page.on('console', m => { if (m.type() === 'error' && /\bUncaught\b/.test(m.text())) problems.push({ where, what: `console: ${m.text().split('\n')[0].slice(0, 300)}` }); });
+
+const shots = mkdtempSync(join(tmpdir(), 'locai-boot-check-'));
+const visits = [];
+const ANSWER_MS = 20_000;
+class NoAnswer extends Error {}
+/** A step that must finish while the page still answers; a page that does not answer for 20 s is a problem too. */
+const answer = (p, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new NoAnswer(`the page did not answer for ${ANSWER_MS / 1000} s (${what})`)), ANSWER_MS))]);
+async function check(label) {
+  where = label;
+  await page.waitForTimeout(SETTLE_MS);
+  let crash = '';
+  try { crash = await answer(page.evaluate((t) => { const el = [...document.querySelectorAll('.card-title')].find(e => e.textContent?.includes(t)); return el ? (el.closest('.card')?.textContent ?? t).replace(/\s+/g, ' ').slice(0, 300) : ''; }, CRASH_TEXT), 'reading the view'); }
+  catch (e) { problems.push({ where: label, what: String(e?.message ?? e).split('\n')[0] }); }
+  if (crash) problems.push({ where: label, what: `"${CRASH_TEXT}" panel: ${crash}` });
+  const failed = problems.some(p => p.where === label);
+  if (failed) await answer(page.screenshot({ path: join(shots, `${visits.length}.png`) }), 'screenshot').catch(() => undefined);
+  visits.push({ label, ok: !failed });
+  console.log(`${failed ? 'FAIL' : 'ok  '} ${label}`);
+  /* A visit can open a sheet or a dialog (a locked provider's Connect sheet) that covers the bar: close it. */
+  for (let i = 0; i < 2; i++) await answer(page.keyboard.press('Escape'), 'Escape').catch(() => undefined);
+}
+/** Start again from a fresh load, when something left on screen stops the next step. */
+async function reload() { where = 'reload'; await page.goto(URL_, { waitUntil: 'load', timeout: 60_000 }); await page.waitForTimeout(SETTLE_MS); }
+const texts = (sel) => answer(page.$$eval(sel, els => els.map(e => (e.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean)), `listing ${sel}`);
+/* A DOM click, as a person's click lands: this is a boot check, not a layout test, so an orb or an animation over a
+   button does not stop it (Playwright's pointer checks waited on those for ever in Hub › Test Lab). */
+const clickText = (sel, text) => answer(page.evaluate(([s, t]) => {
+  const el = [...document.querySelectorAll(s)].find(e => (e.textContent ?? '').replace(/\s+/g, ' ').trim() === t);
+  if (!el) return false; el.click(); return true;
+}, [sel, text]), `opening ${text}`);
+
+try {
+  await page.goto(URL_, { waitUntil: 'load', timeout: 60_000 });
+  await check('launch');
+  const dests = await texts('.studio-dest');
+  if (!dests.length) problems.push({ where: 'launch', what: 'no top-bar spaces were found (the app did not render its top bar)' });
+  for (const dest of dests) {
+    try { await clickText('.studio-dest', dest); }
+    catch {
+      try { await reload(); await clickText('.studio-dest', dest); }
+      catch (e) { problems.push({ where: dest, what: `could not open: ${String(e?.message ?? e).split('\n')[0]}` }); continue; }
+    }
+    await check(dest);
+    for (const item of await texts('.nav-item')) {
+      try { if (!(await clickText('.nav-item', item))) continue; }
+      catch { try { await reload(); await clickText('.studio-dest', dest); if (!(await clickText('.nav-item', item))) continue; } catch { continue; } }   // covered, or gone with the last click
+      await check(`${dest} › ${item}`);
+      if (dest === 'Hub' && /Test Lab/.test(item)) {
+        /* TAI's areas load with TAI's host (a lazy chunk): wait for them; none at all is a failure, not a pass. */
+        const areas = await page.waitForSelector('[data-tl-experiment]', { timeout: 30_000 }).then(() => texts('[data-tl-experiment]'), () => []);
+        if (!areas.length) problems.push({ where: `${dest} › ${item}`, what: 'TAI\'s areas ([data-tl-experiment]) never appeared' });
+        for (const area of areas) {
+          try { if (!(await clickText('[data-tl-experiment]', area))) continue; }
+          catch (e) { problems.push({ where: `${dest} › ${item} › ${area}`, what: String(e?.message ?? e).split('\n')[0] }); await reload(); await clickText('.studio-dest', dest); await clickText('.nav-item', item); continue; }
+          await check(`${dest} › ${item} › ${area}`);
+        }
+      }
+    }
+  }
+} catch (e) {
+  problems.push({ where, what: `the check itself stopped: ${String(e?.message ?? e).split('\n')[0]}` });
+} finally {
+  await browser.close().catch(() => undefined);
+  stopServer();
+}
+
+const failedVisits = visits.filter(v => !v.ok).length;
+console.log(`\n${visits.length} views visited, ${failedVisits} failed, ${problems.length} problem${problems.length === 1 ? '' : 's'}.`);
+for (const p of problems) console.log(`  ${p.where}: ${p.what}`);
+if (problems.length) { console.log(`Screenshots of failing views: ${shots}`); console.log('BOOT CHECK FAIL'); process.exit(1); }
+console.log('BOOT CHECK PASS');
+process.exit(0);

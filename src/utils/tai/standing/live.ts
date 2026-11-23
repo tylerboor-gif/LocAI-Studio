@@ -47,7 +47,7 @@ function notify(text: string, host: StandingHost): void {
   try {
     const N = (globalThis as { Notification?: typeof Notification }).Notification;
     if (!N || N.permission !== 'granted') return;
-    const n = new N('TAI', { body: text }); standingCount('notificationsShown');
+    const n = new N('TIA', { body: text }); standingCount('notificationsShown');
     n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } host.openToday(); n.close(); };
   } catch { /* notifications are best effort */ }
 }
@@ -66,7 +66,7 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
     if (d.act === 'wait' && tries < SPEAK_TRIES) { await wait(SPEAK_WAIT_MS); continue; }
     if (d.act === 'speak') {
       const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TAI' }).catch(() => 'unavailable')) === 'spoken';
-      if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TAI said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
+      if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TIA said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
     }
     // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
     if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
@@ -109,6 +109,9 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
       speakUp: (text, kind, o) => speakUp(host, text, kind, o ?? { key: String(now) }),
     }, { announced, comingBack });
     announce();
+    // v6.8.8 Gate A: a timer beat may look for clean-up proposals (analyst/downtime.ts decides: at most every 6 hours,
+    // no conversation live, idle work allowed, the Mac idle, GitHub connected). Read only; it starts nothing.
+    if (reason === 'timer') void import('../analyst/live').then(m => m.cleanupOnBeat(reason)).then(() => announce(), () => undefined);
   };
   const hb = createHeartbeat({ load: async () => (await standingStateGet()).heartbeat, save: s => standingStatePatch({ heartbeat: s }), beat });
   // TAI appearing reads nothing from the launcher (round 2): the standing layer's first read, the start-up beat, comes
@@ -123,11 +126,14 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   const doc = typeof document !== 'undefined' ? document : null, win = typeof window !== 'undefined' ? window : null;
   doc?.addEventListener('visibilitychange', nudge); win?.addEventListener('focus', nudge); win?.addEventListener('pageshow', nudge);
   // A job Ty asked for that finishes outside a conversation is offered to speak up (Important: only when he is at the Mac).
+  // v6.8.8 Gate T corrective (item 3; Ty, 11-22, correcting Gate T's item 7): the line spoken after TAI memory › Rewrite
+  // now is wanted. What was wrong was the voice (Apple's fallback), which is fixed where the line is said
+  // (TaiAppHost.tsx sayInHerVoice); the silence Gate T added for jobs started from a settings button is undone.
   const said = new Set<string>();
   const offJobs = taiJobs.subscribe(() => {
     const c = host.conversation();
     setConversationLive(c.live);
-    for (const j of taiJobs.jobs()) if (j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !said.has(j.id) && !c.live && j.result) {
+    for (const j of taiJobs.jobs()) if (speaksUpAboutJob(j, c.live) && !said.has(j.id)) {
       said.add(j.id);
       void speakUp(host, `About ${j.title.slice(0, 60)}: ${j.result.slice(0, 200)}`, 'job-finished', { key: `job:${j.id}` });
     }
@@ -137,13 +143,18 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
   return () => { clearTimeout(startTimer); hb.stop(); offJobs(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
 }
 
+/** Whether a finished job is one TIA speaks up about when no conversation is live: a job Ty asked for in conversation that
+ *  outlived its turn and has a result ("Rewrite now" in TAI memory is one: Ty, 11-22). */
+export const speaksUpAboutJob = (j: Readonly<import('../jobs/queue').Job>, live: boolean): j is Readonly<import('../jobs/queue').Job> & { result: string } =>
+  j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !live && !!j.result;
+
 /** v6.8.7.4 (R3, the close): Ty's own Say automation is one of the speaking-up cases ("a reminder or Say that Ty set"),
- *  so it is counted like every other line TAI speaks up with: `spoke` and a board note "TAI said this: you set it" when it
+ *  so it is counted like every other line TAI speaks up with: `spoke` and a board note "TIA said this: you set it" (Ty's 11-22 ruling; "TAI said this:" before) when it
  *  was spoken, `droppedByStop` when a Stop dropped it. Before, it went straight to the voice and the heartbeat's counters
  *  never saw it (Ty's onit-b-heartbeat run: spoken, never counted). `outcome` is how the say ended. */
 export async function countSaid(text: string, outcome: string, deps: { count?: (name: string) => unknown; note?: (n: { kind: 'notice'; text: string; why: string }) => Promise<unknown> } = {}): Promise<void> {
   const count = deps.count ?? standingCount, note = deps.note ?? boardNote;
-  if (outcome === 'spoken') { count('spoke'); await Promise.resolve(note({ kind: 'notice', text: text.slice(0, 240), why: `TAI said this: ${speaksFor({ setting: 'important', kind: 'set-by-ty', atMac: true })}` })).catch(() => undefined); }
+  if (outcome === 'spoken') { count('spoke'); await Promise.resolve(note({ kind: 'notice', text: text.slice(0, 240), why: `TIA said this: ${speaksFor({ setting: 'important', kind: 'set-by-ty', atMac: true })}` })).catch(() => undefined); }
   else if (outcome === 'stopped') count('droppedByStop');
 }
 /** A Say automation Ty set: spoken through the same turn rules (never over Ty or TAI's reply: it waits; a Stop after it

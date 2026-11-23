@@ -11,6 +11,8 @@ import { role, connections, until } from '../support/fixtures';
 import { setEconomicsOptimization, economicsFaults, settlementEconomics, quoteExecution, combineReceiptEconomics, laneFor, strategyFor } from '../../src/utils/executionEconomics';
 import { billingReceiptFields, combineBillingReceipts } from '../../src/utils/billingReceipt';
 import { exactRates } from '../../src/utils/exactPricing';
+import { PRICE_CHANGES } from '../../src/data/priceChangeLog';
+import { EXACT_MODEL_CONTRACTS } from '../../src/data/exactModelContracts';
 import { ensureJobsLoaded, newJob, setJobs, getJobs, approvePlanRevision, runJob, isJobBusy, deriveJobPhase, type HubTask } from '../../src/utils/hub';
 import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
 import { getRequestTrace } from '../../src/utils/requestTrace';
@@ -35,6 +37,18 @@ await provesAsync({ claim: ['eco.hub_operates_regardless', 'eco.standard_path_pr
     ['apply', () => { setEconomicsOptimization('apply'); economicsFaults.quoteThrows = false; economicsFaults.settlementThrows = false; }],
     ['apply+optimizer-failing', () => { setEconomicsOptimization('apply'); economicsFaults.quoteThrows = true; economicsFaults.settlementThrows = true; }],
   ];
+  /* v6.8.8 Gate 0 — a list rate corrected after the golden was made (priceChangeLog: Claude Sonnet 5.5 cache read, 2026-11-19)
+     would read here as a change in the standard path. The log exists so old figures are compared in their own price regime:
+     the frozen models are priced as the log says they stood on the golden's date, then restored. Nothing else changes. */
+  const GOLDEN_DATE = '2026-10-11', FIELD = { input: 'input', output: 'output', 'cached-input': 'cachedInput' } as const;
+  const frozen = new Set<string>(golden.rates.map((r: { m: string }) => r.m));
+  const restore: Array<[Record<string, unknown>, string, unknown]> = [];
+  for (const c of [...PRICE_CHANGES].filter(c => c.changedOn > GOLDEN_DATE && frozen.has(c.model)).sort((a, b) => b.changedOn.localeCompare(a.changedOn))) {
+    const pricing = EXACT_MODEL_CONTRACTS.find(k => k.model === c.model)?.pricing as unknown as Record<string, unknown> | undefined;
+    if (!pricing) continue;
+    restore.push([pricing, FIELD[c.field], pricing[FIELD[c.field]]]); pricing[FIELD[c.field]] = c.from;
+  }
+  try {
   for (const [i, [name, set]] of states.entries()) {
     set();
     /* Each optimizer state runs in its own durable namespace (budgets/actions persist across runs in one process);
@@ -44,6 +58,7 @@ await provesAsync({ claim: ['eco.hub_operates_regardless', 'eco.standard_path_pr
     const d = diff(got, golden);
     assert.equal(d, null, `optimizer state "${name}" diverged from the v6.8.3.1 standard path: ${d}`);
   }
+  } finally { for (const [o, f, v] of restore.reverse()) o[f] = v; }
   economicsFaults.quoteThrows = false; economicsFaults.settlementThrows = false; setEconomicsOptimization('advisory');
 });
 

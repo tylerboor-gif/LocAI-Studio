@@ -1,46 +1,93 @@
 // ── router/conversation.ts (v6.8.7.3 D1) — the deterministic parts of conversation routing ──
 // Apple answers quick things, Qwen anything that needs explaining, Apple's private cloud only when Qwen is not enough.
-// This file holds what needs no model: the pre-screen that flags a turn for the typed decision, Apple's exit sentinel,
+// This file holds what needs no model: the conversation-state rules around the typed decision, Apple's exit sentinel,
 // the non-answer catch (run before a word is shown or spoken), and the gate that holds a reply's first words.
 // It grants no tool, egress or execution authority.
 
-/** How the typed decision is taken on macOS 27. `parallel`: alongside Apple's answer, whose first words wait for it
- *  (at most DECISION_HOLD_MS). `prescreen`: only turns the pre-screen flags are decided; light turns go straight to Apple. */
-export type RoutingArrangement = 'parallel' | 'prescreen';
-export const ROUTING_ARRANGEMENTS: readonly RoutingArrangement[] = Object.freeze(['parallel', 'prescreen']);
-/** Apple's first words are held for the typed decision at most this long. */
-export const DECISION_HOLD_MS = 600;
+/** How the typed decision is taken on macOS 27: alongside the brain most likely to answer, whose first words wait for it.
+ *  v6.8.8 P1b (item 3): `parallel` is the only arrangement. `prescreen` (only turns a word-list pre-screen flagged were
+ *  decided; every other turn went straight to Apple with no decision) is removed with the word lists it depended on. */
+export type RoutingArrangement = 'parallel';
+export const ROUTING_ARRANGEMENTS: readonly RoutingArrangement[] = Object.freeze(['parallel']);
+/* Apple's first words are held for the typed decision at most this long.
+   v6.8.8 P1b (item 3): 2,500 ms (was 600). Cause: every light turn's judgement now comes from the typed decision, and on
+   Ty's Mac the decision takes 1,083 ms standalone (afm-3 on d41f15ae), 1,134 ms alongside Apple's answer
+   (pickup-routing-cost on 9ea94cd6) and 2,067 to 2,364 ms in his 11-21 conversations. At 600 ms the hold ran out on
+   every turn and the decision was never used. When it still runs out, Apple's answer goes ahead and the record says the
+   decision was late; he can still hand the question up. */
+export const DECISION_HOLD_MS = 2500;
 
 /** The one exact reply Apple gives when a question is beyond a sentence or two. Never shown, never spoken. */
 export const APPLE_EXIT_SENTINEL = 'PASS_TO_QWEN';
-export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of explanation or reasoning, reply with exactly ${APPLE_EXIT_SENTINEL} and nothing else. If the owner's message is a complete question, answer it; do not ask what they mean.`;
+/* v6.8.8 U2 (item 1b): the hand-up also covers what Apple's model cannot know: current or online facts. Cause:
+   a question about a model released that week reached the light lane and was answered from nothing ("Nope, nothing about
+   it anywhere"). He says what to hand up by its kind, in his own judgement; LocAI holds no list of such questions. */
+/* v6.8.8 U4 (items 1 and 2): a second, typed hand-up, for a question that needs current or online facts.
+   Cause (item 1): LocAI looked something up only when the typed decision set needs_fresh_information; a turn LocAI's own
+   rules sent on without that decision (the follow-up rule, the remark rule, the light pre-screen) had no way to the web,
+   and neither model could ask for one. Either model now replies with this exact word; nothing of it is shown or spoken,
+   and LocAI runs the lookup it already has (hybridBrain.ts). No list of such questions: the model says so by the kind
+   of fact, in its own judgement.
+   Cause (item 2, unproven; the probe part `light-facts` counts it): the U2 line gave ONE exit for "reasoning, or
+   current or online facts", and on Ty's Mac Apple's model handed up a plain fact (the capital of Australia) with it.
+   The line now gives each kind its own exit: the plain one for reasoning only, the typed one for current facts. It
+   does not also say "answer a plain fact yourself": a light turn's prompt must stay shorter than a full one
+   (v6874.g1.light_turn_tool_less_session_caught_up_and_warm), which leaves this line room for 12 characters more than its U2 length (it uses 10). */
+export const CURRENT_FACTS_SENTINEL = 'NEEDS_WEB';
+/** The hand-up line as it was on dc5be44f (U2). Sent by nothing in the app: the probe part `light-facts` asks under it
+ *  and under the line below, to count what the wording changes. */
+export const APPLE_EXIT_LINE_BEFORE_U4 = `If a good answer needs more than a sentence or two of reasoning, or current or online facts, reply with exactly ${APPLE_EXIT_SENTINEL} and nothing else. If the owner's message is a complete question, answer it; do not ask what they mean.`;
+export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of reasoning, reply with only ${APPLE_EXIT_SENTINEL}; if it needs current or online facts, with only ${CURRENT_FACTS_SENTINEL}. If Ty's message is a complete question, answer it; do not ask what they mean.`;
+/** Qwen's side of the typed hand-up. It rides with the turn (qwenResponder.ts qwenTurnNote), never in the fixed layer,
+ *  and only on a turn LocAI could look up (hybridBrain.ts). */
+/* v6.8.8 close (F3). Cause (Ty's typed conversation tai-mwsktxqp-ogw6bf): Qwen offered "We could check the web if you want
+   the freshest updates"; Ty said "go ahead and do that", and nothing in the line said his yes to her offer was a reason to
+   hand up, so Qwen answered the turn note instead ("Got it, Sunday, November 22, 2026…"). His yes to a lookup she
+   offered now hands up too; the lookup asks his earlier question (webLookup.ts handUpQuestion), never "go ahead". */
+export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs current or online facts you do not have, or Ty says yes to a web lookup you offered, reply with exactly ${CURRENT_FACTS_SENTINEL} and nothing else: LocAI then looks it up on the web. Anything else, answer yourself.`;
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);
 
-const QUESTION_WORD = /\b(why|how|explain|what about|what makes|what causes|what happens|compare|difference between|walk me through|tell me about|describe)\b/;
-const SPECIALIST = /\b(chords?|progression|scales?|minor|major|key of|keys?|melody|harmony|tempo|bpm|mix(ing)?|master(ing)?|compress(or|ion)|eq|reverb|synth|daw|tracks?|songs?|lyrics|guitar|piano|bass|drums?|vocals?|microphone|code|function|bug|error|compile|script|api|server|database|regex|python|swift|javascript|typescript|git|terminal|command line|should i|advice|recommend\w*|plan(ning)?|roadmap|strategy|steps to|schedule for|budget for)\b/;
-export const PRESCREEN_MIN_WORDS = 12;
+/* v6.8.8 P1b (item 3): QUESTION_WORD, SPECIALIST and the 12-word length rule are removed, with preScreen and followUpKind
+   that read them. Cause: they were trigger-word lists (Ty has ruled those out), and a turn they did not flag went to
+   Apple with no decision at all, so a current question was never looked up and multi-step arithmetic stayed in the light
+   lane. Which turns take the typed decision is no longer read from the turn's words: every turn LocAI's own rules have
+   not recognised takes it (brains/hybridBrain.ts). */
 
-/** Flags a turn for the typed decision before anyone answers: a question word, a long turn, a specialist keyword, or a
- *  follow-up to a turn Qwen (or the cloud) answered. Clearly light turns are not flagged. */
-export function preScreen(text: string, o: { previousAnsweredBy?: string | null } = {}): { flagged: boolean; why?: 'question-word' | 'long' | 'specialist' | 'follow-up' } {
-  const t = norm(text);
-  if (o.previousAnsweredBy === 'qwen' || o.previousAnsweredBy === 'apple-then-qwen' || o.previousAnsweredBy === 'cloud') return { flagged: true, why: 'follow-up' };
-  if (QUESTION_WORD.test(t)) return { flagged: true, why: 'question-word' };
-  if (words(t).length > PRESCREEN_MIN_WORDS) return { flagged: true, why: 'long' };
-  if (SPECIALIST.test(t)) return { flagged: true, why: 'specialist' };
-  return { flagged: false };
+/* v6.8.8 U3 (item 5): the words an English question opens with, as one closed grammatical class: the interrogative
+   words and the auxiliary verbs that invert with the subject, with their negative contractions. Cause: followUpKind and
+   completeRequest each carried part of this set (has, have, had, am, may, might, must, shall and every contraction were
+   in neither), so "Has Apple released a new MacBook", closed on provisional words with no "?", read as a remark.
+   It is grammar, not a phrase list: nothing else is added to it. */
+export const QUESTION_OPENERS: readonly string[] = Object.freeze([
+  'what', 'which', 'who', 'whom', 'whose', 'where', 'when', 'why', 'how',
+  'am', 'is', 'are', 'was', 'were', 'do', 'does', 'did', 'has', 'have', 'had',
+  'can', 'could', 'will', 'would', 'shall', 'should', 'may', 'might', 'must',
+  "isn't", "aren't", "wasn't", "weren't", "don't", "doesn't", "didn't", "hasn't", "haven't", "hadn't",
+  "can't", "couldn't", "won't", "wouldn't", "shan't", "shouldn't", "mightn't", "mustn't",
+]);
+const OPENS_QUESTION = new RegExp(`^(?:${QUESTION_OPENERS.join('|')})(?![\\w'])`);
+/** Does the sentence open with one of QUESTION_OPENERS? (`t` is already normalised: lower case, straight apostrophes.) */
+const opensQuestion = (t: string) => OPENS_QUESTION.test(t);
+
+/** v6.8.8 P1b (item 3): is this turn a follow-up, by the conversation's state: the turn before it was answered by Qwen
+ *  or the cloud, who then holds the thread. Nothing about the turn's words. */
+export function followsQwen(previousAnsweredBy: string | null | undefined): boolean {
+  return previousAnsweredBy === 'qwen' || previousAnsweredBy === 'apple-then-qwen' || previousAnsweredBy === 'cloud';
 }
 
-/** v6.8.7.4 D1.1: the turn after one Qwen (or the cloud) answered, sorted by LocAI's own rule, no model. `question`:
- *  it asks or continues something, so Qwen keeps the thread. `remark`: a few words that ask nothing ("Thanks, that
- *  helps."), light enough for Apple. */
-export function followUpKind(text: string): 'question' | 'remark' {
-  const t = norm(text), n = words(t).length;
-  const asks = /\?\s*$/.test(t) || completeRequest(t) || QUESTION_WORD.test(t) || SPECIALIST.test(t)
-    || /^(and|but|so|then|also|or|what|which|who|whose|where|when|is|are|was|were|does|do|did|can|could|would|should|will|give|show|make|write|list|try|now|ok(ay)? (so|now|and|but))\b/.test(t);
-  return asks || n > 8 ? 'question' : 'remark';
+/** v6.8.8 U2 (item 1): said with a turn whose words continue the one before it (responder.ts `continues`). The model is
+ *  given the whole sentence; this says why, and that what was already said is not said again. */
+export const CONTINUED_TURN_LINE = 'Ty paused and then went on, so the message below is the whole of what was said, earlier words included. Answer it as one message, and do not repeat what you already said in reply to its first part.';
+
+/** v6.8.8 U2 (item 1b/1c), P1b (item 3): after a turn Qwen (or the cloud) answered, does the thread stay with Qwen
+ *  whatever the typed decision says about this turn's own words? Read from the conversation's state only: the words
+ *  continue a sentence TAI was still answering, the reply before was cut short (Ty talked over it: he is
+ *  correcting or going on), or that reply asked him something (his words are the answer). Otherwise the typed decision
+ *  says who answers. (Before P1b a word list, followUpKind, also read the turn's wording here; it is removed.) */
+export function staysWithThread(state: { continues?: boolean; previousCutShort?: boolean; previousAsked?: boolean }): boolean {
+  return !!(state.continues || state.previousCutShort || state.previousAsked);
 }
 
 /** A request that lacks nothing a clarifying question could supply: a real question or instruction of some length.
@@ -48,28 +95,35 @@ export function followUpKind(text: string): 'question' | 'remark' {
 export function completeRequest(text: string): boolean {
   const t = norm(text), n = words(t).length;
   if (n < 5) return false;
-  return /\?\s*$/.test(t) || /^(why|how|what|which|who|where|when|explain|describe|compare|tell me|is|are|does|do|can|could|would|should)\b/.test(t) || QUESTION_WORD.test(t);
+  // P1b (item 3): grammar only: it ends in a question mark, opens as a question, or opens as an instruction to explain.
+  return /\?\s*$/.test(t) || opensQuestion(t) || /^(explain|describe|compare|tell me)\b/.test(t);
 }
 
 const NON_ANSWER_WORDING = /\b(not sure what you mean|not sure what you('re| are) (asking|referring to)|i('m| am) not sure i understand|i don't understand (what|the|your)|could you (please )?(clarify|rephrase|be more specific)|can you (please )?(clarify|rephrase|be more specific)|what do you mean( by)?|i can('t|not) help with that|i('m| am) (unable|not able) to (help|assist) with that|i can('t|not) assist with that|please provide more (context|details|information))\b/;
 const sentences = (s: string) => s.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(x => x.trim()).filter(Boolean) ?? [];
 
-/** A reply made only of questions back to the owner (short, every sentence a question). */
+/** A reply made only of questions back to Ty (short, every sentence a question). */
 export function clarifyingReply(reply: string): boolean {
   const s = sentences(reply);
   return s.length > 0 && reply.trim().length <= 280 && s.every(x => x.endsWith('?'));
 }
 
-export type NonAnswerKind = 'sentinel' | 'wording' | 'clarifying' | 'clarifying-twice';
+export type NonAnswerKind = 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice';
 export interface NonAnswer { kind: NonAnswerKind; reason: string }
 const isSentinel = (reply: string) => reply.toUpperCase().replace(/[^A-Z_]/g, '') === APPLE_EXIT_SENTINEL;
+const CURRENT_FACTS: NonAnswer = Object.freeze({ kind: 'current-facts', reason: 'handed the question up: it needs current or online facts' });
+/** v6.8.8 U4: the typed hand-up, wherever it sits in the reply (a small model may wrap it in a word or a full stop). */
+const asksForWeb = (reply: string) => reply.toUpperCase().includes(CURRENT_FACTS_SENTINEL);
 
 /** Whether a whole reply is a non-answer to this message. `sentinel`: the model may use Apple's exit.
+ *  `currentFacts` (v6.8.8 U4): it may use the typed hand-up. `only: 'hand-ups'`: nothing but a hand-up is caught.
  *  `previousWasClarifying`: TAI's last reply was already a clarifying question (never two in a row). */
-export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; previousWasClarifying?: boolean } = {}): NonAnswer | null {
+export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean } = {}): NonAnswer | null {
   const r = reply.trim();
   if (!r) return null;
+  if (o.currentFacts && asksForWeb(r)) return CURRENT_FACTS;
   if (o.sentinel && (isSentinel(r) || r.toUpperCase().includes(APPLE_EXIT_SENTINEL))) return { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' };
+  if (o.only === 'hand-ups') return null;
   const complete = completeRequest(question);
   if (NON_ANSWER_WORDING.test(norm(sentences(r).slice(0, 2).join(' '))) && (complete || o.previousWasClarifying)) return { kind: 'wording', reason: 'said it could not answer or did not understand a complete question' };
   if (clarifyingReply(r)) {
@@ -84,18 +138,26 @@ export function nonAnswer(question: string, reply: string, o: { sentinel?: boole
  *  complete question) a question back; a reply that is still only questions is held to its end (GATE_MAX_HOLD_CHARS). */
 export const GATE_MAX_HOLD_CHARS = 280;
 export interface ReplyGate { push(delta: string): void; end(full?: string): NonAnswer | null; readonly caught: NonAnswer | null; readonly released: boolean }
-export function createReplyGate(o: { question: string; sentinel?: boolean; previousWasClarifying?: boolean; emit: (delta: string) => void }): ReplyGate {
+/* v6.8.8 U4: `currentFacts` also catches the typed hand-up. `only: 'hand-ups'` is the gate on a reply that was not held
+   before U4 (Qwen's, when the private cloud is not in play): it holds the first characters only while they could still
+   become a hand-up word, releases the moment they cannot, and judges nothing else. */
+export function createReplyGate(o: { question: string; sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; emit: (delta: string) => void }): ReplyGate {
   let held = '', open = false, caught: NonAnswer | null = null;
   const complete = completeRequest(o.question);
   const release = () => { open = true; if (held) o.emit(held); held = ''; };
   const judgeEarly = () => {
     const h = held.trim();
     if (!h) return;
+    const letters = h.toUpperCase().replace(/[^A-Z_]/g, '');
+    if (o.currentFacts) {
+      if (asksForWeb(h)) { caught = CURRENT_FACTS; return; }
+      if (CURRENT_FACTS_SENTINEL.startsWith(letters) && h.length <= CURRENT_FACTS_SENTINEL.length + 4) return;   // may still become the typed hand-up
+    }
     if (o.sentinel) {
-      const letters = h.toUpperCase().replace(/[^A-Z_]/g, '');
       if (letters === APPLE_EXIT_SENTINEL || h.toUpperCase().includes(APPLE_EXIT_SENTINEL)) { caught = { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' }; return; }
       if (APPLE_EXIT_SENTINEL.startsWith(letters) && h.length <= APPLE_EXIT_SENTINEL.length + 4) return;   // may still become the sentinel
     }
+    if (o.only === 'hand-ups') { release(); return; }
     const s = sentences(h), firstDone = s.length > 1 || /[.!?]\s*$/.test(h);
     if (!firstDone && h.length < GATE_MAX_HOLD_CHARS) return;
     if ((complete || o.previousWasClarifying) && NON_ANSWER_WORDING.test(norm(s.slice(0, 2).join(' ')))) { caught = { kind: 'wording', reason: 'said it could not answer or did not understand a complete question' }; return; }
@@ -116,10 +178,17 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; previ
       if (caught) return caught;
       if (open) return null;
       const text = held || full || '';
-      caught = nonAnswer(o.question, text, { sentinel: o.sentinel, previousWasClarifying: o.previousWasClarifying });
+      caught = nonAnswer(o.question, text, { sentinel: o.sentinel, currentFacts: o.currentFacts, only: o.only, previousWasClarifying: o.previousWasClarifying });
       if (caught) return caught;
       if (held) release(); else open = true;
       return null;
     },
   };
 }
+
+/* v6.8.8 Gate A2 (A2-3): on a turn the routing decision calls a question about Ty himself (about_ty, and not fresh), Qwen
+   and Apple each get this one line for that turn. Cause: ownThings was "nothing recalled, not fresh, not frontier", so it
+   was true on every general question (Ty's conversation tai-mws71spg-aqgq49: all six turns, octopuses and the sky
+   included) and kept the cloud and the clarifying escalation away from them. Now only an about-Ty turn is answered from
+   what Ty told her, and there a don't-know or a question back is the answer. */
+export const ABOUT_TY_TURN_LINE = "Ty is asking about himself or something of his. Answer only from what he told you: the memory lines, this conversation, your note. If those don't answer it, say you don't know, or ask him.";

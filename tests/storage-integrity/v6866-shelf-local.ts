@@ -43,7 +43,14 @@ await provesAsync({ ...C, id: 'v6866.g3a.macos_classifies_and_fails_closed', evi
   assert.equal((await linux(0x65735546)).verdict, 'network', 'fuse (sshfs) counts as network');
   assert.equal((await linux(0x1234)).verdict, 'unknown', 'an unrecognised file system is refused, not let through');
   assert.equal((await classifyVolume(join(base, 'missing'), { platform: 'linux' })).verdict, 'unknown');
-  assert.equal((await classifyVolume(base, { platform: 'linux' })).verdict, 'local', 'this test folder');
+  /* v6.8.8 Gate 0 (grid on the sandbox Mac): the real statfs of this test folder, read through the Linux rule. On Linux the
+     folder is on a local Linux file system. On a Mac statfs reports APFS, which the Linux list does not hold, so the same
+     rule cannot call it local (the darwin branch, through Senses, is what a Mac uses; above). Either way the real folder
+     was read (not "could not be checked") and is never taken for a network volume. */
+  const here = await classifyVolume(base, { platform: 'linux' });
+  assert.notEqual(here.detail, 'The drive could not be checked.', 'the real folder was read');
+  assert.notEqual(here.verdict, 'network', 'this test folder is not a network volume');
+  if (process.platform === 'linux') assert.equal(here.verdict, 'local', 'this test folder');
 });
 
 let folderId = '';

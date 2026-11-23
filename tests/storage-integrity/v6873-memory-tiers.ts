@@ -27,7 +27,7 @@ function rig() {
 const noticed = (s: any, text: string, extra: Record<string, unknown> = {}) => s.put({ text, kind: 'fact', source: 'tai-noticed', category: 'about-you', ...extra }, { by: 'noticer', turnRef: 'u1' });
 /** A scripted typed decision: keeps what the script says, in the owner's own words. */
 const scripted = (script: (said: string) => Record<string, unknown> | null) => async (prompt: string) => {
-  const said = prompt.replace(/^The owner said: /, ''), v = script(said);
+  const said = prompt.replace(/^Ty said: /, ''), v = script(said);
   return { values: v ?? { keep: false, text: '', kind: 'note', category: 'small-talk', subject: '' } };
 };
 const turn = (id: string, text: string, role: 'user' | 'assistant' = 'user', restricted = false) => ({ id, role, text, ...(restricted ? { restricted } : {}) });
@@ -72,7 +72,8 @@ proves({ ...C, id: 'v6873.d2.reinforcement_promotes_and_expiry_deletes', sourceR
   assert.ok(wordSimilarity('The owner works on a 16 GB Mac.', 'The owner prefers tea in the morning.') < 0.3);
 });
 
-proves({ ...C, id: 'v6873.d2.supersede_correct_and_forget_noticed', sourceRef: 'memory.mjs supersede (same subject), correct, forgetNoticed, rank' }, async () => {
+// v6.8.8 Gate M: awaited (a sync proves() around an async body checked nothing after its first await).
+await provesAsync({ ...C, id: 'v6873.d2.supersede_correct_and_forget_noticed', sourceRef: 'memory.mjs supersede (same subject), correct, forgetNoticed, rank' }, async () => {
   const { s } = rig();
   const old = noticed(s, 'The owner uses Logic for recording.', { subject: 'main DAW', category: 'preference' }).memory;
   const fresh = noticed(s, 'The owner moved to Ableton for all new songs.', { subject: 'Main DAW', category: 'preference' }).memory;
@@ -89,7 +90,7 @@ proves({ ...C, id: 'v6873.d2.supersede_correct_and_forget_noticed', sourceRef: '
   assert.deepEqual(s.correct(wrong.id, {}), { corrected: true, removed: true }); assert.equal(s.get(wrong.id).text, '');
   const off = noticed(s, 'The owner works on a 16 GB Mac.').memory;
   const fixed = s.correct(off.id, { replacement: "it's a 32 GB Mac", turnRef: 'u7' });
-  assert.equal(fixed.memory.tier, 'known'); assert.match(fixed.memory.text, /^The owner corrected TAI: it's a 32 GB Mac$/); assert.equal(s.get(off.id).supersededBy, fixed.memory.id);
+  assert.equal(fixed.memory.tier, 'known'); assert.match(fixed.memory.text, /^Ty corrected TIA: it's a 32 GB Mac$/); assert.equal(s.get(off.id).supersededBy, fixed.memory.id);
   const core = s.list().find((m: any) => m.tier === 'core');
   assert.deepEqual(s.correct(core.id, {}), { corrected: false, reason: 'core' }, 'a core memory is changed only by the owner’s own hand');
   // Ranking: core first, then similarity weighted by tier.
@@ -131,7 +132,7 @@ await provesAsync({ ...C, id: 'v6873.d2.noticing_from_the_owners_words_only', so
   const report = await noticeSession(session, { decide, store: s });
   assert.equal(report.kept.length, 3); assert.equal(report.proposed, 4);
   const kept = s.list().map((m: TaiMemory) => m.text).sort();
-  assert.deepEqual(kept, ['The owner decided to track drums at 96 kHz from now on.', 'The owner is building a projector workspace for their desk this winter.', 'The owner prefers short answers when recording.']);
+  assert.deepEqual(kept, ['Ty decided to track drums at 96 kHz from now on.', 'Ty is building a projector workspace for their desk this winter.', 'Ty prefers short answers when recording.']);
   assert.ok(s.list().every((m: TaiMemory) => m.tier === 'noticed' && m.source === 'tai-noticed' && /^You mentioned it in conversation on \d{4}-\d\d-\d\d: /.test(m.why!)), 'each lands as noticed, with why it was kept');
   assert.ok(s.list().every((m: TaiMemory) => m.sourceRefs.some(r => /^turn:u\d+$/.test(r))), 'and the turn it came from');
   // Never TAI's words, a question, a remember/keep phrase, or an explicit-only category (those never reach the model).
@@ -181,7 +182,7 @@ await provesAsync({ ...C, id: 'v6873.d2.episodes_and_the_idle_queue', sourceRef:
   assert.equal(pastConversationQuestion('What did we decide about the projector last week?'), true); assert.equal(pastConversationQuestion('What is a short-throw projector?'), false);
   const search = (async (q: any) => s.search(q)) as never;
   const m = await recallFor('What did we decide about the projector last week?', undefined, search, { entry: async () => { throw new Error('none'); }, list: async () => [] }, 'u-now');
-  assert.match(m!.full.text, /Past conversations with the owner/); assert.match(m!.full.text, /- Friday, November 6, 2026: You planned the desk projector and decided on a short-throw model/);
+  assert.match(m!.full.text, /Past conversations with Ty/); assert.match(m!.full.text, /- Friday, November 6, 2026: You planned the desk projector and decided on a short-throw model/);
   assert.match(m!.compact.text, /November 6, 2026/);
   assert.equal(await recallFor('What is a short-throw projector?', undefined, search), null, 'no episode for an ordinary question');
   // Checkpoint A: "last time" names no topic; the newest conversation comes along anyway, and a one-question session is one.
@@ -199,7 +200,8 @@ await provesAsync({ ...C, id: 'v6873.d2.episodes_and_the_idle_queue', sourceRef:
   assert.equal(episodeDateNote("I don't have anything about that.", last!.episodes), '');
 });
 
-proves({ ...C, id: 'v6873.d2.using_a_memory_core_first_and_confirm_once', sourceRef: 'packer.packMemory (core first, CONFIRM_NOTE), usage.usedMemories/correctionOf, observer' }, async () => {
+// v6.8.8 Gate M: awaited (it was a sync proves() around an async body, so nothing after its first await was checked).
+await provesAsync({ ...C, id: 'v6873.d2.using_a_memory_core_first_and_confirm_once', sourceRef: 'packer.packMemory (core first, CONFIRM_NOTE), usage.usedMemories/correctionOf, observer' }, async () => {
   const mem = (id: string, text: string, tier: TaiMemory['tier'], extra: Partial<TaiMemory> = {}): MemoryHit => ({ memory: { id, text, kind: 'fact', source: tier === 'noticed' ? 'tai-noticed' : 'tai-learned', createdAt: 1, updatedAt: 1, sourceRefs: [], tier, ...extra }, score: 0.5, basis: 'keyword' });
   const hits = [mem('n1', 'The owner works on a 16 GB Mac.', 'noticed'), mem('k1', 'The owner uses Ableton.', 'known'), mem('c1', 'The owner said: "call the studio Blue Room"', 'core')];
   const packed = packMemory(hits, 'full', 'keyword', [], { confirmId: 'n1' });
@@ -228,9 +230,9 @@ proves({ ...C, id: 'v6873.d2.using_a_memory_core_first_and_confirm_once', source
   send({ type: 'user.final', turnId: 'u1', text: 'How big should my buffer be?', source: 'typed' });
   noteRecall('u1', items); reply('r1', "You're on the 16 GB Mac, right? Keep it at 256.");
   await flush();
-  assert.deepEqual(calls.find(c => c[0] === 'used'), ['used', ['n1'], { confirmed: true, turnRef: 'u1' }], 'the confirmation is recorded once');
+  assert.deepEqual(calls.find(c => c[0] === 'used'), ['used', ['n1'], { confirmed: true, turnRef: 'u1', sessionStartedAt: s.startedAt }], 'the confirmation is recorded once (v6.8.8 Gate M: with when the conversation started)');
   send({ type: 'user.final', turnId: 'u2', text: 'Yes. And for mixing?', source: 'typed' }); await flush();
-  assert.deepEqual(calls.filter(c => c[0] === 'used').at(-1), ['used', ['n1'], { reinforce: true, turnRef: 'u2' }], "no correction: the noticed memory is reinforced");
+  assert.deepEqual(calls.filter(c => c[0] === 'used').at(-1), ['used', ['n1'], { reinforce: true, turnRef: 'u2', sessionStartedAt: s.startedAt }], "no correction: the noticed memory is reinforced");
   noteRecall('u2', items); reply('r2', 'On a 16 GB Mac, 1024 is comfortable for mixing.'); await flush();
   send({ type: 'user.final', turnId: 'u3', text: "No, it's a 32 GB Mac", source: 'typed' }); await flush();
   assert.deepEqual(calls.find(c => c[0] === 'correct'), ['correct', 'n1', "it's a 32 GB Mac"], 'a correction fixes it on the spot');

@@ -125,16 +125,25 @@ await provesAsync({ claim: 'v6875.hub.needs_you_strip', id: 'v6875.gate3.needs_y
   try {
     const strip = m.host.querySelector('[data-needs-you]')!;
     assert.ok(strip, 'Needs you is on Mission Control\'s sticky row');
-    /* Gate 4 — the pills sit on the sticky row; the selected job's pill leads, the others keep their order after it. */
-    const kinds = [...strip.querySelectorAll('[data-need]')].map(b => b.getAttribute('data-need'));
-    assert.deepEqual([...kinds].sort(), ['plan', 'question', 'result']);
-    assert.ok(strip.querySelector('[data-need]')!.hasAttribute('data-need-mine'), 'the selected job\'s pill comes first');
-    assert.deepEqual(kinds.filter(k => k !== strip.querySelector('[data-need]')!.getAttribute('data-need')), ['question', 'plan', 'result'].filter(k => k !== strip.querySelector('[data-need]')!.getAttribute('data-need')));
-    assert.match(strip.textContent!, /Asked job · 1 question waiting/); assert.match(strip.textContent!, /Plan job · plan waiting for Go/); assert.match(strip.textContent!, /Result job · result waiting for your judgement/);
+    /* v6.8.8 Gate 0 (issue 31) — on an open job's sticky row only that job's items show. Other jobs that need Ty are
+       marked yellow in the job list (issue 32), from the same needsYou() source. */
+    const open = (document.querySelector('.mc-job-title') as HTMLInputElement).value;
+    const pills = [...strip.querySelectorAll('[data-need]')];
+    assert.ok(pills.length >= 1 && pills.every(b => b.hasAttribute('data-need-mine')), 'every pill on the sticky row is the open job\'s');
+    for (const other of ['Asked job', 'Plan job', 'Result job'].filter(n => n !== open)) assert.doesNotMatch(strip.textContent!, new RegExp(other), `${other} is not on the open job's row`);
     assert.doesNotMatch(strip.textContent!, /Quiet job/);
-    await click(strip.querySelector('[data-need="plan"]'));
+    const marked = [...m.host.querySelectorAll('.hub-jobs [data-job-needs-you]')].map(r => r.querySelector('.hub-job-name')!.textContent);
+    assert.deepEqual([...marked].sort(), ['Asked job', 'Plan job', 'Result job'], 'each job that needs Ty is marked in the job list, the quiet one is not');
+    assert.ok([...m.host.querySelectorAll('.hub-jobs .hub-job')].filter(r => r.hasAttribute('data-job-needs-you')).every(r => r.classList.contains('needs-you')), 'the mark is the yellow card style');
+    const planCard = [...m.host.querySelectorAll('.hub-jobs [data-job-needs-you]')].find(r => r.querySelector('.hub-job-name')!.textContent === 'Plan job') as HTMLElement;
+    assert.ok(planCard); await act(async () => planCard.click());
     await settle();
-    assert.equal((document.querySelector('.mc-job-title') as HTMLInputElement | null)?.value, 'Plan job', 'a chip opens its job');
+    const planStrip = m.host.querySelector('[data-needs-you]')!;
+    assert.match(planStrip.textContent!, /Plan job · plan waiting for Go/, 'the open job\'s own item, in words');
+    assert.equal(planStrip.querySelectorAll('[data-need]').length, 1, 'and nothing from another job');
+    await click(planStrip.querySelector('[data-need="plan"]'));
+    await settle();
+    assert.equal((document.querySelector('.mc-job-title') as HTMLInputElement | null)?.value, 'Plan job', 'the chip keeps its job open');
   } finally { await m.close(); }
 });
 

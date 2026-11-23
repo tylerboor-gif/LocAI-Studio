@@ -4,11 +4,11 @@
 //
 // "Not run" is kept for the cases with nothing to read (LocAI not running, nobody at the keyboard, a skip, no row for
 // this commit). Everything the row can explain is a FAIL with a code, including a plan that is still being made.
-import { askAndRead, notRunOf, say } from './hub-rows.mjs';
+import { askAndRead, freezesOf, notRunOf, say } from './hub-rows.mjs';
 import { SUITE, WHERE, metricsOf } from './hub-tai-lib.mjs';
 
 export const OWNER_TIME = 'Expected owner time: under a minute (after the job in Checkpoint 4).';
-export const ASK = `Start: in LocAI open ${WHERE}, so the row “Hub job: …” for the job you asked TAI for by voice is showing. Answer y when it is showing.`;
+export const ASK = `Start: in LocAI open ${WHERE}, so the row “Hub job: …” for the job you asked TIA for by voice is showing. Answer y when it is showing.`;
 
 export function classifyStart(row, rows = row ? 1 : 0) {
   const metrics = metricsOf(row, rows);
@@ -26,8 +26,8 @@ export function classifyStart(row, rows = row ? 1 : 0) {
 
 export async function run(ctx) {
   say(ctx, OWNER_TIME);
-  const r = await askAndRead(ctx, { suite: SUITE, ask: ASK, ready: m => m?.startedByTai === true && m?.planReady === true && m?.planning !== true, waitingFor: 'TAI’s counts for a Hub job TAI started whose plan is ready' });
+  const r = await askAndRead(ctx, { suite: SUITE, ask: ASK, ready: m => m?.startedByTai === true && m?.planReady === true && m?.planning !== true, waitingFor: 'TIA’s counts for a Hub job TIA started whose plan is ready' });
   const nr = notRunOf(r); if (nr) return nr;
   const out = classifyStart(r.row, r.rows);
-  return { ...out, metrics: { ...out.metrics, waitedMs: r.waitedMs } };
+  return { ...out, metrics: { ...out.metrics, waitedMs: r.waitedMs }, ...freezesOf(r.row) };
 }

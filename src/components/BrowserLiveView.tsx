@@ -1,5 +1,5 @@
-// ── components/BrowserLiveView.tsx (v6.8.7.1 D4) — watch TAI work in LocAI Browser ──
-// The live thumbnail (frames from the launcher, memory only, at most 2 a second), TAI's one-line summary, and the
+// ── components/BrowserLiveView.tsx (v6.8.7.1 D4) — watch TIA work in LocAI Browser ──
+// The live thumbnail (frames from the launcher, memory only, at most 2 a second), TIA's one-line summary, and the
 // owner's controls: Pause, Stop and Take over. Clicking the thumbnail brings the real LocAI Browser window forward.
 // Mounted by the TAI host and handed to MiniTAI (components/tai stays free of native imports).
 //
@@ -32,7 +32,7 @@ function keepFrame(taskId: string, frame: BrowserLiveFrame) { if (lastFrame?.tas
 export function dismissBrowserLiveView(taskId: string) { dismissedTask = taskId; changed(); }
 export function resetBrowserLiveViewForTests() { lastFrame = null; dismissedTask = null; changed(); }
 
-export const WINDOW_GONE_NOTE = 'LocAI Browser’s window is closed now (it quits after a minute unused). It opens again the next time TAI needs it.';
+export const WINDOW_GONE_NOTE = 'LocAI Browser’s window is closed now (it quits after a minute unused). It opens again the next time TIA needs it.';
 /** `onResume` (v6.8.7.1.3, Ty): the host sends "go ahead" as the owner's turn, the same words that resume by voice. */
 export function BrowserLiveView({ pollMs = 500, onResume }: { pollMs?: number; onResume?: () => void }) {
   const [note, setNote] = useState<{ taskId: string; text: string } | null>(null);
@@ -74,7 +74,7 @@ export function BrowserLiveView({ pollMs = 500, onResume }: { pollMs?: number; o
   // v6.8.7.1.3 (Ty): after a pause, Pause becomes Play while "go ahead" would resume this task.
   const resumable = view.state === 'paused' && !!onResume && browserInteractResumable(view.taskId);
   return (
-    <Surface level={2} className="tai-live-view" data-tai-live-view={view.state} aria-label="What TAI is doing">
+    <Surface level={2} className="tai-live-view" data-tai-live-view={view.state} aria-label="What TIA is doing">
       <div className="tai-live-head">
         <p className="ui-note" data-tai-live-state>{STATE_WORD[view.state]} · step {view.step}{view.origin ? ` · ${view.origin.replace(/^https?:\/\//, '')}` : ''}</p>
         <IconButton icon="close" label="Close the preview" onClick={() => dismissBrowserLiveView(view.taskId)} data-tai-live-close />
@@ -82,14 +82,14 @@ export function BrowserLiveView({ pollMs = 500, onResume }: { pollMs?: number; o
       <button type="button" className="tai-live-thumb" onClick={() => { void show(); }} title="Show the real LocAI Browser window" aria-label="Show the real LocAI Browser window" data-tai-live-thumb>
         {frame ? <img src={`data:image/jpeg;base64,${frame.data}`} alt={`${finished ? 'Last view' : 'Live view'} of ${view.title || view.origin}`} /> : <span className="ui-note" data-tai-live-placeholder>{placeholder}</span>}
       </button>
-      <p className="tai-live-caption"><span className="tai-summary-label">TAI’s summary:</span> <span data-tai-live-caption>{view.caption || '—'}</span></p>
+      <p className="tai-live-caption"><span className="tai-summary-label">TIA’s summary:</span> <span data-tai-live-caption>{view.caption || '—'}</span></p>
       {note?.taskId === view.taskId && <p className="ui-note" role="status" data-tai-live-note>{note.text}</p>}
       {!finished && (
-        <ButtonRow aria-label="Supervise TAI">
+        <ButtonRow aria-label="Supervise TIA">
           {resumable
-            ? <IconButton icon="play" label="Resume TAI (go ahead)" onClick={() => onResume!()} data-tai-live-resume />
-            : <IconButton icon="pause" label="Pause TAI" disabled={view.state !== 'working' && view.state !== 'waiting-approval'} onClick={() => supervise('paused')} data-tai-live-pause />}
-          <IconButton icon="stop" label="Stop TAI" onClick={() => supervise('stopped')} data-tai-live-stop />
+            ? <IconButton icon="play" label="Resume TIA (go ahead)" onClick={() => onResume!()} data-tai-live-resume />
+            : <IconButton icon="pause" label="Pause TIA" disabled={view.state !== 'working' && view.state !== 'waiting-approval'} onClick={() => supervise('paused')} data-tai-live-pause />}
+          <IconButton icon="stop" label="Stop TIA" onClick={() => supervise('stopped')} data-tai-live-stop />
           <IconButton icon="hand" label="Take over" onClick={() => { supervise('paused', TAKEOVER_LINE); void showBrowserWindow(); }} data-tai-live-takeover />
         </ButtonRow>
       )}

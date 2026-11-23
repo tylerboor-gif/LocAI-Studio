@@ -101,8 +101,9 @@ await provesAsync({ ...C, id: 'v6873.d3.atomic_updates_and_an_unreachable_mac_st
   await taiStoreAtomicUpdate(['tai:transcripts:index:v1'], v => { seen.push(v['tai:transcripts:index:v1'] as string | undefined); return { 'tai:transcripts:index:v1': `${v['tai:transcripts:index:v1'] ?? ''}+mine` }; });
   assert.deepEqual(seen, [undefined, 'written-by-another-tab'], 'a write that lost the race is decided again from the new value');
   assert.equal(await taiStoreGetStrict('tai:transcripts:index:v1'), 'written-by-another-tab+mine');
-  assert.throws(() => store.update({}, { 'out:not-tais': { kind: 'text', value: 'x' } }), /Not one of TAI’s records/);
-  assert.throws(() => store.setPref('locai:other:setting', 'x'), /Not one of TAI’s preferences/);
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.throws(() => store.update({}, { 'out:not-tais': { kind: 'text', value: 'x' } }), /Not one of TIA’s records/);
+  assert.throws(() => store.setPref('locai:other:setting', 'x'), /Not one of TIA’s preferences/);
   // No launcher: TAI keeps using the browser copy and says so; nothing is lost and nothing throws.
   fresh(); saveLocalBrainPreference('apple-first');
   const down = await startMacStore({ fetch: launcher(store, { down: () => true }).fetch });

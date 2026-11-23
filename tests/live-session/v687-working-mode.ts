@@ -6,7 +6,7 @@ import { resetDispatcherForTests, setDispatchInputsForTests } from '../../src/ut
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { loadTaiProfile, saveTaiProfile, loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
-import { loadWorkingMode, saveWorkingMode, workingProfileFor, workingGuidance } from '../../src/utils/tai/workingMode';
+import { loadWorkingMode, saveWorkingMode, workingProfileFrom, workingGuidance } from '../../src/utils/tai/workingMode';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 await provesAsync({ id: 'v687.continuity.working_mode_preserves_style_and_session', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'workingMode → AppleBrain.respond → same native session; independent behaviorPrefs' }, async () => {
   const beforeStyle = loadTaiProfile(), beforeMode = loadWorkingMode();
@@ -25,7 +25,11 @@ await provesAsync({ id: 'v687.continuity.working_mode_preserves_style_and_sessio
     assert.equal(loadTaiProfile(),'family'); assert.equal(loadTaiBehavior().hash,style);
     const sent = calls.filter(c=>c.op==='respond'); assert.match(sent[0].args.prompt,/Propose changes for review/); assert.match(sent[1].args.prompt,/never repeat an uncertain submission/i);
     assert.equal(calls.some(c=>c.op==='grant'||c.op==='acquire'||c.op==='press'),false,'a working mode supplies no action authority');
-    assert.equal(workingProfileFor('plan a trip','auto'),'planning'); assert.equal(workingProfileFor('inspect this window','auto'),'inspection');
+    // v6.8.8 P1a (item 4): Auto reads the turn's state, never its words (the keyword list is gone).
+    assert.equal(workingProfileFrom({ intent: 'planning' },'auto'),'planning'); assert.equal(workingProfileFrom({ look: true },'auto'),'inspection');
+    assert.equal(workingProfileFrom({},'auto'),'conversation','no state known: conversation');
+    // v6.8.8 P1a (item 3): LocAI Senses is sent TypeScript's own line with each turn.
+    assert.deepEqual(sent.map(c=>c.args.workingLine),[workingGuidance('planning'),workingGuidance('verification')]);
     // v6.8.7.4 D2 (audit C2): research mode no longer says web research is unavailable (the capability list may say it is on).
     assert.equal(workingGuidance('research'),'Working state: research. Review only supplied or explicitly authorized sources.');
     assert.throws(()=>saveWorkingMode('unrestricted' as never));
@@ -71,7 +75,7 @@ await provesAsync({ id: 'v6874.g1.light_turn_tool_less_session_caught_up_and_war
     // Non-light: the tool session, the full prompt (date line, scope line, working guidance) as before.
     const full = await turn('u1', 'How does sidechain compression work?');
     assert.equal(full.sessionId, tool.args.sessionId);
-    assert.match(full.prompt, /Right now it is .* by the owner's Mac clock\. Use this for/); assert.match(full.prompt, /Working state: conversation\./);
+    assert.match(full.prompt, /Right now it is .* by Ty's Mac clock\. Use this for/); assert.match(full.prompt, /Working state: conversation\./);
     assert.ok(full.prompt.includes(NO_TOOLS_LINE), 'an unrelated question keeps its no-tools line');
 
     // Light: the light session; no date, scope or conversation guidance; the hand-up line when asked; caught up on u1.
@@ -79,18 +83,23 @@ await provesAsync({ id: 'v6874.g1.light_turn_tool_less_session_caught_up_and_war
     assert.equal(lt.sessionId, light.args.sessionId, 'a light turn runs on the tool-less session');
     assert.doesNotMatch(lt.prompt, /Right now it is|Working state:|No tools are needed/); assert.ok(!lt.prompt.includes(NO_TOOLS_LINE));
     assert.ok(lt.prompt.includes(APPLE_EXIT_LINE), 'the hand-up line stays');
-    assert.match(lt.prompt, /Owner: How does sidechain compression work\?\nTAI: reply to How does sidechain/, 'the light session is caught up on the turn the tool session answered');
-    assert.ok(lt.prompt.length < full.prompt.length);
+    // v6.8.8 close (F14): the catch-up says Ty's lines as "Ty said:" and hers as "You replied:" (was "Ty:" and "TIA:", a script
+    // Apple went on with under her name: run c's reply began "TIA:").
+    assert.match(lt.prompt, /Ty said: How does sidechain compression work\?\nYou replied: reply to How does sidechain/, 'the light session is caught up on the turn the tool session answered');
+    // v6.8.8 Gate T: like for like. The light turn's own prompt is shorter than the full turn's; the catch-up block it carries for
+    // the turn it did not answer is context, not its prompt. (Compared whole, the two were 2 characters apart, and the full
+    // prompt's two "the owner" → "Ty" lines made them equal.) v6.8.8 close (F14): the catch-up's labels are "Ty said" and "You replied".
+    assert.ok(lt.prompt.replace(/^Earlier in this conversation[^\n]*\n(?:(?:Ty said|You replied): [^\n]*\n)+\n/, '').length < full.prompt.length - 100, 'the light prompt is shorter by far more than a label');
     const dated = await turn('u3', 'what day is it tomorrow?', { light: true });
-    assert.match(dated.prompt, /^It is \w+day, .*, by the owner's Mac clock\.\n\n/m, 'a date question keeps a short date line'); assert.doesNotMatch(dated.prompt, /Use this for/);
+    assert.match(dated.prompt, /^It is \w+day, .*, by Ty's Mac clock\.\n\n/m, 'a date question keeps a short date line'); assert.doesNotMatch(dated.prompt, /Use this for/);
     assert.doesNotMatch(dated.prompt, /sidechain|thanks, that helps/, 'nothing the light session already has is sent again');
 
     // Back on the tool session: caught up on both light turns, not on its own u1.
     const back = await turn('u4', 'How does a gate differ from an expander?');
     assert.equal(back.sessionId, tool.args.sessionId);
-    assert.match(back.prompt, /Owner: thanks, that helps[\s\S]*Owner: what day is it tomorrow\?/); assert.doesNotMatch(back.prompt, /Owner: How does sidechain/);
+    assert.match(back.prompt, /Ty said: thanks, that helps[\s\S]*Ty said: what day is it tomorrow\?/); assert.doesNotMatch(back.prompt, /Ty said: How does sidechain/);
     const again = await turn('u5', 'cool', { light: true });
-    assert.match(again.prompt, /Owner: How does a gate differ/); assert.doesNotMatch(again.prompt, /TAI: reply to thanks|TAI: reply to what day|sidechain/, 'its own earlier replies are not offered back to it');
+    assert.match(again.prompt, /Ty said: How does a gate differ/); assert.doesNotMatch(again.prompt, /You replied: reply to thanks|You replied: reply to what day|sidechain/, 'its own earlier replies are not offered back to it');
 
     // After a reply, idle: both sessions prewarmed again.
     await settled();
@@ -109,7 +118,7 @@ await provesAsync({ id: 'v6874.g1.light_turn_tool_less_session_caught_up_and_war
     const next = await turn('u7', 'thanks', { light: true });
     assert.equal(calls.filter(c => c.op === 'open').length, n, 'the next turn finds its session already open');
     assert.ok(reopened.some(o => o.args.sessionId === next.sessionId) || next.sessionId === light.args.sessionId);
-    assert.match(next.prompt, /Owner: and a limiter\?/);
+    assert.match(next.prompt, /Ty said: and a limiter\?/);
   } finally { await brain.close!(); setDispatchInputsForTests(null); resetDispatcherForTests(); saveWorkingMode(beforeMode); }
   assert.equal(calls.filter(c => c.op === 'close').length >= 2, true, 'close ends both sessions');
 });

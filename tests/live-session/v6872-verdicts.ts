@@ -99,15 +99,15 @@ proves({ claim: 'v6872.d2.what_to_do', id: 'v6872.verdicts.what_to_do_table', ev
 proves({ claim: 'v6872.d2.headline', id: 'v6872.verdicts.headline', evidence: 'production-behavior', sourceRef: 'insights/verdicts.headline' }, () => {
   const apple = verdictFor('first-words', 1.1); const qwenSlow = verdictFor('first-words', 2.4);
   assert.equal(headline({ items: [{ subject: 'Apple', verdict: apple }, { subject: 'Qwen', verdict: qwenSlow, flags: { macWarm: true } }] }),
-    'TAI is running well. Apple answers in about a second; Qwen is slower to start than usual because the Mac is warm.');
-  assert.equal(headline({ items: [{ subject: 'Apple', verdict: apple }, { subject: 'The Mac', verdict: verdictFor('memory', 'normal') }] }), 'TAI is running well. Apple answers in about a second.');
-  assert.equal(headline({ items: [{ subject: 'The Mac', verdict: verdictFor('memory', 'normal') }] }), 'TAI is running well.');
+    'TIA is running well. Apple answers in about a second; Qwen is slower to start than usual because the Mac is warm.');
+  assert.equal(headline({ items: [{ subject: 'Apple', verdict: apple }, { subject: 'The Mac', verdict: verdictFor('memory', 'normal') }] }), 'TIA is running well. Apple answers in about a second.');
+  assert.equal(headline({ items: [{ subject: 'The Mac', verdict: verdictFor('memory', 'normal') }] }), 'TIA is running well.');
   assert.equal(headline({ items: [{ subject: 'The Mac', verdict: verdictFor('memory', 'critical'), flags: { sandboxMacRunning: true } }, { subject: 'Apple', verdict: apple }] }),
-    'TAI is having trouble. Apple answers in about a second; the Mac is short on memory because the sandbox Mac is running.');
-  const none = "TAI hasn't been measured yet. Run a check-up to see how he's doing.";
+    'TIA is having trouble. Apple answers in about a second; the Mac is short on memory because the sandbox Mac is running.');
+  const none = "TIA hasn't been measured yet. Run a check-up to see how she's doing.";
   assert.equal(headline({ items: [] }), none);
   assert.equal(headline({ items: [{ subject: 'Apple', verdict: verdictFor('first-words', null) }] }), none);
-  assert.equal(headline({ items: [{ subject: 'Apple', verdict: verdictFor('first-words', null) }, { subject: 'The Mac', verdict: verdictFor('heat', 'fair') }] }), 'TAI is running well. The Mac is warm.');
+  assert.equal(headline({ items: [{ subject: 'Apple', verdict: verdictFor('first-words', null) }, { subject: 'The Mac', verdict: verdictFor('heat', 'fair') }] }), 'TIA is running well. The Mac is warm.');
   assert.match(headline({ items: [{ subject: 'Qwen', verdict: verdictFor('first-words', 5), reason: 'it just loaded' }] }), /much slower to start than usual because it just loaded/);
   // deterministic
   const input = { items: [{ subject: 'Qwen', verdict: qwenSlow }, { subject: 'Apple', verdict: apple }] };

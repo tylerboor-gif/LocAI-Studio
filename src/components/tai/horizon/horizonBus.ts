@@ -10,7 +10,7 @@
  */
 
 export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient' | 'scribing';
-/** v6.8.5.1 (#59) — TAI's own vision response at his photon ring: the camera lens (v6.8.5.3: TAI is the lens) or a screen frame
+/** v6.8.5.1 (#59) — TIA's own vision response at her photon ring: the camera lens (v6.8.5.3: TIA is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
 /** v6.8.6.6 — `desk`: a camera still of the owner's desk, drawn as an amber tabletop scan (related to, but distinct from, the screen look). */
 export type HorizonVisionKind = 'camera' | 'screen' | 'desk' | null;
@@ -47,10 +47,10 @@ export interface HorizonSettings {
   restFps:30|60;
   /* Advanced */
   bend: number; size: number; drag: number; ring: number;
-  /* v6.8.5.3 Gate D — the Hex Tunnel ("TAI opens a passage"). Read per frame, so a change applies to a running tunnel. */
+  /* v6.8.5.3 Gate D — the Hex Tunnel ("TIA opens a passage"). Read per frame, so a change applies to a running tunnel. */
   /** Total duration for menu / manual navigation, ms. */
   tunnelQuickMs: number;
-  /** Total duration when TAI was asked to navigate, ms. */
+  /** Total duration when TIA was asked to navigate, ms. */
   tunnelAskMs: number;
   /** Depth of the corridor (inward travel). 0..1.5 */
   tunnelDepth: number;
@@ -97,7 +97,7 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
   /* v6.8.5 M9 — ambient listening: calmer and wider than live listening; a slow, broad breath says "I can hear you
      if you call me", not "I am taking this down". */
   ambient:      { lens: 1.02, size: 1.03, drag: 0.8, osc: 0.10, ring: 1.24, ringWidth: 1.4,  beam: 0.06, inflow: 0.35, breathMs: 7400 },
-  /* v6.8.6.1 Gate D — scribing: TAI is taking minutes. Quieter than ambient and clearly not deliberating: a very slow,
+  /* v6.8.6.1 Gate D — scribing: TIA is taking minutes. Quieter than ambient and clearly not deliberating: a very slow,
      shallow breath, almost no drag, oscillation, beam or inflow, a slim ring in its own tint. Drawn at the resting
      cadence (the owner's rest fps), static under reduced motion. A 12 fps cap read as chunky on the owner's Mac. */
   scribing:     { lens: 1.01, size: 1.00, drag: 0.6, osc: 0.03, ring: 1.08, ringWidth: 0.9,  beam: 0.03, inflow: 0.1,  breathMs: 9600 },
@@ -109,7 +109,7 @@ export const SCRIBING_TINT: [number, number, number] = [0.94, 0.58, 0.82];
 /** v6.8.5.3 Gate E reissue (E): ambient listening whose microphone is actually capturing ("hot"). Armed ambient with the
  *  microphone off is not hot; live conversational listening (not ambient) is not ambient. Presentation only. */
 export const ambientHot = (state: HorizonState, micOn: boolean) => state === 'ambient' && micOn;
-/** v6.8.6 Gate C (hot-mic precedence) — live listening's microphone is still capturing while TAI transcribes, processes,
+/** v6.8.6 Gate C (hot-mic precedence) — live listening's microphone is still capturing while TIA transcribes, processes,
  *  deliberates, speaks or is interrupted. Those states keep their own tint and motion; this restrained marker (the same
  *  12 o'clock dot as ambient's, without ambient's red ring) shows the microphone is live. Pure listening keeps its look;
  *  ambient is unchanged (ambientHot). */
@@ -126,9 +126,9 @@ export function ringTint(state: HorizonState, micOn: boolean): [number, number, 
 
 /** Per vision stage: lens presence and rack-focus error (camera), frame presence and sweep speed (screen). The shutter
  *  is not here: it fires only when a capture has actually come back (capturing → holding).
- *  v6.8.5.3 Gate E (owner direction): TAI himself is the lens. No hardware is drawn over his core: the photon ring tightens
- *  and goes crisp, the honeycomb around him is soft while he is still finding the subject (`defocus`) and snaps sharp on
- *  the real shutter, and while Qwen examines the still he makes only tiny, slow focus corrections. The screen frame and
+ *  v6.8.5.3 Gate E (owner direction): TIA herself is the lens. No hardware is drawn over her core: the photon ring tightens
+ *  and goes crisp, the honeycomb around her is soft while she is still finding the subject (`defocus`) and snaps sharp on
+ *  the real shutter, and while Qwen examines the still she makes only tiny, slow focus corrections. The screen frame and
  *  sweep values are the owner-accepted v6.8.5.1 ones, unchanged. */
 /** The ring tightens this much while a camera look is present, and contracts this much more for the real shutter. */
 export const LENS_TIGHTEN = 0.03, SHUTTER_CONTRACT = 0.05;
@@ -298,7 +298,7 @@ export interface HorizonUniforms {
   rip: Float32Array; ripGain: [number, number]; breath: number; breathV: number; ringTint: [number, number, number];
   /** Stage left/right edges and taper width; ±1e6 in transit (V2's full warp). */
   stage: [number, number, number];
-  /** Camera look (v6.8.5.3 Gate E — TAI is the lens): [presence, photon-ring scale (1 = resting; tightens, contracts for the
+  /** Camera look (v6.8.5.3 Gate E — TIA is the lens): [presence, photon-ring scale (1 = resting; tightens, contracts for the
    *  real shutter), shutter flash]; screen look: [presence, sweep position 0–1, sweep strength]. */
   aperture: [number, number, number];
   /** v6.8.5.3 Gate E reissue (E) — ambient microphone actually capturing: 0..1 (eased; immediate under reduced motion). */

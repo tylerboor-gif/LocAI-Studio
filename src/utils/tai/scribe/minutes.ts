@@ -118,7 +118,7 @@ const cleanList = (xs: unknown): string[] => (Array.isArray(xs) ? xs : []).map(x
 export function assembleMinutes(input: { draft: MinutesDraft; segments: readonly ScribeSegment[]; meetingId: string; title: string; startedAt: number; endedAt: number; mic: string | null; provenance: Omit<MinutesProvenance, 'ungrounded'> }): MeetingMinutes {
   const { actionItems, ungrounded } = groundMinutes(input.draft, input.segments, input.startedAt <= input.endedAt ? input : { startedAt: input.startedAt, endedAt: input.startedAt });
   const gaps: MinutesGap[] = input.segments.filter(s => s.kind !== 'speech').map(s => ({ kind: s.kind as 'gap' | 'interruption', start: s.wallStart, end: s.wallEnd,
-    note: s.kind === 'gap' ? 'Inaudible or unrecognized' : s.reason === 'device-lost' ? 'Microphone lost; TAI switched to the system default' : s.reason === 'rollover' ? 'Recognizer restarted' : 'Capture interrupted' }));
+    note: s.kind === 'gap' ? 'Inaudible or unrecognized' : s.reason === 'device-lost' ? 'Microphone lost; TIA switched to the system default' : s.reason === 'rollover' ? 'Recognizer restarted' : 'Capture interrupted' }));
   return {
     version: 1, id: `minutes-${input.meetingId}`, meetingId: input.meetingId, title: input.title,
     startedAt: input.startedAt, endedAt: input.endedAt, durationSec: Math.max(0, Math.round((input.endedAt - input.startedAt) / 1000)), mic: input.mic,
@@ -171,7 +171,7 @@ export function minutesMarkdown(m: MeetingMinutes, transcriptLine?: string): str
     '## Provenance', '',
     `- Written by: ${brains} (rolling notes: ${m.provenance.rolling.notes}, ${m.provenance.rolling.brain}${m.provenance.rolling.failures ? `, ${m.provenance.rolling.failures} retried` : ''}; final: ${m.provenance.final === 'qwen' ? 'Qwen' : 'assembled from the rolling notes'})`,
     `- Apple Cloud polish: ${m.provenance.cloudPolish === 'ran' ? 'ran' : m.provenance.cloudPolish === 'failed' ? 'failed; the local minutes stand' : m.provenance.cloudPolish === 'off' ? 'off' : 'not available'}`,
-    `- Transcript: ${transcriptLine ?? `kept in TAI's storage for ${m.provenance.transcriptRetentionDays > 0 ? `${m.provenance.transcriptRetentionDays} days` : 'as long as you keep it'}`} (id ${m.provenance.transcriptId})`,
+    `- Transcript: ${transcriptLine ?? `kept in TIA's storage for ${m.provenance.transcriptRetentionDays > 0 ? `${m.provenance.transcriptRetentionDays} days` : 'as long as you keep it'}`} (id ${m.provenance.transcriptId})`,
     ...(m.provenance.ungrounded.who || m.provenance.ungrounded.when ? [`- Removed because not said aloud: ${m.provenance.ungrounded.who} owner${m.provenance.ungrounded.who === 1 ? '' : 's'}, ${m.provenance.ungrounded.when} date${m.provenance.ungrounded.when === 1 ? '' : 's'}`] : []),
     ...m.provenance.notes.map(n => `- ${n}`),
     '',

@@ -79,7 +79,10 @@ test('what is this', async () => {
 test('hand to TAI', async () => {
   const both = [handLook({ conversation: true }), handLook({ conversation: false })];
   const r = await handToTai(ctx(standIn(both)));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'HANDED_WITH_AND_WITHOUT_CONVERSATION', { withConversation: 1, withoutConversation: 1, attached: 2, flashed: 2, activity: 2 }]);
+  // v6.8.8 D2: the receipt also says which model looked and how long Apple took (rows from before D2 carry neither)
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'HANDED_WITH_AND_WITHOUT_CONVERSATION', { withConversation: 1, withoutConversation: 1, attached: 2, flashed: 2, activity: 2, byApple: 0, byQwen: 0, refused: 0, medianAppleAnswerMs: -1, worstAppleAnswerMs: -1 }]);
+  const d2 = L.classifyHandToTai([handLook({ conversation: true, qwen: true, apple: false, answerMs: -1 }), handLook({ conversation: false, apple: true, qwen: false, answerMs: 1800 }), handLook({ conversation: false, apple: true, qwen: false, answerMs: 2400 }), handLook({ conversation: false, apple: true, qwen: false, refused: true, answerMs: 300 })]);
+  assert.deepEqual([d2.metrics.byApple, d2.metrics.byQwen, d2.metrics.refused, d2.metrics.medianAppleAnswerMs, d2.metrics.worstAppleAnswerMs], [3, 1, 1, 2100, 2400], 'Apple answered three hand-overs with no conversation (one refused), Qwen the one in a conversation');
   assert.deepEqual(pair(L.classifyHandToTai([handLook({ conversation: true })])), ['not-run', 'ONLY_WITH_CONVERSATION']);
   assert.deepEqual(pair(L.classifyHandToTai([handLook({ conversation: false })])), ['not-run', 'ONLY_WITHOUT_CONVERSATION']);
   assert.equal(L.classifyHandToTai([handLook({ conversation: true }), handLook({ conversation: false, attached: false })]).code, 'HAND_OVER_NOT_ATTACHED');
@@ -90,7 +93,7 @@ test('hand to TAI', async () => {
 
 test('where to start', async () => {
   const r = await whereToStart(ctx(standIn([deskLook({ objects: 4 }), hl(), hl({ number: 3, labelled: false })])));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'WHERE_TO_START_HIGHLIGHTED', { deskLooks: 1, objectsOnPicture: 4, highlights: 2, highlightsKnown: 2, highlightsUnknown: 0, labelled: 1, ownerSawOutline: true, decisions: 0, decidedDesk: 0, decidedObject: 0, decidedNone: 0, decisionFailed: 0, refusedNoVision: 0, refusedNoPicture: 0 }]);
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'WHERE_TO_START_HIGHLIGHTED', { deskLooks: 1, objectsOnPicture: 4, highlights: 2, highlightsKnown: 2, highlightsUnknown: 0, labelled: 1, objectLooks: 0, tookDeskLook: true, tookObjectLook: false, ownerSawOutline: true, decisions: 0, decidedDesk: 0, decidedObject: 0, decidedNone: 0, decisionFailed: 0, refusedNoVision: 0, refusedNoPicture: 0 }]);
   // Why no desk look happened: the decision said none, gave no answer, or the look was refused.
   const dec = (o = {}) => row('desk-decision', { none: true, object: false, desk: false, failed: false, ms: 400, ...o });
   assert.equal(L.classifyWhereToStart([dec()], null).code, 'DECISION_SAID_NO_DESK_LOOK');
@@ -106,13 +109,13 @@ test('where to start', async () => {
 
 test('sides', async () => {
   const r = await sides(ctx(standIn([side({ added: false, sides: 1 }), side({ sides: 3 })])));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'SIDES_ADDED', { tried: 2, added: 1, maxSides: 3, noForeground: 0, onlyHand: 0, tooSmall: 0, tooBig: 0, sliver: 0, noMask: 0, noCopy: 0, medianRatio: -1 }]);
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'SIDES_ADDED', { tried: 2, added: 1, maxSides: 3, noForeground: 0, onlyHand: 0, tooSmall: 0, tooBig: 0, sliver: 0, noMask: 0, mostlyHand: 0, blurry: 0, sameView: 0, nothingNew: 0, noReasonFlag: 1, noCopy: 0, medianRatio: -1 }]);
   assert.deepEqual(pair(L.classifySides([side({ added: false, sides: 1 })])), ['fail', 'NO_SIDE_ADDED']);
   // Why each failed try found nothing, and what it saw against the size at rest (Ty's receipt: 26 tries, 1 added, no why).
   const miss = (o = {}) => side({ added: false, sides: 1, found: false, noForeground: false, onlyHand: false, tooSmall: false, tooBig: false, sliver: false, noMask: false, ratio: -1, ...o });
   const why = L.classifySides([side(), miss({ onlyHand: true, ratio: 0.1 }), miss({ onlyHand: true, ratio: 0.2 }), miss({ tooSmall: true, ratio: 0.05 }), miss({ tooBig: true, ratio: 7.5 }),
     miss({ sliver: true, ratio: 0.4 }), miss({ noForeground: true, ratio: 0 }), miss({ noMask: true }), miss({ found: true, sides: 0 })]);
-  assert.deepEqual([...pair(why), why.metrics], ['pass', 'SIDES_ADDED', { tried: 9, added: 1, maxSides: 2, noForeground: 1, onlyHand: 2, tooSmall: 1, tooBig: 1, sliver: 1, noMask: 1, noCopy: 1, medianRatio: 0.15 }]);
+  assert.deepEqual([...pair(why), why.metrics], ['pass', 'SIDES_ADDED', { tried: 9, added: 1, maxSides: 2, noForeground: 1, onlyHand: 2, tooSmall: 1, tooBig: 1, sliver: 1, noMask: 1, mostlyHand: 0, blurry: 0, sameView: 0, nothingNew: 0, noReasonFlag: 0, noCopy: 1, medianRatio: 0.15 }]);
   assert.equal(L.classifySides([miss({ tooBig: true, ratio: 7 }), miss({ tooBig: true, ratio: 9 }), miss({ noMask: true })]).metrics.medianRatio, 8, 'only failed tries that measured one');
   assert.deepEqual(pair(L.classifySides([])), ['not-run', 'NO_SIDE_TRIED']);
 });
@@ -128,7 +131,10 @@ test('names', async () => {
 
 test('look switch off', async () => {
   const r = await lookSwitch(ctx(standIn([look({ attached: false, refused: true, flashed: false, activity: false })])));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'NO_LOOK_WITH_SWITCH_OFF', { looks: 1, attached: 0, refused: 1 }]);
+  // v6.8.8 U3 (3c): the row's path flags ride the metrics (how each look was asked for).
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'NO_LOOK_WITH_SWITCH_OFF', { looks: 1, attached: 0, refused: 1, byDemonstrative: 1, byRouter: 0, byHandOver: 0, byButton: 0 }]);
+  assert.deepEqual(L.classifyLookSwitch([handLook({ attached: false, refused: true }), look({ attached: false, refused: true, byDemonstrative: false, byButton: true }), deskLook({ attached: false, refused: true })]).metrics,
+    { looks: 3, attached: 0, refused: 3, byDemonstrative: 0, byRouter: 1, byHandOver: 1, byButton: 1 });
   assert.deepEqual(pair(L.classifyLookSwitch([look({ attached: false, refused: true }), look()])), ['fail', 'LOOKED_WITH_SWITCH_OFF']);
   assert.deepEqual(pair(L.classifyLookSwitch([])), ['not-run', 'NO_LOOK_ATTEMPTED']);
 });
@@ -142,6 +148,7 @@ test('desk-2 receipts carry numbers, flags and codes only; stage order', async (
     for (const [k, v] of Object.entries(r.metrics ?? {})) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, n); assert.ok(typeof v === 'number' || typeof v === 'boolean', `${n}.${k}`); }
   }
   const { list } = loadProbeList(KIT_ROOT), s = list.stages['desk-2'];
-  assert.deepEqual(s, ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk2-tai-preview', 'desk2-what-is-this', 'desk2-hand-to-tai', 'desk2-where-to-start', 'desk2-sides', 'desk2-names', 'desk2-look-switch']);
-  for (const id of s.slice(3)) assert.equal(list.probes[id].platform, 'darwin');
+  // v6.8.8 D2: the two routing parts move to a later gate (U2's checkpoint): out of this stage's list, kept in the probe list
+  assert.deepEqual(s, ['kit-self-check', 'locai-launcher', 'native-apps-build', 'desk2-tai-preview', 'desk2-hand-to-tai', 'desk2-sides', 'desk2-names', 'desk2-look-switch']);
+  for (const id of [...s.slice(3), 'desk2-what-is-this', 'desk2-where-to-start']) assert.equal(list.probes[id].platform, 'darwin');
 });

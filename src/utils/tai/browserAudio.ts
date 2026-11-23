@@ -3,7 +3,7 @@ import { abortable } from './abortable';
  * v6.8.3 Gate B — browser audio for the Grok voice adapter (owner-live only; not exercised by $0 tests).
  *
  * Capture: getUserMedia with the browser's echo cancellation / noise suppression ON (it is what makes talking
- * over TAI viable without headphones), an AudioWorklet converting to PCM16 at 24 kHz, ~100 ms chunks.
+ * over TIA viable without headphones), an AudioWorklet converting to PCM16 at 24 kHz, ~100 ms chunks.
  * Playback: a scheduler that queues PCM16 per response and reports what was ACTUALLY played (AudioContext
  * time), so heard ≠ received. clear() stops sources immediately and returns the played milliseconds.
  */

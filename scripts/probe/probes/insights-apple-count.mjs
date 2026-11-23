@@ -1,7 +1,7 @@
 // v6.8.7.2 insights-a (D10): exact token counts on the Apple route. LocAI Senses' `countTokens` answers with Apple's own
 // count on the macOS 27 SDK; the context packer then marks Apple-route packs exact. Fixed sentences only.
 import { invokeNative } from './native-client.mjs';
-const TEXTS = ['Hello there, TAI.', 'What is on my calendar today?', 'One two three four five six seven eight nine ten.'];
+const TEXTS = ['Hello there, TIA.', 'What is on my calendar today?', 'One two three four five six seven eight nine ten.'];
 export async function run(ctx) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
   const t0 = Date.now();

@@ -7,7 +7,7 @@ import { launcher, sleep } from './launcher-client.mjs';
 import { SAMPLE_SETTLE_MS } from './hands-workspace-evidence.mjs';
 import { replicaRows, classifyLook } from './pickup-replica-lib.mjs';
 
-export const ASK_LOOK = 'TAI looks only when you enlarge: start a conversation with TAI on a Qwen option. In the Desk Lab (running), lift an object, then move the copy around for about ten seconds. Then make the Expand gesture (or press "Enlarge for TAI") and wait for TAI to answer. Answer y when he has answered, or s to skip. (y/s)';
+export const ASK_LOOK = 'TIA looks only when you enlarge: start a conversation with TIA on a Qwen option. In the Desk Lab (running), lift an object, then move the copy around for about ten seconds. Then make the Expand gesture (or press "Enlarge for TIA") and wait for TIA to answer. Answer y when she has answered, or s to skip. (y/s)';
 
 export async function run(ctx) {
   const ping = await launcher(ctx, '/tai/native/status');

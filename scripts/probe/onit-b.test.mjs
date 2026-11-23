@@ -306,6 +306,8 @@ test('onit-b-heartbeat state: counters, board notes by kind and by why, mail cou
     assert.deepEqual([m.boardNotes, m.boardMail, m.boardNotice, m.boardSince, m.boardGovernor, m.mailNotesMatching, m.taiSaidThis, m.whySetByTy, m.whyDueSoon, m.whyJobFinished, m.whyChatty, m.whyOther, m.silentNotCase, m.silentSpeakUpOff], [11, 2, 7, 1, 1, 2, 5, 1, 1, 1, 2, 0, 1, 1]);
     noText(r); assert.doesNotMatch(JSON.stringify(r), /Zeta|invoice|Dentist|boss@|\d new email/); capped(r, 'hb-state'); clean('onit-b-heartbeat-state', r);
     assert.deepEqual(['TAI said this: you set it', 'TAI said this: due in 1 minute', 'TAI said this: a job you asked for finished while you were at the Mac', 'TAI said this: a suggestion (Chatty)', 'TAI said this: made up', 'Speaking up is off.'].map(B.whyKind), ['setByTy', 'dueSoon', 'jobFinished', 'chatty', 'other', null]);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): new notes say "TIA said this:"; both read the same.
+    assert.deepEqual(['TIA said this: you set it', 'TIA said this: due in 1 minute', 'TIA said this: made up'].map(B.whyKind), ['setByTy', 'dueSoon', 'other']);
     assert.deepEqual(await B.heartbeatStateStep(hbCtx(root, () => ({ __status: 500 }))).then((x) => [x.status, x.code]), ['fail', 'STATE_HTTP_500']);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -25,7 +25,7 @@
 
 .tai-chip[data-state=blocked]{color:var(--warn,#c80)}
 
-/* v6.8.6.3 Stage 2 Gate C — Test Lab's header pills (TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI
+/* v6.8.6.3 Stage 2 Gate C — Test Lab's header pills (TAI Companion · TAI Voice · What TIA can do · TAI Activity · TAI
    Diagnostics · Native capabilities): one row, one selected state, never wrapping; at narrow widths the row scrolls
    inside itself and never widens the page. Scoped to Test Lab: other pages' header navs are unchanged. */
 .page-header-nav[data-page-header-nav="test-lab"] { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-width: 100%; overscroll-behavior-x: contain; scrollbar-width: thin; }

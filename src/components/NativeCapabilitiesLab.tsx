@@ -24,7 +24,7 @@ const since = (t?: number | null) => (t ? new Date(t).toLocaleString(undefined, 
 /** v6.8.6.3 Gate B: a read sense's LocAI consent in plain words: standing (until you turn it off), for today, or off. */
 const consentWords = (l: { armed: boolean | null; expiresAt: number | null; standing?: boolean; armedAt?: number | null }) =>
   l.standing ? `on until you turn it off · since ${since(l.armedAt)}` : l.armed ? `${until(l.expiresAt)} (for today)` : 'off';
-const readinessText = (s: SenseState) => s.readiness.startsWith('app-') ? `LocAI Senses is ${s.readiness.slice(4)}` : s.readiness === 'built-not-enabled' ? 'Built, not enabled for TAI' : s.readiness;
+const readinessText = (s: SenseState) => s.readiness.startsWith('app-') ? `LocAI Senses is ${s.readiness.slice(4)}` : s.readiness === 'built-not-enabled' ? 'Built, not enabled for TIA' : s.readiness;
 
 export function NativeCapabilitiesLab() {
   const [states, setStates] = useState<SenseState[] | null>(null);
@@ -58,7 +58,7 @@ export function NativeCapabilitiesLab() {
   return (
     <Surface data-native-capabilities aria-labelledby="ncl-h">
       <SurfaceHead id="ncl-h" level={2} title="Senses & permissions"
-        help="TAI's senses on this Mac. macOS permission is not enough: each sense also needs your go-ahead here, either on for a while or asked every time. Nothing runs until you click."
+        help="TIA's senses on this Mac. macOS permission is not enough: each sense also needs your go-ahead here, either on for a while or asked every time. Nothing runs until you click."
         actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
       {error && <p role="alert" className="ui-alert">{error}</p>}
       {!states && !error && <p className="ui-note">Reading LocAI Senses…</p>}
@@ -72,7 +72,7 @@ export function NativeCapabilitiesLab() {
               <dl className="ui-facts">
                 <dt>Ready</dt><dd>{readinessText(s)}</dd>
                 <dt>macOS permission</dt><dd>{s.permission}</dd>
-                <dt>Your go-ahead</dt><dd data-consent={s.consent} data-consent-standing={ledger?.standing ? 'standing' : ledger?.armed ? 'today' : 'off'}>{s.policyBlocked ? 'Not available to TAI' : ledger?.kind === 'per-use' ? 'Asked each time' : ledger ? consentWords(ledger) : 'off'}</dd>
+                <dt>Your go-ahead</dt><dd data-consent={s.consent} data-consent-standing={ledger?.standing ? 'standing' : ledger?.armed ? 'today' : 'off'}>{s.policyBlocked ? 'Not available to TIA' : ledger?.kind === 'per-use' ? 'Asked each time' : ledger ? consentWords(ledger) : 'off'}</dd>
                 {ledger?.canStand && <><dt>Last used</dt><dd data-consent-last-used>{ledger.lastUsedAt ? since(ledger.lastUsedAt) : 'not yet'}</dd></>}
                 {ledger?.lastUse && <><dt>Last decision</dt><dd>{ledger.lastUse.action}{ledger.lastUse.reason ? ` (${ledger.lastUse.reason})` : ''} · {new Date(ledger.lastUse.at).toLocaleTimeString()}</dd></>}
               </dl>
@@ -84,7 +84,7 @@ export function NativeCapabilitiesLab() {
                   </ButtonRow>
                 : s.id === 'spotlight'
                   ? <div className="ncl-folders" style={{ marginTop: 12 }}>
-                      <SettingRow label="Folders TAI may search" help="One per line." htmlFor="ncl-folders" control={null} />
+                      <SettingRow label="Folders TIA may search" help="One per line." htmlFor="ncl-folders" control={null} />
                       <TextArea id="ncl-folders" width="full" rows={2} value={folders} onChange={e => setFolders(e.target.value)} placeholder="/Users/you/Music/Projects" />
                       <ButtonRow className="ncl-consent-actions" style={{ marginTop: 8 }}>
                         <Button size="sm" variant="primary" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean), standing: true }))} data-consent-standing-on="spotlight">Keep on until I turn it off</Button>

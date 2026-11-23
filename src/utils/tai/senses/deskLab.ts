@@ -1,6 +1,6 @@
 // ── senses/deskLab.ts (v6.8.6.6 Gate 6) — the Desk Lab: Ty's hand-tracking workbench in Test Lab ───────────────────────
 //
-// Not TAI watching. A run starts only from the Desk Lab's Start button: a per-use `desk-lab` grant (purpose set by the
+// Not TIA watching. A run starts only from the Desk Lab's Start button: a per-use `desk-lab` grant (purpose set by the
 // launcher), then LocAI Senses' `handPose.track` streams, per analysed frame, up to two hands of 21 joints (v6.8.7.3 D6: the
 // joints only; the page shows the camera with its own live video, or with Senses' fallback preview, see deskPicture.ts).
 // Nothing is saved, nothing leaves the Mac, nothing goes to a model; no standing consent
@@ -8,7 +8,7 @@
 // and when the camera disconnects, which is said and never replaced by another camera (the TAI12 rule).
 // The camera list is shared with Native capabilities (senses/cameraList.ts); the Desk Lab's choice is its own setting.
 import { launcherGet, launcherPost, nativeConsentGrant, nativeInvoke, NativeCallError } from '../nativeClient';
-import type { DeskCorners, DeskObjectInfo, DeskSideInfo, DeskSnapshot, DeskStatus } from './deskProtocol';
+import type { DeskCorners, DeskObjectInfo, DeskSideInfo, DeskSideMeasureInfo, DeskSnapshot, DeskStatus } from './deskProtocol';
 
 export type JointName = 'wrist' | 'thumbCMC' | 'thumbMP' | 'thumbIP' | 'thumbTip' | 'indexMCP' | 'indexPIP' | 'indexDIP' | 'indexTip' | 'middleMCP' | 'middlePIP' | 'middleDIP' | 'middleTip' | 'ringMCP' | 'ringPIP' | 'ringDIP' | 'ringTip' | 'littleMCP' | 'littlePIP' | 'littleDIP' | 'littleTip';
 export const JOINT_NAMES: readonly JointName[] = ['wrist', 'thumbCMC', 'thumbMP', 'thumbIP', 'thumbTip', 'indexMCP', 'indexPIP', 'indexDIP', 'indexTip', 'middleMCP', 'middlePIP', 'middleDIP', 'middleTip', 'ringMCP', 'ringPIP', 'ringDIP', 'ringTip', 'littleMCP', 'littlePIP', 'littleDIP', 'littleTip'];
@@ -25,7 +25,9 @@ export interface TrackedHand { chirality: 'left' | 'right' | 'unknown'; confiden
  *  callers); `rateFps` is the analysis rate in force (5 with no hand, 15 with one); `preview` says a fallback preview is on. */
 export interface DeskFrame { seq: number; frame?: string; w: number; h: number; sourceWidth: number; sourceHeight: number; hands: TrackedHand[]; analyzeMs: number; captureToSendMs: number; cpuPercent: number; sentAt: number; receivedAt: number; rateFps?: number; preview?: boolean;
   /** v6.8.7.3 Desk Lab rework: a hand moved since the frame before; desk memory's status and events (with a marked work area); what desk memory cost this frame; the frame comes from a replayed clip */
-  moving?: boolean; desk?: DeskStatus; deskMs?: number; replay?: boolean }
+  moving?: boolean; desk?: DeskStatus; deskMs?: number; replay?: boolean;
+  /** v6.8.8 D1R: while a capture from the hand is on: its id, whether a hand is followed, how often it was lost, views kept */
+  held?: { object: number; following: boolean; lost: number; views: number } }
 
 /* ── the Desk Lab's own camera choice (separate from the desk look's) ── */
 const CAMERA_KEY = 'locai.deskLab.camera';
@@ -37,8 +39,15 @@ export interface DeskRun { stop(): void; done: Promise<{ ended: 'stopped' | 'cam
 export interface DeskRunOptions { deviceId: string; fps?: number; /** v6.8.7.3 D6: ask Senses for the fallback preview (default false: joints only). */ preview?: boolean; onFrame: (f: DeskFrame) => void; signal?: AbortSignal;
   /** the marked work area (0–1 of the analysed frame): desk memory runs and frames carry `desk` */ corners?: DeskCorners | null;
   /** Apple's foreground mask has looked at one desk event's part of the picture */ onDeskObject?: (o: DeskObjectInfo) => void;
-  /** D5 "more sides": one try at a closer view of a picked-up object */ onDeskSide?: (s: DeskSideInfo) => void;
+  /** guided capture (v6.8.8 D1): one try at a view of a picked-up object */ onDeskSide?: (s: DeskSideInfo) => void;
+  /** v6.8.8 D0, the measuring switch (deskMeasure.ts): each try is also measured four ways. Off unless true; only sent with a work area */ measureSides?: boolean;
+  /** v6.8.8 D0: one try measured (only with `measureSides`) */ onDeskSideMeasure?: (m: DeskSideMeasureInfo) => void;
   /** play this clip from the exchange directory instead of opening the camera */ replayFile?: string }
+/** What `track` (or `replay`) is asked for. v6.8.8 D0: `desk.measure` only with the measuring switch on and a work
+ *  area; with it off the call is exactly what it was before. */
+export function deskTrackArgs(o: Pick<DeskRunOptions, 'deviceId' | 'fps' | 'preview' | 'corners' | 'replayFile' | 'measureSides'>): Record<string, unknown> {
+  return o.replayFile ? { file: o.replayFile } : { deviceId: o.deviceId, fps: o.fps ?? 30, preview: o.preview === true, ...(o.corners ? { desk: { corners: o.corners, ...(o.measureSides === true ? { measure: true } : {}) } } : {}) };
+}
 export function startDeskRun(o: DeskRunOptions): DeskRun {
   const ac = new AbortController();
   const abort = () => ac.abort();
@@ -50,14 +59,15 @@ export function startDeskRun(o: DeskRunOptions): DeskRun {
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
       const g = await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' });
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
-      const args = o.replayFile ? { file: o.replayFile } : { deviceId: o.deviceId, fps: o.fps ?? 30, preview: o.preview === true, ...(o.corners ? { desk: { corners: o.corners } } : {}) };
+      const args = deskTrackArgs(o);
       const out = await nativeInvoke<{ stopped?: string; frames?: number }>('senses', 'handPose', o.replayFile ? 'replay' : 'track', args, {
         consentRef: g.consentRef, deadlineMs: 600_000, signal: ac.signal, trace: false,
         onChunk: chunk => {
           if (ac.signal.aborted) return;
-          const c = chunk as { deskObject?: DeskObjectInfo; deskSide?: DeskSideInfo; seq?: number };
+          const c = chunk as { deskObject?: DeskObjectInfo; deskSide?: DeskSideInfo; deskSideMeasure?: DeskSideMeasureInfo; seq?: number };
           if (c.deskObject) { o.onDeskObject?.(c.deskObject); return; }
           if (c.deskSide) { o.onDeskSide?.(c.deskSide); return; }
+          if (c.deskSideMeasure) { o.onDeskSideMeasure?.(c.deskSideMeasure); return; }
           if (typeof c.seq !== 'number') return;
           frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() });
         },
@@ -85,15 +95,19 @@ export async function deskPointAt(x: number, y: number, avoid: [number, number] 
   try { return await deskOp<DeskObjectInfo>({ do: 'point', x, y, ...(avoid ? { avoid } : {}) }, 8000); }
   catch { return { id: -1, found: false, reason: 'vision-failed', fromInstance: false, instances: 0, inside: 0, cover: 0, score: 0, picture: false }; }
 }
-/** v6.8.7.3 D11: the work area as TAI sees it. LocAI Senses pictures the desk now, crops it to the work area and draws each
+/** v6.8.7.3 D11: the work area as TIA sees it. LocAI Senses pictures the desk now, crops it to the work area and draws each
  *  tag's number beside its object (`tags`: [number, x, y], 0–1 of the frame). The picture stays in LocAI Senses under the id
  *  returned (fetched like an object's picture, objectLift `lift {object}`); null when there is none. */
 export async function deskLookPicture(tags: Array<[number, number, number]>): Promise<number | null> {
   try { const r = await deskOp<{ found?: boolean; picture?: number }>({ do: 'look', tags }, 8000); return r.found === true && typeof r.picture === 'number' ? r.picture : null; }
   catch { return null; }
 }
-/** D11: ask LocAI Senses to hold hand analysis at the resting rate while TAI's model reads a desk picture (and to let go after). */
+/** D11: ask LocAI Senses to hold hand analysis at the resting rate while TIA's model reads a desk picture (and to let go after). */
 export const deskYield = (on: boolean) => deskOp<{ yielding: boolean }>({ do: 'yield', on }, 4000).then(() => undefined, () => undefined);
+/** v6.8.8 D1R, a capture from the hand: on, LocAI Senses makes a tracker of what a hand holds (no desk event, no size
+ *  at rest) and answers with its own id for it (`object`); off ends it. Never throws (null when LocAI Senses did not answer). */
+export const deskCapture = (on: boolean) => deskOp<{ capturing?: boolean; object?: number; hands?: number }>({ do: 'capture', on, ...(on ? { from: 'hand' } : {}) }, 4000)
+  .then(r => ({ capturing: r.capturing === true, object: typeof r.object === 'number' ? r.object : 0, hands: typeof r.hands === 'number' ? r.hands : -1 }), () => null);
 export const deskSnapshot = () => deskOp<DeskSnapshot>({ do: 'snapshot' });
 export const deskRecordClip = (seconds = 10) => deskOp<{ recorded: boolean; file?: string; frames?: number; bytes?: number }>({ do: 'clip', seconds }, (seconds + 8) * 1000);
 /* "Seeing what it saw" (D9): the launcher keeps snapshots and clips in .locai/tai/desk-debug/ on this Mac, never in git, never sent anywhere. */

@@ -70,10 +70,11 @@ const runsOf = async (id: string) => (await triggersView()).runs.filter(r => r.t
 const notices = async (id: string) => (await triggerNotices('next')).filter(n => n.triggerId === id);
 
 await provesAsync({ ...C, id: 'v6873.d4.say_validated_through_the_same_store', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'triggers.mjs validateTrigger (say) → POST /tai/triggers/save; new automations start paused' }, async () => {
-  assert.equal(validateTrigger({ name: 'x', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: '   ' } }).error, 'Write what TAI should say.');
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.equal(validateTrigger({ name: 'x', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: '   ' } }).error, 'Write what TIA should say.');
   const ok = validateTrigger({ name: 'x', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: `Stand\u0007 up ${'a'.repeat(500)}` } }).trigger!;
   assert.equal(ok.action.kind, 'say'); assert.equal(ok.action.text.length, 400, 'at most 400 characters'); assert.doesNotMatch(ok.action.text, /\u0007/, 'control characters removed');
-  await assert.rejects(saveTrigger({ name: 'Empty', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: '' } } as never), /Write what TAI should say/);
+  await assert.rejects(saveTrigger({ name: 'Empty', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: '' } } as never), /Write what TIA should say/);
   const v = await saveTrigger({ name: 'Stand up', kind: 'schedule', schedule: { time: '15:00', days: [1] }, action: { kind: 'say', text: 'Stand up.' } } as never);
   const t = v.triggers.find(x => x.name === 'Stand up')!;
   assert.deepEqual(t.action, { kind: 'say', text: 'Stand up.' }); assert.equal(t.enabled, false, 'a new automation starts paused, like every other');
@@ -188,7 +189,7 @@ await provesAsync({ ...C, id: 'v6873.d4.not_said_is_kept_for_next_conversation',
   const t = await sayTrigger('Voice not ready', { schedule: { time: '16:00', days: [0, 1, 2, 3, 4, 5, 6] } } as never);
   advanceClock(new Date(2026, 10, 5, 16, 0, 20).getTime()); await triggersView();
   const out = (await claimAndRun({ say: say(voice({ ends: 'held' })) }))!;
-  assert.equal(out.status, 'failed'); assert.match(out.summary, /Not said aloud: TAI’s voice wasn’t ready in time\. You’ll hear it at the start of your next conversation\./);
+  assert.equal(out.status, 'failed'); assert.match(out.summary, /Not said aloud: TIA’s voice wasn’t ready in time\. You’ll hear it at the start of your next conversation\./);
   const n = await notices(t.id); assert.equal(n.length, 1); assert.equal(n[0].kind, 'reminder'); assert.match(n[0].text, /You asked me to say: “Stand up and stretch\.”/);
   // LocAI Voice could not start: not said, and the reason is kept (never a claim that it was said)
   const down = await sayAloud('Hello', { id: 'y', name: 'y' }, { bridge: voice({ state: 'failed' }).bridge, pollMs: 1, readyTimeoutMs: 5 });

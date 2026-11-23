@@ -12,7 +12,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
 import { DeskSense, INDICATED_MS, deskPreScreen, deskFactLine, setDeskSeeAllowed, deskSeeAllowed, type DeskFact, type DeskLooker } from '../../src/utils/tai/senses/deskSense';
-import { DeskLooks, numberInAnswer, nameInAnswer, SWITCH_OFF_LINE, NO_VISION_LINE, NO_PICTURE_LINE, WHAT_IS_THIS, type DeskLookDeps, type PictureSide } from '../../src/utils/tai/senses/deskLook';
+import { DeskLooks, numberInAnswer, nameInAnswer, SWITCH_OFF_LINE, NO_VISION_LINE, NO_PICTURE_LINE, WHAT_IS_THIS, APPLE_LOOKED, APPLE_PICTURE_TOO_BIG, type DeskLookDeps, type PictureSide } from '../../src/utils/tai/senses/deskLook';
+import { plainPictureError } from '../../src/utils/tai/bench/applePicture';
 import { DeskWatch } from '../../src/utils/tai/senses/deskWatch';
 import { ReplicaStage } from '../../src/utils/tai/senses/replicaStage';
 import { confirmLook, finishLook, lookInstruction, lookProgress, lookState, resetLookForTests, takeLook, type LookCapture } from '../../src/utils/tai/senses/look';
@@ -44,9 +45,9 @@ function obj(number: number, o: Partial<DeskObject> = {}): DeskObject {
 
 /** DeskLooks over the production look state machine; LocAI Senses, the launcher's slot and TAI Activity are stand-ins that record. */
 function looks(o: { objects?: DeskObject[]; allowed?: boolean; live?: boolean; cantSee?: string | null; activityFails?: boolean; noPicture?: boolean; deskPicture?: number | null;
-  ready?: () => Promise<unknown>; oneShot?: (text: string) => Promise<string>; suggest?: DeskLookDeps['suggest']; highlight?: DeskLookDeps['highlight']; objectsFn?: () => readonly DeskObject[] } = {}) {
+  ready?: () => Promise<unknown>; apple?: DeskLookDeps['apple']; appleImage?: DeskLookDeps['appleImage']; suggest?: DeskLookDeps['suggest']; highlight?: DeskLookDeps['highlight']; objectsFn?: () => readonly DeskObject[] } = {}) {
   resetLookForTests(); launcherCalls.length = 0;
-  const calls = { lift: [] as number[], hold: [] as string[], deskPicture: [] as Array<Array<[number, number, number]>>, activity: [] as ActivityEntryInput[], said: [] as string[], oneShot: [] as string[],
+  const calls = { lift: [] as number[], hold: [] as string[], deskPicture: [] as Array<Array<[number, number, number]>>, activity: [] as ActivityEntryInput[], said: [] as string[], apple: [] as Array<{ prompt: string; mime: string }>,
     bubble: [] as Array<string | null>, flash: 0, suggest: [] as Array<[number, string]>, highlight: [] as Array<[number, string | null]>, records: [] as Array<{ event: string; metrics: Record<string, unknown> }>, confirm: [] as Array<{ question?: string; note?: string }>, discard: [] as string[], order: [] as string[] };
   const objects = o.objects ?? [obj(1), obj(2), obj(3)];
   const state = { allowed: o.allowed ?? true };
@@ -57,7 +58,9 @@ function looks(o: { objects?: DeskObject[]; allowed?: boolean; live?: boolean; c
     highlight: o.highlight ?? ((n, label) => { calls.highlight.push([n, label]); return objects.some(x => x.number === n && x.state === 'resting'); }),
     conversation: () => ({ live: o.live ?? false, cantSee: o.cantSee ?? null }),
     say: async text => { calls.said.push(text); },
-    oneShot: o.oneShot ?? (async text => { calls.oneShot.push(text); return 'This is a Sharpie marker. It writes on almost anything.'; }),
+    // v6.8.8 D2: with no conversation, Apple's on-device model looks (bench/applePicture.ts askApplePicture stand-in)
+    apple: o.apple ?? (async (prompt, image) => { calls.apple.push({ prompt, mime: image.mime }); return { ok: true as const, text: 'This is a Sharpie marker. It writes on almost anything.', ms: 900, ttftMs: 300, wallMs: 950 }; }),
+    ...(o.appleImage ? { appleImage: o.appleImage } : {}),
     bubble: text => { calls.bubble.push(text); }, flash: () => { calls.flash++; },
     record: (event, metrics) => { calls.records.push({ event, metrics: metrics as unknown as Record<string, unknown> }); },
     allowed: () => state.allowed, now: () => 1_000,
@@ -117,7 +120,7 @@ proves({ ...C, id: 'v6873.desk_sense.pre_screen_is_a_demonstrative_with_somethin
   assert.equal(deskPreScreen('What is this?', null), 'none', 'no fact: no look');
   const line = deskFactLine(ind);
   assert.match(line, /Numbered objects on the desk: 1, 2\./); assert.match(line, /is pointing at object 2\./);
-  assert.match(deskFactLine({ live: true, objects: [{ number: 3, name: 'capo' }], indicated: null }), /3 \(capo\)\. The owner is not pointing at or holding any of them\./);
+  assert.match(deskFactLine({ live: true, objects: [{ number: 3, name: 'capo' }], indicated: null }), /3 \(capo\)\. Ty is not pointing at or holding any of them\./);
 });
 
 proves({ ...C, id: 'v6873.desk_sense.call_this_the_capo_names_what_is_indicated', sourceRef: 'DeskSense.nameRequest → namer(number, name)' }, () => {
@@ -178,7 +181,7 @@ await provesAsync({ ...C, id: 'v6873.desk_sense.object_look_arms_its_at_rest_pic
   assert.equal(R.calls.flash, 1);
   assert.equal(R.calls.activity.length, 1); const a = R.calls.activity[0]!;
   assert.equal(a.capabilityId, 'sense.desk.look'); assert.equal(a.effect, 'read'); assert.equal(a.evidence!.sha256, R.calls.hold[0]); assert.equal(a.evidence!.onDevice, true);
-  assert.deepEqual(R.of('desk-look'), [{ object: true, desk: false, number: 2, objects: 1, byDemonstrative: true, byRouter: false, byHandOver: false, byButton: false, attached: true, flashed: true, activity: true, conversation: false, refused: false, noVision: false, noPicture: false, ms: 0 }]);
+  assert.deepEqual(R.of('desk-look'), [{ object: true, desk: false, number: 2, objects: 1, byDemonstrative: true, byRouter: false, byHandOver: false, byButton: false, attached: true, flashed: true, activity: true, conversation: false, refused: false, noVision: false, noPicture: false, ms: 0, /* v6.8.8 D2: which model looked */ apple: false, qwen: true, answerMs: -1 }]);
   assert.equal(R.L.whyNot, null, 'a look that was taken leaves no reason behind');
   assert.deepEqual(launcherCalls, [], 'nothing else went to the launcher');
 });
@@ -260,7 +263,7 @@ await provesAsync({ ...C, id: 'v6873.desk_sense.hand_over_with_a_conversation_an
   const R = looks({ live: true });
   const { side } = picture();
   await R.L.handOver({ objectNumber: 2, side }, 'hand-over');
-  assert.deepEqual(R.calls.said, [WHAT_IS_THIS]); assert.deepEqual(R.calls.oneShot, []); assert.deepEqual(R.calls.bubble, []);
+  assert.deepEqual(R.calls.said, [WHAT_IS_THIS]); assert.deepEqual(R.calls.apple, [], 'v6.8.8 D2: with a conversation open the look goes to Qwen, as before'); assert.deepEqual(R.calls.bubble, []);
   assert.deepEqual(R.calls.hold, [side.sha256], 'the side of the copy that was showing'); assert.deepEqual(R.calls.lift, [], 'not lifted again');
   assert.equal(lookState().armed?.question, WHAT_IS_THIS);
   const row = R.of('desk-look')[0]!; assert.deepEqual([row.byHandOver, row.conversation, row.attached, row.number], [true, true, true, 2]);
@@ -269,21 +272,39 @@ await provesAsync({ ...C, id: 'v6873.desk_sense.hand_over_with_a_conversation_an
   assert.deepEqual(R.calls.suggest, [[2, 'guitar capo']]);
 });
 
-await provesAsync({ ...C, id: 'v6873.desk_sense.hand_over_without_a_conversation_answers_once_in_text', sourceRef: 'DeskLooks.handOver (no conversation) → take → bubble Looking… → oneShot(text) → bubble(answer) → read → suggestion; no say' }, async () => {
-  const R = looks({ live: false });
+// v6.8.8 D2 (Ty, 2026-11-20, replacing "load Qwen"; cause I): with no conversation open, Apple's on-device model looks.
+// Before, the look was refused (the model that sees, Qwen, is not ready without a conversation) and the one answer went to Qwen.
+await provesAsync({ ...C, id: 'v6873.desk_sense.hand_over_without_a_conversation_answers_once_in_text', sourceRef: "DeskLooks.handOver (no conversation) → appleLook → askApplePicture (LocAI Senses appleModel.respondImage) → bubble said as Apple's → read → suggestion; no say, no Qwen slot, no session" }, async () => {
+  const R = looks({ live: false, ready: async () => { throw new Error('Qwen is not loaded'); } });
   await R.L.handOver({ objectNumber: 1, side: picture().side }, 'hand-over');
-  assert.deepEqual(R.calls.said, [], 'no conversation is started or spoken into'); assert.deepEqual(R.calls.oneShot, [WHAT_IS_THIS]);
-  assert.deepEqual(R.calls.bubble, ['Looking…', 'This is a Sharpie marker. It writes on almost anything.']);
-  assert.deepEqual(R.calls.suggest, [[1, 'Sharpie marker']]);
-  assert.equal(R.of('desk-name').length, 1);
-  // When the one-shot responder takes the look itself and finishes it (as the Qwen responder does), the answer is read once.
-  const S = looks({ live: false, oneShot: async text => { S.answer(text, 'It looks like a USB cable.'); return 'It looks like a USB cable.'; } });
-  await S.L.handOver({ objectNumber: 3, side: picture().side }, 'hand-over');
-  assert.deepEqual(S.calls.suggest, [[3, 'USB cable']], 'one suggestion, not two'); assert.equal(S.of('desk-name').length, 1);
-  // A one-shot that fails: one line, no suggestion.
-  const F = looks({ live: false, oneShot: async () => { throw new Error('no model'); } });
-  await F.L.handOver({ objectNumber: 1, side: picture().side }, 'hand-over');
-  assert.deepEqual(F.calls.bubble, ['Looking…', NO_VISION_LINE]); assert.deepEqual(F.calls.suggest, []);
+  assert.equal(R.calls.apple.length, 1, "Apple's helper was asked once"); assert.match(R.calls.apple[0]!.prompt, /What is this\?$/); assert.equal(R.calls.apple[0]!.mime, 'image/png');
+  assert.deepEqual([R.calls.hold, R.calls.said, R.calls.order.filter(x => x === 'ready')], [[], [], []], "Qwen's slot is not used, no conversation is started or spoken into, and Qwen's readiness never blocked it");
+  assert.deepEqual(R.calls.bubble, ['Looking…', `${APPLE_LOOKED} This is a Sharpie marker. It writes on almost anything.`], "the one answer beside him, said as Apple's");
+  assert.deepEqual(R.calls.suggest, [[1, 'Sharpie marker']]); assert.equal(R.of('desk-name').length, 1);
+  assert.equal(R.calls.flash, 1, 'it flashes as a look does');
+  assert.equal(R.calls.activity.length, 1, 'the same Activity row a Qwen look leaves');
+  assert.deepEqual([R.calls.activity[0]!.capabilityId, (R.calls.activity[0]!.evidence as Record<string, unknown>).model, (R.calls.activity[0]!.evidence as Record<string, unknown>).onDevice], ['sense.desk.look', 'apple', true]);
+  assert.ok(!JSON.stringify(R.calls.activity[0]).includes('base64') && !JSON.stringify(R.calls.activity[0]).includes('data:image'), 'the picture itself is not stored');
+  const row = R.of('desk-look')[0]!;
+  assert.deepEqual([row.apple, row.qwen, row.attached, row.flashed, row.activity, row.refused, row.conversation, row.byHandOver], [true, false, true, true, true, false, false, true], 'the desk-look row says Apple answered');
+  assert.ok(typeof row.answerMs === 'number' && (row.answerMs as number) >= 0, 'and the time to the answer');
+  // the copy's ask button, no conversation: the same
+  const B = looks({ live: false });
+  await B.L.handOver({ objectNumber: 2, side: picture().side }, 'button', 'Read the label on this object.');
+  assert.deepEqual([B.calls.apple.length, B.of('desk-look')[0]!.byButton, B.of('desk-look')[0]!.apple], [1, true, true]);
+});
+await provesAsync({ ...C, id: 'v688.d2.apple_refusals_each_say_their_own_plain_line_never_qwen', sourceRef: 'DeskLooks.appleLook: askApplePicture failure → its plainPictureError line; picture that cannot fit → its line; no fall back to Qwen' }, async () => {
+  for (const code of ['unavailable', 'guardrail-refusal', 'unknown-op', 'launcher-offline', 'busy']) {
+    const F = looks({ live: false, apple: async () => ({ ok: false as const, code, message: plainPictureError(code) }) });
+    await F.L.handOver({ objectNumber: 1, side: picture().side }, 'hand-over');
+    assert.deepEqual(F.calls.bubble, ['Looking…', plainPictureError(code)], `${code}: its own plain line`);
+    assert.notEqual(F.calls.bubble[1], NO_VISION_LINE, `${code}: not "the model that sees isn't ready"`);
+    assert.deepEqual([F.calls.hold, F.calls.said, F.calls.suggest], [[], [], []], `${code}: Qwen is not loaded, nothing is suggested`);
+    const row = F.of('desk-look')[0]!; assert.deepEqual([row.apple, row.refused], [true, true]);
+  }
+  const big = looks({ live: false, appleImage: async () => null });
+  await big.L.handOver({ objectNumber: 1, side: picture().side }, 'hand-over');
+  assert.deepEqual([big.calls.bubble, big.calls.apple.length, big.calls.hold], [['Looking…', APPLE_PICTURE_TOO_BIG], 0, []]);
 });
 
 await provesAsync({ ...C, id: 'v6873.desk_sense.hand_over_refused_paths', sourceRef: 'DeskLooks.handOver: switch off → SWITCH_OFF_LINE; kept copy (no sha256) → its line; cannot see → the reason' }, async () => {

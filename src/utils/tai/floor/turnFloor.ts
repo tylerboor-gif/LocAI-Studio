@@ -1,4 +1,4 @@
-// ── floor/turnFloor.ts (v6.8.7.4 D1) — what TAI is doing for the turn in progress ──
+// ── floor/turnFloor.ts (v6.8.7.4 D1) — what TIA is doing for the turn in progress ──
 //
 // One small shared state, written by the turn pipeline and read by two things that add no work of their own: the
 // acknowledgment (which true line to say, and whether a light turn should get one at all) and the composer's line

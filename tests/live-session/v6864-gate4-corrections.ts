@@ -69,7 +69,7 @@ await provesAsync({ ...C, id: 'v6864.g4.brief_never_writes_unnamed_carried_event
   assert.doesNotMatch(b.full, /You added\s+yesterday|You added {2}/, 'no malformed unnamed line');
   assert.match(b.full, /You added Gym yesterday for 11:00/);
   assert.equal(b.full.split('Mix review').length - 1, 1, 'an event already listed under Today is not repeated');
-  assert.match(b.full, /Mix review \(TAI added it yesterday\)/, 'provenance kept on the listed event');
+  assert.match(b.full, /Mix review \(TIA added it yesterday\)/, 'provenance kept on the listed event');
 });
 
 await provesAsync({ ...C, id: 'v6864.g4.speaking_holds_through_detected_barge_in', evidence: ['production-behavior'], sourceRef: 'sessionProtocol reducer → taiModel.taiRuntimeVisual' }, async () => {

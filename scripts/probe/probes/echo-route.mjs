@@ -55,7 +55,7 @@ export async function run(ctx) {
   const status = await launcher(ctx, '/tai/speech/retained-stats');
   if (status.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
-  const ok = await ctx.ask(['Echo experiment (about 2 minutes).', 'End any TAI voice session first. TAI will speak 8 short test sentences aloud through your speakers while LocAI Voice listens with echo cancellation on.', 'Please stay silent until it finishes. Start? Type y (yes) or s (skip):'].join('\n'));
+  const ok = await ctx.ask(['Echo experiment (about 2 minutes).', 'End any TIA voice session first. TIA will speak 8 short test sentences aloud through your speakers while LocAI Voice listens with echo cancellation on.', 'Please stay silent until it finishes. Start? Type y (yes) or s (skip):'].join('\n'));
   if (!/^y/i.test(String(ok ?? '').trim())) return { status: 'not-run', code: 'OWNER_SKIPPED' };
   const pv = await pocketVoice(ctx);
   const voiceId = pv.voiceId ?? null;

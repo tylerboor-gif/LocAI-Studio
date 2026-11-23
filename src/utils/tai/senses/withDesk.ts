@@ -32,7 +32,7 @@ export function withDesk<T extends TaiResponder>(responder: T, desk: Pick<DeskSe
         signal => desk.look('object', text, 'demonstrative', undefined, signal), { result: ok => (ok ? 'Looked.' : 'Could not look.') }).catch(e => { if (e instanceof JobBusy) { busy = e; return false; } throw e; });
       if (busy) { const line = busyLine(busy); context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'job', reason: 'A look while a job you asked for is running: LocAI said so; one heavy job at a time.' }); context.onText?.(line); return line; }
       if (!looked) {
-        const why = desk.refusal();   // he was asked about what Ty is showing him and couldn't look: say so, don't answer blind
+        const why = desk.refusal();   // she was asked about what Ty is showing her and couldn't look: say so, don't answer blind
         if (why) { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'look', reason: 'A question about what you are indicating on the desk, and the look could not be taken: LocAI said why; no model.' }); context.onText?.(why); return why; }
       }
     }

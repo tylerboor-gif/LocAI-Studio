@@ -1,11 +1,11 @@
-// ── voiceReadiness.ts (v6.8.6.3 Gate A, §3.2/§3.2b) — is TAI's chosen voice ready to speak? ─────────────────────────
+// ── voiceReadiness.ts (v6.8.6.3 Gate A, §3.2/§3.2b) — is TIA's chosen voice ready to speak? ─────────────────────────
 //
 // A Qwen3-TTS voice needs its model loaded before its first sentence. Before this build it loaded lazily on the first
-// sentence, so every sentence until the load finished was spoken by the Apple system default (the owner heard "TAI's
+// sentence, so every sentence until the load finished was spoken by the Apple system default (the owner heard "TIA's
 // voice reset to the Apple default" and "Apple, then Qwen halfway through a reply"). Now:
-//   - choosing a voice ("Use as TAI's voice", the voice menu), LocAI starting with one selected, a session starting and
+//   - choosing a voice ("Use as TIA's voice", the voice menu), LocAI starting with one selected, a session starting and
 //     each owner turn warm it (a load happens only when it is not already loaded);
-//   - readiness is shown in TAI Voice and Diagnostics: ready · warming · cold (loads before TAI speaks) · unavailable
+//   - readiness is shown in TAI Voice and Diagnostics: ready · warming · cold (loads before TIA speaks) · unavailable
 //     (with the exact reason, e.g. the Base model is not downloaded or the saved voice was deleted).
 // Owner-invoked launcher calls only; no work on import.
 import { isQwenVoice, isPocketVoice, isGeneratedVoice, loadTtsPrefs } from './ttsPrefs';
@@ -36,7 +36,7 @@ const put = (r: VoiceReadiness) => { latest.set(r.voiceId ?? '', r); changed(); 
 export async function checkVoiceReadiness(voiceId: string | null | undefined): Promise<VoiceReadiness> {
   if (isPocketVoice(voiceId)) return checkPocket(voiceId!);
   // v6.8.6.6 Gate 5d: Qwen3-TTS is removed. A Qwen id (an old caller) is never loaded; it says so.
-  if (isQwenVoice(voiceId)) return put({ voiceId: voiceId!, state: 'unavailable', code: 'qwen-retired', reason: 'Qwen3-TTS is removed; TAI speaks with Kyutai Pocket TTS.', at: Date.now() });
+  if (isQwenVoice(voiceId)) return put({ voiceId: voiceId!, state: 'unavailable', code: 'qwen-retired', reason: 'Qwen3-TTS is removed; TIA speaks with Kyutai Pocket TTS.', at: Date.now() });
   return { voiceId: voiceId ?? null, state: 'apple', at: Date.now() };
 }
 
@@ -92,10 +92,10 @@ export function voiceReadinessLabel(r: VoiceReadiness | null): string {
   switch (r.state) {
     case 'apple': return 'Ready (Apple voice)';
     case 'ready': return r.evidence ? `Ready · heard ${Math.max(0, Math.round(r.evidence.ageMs / 1000))} s ago, first audio ${Math.round(r.evidence.ttfaMs ?? 0)} ms` : 'Ready';
-    case 'loaded': return 'Loaded, not yet heard · TAI checks it before he speaks';
+    case 'loaded': return 'Loaded, not yet heard · TIA checks it before she speaks';
     case 'slow': return `Slow · ${r.reason ?? 'its last sentence missed the time limit'}`;
     case 'warming': return 'Warming up…';
-    case 'cold': return isPocketVoice(r.voiceId) ? 'Not loaded yet · the Apple voice speaks until it is' : 'Not loaded yet · loads before TAI speaks';
+    case 'cold': return isPocketVoice(r.voiceId) ? 'Not loaded yet · the Apple voice speaks until it is' : 'Not loaded yet · loads before TIA speaks';
     case 'unavailable': return `Unavailable · ${r.reason ?? 'unknown reason'}`;
     default: return `Unknown · ${r.reason ?? 'not checked'}`;
   }

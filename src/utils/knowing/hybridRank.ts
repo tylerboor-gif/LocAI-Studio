@@ -4,11 +4,11 @@
 // owner's Mac probe (`shelf-relevance`) all rank with this one function.
 //
 //   · Words (BM25) find names, IDs, dates and exact phrases. Meaning (cosine over Apple's NaturalLanguage sentence
-//     vectors, the same embedder as TAI's memory) finds a passage that answers in other words.
+//     vectors, the same embedder as TIA's memory) finds a passage that answers in other words.
 //   · The two ranked lists are fused by reciprocal rank. A query with an exact token (a number, a code like ZX-4471,
 //     a quoted phrase) puts every passage containing all of them first: word search wins exact matches.
 //   · A passage is a candidate only if enough of the question's words are in it, or its meaning is close enough
-//     (`minSimilarity`). Nothing close enough → nothing is returned, and TAI says the Shelf doesn't say, instead of
+//     (`minSimilarity`). Nothing close enough → nothing is returned, and TIA says the Shelf doesn't say, instead of
 //     citing the nearest passage.
 //   · Only vectors from the CURRENT embedder model count; a vector from another model is ignored (re-embedded later).
 

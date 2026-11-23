@@ -80,14 +80,14 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
         else if (r.outcome === 'unconfirmed') { summary = `Asked LocAI Voice to say “${words}”, but it didn’t confirm it finished.`; headline = summary; }
         else {
           status = 'failed';
-          const why = r.outcome === 'held' ? 'TAI’s voice wasn’t ready in time' : r.outcome === 'nothing-to-say' ? 'there was nothing to say aloud' : `LocAI Voice wasn’t available${r.detail ? ` (${r.detail.replace(/\.$/, '')})` : ''}`;
+          const why = r.outcome === 'held' ? 'TIA’s voice wasn’t ready in time' : r.outcome === 'nothing-to-say' ? 'there was nothing to say aloud' : `LocAI Voice wasn’t available${r.detail ? ` (${r.detail.replace(/\.$/, '')})` : ''}`;
           summary = `Not said aloud: ${why}.${trigger.delivery.nextConversation ? ' You’ll hear it at the start of your next conversation.' : ''}`;
           text = `I couldn’t say this aloud when it was due (${why}). You asked me to say: “${words}”`; headline = text.slice(0, 280);
         }
       }
     } else if (trigger.action.kind === 'instruction') {
       const instruction = trigger.action.text;
-      try { text = d.compose ? (await d.compose(`The owner set this reminder for themselves: “${instruction}”. Say it back to them in one or two short, friendly sentences. Do not claim to have done anything.`)).trim() : ''; composedBy = 'apple-on-device'; }
+      try { text = d.compose ? (await d.compose(`Ty set this reminder for themselves: “${instruction}”. Say it back to them in one or two short, friendly sentences. Do not claim to have done anything.`)).trim() : ''; composedBy = 'apple-on-device'; }
       catch { text = ''; }
       if (!text) { text = instruction; composedBy = 'owner-text'; }
       headline = text.slice(0, 280); summary = composedBy === 'owner-text' ? 'Your words, as written (on-device writing unavailable).' : 'Written on this Mac by Apple Intelligence (no tools).';
@@ -95,11 +95,11 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
       const { capabilityId, args } = trigger.action;
       const r = await dispatch<unknown>({ id: capabilityId, args, requestedBy: 'system', turnId, why: `Trigger ${trigger.name}` });
       if (r.status === 'ran') { const v = r.result?.value; text = typeof v === 'string' ? v.slice(0, 4000) : `${r.capability?.title ?? capabilityId} ran.`; headline = `${trigger.name}: ${r.capability?.title ?? capabilityId} ran.`; summary = headline; }
-      else if (r.status === 'declined' && pendingFiled) { status = 'waiting-approval'; summary = `${r.capability?.title ?? capabilityId} is waiting for your approval in TAI Activity.`; headline = summary; text = summary; }
+      else if (r.status === 'declined' && pendingFiled) { status = 'waiting-approval'; summary = `${r.capability?.title ?? capabilityId} is waiting for your approval in TIA Activity.`; headline = summary; text = summary; }
       else { status = r.status === 'failed' ? 'failed' : 'refused'; summary = r.reason; headline = `${trigger.name}: not done. ${r.reason}`.slice(0, 280); text = headline; }
     }
     await api.validateTriggerRun(run.id);
-    const mac = trigger.delivery.mac && text ? (d.notify ?? browserNotify)(`TAI · ${trigger.name}`, headline || text.slice(0, 200)) : undefined;
+    const mac = trigger.delivery.mac && text ? (d.notify ?? browserNotify)(`TIA · ${trigger.name}`, headline || text.slice(0, 200)) : undefined;
     return { runId: run.id, status, summary, actions: actions(), text, headline, ...(mac ? { delivered: { mac, permission: (globalThis as { Notification?: { permission: string } }).Notification?.permission ?? 'unavailable' } } : {}), ...(composedBy ? { composedBy } : {}) };
   } catch (e) {
     return { runId: run.id, status: 'failed', summary: String((e as Error)?.message ?? e).slice(0, 300), actions: actions(), text: null };
@@ -150,5 +150,5 @@ export function startTriggerRunner(d: TriggerRunnerDeps = {}): () => void {
  *  policy; send/delete always wait for approval; spend never). */
 export function triggerChoices() {
   return currentCapabilitySnapshot().entries.filter(c => c.enabled && c.method !== 'hub-escalation' && c.effect !== 'spend' && c.effect !== 'configure' && c.id !== 'sense.look' && !c.id.startsWith('mic.') && c.id !== 'scribe.start')
-    .map(c => ({ id: c.id, title: c.title, effect: c.effect, note: c.effect === 'read' ? 'Runs unattended (a read).' : c.approval.policy === 'auto' ? 'Runs unattended (you set it to run freely).' : 'Waits for your approval in TAI Activity each time.' }));
+    .map(c => ({ id: c.id, title: c.title, effect: c.effect, note: c.effect === 'read' ? 'Runs unattended (a read).' : c.approval.policy === 'auto' ? 'Runs unattended (you set it to run freely).' : 'Waits for your approval in TIA Activity each time.' }));
 }

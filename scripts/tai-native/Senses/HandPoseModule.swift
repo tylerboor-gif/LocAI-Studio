@@ -18,11 +18,22 @@
 // instance mask looks at that part of the picture only and a second message `deskObject` says whether it agrees; the
 // object's picture, taken at rest, is held in memory for the lift (DeskVision.swift). Analysis runs 30 times a second
 // while a hand moves, 15 at rest, 5 with none, and no faster than 15 when the Mac isn't cool.
-// More sides (D5, Desk Checkpoint 2): after an object leaves its spot ("removed"), while the hand holding it is in view and
-// steady (DeskSides in DeskMemory.swift), up to four closer views are cut from the part of the picture around that hand
-// (deskFindSide) and held in memory like the at-rest pictures; each try sends `deskSide` {object, side, n, found, width,
-// height, bytes, and when found is false: reason, ratio}. A try that finds nothing adds nothing. Forgotten at Stop.
-//   desk   {do: corners | relearn | point | snapshot | clip, …}  acts on the running track: mark the work area again,
+// Capture from the hand (v6.8.8 D1R; it replaces D5 "more sides" and the D1 tracker a "removed" event started): the Desk
+// Lab starts one with `desk {do: "capture", on: true, from: "hand"}`. It needs no work area, no desk memory and no
+// "removed" event, and no desk event, relearn or new work area ends or replaces it: only `capture` with on false, or the
+// end of the run. While it is on (DeskHeld in DeskMemory.swift) views are cut from the part of the picture around the
+// hand that holds something (deskFindSide, sized in palm lengths) and held in memory like the at-rest pictures; each try
+// sends `deskSide` {object (the capture's own id, 300001 on), side, n, found, held, following, hands, width, height,
+// bytes, and when found is false: reason}; each analysed frame carries `held` {object, following, lost, views}. A try
+// that finds nothing adds nothing. Forgotten at Stop.
+// v6.8.8 D2: the module keeps the last analysed frame with no hand in it (at most once a second, with or without a work
+// area, never cleared by desk events, memory only) and the cut keeps only instances that are new against it
+// (DeskMemory.swift DESK_NEW_TOL); `deskSide` also carries newPicture, newTrusted, newGuard, newShares, newRefused,
+// newFallback (numbers and flags).
+// v6.8.8 D0 (measurement only): with `desk.measure: true` on the track call (the Desk Lab's measuring switch, off by
+// default) each try is also measured four ways after its own `deskSide` message, and one `deskSideMeasure` message
+// follows with numbers and reason codes only (DeskVision.swift deskMeasureSide). Without it nothing here changes.
+//   desk   {do: corners | relearn | point | capture | snapshot | clip, …}  acts on the running track: mark the work area again,
 //          learn the desk again, find what Ty points at, report what desk memory sees now (grids at analysis size, for
 //          "Save what the Desk Lab saw"), or record ten seconds of brightness grids and joints to one file in the
 //          exchange directory, which the launcher moves to the Desk Lab's debug folder.
@@ -41,6 +52,9 @@ let DESK_PREVIEW_TEMP = "desk-preview.tmp"
 let DESK_PREVIEW_MAX_SIDE = 480
 let DESK_PREVIEW_QUALITY = 0.5
 let DESK_PREVIEW_GAP_MS = 80.0
+/// v6.8.8 D2: the picture of the scene with no hand in it (what a capture's cut compares the hand's surroundings with,
+/// DeskMemory.swift DESK_NEW_TOL) is refreshed at most this often.
+let DESK_EMPTY_GAP_MS = 1000.0
 let DESK_CLIP_FILE = "desk-clip.ldc"
 let DESK_CLIP_MAX_SECONDS = 12.0
 let DESK_POINT_CROP_SHARE = 0.3
@@ -76,7 +90,7 @@ func deskRound4(_ x: Double) -> Double { (x * 10000).rounded() / 10000 }
 /// One desk memory event as the page gets it (0–1 of the frame, top-left origin).
 func deskEventInfo(_ e: DeskEvent, gridWidth gw: Int, gridHeight gh: Int) -> [String: Any] {
     ["id": e.id, "kind": e.kind, "box": ["x": deskRound4(Double(e.x0) / Double(gw)), "y": deskRound4(Double(e.y0) / Double(gh)), "w": deskRound4(Double(e.x1 - e.x0) / Double(gw)), "h": deskRound4(Double(e.y1 - e.y0) / Double(gh))],
-     "outline": e.hull.map { [deskRound4(($0.x + 0.5) / Double(gw)), deskRound4(($0.y + 0.5) / Double(gh))] }, "share": deskRound4(e.share), "cells": e.cells, "live": e.live, "ref": e.ref]
+     "outline": e.hull.map { [deskRound4(($0.x + 0.5) / Double(gw)), deskRound4(($0.y + 0.5) / Double(gh))] }, "share": deskRound4(e.share), "cells": e.cells, "live": e.live, "ref": e.ref, "edge": e.edge]
 }
 func deskStatusInfo(_ r: DeskStep, events: [[String: Any]]) -> [String: Any] {
     ["state": r.state, "noise": deskRound4(r.noise), "changed": deskRound4(r.changedShare), "recalibrate": r.suggestRecalibrate, "relearned": r.relearned, "events": events]
@@ -107,9 +121,18 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     private var yieldUntil = 0.0
     private var clipFrames: [Data] = [], clipUntil = 0.0, clipDone: (([String: Any]) -> Void)?
     private var lastLabels: [UInt8] = [], lastLabelsWidth = 0, lastLabelsHeight = 0
-    // more sides (D5): the picked-up object's tracker and the ids its views are kept under (200001 on)
-    private var sides: DeskSides?
+    // capture from the hand (v6.8.8 D1R): the tracker of what a hand holds, the ids its views are kept under
+    // (200001 on) and the ids captures are known by (DESK_HELD_ID_MIN + 1 on). Nil: no capture is on.
+    private var held: DeskHeld?
+    /// v6.8.8 D2: the most recent analysed frame in which no hand was detected (at most once every DESK_EMPTY_GAP_MS),
+    /// with or without a marked work area. No desk event, relearn or new work area clears it; it goes with the run. It
+    /// never leaves memory: only deskFindSide reads it.
+    private var emptyImage: CGImage?, emptyAt = -Double.infinity
     private var sideId = 200000
+    private var heldId = DESK_HELD_ID_MIN
+    /// v6.8.8 D0: the Desk Lab's measuring switch (`desk.measure` on the track call; set before the run starts, read on
+    /// `queue`). On: each try is also measured four ways after its own message (`deskSideMeasure`). Off: nothing changes.
+    var measureSides = false
     var onFrame: (([String: Any]) -> Void)?
     var onEnd: ((String) -> Void)?
     let deviceId: String
@@ -141,7 +164,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         queue.async {
             self.session.stopRunning(); self.removePreview()   // the camera indicator turns off; the preview goes
             // desk memory, the object pictures and an unfinished clip are forgotten with the run
-            self.desk = nil; self.calmImage = nil; self.sides = nil; self.clipFrames = []; self.clipDone?(["recorded": false]); self.clipDone = nil
+            self.desk = nil; self.calmImage = nil; self.held = nil; self.clipFrames = []; self.clipDone?(["recorded": false]); self.clipDone = nil
             self.wantStill.forEach { $0(nil) }; self.wantStill = []
             DeskPictures.shared.clear()
         }
@@ -152,13 +175,13 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     /// Mark the work area (again). Nil turns desk memory off. Answers on the main queue.
     func setCorners(_ c: [DeskPoint]?, _ done: @escaping ([String: Any]) -> Void) {
         queue.async {
-            self.corners = c ?? []; self.desk = nil; self.calmImage = nil; self.sides = nil; self.lastStep = DeskStep()
+            self.corners = c ?? []; self.desk = nil; self.calmImage = nil; self.lastStep = DeskStep()
             self.clipFrames = []; self.clipDone?(["recorded": false]); self.clipDone = nil   // a clip of the old work area ends here
             DispatchQueue.main.async { done(["corners": self.corners.count == 4]) }
         }
     }
     func relearn(_ done: @escaping ([String: Any]) -> Void) {
-        queue.async { self.desk?.relearn(); self.calmImage = nil; self.sides = nil; DispatchQueue.main.async { done(["relearning": self.desk != nil]) } }
+        queue.async { self.desk?.relearn(); self.calmImage = nil; DispatchQueue.main.async { done(["relearning": self.desk != nil]) } }
     }
     /// What is at (x, y) of the frame (0–1), where Ty points? Looked for in the last picture of the calm desk (no hand
     /// in it), or, with none yet, in the next frame, where an instance under his wrist is refused as his hand.
@@ -204,6 +227,17 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     }
     /// D11: while TAI's on-device model reads a desk picture, hand analysis holds at 15 a second instead of 30, so the two
     /// don't fight over the chip (Ty's desk-2 run: answers took very long). It lifts by itself after 45 s at most.
+    /// v6.8.8 D1R, a capture from the hand. On with `fromHand`: a new tracker with its own id (`object`), whatever desk
+    /// memory is doing. Anything else ends the capture that is on. `hands`: hands in view at that moment.
+    func capture(_ on: Bool, fromHand: Bool, _ done: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            self.held?.stop()
+            if on && fromHand { self.heldId += 1; self.held = DeskHeld(object: self.heldId, tMs: Date().timeIntervalSince1970 * 1000) }
+            else { self.held = nil }
+            let capturing = self.held != nil, object = self.held?.object ?? 0, hands = self.lastWrists.count
+            DispatchQueue.main.async { done(["capturing": capturing, "object": object, "hands": hands]) }
+        }
+    }
     func yield(_ on: Bool, _ done: @escaping ([String: Any]) -> Void) {
         queue.async {
             self.yieldUntil = on ? Date().timeIntervalSince1970 * 1000 + 45000 : 0
@@ -254,9 +288,10 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         let captured = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
         let hostNow = CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()))
         let t0 = Date().timeIntervalSince1970 * 1000
-        var hands: [[String: Any]] = [], jointsOnly: [[String: [Double]]] = [], wrists: [DeskPoint] = []
+        var hands: [[String: Any]] = [], jointsOnly: [[String: [Double]]] = [], wrists: [DeskPoint] = [], analysed = false
         do {
             try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]).perform([request])
+            analysed = true
             for obs in request.results ?? [] {
                 var joints: [String: [Double]] = [:]
                 for (j, name) in HAND_JOINTS {
@@ -269,6 +304,8 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             }
         } catch { /* a failed analysis is a frame with no hands */ }
         let analyzeMs = Date().timeIntervalSince1970 * 1000 - t0
+        // v6.8.8 D2: no hand detected in a frame that was analysed: the scene with no hand in it (a failed analysis is not that)
+        if analysed && (request.results ?? []).isEmpty && now - emptyAt >= DESK_EMPTY_GAP_MS, let image = context.cgImage(buffer) { emptyImage = image; emptyAt = now }
         // Is a hand moving? (its wrist against the nearest wrist of the frame before; position only, never size)
         var moving = wrists.count != lastWrists.count
         for w in wrists { if let d = lastWrists.map({ hypot($0.x - w.x, $0.y - w.y) }).min(), d > 0.006 { moving = true } }
@@ -283,6 +320,8 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             frame["desk"] = deskFrame(buffer, width: w, height: h, now: now, joints: jointsOnly, handsJSON: hands)
             frame["deskMs"] = round1(Date().timeIntervalSince1970 * 1000 - t1)
         }
+        // v6.8.8 D1R: a capture from the hand runs with or without a marked work area
+        if w > 0, h > 0, let info = heldFrame(buffer, width: w, height: h, now: now, joints: jointsOnly) { frame["held"] = info }
         let spent = Date().timeIntervalSince1970 * 1000 - t0
         frame["captureToSendMs"] = round1(max(0, (hostNow - captured) * 1000) + spent)
         frame["cpuPercent"] = round1(cpu.sample()); frame["sentAt"] = Date().timeIntervalSince1970 * 1000
@@ -325,34 +364,49 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         }
         // The calm desk, pictured at most once a second: no hand in view and nothing differing from the reference.
         if r.state == "watching" && joints.isEmpty && r.events.isEmpty && r.changedShare < 0.002 && now - calmAt >= 1000 { calmImage = context.cgImage(buffer); calmAt = now }
-        if r.relearned { calmImage = nil; sides = nil }
-        // More sides (D5): an object that left its spot may get closer views while it is held in view and steady.
-        for e in r.events {
-            if e.kind == "removed" { sides = DeskSides(object: e.id, restArea: deskHullArea(e.hull), x: Double(e.x0 + e.x1) / 2, y: Double(e.y0 + e.y1) / 2, tMs: now) }
-            else if e.kind == "appeared" { sides?.setDown(area: deskHullArea(e.hull)) }
-        }
-        if let s = sides {
-            if s.feed(joints, width: gw, height: gh, tMs: now), let hand = s.hand, let image = context.cgImage(buffer) {
-                s.tried(tMs: now)
-                takeSide(object: s.object, restArea: s.restArea, hand: hand, image: image, joints: joints, gridWidth: gw, gridHeight: gh)
-            } else if s.ended && !s.pending { sides = nil }
-        }
+        if r.relearned { calmImage = nil }
         return deskStatusInfo(r, events: events)
     }
-    /// One closer view of the held object: Vision on the part of the picture around the holding hand (another queue),
-    /// then a `deskSide` message. Found or not, the tracker hears back on `queue`.
-    private func takeSide(object: Int, restArea: Double, hand: DeskPalm, image: CGImage, joints: [[String: [Double]]], gridWidth gw: Int, gridHeight gh: Int) {
+    /// Capture from the hand (v6.8.8 D1R): one analysed frame for the tracker. When it says so, a view is tried of the
+    /// followed hand, or, with none followed, of every hand in view. Returns what the page shows: the capture's id,
+    /// whether a hand is followed, how often it was lost, the views kept. Nil: no capture is on.
+    private func heldFrame(_ buffer: CVPixelBuffer, width W: Int, height H: Int, now: Double, joints: [[String: [Double]]]) -> [String: Any]? {
+        guard let s = held else { return nil }
+        let gw = DESK_W, gh = max(DESK_CELL * 4, (DESK_W * H / W) / DESK_CELL * DESK_CELL)
+        if s.feed(joints, width: gw, height: gh, tMs: now), !s.hands.isEmpty, let image = context.cgImage(buffer) {
+            s.tried(tMs: now)
+            takeSide(object: s.object, hands: s.hands, last: s.lastSign, lastAspect: s.lastAspect, image: image, empty: emptyImage, joints: joints, gridWidth: gw, gridHeight: gh)
+        }
+        return ["object": s.object, "following": s.following, "lost": s.lost, "views": s.views]
+    }
+    /// One try at a view of what a hand holds: Vision on the part of the picture around each hand in `hands` (another
+    /// queue); the hand that holds something is the try (deskHeldPick), then a `deskSide` message. Found or not, the
+    /// tracker hears back on `queue`. Sized in palm lengths of that hand: nothing remembered from the desk is used.
+    /// `empty` (v6.8.8 D2): the last picture with no hand in it, or nil; the cut keeps only what is new at the hand.
+    private func takeSide(object: Int, hands: [DeskPalm], last: [UInt8], lastAspect: Double, image: CGImage, empty: CGImage?, joints: [[String: [Double]]], gridWidth gw: Int, gridHeight gh: Int) {
         sideId += 1
         let id = sideId
-        let fx = Double(image.width) / Double(gw), fy = Double(image.height) / Double(gh), grow = hand.palm * DESK_SIDES_CROP_PALMS
-        let crop = CGRect(x: (hand.x0 - grow) * fx, y: (hand.y0 - grow) * fy, width: (hand.x1 - hand.x0 + grow * 2) * fx, height: (hand.y1 - hand.y0 + grow * 2) * fy)
+        let fx = Double(image.width) / Double(gw), fy = Double(image.height) / Double(gh)
         let zones = deskHandZones(joints, width: image.width, height: image.height)
         let W = image.width, H = image.height
+        let measure = measureSides, handsInView = joints.count
         visionQueue.async {
-            let seen = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy))
+            var all: [DeskSideFound] = [], crops: [CGRect] = []
+            for hand in hands {
+                let grow = hand.palm * DESK_SIDES_CROP_PALMS
+                let crop = CGRect(x: (hand.x0 - grow) * fx, y: (hand.y0 - grow) * fy, width: (hand.x1 - hand.x0 + grow * 2) * fx, height: (hand.y1 - hand.y0 + grow * 2) * fy)
+                crops.append(crop)
+                all.append(deskFindSide(in: image, crop: crop, zones: zones, restArea: 0, gridPerPixel: 2 / (fx + fy), palm: hand.palm, last: last, lastAspect: lastAspect, empty: empty))
+            }
+            let pick = deskHeldPick(held: all.map { $0.held }, palms: hands.map { $0.palm })
+            guard pick >= 0 else {
+                self.queue.async { if let s = self.held, s.object == object { s.done(added: false, held: false) } }
+                return
+            }
+            let seen = all[pick], crop = crops[pick], hand = hands[pick]
             let png = seen.picture.flatMap { deskPNG($0) }
             // why nothing was added (a picture that could not be made small enough is "no-picture")
-            let reason = png != nil ? "" : seen.reason.isEmpty ? "no-picture" : seen.reason, ratio = seen.ratio
+            let reason = png != nil ? "" : seen.reason.isEmpty ? "no-picture" : seen.reason
             if let png = png, !self.ended {   // a view finished after Stop is not kept
                 let box: [String: Double] = ["x": deskRound4(Double(crop.minX) / Double(W)), "y": deskRound4(Double(crop.minY) / Double(H)), "w": deskRound4(Double(crop.width) / Double(W)), "h": deskRound4(Double(crop.height) / Double(H))]
                 DeskPictures.shared.put(id, DeskPictures.Picture(png: png.data, width: png.width, height: png.height, box: box, stillWidth: W, stillHeight: H))
@@ -360,11 +414,22 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             let found = png != nil, width = png?.width ?? 0, height = png?.height ?? 0, bytes = png?.data.count ?? 0
             self.queue.async {
                 guard !self.ended else { return }
-                var n = 0
-                if let s = self.sides, s.object == object { s.done(added: found); n = s.views }
-                let why: [String: Any] = found ? [:] : ["reason": reason, "ratio": ratio] as [String: Any]
-                let info: [String: Any] = (["object": object, "side": id, "n": n, "found": found, "width": width, "height": height, "bytes": bytes] as [String: Any]).merging(why) { a, _ in a }
+                var n = 0, following = false
+                if let s = self.held, s.object == object { s.done(added: found, held: seen.held, x: hand.x, y: hand.y, sign: seen.sign, aspect: seen.aspect); n = s.views; following = s.following }
+                let why: [String: Any] = found ? [:] : ["reason": reason, "ratio": -1.0] as [String: Any]
+                let info: [String: Any] = (["object": object, "side": id, "n": n, "found": found, "held": seen.held, "following": following, "hands": handsInView, "width": width, "height": height, "bytes": bytes,
+                                            "sharp": seen.sharp, "handShare": seen.handShare, "difference": seen.difference, "palms": seen.palms, "behind": seen.behind,
+                                            "newPicture": seen.newPicture, "newTrusted": seen.newTrusted, "newGuard": seen.newGuard, "newShares": seen.newShares, "newRefused": seen.newRefused, "newFallback": seen.newFallback] as [String: Any]).merging(why) { a, _ in a }
                 DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSide": info] as [String: Any]) } }
+            }
+            // v6.8.8 D0, the measuring switch: the same try measured, after its own message (numbers and reason codes
+            // only; DeskVision.swift deskMeasureSide). A capture from the hand has no size at rest, so `restArea` is 0:
+            // `cropCaps` (the old cut, which needs it) means nothing here, `restPalm2` and `lift` read -1.
+            if measure {
+                var m = deskMeasureSide(in: image, crop: crop, zones: zones, restArea: 0, gridPerPixel: 2 / (fx + fy), lift: 0, palm: hand.palm)
+                m["object"] = object; m["side"] = id; m["found"] = found; m["reason"] = reason; m["hands"] = handsInView
+                m["restPalm2"] = -1.0
+                DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSideMeasure": m] as [String: Any]) } }
             }
         }
     }
@@ -426,7 +491,7 @@ final class HandPoseModule: BrokerModule {
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "operations": ["track", "desk", "replay"], "readiness": cameraDevices().isEmpty ? "not-applicable" : "ready",
          "readinessReason": cameraDevices().isEmpty ? "No camera is connected." : "", "permission": ["camera": cameraPermission()],
-         "osGating": ["minimum": "26.0"], "writes": "none", "joints": HAND_JOINTS.count, "maxHands": 2, "deskMemory": true]
+         "osGating": ["minimum": "26.0"], "writes": "none", "joints": HAND_JOINTS.count, "maxHands": 2, "deskMemory": true, "measureSides": true]
     }
 
     func shutdown() { running?.end("shutdown"); replaying?.stop() }
@@ -444,10 +509,12 @@ final class HandPoseModule: BrokerModule {
         let fps = (call.args["fps"] as? Double) ?? Double((call.args["fps"] as? Int) ?? 10)
         let preview = (call.args["preview"] as? Bool) ?? false   // default: joints only
         let corners = deskCorners((call.args["desk"] as? [String: Any])?["corners"])
+        let measureSides = ((call.args["desk"] as? [String: Any])?["measure"] as? Bool) == true   // v6.8.8 D0; off unless asked
         Task { @MainActor in
             if cameraPermission() == "not-requested" { _ = await AVCaptureDevice.requestAccess(for: .video) }
             guard cameraPermission() == "granted" else { call.fail("permission", "Camera permission is off for LocAI Senses.", .denied); return }
             let tracker = HandTracker(deviceId: deviceId)
+            tracker.measureSides = measureSides
             var frames = 0
             tracker.onFrame = { frame in frames += 1; call.chunk(frame) }
             tracker.onEnd = { [weak self] reason in
@@ -481,6 +548,7 @@ final class HandPoseModule: BrokerModule {
             let tags = raw.filter { $0.count >= 3 }.prefix(12).map { (n: $0[0].intValue, x: $0[1].doubleValue, y: $0[2].doubleValue) }
             tracker.look(tags: Array(tags), answer)
         case "yield": tracker.yield((call.args["on"] as? Bool) ?? false, answer)
+        case "capture": tracker.capture((call.args["on"] as? Bool) ?? false, fromHand: (call.args["from"] as? String) == "hand", answer)
         case "snapshot": tracker.snapshot(answer)
         case "clip": tracker.recordClip(seconds: (call.args["seconds"] as? NSNumber)?.doubleValue ?? 10, answer)
         default: call.fail("unsupported", "The Desk Lab has no action \(what).", .invalid)

@@ -1,6 +1,6 @@
 # LocAI house rules
 
-These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5, rule 15 in v6.8.7.1). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
+These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5, rule 15 in v6.8.7.1, rule 16 in v6.8.8). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
 
 1. **Nothing personal leaves the Mac without the owner's say-so.** That covers provider egress, GitHub posts and logs.
 2. **Actions with side effects need approval, and the approval is bound to the exact action shown.** If the action changes after approval, the approval no longer applies.
@@ -17,6 +17,7 @@ These are the permanent rules every build inherits, starting with v6.8.6.4 (rule
 13. **No new paperwork tests.** Tests check behavior, not the wording of documents.
 14. **The owner tests by pulling the dev branch in GitHub Desktop.** The candidate SHA is the branch tip. Never ask the owner to check out a commit or detach HEAD. Never push commits after naming the candidate SHA. If a fix is needed, name the new tip as the new candidate.
 15. **Probe first.** For anything only a Mac can prove, ship the check that names the failing step before or with the code. A Mac-only fix is never issued without a receipt or check output naming its cause, and a corrective changes one thing.
+16. **At each build's close, every older build folder and the closed build's superseded gate reports move to an archive branch named in the close report;** the build folder keeps its plan, its amendments, its last gate reports and its close report. A build folder stays under the hygiene limit. The allowlist only shrinks; nothing is added to it to fit a folder.
 
 ## How the rules are used
 

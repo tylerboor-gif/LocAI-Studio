@@ -346,6 +346,10 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       next.endedAt = ended ? (prev?.endedAt ?? now()) : null;
       // A new thing to look at (it now waits on Ty, or it ended) is unseen again; anything else keeps what he has seen.
       if (prev && prev.state !== next.state && (next.state === 'waiting-on-you' || ended)) next.seen = false;
+      /* v6.8.8 Gate 0 (issue 71) — a mirrored Hub row is 'done' only when Ty accepted the result in the Hub (TAI never
+         accepts: controls/taiHub.ts). The line above made that acceptance a new unseen thing, so Mini TAI's badge counted
+         "1 finished job to look at" for work he had just accepted himself. His own acceptance is seen. */
+      if (next.state === 'done') next.seen = true;
       const same = prev && prev.state === next.state && prev.progress === next.progress && prev.title === next.title && prev.result === next.result && prev.error === next.error;
       if (!same) changed(next);
       return { ...next, activityIds: [...next.activityIds] };

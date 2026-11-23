@@ -6,10 +6,11 @@
  *     (its live capture stops first: one capture at a time), forwards LocAI Voice's scribe events here, speaks the short
  *     confirmation, status and recap lines, and resumes live listening afterwards;
  *   · otherwise (a text session, or the Start pill with no session) this module opens LocAI Voice itself.
- * While scribing, TAI does not converse: the responder wrapper below answers every turn deterministically, and only the
+ * While scribing, TIA does not converse: the responder wrapper below answers every turn deterministically, and only the
  * stop, cancel and status phrases act. Segments go to TAI's own storage (taiLibrary) as they arrive, and to the minutes
  * pipeline. Transcript text is never logged or sent to telemetry.
  */
+import { speechText } from '../speakable';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { notesSaveRequest } from '../senses/notes';
 import { confirmsRun, declinesRun } from '../shortcutIntents';
@@ -51,7 +52,7 @@ export interface ScribeTransport {
   beforeScribe?(): Promise<void>;
   /** Scribing ended: resume whatever the transport did before. */
   afterScribe?(): Promise<void>;
-  /** Resolves when TAI is not speaking (so the confirmation is not transcribed). */
+  /** Resolves when TIA is not speaking (so the confirmation is not transcribed). */
   whenQuiet?(): Promise<void>;
   close?(): void;
 }
@@ -118,7 +119,7 @@ function standaloneTransport(): ScribeTransport {
       await new Promise(r2 => setTimeout(r2, 30));
       opened = true;
     },
-    async say(text) { await bridge.post('/tai/speech/command', { cmd: 'speak', utteranceId: `scribe-say-${Date.now().toString(36)}`, text }).catch(() => undefined); },
+    async say(text) { await bridge.post('/tai/speech/command', { cmd: 'speak', utteranceId: `scribe-say-${Date.now().toString(36)}`, text: speechText(text) }).catch(() => undefined); },
     close() { stream.abort(); },
   };
 }
@@ -171,7 +172,7 @@ function queueWrite(seg: ScribeSegment) {
   const id = state.meetingId!;
   writing = writing.then(async () => {
     const batch = pendingWrites.splice(0);
-    if (batch.length) await appendSegments(id, batch).catch(() => { set({ warning: 'Part of the transcript could not be saved to TAI’s storage.' }); });
+    if (batch.length) await appendSegments(id, batch).catch(() => { set({ warning: 'Part of the transcript could not be saved to TIA’s storage.' }); });
   });
 }
 
@@ -203,7 +204,7 @@ export function noteScribeEvent(e: HelperEvent): void {
     case 'scribeStatus': void say(`Yes, I’m still taking minutes. ${fmtDuration(Math.round((clock() - (state.startedAt ?? clock())) / 1000))} so far, ${state.words.toLocaleString('en-US')} words.`); return;
     case 'scribeCancelPending': set({ cancelPending: true }); void say('Say “yes, discard” to delete these minutes.'); return;
     case 'scribeCancelExpired': set({ cancelPending: false }); return;
-    case 'scribeInterrupted': set({ warning: e.recovered === true ? 'The microphone dropped; TAI switched to the system default and kept going.' : 'The microphone dropped.' }); if (e.recovered === true) void say('I lost that microphone, so I switched to the default one. Still taking minutes.'); return;
+    case 'scribeInterrupted': set({ warning: e.recovered === true ? 'The microphone dropped; TIA switched to the system default and kept going.' : 'The microphone dropped.' }); if (e.recovered === true) void say('I lost that microphone, so I switched to the default one. Still taking minutes.'); return;
     case 'scribeStopped': if (finishing === state.meetingId) return; finishing = state.meetingId; void finishMeeting(String(e.reason ?? 'stop'), e.discarded === true); return;   // once per meeting
     default: return;
   }
@@ -253,7 +254,7 @@ let typedCancelUntil = 0;
 let finishing: string | null = null;
 /** A test capture (the smoke panel's power check): however it ends, nothing is kept and no minutes are written. */
 let discardAtEnd = false;
-const HOLD = 'I’m taking minutes right now, so I’m only listening. Say “TAI, that’s a wrap” when you’re done.';
+const HOLD = 'I’m taking minutes right now, so I’m only listening. Say “TIA, that’s a wrap” when you’re done.';
 /** v6.8.6.2 — a Notes save the duplicate guard stopped, waiting for the owner's "yes" (one session, two minutes). */
 const pendingNoteAgain = new Map<string, { body: string; title: string; expiresAt: number }>();
 async function saveNote(body: string, title: string, context: TaiResponderContext, again: boolean): Promise<string> {
@@ -276,7 +277,7 @@ export function withScribe<T extends TaiResponder>(responder: T, deps: { start?:
       if (c === 'cancel') { typedCancelUntil = clock() + 8000; return host(context, 'Say “yes, discard” to delete these minutes.', 'Scribe cancel requested (typed); needs confirmation within 8 s.'); }
       if (c === 'confirm' && typedCancelUntil && clock() <= typedCancelUntil) { typedCancelUntil = 0; void cancelScribe(); return host(context, 'Discarding these minutes.', 'Scribe cancel confirmed (typed; host rule).'); }
       if (c === 'status') return host(context, `Yes, I’m still taking minutes. ${state.words.toLocaleString('en-US')} words so far.`, 'Scribe status (host rule; no brain).');
-      return host(context, HOLD, 'Scribing: TAI does not converse (host rule; no brain).');
+      return host(context, HOLD, 'Scribing: TIA does not converse (host rule; no brain).');
     }
     if (notesSendRequest(text)) {
       const r = await sendLatestMinutesToNotes();
@@ -295,7 +296,7 @@ export function withScribe<T extends TaiResponder>(responder: T, deps: { start?:
     if (note) return saveNote(note.body, note.title, context, false);
     const req = scribeStartRequest(text);
     if (!req) return responder.respond(text, context);
-    const reply = 'Taking minutes. Say “TAI, that’s a wrap” when you’re done.';
+    const reply = 'Taking minutes. Say “TIA, that’s a wrap” when you’re done.';
     host(context, reply, 'Start taking minutes (host rule).');
     // v6.8.6.2 Gate B — scribe mode starts as capability `scribe.start` through the governed dispatcher (create, Run
     // freely: the v6.8.6.1 behavior). The phrase, the reply and its timing are unchanged.

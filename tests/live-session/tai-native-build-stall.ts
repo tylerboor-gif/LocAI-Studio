@@ -100,10 +100,11 @@ await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.bundle_id
   const val = (xml: string, key: string) => new RegExp(`<key>${key}</key>\\s*<true/>`).test(xml) ? 'true' : xml.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`))?.[1] ?? null;
   assert.equal(val(voice, 'CFBundleIdentifier'), 'local.locai.voice'); assert.equal(val(senses, 'CFBundleIdentifier'), 'local.locai.senses');
   for (const xml of [voice, senses]) { assert.equal(val(xml, 'LSUIElement'), 'true'); assert.equal(val(xml, 'CFBundleShortVersionString'), '6.8.5'); }
-  for (const key of ['NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription']) assert.match(val(voice, key) ?? '', /TAI/);
+  // Ty's 11-22 ruling (v6.8.8 decision 6): her permission prompts read TIA.
+  for (const key of ['NSMicrophoneUsageDescription', 'NSSpeechRecognitionUsageDescription']) assert.match(val(voice, key) ?? '', /\bTIA\b/);
   for (const key of ['NSCalendarsFullAccessUsageDescription', 'NSCalendarsWriteOnlyAccessUsageDescription', 'NSDesktopFolderUsageDescription', 'NSDocumentsFolderUsageDescription', 'NSDownloadsFolderUsageDescription', 'NSCameraUsageDescription']) assert.ok((val(senses, key) ?? '').length > 20, `${key} is written out`);
   // v6.8.5.1 Gate B (owner-approved): TAI may see one camera frame the owner chose and previewed; never in the background.
-  assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /Used only when you ask/); assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /you see it before TAI does/); assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /Never in the background/);
+  assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /Used only when you ask/); assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /you see it before TIA does/); assert.match(val(senses, 'NSCameraUsageDescription') ?? '', /Never in the background/);
   assert.equal(val(senses, 'NSMicrophoneUsageDescription'), null, 'Senses never asks for the microphone');
 });
 

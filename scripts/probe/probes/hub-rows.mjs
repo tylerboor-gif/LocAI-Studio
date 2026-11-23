@@ -52,6 +52,11 @@ export async function newestRow(ctx, suite, pick = () => true) {
   return read.rows.filter(r => pick(r.metrics)).at(-1) ?? null;
 }
 
+/** v6.8.8 Gate 0b (item 4): what was running in the longest freezes, as the page stored it beside the row's counts
+ *  (src/utils/perf/longTasks.ts). Passed on as the result's `freezes`; scripts/probe/receipt.mjs keeps only its fixed
+ *  shape (names and numbers) and only for probes marked "freezes" in the probe list. Nothing when the row has none. */
+export const freezesOf = row => (row?.freezes && typeof row.freezes === 'object' ? { freezes: row.freezes } : {});
+
 /** The common not-run answers, or null to carry on. */
 export function notRunOf(r) {
   if (r.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };

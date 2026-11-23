@@ -8,7 +8,7 @@ import { createAppleBrain, appleCatchUpDetail } from '../../src/utils/tai/brains
 import { createHybridBrain, type RouteDecision } from '../../src/utils/tai/brains/hybridBrain';
 import { withCloudLanes, resetCloudLaneReadinessForTests, KEPT_ON_MAC_NOTICE } from '../../src/utils/tai/brains/cloudLane';
 import { createTypedRouter } from '../../src/utils/tai/router/router';
-import { APPLE_EXIT_SENTINEL, APPLE_EXIT_LINE, preScreen, completeRequest, nonAnswer, clarifyingReply, createReplyGate } from '../../src/utils/tai/router/conversation';
+import { APPLE_EXIT_SENTINEL, APPLE_EXIT_LINE, followsQwen, staysWithThread, completeRequest, nonAnswer, clarifyingReply, createReplyGate } from '../../src/utils/tai/router/conversation';
 import { CLOUD_PREF_DEFAULTS, type CloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { LANE_SHORTCUTS, ShortcutRunError, type ShortcutRunResult } from '../../src/utils/tai/senses/shortcuts';
 import { autoEscalationAllowed, pccQuotaLine, readPccQuota, notePccEscalation, notePccQuotaError, looksLikeQuotaError, resetPccQuotaForTests, type PccQuota } from '../../src/utils/tai/brains/pccQuota';
@@ -25,7 +25,7 @@ const FOLLOW_UP = 'Like a minor key in a song.';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 interface RigOpts {
-  policy?: LocalBrainPolicy | null; arrangement?: 'parallel' | 'prescreen'; holdMs?: number;
+  policy?: LocalBrainPolicy | null; holdMs?: number;
   /** What Apple's model says to a prompt (streamed in pieces). */
   apple?: (prompt: string) => string | string[]; appleDelayMs?: number;
   /** The typed decision Apple's router model returns for a turn, and how long it takes. */
@@ -66,7 +66,7 @@ function rig(o: RigOpts = {}) {
   const route = createTypedRouter({ record: () => undefined, rules: async () => ({ rules: [], thresholds: {}, changes: [] }) as never,
     decide: async (text) => { decided.push(text); if (o.decideMs) await sleep(o.decideMs); return { values: o.decide ? o.decide(text) : LIGHT, ms: o.decideMs ?? 1 }; } });
   const hybrid = createHybridBrain({ qwen, apple: appleBrain, route, assists: false, ...(o.policy === null ? {} : { localBrain: () => o.policy ?? AUTO27 }),
-    arrangement: () => o.arrangement ?? 'parallel', ...(o.holdMs != null ? { decisionHoldMs: o.holdMs } : {}) });
+    ...(o.holdMs != null ? { decisionHoldMs: o.holdMs } : {}) });
   const prefs: CloudPrefs = { ...CLOUD_PREF_DEFAULTS, ...o.prefs };
   const quota: PccQuota = { basis: 'apple', level: 'plenty', resetAt: null, countToday: 0, at: Date.now(), ...o.quota };
   const brain = withCloudLanes(hybrid, { prefs: () => prefs, quota: async () => quota, readinessTtlMs: 0, bridgeDelayMs: 60_000,
@@ -93,19 +93,23 @@ function rig(o: RigOpts = {}) {
 const ready = async (o: RigOpts = {}) => { const r = rig(o); await r.hybrid.prepare!(new AbortController().signal); return r; };
 
 /* ── Ty's transcript, replayed ── */
-await provesAsync({ ...C, id: 'v6873.d1.transcript_replay_routes_and_carries', sourceRef: 'hybridBrain.respond → router.createTypedRouter (pre-screen flagged) → qwen.respond with the conversation' }, async () => {
+await provesAsync({ ...C, id: 'v6873.d1.transcript_replay_routes_and_carries', sourceRef: 'hybridBrain.respond → router.createTypedRouter (every unrecognised turn is decided) → qwen.respond with the conversation' }, async () => {
   const r = await ready({ decide: t => (/voice test/i.test(t) ? LIGHT : MUSIC), apple: () => 'Loud and clear.' });
   const one = await r.ask('Voice test');
   assert.equal(one.receipt.answeredBy, 'apple', 'a quick thing: Apple answers'); assert.equal(one.out, 'Loud and clear.');
   assert.deepEqual(one.receipt.answeredModel, { requested: 'apple-on-device', resolved: 'apple-on-device · macOS 27A1' }, 'the label names Apple, who answered');
   const two = await r.ask(QUESTION);
   assert.equal(two.receipt.answeredBy, 'qwen', 'the minor-key question routes to Qwen');
-  assert.equal(two.receipt.tier, 'apple-model'); assert.equal(two.receipt.intent, 'music-studio'); assert.equal(two.receipt.preScreen, 'question-word');
-  assert.equal(two.appleCalls, 1, "Apple's model was not asked to answer it (only turn one)");
+  assert.equal(two.receipt.tier, 'apple-model'); assert.equal(two.receipt.intent, 'music-studio');
+  // v6.8.8 P1b: no word list flags a turn any more; the typed decision judged it, and it is not a follow-up (Apple answered turn one).
+  assert.equal(two.receipt.preScreen, undefined); assert.equal(two.decided.length, 2, 'both turns took the typed decision');
+  assert.doesNotMatch(two.shown, /Loud and clear/, "nothing of the answer Apple began alongside the decision was shown");
   assert.match(two.out, /^Qwen explains: What about a minor chord progression/);
   assert.deepEqual(two.receipt.answeredModel, { requested: 'qwen3.5-4b', resolved: 'qwen3.5-4b-mlx' }, 'the label names Qwen, who answered');
   const three = await r.ask(FOLLOW_UP);
   assert.equal(three.receipt.answeredBy, 'qwen', 'a follow-up to a turn Qwen answered stays with Qwen'); assert.equal(three.receipt.preScreen, 'follow-up');
+  // P1b: the follow-up is read from state (Qwen answered the turn before) and still takes the decision, alongside Qwen's head start.
+  assert.equal(three.receipt.tier, 'apple-model'); assert.equal(three.decided.length, 3); assert.equal(three.receipt.headStart, 'adopted');
   const saw = r.qwenSaw.at(-1)!;
   assert.ok(saw.history.some(t => t.role === 'user' && t.text === QUESTION), 'the follow-up carries the question');
   assert.ok(saw.history.some(t => t.role === 'assistant' && /^Qwen explains: What about a minor chord progression/.test(t.generatedText)), 'and the answer it follows');
@@ -140,10 +144,20 @@ await provesAsync({ ...C, id: 'v6873.d1.deep_question_skips_qwen_and_quota_or_pr
   const deep = await ready({ decide: () => DEEP });
   const d = await deep.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
   assert.equal(d.receipt.answeredBy, 'cloud', 'deep: Qwen is skipped'); assert.equal(d.cloudRuns.length, 1);
-  // v6.8.7.4 D1.1: a flagged turn starts Qwen alongside the decision; the cloud answered, so that head start ended unheard.
-  assert.equal(d.receipt.headStart, 'dropped'); assert.doesNotMatch(d.shown, /Qwen explains/);
-  assert.ok(deep.qwenSaw.every(q => q.signal?.aborted), 'any Qwen request begun was cancelled');
+  // v6.8.8 P1b: on a turn that follows nothing of Qwen's, Apple's light answer is what starts alongside the decision; the
+  // cloud answered, so it ended unheard, and Qwen was never started.
+  assert.equal(d.receipt.headStart, undefined); assert.doesNotMatch(d.shown, /Qwen explains|Apple reply/);
+  assert.equal(deep.qwenSaw.length, 0, 'Qwen was not asked at all');
   await deep.close();
+  // v6.8.7.4 D1.1, by state since P1b: after a turn Qwen answered, Qwen starts alongside the decision; the cloud answered
+  // the deep follow-up, so that head start ended unheard.
+  const deepAfter = await ready({ decide: t => (/minor chord/.test(t) ? MUSIC : DEEP) });
+  await deepAfter.ask(QUESTION);
+  const d2 = await deepAfter.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
+  assert.equal(d2.receipt.answeredBy, 'cloud'); assert.equal(d2.cloudRuns.length, 1);
+  assert.equal(d2.receipt.headStart, 'dropped'); assert.doesNotMatch(d2.shown, /Qwen explains: Explain how/);
+  assert.ok(deepAfter.qwenSaw.length >= 1 && deepAfter.qwenSaw.slice(1).every(q => q.signal?.aborted), 'the Qwen request begun for the follow-up was cancelled');
+  await deepAfter.close();
   // Little left: TAI keeps the rest for "think harder" and says so on the receipt.
   const low = await ready({ decide: () => DEEP, quota: { level: 'low', resetAt: Date.now() + 3 * 86_400_000 } });
   const l = await low.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
@@ -155,10 +169,11 @@ await provesAsync({ ...C, id: 'v6873.d1.deep_question_skips_qwen_and_quota_or_pr
   const spent = await ready({ decide: () => DEEP, quota: { level: 'spent', resetAt: Date.now() + 86_400_000 } });
   const s = await spent.ask('Think harder: why is the sky blue?');
   assert.equal(s.cloudRuns.length, 0, 'the shortcut is not run when the quota is spent'); assert.match(s.shown, /^Apple's private cloud is used up until tomorrow, so here's my answer from this Mac\./);
-  // v6.8.7.4 D1.1: right after Qwen answered, a question is LocAI's follow-up rule (Qwen keeps the thread, no decision).
+  // v6.8.8 P1b: right after Qwen answered, the turn is a follow-up by state. It takes the typed decision alongside Qwen's
+  // head start (before P1b a word-list rule kept it with Qwen with no decision), and Qwen answers; the quota is spent, so nothing goes up.
   const s2 = await spent.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
-  assert.equal(s2.cloudRuns.length, 0); assert.equal(s2.receipt.answeredBy, 'qwen'); assert.equal(s2.receipt.tier, 'rules'); assert.equal(s2.receipt.preScreen, 'follow-up');
-  assert.equal(s2.decided.length, s.decided.length, 'no typed decision for the follow-up');
+  assert.equal(s2.cloudRuns.length, 0); assert.equal(s2.receipt.answeredBy, 'qwen'); assert.equal(s2.receipt.tier, 'apple-model'); assert.equal(s2.receipt.preScreen, 'follow-up');
+  assert.equal(s2.decided.length, s.decided.length + 1, 'the follow-up took one typed decision'); assert.equal(s2.receipt.headStart, 'adopted'); assert.match(s2.receipt.cloudHeld!, /used up/);
   await spent.close();
   const spentFresh = await ready({ decide: () => DEEP, quota: { level: 'spent', resetAt: Date.now() + 86_400_000 } });
   const s3 = await spentFresh.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
@@ -183,7 +198,7 @@ await provesAsync({ ...C, id: 'v6873.d1.deep_question_skips_qwen_and_quota_or_pr
 /* ── Apple's exit and the non-answer catch ── */
 await provesAsync({ ...C, id: 'v6873.d1.apple_exit_and_non_answers_are_caught_before_speech', sourceRef: 'hybridBrain.appleAnswer → conversation.createReplyGate; appleBrain prompt carries APPLE_EXIT_LINE' }, async () => {
   // The sentinel, streamed in pieces: never shown, Qwen answers, the receipt says Apple handed it up.
-  const exit = await ready({ arrangement: 'prescreen', apple: () => ['PASS_', 'TO_QWEN'] });
+  const exit = await ready({ apple: () => ['PASS_', 'TO_QWEN'] });
   const e = await exit.ask('Give me a rhyme for orange');
   assert.equal(e.receipt.answeredBy, 'apple-then-qwen'); assert.match(e.receipt.escalationReason!, /^Apple handed this question up/);
   assert.doesNotMatch(e.shown, /PASS_TO_QWEN|PASS_/, 'the sentinel is never shown or spoken'); assert.match(e.shown, /^Qwen explains/);
@@ -192,30 +207,30 @@ await provesAsync({ ...C, id: 'v6873.d1.apple_exit_and_non_answers_are_caught_be
   assert.deepEqual(e.receipt.answeredModel, { requested: 'qwen3.5-4b', resolved: 'qwen3.5-4b-mlx' }, 'labelled with the model that answered');
   await exit.close();
   // A clarifying question in reply to a complete question (what happened on 2026-11-13).
-  const clar = await ready({ arrangement: 'prescreen', apple: () => ['Are you asking about ', 'a specific song?'] });
+  const clar = await ready({ apple: () => ['Are you asking about ', 'a specific song?'] });
   const c = await clar.ask('Is a tomato a fruit or a vegetable in cooking');
   assert.equal(c.receipt.answeredBy, 'apple-then-qwen'); assert.match(c.receipt.escalationReason!, /was not an answer .* not shown or spoken/); assert.doesNotMatch(c.shown, /specific song/);
   await clar.close();
   // "Not sure what you mean" wording, cut off as soon as the first sentence is in.
-  const word = await ready({ arrangement: 'prescreen', apple: () => ["I'm not sure what you mean. ", 'Could you say more? ', 'Lots more text that is never generated.'], appleDelayMs: 2 });
+  const word = await ready({ apple: () => ["I'm not sure what you mean. ", 'Could you say more? ', 'Lots more text that is never generated.'], appleDelayMs: 2 });
   const w = await word.ask('Is a tomato a fruit or a vegetable in cooking');
   assert.equal(w.receipt.answeredBy, 'apple-then-qwen'); assert.deepEqual(w.receipt.nonAnswer, { by: 'apple', kind: 'wording' }); assert.deepEqual(w.appleAborted, [true], "Apple's generation was cancelled once caught");
   await word.close();
   // A request that truly lacks something may get one clarifying question; never two in a row.
-  const twice = await ready({ arrangement: 'prescreen', apple: () => 'Which reminder do you mean?' });
+  const twice = await ready({ apple: () => 'Which reminder do you mean?' });
   const first = await twice.ask('Remind me');
   assert.equal(first.receipt.answeredBy, 'apple', 'an incomplete request may be asked about'); assert.equal(first.shown, 'Which reminder do you mean?');
   const second = await twice.ask('The usual one');
   assert.equal(second.receipt.answeredBy, 'apple-then-qwen', 'a second clarifying question in a row is caught'); assert.deepEqual(second.receipt.nonAnswer, { by: 'apple', kind: 'clarifying-twice' });
   await twice.close();
   // A real answer streams through untouched, first sentence first.
-  const fine = await ready({ arrangement: 'prescreen', apple: () => ['Botanically a fruit. ', 'Cooks treat it as a vegetable.'] });
+  const fine = await ready({ apple: () => ['Botanically a fruit. ', 'Cooks treat it as a vegetable.'] });
   const f = await fine.ask('Is a tomato a fruit or a vegetable in cooking');
   assert.equal(f.receipt.answeredBy, 'apple'); assert.equal(f.shown, 'Botanically a fruit. Cooks treat it as a vegetable.');
   await fine.close();
 });
 
-/* ── The two arrangements ── */
+/* ── The decision alongside Apple's answer ── */
 await provesAsync({ ...C, id: 'v6873.d1.parallel_decision_holds_apples_first_words', sourceRef: 'hybridBrain.speculateApple + Promise.race(route, DECISION_HOLD_MS)' }, async () => {
   // The decision arrives inside the hold and says Qwen: Apple's answer is cancelled unspoken.
   const toQwen = await ready({ holdMs: 200, decideMs: 20, decide: () => MUSIC, apple: () => ['Apple ', 'would ', 'say ', 'this.'], appleDelayMs: 15 });
@@ -233,19 +248,22 @@ await provesAsync({ ...C, id: 'v6873.d1.parallel_decision_holds_apples_first_wor
   const l = await late.ask('Something short and odd');
   assert.equal(l.receipt.answeredBy, 'apple'); assert.equal(l.receipt.decisionLate, true); assert.match(l.receipt.reason!, /took longer than 20 ms/); assert.equal(l.shown, 'Quick answer.');
   await late.close();
-  // A recognized light turn takes no router model and no speculation under either arrangement.
+  // A recognized light turn takes no router model and no speculation.
   const sum = await ready({});
   const s = await sum.ask('What is 12 plus 30?');
   assert.equal(s.decided.length, 0); assert.equal(s.receipt.intent, 'math'); assert.equal(s.receipt.answeredBy, 'apple'); assert.doesNotMatch(s.applePrompts[0]!, /PASS_TO_QWEN/, 'simple turns are answered as before');
   await sum.close();
 });
 
-await provesAsync({ ...C, id: 'v6873.d1.prescreen_arrangement_and_owner_choices', sourceRef: 'hybridBrain (arrangement prescreen) + localBrainChoice (apple-first, qwen-first) + macOS 26 typed route' }, async () => {
-  const pre = await ready({ arrangement: 'prescreen', decide: () => MUSIC });
-  const light = await pre.ask('Something short and odd');
-  assert.equal(light.decided.length, 0, 'a clearly light turn goes straight to Apple: no router model'); assert.equal(light.receipt.answeredBy, 'apple'); assert.equal(light.receipt.arrangement, 'prescreen');
-  const flagged = await pre.ask(QUESTION);
-  assert.equal(flagged.decided.length, 1, 'a flagged turn is decided first'); assert.equal(flagged.receipt.answeredBy, 'qwen');
+// v6.8.8 P1b (item 3): the 'prescreen' arrangement is removed (a short turn no word list flagged went to Apple with no
+// decision). Every unrecognised turn takes the typed decision, whatever its wording or length.
+await provesAsync({ ...C, id: 'v6873.d1.every_unrecognised_turn_is_decided_and_owner_choices', sourceRef: 'hybridBrain (one typed decision per unrecognised turn) + localBrainChoice (apple-first, qwen-first) + macOS 26 typed route' }, async () => {
+  const pre = await ready({ decide: () => MUSIC });
+  const short = await pre.ask('Something short and odd');
+  assert.equal(short.decided.length, 1, 'a short turn with no question word is decided too'); assert.equal(short.receipt.answeredBy, 'qwen', 'and the decision, not its wording, says who answers'); assert.equal(short.receipt.arrangement, 'parallel');
+  assert.doesNotMatch(short.shown, /Apple reply/, "Apple's answer begun alongside was not shown");
+  const next = await pre.ask(QUESTION);
+  assert.equal(next.decided.length, 2, 'the turn after it is decided as well'); assert.equal(next.receipt.answeredBy, 'qwen');
   await pre.close();
   const appleFirst = await ready({ policy: { preference: 'apple-first', windowBasis: 'fallback' }, decide: () => MUSIC });
   const af = await appleFirst.ask(QUESTION);
@@ -273,7 +291,7 @@ await provesAsync({ ...C, id: 'v6873.d1.apple_follow_up_carries_the_last_exchang
   assert.ok(c.text.includes(QUESTION) && c.text.includes(long), 'the last question and answer are carried whole');
   assert.ok(c.supplied.includes('last-q') && c.supplied.includes('last-a')); assert.ok(c.partial.includes('old-q') && c.partial.includes('old-a'), 'older lines keep the per-line bound, reported as partial');
   // Through the brain: the manifest lists the earlier turns supplied and what Apple's own session retains.
-  const r = await ready({ arrangement: 'prescreen', apple: () => 'Yes, like that.' });
+  const r = await ready({ apple: () => 'Yes, like that.' });
   r.history.push(...history.slice(2));
   const t = await r.ask('Thanks, and briefly?');
   const m = t.receipt.contextManifest!;
@@ -295,13 +313,16 @@ proves({ ...C, id: 'v6873.d1.reply_label_follows_who_answered', sourceRef: 'sess
 });
 
 /* ── The deterministic pieces ── */
-proves({ ...C, id: 'v6873.d1.prescreen_and_non_answer_rules', sourceRef: 'router/conversation.ts preScreen, completeRequest, nonAnswer, clarifyingReply, createReplyGate' }, () => {
-  assert.deepEqual(preScreen(QUESTION), { flagged: true, why: 'question-word' });
-  assert.deepEqual(preScreen('Voice test'), { flagged: false });
-  assert.equal(preScreen('one two three four five six seven eight nine ten eleven twelve thirteen').why, 'long');
-  assert.equal(preScreen('That compressor setting').why, 'specialist');
-  assert.equal(preScreen('Like that one.', { previousAnsweredBy: 'qwen' }).why, 'follow-up'); assert.equal(preScreen('Like that one.', { previousAnsweredBy: 'apple' }).flagged, false);
+proves({ ...C, id: 'v6873.d1.state_rules_and_non_answer_rules', sourceRef: 'router/conversation.ts followsQwen, staysWithThread, completeRequest, nonAnswer, clarifyingReply, createReplyGate' }, () => {
+  // v6.8.8 P1b (item 3): the pre-screen's word lists are gone. A follow-up is read from who answered the turn before,
+  // and the thread stays with Qwen only on the conversation's state; neither reads the turn's words.
+  for (const by of ['qwen', 'apple-then-qwen', 'cloud']) assert.equal(followsQwen(by), true, by);
+  for (const by of ['apple', 'none', null, undefined]) assert.equal(followsQwen(by), false, String(by));
+  assert.equal(staysWithThread({}), false); assert.equal(staysWithThread({ continues: true }), true); assert.equal(staysWithThread({ previousCutShort: true }), true); assert.equal(staysWithThread({ previousAsked: true }), true);
   assert.equal(completeRequest(QUESTION), true); assert.equal(completeRequest('Voice test'), false); assert.equal(completeRequest('Remind me'), false);
+  // Grammar only: an opener or a question mark makes a request complete; a question word in mid-sentence no longer does.
+  assert.equal(completeRequest('Tell me about the minor key in a song'), true); assert.equal(completeRequest('That compressor setting sounds off to me?'), true);
+  assert.equal(completeRequest('I would like to know how a compressor works'), false);
   assert.equal(clarifyingReply('Which one? The red or the blue?'), true); assert.equal(clarifyingReply('The red one. Want more?'), false);
   assert.equal(nonAnswer(QUESTION, 'Could you clarify what you mean by sad?')?.kind, 'wording');
   assert.equal(nonAnswer(QUESTION, 'Do you mean in pop music or in classical?')?.kind, 'clarifying');

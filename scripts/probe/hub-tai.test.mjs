@@ -46,7 +46,8 @@ for (const [name, part, pass] of [['start', start, 'STARTED_AND_TAI_PRESSED_GO']
     const r = await part.run(c);
     assert.deepEqual([r.status, r.code], ['pass', pass]);
     assert.equal(asked.length, 1, 'one instruction, one y'); assert.ok(asked[0].startsWith(part.ASK));
-    assert.match(asked[0], /TAI › Today › What TAI is working on/, 'the full path to the row');
+    // Ty's 11-22 ruling (v6.8.8 decision 6): the path to her space reads TIA.
+    assert.match(asked[0], /TIA › Today › What TIA is working on/, 'the full path to the row');
     assert.match(said[0], /Expected owner time/, 'owner time stated at the top');
     assert.ok(numbersAndFlags(r.metrics), 'numbers and flags only');
     assert.deepEqual(LAG.map(k => r.metrics[k]), [5, 1, 1, 0, 2, 0, 0, 1, 240], 'openWorst with each kind, and launcherWaitWorstMs');

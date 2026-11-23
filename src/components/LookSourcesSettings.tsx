@@ -1,5 +1,5 @@
 // ── LookSourcesSettings.tsx (v6.8.6.6, after Owner Checkpoint A) ─────────────────────────────────────────────────────
-// Where TAI looks: the camera for "look at my desk", the camera and display for an ordinary look. Ty: the picker was
+// Where TIA looks: the camera for "look at my desk", the camera and display for an ordinary look. Ty: the picker was
 // buried in Diagnostics; it lives in Test Lab → Native capabilities, beside the camera and screen senses, built from the
 // shared Select and SettingRow blocks. Diagnostics keeps a read-only line pointing here.
 // Choosing a source is a default, never a permission: macOS access and each look's own capture grant still apply.
@@ -16,10 +16,10 @@ const usePreferred = (kind: LookPreferenceKind) => useSyncExternalStore(subscrib
 export function deskOrderWords(chosen: LookPreferredTarget | null, cameras: CameraInfo[] | null): string {
   const deskView = cameras?.find(c => c.kind === 'desk-view');
   const first = deskView ? `${deskView.label}, which is offered now` : 'Desk View from your iPhone, when it is offered';
-  if (!chosen) return `TAI uses ${first}. Otherwise TAI tells you and captures nothing; it never switches to your webcam on its own.`;
-  if (deskView && chosen.id === deskView.id) return `TAI uses ${deskView.label}. Otherwise TAI tells you and captures nothing.`;
+  if (!chosen) return `TIA uses ${first}. Otherwise TIA tells you and captures nothing; it never switches to your webcam on its own.`;
+  if (deskView && chosen.id === deskView.id) return `TIA uses ${deskView.label}. Otherwise TIA tells you and captures nothing.`;
   const missing = !!cameras && !cameras.some(c => c.id === chosen.id);
-  return `TAI uses ${first}; when it isn't, ${chosen.label}${missing ? ' (not connected now)' : ''}. If neither is there, TAI tells you and captures nothing.`;
+  return `TIA uses ${first}; when it isn't, ${chosen.label}${missing ? ' (not connected now)' : ''}. If neither is there, TIA tells you and captures nothing.`;
 }
 
 export function LookSourcesSettings() {
@@ -42,17 +42,17 @@ export function LookSourcesSettings() {
 
   return (
     <Surface level={2} as="article" data-look-sources aria-labelledby="look-sources-h">
-      <SurfaceHead id="look-sources-h" level={4} title="Where TAI looks"
-        help="Which camera or display TAI uses when you ask him to look without naming one. Listing devices captures nothing."
+      <SurfaceHead id="look-sources-h" level={4} title="Where TIA looks"
+        help="Which camera or display TIA uses when you ask her to look without naming one. Listing devices captures nothing."
         actions={<Button size="sm" variant="quiet" disabled={cams.loading} onClick={list}>{cams.loading ? 'Listing…' : 'List again'}</Button>} />
       <SettingRow label="Desk look camera" data-look-source-row="desk"
         help={<span data-look-desk-order>{deskOrderWords(desk, cams.cameras)}</span>}
         control={control('desk', desk, cams.cameras, cameraOptions('Desk View only'), 'Desk look camera')} />
       <SettingRow label="Camera for other looks" data-look-source-row="camera"
-        help={camera ? `Uses ${camera.label}${missing(camera, cams.cameras) ? ', which isn\'t connected now: TAI will ask, not switch' : ''}.` : 'TAI asks which camera when there is more than one.'}
+        help={camera ? `Uses ${camera.label}${missing(camera, cams.cameras) ? ', which isn\'t connected now: TIA will ask, not switch' : ''}.` : 'TIA asks which camera when there is more than one.'}
         control={control('camera', camera, cams.cameras, cameraOptions('Ask each time'), 'Camera for other looks')} />
       <SettingRow label="Display" data-look-source-row="screen"
-        help={display ? `Uses ${display.label}${missing(display, displays) ? ', which isn\'t connected now: TAI will ask, not switch' : ''}.` : 'TAI asks which display when there is more than one.'}
+        help={display ? `Uses ${display.label}${missing(display, displays) ? ', which isn\'t connected now: TIA will ask, not switch' : ''}.` : 'TIA asks which display when there is more than one.'}
         control={control('screen', display, displays, [{ value: '', label: 'Ask each time' }, ...(displays ?? []).map(d => ({ value: d.id, label: d.label }))], 'Display')} />
       {cams.cameras && <p className="ui-note" data-look-camera-count>{cams.cameras.length ? `${cams.cameras.length} camera${cams.cameras.length === 1 ? '' : 's'} connected: ${cams.cameras.map(c => c.label).join(', ')}.` : 'This Mac reported no camera.'}</p>}
       {(cams.error || displayError) && <p role="alert" className="ui-alert">{cams.error ?? displayError}</p>}

@@ -1,6 +1,10 @@
 // ── router/intents.ts (v6.8.5 M5) — the typed decision Apple's model makes for every turn ──
 // Shared by the router, the Apple probe, the benchmark suites and the launcher's adaptation rules.
-export const ROUTER_VERSION = 1;
+import { PERSONA_RECORD } from '../personaRecord';
+/* v6.8.8 P1b (item 2): version 2. The needs_fresh_information description changed (below), so decisions and benchmark
+   results are not comparable with version 1. v6.8.8 Gate A2: version 3. The instructions name her "Tia" (A2-2) and the
+   schema gains about_ty (A2-3); the check-up's routing datasets carry the same router. */
+export const ROUTER_VERSION = 3;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -10,25 +14,79 @@ export type Intent = typeof INTENTS[number];
 export const DEFAULT_FAST_SET: readonly Intent[] = Object.freeze(['small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help']);
 export const REASONING_DEPTHS = Object.freeze(['light', 'moderate', 'deep'] as const);
 
+/* v6.8.8 Gate A2 (A2-3): the field that says a question is about Ty himself, with Ty's wording (11-22; the probe's
+   ABOUT_TY_CANDIDATE_DESCRIPTION with her name as A2-2 writes it). Measured on 45dc48a2 (afm3-about-ty, three samples):
+   15/18 about Ty (misses only "What is my sister's name?"), 15/15 not about Ty, fresh 15/15 and stale 18/18 unchanged. */
+export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
+  description: `True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about ${PERSONA_RECORD.spokenName}.` } as const);
+
 /** The runtime schema sent to Apple's model (DynamicGenerationSchema): no fractional ordinals, no invented choices. */
+/* v6.8.8 P1b (item 2): needs_fresh_information. Cause: the description named "current events, today, prices, weather or
+   live data", and Apple's decision read "the latest ChatGPT models" as not fresh (Ty's tai-mwqt6quq turn 1). Measured on
+   Ty's Mac (afm-3 on d41f15ae, part afm3-fresh-field, 12 questions, 3 samples each): the old description 15 of 18 fresh
+   right and 18 of 18 not-fresh right; this one 18 of 18 and 18 of 18. Adopted word for word. */
 export const ROUTER_SCHEMA = Object.freeze({
   name: 'TaiTurnRoute',
   fields: [
-    { name: 'intent', kind: 'enum', choices: [...INTENTS], description: 'What the owner wants. Use unknown when unsure.' },
+    { name: 'intent', kind: 'enum', choices: [...INTENTS], description: 'What Ty wants. Use unknown when unsure.' },
     { name: 'fast_lane_ok', kind: 'boolean', description: 'True only if a short, direct answer from a small on-device model is enough.' },
-    { name: 'needs_fresh_information', kind: 'boolean', description: 'True if the answer depends on current events, today, prices, weather or live data.' },
+    { name: 'needs_fresh_information', kind: 'boolean', description: 'True if a correct answer could have changed since you were trained: the latest or current version or release of anything, recent events and news, who holds a role now, prices, schedules, weather or live data.' },
     { name: 'reasoning_depth', kind: 'enum', choices: [...REASONING_DEPTHS], description: 'How much careful thought the answer needs.' },
     { name: 'needs_frontier', kind: 'boolean', description: 'True if only a frontier cloud model could answer well.' },
+    // Gate A2 (A2-3): last, as measured. The desk's and the Hub's fields come after it when those are live.
+    ABOUT_TY_FIELD,
   ],
 } as const);
 
-export const ROUTER_INSTRUCTIONS = "You classify one message the owner said to TAI, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one.";
+/* v6.8.8 Gate A2 (A2-2). Where the decision's text names her it writes "Tia", her spoken name read from the persona record
+   (a proper noun), not the abbreviation "TIA" (Ty, 11-22). Cause looked at: Ty's afm3-about-ty receipt on 45dc48a2 (issue
+   #101, comment 7083375377): "What can you tell me about the latest ChatGPT models?" was declined 3/3 under Permissive and
+   3/3 under Default with the app's own schema; it decided on 245a4f8, and between the two the router's text changed only
+   by names ("the owner said to TAI" became "Ty said to TIA"). Probe part afm3-about-ty asks that question under the text
+   naming "TIA", naming "Tia" and naming nobody (`routerInstructionsNaming(null)`), so which one decides is measured, not
+   assumed. Ty stays Ty. */
+const ROUTER_INSTRUCTIONS_REST = 'Return only the fields asked for. Do not answer the message. Choose intent "unknown" when unsure; never guess a different one.';
+/** The decision's instructions naming the assistant `name`, or naming nobody (null). The app sends her spoken name. */
+export function routerInstructionsNaming(name: string | null): string {
+  return name ? `You classify one message Ty said to ${name}, LocAI's assistant. ${ROUTER_INSTRUCTIONS_REST}` : `You classify one message said to LocAI's assistant. ${ROUTER_INSTRUCTIONS_REST}`;
+}
+export const ROUTER_INSTRUCTIONS = routerInstructionsNaming(PERSONA_RECORD.spokenName);
 
-/* v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and the owner lets TAI see the desk, the same decision gains
+/* v6.8.8 close (F2). Cause: typed "go ahead and do that", straight after Qwen offered "We could check the web if you want
+   the freshest updates", was judged on its own words (intent unknown, needs_fresh_information false), so nothing was
+   looked up. The turn was marked a follow-up (hybridBrain.ts: Qwen answered the turn before), but that mark only chose
+   who started alongside the decision; the decision itself was given the message alone. The locked plan (Block U item 1)
+   says a continued turn is judged with the exchange it continues. A follow-up's decision is now asked with that exchange
+   (his turn before and her reply to it) ahead of the message, each part bounded; every other turn's input is the message
+   alone, exactly as before. The instructions and the schema are unchanged (router version 3; the two routing datasets
+   carry the same router), so this is the decision's input, not its text. No word decides anything here. */
+/** The exchange a follow-up continues: what Ty said in the turn before, and what she replied (as delivered). */
+export interface DecisionExchange { said: string; reply: string }
+/** The most of each part the decision is given: his turn from its start, her reply from its end (an offer or a question
+ *  closes a reply). */
+export const DECISION_EXCHANGE_LIMITS = Object.freeze({ said: 300, reply: 500 });
+const clip = (t: string, n: number, keep: 'start' | 'end') => {
+  const s = t.replace(/\s+/g, ' ').trim();
+  if (s.length <= n) return s;
+  return keep === 'start' ? `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : `…${s.slice(s.length - n + 1).replace(/^\S*\s+/, '')}`;
+};
+/** The exchange, bounded. Null when there is no reply to continue. */
+export function boundedExchange(said: string, reply: string): DecisionExchange | null {
+  const r = clip(reply, DECISION_EXCHANGE_LIMITS.reply, 'end');
+  return r ? { said: clip(said, DECISION_EXCHANGE_LIMITS.said, 'start'), reply: r } : null;
+}
+/** What the decision is asked to classify: the message, after the exchange it continues when there is one. */
+export function decisionPrompt(message: string, exchange?: DecisionExchange | null): string {
+  if (!exchange) return message;
+  const him = PERSONA_RECORD.boss.name, her = PERSONA_RECORD.spokenName;
+  return `The message continues this exchange (context only):\n${exchange.said ? `${him} said: ${exchange.said}\n` : ''}${her} replied: ${exchange.reply}\n\nThe message: ${message}`;
+}
+
+/* v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and Ty lets TAI see the desk, the same decision gains
  * one field, and its instructions carry the desk's fact (senses/deskSense.ts deskFactLine). With the desk off the
  * schema and the instructions are exactly the ones above. */
 export const DESK_LOOK_FIELD = Object.freeze({ name: 'needs_desk_look', kind: 'enum', choices: ['none', 'object', 'desk'],
-  description: 'Does answering need a picture from the desk camera? object: the message is about the one object the owner is pointing at or holding. desk: it is about the things on the desk in general (which one, where, where to start, what is there). none: anything else, including questions the desk has nothing to do with.' } as const);
+  description: 'Does answering need a picture from the desk camera? object: the message is about the one object Ty is pointing at or holding. desk: it is about the things on the desk in general (which one, where, where to start, what is there). none: anything else, including questions the desk has nothing to do with.' } as const);
 export const DESK_ROUTER_SCHEMA = Object.freeze({ name: ROUTER_SCHEMA.name, fields: [...ROUTER_SCHEMA.fields, DESK_LOOK_FIELD] } as const);
 export const deskRouterInstructions = (factLine: string) => `${ROUTER_INSTRUCTIONS} ${factLine} Set needs_desk_look to "none" unless the message is about those objects or the desk.`;
 /** The desk field of a typed decision: one of its three choices, or none for anything else. */
@@ -42,11 +100,11 @@ export function deskLookOf(values: unknown): 'none' | 'object' | 'desk' { const 
  * instructions are exactly the ones above. Rules only guard afterwards (the switch, the limits). */
 export const WORK_SIZES = Object.freeze(['reply', 'job'] as const);
 export const WORK_SIZE_FIELD = Object.freeze({ name: 'work_size', kind: 'enum', choices: [...WORK_SIZES],
-  description: 'How much work does the message ask for? reply: it can be answered here, in one reply: a question, a fact or a lookup, a sum, advice, an explanation, a summary, a short piece of writing, or anything about the owner’s own calendar, files or settings. job: it asks for something to be made that takes a crew real work: several steps, one or more files, a program, a page or a document built and checked, minutes of work rather than seconds. When unsure, reply.' } as const);
+  description: 'How much work does the message ask for? reply: it can be answered here, in one reply: a question, a fact or a lookup, a sum, advice, an explanation, a summary, a short piece of writing, or anything about Ty’s own calendar, files or settings. job: it asks for something to be made that takes a crew real work: several steps, one or more files, a program, a page or a document built and checked, minutes of work rather than seconds. When unsure, reply.' } as const);
 export const HUB_REQUESTS = Object.freeze(['none', 'report', 'answer', 'stop', 'decide'] as const);
 export const HUB_JOB_CHOICES = Object.freeze(['none', '1', '2', '3', '4'] as const);
 export const HUB_REQUEST_FIELD = Object.freeze({ name: 'hub_request', kind: 'enum', choices: [...HUB_REQUESTS],
-  description: 'Is the message about one of the Hub jobs listed in the instructions? report: it asks how that job is going or what it found. answer: it is the owner’s answer to the question that job is waiting on. stop: it asks to stop that job. decide: it asks TAI to accept the job’s result or send it back, raise a spending limit, or approve something the job is waiting on. none: anything else, including every message when no listed job fits.' } as const);
+  description: `Is the message about one of the Hub jobs listed in the instructions? report: it asks how that job is going or what it found. answer: it is Ty’s answer to the question that job is waiting on. stop: it asks to stop that job. decide: it asks ${PERSONA_RECORD.spokenName} to accept the job’s result or send it back, raise a spending limit, or approve something the job is waiting on. none: anything else, including every message when no listed job fits.` } as const);
 export const HUB_JOB_FIELD = Object.freeze({ name: 'hub_job', kind: 'enum', choices: [...HUB_JOB_CHOICES], description: 'The number of the listed Hub job the message is about; none when hub_request is none or it is not clear which.' } as const);
 /** The schema with the Hub's fields (and the desk's, when the desk is live too). `jobs`: TAI has Hub jobs listed in the fact line. */
 export function hubRouterSchema(o: { desk?: boolean; jobs?: boolean }) {
@@ -63,7 +121,9 @@ export function hubFieldsOf(values: unknown): { workSize: 'reply' | 'job'; hubRe
   return { workSize, hubRequest, hubJob: hubRequest !== 'none' && Number.isInteger(n) && n >= 1 && n <= 4 ? n : null };
 }
 
-export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean }
+/** `about_ty` (Gate A2): Apple's schema-constrained output always carries it; a decision without it (a fixture, an older
+ *  record) reads as not about Ty, which is the old behaviour of every escalation. */
+export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean; about_ty?: boolean }
 
 /** Strict validation of a typed decision. Apple's schema-constrained output should always pass; a fixture or a
  *  future model that does not is caught here, never trusted. */
@@ -72,5 +132,6 @@ export function validateTypedRoute(v: unknown): { ok: true; value: TypedRoute } 
   if (!(INTENTS as readonly string[]).includes(String(o.intent))) problems.push(`intent "${String(o.intent)}" is not a choice`);
   for (const b of ['fast_lane_ok', 'needs_fresh_information', 'needs_frontier']) if (typeof o[b] !== 'boolean') problems.push(`${b} is not a boolean`);
   if (!(REASONING_DEPTHS as readonly string[]).includes(String(o.reasoning_depth))) problems.push(`reasoning_depth "${String(o.reasoning_depth)}" is not an ordinal level`);
+  if (o.about_ty !== undefined && typeof o.about_ty !== 'boolean') problems.push('about_ty is not a boolean');
   return problems.length ? { ok: false, problems } : { ok: true, value: o as unknown as TypedRoute };
 }

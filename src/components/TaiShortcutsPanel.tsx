@@ -50,7 +50,7 @@ export function TaiToolCardEditor({ shortcut, others, onDone }: { shortcut: Know
     {group('output')}
     {group('effect')}
     {d.effect === 'spend' && <p className="tai-toolcard-note" data-tai-toolcard-spend>{EFFECT_CHIP.spend.note}</p>}
-    <label className="tai-toolcard-field"><span className="tai-toolcard-label">One line for TAI (optional)</span><input type="text" maxLength={200} value={d.description ?? ''} placeholder="What it does, in a few words" onChange={e => setD(x => ({ ...x, description: e.target.value || undefined }))} /></label>
+    <label className="tai-toolcard-field"><span className="tai-toolcard-label">One line for TIA (optional)</span><input type="text" maxLength={200} value={d.description ?? ''} placeholder="What it does, in a few words" onChange={e => setD(x => ({ ...x, description: e.target.value || undefined }))} /></label>
     {d.effect !== 'read' && d.effect !== 'spend' && <label className="tai-toolcard-field"><span className="tai-toolcard-label">Check it with (optional)</span>
       <select value={d.verifyWith?.shortcut ?? ''} onChange={e => setD(x => ({ ...x, verifyWith: e.target.value ? { shortcut: e.target.value, expect: x.verifyWith?.expect ?? 'non-empty' } : undefined }))} disabled={!verifiers.length} title={verifiers.length ? undefined : 'Needs another approved shortcut whose tool details say it only looks something up'}>
         <option value="">{verifiers.length ? 'No check' : 'No read shortcut to check with yet'}</option>
@@ -72,7 +72,7 @@ export function TaiShortcutsPanel() {
   // Approving a shortcut that has no tool card asks the three questions right there.
   const approve = (s: KnownShortcut, v: ShortcutApproval | null) => { setShortcutApproval(s.name, v); if (v && !s.card) setEditing(s.name); };
   const refresh = async () => { setBusy(true); setLast(await discoverTaiShortcuts()); setBusy(false); };
-  // Rendering reads nothing (the panel lives in the rail): the folder is checked on Refresh, or when TAI is asked to run one.
+  // Rendering reads nothing (the panel lives in the rail): the folder is checked on Refresh, or when TIA is asked to run one.
   const open = async (name?: string) => { try { await openShortcut(name); setNote(''); } catch (e) { setNote(`Shortcuts could not be opened: ${String((e as Error).message ?? e).slice(0, 120)}`); } };
   const folder = busy ? { label: 'Checking…', state: 'checking' } : last && !last.ok ? { label: 'Unavailable', state: 'unavailable' } : (last?.folderMissing ?? doc.folderMissing) ? { label: 'No TAI folder', state: 'not-set-up' } : doc.listedAt ? { label: 'TAI folder found', state: 'ready' } : { label: 'Not checked', state: 'unknown' };
   return <section className="tai-shortcuts" aria-labelledby="tai-shortcuts-h" data-tai-shortcuts>
@@ -83,7 +83,7 @@ export function TaiShortcutsPanel() {
       <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void open()}>Open in Shortcuts</button>
     </header>
     {last && !last.ok && <p className="tai-fine" role="status">{last.error}</p>}
-    {(last?.folderMissing ?? doc.folderMissing) && <p className="tai-fine">Make a folder named TAI in the Shortcuts app and put the shortcuts TAI may use in it.</p>}
+    {(last?.folderMissing ?? doc.folderMissing) && <p className="tai-fine">Make a folder named TAI in the Shortcuts app and put the shortcuts TIA may use in it.</p>}
     <ul className="tai-shortcut-list" aria-label="TAI’s reserved shortcuts">
       {([...(Object.entries(LANE_SHORTCUTS) as Array<[string, string]>).map(([lane, name]) => ({ name, key: lane, role: lane === 'macgpt' ? 'MacGPT brain' : 'Apple Cloud brain' })),
         { name: NOTES_SHORTCUT, key: 'notes', role: 'Saves to Apple Notes' }, { name: READ_NOTE_SHORTCUT, key: 'read-note', role: 'Checks saved notes' }]).map(r => {
@@ -114,7 +114,7 @@ export function TaiShortcutsPanel() {
             </div>}
         {!s.missing && s.approval && (s.card
           ? <button type="button" className="tai-chip tai-toolcard-chip" data-effect={s.card.effect} data-tai-toolcard-effect={s.card.effect} title={`${EFFECT_CHIP[s.card.effect].note} Edit tool details`} onClick={() => setEditing(editing === s.name ? null : s.name)}>{EFFECT_CHIP[s.card.effect].label}</button>
-          : editing !== s.name && <button type="button" className="locai-pill" data-tai-add-tool-details={s.name} title="Until you add them, TAI asks before every run" onClick={() => setEditing(s.name)}>Add tool details</button>)}
+          : editing !== s.name && <button type="button" className="locai-pill" data-tai-add-tool-details={s.name} title="Until you add them, TIA asks before every run" onClick={() => setEditing(s.name)}>Add tool details</button>)}
         {editing === s.name && !s.missing && <TaiToolCardEditor shortcut={s} others={doc.shortcuts} onDone={() => setEditing(null)} />}
       </li>; })}
     </ul>}

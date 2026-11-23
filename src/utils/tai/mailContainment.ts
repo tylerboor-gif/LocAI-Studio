@@ -2,7 +2,7 @@
 // The whole-conversation block was replaced by turn-level restrictions that follow the data into every off-device request
 // (cloudSafeHistory). What remains here is detection only.
 //
-// When TAI quotes an excerpt of a mail, that excerpt becomes part of the conversation history, and a later cloud request
+// When TIA quotes an excerpt of a mail, that excerpt becomes part of the conversation history, and a later cloud request
 // (Apple Cloud, MacGPT, a recipe) would carry the history out of the Mac. So: any conversation that contains a turn marked
 // `mailDerived` is local-only. Every cloud lane is blocked, Private Cloud Compute included, and the owner sees one line.
 // The mark is set by the host when it quotes mail, never inferred from text. The full fix (taint tracking beyond whole

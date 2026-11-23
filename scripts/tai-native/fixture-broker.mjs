@@ -12,7 +12,8 @@
 //   screen-denied (M6 senses, fixture-senses.mjs)
 import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { createSensesTwins } from './fixture-senses.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
@@ -82,7 +83,9 @@ function endYield(outcome) {
 let ambient = null;
 const ambientTotals = {};   // LocAI Voice keeps these across arms (AmbientTotals)
 const TAI_SPELLINGS = new Set(['tai', 'tie', 'thai', 'tye', 'tay']);
-const ambientWords = (t) => String(t).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).map(w => (TAI_SPELLINGS.has(w) ? 'tai' : w));
+const TIA_SPELLINGS = new Set(['tia']);   // v6.8.8 Gate T (item 8): twin of AmbientEngine.tiaSpellings (the persona record's spellings)
+const NAME_SPELLINGS = new Set([...TAI_SPELLINGS, ...TIA_SPELLINGS]);
+const ambientWords = (t) => String(t).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).map(w => (TAI_SPELLINGS.has(w) ? 'tai' : TIA_SPELLINGS.has(w) ? 'tia' : w));
 function ambientWake(text, phrases) {
   const w = ambientWords(text);
   for (const p of [...phrases].sort((a, b) => b.length - a.length)) {
@@ -97,11 +100,18 @@ function ambientRejection(text) {
   if (!w.length) return 'empty';
   const greeted = ['hey', 'hi', 'hay', 'hello', 'okay', 'ok', 'a'].includes(w[0]), head = greeted ? w.slice(1) : w, first = head[0] ?? '';
   if (first === 'ty') return greeted ? 'greeting-then-ty' : 'ty-first';
-  if (TAI_SPELLINGS.has(first)) return greeted ? 'greeting-then-tai-unmatched' : 'tai-not-standalone';
+  if (NAME_SPELLINGS.has(first)) return greeted ? 'greeting-then-tai-unmatched' : 'tai-not-standalone';
   if (head.length >= 3 && head[0] === 't' && head[1] === 'a' && head[2] === 'i') return 'spelled-letters';
   if (['haiti', 'heytai', 'heytie'].includes(w[0])) return 'fused-greeting';
-  if (w.slice(1).some(x => TAI_SPELLINGS.has(x) || x === 'ty')) return 'tai-or-ty-later';
+  if (w.slice(1).some(x => NAME_SPELLINGS.has(x) || x === 'ty')) return 'tai-or-ty-later';
   return greeted ? 'greeting-then-other' : 'no-wake-word';
+}
+/** Twin of AmbientEngine.wakeTestStub: the first letters of the word where the name was expected; never a whole word. */
+function wakeTestStub(text) {
+  const w = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (!w.length) return { stub: '', greeted: false };
+  const greeted = ['hey', 'hi', 'hay', 'hello', 'okay', 'ok', 'a'].includes(w[0]) && w.length > 1, word = greeted ? w[1] : w[0];
+  return { stub: word.slice(0, Math.min(2, Math.max(0, word.length - 1))), greeted };
 }
 const ambientBucket = (n) => (n <= 3 ? '1-3' : n <= 10 ? '4-10' : n <= 30 ? '11-30' : '31+');
 /* v6.8.5 Gate B — twin of VoiceTurnEngine's reply-scoped barge-in and its scalar counters. */
@@ -152,7 +162,7 @@ const scribeWords = (t) => String(t).toLowerCase().split(/[^a-z0-9]+/).filter(Bo
 let scribe = null;
 const SCRIBE_LEAD = new Set(['all', 'right', 'alright', 'okay', 'ok', 'so', 'um', 'uh', 'well', 'hey']);
 function scribeRest(text) {
-  let n = ambientWake(text, [['hey', 'tai'], ['tai']]), w = scribeWords(text).map(x => (TAI_SPELLINGS.has(x) ? 'tai' : x));
+  let n = ambientWake(text, [['hey', 'tai'], ['tai']]), w = scribeWords(text).map(x => (NAME_SPELLINGS.has(x) ? 'tai' : x));
   if (!n) { while (w.length && SCRIBE_LEAD.has(w[0])) w.shift(); if (w[0] === 'tai' || w[0] === 'ty') n = 1; }   // "All right, Thai that's a wrap"
   w = w.slice(n);
   while (w.length && ['please', 'thanks', 'now', 'tai'].includes(w.at(-1))) w.pop();
@@ -222,9 +232,12 @@ const voice = {
         /* Round 5 twin of resolveCaptureRoute: the preferred microphone that IS the system default uses the default path. */
         const sysDefault = inputs.find(i => i.isDefault)?.uid ?? null;
         const route = !requested ? 'system-default' : !found ? 'system-default' : found.uid === sysDefault ? 'preferred-is-default' : 'explicit';
-        const vpRequested = c.voiceProcessing === true, overrides = vpRequested && !!chosenInput && behave.has('mic-vp-override');
-        voiceProcessingOn = vpRequested && !overrides;
-        playbackRoute = c.playbackRoute === 'listening' ? 'listening' : 'separate';
+        /* v6.8.8 A2-5 twin of the LocAI Voice contract: echo cancellation listens through the Mac's input, so with a mic
+           chosen by name that is not the Mac's input (route "explicit") voice processing is not turned on and the capture
+           says why with a code; with the Mac's input or System default it turns on. No `overridesDevice` any more. */
+        const vpRequested = c.voiceProcessing === true, notMacInput = vpRequested && route === 'explicit';
+        voiceProcessingOn = vpRequested && !notMacInput;
+        playbackRoute = c.playbackRoute === 'listening' || c.playbackRoute === 'separate' ? c.playbackRoute : 'follow-voice-processing';   // v6.8.8 close (F12): no route asked → she follows the capture
         const actual = chosenInput ?? sysDefault ?? 'fixture-usb-interface';
         /* Owner-Mac round 3 twin: `mic-iphone-silent` — the iPhone microphone opens but no audio reaches the recognizer;
            LocAI Voice says so (input-silent) instead of a silent session. */
@@ -234,8 +247,8 @@ const voice = {
         captureRoute = route;
         capturing = true; voiceEvent('permission', { microphone: 'granted' }); voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US',
           input: { requested, uid: actual, name: inputs.find(i => i.uid === actual)?.name ?? null, reason: requested ? (found ? 'selected' : 'not-available') : 'system-default', route, error: null, systemDefault: route !== 'explicit' },
-          voiceProcessing: { requested: vpRequested, enabled: voiceProcessingOn, ...(overrides ? { overridesDevice: true, reason: 'Echo cancellation replaced the chosen microphone on this Mac, so this combination is not used.' } : {}) } });
-        if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
+          voiceProcessing: { requested: vpRequested, enabled: voiceProcessingOn, ...(notMacInput ? { notEnabledReason: 'chosen-mic-not-mac-input' } : {}) } });
+        if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {}, wakeTest: c.ambient.wakeTest === true }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true, wakeTest: ambient.wakeTest }); }
         break;
       }
       case 'scribeStart': {
@@ -288,7 +301,7 @@ const voice = {
         // v6.8.6.4 Gate 6, twin of Speaker: the engine that synthesized the audio, and the route it played through
         // (listening only while voice processing is on, as in VoiceModule.ensureGenEngine).
         voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: c.engine === 'pocket' ? 'pocket-tts' : 'qwen3-tts', voiceLabel: c.engine === 'pocket' ? 'Kyutai Pocket TTS' : 'Qwen3-TTS', generated: true, speed: typeof c.speed === 'number' ? Math.max(0.75, Math.min(1.5, c.speed)) : 1,
-          playbackRoute: playbackRoute === 'listening' && voiceProcessingOn ? 'listening' : 'separate', routeRequested: playbackRoute,
+          playbackRoute: playbackRoute !== 'separate' && voiceProcessingOn ? 'listening' : 'separate', routeRequested: playbackRoute,
           routeRefused: playbackRoute === 'listening' && !voiceProcessingOn ? 'voice-processing-off' : null });
         speaking.timer = setTimeout(step, wordMs); break;
       }
@@ -313,7 +326,15 @@ const voice = {
         capture: capturing ? { route: captureRoute, recoveries: silentInput ? 1 : 0, reroutes: 0, streaming: !silentInput, requestedUID: chosenInput, bound: [{ stage: 'selected', uid: chosenInput ?? 'fixture-usb-interface' }, { stage: 'prepared', uid: chosenInput ?? 'fixture-usb-interface' }, { stage: 'started', uid: chosenInput ?? 'fixture-usb-interface' }],
           hwInputFormat: { sampleRate: 48000, channels: 1 }, nodeOutputFormat: { sampleRate: 48000, channels: 1 }, firstBufferFormat: silentInput ? null : { sampleRate: 48000, channels: 1 },
           tapBuffers: silentInput ? 0 : 50, rawPeakMilli: silentInput ? 0 : 12.5, rawRmsMilli: silentInput ? 0 : 3.1, converterBuilds: silentInput ? 0 : 1, converterOutputFrames: silentInput ? 0 : 68250,
-          converterErrors: 0, lastConverterError: null, yieldedBuffers: silentInput ? 0 : 50, yieldedFrames: silentInput ? 0 : 68250, recognizerResults: silentInput ? 0 : 3, inputSilentFired: silentInput, configChanges: 0 } : null,
+          converterErrors: 0, lastConverterError: null, yieldedBuffers: silentInput ? 0 : 50, yieldedFrames: silentInput ? 0 : 68250, recognizerResults: silentInput ? 0 : 3, inputSilentFired: silentInput, configChanges: 0,
+          /* v6.8.7.5 Gate A item 1 twin: voice processing, per-channel tap levels, the converter as built, convert statuses, converted level. */
+          voiceProcessing: voiceProcessingOn, latestBufferFormat: silentInput ? null : { sampleRate: 48000, channels: 1 },
+          channelRmsMilli: silentInput ? [] : [3.1], channelPeakMilli: silentInput ? [] : [12.5],
+          converterInput: silentInput ? null : { sampleRate: 48000, channels: 1, interleaved: false, sampleFormat: 'float32' },
+          converterOutput: silentInput ? null : { sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: 'int16' },
+          converterInputLayoutTag: silentInput ? 0 : 6553601, converterChannelMap: silentInput ? [] : [0], converterDownmix: false,
+          lastConvertStatus: silentInput ? null : 0, convertStatusCounts: { haveData: silentInput ? 0 : 50, inputRanDry: 0, endOfStream: 0, error: 0, other: 0 },
+          outPeakMilli: silentInput ? 0 : 12.1, outRmsMilli: silentInput ? 0 : 3, zeroFrameOutputs: 0, silentOutputWhileInputMoves: 0, silenceEpsilonMilli: 0.5 } : null,
         ...(capturing ? { device: { sampleRate: 44100, channels: 1, interleaved: false, sampleFormat: 'float32' }, analyzer: { sampleRate: 16000, channels: 1, interleaved: true, sampleFormat: 'int16' } } : {}),
         tuningRevision: voiceTuning.appliedRevision, basis: 'levels LocAI Voice measured in the last second; scalars only, nothing recorded', fixture: true });
       case 'interrupt': { if (yielding) endYield('stopped'); const dropped = dropHeld(c.cause || 'interrupt'); const had = stopSpeaking(c.cause || 'interrupt') || dropped; voiceEvent('interruptAck', { wasSpeaking: had }); return call.finish({ accepted: true, wasSpeaking: had }); }
@@ -329,8 +350,10 @@ const voice = {
           const a = ambient, bump = (k) => { a.counters[k] = (a.counters[k] ?? 0) + 1; ambientTotals[k] = (ambientTotals[k] ?? 0) + 1; }, t = now(), text = String(c.text ?? '');
           const n = ambientWake(text, a.phrases), windowed = !n && a.until != null && t <= a.until;
           if (speaking) { bump('ignoredWhileSpeaking'); break; }
-          if (n) { bump('wakes'); const label = ambientWords(text).slice(0, n).join('-'); bump(`wake.${['hey-tai', 'tai', 'hey-ty'].includes(label) ? label : 'custom'}`); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
+          if (n) { bump('wakes'); const label = ambientWords(text).slice(0, n).join('-'); bump(`wake.${['hey-tai', 'tai', 'hey-ty', 'hey-tia', 'tia'].includes(label) ? label : 'custom'}`); voiceEvent('ambientWake', { turnId: `ambient-u${turn + 1}` }); }
           if (c.music === true) { bump('musicGated'); if (n || windowed) voiceEvent('ambientDiscarded', { reason: 'music' }); break; }
+          // v6.8.8 Gate T (item 3), twin of AmbientEngine's wake test: counted as woke or not, nothing becomes a turn.
+          if (a.wakeTest) { bump(n ? 'wakeTest.wakes' : 'wakeTest.misses'); voiceEvent('ambientWakeTest', n ? { woke: true } : { woke: false, ...wakeTestStub(text) }); break; }
           if (!n && !windowed) { bump('unaddressedDiscarded'); bump(`reject.${ambientRejection(text)}`); bump(`utteranceWords.${ambientBucket(text.split(/\s+/).filter(Boolean).length)}`); break; }
           a.until = null;
           const rest = text.split(/\s+/).filter(Boolean).slice(n).join(' ');
@@ -454,8 +477,20 @@ function fixtureToolRequests(prompt, s) {
   }
   return out;
 }
+/** v6.8.8 P0: twin of appleImageTrialReadExchange (AppleModelModule.swift): only a file directly in the exchange
+ *  directory, read once and deleted at once; over 4 MB is refused before it is read. */
+function readExchangePicture(path) {
+  const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '', p = resolve(String(path ?? ''));
+  if (!exchangeDir || dirname(p) !== resolve(exchangeDir)) return { code: 'invalid', message: "Pictures are read only from LocAI's exchange directory." };
+  try {
+    if (statSync(p).size > 4 * 1024 * 1024) return { code: 'too-large', message: 'The picture is over 4 MB.' };
+    const bytes = readFileSync(p);
+    return bytes.length ? { bytes } : { code: 'decode-failed', message: 'The picture could not be decoded.' };
+  } catch { return { code: 'decode-failed', message: 'The picture could not be decoded.' }; }
+  finally { rmSync(p, { force: true }); }
+}
 const appleModel = {
-  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'countTokens', 'respondImage'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
+  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'discard', 'countTokens', 'respondImage'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
   async invoke(call) {
     const a = call.args, r = appleState();
     if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrailModes: APPLE_GUARDRAIL_MODES }), fixture: true });
@@ -465,7 +500,7 @@ const appleModel = {
     // scripts/tai-native copy (runNativeCheck's selfRoot) does not have; a static import stopped that broker starting.
     if (call.op === 'respondImage') {
       const { fixtureRespondImage } = await import('./fixture-apple-picture.mjs');
-      const o = fixtureRespondImage(a, { sdkHasImages: !behave.has('apple-no-picture'), modelState: r.state });
+      const o = fixtureRespondImage(a, { sdkHasImages: !behave.has('apple-no-picture'), modelState: r.state, readExchange: readExchangePicture });
       if (o.result) { const t = setTimeout(() => call.finish(o.result), behave.has('apple-slow') ? 120 : 4); call.onCancel = () => clearTimeout(t); return; }
       return call.fail(o.code, o.message, o.cls);
     }
@@ -480,11 +515,26 @@ const appleModel = {
       const declared = toolDecls(a.tools);
       if (declared.problem) return call.fail('invalid', declared.problem, 'invalid');
       const toolDeadlineMs = Math.max(500, Math.min(Number.isInteger(a.toolDeadlineMs) ? a.toolDeadlineMs : TOOL_LIMITS.defaultDeadlineMs, 30000));
-      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive: !behave.has('apple-no-guardrail-modes') && mode === 'permissive-content-transformations', tools: declared.decls, toolDeadlineMs });
-      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name) });
+      const permissive = !behave.has('apple-no-guardrail-modes') && mode === 'permissive-content-transformations';
+      // v6.8.8 P1b (item 1): mirrors AppleModelModule.swift. `profiles` asks for one session with a light and a tool
+      // profile; the answer says what was opened ("native"), or why not. A build that predates it (behave
+      // apple-no-turn-profiles-reply) echoes nothing; one whose profiles did not typecheck (apple-profiles-not-compiled) says so.
+      let profiles = 'not-asked';
+      if (a.profiles === true) profiles = !(typeof a.lightInstructions === 'string' && a.lightInstructions) ? 'no-light-instructions' : behave.has('apple-profiles-not-compiled') ? 'not-compiled' : 'native';
+      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive, tools: declared.decls, toolDeadlineMs, profiles: profiles === 'native', lightInstructions: a.lightInstructions ?? '', lastProfile: null });
+      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name), workingProfile: profiles === 'native' ? 'turn-profiles' : 'prompt-guidance', ...(behave.has('apple-no-turn-profiles-reply') ? {} : { profiles }) });
     }
     if (call.op === 'prewarm') { const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true; return call.finish({ prewarmed: true }); }
     if (call.op === 'close') { appleSessions.delete(a.sessionId); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } return call.finish({ closed: true }); }
+    // v6.8.8 Gate T corrective (item 4): TypeScript did not use a reply; it is left out of what the model sees (twin of
+    // AppleModelModule.swift `discard`). The fixture keeps the keys so a test can read which replies were left out.
+    if (call.op === 'discard') {
+      const s = appleSessions.get(a.sessionId);
+      if (!s || typeof a.replyKey !== 'string') return call.fail('invalid', 'discard needs an open sessionId and a replyKey.', 'invalid');
+      const known = (s.replyKeys ?? []).includes(a.replyKey);
+      if (known) { s.replyKeys = s.replyKeys.filter(k => k !== a.replyKey); (s.leftOut ??= []).push(a.replyKey); }
+      return call.finish({ discarded: known, entries: known ? 2 : 0, profiles: !!s.profiles });
+    }
     if (call.op === 'toolResult') {
       const p = pendingTools.get(a.callId);
       if (!p || p.sessionId !== a.sessionId) return call.fail('unknown-call', `No tool call ${a.callId} is waiting (it ended, timed out or belongs to another session).`, 'invalid');
@@ -499,17 +549,26 @@ const appleModel = {
       if (t0 != null && !(typeof t0 === 'number' && Number.isFinite(t0) && t0 >= 0 && t0 <= 1)) return call.fail('invalid', 'temperature must be a number from 0 to 1.', 'invalid');
       if (n0 != null && !(Number.isInteger(n0) && n0 >= 16 && n0 <= 4096)) return call.fail('invalid', 'maxTokens must be an integer from 16 to 4,096.', 'invalid');
       if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
+      // v6.8.8 P1b (item 1): the profile this reply runs in (a session opened with profiles; ignored otherwise).
+      const profile = a.profile ?? 'tool';
+      if (!['light', 'tool'].includes(profile)) return call.fail('invalid', 'Unknown profile.', 'invalid');
+      if (typeof a.replyKey === 'string' && a.replyKey) { (s.replyKeys ??= []).push(a.replyKey.slice(0, 64)); if (s.replyKeys.length > 16) s.replyKeys.shift(); }
+      const profileSwitched = !!s.profiles && s.lastProfile != null && s.lastProfile !== profile;
+      // Fixture stand-in for a profile session that never gives a first word (the hang afm-3 saw under Permissive).
+      if (s.profiles && behave.has('apple-profile-hang')) { call.onCancel = () => undefined; return; }
       // Fixture stand-in for the documented difference (not Apple's model): with behave apple-profanity-guardrail, harmless
       // profanity trips Default guardrails and passes Permissive content transformations.
       if (behave.has('apple-profanity-guardrail') && !s.permissive && /\b(?:damn\w*|hell|shit\w*|fuck\w*|crap\w*)\b/i.test(prompt)) return call.fail('guardrail-refusal', "Apple's guardrails declined this request.", 'guardrail-refusal');
       const compacted = prompt.includes('OVERFLOW'); if (compacted) s.overflowEvents++;
       // M7: a prompt carrying TAI's memory block is answered "from memory" (the first remembered line), like a model reading it.
-      const remembered = /What you remember about the owner[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
+      const remembered = /What you remember about (?:Ty|the (?:boss|owner))[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
       // v6.8.6.2 Gate S R2: the prompt starts with the owner's date line, then memory, then "The owner says: …".
-      const asked = /The owner says: /.test(prompt) ? prompt.replace(/^[\s\S]*The owner says: /, '') : prompt;
+      const asked = /(?:Ty|The owner) says: /.test(prompt) ? prompt.replace(/^[\s\S]*(?:Ty|The owner) says: /, '') : prompt;
       const started = now(); let i = 0, first = null, sent = '', t = null, words = [], cancelledTools = false;
       // v6.8.6.2: tool calls happen before the reply (as Apple's model calls tools mid-generation), one at a time.
       const requests = s.tools?.length ? fixtureToolRequests(prompt, s) : [];
+      // P1b: the light profile declares the tools and refuses every call in its hook; the turn ends with that refusal.
+      if (s.profiles && profile === 'light' && requests.length) return call.fail('profile-tool-refused', 'The light profile refused a tool call.', 'refused');
       const used = [];
       const callTool = (req) => new Promise(resolve => {
         if (used.length >= TOOL_LIMITS.maxCallsPerTurn) return resolve(typed.limit);
@@ -529,8 +588,8 @@ const appleModel = {
       const tick = () => {
         if (call.done) return;
         if (i < words.length) { const delta = (i ? ' ' : '') + words[i++]; sent += delta; if (first == null) first = now(); if (a.stream !== false) call.chunk({ delta, chars: sent.length }); t = setTimeout(tick, step); return; }
-        s.turns++;
-        call.finish({ text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
+        s.turns++; if (s.profiles) s.lastProfile = profile;
+        call.finish({ profiles: !!s.profiles, profile: s.profiles ? profile : null, profileSwitched, workingProfile: s.profiles ? 'turn-profiles' : 'prompt-guidance', text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
       };
       t = setTimeout(tick, step); return;
     }
@@ -547,8 +606,11 @@ const appleModel = {
       if (!prompt || !schema || typeof schema.name !== 'string' || !Array.isArray(schema.fields) || !schema.fields.length || schema.fields.length > 16) return call.fail('invalid', 'decide needs a prompt and a schema {name, fields[1–16]}.', 'invalid');
       if (schema.fields.some(f => !f || typeof f.name !== 'string' || !['enum', 'boolean', 'string'].includes(f.kind) || (f.kind === 'enum' && !(Array.isArray(f.choices) && f.choices.length)))) return call.fail('invalid', 'Every schema field needs a name and kind; enums need choices.', 'invalid');
       if (prompt.includes('GUARDRAIL')) return call.fail('guardrail-refusal', "Apple's guardrails declined this decision.", 'guardrail-refusal');
+      // v6.8.8 P1b: the decision runs under the guardrails it is asked with and says so; its time is split as LocAI Senses splits it.
+      const decideMode = a.guardrails ?? 'default';
+      if (!APPLE_GUARDRAIL_MODES.includes(decideMode)) return call.fail('invalid', `Unknown guardrail mode ${decideMode}.`, 'invalid');
       const started = now();
-      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, fixture: true }), behave.has('apple-slow') ? 120 : 4);
+      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, queuedMs: 0, setupMs: 0, modelMs: now() - started, fields: schema.fields.length, instructionChars: String(a.instructions ?? '').length, guardrails: decideMode, fixture: true }), behave.has('apple-slow') ? 120 : 4);
       call.onCancel = () => clearTimeout(t); return;
     }
     call.fail('unknown-op', `appleModel has no operation ${call.op}.`, 'invalid');

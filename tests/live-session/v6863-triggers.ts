@@ -75,7 +75,8 @@ await provesAsync({ ...C, id: 'v6863.g.brief_built_in_off_and_schedule_fires_onc
   assert.deepEqual((await runs()).map(r => r.status), ['queued']);
   const out = (await claimAndRun())!;
   assert.equal(out.status, 'done'); assert.equal(out.composedBy, 'template', 'incomplete model summary cannot replace canonical sections'); assert.match(out.text!, /Dentist/); assert.match(out.text!, /Weather is off for the brief/);
-  assert.deepEqual(notified, ['TAI · Morning brief: Today: 9:00 AM Dentist']);
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.deepEqual(notified, ['TIA · Morning brief: Today: 9:00 AM Dentist']);
   v = await triggersView(); assert.equal(v.runs[0].status, 'done'); assert.equal(v.runs[0].delivered?.remote, true); assert.equal(v.runs[0].delivered?.nextConversation, true);
   advanceClock(clock + 60_000); await triggersView(); assert.equal((await runs()).length, 1, 'a later tick does not fire again');
   await new Promise(r => setTimeout(r, 20));
@@ -167,7 +168,7 @@ await provesAsync({ ...C, id: 'v6863.g.brief_bounded_truthful_and_egress_gated',
   assert.equal(b1.composedBy, 'template', 'a model time not in the facts is never used'); assert.match(b1.notes.join(' '), /named something not in the facts/);
   assert.equal(b1.sections.find(s => s.id === 'calendar')!.lines.length, 8); assert.match(b1.sections[0].lines[7], /^and 5 more$/);
   assert.match(b1.sections.find(s => s.id === 'weather')!.lines[0], /^Weather not included: .*keep everything on this Mac/);
-  assert.deepEqual(b1.sections.find(s => s.id === 'follow-ups')!.lines, ['Check: Add a calendar event (unverified)', '2 trigger actions waiting for your approval in TAI Activity']);
+  assert.deepEqual(b1.sections.find(s => s.id === 'follow-ups')!.lines, ['Check: Add a calendar event (unverified)', '2 trigger actions waiting for your approval in TIA Activity']);
   assert.ok(b1.facts.length <= 3000);
   // Allowed for this trigger + the owner's saved coordinates: one weather read (stand-in Open-Meteo response).
   bindTurnOrigin('trigger-brief-test-2', { kind: 'trigger', triggerId: MORNING_BRIEF_ID, name: 'Morning brief', allowCloud: true, approve: approve as never });

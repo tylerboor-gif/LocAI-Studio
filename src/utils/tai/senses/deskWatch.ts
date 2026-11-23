@@ -14,7 +14,8 @@ import type { DeskFrame } from './deskLab';
 import { deskPointAt } from './deskLab';
 import { DeskArea } from './deskGeometry';
 import { DeskInventory, DeskSelector, LIFT_HOLD_MS, POINT_MS, type DeskObject } from './deskObjects';
-import type { DeskCorners, DeskMemoryState, DeskObjectInfo, DeskRecords, DeskSideInfo } from './deskProtocol';
+import type { DeskCorners, DeskMeasureWhy, DeskMemoryState, DeskObjectInfo, DeskRecords, DeskSideInfo, DeskSideMeasureInfo } from './deskProtocol';
+import { deskMeasureRow } from './deskMeasure';
 import type { LiftVia, ReplicaStage } from './replicaStage';
 import type { DeskSense } from './deskSense';
 
@@ -32,9 +33,9 @@ export interface DeskWatchState {
   /** a pointing finger rests on this object: a ring fills on its outline (to select, then to lift) */
   ring: { number: number; lift: boolean; since: number; durationMs: number } | null;
   line: string | null; replay: boolean;
-  /** D12: names TAI's look suggested, by object number ("3 · Sharpie?"), until Ty accepts one or names it himself */
+  /** D12: names TIA's look suggested, by object number ("3 · Sharpie?"), until Ty accepts one or names it himself */
   suggestions: Readonly<Record<number, string>>;
-  /** D11: the object TAI is outlining (`desk.highlight`), until `until` */
+  /** D11: the object TIA is outlining (`desk.highlight`), until `until` */
   highlight: { number: number; label: string | null; until: number } | null;
 }
 export interface DeskWatchDeps {
@@ -42,8 +43,11 @@ export interface DeskWatchDeps {
   record?: <K extends keyof DeskRecords>(event: K, metrics: DeskRecords[K]) => void;
   pointAt?: typeof deskPointAt; now?: () => number;
   /** D11: the desk as a sense (senses/deskSense.ts): what is on the desk and what Ty is indicating */
-  sense?: Pick<DeskSense, 'setObjects' | 'indicate'>;
+  sense?: Pick<DeskSense, 'setObjects' | 'indicate'> & Partial<Pick<DeskSense, 'holding'>>;
 }
+/** v6.8.8 D0, the measuring switch with a close-up camera chosen: one close-up still measured for a try (objectLift.ts
+ *  liftMeasure). Given to `start`; none: no close-up rows. */
+export type DeskCloseUpMeasure = (restPalm2: number) => Promise<{ hands: number; reason: string | null; measure: DeskSideMeasureInfo | null } | null>;
 const OFF: DeskWatchState = { corners: null, memory: 'off', noise: 0, suggestRecalibrate: false, objects: [], selected: null, ring: null, line: null, replay: false, suggestions: {}, highlight: null };
 
 export class DeskWatch {
@@ -58,8 +62,9 @@ export class DeskWatch {
   private asking = false;
   private gen = 0;
   private replayStats = { frames: 0, events: 0, selections: 0, relearns: 0 };
-  /** D5 "more sides": which object each "removed" event was (LocAI Senses names a pick-up's views by that event's id) */
-  private pickups = new Map<number, number>();
+  /** v6.8.8 D0: a close-up still is being measured (one at a time; a try that comes meanwhile gets no close-up row) */
+  private closeUpBusy = false;
+  private closeUpMeasure: DeskCloseUpMeasure | null = null;
   constructor(private deps: DeskWatchDeps) {}
   private now() { return (this.deps.now ?? (() => Date.now()))(); }
   private record<K extends keyof DeskRecords>(event: K, metrics: DeskRecords[K]) { try { this.deps.record?.(event, metrics); } catch { /* a record never breaks the desk */ } }
@@ -78,20 +83,20 @@ export class DeskWatch {
   get desk(): DeskArea | null { return this.area; }
 
   /* ── the run ── */
-  start(corners: DeskCorners | null, replay = false) {
-    this.gen++; this.running = true; this.inv.clear(); this.selector.reset(); this.pickups.clear(); this.lastSample = 0; this.deskMs = []; this.replayStats = { frames: 0, events: 0, selections: 0, relearns: 0 };
+  start(corners: DeskCorners | null, replay = false, closeUpMeasure: DeskCloseUpMeasure | null = null) {
+    this.gen++; this.running = true; this.closeUpMeasure = closeUpMeasure; this.closeUpBusy = false; this.inv.clear(); this.selector.reset(); this.lastSample = 0; this.deskMs = []; this.replayStats = { frames: 0, events: 0, selections: 0, relearns: 0 };
     this.useCorners(corners);
     this.set({ corners, memory: corners ? 'learning' : 'off', noise: 0, suggestRecalibrate: false, objects: [], selected: null, ring: null, line: corners ? null : NEEDS_CORNERS, replay });
   }
   /** Stop ends the run, and with it desk memory's objects and the selection (house rule 3). */
   stop() {
     if (this.running && this.st.replay) this.record('desk-replay', { frames: this.replayStats.frames, events: this.replayStats.events, objects: this.inv.objects().length, selections: this.replayStats.selections, noise: this.st.noise, relearns: this.replayStats.relearns });
-    this.gen++; this.running = false; this.inv.clear(); this.selector.reset(); this.pickups.clear(); this.area = null; this.st = OFF; for (const f of [...this.fns]) f();
+    this.gen++; this.running = false; this.closeUpMeasure = null; this.inv.clear(); this.selector.reset(); this.area = null; this.st = OFF; for (const f of [...this.fns]) f();
   }
   private useCorners(corners: DeskCorners | null) { try { this.area = corners ? new DeskArea(corners) : null; } catch { this.area = null; } }
   /** The work area was marked (again): everything the desk knew belonged to the old one. */
   setCorners(corners: DeskCorners | null, saved: boolean, recalibrated: boolean) {
-    this.useCorners(corners); this.inv.clear(); this.selector.reset(); this.pickups.clear();
+    this.useCorners(corners); this.inv.clear(); this.selector.reset();
     this.set({ corners, memory: corners ? 'learning' : 'off', objects: [], selected: null, ring: null, line: corners ? null : NEEDS_CORNERS, suggestRecalibrate: false });
     if (corners) this.record('desk-calibrated', { saved, areaShare: Math.round((this.area?.share ?? 0) * 1000) / 1000, recalibrated });
   }
@@ -109,8 +114,8 @@ export class DeskWatch {
         if (this.st.replay) this.replayStats.events++;
         const c = this.inv.event(e, now), obj = c.object;
         if (obj && c.what !== 'ignored') this.recordObject(obj, { appeared: c.what === 'appeared', removed: c.what === 'removed', returned: c.what === 'returned', moved: c.what === 'moved' });
-        if (c.what === 'removed' && obj) { this.pickups.set(e.id, obj.number); this.left(obj, o.mirror, now); }
-        if (c.what === 'returned' && obj) this.deps.stage.closeSides(obj.number);   // set down again: no more views come
+        // (v6.8.8 D1R: a desk event neither starts nor ends a capture; a capture is from the hand and has its own identity)
+        if (c.what === 'removed' && obj) this.left(obj, o.mirror, now);
       }
       if (d.relearned) this.relearned(false);
       const memory = d.state, line = memory === 'relearning' || (memory === 'learning' && d.relearned) ? RELEARNING : d.recalibrate ? SUGGEST_RECALIBRATE : this.st.line === RELEARNING || this.st.line === SUGGEST_RECALIBRATE ? null : this.st.line;
@@ -127,9 +132,13 @@ export class DeskWatch {
     const copy = stage.state().stage, mode = stage.state().mode;
     if (copy?.objectNumber != null) this.deps.sense?.indicate(copy.objectNumber, mode === 'grabbed' || mode === 'turning' ? 'grabbed' : 'holding');
     else if (this.st.selected != null) this.deps.sense?.indicate(this.st.selected, this.st.ring ? 'pointing' : 'selected');
+    // v6.8.8 U2 (item 3a): a hand holding something counts as indicated. LocAI Senses says so (`held`, following) while a
+    // capture from the hand is on; the stage keeps that as the capture's `following`. Read here, nothing is changed there.
+    if (stage.state().capture?.following) this.deps.sense?.holding?.();
     if (this.st.highlight && now >= this.st.highlight.until) this.set({ highlight: null });
     // Selecting: only while watching or selected (D7), with a marked work area, and gestures on.
-    const flow = this.flow(), selecting = o.armed && !!this.area && (flow === 'watching' || flow === 'selected') && !stage.state().busy;
+    // (v6.8.8 D1R: not during a capture from the hand: the hands in view then hold the real object, or rest on something else)
+    const flow = this.flow(), selecting = o.armed && !!this.area && (flow === 'watching' || flow === 'selected') && !stage.state().busy && !stage.state().capture;
     if (!selecting) { if (this.st.ring) this.set({ ring: null }); if (this.st.selected != null && (flow === 'copy' || flow === 'enlarged')) this.set({ selected: null }); return; }
     const aspect = f.sourceHeight > 0 ? f.sourceWidth / f.sourceHeight : undefined, area = this.area;
     const r = this.selector.update(f.hands, this.inv, { selected: this.st.selected, sensitivity: o.sensitivity, aspect, onArea: area ? (x, y) => area.contains(x, y) : null }, now);
@@ -142,21 +151,43 @@ export class DeskWatch {
     if (!ring) { if (old) this.set({ ring: null }); }
     else if (!old || old.number !== ring.number || old.lift !== ring.lift) { const durationMs = ring.lift ? LIFT_HOLD_MS : POINT_MS; this.set({ ring: { number: ring.number, lift: ring.lift, since: now - ring.progress * durationMs, durationMs } }); }
   }
-  /** Apple's foreground mask has looked at an event's part of the picture: the outline may now follow the instance. */
-  /** D5 "more sides": LocAI Senses tried a closer view of a picked-up object. A found one is added to that object's
-   *  copy (up to four); a try that found nothing adds nothing, and its reason goes to the copy's panel line. Either way
-   *  one `desk-side` row, with why it found nothing and the size it saw against the size at rest. */
+  /** Capture from the hand (v6.8.8 D1R): LocAI Senses tried a view of what a hand holds. The try belongs to the capture
+   *  that is on (replicaStage decides, by the capture's own id: no desk object's number is compared). A kept one joins
+   *  that capture's views; a try that kept nothing adds nothing, and its reason coaches the next try. Either way one
+   *  `desk-side` row (`number`: the capture's), with why nothing was kept and the numbers the gates read. */
   async deskSide(info: DeskSideInfo) {
     if (!this.running) return;
-    const gen = this.gen, number = this.pickups.get(info.object) ?? this.inv.objects().find(o => o.pictureId === info.object)?.number;
-    if (number == null) return;
-    const views = info.found ? await this.deps.stage.addSide(number, info.side) : null;
+    const gen = this.gen, stage = this.deps.stage, why = info.found ? null : info.reason ?? null, number = stage.captureOf(info.object);
+    if (number == null) return;   // not a try of the capture that is on (a late one of a capture that ended): nobody's
+    const added = info.found ? await stage.addView({ object: info.object, side: info.side, found: true, held: info.held, following: info.following }) : null;
     if (gen !== this.gen) return;
-    const why = info.found ? null : info.reason ?? null;
-    if (!info.found) this.deps.stage.sideMissed(number, why);
-    this.record('desk-side', { number, added: views != null, sides: views ?? this.deps.stage.sidesOf(number), found: info.found === true,
+    if (!info.found) stage.viewMissed({ object: info.object, side: info.side, found: false, reason: why, held: info.held, following: info.following });
+    const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) / 1000 : -1;
+    const shares = Array.isArray(info.newShares) ? info.newShares.map(num).filter(v => v >= 0) : [];
+    this.record('desk-side', { number, added: added != null, sides: added?.views ?? stage.captureViews(), found: info.found === true,
       noForeground: why === 'no-foreground', onlyHand: why === 'only-hand', tooSmall: why === 'too-small' || why === 'crop-too-small', tooBig: why === 'too-big', sliver: why === 'sliver', noMask: why === 'no-mask',
-      ratio: !info.found && typeof info.ratio === 'number' && Number.isFinite(info.ratio) && info.ratio >= 0 ? info.ratio : -1 });
+      mostlyHand: why === 'mostly-hand', blurry: why === 'blurry', sameView: why === 'same-view', over: added?.over === true, sharp: num(info.sharp), handShare: num(info.handShare), difference: num(info.difference), palms: num(info.palms), behind: num(info.behind),
+      ratio: -1, held: info.held === true, following: info.following === true, hands: typeof info.hands === 'number' ? info.hands : -1,
+      // v6.8.8 D2: what was new at the hand (numbers and flags only)
+      nothingNew: why === 'nothing-new', newPicture: info.newPicture === true, newTrusted: info.newTrusted === true, newGuard: num(info.newGuard),
+      newUsed: shares.length, newShareMin: shares.length ? Math.min(...shares) : -1, newRefused: typeof info.newRefused === 'number' && info.newRefused >= 0 ? info.newRefused : 0, newFallback: info.newFallback === true });
+  }
+  /** v6.8.8 D0, the measuring switch: one try measured four ways. One `desk-side-measure` row for the desk camera; with
+   *  a close-up camera chosen, one more for a close-up still taken now (when none is still being measured). Records
+   *  only: nothing Ty sees changes. */
+  async deskSideMeasure(info: DeskSideMeasureInfo) {
+    if (!this.running) return;
+    this.record('desk-side-measure', deskMeasureRow(info, { closeUp: false }));
+    const closeUp = this.closeUpMeasure;
+    if (!closeUp || this.closeUpBusy) return;
+    const gen = this.gen, restPalm2 = typeof info.restPalm2 === 'number' && Number.isFinite(info.restPalm2) ? info.restPalm2 : -1;
+    this.closeUpBusy = true;
+    try {
+      const r = await closeUp(restPalm2);
+      if (gen !== this.gen) return;
+      const miss: DeskMeasureWhy = !r ? 'no-still' : r.reason === 'no-hand' || r.reason === 'no-size' ? r.reason : 'no-still';
+      this.record('desk-side-measure', deskMeasureRow(r?.measure ?? null, { closeUp: true, miss, hands: r?.hands ?? -1 }));
+    } catch { /* a record never breaks the desk */ } finally { this.closeUpBusy = false; }
   }
   deskObject(info: DeskObjectInfo) {
     if (!this.running) return;
@@ -164,15 +195,16 @@ export class DeskWatch {
     if (c.object) { this.recordObject(c.object, { refined: true }); this.set({ objects: this.inv.objects() }); }
   }
   private recordObject(o: DeskObject, what: Partial<Pick<DeskRecords['desk-object'], 'appeared' | 'removed' | 'pointed' | 'returned' | 'moved' | 'refined'>>) {
-    this.record('desk-object', { number: o.number, appeared: false, removed: false, pointed: false, returned: false, moved: false, refined: false, ...what, agreement: o.agreement, instanceScore: o.instanceScore, outlineShare: Math.round(o.share * 10000) / 10000, fromInstance: o.signals.instance, dashed: o.dashed, picture: o.picture });
+    this.record('desk-object', { number: o.number, appeared: false, removed: false, pointed: false, returned: false, moved: false, refined: false, ...what, agreement: o.agreement, instanceScore: o.instanceScore, outlineShare: Math.round(o.share * 10000) / 10000, fromInstance: o.signals.instance, dashed: o.dashed, picture: o.picture, edge: o.edge === true });
   }
   /** A known object left its spot. In a closed hand (it was selected, or a closed hand was over it just before), that is
-   *  picking it up: its copy peels off where it lay, offering more sides (D5). */
+   *  picking it up: its copy peels off where it lay. */
   private left(o: DeskObject, mirror: boolean, now: number) {
     const flow = this.flow();
-    // A copy is already on the stage (lifted with the button or by pointing): picking the object up now opens that
-    // object's copy, if it has one, to more sides (D5) instead of lifting another.
-    if (flow !== 'watching' && flow !== 'selected') { this.deps.stage.openSides(o.number); return; }
+    // A copy is already on the stage (lifted with the button or by pointing): picking the object up now lifts no other.
+    if (flow !== 'watching' && flow !== 'selected') return;
+    // v6.8.8 D1R: nor during a capture from the hand (cause B and C at Checkpoint D1: the other hand moved the mouse)
+    if (this.deps.stage.state().capture) return;
     const picked = this.st.selected === o.number || this.selector.closedRecently(o.number, now);
     if (!picked) { if (this.st.selected === o.number) this.set({ selected: null }); return; }
     if (this.st.selected !== o.number) this.select(o.number, 'grab', 0);
@@ -221,7 +253,7 @@ export class DeskWatch {
     this.inv.setName(number, name); this.set({ objects: this.inv.objects(), suggestions: this.without(number) });
     if (name) this.record('desk-name', { number, suggested: false, accepted: false, byOwner: true });
   }
-  /** D12: TAI's look named it. A suggestion until Ty taps it (house rule 4); never over a name Ty gave. */
+  /** D12: TIA's look named it. A suggestion until Ty taps it (house rule 4); never over a name Ty gave. */
   suggest(number: number, name: string) { const o = this.inv.get(number); if (o && !o.name && name.trim()) this.set({ suggestions: { ...this.st.suggestions, [number]: name.trim().slice(0, 40) } }); }
   acceptSuggestion(number: number) {
     const name = this.st.suggestions[number];
@@ -229,7 +261,7 @@ export class DeskWatch {
     this.inv.setName(number, name); this.set({ objects: this.inv.objects(), suggestions: this.without(number) });
     this.record('desk-name', { number, suggested: true, accepted: true, byOwner: false });
   }
-  /** D11 `desk.highlight {number, label?}`: TAI outlines an object by its number. False when that number isn't on the desk. */
+  /** D11 `desk.highlight {number, label?}`: TIA outlines an object by its number. False when that number isn't on the desk. */
   highlight(number: number, label: string | null): boolean {
     const o = this.inv.get(number);
     if (!this.running || !o || o.state !== 'resting') return false;

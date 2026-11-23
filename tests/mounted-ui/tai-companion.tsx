@@ -302,7 +302,8 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
      v6.8.6.3 Stage 2 Gate C (R-12): the header is TAI's settings home; TAI Tuning is retired into five settings views (still not experiment records).
      v6.8.7.2 D9: TAI Diagnostics is retired; model health is in the Decision Lab (its links open Health there). */
   assert.deepEqual(select.props.experiments.map((e: {id:string}) => e.id), [...EXPERIMENTS.map(e=>e.id), 'tai-today', 'tai-voice', 'tai-capabilities', 'tai-activity', 'tai-allowed', 'tai-native', 'tai-desk-lab']);   // v6.8.7.4 Gate 6: Today and What TAI may do without asking
-  assert.deepEqual(select.props.experiments.map((e: {name:string}) => e.name), ['TAI Companion', 'Today', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'What TAI may do without asking', 'Native capabilities', 'Desk Lab']);
+  /* v6.8.8 Gate A item 9 (Ty's ruling, 11-22): her spaces read TIA; it replaces Gate T's "places keep TAI". */ 
+  assert.deepEqual(select.props.experiments.map((e: {name:string}) => e.name), ['TIA Companion', 'Today', 'TIA Voice', 'What TIA can do', 'TIA Activity', 'What TIA may do without asking', 'Native capabilities', 'Desk Lab']);
   /* v6.8.3 (owner-approved): the Composer merged into TAI, so TAI is the default experiment and hosts the composer. */
   assert.ok(!EXPERIMENTS.some((e) => e.id === "universal-composer"), "no duplicate Composer tab");
   const panel = r.root.findAll((n) => n.props?.className === "tai-panel");
@@ -368,11 +369,18 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     /* v6.8.6.4: the remote-origin indicator reads the relay's presence state (a plain read-only module, no transport). */
     '../../utils/tai/remote/remotePresence',
     '../../utils/tai/senses/deskPresence',
+    /* v6.8.8 D2: the dock counts its placements in a module that imports nothing (checked below); the host writes the row. */
+    './dockStats',
     /* v6.8.7.1 D6: the shared UI blocks (IconButton for Move / Restore / Close). A pure view module, checked below. */
     '../ui']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.doesNotMatch(readFileSync('src/components/ui/index.tsx','utf8'), /fetch\(|inferenceFetch|recordLedger|onNavigate|from\s+['"](?!react['"])/, 'shared UI blocks are a pure view: React only, no transport or navigation');
-  assert.doesNotMatch(readFileSync('src/components/CapabilitySwitch.tsx','utf8'), /\bimport\b|fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
+  // v6.8.8 D2 (Ty, 2026-11-20: one switch on TAI's panels): the switch may import the shared UI blocks, and only them; they
+  // are asserted a pure view just above. Still no transport, ledger or navigation.
+  assert.doesNotMatch(readFileSync('src/components/tai/dockStats.ts','utf8'), /\bimport\b|fetch\(|recordLedger|onNavigate/, 'the dock\'s counter imports nothing and sends nothing');
+  const capsw = readFileSync('src/components/CapabilitySwitch.tsx','utf8');
+  assert.deepEqual([...capsw.matchAll(/(?:from\s+|import\s*\(?\s*)['"]([^'"]+)['"]/g)].map(m => m[1]), ['./ui'], 'shared Interact switch imports only the shared UI blocks');
+  assert.doesNotMatch(capsw, /fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
   const pureDependencies = ['src/components/tai/sessionPresentation.ts','src/components/tai/taiModel.ts','src/utils/tai/sessionProtocol.ts'];
   for (const path of pureDependencies) {
     const source = readFileSync(path,'utf8');

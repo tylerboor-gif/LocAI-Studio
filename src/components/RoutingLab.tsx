@@ -31,10 +31,10 @@ export const INTENT_NAMES: Record<string, string> = {
   'small-talk': 'Small talk', 'quick-fact': 'Quick fact', definition: 'What a word means', math: 'Maths', 'unit-conversion': 'Unit conversion',
   'writing-help': 'Writing help', summarize: 'Summaries', advice: 'Advice', planning: 'Planning', technical: 'Technical questions',
   'music-studio': 'Music and the studio', calendar: 'Calendar', weather: 'Weather', news: 'News', 'locai-help': 'Help with LocAI',
-  'model-advice': 'Which model to use', memory: 'Things TAI remembers', unknown: 'Not sure', web: 'Looked up on the web', 'browser-interact': 'LocAI Browser tasks',
+  'model-advice': 'Which model to use', memory: 'Things TIA remembers', unknown: 'Not sure', web: 'Looked up on the web', 'browser-interact': 'LocAI Browser tasks',
 };
 export const intentName = (i: string) => INTENT_NAMES[i] ?? i;
-const PINS: ReadonlyArray<{ value: Pin; label: string }> = [{ value: 'auto', label: 'Let TAI decide' }, { value: 'apple', label: 'Always Apple' }, { value: 'qwen', label: 'Always Qwen' }];
+const PINS: ReadonlyArray<{ value: Pin; label: string }> = [{ value: 'auto', label: 'Let TIA decide' }, { value: 'apple', label: 'Always Apple' }, { value: 'qwen', label: 'Always Qwen' }];
 const TIER: Record<string, string> = { rules: 'fixed rules', 'apple-model': "Apple's decision", 'keyword-fallback': 'keyword rules' };
 const ACK_KEY = 'locai:routing:kept-changes:v1';
 const readAck = (): string[] => { try { return JSON.parse(localStorage.getItem(ACK_KEY) ?? '[]') ?? []; } catch { return []; } };
@@ -105,7 +105,7 @@ export function RoutingLab({ summary = null }: { summary?: InsightsSummary | nul
         </table>
       </Surface>
       <Surface data-routing-suggested>
-        <SurfaceHead title="Changes from results" help="When Apple's quick answers about something are often re-asked, corrected or rated low, TAI hands that kind of request to Qwen. Keep the change, or undo it so Apple answers again." />
+        <SurfaceHead title="Changes from results" help="When Apple's quick answers about something are often re-asked, corrected or rated low, TIA hands that kind of request to Qwen. Keep the change, or undo it so Apple answers again." />
         {adaptations.length ? (
           <ul className="ins-suggestions">{adaptations.map(c => (
             <li key={c.id} data-routing-suggestion={c.intent}>

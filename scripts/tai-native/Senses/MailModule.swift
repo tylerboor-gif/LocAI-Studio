@@ -196,7 +196,7 @@ final class MailModule: BrokerModule {
             call.finish(["accounts": out], receiptExtra: ["count": rows.count])
         case "list":
             let grants = (call.args["accounts"] as? [String]) ?? []
-            guard !grants.isEmpty else { call.fail("consent", "No Mail account is switched on for TAI.", .refused); return }
+            guard !grants.isEmpty else { call.fail("consent", "No Mail account is switched on for TIA.", .refused); return }
             let mode = (call.args["mode"] as? String).flatMap { ["recent", "unread", "search"].contains($0) ? $0 : nil } ?? "recent"
             let limit = max(1, min((call.args["limit"] as? Int) ?? 10, 25))
             let sender = (call.args["sender"] as? String).map { String($0.prefix(80)) } ?? ""
@@ -215,7 +215,7 @@ final class MailModule: BrokerModule {
             // No authorized account for what was asked is a refusal, never an empty answer.
             if chosen.isEmpty {
                 let what = onlyKind.map { $0 == "icloud" ? "iCloud" : "Gmail" } ?? "Mail"
-                call.fail("no-authorized-account", ambiguous.isEmpty ? "No \(what) account is switched on for TAI, so I didn't read anything." : "More than one \(what) account exists and none is chosen for TAI, so I didn't read anything.", .refused); return
+                call.fail("no-authorized-account", ambiguous.isEmpty ? "No \(what) account is switched on for TIA, so I didn't read anything." : "More than one \(what) account exists and none is chosen for TIA, so I didn't read anything.", .refused); return
             }
             var filter = ""
             if mode == "search" {
@@ -343,7 +343,7 @@ final class MailModule: BrokerModule {
             if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
             // By the account's own id, never its position or its name: an old index reference finds no account and is refused.
             guard let a = all.first(where: { $0.accountId == refAccount }) else { call.fail("invalid", "That message reference is from before LocAI tracked accounts by identity. Ask for your recent mail again.", .invalid); return }
-            guard mailAllowed(all, grants: grants).allowed.contains(where: { $0.accountId == a.accountId }) else { call.fail("consent", "That message is in an account you haven't switched on for TAI.", .refused); return }
+            guard mailAllowed(all, grants: grants).allowed.contains(where: { $0.accountId == a.accountId }) else { call.fail("consent", "That message is in an account you haven't switched on for TIA.", .refused); return }
             if staleReason(call.call) != nil { noteStale(); return }
             let src = """
             tell application "Mail"

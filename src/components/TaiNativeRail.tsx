@@ -14,7 +14,7 @@ export function StallBadge() {
   const s = useSyncExternalStore(subscribeStalls, getStallSnapshot);
   if (!s.badge) return null;
   return (
-    <button type="button" className="tn-badge" data-stall-badge title={`Worst: ${s.worstMs} ms · ${s.badge.attribution}${s.badge.detail?.pageHidden ? ' (the page was hidden during it)' : ''}. Details: TAI Tuning → Diagnostics → Speed. Click to clear.`} onClick={clearStallBadge}>
+    <button type="button" className="tn-badge" data-stall-badge title={`Worst: ${s.worstMs} ms · ${s.badge.attribution}${s.badge.detail?.pageHidden ? ' (the page was hidden during it)' : ''}. Details: TIA Tuning → Diagnostics → Speed. Click to clear.`} onClick={clearStallBadge}>
       Stall {s.badge.durationMs} ms{s.overBadgeCount > 1 ? ` · ${s.overBadgeCount}` : ''}
     </button>
   );
@@ -121,7 +121,7 @@ export function AcceptancePanel() {
   return (
     <div className="tn-panel" data-acceptance>
       <div className="tn-row"><span>Mac loop</span>
-        <Select<MacLoop | 'all'> label="Mac loop" value={loop} onChange={setAcceptanceLoop} options={[{ value: 'A', label: 'A — native spine' }, { value: 'B', label: 'B — Apple Intelligence' }, { value: 'C', label: 'C — senses' }, { value: 'Final', label: 'Final' }, { value: 'Vision', label: 'Vision — TAI looks' }, { value: 'all', label: 'All checks' }]} />
+        <Select<MacLoop | 'all'> label="Mac loop" value={loop} onChange={setAcceptanceLoop} options={[{ value: 'A', label: 'A — native spine' }, { value: 'B', label: 'B — Apple Intelligence' }, { value: 'C', label: 'C — senses' }, { value: 'Final', label: 'Final' }, { value: 'Vision', label: 'Vision — TIA looks' }, { value: 'all', label: 'All checks' }]} />
       </div>
       {checks.length === 0 && <p className="tai-fine">No checks for this loop in this build yet.</p>}
       <ol className="tn-checks">
@@ -171,8 +171,8 @@ export function AppleAssistIndicator() {
 export function TaiRailStatus({ onOpenDiagnostics }: { onOpenDiagnostics?: () => void }) {
   useEffect(() => { startStallMonitor(); }, []);
   return (
-    <section className="tn-rail tn-rail-status" data-tai-rail-status aria-label="TAI native status">
-      <header className="tn-head"><h3>TAI native</h3><StallBadge /></header>
+    <section className="tn-rail tn-rail-status" data-tai-rail-status aria-label="TIA native status">
+      <header className="tn-head"><h3>TIA native</h3><StallBadge /></header>
       <AppleAssistIndicator />
       <p className="tai-fine tn-moved">
         {onOpenDiagnostics ? <Button variant="quiet" size="sm" data-open-diagnostics onClick={onOpenDiagnostics}>Model health is in the Decision Lab</Button> : 'Model health is in the Decision Lab.'}

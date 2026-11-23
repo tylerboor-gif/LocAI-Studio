@@ -26,6 +26,7 @@ import { GeminiOmniPage } from './pages/GeminiOmni';
 import { setPreviewScope } from './utils/preview';
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { lazy, Suspense } from 'react';
+import { subscribeTaiBrain, taiBrainAccent } from './utils/tai/brainAccent';
 import type { HistoryEntry } from './types';
 import { IMAGE_MODELS, VIDEO_MODELS, CHAT_MODELS, CLAUDE_PRESETS, SYSTEM_PRESETS } from './types';
 import { getApiKey, setApiKey, clearApiKey, useHistory, useSavedPrompts, useSavedSystemPrompts, exportAllData, parseImportData, getLastExportAt, setLastExportAt, getLastArchiveExportAt, isArchiveExportStale, ARCHIVE_STALE_DAYS , useProjects } from './hooks/useStorage';
@@ -96,6 +97,7 @@ const TestLabPage = lazy(() => import('./pages/TestLab').then(m => ({default:m.T
 const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
 import { requestTestLabView, subscribeTestLabRequests } from './utils/tai/hostBridge';
 import { subscribeLabView } from './utils/tai/insights/labNav';
+import { subscribeWorkQueueFocus } from './utils/tickets';
 import { onModelReplied } from './utils/modelReplies';
 import { recordProvenMessage } from './utils/modelIntake';
 type IntakeReplyProvider = Parameters<typeof recordProvenMessage>[0];
@@ -127,6 +129,7 @@ import { getAttention, subscribeAttention, clearAttention } from './utils/attent
 import { migrateLegacyCore, cleanupOrphanProvenance, noteRepositorySnapshot } from './utils/memoryTool';
 
 import { SpendLedger } from './components/SpendLedger';
+import { HubRailSpend } from './components/HubRailSpend';
 import { loadProjects, saveProjects, newProject, newChat } from './utils/projectChat';
 import { ClaudeAccountPage } from './pages/ClaudeAccount';
 
@@ -461,6 +464,8 @@ function lastNavigation(): { page?: Page; space?: SpaceId | 'kimi'; welcome?: bo
 }
 export default function App() {
   const accountLedger=useSyncExternalStore(subscribeLedger,getLedger,getLedger);
+  // v6.8.8 D2: the selected TAI brain, on the shell like data-space (its colour is the stylesheet's: 70-v6852-tai-models.css)
+  const taiBrain=useSyncExternalStore(subscribeTaiBrain,taiBrainAccent,taiBrainAccent);
   useEffect(()=>{void ensureLedgerLoaded();},[]);
   // v6.8.6.6 corrective: the Shelf catches up with file changes at LocAI start, in the background (indexing yields to live work).
   useEffect(()=>{const t=setTimeout(()=>{void import('./utils/knowing/shelf').then(m=>m.reconcileShelfOnce()).catch(()=>undefined);},3000);return()=>clearTimeout(t);},[]);
@@ -2645,7 +2650,7 @@ export default function App() {
       (table as Partial<Record<Speaker, typeof onSpend>>)[provider]?.(usd, { ledger: false });
     },
   }), [runRoundtableSpeaker, onSpend, addGptSpend, addGeminiSpend, addKimiSpend, addClaudeSpend, providerConnections]);
-  /* v6.8.7.5 Gate 8 — TAI at the controls: TAI gets the Hub's own commands, here where the engine and the crew's inputs
+  /* v6.8.7.5 Gate 8 — TIA at the controls: TIA gets the Hub's own commands, here where the engine and the crew's inputs
      live. One hook; the logic is utils/tai/controls/. Read through a ref so a catalog change never re-registers. */
   const taiHubCrewRef = React.useRef({ catalogs: hubCatalogs as never, connections: providerConnections });
   taiHubCrewRef.current = { catalogs: hubCatalogs as never, connections: providerConnections };
@@ -3386,6 +3391,8 @@ export default function App() {
      view from another page navigates there; the page takes the pending view when it shows. */
   const navigateRef = React.useRef(navigate); navigateRef.current = navigate;
   React.useEffect(() => subscribeLabView(() => navigateRef.current('hub-decision-lab')), []);
+  // v6.8.8 Gate A (item 2): "Open in Work Queue" on one of TIA's proposals goes to Hub › Work Queue, where that issue is selected.
+  React.useEffect(() => subscribeWorkQueueFocus(() => navigateRef.current('hub-queue')), []);
   React.useEffect(() => subscribeTestLabRequests(() => navigateRef.current('hub-test-lab')), []);
   React.useEffect(() => onModelReplied(r => recordProvenMessage(r.provider as IntakeReplyProvider, r.model)), []);   // D12: Proven after one real reply
   React.useEffect(() => { void migrateLegacyCore().then(() => cleanupOrphanProvenance()); }, []);
@@ -3629,6 +3636,7 @@ export default function App() {
     <div
       className="app-shell"
       data-space={activeSpace}
+      data-tai-brain={taiBrain ?? undefined}
       data-destination={activeDestination}
       // v4.5: the topbar honeycomb reads this. One inline value beats seven
       // CSS rules, and it comes from the same registry as the chips.
@@ -5338,7 +5346,7 @@ export default function App() {
         pinned={railPinned}
         onTogglePin={setRailPinned}
         spend={studioSpend}
-        spendOverride={page==='hub-test-lab'?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:undefined}
+        spendOverride={page==='hub-test-lab'?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:activeSpace==='hub'?<HubRailSpend/>:undefined}
         queueCount={genQueue.length}
         onControlsSlot={dualControlPage ? setRailControlsSlot : undefined}
         history={(page === 'gallery' || page === 'reference-builder') ? undefined : (

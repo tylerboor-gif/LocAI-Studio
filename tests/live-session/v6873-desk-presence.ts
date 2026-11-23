@@ -63,6 +63,36 @@ proves({ ...C, id: 'v6873.desk_presence.never_on_a_control', sourceRef: 'deskPre
   deskPresence.stop();
 });
 
+// v6.8.8 D2 (cause H): the D1R preview has controls at its top centre and bottom centre, and with controls on every one of
+// the eight old candidates he rested on the first anyway; the other spot could fall to the stage's centre.
+proves({ ...C, id: 'v688.d2.desk_presence_finds_a_free_spot_along_the_edges_least_control_otherwise_never_the_centre', sourceRef: 'deskPresence spots: EDGE_STEPS candidates along the stage edges; least control under him when none is free; alt never the centre' }, () => {
+  const fp = { w: 2 * R, top: R, bottom: Math.max(R, DESK_TAI_ORB / 2 + 44) };
+  // controls over all four corners and both centres of the top and bottom edges (the eight old candidates)
+  const blocked: Box[] = [{ left: 0, top: 0, right: 200, bottom: 160 }, { left: 800, top: 0, right: 1000, bottom: 160 }, { left: 0, top: 440, right: 200, bottom: 600 }, { left: 800, top: 440, right: 1000, bottom: 600 },
+    { left: 420, top: 0, right: 580, bottom: 160 }, { left: 420, top: 440, right: 580, bottom: 600 }];
+  // (the old candidates: every one is under a control)
+  assert.ok([[1000 - R, R], [R, R], [500, R], [500, 600 - fp.bottom]].every(([x, y]) => blocked.some(r => !(x! + R <= r.left || x! - R >= r.right || y! + fp.bottom <= r.top || y! - fp.top >= r.bottom))));
+  let rows = run(blocked);
+  const clear = (p: { x: number; y: number }) => !blocked.some(r => !(p.x + R <= r.left || p.x - R >= r.right || p.y + fp.bottom <= r.top || p.y - fp.top >= r.bottom));
+  const home = px(deskPresence.state().place)!;
+  assert.equal(rows[0]!.overControl, false, `a free spot along the edges (${JSON.stringify(home)})`); assert.ok(clear(home));
+  step(33, [], null); step(33, [share(home)], null);
+  const alt = px(deskPresence.state().place)!;
+  assert.ok(Math.hypot(alt.x - home.x, alt.y - home.y) > 2 * R, 'a hand near him: he moves aside');
+  assert.ok(clear(alt), `and his other spot is free too (${JSON.stringify(alt)})`);
+  assert.ok(!(Math.abs(alt.x - 500) < 1 && Math.abs(alt.y - 300) < 1), 'never the centre of the stage');
+  deskPresence.stop();
+  // every candidate covered, but less in one place: the least control under him; the other spot is not the centre either
+  rows = run([{ left: 0, top: 0, right: 1000, bottom: 600 }, { left: 0, top: 0, right: 1000, bottom: 300 }]);
+  const least = px(deskPresence.state().place)!;
+  assert.ok(least.y > 300, `the half with less control under him (${JSON.stringify(least)})`);
+  assert.equal(rows[0]!.overControl, true, 'and the row still says honestly that a control is under him');
+  step(33, [], null); step(33, [share(least)], null);
+  const other = px(deskPresence.state().place)!;
+  assert.ok(!(Math.abs(other.x - 500) < 1 && Math.abs(other.y - 300) < 1) && other.y > 300, `the other spot: also the less covered half, not the centre (${JSON.stringify(other)})`);
+  deskPresence.stop();
+});
+
 proves({ ...C, id: 'v6873.desk_presence.moves_aside_with_hysteresis', sourceRef: 'deskPresence.frame: NEAR moves him to the other far corner; back only after CLEAR for 800 ms; a movedAside row each time' }, () => {
   const rows = run();
   step(33, [], CORNERS);

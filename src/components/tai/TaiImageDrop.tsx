@@ -24,7 +24,7 @@ export interface TaiImageDropProps {
   readImage?:typeof readTaiLocalImage;
   /** v6.8.5 M6 — the host's text recognition on this Mac (LocAI Senses Vision). Absent: the action is not shown. */
   onReadText?:(dataUri:string,signal:AbortSignal)=>Promise<{text:string;lines:number}>;
-  /** v6.8.5 M6 — hand the recognised text to TAI as the owner's next message. */
+  /** v6.8.5 M6 — hand the recognised text to TIA as the owner's next message. */
   onAskTai?:(text:string)=>void;
 }
 function TaiImageRadialCard({children}:{children:ReactNode}) { return <div data-radial-host-stage>{children}</div>; }
@@ -75,7 +75,7 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     {onReadText&&<button type="button" className="tai-pill" data-tai-read-text disabled={ocr?.state==='reading'} onClick={()=>void readText()}>{ocr?.state==='reading'?'Reading text on this Mac…':'Read text on this Mac'}</button>}</figure>
     {ocr&&ocr.state!=='reading'&&<div className="tai-image-ocr" data-tai-image-ocr={ocr.state} role="status">
       {ocr.state==='failed'?<p className="tai-image-error">{ocr.text}</p>:ocr.lines===0?<p>No text found in this image.</p>:<><p>{ocr.lines} line{ocr.lines===1?'':'s'} read on this Mac · nothing kept</p><pre>{ocr.text}</pre>
-        {onAskTai&&<button type="button" className="tai-pill" onClick={()=>{onAskTai(ocr.text);cancel(true);}}>Ask TAI about this text</button>}</>}
+        {onAskTai&&<button type="button" className="tai-pill" onClick={()=>{onAskTai(ocr.text);cancel(true);}}>Ask TIA about this text</button>}</>}
     </div>}<RadialSendTo key={sourceEpoch} context={context} destinations={taiImageDestinations} host={{
       source,availableHeight:compact?0:placement!.side,center:<img src={source.uri} alt={source.name}/>,boundary:'',
       card:TaiImageRadialCard,
@@ -89,10 +89,10 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     {children}
     {/* v6.8.5.3 Gate P: nothing floats between TAI and the composer. The picker is reached from the composer's "+";
         the only text is transient (while dragging or reading). */}
-    {enabled&&<input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TAI Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
+    {enabled&&<input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TIA Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
     {enabled&&(drag||reading)&&!source&&<div className="tai-image-actions" role="status"><span>{reading?'Reading image locally…':'Drop image to choose a destination'}</span>
       {reading&&<button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>}</div>}
-    {drag&&<div className="tai-image-target" aria-hidden>Drop image onto TAI<span>PNG · JPEG · WebP · up to 32 MB</span></div>}
+    {drag&&<div className="tai-image-target" aria-hidden>Drop image onto TIA<span>PNG · JPEG · WebP · up to 32 MB</span></div>}
     {error&&<p className="tai-image-error" role="alert">{error}</p>}
     {menu && (area.current?createPortal(menu,document.body):menu)}
   </div>;

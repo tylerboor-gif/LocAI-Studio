@@ -2,9 +2,13 @@
 // hybrid brain, Apple brain, typed router and Qwen responder (src/utils/tai/brains/hybridBrain.ts, appleBrain.ts,
 // router/router.ts, qwenResponder.ts) are bundled at run time with esbuild (as the test runner bundles tests) and run
 // against the running LocAI launcher, the real LocAI Senses (Apple's on-device model, the typed decision) and the real
-// Qwen. Arrangement: pre-screen (the shipped default since pickup-routing-cost measured parallel at +739 ms). Fixed
-// sentences only; the replies are never reported.
-//   1. Ty's minor-key question (flagged by the pre-screen) reaches Qwen         → flaggedReachedQwen
+// Qwen. Fixed sentences only; the replies are never reported.
+// v6.8.8 P1b (item 3): the pre-screen arrangement and its word lists are gone; every turn LocAI's rules do not own takes
+// the typed decision. So step 1 now reports that the question took it (`flaggedDecided`, was `flaggedPreScreened`), and
+// the decision for steps 3 and 4's fixed sentences is scripted light at the router seam (`lightDecisionScripted`): those
+// steps measure Apple's session and the non-answer catch, not the classifier, and the real decision for "Voice test"
+// cannot be relied on to say light. Steps 1 and 2 take Apple's real decision.
+//   1. Ty's minor-key question takes the typed decision and reaches Qwen       → flaggedReachedQwen, flaggedDecided
 //   2. its follow-up carries the conversation (Qwen's generation receipt)       → followUpHistoryTokens, followUpHistoryTurns, followUpSentMessages
 //   3. two light turns to Apple: what Apple's own session retains               → retainedTurns, retainedTokens
 //   4. a non-answer from Apple is caught before a word is shown or spoken and Qwen answers → nonAnswerCaughtBeforeSpeech.
@@ -24,7 +28,7 @@ export const SCRIPTED_NON_ANSWER = "I'm not sure what you mean.";
 const ENTRY = [
   "export { createAppleBrain } from './src/utils/tai/brains/appleBrain';",
   "export { createHybridBrain } from './src/utils/tai/brains/hybridBrain';",
-  "export { createTypedRouter } from './src/utils/tai/router/router';",
+  "export { createTypedRouter, appleDecide } from './src/utils/tai/router/router';",
   "export { createQwenResponder } from './src/utils/tai/qwenResponder';",
   "export { nativeInvoke, setNativeTransportForTests as setNativeTransport } from './src/utils/tai/nativeClient';",
 ].join('\n');
@@ -42,7 +46,7 @@ export function score({ flagged, followUp, light2, nonAnswer }) {
   const sent = followUp?.generation?.history?.messages, workerKept = followUp?.generation?.workerHistory?.turnIds;
   const retained = light2?.receipt?.contextManifest?.retained;
   const metrics = {
-    flaggedReachedQwen: flagged?.receipt?.answeredBy === 'qwen', flaggedPreScreened: !!flagged?.receipt?.preScreen,
+    flaggedReachedQwen: flagged?.receipt?.answeredBy === 'qwen', flaggedDecided: flagged?.receipt?.tier === 'apple-model',
     followUpToQwen: followUp?.receipt?.answeredBy === 'qwen',
     followUpHistoryReported: !!manifest,
     followUpHistoryTokens: Number.isFinite(hist?.tokens) ? hist.tokens : -1, followUpHistoryTurns: supplied,
@@ -53,7 +57,7 @@ export function score({ flagged, followUp, light2, nonAnswer }) {
     appleAnsweredNonAnswerTurn: nonAnswer?.appleAsked === true,
     nonAnswerMarkedApple: nonAnswer?.receipt?.nonAnswer?.by === 'apple', nonAnswerShown: nonAnswer?.shownNonAnswer !== false,
     nonAnswerQwenAnswered: nonAnswer?.receipt?.answeredBy === 'apple-then-qwen',
-    nonAnswerScripted: true,
+    nonAnswerScripted: true, lightDecisionScripted: true,
   };
   metrics.nonAnswerCaughtBeforeSpeech = metrics.nonAnswerMarkedApple && !metrics.nonAnswerShown && metrics.nonAnswerQwenAnswered;
   const why = !metrics.flaggedReachedQwen ? 'FLAGGED_NOT_QWEN'
@@ -87,8 +91,13 @@ export async function run(ctx) {
   };
   const qwen = app.createQwenResponder({ fetchImpl: lf, stopOnClose: false });
   const apple = app.createAppleBrain({ sessionPrefix: 'probe-pickup', refusalAsReply: false, tools: false, invoke });
-  const route = app.createTypedRouter({ record: () => undefined });
-  const hybrid = app.createHybridBrain({ qwen, apple, route, assists: false, localBrain: () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }), arrangement: () => 'prescreen' });
+  // P1b: steps 3 and 4's fixed sentences get a scripted light decision; every other sentence takes Apple's real one.
+  const SCRIPTED_LIGHT = [LIGHT_1, LIGHT_2, NON_ANSWER_QUESTION];
+  const decide = (prompt, signal, deskFact, hub, exchange) => SCRIPTED_LIGHT.includes(prompt)
+    ? Promise.resolve({ values: { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false }, ms: 0 })
+    : app.appleDecide(prompt, signal, deskFact, hub, exchange);   // v6.8.8 close (F2): a follow-up's exchange, as the app sends it
+  const route = app.createTypedRouter({ decide, rules: async () => ({ rules: [] }), record: () => undefined });
+  const hybrid = app.createHybridBrain({ qwen, apple, route, assists: false, localBrain: () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) });
   const history = []; let n = 0;
   const ask = async (text) => {
     const id = `probe-u${++n}`, at = Date.now();

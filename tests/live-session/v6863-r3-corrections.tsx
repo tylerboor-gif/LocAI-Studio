@@ -101,7 +101,7 @@ await provesAsync({ claim: 'v6863.r3_tool_relevance', id: 'v6863.r3.unrelated_tu
   // A calendar question routed to Apple's tool: only the calendar tool runs, and the model is told to read now.
   route = await turn('What appointments are coming up tomorrow?', { toolFocus: 'calendar' });
   assert.equal(calendarReads, 1); assert.equal(projectReads, 0, 'the project tool is not part of a calendar question');
-  assert.equal(route.toolFocus, 'calendar'); assert.match(prompts.at(-1)!, /Read the calendar with the calendar_read tool/);
+  assert.equal(route.toolFocus, 'calendar'); assert.match(prompts.at(-1)!, /Read Ty's calendar now to answer this/);
   // A project question may list files (and still not read the calendar).
   await turn('Which files are in my Mix project?');
   assert.equal(projectReads, 1); assert.equal(calendarReads, 1);

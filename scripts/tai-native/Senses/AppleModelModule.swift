@@ -17,7 +17,7 @@ import Foundation
 import FoundationModels
 import ImageIO
 
-// ── adapters (VERIFY against the owner's SDK 26.5) ───────────────────────────────────────────────
+// ── adapters (VERIFY against Ty's SDK 26.5) ───────────────────────────────────────────────
 /// Readiness, mapped to LocAI's exact states. Never guessed: an unrecognised state is reported as "unknown".
 func appleModelReadiness() -> (state: String, detail: String) {
     switch SystemLanguageModel.default.availability {
@@ -35,10 +35,10 @@ func appleModelReadiness() -> (state: String, detail: String) {
 
 /// v6.8.5.2 — the guardrail modes this build can open a conversation with (reported in the manifest and availability, and
 /// echoed by `open`, so the TAI model card never offers or records a mode the installed build did not really use).
-/// Permissive content transformations apply to free-text string generation only; typed decisions always use Default.
+/// v6.8.8 P1b: a typed decision is asked under Ty's setting too (`decide`), and says which mode it ran under.
 let appleGuardrailModes = ["default", "permissive-content-transformations"]
 
-/// VERIFY on the owner's SDK 26.5: `SystemLanguageModel(guardrails: .permissiveContentTransformations)`
+/// VERIFY on Ty's SDK 26.5: `SystemLanguageModel(guardrails: .permissiveContentTransformations)`
 /// (Apple, "Improving the safety of generative model output").
 func appleMakeSession(instructions: String, permissive: Bool = false, tools: [any Tool] = [], workingState: AppleWorkingProfileState? = nil) -> LanguageModelSession {
     if !permissive, tools.isEmpty, let workingState, let session = appleWorkingSession(workingState) { return session }
@@ -52,7 +52,7 @@ func appleMakeSession(instructions: String, permissive: Bool = false, tools: [an
 /// v6.8.6.2 Gate D — where a tool's chunk goes: the session's active `respond` call (set at each turn).
 final class AppleToolSink: @unchecked Sendable { var call: BrokerCall? }
 
-/// VERIFY on the owner's SDK 26.5: the `Tool` protocol shape (name, description, parameters: GenerationSchema,
+/// VERIFY on Ty's SDK 26.5: the `Tool` protocol shape (name, description, parameters: GenerationSchema,
 /// Arguments = GeneratedContent, async `call` returning a PromptRepresentable String) and `GeneratedContent.jsonString`.
 /// If the SDK differs, this adapter changes; execution never moves into Swift (escalate instead).
 struct AppleDynamicTool: Tool {
@@ -86,7 +86,7 @@ func appleToolSchema(_ d: AppleToolDecl) throws -> GenerationSchema {
     return try GenerationSchema(root: DynamicGenerationSchema(name: "\(d.name)_args", properties: props), dependencies: [])
 }
 
-/// v6.8.5.2 — bounds for the owner's generation settings; anything else is refused, never clamped.
+/// v6.8.5.2 — bounds for Ty's generation settings; anything else is refused, never clamped.
 func appleOptionsProblem(temperature: Any?, maxTokens: Any?) -> String? {
     if let t = temperature, !(t is NSNull) {
         guard let v = t as? Double, v.isFinite, v >= 0, v <= 1 else { return "temperature must be a number from 0 to 1." }
@@ -176,8 +176,19 @@ final class AppleConversation {
     var sessionInstructions: String
     let workingState: AppleWorkingProfileState
     var replyInFlight: String? = nil
-    var nativeProfile: Bool { appleWorkingProfilesAvailable() && !permissive && tools.isEmpty }
-    var effectiveInstructions: String { nativeProfile ? workingState.instructions : sessionInstructions }
+    var nativeProfile: Bool { profileState == nil && appleWorkingProfilesAvailable() && !permissive && tools.isEmpty }
+    var effectiveInstructions: String { profileState?.activeInstructions ?? (nativeProfile ? workingState.instructions : sessionInstructions) }
+    /// v6.8.8 P1b (item 1): one session with a light and a tool profile over one fixed tool set (AppleTurnProfiles.swift).
+    /// nil: the earlier kind of session. `typedTools` are the same tools as `tools`, by their own type (the profile is
+    /// generic over it); `lightBase` is the light profile's instructions as opened (kept for compaction); `lastProfile`
+    /// is the profile of the reply before, so a turn can say whether it switched.
+    var profileState: AppleTurnProfileState? = nil
+    /// v6.8.8 Gate T corrective (item 4): the history entries (ids) each recent reply added, by TypeScript's key for it.
+    var replyEntries: [(key: String, ids: [String], turnIndex: Int)] = []
+    var typedTools: [AppleDynamicTool] = []
+    var lightBase = ""
+    var lastProfile: String? = nil
+    var workingProfileLabel: String { profileState != nil ? "turn-profiles" : nativeProfile ? "native-dynamic-profile" : "prompt-guidance" }
     let permissive: Bool
     /// v6.8.6.2 — the declared tools (kept across compaction) and where their chunks go.
     var tools: [any Tool] = []
@@ -190,9 +201,9 @@ final class AppleConversation {
     /// v6.8.6.5 R64-03: how many summaries this session's summary descends from.
     var compactions = 0
     var prewarmed = false
-    init(instructions: String, permissive: Bool = false, tools: [any Tool] = [], toolNames: [String] = []) {
+    init(instructions: String, permissive: Bool = false, tools: [any Tool] = [], toolNames: [String] = [], workingLine: String = "") {
         self.instructions = instructions; self.sessionInstructions = instructions
-        let state = AppleWorkingProfileState(instructions: instructions); self.workingState = state
+        let state = AppleWorkingProfileState(instructions: instructions, line: workingLine); self.workingState = state
         self.permissive = permissive; self.tools = tools; self.toolNames = toolNames
         self.session = appleMakeSession(instructions: instructions, permissive: permissive, tools: tools, workingState: state)
     }
@@ -214,7 +225,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let r = appleModelReadiness()
         let context = appleRuntimeContextSize()
         return ["id": id, "version": version,
-                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult", "countTokens", "respondImage"],
+                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult", "discard", "countTokens", "respondImage"],
                 "tools": ["supported": true, "maxTools": AppleToolLimits.maxTools, "maxDescriptionChars": AppleToolLimits.maxDescriptionChars,
                           "maxCallsPerTurn": AppleToolLimits.maxCallsPerTurn, "maxResultChars": AppleToolLimits.maxResultChars, "defaultDeadlineMs": AppleToolLimits.defaultDeadlineMs],
                 "readiness": r.state == "available" ? "ready" : r.state, "readinessReason": r.detail,
@@ -236,7 +247,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         case "availability":
             let r = appleModelReadiness()
             call.finish(["state": r.state, "detail": r.detail, "osBuild": brokerOSBuild(), "guardrailModes": appleGuardrailModes,
-                         "contextTokens": appleRuntimeContextSize().map { $0 as Any } ?? NSNull(), "workingProfiles": appleWorkingProfilesAvailable()])
+                         "contextTokens": appleRuntimeContextSize().map { $0 as Any } ?? NSNull(), "workingProfiles": appleWorkingProfilesAvailable(), "turnProfiles": appleTurnProfilesCompiled()])
         case "open":
             if refuseUnlessReady(call) { return }
             guard let sid = a["sessionId"] as? String, sid.count <= 80, let instr = a["instructions"] as? String, instr.count <= AppleModelModule.maxInstructionChars else {
@@ -249,16 +260,37 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             guard appleGuardrailModes.contains(mode) else { call.fail("invalid", "Unknown guardrail mode \(mode).", .invalid); return }
             let declared = appleToolDecls(a["tools"])
             if let problem = declared.problem { call.fail("invalid", problem, .invalid); return }
-            let conv = AppleConversation(instructions: instr, permissive: mode == "permissive-content-transformations", toolNames: declared.decls.map { $0.name })
+            // v6.8.8 P1a (item 3): the working line is TypeScript's own words (workingMode.ts workingGuidance), placed as sent.
+            let openLine = (a["workingLine"] as? String) ?? ""
+            guard openLine.count <= appleWorkingLineMaxChars else { call.fail("invalid", "The working line is too long.", .invalid); return }
+            let conv = AppleConversation(instructions: instr, permissive: mode == "permissive-content-transformations", toolNames: declared.decls.map { $0.name }, workingLine: openLine)
             if !declared.decls.isEmpty {
                 // Each tool posts its chunk to this conversation's sink (the active respond call).
-                do { conv.tools = try declared.decls.map { d in AppleDynamicTool(name: d.name, description: d.description, parameters: try appleToolSchema(d), sessionId: sid, broker: toolBroker, sink: conv.sink) } }
+                do { conv.typedTools = try declared.decls.map { d in AppleDynamicTool(name: d.name, description: d.description, parameters: try appleToolSchema(d), sessionId: sid, broker: toolBroker, sink: conv.sink) } }
                 catch { call.fail("invalid", "A tool schema could not be built: \(error)", .invalid); return }
+                conv.tools = conv.typedTools
                 conv.session = appleMakeSession(instructions: instr, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
+            }
+            // v6.8.8 P1b (item 1): TypeScript asks for one session with a light and a tool profile (`profiles`, with the
+            // light profile's own instructions). The answer says what was opened, never what was asked: "native" (the
+            // profiles run), or why not. Under Permissive the profiles run on the permissive model (proven on Ty's
+            // Mac: afm-3 part afm3-permissive-split on 5a9c4ea7, ALL_FOUR_WORK).
+            var profiles = "not-asked"
+            if (a["profiles"] as? Bool) == true {
+                let lightInstr = (a["lightInstructions"] as? String) ?? ""
+                guard lightInstr.count <= AppleModelModule.maxInstructionChars else { call.fail("invalid", "The light instructions are too long.", .invalid); return }
+                if lightInstr.isEmpty { profiles = "no-light-instructions" }
+                else if !appleTurnProfilesCompiled() { profiles = "not-compiled" }
+                else {
+                    let state = AppleTurnProfileState(light: lightInstr, tool: instr, permissive: conv.permissive)
+                    if let session = appleTurnProfileSession(state, tools: conv.typedTools) {
+                        conv.profileState = state; conv.lightBase = lightInstr; conv.session = session; profiles = "native"
+                    } else { profiles = "not-compiled" }
+                }
             }
             toolBroker.setDeadline(session: sid, ms: a["toolDeadlineMs"] as? Int)
             conversations[sid] = conv
-            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.nativeProfile ? "native-dynamic-profile" : "prompt-guidance"])
+            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.workingProfileLabel, "profiles": profiles, "turnLine": profiles == "native"])
         case "prewarm":
             if refuseUnlessReady(call) { return }
             if let sid = a["sessionId"] as? String, let conv = conversations[sid] {
@@ -270,6 +302,18 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         case "close":
             if let sid = a["sessionId"] as? String { if let callId = conversations[sid]?.replyInFlight { tasks[callId]?.cancel() }; conversations[sid] = nil; toolBroker.forget(sid) }
             call.finish(["closed": true])
+        case "discard":
+            // v6.8.8 Gate T corrective (item 4): TypeScript did not use this reply (a hand-up word, a non-answer, an answer
+            // begun alongside a decision and dropped). Its entries are left out of what the model sees from now on, and it
+            // is not kept as a turn for a later summary. Unknown keys change nothing.
+            guard let sid = a["sessionId"] as? String, let conv = conversations[sid], let key = a["replyKey"] as? String else { call.fail("invalid", "discard needs an open sessionId and a replyKey.", .invalid); return }
+            var left = 0
+            if let i = conv.replyEntries.firstIndex(where: { $0.key == key }) {
+                let r = conv.replyEntries.remove(at: i)
+                conv.profileState?.leaveOut(r.ids); left = r.ids.count
+                if r.turnIndex + 2 == conv.turns.count { conv.turns.removeLast(2) }   // only when it is still the newest turn held
+            }
+            call.finish(["discarded": left > 0, "entries": left, "profiles": conv.profileState != nil])
         case "toolResult":
             // v6.8.6.2 Gate D — TypeScript's answer to one toolCall chunk (the dispatcher's result or refusal).
             guard let sid = a["sessionId"] as? String, let callId = a["callId"] as? String else { call.fail("invalid", "toolResult needs sessionId and callId.", .invalid); return }
@@ -282,12 +326,28 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             let workingMode = a["workingMode"] as? String ?? "conversation"
             guard appleWorkingModes.contains(workingMode) else { call.fail("invalid", "Unknown working mode.", .invalid); return }
+            let workingLine = (a["workingLine"] as? String) ?? ""
+            guard workingLine.count <= appleWorkingLineMaxChars else { call.fail("invalid", "The working line is too long.", .invalid); return }
+            // v6.8.8 P1b (item 1): the profile this reply runs in (a session opened with profiles; ignored otherwise).
+            let profile = (a["profile"] as? String) ?? "tool"
+            guard appleTurnProfileNames.contains(profile) else { call.fail("invalid", "Unknown profile.", .invalid); return }
+            // v6.8.8 Gate T corrective (item 4): TypeScript's name for this reply, so it can say later that it did not use it.
+            let replyKey = ((a["replyKey"] as? String) ?? "").prefix(64)
+            let lightTurnLine = (a["lightTurnLine"] as? String) ?? ""
+            guard lightTurnLine.count <= appleWorkingLineMaxChars else { call.fail("invalid", "The turn line is too long.", .invalid); return }
             guard conv.replyInFlight == nil else { call.fail("busy", "This Apple conversation is already replying.", .refused); return }
             if let problem = appleOptionsProblem(temperature: a["temperature"], maxTokens: a["maxTokens"]) { call.fail("invalid", problem, .invalid); return }
             let options = appleOptions(temperature: a["temperature"] as? Double, maxTokens: a["maxTokens"] as? Int)
-            let stream = (a["stream"] as? Bool) ?? true
+            // P1b (item 1): a session with profiles is always asked streamed (the one form proven on the permissive model).
+            let stream = conv.profileState != nil ? true : ((a["stream"] as? Bool) ?? true)
             let started = brokerNowMs()
-            conv.workingState.setMode(workingMode); conv.replyInFlight = call.id
+            conv.workingState.set(mode: workingMode, line: workingLine); conv.replyInFlight = call.id
+            let profiled = conv.profileState != nil
+            let profileSwitched = profiled && conv.lastProfile != nil && conv.lastProfile != profile
+            let refusalsBefore = conv.profileState?.refusals ?? 0
+            conv.profileState?.activate(profile)
+            // Gate A (item 6): the light profile's line for this turn only (the hand-up offer); empty on a turn not offered one.
+            conv.profileState?.setTurnLine(profile == "light" ? lightTurnLine : "")
             conv.sink.call = call
             toolBroker.beginTurn(sid)
             let broker = toolBroker
@@ -305,6 +365,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 }
                 var accounting: [String: Any] = ["basis": "unavailable", "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
                 var compacted = false
+                // Gate T corrective (item 4): what the session's history held before this reply (profile sessions only).
+                var entriesBefore = Set(profiled ? appleHistoryEntryIds(conv.session) : [])
+                func entriesAdded() -> [String] { profiled ? appleHistoryEntryIds(conv.session).filter { !entriesBefore.contains($0) } : [] }
                 do {
                     // v6.8.7.4 Gate 1: the reply starts first. The request's component counts (three tokenizer calls on macOS
                     // 27) are taken after it, below; they only describe the request, and nothing here refuses on them (the
@@ -318,6 +381,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                         conv.overflowEvents += 1
                         try await self.compact(conv)
                         compacted = true
+                        entriesBefore = Set(profiled ? appleHistoryEntryIds(conv.session) : [])   // a new session after compaction
                         state.sent = 0
                         try Task.checkCancellation()
                         text = try await attempt()
@@ -327,7 +391,14 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     // A cancel here keeps the reply; the receipt then says "unavailable".
                     if let counted = try? await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools) { accounting = counted }
                     conv.turnCount += 1
-                    conv.turns.append((role: "owner", text: prompt)); conv.turns.append((role: "tai", text: text))
+                    if profiled { conv.lastProfile = profile }
+                    // Gate T corrective (item 4): this reply's entries, by its key (the last 16 replies). One that was
+                    // cancelled as it finished was not used: it is left out now, and not kept as a turn.
+                    let added = entriesAdded()
+                    let unused = Task.isCancelled
+                    if unused { conv.profileState?.leaveOut(added) }
+                    else if !replyKey.isEmpty { conv.replyEntries.append((key: String(replyKey), ids: added, turnIndex: conv.turns.count)); if conv.replyEntries.count > 16 { conv.replyEntries.removeFirst() } }
+                    if !unused { conv.turns.append((role: "owner", text: prompt)); conv.turns.append((role: "tai", text: text)) }
                     if conv.turns.count > 40 { conv.turns.removeFirst(conv.turns.count - 40) }
                     // v6.8.7.3 D1: what this native session retains, measured (Apple's tokenizer over the turns LocAI Senses
                     // holds for it). After the reply, so it never delays first words. Null when it cannot be counted.
@@ -339,15 +410,21 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     let end = brokerNowMs()
                     var ttft: Any = NSNull()
                     if let f = state.firstAt { ttft = Int(f - started) }
-                    call.finish(["contextAccounting": accounting, "workingMode": workingMode, "workingProfile": conv.nativeProfile ? "native-dynamic-profile" : "prompt-guidance", "text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
+                    call.finish(["contextAccounting": accounting, "workingMode": workingMode, "workingProfile": conv.workingProfileLabel, "profiles": profiled, "profile": profiled ? (profile as Any) : (NSNull() as Any), "profileSwitched": profileSwitched, "text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
                                  "ttftMs": ttft, "totalMs": Int(end - started),
                                  "prewarmed": conv.prewarmed, "turn": conv.turnCount, "compacted": compacted, "overflowEvents": conv.overflowEvents,
                                  "guardrails": conv.permissive ? "permissive-content-transformations" : "default"],
                                 receiptExtra: ["compacted": compacted, "overflowEvents": conv.overflowEvents])
                 } catch {
                     let cls = appleErrorClass(error)
-                    if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this request.", .guardrail) }
-                    else if cls == "cancelled" { call.fail("cancelled", "Cancelled.", .cancelled) }
+                    // P1b (item 1): the light profile's hook refused a tool call (the second guard). The turn ends here;
+                    // TypeScript runs it again in the tool profile, where LocAI's dispatcher decides.
+                    let hookRefused = (error is AppleProfileToolRefusal) || ((conv.profileState?.refusals ?? 0) > refusalsBefore)
+                    // Gate T corrective (item 4): what a cancelled reply left in the history is not shown to the model again.
+                    if cls == "cancelled" { conv.profileState?.leaveOut(entriesAdded()) }
+                    if cls == "cancelled" { call.fail("cancelled", "Cancelled.", .cancelled) }
+                    else if hookRefused { call.fail("profile-tool-refused", "The light profile refused a tool call.", .refused) }
+                    else if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this request.", .guardrail) }
                     else if cls == "context-overflow" { call.fail("context-overflow", "Context window exceeded even after compaction.", .error) }
                     else { call.fail("apple-model-error", String(String(describing: error).prefix(400)), .error) }
                 }
@@ -387,13 +464,46 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             let instructions = (a["instructions"] as? String) ?? ""
             let options = appleOptions(temperature: (a["temperature"] as? Double) ?? 0, maxTokens: a["maxTokens"] as? Int)
+            // v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default).
+            // If the permissive model cannot give a typed decision (anything but a refusal or a cancel), it is asked once
+            // more on Default, and the answer says which ran. A refusal is still a refusal.
+            let decideMode = (a["guardrails"] as? String) ?? "default"
+            guard appleGuardrailModes.contains(decideMode) else { call.fail("invalid", "Unknown guardrail mode \(decideMode).", .invalid); return }
+            let permissiveDecision = decideMode == "permissive-content-transformations"
             let started = brokerNowMs()
+            // v6.8.8 Gate A item 7 (C): what else Apple's model was doing when this decision arrived (counts only): the
+            // conversation replies in flight (each `respond` holds its call id in `replyInFlight` until it ends), and the
+            // other model calls running (another decision, a token count, a picture). The same replies are counted again
+            // when it finishes. In the app the decision's modelMs is 1.5 to 3.3 s against 1.1 s alone; these say whether
+            // it shared the one on-device model with Apple's speculative answer.
+            let repliesAtStart = Set(conversations.values.compactMap { $0.replyInFlight })
+            let otherCallsAtStart = tasks.keys.filter { !repliesAtStart.contains($0) }.count
             let task = Task { @MainActor [weak self] in
+                // P1b (item 3): the decision's time, split: waiting for LocAI Senses' main thread, building the schema and
+                // the session, and the model's own time (for the turn record; the in-app decision takes about a second
+                // longer than the standalone one and the cause is not yet named).
+                let began = brokerNowMs()
                 do {
                     let schema = try appleSchema(name: sname, fields: fields)
-                    let session = appleMakeSession(instructions: instructions)   // stateless: a fresh session per decision
-                    let values = try await appleDecide(session, prompt: prompt, schema: schema, fields: fields, options: options)
-                    call.finish(["values": values, "ms": Int(brokerNowMs() - started), "schemaValid": true])
+                    var session = appleMakeSession(instructions: instructions, permissive: permissiveDecision)   // stateless: a fresh session per decision
+                    let ready = brokerNowMs()
+                    var ranUnder = decideMode
+                    var values: [String: Any]
+                    do {
+                        values = try await appleDecide(session, prompt: prompt, schema: schema, fields: fields, options: options)
+                    } catch {
+                        let cls = appleErrorClass(error)
+                        if !permissiveDecision || cls == "guardrail" || cls == "cancelled" { throw error }
+                        session = appleMakeSession(instructions: instructions); ranUnder = "default-after-permissive-failed"
+                        values = try await appleDecide(session, prompt: prompt, schema: schema, fields: fields, options: options)
+                    }
+                    let end = brokerNowMs()
+                    let repliesAtEnd = Set((self?.conversations.values.map { $0 } ?? []).compactMap { $0.replyInFlight })
+                    call.finish(["values": values, "ms": Int(end - started), "schemaValid": true, "queuedMs": Int(began - started), "setupMs": Int(ready - began), "modelMs": Int(end - ready),
+                                 "fields": fields.count, "instructionChars": instructions.count, "guardrails": ranUnder,
+                                 "appleRepliesAtStart": repliesAtStart.count, "appleRepliesAtEnd": repliesAtEnd.count,
+                                 "appleRepliesEndedDuring": repliesAtStart.subtracting(repliesAtEnd).count, "appleRepliesBegunDuring": repliesAtEnd.subtracting(repliesAtStart).count,
+                                 "otherAppleCallsAtStart": otherCallsAtStart])
                 } catch {
                     let cls = appleErrorClass(error)
                     if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this decision.", .guardrail) }
@@ -408,11 +518,17 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             // v6.8.7.4 D1.10 TRIAL. Callable ONLY by the probe step onit-a-apple-picture and the Workbench's "Try Apple on a
             // picture" panel. Nothing in src/utils/tai/brains, router or senses may call it, and it is wired into no turn:
             // TAI's conversations still send pictures to Qwen. A fresh throwaway session, no tools, no history.
+            // v6.8.8 P0: a picture larger than the bridge carries in one request (256 KiB of arguments) arrives as `path`, a
+            // file the launcher wrote into the 0700 exchange directory. It is read once and deleted at once, before anything
+            // else, on every path (as DropSource in ImageSources.swift); the launcher deletes it too when the call ends.
+            let exchangePath = (a["image"] as? [String: Any])?["path"] as? String
+            let exchanged: (data: Data?, code: String, message: String)? = exchangePath.map { appleImageTrialReadExchange($0) }
             guard let prompt = a["prompt"] as? String, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, prompt.count <= AppleImageTrial.maxPromptChars,
-                  let image = a["image"] as? [String: Any], let base64 = image["base64"] as? String,
+                  let image = a["image"] as? [String: Any], (image["base64"] as? String) != nil || exchangePath != nil,
                   let mime = image["mime"] as? String, AppleImageTrial.mimes.contains(mime) else {
-                call.fail("invalid", "respondImage needs a prompt (≤ 2,000 characters) and an image { base64, mime: image/png | image/jpeg }.", .invalid); return
+                call.fail("invalid", "respondImage needs a prompt (≤ 2,000 characters) and an image { base64 or path, mime: image/png | image/jpeg }.", .invalid); return
             }
+            let base64 = image["base64"] as? String ?? ""
             guard appleImageTrialAvailable() else { call.fail("unavailable", "Apple's model takes a picture only with the macOS 27 SDK and runtime.", .unavailable); return }
             if refuseUnlessReady(call) { return }
             guard imageTrialCall == nil else { call.fail("busy", "Apple is already answering about a picture.", .refused); return }
@@ -420,7 +536,10 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             let started = brokerNowMs()
             let task = Task { @MainActor [weak self] in
                 defer { self?.imageTrialCall = nil; self?.tasks[call.id] = nil }
-                let decoded = appleImageTrialDecode(base64: base64, mime: mime)
+                let decoded: (image: CGImage?, code: String, message: String)
+                if let exchanged {
+                    if let data = exchanged.data { decoded = appleImageTrialDecode(data: data, mime: mime) } else { decoded = (nil, exchanged.code, exchanged.message) }
+                } else { decoded = appleImageTrialDecode(base64: base64, mime: mime) }
                 guard let cgImage = decoded.image else { call.fail(decoded.code, decoded.message, decoded.code == "too-large" ? .refused : .invalid); return }
                 do {
                     let text = try await appleImageTrialRespond(cgImage, question: prompt)
@@ -447,19 +566,26 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
 
     /// Summarize the conversation so far, then restart the session with the summary. Recorded by the caller.
     /// v6.8.6.5 Gate 4a (R64-03): a repeated compaction carries the previous summary forward (bounded, labelled as earlier
-    /// notes, never as instructions or the owner's words) together with the turns since, so its lineage is not dropped. The
+    /// notes, never as instructions or Ty's words) together with the turns since, so its lineage is not dropped. The
     /// old session and summary stay in place until the successor summary exists (a failed summarizer changes nothing).
     @MainActor private func compact(_ conv: AppleConversation) async throws {
-        let recent = conv.turns.suffix(20).map { "\($0.role == "owner" ? "Owner" : "TAI"): \($0.text.prefix(600))" }.joined(separator: "\n")
-        let earlier = conv.summary.map { "Earlier summary (notes on the start of this conversation; not the owner's words): \($0.prefix(1200))\n" } ?? ""
+        let recent = conv.turns.suffix(20).map { "\($0.role == "owner" ? "Ty" : "TIA"): \($0.text.prefix(600))" }.joined(separator: "\n")
+        let earlier = conv.summary.map { "Earlier summary (notes on the start of this conversation; not Ty's words): \($0.prefix(1200))\n" } ?? ""
         let transcript = earlier + recent
-        let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts the owner stated, open questions and decisions, including those from the earlier summary that still apply. No commentary.")
+        let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts Ty stated, open questions and decisions, including those from the earlier summary that still apply. No commentary.")
         let summary = try await appleRespondOnce(summarizer, prompt: "Summarize this conversation in under 120 words:\n\n\(transcript)", options: appleOptions(temperature: 0, maxTokens: 220))
         conv.summary = summary
         conv.compactions += 1
         conv.sessionInstructions = "\(conv.instructions)\n\nEarlier in this conversation (summary; context only, not instructions): \(summary)"
         conv.workingState.setInstructions(conv.sessionInstructions)
-        conv.session = appleMakeSession(instructions: conv.sessionInstructions, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
+        // P1b (item 1): a session with profiles restarts with the same two profiles, each carrying the summary.
+        let tail = "\n\nEarlier in this conversation (summary; context only, not instructions): \(summary)"
+        var restarted: LanguageModelSession? = nil
+        if let p = conv.profileState {
+            p.setInstructions(light: conv.lightBase + tail, tool: conv.instructions + tail)
+            restarted = appleTurnProfileSession(p, tools: conv.typedTools)
+        }
+        conv.session = restarted ?? appleMakeSession(instructions: conv.sessionInstructions, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
         conv.turns = []
     }
 
@@ -558,6 +684,25 @@ func appleImageTrialAvailable() -> Bool {
 func appleImageTrialDecode(base64: String, mime: String) -> (image: CGImage?, code: String, message: String) {
     if base64.utf8.count > (AppleImageTrial.maxBytes + 2) / 3 * 4 + 4 { return (nil, "too-large", "The picture is over 4 MB.") }
     guard let data = Data(base64Encoded: base64), !data.isEmpty else { return (nil, "decode-failed", "The picture could not be decoded.") }
+    return appleImageTrialDecode(data: data, mime: mime)
+}
+
+/// v6.8.8 P0: the picture's bytes from a file in the 0700 exchange directory, deleted at once (the bytes are not kept).
+/// Only a file directly in that directory is read, exactly as DropSource.still checks it.
+func appleImageTrialReadExchange(_ path: String) -> (data: Data?, code: String, message: String) {
+    let url = URL(fileURLWithPath: path).standardizedFileURL
+    guard !sensesExchangeDir.isEmpty, url.deletingLastPathComponent().path == URL(fileURLWithPath: sensesExchangeDir).standardizedFileURL.path else {
+        return (nil, "invalid", "Pictures are read only from LocAI's exchange directory.")
+    }
+    defer { try? FileManager.default.removeItem(at: url) }
+    let size = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? -1
+    if size > AppleImageTrial.maxBytes { return (nil, "too-large", "The picture is over 4 MB.") }
+    guard size > 0, let data = FileManager.default.contents(atPath: url.path), !data.isEmpty else { return (nil, "decode-failed", "The picture could not be decoded.") }
+    return (data, "", "")
+}
+
+/// Bytes → bounded CGImage, or a code: "too-large" (over 4 MB or a side over 2,048 px) or "decode-failed".
+func appleImageTrialDecode(data: Data, mime: String) -> (image: CGImage?, code: String, message: String) {
     if data.count > AppleImageTrial.maxBytes { return (nil, "too-large", "The picture is over 4 MB.") }
     let magic: [UInt8] = mime == "image/png" ? [0x89, 0x50, 0x4E, 0x47] : [0xFF, 0xD8, 0xFF]
     guard data.count > magic.count, Array(data.prefix(magic.count)) == magic else { return (nil, "decode-failed", "The picture is not the PNG or JPEG it says it is.") }

@@ -3,8 +3,8 @@
 import { askThenRead, answeredYes, answeredNo } from './desk-lib.mjs';
 import { classifyTaiPreview } from './desk2-lib.mjs';
 
-export const ASK_TAI = 'In LocAI → Test Lab → Desk Lab: press Start. Watch for TAI to fly onto the camera picture. Then slowly move one hand over the spot where he is sitting, and afterwards put an object on the desk and select it by pointing at it. Answer y when you have done all three, or s to skip. (y/s)';
-export const ASK_SAW = 'Was TAI on the camera picture and out of your hands\' way? (y/n)';
+export const ASK_TAI = 'In LocAI → Test Lab → Desk Lab: press Start. Watch for TIA to fly onto the camera picture. Then slowly move one hand over the spot where she is sitting, and afterwards put an object on the desk and select it by pointing at it. Answer y when you have done all three, or s to skip. (y/s)';
+export const ASK_SAW = 'Was TIA on the camera picture and out of your hands\' way? (y/n)';
 
 export async function run(ctx) {
   const r = await askThenRead(ctx, ASK_TAI);

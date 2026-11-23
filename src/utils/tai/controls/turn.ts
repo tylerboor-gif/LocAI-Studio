@@ -2,7 +2,7 @@
 //
 // Size decides (item 5). Whether a request is answered here or becomes a Hub job is read from the turn's own routing
 // decision: its `work_size` field (router/intents.ts), judged by the amount of work the message asks for. Whether the
-// message is about one of TAI's Hub jobs is that decision's `hub_request`. There is no phrase list here or anywhere:
+// message is about one of TIA's Hub jobs is that decision's `hub_request`. There is no phrase list here or anywhere:
 // this file only acts on what the decision said, and its rules only guard (the switch, the limits, who is asking).
 //
 // The brain (brains/hybridBrain.ts) asks three things of this sense:
@@ -51,7 +51,7 @@ export const taiHubSense: HubSense = {
     if (!local(context)) return null;                      // a paired device or a trigger: answered as usual; nothing starts
     const off = hubGuard();
     if (off) { if (off === HUB_OFF) noteRefusedOff(); pokeTaiHub(); return off; }
-    if (ambient(context)) return AMBIENT_HUB_LINE;         // heard, not addressed: TAI spends nothing on the wake word alone
+    if (ambient(context)) return AMBIENT_HUB_LINE;         // heard, not addressed: TIA spends nothing on the wake word alone
     const turn = { turnId: context.currentTurnId, sessionId: context.sessionId ?? null };
     if (request === 'start') {
       const limits = loadHubLimits();

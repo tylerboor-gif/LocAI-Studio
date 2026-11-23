@@ -86,19 +86,19 @@ export function GovernorPreferences({ disabled = false }: { disabled?: boolean }
         ] as const} />
         <p className="gp-fact">Expensive decisions always ask first during auditions.</p>
       </Card>
-      <Card title="Who answers first?" why="The first pass decides the Governor's questions when TAI asks which model or worker to use.">
+      <Card title="Who answers first?" why="The first pass decides the Governor's questions when TIA asks which model or worker to use.">
         <Segments label="Governor first pass" value={first.firstPass} onPick={v => { if (v === 'apple-on-device' && promotion.stage !== 'default-first-pass') { setError('Apple on-device can be the first pass only after you promote it to "default first pass" below.'); return; } patch({ firstPass: v }); }} options={[
           ['apple-on-device', 'Apple on-device', promotion.stage === 'default-first-pass' ? "Apple's on-device model answers first; fast and free." : 'Available after Apple is promoted to default first pass (below).'],
           ['qwen', 'Qwen', 'Local Qwen answers first (the default).'],
-          ['luna', 'Luna', 'Prefers GPT-6 Luna; each paid run needs its own approval in Decision Lab, so TAI will not run it for you.'],
-          ['rules-only', 'Rules only', 'No model judges; TAI only describes the eligible options.'],
+          ['luna', 'Luna', 'Prefers GPT-6 Luna; each paid run needs its own approval in Decision Lab, so TIA will not run it for you.'],
+          ['rules-only', 'Rules only', 'No model judges; TIA only describes the eligible options.'],
         ] as const} />
         <Segments label="When the first pass is unsure" value={first.whenUnsure} onPick={v => patch({ whenUnsure: v })} options={[
-          ['ask', 'Ask me', 'TAI says what was uncertain and waits for you (the default).'],
+          ['ask', 'Ask me', 'TIA says what was uncertain and waits for you (the default).'],
           ['escalate-qwen', 'Escalate to Qwen', 'Qwen decides next, after you approve sending it the evidence.'],
           ['escalate-luna', 'Escalate to Luna', 'Points you to a Luna audition in Decision Lab; paid runs always need your approval.'],
         ] as const} />
-        <p className="gp-fact" data-gp-fresh>Fresh information: TAI's existing tools and approval cards only. No new automatic sources.</p>
+        <p className="gp-fact" data-gp-fresh>Fresh information: TIA's existing tools and approval cards only. No new automatic sources.</p>
       </Card>
       <Card title="What may Apple's Governor see?" why="Personal sources Apple's on-device Governor candidate may receive as evidence. All off by default; no Governor question uses them in this version.">
         {(['calendar', 'screen', 'files'] as const).map(k => <PolicySwitch key={k} title={k === 'calendar' ? 'Calendar' : k === 'screen' ? 'Screen captures' : 'Files (names and details)'} aria={`Apple data access: ${k}`}

@@ -21,14 +21,20 @@ export function imageSize(bytes, mime) {
   return null;
 }
 
-/** `{ result }` or `{ code, message, cls }` exactly as the Swift operation answers. */
-export function fixtureRespondImage(args, { sdkHasImages = true, modelState = 'available' } = {}) {
-  const prompt = args?.prompt, image = args?.image;
-  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > IMAGE_TRIAL.maxPromptChars || !image || typeof image.base64 !== 'string' || !IMAGE_TRIAL.mimes.includes(image.mime)) {
-    return { code: 'invalid', message: 'respondImage needs a prompt (≤ 2,000 characters) and an image { base64, mime: image/png | image/jpeg }.', cls: 'invalid' };
+/** `{ result }` or `{ code, message, cls }` exactly as the Swift operation answers.
+ *  v6.8.8 P0: `image.path` (a file in the exchange directory) is read through `readExchange(path)` FIRST, on every path,
+ *  as the Swift operation reads and deletes it before anything else: `{ bytes }` or `{ code, message }`. */
+export function fixtureRespondImage(args, { sdkHasImages = true, modelState = 'available', readExchange = null } = {}) {
+  const prompt = args?.prompt, raw = args?.image;
+  const path = raw && typeof raw.path === 'string' ? raw.path : null;
+  const exchanged = path ? (readExchange ? readExchange(path) : { code: 'invalid', message: "Pictures are read only from LocAI's exchange directory." }) : null;
+  const image = exchanged?.bytes ? { ...raw, base64: exchanged.bytes.toString('base64') } : raw;
+  if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > IMAGE_TRIAL.maxPromptChars || !image || (typeof image.base64 !== 'string' && !path) || !IMAGE_TRIAL.mimes.includes(image.mime)) {
+    return { code: 'invalid', message: 'respondImage needs a prompt (≤ 2,000 characters) and an image { base64 or path, mime: image/png | image/jpeg }.', cls: 'invalid' };
   }
   if (!sdkHasImages) return { code: 'unavailable', message: 'Apple\'s model takes a picture only with the macOS 27 SDK and runtime.', cls: 'unavailable' };
   if (modelState !== 'available') return { code: 'unavailable', message: `${modelState}: Apple's on-device model is not available.`, cls: 'unavailable' };
+  if (exchanged && !exchanged.bytes) return { code: exchanged.code, message: exchanged.message, cls: exchanged.code === 'too-large' ? 'refused' : 'invalid' };
   if (image.base64.length > Math.ceil(IMAGE_TRIAL.maxBytes / 3) * 4 + 4) return { code: 'too-large', message: 'The picture is over 4 MB.', cls: 'refused' };
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(image.base64)) return { code: 'decode-failed', message: 'The picture could not be decoded.', cls: 'invalid' };
   const bytes = Buffer.from(image.base64, 'base64');

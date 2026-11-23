@@ -71,6 +71,18 @@ export interface EvalProgress { runId: string; state: 'running' | 'done' | 'canc
   results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string }> }
 export const evalsStatus = () => get<EvalsStatus>('/tai/evals/status');
 export const evalsList = () => get<EvalsList>('/tai/evals/list');
-export const evalsRun = (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full' }) => post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size });
+/** v6.8.8 Gate A (item 4): a check-up carries Apple's light profile's real instructions, so the identity cases of "Carries
+ *  a conversation" ask "Who are you?" with what a light turn really runs under. Never fatal: without them the launcher
+ *  uses the dataset's stand-in. */
+async function appleLightForEvals(): Promise<string | undefined> {
+  try {
+    const [{ personaFor }, { BRAIN_MANIFESTS }, { appleLightInstructions }] = await Promise.all([import('../persona'), import('../brains/manifests'), import('../brains/appleBrain')]);
+    return appleLightInstructions(personaFor(BRAIN_MANIFESTS['apple-intelligence']).text);
+  } catch { return undefined; }
+}
+export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full' }) => {
+  const appleLightInstructions = await appleLightForEvals();
+  return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(appleLightInstructions ? { appleLightInstructions } : {}) });
+};
 export const evalsProgress = (runId: string) => get<EvalProgress>(`/tai/evals/progress?runId=${encodeURIComponent(runId)}`);
 export const evalsCancel = (runId: string) => post<{ cancelled: boolean }>('/tai/evals/cancel', { runId });

@@ -189,15 +189,15 @@ export interface TaiUserTurnV1 {
 export interface TaiVoiceTiming {
   closedOn: 'provisional' | 'final' | 'settled'; partialTurnDelayMs?: number; finalTurnDelayMs?: number; appliedRevision?: number; pending?: boolean;
   settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
-  /** A revision that arrived after TAI's reply had already begun and was applied by restarting it (or not, and why). */
+  /** A revision that arrived after TIA's reply had already begun and was applied by restarting it (or not, and why). */
   lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress' | 'new-turn';
 }
 
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the
  *  speech helper's own start/end events: time to first audio (from the reply's start), the silence between consecutive
- *  sentences, and whether the reply stayed silent because TAI's chosen voice was not ready (and why). */
+ *  sentences, and whether the reply stayed silent because TIA's chosen voice was not ready (and why). */
 export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; /** Gate S round 3: how many of the reply's sentences were held (shown as text). */ heldSentences?: number; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple' | 'pocket';
-  /** v6.8.6.3 Stage 2 checkpoint V: `engine`/`selectedEngine` is the voice TAI was set to; `spokenBy` is what actually spoke this
+  /** v6.8.6.3 Stage 2 checkpoint V: `engine`/`selectedEngine` is the voice TIA was set to; `spokenBy` is what actually spoke this
    *  reply (the chosen Qwen voice, the owner-authorized Apple fallback for the whole reply, or nothing heard). */
   selectedEngine?: 'qwen' | 'apple' | 'pocket';
   /** Stage 3 U.1: `apple-unannounced` (an Apple voice spoke a Qwen reply with no fallback event), `mixed` (both), `unknown`
@@ -219,7 +219,7 @@ export interface TaiAssistantTurnV1 {
   behaviorHash?: string;
   generationReceipt?: TaiLocalGenerationReceipt;
   speechPlayback?: TaiSpeechPlayback;
-  /** v6.8.6.3 Gate S round 2 (CORR-01): why a voice reply ended as text only (e.g. TAI's Qwen voice was held: no audio). */
+  /** v6.8.6.3 Gate S round 2 (CORR-01): why a voice reply ended as text only (e.g. TIA's Qwen voice was held: no audio). */
   textOnlyReason?: string;
   evidenceReceipts?: string[];
   governorRecommendation?: import('../governor/protocol').AuditionResult;
@@ -248,8 +248,8 @@ export interface TaiAssistantTurnV1 {
    *  Who spoke is never known here (`attribution: unknown`). */
   interruptions?: TaiInterruptionMark[];
 }
-/** candidate: qualified speech over TAI it could not attribute · soft-pause: TAI finished its sentence and held the next ·
- *  resumed: the speech ended unaddressed and TAI continued at the held sentence (`ms` held) · new-turn: the speech
+/** candidate: qualified speech over TIA it could not attribute · soft-pause: TIA finished its sentence and held the next ·
+ *  resumed: the speech ended unaddressed and TIA continued at the held sentence (`ms` held) · new-turn: the speech
  *  became addressed and was served as the owner's turn · hard-stop: the yield ran past its bound (`cause`) and the reply
  *  stopped · reply-ended: the reply had no further sentence when the speech ended · stopped: Stop or the session ended. */
 export interface TaiInterruptionMark { kind: 'decision' | 'candidate' | 'soft-pause' | 'resumed' | 'new-turn' | 'hard-stop' | 'reply-ended' | 'stopped'; at: number; ms?: number; cause?: string; attribution: 'unknown' }
@@ -292,18 +292,48 @@ export interface TaiTurnRoute {
   preScreen?: 'question-word' | 'long' | 'specialist' | 'follow-up';
   arrangement?: 'parallel' | 'prescreen';
   decisionLate?: boolean;
+  /** v6.8.8 P1b (item 3): what else was using a model on this Mac when the typed decision was asked for, and the
+   *  decision's own time as LocAI Senses split it (waiting for its turn on LocAI Senses' main thread, building the schema
+   *  and session, the model's own time), with the size of what it was asked with and the guardrails it ran under. For
+   *  naming where the in-app decision's extra second goes; `preScreen` is only ever 'follow-up' from P1b on (state). */
+  decisionAlongside?: Array<'apple-answer' | 'qwen-head-start' | 'summary'>;
+  decisionParts?: { queuedMs?: number; setupMs?: number; modelMs?: number; fields?: number; instructionChars?: number; guardrails?: string; /** Gate A (item 7): what else Apple's model was doing while it decided */ appleRepliesAtStart?: number; appleRepliesAtEnd?: number; appleRepliesEndedDuring?: number; appleRepliesBegunDuring?: number; otherAppleCallsAtStart?: number };
+  /** v6.8.8 Gate A2 (A2-3): the typed decision calls this a question about Ty himself or something of his (about_ty) and
+   *  not one needing fresh information, so both models got the about-Ty line and a reply that says it does not know, or
+   *  asks him, stood: no non-answer escalation, no cloud. (P1b to Gate A: intent memory, or nothing recalled.) */
+  ownThings?: boolean;
+  /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field as it came. */
+  aboutTy?: boolean;
+  /** v6.8.8 P1b (item 1): the Apple profile this turn's reply ran in. `session`: 'profiles' is one native session with a
+   *  light and a tool profile; 'sessions' is the earlier pair of sessions (then `notRun` says why the profiles did not
+   *  run). `name`: the active profile (light or tool). `switched`: it differs from the profile of the Apple reply before
+   *  it in this conversation. `guardrails`: what the session ran under, as LocAI Senses reported it. */
+  appleProfile?: { session: 'profiles' | 'sessions'; name: 'light' | 'tool'; switched: boolean; guardrails: string; notRun?: string;
+    /** The light profile's hook refused a tool call, so this turn ran again in the tool profile. */
+    lightRefusedATool?: boolean;
+    /** v6.8.8 Gate A (item 6): where this turn's hand-up offer was placed: a line of the light profile's instructions
+     *  for this turn (never kept in Apple's history), or the prompt (kept). Absent on a turn not offered a hand-up. */
+    handUpOffer?: 'instructions' | 'prompt' };
+  /** v6.8.8 P1b (item 5): the working state this turn's reply ran in (Auto's pick from the turn's state, or Ty's pin). */
+  workingState?: string;
   /** v6.8.7.4 D1.1: `path` is the floor's reading of the turn (`light`: LocAI's own rule sent it straight to Apple);
    *  `headStart`: Qwen was started alongside the typed decision and then kept or dropped unheard; `earlyRoute`: the
    *  decision was begun on the partial transcript. */
   path?: 'light' | 'slow';
   headStart?: 'adopted' | 'dropped';
+  /** v6.8.8 U2 (item 1): this turn's words continued the turn before it, and it was judged and answered as the joined sentence. */
+  joined?: boolean;
   /** v6.8.7.4 D4: the reply promised to do something later and the turn made no job or action: LocAI replaced the promise with a true line. */
   promiseReplaced?: boolean;
   earlyRoute?: boolean;
   /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
    *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
   shadowDecision?: { firstWordsMs: number; decisionMs: number | null; arrivedBeforeFirstWords: boolean; wouldAnswer?: 'apple' | 'qwen' };
-  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'wording' | 'clarifying' | 'clarifying-twice' };
+  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' };
+  /** v6.8.8 U4: a model handed the turn up with the typed hand-up (it needs current or online facts), as codes: who,
+   *  why, and what LocAI's lookup came to. `answered`: the lookup's answer is the turn's answer. `none`: web pages are
+   *  off or nothing could be looked up, so the turn went on without the web. `not-offered`: this turn had no lookup. */
+  handUp?: { by: 'apple' | 'qwen'; why: 'current-facts'; web: 'answered' | 'none' | 'not-offered' };
   answeredModel?: { requested: string; resolved: string | null };
   /** v6.8.7.3 D1: why an automatic step up to Apple's private cloud was not taken (private sources, or the quota). */
   cloudHeld?: string;
@@ -328,10 +358,20 @@ export interface TaiTurnRoute {
   /** v6.8.6.3 Gate B (A05): the reply's dates and weekdays checked against the read; a mismatch and how it was handled. */
   dateGuard?: { sentences: number; interval: { start: string; end: string }; mismatch?: string; sentence?: string; action?: 'corrected' };
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
-  memory?: { recalled: number; basis: 'embedding' | 'keyword'; ms: number;
+  memory?: { recalled: number; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
+    /** v6.8.8 Gate M2 (item 3): recall gave up after this many ms and the turn went on without memory (never left out). */
+    gaveUpAfterMs?: number;
+    /** v6.8.8 M2b: which shared-word check ran: Apple's tagger (content words) or the word rule; why the tagger did not
+     *  run (`tagFailed`); `reason` when the turn had no noun, name or adjective, so nothing was recalled by similarity. */
+    gate?: 'tagger' | 'words'; tagFailed?: 'timeout' | 'error'; reason?: 'no content words';
     /** v6.8.5.3 Gate E reissue (2.4) — WHICH memories were recalled, by their store ids only (never text), so a look
      *  answer can be checked against what memory was in its prompt. */
-    ids?: string[] };
+    ids?: string[];
+    /** v6.8.8 Gate M (item 3): each recalled memory's raw similarity, rounded to two decimals, in the same order as `ids`. */
+    scores?: number[];
+    /** v6.8.8 P1a (item 5): memories recalled for this turn and not given to the model, and why (count only). `remark`:
+     *  the remark rule sent the turn to Apple, and a remark answers the last reply, not long-term memory. */
+    withheld?: { count: number; reason: 'remark' } };
   apple?: { ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string };
   /** v6.8.5.2 — Apple's generation settings for this turn (Qwen's are on its generation receipt). */
   appleConfig?: TaiConfigReceiptV1;
@@ -344,7 +384,7 @@ export interface TaiTurnRoute {
    *  outcome, result size). Never the result content. */
   tools?: Array<{ name: string; capability: string; ms: number; outcome: string; resultChars: number; range?: { start: string; end: string } }>;
 }
-/** v6.8.6 — where a cloud turn's text went and what it carried. `state: running` drives TAI's deliberating look. */
+/** v6.8.6 — where a cloud turn's text went and what it carried. `state: running` drives TIA's deliberating look. */
 export interface TaiCloudRoute {
   lane: 'apple-cloud' | 'macgpt' | 'shortcut';
   /** The shortcut that ran ("TAI Cloud", "TAI ChatGPT" or the owner's approved shortcut). */
@@ -421,7 +461,7 @@ export interface TaiSessionV1 {
   mode: TaiSessionMode;
   /** Adapter-scoped voice choice; Apple and xAI voices are separate namespaces. */
   voice: { adapter: TaiSessionMode; id: string | null; label: string | null; resolvedId?:string|null;
-    /** v6.8.6.3 Gate A (§3.2b): TAI's chosen voice is loading while a reply waits for it ("TAI's voice is warming up"),
+    /** v6.8.6.3 Gate A (§3.2b): TIA's chosen voice is loading while a reply waits for it ("TIA's voice is warming up"),
      *  or the last reply stayed text-only because it was not ready in time. */
     warming?: { since: number } | null; held?: { at: number; reason: string } | null };
   state: TaiSessionState;
@@ -598,7 +638,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const text = e.text.trim();
       if (!text) return s;
       const turn: TaiUserTurnV1 = { id: e.turnId, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: e.at, updatedAt: e.at, revisions: 0, ...(e.from ? { from: e.from.slice(0, 60) } : {}) };
-      /* Text mode has no responder by construction: never show TAI "thinking" about a reply that cannot come. */
+      /* Text mode has no responder by construction: never show TIA "thinking" about a reply that cannot come. */
       return { ...s, state: s.mode === 'text' ? 'idle' : 'deciding', turns: bounded([...s.turns, turn]) };
     }
     case 'response.started': {
@@ -747,8 +787,8 @@ export function cloudChip(c: TaiCloudRoute): string {
   const secs = (ms?: number) => (ms != null ? `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s` : '');
   if (c.lane === 'shortcut') return c.state === 'running' ? `Running ${c.shortcut} · ${secs(c.elapsedMs) || '0 s'}` : c.state === 'answered' ? `Ran ${c.shortcut} · ${secs(c.ms)}` : `${c.shortcut} failed${c.reason ? ` · ${c.reason}` : ''}`;
   const carried = c.lane === 'macgpt'
-    ? (c.memoryIncluded || c.sensoryIncluded ? `shared ${[c.memoryIncluded ? 'memory' : '', c.sensoryIncluded ? 'what TAI saw' : ''].filter(Boolean).join(' and ')}` : 'memory and what TAI saw not shared')
-    : `${c.memoryIncluded ? 'memory included' : 'no memory'}${c.sensoryIncluded ? ' · what TAI saw included' : ''}`;
+    ? (c.memoryIncluded || c.sensoryIncluded ? `shared ${[c.memoryIncluded ? 'memory' : '', c.sensoryIncluded ? 'what TIA saw' : ''].filter(Boolean).join(' and ')}` : 'memory and what TIA saw not shared')
+    : `${c.memoryIncluded ? 'memory included' : 'no memory'}${c.sensoryIncluded ? ' · what TIA saw included' : ''}`;
   if (c.state === 'running') return `${c.lane === 'macgpt' ? 'Asking MacGPT' : 'Thinking in Apple’s cloud'} · ${secs(c.elapsedMs) || '0 s'} · ${where}`;
   if (c.state === 'answered') return `${where} · ${secs(c.ms)} · ${carried} · $0 to LocAI`;
   return `${c.reason ?? (c.lane === 'macgpt' ? 'MacGPT unavailable' : 'Apple Cloud unavailable')}${c.state === 'cancelled' ? ' (cancelled)' : ''} → answered on this Mac`;
@@ -790,7 +830,7 @@ export function speechLabel(t: Pick<TaiAssistantTurnV1, 'speechPlayback'>): stri
 export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; label: string; text: string; note: string }> {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
-    : { id: t.id, who: 'TAI' as const, label: 'TAI', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
+    : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
         note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? ` · Qwen + Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
@@ -799,7 +839,7 @@ function interruptionChip(marks: TaiInterruptionMark[] | undefined): string {
   if (!marks?.length) return '';
   const last = [...marks].reverse().find(m => m.kind !== 'candidate' && m.kind !== 'soft-pause');
   const held = last?.ms != null ? ` ${(last.ms / 1000).toFixed(1)} s` : '';
-  return last?.kind === 'resumed' ? ` · paused${held} for other speech, then resumed` : last?.kind === 'new-turn' ? ' · paused for speech that turned out to be for TAI'
+  return last?.kind === 'resumed' ? ` · paused${held} for other speech, then resumed` : last?.kind === 'new-turn' ? ' · paused for speech that turned out to be for TIA'
     : last?.kind === 'hard-stop' ? ' · paused for other speech; stopped when it went on too long' : last?.kind === 'reply-ended' ? ' · paused for other speech at the end of the reply'
     : last?.kind === 'stopped' ? ' · paused for other speech, then stopped' : ' · pausing for other speech';
 }

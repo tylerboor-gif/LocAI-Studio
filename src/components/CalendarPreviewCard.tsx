@@ -14,7 +14,7 @@ export function CalendarPreviewCard({ preview, onCreated }: { preview: CalendarP
   const [check, setCheck] = useState('');
   const created = (r: { calendar: string; activityId?: string; pendingVerification?: Promise<unknown> | null }) => {
     setState({ phase: 'done', text: `Created in ${r.calendar || 'your default calendar'}.` }); onCreated?.(r.calendar);
-    if (r.activityId && r.pendingVerification) { setCheck('Checking…'); void r.pendingVerification.then(() => activityEntry(r.activityId!)).then(e => setCheck(e.outcome === 'verified' ? 'Verified: it is on your calendar.' : e.outcome === 'needs-owner-look' ? 'Needs your look: the calendar shows something close, not exactly this.' : `Unverified: ${e.outcomeReason ?? 'not found yet'}. It is in TAI Activity.`)).catch(() => setCheck('')); }
+    if (r.activityId && r.pendingVerification) { setCheck('Checking…'); void r.pendingVerification.then(() => activityEntry(r.activityId!)).then(e => setCheck(e.outcome === 'verified' ? 'Verified: it is on your calendar.' : e.outcome === 'needs-owner-look' ? 'Needs your look: the calendar shows something close, not exactly this.' : `Unverified: ${e.outcomeReason ?? 'not found yet'}. It is in TIA Activity.`)).catch(() => setCheck('')); }
   };
   const confirm = async () => {
     setState({ phase: 'writing', text: '' });

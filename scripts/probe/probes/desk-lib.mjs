@@ -20,7 +20,7 @@ export async function deskRows(ctx, since) {
   const r = await launcher(ctx, `/tai/telemetry/bench?suite=hands-workspace&limit=5000&since=${Math.max(0, Math.floor(since))}`);
   if (r.notRunning) return { notRunning: true, rows: [] };
   if (!r.ok) return { rows: [] };
-  return { rows: sourceRows(r.body.runs, ctx.identity, since).filter(x => /^desk-|^replica-gesture$|^gesture-sample$/.test(String(x.event))).sort((a, b) => a.at - b.at) };
+  return { rows: sourceRows(r.body.runs, ctx.identity, since).filter(x => /^desk-|^replica-gesture$|^gesture-sample$|^tai-dock$/.test(String(x.event))).sort((a, b) => a.at - b.at) };
 }
 const of = (rows, event) => rows.filter(r => r.event === event).map(r => r.metrics ?? {});
 export const rowsOf = of;   // desk2-lib.mjs reads the Checkpoint 2 rows the same way
@@ -31,15 +31,35 @@ const summaries = rows => of(rows, 'gesture-sample').filter(m => m.summary === t
  * first desk probe of this run began (same commit, same stage), not only since its own question. `own: true` keeps a
  * step to its own seconds (the measurements: shimmer, speed). */
 const stageBegan = new Map();
-/** Ask Ty, wait, read the rows. Returns { result } when the probe can't go on, else { rows }. Shared by every desk probe. */
-export async function askThenRead(ctx, ask, { since: from, own = false } = {}) {
+/** v6.8.8 D0: the commits whose desk question was answered y, and from when that step read. A later step of the same
+ *  stage that asks nothing (desk3-capture-measure-closeup) reads from there; null when no question was answered y. */
+const confirmed = new Map();
+export const deskStageBegan = ctx => confirmed.get(ctx.identity?.commit ?? '') ?? null;
+/** Ask Ty, wait, read the rows. Returns { result } when the probe can't go on, else { rows }. Shared by every desk probe.
+ *  v6.8.8 D1 correction: `steps` (lines) are printed before the question, one per line, so a long instruction is numbered
+ *  steps and the question itself stays one short line. `watch(rows)` is called with the rows so far every `ctx.pollMs`
+ *  (2 s) while the question is on the screen and returns lines to print (progress such as "object 1 of 3 done"); the
+ *  wait is Ty's, so it never counts against the step's limit. */
+export async function askThenRead(ctx, ask, { since: from, own = false, steps = null, watch = null } = {}) {
   const ping = await launcher(ctx, '/tai/native/status');
   if (ping.notRunning) return { result: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } };
   if (!ctx.ask) return { result: { status: 'not-run', code: 'OWNER_CHECK_NEEDED' } };
   const asked = (ctx.now ?? Date.now)(), key = ctx.identity?.commit ?? '';
   if (!stageBegan.has(key)) stageBegan.set(key, asked);
   const since = from ?? (own ? asked : stageBegan.get(key));
-  if (!yes(await ctx.ask(ask))) return { result: { status: 'not-run', code: 'OWNER_SKIPPED' } };
+  const say = line => { try { (ctx.out ?? process.stdout).write(`${line}\n`); } catch { /* no terminal */ } };
+  for (const line of steps ?? []) say(line);
+  let waiting = true, timer = null;
+  const poll = async () => {
+    if (!waiting) return;
+    try { const { rows } = await deskRows(ctx, since); if (waiting) for (const line of (await watch(rows)) ?? []) say(line); } catch { /* progress is a courtesy */ }
+    if (waiting) { timer = setTimeout(poll, ctx.pollMs ?? 2000); timer.unref?.(); }
+  };
+  if (watch) { timer = setTimeout(poll, ctx.pollMs ?? 2000); timer.unref?.(); }
+  let answer;
+  try { answer = await ctx.ask(ask); } finally { waiting = false; clearTimeout(timer); }
+  if (!yes(answer)) return { result: { status: 'not-run', code: 'OWNER_SKIPPED' } };
+  confirmed.set(key, since);
   await sleep(ctx.settleMs ?? SAMPLE_SETTLE_MS);
   const { rows, notRunning } = await deskRows(ctx, since);
   if (notRunning) return { result: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } };

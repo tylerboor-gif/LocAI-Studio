@@ -56,13 +56,17 @@ const VERBS = {
   voices: () => ({}),
   start: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US', maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(10, Math.min(1800, c.maxSeconds)) : 300,
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
-    ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
+    ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5),
+      /* v6.8.8 Gate T (item 3): the owner's wake test. LocAI Voice then only counts each utterance as woke or not. */
+      ...(c.ambient.wakeTest === true ? { wakeTest: true } : {}) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
     ...(typeof c.inputUID === 'string' && c.inputUID.length >= 1 && c.inputUID.length <= 200 && !/[\u0000-\u001f]/.test(c.inputUID) ? { inputUID: c.inputUID } : {}),
     ...(c.voiceProcessing === true ? { voiceProcessing: true } : {}),
     /* v6.8.6.4 Gate 6 (echo experiment): play generated speech through the listening engine. LocAI Voice uses it only
        while voice processing is really on, and reports the route it used on every ttsStarted. Off unless asked. */
-    ...(c.playbackRoute === 'listening' ? { playbackRoute: 'listening' } : {}) }),
+    /* v6.8.8 close (F12): with no route named, LocAI Voice follows the capture (listening while voice processing is on); the
+       echo-route probe names either route to compare them. */
+    ...(c.playbackRoute === 'listening' || c.playbackRoute === 'separate' ? { playbackRoute: c.playbackRoute } : {}) }),
   stop: () => ({}),
   speak: (c) => {
     if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('speak needs a short utteranceId');
@@ -190,6 +194,17 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       const out = await native.supervisor.invoke('senses', 'language', 'embed', { sentences, language: 'en' }, { deadlineMs: 20000 });
       return { vectors: out.result.vectors, model: out.result.model };
     },
+    /* v6.8.8 M2b: the content words (nouns, names, adjectives; lowercased lemmas) of each text, by Apple's NaturalLanguage
+       tagger in LocAI Senses (language module, op contentWords). Recall's shared-word check reads them; a failure here
+       leaves recall on its word rule and the turn record says so (memory.mjs search). */
+    async contentWords(texts) {
+      const a = native.consent.authorize('language', 'contentWords', { texts }, null);
+      if (!a.ok) throw Object.assign(new Error(a.error), { code: a.code });
+      await native.ready('senses');
+      a.consume();
+      const out = await native.supervisor.invoke('senses', 'language', 'contentWords', { texts, language: 'en' }, { deadlineMs: 10000 });
+      return { words: out.result.words, tagger: out.result.tagger ?? null };
+    },
   } : null;
   const memoryDir = () => envValue('LOCAI_TAI_MEMORY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-memory-')) : memoryDirFor(selfRoot));
   /* v6.8.6.2 Gate F — TAI's Activity Ledger (what TAI did; separate from the Global Ledger, linked, never copying amounts).
@@ -233,7 +248,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
     const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true })) : [];
     if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
-    json(200, noticeQueue().enqueue({ sessionId: s.sessionId, mode: String(s.mode ?? '').slice(0, 40), startedAt: Number(s.startedAt) || now(), turns, ...(typeof s.summary === 'string' ? { summary: s.summary.slice(0, 2000) } : {}) }));
+    const startedAt = Number(s.startedAt) || now();
+    // v6.8.8 Gate M (item 1): a conversation that started inside a scripted window (the probe kit, the speed check) is
+    // accepted, and nothing of it is queued for the noticer: no noticed memory, no summary (memory.mjs scriptedSession).
+    if (memoryStore().scriptedSession({ sessionId: s.sessionId, startedAt })) { json(200, { queued: noticeQueue().status().queued, skipped: 'scripted-run' }); return true; }
+    json(200, noticeQueue().enqueue({ sessionId: s.sessionId, mode: String(s.mode ?? '').slice(0, 40), startedAt, turns, ...(typeof s.summary === 'string' ? { summary: s.summary.slice(0, 2000) } : {}) }));
     return true;
   }
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS, TAI's voice (LOCAI_POCKET_FIXTURE=1 in tests). v6.8.6.6 Gate 5d: Qwen3-TTS is
@@ -319,6 +338,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const voiceTaps = new Set();
   const deliver = (event) => {
     if (event?.type === 'voices') { for (const tap of [...voiceTaps]) tap(event); if (!subscriber) return; }   // informational; never queued for a later subscriber
+    /* v6.8.8 Gate T (item 3): a wake-test result (woke or not; for a miss, the first letters of one word) is for the screen of
+       the page that is running the test, now. It is written to that page or dropped: never queued, kept, counted or logged here. */
+    if (event?.type === 'ambientWakeTest') { if (subscriber) safeWrite(subscriber, JSON.stringify(event) + '\n', 'subscriber-write'); return; }
     if (event?.type === 'micStarted' && event.voiceProcessing && typeof event.voiceProcessing === 'object') lastVoiceProcessing = { requested: event.voiceProcessing.requested === true, enabled: event.voiceProcessing.enabled === true, at: now() };
     if (event?.type === 'ttsStarted' && event.generated === true && typeof event.playbackRoute === 'string') {
       lastPlaybackRoute = event.playbackRoute === 'listening' ? 'listening' : 'separate'; routeStarts[lastPlaybackRoute]++;
@@ -730,10 +752,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       saved: { source: t.saved.source, savedAt: t.saved.savedAt ?? null, hash: t.saved.source === 'saved' ? t.saved.hash : null, values: t.saved.source === 'saved' ? { ...t.saved.values } : null, note: t.saved.note ?? null },
       activeIsSaved: t.saved.source === 'saved' && sameVoiceTuning(t.active, t.saved.values), activeIsDefault: sameVoiceTuning(t.active, VOICE_TUNING_DEFAULTS),
       defaults: { ...VOICE_TUNING_DEFAULTS }, parameters: VOICE_TUNING_PARAMETERS, native: nativeState, nativeError, ...(extra.pushed != null ? { pushed: extra.pushed } : {}),
-      basis: 'TAI Tuning values for LocAI Voice; scalars only. Changing them never restarts capture or changes the microphone.' };
+      basis: 'TIA Tuning values for LocAI Voice; scalars only. Changing them never restarts capture or changes the microphone.' };
   }
   async function changeTuning(body) {
-    if (voicePath !== 'broker') return { code: 409, body: { error: 'TAI Tuning needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) keeps its fixed v6.8.3 values for comparison.' } };
+    if (voicePath !== 'broker') return { code: 409, body: { error: 'TIA Tuning needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) keeps its fixed v6.8.3 values for comparison.' } };
     const t = tuningState(), action = String(body?.action ?? '');
     const set = (values, source) => { t.previous = { ...t.active }; t.previousSource = t.source; t.active = { ...values }; t.source = source; t.changedAt = now(); };
     if (action === 'apply') {
@@ -989,11 +1011,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/retired/')) return backgroundRetired.handle(url, req, json);
-    if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
     if (url.pathname === '/tai/knowing/embed') return knowingEmbed(req, json);
     if (url.pathname.startsWith('/tai/objects/')) { try { return await objectStore().handle(url, req, json); } catch (e) { json(503, { error: `Kept objects are unavailable: ${e.message}`, code: 'objects-unavailable' }); return true; } }
-    if (url.pathname.startsWith('/tai/store/')) { try { return await taiStore().handle(url, req, json); } catch (e) { json(503, { error: `TAI's store is unavailable: ${e.message}`, code: 'store-unavailable' }); return true; } }
-    if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/store/')) { try { return await taiStore().handle(url, req, json); } catch (e) { json(503, { error: `TIA's store is unavailable: ${e.message}`, code: 'store-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
@@ -1038,7 +1060,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
     if (url.pathname === '/tai/speech/retained-stats') { json(200, voicePath === 'broker' ? await retainedStats() : { since: null, voiceRunning: false, bargeIn: {}, ambient: {}, path: 'legacy', basis: 'the legacy helper keeps no counters' }); return true; }
     if (url.pathname === '/tai/speech/levels') { json(200, await readLevels()); return true; }
-    if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TAI Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
+    if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TIA Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
     if (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET') { json(200, galleryPinStore().load()); return true; }

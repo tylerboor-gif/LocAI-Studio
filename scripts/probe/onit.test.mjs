@@ -97,7 +97,8 @@ test('the seven-day medians: per answerer, only the last seven days, LocAI\'s ow
 
 test('Qwen "follows instructions": harness or model, from the two wordings', () => {
   const schema = JSON.parse(readFileSync(join(ROOT, 'scripts/tai-native/evals/datasets/typed-output.json'), 'utf8')).router.schema;
-  const good = (intent) => JSON.stringify({ intent, fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false });
+  // v6.8.8 Gate A2 (A2-3): the router's schema gained about_ty, so a valid decision carries it (the check reads every field).
+  const good = (intent) => JSON.stringify({ intent, fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false, about_ty: false });
   const same = Array(5).fill(good('unknown')), varied = ['small-talk', 'math', 'weather', 'definition', 'advice'].map(good);
   assert.equal(compare(same, varied, schema).code, 'HARNESS_OLD_WORDING_WAS_THE_CAUSE');
   assert.equal(compare(same, same, schema).code, 'MODEL_ONE_FORM_EVEN_WITH_VALUES_LISTED');

@@ -25,6 +25,8 @@
 // settles, and `hub` crowds. `launcherWaitWorst` keeps the longest time the browser held a /launcher request before
 // sending it (Resource Timing, seen by an observer so a long run is not cut off by the browser's entry buffer).
 
+import { watchLongTasks } from './perf/longTasks';
+
 export type HeldKind = 'events' | 'reply' | 'desk' | 'poll' | 'warm' | 'call' | 'hub';
 /** A stream of one of these kinds means the page is in use for a conversation, the desk or a Hub run: polls give way. */
 const CROWDING: ReadonlySet<HeldKind> = new Set<HeldKind>(['events', 'reply', 'desk', 'hub']);
@@ -52,6 +54,7 @@ function changed() {
 export function holdOpen(kind: HeldKind): () => void {
   let done = false;
   watchLauncherWaits();
+  watchLongTasks();   // v6.8.8 Gate 0: screen freezes, for the Hub and TAI probe rows (measurement only)
   try { open[kind]++; changed(); } catch { /* counting never breaks a request */ }
   return () => { if (done) return; done = true; try { open[kind] = Math.max(0, open[kind] - 1); changed(); } catch { /* same */ } };
 }

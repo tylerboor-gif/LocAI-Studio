@@ -55,6 +55,8 @@ import { defaultTextModel } from '../utils/modelDefaults';
    writes. The rail (portal) carries job settings, memory, and the guide as the
    Tips tray like every other space. Engine: utils/hub.ts. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback, type ReactNode, type HTMLAttributes } from 'react';
+import { setOpenHubJob } from '../utils/hubOpenJob';
+import { freezesBetween, longTasksBetween } from '../utils/perf/longTasks';
 import { TASK_LIVE_CLASS, useJobActivity, useTaskLiveState } from '../utils/useHubActivity';
 import { RoleModelControls } from './HubRoleControls';
 import { audioRateUnknownReason } from '../utils/requestUsage';
@@ -428,7 +430,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   /* v6.8.7.5 Gate 5 — the hub-chess probe's build row: a job that started from a brief, as counts and flags, with the most
      launcher connections held at one moment during its run (Gate 6c: and the longest a launcher request waited to be sent). */
   const writeBuild = useMemo(() => probeRowWriter<BuildRow>(HUB_BUILD_SUITE), []);
-  useEffect(() => { if (active && job?.brief && job.tasks.length) { const from = job.startedAt ?? job.createdAt, to = Date.now(); writeBuild(buildRow(job, openWorst(from, to), launcherWaitWorst(from, to), !!job.build && getTickets().find(t => t.id === job.build!.ticket.id)?.status === 'review')); } }, [active, job, writeBuild]);
+  useEffect(() => { if (active && job?.brief && job.tasks.length) { const from = job.startedAt ?? job.createdAt, to = Date.now(); writeBuild(buildRow(job, openWorst(from, to), launcherWaitWorst(from, to), !!job.build && getTickets().find(t => t.id === job.build!.ticket.id)?.status === 'review', longTasksBetween(from, to)), { freezes: freezesBetween(from, to) }); } }, [active, job, writeBuild]);
   const pickMore = (id: MoreId) => {
     if (!job) return;
     const done = (r: { ok: boolean; reason?: string }) => { if (!r.ok && r.reason) window.alert(r.reason); return r.ok; };
@@ -475,6 +477,14 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const noJobs = jobsReady && jobs.length === 0;
   /* v6.8.7.5 Gate 6a — the box is open after ＋ New job, and is the first screen when there are no jobs at all. */
   const boxOpen = briefing || (noJobs && !composing);
+  /* v6.8.8 Gate 0 (issue 29) — until the jobs (and every job's wallet) are loaded, and for the one frame before hydration
+     selects the latest job, `job` is null and the branch below fell through to the old draft composer, which flashed.
+     A plain loading line stands there instead. The load time itself (GitHub #53) is unchanged. */
+  const hubLoading = !jobsReady || (!boxOpen && hydrationSelection(jobs, { ...NEW_JOB_SELECTION, activeId, composing, newJobMode, draftId }) !== null);
+  /* v6.8.8 Gate 0 (issue 33) — the settings rail's spend chip reads the open job (it lives outside this component). */
+  const openForRail = active && job && !composing && !boxOpen ? job.id : null;
+  useEffect(() => { setOpenHubJob(openForRail); }, [openForRail]);
+  useEffect(() => () => setOpenHubJob(null), []);
   const boxDraftJob = boxDraftId ? jobs.find(j => j.id === boxDraftId) ?? null : null;
   const closeBox = () => {
     if (boxDraftId) void clearDraft(boxDraftId);
@@ -510,6 +520,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     if(blocker.resolver==='claims'){setView('board');setClaimFocus(blocker.claimId??null);return;}
     if(blocker.resolver==='plan-check'){void commands.fixPlan(job!.id).then(r=>{if(!r.ok&&r.reason)setPlanNotice([r.reason]);});return;}
     if(blocker.resolver==='crew'){setSheet({ kind: 'team' });setCrewFocus(blocker.roleId??null);return;}
+    /* v6.8.8 Gate 0 (issue 11) — a success-criteria blocker names no task, so the resolver sheet had nothing to draw but
+       the message. Its checkboxes live in the Checks sheet (AcceptanceContractPanel): open that instead. */
+    if(blocker.resolver==='verification'&&blocker.id.startsWith('acceptance:')&&!job?.tasks.some(t=>t.id===blocker.taskId)){setSheet({kind:'checks'});return;}
     setSheet({kind:'approval-resolver',blocker});
   };
   const openStage = (artifactId: string) => { setOpenArtifactId(artifactId); setStageTab('artifact'); };
@@ -865,11 +878,13 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         <div className="hub-kicker">Jobs <Tip text="A job is one goal, one project, one crew. Never-run drafts can be deleted; executed jobs are archived, never deleted, so their artifacts, spend and evidence stay inspectable." /></div>
         {(() => {
           const groups = groupJobsForRail(jobs);
+          /* v6.8.8 Gate 0 (issue 32): the same source as the "Needs you" strip marks each job that needs Ty. */
+          const needsTy = new Set(needs.map(n => n.jobId));
           const row = (j: HubJob) => {
             const ph = deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) });
             const executed = jobHasExecuted(j);
             return (
-              <div key={j.id} className={`hub-job ${j.id === activeId && !newJobMode ? 'active' : ''} ${j.archivedAt ? 'archived' : ''}`} onClick={() => selectJob(j.id)} title={`${j.goal.slice(0, 160)}${j.goal.length > 160 ? '…' : ''}`}>
+              <div key={j.id} className={`hub-job ${j.id === activeId && !newJobMode ? 'active' : ''} ${j.archivedAt ? 'archived' : ''}${needsTy.has(j.id) ? ' needs-you' : ''}`} data-job-needs-you={needsTy.has(j.id) ? '' : undefined} onClick={() => selectJob(j.id)} title={`${needsTy.has(j.id) ? 'Needs you · ' : ''}${j.goal.slice(0, 160)}${j.goal.length > 160 ? '…' : ''}`}>
                 <span className={`hub-dot s-${ph}`} aria-hidden />
                 <span className="hub-job-name">{j.name}</span>
                 {waitingOnOwner(j).any && <WaitingMark className="in-list" />}
@@ -914,9 +929,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         {/* v6.8.7.5 Gate 4 — nothing sits above a selected job's sticky row: the "Needs you" pills are ON it, and the batch
             cards and local notices follow it. With no job selected there is no row, so the pills lead the page. */}
         {/* Gate 6a — while the box is open nothing that belongs to another job shows above it. */}
-        {!boxOpen && (composing || noJobs || !job) && <NeedsYouStrip items={needs} onOpen={openNeed} />}
-        {!boxOpen && (composing || noJobs || !job) && <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />}
-        {boxOpen ? (
+        {!hubLoading && !boxOpen && (composing || noJobs || !job) && <NeedsYouStrip items={needs} onOpen={openNeed} />}
+        {!hubLoading && !boxOpen && (composing || noJobs || !job) && <IntegrationBatchCards jobs={jobs} onOpenJob={selectJob} rolePresets={presets.roles} catalogs={catalogs} />}
+        {hubLoading ? (
+          <div className="hub-loading" role="status" aria-live="polite" data-hub-loading>Loading your jobs…</div>
+        ) : boxOpen ? (
           <>
           <BriefBox crew={pickedCrew} onStart={startFromBrief} estimate={(ask, acceptance) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: pickedCrew.roles }).high)}`} onByHand={() => { closeBox(); beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
             defaults={boxDefaultsLine(boxDraftJob?.settings ?? boxDefaultSettings(), boxDraftJob?.projectId ? projects.find(p => p.id === boxDraftJob.projectId)?.name ?? null : null)}

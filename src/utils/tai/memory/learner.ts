@@ -14,11 +14,11 @@ export function learnFromOwnerText(raw: string): LearnedCandidate | null {
   const t = clean(raw);
   if (t.length < 6 || t.length > 400 || /\?$/.test(raw.trim())) return null;
   let m = /^(?:(?:hey\s+)?tai[,\s]+)?(?:please\s+)?(?:remember|don't forget|do not forget|note)(?:\s+that)?[,:\s]+(.{3,300})$/i.exec(t);
-  if (m) return { text: `The owner said: "${clean(m[1])}"`, kind: 'fact' };
+  if (m) return { text: `Ty said: "${clean(m[1])}"`, kind: 'fact' };
   m = /\b(?:call me|my name is)\s+([A-Z][\w'-]{1,30})\b/.exec(t);
-  if (m) return { text: `The owner's name is ${m[1]}.`, kind: 'person' };
+  if (m) return { text: `Ty's name is ${m[1]}.`, kind: 'person' };
   m = /^(?:i prefer|i'd rather|i would rather|i like it when)\s+(.{3,200})$/i.exec(t);
-  if (m) return { text: `The owner prefers ${clean(m[1])}.`, kind: 'preference' };
+  if (m) return { text: `Ty prefers ${clean(m[1])}.`, kind: 'preference' };
   return null;
 }
 
@@ -28,8 +28,9 @@ export async function learnFromTurn(turnId: string, text: string): Promise<TaiMe
   if (!c) return null;
   // v6.8.6.2 Gate B — an explicit "remember …" is capability `memory.remember` (create, Run freely: the v6.8.5 behavior).
   const run = await dispatchCapability<{ memory: TaiMemory; duplicate: boolean }>({ id: 'memory.remember', args: { text: c.text, kind: c.kind }, requestedBy: 'owner-intent', turnId, why: 'Remember what you asked',
-    exec: async () => { const r = await memoryPut({ text: c.text, kind: c.kind, source: 'tai-learned', sourceRefs: [`turn:${turnId}`] }, { by: 'tai', turnRef: turnId }); return { value: r, evidence: { memoryId: r.memory.id, duplicate: r.duplicate } }; } });
+    // v6.8.8 Gate M: during a scripted run the launcher learns nothing and says so (`skipped`, no memory, no error).
+    exec: async () => { const r = await memoryPut({ text: c.text, kind: c.kind, source: 'tai-learned', sourceRefs: [`turn:${turnId}`] }, { by: 'tai', turnRef: turnId }); return { value: r, evidence: { memoryId: r.memory?.id ?? null, duplicate: r.duplicate, ...(r.skipped ? { skipped: r.skipped } : {}) } }; } });
   if (run.status !== 'ran') { if (run.error) throw run.error; return null; }
   const r = run.result!.value;
-  return r.duplicate ? null : r.memory;
+  return r.duplicate || !r.memory ? null : r.memory;
 }

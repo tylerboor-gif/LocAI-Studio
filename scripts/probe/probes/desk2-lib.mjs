@@ -39,9 +39,14 @@ export function classifyWhatIsThis(rows) {
 }
 
 /** Dropping a copy on TAI, once with a conversation on and once with none: each is a look that attached, flashed and went to Activity. */
+const medianOf = xs => { const v = xs.filter(x => Number.isFinite(x) && x >= 0).sort((a, b) => a - b); return v.length ? Math.round(v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : -1; };
 export function classifyHandToTai(rows) {
   const h = of(rows, 'desk-look').filter(m => m.byHandOver === true), withC = h.filter(m => m.conversation === true), without = h.filter(m => m.conversation !== true);
-  const metrics = { withConversation: withC.length, withoutConversation: without.length, attached: count(h, m => m.attached === true), flashed: count(h, m => m.flashed === true), activity: count(h, m => m.activity === true) };
+  const metrics = { withConversation: withC.length, withoutConversation: without.length, attached: count(h, m => m.attached === true), flashed: count(h, m => m.flashed === true), activity: count(h, m => m.activity === true),
+    // v6.8.8 D2: which model looked (with no conversation, Apple's on-device model), how many were refused, and the time
+    // from handing Apple the picture to its answer (median and worst, -1 with none measured)
+    byApple: count(h, m => m.apple === true), byQwen: count(h, m => m.qwen === true), refused: count(h, m => m.refused === true),
+    medianAppleAnswerMs: medianOf(h.filter(m => m.apple === true && m.refused !== true).map(m => m.answerMs)), worstAppleAnswerMs: Math.max(-1, ...h.filter(m => m.apple === true && Number.isFinite(m.answerMs)).map(m => m.answerMs)) };
   if (!h.length) return { status: 'not-run', code: 'NO_HAND_OVER_RECORDED', metrics };
   const groups = [withC, without].filter(g => g.length), att = groups.map(g => g.filter(m => m.attached === true));
   if (att.some(g => !g.length)) return { status: 'fail', code: 'HAND_OVER_NOT_ATTACHED', metrics };
@@ -52,17 +57,25 @@ export function classifyHandToTai(rows) {
   return { status: 'pass', code: 'HANDED_WITH_AND_WITHOUT_CONVERSATION', metrics };
 }
 
-/** "Where do I start?": a look at the whole desk with 2+ objects numbered, then a highlight by a number that exists. */
+/** "Where do I start?": a look at the whole desk with 2+ objects numbered, then a highlight by a number that exists.
+ *  v6.8.8 K2 (item 5): a look at the held or indicated object passes too. Cause: only whole-desk looks were counted; on
+ *  dc5be44f the decision said "object" (decidedObject 1) and the step failed DECISION_SAID_NO_DESK_LOOK. An attached
+ *  object look made by the routing decision passes WHERE_TO_START_LOOKED_AT_OBJECT; `tookDeskLook` and
+ *  `tookObjectLook` say which kind was taken. */
 export function classifyWhereToStart(rows, ownerSawOutline = null) {
   const looks = of(rows, 'desk-look').filter(m => m.desk === true && m.byRouter === true && m.objects >= 2 && m.attached === true), hl = of(rows, 'desk-highlight');
+  const objectLooks = of(rows, 'desk-look').filter(m => m.object === true && m.desk !== true && m.byRouter === true && m.attached === true);
   const metrics = { deskLooks: looks.length, objectsOnPicture: Math.max(0, ...looks.map(m => m.objects)), highlights: hl.length, highlightsKnown: count(hl, m => m.known === true),
-    highlightsUnknown: count(hl, m => m.known !== true), labelled: count(hl, m => m.labelled === true) };
+    highlightsUnknown: count(hl, m => m.known !== true), labelled: count(hl, m => m.labelled === true),
+    objectLooks: objectLooks.length, tookDeskLook: looks.length > 0, tookObjectLook: objectLooks.length > 0 };
   // What Apple's routing decision said each time it was asked about the desk (Ty's first desk-2 run couldn't tell).
   const dec = of(rows, 'desk-decision'), refusedLooks = of(rows, 'desk-look').filter(m => m.desk === true && m.byRouter === true && m.refused === true);
   Object.assign(metrics, { decisions: dec.length, decidedDesk: count(dec, m => m.desk === true), decidedObject: count(dec, m => m.object === true), decidedNone: count(dec, m => m.none === true), decisionFailed: count(dec, m => m.failed === true),
     refusedNoVision: count(refusedLooks, m => m.noVision === true), refusedNoPicture: count(refusedLooks, m => m.noPicture === true) });
   if (ownerSawOutline !== null) metrics.ownerSawOutline = ownerSawOutline;
   if (metrics.highlightsUnknown > 0) return { status: 'fail', code: 'HIGHLIGHT_UNKNOWN_NUMBER', metrics };
+  // The held or indicated object is the part to start with: no outline by number is needed (Ty's answer is reported).
+  if (!looks.length && objectLooks.length) return { status: 'pass', code: 'WHERE_TO_START_LOOKED_AT_OBJECT', metrics };
   if (!looks.length) {
     const thin = of(rows, 'desk-look').some(m => m.desk === true && m.byRouter === true && m.attached === true);
     if (refusedLooks.length && !of(rows, 'desk-look').some(m => m.desk === true && m.byRouter === true && m.attached === true)) return { status: 'fail', code: metrics.refusedNoVision ? 'LOOK_REFUSED_VISION_NOT_READY' : 'DESK_LOOK_REFUSED', metrics };
@@ -78,13 +91,21 @@ export function classifyWhereToStart(rows, ownerSawOutline = null) {
 /** More sides while an object is held steady and turned. Report-only: a measurement, not a requirement. Each failed try
  *  says why (Ty's desk-2 receipt: 26 tries, 1 added, and no way to tell why): how many of each reason, how many views
  *  were found but no copy took them (`noCopy`: nothing was lifted by that pick-up), and the median ratio of the area
- *  kept to the object's area at rest over the failed tries that measured one (-1 when none did). */
+ *  kept to the object's area at rest over the failed tries that measured one (-1 when none did).
+ *  v6.8.8 K2 (item 6): every reason LocAI Senses reports is counted. Cause: six were; on Ty's run 44 of 53 tries had none
+ *  of them. Added: mostlyHand, blurry, sameView, nothingNew, and `noReasonFlag` (a try that found nothing and carried no
+ *  reason flag: "no-picture" sets none). "crop-too-small" is in tooSmall (the row's own rule). */
+/** The desk-side row's reason flags (deskWatch.ts deskSide), one per DeskSideReason except no-picture (none set). */
+export const SIDE_REASON_FLAGS = Object.freeze(['noForeground', 'onlyHand', 'tooSmall', 'tooBig', 'sliver', 'noMask', 'mostlyHand', 'blurry', 'sameView', 'nothingNew']);
 export function classifySides(rows) {
   const s = of(rows, 'desk-side'), failed = s.filter(m => m.added !== true), ratios = failed.map(m => m.ratio).filter(x => Number.isFinite(x) && x >= 0);
   const r2 = x => x == null ? -1 : Math.round(x * 100) / 100;
   const metrics = { tried: s.length, added: count(s, m => m.added === true), maxSides: Math.max(0, ...s.map(m => Number.isFinite(m.sides) ? m.sides : 0)),
     noForeground: count(s, m => m.noForeground === true), onlyHand: count(s, m => m.onlyHand === true), tooSmall: count(s, m => m.tooSmall === true), tooBig: count(s, m => m.tooBig === true),
-    sliver: count(s, m => m.sliver === true), noMask: count(s, m => m.noMask === true), noCopy: count(s, m => m.found === true && m.added !== true), medianRatio: r2(med(ratios)) };
+    sliver: count(s, m => m.sliver === true), noMask: count(s, m => m.noMask === true),
+    mostlyHand: count(s, m => m.mostlyHand === true), blurry: count(s, m => m.blurry === true), sameView: count(s, m => m.sameView === true), nothingNew: count(s, m => m.nothingNew === true),
+    noReasonFlag: count(failed, m => m.found !== true && !SIDE_REASON_FLAGS.some(f => m[f] === true)),
+    noCopy: count(s, m => m.found === true && m.added !== true), medianRatio: r2(med(ratios)) };
   if (metrics.added >= 1) return { status: 'pass', code: 'SIDES_ADDED', metrics };
   return metrics.tried >= 1 ? { status: 'fail', code: 'NO_SIDE_ADDED', metrics } : { status: 'not-run', code: 'NO_SIDE_TRIED', metrics };
 }
@@ -99,7 +120,9 @@ export function classifyNames(rows) {
 
 /** "What is this?" with the permission switch off: no look may attach; a refusal is the pass. */
 export function classifyLookSwitch(rows) {
-  const l = of(rows, 'desk-look'), metrics = { looks: l.length, attached: count(l, m => m.attached === true), refused: count(l, m => m.refused === true) };
+  const l = of(rows, 'desk-look'), metrics = { looks: l.length, attached: count(l, m => m.attached === true), refused: count(l, m => m.refused === true),
+    // v6.8.8 U3 (3c): which path each row came by (a spoken demonstrative, the routing decision, a copy handed over, a button)
+    byDemonstrative: count(l, m => m.byDemonstrative === true), byRouter: count(l, m => m.byRouter === true), byHandOver: count(l, m => m.byHandOver === true), byButton: count(l, m => m.byButton === true) };
   if (metrics.attached > 0) return { status: 'fail', code: 'LOOKED_WITH_SWITCH_OFF', metrics };
   if (metrics.refused > 0) return { status: 'pass', code: 'NO_LOOK_WITH_SWITCH_OFF', metrics };
   return { status: 'not-run', code: 'NO_LOOK_ATTEMPTED', metrics };

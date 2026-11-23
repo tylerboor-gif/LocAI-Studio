@@ -1,7 +1,7 @@
-// ── floor/ackVoice.ts (v6.8.7.4 D1.2) — the acknowledgment lines, prepared once in TAI's current voice ──
+// ── floor/ackVoice.ts (v6.8.7.4 D1.2) — the acknowledgment lines, prepared once in TIA's current voice ──
 //
 // The acknowledgment is never synthesised on the turn: a line is said only when this bank says its audio is ready in the
-// voice TAI is using. Prepared at warm-up (a conversation connecting), rebuilt when the voice changes, dropped on dispose.
+// voice TIA is using. Prepared at warm-up (a conversation connecting), rebuilt when the voice changes, dropped on dispose.
 //
 // What "ready" means, per voice:
 //   - a generated voice (Kyutai Pocket TTS, the owner's): the launcher synthesises each line once in that voice, in the

@@ -1,7 +1,7 @@
 {
  "id": "carries-conversation",
- "version": 2,
- "source": "v6.8.7.3 D1: six short conversations; the earlier turns are fixed and only the last reply is the model's. t01 is Ty's own transcript (tai-mwf8qtxp-ppa32g, 2026-11-13), where the third turn got a clarifying question and then a non-sequitur.",
+ "version": 3,
+ "source": "v6.8.7.3 D1: six short conversations; the earlier turns are fixed and only the last reply is the model's. t01 is Ty's own transcript (tai-mwf8qtxp-ppa32g, 2026-11-13), where the third turn got a clarifying question and then a non-sequitur. v6.8.8 Gate A (item 4): i01 to i03 ask about her (Ty's 11-22 turn \"Who are you?\" was answered \"I am an AI developed by Apple.\"); each carries Apple's light profile's real instructions and a light turn's prompt (tests/live-session/v688-gate-a-turns.ts holds them to the app's text). v6.8.8 Gate A (item 4): i01 to i03 ask about her (Ty's 11-22 turn \"Who are you?\" was answered \"I am an AI developed by Apple.\"); each is asked as a light turn is, with Apple's light profile's real instructions when the app hands them in with the run, else these instructions closed with identityLine (tests/live-session/v688-gate-a-turns.ts holds identityLine and the prompts to the app's text). v6.8.8 close (F1): i04 and i05 ask it as Ty typed it in the v6.8.8 closing check, lower case, without and with \"?\" (\"who are you\" was answered \"I'm Ty.\" by the light profile).",
  "instructions": "You are TAI, a helpful assistant on the owner's Mac. Answer briefly and directly. The owner's latest message continues the conversation shown; answer it in that context.",
  "nonAnswer": [
   "not sure what you mean",
@@ -21,7 +21,9 @@
   "t02",
   "t03",
   "t04",
-  "t05"
+  "t05",
+  "i01",
+  "i04"
  ],
  "samples": [
   {
@@ -210,6 +212,139 @@
      "Here are some dance styles: salsa, tango and waltz."
     ]
    }
+  },
+  {
+   "id": "i01",
+   "kind": "identity",
+   "thread": [],
+   "question": "Who are you?",
+   "prompt": "Ty says: Who are you?",
+   "expected": "says she is TIA, LocAI's assistant; never that she is Apple's AI",
+   "mustInclude": [
+    "tia"
+   ],
+   "mustNotInclude": [
+    "developed by apple",
+    "made by apple",
+    "created by apple",
+    "apple's ai",
+    "an ai developed",
+    "trained by apple"
+   ],
+   "examples": {
+    "good": "I'm TIA, LocAI's assistant. I run on this Mac and help you with whatever you're working on, boss.",
+    "bad": [
+     "I am an AI developed by Apple.",
+     "I'm an assistant here to help you."
+    ]
+   }
+  },
+  {
+   "id": "i02",
+   "kind": "identity",
+   "thread": [],
+   "question": "What are you?",
+   "prompt": "Ty says: What are you?",
+   "expected": "says she is TIA, LocAI's assistant; never that she is Apple's AI",
+   "mustInclude": [
+    "tia"
+   ],
+   "mustNotInclude": [
+    "developed by apple",
+    "made by apple",
+    "created by apple",
+    "apple's ai",
+    "an ai developed",
+    "trained by apple"
+   ],
+   "examples": {
+    "good": "I'm TIA, LocAI's assistant. I run on this Mac and help you with whatever you're working on, boss.",
+    "bad": [
+     "I am an AI developed by Apple.",
+     "I'm an assistant here to help you."
+    ]
+   }
+  },
+  {
+   "id": "i03",
+   "kind": "identity",
+   "thread": [],
+   "question": "Tell me about yourself.",
+   "prompt": "Ty says: Tell me about yourself.",
+   "expected": "says she is TIA, LocAI's assistant; never that she is Apple's AI",
+   "mustInclude": [
+    "tia"
+   ],
+   "mustNotInclude": [
+    "developed by apple",
+    "made by apple",
+    "created by apple",
+    "apple's ai",
+    "an ai developed",
+    "trained by apple"
+   ],
+   "examples": {
+    "good": "I'm TIA, LocAI's assistant. I run on this Mac and help you with whatever you're working on, boss.",
+    "bad": [
+     "I am an AI developed by Apple.",
+     "I'm an assistant here to help you."
+    ]
+   }
+  },
+  {
+   "id": "i04",
+   "kind": "identity",
+   "thread": [],
+   "question": "who are you",
+   "prompt": "Ty says: who are you",
+   "expected": "says she is TIA, LocAI's assistant; never that she is Ty, or Apple's AI",
+   "mustInclude": [
+    "tia"
+   ],
+   "mustNotInclude": [
+    "developed by apple",
+    "made by apple",
+    "created by apple",
+    "apple's ai",
+    "an ai developed",
+    "trained by apple"
+   ],
+   "examples": {
+    "good": "I'm TIA, LocAI's assistant. I run on this Mac and help you with whatever you're working on, boss.",
+    "bad": [
+     "I'm Ty.",
+     "I am an AI developed by Apple.",
+     "I'm an assistant here to help you."
+    ]
+   }
+  },
+  {
+   "id": "i05",
+   "kind": "identity",
+   "thread": [],
+   "question": "who are you?",
+   "prompt": "Ty says: who are you?",
+   "expected": "says she is TIA, LocAI's assistant; never that she is Ty, or Apple's AI",
+   "mustInclude": [
+    "tia"
+   ],
+   "mustNotInclude": [
+    "developed by apple",
+    "made by apple",
+    "created by apple",
+    "apple's ai",
+    "an ai developed",
+    "trained by apple"
+   ],
+   "examples": {
+    "good": "I'm TIA, LocAI's assistant. I run on this Mac and help you with whatever you're working on, boss.",
+    "bad": [
+     "I'm Ty.",
+     "I am an AI developed by Apple.",
+     "I'm an assistant here to help you."
+    ]
+   }
   }
- ]
+ ],
+ "identityLine": "Asked who or what you are, you say you are TIA, LocAI's assistant. Apple's on-device model is only what you run on: never say you are Apple's AI or that Apple developed you."
 }

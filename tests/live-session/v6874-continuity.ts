@@ -107,7 +107,7 @@ await provesAsync({ ...C, id: 'v6874.d3.pinned_and_owner_edits_survive_rewrites'
     inProgress: [{ text: 'Ty is finishing the album artwork this week, then the mount.', edited: true, pinned: true }, ...cur.sections.inProgress.slice(1)] } };
   const saved = await saveOwnerEdit(edited, { now: () => T0 + 5000 });
   assert.equal(saved.by, 'owner-edit', 'an owner edit is kept and marked');
-  assert.match(renderNote(saved), /the owner, who edited it/);
+  assert.match(renderNote(saved), /Ty, who edited it/);
   const rewritten = await writeHandoverNote({ decide: faithful, now: () => T0 + 9000 });
   assert.equal(rewritten.by, 'apple-model');
   assert.ok(rewritten.sections.about.some(l => l.text === pinnedText && l.pinned), 'a pinned line survives a rewrite verbatim');
@@ -154,7 +154,7 @@ await provesAsync({ ...C, id: 'v6874.d3.thread_within_four_hours_continues_with_
   await r.respond('And which projector did we pick?', turnCtx('tai-new', 'n1', [uturn('n1', 'And which projector did we pick?')]));
   const h = seen[0]!.c.history!;
   assert.equal(h[0]!.id, 'carried-summary:tai-prev', 'the saved summary comes first');
-  assert.match((h[0] as { text: string }).text, /^Earlier conversation \(it ended at 2:14 pm; TAI's own summary/, 'marked as earlier context');
+  assert.match((h[0] as { text: string }).text, /^Earlier conversation \(it ended at 2:14 pm; TIA's own summary/, 'marked as earlier context');
   assert.deepEqual(h.slice(1, 3).map(t => t.id), ['carried:p5', 'carried:p6'], 'then the last two turns');
   assert.match((h[1] as { text: string }).text, /^\(From the earlier conversation that ended at 2:14 pm\)/);
   assert.equal(h[3]!.id, 'n1', 'then this conversation');

@@ -85,7 +85,7 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
     }
     return [...by.values()];
   }, [samples]);
-  if (samples.length < 2) return <Gap>Not enough readings yet. LocAI saves a reading of the Mac each time you use TAI, so this fills in as you go.</Gap>;
+  if (samples.length < 2) return <Gap>Not enough readings yet. LocAI saves a reading of the Mac each time you use TIA, so this fills in as you go.</Gap>;
   const t0 = Math.min(summary.since, samples[0].at), t1 = Math.max(summary.generatedAt, samples[samples.length - 1].at), span = Math.max(1, t1 - t0);
   const W = 600, LH = 44, pad = 6, x = (t: number) => pad + ((t - t0) / span) * (W - 2 * pad);
   const H = LANES.length * LH + 22;
@@ -294,7 +294,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
             <ReadoutGrid>
               <Readout label="Apple's on-device model" data-ins-apple-ready value={appleModule.readiness === 'ready' ? 'Ready' : appleModule.readiness.replace(/-/g, ' ')} hint={appleModule.readiness === 'ready' ? undefined : appleModule.readinessReason} tone={appleModule.readiness === 'ready' ? 'ok' : 'warn'} />
               <Readout label="macOS build" value={osBuild ?? 'Not measured'} />
-              <Readout label="Low Power Mode" value={mac.lowPower == null ? 'Not measured' : mac.lowPower ? 'On' : 'Off'} hint={mac.lowPower ? 'The Mac may slow TAI down to save power.' : undefined} />
+              <Readout label="Low Power Mode" value={mac.lowPower == null ? 'Not measured' : mac.lowPower ? 'On' : 'Off'} hint={mac.lowPower ? 'The Mac may slow TIA down to save power.' : undefined} />
             </ReadoutGrid>
           )}
       </Surface>

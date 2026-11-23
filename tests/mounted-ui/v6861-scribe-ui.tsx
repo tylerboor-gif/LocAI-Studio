@@ -165,14 +165,15 @@ await provesAsync({ claim: ['v6861.minutes_settings'], id: 'v6861.d.settings_per
   assert.ok(el.querySelector('[data-minutes-setting="polish-hidden"]'));
   const click = async (setting: string, label: string) => { const b = [...el.querySelectorAll(`[data-minutes-setting="${setting}"] button`)].find(x => x.textContent === label) as HTMLButtonElement; await act(async () => { b.click(); }); };
   await click('retention', '90 days'); await click('interval', '1 min'); await click('max-hours', '4 h');
-  const autoNotes = el.querySelector('[data-minutes-setting="auto-notes"] input') as HTMLInputElement;
-  assert.equal(autoNotes.checked, false, 'auto-send defaults off');
+  // v6.8.8 Gate C: the two switches are the shared Toggle (they were raw checkboxes); the same stored settings.
+  const autoNotes = el.querySelector('[data-minutes-setting="auto-notes"] [role="switch"]') as HTMLButtonElement;
+  assert.equal(autoNotes.getAttribute('aria-checked'), 'false', 'auto-send defaults off');
   const raw = JSON.parse(localStorage.getItem('locai:tai:minutes:v1')!);
   assert.deepEqual([raw.transcriptRetentionDays, raw.rollingIntervalMin, raw.maxHours], [90, 1, 4], 'the clicks persisted to storage');
   assert.equal(loadMinutesPrefs().transcriptRetentionDays, 90);
   await act(async () => { root.render(<TaiMinutesSettings cloudAvailable />); });
-  assert.ok(el.querySelector('[data-minutes-setting="polish"] input'), 'polish shown when the lane is ready');
-  assert.equal((el.querySelector('[data-minutes-setting="polish"] input') as HTMLInputElement).checked, true, 'default on');
+  assert.ok(el.querySelector('[data-minutes-setting="polish"] [role="switch"]'), 'polish shown when the lane is ready');
+  assert.equal(el.querySelector('[data-minutes-setting="polish"] [role="switch"]')!.getAttribute('aria-checked'), 'true', 'default on');
   assert.equal([...el.querySelectorAll('[data-minutes-setting="retention"] [aria-checked="true"]')].map(b => b.textContent)[0], '90 days');
   assert.ok([...el.querySelectorAll('button')].some(b => b.textContent === 'Take minutes'), 'Start pill');
   await act(async () => root.unmount());
@@ -195,7 +196,8 @@ proves({ claim: ['v6861.transcript_retention'], id: 'v6861.d.project_overview_no
   const el = document.createElement('div'); document.body.appendChild(el);
   const root = createRoot(el);
   act(() => { root.render(<ProjectMinutesNote files={[{ name: 'Minutes – Launch planning – 2026-10-28.md' }]} />); });
-  assert.equal(el.textContent, 'Raw meeting transcripts expire after 30 days · Change in TAI settings');
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.equal(el.textContent, 'Raw meeting transcripts expire after 30 days · Change in TIA settings');
   assert.equal(el.querySelectorAll('button, input, select').length, 0, 'read-only');
   act(() => { root.render(<ProjectMinutesNote files={[{ name: 'notes.md' }]} />); });
   assert.equal(el.textContent, '', 'only projects that hold minutes');

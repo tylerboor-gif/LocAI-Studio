@@ -1,4 +1,4 @@
-// v6.8.5.3 Gate C — TAI Tuning › Personality: one TAI, four communication styles. Choosing a style changes how he talks,
+// v6.8.5.3 Gate C — TAI Tuning › Personality: one TIA, four communication styles. Choosing a style changes how she talks,
 // nothing else: tools, permissions, memory, guardrails, spend approval and provider residency are untouched. The status
 // says truthfully when it takes effect (next turn of a live local session, pending for a paid realtime session, or the
 // next start) and which style version the current session actually uses.
@@ -14,11 +14,11 @@ export function TaiPersonalityPanel({ session, compact = false }: { session: Tai
   const live = !['idle', 'stopped', 'error'].includes(session.state) && session.mode !== 'text';
   const status = !live ? `Saved · ${effective.hash}. Used from your next session start.`
     : session.behaviorPendingHash === effective.hash ? `Pending · ${effective.hash}. This live paid session keeps its current style; the change applies to the next session you approve. Nothing reconnected or was billed.`
-    : session.behaviorHash === effective.hash ? `Applied · ${effective.hash}. TAI uses it from his next reply in this session.`
+    : session.behaviorHash === effective.hash ? `Applied · ${effective.hash}. TIA uses it from her next reply in this session.`
     : `Saved · ${effective.hash}. The current session uses ${session.behaviorHash ?? 'its start style'}.`;
   const pick = (id: TaiProfileId) => { if (id !== profile) saveTaiProfile(id); };
-  return <section className={`tai-personality${compact ? ' is-compact' : ''}`} aria-label="TAI personality" data-tai-personality={profile}>
-    {!compact && <p className="tai-fine">One TAI, four communication styles. Styles change how he talks, never what he may do: tools, permissions, memory, Apple's guardrails, spend approval and where your data goes stay exactly as they are.</p>}
+  return <section className={`tai-personality${compact ? ' is-compact' : ''}`} aria-label="TIA personality" data-tai-personality={profile}>
+    {!compact && <p className="tai-fine">One TIA, four communication styles. Styles change how she talks, never what she may do: tools, permissions, memory, Apple's guardrails, spend approval and where your data goes stay exactly as they are.</p>}
     <div className="locai-pill-group" role="radiogroup" aria-label="Communication style">
       {TAI_PROFILES.map(p => <button key={p.id} type="button" role="radio" aria-checked={profile === p.id} data-tai-profile={p.id}
         className={`btn ${profile === p.id ? 'btn-primary' : 'btn-ghost'}`} title={p.blurb} onClick={() => pick(p.id)}>{p.label}</button>)}

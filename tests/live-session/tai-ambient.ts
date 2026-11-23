@@ -80,7 +80,7 @@ try {
     const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge: spyBridge(L.localFetch, commands, events), responder: echoBrain, speechTimeoutMs: 8000 }) } });
     await c.start('qwen-local');
     const start = commands.find(x => x.cmd === 'start')!;
-    assert.deepEqual(start.ambient, { wakePhrases: ['Hey TAI', 'TAI'] }, 'the capture starts in ambient mode');
+    assert.deepEqual(start.ambient, { wakePhrases: ['Hey TIA', 'TIA'] }, 'the capture starts in ambient mode');
     assert.ok(Number(start.maxSeconds) <= 1800);
     await until(() => events.some(e => e.type === 'ambientArmed'), 'LocAI Voice armed ambient');
     const bridge = launcherSpeechBridge(L.localFetch);
@@ -89,7 +89,7 @@ try {
     await sim(PRIVATE);                          // talk to someone else
     await sim('Thai food is great tonight');     // "Thai" at the start, but not addressed
     await sim('Tai chi tomorrow morning');
-    await sim('Hey TAI, what time is it?');
+    await sim('Hey TIA, what time is it?');          // the default wake phrase (v6.8.8 Gate T: "Hey TIA")
     await until(() => said.length === 1, 'the addressed question reached the brain');
     assert.equal(said[0], 'what time is it?', 'the wake phrase is removed; only the question reaches the brain');
     const userTurns = () => c.getSnapshot().turns.filter(t => t.role === 'user').map(t => (t as { text: string }).text);
@@ -97,7 +97,7 @@ try {
     // TAI answers aloud; what the microphone hears meanwhile is ignored, so the owner speaks again once it is done.
     await until(() => events.some(e => e.type === 'ttsEnded' && e.completed === true), 'the answer was spoken');
     // A bare wake addresses the next utterance.
-    await sim('TAI.'); await sim('remind me about the mix');
+    await sim('TIA.'); await sim('remind me about the mix');
     await until(() => said.length === 2, 'the utterance after a bare wake is addressed');
     assert.equal(said[1], 'remind me about the mix');
     const after = await ambientCounters();
@@ -118,12 +118,12 @@ try {
     await c.start('qwen-local');
     const bridge = launcherSpeechBridge(L.localFetch);
     const before = await ambientCounters();
-    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'Hey TAI, turn it up', music: true });
+    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'Hey TIA, turn it up', music: true });
     await until(() => events.some(e => e.type === 'ambientDiscarded' && e.reason === 'music'), 'discarded during music');
-    // TAI speaking: what the microphone hears is ignored, even "Hey TAI" in TAI's own sentence.
-    await bridge.post('/tai/speech/command', { cmd: 'speak', utteranceId: 'ambient-test-r1', text: 'Hey TAI is what you call me when you need something done quickly', replyId: 'ambient-test-r1', final: true });
+    // TIA speaking: what the microphone hears is ignored, even the default wake phrase "Hey TIA" in her own sentence.
+    await bridge.post('/tai/speech/command', { cmd: 'speak', utteranceId: 'ambient-test-r1', text: 'Hey TIA is what you call me when you need something done quickly', replyId: 'ambient-test-r1', final: true });
     await until(() => events.some(e => e.type === 'ttsStarted' && e.utteranceId === 'ambient-test-r1'), 'speaking');
-    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'Hey TAI is what you call me' });
+    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'Hey TIA is what you call me' });
     await until(() => events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'ambient-test-r1'), 'finished speaking');
     await pause(100);
     const after = await ambientCounters();
@@ -191,7 +191,7 @@ try {
     const rec = await runCheck(check);
     assert.equal(rec.status, 'needs-owner', 'never passes on counts alone');
     assert.ok(Number(rec.metrics?.arms) >= 3); assert.ok(Number(rec.metrics?.disarms) >= 3);
-    assert.match(rec.ownerQuestion!, /Hey TAI/);
+    assert.match(rec.ownerQuestion!, /Hey TIA/);
     assert.ok(!JSON.stringify(rec).includes('bank pin'));
     assert.ok(checksForLoop('C').some(x => x.id === 'ambient-logic-dropouts'));
     assert.ok(!checksForLoop('C').some(x => x.id === 'always-on'), 'v6.8.6.5 Gate 1b: the Background presence check is removed with the feature');
@@ -220,19 +220,25 @@ try {
     assert.ok(!JSON.stringify(after).match(/what time|finish this mix/i), 'categories only, never the words');
     const rec = await runCheck(checksForLoop('C').find(x => x.id === 'ambient-listening')!);
     assert.equal(rec.status, 'needs-owner');
-    assert.match(rec.detail, /began "Hey Ty" \(your name\)/); assert.match(rec.detail, /may be writing TAI as Ty/); assert.match(rec.detail, /unless you switch on "Also answer to Hey Ty"/);
+    assert.match(rec.detail, /began "Hey Ty" \(your name\)/);
+    // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired, and with it the hint that the recognizer may be writing TAI as Ty.
+    assert.doesNotMatch(rec.detail, /may be writing TAI as Ty/); assert.doesNotMatch(rec.detail, /Also answer to Hey Ty/);
+    assert.match(rec.detail, /addressed turn\(s\) sent to TIA/); assert.match(rec.detail, /Why they did not wake TIA: /);
     assert.ok(Number(rec.metrics?.['rejected.greeting-then-ty']) >= 1);
     assert.ok(!/what time is it|finish this mix/.test(JSON.stringify(rec)));
   });
 
   await provesAsync({ claim: ['v685.ambient_listening'], id: 'v685.gate_d.hey_ty_is_an_explicit_opt_in', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel armedPhrases → armAmbient → appleSpeechAdapter start{ambient} → VERBS.start (isOwnerNameAlone dropped) → fixture AmbientEngine twin → final(ambient) → brain; acceptance ambient-listening' }, async () => {
     // "Ty" alone is refused wherever it comes from: the panel drops it and the launcher drops it again.
-    assert.deepEqual(armedPhrases('Hey TAI, Ty, TAI', false), ['Hey TAI', 'TAI']);
-    assert.deepEqual(armedPhrases('Hey TAI, TAI', true), ['Hey TAI', 'TAI', 'Hey Ty']);
+    // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired. armedPhrases never adds "Hey Ty"; a "Hey Ty" the owner
+    // types into the list himself is his own phrase and is kept.
+    assert.deepEqual(armedPhrases('Hey TAI, Ty, TAI'), ['Hey TAI', 'TAI']);
+    assert.deepEqual(armedPhrases('Hey TIA, Ty'), ['Hey TIA'], '"Ty" alone is dropped, and nothing is added');
+    assert.deepEqual(armedPhrases('Hey TIA, Hey Ty'), ['Hey TIA', 'Hey Ty'], 'an explicitly typed "Hey Ty" is kept');
     assert.equal(isOwnerNameAlone('Ty'), true); assert.equal(isOwnerNameAlone(' ty! '), true); assert.equal(isOwnerNameAlone('Hey Ty'), false);
     resetAmbientForTests(); said.length = 0;
     const before = (await speechRetainedStats()).ambient;
-    await armAmbient({ minutes: 30, wakePhrases: ['Ty', ...armedPhrases('Hey TAI, TAI', true)] });   // even if "Ty" reached the launcher
+    await armAmbient({ minutes: 30, wakePhrases: ['Ty', ...armedPhrases('Hey TAI, TAI, Hey Ty')] });   // even if "Ty" reached the launcher
     const events: Array<Record<string, unknown>> = [];
     const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge: spyBridge(L.localFetch, [], events), responder: echoBrain, speechTimeoutMs: 8000 }) } });
     await c.start('qwen-local');
@@ -249,8 +255,12 @@ try {
     const d = (k: string) => (after[k] ?? 0) - (before[k] ?? 0);
     const dump = JSON.stringify({ before, after }); for (const [k, v] of [['wake.hey-ty', 1], ['addressedTurns', 1], ['armedWithHeyTy', 1], ['reject.ty-first', 1]] as const) assert.equal(d(k), v, `${k}: ${dump}`);
     const rec = await runCheck(checksForLoop('C').find(x => x.id === 'ambient-listening')!);
-    assert.match(rec.detail, /wake\(s\) recognized \(.*by "hey ty"/); assert.match(rec.detail, /addressed turn\(s\) sent to TAI/); assert.match(rec.detail, /"Hey Ty" was switched on for \d+ arm/);
-    assert.match(rec.ownerQuestion!, /"Hey Ty…" if you switched it on\) out loud/);
+    // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired: the check no longer counts or notes "Hey Ty" arms, and
+    // counts the TIA wake phrases instead.
+    assert.match(rec.detail, /addressed turn\(s\) sent to TIA/); assert.doesNotMatch(rec.detail, /"Hey Ty" was switched on/); assert.doesNotMatch(rec.detail, /may be writing TAI as Ty/);
+    assert.equal(rec.metrics?.armedWithHeyTy, undefined); assert.equal(rec.metrics?.['wake.hey-ty'], undefined);
+    assert.equal(typeof rec.metrics?.['wake.hey-tia'], 'number'); assert.equal(typeof rec.metrics?.['wake.tia'], 'number');
+    assert.match(rec.ownerQuestion!, /answer your wake phrase \("Hey TIA…"\) out loud/); assert.doesNotMatch(rec.ownerQuestion!, /if you switched it on/);
   });
 
   await provesAsync({ claim: ['v685.ambient_listening'], id: 'v685.m9.unaddressed_words_reach_no_store', evidence: ['production-behavior'], sourceRef: 'telemetry, memory and background stores (LOCAI_TAI_*_DIR) and the consent ledger after the ambient scenarios' }, async () => {

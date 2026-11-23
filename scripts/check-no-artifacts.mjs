@@ -36,7 +36,8 @@ export const BUILD_FOLDER = /^docs\/build-contract\/([^/]+)\//;
 export const FIXTURE_MAX_BYTES = 256 * 1024;
 export const DOC_FILE_MAX_BYTES = 512 * 1024;
 /* 400 KB holds a build's plan, gate reports and owner notes many times over (the largest text-only folder at
-   v6.8.7.3 was v6.8.6.3 at 311 KB). The one larger folder is named in the allowlist's folderLimits. */
+   v6.8.7.3 was v6.8.6.3 at 311 KB). From the v6.8.8 close no folder has a larger limit: older build folders and a closed
+   build's superseded reports move to an archive branch at each close (house rule 16), and folderLimits only shrinks. */
 export const BUILD_FOLDER_MAX_BYTES = 400 * 1024;
 
 const kb = n => `${Math.round(n / 1024)} KB`;

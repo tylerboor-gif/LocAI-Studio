@@ -52,7 +52,7 @@ async function apple(mode) {
 
 async function qwen() {
   const s = await (await fetch(`${BASE}/tai/local/status`, { headers: H })).json().catch(() => null);
-  if (s?.state !== 'ready') return { skipped: 'Qwen is not running. Start a Qwen option in TAI first; this script never starts it.' };
+  if (s?.state !== 'ready') return { skipped: 'Qwen is not running. Start a Qwen option in TIA first; this script never starts it.' };
   const rows = [];
   for (const [i, prompt] of PROMPTS.entries()) {
     const r = await fetch(`${BASE}/tai/local/generate`, { method: 'POST', headers: H, body: JSON.stringify({ requestId: `gdiff-${Date.now().toString(36)}-${i}`, maxTokens: 160, messages: [{ role: 'system', content: DIFF_INSTRUCTIONS }, { role: 'user', content: prompt }] }) });

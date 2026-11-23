@@ -5,8 +5,8 @@
 // hooks. Accessibility is part of the contract: Toggle is a real switch, Select a real listbox, Disclosure a real
 // expanded/collapsed button.
 import {
-  useEffect, useId, useRef, useState,
-  type ButtonHTMLAttributes, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
+  Children, useEffect, useId, useRef, useState,
+  type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 
 const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
@@ -166,12 +166,18 @@ export function PillGroup({ label, items, className, ...rest }: { label: string;
 }
 
 /* ── SettingRow ──────────────────────────────────────────────────────────────────────────────────────────────────── */
-/** Label, one line of help, and the control, on one row (stacked on narrow screens). No orphan text. */
-export function SettingRow({ label, help, control, htmlFor, className, ...rest }: { label: ReactNode; help?: ReactNode; control: ReactNode; htmlFor?: string; className?: string } & HTMLAttributes<HTMLDivElement>) {
+/** Label, one line of help, and the control, on one row (stacked on narrow screens). No orphan text.
+ *  v6.8.8 K2 (item 9): `chips` go on a line under the label; `helpFull` puts the help at the row's full width, under the
+ *  label and the control; `children` (a row's own notes or settings) follow at the full width too. */
+export function SettingRow({ label, help, control, htmlFor, className, chips, helpFull = false, children, ...rest }: { label: ReactNode; help?: ReactNode; control: ReactNode; htmlFor?: string; className?: string; chips?: ReactNode; helpFull?: boolean } & HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cx('ui-setting-row', className)} {...rest}>
-      <div className="ui-setting-text">{htmlFor ? <label htmlFor={htmlFor} className="ui-setting-label">{label}</label> : <span className="ui-setting-label">{label}</span>}{help && <p className="ui-setting-help">{help}</p>}</div>
+      <div className="ui-setting-text">{htmlFor ? <label htmlFor={htmlFor} className="ui-setting-label">{label}</label> : <span className="ui-setting-label">{label}</span>}
+        {Children.toArray(chips).length > 0 && <div className="ui-setting-chips">{chips}</div>}
+        {help && !helpFull && <p className="ui-setting-help">{help}</p>}</div>
       <div className="ui-setting-control">{control}</div>
+      {help && helpFull && <div className="ui-setting-help ui-setting-wide">{help}</div>}
+      {Children.toArray(children).length > 0 && <div className="ui-setting-wide ui-setting-more">{children}</div>}
     </div>
   );
 }
@@ -368,15 +374,29 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, className
     </div>
   );
 }
-/** A segmented control: one of a few choices. role="radiogroup"; same keys as Tabs. */
-export function Segmented<T extends string>({ label, tabs, value, onChange, className }: ChoiceProps<T>) {
+/** A segmented control: one of a few choices. role="radiogroup"; same keys as Tabs.
+ *  v6.8.8 Gate C: `fill` — the choices share the full width in equal parts on one line, never wrapping, in the look of the
+ *  rail's "LocAI Source: Off / Auto / Armed" control. For a narrow column such as TAI's settings rail.
+ *  v6.8.8 P1b (item 5), for a choice of many in that rail:
+ *  - `columns` (with `fill`): that many equal cells a row, on as many rows as it takes (seven choices at 4 are 4 + 3).
+ *  - a choice's `title`: its full name where the visible label is a short form. It is the hover text and the name a
+ *    screen reader says.
+ *  - `mark`: a second, quieter mark on one choice that is not the selection (a dashed edge and a dot, not colour alone),
+ *    with a `note` added to that choice's hover text and spoken name. The marked segment carries data-marked.
+ *  - `disabled`: the choice is shown and cannot be changed (aria-disabled on the group, the buttons disabled, muted). */
+export function Segmented<T extends string>({ label, tabs, value, onChange, className, fill = false, columns, mark, disabled = false }: Omit<ChoiceProps<T>, 'tabs'> & {
+  tabs: ReadonlyArray<{ id: T; label: string; title?: string }>; fill?: boolean; columns?: number; mark?: { id: T; note?: string } | null; disabled?: boolean }) {
   const { refs, current, onKeyDown } = useRoving(tabs, value, onChange);
+  const grid = fill && !!columns;
   return (
-    <div role="radiogroup" aria-label={label} className={cx('ui-segmented', className)} onKeyDown={onKeyDown}>
-      {tabs.map((t, i) => (
-        <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === current}
-          tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === current && 'is-selected')} onClick={() => onChange(t.id)}>{t.label}</button>
-      ))}
+    <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cx('ui-segmented', fill && 'is-fill', grid && 'is-grid', disabled && 'is-disabled', className)}
+      style={grid ? { '--ui-segmented-columns': columns } as CSSProperties : undefined} onKeyDown={disabled ? undefined : onKeyDown}>
+      {tabs.map((t, i) => {
+        const marked = mark?.id === t.id, name = marked && mark?.note ? `${t.title ?? t.label} · ${mark.note}` : t.title;
+        return <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === current} title={name} aria-label={name}
+          data-marked={marked || undefined} disabled={disabled} tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === current && 'is-selected', marked && 'is-marked')}
+          onClick={() => onChange(t.id)}>{t.label}</button>;
+      })}
     </div>
   );
 }

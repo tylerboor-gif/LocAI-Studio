@@ -1,4 +1,4 @@
-/* v6.8.7.4 — the TAI transcript sheet: one header, centred, turns as a conversation (Ty right and tinted, TAI left).
+/* v6.8.7.4 — the TAI transcript sheet: one header, centred, turns as a conversation (Ty right and tinted, TIA left).
    Uses the shared Surface levels; this file only places them. */
 .tai-transcript-sheet.hub-sheet { width: min(720px, 100%); margin: 0 auto; }
 .tai-transcript-sheet .hub-sheet-head { align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; }

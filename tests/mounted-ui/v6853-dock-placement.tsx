@@ -4,7 +4,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { taiDockPlan, taiDockRegion, gatherDockObstacles, TAI_RING_SCALE } from '../../src/components/tai/useTaiDock';
+import { taiDockPlan, taiDockRegion, gatherDockObstacles, TAI_RING_SCALE, TAI_DOCK_SIZES, TAI_MOVE_WARP, softArea as unionArea, taiDockReplace, taiDockWarpFrames } from '../../src/components/tai/useTaiDock';
+import { dockSummary } from '../../src/components/tai/dockStats';
 import { proves, provesStatic, finishEvidenceSuite } from '../support/evidence';
 
 type R = { left: number; top: number; right: number; bottom: number };
@@ -63,6 +64,63 @@ proves({ claim: undefined as never, id: 'v6853.p2.hysteresis_no_wander_no_oscill
   const moved = taiDockPlan({ width: 1920, height: 1080, hard: [sidebar, rail, composer, topbar, over], soft: messages, footprint, last })!;
   const f = footprint(moved.size);
   assert.ok(!inter(over, moved.left, moved.top, f.width, f.height), 'a composer grown over him moves him');
+});
+
+// ── v6.8.8 D2 (cause J): he stops re-deciding when nothing has claimed his spot ──
+proves({ claim: undefined as never, id: 'v688.d2.dock_soft_overlap_counts_each_pixel_once', evidence: 'production-behavior', sourceRef: 'useTaiDock.softArea (union) in taiDockPlan' }, () => {
+  // a card with three paragraphs and a list item inside it: SOFT matches all five, one piece of content
+  const card = { left: 100, top: 100, right: 400, bottom: 400 }, nested: R[] = [card, { left: 120, top: 120, right: 380, bottom: 180 }, { left: 120, top: 200, right: 380, bottom: 260 }, { left: 120, top: 280, right: 380, bottom: 340 }, { left: 130, top: 290, right: 370, bottom: 330 }];
+  assert.equal(unionArea(nested, 0, 0, 500, 500), 300 * 300, 'the card once, not once per nested element');
+  assert.ok(softArea(nested, 0, 0, 500, 500) > 300 * 300 * 1.5, 'the old sum counted it again for each element inside');
+  assert.equal(unionArea([{ left: 0, top: 0, right: 10, bottom: 10 }, { left: 5, top: 5, right: 15, bottom: 15 }], 0, 0, 20, 20), 175, 'two overlapping rectangles: their union');
+  assert.equal(unionArea(nested, 1000, 1000, 50, 50), 0);
+  const plan = taiDockPlan({ width: 900, height: 700, hard: [], soft: [{ left: 0, top: 0, right: 900, bottom: 700 }, ...nested], footprint })!;
+  const f = footprint(plan.size);
+  assert.equal(plan.soft, unionArea([{ left: 0, top: 0, right: 900, bottom: 700 }], plan.left, plan.top, f.width, f.height), 'his crowding is the area covered, never more than his footprint');
+  assert.ok(plan.soft <= f.width * f.height + 1e-6);
+});
+proves({ claim: undefined as never, id: 'v688.d2.dock_soft_overlap_alone_never_moves_him_hard_viewport_route_and_owner_do', evidence: 'production-behavior', sourceRef: 'useTaiDock.taiDockReplace (place: redecide only on route, first, desk, owner)' }, () => {
+  const hard = [sidebar, rail, composer, topbar], W = 1920, H = 1080;
+  const first = taiDockReplace({ width: W, height: H, hard, soft: messages, footprint, last: null, redecide: true });
+  assert.equal(first.kept, false); assert.deepEqual(first.plan, taiDockPlan({ width: W, height: H, hard, soft: messages, footprint }), 'where he first lands is taiDockPlan\'s choice, unchanged');
+  const last = { left: first.plan!.left, top: first.plan!.top, size: first.plan!.size };
+  // a scroll brings content right under him (soft overlap only): he stays, same spot, same size, without re-deciding
+  const f = footprint(last.size), under: R[] = [...messages, { left: last.left - 50, top: last.top - 50, right: last.left + f.width + 50, bottom: last.top + f.height + 50 }];
+  const scrolled = taiDockReplace({ width: W, height: H, hard, soft: under, footprint, last, redecide: false });
+  assert.deepEqual([scrolled.kept, scrolled.plan!.left, scrolled.plan!.top, scrolled.plan!.size, scrolled.plan!.clean], [true, last.left, last.top, last.size, false], 'covered by content: still there');
+  // a hard obstacle claims his spot: he moves (taiDockPlan's choice), clear of it
+  const over = { left: last.left - 10, top: last.top - 10, right: last.left + 400, bottom: 1060 };
+  const claimed = taiDockReplace({ width: W, height: H, hard: [...hard, over], soft: messages, footprint, last, redecide: false });
+  assert.equal(claimed.kept, false); assert.ok(!inter(over, claimed.plan!.left, claimed.plan!.top, footprint(claimed.plan!.size).width, footprint(claimed.plan!.size).height), 'moved clear of the hard obstacle');
+  // the spot leaves the viewport (the window shrank): he moves
+  const small = taiDockReplace({ width: last.left + 50, height: H, hard: [], soft: [], footprint, last, redecide: false });
+  assert.equal(small.kept, false); assert.ok(small.plan!.left + footprint(small.plan!.size).width <= last.left + 50 - 16);
+  // a route change re-decides (taiDockPlan with its own hysteresis, as before)
+  const routed = taiDockReplace({ width: W, height: H, hard, soft: under, footprint, last, redecide: true });
+  assert.deepEqual(routed.plan, ((p) => p && p.left === last.left && p.top === last.top && p.size !== last.size ? { ...p, size: last.size } : p)(taiDockPlan({ width: W, height: H, hard, soft: under, footprint, last })));
+});
+proves({ claim: undefined as never, id: 'v688.d2.dock_size_never_changes_in_place_and_changes_with_a_move', evidence: 'production-behavior', sourceRef: 'useTaiDock.taiDockReplace (same spot keeps the size); taiDockWarpFrames (scale with the move); TAI_MOVE_WARP unchanged' }, () => {
+  // he rests at 128 in a pocket; the content that made him small goes away: staying put, he does not grow back
+  const W = 900, H = 700, pocket = { left: 16, top: 470, w: 150, h: 214 };
+  const soft: R[] = [{ left: 0, top: 0, right: W, bottom: pocket.top }, { left: pocket.left + pocket.w + 4, top: pocket.top, right: W, bottom: H }];
+  const small = taiDockPlan({ width: W, height: H, hard: [], soft, footprint })!;
+  const last = { left: small.left, top: small.top, size: small.size };
+  assert.ok(last.size < TAI_DOCK_SIZES[0]);
+  const cleared = taiDockReplace({ width: W, height: H, hard: [], soft: [], footprint, last, redecide: false });
+  assert.deepEqual([cleared.kept, cleared.plan!.size], [true, last.size], 'nothing claimed his spot: same size (before: he grew back at once, in place)');
+  const redecided = taiDockReplace({ width: W, height: H, hard: [], soft: [], footprint, last, redecide: true });
+  if (redecided.plan!.left === last.left && redecided.plan!.top === last.top) assert.equal(redecided.plan!.size, last.size, 'even re-deciding, a spot he stays at keeps his size');
+  // a move that changes size: the warp scales from his old size with the move; one that does not is the old keyframes
+  const grow = taiDockWarpFrames({ left: 100, top: 500, width: 128 }, { left: 700, top: 40, width: 164 });
+  assert.deepEqual(grow, [{ transform: `translate(-600px, 460px) scale(${128 / 164})`, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }]);
+  assert.deepEqual(taiDockWarpFrames({ left: 100, top: 500, width: 164 }, { left: 700, top: 40, width: 164 }), [{ transform: 'translate(-600px, 460px)' }, { transform: 'none' }], 'same size (the owner\'s Move): the translation only, as before');
+  assert.deepEqual(TAI_MOVE_WARP, { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' }, 'the owner\'s warp is untouched');
+  // the counts the probe reads: per trigger, result, moved, resized, kept, idle, per second
+  const at = (ms: number, o: Partial<Parameters<typeof dockSummary>[0][number]> = {}) => ({ at: ms, triggers: ['scroll' as const], result: 'least-crowded' as const, moved: false, sizeChanged: false, kept: true, costMs: 1.5, ...o });
+  const sum = dockSummary([at(0), at(100), at(200, { triggers: ['observer', 'mutation'] }), at(1500, { moved: true, sizeChanged: true, kept: false, triggers: ['route'], result: 'clear', costMs: 3 })]);
+  assert.deepEqual([sum.placements, sum.trigScroll, sum.trigObserver, sum.trigMutation, sum.trigRoute, sum.resLeastCrowded, sum.resClear, sum.moved, sum.sizeChanged, sum.kept, sum.idle, sum.maxPerSecond, sum.maxIdlePerSecond, sum.costMsMax, sum.windowMs],
+    [4, 2, 1, 1, 1, 3, 1, 1, 1, 3, 3, 3, 3, 3, 1500]);
+  assert.ok(Object.values(sum).every(v => typeof v === 'number'), 'numbers only');
 });
 
 proves({ claim: undefined as never, id: 'v6853.p2.every_text_entry_is_hard', evidence: 'production-behavior', sourceRef: 'useTaiDock.gatherDockObstacles (generic future-composer guard)' }, () => {

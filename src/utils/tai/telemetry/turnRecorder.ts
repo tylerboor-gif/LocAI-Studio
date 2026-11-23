@@ -156,7 +156,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       case 'session.requested': appleActivity.mode(s.mode, true); break;
       case 'session.stopped':
         appleActivity.mode(s.mode, false);
-        // v6.8.7.4 D1.9: a conversation that ended within 20 s of starting without any sound from TAI.
+        // v6.8.7.4 D1.9: a conversation that ended within 20 s of starting without any sound from TIA.
         if (startRecorded !== s.sessionId) { startRecorded = s.sessionId; recordStart(conversationStartRecord(s, { endedAt: at, endedBy: e.reason, firstSoundAt: firstSound?.sessionId === s.sessionId ? firstSound.at : null })); }
         break;
       case 'user.partial': lastUser = { id: e.turnId, lastPartialAt: at, finalAt: lastUser?.id === e.turnId ? lastUser.finalAt : undefined }; break;
@@ -175,7 +175,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       case 'response.generated': if (!firstGen.has(e.responseId)) firstGen.set(e.responseId, at); break;
       case 'playback.started':
         if (!firstAudio.has(e.responseId)) firstAudio.set(e.responseId, at);
-        // v6.8.7.4 D1.9: the conversation's first sound (any of TAI's): one `answered` record, the early-drop rate's denominator.
+        // v6.8.7.4 D1.9: the conversation's first sound (any of TIA's): one `answered` record, the early-drop rate's denominator.
         if (firstSound?.sessionId !== s.sessionId) { firstSound = { sessionId: s.sessionId, at }; recordStart(conversationStartRecord(s, { firstSoundAt: at })); }
         break;
       default: break;

@@ -1,13 +1,13 @@
 import {GitHubIssueDetail} from './GitHubIssueDetail';
 import {connectGitHub} from '../utils/githubClient';
-import {refreshGitHubTickets,isLegacyTicketFixture,useTicketSyncError} from '../utils/tickets';
+import {refreshGitHubTickets,isLegacyTicketFixture,useTicketSyncError,peekWorkQueueFocus,takeWorkQueueFocus,subscribeWorkQueueFocus} from '../utils/tickets';
 import {patchTicketDraft} from '../utils/ticketDraft';
 // ── WorkQueue.tsx (v6.6.3 §12, §13, §34, §37, §40) — the canonical backlog ──
 // Work Queue OWNS the ticket. Routing creates references and a prepared draft
 // elsewhere; nothing here sends a prompt or runs a job. "Build workplan" opens
 // a Hub DRAFT with the ticket contract and waits for the Lead planner — no
 // sample-app assumptions. The disposable sample fixture lives under Demo.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { confirmDraftTicket } from '../utils/workHandoff';
 import {
   ensureTicketsLoaded, editTicket, useTickets, isTicketPersistPending, pendingPersistCount, retryTicketPersistence, deferTickets, reopenTickets, ownerCloseTickets, ownerResolveTickets, setTicketsReleaseBucket,
@@ -56,6 +56,21 @@ export function WorkQueue({ providers = [], connections = [] }: { catalogs?: Rec
   const [attachmentNames, setAttachmentNames] = useState<Record<string, string>>({});
 
   useEffect(() => { void ensureTicketsLoaded(); void ensureJobsLoaded(); }, []);
+  /* v6.8.8 Gate A — "Open in Work Queue" from one of TIA's proposals on Today: select that GitHub issue here, where Ty
+     resolves or closes it with the owner actions above. Waits for the issue to be listed (one refresh if it is not). */
+  const focusRefreshed = useRef(false);
+  useEffect(() => {
+    const take = (fromRequest = false) => {
+      const n = peekWorkQueueFocus(); if (n == null) return;
+      const t = tickets.find(x => x.github?.number === n);
+      if (!t) { if (fromRequest || !focusRefreshed.current) { focusRefreshed.current = true; void refreshGitHubTickets(); } return; }
+      takeWorkQueueFocus(); focusRefreshed.current = false;
+      setFilter('all'); setOpenId(t.id); setSelected({ [t.id]: true });
+      setNotice(`Issue #${n} is selected, from TIA’s proposal. Resolve or close it with the actions here; nothing was changed on GitHub.`);
+    };
+    take();
+    return subscribeWorkQueueFocus(() => take(true));
+  }, [tickets]);
   useEffect(() => {
     void repoStatus().then(r => { if (r.ok) setRoots((r.roots ?? []).map(x => ({ id: x.id, label: x.label }))); });
     void loadProjects('compare').then(list => setSessions(list.map(p => ({ id: p.id, name: p.name })).reverse().slice(0, 12))).catch(() => undefined);

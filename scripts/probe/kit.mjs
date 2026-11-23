@@ -7,6 +7,7 @@ import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, wri
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildReceipt, isSha, isStage, privacyFindings, receiptKey, renderComment, sha256 } from './receipt.mjs';
+import { launcher } from './probes/launcher-client.mjs';   // v6.8.8 Gate M: the scripted window
 
 export const KIT_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const PROBE_LIST_PATH = 'scripts/probe/probe-list.json';
@@ -35,6 +36,8 @@ export function probeListProblems(list) {
     if (!['any', 'darwin', 'linux'].includes(d?.platform)) p.push(`${id}: platform must be any, darwin or linux`);
     if (!(Number.isFinite(d?.timeoutSec) && d.timeoutSec > 0 && d.timeoutSec <= 3600)) p.push(`${id}: timeoutSec 1..3600`);
     if ('detail' in (d ?? {}) && typeof d.detail !== 'boolean') p.push(`${id}: detail must be true or false`);
+    if ('freezes' in (d ?? {}) && typeof d.freezes !== 'boolean') p.push(`${id}: freezes must be true or false`);
+    if ('setup' in (d ?? {}) && typeof d.setup !== 'boolean') p.push(`${id}: setup must be true or false`);
   }
   for (const [stage, ids] of Object.entries(list.stages)) {
     if (!isStage(stage)) p.push(`bad stage name ${stage}`);
@@ -106,10 +109,10 @@ export function runNpmProbe(def, { root, logFile, spawnImpl = spawn }) {
  *   · R1: waiting for Ty never counts toward a step's time limit. While a question is on the screen the clock is stopped.
  *     A step that times out cancels its own question (the terminal is free for the next one) and its own waits
  *     (`ctx.signal` aborts, and `ctx.sleep` rejects at once), so nothing of it runs after its row is written.
- *   · R2: a step that is silent for `quietSayMs` (30 s) prints what it is doing and for how long, again every 30 s, except
+ *   · R2: a step that is silent for `quietSayMs` (15 s since v6.8.8 D0; 30 s before) prints what it is doing and for how long, again each time, except
  *     while Ty's question is on the screen.
  */
-export const STEP_QUIET_SAY_MS = 30_000;
+export const STEP_QUIET_SAY_MS = 15_000;   // v6.8.8 D0: checked every 5 s, so a live line comes at least every 20 s (was 30 s)
 export class StepStopped extends Error { constructor() { super('This step timed out and was stopped.'); this.name = 'AbortError'; } }
 export async function runModuleProbe(def, ctx, { load = m => import(pathToFileURL(join(KIT_ROOT, m)).href), clock = () => Date.now(), quietSayMs = STEP_QUIET_SAY_MS } = {}) {
   const mod = await load(def.module);
@@ -164,16 +167,54 @@ export async function runModuleProbe(def, ctx, { load = m => import(pathToFileUR
  * Run every probe in a stage, in order. Never throws for a probe: a crash is a FAIL with a code.
  * `overrides` lets tests replace a probe's run function by id.
  */
-export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out }) {
+/**
+ * v6.8.8 K2 (item 1) — `--only <step id>` (repeatable). Cause: probe.mjs had no way to run a single step, so Ty walked
+ * past steps that had nothing left to prove. With `only`, a stage runs the named steps and its set-up steps (`"setup":
+ * true` in the probe list: the self-check, the launcher, the builds); every other step is written NOT RUN ·
+ * NOT_SELECTED, so the receipt still names each step of the stage and says it was not run. Returns the problem with
+ * `only` (a step that is not in the stage), or null.
+ */
+export function onlyProblem(list, stage, only) {
+  if (!only?.length) return null;
+  const ids = list.stages[stage] ?? [];
+  const missing = only.filter(id => !ids.includes(id));
+  return missing.length ? `--only ${missing.join(', ')}: not a step of stage ${stage}. Its steps: ${ids.join(', ')}` : null;
+}
+export const isSetupStep = def => def?.setup === true;
+
+/* v6.8.8 Gate M (item 1) — a stage is a scripted run. Cause: TAI's memory learned from the probes' scripted lines (the
+   voice probes have Ty speak them into a real conversation) and repeated them as Ty's own. The kit opens a scripted
+   window on the launcher when a stage starts and closes it when the stage ends; a conversation that starts inside it
+   teaches TAI's memory nothing (scripts/tai-store/memory.mjs). The memory probe's own marked records stay exempt. When
+   the launcher cannot be reached (Linux CI, LocAI not running), the stage carries on without one. */
+export const SCRIPTED_WINDOW_TIMEOUT_MS = 3000;
+export async function openScriptedWindow(fetchImpl) {
+  const r = await launcher({ fetchImpl }, '/tai/memory/scripted', { action: 'open', by: 'probe-kit' }, SCRIPTED_WINDOW_TIMEOUT_MS).catch(() => null);
+  return r?.ok && typeof r.body?.window?.id === 'string' ? r.body.window.id : null;
+}
+export async function closeScriptedWindow(fetchImpl, id) {
+  if (!id) return false;
+  const r = await launcher({ fetchImpl }, '/tai/memory/scripted', { action: 'close', id }, SCRIPTED_WINDOW_TIMEOUT_MS).catch(() => null);
+  return !!r?.ok;
+}
+
+export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null }) {
   const ids = list.stages[stage];
   if (!ids) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
+  const problem = onlyProblem(list, stage, only);
+  if (problem) throw new Error(problem);
   mkdirSync(logDir, { recursive: true, mode: 0o700 });
+  const windowId = await openScriptedWindow(fetchImpl);
+  try { return await runSteps(); }
+  finally { await closeScriptedWindow(fetchImpl, windowId); }
+  async function runSteps() {
   const results = [];
   for (const id of ids) {
     const def = list.probes[id];
     const t = now();
     let r;
-    if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
+    if (only?.length && !only.includes(id) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
+    else if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
@@ -183,6 +224,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     onResult(result, def);
   }
   return results;
+  }
 }
 
 export const outboxPath = (root, commit, stage) => join(root, '.locai', 'probe', 'outbox', `${commit}-${stage}.json`);
@@ -205,23 +247,25 @@ export function keepUnposted(path) {
 }
 
 /** Everything up to (not including) posting: identity, probes, receipt, comment, privacy check, outbox. */
-export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out }) {
+export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out, only = null }) {
   const { list, sha256: probeListSha256 } = loadProbeList(root, readList ? { read: readList } : undefined);
   if (!list.stages[stage]) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
+  const problem = onlyProblem(list, stage, only);   // before anything runs or is written
+  if (problem) throw new Error(problem);
   const id = gitIdentity(root, { exec });
   const identity = { ...id, expectedCommit: expectedCommit ?? id.commit };
   const startedAt = clock().toISOString();
   const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
-  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, ...(out ? { out } : {}) });
+  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, ...(out ? { out } : {}) });
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
-  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true });
+  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true, freezesFor: pid => list.probes[pid]?.freezes === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });
   const findings = privacyFindings(comment);
   const target = issue ?? list.trackingIssue;
-  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
+  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage, only), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
   const path = outboxPath(root, receipt.commit, stage);
   const keptUnposted = keepUnposted(path);
   writeOutbox(path, entry);

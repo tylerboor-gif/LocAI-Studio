@@ -37,10 +37,10 @@ export function TaiShelfPanel() {
 
   return <div className="tai-shelf" data-tai-shelf>
     <Surface aria-labelledby="shelf-title">
-      <SurfaceHead id="shelf-title" level={2} title="Shelf" help="Folders of your own documents that TAI can read and cite. Read and searched on this Mac only; no cloud model sees them." />
+      <SurfaceHead id="shelf-title" level={2} title="Shelf" help="Folders of your own documents that TIA can read and cite. Read and searched on this Mac only; no cloud model sees them." />
       {error && <p className="tai-fine" role="alert">{error}</p>}
       {status?.loadError && <p className="tai-fine" role="alert">{status.loadError}</p>}
-      <p className="tai-fine">Ask TAI with the word “Shelf”, for example: “Check my Shelf: when does the warranty end?” Answers cite the file and lines. Search is by words in this build.</p>
+      <p className="tai-fine">Ask TIA with the word “Shelf”, for example: “Check my Shelf: when does the warranty end?” Answers cite the file and lines. Search is by words in this build.</p>
     </Surface>
 
     <Surface aria-labelledby="shelf-add">
@@ -59,7 +59,7 @@ export function TaiShelfPanel() {
         <ul className="tai-fine">{Object.entries(preview.summary.byReason).map(([r, n]) => <li key={r}>{REASONS[r] ?? r}: {n.toLocaleString()}</li>)}</ul>
         <Disclosure title="Files that will be read" hint={`${preview.included.length.toLocaleString()} shown`}><ul className="tai-fine">{preview.included.map(f => <li key={f.rel}>{f.rel} · {TYPE[f.type]} · {mb(f.size)}</li>)}</ul></Disclosure>
         <Disclosure title="Left out, and why" hint={`${preview.excluded.length.toLocaleString()} shown`}><ul className="tai-fine">{preview.excluded.map(f => <li key={f.rel}>{f.rel}{f.dir ? '/' : ''} · {REASONS[f.reason] ?? f.reason}</li>)}</ul></Disclosure>
-        <p className="tai-fine">The Shelf skips credentials, hidden app data, version control, build and dependency folders, model files and links, but no list can catch every secret. Choose a folder that only holds documents you're happy for TAI to read.</p>
+        <p className="tai-fine">The Shelf skips credentials, hidden app data, version control, build and dependency folders, model files and links, but no list can catch every secret. Choose a folder that only holds documents you're happy for TIA to read.</p>
         <ButtonRow><Button variant="primary" onClick={() => void doAdd()} disabled={!!busy || !preview.summary.included}>{busy === 'add' ? 'Adding…' : 'Add to Shelf and index'}</Button><Button variant="quiet" onClick={() => setPreview(null)}>Cancel</Button></ButtonRow>
       </div>}
       {note && <p className="tai-fine" role="status">{note}</p>}
@@ -67,10 +67,10 @@ export function TaiShelfPanel() {
 
     {status?.folders.map(f => <FolderCard key={f.id} folder={f} sources={sources.filter(s => s.folderId === f.id)} report={reports[f.id]} busy={busy}
       onIndex={() => void index(f.id)} onPause={() => void run(`pause:${f.id}`, async () => { await pauseShelfFolder(f.id); })} onResume={() => void run(`resume:${f.id}`, async () => { await resumeShelfFolder(f.id); void index(f.id); })}
-      onRemove={() => void run(`remove:${f.id}`, async () => { const r = await revokeShelfFolder(f.id); setNote(`Removed ${f.label} from the Shelf: ${r.removed} document(s) out of TAI's reach.${r.launcher === 'unreachable' ? ' The launcher didn’t answer; it will refuse the folder once it does.' : ''}`); })} />)}
+      onRemove={() => void run(`remove:${f.id}`, async () => { const r = await revokeShelfFolder(f.id); setNote(`Removed ${f.label} from the Shelf: ${r.removed} document(s) out of TIA's reach.${r.launcher === 'unreachable' ? ' The launcher didn’t answer; it will refuse the folder once it does.' : ''}`); })} />)}
 
     {answers.length > 0 && <Surface aria-labelledby="shelf-citations">
-      <SurfaceHead id="shelf-citations" title="Citations from recent answers" help="Opens the exact lines TAI was given. If the document changed or left the Shelf since, it says so." />
+      <SurfaceHead id="shelf-citations" title="Citations from recent answers" help="Opens the exact lines TIA was given. If the document changed or left the Shelf since, it says so." />
       {answers.map(a => <Disclosure key={`${a.turnId}${a.at}`} title={when(a.at)} hint={`${a.citations.length} source(s)${a.dropped.length ? ` · ${a.dropped.length} left out` : ''}`}>
         <ButtonRow>{a.citations.map(c => <CitationButton key={c.label} c={c} />)}</ButtonRow>
       </Disclosure>)}
@@ -104,7 +104,7 @@ function CitationButton({ c }: { c: ShelfCitation }) {
   const open = async () => {
     const r = await resolveShelfCitation(c);
     if (!r.ok) { setGone(r.detail); return; }
-    openPreview({ kind: 'file', title: `${r.rel} · lines ${r.range.start}–${r.range.end}`, name: 'cited-lines.txt', text: r.text, source: 'Shelf · the exact version TAI was given' });
+    openPreview({ kind: 'file', title: `${r.rel} · lines ${r.range.start}–${r.range.end}`, name: 'cited-lines.txt', text: r.text, source: 'Shelf · the exact version TIA was given' });
   };
   return <span data-shelf-citation={c.label}><Button variant="quiet" size="sm" onClick={() => void open()}>[{c.label}] {c.rel}, lines {c.range.start}–{c.range.end}</Button>{gone && <span className="tai-fine" role="status"> Unavailable: {gone}</span>}</span>;
 }

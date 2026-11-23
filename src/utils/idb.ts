@@ -154,6 +154,53 @@ export async function idbPutStrict(key: string, value: IdbValue): Promise<void> 
   });
 }
 
+/** v6.8.8 Gate S — the Hub's job store: puts and deletes in ONE readwrite transaction (all land or none do), strict.
+ *  Resolves with how long the page's own thread spent handing the values to IndexedDB (`queueMs`: the put and delete
+ *  calls, where the browser copies each value) and the wall time until the transaction committed (`commitMs`). */
+export async function idbWriteBatch(puts: ReadonlyArray<readonly [string, IdbValue]>, deletes: readonly string[] = []): Promise<{ queueMs: number; commitMs: number }> {
+  let db = await openDb();
+  if (!db) { dbPromise = null; db = await openDb(); }
+  if (!db) throw new Error('IndexedDB is unavailable.');
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (reason: unknown) => { if (settled) return; settled = true; reject(reason instanceof Error ? reason : new Error(String(reason ?? 'IndexedDB write failed'))); };
+    try {
+      const t0 = performance.now();
+      const tx = db.transaction(STORE, 'readwrite'), store = tx.objectStore(STORE);
+      for (const [key, value] of puts) { if (!value) throw new Error(`IndexedDB put refused: empty value for ${key}.`); store.put(value, key); }
+      for (const key of deletes) store.delete(key);
+      const queueMs = performance.now() - t0;
+      tx.oncomplete = () => { if (settled) return; settled = true; resolve({ queueMs, commitMs: performance.now() - t0 }); };
+      tx.onabort = () => fail(tx.error ?? new Error('IndexedDB transaction aborted'));
+      tx.onerror = () => fail(tx.error ?? new Error('IndexedDB transaction failed'));
+    } catch (e) { fail(e); }
+  });
+}
+
+/** v6.8.8 Gate S — the Hub's job store, read in ONE readonly transaction: the named keys, and every record under
+ *  `prefix` (key order; null reads only the named keys). Strict: a failed read rejects, so the caller never mistakes it for an empty store. */
+export async function idbReadKeysAndPrefix(keys: readonly string[], prefix: string | null): Promise<{ values: Record<string, IdbValue | undefined>; rows: Array<{ key: string; value: IdbValue }> }> {
+  let db = await openDb();
+  if (!db) { dbPromise = null; db = await openDb(); }
+  if (!db) throw new Error('IndexedDB is unavailable.');
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE, 'readonly'), store = tx.objectStore(STORE);
+      const values: Record<string, IdbValue | undefined> = {};
+      for (const key of new Set(keys)) { const req = store.get(key); req.onsuccess = () => { values[key] = req.result as IdbValue | undefined; }; }
+      const range = prefix === null ? null : IDBKeyRange.bound(prefix, prefix + '\uffff', false, true);
+      const kReq = range ? store.getAllKeys(range) : null, vReq = range ? store.getAll(range) : null;
+      tx.oncomplete = () => {
+        const k = (kReq?.result ?? []) as IDBValidKey[], v = (vReq?.result ?? []) as IdbValue[], rows: Array<{ key: string; value: IdbValue }> = [];
+        for (let i = 0; i < Math.min(k.length, v.length); i++) if (typeof k[i] === 'string') rows.push({ key: k[i] as string, value: v[i] });
+        resolve({ values, rows });
+      };
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB read aborted.'));
+      tx.onerror = () => reject(tx.error ?? new Error('IndexedDB read failed.'));
+    } catch (e) { reject(e); }
+  });
+}
+
 /** Related metadata flags change together; observers never see a half-write. */
 export async function idbAtomicUpdate(keys: string[], update: (values: Record<string, IdbValue | undefined>) => Record<string, IdbValue | null>): Promise<void> {
   const db = await openDb(); if (!db) throw new Error('Archive storage is unavailable.');

@@ -29,7 +29,8 @@ await provesAsync({ ...C, id: 'v6864.p.manifest_voices_missing_and_licences', ev
   assert.equal(m.voices.find((v: { id: string }) => v.id === 'jean').nonCommercial, true, 'jean (EARS) is CC BY-NC: personal use only');
   assert.equal(m.voiceLicensesVerified, false);
   assert.equal(readPocketManifest(join(dir, 'nope.json')).code, 'no-manifest');
-  assert.deepEqual(POCKET_VOICE_PACK.map(v => v.id), ['paul', 'charles', 'jean', 'michael', 'jane', 'anna', 'eve', 'mary', 'vera']);
+  // v6.8.8 Gate T (item 2): the pack is Kyutai's 21 English presets; the v6.8.6.4 nine lead it, in the same order.
+  assert.deepEqual(POCKET_VOICE_PACK.slice(0, 9).map(v => v.id), ['paul', 'charles', 'jean', 'michael', 'jane', 'anna', 'eve', 'mary', 'vera']); assert.equal(POCKET_VOICE_PACK.length, 21);
   const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'missing-voice:vera' });
   try {
     const v = await pocket(L, 'voices');

@@ -1,10 +1,11 @@
-import { withHandsTaskContext } from './hands/taskContext';
+import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
 import { subscribeConversationNote } from './memory/conversationNote';
 import { markTurn, timedWait } from './telemetry/turnTimings';
-import { workingProfileFor, workingGuidance } from './workingMode';
+import { workingProfileFrom, workingStateOf, workingGuidance, noteWorkingState } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
-import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER } from './persona';
+import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine } from './persona';
+import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
@@ -68,7 +69,7 @@ export function warmDifference(primed: readonly Message[], sent: readonly Messag
   }
   return { kind: 'none', message: primed.length, offset: 0 };
 }
-export const interruptedNote = (heardText: string | undefined) => `[TAI's previous reply was interrupted. Reported spoken text: ${heardText || '(none)'}. The rest may only have been shown.]`;
+export const interruptedNote = (heardText: string | undefined) => `[TIA's previous reply was interrupted. Reported spoken text: ${heardText || '(none)'}. The rest may only have been shown.]`;
 function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): { messages: Message[]; ids: string[]; trailingNote: string | null } {
   const messages: Message[] = [], ids: string[] = [];
   let note: string | null = null;
@@ -107,7 +108,7 @@ export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string |
 /* ── v6.8.7.4 D2 — one prompt layout, three layers ─────────────────────────────────────────────────────────────────
    Qwen's prefix cache reuses a request only up to the first token that changed (in 512-token checkpoints). So the system
    message holds only the two stable layers: FIXED (identity, rules, where it runs, what LocAI can do for these settings,
-   the boundaries) and SLOW (the owner's preferences, then TAI's handover note). Everything that changes on its own (the
+   the boundaries) and SLOW (Ty's preferences, then TAI's handover note). Everything that changes on its own (the
    working line, the date and time, what is not available right now, senses, a look instruction, the host read) is
    LocAI's note at the start of the FINAL user message, after the earlier turns, so the system message and the earlier
    history stay byte-identical from turn to turn. Recalled memories and host data follow the note as labelled DATA. */
@@ -118,7 +119,7 @@ export { QWEN_TURN_NOTE_HEADER };
 export const QWEN_HISTORY_TRIM_TO = 0.7;
 
 /** v6.8.7.4 D2: the label before the owner's words in Qwen's final user message (after the note, memory and host data). */
-export const QWEN_OWNER_LABEL = 'The owner asks: ';
+export const QWEN_OWNER_LABEL = 'Ty asks: ';
 /** The owner's words in a final user message Qwen was sent (the whole text when it carries no LocAI blocks). For tests and
  *  probes that look for the current turn. */
 export function qwenOwnerWords(content: string): string {
@@ -126,8 +127,8 @@ export function qwenOwnerWords(content: string): string {
   return at >= 0 ? content.slice(at + 2 + QWEN_OWNER_LABEL.length) : content;
 }
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
@@ -239,6 +240,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       prepared = false; if (opts.stopOnClose !== false) await call('stop', {}).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
+      if (context.continues) userText = context.continues.joined;   // v6.8.8 U2: a continued turn is answered as the whole sentence
       const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
       const warm = lastWarm; lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
@@ -299,8 +301,23 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
-      const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working: workingProfileFor(userText), now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
-        ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}) });
+      // v6.8.8 P1b (item 5): the working state this reply runs in is noted for the working-mode control and the turn record.
+      // Not for a head start: nothing of it counts until it is adopted (its route facts are held by the hybrid until then).
+      const working = workingProfileFrom(workingStateOf(context, { look: !!look, hands: handsTaskState() }));
+      if (opts.systemPrompt === undefined) {
+        const ran = () => { noteWorkingState(working); context.onRoute?.({ answeredBy: 'qwen', workingState: working }); };
+        if (!context.hold) ran(); else void context.hold.then(() => { if (!signal.aborted) ran(); });
+      }
+      const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working, now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
+        ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}), ...(context.continues ? { continued: true } : {}),
+        // v6.8.8 U3 (item 6): a turn Ty spoke is answered aloud, so the spoken-style line rides with it (see persona.ts spokenStyleLine).
+        // Gate A (item 8): also a typed turn in a voice conversation, which is spoken too (`spokenReply`). Cause: the line
+        // rode only with turns Ty spoke, so a typed question answered aloud had no spoken-style line at all.
+        ...(context.spokenReply || (context.origin && context.origin !== 'typed') ? { spoken: spokenStyleLine() } : {}),
+        // v6.8.8 U4 (item 1): on a turn LocAI could look up, Qwen is told he may hand it up for the web (never with a picture or a host read).
+        ...(context.currentFactsExit && !look && !context.hostRead ? { currentFacts: true } : {}),
+        // v6.8.8 Gate A2 (A2-3): a question about Ty himself: answer only from what he told her.
+        ...(context.aboutTy && !look ? { aboutTy: true } : {}) });
       const said = look ? lookText : userText;
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor), historyIds = prior.ids;

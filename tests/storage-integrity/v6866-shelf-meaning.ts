@@ -71,7 +71,7 @@ proves({ ...C, id: 'v6866.g3c.exact_beats_meaning', evidence: 'production-behavi
 const root = join(mkdtempSync(join(tmpdir(), 'locai-shelf-meaning-')), 'Docs');
 mkdirSync(root, { recursive: true });
 for (const d of RELEVANCE_DOCS) writeFileSync(join(root, `${d.id}.md`), d.text);
-const launcher = createShelf({ dir: mkdtempSync(join(tmpdir(), 'locai-shelf-meaning-state-')), locationPolicy: () => null });
+/* v6.8.8 Gate 0: the drive check stands in, as the location rule does, so this tests the Shelf the same way on a Mac (where the real check fails closed without LocAI Senses). */ const launcher = createShelf({ dir: mkdtempSync(join(tmpdir(), 'locai-shelf-meaning-state-')), locationPolicy: () => null, volumeCheck: async () => ({ verdict: 'local', detail: 'An internal drive.' }) });
 setShelfTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
   const u = new URL(String(input).replace('/launcher', 'http://launcher.invalid'));
   let code = 0, body: unknown = null;

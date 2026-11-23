@@ -1,5 +1,5 @@
 // ── contracts/brain.ts (v6.8.5 M2) — BrainContract v1 ──
-// A brain is anything that answers TAI's turns. Swapping a brain changes one adapter behind this contract; the
+// A brain is anything that answers TIA's turns. Swapping a brain changes one adapter behind this contract; the
 // session, persona, memory and telemetry around it stay the same. A brain is also a TaiResponder, so the existing
 // session controller drives every brain the same way.
 import type { TaiResponder } from '../responder';

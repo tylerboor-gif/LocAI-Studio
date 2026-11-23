@@ -117,7 +117,7 @@ test('pickup-routing-flagged: the whole harness runs the production brains again
   const L = await twinLauncher();
   const real = await bundleApp(KIT_ROOT, [
     "export { createAppleBrain } from './src/utils/tai/brains/appleBrain';", "export { createHybridBrain } from './src/utils/tai/brains/hybridBrain';",
-    "export { createTypedRouter } from './src/utils/tai/router/router';", "export { createQwenResponder } from './src/utils/tai/qwenResponder';",
+    "export { createTypedRouter, appleDecide } from './src/utils/tai/router/router';", "export { createQwenResponder } from './src/utils/tai/qwenResponder';",
     "export { QWEN_LOCAL_MODEL } from './src/utils/tai/qwenResponder';",
     "export { nativeInvoke, setNativeTransportForTests as setNativeTransport } from './src/utils/tai/nativeClient';"].join('\n'), 'routing-twin');
   const W = scriptedQwenWorker(L.fetchImpl); W.identity.id = real.QWEN_LOCAL_MODEL;
@@ -126,7 +126,7 @@ test('pickup-routing-flagged: the whole harness runs the production brains again
   // fail here; every step before it runs the production code and is checked.
   assert.ok(['ROUTED', 'RETAINED_NOT_REPORTED'].includes(r.code), JSON.stringify(r));
   assert.equal(r.metrics.nonAnswerScripted, true);
-  assert.deepEqual([r.metrics.flaggedReachedQwen, r.metrics.flaggedPreScreened, r.metrics.followUpToQwen, r.metrics.lightToApple], [true, true, true, true], JSON.stringify(r));
+  assert.deepEqual([r.metrics.flaggedReachedQwen, r.metrics.flaggedDecided, r.metrics.followUpToQwen, r.metrics.lightToApple], [true, true, true, true], JSON.stringify(r));
   assert.ok(W.requests.some(q => String(q.messages.at(-1).content).includes(QUESTION)));   // v6.8.7.4 Gate 2: per-turn text now travels in the final user message with the question
   // Checkpoint B (FOLLOW_UP_WITHOUT_HISTORY): the real Qwen responder sent the first question with the follow-up, and
   // the probe reads that from Qwen's generation receipt.
@@ -225,10 +225,14 @@ test('pickup-bargein: a round that did not stop is named by what LocAI Voice dec
   // words for TAI's own from that sentence on, under either setting (the earlier paragraph did, from its second sentence).
   for (let i = 1; i <= PARAGRAPH.length; i++) {
     const said = PARAGRAPH.slice(0, i).join(' ');
-    assert.equal(looksLikeEcho('TAI, wait', said), false, `sentence ${i}`);
-    assert.equal(recognitionLed('TAI, wait', said), 'command', `sentence ${i}`);
+    // Ty's 11-22 ruling (v6.8.8 decision 6): the probe asks him to say "TIA, wait"; her older name stays a command too.
+    for (const words of ['TIA, wait', 'TAI, wait']) {
+      assert.equal(looksLikeEcho(words, said), false, `${words}: sentence ${i}`);
+      assert.equal(recognitionLed(words, said), 'command', `${words}: sentence ${i}`);
+    }
   }
   assert.equal(looksLikeEcho('TAI, wait', 'Whenever you are ready, say TAI, wait, in your normal speaking voice.'), true);
+  assert.equal(looksLikeEcho('TIA, wait', 'Whenever you are ready, say TIA, wait, in your normal speaking voice.'), true);
 
   // The whole probe against the LocAI Voice twin: Ty's words written as something that does not name TAI.
   assert.equal(addressedToTai('Ty wait'), false);

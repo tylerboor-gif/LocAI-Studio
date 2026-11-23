@@ -78,7 +78,7 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
     const value = n === 0 ? null : n;
     setRatings(x => ({ ...x, [r.turnId]: value }));
     queueTurnRecord({ ...r, outcome: { ...r.outcome, ownerRating: value } });
-    flushTelemetry().then(() => setRatingNote(value == null ? 'Rating removed.' : `Saved: ${value} of 5. TAI uses ratings to see which answers worked.`)).catch(() => setRatingNote('The rating could not be saved yet; it will be sent again.'));
+    flushTelemetry().then(() => setRatingNote(value == null ? 'Rating removed.' : `Saved: ${value} of 5. TIA uses ratings to see which answers worked.`)).catch(() => setRatingNote('The rating could not be saved yet; it will be sent again.'));
   };
   const openConversation = (r: TaiTurnRecord) => {
     loadTaiTranscript(r.sessionId)
@@ -110,7 +110,7 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
         </ReadoutGrid>
         {modes.length ? modes.map(([m, v]) => <VerdictLine key={m} label={`Median time to first words · ${modeLabel(m)}`} v={verdictFor('first-words', (v.medianMs as number) / 1000, undefined, {})} extra={` · ${v.n} turn${v.n === 1 ? '' : 's'}`} />)
           : <Gap>No time to first words was recorded in these turns yet.</Gap>}
-      </> : <Gap>No turns recorded yet. They appear here after you talk to TAI.</Gap>}
+      </> : <Gap>No turns recorded yet. They appear here after you talk to TIA.</Gap>}
     </Surface>
   );
 
@@ -154,7 +154,7 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
 
   // Every model call LocAI made, not only TAI's turns: Chat, Projects, Hub and Roundtable too (read when opened).
   const everyCall = (
-    <Disclosure lazy title="Every model call" hint="What each model was given, across TAI, Chat, Projects, Hub and Roundtable" data-turns-every-call>
+    <Disclosure lazy title="Every model call" hint="What each model was given, across TIA, Chat, Projects, Hub and Roundtable" data-turns-every-call>
       <ModelSawPanel />
     </Disclosure>
   );

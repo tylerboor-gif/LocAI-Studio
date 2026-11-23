@@ -66,7 +66,7 @@ final class ScribeEngine {
     /// TAI's name as the recognizer writes it in front of a control phrase ("Thai that's a wrap"; owner Mac 2026-10-30:
     /// "Ty, that's a wrap." was transcribed instead of stopping). A whole control phrase must follow, so the name needs no
     /// comma here (unlike ambient wake, where one word can wake TAI).
-    static let scribeNames: Set<String> = AmbientEngine.taiSpellings.union(["ty"])
+    static let scribeNames: Set<String> = AmbientEngine.nameSpellings.union(["ty"])   // v6.8.8 Gate T (item 8): TIA's spellings too
     private static let leadFillers: Set<String> = ["all", "right", "alright", "okay", "ok", "so", "um", "uh", "well", "hey"]
 
     /// The control phrase an utterance starts with: "stop", "cancel", "status", "confirm" (only while a cancel waits) or nil.

@@ -89,7 +89,7 @@ export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; caus
       const who = `${voiceLabel(e)} session`;
       if (e.state === 'listening') return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.4 }, cause: `${who}: listening`, effect: 'Interact cluster attentive' };
       if (e.state === 'deciding' || e.state === 'responding' || e.state === 'recovering') return { reaction: { kind: 'deliberate', clusters: ['interact'] }, cause: `${who}: ${e.state}`, effect: 'Interact cluster deliberating' };
-      if (e.state === 'speaking') return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${who}: speaking`, effect: 'Interact cluster lit while TAI speaks' };
+      if (e.state === 'speaking') return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${who}: speaking`, effect: 'Interact cluster lit while TIA speaks' };
       if (e.state === 'error') return { reaction: { kind: 'settle', cluster: null, ok: false }, cause: `${who}: error`, effect: 'Muted settle' };
       if (e.state === 'stopped' || e.state === 'idle') return { reaction: { kind: 'focus', cluster: null }, cause: `${who}: ${e.state}`, effect: 'Net returned to rest' };
       return null;
@@ -98,7 +98,7 @@ export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; caus
     case 'voice.mic-stopped': return { reaction: { kind: 'focus', cluster: null }, cause: `${voiceLabel(e)}: microphone off (${e.reason})`, effect: 'Net returned to rest' };
     case 'voice.partial': return null;
     case 'voice.final': return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${voiceLabel(e)}: ${e.recognizedOn === 'none' ? 'typed' : e.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'} “${e.text}”`, effect: 'Interact cluster in focus' };
-    case 'voice.playback-started': return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.9 }, cause: `${voiceLabel(e)}: TAI started speaking`, effect: 'Speaking pulse' };
+    case 'voice.playback-started': return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.9 }, cause: `${voiceLabel(e)}: TIA started speaking`, effect: 'Speaking pulse' };
     case 'voice.playback-stopped': return { reaction: { kind: 'settle', cluster: 'interact', ok: true }, cause: `${voiceLabel(e)}: speech ${e.completed ? 'finished' : 'stopped early'}`, effect: 'Settle' };
     case 'voice.interruption-detected': return { reaction: { kind: 'settle', cluster: null, ok: true }, cause: `${voiceLabel(e)}: interrupted (${e.cause})`, effect: 'Speech stopped' };
     case 'voice.response-cancelled': return { reaction: { kind: 'focus', cluster: null }, cause: `${voiceLabel(e)}: reply cancelled ${e.remote ? 'at the provider' : 'locally'}`, effect: 'Net returned to rest' };
@@ -150,7 +150,7 @@ function StaticNet({ size = 260 }: { size?: number }) {
   const s = size / 320, o = size / 2;
   const col = (c: readonly number[], a: number) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
   return (
-    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TAI network: five coloured clusters for Interact, Generate, Projects, Compare & Roundtable, and Hub">
+    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TIA network: five coloured clusters for Interact, Generate, Projects, Compare & Roundtable, and Hub">
       {Array.from({ length: shape.g.edges.length / 2 }, (_, k) => {
         const a = shape.pts[shape.g.edges[k * 2]], b = shape.pts[shape.g.edges[k * 2 + 1]];
         return <line key={k} x1={o + a.x * s} y1={o - a.y * s} x2={o + b.x * s} y2={o - b.y * s} stroke={col(TAI_CLUSTERS[a.c].color, 0.12 + 0.18 * ((a.z + 140) / 280))} strokeWidth={0.7} />;
@@ -160,6 +160,10 @@ function StaticNet({ size = 260 }: { size?: number }) {
   );
 }
 
+/** v6.8.8 U1: a Hands simulation that is running (or waiting on Ty's approval mid-run). Finished, paused, taken over or
+ *  uncertain ones are in Activity history, not in TAI's status spot. */
+const HANDS_LIVE: readonly HandsPresence[] = ['preparing', 'observing', 'planning', 'acting', 'verifying', 'awaiting owner approval'];
+
 export interface TaiCompanionProps {
   /** v6.8.7.4 D4: a small badge shown with Mini TAI's controls (the host passes the count of finished jobs to look at). */
   dockBadge?: ReactNode;
@@ -167,7 +171,10 @@ export interface TaiCompanionProps {
    *  and its loop is paused. */
   active: boolean;
   hands?: { id: string; state: HandsPresence; detail: string; onStop: () => void };
-  /** v6.8.7.1 D4: the live view of TAI's work in LocAI Browser, built by the host (no native imports here). */
+  /** v6.8.8 U1: one line for what TIA is doing now (host-built from her job board: a Hub job, a job of her own, a lookup).
+   *  Shown in the status spot whenever no Hands simulation is running. */
+  doing?: ReactNode;
+  /** v6.8.7.1 D4: the live view of TIA's work in LocAI Browser, built by the host (no native imports here). */
   liveView?: ReactNode;
   /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
   stageVisible?: boolean;
@@ -185,11 +192,13 @@ export interface TaiCompanionProps {
   conversation?: TaiConversationProps;
   /** v6.8.3.1 — experiment context for the left rail of the stage layout (title, status, authority). */
   context?: ReactNode;
-  /** v6.8.5 M9 — ambient listening is armed (TAI's distinct ambient expression; presentation only). */
+  /** v6.8.5 M9 — ambient listening is armed (TIA's distinct ambient expression; presentation only). */
   ambient?: { armed: boolean; engaged?: boolean; wakePhrase: string };
   renderSettings?: (content:ReactNode)=>ReactNode;
   /** v6.8.7 — the working-mode control, built and persisted by the host; this view only places it. */
   workingMode?: ReactNode;
+  /** v6.8.8 Gate A item 9 — "How TIA is set up", built by the host; placed at the top of her settings rail. */
+  setup?: ReactNode;
   /** Existing Tuning Diagnostics owns reaction previews; no session or graphics authority is duplicated. */
   diagnosticsHost?: HTMLElement | null;
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai'>;
@@ -203,16 +212,28 @@ export interface TaiCompanionProps {
     /** v6.8.6.3 Gate C — the saved-appearance file view (host-built), shown in the graphics fold, mounted only when opened. */
     panel?: ReactNode;
   };
-  /** v6.8.6.1 Gate D — TAI is taking minutes (presentation only: the scribing state, low power). */
+  /** v6.8.6.1 Gate D — TIA is taking minutes (presentation only: the scribing state, low power). */
   scribing?: boolean;
   /** Changes each time LocAI Voice hears words while scribing (presentation only; never the words). */
   scribeBeat?: number;
   /** v6.8.6.6 Gate 5b — the workspace on screen (route identity). A change re-places the Mini composer beside the orb at
    *  the new page, or closes it cleanly (the draft lives in the host and is kept) when the orb is not on screen there. */
   routeKey?: string;
+  /** v6.8.8 A2-5 — the host's own message when a start it made could not start, or the microphone could not be turned on
+   *  in a typed session (cleared at the next start). Shown as Mini TIA's one line by the mic control. */
+  micStartError?: string;
 }
 
-export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
+/** v6.8.8 A2-5 — Mini TIA's line by the mic control: the host's start error, else why the last voice session ended with an
+ *  error (the controller's own message). One line, bounded; never a word Ty said. Null when all is well. */
+export const MIC_START_LINE_MAX = 160;
+export function micStartLine(s: TaiConversationProps['session'] | undefined, hostError = ''): string | null {
+  const text = hostError.trim() ? hostError : s && s.mode !== 'text' && s.error && ['idle', 'stopped', 'error'].includes(s.state) ? s.error.reason : '';
+  const one = text.replace(/\s+/g, ' ').trim();
+  return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
+}
+
+export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -234,7 +255,7 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   /* The Mini's orb element as rendered now. The dock is a NEW element whenever it remounts: rendered into (or back out of)
      the Desk Lab's 2× dialog, or wrapped differently once a conversation or an image drop appears. Everything placed into
      it (the scene host, the dock placement, the event-horizon ring) re-attaches when this changes; a ref alone does not
-     re-run their effects (owner Mac: the Mini lost his event horizon after the 2× view until his mode changed). */
+     re-run their effects (owner Mac: the Mini lost her event horizon after the 2× view until her mode changed). */
   const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null);
   const dockAt = useCallback((el: HTMLDivElement | null) => { dockRef.current = el; setDockEl(el); }, []);
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -369,6 +390,11 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   const liveSession = !!conversation && conversation.session.mode !== 'text' && !['idle', 'stopped', 'error'].includes(conversation.session.state);
   const stopSession = conversation?.onStop;
   useEffect(() => { if (mode === 'closed' && liveSession) stopSession?.(); }, [mode, liveSession, stopSession]);
+  /* v6.8.8 A2-5 — a mic start that cannot start says why, where Ty pressed. Mini TIA showed only a muted settle (11-22:
+     the mic showed a start and went back to resting every time). The controller's error (its own message) or a start the
+     host could not make (`micStartError`) is one short line by the mic control. A pure read of the session: the Activity
+     row is written by the host's controller observer (utils/tai/voiceStartFailure.ts), never from this view. */
+  const startLine = conversation ? micStartLine(conversation.session, micStartError) : null;
 
   // Leaving the experiment while it is full-size docks the companion rather than dropping it. v6.8.5 (TAI Tuning):
   // coming back restores it to full size if it was docked only because the owner switched views (same canvas, moved).
@@ -385,13 +411,13 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
     return () => document.removeEventListener('visibilitychange', on);
   }, []);
 
-  host.setAttribute('aria-label', 'TAI visualization. Drag or use arrow keys to rotate. A product visualization, not model internals.');
+  host.setAttribute('aria-label', 'TIA visualization. Drag or use arrow keys to rotate. A product visualization, not model internals.');
 
   const appendLog = useCallback((entry: Omit<ReactionLogEntry, 'id'>) => {
     setLog(l => [{ ...entry, id: Date.now() + Math.random() }, ...l].slice(0, 6));
   }, []);
 
-  // v6.8.5.1 (#59) — TAI's own vision response follows the real look lifecycle, which the host reports (Test Lab reads
+  // v6.8.5.1 (#59) — TIA's own vision response follows the real look lifecycle, which the host reports (Test Lab reads
   // senses/look.ts; this component stays free of transports): the aperture or scan appears when the owner starts a look,
   // the shutter only once a capture has come back, "examining" only once the local model has decoded the approved
   // frame, and it closes on the answer, a refusal or a discard.
@@ -485,10 +511,16 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   const working = hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state);
   const attention = hands && ['awaiting owner approval', 'owner takeover', 'paused/stopped', 'uncertain', 'failed', 'unavailable'].includes(hands.state);
   const runtime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
-  const handsStatus = hands && <span className="ui-note" role="status" data-tai-hands-state={hands.state} data-tai-hands-task={hands.id}>Simulation · {hands.state}</span>;
-  const handsStop = hands && <button type="button" className="locai-pill" disabled={['completed', 'paused/stopped', 'owner takeover', 'uncertain'].includes(hands.state)} onClick={hands.onStop}>Stop simulation</button>;
+  /* v6.8.8 U1 (item 1) — the status spot says what TIA is really doing. It showed the Hands simulation's line whenever the
+     host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
+     last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while she was doing real work. Now the
+     simulation line and its Stop show only while a simulation is running (or waiting on Ty's approval mid-run);
+     otherwise the spot carries the host's one line from TIA's job board. */
+  const handsLive = !!hands && HANDS_LIVE.includes(hands.state);
+  const handsStatus = handsLive ? <span className="ui-note tai-doing" role="status" data-tai-doing="simulation" data-tai-hands-state={hands!.state} data-tai-hands-task={hands!.id}>Simulation · {hands!.state}</span> : doing;
+  const handsStop = handsLive && <button type="button" className="locai-pill" onClick={hands!.onStop}>Stop simulation</button>;
   /* v6.8.5.3 Gate E reissue (E) — ambient listening whose microphone is really capturing is "hot": the photon ring shows
-     it (restrained red + a 12 o'clock dot; horizon/dock ring), while his core stays calm — the strong red live-listening
+     it (restrained red + a 12 o'clock dot; horizon/dock ring), while her core stays calm — the strong red live-listening
      core is NOT reproduced. Armed with the microphone off is not hot. Text says the same thing (stage and Mini). */
   const ambientMic: 'hot' | 'armed' | null = ambient?.armed && !ambient?.engaged ? (runtime.micOn && ['listening', 'rest', 'transcribing'].includes(runtime.state) ? 'hot' : 'armed') : null;
   const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
@@ -501,7 +533,7 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, dockEl, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
   // v6.8.6.1: scribing draws like every other state (owner Mac: a reduced-motion core read as frozen, a 12 fps cap as
-  // chunky). Each line LocAI Voice hears (≤ 2/s) is one soft pulse, so TAI visibly listens.
+  // chunky). Each line LocAI Voice hears (≤ 2/s) is one soft pulse, so TIA visibly listens.
   useEffect(() => { sceneRef.current?.setReducedMotion(reduced); sceneRef.current?.setFrameCap(null); }, [reduced, stats]);
   useEffect(() => { if (!scribingNow || !scribeBeat) return; sceneRef.current?.react({ kind: 'pulse', cluster: 'interact', strength: 0.35 }); horizon.mark(0.3); }, [scribeBeat, scribingNow]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
@@ -562,18 +594,18 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
     appendLog({ at: Date.now(), cause: `Rehearsal: ${label}`, effect: 'Owner-triggered preview of a reaction', source: 'rehearsal' });
   };
   const restore = () => setMode(selected ? 'full' : 'expanded');
-  // D10: on the preview he leans toward the selected object (a CSS variable read by 78-ui-blocks.css).
+  // D10: on the preview she leans toward the selected object (a CSS variable read by 78-ui-blocks.css).
   const deskLook = (() => {
     if (!desk.on) return {};
     const dx = desk.facing && desk.place ? desk.facing.x - desk.place.x : 0, dy = desk.facing && desk.place ? desk.facing.y - desk.place.y : 0, d = Math.hypot(dx, dy) || 1;
-    // B: a copy is being carried — he holds still and shows he is ready to take it (open the hand over him).
-    return { 'data-tai-desk': 'on', 'data-tai-desk-receiving': desk.receiving ? 'on' : undefined, ...(desk.receiving ? { 'aria-label': 'TAI docked · ready to take the copy' } : {}),
+    // B: a copy is being carried — she holds still and shows she is ready to take it (open the hand over her).
+    return { 'data-tai-desk': 'on', 'data-tai-desk-receiving': desk.receiving ? 'on' : undefined, ...(desk.receiving ? { 'aria-label': 'TIA docked · ready to take the copy' } : {}),
       'data-tai-desk-facing': !desk.facing ? 'ahead' : dx < -0.02 ? 'left' : dx > 0.02 ? 'right' : 'ahead',
       style: { '--tai-desk-lean': `${desk.facing ? Math.max(-14, Math.min(14, dx * 40)).toFixed(1) : 0}deg`, '--tai-desk-dx': `${desk.facing ? (dx / d * 6).toFixed(1) : 0}px`, '--tai-desk-dy': `${desk.facing ? (dy / d * 6).toFixed(1) : 0}px` } as CSSProperties };
   })();
   const fallback = !canWebgl || failed;
   const summon = <button ref={summonRef} type="button" className="tai-dock-summon" data-tai-summon aria-haspopup="dialog" aria-expanded={whisperOpen}
-            aria-label={whisperOpen ? 'Close the TAI composer' : 'Talk to TAI (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TAI · Ctrl+Shift+Space'}
+            aria-label={whisperOpen ? 'Close the TIA composer' : 'Talk to TIA (Ctrl+Shift+Space)'} title={whisperOpen ? 'Close (Esc)' : 'Talk to TIA · Ctrl+Shift+Space'}
             onPointerDownCapture={e => { summonPointer.current = { x: e.clientX, y: e.clientY, moved: 0, cancelled: false }; }}
             onPointerMoveCapture={e => { const p = summonPointer.current; if (p) { p.moved += Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y); p.x=e.clientX; p.y=e.clientY; } }}
             onPointerCancelCapture={() => { if (summonPointer.current) summonPointer.current.cancelled = true; }}
@@ -590,7 +622,7 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   if (!active) return null;
 
   const modeButtons = (where: 'panel' | 'overlay') => (
-    <div className="tai-modes" role="group" aria-label="TAI view">
+    <div className="tai-modes" role="group" aria-label="TIA view">
       {where === 'panel'
         ? <button type="button" className="btn btn-ghost" data-tai-action="expand" onClick={() => setMode('expanded')} disabled={mode === 'closed'}>Expand</button>
         : <button type="button" className="btn btn-ghost" data-tai-action="collapse" onClick={() => setMode(selected ? 'full' : 'minimized')}>Collapse</button>}
@@ -662,7 +694,7 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
                   {([['opacity', 'Opacity', 0, 100], ['depth', 'Depth', 0, 100], ['speechRipples', 'Speech light ripples', 0, 100]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
                   {/* v6.8.5.3 Gate D — the Hex Tunnel, tuned live: the running tunnel reads these every frame. */}
                   <div className="tai-tunnel-settings" data-tai-tunnel-settings role="group" aria-label="Hex Tunnel">
-                    {([['tunnelQuickMs', 'Tunnel duration (menu)', 300, 900], ['tunnelAskMs', 'Tunnel duration (TAI asks)', 400, 1400]] as const).map(([k, label, min, max]) => (
+                    {([['tunnelQuickMs', 'Tunnel duration (menu)', 300, 900], ['tunnelAskMs', 'Tunnel duration (TIA asks)', 400, 1400]] as const).map(([k, label, min, max]) => (
                       <label className="tai-range" key={k}>
                         <span>{label}</span>
                         <input type="range" min={min} max={max} step={10} value={Math.round(hz[k])} disabled={!hz.enabled} onChange={e => setHz({ [k]: Number(e.target.value) })} aria-valuetext={`${Math.round(hz[k])} milliseconds`} />
@@ -674,7 +706,7 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
                       <button type="button" className="btn btn-ghost" data-tai-action="play-tunnel" disabled={!hz.enabled || reduced} onClick={() => horizon.tunnel(tunnelPreviewKind, { preview: true })}
                         title={reduced ? 'Reduced motion: navigation uses a short crossfade, no tunnel.' : 'Preview only: no navigation, nothing sent, spent or captured.'}>Play tunnel</button>
                       <select className="locai-select" aria-label="Preview as" value={tunnelPreviewKind} onChange={e => setTunnelPreviewKind(e.target.value === 'ask' ? 'ask' : 'quick')}>
-                        <option value="quick">as menu navigation</option><option value="ask">as TAI-requested</option>
+                        <option value="quick">as menu navigation</option><option value="ask">as TIA-requested</option>
                       </select>
                     </div>
                   </div>
@@ -687,7 +719,7 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
                 {saveState.kind === 'error'
                   ? <p className="tai-fine" role="alert" data-appearance-state="error">Not saved: {saveState.text}</p>
                   : <p className="tai-fine" role="status" data-appearance-state={!savedNormalized ? 'none' : sameAppearance(savedNormalized, currentLook) ? 'saved' : 'unsaved'}>
-                    {!savedNormalized ? 'Not saved yet: after a restart TAI starts with the default look.' : sameAppearance(savedNormalized, currentLook) ? 'Saved. TAI comes back looking like this, mini and full.' : 'Unsaved changes. Save to keep them after a restart.'}
+                    {!savedNormalized ? 'Not saved yet: after a restart TIA starts with the default look.' : sameAppearance(savedNormalized, currentLook) ? 'Saved. TIA comes back looking like this, mini and full.' : 'Unsaved changes. Save to keep them after a restart.'}
                   </p>}
                 <p className="tai-fine">Saves render quality, volatility, Calm motion and the Event Horizon. Automatic slow-frame step-downs and your system's reduced-motion setting are never saved.</p>
                 {appearance.panel && <SavedAppearanceFold>{appearance.panel}</SavedAppearanceFold>}
@@ -696,9 +728,9 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   );
   const reactionsNode = (
               <div className="tai-reactions" aria-live="polite">
-                <h3>What TAI reacted to</h3>
+                <h3>What TIA reacted to</h3>
                 {log.length === 0
-                  ? <p className="tai-empty">Nothing yet. Type a / command or talk to TAI — it reacts only to real events.</p>
+                  ? <p className="tai-empty">Nothing yet. Type a / command or talk to TIA — it reacts only to real events.</p>
                   : <ol>{log.map(r => (
                     <li key={r.id} data-reaction-source={r.source}>
                       <span className="tai-cause">{r.cause}</span>
@@ -711,7 +743,7 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   const rehearseNode = (
               <div className="tai-rehearse">
                 <h3>Rehearse a reaction</h3>
-                <p>Preview how TAI responds without a real event. Rehearsals are labelled in the log.</p>
+                <p>Preview how TIA responds without a real event. Rehearsals are labelled in the log.</p>
                 <div className="tai-rehearse-grid">
                   <button type="button" className="btn btn-ghost" onClick={() => rehearse('route to Generate', { kind: 'focus', cluster: 'generate' })}>Route → Generate</button>
                   <button type="button" className="btn btn-ghost" onClick={() => rehearse('handoff to Hub', { kind: 'handoff', cluster: 'hub' })}>Handoff → Hub</button>
@@ -737,21 +769,21 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
           <div className="tai-stage-frame" ref={frameRef}>
             {mode === 'closed' ? (
               <div className="tai-asleep">
-                <p>TAI is closed. Its renderer is released and nothing is running.</p>
-                <button type="button" className="btn btn-primary" data-tai-action="wake" onClick={() => setMode('full')}>Wake TAI</button>
+                <p>TIA is closed. The renderer is released and nothing is running.</p>
+                <button type="button" className="btn btn-primary" data-tai-action="wake" onClick={() => setMode('full')}>Wake TIA</button>
               </div>
             ) : fallback ? (
               <div className="tai-fallback" data-tai-fallback>
                 <StaticNet />
-                <p>{failed ? `The 3D visualization stopped (${failed}).` : 'This browser has no WebGL, so TAI is shown as a still network.'} Reactions are still recorded below.</p>
+                <p>{failed ? `The 3D visualization stopped (${failed}).` : 'This browser has no WebGL, so TIA is shown as a still network.'} Reactions are still recorded below.</p>
                 {failed && <button className="locai-pill" onClick={retryRenderer}>Retry visualization</button>}
               </div>
             ) : mode === 'full' ? (
               <div className="tai-slot" ref={slotRef}>{tooltip}</div>
             ) : (
               <div className="tai-away">
-                <p>{mode === 'expanded' ? 'TAI is expanded over the workspace.' : 'TAI is docked in the corner and still live.'}</p>
-                <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={() => setMode('full')}>Bring TAI back here</button>
+                <p>{mode === 'expanded' ? 'TIA is expanded over the workspace.' : 'TIA is docked in the corner and still live.'}</p>
+                <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={() => setMode('full')}>Bring TIA back here</button>
               </div>
             )}
 
@@ -761,9 +793,9 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
   );
   const honesty = (
           <p className="tai-honesty">
-            A product visualization language for TAI. Nodes, clusters and pulses are not model internals or neural activations;
+            A product visualization language for TIA. Nodes, clusters and pulses are not model internals or neural activations;
             clusters stand for LocAI destinations and motion follows real Test Lab events and your own interaction.
-            TAI cannot open, send, spend or choose anything. The composer is LocAI's: it opens and prefills only when you act, and voice never acts.
+            TIA cannot open, send, spend or choose anything. The composer is LocAI's: it opens and prefills only when you act, and voice never acts.
           </p>
   );
 
@@ -774,9 +806,9 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
         <TaiStage hidden={!selected} conversation={stageConversation!} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={livenessLines} liveView={liveView} controls={controlsNode} reactions={reactionsNode}
-          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} workingMode={workingMode} />)}
+          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} workingMode={workingMode} setup={setup} />)}
       {selected && stageVisible && !conversation && (
-        <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
+        <section className="tai-panel" aria-label="TIA Companion experiment" data-tai-mode={mode}>
           {stageFrame}
           {liveness}
           {renderer}
@@ -786,14 +818,14 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
       )}
 
       {mode === 'expanded' && (
-        <div className="tai-overlay" role="dialog" aria-modal="false" aria-label="TAI expanded">
+        <div className="tai-overlay" role="dialog" aria-modal="false" aria-label="TIA expanded">
           <div className="tai-overlay-frame" ref={overlayRef}>
             {fallback && <div className="tai-fallback" role="status"><StaticNet /><p>3D unavailable. {failed ?? 'WebGL is not supported.'}</p>{failed && <button className="locai-pill" onClick={retryRenderer}>Retry visualization</button>}</div>}
             {tooltip}
             <div className="tai-overlay-bar">
-              <span className="tai-overlay-title">TAI</span>
+              <span className="tai-overlay-title">TIA</span>
               {hud}
-              {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && <button type="button" className="btn btn-ghost" aria-label="Stop TAI session" title="End session · Ctrl+Alt+." onClick={conversation.onStop}>Stop session</button>}
+              {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && <button type="button" className="btn btn-ghost" aria-label="Stop TIA session" title="End session · Ctrl+Alt+." onClick={conversation.onStop}>Stop session</button>}
               {modeButtons('overlay')}
             </div>
           </div>
@@ -801,12 +833,12 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
       )}
 
       {mode === 'minimized' && portalTo(deskHost ?? undefined, (
-        <div className="tai-dock" aria-label="TAI docked" data-tai-dock data-tai-whisper-open={whisperOpen || undefined} {...deskLook}>
+        <div className="tai-dock" aria-label="TIA docked" data-tai-dock data-tai-whisper-open={whisperOpen || undefined} {...deskLook}>
           {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
           {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
             : <div className="tai-dock-orb" ref={dockAt}>{fallback && <StaticNet size={132} />}</div>}
           {whisperOpen && conversation && (
-            <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TAI" data-tai-whisper
+            <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TIA" data-tai-whisper
               style={whisperPos ? { left: whisperPos.left, top: whisperPos.top, width: whisperPos.width } : { opacity: 0, pointerEvents: 'none' }}
               onKeyDownCapture={e => {
                 // React portals keep their logical parent. Let the deliberate menu consume its own Escape first.
@@ -826,23 +858,24 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
             </span>
           )}
+          {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}
           {handsStop}
           {liveView}
-          <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
+          <div className="tai-dock-actions" role="group" aria-label="Mini TIA controls">
             {dockBadge}
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
               : <button type="button" className="btn btn-ghost" data-tai-action="end-session" onClick={conversation.onStop} aria-label="End session" title="End session"><span aria-hidden="true">⏻</span></button>)}
             {/* v6.8.7.1 D6: icon buttons from the shared block; aria-labels unchanged, tooltips added. */}
-            <IconButton icon="restore" data-tai-action="restore" onClick={restore} label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'} title="Restore" />
-            <IconButton ref={moveButton} icon="move" data-tai-action="move" onClick={startMove} label="Move TAI: choose where he rests" title="Move" aria-haspopup="dialog" aria-expanded={!!moving} />
-            <IconButton icon="close" data-tai-action="close" onClick={() => setMode('closed')} label="Close TAI" title="Close" />
+            <IconButton icon="restore" data-tai-action="restore" onClick={restore} label={selected ? 'Restore TIA to the experiment panel' : 'Expand TIA'} title="Restore" />
+            <IconButton ref={moveButton} icon="move" data-tai-action="move" onClick={startMove} label="Move TIA: choose where she rests" title="Move" aria-haspopup="dialog" aria-expanded={!!moving} />
+            <IconButton icon="close" data-tai-action="close" onClick={() => setMode('closed')} label="Close TIA" title="Close" />
           </div>
           {desk.on && desk.bubble && <Surface level={2} as="div" className="tai-desk-bubble" role="status" data-tai-desk-bubble data-side={desk.place && desk.place.x > 0.5 ? 'left' : 'right'}><p className="ui-note">{desk.bubble.text}</p></Surface>}
         </div>
       ))}
       {moving && (
-        <div ref={moveLayer} className="tai-move-layer" role="dialog" aria-modal="true" aria-label="Choose where TAI rests" tabIndex={-1} data-tai-move
+        <div ref={moveLayer} className="tai-move-layer" role="dialog" aria-modal="true" aria-label="Choose where TIA rests" tabIndex={-1} data-tai-move
           onPointerMove={e => aimMove(e.clientX, e.clientY)}
           onClick={e => endMove(true, { x: e.clientX, y: e.clientY })}
           onContextMenu={e => { e.preventDefault(); endMove(false); }}
@@ -854,7 +887,7 @@ export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible 
           }}>
           <div className="tai-move-ghost" data-valid={moving.ok ? 'true' : 'false'} aria-hidden
             style={{ left: moving.x, top: moving.y, width: moverRef.current?.orbSize() ?? 180, height: moverRef.current?.orbSize() ?? 180 }} />
-          <p className="tai-move-hint" role="status">{moving.ok ? 'Click to place TAI here' : 'TAI can’t rest over a composer, rail or dialog'} · Arrow keys + Enter · Esc cancels</p>
+          <p className="tai-move-hint" role="status">{moving.ok ? 'Click to place TIA here' : 'TIA can’t rest over a composer, rail or dialog'} · Arrow keys + Enter · Esc cancels</p>
         </div>
       )}
     </>
@@ -865,7 +898,7 @@ const portalTo = (el: HTMLElement | undefined, node: ReactNode) => el ? createPo
 
 /* ── v6.8.3.1 G-01 — TAI STAGE: the Test Lab prototype of LocAI's future home screen ─────────────────────────────
    TAI is the unboxed centre. Around it, panes sit where a home screen would put them: what this experiment is
-   (left), how TAI listens and speaks (right), and one floating composer under the orb. Presentation only: the
+   (left), how TIA listens and speaks (right), and one floating composer under the orb. Presentation only: the
    session, composer and lifecycle are all owned by the host and arrive as nodes and callbacks. */
 /** v6.8.6.3 Gate C — saved appearances, moved here from the retired TAI Tuning → Appearance area. The file view mounts
  *  only while this fold is open, so it reads the saved file exactly when the owner looks, as it did before. */
@@ -874,17 +907,17 @@ function SavedAppearanceFold({ children }: { children: ReactNode }) {
   return <details className="taui-fold" data-tai-saved-appearance onToggle={e => setOpen(e.currentTarget.open)}><summary>Saved appearance</summary>{open && children}</details>;
 }
 
-function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, liveView, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode }: {
+function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, liveView, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode, setup }: {
   hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; liveView?: ReactNode; controls: ReactNode; reactions: ReactNode;
-  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode;
+  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode; setup?: ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
-  const settings=<section className="tai-contextual-settings" aria-label="TAI contextual settings" data-tai-contextual-settings>
-    <h3>TAI · intelligence &amp; session</h3>{workingMode}{parts.interrupt}{parts.sessionPanel}
+  const settings=<section className="tai-contextual-settings" aria-label="TIA contextual settings" data-tai-contextual-settings>
+    <h3>TIA · intelligence &amp; session</h3>{setup}{workingMode}{parts.interrupt}{parts.sessionPanel}
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
   </section>;
   return (
-    <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode} data-taui hidden={hidden} style={hidden ? { display: 'none' } : undefined} data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
+    <section className="tai-panel" aria-label="TIA Companion experiment" data-tai-mode={mode} data-taui hidden={hidden} style={hidden ? { display: 'none' } : undefined} data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
       <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
         {context}
         <details className="taui-fold taui-readout" data-taui-readout data-taui-visual-controls open><summary>Visualization &amp; advanced graphics</summary><p className="tai-fine">Temporary Test Lab placement · the same session graphics controls.</p>{controls}</details>
@@ -892,7 +925,7 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         {parts.tools()}
         {/* v6.8.3.2 reissue — long copy and owner evaluation are disclosures, not permanent rail height. */}
         <details className="taui-fold taui-about" data-taui-about><summary>About this visualization</summary>{honesty}</details>
-        <details className="taui-fold" open><summary>What TAI reacted to</summary>{reactions}</details>
+        <details className="taui-fold" open><summary>What TIA reacted to</summary>{reactions}</details>
         {lifecycle && <details className="taui-fold taui-owner-eval" data-owner-eval><summary>Owner evaluation</summary>{lifecycle}</details>}
       </aside>
       <div className="taui-center">
@@ -900,10 +933,10 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
         {hud && <div className="taui-hud-slot" data-taui-hud>{hud}</div>}
         {/* v6.8.7.1.3 (Ty): TAI's summary display, with the same controls as MiniTAI, floats just above the transcript. */}
         <div className="taui-stage">{stageFrame}{liveView != null && <div className="taui-live-pop" data-taui-live-pop>{liveView}</div>}{parts.streamer}</div>
-        <div className="taui-conversation" aria-label="TAI conversation">
+        <div className="taui-conversation" aria-label="TIA conversation">
           {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}
           <div className="taui-composer" data-taui-composer-held={composerHeld != null ? '' : undefined} style={composerHeld != null ? { minHeight: composerHeld } : undefined}>
-            {composerHeld != null ? <p className="tai-fine taui-composer-away">The composer is open beside the docked TAI.</p> : conversation.renderComposer ? conversation.renderComposer('full') : conversation.composer}
+            {composerHeld != null ? <p className="tai-fine taui-composer-away">The composer is open beside the docked TIA.</p> : conversation.renderComposer ? conversation.renderComposer('full') : conversation.composer}
           </div>{conversation.approvals}{conversation.vision}{parts.inspector}
         </div>
       </div>

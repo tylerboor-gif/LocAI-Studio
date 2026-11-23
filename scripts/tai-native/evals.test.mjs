@@ -249,7 +249,7 @@ test('the memory skills run through the noticer: the twin says fixture, Apple\'s
   await call(mac, 'POST', '/tai/evals/run', { skills: ['remembers-correctly'], subjects: ['apple'], size: 'quick' });
   await mac.wait();
   assert.equal(spawned.length, 0, 'no swift test');
-  assert.ok(asked.length >= 4 && asked.every(p => p.startsWith('The owner said: ')), 'the launcher\'s decide was asked about each candidate turn');
+  assert.ok(asked.length >= 4 && asked.every(p => p.startsWith('Ty said: ')), 'the launcher\'s decide was asked about each candidate turn');
   const [m] = tel2.benchByKind({ kind: 'evaluation' });
   assert.equal(m.engine, 'locai-memory-check');
   assert.equal(m.summary.passed, 0, 'a model that keeps nothing remembers nothing');
@@ -283,7 +283,8 @@ test('"Follows instructions exactly": Qwen is told each field\'s allowed values,
   for (const f of schema.fields) { assert.ok(now.includes(`- ${f.name} (`)); for (const c of f.choices ?? []) assert.ok(now.includes(c), c); }
   assert.ok(!before.includes('small-talk') && !before.includes('moderate'), 'the old wording named the fields and none of their values');
   assert.ok(now.endsWith('Message: good morning'));
-  const ok = { intent: 'small-talk', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+  // v6.8.8 Gate A2 (A2-3): the router's schema gained about_ty, so a valid decision carries it (the check reads every field).
+  const ok = { intent: 'small-talk', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false, about_ty: false };
   assert.equal(validTypedOutput(`Here you go: ${JSON.stringify(ok)}`, schema), true);
   assert.equal(validTypedOutput(JSON.stringify({ ...ok, intent: 'chatting' }), schema), false);
   assert.equal(validTypedOutput(JSON.stringify({ ...ok, needs_frontier: undefined }), schema), false);

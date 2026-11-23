@@ -61,7 +61,7 @@ export function createAppearanceStore({ dir, now = () => Date.now() }) {
     const hasPrevious = existsSync(previous);
     if (!existsSync(file)) return { schema: APPEARANCE_SCHEMA, source: 'none', hasPrevious };
     try { return { schema: APPEARANCE_SCHEMA, source: 'saved', ...read(file), hasPrevious }; }
-    catch (e) { return { schema: APPEARANCE_SCHEMA, source: 'unreadable', hasPrevious, note: `The saved appearance could not be read (${String(e?.message ?? e).slice(0, 160)}); TAI keeps its current look and the file was kept unchanged.` }; }
+    catch (e) { return { schema: APPEARANCE_SCHEMA, source: 'unreadable', hasPrevious, note: `The saved appearance could not be read (${String(e?.message ?? e).slice(0, 160)}); TIA keeps its current look and the file was kept unchanged.` }; }
   }
 
   const writeAtomic = (path, text) => {
@@ -78,7 +78,7 @@ export function createAppearanceStore({ dir, now = () => Date.now() }) {
     if (!Object.keys(appearance).length) return { ok: false, error: 'Nothing to save: no recognised appearance values.' };
     if (dropped.length) return { ok: false, error: `Not saved: unrecognised appearance values (${dropped.slice(0, 8).join(', ')}).` };
     if (existsSync(file)) copyFileSync(file, previous);
-    write({ schema: APPEARANCE_SCHEMA, savedAt: now(), appVersion, appearance, basis: "The owner's chosen look for TAI (mini and full); presentation only." });
+    write({ schema: APPEARANCE_SCHEMA, savedAt: now(), appVersion, appearance, basis: "The owner's chosen look for TIA (mini and full); presentation only." });
     return { ok: true, ...load() };
   }
 

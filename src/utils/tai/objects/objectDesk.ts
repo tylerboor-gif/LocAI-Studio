@@ -1,11 +1,11 @@
 // ── objects/objectDesk.ts (v6.8.7.3 D8) — keeping objects from the Desk Lab stage, outside React ──
-// One per ReplicaStage (`keptDeskFor`). It keeps a copy (its cut-out, other side, name and TAI's notes) through the
+// One per ReplicaStage (`keptDeskFor`). It keeps a copy (its cut-out, other side, name and TIA's notes) through the
 // store client (keptObjects.ts), lists what is kept for the drawer, puts one back on the stage, deletes one or all, and
 // answers the owner's spoken object turns (objectIntents.ts). Every sentence it says comes after the store answered.
 // It remembers which copy on the stage came from which kept object, so "forget this object" deletes the right one.
 import { pngDataUri } from '../senses/objectLift';
-import type { Replica, ReplicaStage } from '../senses/replicaStage';
-import { clearKeptObjects, deleteKeptObject, findKeptObject, getKeptObject, keepObject, listKeptObjects, updateKeptObject, type KeptObjectMeta } from './keptObjects';
+import { turntableViews, type Replica, type ReplicaStage } from '../senses/replicaStage';
+import { clearKeptObjects, deleteKeptObject, findKeptObject, fitKeptViews, getKeptObject, keepObject, listKeptObjects, updateKeptObject, type KeptObjectMeta } from './keptObjects';
 import { objectIntentOf } from './objectIntents';
 
 export const SHELF_FULL_LINE = 'The shelf is full. Push one away to make room, then put it on the stage again.';
@@ -14,7 +14,7 @@ const errWords = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 200
 const png = (b: Uint8Array) => new Blob([b as BlobPart], { type: 'image/png' });
 const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
 const q = (s: string) => `“${s}”`;
-/** The plain name a copy is kept under when TAI hasn't named it. */
+/** The plain name a copy is kept under when TIA hasn't named it. */
 export function defaultObjectName(at = new Date()): string { return `Object kept ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`; }
 /** Files the store could not remove, in words (empty when none were left). */
 const leftWords = (n: number) => n > 0 ? ` ${n} file${n === 1 ? '' : 's'} couldn’t be removed from the Mac.` : '';
@@ -40,7 +40,7 @@ export class KeptDesk {
   private unmap(keptId: string | null) { this.set({ kept: Object.fromEntries(Object.entries(this.st.kept).filter(([, v]) => keptId !== null && v.id !== keptId)) }); }
 
   /* ── keeping ── */
-  /** Keep a copy on the stage or the shelf. `name` overrides TAI's (or the plain default when he hasn't named it). */
+  /** Keep a copy on the stage or the shelf. `name` overrides TIA's (or the plain default when she hasn't named it). */
   async keep(replicaId: string, name?: string): Promise<KeepOutcome> {
     const rep = this.replicas().find(r => r.id === replicaId);
     if (!rep) return { ok: false, error: 'That copy isn’t on the stage any more.' };
@@ -49,7 +49,10 @@ export class KeptDesk {
     const typed = name?.replace(/\s+/g, ' ').trim(), chosen = typed || rep.name || defaultObjectName(), defaulted = !typed && !rep.name;
     this.set({ keeping: replicaId, keepError: { ...this.st.keepError, [replicaId]: '' } });
     try {
-      const object = await keepObject({ name: chosen, notes: rep.notes ?? '', front: png(rep.front.png), back: rep.back ? png(rep.back.png) : null });
+      // v6.8.8 D1: a kept object keeps its turntable, within the cap (fitKeptViews says what is dropped first)
+      const fit = fitKeptViews(rep.front.png.length, turntableViews(rep));
+      const object = await keepObject({ name: chosen, notes: rep.notes ?? '', front: png(rep.front.png), views: fit.views.map(v => ({ png: png(v.png), over: v.over })) });
+      if (fit.dropped) this.set({ line: `Kept with ${1 + fit.views.length} of its ${1 + fit.views.length + fit.dropped} views: the rest were over the size limit for one object.` });
       this.set({ keeping: null, kept: { ...this.st.kept, [replicaId]: { id: object.id, name: object.name } } });
       if (rep.name !== object.name) this.stage.setName(replicaId, object.name);
       if (this.st.objects) void this.refresh();
@@ -95,7 +98,8 @@ export class KeptDesk {
     try { got = await getKeptObject(id); }
     catch (e) { this.set({ line: `Couldn’t get it: ${errWords(e)}` }); return { outcome: 'failed', name: null, error: errWords(e) }; }
     if (!got) { this.set({ line: 'That object isn’t kept any more.' }); void this.refresh(); return { outcome: 'gone', name: null }; }
-    const replicaId = this.stage.addReplica({ front: await bytes(got.front), back: got.back ? await bytes(got.back) : null, name: got.object.name, notes: got.object.notes || null, width: got.object.front.width, height: got.object.front.height });
+    const views = await Promise.all(got.views.map(async v => ({ png: await bytes(v.png), over: v.over })));
+    const replicaId = this.stage.addReplica({ front: await bytes(got.front), back: got.back ? await bytes(got.back) : null, views, name: got.object.name, notes: got.object.notes || null, width: got.object.front.width, height: got.object.front.height });
     if (!replicaId) { this.set({ line: SHELF_FULL_LINE }); return { outcome: 'shelf-full', name: got.object.name }; }
     this.set({ line: `${q(got.object.name)} is on the stage.`, kept: { ...this.st.kept, [replicaId]: { id: got.object.id, name: got.object.name } } });
     return { outcome: 'placed', name: got.object.name };
@@ -124,7 +128,7 @@ export class KeptDesk {
   }
 
   /* ── the owner's spoken turn (only while the Desk Lab is running) ── */
-  /** TAI's line for an object turn, said after the store answered; null when the turn isn't about an object. */
+  /** TIA's line for an object turn, said after the store answered; null when the turn isn't about an object. */
   handleTurn = async (text: string): Promise<{ text: string; reason: string } | null> => {
     const s = this.stage.state();
     const intent = objectIntentOf(text, { replicaExpanded: s.expanded, stageNames: this.replicas().map(r => r.name).filter((n): n is string => !!n) });

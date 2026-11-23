@@ -61,7 +61,7 @@ try {
     assert.ok(lastBeat(), 'the start-up beat ran');
     const m = await mount();
     try {
-      assert.match(text(m.host), /TAI keeps an eye on things only while LocAI is open\./);
+      assert.match(text(m.host), /TIA keeps an eye on things only while LocAI is open\./);
       assert.match(text(q(m.host, '[data-tai-today-checked]')), /^Last checked \d{1,2}:\d{2}/);
       assert.ok(q(m.host, '[data-tai-jobs]'), 'the jobs board is on Today');
       assert.match(text(q(m.host, '[data-tai-jobs]')), /Looking up tides/);
@@ -72,7 +72,7 @@ try {
     const m = await mount();
     try {
       const row = (id: string) => qa(m.host, '[data-tai-loop]').find(r => r.getAttribute('data-tai-loop') === id) ?? null;
-      assert.match(text(row('minutes:1')), /Send Sam the figures.*TAI is doing this · from minutes TAI took/);
+      assert.match(text(row('minutes:1')), /Send Sam the figures.*TIA is doing this · from minutes TIA took/);
       assert.match(text(row('noticed:old')), /Call the dentist.*Yours · noticed in what you said/);
       assert.match(text(row('job:job-old-1234')), /Yours · interrupted by a restart/);
       patches.length = 0;

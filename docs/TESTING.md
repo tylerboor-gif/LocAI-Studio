@@ -44,6 +44,21 @@ npm run test:quick
 
 This plans against `origin/main` and runs the always-on tests plus the selected change-impact tests. `npm run test:quick:plan` only prints the plan. The sandbox Mac's `sandbox-ci` plans each push against the commit before it (the pushed "before"), so it covers what that push changed; it falls back to `origin/main` on a branch's first push or a force push. Ty's Mac and pull requests plan against `origin/main`.
 
+### Before a push: the pre-push verdict (Ty's option A, v6.8.8)
+
+On every gate of v6.8.7.5 the selection was about 1,300–1,400 s against the 240 s budget, so no builder ever had a verdict before pushing. Builders now run:
+
+```bash
+npm run test:quick -- --pre-push
+```
+
+It runs repository hygiene, the boot check (its build includes the typecheck), the 25 always-on tests and the tests that import a changed file directly, inside the 240 s budget (protected tests first). It does **not** expand E2 or E3 to transitive sets, and it does not escalate for time: those tests are listed as **left to the push**.
+
+- **PRE-PUSH PASS** (exit 0): everything it ran passed. It names how many test files it left to the push and any E1, UNCOVERED or deleted-code entries for the milestone run. It is the pre-push verdict only, never a quick-lane PASS for the whole change.
+- **FAIL** (exit 1): the boot check, hygiene or a test failed. **NOT COMPLETE** (exit 3): the boot check could not run here.
+
+**On the push,** `sandbox-ci` runs the quick lane with `--no-budget`: the full selection, E2 and E3 included, nothing deferred for time. Its verdict covers what the pre-push run left. Builders name that CI run in the session report; Ty reads its verdict before pulling. A fault in a left-to-the-push test is therefore found minutes after the push, not before.
+
 The selector is `scripts/quick-lane.mjs`. Its data:
 - tiers and holds: `src/utils/bench/suites.ts`;
 - per-file times and protected tags: `scripts/quick-lane-data.json`.
@@ -51,6 +66,20 @@ The selector is `scripts/quick-lane.mjs`. Its data:
 It selects a test when the test itself changed, when the change touches a file the test imports directly (including through `tests/support/` helpers), or when it touches a path the test reads by name. A test that walks a whole folder, such as `src`, is also selected, but that doesn't count as coverage of the file, so E2 can still apply. Script tests (`scripts/**/*.test.mjs`) run with `node --test` and are selected by import.
 
 **Swift simulations:** fourteen live-session tests compile Swift, all listed in `REQUIRES_SWIFT_TESTS`. Without `swiftc` (for example in Claude Code's Linux container) they report NOT RUN (needs macOS): neither a pass nor a fail. Any other failure in them still fails. The sandbox Mac runs them in `sandbox-ci`; a Swift change is also compiled there on push by the screen-geometry diagnostic (all eight native simulations), before a grid is started.
+
+## Boot check (every builder, before every push)
+
+Two launch crashes in v6.8.7.5 (`bbdd6e7c`, `cfc910c9`) passed every test and the sandbox CI and were found on Ty's Mac, because nothing opened the whole app in a browser first. `npm run test:quick -- --pre-push` runs it; on its own:
+
+```bash
+node scripts/boot-check.mjs
+```
+
+It builds the app (`--no-build` reuses `dist/`), serves the build with `vite preview`, opens it in headless Chromium and visits every top-bar space, every page in each space's side list, and every TAI area in Hub › Test Lab (62 views at v6.8.8 Gate 0, about 3 minutes with the build). It needs no Mac, no provider key and no launcher; failed network requests are expected and are not failures.
+
+- **FAIL** (exit 1): the "Something in this view failed to render" panel appeared, the page threw an uncaught error (or the console reported one), the page stopped answering for 20 s, or TAI's areas never appeared. The failing views are named, with screenshots in the system temp folder (never in git).
+- **NOT RUN** (exit 2): Playwright or Chromium is missing. Not a pass.
+- It reaches only what opens without credentials: the provider spaces behind a key (Grok, GPT, Gemini …) are not visited.
 
 ## Milestone lane (on purpose only)
 
@@ -78,14 +107,14 @@ Linux CI can't build Swift helpers, launch the native apps or see notification b
 
 ## Evidence and artifacts
 
-- Evidence never goes in git (house rule 8). Old evidence and build contracts before v6.8.6 are on the archive branch `archive/evidence-pre-v6873` (v6.8.7.3 cleanup; report in `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`).
+- Evidence never goes in git (house rule 8). Old evidence and build contracts before v6.8.6 are on the archive branch `archive/evidence-pre-v6873` (v6.8.7.3 cleanup; report in `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`). The build folders v6.8.6 to v6.8.7.5, and v6.8.8's superseded gate reports, are on `archive/build-contracts-to-v6.8.8` (moved at the v6.8.8 close, house rule 16; same paths).
 - **Repository hygiene check:** `npm run check:artifacts` (`scripts/check-no-artifacts.mjs`). The quick lane runs it first, and the quick-lane workflow runs it too. It checks file types and sizes on the tracked tree, never a document's wording. It fails when:
   - an image, video, audio file, archive, log, HAR, trace, packet capture, NDJSON/JSONL stream, PDF or office file is tracked anywhere except `public/`, `src/assets/` or a small fixture folder (`fixture*/` or `fixtures/` under `scripts/` or `tests/`, 256 KB per file at most);
   - a JSON file sits in a run-output folder (`receipts/`, `evidence/`, `smoke/`, `screens/`, `screenshots/`, `traces/`, `runs/`) outside a fixture folder;
   - a file under `docs/` is not a text document (`.md`, `.txt`; `.html` only inside a build folder or `docs/reference/`), or is larger than 512 KB;
   - a file sits loose in `docs/build-contract/` instead of its version folder (house rule 11);
   - a `docs/build-contract/<version>/` folder is over 400 KB in total.
-- `scripts/artifact-guard-allowlist.json` names the 13 files that predate the check (the first archive's ledgers in `docs/engineering/modernization/`, the TAI Wormhole reference source) and one larger folder limit (`v6.8.6.5`, 700 KB, for the owner's audit register). It only shrinks.
+- `scripts/artifact-guard-allowlist.json` names the 13 files that predate the check (the first archive's ledgers in `docs/engineering/modernization/`, the TAI Wormhole reference source). It has no folder limits: every build folder stays under 400 KB. It only shrinks; nothing is added to it to fit a folder.
 - CI output goes to GitHub Actions artifacts with 14-day retention (every workflow).
 - Before-and-after screenshots for UI work go in the pull request description.
 

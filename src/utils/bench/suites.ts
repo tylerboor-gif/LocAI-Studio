@@ -289,6 +289,52 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6874-allowed.tsx',               // Gate 6 (D6): What TAI may do without asking, each row on its own existing setting
   'tests/live-session/v6874-close.ts',                 // the close: C1 jobs, C2 voice start, C3/C4 heartbeat, answers 2 and 5, R3
 ];
+/** v6.8.8 Gate 0 (what v6.8.7.5 left behind): new regression files, carried by the development manifest. */
+const V688_REGRESSIONS: readonly string[] = [
+  'tests/hub-execution/v688-gate0.ts',                 // Gate 0: job names, the Hub's own starting moment, Mini TAI badge, probe numbers, cache-read rate
+  'tests/mounted-ui/v688-gate0.tsx',                   // Gate 0: Needs you for the open job only, yellow list marks, spend chip, Checks sheet, no draft flash
+  'tests/hub-execution/v688-gate0b.ts',                // Gate 0b: accepted jobs not announced after a restart, Go pressed survives Stop, freeze attribution
+  'tests/mounted-ui/v688-gate0b.tsx',                  // Gate 0b: one pill per job, Waiting on you on its own line
+  'tests/hub-execution/v688-u1.ts',                    // U1: a rejected Hub job ends on TAI's side
+  'tests/mounted-ui/v688-u1.tsx',                      // U1: Mini TAI doing line, ended Hub jobs leave Today, Said in Automations, Apple Cloud three-way, shared toggles
+  'tests/live-session/v688-desk-measure.ts',           // D0: the Desk Lab measuring switch: off changes nothing; on records numbers and codes
+  'tests/hub-execution/v688-gateS.ts',                 // Gate S: the Hub's job saves: named save callback, save numbers, one record per job
+  'tests/live-session/v688-desk-turntable.ts',          // D1: guided capture and the turntable
+  'tests/mounted-ui/v688-desk-capture-layout.ts',      // D1 correction: a guided capture is read on the preview (headless Chrome, 1400 x 1100)
+  'tests/mounted-ui/v688-gate-c.tsx',                  // Gate C: Apple Cloud card, Conversation style open, Wake phrases card, Listening & minutes in Discover, shared toggles, cancelled jobs leave Today
+  'tests/mounted-ui/v688-gate-c-rail-layout.ts',       // Gate C: Apple Cloud's three choices on one line in its card at 270 px, light and dark (headless Chrome)
+  'tests/live-session/v688-desk-handling.ts',          // D2: handling a copy: only an open hand lets go, away from the hands, hold-off after a capture
+  'tests/live-session/v688-u2-turns.ts',               // U2: joined turns, which turns wait, desk routing from the state, true Hub lines
+  'tests/live-session/v688-u3-turns.ts',               // U3: the turn corrective (Activity reads, desk switch, memory header, remark rule, spoken style, where-to-start)
+  'tests/live-session/v688-u4-web.ts',                 // U4: the typed hand-up for current facts (Apple and Qwen), the hand-up line, the confirm note
+  'tests/mounted-ui/v688-p0-workbench-today.tsx',       // P0: Workbench takes any picture, side-by-side on the last eight desk looks, finished jobs leave Today
+  'tests/live-session/v688-p0-picture-exchange.ts',    // P0: a picture of any size reaches Apple through the exchange directory and is deleted
+  'tests/mounted-ui/v688-k2-capability-rows.tsx',       // K2: one row per capability on TAI > What TAI can do, none that contradicts itself
+  'tests/mounted-ui/v688-k2-capability-rows-layout.ts', // K2: the capability rows' layout at 1440 and 2560 px (headless Chrome)
+  'tests/live-session/v688-k2-probe-truth.ts',         // K2: side-by-side cannot pass empty, Apple's error codes as counts, the hand-over size matches one bridge request
+  'tests/live-session/v688-gate-m-memory.ts',          // M: scripted runs never feed memory, the forget button forgets all TAI picked up, recall scores line up with ids
+  'tests/live-session/v688-gate-m2-recall.ts',         // M2: recall needs a shared word, typed turns are learned, recall says when it gave up, Ty's own memories are his words
+  'tests/live-session/v688-gate-m2b-tagger.ts',        // M2b: the shared-word check reads Apple's tagger (nouns, names, adjectives), never a word list; the framing and names never count; the record says which check ran
+  'tests/live-session/v688-p1a-turns.ts',              // P1a: the current-facts reason after the lookup, one working line, Auto from state, a remark turn without memory, a hand-up asks the real question
+  'tests/live-session/v688-p1b-turns.ts',              // P1b: one typed decision judges every turn the rules do not own, the fresh field, Ty's own things answered honestly
+  'tests/live-session/v688-p1b-profiles.ts',           // P1b: one Apple session with a light and a tool profile, each turn names its profile, why it did not run, and the fallback
+  'tests/mounted-ui/v688-p1b-working-mode.tsx',        // P1b: the working mode is one segmented control of seven, Auto marks and names the state the last reply ran in
+  'tests/live-session/v688-gate-t-voice-wake.ts',       // T (first push): one persona record, all 21 Kyutai presets offered, the wake test counts on screen only, wake phrases saved
+  'tests/mounted-ui/v688-gate-t-cards.tsx',            // T (first push): the voice card auditions with no carets, the wake test card and saved wake phrases
+  'tests/live-session/v688-gate-t-identity.ts',        // T (items 4 to 9): she is TIA and Ty is the boss in what the models are told, no "checked" in the persona, memory frames, more ways to say one moment, Rewrite now stays silent, what she hears reads the record
+  'tests/live-session/v688-gate-t-corrective.ts',      // T corrective: Ty is named (boss is an address), her name is said as a word, her voice outside a conversation, labels out of speech, nothing guessed about Ty, unused Apple replies left out
+  'tests/live-session/v688-gate-a-turns.ts',           // A (items 4 and 6): she says who she is (Apple's instructions and its evaluation); the hand-up offer is a line of that turn, never of Apple's history
+  'tests/live-session/v6875-gate-a-ty-and-echo.ts',    // A (item 5): Ty in every stored frame, summary and note line; her echo is not his turn
+  'tests/live-session/v688-gate-a-turn-taking.ts',     // A (item 7): her reply heard back is dropped, a reopened turn is not answered half way, the decision names what else Apple's model was doing
+  'tests/live-session/v688-gate-a-speech-prose.ts',    // A (item 8): numerals, markup and lists are spoken as sentences, a spoken reply stays short
+  'tests/live-session/v688-gate-a-web-tables.ts',      // A (item 8 and item 2's tables): a data table reaches the model as one sentence per row, web passages are fewer and shorter
+  'tests/mounted-ui/v688-gate-a-setup-card.tsx',       // A (item 9): the "How TIA is set up" card, TIA names in the tab row, the Speed help lines
+  'tests/live-session/v688-a2-hands-finished.ts',      // A2 (A2-8): a Hands task is just finished for ten minutes, or until dismissed or replaced
+  'tests/mounted-ui/v688-a2-mic-start-line.tsx',       // A2 (A2-5): a mic start that cannot start says why in Mini TIA and TIA Activity
+  'tests/live-session/v688-gate-a-analyst.ts',         // A (item 2): one look-into-it path, local model only, every answer checked in code, a finding only with evidence, clean-up and model facts
+  'tests/mounted-ui/v688-gate-a-proposals.tsx',        // A (item 2): Today's "TIA's proposals" with evidence and only the buttons that fit; "Ask TIA to gather the facts" on a new model's card
+  'tests/provider-wire/v688-gate-a-commits.ts',        // A (item 2): the launcher's read of recent commits is git log only, nothing fetched or written
+];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
   'tests/provider-wire/v6875-gateway-retry.ts',        // F3: the gateway retry sends at most twice
@@ -507,8 +553,12 @@ export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path
 /** Kept and expected to fail until a named fix lands. Reported as FAIL, never skipped or counted as a pass. */
 export const KNOWN_FAILING: readonly { file: string; until: string; reason: string }[] = [
   /* v6.8.6.4 Gate 4 fixed v6834-behavior-runtime (speaking held through a detected barge-in). */
-  { file: 'tests/live-session/v6873-desk-routing.ts', until: 'the post-Hub Desk build (grid modernization question 4)',
-    reason: 'question 4: since c058a6f1 the desk decision is asked only for turns the conversation pre-screen flags, and "What is this?" / "Where do I start?" are not flagged, so no desk look is taken. Product, not the test; carried by Ty to the post-Hub Desk build.' },
+  /* v6.8.8 U2 (item 3) fixed v6873-desk-routing: with the Desk Lab live every unrecognised turn takes the desk decision (hybridBrain.ts). */
+  /* v6.8.8 Gate 0 item 17b — the two Hub files from the v6.8.7.5 grid (run 44570297618, docs/build-contract/v6.8.7.5/GRID_RESULT.md). Not fixed here (Ty: Hub work in v6.8.8 is cosmetic only). */
+  { file: 'tests/hub-execution/v6875-gate8.ts', until: 'the later Hub build',
+    reason: 'proof v6875.gate8.planning_the_hub_refuses_is_said_in_the_hubs_own_words: "timed out waiting for the Hub stopped planning at its limit". Bisected to 1bc1a817 (Gate 7 corrective 3), which removed the hard $0.25 planning wallet for all planning, not only repository planning; a plain job\'s planning call is no longer held to a quarter of its ceiling. Carried by Ty to the later Hub build.' },
+  { file: 'tests/hub-execution/v6821-contained-profile.ts', until: 'the later Hub build',
+    reason: 'failed on the sandbox Mac at 16.9 s (and on its rerun); passes in the Linux container (77.7 s, full offline build). Assertion text not recorded: the artifact host is blocked from the builders\' container and the job log carries none; it is in the run page\'s step summary. Same stage-and-copy code as self-build items 13 and 15. Carried by Ty to the later Hub build.' },
 ];
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
@@ -518,7 +568,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
     newRegressions: [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
-      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS, ...V6875_REGRESSIONS,
+      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS, ...V6875_REGRESSIONS, ...V688_REGRESSIONS,
       'tests/mounted-ui/v687-desk-gestures.tsx',
       'tests/live-session/v687-hands-pilot.ts',
       'tests/live-session/v687-window-observation.ts',

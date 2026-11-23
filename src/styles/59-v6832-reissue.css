@@ -55,7 +55,7 @@
 }
 
 /* ── 3 · unbounded visualization ──
-   The renderer keeps its own dark, bloom-lit field (TAI's identity). What made it an enclosure was the mask: a full-frame
+   The renderer keeps its own dark, bloom-lit field (TIA's identity). What made it an enclosure was the mask: a full-frame
    ELLIPSE (opaque to 58 %, so its outline traced the frame's aspect) plus frame chrome. A closest-side CIRCLE with a solid
    core and a long, gradual fade to full transparency leaves organic falloff and no ring, oval or edge. */
 .tai-panel[data-taui] .tai-stage-frame {
@@ -63,7 +63,7 @@
   -webkit-mask-image: none; mask-image: none;   /* replaces 57-v6831's frame ellipse too */
 }
 /* v6.8.3.3 #32 — the falloff belongs to the VISUAL layer only. On the whole frame it also faded every descendant: the
-   hover card (.tai-tip), Wake TAI / Bring back / Retry controls. The renderer host and the fallback net fill the frame
+   hover card (.tai-tip), Wake TIA / Bring back / Retry controls. The renderer host and the fallback net fill the frame
    (.tai-slot is inset:0), so the same closest-side circle on them paints the identical bloom; chrome stays legible. */
 .tai-panel[data-taui] .tai-stage-frame .tai-host,
 .tai-panel[data-taui] .tai-stage-frame .tai-fallback > svg {

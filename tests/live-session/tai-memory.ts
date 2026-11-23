@@ -52,7 +52,7 @@ const qwenFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 assert.match(readFileSync(join(process.cwd(), 'scripts/locai-qwen-worker.py'), 'utf8'), /m\["role"\] == "system" and i != 0\):\s*\n\s*raise WorkerError\("messages", "Only one leading system instruction is allowed\."\)/);
 // v6.8.7.4 D2: recalled memory is per-turn DATA: Qwen reads it in the final user message, after LocAI's turn note (the system
 // message holds only the fixed and slow layers).
-const memoryIn = (msgs: Array<{ role: string; content: string }>) => { const m = msgs.at(-1); return m?.role === 'user' && /What you remember about the owner/.test(m.content) ? m.content : ''; };
+const memoryIn = (msgs: Array<{ role: string; content: string }>) => { const m = msgs.at(-1); return m?.role === 'user' && /What you remember about Ty/.test(m.content) ? m.content : ''; };
 
 try {
   await provesAsync({ claim: ['v685.memory_store', 'v685.memory_embeddings'], id: 'v685.m7.launcher_memory_with_apple_nl_embeddings', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'memory/client → /tai/memory/* → createMemoryStore → embedder → consent(language) → supervisor → fixture language.embed' }, async () => {
@@ -73,14 +73,14 @@ try {
   });
 
   await provesAsync({ claim: ['v685.memory_learned'], id: 'v685.m7.tai_learned_log_with_correct_and_delete', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'learner.learnFromOwnerText/learnFromTurn → /tai/memory/put (tai-learned) → learned log; memoryUpdate / memoryRemove; observer on user.final in live local modes only' }, async () => {
-    assert.deepEqual(learnFromOwnerText('Remember that the vocal booth mic is an SM7B.'), { text: 'The owner said: "the vocal booth mic is an SM7B"', kind: 'fact' });
-    assert.deepEqual(learnFromOwnerText('Please call me Ty'), { text: "The owner's name is Ty.", kind: 'person' });
-    assert.deepEqual(learnFromOwnerText('I prefer short answers in the morning'), { text: 'The owner prefers short answers in the morning.', kind: 'preference' });
+    assert.deepEqual(learnFromOwnerText('Remember that the vocal booth mic is an SM7B.'), { text: 'Ty said: "the vocal booth mic is an SM7B"', kind: 'fact' });
+    assert.deepEqual(learnFromOwnerText('Please call me Ty'), { text: "Ty's name is Ty.", kind: 'person' });
+    assert.deepEqual(learnFromOwnerText('I prefer short answers in the morning'), { text: 'Ty prefers short answers in the morning.', kind: 'preference' });
     for (const t of ['What should I remember for the gig?', 'Can you call me later?', 'remember', 'The mix sounds muddy.']) assert.equal(learnFromOwnerText(t), null, t);
     const learned = await learnFromTurn('u7', 'Hey TAI, remember that the session starts at 7pm.');
     assert.ok(learned && learned.source === 'tai-learned' && /7pm/.test(learned.text));
     assert.equal(await learnFromTurn('u8', 'Hey TAI, remember that the session starts at 7pm.'), null, 'the same lesson is not stored twice');
-    const fixed = await memoryUpdate(learned!.id, { text: 'The owner said: "the session starts at 8pm"' });
+    const fixed = await memoryUpdate(learned!.id, { text: 'Ty said: "the session starts at 8pm"' });
     assert.match(fixed.text, /8pm/);
     const log = await learnedLog(10);
     assert.equal(log[0].action, 'corrected'); assert.match(String(log[0].before), /7pm/); assert.equal(log.find(l => l.action === 'learned')?.turnRef, 'u7');
@@ -159,9 +159,9 @@ try {
     // Gate C: every request the worker would see has one system message, first. v6.8.7.4 D2: memory is per-turn data in the
     // final user message, after LocAI's turn note and before the owner's words; the system message is the same either way.
     for (const r of qwenRequests) { assert.equal(r.messages[0].role, 'system'); assert.equal(r.messages.filter(m => m.role === 'system').length, 1); }
-    const recalled = qwenRequests.find(r => /What you remember about the owner/.test(r.messages.at(-1)!.content))!;
+    const recalled = qwenRequests.find(r => /What you remember about Ty/.test(r.messages.at(-1)!.content))!;
     const last = recalled.messages.at(-1)!.content;
-    assert.ok(last.indexOf('What you remember about the owner') > 0 && last.indexOf('What you remember about the owner') < last.indexOf('The owner asks:'), 'the note comes first, memory after it, then the owner\'s words');
+    assert.ok(last.indexOf('What you remember about Ty') > 0 && last.indexOf('What you remember about Ty') < last.indexOf('Ty asks:'), 'the note comes first, memory after it, then the owner\'s words');
     assert.ok(qwenRequests.every(r => r.messages[0].content === qwenRequests[0].messages[0].content), 'memory never changes the system message');
   });
 

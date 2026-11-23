@@ -8,7 +8,7 @@ import { recordModelSaw, requestDigest } from '../../knowing/modelSaw';
 //   MacGPT       "TAI ChatGPT" shortcut → Use Model → ChatGPT extension (OpenAI via Apple's ChatGPT integration). Only
 //                when the owner selects it in the model selector or explicitly asks; never automatically, never as a
 //                fallback.
-// Both are non-streamed: TAI shows his deliberating look from real heartbeats (route.cloud.state "running"), may speak
+// Both are non-streamed: TIA shows her deliberating look from real heartbeats (route.cloud.state "running"), may speak
 // one bridge line in voice sessions, then the whole answer goes through the adapter's existing SpeechSegments path
 // (first sentence first). A failure falls back to the local brain that would otherwise have answered and is recorded
 // (escalation-failed), never silent. $0 to LocAI; daily limits apply and are unknown; no quota number is ever shown.
@@ -147,7 +147,7 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
       ...(prompt.memoryIncluded ? ((prompt.memoryForm === 'full' ? context.memory?.full.ids : context.memory?.compact.ids) ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })) : []),
       { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: text.length, extent: 'full' as const }],
     summaries: [],
-    omitted: [...safe.withheld.map(w => ({ id: w.id, kind: 'conversation-turn', reason: `private source (${w.sources.join(', ')}): stays on this Mac` })), ...(prompt.droppedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', reason: 'cloud prompt budget' })), ...(prompt.excludedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', reason: 'what TAI saw is not shared with this lane (owner setting)' }))],
+    omitted: [...safe.withheld.map(w => ({ id: w.id, kind: 'conversation-turn', reason: `private source (${w.sources.join(', ')}): stays on this Mac` })), ...(prompt.droppedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', reason: 'cloud prompt budget' })), ...(prompt.excludedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', reason: 'what TIA saw is not shared with this lane (owner setting)' }))],
     budget: { basis: 'estimated', inputTokens: null, chars: prompt.promptChars },
     destination: { offDevice: true, decision: 'allowed', reason: DESTINATION_COPY[LANE_DESTINATION[lane]] },
     requestDigest: await requestDigest(prompt.text), coverage: 'itemized', body: prompt.text,
@@ -179,18 +179,18 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
   }
 }
 
-/** What TAI says before the local answer when a lane failed (the receipt holds the details). */
+/** What TIA says before the local answer when a lane failed (the receipt holds the details). */
 export function laneFailureNotice(lane: CloudLane): string {
   return lane === 'macgpt' ? 'MacGPT is unavailable right now, so I’ll answer here.' : 'Apple’s cloud didn’t come through, so here’s my local answer.';
 }
 
 type AutoDecision = { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean };
-/** v6.8.7.3 D1: what TAI says when an automatic escalation could not go because the conversation holds private sources. */
+/** v6.8.7.3 D1: what TIA says when an automatic escalation could not go because the conversation holds private sources. */
 export const KEPT_ON_MAC_NOTICE = 'I kept this one on the Mac.';
 /** The automatic Apple Cloud rule, applied to the typed route (hybrid mode). MacGPT is never automatic.
  *  v6.8.7.3 D1: Apple's private cloud is the third step, never the first: a deep or frontier-level question skips Qwen,
  *  and a Qwen reply caught as a non-answer goes up (hybridBrain.ts calls `cloudAuto(decision, 'qwen-non-answer')`). The
- *  owner's standing permission is the one setting `autoEscalate` ("Let TAI use Apple's private cloud when he needs to"). */
+ *  owner's standing permission is the one setting `autoEscalate` ("Let TIA use Apple's private cloud when she needs to"). */
 export const autoEscalates = (d: AutoDecision) => d.tier === 'apple-model' && (d.reasoningDepth === 'deep' || d.needsFrontier === true) && d.needsFreshInformation !== true;
 
 /**
@@ -224,7 +224,7 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
     if (lane === 'macgpt') return viaLane('macgpt', text, context, 'explicit', () => local(text, context));
     const quota = deps.quota ?? (() => readPccQuota());
     if (lane === 'apple-cloud') {
-      if (!prefs().appleCloud) { context.onRoute?.({ answeredBy: 'none', reason: 'Apple Cloud is off in TAI’s settings; answered on this Mac.' }); return local(text, context); }
+      if (!prefs().appleCloud) { context.onRoute?.({ answeredBy: 'none', reason: 'Apple Cloud is off in TIA’s settings; answered on this Mac.' }); return local(text, context); }
       // v6.8.7.3 D1: when the quota is spent, say so plainly instead of running the shortcut and failing.
       const q = await quota().catch(() => null);
       if (q?.level === 'spent') {
@@ -244,7 +244,7 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
       const cause = why === 'qwen-non-answer' ? "Qwen's reply was not an answer" : 'a deep question';
       // Private sources never go, exactly as the containment rules say: earlier turns made from Mail and other private
       // sources are withheld from the request (runCloudLaneNow, cloudSafeHistory). A turn that itself carries what LocAI
-      // read for it cannot go at all: the local answer stands and TAI says he kept it on the Mac.
+      // read for it cannot go at all: the local answer stands and TIA says she kept it on the Mac.
       if (context.hostRead || context.hostData) {
         context.onRoute?.({ answeredBy: 'none', cloudHeld: `Not sent to Apple's private cloud (${cause}): this turn uses what LocAI read on this Mac, which stays here.` });
         context.onText?.(`${KEPT_ON_MAC_NOTICE} `);
@@ -270,7 +270,7 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
 
 /**
  * MacGPT as the selected brain. Every turn goes to the "TAI ChatGPT" shortcut, except a look (MacGPT cannot see; the
- * local brain answers and says so in the receipt). On failure TAI says MacGPT is unavailable and the default local brain
+ * local brain answers and says so in the receipt). On failure TIA says MacGPT is unavailable and the default local brain
  * answers, recorded the same way. Selecting MacGPT never starts a paid provider.
  */
 export function createMacGptBrain(opts: { fallback: TaiResponder; deps?: CloudLaneDeps }): Brain {
@@ -295,14 +295,14 @@ export function createMacGptBrain(opts: { fallback: TaiResponder; deps?: CloudLa
     async close() { await fallback.close?.(); fallbackReady = null; },
     async respond(text: string, context: TaiResponderContext) {
       if (lookRequest(text)) {
-        context.onRoute?.({ answeredBy: 'none', reason: 'MacGPT cannot see images and no pixels leave this Mac; TAI’s local brain takes this look.' });
+        context.onRoute?.({ answeredBy: 'none', reason: 'MacGPT cannot see images and no pixels leave this Mac; TIA’s local brain takes this look.' });
         return local(text, context);
       }
       if (explicitCloudLane(text) === 'apple-cloud' && (deps.prefs ?? loadCloudPrefs)().appleCloud) return local(text, context);   // the outer wrapper already ran Apple Cloud
-      // v6.8.6.3 Gate A (A04): with Zero-egress on (or unreadable cloud settings), MacGPT is not reached; TAI says so once.
+      // v6.8.6.3 Gate A (A04): with Zero-egress on (or unreadable cloud settings), MacGPT is not reached; TIA says so once.
       const blocked = cloudBlockedReason((deps.prefs ?? loadCloudPrefs)());
       if (blocked) {
-        const notice = `MacGPT is off: ${blocked.replace(/ No cloud lane runs until you check them in What TAI can do\.$/, '')} I’ll answer here.`;
+        const notice = `MacGPT is off: ${blocked.replace(/ No cloud lane runs until you check them in What TIA can do\.$/, '')} I’ll answer here.`;
         context.onRoute?.({ answeredBy: 'none', reason: `MacGPT not used: ${blocked}` });
         context.onText?.(`${notice} `);
         return `${notice} ${await local(text, context)}`;

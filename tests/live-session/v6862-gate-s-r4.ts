@@ -35,7 +35,7 @@ await provesAsync({ ...C, id: 'v6862.s4.verified_action_provenance', evidence: '
   const full = packMemory([a, pref], 'full', 'keyword', recs);
   assert.ok(full.text.indexOf('What LocAI did (its own verified action records)') === 0, 'the records come first, under their own header');
   assert.match(full.text, /authoritative about whether LocAI did these things[\s\S]*does not undo an earlier action[\s\S]*do not say what is in Notes or on the calendar right now/);
-  assert.ok(full.text.indexOf('What you remember about the owner') > full.text.indexOf('LocAI verified it.'), 'ordinary memories follow, still framed as past notes');
+  assert.ok(full.text.indexOf('What you remember about Ty') > full.text.indexOf('LocAI verified it.'), 'ordinary memories follow, still framed as past notes');
   assert.match(full.text, /The owner prefers short answers\./); assert.equal(full.text.split('Grocery list').length - 1, 1, 'the verified memory appears once, as a record');
   const compact = packMemory([a, pref], 'compact', 'keyword', recs);
   assert.ok(compact.chars <= 600 && compact.ids.includes('m-a'), 'it fits Apple’s memory budget');

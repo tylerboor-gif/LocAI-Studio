@@ -139,7 +139,7 @@ export function InsightsWorkbench({ model: lensModel, context }: InsightsTabProp
     <Surface data-wb-settings>
       <SurfaceHead title="Settings" />
       <SettingRow label="Model" help="Who answers when you click Ask." control={<Select label="Model" value={model} options={MODEL_OPTIONS} onChange={setModel} width="sm" />} />
-      <SettingRow label="Use TAI's personality" help="Answers the way TAI does in conversation." control={<Toggle label="Use TAI's personality" checked={settings.personality} onChange={v => set('personality', v)} />} />
+      <SettingRow label="Use TIA's personality" help="Answers the way TIA does in conversation." control={<Toggle label="Use TIA's personality" checked={settings.personality} onChange={v => set('personality', v)} />} />
       <SettingRow label="Warm up first" help="Gets the model ready before timing, so loading doesn't slow the first words." control={<Toggle label="Warm up first" checked={settings.warm} onChange={v => set('warm', v)} />} />
       <SettingRow label="Answer format" help="A routing decision is how Apple sorts a request before anyone answers it." control={<Select label="Answer format" value={settings.format} options={FORMAT_OPTIONS} onChange={v => set('format', v)} width="sm" />} />
       <SettingRow label="Style" help="How adventurous the wording is." control={

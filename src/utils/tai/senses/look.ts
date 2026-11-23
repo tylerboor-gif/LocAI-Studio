@@ -326,11 +326,11 @@ export async function confirmLook(opts: { question?: string; retain?: boolean; a
   const current = () => lookOperationCurrent(operationId) && state.evidence?.capture === capture && state.phase === 'confirming' && now() < capture.expiresAt;
   let shown: string;
   try { shown = await previewSha256(capture.preview); } catch (e) { if (current()) discardLook('preview-missing'); throw e; }
-  if (!current()) throw new Error('That capture expired or was cancelled; nothing was shown to TAI.');
-  if (shown !== capture.sha256) { discardLook('preview-mismatch'); throw new Error('The image shown here does not match the capture; it was discarded and nothing was shown to TAI.'); }
+  if (!current()) throw new Error('That capture expired or was cancelled; nothing was shown to TIA.');
+  if (shown !== capture.sha256) { discardLook('preview-mismatch'); throw new Error('The image shown here does not match the capture; it was discarded and nothing was shown to TIA.'); }
   try { await confirm(capture.imageRef, shown); }
   catch (e) { if (current()) { dropEvidence(); set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); } throw e; }
-  if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TAI.'); }
+  if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TIA.'); }
   const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true, ...(opts.accept ? { accept: opts.accept } : {}), ...(opts.note ? { note: opts.note.slice(0, 900) } : {}), ...(state.subject ? { subject: state.subject } : {}) };
   schedule(armed.expiresAt, () => { if (state.armed === armed) discardLook('expired'); });
   set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now(), retain: armed.retain } });
@@ -396,8 +396,8 @@ const VISION_STAGE: Readonly<Record<LookPhase, LookVisionStage>> = {
   examining: 'examining', responding: 'responding', answered: 'done', refused: 'refused', failed: 'failed', cancelled: 'cancelled', discarded: 'cancelled',
 };
 const VISION_NOTE: Partial<Record<LookPhase, string>> = {
-  confirming: 'One capture came back; waiting for you to show it to TAI or discard it', examining: 'Local Qwen received the approved image',
-  answered: 'TAI answered; the image is discarded', refused: 'The look was refused; nothing was shown to the model', failed: 'The look failed; nothing was kept',
+  confirming: 'One capture came back; waiting for you to show it to TIA or discard it', examining: 'Local Qwen received the approved image',
+  answered: 'TIA answered; the image is discarded', refused: 'The look was refused; nothing was shown to the model', failed: 'The look failed; nothing was kept',
   cancelled: 'The look was cancelled', discarded: 'The capture was discarded unseen',
 };
 /** What TAI's companion shows for the current look: kind, stage and a reaction-log note. Pure. */
@@ -419,15 +419,15 @@ export function resetLookForTests(clock?: () => number) {
 /** The instruction Qwen receives on a look turn only (appended to its one system message). */
 export function lookInstruction(look: ArmedLook): string {
   const desk = look.subject === 'desk' && look.capture.source === 'camera';
-  const what = desk ? `one still of the owner's desk${look.targetLabel ? ` from "${look.targetLabel}"` : ''}` : look.capture.source === 'camera' ? 'one camera still the owner just took for you' : `one capture of ${look.targetLabel ? `"${look.targetLabel}"` : 'the window or display the owner chose'}`;
+  const what = desk ? `one still of Ty's desk${look.targetLabel ? ` from "${look.targetLabel}"` : ''}` : look.capture.source === 'camera' ? 'one camera still Ty just took for you' : `one capture of ${look.targetLabel ? `"${look.targetLabel}"` : 'the window or display Ty chose'}`;
   return [
-    `LOOK (this reply only): the owner approved ${what}; it is attached to their latest message. You can see that single image now. You could not see before it, and it is discarded after this reply, so do not offer to keep watching.`,
+    `LOOK (this reply only): Ty approved ${what}; it is attached to their latest message. You can see that single image now. You could not see before it, and it is discarded after this reply, so do not offer to keep watching.`,
     'Describe only what is actually visible. If something is unclear, small, cut off or ambiguous, say you are not sure rather than guess. Never invent objects, text or details.',
     desk
-      ? 'For a desk: list the objects, papers and devices you can actually see on the desk surface and roughly where they are (front, back, left, right). Read printed or handwritten text only where it is legible, and say when it is not. If the owner asked about something specific, answer that first. Do not identify people or guess personal traits from hands or reflections.'
+      ? 'For a desk: list the objects, papers and devices you can actually see on the desk surface and roughly where they are (front, back, left, right). Read printed or handwritten text only where it is legible, and say when it is not. If Ty asked about something specific, answer that first. Do not identify people or guess personal traits from hands or reflections.'
       : look.capture.source === 'screen'
       ? 'For a screen: name concrete visible problems (text clipped or cut off, content overflowing its box or the window, overlapping elements, misalignment, uneven spacing, unreadable contrast) and where they are. Use two labelled parts: "What I can see" (visible evidence only) and "Possible causes" (your guesses, marked as guesses). If nothing looks wrong, say so.'
-      : 'For a camera still: say what the owner appears to be holding or showing and how sure you are. Do not identify people or guess their age, ethnicity, health or other personal traits.',
+      : 'For a camera still: say what Ty appears to be holding or showing and how sure you are. Do not identify people or guess their age, ethnicity, health or other personal traits.',
     ...(look.note ? [look.note] : []),
   ].join('\n');
 }

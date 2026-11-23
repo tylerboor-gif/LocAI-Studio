@@ -18,7 +18,7 @@ import { DeskGestureTracker, type DeskGestureAction, type DeskGestureReading } f
 import { DeskSummary, HandSmoother, type DeskPictureReason, type DeskPictureStatus } from './deskTracker';
 import { PagePicture } from './deskPicture';
 import { DeskRenderer, type DeskStageElements } from './deskRenderer';
-import type { DeskCorners, DeskObjectInfo, DeskSideInfo } from './deskProtocol';
+import type { DeskCorners, DeskObjectInfo, DeskSideInfo, DeskSideMeasureInfo } from './deskProtocol';
 
 export const READOUT_MS = 500;
 export const FRAME_PAUSE_MS = 650;
@@ -44,6 +44,8 @@ export class DeskSession {
   private smoother = new HandSmoother(true);
   private deskObjectFns = new Set<(o: DeskObjectInfo) => void>();
   private deskSideFns = new Set<(s: DeskSideInfo) => void>();
+  private deskMeasureFns = new Set<(m: DeskSideMeasureInfo) => void>();
+  private measureSides = false;
   private corners: DeskCorners | null = null;
   private replayFile: string | null = null;
   private cursorFn: (() => { x: number; y: number; shape: 'open' | 'closed' | 'other' } | null) | null = null;
@@ -83,8 +85,10 @@ export class DeskSession {
   onFrame(fn: (f: DeskFrame, config: Readonly<DeskConfig>) => void) { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
   /** Seam (Desk Lab rework): Apple's foreground mask has looked at one desk event's part of the picture. */
   onDeskObject(fn: (o: DeskObjectInfo) => void) { this.deskObjectFns.add(fn); return () => { this.deskObjectFns.delete(fn); }; }
-  /** Seam (D5 "more sides"): one try at a closer view of a picked-up object. */
+  /** Seam (guided capture, v6.8.8 D1): one try at a view of a picked-up object. */
   onDeskSide(fn: (s: DeskSideInfo) => void) { this.deskSideFns.add(fn); return () => { this.deskSideFns.delete(fn); }; }
+  /** Seam (v6.8.8 D0): one try measured four ways; only runs started with `desk.measureSides` send these. */
+  onDeskSideMeasure(fn: (m: DeskSideMeasureInfo) => void) { this.deskMeasureFns.add(fn); return () => { this.deskMeasureFns.delete(fn); }; }
   /** Seam: where the small hand cursor is, as shown on the stage (0–1), read every drawn frame. */
   setCursor(fn: (() => { x: number; y: number; shape: 'open' | 'closed' | 'other' } | null) | null) { this.cursorFn = fn; }
   /** A point of the analysed frame on the stage as shown (mirrored when the view is), and a stage point in the frame. */
@@ -109,10 +113,11 @@ export class DeskSession {
 
   /* ── a run ── */
   /** `desk.corners`: the marked work area, so LocAI Senses runs desk memory. `desk.replayFile`: play a saved clip
-   *  through desk memory instead of opening the camera (no picture; the skeleton and the outlines are drawn alone). */
-  async start(camera: { id: string; label: string }, pageCamera: string | null = null, desk: { corners?: DeskCorners | null; replayFile?: string | null } = {}) {
+   *  through desk memory instead of opening the camera (no picture; the skeleton and the outlines are drawn alone).
+   *  `desk.measureSides` (v6.8.8 D0): the measuring switch, off unless true. */
+  async start(camera: { id: string; label: string }, pageCamera: string | null = null, desk: { corners?: DeskCorners | null; replayFile?: string | null; measureSides?: boolean } = {}) {
     if (this.st.running) return;
-    this.corners = desk.corners ?? null; this.replayFile = desk.replayFile ?? null;
+    this.corners = desk.corners ?? null; this.replayFile = desk.replayFile ?? null; this.measureSides = desk.measureSides === true;
     this.camera = camera; this.runId = crypto.randomUUID(); this.firstFrame = false; this.stopWhy = null; this.relaunches = 0;
     this.emit('camera-request', this.runId);
     this.meter = new DeskMeter(); this.summary = new DeskSummary(this.now()); this.tracker.reset(); this.smoother.reset(); this.latest = null; this.reading = IDLE;
@@ -134,7 +139,8 @@ export class DeskSession {
     if (!this.camera || gen !== this.gen) return;
     const r = (this.deps.startRun ?? startDeskRun)({ deviceId: this.camera.id, fps: 30, preview, corners: this.corners, replayFile: this.replayFile ?? undefined, onFrame: f => this.frame(f, gen),
       onDeskObject: o => { if (gen === this.gen) for (const fn of [...this.deskObjectFns]) { try { fn(o); } catch { /* a listener never breaks tracking */ } } },
-      onDeskSide: s => { if (gen === this.gen) for (const fn of [...this.deskSideFns]) { try { fn(s); } catch { /* a listener never breaks tracking */ } } } });
+      onDeskSide: s => { if (gen === this.gen) for (const fn of [...this.deskSideFns]) { try { fn(s); } catch { /* a listener never breaks tracking */ } } },
+      ...(this.measureSides ? { measureSides: true, onDeskSideMeasure: (m: DeskSideMeasureInfo) => { if (gen === this.gen) for (const fn of [...this.deskMeasureFns]) { try { fn(m); } catch { /* a listener never breaks tracking */ } } } } : {}) });
     this.run = r;
     void r.done.then(end => this.runEnded(r, end, preview, gen));
   }

@@ -52,7 +52,8 @@ test('package-lock.json (e.g. the Vite bump) escalates to the milestone lane (E1
 });
 
 test('a source file with no direct test runs its transitive set (E2)', () => {
-  const p = plan(['src/components/TaiPocketVoices.tsx']);
+  // v6.8.8 Gate T: TaiPocketVoices.tsx was the example until its own mounted test (v688-gate-t-cards.tsx) imported it.
+  const p = plan(['src/components/AppleGovernorReadinessCard.tsx']);
   assert.ok(p.notes.some(n => n.code === 'E2'));
   assert.ok(files(p).length > 0);
   assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
@@ -153,3 +154,33 @@ test('a probe-kit step no lane test reaches is noted PROBE, not UNCOVERED; other
   assert.deepEqual(p.escalations.filter(e => e.code === 'UNCOVERED').map(e => e.path), ['src/utils/brandNew.ts']);
 });
 
+
+// v6.8.8 — Ty's option A: a pre-push verdict inside the budget; what it leaves runs on the push with no budget.
+test('pre-push: direct tests only, transitive and over-budget tests left to the push, never escalated for them', () => {
+  const full = plan(['src/utils/hub.ts']);
+  const pre = plan(['src/utils/hub.ts'], { prePush: true });
+  assert.equal(pre.verdictCap, 'PRE_PUSH');
+  assert.ok(!pre.escalations.some(e => e.code === 'E4'), 'over budget is not an escalation before a push');
+  assert.ok(pre.estimateMs <= BUDGET_MS + pre.alwaysOn.reduce((s, f) => s + (data.timingsMs[f] ?? 5_000), 0), 'the change-impact part fits the budget');
+  const now = new Set(files(pre)), later = new Set(pre.onPush.map(d => d.file));
+  assert.ok(later.size > 0, 'something is left to the push');
+  for (const f of now) assert.ok(!later.has(f), `${f} is not both run now and left`);
+  for (const f of files(full)) assert.ok(now.has(f) || later.has(f) || full.deferred.some(d => d.file === f), `${f} runs now or on the push`);
+  assert.ok(pre.onPush.every(d => /budget|E2|E3/.test(d.why)), 'each left test says why');
+});
+
+test('pre-push: a protected module runs its direct importers now and its transitive protected tests on the push (E3)', () => {
+  const pre = plan(['src/data/exactModelContracts.ts'], { prePush: true });
+  const e3 = pre.notes.find(n => n.code === 'E3');
+  assert.ok(e3 && /run on the push/.test(e3.detail), e3?.detail);
+  assert.ok(files(pre).includes('tests/surface-parity/exact-contract-parity.ts'), 'a test importing it directly runs now');
+  assert.ok(pre.onPush.some(d => d.why.includes('(E3)')), 'the transitive protected set is left to the push');
+});
+
+test('pre-push keeps E1 and UNCOVERED listed for the milestone run; --no-budget runs the full selection with no E4', () => {
+  assert.ok(plan(['package-lock.json'], { prePush: true }).escalations.some(e => e.code === 'E1'));
+  const all = plan(['src/utils/hub.ts'], { budgetMs: Infinity });
+  assert.ok(!all.escalations.some(e => e.code === 'E4'));
+  assert.equal(all.deferred.filter(d => d.why.startsWith('over budget')).length, 0, 'nothing deferred for time');
+  assert.ok(files(all).length > files(plan(['src/utils/hub.ts'])).length, 'the push runs more than the budgeted lane');
+});

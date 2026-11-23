@@ -22,3 +22,11 @@ registerCapabilityExecutor('projects.files.list', async (args) => {
   const files = [...project.files].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)).slice(0, 25).map(f => ({ name: f.name, addedAt: f.addedAt ?? 0, bytes: f.bytes ?? 0 }));
   return { value: { project: project.name, files }, evidence: { project: project.name, count: files.length } };
 });
+
+/* v6.8.8 Gate A — `prepare.model-packet`: resolve the name against the detected models and start TIA's packet look-up
+   (tai/analyst/live.ts). Returns at once with what happens; the look-up reads web pages only through web.search and
+   web.fetch, so Ty's web pages switch still decides. Loaded on first use. */
+registerCapabilityExecutor('prepare.model-packet', async (args) => {
+  const { packetFromAsk } = await import('../analyst/live');
+  return packetFromAsk(String(args.model ?? '').slice(0, 120));
+});

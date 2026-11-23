@@ -37,7 +37,7 @@ async function mount(node: React.ReactNode) {
 }
 const props = (el: Element) => (el as unknown as Record<string, { onChange: (e: unknown) => unknown }>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!]!;
 const type = async (el: Element | null, value: string) => { assert.ok(el, 'field present'); await act(async () => { props(el).onChange({ target: { value } }); await settle(); }); };
-const flip = async (el: Element | null, checked: boolean) => { assert.ok(el, 'switch present'); await act(async () => { props(el).onChange({ target: { checked } }); await settle(); }); };
+const flip = async (el: Element | null, checked: boolean) => { assert.ok(el, 'switch present'); assert.notEqual(el!.getAttribute('aria-checked'), String(checked), 'the switch is not already there'); await act(async () => { (el as HTMLButtonElement).click(); await settle(); }); };
 const hubCap = () => currentCapabilitySnapshot().entries.find(e => e.id === HUB_CAPABILITY_ID)!;
 
 resetDispatcherForTests(); resetShortcutPrefsForTests(); saveHubLimits({ perJobUsd: null, perDayUsd: null });
@@ -51,13 +51,17 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_hub_switch_in_what_tai_can_do_is_
     assert.equal(m.q('[data-tai-capability-group="hub-escalation"] h4')?.textContent, 'The Hub', 'its group is no longer "Later builds"');
     assert.match(row().textContent ?? '', /The Hub/); assert.doesNotMatch(row().textContent ?? '', /later build/i);
     assert.equal(row().getAttribute('data-enabled'), 'off', 'off by default');
-    const input = () => row().querySelector('.tai-capability-switch input') as HTMLInputElement;
-    assert.ok(input(), 'it has a real switch, not "Always on"'); assert.equal(input().getAttribute('role'), 'switch'); assert.equal(input().checked, false);
+    // v6.8.8 U1 (item 5): the row's switch is the shared Toggle (a button with role="switch"), not a raw checkbox.
+    const input = () => row().querySelector('.tai-capability-switch') as HTMLButtonElement;
+    assert.ok(input(), 'it has a real switch, not "Always on"'); assert.equal(input().getAttribute('role'), 'switch'); assert.equal(input().getAttribute('aria-checked'), 'false');
     assert.match(row().textContent ?? '', /Spends[\s\S]*Billed/, 'what it does and what it costs are shown');
     await flip(input(), true);
     assert.equal(row().getAttribute('data-enabled'), 'on'); assert.equal(hubCap().enabled, true, 'the switch is the capability\'s own');
     assert.deepEqual(loadShortcutPrefs().capabilitiesOn, [HUB_CAPABILITY_ID], 'stored with TAI\'s other capability switches');
-    assert.match(row().textContent ?? '', /Cannot run[\s\S]*set a per-job and a per-day limit in What TAI may do without asking first/, 'on, with no limits set: it still cannot run, and the row says what is missing');
+    // v6.8.8 K2 (item 9f, Ty 2026-11-20): "Cannot run" is kept for macOS refusing access; a refusal of LocAI's own says
+    // what it needs ("Needs setting up") and the row still says what is missing.
+    assert.match(row().textContent ?? '', /Needs setting up[\s\S]*set a per-job and a per-day limit in What TIA may do without asking first/, 'on, with no limits set: it still cannot run, and the row says what is missing');
+    assert.doesNotMatch(row().textContent ?? '', /Cannot run/);
     await flip(input(), false);
     assert.equal(row().getAttribute('data-enabled'), 'off'); assert.equal(hubCap().enabled, false);
   } finally { await m.unmount(); }
@@ -71,7 +75,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_two_limits_in_what_tai_may_do_wit
     assert.match(rowText('per-job'), /Hub jobs: limit per job/); assert.match(rowText('per-day'), /Hub jobs: limit per day/);
     for (const k of ['per-job', 'per-day']) {
       assert.equal(field(k).tagName, 'INPUT', 'a shared Field, not a dropdown'); assert.equal(field(k).value, '', 'unset until Ty sets it'); assert.equal(field(k).getAttribute('data-set'), 'false');
-      assert.match(rowText(k), /Not set\. TAI can’t start a Hub job until both limits are set\./);
+      assert.match(rowText(k), /Not set\. TIA can’t start a Hub job until both limits are set\./);
     }
     assert.equal(m.host.querySelectorAll('select').length, 0, 'no native dropdown on the page');
     assert.match(missingLimit() ?? '', /per-job and per-day limits are not set/);
@@ -106,8 +110,15 @@ await provesAsync({ ...C, id: 'v6875.gate8.a_hub_job_on_today_with_its_result_ca
     await act(async () => { queue.mirror({ id: 'hub-j1', kind: 'hub', title: 'Hub job: Countdown page', state: 'waiting-on-you', progress: 'Waiting on you: the crew has a result for you to accept or send back.', result: 'A countdown page, saved as index.html.', createdAt: Date.now(), hub: { jobId: 'j1' } }); await settle(); });
     assert.match(row().querySelector('[data-tai-job-hub-result]')?.textContent ?? row().textContent ?? '', /The result \(waiting for your decision\)/, 'the result card, and it is not called done');
     await act(async () => { queue.mirror({ id: 'hub-j1', kind: 'hub', title: 'Hub job: Countdown page', state: 'done', progress: 'Accepted by you.', result: 'A countdown page, saved as index.html.', createdAt: Date.now(), hub: { jobId: 'j1' } }); await settle(); });
-    assert.equal(row().getAttribute('data-state'), 'done'); assert.match(row().textContent ?? '', /The result \(accepted\)/);
-    assert.equal(row().querySelector('[data-tai-job-stop-hub]'), null, 'nothing to stop once it is accepted'); assert.ok(row().querySelector('[data-tai-job-open-hub]'));
+    /* v6.8.8 U1 (item 2, Ty's decision): once Ty accepts it, the job leaves Today's "What TAI is working on" at once. It
+       stays on the board, and Activity history (TaiJobs history) still lists it with its result card. */
+    assert.equal(row(), null, 'accepted: gone from Today at once'); assert.equal(queue.get('hub-j1')?.state, 'done', 'still on the board');
+    const h = await mount(<TaiJobs queue={queue} history />);
+    try {
+      const hrow = h.q('[data-tai-job="hub-j1"]')!;
+      assert.equal(hrow.getAttribute('data-state'), 'done'); assert.match(hrow.textContent ?? '', /The result \(accepted\)/);
+      assert.equal(hrow.querySelector('[data-tai-job-stop-hub]'), null, 'nothing to stop once it is accepted'); assert.ok(hrow.querySelector('[data-tai-job-open-hub]'));
+    } finally { await h.unmount(); }
   } finally { await m.unmount(); off(); }
 });
 

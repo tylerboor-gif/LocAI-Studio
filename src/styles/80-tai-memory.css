@@ -1,4 +1,4 @@
-/* v6.8.7.3 D2 — TAI Activity → TAI memory ("What TAI remembers", past conversations, "TAI learned"). Layout only: the
+/* v6.8.7.3 D2 — TAI Activity → TAI memory ("What TIA remembers", past conversations, "TIA learned"). Layout only: the
    cards, buttons, fields, menus and folds are the shared blocks (78-ui-blocks.css). Light and dark via the shared variables. */
 .tmem { display: grid; gap: var(--ui-gap, 14px); min-width: 0; }
 .tmem-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }

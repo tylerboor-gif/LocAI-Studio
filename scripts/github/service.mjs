@@ -55,3 +55,40 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
   request,pages,clearCache(){cache.clear();scope='';retryAt=0;},repository:REPOSITORY,
  };
 }
+
+/* ── v6.8.8 Gate A (TIA's clean-up proposals) — recent commits, READ ONLY, from this Mac's own clone ──────────────────
+   The last COMMIT_LIMIT commits on the current branch and on main (local `main`, else `origin/main`): sha, date, subject,
+   the body's first lines and the files touched. `git log` only: nothing is fetched, written or pushed, and no token is
+   used. Bounded per field and in total. */
+import {execFileSync} from 'node:child_process';
+export const COMMIT_LIMIT=100;
+const FS='\x1f',RS='\x1e';
+const firstLines=(s,n=5,max=600)=>String(s??'').split('\n').map(l=>l.trimEnd()).filter(Boolean).slice(0,n).join('\n').slice(0,max);
+/** `git log --format=%x1e%H%x1f%cI%x1f%s%x1f%b%x1f --name-only` → commits. Pure. */
+export function parseGitLog(text,{repository=REPOSITORY}={}) {
+ const out=[];
+ for(const rec of String(text??'').split(RS)){
+  const parts=rec.split(FS);if(parts.length<5)continue;
+  const [sha,date,subject,body,rest]=parts;const s=sha.trim();
+  if(!/^[a-f0-9]{40}$/.test(s)||!Number.isFinite(Date.parse(date)))continue;
+  out.push({sha:s,date:date.trim(),subject:String(subject).slice(0,300),body:firstLines(body),files:String(rest).split('\n').map(f=>f.trim()).filter(Boolean).slice(0,40).map(f=>f.slice(0,300)),url:`https://github.com/${repository}/commit/${s}`});
+ }
+ return out;
+}
+export function createCommitReader({repoRoot,exec=null,limit=COMMIT_LIMIT}={}) {
+ const git=exec??(args=>execFileSync('git',args,{cwd:repoRoot,encoding:'utf8',timeout:8000,maxBuffer:8*1024*1024,stdio:['ignore','pipe','ignore']}));
+ const tryGit=args=>{try{return git(args);}catch{return null;}};
+ const n=Math.max(1,Math.min(COMMIT_LIMIT,Number(limit)||COMMIT_LIMIT));
+ const logOf=ref=>tryGit(['log','--no-merges',`-n`,String(n),`--format=${RS}%H${FS}%cI${FS}%s${FS}%b${FS}`,'--name-only',ref,'--']);
+ return {
+  async recent(){
+   const branch=(tryGit(['rev-parse','--abbrev-ref','HEAD'])??'').trim().slice(0,200)||null;
+   const main=['main','origin/main'].find(r=>tryGit(['rev-parse','--verify','--quiet',`${r}^{commit}`])!=null)??null;
+   const seen=new Map();
+   for(const ref of ['HEAD',...(main?[main]:[])]){const t=logOf(ref);if(t==null)continue;for(const c of parseGitLog(t))if(!seen.has(c.sha))seen.set(c.sha,c);}
+   if(!seen.size&&tryGit(['rev-parse','--git-dir'])==null)throw new GitHubFault('offline',503);
+   const commits=[...seen.values()].sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).slice(0,2*n);
+   return {branch,main,commits};
+  },
+ };
+}

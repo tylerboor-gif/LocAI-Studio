@@ -39,10 +39,11 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switc
   await settle();
   const lens = () => r.root.find((n) => n.props?.role === "radiogroup" && n.props?.["aria-label"] === "Lens");
   const tabs = () => r.root.findAll((n) => n.type === "button" && n.props?.role === "tab").map((b) => text(b));
-  assert.equal(lens().findAll((n) => n.props?.["aria-checked"] === true).map(text)[0], "TAI's models", "TAI's models is the default lens");
+  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+  assert.equal(lens().findAll((n) => n.props?.["aria-checked"] === true).map(text)[0], "TIA's models", "TIA's models is the default lens");
   assert.deepEqual(tabs(), ["Overview", "Health", "Skills", "Routing", "Turns", "Workbench"]);
   assert.ok(r.root.findAll((n) => n.props?.["data-ins-overview"] !== undefined).length, "the Overview shows");
-  assert.match(text(r.root.find((n) => n.props?.["data-ins-overview"] !== undefined)), /How is TAI doing\?/, "before any data: one card explaining a check-up");
+  assert.match(text(r.root.find((n) => n.props?.["data-ins-overview"] !== undefined)), /How is TIA doing\?/, "before any data: one card explaining a check-up");
   assert.ok(reads.some((u) => u.includes("/tai/insights/summary?range=7d")), "the summary is read when the lens opens");
 
   // The lens control switches to the Governor: its own tabs, without Routing and Apple probe.
@@ -56,7 +57,7 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switc
   // A deep link from elsewhere (the retired TAI Diagnostics view) opens TAI's models › Health.
   await act(async () => { requestLabView("tai-diagnostics"); });
   await settle();
-  assert.equal(lens().findAll((n) => n.props?.["aria-checked"] === true).map(text)[0], "TAI's models");
+  assert.equal(lens().findAll((n) => n.props?.["aria-checked"] === true).map(text)[0], "TIA's models");
   assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "health").length, "Health is open");
   await act(async () => r.unmount());
   setInsightsTransportForTests(null); globalThis.fetch = prevFetch;

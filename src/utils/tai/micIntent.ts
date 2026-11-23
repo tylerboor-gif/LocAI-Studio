@@ -1,6 +1,6 @@
 // ── micIntent.ts (v6.8.6 Gate E) — "use my iPhone mic", "use the Mac mic", "use the default mic" ──
 // Deterministic host handling (like navigation): the owner's words pick from the inputs LocAI Voice last listed, with the
-// camera picker's rules (a kind word, or a device's distinctive name words; several matches → TAI asks which). The choice
+// camera picker's rules (a kind word, or a device's distinctive name words; several matches → TIA asks which). The choice
 // applies the next time the microphone starts and never changes the macOS system input setting.
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { loadMicPrefs, chooseMic, listMicInputs, type MicInput } from './micPrefs';

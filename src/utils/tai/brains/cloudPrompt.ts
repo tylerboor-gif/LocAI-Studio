@@ -20,7 +20,7 @@ export const CLOUD_PROMPT_BUDGET_CHARS = 24000;
 export const IMAGE_TEXT_PREFIX = 'Here is text read from an image I gave you';
 /** TAI's spoken bridge lines (Gate C). They are delivery, not content, and are not sent back to a model. */
 export const BRIDGE_LINES: Readonly<Record<CloudLane | 'shortcut', readonly string[]>> = Object.freeze({
-  'apple-cloud': ['Let me think on that one.', 'Give me a sec, thinking deeper.', 'Let me think that through.'],
+  'apple-cloud': ['Let me think on that one.', 'Give me a sec, thinking deeper.', 'Let me think that through.', 'Hang on, let me dig into that.', 'Let me think that one through properly.'],   // v6.8.8 Gate T (item 6): two more
   macgpt: ['Checking with MacGPT.', 'Let me ask MacGPT.', 'One moment, asking MacGPT.'],
   shortcut: ['Running that shortcut.'],
 });
@@ -61,7 +61,7 @@ export function scrubForCloud(text: string): string {
     .replace(/\blook-[a-f0-9]{8,}\.jpe?g\b/gi, '[capture omitted]');
 }
 const stripBridge = (text: string) => { let t = text.trimStart(); for (const b of ALL_BRIDGES) if (t.startsWith(b)) t = t.slice(b.length).trimStart(); return t; };
-const line = (t: TaiTurnV1) => t.role === 'user' ? `Owner: ${scrubForCloud(t.text)}` : `TAI: ${scrubForCloud(stripBridge(t.generatedText))}`;
+const line = (t: TaiTurnV1) => t.role === 'user' ? `Ty: ${scrubForCloud(t.text)}` : `TIA: ${scrubForCloud(stripBridge(t.generatedText))}`;
 
 export function buildCloudPrompt(input: CloudPromptInput): CloudPrompt {
   const budget = input.budgetChars ?? CLOUD_PROMPT_BUDGET_CHARS;
@@ -77,10 +77,10 @@ export function buildCloudPrompt(input: CloudPromptInput): CloudPrompt {
     const convo = eligible.slice(dropped).map(line).join('\n');
     return [
       scrubForCloud(input.persona.trim()),
-      memory ? `What TAI remembers about the owner (recalled for this turn; use only if relevant):\n${scrubForCloud(memory)}` : '',
+      memory ? `What TIA remembers about Ty (recalled for this turn; use only if relevant):\n${scrubForCloud(memory)}` : '',
       convo ? `The conversation so far:\n${convo}` : '',
-      `The owner says now:\n${scrubForCloud(input.turn.trim())}`,
-      'Reply as TAI, in plain sentences that will be spoken aloud. No lists, headings or markup.',
+      `Ty says now:\n${scrubForCloud(input.turn.trim())}`,
+      'Reply as TIA, in plain sentences that will be spoken aloud. No lists, headings or markup.',
     ].filter(Boolean).join('\n\n');
   };
   let text = compose();

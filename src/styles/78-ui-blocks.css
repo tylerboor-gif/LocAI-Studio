@@ -171,6 +171,12 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-setting-label { display: block; font-size: 13.5px; font-weight: 580; color: var(--text); }
 .ui-setting-help { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-dim); max-width: 62ch; }
 .ui-setting-control { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+/* v6.8.8 K2 (item 9): chips on a line under the label; help and a row's own notes at the row's full width */
+.ui-setting-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; min-width: 0; }
+.ui-setting-wide { flex: 1 1 100%; min-width: 0; }
+.ui-setting-help.ui-setting-wide { margin: 0; max-width: none; overflow-wrap: anywhere; }
+.ui-setting-more { display: grid; gap: 6px; }
+.ui-setting-more > .ui-note, .ui-setting-more > p { margin: 0; }
 
 
 /* ── Readout ─────────────────────────────────────────────────────────────── */
@@ -210,7 +216,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .desk-outline.is-unsure { stroke-dasharray: 6 5; }
 .desk-outline.is-selected { stroke-width: 4; stroke: #ffd24a; }
 .desk-outline.is-quiet { opacity: 0.35; }
-/* D11: TAI is pointing this one out (desk.highlight). */
+/* D11: TIA is pointing this one out (desk.highlight). */
 .desk-outline.is-highlighted { stroke: #7dff9a; stroke-width: 5; animation: desk-highlight 0.9s ease-in-out infinite alternate; }
 @keyframes desk-highlight { from { opacity: 1; } to { opacity: 0.45; } }
 .desk-tag-label { padding: 0 8px; border-radius: var(--ui-radius-sm); background: rgba(0, 0, 0, 0.6); color: #7dff9a; font-size: 12px; line-height: 24px; }
@@ -223,12 +229,12 @@ h4.ui-surface-title { font-size: 13.5px; }
 .desk-marking { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; background: rgba(0, 0, 0, 0.25); }
 .desk-corner { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; background: var(--ui-accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 12px; }
 .desk-marking-ask { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.75); color: #fff; font-weight: 600; white-space: nowrap; }
-/* D10: TAI took a picture — a short white flash over the preview. Mini TAI on the preview leans toward the selected
-   object; one short text answer sits beside him. */
+/* D10: TIA took a picture — a short white flash over the preview. Mini TAI on the preview leans toward the selected
+   object; one short text answer sits beside her. */
 .desk-flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; animation: desk-flash 350ms ease-out forwards; }
 @keyframes desk-flash { 0% { opacity: 0.7; } 100% { opacity: 0; } }
 .tai-dock[data-tai-desk="on"] .tai-dock-orb { transform: translate(var(--tai-desk-dx, 0px), var(--tai-desk-dy, 0px)) rotate(var(--tai-desk-lean, 0deg)); transition: transform 320ms ease-out; }
-/* A copy is being carried: he holds still, ready to take it — one quiet accent ring, no motion. */
+/* A copy is being carried: she holds still, ready to take it — one quiet accent ring, no motion. */
 .tai-dock[data-tai-desk-receiving="on"] .tai-dock-orb { border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 60%, transparent), 0 0 0 7px color-mix(in srgb, var(--ui-accent) 14%, transparent); }
 .tai-desk-bubble { position: absolute; top: 0; width: max-content; max-width: 260px; margin: 0; pointer-events: auto; }
 .tai-desk-bubble[data-side="right"] { left: calc(100% + 12px); }
@@ -259,6 +265,29 @@ h4.ui-surface-title { font-size: 13.5px; }
 .replica-scan::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ui-accent); filter: drop-shadow(0 0 6px var(--ui-accent)); animation: replica-scan 0.7s ease-in-out both; }
 @keyframes replica-scan { from { top: 0; } to { top: 100%; } }
 .replica-callout { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+/* v6.8.8 D1 correction: a guided capture and the turntable are read on the preview itself. The capture block sits at the
+   top of the preview (the prompt large), the turntable line at its bottom, previous / next on the enlarged copy. Dark
+   glass with white text in both themes: they lie over a live camera picture. */
+.replica-capture, .replica-turntable { position: absolute; left: 50%; z-index: 3; transform: translateX(-50%); box-sizing: border-box; max-width: calc(100% - 16px); background: rgba(0, 0, 0, 0.74); color: #fff; text-align: center; backdrop-filter: var(--ui-blur); }
+.replica-capture { top: 8px; width: max-content; padding: 8px 18px 10px; border-radius: var(--ui-radius-sm); }
+.replica-capture p { margin: 0; }
+.replica-capture-started { font-size: 12px; opacity: 0.85; }
+.replica-capture-prompt { font-size: clamp(20px, 2.6vw, 34px); line-height: 1.15; font-weight: 700; text-wrap: balance; }
+.replica-capture-dots { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.replica-capture-why { margin-top: 4px; min-height: 1.3em; font-size: 13px; opacity: 0.9; }
+.replica-turntable { bottom: 8px; display: flex; align-items: center; gap: 10px; padding: 4px 12px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+.replica-turntable-done { font-weight: 700; }
+.replica-turntable .ui-button, .replica-step { pointer-events: auto; }
+.replica-dots { display: inline-flex; gap: 5px; align-items: center; }
+.replica-dot { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid #fff; opacity: 0.55; }
+.replica-dot.is-filled { background: #fff; opacity: 1; }
+.replica-turntable .replica-dot.is-filled { opacity: 0.55; }
+.replica-turntable .replica-dot.is-current { opacity: 1; box-shadow: 0 0 0 2px var(--ui-accent); }
+.replica-step { position: absolute; top: 50%; transform: translateY(-50%); min-width: 34px; font-size: 22px; line-height: 1; background: rgba(0, 0, 0, 0.6); color: #fff; }
+.replica-step-previous { left: 4px; }
+.replica-step-next { right: 4px; }
+/* While a capture is on, the hand and the object show through the enlarged copy. */
+.replica[data-replica-capturing="yes"] .replica-image { opacity: 0.55; }
 .replica-loupe { position: absolute; aspect-ratio: 1; transform: translate(-50%, -110%); overflow: hidden; border-radius: 50%; border: 2px solid var(--ui-accent); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); }
 .replica-loupe img { position: absolute; max-width: none; user-select: none; }
 /* The shelf: where it and each slot sit comes from replicaShelf.ts (the same numbers the hand test uses), set inline. */
@@ -291,6 +320,10 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-list-row:first-child { border-top: 0; }
 .ui-list-title { font-size: 13.5px; font-weight: 580; }
 .ui-list-meta { font-size: 12px; color: var(--text-dim); }
+/* v6.8.8 Gate T: a row's buttons side by side (a voice's Play and Use), and a list's credits shown open (no fold). */
+.ui-row-actions { display: inline-flex; align-items: center; gap: 6px; }
+.ui-credits { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--ui-glass-border); }
+.ui-credits p { margin: 0; }
 .ui-note { font-size: 12.5px; line-height: 1.45; color: var(--text-dim); margin: 6px 0 0; }
 .ui-alert { padding: 9px 12px; border-radius: var(--ui-radius-sm); font-size: 13px; background: var(--red-bg); color: var(--red); border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); }
 .ui-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13px; }
@@ -395,7 +428,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .tai-live-thumb img { display: block; width: 100%; height: auto; }
 .tai-live-thumb:focus-visible { outline: none; box-shadow: var(--ui-focus); }
 .tai-live-caption { margin: 0; font-size: 12px; line-height: 1.35; }
-/* v6.8.7.1.3 (Ty): on the full stage, TAI's summary display floats just above the running transcript, on its left edge.
+/* v6.8.7.1.3 (Ty): on the full stage, TIA's summary display floats just above the running transcript, on its left edge.
    The transcript (.tai-streamer) sits at bottom 32px with height min(clamp(120px, 22vh, 220px), 55%); the popover's
    bottom is that plus an 8px gap, in the same containing block, so the two never overlap. */
 .tai-panel[data-taui] .taui-live-pop { position: absolute; left: 12px; bottom: calc(40px + min(clamp(120px, 22vh, 220px), 55%)); z-index: 2; width: min(70%, 18rem); max-height: 45%; overflow: auto; pointer-events: auto; }
@@ -488,6 +521,25 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-tab.is-selected, .ui-segment.is-selected { color: var(--text); background: color-mix(in srgb, var(--ui-accent) 16%, var(--bg2)); border-color: color-mix(in srgb, var(--ui-accent) 55%, transparent); }
 .ui-segmented { gap: 0; padding: 2px; width: fit-content; border-radius: 999px; background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid var(--ui-glass-border); }
 .ui-segment.is-selected { background: var(--ui-glass-1); border-color: var(--ui-glass-border); box-shadow: inset 0 1px 0 var(--ui-glass-edge), 0 1px 2px rgba(0, 0, 0, 0.12); }
+/* v6.8.8 Gate C — Segmented `fill`: equal parts on one line at the column's width (the rail's LocAI Source look,
+   .locai-card--rail .locai-src in 42-v6669.css). A label too long for its part ends in an ellipsis instead of wrapping. */
+.ui-segmented.is-fill { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; flex-wrap: nowrap; gap: 2px; border-radius: 10px;
+  border-color: color-mix(in srgb, var(--border) 80%, transparent); background: color-mix(in srgb, var(--bg-panel) 55%, transparent); }
+.ui-segmented.is-fill .ui-segment { min-width: 0; min-height: 28px; padding: 5px 4px; border-radius: 8px; font-size: 11.5px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-segmented.is-fill .ui-segment.is-selected { box-shadow: none; border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel)); }
+.ui-segmented.is-fill .ui-segment.is-selected[data-segment="off"] { border-color: var(--border); background: var(--bg-panel); }
+/* v6.8.8 P1b (item 5) — Segmented for a choice of many in the rail (the working mode: Auto and six states).
+   `columns` (is-grid): the fill look as an even grid, that many equal cells a row (seven choices at 4 are 4 + 3) in place
+   of one line that seven labels cannot share. In a SettingRow a fill Segmented takes the row's full width under its label.
+   `mark` (is-marked): a second, quieter mark that is not the selection: a dashed edge and a dot, no fill.
+   `disabled` (is-disabled): the choice is shown, muted, and cannot be changed. */
+.ui-segmented.is-fill.is-grid { grid-auto-flow: row; grid-template-columns: repeat(var(--ui-segmented-columns, 4), minmax(0, 1fr)); }
+.ui-setting-control:has(> .ui-segmented.is-fill) { flex: 1 1 100%; }
+.ui-segment.is-marked { position: relative; }
+.ui-segment.is-marked:not(.is-selected) { border: 1px dashed color-mix(in srgb, var(--text) 50%, transparent); color: var(--text); }
+.ui-segment.is-marked::after { content: ""; position: absolute; top: 3px; right: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.ui-segmented.is-disabled .ui-segment { opacity: 0.55; cursor: not-allowed; }
+.ui-segmented.is-disabled .ui-segment:not(.is-selected):hover { color: var(--text-dim); background: transparent; }
 
 /* One-time ease-in; nothing loops. Reduced motion: drawn in place, no movement. */
 @media (prefers-reduced-motion: no-preference) {

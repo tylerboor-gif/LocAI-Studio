@@ -80,12 +80,12 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   async function syncListener() {
     if (state.enabled && !state.loadError && !server) {
       server = createServer((req, res) => void handleRemote(req, res));
-      await new Promise((resolve) => { server.once('error', (e) => { log(`[remote] could not listen on 127.0.0.1:${port}: ${e.message}`); server = null; listening = false; resolve(); }); server.listen(port, '127.0.0.1', () => { listening = true; log(`[remote] Remote TAI listening on 127.0.0.1:${port} (tailnet only, through Tailscale Serve)`); resolve(); }); });
+      await new Promise((resolve) => { server.once('error', (e) => { log(`[remote] could not listen on 127.0.0.1:${port}: ${e.message}`); server = null; listening = false; resolve(); }); server.listen(port, '127.0.0.1', () => { listening = true; log(`[remote] Remote TIA listening on 127.0.0.1:${port} (tailnet only, through Tailscale Serve)`); resolve(); }); });
     } else if ((!state.enabled || state.loadError) && server) {
       const s = server; server = null; listening = false;
       await new Promise((resolve) => { s.close(() => resolve()); s.closeAllConnections?.(); });
       for (const w of [...inboxWaiters]) w(null); for (const w of [...stopWaiters]) w();
-      log('[remote] Remote TAI stopped listening');
+      log('[remote] Remote TIA stopped listening');
     }
   }
   async function setEnabled(on, why) {
@@ -105,9 +105,9 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   function authorize(req, route) {
     const h = req.headers;
     if (!state.enabled) return no(503, 'off', 'Remote access is off.');
-    if (!REMOTE_ROUTES.includes(route)) return no(404, 'not-allowed', 'Not part of Remote TAI.');
+    if (!REMOTE_ROUTES.includes(route)) return no(404, 'not-allowed', 'Not part of Remote TIA.');
     const login = String(h['tailscale-user-login'] ?? '').toLowerCase();
-    if (!state.ownerLogin || !login || login !== state.ownerLogin) return no(403, 'identity', 'Only the owner’s tailnet identity can use Remote TAI.');
+    if (!state.ownerLogin || !login || login !== state.ownerLogin) return no(403, 'identity', 'Only the owner’s tailnet identity can use Remote TIA.');
     if (h['tailscale-funnel-request'] !== undefined) return no(403, 'funnel', 'Public (Funnel) requests are refused.');
     if (h.origin !== undefined) { let o; try { o = new URL(String(h.origin)); } catch { return no(403, 'origin', 'Malformed Origin.'); } if (o.host.toLowerCase() !== String(h.host ?? '').toLowerCase()) return no(403, 'origin', 'Cross-site request refused.'); }
     if (NO_DEVICE_ROUTES.has(route)) return { ok: true, device: null };
@@ -115,7 +115,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     if (!m) return no(401, 'device', 'This device is not paired.');
     const hash = sha(m[1]), d = state.devices.find((x) => sameHash(x.tokenHash, hash));
     if (!d) return no(401, 'device', 'This device is not paired.');
-    if (d.revokedAt) return no(401, 'revoked', 'This device was removed from Remote TAI.');
+    if (d.revokedAt) return no(401, 'revoked', 'This device was removed from Remote TIA.');
     if (limited(`d:${d.id}`, 120)) return no(429, 'rate', 'Too many requests; wait a minute.');
     if (now() - (d.lastSeenAt ?? 0) > 30_000) { d.lastSeenAt = now(); save(); }
     return { ok: true, device: d };
@@ -134,7 +134,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, ...SECURITY_HEADERS, ...(type.startsWith('text/html') ? { 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } : {}) }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
     let url; try { url = new URL(req.url || '/', 'http://remote.invalid'); } catch { return send(400, { error: 'Bad request.' }); }
     const path = url.pathname.replace(/\/{2,}/g, '/'), route = `${req.method} ${path}`;
-    if (url.pathname !== path || path.includes('..') || path.includes('%')) { audit('refused', { route: 'malformed', reason: 'path' }); return send(404, { error: 'Not part of Remote TAI.' }); }
+    if (url.pathname !== path || path.includes('..') || path.includes('%')) { audit('refused', { route: 'malformed', reason: 'path' }); return send(404, { error: 'Not part of Remote TIA.' }); }
     const gate = authorize(req, route);
     if (!gate.ok) { audit('refused', { route: REMOTE_ROUTES.includes(route) ? route : 'other', reason: gate.reason }); return send(gate.code, { error: gate.error, reason: gate.reason }); }
     const d = gate.device;
@@ -159,8 +159,8 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       case 'POST /remote/api/say': {
         const text = clean(body.text, MAX_TEXT);
         if (!text) return send(422, { error: 'Nothing to send.' });
-        if (!relayOnline()) return send(503, { error: 'LocAI is not open on the Mac, so TAI cannot answer. Open LocAI there (the Mac mini keeps it running).', reason: 'mac-offline' });
-        if ([...turns.values()].filter((t) => t.status === 'queued' || t.status === 'running').length >= 3) return send(429, { error: 'TAI is still working on your earlier messages.' });
+        if (!relayOnline()) return send(503, { error: 'LocAI is not open on the Mac, so TIA cannot answer. Open LocAI there (the Mac mini keeps it running).', reason: 'mac-offline' });
+        if ([...turns.values()].filter((t) => t.status === 'queued' || t.status === 'running').length >= 3) return send(429, { error: 'TIA is still working on your earlier messages.' });
         const t = queueTurn(d, text, 'page');
         return send(202, { id: t.id, status: t.status });
       }
@@ -197,23 +197,23 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
         // answers "Waiting for your approval in TAI" with a link to the Remote TAI page: never approved here.
         const link0 = linkFor(req, null);
         if (limited(`ask:${d.id}`, 20, 10 * 60_000)) return send(429, { status: 'rate', reply: 'Too many Ask TAI requests in ten minutes; try again shortly.', link: link0 });
-        if (body.ping === true) { lastPing = { at: now(), device: d.name }; audit('ask-ping', { device: d.id }); return send(200, { status: 'ping', reply: relayOnline() ? 'TAI here. Your Ask TAI shortcut reached your Mac.' : 'Your Ask TAI shortcut reached your Mac, but LocAI is not open there, so TAI cannot answer yet.', macReady: relayOnline(), link: link0 }); }
+        if (body.ping === true) { lastPing = { at: now(), device: d.name }; audit('ask-ping', { device: d.id }); return send(200, { status: 'ping', reply: relayOnline() ? 'TIA here. Your Ask TAI shortcut reached your Mac.' : 'Your Ask TAI shortcut reached your Mac, but LocAI is not open there, so TIA cannot answer yet.', macReady: relayOnline(), link: link0 }); }
         const text = clean(body.text ?? body.question ?? body.input, MAX_TEXT);
         if (!text) return send(422, { status: 'empty', reply: 'Ask TAI got no words. Dictate or type a question.', link: link0 });
         const key = typeof body.requestId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(body.requestId) ? `${d.id}:${body.requestId}` : null;
         for (const [k, v] of nonces) if (now() - v.at > NONCE_TTL_MS) nonces.delete(k);
         let t = key && nonces.has(key) ? turns.get(nonces.get(key).turnId) : null;
         if (!t) {
-          if (!relayOnline()) return send(503, { status: 'mac-offline', reply: 'LocAI is not open on your Mac, so TAI cannot answer. Open LocAI there and ask again.', link: link0 });
-          if ([...turns.values()].filter((x) => x.status === 'queued' || x.status === 'running').length >= 3) return send(429, { status: 'busy', reply: 'TAI is still working on earlier messages. Ask again in a moment.', link: link0 });
+          if (!relayOnline()) return send(503, { status: 'mac-offline', reply: 'LocAI is not open on your Mac, so TIA cannot answer. Open LocAI there and ask again.', link: link0 });
+          if ([...turns.values()].filter((x) => x.status === 'queued' || x.status === 'running').length >= 3) return send(429, { status: 'busy', reply: 'TIA is still working on earlier messages. Ask again in a moment.', link: link0 });
           t = queueTurn(d, text, 'ask'); if (key) nonces.set(key, { turnId: t.id, at: now() });
         }
         const end = now() + Math.min(ASK_WAIT_MS, Math.max(1000, Number(body.waitMs) || ASK_WAIT_MS));
         while ((t.status === 'queued' || t.status === 'running') && !pendingApprovalFor(t.id) && now() < end && state.enabled) await new Promise((r) => setTimeout(r, 200));
         const link = linkFor(req, t.id), pend = pendingApprovalFor(t.id);
-        if (pend) return send(200, { status: 'waiting-approval', reply: `Waiting for your approval in TAI: ${pend.title}. Open the link to approve or decline.`, link, approval: { title: pend.title, summary: pend.summary } });
-        if (t.status === 'queued' || t.status === 'running') return send(200, { status: 'working', reply: 'TAI is still working on it. Open the link for the full answer.', link });
-        if (t.status !== 'answered') return send(200, { status: t.status, reply: t.reason || 'TAI could not answer that.', link });
+        if (pend) return send(200, { status: 'waiting-approval', reply: `Waiting for your approval in TIA: ${pend.title}. Open the link to approve or decline.`, link, approval: { title: pend.title, summary: pend.summary } });
+        if (t.status === 'queued' || t.status === 'running') return send(200, { status: 'working', reply: 'TIA is still working on it. Open the link for the full answer.', link });
+        if (t.status !== 'answered') return send(200, { status: t.status, reply: t.reason || 'TIA could not answer that.', link });
         const short = shortReply(t.reply);
         return send(200, { status: 'answered', reply: short.text + (short.cut ? ' (The full answer is in the link.)' : ''), full: short.cut, link });
       }
@@ -225,7 +225,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       }
       case 'GET /remote/api/notices': return send(200, { notices: triggers ? triggers.notices('remote').map(({ id, name, at, headline, text }) => ({ id, name, at, headline, text })) : [] });
       case 'POST /remote/api/kill': send(200, { ok: true, enabled: false }); await setEnabled(false, 'kill'); return;
-      default: return send(404, { error: 'Not part of Remote TAI.' });
+      default: return send(404, { error: 'Not part of Remote TIA.' });
     }
   }
   /** Queue one remote turn for the Mac relay (the page's Send and the Ask TAI shortcut share this). */
@@ -251,7 +251,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const dev = state.devices.find((x) => x.id === id);
     if (!dev) return [404, { error: 'No such device.' }];
     if (!dev.revokedAt) { dev.revokedAt = now(); save(); audit('revoked', { device: id, by }); }
-    cancelDeviceWork(id, 'This device was removed from Remote TAI.');
+    cancelDeviceWork(id, 'This device was removed from Remote TIA.');
     for (const a of approvals.values()) if (a.deviceId === id && !a.decision) settleApproval(a, false, 'device removed');
     return [200, { ok: true, device: publicDevice(dev) }];
   }
@@ -282,7 +282,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       if (body.ownerLogin !== undefined) { const l = String(body.ownerLogin ?? '').trim().toLowerCase(); if (l && !LOGIN.test(l)) { json(422, { error: 'Enter the Tailscale login you sign in with (name@domain).' }); return true; } state = { ...state, ownerLogin: l || null }; if (!state.ownerLogin && state.enabled) await setEnabled(false, 'no-owner'); save(); }
       if (typeof body.lookSenses === 'boolean') { state = { ...state, lookSenses: body.lookSenses }; save(); audit('look-senses', { reason: String(body.lookSenses) }); }
       if (typeof body.enabled === 'boolean') {
-        if (body.enabled && !state.ownerLogin) { json(409, { error: 'Enter your Tailscale login first: only that identity can use Remote TAI.' }); return true; }
+        if (body.enabled && !state.ownerLogin) { json(409, { error: 'Enter your Tailscale login first: only that identity can use Remote TIA.' }); return true; }
         if (body.enabled && state.loadError) { json(409, { error: state.loadError }); return true; }
         await setEnabled(body.enabled, 'owner');
         if (body.enabled && !listening) { json(503, { error: `LocAI could not listen on 127.0.0.1:${port}.`, ...view() }); return true; }

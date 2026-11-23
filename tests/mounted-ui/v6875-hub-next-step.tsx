@@ -53,7 +53,9 @@ await provesAsync({ claim: 'v6875b.one_next_step', id: 'v6875.gate3b.go_says_wha
   const m = await mount([j, other]);
   try {
     assert.equal(document.querySelector('[data-job-status-sentence]')?.textContent, 'Plan ready · waiting for your Go');
-    await click([...m.host.querySelectorAll('[data-need]')].find(c => c.getAttribute('data-need-job') === j.id)!); await settle();
+    /* v6.8.8 Gate 0 (issue 31): another job's chip is not on the open job's row; its yellow card in the job list opens it. */
+    const card = [...m.host.querySelectorAll('.hub-jobs [data-job-needs-you]')].find(r => r.querySelector('.hub-job-name')!.textContent === j.name) as HTMLElement;
+    assert.ok(card, 'the job is marked in the list'); await act(async () => card.click()); await settle();
     const go = m.host.querySelector('[data-mission-actions] [data-primary-action="go"]')!;
     assert.match(go.textContent!, /^Go · est \$\d+\.\d\d$/, `the button says what the status says, with the plan estimate (got "${go.textContent}")`);
     assert.doesNotMatch(m.host.textContent!, /Approve & run/);
@@ -63,7 +65,8 @@ await provesAsync({ claim: 'v6875b.one_next_step', id: 'v6875.gate3b.go_says_wha
     assert.ok(m.rail.querySelector('[data-jp-primary] .is-next [data-primary-action="go"]'), 'the rail\'s copy is the same step');
     const chips = [...m.host.querySelectorAll('[data-need]')];
     const selected = [j, other].find(x => x.name === (document.querySelector('.mc-job-title') as HTMLInputElement).value)!;
-    assert.equal(chips.length, 2, 'both plans wait for Go');
+    assert.equal(chips.length, 1, 'the open job\'s row carries only its own chip');
+    assert.equal(m.host.querySelectorAll('.hub-jobs [data-job-needs-you]').length, 2, 'both plans wait for Go: both are marked in the job list');
     assert.deepEqual(chips.filter(c => c.hasAttribute('data-need-next')).map(c => [c.getAttribute('data-need-job'), c.getAttribute('data-need')]), [[selected.id, 'plan']], 'the matching "Needs you" chip pulses too, only for the selected job');
     await click(go);
     await settle();

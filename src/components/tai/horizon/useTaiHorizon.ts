@@ -42,7 +42,7 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
     if (!present) return;
     horizon.publish({ mode: o.mode, state: horizonStateFor(o.runtime.state, o.ambient), micOn: o.runtime.micOn, reduced: o.reduced, settings: o.settings });
     const detach = horizon.attach({
-      // v6.8.5.3 Gate E: no presentation clip on the neural core (the camera iris is retired; TAI himself is the lens).
+      // v6.8.5.3 Gate E: no presentation clip on the neural core (the camera iris is retired; TIA herself is the lens).
       anchor: () => {
         if (!o.host.isConnected) return null;
         const r = o.host.getBoundingClientRect();
@@ -85,7 +85,7 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
   useEffect(() => {
     const el = o.dockEl ?? o.dockRef.current;
     if (!present || o.mode !== 'minimized' || !el) return;
-    try { const ring = new DockRing(el); return () => ring.dispose(); } catch { setFault('Mini horizon unavailable; neural TAI remains usable.'); }
+    try { const ring = new DockRing(el); return () => ring.dispose(); } catch { setFault('Mini horizon unavailable; neural TIA remains usable.'); }
   }, [present, o.mode, o.dockRef, o.dockEl]);
 
   // Real playback receipts → marks. Fixture dialogue is not speech and emits none.

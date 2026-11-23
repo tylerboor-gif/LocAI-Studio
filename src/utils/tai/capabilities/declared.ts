@@ -60,11 +60,11 @@ const titleStart: DuplicateKeySpec = { fields: ['title', 'start'], windowMs: DAY
 
 export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freeze([
   // ── host rules (deterministic, the model never runs them) ──
-  { id: 'nav.open', title: 'Open a LocAI destination', description: 'Opens Projects, Gallery, Hub or another LocAI destination when the owner asks.', method: 'host-rule',
+  { id: 'nav.open', title: 'Open a LocAI destination', description: 'Opens Projects, Gallery, Hub or another LocAI destination when Ty asks.', method: 'host-rule',
     binding: { handler: 'nav.open' }, inputs: { type: 'object', fields: [{ name: 'destination', kind: 'string', required: true, description: 'Destination id.' }] }, outputs: { type: 'text', maxChars: 200 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'host', check: 'navigator' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'capability' },
-  { id: 'mic.choose', title: 'Choose TAI’s microphone', description: 'Uses the microphone the owner names from the next time the mic starts. The Mac’s own input setting is not changed.', method: 'host-rule',
+  { id: 'mic.choose', title: 'Choose TIA’s microphone', description: 'Uses the microphone Ty names from the next time the mic starts. The Mac’s own input setting is not changed.', method: 'host-rule',
     binding: { handler: 'mic.choose' }, inputs: { type: 'object', fields: [{ name: 'uid', kind: 'string', required: false, description: 'Input uid, or empty for the system default.' }] }, outputs: { type: 'text', maxChars: 300 },
     effect: 'configure', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Say “use the default mic”.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'capability' },
@@ -73,7 +73,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'shortcuts' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'not-switchable' },
   // ── scribe and minutes (v6.8.6.1) ──
-  { id: 'scribe.start', title: 'Take minutes', description: 'Starts scribe mode: TAI listens without talking until the owner says “that’s a wrap”.', method: 'host-rule',
+  { id: 'scribe.start', title: 'Take minutes', description: 'Starts scribe mode: TIA listens without talking until Ty says “that’s a wrap”.', method: 'host-rule',
     binding: { handler: 'scribe.start' }, inputs: { type: 'object', fields: [{ name: 'title', kind: 'string', required: false, description: 'Meeting title.', maxChars: 120 }] }, outputs: { type: 'text', maxChars: 300 },
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Say “cancel minutes”, then “yes, discard”.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'capability' },
@@ -110,8 +110,8 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     outputs: { type: 'object', fields: [{ name: 'eventId', kind: 'string', required: false, description: 'The created event.' }] }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' },
     modelCallable: false, verification: calendarCreateVerify, duplicateKey: titleStart, undo: { kind: 'capability', capabilityId: 'sense.calendar.delete-created' }, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'calendar', permissionKey: 'calendar' }, consentFrom: { kind: 'card', card: 'the calendar preview card (per-use grant bound to the previewed fields)' }, defaultChoice: 'ask', switchFrom: 'capability' },
-  { id: 'sense.calendar.delete-created', title: 'Delete an event TAI added', description: 'Deletes one event that TAI created, after you confirm.', method: 'native-sense',
-    binding: { app: 'senses', module: 'calendar', op: 'deleteCreated', handler: 'sense.calendar.delete-created' }, inputs: { type: 'object', fields: [{ name: 'eventId', kind: 'string', required: true, description: 'An event TAI created.' }] }, outputs: { type: 'none' },
+  { id: 'sense.calendar.delete-created', title: 'Delete an event TIA added', description: 'Deletes one event that TIA created, after you confirm.', method: 'native-sense',
+    binding: { app: 'senses', module: 'calendar', op: 'deleteCreated', handler: 'sense.calendar.delete-created' }, inputs: { type: 'object', fields: [{ name: 'eventId', kind: 'string', required: true, description: 'An event TIA created.' }] }, outputs: { type: 'none' },
     effect: 'delete', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'calendar', permissionKey: 'calendar' }, consentFrom: { kind: 'card', card: 'a per-use grant bound to that event' }, switchFrom: 'not-switchable' },
   { id: 'sense.spotlight.search', title: 'Find files', description: 'Finds files by name in the folders you chose (names and details only; contents are never read).', method: 'native-sense',
@@ -119,7 +119,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'spotlight' }, consentFrom: { kind: 'ledger', id: 'spotlight', needsScopes: true }, switchFrom: 'capability' },
   // v6.8.6.4 Gate 7: the first readers, read only (nothing is created, completed, sent, moved, marked or deleted).
-  { id: 'sense.reminders.read', title: 'Read your reminders', description: 'Reads your open reminders on this Mac: everything, what is overdue, or what is due today. All lists unless the owner left some out.', method: 'native-sense',
+  { id: 'sense.reminders.read', title: 'Read your reminders', description: 'Reads your open reminders on this Mac: everything, what is overdue, or what is due today. All lists unless Ty left some out.', method: 'native-sense',
     binding: { app: 'senses', module: 'reminders', op: 'read', handler: 'sense.reminders.read' },
     inputs: { type: 'object', fields: [{ name: 'scope', kind: 'enum', required: false, description: 'all, overdue or today. Default all.', choices: ['all', 'overdue', 'today'] }] },
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
@@ -130,9 +130,9 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'The name asked about.', maxChars: 80 }] },
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'contacts', permissionKey: 'contacts' }, consentFrom: { kind: 'ledger', id: 'contacts-read' }, switchFrom: 'capability' },
-  { id: 'sense.mail.read', title: 'Read your Mail', description: 'Recent or unread messages, or a search by sender or subject, in the Mail accounts the owner switched on (sender, subject and date only).', method: 'native-sense',
+  { id: 'sense.mail.read', title: 'Read your Mail', description: 'Recent or unread messages, or a search by sender or subject, in the Mail accounts Ty switched on (sender, subject and date only).', method: 'native-sense',
     binding: { app: 'senses', module: 'mail', op: 'list', handler: 'sense.mail.read' },
-    inputs: { type: 'object', fields: [{ name: 'mode', kind: 'enum', required: false, description: 'recent, unread or search.', choices: ['recent', 'unread', 'search'] }, { name: 'sender', kind: 'string', required: false, description: 'Words in the sender.', maxChars: 80 }, { name: 'subject', kind: 'string', required: false, description: 'Words in the subject.', maxChars: 80 }, { name: 'kind', kind: 'enum', required: false, description: 'Read only this account kind (icloud or gmail), when the owner asked about one.', choices: ['icloud', 'gmail'] }, { name: 'since', kind: 'string', required: false, description: 'Only messages received at or after this ISO time (a date-scoped read such as today).', maxChars: 40 }, { name: 'until', kind: 'string', required: false, description: 'Only messages received at or before this ISO time.', maxChars: 40 }] },
+    inputs: { type: 'object', fields: [{ name: 'mode', kind: 'enum', required: false, description: 'recent, unread or search.', choices: ['recent', 'unread', 'search'] }, { name: 'sender', kind: 'string', required: false, description: 'Words in the sender.', maxChars: 80 }, { name: 'subject', kind: 'string', required: false, description: 'Words in the subject.', maxChars: 80 }, { name: 'kind', kind: 'enum', required: false, description: 'Read only this account kind (icloud or gmail), when Ty asked about one.', choices: ['icloud', 'gmail'] }, { name: 'since', kind: 'string', required: false, description: 'Only messages received at or after this ISO time (a date-scoped read such as today).', maxChars: 40 }, { name: 'until', kind: 'string', required: false, description: 'Only messages received at or before this ISO time.', maxChars: 40 }] },
     // Mail is never a model tool in this build: message text is untrusted data (Gate 7), so only the host reads it.
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'mail' }, consentFrom: { kind: 'ledger', id: 'mail-read' }, switchFrom: 'capability' },
@@ -141,21 +141,21 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     inputs: { type: 'object', fields: [{ name: 'ref', kind: 'string', required: true, description: 'A message from a mail read.', maxChars: 80 }] },
     outputs: { type: 'text', maxChars: 600 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'mail' }, consentFrom: { kind: 'ledger', id: 'mail-read' }, switchFrom: 'not-switchable' },
-  { id: 'sense.look', title: 'Look at your screen or camera', description: 'One capture you asked for and confirmed, read on this Mac and discarded after TAI answers.', method: 'native-sense',
+  { id: 'sense.look', title: 'Look at your screen or camera', description: 'One capture you asked for and confirmed, read on this Mac and discarded after TIA answers.', method: 'native-sense',
     binding: { app: 'senses', module: 'imageSource', op: 'look', handler: 'sense.look' }, inputs: { type: 'object', fields: [{ name: 'source', kind: 'enum', required: true, description: 'screen or camera', choices: ['screen', 'camera'] }] }, outputs: { type: 'file', mime: 'image/jpeg' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'imageSource' }, consentFrom: { kind: 'card', card: 'the look confirmation (asked every time)' }, switchFrom: 'capability' },
   // v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and the owner's switch is on. Taken by LocAI for the owner's
   // turn (senses/deskLook.ts), never by a model's own call; the picture reaches only the on-device model that sees.
-  { id: 'sense.desk.look', title: 'Look at your desk', description: 'While the Desk Lab is on: one picture of the desk, or of one object on it, when you ask about it or hand it to TAI. Read on this Mac and discarded after TAI answers.', method: 'native-sense',
+  { id: 'sense.desk.look', title: 'Look at your desk', description: 'While the Desk Lab is on: one picture of the desk, or of one object on it, when you ask about it or hand it to TIA. Read on this Mac and discarded after TIA answers.', method: 'native-sense',
     binding: { app: 'senses', module: 'handPose', op: 'desk', handler: 'sense.desk.look' }, inputs: { type: 'object', fields: [{ name: 'kind', kind: 'enum', required: true, description: 'one object or the whole desk', choices: ['object', 'desk'] }] }, outputs: { type: 'file', mime: 'image/png' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
-    readinessFrom: { kind: 'native', app: 'senses', module: 'handPose' }, consentFrom: { kind: 'card', card: 'the Desk Lab’s switch “Let TAI see the desk while the Desk Lab is on”' }, switchFrom: 'not-switchable' },
-  { id: 'desk.highlight', title: 'Point out an object on your desk', description: 'While the Desk Lab is on: TAI outlines one numbered object on the camera picture. Nothing on your Mac changes.', method: 'host-rule',
+    readinessFrom: { kind: 'native', app: 'senses', module: 'handPose' }, consentFrom: { kind: 'card', card: 'the Desk Lab’s switch “Let TIA see the desk while the Desk Lab is on”' }, switchFrom: 'not-switchable' },
+  { id: 'desk.highlight', title: 'Point out an object on your desk', description: 'While the Desk Lab is on: TIA outlines one numbered object on the camera picture. Nothing on your Mac changes.', method: 'host-rule',
     binding: { handler: 'desk.highlight' }, inputs: { type: 'object', fields: [{ name: 'number', kind: 'string', required: true, description: 'The object’s number tag.', maxChars: 2 }] }, outputs: { type: 'text', maxChars: 80 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
-  { id: 'sense.language', title: 'Recognise language and names', description: 'Recognises language and names in text TAI already has (memory and routing).', method: 'native-sense',
+  { id: 'sense.language', title: 'Recognise language and names', description: 'Recognises language and names in text TIA already has (memory and routing).', method: 'native-sense',
     binding: { app: 'senses', module: 'language', op: 'entities', handler: 'sense.language' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Used inside memory and routing.' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'language' }, consentFrom: { kind: 'ledger', id: 'language' }, switchFrom: 'not-switchable' },
@@ -174,13 +174,13 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the Governor evidence preview card' }, switchFrom: 'capability' },
   // ── LocAI Browser (v6.8.7.1, Read tier): TAI's own WebKit browser. Pages load from the internet once the owner arms
   // `browser-read`; nothing is clicked, typed, sent or bought by the Read tier. The host runs it, never a model tool.
-  { id: 'browser.open', title: 'Open a web page', description: 'Opens a public web page you name in LocAI Browser, TAI’s own browser window, so you can watch it load. Read only.', method: 'native-sense',
+  { id: 'browser.open', title: 'Open a web page', description: 'Opens a public web page you name in LocAI Browser, TIA’s own browser window, so you can watch it load. Read only.', method: 'native-sense',
     binding: { app: 'browser', module: 'browser', op: 'open', handler: 'browser.open' }, inputs: { type: 'object', fields: [{ name: 'url', kind: 'string', required: true, description: 'An https address.', maxChars: 2000 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 300 },
     effect: 'read', residency: 'network-service', egress: 'The address you ask for is loaded from the internet in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
   // v6.8.7.1 Gate 3 (D3): search and fetch the way a person does, in LocAI Browser. The host runs them, never a model.
   { id: 'web.search', title: 'Search the web', description: 'Searches the web in LocAI Browser (DuckDuckGo, then Brave, Bing and Google if one is blocked) and reads the results off the page. A bot check is never attempted.', method: 'native-sense',
-    binding: { app: 'browser', module: 'browser', op: 'results', handler: 'web.search' }, inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'The owner’s own words.', maxChars: 300 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 4000 },
+    binding: { app: 'browser', module: 'browser', op: 'results', handler: 'web.search' }, inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'Ty’s own words.', maxChars: 300 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 4000 },
     effect: 'read', residency: 'network-service', egress: 'Your search words go to the search engine, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
   { id: 'web.fetch', title: 'Read web pages', description: 'Reads up to three result pages in LocAI Browser (60,000 characters each). The text stays in memory for 30 minutes; Activity keeps address, title, text hash and time.', method: 'native-sense',
@@ -191,16 +191,23 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
   // task and site. Commit steps are refused before this runs (commitRules.ts). The host runs it, never a model.
   { id: 'browser.act', title: 'Type and press on a web page', description: 'Types, presses or selects on one site in LocAI Browser for one task, after you say yes once for that task and site. Never pays, sends, posts, deletes or signs in.', method: 'native-sense',
     binding: { app: 'browser', module: 'browser', op: 'act', handler: 'browser.act' }, inputs: { type: 'object', fields: [{ name: 'kind', kind: 'enum', required: true, description: 'press, type, select or scroll', choices: ['press', 'type', 'select', 'scroll'] }, { name: 'value', kind: 'string', required: false, description: 'What to type or choose.', maxChars: 500 }] }, outputs: { type: 'text', maxChars: 300 },
-    effect: 'interact', residency: 'network-service', egress: 'What TAI types goes to that site, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
+    effect: 'interact', residency: 'network-service', egress: 'What TIA types goes to that site, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the task approval (once per task and site)' }, switchFrom: 'capability' },
+  // v6.8.8 Gate A (Block A): TIA prepares a new model's packet with her free web lookup. Read only and free; a model may
+  // ask for it (Ty said "prepare the packet for Astra"). It starts the look-up and returns at once; the result goes on
+  // the model's card in Hub › Squad › New models. Web pages must be on (browser-read), as for any lookup.
+  { id: 'prepare.model-packet', title: 'Look up a new model’s facts', description: 'Looks up a new model the Hub detected, in LocAI Browser, and fills in its facts, each with its source page. Free. Prices wait for Ty to confirm.', method: 'host-rule',
+    binding: { handler: 'prepare.model-packet' }, inputs: { type: 'object', fields: [{ name: 'model', kind: 'string', required: true, description: 'The new model’s name as Ty said it, for example GPT-6.2 Astra.', maxChars: 120 }] }, outputs: { type: 'text', maxChars: 400 },
+    effect: 'read', residency: 'network-service', egress: 'The model’s name and the facts being looked up go to the search engine, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: { declaredBy: 'code', version: '6.8.8' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
   // ── memory ──
-  { id: 'memory.recall', title: 'Recall from memory', description: 'Recalls what TAI knows about you for this turn, from TAI’s one memory on this Mac.', method: 'memory',
+  { id: 'memory.recall', title: 'Recall from memory', description: 'Recalls what TIA knows about you for this turn, from TIA’s one memory on this Mac.', method: 'memory',
     binding: { handler: 'memory.recall' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Packed into the brain’s prompt.' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
-  { id: 'memory.remember', title: 'Remember something', description: 'Saves what you ask TAI to remember to his one memory on this Mac.', method: 'memory',
+  { id: 'memory.remember', title: 'Remember something', description: 'Saves what you ask TIA to remember to her one memory on this Mac.', method: 'memory',
     binding: { handler: 'memory.remember' }, inputs: { type: 'text', maxChars: 2000 }, outputs: { type: 'none' },
-    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete it in TAI memory.' }, provenance: code,
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete it in TIA memory.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'not-switchable' },
   // ── cloud lanes (brains, not tools: never offered to a model, never in tool cards) ──
   { id: 'cloud.apple-cloud', title: 'Think harder with Apple Cloud', description: 'Sends one turn to Apple Private Cloud Compute through your “TAI Cloud” shortcut.', method: 'cloud-lane',
@@ -209,7 +216,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     readinessFrom: { kind: 'lane', lane: 'apple-cloud' }, consentFrom: { kind: 'cloud-pref', key: 'appleCloud' }, switchFrom: 'cloud-pref' },
   { id: 'cloud.macgpt', title: 'Ask ChatGPT (MacGPT)', description: 'Sends one turn to ChatGPT through Apple’s ChatGPT integration (your “TAI ChatGPT” shortcut).', method: 'cloud-lane',
     binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI ChatGPT', lane: 'macgpt', handler: 'cloud.lane' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'text', maxChars: 24000 },
-    effect: 'read', residency: 'third-party-cloud-via-apple', egress: 'This turn’s text goes to OpenAI through Apple’s ChatGPT integration (memory and what TAI has seen only if you allow it).', cost: { basis: 'quota-metered', ref: 'brain:macgpt' }, modelCallable: false, verification: null, provenance: code,
+    effect: 'read', residency: 'third-party-cloud-via-apple', egress: 'This turn’s text goes to OpenAI through Apple’s ChatGPT integration (memory and what TIA has seen only if you allow it).', cost: { basis: 'quota-metered', ref: 'brain:macgpt' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'lane', lane: 'macgpt' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'not-switchable' },
   // ── the Hub (v6.8.7.5 Gate 8). Off until the owner switches it on; spends only inside the two limits the owner set in
   //    "What TAI may do without asking" (controls/limits.ts). TAI acts through the Hub's own commands (controls/taiHub.ts). ──

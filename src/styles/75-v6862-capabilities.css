@@ -1,4 +1,4 @@
-/* v6.8.6.2 Track M — capability surfaces: shortcut tool cards, the turn verification chip, TAI Activity, What TAI can do.
+/* v6.8.6.2 Track M — capability surfaces: shortcut tool cards, the turn verification chip, TAI Activity, What TIA can do.
    Existing tokens, pills and chips only; glass with discipline (no large opaque panels, no card-in-card); every label lives
    inside its owning row, chip or card; pill labels never wrap. */
 
@@ -44,12 +44,12 @@
 .tai-activity-detail dd{margin:0;min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
 @media (max-width:520px){.tai-activity-detail{grid-template-columns:minmax(0,1fr)}.tai-activity-actions{margin-left:0}}
 
-/* ── What TAI can do (Gate H0) ── */
+/* ── What TIA can do (Gate H0) ── */
 .tai-capabilities{display:grid;gap:10px;min-width:0}
 .tai-capabilities-decide{align-items:flex-start}
 .tai-capabilities-group{display:grid;gap:4px}
 .tai-capabilities-group h4{margin:6px 0 0;font-size:12px;color:var(--text-dim,var(--text))}
-.tai-capability-row{display:grid;gap:2px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);min-width:0}
+/* v6.8.8 K2 (item 9): a capability row is the shared SettingRow (78-ui-blocks.css); see 92-v688-k2.css */
 .tai-capability-row[data-enabled="off"] .tai-capability-title{opacity:.6}
 .tai-capability-main{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
 .tai-capability-switch{margin-left:auto}
@@ -57,7 +57,7 @@
 .tai-capabilities .tai-chip,.tai-activity .tai-chip{white-space:nowrap}
 
 
-/* Narrow windows: the same rule the v6.8.6.1 voice studio uses — while "What TAI can do" or "TAI Activity" is open below
+/* Narrow windows: the same rule the v6.8.6.1 voice studio uses — while "What TIA can do" or "TAI Activity" is open below
    600px, the navigation column steps aside so the rows get the window's width (TAI Companion restores it). */
 @media (max-width: 600px) {
   .app-shell:has(:is([data-tai-capabilities],[data-tai-activity])) { --sidebar-w: 0px; }

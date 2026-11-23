@@ -29,3 +29,9 @@ export const githubPublisherAction=<T>(body:unknown)=>call<T>('publisher',body);
 
 /** Remote-lane mutations share the native-grant/capability boundary, never a naked heal POST. */
 export const githubRemoteAction=<T>(body:unknown,signal?:AbortSignal)=>call<T>('remote',body,signal);
+
+/** v6.8.8 Gate A (TIA's clean-up proposals) — the last commits on this Mac's current branch and on main, READ ONLY (the
+ *  launcher runs `git log` on its own clone; nothing is fetched or written). Sha, date, subject, the body's first lines
+ *  and the files touched. */
+export interface GitHubCommit {sha:string;date:string;subject:string;body:string;files:string[];url:string}
+export const listRecentCommits=()=>call<{branch:string|null;main:string|null;commits:GitHubCommit[]}>('commits');

@@ -69,7 +69,8 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     assert.ok(host.querySelector('.studio-banner [data-page-header-nav="test-lab"] [data-tl-experiment="tai-voice"]'), 'in the page header nav');
     const tabs = [...host.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent);
     // v6.8.7.2 D9: TAI Diagnostics is retired; model health is in the Decision Lab.
-    assert.deepEqual(tabs, ['TAI Companion', 'Today', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'What TAI may do without asking', 'Native capabilities', 'Desk Lab'] /* v6.8.7.4 Gate 6: Today first, and the one page of what TAI may do without asking */);
+    /* v6.8.8 Gate A item 9 (Ty's ruling, 11-22): her spaces read TIA; it replaces Gate T's "places keep TAI". */ 
+    assert.deepEqual(tabs, ['TIA Companion', 'Today', 'TIA Voice', 'What TIA can do', 'TIA Activity', 'What TIA may do without asking', 'Native capabilities', 'Desk Lab'] /* v6.8.7.4 Gate 6: Today first, and the one page of what TAI may do without asking */);
     assert.equal(host.querySelectorAll('[data-page-header-nav="test-lab"] [aria-selected="true"]').length, 1, 'one selected pill');
     assert.equal(host.querySelector('.is-planned'), null, 'no placeholder pills');
     assert.equal(companionHosts(), 1, 'one companion');
@@ -88,7 +89,8 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     assert.match(host.textContent!, /Fixture reply 1/, 'TAI is answering');
 
     // An unsaved behavior prompt in the rail (owner, #54: no lost prompt draft when toggling views).
-    const prompt = () => rail.querySelector('textarea[aria-label="TAI owner behavior"]') as HTMLTextAreaElement;
+    // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
+    const prompt = () => rail.querySelector('textarea[aria-label="TIA owner behavior"]') as HTMLTextAreaElement;
     // v6.8.5.3 Gate C: the owner's own prompt is the Custom communication style (Casual is the default).
     await click(rail.querySelector('[data-tai-profile="custom"]'));
     assert.ok(prompt(), 'the behavior prompt is in the rail');
@@ -141,7 +143,7 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     await settle(100);
     const posts = () => calls.filter(c => c.method === 'POST' && c.path === '/tai/speech/tuning').map(c => c.body!);
     assert.equal(posts()[0].action, 'apply'); assert.equal((posts()[0].values as Record<string, number>).speechHoldMs, 260);
-    assert.match(host.querySelector('[data-ttune-applied]')!.textContent!, /Applied without restarting TAI or the microphone\. LocAI Voice now uses revision 1/);
+    assert.match(host.querySelector('[data-ttune-applied]')!.textContent!, /Applied without restarting TIA or the microphone\. LocAI Voice now uses revision 1/);
     assert.match(host.querySelector('[data-ttune-source]')!.textContent!, /Applied · not saved/);
     assert.equal(companionHosts(), 1, 'applying did not remount anything');
     assert.ok(!calls.some(c => c.path === '/tai/speech/command' || c.path === '/tai/speech/stop' || c.path === '/tai/speech/launch'), 'no capture or LocAI Voice restart was asked for');

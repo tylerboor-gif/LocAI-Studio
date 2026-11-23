@@ -116,6 +116,9 @@ export const CLAUDE_EXACT_CACHE_RATES: Record<string, { cacheWrite: number; cach
 export function claudeCacheReadMultiplier(model: string): number {
   /* v6.6.6.5 — Opus 5.5 cache read $0.20 on $4 input = 0.05×. */
   if (/opus-5-5/i.test(model)) return 0.05;
+  /* v6.8.8 Gate 0 (issue 52) — Sonnet 5.5 cache read $0.10 on $2 input = 0.05× (it fell to the 0.1× default, $0.20).
+     https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-19. Sonnet 5 stays 0.1× ($0.20 on $2). */
+  if (/sonnet-5-5/i.test(model)) return 0.05;
   /* Fable 5.2 cache read $0.20 on $8 input = 0.025×. */
   if (/fable-5-2/i.test(model)) return 0.025;
   return /fable-5-1|mythos-5-1/i.test(model) ? 0.025 : CLAUDE_CACHE_READ_MULTIPLIER;

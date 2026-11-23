@@ -1,11 +1,11 @@
-// ── brains/pccQuota.ts (v6.8.7.3 D1) — how much of Apple's private cloud is left, and whether TAI may reach for it ──
+// ── brains/pccQuota.ts (v6.8.7.3 D1) — how much of Apple's private cloud is left, and whether TIA may reach for it ──
 // Two sources, never mixed up on screen:
 //   · Apple's own report, read through LocAI Senses (module privateCloud, op quota). Apple gives three states and a
 //     reset date, not a percentage: below the limit, approaching the limit, limit reached.
 //   · When that read does not work on this Mac: LocAI's own count of the escalations it made today, labelled as
 //     LocAI's count. A quota error from the "TAI Cloud" shortcut then means "spent until tomorrow".
 // Automatic escalation stops when little is left (Apple says "approaching the limit"), keeping the rest for "think
-// harder"; when it is spent, TAI says so instead of running the shortcut and failing. Choices and counts only: no
+// harder"; when it is spent, TIA says so instead of running the shortcut and failing. Choices and counts only: no
 // prompt or reply text is kept here.
 import { nativeInvoke } from '../nativeClient';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
@@ -74,13 +74,13 @@ export async function readPccQuota(deps: { read?: QuotaReader; now?: () => numbe
   return out;
 }
 
-/** May TAI escalate by himself right now? Low keeps the rest for "think harder"; spent never runs. */
+/** May TIA escalate by herself right now? Low keeps the rest for "think harder"; spent never runs. */
 export function autoEscalationAllowed(q: PccQuota): { allowed: boolean; reason?: string } {
   if (q.level === 'spent') return { allowed: false, reason: `Apple's private cloud is used up${resetPhrase(q)}; answered on this Mac.` };
-  if (q.level === 'low') return { allowed: false, reason: `Apple's private cloud is running low${resetPhrase(q)}, so TAI is keeping the rest for when you say "think harder"; answered on this Mac.` };
+  if (q.level === 'low') return { allowed: false, reason: `Apple's private cloud is running low${resetPhrase(q)}, so TIA is keeping the rest for when you say "think harder"; answered on this Mac.` };
   return { allowed: true };
 }
-/** What TAI says instead of running the shortcut when the quota is spent and the owner asked for the cloud. */
+/** What TIA says instead of running the shortcut when the quota is spent and the owner asked for the cloud. */
 export function spentNotice(q: PccQuota): string { return `Apple's private cloud is used up${resetPhrase(q)}, so here's my answer from this Mac.`; }
 
 const resetPhrase = (q: PccQuota) => q.resetAt ? ` until ${resetDay(q.resetAt, q.at)}` : '';
