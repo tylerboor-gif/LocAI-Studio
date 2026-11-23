@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
-import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
+import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
 
@@ -44,7 +44,9 @@ export function decideParts(result: Record<string, unknown>): DecideParts | unde
 /** `deskFact` (v6.8.7.3 D11): the desk's fact in words while the Desk Lab is live; the decision then also fills in `needs_desk_look`. */
 /** `hub` (v6.8.7.5 Gate 8): the Hub's fact line while its engine is registered with TAI; the decision then also fills in
  *  `work_size` (and `hub_request` / `hub_job` while TAI has Hub jobs of its own: `jobs`). */
-export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string, hub?: { fact: string; jobs: boolean }) => Promise<DecideResult>;
+/** `exchange` (v6.8.8 close, F2): on a follow-up, the exchange the message continues; it is asked ahead of the message
+ *  (intents.ts decisionPrompt). `prompt` stays the message alone, so a decision's record and the rules read it as before. */
+export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string, hub?: { fact: string; jobs: boolean }, exchange?: DecisionExchange | null) => Promise<DecideResult>;
 
 /** The schema and instructions one decision is asked with. Pure (tested): without the desk and the Hub, exactly the base ones. */
 export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
@@ -56,12 +58,12 @@ export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: b
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
    Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;
    whether a typed decision is still refused under it is shown by the record, not assumed. */
-export const appleDecide: Decide = async (prompt, signal, deskFact, hub) => {
+export const appleDecide: Decide = async (prompt, signal, deskFact, hub, exchange) => {
   let guardrails: string = 'default';
   try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
   const asked = Date.now();
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; schemaValid?: boolean } & Record<string, unknown>>('senses', 'appleModel', 'decide',
-    { prompt, ...decisionRequest(deskFact, hub), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
+    { prompt: decisionPrompt(prompt, exchange), ...decisionRequest(deskFact, hub), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
   const parts = decideParts(result), roundTripMs = Math.max(0, Date.now() - asked);
   return { values: result.values, ms: result.ms, ...(parts ? { parts } : {}), roundTripMs };
 };
@@ -158,12 +160,12 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
   let cachedRules: RoutingRules | null = null, cachedAt = 0, refreshingRules: Promise<void> | null = null;
   const refreshRules = () => { refreshingRules ??= getRules().then(r => { cachedRules = r; cachedAt = now(); }, () => undefined).finally(() => { refreshingRules = null; }); return refreshingRules; };
   onRoutingRulesChanged(() => { cachedRules = null; cachedAt = 0; });
-  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean } }): Promise<RouteDecision> => {
+  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
       record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION,
-        inputs: { text, chars: text.length, appleReady: state.appleReady }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
+        inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
         typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null,
           ...(out.workSize ? { workSize: out.workSize, hubRequest: out.hubRequest ?? 'none' } : {}) },
         schemaValid: out.schemaValid ?? null, refusal: out.refusal ?? false, timings: { routeMs: out.routeMs, ...extra }, outcome: null });
@@ -187,7 +189,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     // v6.8.6.4 Gate 4 (TAI11): the rules read is bounded; a slow or stuck launcher read never holds the turn. The last
     // copy is used instead, and the read keeps refreshing that copy in the background.
     const bounded = Promise.race([refreshRules().then(() => cachedRules), new Promise<null>(res => { const t = setTimeout(() => res(null), RULES_READ_BOUND_MS) as unknown as { unref?: () => void }; t.unref?.(); })]);
-    const [d, r] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub), bounded]);
+    const [d, r] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded]);
     const rules = (r.status === 'fulfilled' ? r.value : null) ?? cachedRules;
     if (d.status === 'rejected') {
       const e = d.reason as NativeCallError;

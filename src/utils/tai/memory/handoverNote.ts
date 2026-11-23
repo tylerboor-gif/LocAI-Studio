@@ -24,6 +24,7 @@ import type { TaiMemory } from '../contracts';
 import { handoverGet, handoverPut, memoryList, memoryNoticeStatus } from './client';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 import { nativeInvoke } from '../nativeClient';
+import { ownerWords, OWNER_FRAME } from './packer';
 
 export type HandoverBy = 'apple-model' | 'template' | 'owner-edit';
 export type HandoverSection = 'about' | 'inProgress' | 'lately';
@@ -65,9 +66,10 @@ export interface NoteSources { about: string[]; inProgress: string[]; lately: Ar
 /** The lines LocAI lets into the note, from the memory list (and open loops, when they exist). */
 export function noteSources(memories: readonly TaiMemory[], openLoops: readonly string[] = []): NoteSources {
   const ok = memories.filter(noteEligible);
-  const about = ok.filter(m => m.kind !== 'episode' && m.tier === 'core').sort((a, b) => b.updatedAt - a.updatedAt).map(m => cut(m.text));
+  // v6.8.8 close (F15): a memory Ty added himself keeps his frame here too (packer.ts ownerWords), as recall gives it.
+  const about = ok.filter(m => m.kind !== 'episode' && m.tier === 'core').sort((a, b) => b.updatedAt - a.updatedAt).map(m => cut(ownerWords(m, tidy(m.text))));
   const inProgress = [...openLoops.filter(l => tidy(l) && !explicitOnly(l)).map(l => cut(l)),
-    ...ok.filter(m => m.kind !== 'episode' && m.tier !== 'core' && m.category && IN_PROGRESS_CATEGORIES.includes(m.category)).sort((a, b) => b.updatedAt - a.updatedAt).map(m => cut(m.text))];
+    ...ok.filter(m => m.kind !== 'episode' && m.tier !== 'core' && m.category && IN_PROGRESS_CATEGORIES.includes(m.category)).sort((a, b) => b.updatedAt - a.updatedAt).map(m => cut(ownerWords(m, tidy(m.text))))];
   const lately = ok.filter(m => m.kind === 'episode').sort((a, b) => b.createdAt - a.createdAt).slice(0, LATELY_MAX).map(m => ({ at: m.createdAt, text: tidy(m.text) }));
   return { about: [...new Set(about)].slice(0, ABOUT_MAX), inProgress: [...new Set(inProgress)].slice(0, IN_PROGRESS_MAX), lately };
 }
@@ -131,6 +133,18 @@ export function mergeKept(prev: HandoverNote | null, fresh: Record<HandoverSecti
   }
   return out;
 }
+/* v6.8.8 close (F15). Cause (Ty's run a, tai-mwtclhl7-yr9bzc: Qwen said "My desk faces the window" as hers): the note is
+   headed "TIA's own note about Ty (… not Ty's words …)" (persona.ts HANDOVER_HEADER), and a line of it could still be Ty's
+   own first-person sentence, bare: a memory he added himself ("My studio monitors are Mackie Thump Pro XLs", source
+   owner) went in as its text, and Apple's rewrite may drop a "Ty said:" frame and keep his "my" (grounded() counts content
+   words only). Under that header a bare "my" reads as hers. An About or In progress line in the first person (the
+   first-person pronouns: a closed grammatical class, not a phrase list) is his words, so it is given as his, with the
+   frame recall uses (packer.ts OWNER_FRAME), when the note is rendered: notes already stored are framed too. */
+const FIRST_PERSON = /\bI(?:['’](?:m|ve|ll|d))?\b|\b(?:me|my|mine|myself|we|our|ours|ourselves)\b/i;
+const TY_FIRST = /^(?:ty|the (?:boss|owner))\b/i;
+/** A note line as the model reads it: his own first-person words are framed as his. */
+export const asHis = (text: string): string => (FIRST_PERSON.test(text) && !TY_FIRST.test(text.trim()) ? `${OWNER_FRAME}"${text.trim()}"` : text);
+const shown = (k: HandoverSection, l: HandoverLine) => (k === 'lately' ? l.text : asHis(l.text));
 // The persona labels the block as TAI's own note (persona.ts HANDOVER_HEADER); this line says when and by what it was
 // written (house rule 4), and carries the one instruction that goes with it.
 const header = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(Written ${noteDay(note.writtenAt)} at ${clockTime(note.writtenAt)} by ${BY_WORDS[note.by]}. Background from earlier conversations: maybe out of date, never the current state. ${NOTE_GUIDANCE})`;
@@ -144,7 +158,7 @@ export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS): string {
     const title = PROMPT_TITLE[k];
     const block: string[] = [];
     let cost = title.length + 1;
-    for (const l of ls) { const line = `- ${l.text}`; if (used + cost + line.length + 1 > max) break; block.push(line); cost += line.length + 1; }
+    for (const l of ls) { const line = `- ${shown(k, l)}`; if (used + cost + line.length + 1 > max) break; block.push(line); cost += line.length + 1; }
     if (block.length) { out.push(title, ...block); used += cost; }
   }
   return out.length > 1 ? out.join('\n') : '';
@@ -155,7 +169,7 @@ export function renderCompactNote(note: HandoverNote, max = APPLE_NOTE_CHARS): s
   const all = HANDOVER_SECTIONS.flatMap(k => note.sections[k].map(l => ({ k, l })));
   const order = [...all.filter(x => x.l.pinned), ...note.sections.about.filter(l => !l.pinned).map(l => ({ k: 'about' as const, l })), ...note.sections.lately.filter(l => !l.pinned).slice(0, 1).map(l => ({ k: 'lately' as const, l }))];
   const out: string[] = []; let used = head.length;
-  for (const { l } of order) { const line = `- ${l.text}`; if (used + line.length + 1 > max) break; out.push(line); used += line.length + 1; }
+  for (const { k, l } of order) { const line = `- ${shown(k, l)}`; if (used + line.length + 1 > max) break; out.push(line); used += line.length + 1; }
   return out.length ? [head, ...out].join('\n') : '';
 }
 /** The stored note itself is held to Qwen's bound: unpinned lines go, oldest Lately first, then In progress, then About. */

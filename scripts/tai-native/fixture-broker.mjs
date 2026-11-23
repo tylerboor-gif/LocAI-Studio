@@ -237,7 +237,7 @@ const voice = {
            says why with a code; with the Mac's input or System default it turns on. No `overridesDevice` any more. */
         const vpRequested = c.voiceProcessing === true, notMacInput = vpRequested && route === 'explicit';
         voiceProcessingOn = vpRequested && !notMacInput;
-        playbackRoute = c.playbackRoute === 'listening' ? 'listening' : 'separate';
+        playbackRoute = c.playbackRoute === 'listening' || c.playbackRoute === 'separate' ? c.playbackRoute : 'follow-voice-processing';   // v6.8.8 close (F12): no route asked → she follows the capture
         const actual = chosenInput ?? sysDefault ?? 'fixture-usb-interface';
         /* Owner-Mac round 3 twin: `mic-iphone-silent` — the iPhone microphone opens but no audio reaches the recognizer;
            LocAI Voice says so (input-silent) instead of a silent session. */
@@ -301,7 +301,7 @@ const voice = {
         // v6.8.6.4 Gate 6, twin of Speaker: the engine that synthesized the audio, and the route it played through
         // (listening only while voice processing is on, as in VoiceModule.ensureGenEngine).
         voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: c.engine === 'pocket' ? 'pocket-tts' : 'qwen3-tts', voiceLabel: c.engine === 'pocket' ? 'Kyutai Pocket TTS' : 'Qwen3-TTS', generated: true, speed: typeof c.speed === 'number' ? Math.max(0.75, Math.min(1.5, c.speed)) : 1,
-          playbackRoute: playbackRoute === 'listening' && voiceProcessingOn ? 'listening' : 'separate', routeRequested: playbackRoute,
+          playbackRoute: playbackRoute !== 'separate' && voiceProcessingOn ? 'listening' : 'separate', routeRequested: playbackRoute,
           routeRefused: playbackRoute === 'listening' && !voiceProcessingOn ? 'voice-processing-off' : null });
         speaking.timer = setTimeout(step, wordMs); break;
       }

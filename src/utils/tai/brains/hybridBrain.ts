@@ -36,7 +36,8 @@ import { noteRecall } from '../memory/usage';
 import { workingStateOf } from '../workingMode';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
-import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain, type AppleReplyRef } from './appleBrain';
+import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
+import { boundedExchange, type DecisionExchange } from '../router/intents';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent } from '../router/router';
 import { followsQwen, staysWithThread, completeRequest, clarifyingReply, createReplyGate, nonAnswer, DECISION_HOLD_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
@@ -92,7 +93,7 @@ export interface RouteDecision {
   hubRequest?: 'none' | 'report' | 'answer' | 'stop' | 'decide';
   hubJob?: number | null;
 }
-export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; deskFact?: string; hub?: { fact: string; jobs: boolean } }) => Promise<RouteDecision>;
+export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; deskFact?: string; hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2) */ exchange?: DecisionExchange | null }) => Promise<RouteDecision>;
 export type HybridEvent =
   | { type: 'routed'; decision: RouteDecision }
   | { type: 'answered'; decisionId: string; by: AnsweredBy; escalationReason?: string }
@@ -127,6 +128,19 @@ export function summaryCoverage(cached: readonly string[], older: readonly strin
   return tail.length;
 }
 
+/** v6.8.8 close (F2): the exchange a follow-up continues, from the conversation as delivered: her last reply before this
+ *  turn and Ty's turn before that reply, bounded (router/intents.ts boundedExchange). Null when she has not replied yet. */
+export function exchangeBefore(history: readonly TaiTurnV1[], currentTurnId?: string): DecisionExchange | null {
+  const turns = history.filter(t => t.id !== currentTurnId && t.id !== 'assist-summary' && !t.id.startsWith('sense-'));
+  let i = turns.length - 1;
+  while (i >= 0 && turns[i]!.role !== 'assistant') i--;
+  if (i < 0) return null;
+  let j = i - 1;
+  while (j >= 0 && turns[j]!.role !== 'user') j--;
+  return boundedExchange(j >= 0 ? deliveredText(turns[j]!) : '', deliveredText(turns[i]!));
+}
+const sameExchange = (a: DecisionExchange | null | undefined, b: DecisionExchange | null | undefined) => (a ?? null) === (b ?? null) || (!!a && !!b && a.said === b.said && a.reply === b.reply);
+
 /** M3 baseline router: every turn goes to Qwen (the typed router replaces this in M5). */
 export const qwenOnlyRouter: TurnRouter = async () => ({ decisionId: `r-${Date.now().toString(36)}`, answer: 'qwen', tier: 'rules', reason: 'Typed routing not enabled; Qwen answers.' });
 
@@ -158,14 +172,18 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /* v6.8.7.3 D1: who answered the previous turn (a follow-up to a turn Qwen answered is flagged for the typed decision),
      and whether TAI's last reply was a clarifying question (never two in a row). Reset when the session closes. */
   let lastAnsweredBy: AnsweredBy | null = null, lastWasClarifying = false;
+  /* v6.8.8 close (F2): the last exchange as this brain ended it (the words it was given, the reply it returned), for a
+     decision begun on a partial transcript; the turn adopts that decision only when the conversation's own record gives
+     the same exchange. */
+  let turnSaid = '', lastExchange: DecisionExchange | null = null;
   // v6.8.8 U3 (item 7): the turn whose reply was answered from a desk look, and the last turn that reached this brain.
   let deskLookTurn: string | null = null, lastTurn: string | null = null;
-  const settle = (by: AnsweredBy, reply: string) => { lastAnsweredBy = by; lastWasClarifying = clarifyingReply(reply); return reply; };
+  const settle = (by: AnsweredBy, reply: string) => { lastAnsweredBy = by; lastWasClarifying = clarifyingReply(reply); lastExchange = boundedExchange(turnSaid, reply); return reply; };
   /* v6.8.7.4 D1.4: the typed decision may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
      Only for a turn that would wait on it (v6.8.8 U2: the same rule as the turn itself, above). It reads; it answers
      nothing. It is asked with the desk's and the Hub's facts as they are at that moment, and the turn adopts it only when
      both are still the same words when the turn closes. Null: this turn would not wait. */
-  interface EarlyDecision { decision: RouteDecision; desk?: string; hub?: string }
+  interface EarlyDecision { decision: RouteDecision; desk?: string; hub?: string; exchange?: DecisionExchange | null }
   const stateOf = (text: string): { desk?: string; hub?: HubFact } | null => {
     try {
       const fact = (opts.desk ?? deskSense).fact();
@@ -193,8 +211,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   const unregisterEarly = registerEarlyWork<EarlyDecision | null>('routing-decision', async (text, signal) => {
     const state = waitsOnDecision(text);
     if (!state) return null;
-    const decision = await route(text, { turnIndex: -1, signal }, { appleReady, ...(state.desk ? { deskFact: state.desk } : {}), ...hubState(state.hub) });
-    return { decision, ...(state.desk ? { desk: state.desk } : {}), ...(state.hub ? { hub: state.hub.fact } : {}) };
+    // F2: a turn after one Qwen answered is a follow-up, judged with the exchange it continues.
+    const exchange = followsQwen(lastAnsweredBy) ? lastExchange : null;
+    const decision = await route(text, { turnIndex: -1, signal }, { appleReady, ...(state.desk ? { deskFact: state.desk } : {}), ...hubState(state.hub), ...(exchange ? { exchange } : {}) });
+    return { decision, ...(state.desk ? { desk: state.desk } : {}), ...(state.hub ? { hub: state.hub.fact } : {}), exchange };
   });
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
@@ -213,6 +233,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // v6.8.8 U2 (item 1): words that continue a turn TAI had begun answering are judged, routed and answered as the
       // joined sentence. Cause: the new words alone ("…that came out this week") read as a remark and went to the light lane.
       const text = context.continues?.joined ?? said, continuing = !!context.continues;
+      turnSaid = text;
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
       // v6.8.5.2: so does the answer to "Screen or camera?" (the Qwen responder owns that host question).
@@ -331,6 +352,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const previousCutShort = lastReply?.role === 'assistant' && (lastReply.delivery === 'cancelled' || lastReply.delivery === 'interrupted');
       const followUp = active && !preferred && followsQwen(lastAnsweredBy) && !deterministicIntent(text);
       const threadStays = followUp && staysWithThread({ continues: continuing, previousCutShort, previousAsked: lastWasClarifying });
+      /* v6.8.8 close (F2): a follow-up's decision is asked with the exchange it continues (the "follow-up" mark chose only
+         who started alongside it before; the decision read the message alone). Every other turn's input is unchanged. */
+      const exchange = followUp ? exchangeBefore(context.history ?? [], context.currentTurnId) : null;
       // A speculative Apple answer is adopted only when the decision (or the hold running out) says Apple; Qwen's head
       // start (v6.8.7.4 D1.1) only when the decision is plainly Qwen's. Until then nothing of either is shown or spoken.
       let speculative: SpeculativeApple | null = null, head: SpeculativeQwen | null = null;
@@ -347,9 +371,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const early = takeEarly<EarlyDecision | null>('routing-decision', text);
         const e = early ? await early.catch(() => null) : null;
         if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-        if (e && e.desk === deskLine && e.hub === hubFact?.fact) return { ...e.decision, earlyRoute: true };
+        if (e && e.desk === deskLine && e.hub === hubFact?.fact && sameExchange(e.exchange, exchange)) return { ...e.decision, earlyRoute: true };
         const a = alongside();
-        return withAlongside(await route(text, context, { appleReady, ...(deskLine ? { deskFact: deskLine } : {}), ...hubState(hubFact) }), a);
+        return withAlongside(await route(text, context, { appleReady, ...(deskLine ? { deskFact: deskLine } : {}), ...hubState(hubFact), ...(exchange ? { exchange } : {}) }), a);
       };
       if (deskLine || hubFact) {
         // v6.8.7.4 D1.1: the picture is captured when Ty asks, alongside the decision, not after it. Unused, it is dropped.

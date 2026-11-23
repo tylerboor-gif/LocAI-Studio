@@ -13,7 +13,9 @@ export interface TypedQuestion { instructions: string; prompt: string; schema: {
 export type LocalAsk = (q: TypedQuestion, signal?: AbortSignal) => Promise<Record<string, unknown>>;
 
 export type DropCode = 'unsure' | 'not-addressed' | 'no-citation' | 'unknown-label' | 'number-not-in-passage' | 'wrong-row' | 'page-not-about-model'
-  | 'empty' | 'ask-failed' | 'no-evidence' | 'evidence-missing' | 'stopped';
+  | 'empty' | 'ask-failed' | 'no-evidence' | 'evidence-missing' | 'stopped'
+  /* v6.8.8 close: a value that does not fit its field's type (F6, F7); a price read off the provider's own pages (F8). */
+  | 'not-its-type' | 'not-provider-page';
 export interface ModelAnswer { value: string; cites: string[] }
 export type Verified = { ok: true; cited: Passage[] } | { ok: false; code: DropCode };
 

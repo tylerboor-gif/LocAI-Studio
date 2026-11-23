@@ -13,7 +13,7 @@ import { takeRecall, usedMemories, correctionOf } from './usage';
 import { effectiveRestrictions } from '../sourcePolicy';
 import { deliveredText } from '../brains/appleBrain';
 import { scheduleHandoverNote } from './handoverNote';
-import { summaryToSave, takeRollingSummary } from './rollingSummary';
+import { summaryToSave, takeRollingSummary, leftOutTurns, wordless } from './rollingSummary';
 import { isEchoOfReply, lastReplyBefore, echoStats } from './echo';
 
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
@@ -32,9 +32,11 @@ export function echoTurnIds(turns: ReadonlyArray<Pick<EndedTurn, 'id' | 'role' |
   return out;
 }
 /** What the noticer is given: each turn's delivered words, and whether a private source touched it. A user turn that is
- *  her own reply heard back (an echo) is left out: it is not Ty's, so nothing is noticed from it (Gate A, item 5). */
-export function endedSession(s: TaiSessionV1, turns: EndedTurn[] = endedTurns(s), echo: ReadonlySet<string> = echoTurnIds(turns)): EndedSession {
-  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(), turns: turns.filter(t => !echo.has(t.id)) };
+ *  her own reply heard back (an echo) is left out: it is not Ty's, so nothing is noticed from it (Gate A, item 5).
+ *  v6.8.8 close (F16, F13): so is a wordless user turn, and every reply that answered either (rollingSummary.ts
+ *  leftOutTurns): the episode summary is made from what is given here, so it never holds them either. */
+export function endedSession(s: TaiSessionV1, turns: EndedTurn[] = endedTurns(s), leftOut: ReadonlySet<string> = leftOutTurns(turns, t => t.text)): EndedSession {
+  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(), turns: turns.filter(t => !leftOut.has(t.id)) };
 }
 
 export interface MemoryObserverDeps { learn?: typeof learnFromTurn; used?: typeof memoryUsed; correct?: typeof memoryCorrect; ended?: typeof memorySessionEnded; active?: typeof memorySessionActive;
@@ -56,9 +58,9 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         if (sent.has(s.sessionId)) return;
         sent.add(s.sessionId); if (sent.size > 50) sent.delete(sent.values().next().value!);
         // Decision J (Checkpoint A): the rolling summary made during the conversation is what gets saved, when it may be.
-        const all = endedTurns(s), echo = echoTurnIds(all);
+        const all = endedTurns(s), echo = echoTurnIds(all), leftOut = leftOutTurns(all, t => t.text);
         echoStats.ended += echo.size;
-        const closed = endedSession(s, all, echo), rolling = summaryToSave(takeRollingSummary(), all, undefined, echo);
+        const closed = endedSession(s, all, leftOut), rolling = summaryToSave(takeRollingSummary(), all, undefined, leftOut);
         const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;
         later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) { await ended(session); void handover().catch(() => undefined); } });
         return;
@@ -66,6 +68,8 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
       if (e.type === 'response.completed') {
         const recall = takeRecall(), reply = s.turns.find(t => t.role === 'assistant' && t.responseId === e.responseId);
         if (!recall || !reply || reply.role !== 'assistant') return;
+        // v6.8.8 close (F16): a reply to an echo or a wordless turn leaves nothing for his next turn to reinforce or correct.
+        if (leftOutTurns(s.turns, deliveredText).has(reply.id)) { pending = null; return; }
         const usedNow = usedMemories(reply.generatedText, recall.items);
         const confirmed = usedNow.find(m => m.confirm);
         if (confirmed) later(() => used([confirmed.id], { confirmed: true, turnRef: recall.turnId, sessionStartedAt: s.startedAt }));
@@ -86,6 +90,8 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
          reply (echo.ts: measured word-order overlap, not a word list) is not learned from and does not decide a used
          memory; that waits for his own next turn. Counted, never kept as text. */
       if (isEchoOfReply(e.text, lastReplyBefore(s.turns, e.turnId, deliveredText))) { echoStats.live++; return; }
+      // v6.8.8 close (F13): a turn with no words ("." from the recognizer) is never learned from, and decides no used memory.
+      if (wordless(e.text)) return;
       const text = e.text, was = pending; pending = null;
       if (was) {
         const c = correctionOf(text);

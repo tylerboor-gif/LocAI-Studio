@@ -11,14 +11,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createMemoryStore, tyFrame, tyInModelText, tyInSummary, tyInMemory } from '../../scripts/tai-store/memory.mjs';
-import { NOTICE_INSTRUCTIONS, NOTICE_SCHEMA, EPISODE_INSTRUCTIONS, episodeTranscript, judgeProposal } from '../../scripts/tai-store/noticer.mjs';
+import { NOTICE_INSTRUCTIONS, NOTICE_SCHEMA, EPISODE_INSTRUCTIONS, episodeTranscript, judgeProposal, candidateTurns } from '../../scripts/tai-store/noticer.mjs';
 import { learnFromOwnerText } from '../../src/utils/tai/memory/learner';
 import { OWNER_FRAME, MEMORY_HEADERS } from '../../src/utils/tai/memory/packer';
-import { NOTE_INSTRUCTIONS, NOTE_SCHEMA } from '../../src/utils/tai/memory/handoverNote';
-import { summaryToSave } from '../../src/utils/tai/memory/rollingSummary';
+import { NOTE_INSTRUCTIONS, NOTE_SCHEMA, renderNote, renderCompactNote, noteSources, asHis, type HandoverNote } from '../../src/utils/tai/memory/handoverNote';
+import { summaryToSave, leftOutTurns, wordless } from '../../src/utils/tai/memory/rollingSummary';
+import { carryThread } from '../../src/utils/tai/memory/thread';
+import type { TaiMemory } from '../../src/utils/tai/contracts';
 import { isEchoOfReply, echoMeasure, lastReplyBefore, echoStats, ECHO_MIN_WORDS, ECHO_SIMILARITY, allWordsHers, herLead } from '../../src/utils/tai/memory/echo';
 import { createMemoryObserver, endedSession } from '../../src/utils/tai/memory/observer';
-import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
+import type { TaiSessionV1, TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 /* ── 1. one migration for every stored frame and summary ── */
@@ -161,6 +163,78 @@ await provesAsync({ claim: ['v6875.a.echo_is_not_his_turn'], evidence: ['product
   assert.deepEqual(endedSession(s).turns.map(t => t.id), ['u1', 'a1', 'u3']);
   assert.equal(summaryToSave({ ids: ['u1', 'a1'], summary: 'Ty asked where the shelf goes.' }, [...ended[0]!.turns.slice(0, 2), { id: 'u2', role: 'user', text: REPLY }, ended[0]!.turns[2]!], undefined, new Set(['u2'])),
     'Ty asked where the shelf goes. After that: Ty: I promise to finish the cedar rack this weekend.', 'the echo is not added after the summary');
+});
+
+/* ── v6.8.8 close (F16, F13): an echo, a wordless turn and a reply to either are never carried, summarized or noticed ──
+   Ty's run c (tai-mwtcq341-9oqqji) carried run a's last two turns blindly: her reply r4 and u9, an echo of it. */
+await provesAsync({ claim: undefined as never, evidence: ['production-behavior'], id: 'v688.close.carry_and_summary_leave_out_echoes_and_wordless_turns', sourceRef: 'memory/rollingSummary.ts leftOutTurns (echo.ts isEchoOfReply); memory/thread.ts carryThread; memory/observer.ts endedSession + observe; tai-store/noticer.mjs episodeTranscript, candidateTurns' }, async () => {
+  let at = 0;
+  const u = (id: string, text: string) => ({ id, role: 'user', source: 'apple-transcribed', recognizedOn: 'device', text, status: 'final', revisions: 0, startedAt: ++at, updatedAt: at }) as TaiTurnV1;
+  const r = (id: string, text: string) => ({ id, role: 'assistant', responseId: `resp-${id}`, generatedText: text, heardText: text, heardMs: 1, delivery: 'completed', startedAt: ++at, updatedAt: at }) as unknown as TaiTurnV1;
+  const ASKED = 'Where should the shelf go above my desk?';
+  const prior = (turns: TaiTurnV1[]) => ({ sessionId: 'run-a', mode: 'qwen-apple', endedAt: 10_000, turns, restrictionsKnown: true });
+  const carried = (turns: TaiTurnV1[]) => carryThread(prior(turns), null, 10_000 + 60_000)!.turns.map(t => t.id);
+
+  // An echo as the last turn: it is not carried, and the exchange before it is.
+  const echoLast = [u('u1', ASKED), r('r1', REPLY), u('u2', 'shelf is going above the desk boss I use two oak rackets and keep the since on the lower level')];
+  assert.deepEqual(carried(echoLast), ['carried:u1', 'carried:r1'], 'the echo is never carried');
+  // An echo that was answered: neither it nor the reply built on it is carried.
+  const echoAnswered = [...echoLast, r('r2', 'Glad you like the plan! The oak brackets will hold the synths fine.')];
+  assert.deepEqual(carried(echoAnswered), ['carried:u1', 'carried:r1'], 'nor the reply that answered the echo');
+  // A wordless turn and the reply to it, likewise.
+  const dotted = [u('u1', ASKED), r('r1', REPLY), u('u3', '.'), r('r3', 'Did you mean to say something, boss?')];
+  assert.deepEqual(carried(dotted), ['carried:u1', 'carried:r1'], 'a wordless turn and its reply are never carried');
+  // His own next turn after an echo is his again (and its reply is carried with it).
+  const after = [...echoAnswered, u('u4', 'Okay, and how high above the desk?'), r('r4', 'About 40 centimetres.')];
+  assert.deepEqual(carried(after), ['carried:u4', 'carried:r4']);
+  assert.deepEqual([...leftOutTurns(after, t => (t.role === 'user' ? (t as { text: string }).text : (t as { generatedText: string }).generatedText))], ['u2', 'r2']);
+  // Short genuine answers are kept: the echo measure's minimum length, and words make a turn his.
+  assert.equal(wordless('.'), true); assert.equal(wordless(' … '), true); assert.equal(wordless('ok'), false); assert.equal(wordless('3'), false);
+  assert.deepEqual(carried([u('u1', ASKED), r('r1', REPLY), u('u5', 'Yes, add that to the build notes.')]), ['carried:r1', 'carried:u5']);
+
+  // The noticer's input and the saved summary leave out the same turns (observer.ts endedSession, summaryToSave).
+  const flat = (turns: TaiTurnV1[]) => ({ sessionId: 'run-a', mode: 'qwen-apple', startedAt: 1, turns } as unknown as TaiSessionV1);
+  assert.deepEqual(endedSession(flat([...echoAnswered, u('u3', '.'), r('r3', 'Did you mean to say something, boss?'), u('u4', 'Okay, and how high above the desk?')])).turns.map(t => t.id), ['u1', 'r1', 'u4'],
+    'the episode is made from his own turns and the replies to them');
+  const ended = [{ id: 'u1', role: 'user', text: ASKED }, { id: 'r1', role: 'assistant', text: REPLY }, { id: 'u2', role: 'user', text: '.' }, { id: 'r2', role: 'assistant', text: 'Yes?' }, { id: 'u4', role: 'user', text: 'How high?' }];
+  const out = leftOutTurns(ended, t => t.text);
+  assert.equal(summaryToSave({ ids: ['u1', 'r1'], summary: 'Ty asked where the shelf goes.' }, ended, undefined, out), 'Ty asked where the shelf goes. After that: Ty: How high?');
+  assert.equal(summaryToSave({ ids: ['u1', 'r1', 'u2', 'r2'], summary: 'Ty asked, then said nothing.' }, ended, undefined, out), undefined, 'a rolling summary made over a left-out turn is not saved');
+  // The Mac-side noticer: a wordless turn is never noticed, and neither it nor its reply is summarized.
+  assert.deepEqual(candidateTurns({ turns: [{ id: 'x', role: 'user', text: '. . . .' }, { id: 'y', role: 'user', text: '— — — — —' }] }), [], 'a turn with no words is never noticed');
+  assert.equal(episodeTranscript({ turns: [{ role: 'user', text: ASKED }, { role: 'assistant', text: 'Above the desk.' }, { role: 'user', text: '.' }, { role: 'assistant', text: 'Yes?' }, { role: 'user', text: 'Thanks' }] }).text,
+    `Ty: ${ASKED}\nTIA: Above the desk.\nTy: Thanks`);
+
+  // Live: a wordless turn is not learned from and reinforces nothing.
+  const learned: string[] = [], used: unknown[] = [];
+  const obs = createMemoryObserver({ learn: async (_id, text) => { learned.push(text); return null; }, used: (async (...a: unknown[]) => { used.push(a); return []; }) as never,
+    ended: (async () => ({ queued: 1 })) as never, active: (async () => ({})) as never, handover: async () => null });
+  const live = flat([u('u1', ASKED), r('r1', REPLY), u('u3', '.')]);
+  obs.observe({ type: 'user.final', at: 1, epoch: 1, turnId: 'u3', text: '.', source: 'apple-transcribed' } as never, live);
+  await new Promise(res => setTimeout(res, 10));
+  assert.deepEqual(learned, [], 'a turn with no words is never learned from');
+});
+
+/* ── v6.8.8 close (F15): what Ty said stays his in her note ──
+   Ty's run a (tai-mwtclhl7-yr9bzc): Qwen said "My desk faces the window" as hers. Under "TIA's own note about Ty (… not Ty's
+   words …)" a bare first-person line of his read as hers. */
+proves({ claim: undefined as never, evidence: ['production-behavior'], id: 'v688.close.note_lines_in_his_words_stay_his', sourceRef: 'memory/handoverNote.ts noteSources (packer.ts ownerWords), renderNote / renderCompactNote asHis' }, () => {
+  const mem = (text: string, source: string, extra: Partial<TaiMemory> = {}) => ({ id: text.slice(0, 8), text, kind: 'fact', source, tier: 'core', createdAt: 1, updatedAt: 1, sourceRefs: [], ...extra }) as unknown as TaiMemory;
+  const src = noteSources([mem('My studio monitors are Mackie Thump Pro XLs', 'owner'), mem('Ty said: "my studio desk faces the window"', 'tai-learned')]);
+  assert.ok(src.about.includes(`${OWNER_FRAME}"My studio monitors are Mackie Thump Pro XLs"`), 'a memory he added himself goes in as his words');
+  assert.ok(src.about.includes('Ty said: "my studio desk faces the window"'), 'a framed memory is kept as it is');
+  // A stored note (Apple's rewrite dropped the frame; a line he pinned) is framed when it is rendered.
+  const note: HandoverNote = { schema: 'locai-tai-handover/1', writtenAt: 1, by: 'apple-model', sections: {
+    about: [{ text: 'My studio desk faces the window.' }, { text: 'Ty mixes in Logic Pro.' }],
+    inProgress: [{ text: "I'm building a cedar rack above the desk.", pinned: true }], lately: [{ text: 'Sat, Nov 21: Ty asked how long to preheat a cast iron pan.', at: 1 }] } };
+  for (const text of [renderNote(note), renderCompactNote(note)]) {
+    assert.match(text, /- Ty told you: "My studio desk faces the window\."/);
+    assert.doesNotMatch(text, /^- My studio desk/m, 'no bare first-person line under her header');
+    assert.match(text, /- Ty mixes in Logic Pro\./, 'a line about him in the third person is unchanged');
+  }
+  assert.match(renderNote(note), /- Ty told you: "I'm building a cedar rack above the desk\."/);
+  assert.equal(asHis('Ty said: "my desk"'), 'Ty said: "my desk"'); assert.equal(asHis('Ty prefers short answers.'), 'Ty prefers short answers.');
+  assert.equal(asHis('Mixes in the US on weekends.'), 'Mixes in the US on weekends.', 'not first person');
 });
 
 finishEvidenceSuite('v6.8.7.5 Gate A item 5 · Ty in every stored frame and summary; her echo is not his turn · $0');

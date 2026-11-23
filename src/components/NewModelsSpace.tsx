@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Disclosure, Field, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle } from './ui';
 import {
   discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact, isHubCandidate,
-  packetFor, confirmPacketPrices, unconfirmedPrices, PACKET_FIELDS,
+  packetFor, confirmPacketPrices, unconfirmedPrices, fitsPacketField, localDay, PACKET_FIELDS,
   type DiscoveredModel, type PacketFact, type PacketField, type PacketSurface, type QualificationPacket,
 } from '../utils/modelDiscovery';
 import { packetRunFor, packetRunsRevision, requestPacketRun, subscribePacketRuns } from '../utils/tai/analyst/runs';
@@ -64,12 +64,15 @@ export const PACKET_FIELD_LABEL: Readonly<Record<PacketField, string>> = {
   'pricing.input': 'Input price', 'pricing.output': 'Output price', 'pricing.cachedInput': 'Cached input price', 'pricing.tools': 'Tool prices',
   'lifecycle.aliases': 'Other names', 'lifecycle.deprecation': 'Retirement date',
 };
-const readOn = (t?: number) => t ? new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+/* v6.8.8 close (F9): every TIA date on the card and in the summary under it comes from one formatter, in Ty's own zone. */
+const readOn = (t?: number) => localDay(t);
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u.slice(0, 40); } };
-function PacketFactLine({ field, fact }: { field: PacketField; fact: PacketFact }) {
+/* v6.8.8 close (F6, F7, F8): a fact TIA kept before the field-type and provider-page checks, that fails them, shows as
+   unknown after looking (as the summary does) until she looks again; such a price is not offered for confirmation. */
+function PacketFactLine({ field, fact, offered }: { field: PacketField; fact: PacketFact; offered: boolean }) {
   const label = PACKET_FIELD_LABEL[field];
-  if (fact.status === 'known' && fact.sourceUrl) return <li data-tia-fact={field} data-state="found">{label}: {fact.stated ?? String(fact.value)} · <a href={fact.sourceUrl} target="_blank" rel="noreferrer">{fact.sourceTitle || hostOf(fact.sourceUrl)}</a>, read {readOn(fact.fetchedAt)}{fact.confirmedAt ? ` · confirmed by you ${readOn(fact.confirmedAt)}` : ''}</li>;
-  if (fact.candidate) return <li data-tia-fact={field} data-state="price-unresolved">{label}: {fact.candidate.stated} · <a href={fact.candidate.sourceUrl} target="_blank" rel="noreferrer">{fact.candidate.sourceTitle || hostOf(fact.candidate.sourceUrl)}</a>, read {readOn(fact.candidate.fetchedAt)} · not confirmed yet</li>;
+  if (fact.status === 'known' && fact.sourceUrl && (fact.confirmedAt || fitsPacketField(field, fact.value))) return <li data-tia-fact={field} data-state="found">{label}: {fact.stated ?? String(fact.value)} · <a href={fact.sourceUrl} target="_blank" rel="noreferrer">{fact.sourceTitle || hostOf(fact.sourceUrl)}</a>, read {readOn(fact.fetchedAt)}{fact.confirmedAt ? ` · confirmed by you ${readOn(fact.confirmedAt)}` : ''}</li>;
+  if (fact.candidate && offered) return <li data-tia-fact={field} data-state="price-unresolved">{label}: {fact.candidate.stated} · <a href={fact.candidate.sourceUrl} target="_blank" rel="noreferrer">{fact.candidate.sourceTitle || hostOf(fact.candidate.sourceUrl)}</a>, read {readOn(fact.candidate.fetchedAt)} · not confirmed yet</li>;
   const pages = fact.pagesRead ?? [];
   return <li data-tia-fact={field} data-state="unknown-after-looking" className="is-unknown">{label}: unknown after looking{pages.length ? <> · pages read: {pages.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : ' · no page loaded'}</li>;
 }
@@ -97,7 +100,7 @@ function TiaPacket({ model }: { model: Pick<DiscoveredModel, 'provider' | 'model
     {error && <p className="ui-alert" role="alert">{error}</p>}
     {tia.length > 0 && packet && <>
       <ul className="nm-facts-list" aria-label="What TIA found" data-tia-packet-facts>
-        {tia.map(f => <PacketFactLine key={f} field={f} fact={packet.facts[f]} />)}
+        {tia.map(f => <PacketFactLine key={f} field={f} fact={packet.facts[f]} offered={prices.includes(f)} />)}
       </ul>
       {prices.length > 0 && <div className="ui-stack" data-tia-packet-prices>
         <p className="nm-sentence">The {prices.map(f => PACKET_FIELD_LABEL[f].toLowerCase()).join(', ')} {prices.length === 1 ? 'is' : 'are'} not used until you confirm {prices.length === 1 ? 'it' : 'them'} against the page.</p>

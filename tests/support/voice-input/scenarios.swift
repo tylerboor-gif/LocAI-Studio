@@ -210,3 +210,52 @@ row("E23-capture-record-channel-and-echo-reason", chEmpty["recognizerChannel"] i
     && chEmpty["voiceProcessingNotEnabledReason"] is NSNull
     && chD["recognizerChannel"] as? Int == 2 && chD["recognizerChannelPick"] as? String == "repick-silent-channel" && chD["channelRepicks"] as? Int == 1
     && chD["voiceProcessingNotEnabledReason"] as? String == "chosen-mic-not-mac-input" && JSONSerialization.isValidJSONObject(chD), ["recognizerChannel": chDiag.recognizerChannel ?? -1])
+/* v6.8.8 close (F12): where her generated (Pocket) speech plays. Cause (the closing check's run a, the Blue Yeti the Mac's
+   input, echo cancellation requested and on): her voice played on LocAI Voice's separate engine and came back as Ty's
+   turns; Apple's voice processing subtracts only what its own I/O unit plays. With no route asked for she now follows the
+   capture: voice processing on → the listening engine; off → separate, as before. A route asked for by name (the
+   echo-route probe) is kept. When the listening engine stops or is replaced while she speaks, that sentence ends
+   ("capture-ended") and is never moved mid-sentence; a sentence on the separate engine plays on. */
+let followReq = playbackRouteRequest(nil)
+let vpOnRunning = generatedPlaybackRoute(requested: followReq, voiceProcessingOn: true, listeningRunning: true)
+let vpOffFollow = generatedPlaybackRoute(requested: followReq, voiceProcessingOn: false, listeningRunning: false)
+let vpOnStopped = generatedPlaybackRoute(requested: followReq, voiceProcessingOn: true, listeningRunning: false)
+let probeSeparate = generatedPlaybackRoute(requested: playbackRouteRequest("separate"), voiceProcessingOn: true, listeningRunning: true)
+let probeListening = generatedPlaybackRoute(requested: playbackRouteRequest("listening"), voiceProcessingOn: true, listeningRunning: true)
+let probeListeningVpOff = generatedPlaybackRoute(requested: playbackRouteRequest("listening"), voiceProcessingOn: false, listeningRunning: false)
+var routeDiag = CaptureDiag()
+let routeEmpty = routeDiag.dictionary()
+routeDiag.notePlaybackRoute(vpOnRunning.route, refused: vpOnRunning.refused)
+routeDiag.notePlaybackRoute(vpOnRunning.route, refused: vpOnRunning.refused)
+routeDiag.playbackEndedByCapture += 1   // macOS stopped the listening engine while her second sentence played on it
+routeDiag.notePlaybackRoute(vpOnStopped.route, refused: vpOnStopped.refused)   // her next sentence, before it restarts
+let routeD = routeDiag.dictionary()
+row("E24-her-voice-plays-where-echo-is-cancelled", followReq == "follow-voice-processing" && playbackRouteRequest("other") == "follow-voice-processing"
+    && vpOnRunning == PlaybackRouteChoice(route: "listening", refused: nil)
+    && vpOffFollow == PlaybackRouteChoice(route: "separate", refused: nil)
+    && vpOnStopped == PlaybackRouteChoice(route: "separate", refused: "listening-engine-stopped")
+    && probeSeparate == PlaybackRouteChoice(route: "separate", refused: nil)
+    && probeListening == PlaybackRouteChoice(route: "listening", refused: nil)
+    && probeListeningVpOff == PlaybackRouteChoice(route: "separate", refused: "voice-processing-off")
+    && playbackAtListeningEngineEnd(sentenceRoute: "listening") == "end-sentence" && playbackAtListeningEngineEnd(sentenceRoute: "separate") == "play-on"
+    && playbackAtListeningEngineEnd(sentenceRoute: nil) == "nothing-playing" && PLAYBACK_END_CAPTURE_ENDED == "capture-ended"
+    && routeEmpty["playbackRouteLast"] is NSNull && routeEmpty["playbackRouteListening"] as? Int == 0 && routeEmpty["playbackRouteSeparate"] as? Int == 0
+    && routeEmpty["playbackRouteRefused"] is NSNull && routeEmpty["playbackEndedByCapture"] as? Int == 0
+    && routeD["playbackRouteLast"] as? String == "separate" && routeD["playbackRouteListening"] as? Int == 2 && routeD["playbackRouteSeparate"] as? Int == 1
+    && routeD["playbackRouteRefused"] as? String == "listening-engine-stopped" && routeD["playbackEndedByCapture"] as? Int == 1
+    && JSONSerialization.isValidJSONObject(routeD), ["on": vpOnRunning.route, "off": vpOffFollow.route])
+/* Ty's decision 3.4: the picker's first values stay (8-buffer settle, 16-buffer silence, 3 re-picks). The closing check's
+   runs settled before Ty spoke in a and c ("first-all-silent") and b ("loudest", channel 0), and none needed a re-pick
+   (channelRepicks 0; outRmsMilli 74.1, 34.5, 49; recognizerResults 29, 31, 28): no run exercised a re-pick, so no
+   number supports another value. What a first-all-silent start needs to find a mic on input 3 (channel index 2):
+   RECOGNIZER_CHANNEL_SILENT_BUFFERS buffers in a row in which channel 0 stays below the silence floor while input 3 is
+   above it; a buffer in which no channel is above the floor (a pause) starts that count again. */
+var pausePick = RecognizerChannelPicker()
+let pauseSettled = feed(&pausePick, 8, Array(repeating: 0.0, count: 8), RECOGNIZER_CHANNEL_SETTLE_BUFFERS), pauseSettledPick = pausePick.pick
+let beforePause = feed(&pausePick, 8, interfaceRms, RECOGNIZER_CHANNEL_SILENT_BUFFERS - 6)
+let duringPause = feed(&pausePick, 8, Array(repeating: 0.0, count: 8), 1)
+let afterPauseAlmost = feed(&pausePick, 8, interfaceRms, RECOGNIZER_CHANNEL_SILENT_BUFFERS - 1), afterPauseAlmostRepicks = pausePick.repicks
+let afterPause = feed(&pausePick, 8, interfaceRms, 1)
+row("E25-channel-first-all-silent-finds-input-3-after-a-pause", pauseSettled == 0 && pauseSettledPick == "first-all-silent"
+    && beforePause == 0 && duringPause == 0 && afterPauseAlmost == 0 && afterPauseAlmostRepicks == 0
+    && afterPause == 2 && pausePick.repicks == 1 && pausePick.pick == "repick-silent-channel", ["inputIndex": afterPause])

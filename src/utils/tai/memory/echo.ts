@@ -136,6 +136,95 @@ export function herLead(userText: string, replyText: string | null | undefined):
   return { kept, removedWords: echoWords(text.slice(0, cut)).length, keptWords: echoWords(kept).length, shared, short };
 }
 
+/* v6.8.8 close (F11). Cause (Ty's run a, tai-mwtclhl7-yr9bzc, echo cancellation on, her Pocket voice): her reply came back
+   with its words torn by the recognizer. "Octopuses are fascinating creatures with incredible adaptations!" was heard as
+   u6 "fascinating creatureaptations." (two words: under ECHO_MIN_WORDS, and "creatureaptations" is not a word of hers, so
+   allWordsHers is false too) and a later reply as u9 "ingating cre wonder if curious about those faces the window". Word
+   matching cannot see these: the recognizer merged two of her words into one ("creature" + "aptations") and kept pieces of
+   others ("ingating", "cre").
+   The measure here is by LETTERS (no word list): both texts are the same words as above (digits in the heard turn set
+   aside), and each word is cut into its three-letter pieces ("creatureaptations" → cre, rea, eat, …, ons). Her reply's
+   pieces are read along her letters with the spaces taken out, so a merge across her words still finds its pieces.
+   - `similarity`: the heard pieces found along her letters in her order (longest common subsequence), over the heard
+     pieces, inside ONE stretch of her reply no longer than about twice the heard letters: an echo is one stretch of
+     what she said, while a turn of Ty's assembled from pieces scattered over a long reply is not.
+   - each heard word is `hers` (a word of her reply); a `form` of one (not hers, but it and a word of hers share their
+     first ECHO_FORM_STEM letters or more and each has at most ECHO_FORM_TAIL letters past what they share: "coconuts"
+     for her "coconut", "creature" for her "creatures": Ty may say a word of hers in another form himself, so a form is
+     neither hers nor a tear); a `fragment` (a tear: not hers, not a form, at least three letters, and at least
+     ECHO_FRAGMENT_SHARE of its pieces lie in that stretch of her letters: "creatureaptations", "ingating", "cre"); or
+     `other`.
+   A turn is a torn echo of her reply when it has at least ECHO_MIN_LETTERS letters, no `other` word (any word of Ty's
+   own that is not hers keeps it his: "fascinating creatures indeed", "set a reminder for friday please"), at least one
+   `fragment` (a turn of her whole words, or of her words and their forms, is judged by the word rules above, with their
+   reply share and minimum length: "coconuts and predators" after her "coconut shells … predators" stays his), and a
+   similarity of at least ECHO_LETTER_SIMILARITY. Words alone never decide it: the voice side asks it only of a turn
+   whose sound overlapped her playback (appleSpeechAdapter.ts judgeHerTurn, rule `sound-letters`). Pure; numbers only. */
+/** v6.8.8 close (F11): fewest letters a heard turn needs before its letters are judged against her reply. */
+export const ECHO_MIN_LETTERS = 12;
+/** v6.8.8 close (F11): share of the heard turn's three-letter pieces that must lie along one stretch of her letters, in her order. */
+export const ECHO_LETTER_SIMILARITY = 0.75;
+/** v6.8.8 close (F11): share of a word's three-letter pieces that must be in that stretch for a word not hers to count as a piece of hers. */
+export const ECHO_FRAGMENT_SHARE = 0.5;
+/** v6.8.8 close (F11): a word not hers is a form of a word of hers when they share at least this many first letters… */
+export const ECHO_FORM_STEM = 4;
+/** …and neither has more than this many letters past them. */
+export const ECHO_FORM_TAIL = 3;
+/** Heard letters compared at most (a longer turn is left to the word rules). */
+const MAX_LETTERS = 600;
+const pieces = (w: string): string[] => { const out: string[] = []; for (let i = 0; i + 3 <= w.length; i++) out.push(w.slice(i, i + 3)); return out; };
+/** Two words share their first ECHO_FORM_STEM letters or more and neither runs more than ECHO_FORM_TAIL letters past them. */
+function isForm(w: string, v: string): boolean {
+  let n = 0; while (n < w.length && n < v.length && w[n] === v[n]) n++;
+  return n >= ECHO_FORM_STEM && w.length - n <= ECHO_FORM_TAIL && v.length - n <= ECHO_FORM_TAIL;
+}
+/** Longest common subsequence of two sequences (no wildcards). */
+function lcsPlain(a: readonly string[], b: readonly string[]): number {
+  if (!a.length || !b.length) return 0;
+  let prev = new Array<number>(b.length + 1).fill(0), cur = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1]! + 1 : Math.max(prev[j]!, cur[j - 1]!);
+    [prev, cur] = [cur, prev];
+  }
+  return prev[b.length]!;
+}
+export interface LetterEchoMeasure { /** heard letters (digits set aside) */ letters: number; /** heard three-letter pieces */ pieces: number;
+  /** heard pieces along one stretch of her letters, in her order */ shared: number; /** shared / pieces */ similarity: number;
+  /** heard words that are words of hers, forms of hers, pieces of hers (tears), and none of these */ hers: number; forms: number; fragments: number; others: number }
+/** v6.8.8 close (F11): the letter measure of a heard turn against her reply (see above). */
+export function letterEchoMeasure(userText: string, replyText: string | null | undefined): LetterEchoMeasure {
+  const u = heardWords(userText).words, r = echoWords(replyText ?? '').slice(-MAX_WORDS);
+  const letters = u.reduce((n, w) => n + w.length, 0);
+  const heard = u.flatMap(pieces);
+  if (!u.length || !r.length || letters > MAX_LETTERS || !heard.length) return { letters, pieces: heard.length, shared: 0, similarity: 0, hers: 0, forms: 0, fragments: 0, others: u.length };
+  const herPieces = pieces(r.join(''));
+  // One stretch of her letters: windows of about twice the heard letters, overlapping by more than half, so every stretch
+  // up to twice the heard letters lies inside one of them.
+  const width = 2 * letters + 8, step = Math.max(1, Math.floor(letters / 2));
+  let shared = 0, at = 0;
+  for (let s = 0; ; s += step) {
+    const n = lcsPlain(heard, herPieces.slice(s, s + width));
+    if (n > shared) { shared = n; at = s; }
+    if (s + width >= herPieces.length) break;
+  }
+  const stretch = new Set(herPieces.slice(at, at + width)), words = new Set(r);
+  let hers = 0, forms = 0, fragments = 0, others = 0;
+  for (const w of u) {
+    if (words.has(w)) { hers++; continue; }
+    if (r.some(v => isForm(w, v))) { forms++; continue; }
+    const p = pieces(w);
+    if (p.length && p.filter(x => stretch.has(x)).length >= ECHO_FRAGMENT_SHARE * p.length) fragments++; else others++;
+  }
+  return { letters, pieces: heard.length, shared, similarity: shared / heard.length, hers, forms, fragments, others };
+}
+/** v6.8.8 close (F11): the heard turn is her reply torn by the recognizer: pieces of her words, in her order (see above).
+ *  For the voice side only with the turn's sound in her playback; a turn of her whole words is the word rules' to judge. */
+export function isTornEchoOfReply(userText: string, replyText: string | null | undefined): boolean {
+  if (!replyText) return false;
+  const m = letterEchoMeasure(userText, replyText);
+  return m.letters >= ECHO_MIN_LETTERS && m.others === 0 && m.fragments >= 1 && m.similarity >= ECHO_LETTER_SIMILARITY;
+}
+
 /** Her last reply before the user turn `turnId` (or the newest, when that turn is not in the list yet), as `text` gives it. */
 export function lastReplyBefore<T extends { id: string; role: string }>(turns: readonly T[] | null | undefined, turnId: string, text: (t: T) => string): string | null {
   if (!Array.isArray(turns)) return null;

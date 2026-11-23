@@ -224,10 +224,33 @@ function sayName(text: string, map: number[]): { text: string; map: number[] } {
   return { text: out, map: m2 };
 }
 
+/* v6.8.8 close (F14): her replies never start with her own name as a speaker label. In run c Apple's reply to an echoed
+   turn began "TIA:" (the cause, the script-style history Apple was given, is fixed at appleBrain.ts appleCatchUpDetail).
+   This is the guard: a label at the very start of a reply that is her own name (the persona record's written or spoken
+   form, any case, bold or not) followed by a colon. Nothing else: no word list, and her name anywhere else is untouched.
+   appleBrain.ts takes it off Apple's reply before it is shown; speech (below) never says it, from any brain. */
+const OWN_NAMES = [...new Set([PERSONA_RECORD.writtenName, PERSONA_RECORD.spokenName].map(n => n.toLowerCase()))];
+const OWN_LABEL = new RegExp(`^[ \\t]*(?:\\*\\*)?(?:${OWN_NAMES.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?:\\*\\*)?[ \\t]*:[ \\t]*`, 'i');
+/** The length of her own speaker label at the start of `text` (to take off), 0 when it does not start with one, or null
+ *  while the start could still become one (a reply streamed a few characters at a time: "T", "TI", "TIA", "TIA "). */
+export function ownSpeakerLabel(text: string): number | null {
+  const m = OWN_LABEL.exec(text);
+  if (m) return m[0].length;
+  const head = text.replace(/^[ \t]*(?:\*\*?)?/, '').toLowerCase();
+  for (const n of OWN_NAMES) {
+    if (n.startsWith(head)) return null;
+    if (head.startsWith(n) && /^(?:\*\*?)?[ \t]*$/.test(head.slice(n.length))) return null;
+  }
+  return 0;
+}
+/** `text` without her own speaker label at its start (a finished reply). */
+export const withoutOwnSpeakerLabel = (text: string): string => { const n = ownSpeakerLabel(text); return n ? text.slice(n) : text; };
+
 /** The words to say for `text`, and how they map back to it. */
 export function speakable(text: string): Speakable {
   const original = String(text ?? '');
-  const first = [...addressRanges(original), ...markRanges(original)];
+  const label = ownSpeakerLabel(original);
+  const first = [...(label ? [[0, label] as Range] : []), ...addressRanges(original), ...markRanges(original)];
   let cleaned = { text: original, map: [...Array(original.length + 1).keys()] };
   if (first.length) {
     const a = cut(original, first);

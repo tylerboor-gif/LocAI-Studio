@@ -40,7 +40,11 @@ export const APPLE_EXIT_LINE_BEFORE_U4 = `If a good answer needs more than a sen
 export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or two of reasoning, reply with only ${APPLE_EXIT_SENTINEL}; if it needs current or online facts, with only ${CURRENT_FACTS_SENTINEL}. If Ty's message is a complete question, answer it; do not ask what they mean.`;
 /** Qwen's side of the typed hand-up. It rides with the turn (qwenResponder.ts qwenTurnNote), never in the fixed layer,
  *  and only on a turn LocAI could look up (hybridBrain.ts). */
-export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs current or online facts you do not have, reply with exactly ${CURRENT_FACTS_SENTINEL} and nothing else: LocAI then looks it up on the web. Anything else, answer yourself.`;
+/* v6.8.8 close (F3). Cause (Ty's typed conversation tai-mwsktxqp-ogw6bf): Qwen offered "We could check the web if you want
+   the freshest updates"; Ty said "go ahead and do that", and nothing in the line said his yes to her offer was a reason to
+   hand up, so Qwen answered the turn note instead ("Got it, Sunday, November 22, 2026…"). His yes to a lookup she
+   offered now hands up too; the lookup asks his earlier question (webLookup.ts handUpQuestion), never "go ahead". */
+export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs current or online facts you do not have, or Ty says yes to a web lookup you offered, reply with exactly ${CURRENT_FACTS_SENTINEL} and nothing else: LocAI then looks it up on the web. Anything else, answer yourself.`;
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);

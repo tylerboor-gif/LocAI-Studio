@@ -15,7 +15,7 @@
 // (`exactModelContracts`, `geminiArgonContract`, the price tables). Family rules are never evidence for a new id.
 
 import {
-  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries,
+  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, fitsPacketField, localDay,
   type PacketField, type PacketFact, type RawModelFacts,
 } from './modelDiscovery';
 import { modelSelectable, type ModelSurface } from './hubRoster';
@@ -101,7 +101,19 @@ export type EssentialId = 'id' | 'price' | 'context' | 'output' | 'thinking';
 export interface IntakeFact { id: EssentialId | 'tools'; label: string; known: boolean; /** "$1 in, $5 out · OpenAI, 12 Nov" when known. */ detail?: string }
 export const ESSENTIALS: readonly EssentialId[] = ['id', 'price', 'context', 'output', 'thinking'];
 
-const packetKnown = (m: IntakeModel, f: PacketField): PacketFact | undefined => { const x = packetFor(norm(m.provider), m.model)?.facts[f]; return x?.status === 'known' && x.source ? x : undefined; };
+/* v6.8.8 close (F6). Cause: a fact TIA kept was shown here whatever it was, so a page heading read as "Tools: known (6.2 Sol
+   vs 6.1 Sol, same prompt…)". A fact TIA read counts only when its value fits its field (modelDiscovery.fitsPacketField);
+   one kept before this check that does not fit reads as not known until she looks again. */
+const packetKnown = (m: IntakeModel, f: PacketField): PacketFact | undefined => {
+  const x = packetFor(norm(m.provider), m.model)?.facts[f];
+  return x?.status === 'known' && x.source && (x.by !== 'tia' || fitsPacketField(f, x.value)) ? x : undefined;
+};
+/* v6.8.8 close (F9). Cause: this line showed the source text TIA wrote, which carried a UTC day ("read 2026-11-23") while
+   the fact list above it shows Ty's own day ("read Nov 22, 2026"). A fact TIA read is now worded here from its page and
+   times with the same formatter as the fact list (modelDiscovery.localDay). */
+const sourceOf = (x: PacketFact): string => x.by === 'tia' && x.sourceUrl && x.fetchedAt
+  ? `${x.sourceTitle || x.sourceUrl} (${x.sourceUrl}), read ${localDay(x.fetchedAt)}${x.confirmedAt ? `; confirmed by you ${localDay(x.confirmedAt)}` : ''}`
+  : x.source ?? '';
 const numOf = (v: string | number | null | undefined): number | undefined => { const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[,_\s]/g, '')); return Number.isFinite(n) && n > 0 ? n : undefined; };
 
 /** Every fact the intake shows for one model, each with where it came from, or "not known yet". Provider-reported facts fill themselves in. */
@@ -122,13 +134,13 @@ export function factsChecklist(m: IntakeModel): IntakeFact[] {
   const pIn = packetKnown(m, 'pricing.input'), pOut = packetKnown(m, 'pricing.output');
   if (exact) fact('price', 'Price', `${usd(exact.pricing.input)} in, ${usd(exact.pricing.output)} out · ${exactBy}`);
   else if (table.how === 'exact' && table.inputPerM !== undefined && table.outputPerM !== undefined) fact('price', 'Price', `${usd(table.inputPerM)} in, ${usd(table.outputPerM)} out · ${gem ? exactBy : `${sourceName(p)} price list`}`);
-  else if (pIn && pOut && numOf(pIn.value) !== undefined && numOf(pOut.value) !== undefined) fact('price', 'Price', `${usd(numOf(pIn.value)!)} in, ${usd(numOf(pOut.value)!)} out · ${pIn.source}`);
+  else if (pIn && pOut && numOf(pIn.value) !== undefined && numOf(pOut.value) !== undefined) fact('price', 'Price', `${usd(numOf(pIn.value)!)} in, ${usd(numOf(pOut.value)!)} out · ${sourceOf(pIn)}`);
   else fact('price', 'Price');
 
   const pCtx = packetKnown(m, 'limits.context');
   if (exact) fact('context', 'Context window', `${count(exact.contextWindow)} tokens · ${exactBy}`);
   else if (gem) fact('context', 'Context window', `${count(gem.contextWindow)} tokens · ${exactBy}`);
-  else if (pCtx && numOf(pCtx.value)) fact('context', 'Context window', `${count(numOf(pCtx.value)!)} tokens · ${pCtx.source}`);
+  else if (pCtx && numOf(pCtx.value)) fact('context', 'Context window', `${count(numOf(pCtx.value)!)} tokens · ${sourceOf(pCtx)}`);
   else if (listed?.maxInputTokens) fact('context', 'Context window', `${count(listed.maxInputTokens)} tokens in · reported by ${reportedBy}`);
   else fact('context', 'Context window');
 
@@ -136,20 +148,21 @@ export function factsChecklist(m: IntakeModel): IntakeFact[] {
   if (exact && exact.outputLimit.kind === 'tokens') fact('output', 'Longest reply', `${count(exact.outputLimit.value)} tokens · ${exactBy}`);
   else if (exact && exact.outputLimit.kind === 'unlimited') fact('output', 'Longest reply', `no separate cap · ${exactBy}`);
   else if (gem) fact('output', 'Longest reply', `about ${count(gem.synchronousOutput)} tokens · ${exactBy}`);
-  else if (pOutLim && numOf(pOutLim.value)) fact('output', 'Longest reply', `${count(numOf(pOutLim.value)!)} tokens · ${pOutLim.source}`);
+  else if (pOutLim && numOf(pOutLim.value)) fact('output', 'Longest reply', `${count(numOf(pOutLim.value)!)} tokens · ${sourceOf(pOutLim)}`);
   else if (listed?.maxOutputTokens) fact('output', 'Longest reply', `${count(listed.maxOutputTokens)} tokens · reported by ${reportedBy}`);
   else fact('output', 'Longest reply');
 
   const pThink = packetKnown(m, 'reasoning.effortLevels') ?? packetKnown(m, 'thinking');
   if (exact) fact('thinking', 'Thinking controls', `${exact.efforts.join(', ') || exact.thinking} · starts at ${exact.defaultEffort} · ${exactBy}`);
   else if (gem) fact('thinking', 'Thinking controls', `${gem.thinkingLevels.join(', ')} · starts at ${gem.defaultThinking} · ${exactBy}`);
-  else if (pThink) fact('thinking', 'Thinking controls', `${pThink.value} · ${pThink.source}`);
+  else if (pThink) fact('thinking', 'Thinking controls', `${pThink.value} · ${sourceOf(pThink)}`);
   else fact('thinking', 'Thinking controls');
 
   const pTools = packetKnown(m, 'tools.functionCalling');
   if (exact && exact.functionCalling !== 'unknown') fact('tools', 'Tools', `${exact.functionCalling === 'supported' ? 'can call tools' : 'cannot call tools'} · ${exactBy}`);
   else if (gem && gem.supportedNeeds.includes('function-calling')) fact('tools', 'Tools', `can call tools · ${exactBy}`);
-  else if (pTools) fact('tools', 'Tools', `${pTools.value} · ${pTools.source}`);
+  // Function calling is a yes-or-no fact (modelDiscovery PACKET_FIELD_KIND), worded as the exact contracts' line is.
+  else if (pTools) fact('tools', 'Tools', `${/^yes$/i.test(String(pTools.value)) ? 'can call tools' : /^no$/i.test(String(pTools.value)) ? 'cannot call tools' : pTools.value} · ${sourceOf(pTools)}`);
   else fact('tools', 'Tools');
   return out;
 }

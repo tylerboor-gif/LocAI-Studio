@@ -64,7 +64,9 @@ const VERBS = {
     ...(c.voiceProcessing === true ? { voiceProcessing: true } : {}),
     /* v6.8.6.4 Gate 6 (echo experiment): play generated speech through the listening engine. LocAI Voice uses it only
        while voice processing is really on, and reports the route it used on every ttsStarted. Off unless asked. */
-    ...(c.playbackRoute === 'listening' ? { playbackRoute: 'listening' } : {}) }),
+    /* v6.8.8 close (F12): with no route named, LocAI Voice follows the capture (listening while voice processing is on); the
+       echo-route probe names either route to compare them. */
+    ...(c.playbackRoute === 'listening' || c.playbackRoute === 'separate' ? { playbackRoute: c.playbackRoute } : {}) }),
   stop: () => ({}),
   speak: (c) => {
     if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('speak needs a short utteranceId');

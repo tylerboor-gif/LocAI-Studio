@@ -103,8 +103,12 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     /// The suspected cause of TAI hearing himself is VERIFY, not fact: the probe kit compares the two routes. "listening"
     /// is used only while that engine is running with voice processing on; otherwise playback stays separate, and every
     /// ttsStarted says which route actually played.
-    var playbackRoute = "separate"
+    /// v6.8.8 close (F12): with no route asked for (InputChoice.swift playbackRouteRequest), her generated speech follows
+    /// the capture: voice processing on → the listening engine, off → separate (generatedPlaybackRoute, per sentence).
+    var playbackRoute = PLAYBACK_ROUTE_FOLLOW
     var listeningEngine: (() -> AVAudioEngine?)?
+    /// v6.8.8 close (F12): each generated sentence's route and refusal, for the capture record (codes only).
+    var routeNoted: ((String, String?) -> Void)?
     private var genHost: AVAudioEngine?
     private(set) var genRouteUsed = "separate"
     /// Owner Stop B (echo experiment fix): why the listening route was NOT used when it was asked for, on each ttsStarted:
@@ -242,15 +246,19 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         if let turn = ambientTurnId { ambientStarted?(turn) }
         for b in buffers { schedule(b, id: s.id) }
         genNode.play()
+        routeNoted?(genRouteUsed, genRouteRefused)
         emit("ttsStarted", ["utteranceId": s.id, "voiceId": genEngineId, "voiceLabel": genEngineLabel, "generated": true, "speed": Double(genPitch.rate), "playbackRoute": genRouteUsed, "routeRequested": playbackRoute, "routeRefused": genRouteRefused ?? NSNull()])
         startGenProgress()
         if s.complete { finish(completed: true) }
     }
     private func ensureGenEngine(sampleRate: Double) -> Bool {
         // v6.8.6.4 Gate 6: pick the host engine for this sentence; move the player and time-pitch nodes when it changes.
-        let listening = playbackRoute == "listening" ? listeningEngine?() : nil
-        let host = (listening?.isRunning == true) ? listening! : genEngine
-        genRouteRefused = playbackRoute != "listening" ? nil : listening == nil ? "voice-processing-off" : listening?.isRunning != true ? "listening-engine-stopped" : nil
+        // v6.8.8 close (F12): the choice is InputChoice.swift generatedPlaybackRoute. listeningEngine is nil unless the
+        // capture engine runs with voice processing on; with no route asked for, her sentence plays there while it runs.
+        let listening = playbackRoute == PLAYBACK_ROUTE_SEPARATE ? nil : listeningEngine?()
+        let choice = generatedPlaybackRoute(requested: playbackRoute, voiceProcessingOn: listening != nil, listeningRunning: listening?.isRunning == true)
+        let host: AVAudioEngine = (choice.route == PLAYBACK_ROUTE_LISTENING ? listening : nil) ?? genEngine
+        genRouteRefused = choice.refused
         if genHost !== host {
             if let old = genHost {
                 genNode.stop()
@@ -271,6 +279,21 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
             }
             if !host.isRunning { host.prepare(); do { try host.start() } catch { return false } }
         }
+        return true
+    }
+    /// v6.8.8 close (F12): the capture engine is about to stop or be replaced (InputChoice.swift playbackAtListeningEngineEnd).
+    /// Her sentence playing on it ends now, reported as ttsEnded cause "capture-ended" with the heard estimate; it is never
+    /// moved mid-sentence, and her next sentence picks its route again. A sentence on the separate engine plays on.
+    /// Returns whether a sentence was ended. Main queue only.
+    @discardableResult
+    func listeningEngineEnding(_ ending: AVAudioEngine) -> Bool {
+        guard let g = generated, utteranceId == g.id else { return false }
+        let route = (genHost === ending && ending !== genEngine) ? PLAYBACK_ROUTE_LISTENING : PLAYBACK_ROUTE_SEPARATE
+        guard playbackAtListeningEngineEnd(sentenceRoute: route) == PLAYBACK_AT_ENGINE_END_STOP else { return false }
+        heardUpTo = max(heardUpTo, g.heardChars())
+        stopRequestedAt = nowMs(); stopCause = PLAYBACK_END_CAPTURE_ENDED
+        genNode.stop()
+        finish(completed: false)
         return true
     }
     private func pcmBuffer(_ pcm: Data, sampleRate: Double) -> AVAudioPCMBuffer? {
@@ -671,6 +694,10 @@ final class Listener: @unchecked Sendable {
             let vpBound = engineInputUID(engine); withDiag { $0.noteBound("voice-processing", vpBound) }
         }
         voiceProcessingOn = vpPlan.turnOn && vpError == nil
+        // v6.8.8 close (F12): with voice processing on, her generated speech plays on this engine (the listening route), so
+        // its output path is made before the engine starts: AVAudioEngine connects nodes on a running engine only upstream
+        // of a mixer, and reading mainMixerNode makes the main mixer and connects it to the output node.
+        if voiceProcessingOn { _ = engine.mainMixerNode }
         g.vpReport = voiceProcessingReport(requested: voiceProcessing, enabled: voiceProcessingOn, notEnabledReason: vpPlan.notEnabledReason, error: vpError)
         let vpNow = voiceProcessingOn, vpReason = vpPlan.notEnabledReason
         // As this graph really runs it; the capture's reason code survives a recovery graph (which passes the on/off state).
@@ -703,11 +730,18 @@ final class Listener: @unchecked Sendable {
         return g
     }
 
+    /// v6.8.8 close (F12): before this capture's engine stops or is replaced, her sentence playing on it ends (Speaker
+    /// listeningEngineEnding; counted in the capture record as playbackEndedByCapture). Main queue only.
+    func endPlaybackOnEngine() {
+        if speaker?.listeningEngineEnding(engine) == true { withDiag { $0.playbackEndedByCapture += 1 } }
+    }
+
     /// Owner-Mac round 5: tear the input graph down and open a fresh one for the SAME preferred microphone, re-resolved
     /// now (if it has become macOS's default, the proven default path). Never another physical microphone; the analyzer,
     /// turn engine and session stay as they are. Bounded by the callers (silence: once; re-route: MAX_REROUTES).
     func reopenInput(target: AVAudioFormat, why: String) -> Bool {
         if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
+        endPlaybackOnEngine()   // F12: her sentence on the old engine ends before it stops
         tapActive = false
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
@@ -739,6 +773,8 @@ final class Listener: @unchecked Sendable {
         if let old = configObserver { NotificationCenter.default.removeObserver(old) }
         configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             guard let self else { return }
+            // F12: macOS stopped the engine for the new audio setup; her sentence on it cannot finish there.
+            if !self.engine.isRunning { self.endPlaybackOnEngine() }
             let boundNow = engineInputUID(self.engine)
             self.withDiag { d in d.configChanges += 1; d.noteBound("config-\(d.configChanges)", boundNow) }
             // Round 5: a default-matched route stops capturing the preferred microphone when macOS moves its default
@@ -926,6 +962,8 @@ final class Listener: @unchecked Sendable {
 
     func stop(reason: String) async {
         guard running || analyzer != nil else { return }
+        // v6.8.8 close (F12): her sentence on this engine ends before the engine stops (stop may run off the main queue).
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { self.endPlaybackOnEngine(); c.resume() } }
         if let s = scribe {
             guard !scribeStopping else { return }
             scribeStopping = true
@@ -991,6 +1029,11 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
         listener.speaker = speaker
         let l = listener
         speaker.listeningEngine = { [weak l] in guard let l, l.voiceProcessingOn else { return nil }; return l.engine }
+        // v6.8.8 close (F12): her sentences' routes go into the running capture's record.
+        speaker.routeNoted = { [weak l] route, refused in
+            guard let l, l.running else { return }
+            l.withDiag { $0.notePlaybackRoute(route, refused: refused) }
+        }
     }
 
     func manifest() -> [String: Any] {
@@ -1031,7 +1074,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let inputUID = (cmd["inputUID"] as? String).flatMap { $0.count <= 200 && !$0.isEmpty ? $0 : nil }
             let vp = (cmd["voiceProcessing"] as? Bool) == true
             // v6.8.6.4 Gate 6 (echo experiment): which engine plays generated speech during this capture.
-            speaker.playbackRoute = (cmd["playbackRoute"] as? String) == "listening" ? "listening" : "separate"
+            // v6.8.8 close (F12): a route asked for by name is kept (the echo-route probe); otherwise she follows the capture.
+            speaker.playbackRoute = playbackRouteRequest(cmd["playbackRoute"] as? String)
             Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake, ambientWakeTest: wakeTest, inputUID: inputUID, voiceProcessing: vp) }
         case "stop":
             let l = listener

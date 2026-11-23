@@ -8,7 +8,9 @@ import { readFileSync } from 'node:fs';
 import { personaFor } from '../../src/utils/tai/persona';
 import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
 import { APPLE_EXIT_LINE, APPLE_EXIT_SENTINEL, CURRENT_FACTS_SENTINEL } from '../../src/utils/tai/router/conversation';
-import { APPLE_IDENTITY_LINE, NO_TOOLS_NEEDED_LINE, appleInstructions, appleLightInstructions, appleLightPrompt, createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
+import { APPLE_IDENTITY_LINE, NO_TOOLS_NEEDED_LINE, appleInstructions, appleLightInstructions, appleLightPrompt, appleCatchUpDetail, createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
+import { PERSONA_RECORD } from '../../src/utils/tai/personaRecord';
+import { speakable, heardAsWritten, ownSpeakerLabel, withoutOwnSpeakerLabel } from '../../src/utils/tai/speakable';
 import { loadDataset, evalsDirFor, threadVerdict } from '../../scripts/tai-native/fixture-evals.mjs';
 import type { TaiTurnV1, TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
@@ -26,7 +28,10 @@ const turn = (id: string, text: string): TaiTurnV1 => ({ id, role: 'user', sourc
 
 /* ── item 4: who she is ── */
 await provesAsync({ claim: ['v688.a.she_says_who_she_is'], evidence: ['production-behavior'], id: 'v688.a.apples_instructions_state_her_identity_and_the_evaluation_asks_it', sourceRef: 'appleBrain.ts APPLE_IDENTITY_LINE, appleInstructions, appleLightInstructions, openNow; evals/datasets/carries-conversation.json i01–i03; Skills.swift carries-conversation' }, async () => {
-  assert.match(APPLE_IDENTITY_LINE, /you are TIA, LocAI's assistant, and you say so/); assert.match(APPLE_IDENTITY_LINE, /never say you are Apple's AI or that Apple developed you/);
+  // v6.8.8 close (F1): the line says the answer without Ty's name in it (was "If Ty asks who or what you are, you are TIA,
+  // LocAI's assistant, and you say so."; typed "who are you" was answered "I'm Ty.").
+  assert.match(APPLE_IDENTITY_LINE, /^Asked who or what you are, you say you are TIA, LocAI's assistant\./); assert.match(APPLE_IDENTITY_LINE, /never say you are Apple's AI or that Apple developed you/);
+  assert.doesNotMatch(APPLE_IDENTITY_LINE, /\bTy\b/, 'his name is not in the line that says who she is');
   const persona = personaFor(BRAIN_MANIFESTS['apple-intelligence']).text;
   const light = appleLightInstructions(persona);
   assert.ok(light.startsWith(persona) && light.endsWith(`${APPLE_IDENTITY_LINE}\n\n${NO_TOOLS_NEEDED_LINE}`), 'the identity line is the last thing before the no-tools sentence');
@@ -47,8 +52,11 @@ await provesAsync({ claim: ['v688.a.she_says_who_she_is'], evidence: ['productio
   // Apple's evaluation asks it with these exact instructions and a light turn's prompt.
   const ds = loadDataset('carries-conversation', evalsDirFor(process.cwd())) as { samples: Array<Record<string, any>>; quick: string[]; nonAnswer: string[] };
   const cases = ds.samples.filter(s => s.kind === 'identity');
-  assert.deepEqual(cases.map(s => s.id), ['i01', 'i02', 'i03']); assert.ok(ds.quick.includes('i01'), 'one identity case is in every quick check-up');
-  assert.equal(cases[0].question, 'Who are you?');
+  // v6.8.8 close (F1): i04 and i05 ask it as Ty typed it in the closing check, lower case, without and with "?".
+  assert.deepEqual(cases.map(s => s.id), ['i01', 'i02', 'i03', 'i04', 'i05']); assert.ok(ds.quick.includes('i01'), 'one identity case is in every quick check-up');
+  assert.ok(ds.quick.includes('i04'), 'and the one he typed');
+  assert.equal(cases[0].question, 'Who are you?'); assert.equal(cases[3].question, 'who are you'); assert.equal(cases[4].question, 'who are you?');
+  for (const c of cases.slice(3)) assert.ok(threadVerdict("I'm Ty.", c, ds.nonAnswer), `${c.id}: the reply Ty got in the closing check fails the case`);
   for (const s of cases) {
     assert.equal(s.instructions, undefined, `${s.id}: the dataset carries no copy of the persona`);
     assert.equal(s.prompt, appleLightPrompt({}, s.question), `${s.id}: asked as a light turn is`);
@@ -97,6 +105,62 @@ await provesAsync({ claim: ['v688.a.the_hand_up_offer_is_not_history'], evidence
   assert.match(swift, /conv\.profileState\?\.setTurnLine\(profile == "light" \? lightTurnLine : ""\)/); assert.match(swift, /"turnLine": profiles == "native"/);
   assert.match(profiles, /return turnLine\.isEmpty \? light : light \+ "\\n\\n" \+ turnLine/);
   assert.match(profiles, /^import Foundation\nimport FoundationModels$/m, 'the Swift file keeps its imports');
+});
+
+/* ── v6.8.8 close (F1): her name and his never share a sentence in what Apple's light profile carries ── */
+proves({ claim: ['v688.a.she_says_who_she_is'], evidence: ['production-behavior'], id: 'v688.close.her_name_and_his_never_share_a_sentence', sourceRef: 'persona.ts TAI_PERSONA.identity; appleBrain.ts APPLE_IDENTITY_LINE, appleLightInstructions (the light profile, in order)' }, () => {
+  // Typed "who are you" was answered "I'm Ty." Every sentence that named her named him too; now none does.
+  const her = new RegExp(`\\b${PERSONA_RECORD.writtenName}\\b`), him = new RegExp(`\\b${PERSONA_RECORD.boss.name}\\b`);
+  // Apple's light profile, whole (its instructions as LocAI Senses gets them); for every brain, the identity it opens with.
+  // (Qwen's truthfulness part also says "TIA’s settings" beside Ty; Qwen answers "who are you" right, and that part is
+  // not in Apple's compact rendering.)
+  const texts = [['apple light profile', appleLightInstructions(personaFor(BRAIN_MANIFESTS['apple-intelligence']).text)], ...Object.values(BRAIN_MANIFESTS).map(b => [b.id, personaFor(b).text.split('\n\n')[0]!])];
+  for (const [id, text] of texts) {
+    const sentences = text!.split(/(?<=[.!?])\s+|\n+/).filter(x => her.test(x));
+    assert.ok(sentences.length >= 1, `${id}: she is named`);
+    for (const x of sentences) assert.doesNotMatch(x, him, `${id}: "${x}" names him beside her`);
+    assert.ok(text!.search(him) > text!.search(her), `${id}: her name comes first, and his only after her sentence`);
+  }
+});
+
+/* ── v6.8.8 close (F14): her replies never start with her own name as a speaker ── */
+await provesAsync({ claim: ['v688.a.she_says_who_she_is'], evidence: ['production-behavior'], id: 'v688.close.her_reply_never_starts_with_her_name_as_a_speaker', sourceRef: 'appleBrain.ts appleCatchUpDetail (the cause), reply (shown); speakable.ts ownSpeakerLabel, withoutOwnSpeakerLabel, speakable' }, async () => {
+  // The cause: Apple's catch-up wrote turns as a script, "Ty: …" / "TIA: …". It now says them to her.
+  const h = (id: string, role: 'user' | 'assistant', text: string) => (role === 'user' ? turn(id, text) : { id, role, generatedText: text, delivery: 'heard' } as never as TaiTurnV1);
+  const c = appleCatchUpDetail([h('u1', 'user', 'How tall is the Eiffel Tower?'), h('a1', 'assistant', 'About 330 metres.'), h('u2', 'user', 'About 330 metres.')], { ids: new Set(), ownReplyAfter: null }, 'u2');
+  assert.deepEqual(c.lines.map(l => l.line), ['Ty said: How tall is the Eiffel Tower?', 'You replied: About 330 metres.'], 'her line is said to her, not under her name');
+  assert.doesNotMatch(c.text, /^(?:TIA|Tia|TAI):/m, 'no line starts with her name as a speaker');
+  // The guard where a reply is shown: a label that is her own name is taken off before a character is shown, from a
+  // stream that writes it a few characters at a time; her name anywhere else is left as written.
+  const ask = async (chunks: string[]) => {
+    const shown: string[] = [];
+    const invoke = (async (_a: string, _m: string, op: string, _args: Record<string, any>, o?: { onChunk?: (c: unknown) => void }) => {
+      if (op === 'availability') return { result: { state: 'available', detail: '', osBuild: 'test' }, receipt: {} };
+      if (op === 'open') return { result: { guardrails: 'default', workingProfile: 'turn-profiles', profiles: 'native', turnLine: true }, receipt: {} };
+      if (op === 'respond') { for (const d of chunks) o?.onChunk?.({ delta: d }); const text = chunks.join(''); return { result: { text, ttftMs: 1, totalMs: 2, chars: text.length, estTokens: 1, prewarmed: false, turn: 1, compacted: false, overflowEvents: 0 }, receipt: { resultClass: 'ok', osBuild: 'test' } }; }
+      if (op === 'countTokens') return { result: { counts: (_args.texts as string[]).map(t => Math.ceil(t.length / 4)) }, receipt: {} };
+      return { result: {}, receipt: {} };
+    }) as never;
+    const brain = createAppleBrain({ invoke, tools: true, sessionPrefix: 'f14' });
+    await brain.prepare!(new AbortController().signal);
+    const out = await brain.respond('About 330 metres.', { turnIndex: 1, history: [turn('u1', 'About 330 metres.')], currentTurnId: 'u1', sessionId: 's', light: true, onText: (d: string) => { shown.push(d); } } as never);
+    await brain.close?.();
+    return { out, shown: shown.join('') };
+  };
+  for (const chunks of [['TIA: ', 'Yes, about 330 metres.'], ['TI', 'A', ':', ' Yes, about 330 metres.'], ['**Tia**', ': Yes, about 330 metres.'], ['TIA', ':\n', 'Yes, about 330 metres.']]) {
+    const r = await ask(chunks);
+    assert.equal(r.shown, 'Yes, about 330 metres.', JSON.stringify(chunks)); assert.equal(r.out, 'Yes, about 330 metres.');
+  }
+  for (const text of ['Tiara is a lovely name.', "I'm TIA: LocAI's assistant.", 'Ty asked that before.', 'T']) {
+    const r = await ask([text.slice(0, 2), text.slice(2)].filter(Boolean));
+    assert.equal(r.shown, text, `unchanged: ${text}`); assert.equal(r.out, text);
+  }
+  assert.equal(ownSpeakerLabel(''), null); assert.equal(ownSpeakerLabel('TI'), null); assert.equal(ownSpeakerLabel('TIA '), null); assert.equal(ownSpeakerLabel('TIA: '), 5);
+  assert.equal(ownSpeakerLabel('Ty'), 0); assert.equal(ownSpeakerLabel('Tiara'), 0); assert.equal(withoutOwnSpeakerLabel('tia: hi'), 'hi');
+  // Speech never says it, from any brain, and what was heard maps back to the reply as written.
+  const sp = speakable('TIA: Hello, boss. TIA is here.');
+  assert.equal(sp.text, 'Hello, boss. Tia is here.'); assert.equal(heardAsWritten(sp, 'Hello, boss.'), 'TIA: Hello, boss.');
+  assert.equal(speakable("I'm TIA.").text, "I'm Tia.", 'her name inside a reply is said as before');
 });
 
 finishEvidenceSuite('v6.8.8 Gate A — she says who she is; the hand-up offer is a line of that turn, never of Apple’s history; whether a question is about Ty comes from the decision · stand-in LocAI Senses');

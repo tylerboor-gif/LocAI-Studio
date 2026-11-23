@@ -9,7 +9,9 @@ export const OPEN_NEW_MODELS_EVENT='locai:open-new-models';
 import { supportedCatalogIds, subscribeRoster, type ModelSurface } from './hubRoster';
 import { noteCatalogChecked } from './modelCheck';
 import { exactCreativePrice } from './exactPricing';
-import { publishedTextPrices } from './pricingProvenance';
+import { publishedTextPrices, PRICE_SOURCES } from './pricingProvenance';
+import { PROVIDER_CONSOLES } from './providerConsole';
+import { numbersIn } from './tai/browser/webTables';
 import { exactContractFor } from '../data/exactModelContracts';
 import { hubModelContract } from './hubModelContract';
 import type { Provider } from './modelCapabilities';
@@ -450,8 +452,8 @@ export function confirmPacketPrices(packetId: string, fields: readonly PacketFie
   const facts = { ...p.facts };
   for (const f of fields) {
     const c = isPriceField(f) ? facts[f]?.candidate : undefined;
-    if (!c || facts[f].status === 'known') continue;
-    const when = new Date(now).toISOString().slice(0, 10), read = new Date(c.fetchedAt).toISOString().slice(0, 10);
+    if (!c || facts[f].status === 'known' || !candidateKept(p, f)) continue;
+    const when = localDay(now), read = localDay(c.fetchedAt);
     facts[f] = { ...facts[f], value: c.amount ?? c.stated, stated: c.stated, status: 'known', by: 'tia', sourceUrl: c.sourceUrl, sourceTitle: c.sourceTitle, fetchedAt: c.fetchedAt, confirmedAt: now,
       source: `${c.sourceTitle || c.sourceUrl} (${c.sourceUrl}), read ${read}; confirmed by Ty ${when}` };
     done.push(f);
@@ -460,7 +462,82 @@ export function confirmPacketPrices(packetId: string, fields: readonly PacketFie
   return done;
 }
 /** Prices TIA found that are waiting for Ty to confirm. */
-export const unconfirmedPrices = (p: QualificationPacket | undefined): PacketField[] => p ? PRICE_FIELDS.filter(f => p.facts[f]?.status !== 'known' && !!p.facts[f]?.candidate) : [];
+export const unconfirmedPrices = (p: QualificationPacket | undefined): PacketField[] => p ? PRICE_FIELDS.filter(f => p.facts[f]?.status !== 'known' && !!p.facts[f]?.candidate && candidateKept(p, f)) : [];
+
+/* v6.8.8 close (F9). Cause: the fact list rendered its read date with toLocaleDateString (Ty's zone, "Nov 22, 2026") while
+   analyst/packet.ts and confirmPacketPrices wrote theirs with toISOString().slice(0, 10) (UTC, "2026-11-23"), and the
+   checklist summary (modelIntake.factsChecklist) showed that written text. A page read at 20:46 in a UTC-5 zone is the 23rd
+   in UTC. One formatter now renders every TIA date, in the Mac's own zone. */
+/** A day in Ty's own time zone, as the New models card shows it: "Nov 22, 2026". `timeZone` is for tests only. */
+export function localDay(t: number | undefined, timeZone?: string): string {
+  if (t === undefined || !Number.isFinite(t)) return '';
+  return new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric', ...(timeZone ? { timeZone } : {}) });
+}
+
+/* v6.8.8 close (F6, F7). Cause: analyst/packet.ts kept any string the local model returned once its numbers were in the
+   cited passage and the page named the model; nothing asked whether the value answers its field. So a video page's
+   heading ("6.2 Sol vs 6.1 Sol, same prompt") stood as "function calling", and one table row's two prices ("$2•$10") stood
+   as "input price". Each field now has a type, and a value is kept only when it fits it. */
+export type PacketFieldKind = 'yes-no' | 'count' | 'price' | 'names' | 'text';
+export const PACKET_FIELD_KIND: Readonly<Record<PacketField, PacketFieldKind>> = Object.freeze({
+  'modalities.input': 'text', 'modalities.output': 'text', 'limits.context': 'count', 'limits.maxOutput': 'count',
+  'reasoning.effortLevels': 'text', 'reasoning.defaultEffort': 'text', thinking: 'text', temperature: 'text',
+  // Supported or not: the same two answers as an exact contract's ExactFact ('supported' | 'unsupported'), in Ty's words.
+  'tools.functionCalling': 'yes-no', 'tools.structuredOutput': 'yes-no',
+  // Names (tools, APIs, modes), never a quantity or a version: a value holding a number does not answer these.
+  'tools.hosted': 'names', 'transport.restrictions': 'names',
+  'pricing.input': 'price', 'pricing.output': 'price', 'pricing.cachedInput': 'price', 'pricing.tools': 'price',
+  'lifecycle.aliases': 'text', 'lifecycle.deprecation': 'text',
+});
+/** Money amounts written with a currency sign ("$2", "€0.50"). */
+const moneyAmounts = (s: string) => [...s.matchAll(/[$€£]\s?\d/g)].length;
+/** Does a value fit its field's type? Pure. yes-no: "yes" or "no". count: holds a number. price: one price (one amount
+ *  with a currency sign, or, with no sign, one number). names: words, no number. text: not empty. */
+export function fitsPacketField(field: PacketField, value: string | number | null | undefined): boolean {
+  if (value === null || value === undefined) return false;
+  const v = String(value).trim();
+  if (!v) return false;
+  switch (PACKET_FIELD_KIND[field]) {
+    case 'yes-no': return /^(?:yes|no)$/i.test(v);
+    case 'count': return numbersIn(v).length > 0;
+    case 'price': { const signs = moneyAmounts(v); return signs ? signs === 1 : numbersIn(v).length === 1; }
+    case 'names': return numbersIn(v).length === 0;
+    default: return true;
+  }
+}
+
+/* v6.8.8 close (F6, F8). Cause: nothing told TIA's lookup which pages are the provider's own, so a video page and
+   computingforgeeks.com stood beside (and instead of) the provider's page, and a price from either was kept as a candidate.
+   The provider is known from its model list. Its sites are read from what LocAI already holds for it: the API host it calls
+   (providerConsole PROVIDER_CONSOLES), its first-party price page (pricingProvenance PRICE_SOURCES), and the endpoint the
+   model list was read from (the discovery's sourceEndpoint). No list of sites is written here. */
+/** A host's site: its last two labels ("api.openai.com" → "openai.com"). Null for anything that is not a host name. */
+export function siteOf(urlOrHost: string): string | null {
+  let host = '';
+  try { host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(urlOrHost) ? urlOrHost : `https://${urlOrHost}`).hostname.toLowerCase(); } catch { return null; }
+  const labels = host.replace(/^www\./, '').split('.').filter(Boolean);
+  if (labels.length < 2 || labels.every(l => /^\d+$/.test(l)) || !/^[a-z]/.test(labels[labels.length - 1])) return null;
+  return labels.slice(-2).join('.');
+}
+/** The provider's own sites, from LocAI's records of that provider (and the model's list endpoint, when it was recorded). */
+export function providerSites(provider: Provider, model?: string): string[] {
+  const priceKey = provider === 'openai' ? 'gpt' : provider;
+  const endpoint = model ? discoveries({ includeDismissed: true }).find(d => d.provider === provider && d.model === model)?.facts?.sourceEndpoint : undefined;
+  const from = [PROVIDER_CONSOLES[provider]?.label, ...PRICE_SOURCES.filter(s => s.provider === priceKey).map(s => s.sourceUrl), endpoint];
+  return [...new Set(from.filter((x): x is string => !!x).map(siteOf).filter((x): x is string => !!x))];
+}
+/** Is this page on one of these sites (the site itself or a host under it)? */
+export function onSites(url: string, sites: readonly string[]): boolean {
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase().replace(/^www\./, ''); } catch { return false; }
+  return sites.some(s => host === s || host.endsWith(`.${s}`));
+}
+/** A price TIA found is offered for Ty's confirmation only when it fits its field (one price) and was read on the
+ *  provider's own page. A candidate written before v6.8.8's close that fails either is never confirmed. */
+function candidateKept(p: QualificationPacket, f: PacketField): boolean {
+  const c = p.facts[f]?.candidate;
+  return !!c && fitsPacketField(f, c.stated) && onSites(c.sourceUrl, providerSites(p.provider, p.model));
+}
 
 /** Canonical packet drafts are durable per destination; reopening never overwrites edits. */
 export function openPacketDraft(packetId:string,surface:PacketSurface,now=Date.now()):QualificationPacket {

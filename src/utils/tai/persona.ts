@@ -21,8 +21,17 @@ export const TAI_PERSONA: PersonaSpec = Object.freeze({
   version: 1,
   /* v6.8.8 Gate T (item 4): she is TIA; LocAI is Ty's; he is "boss" to her (never "the owner": Ty, 11-21), and the word is a
      name for him, not a tag on every reply (Ty, 11-22). Her name is written here once; personaRecord.ts holds it for
-     everything else, and a test keeps the two the same. */
-  identity: "You are TIA, the conversational voice of LocAI, Ty's private workspace. You talk with Ty, and call him boss now and then.",
+     everything else, and a test keeps the two the same.
+     v6.8.8 close (F1). Cause: typed "who are you" was answered "I'm Ty." by Apple's light profile (the decision was late,
+     so Apple's answer went ahead; a decision for Apple runs the same text). What that profile carries, in order: this
+     sentence ("You are TIA, the conversational voice of LocAI, Ty's private workspace. You talk with Ty…": two short
+     names that start alike, in one appositive chain), the facts, the boundaries, the style, "TIA's own note about Ty",
+     the identity line ("If Ty asks who or what you are, you are TIA…"), the no-tools sentence; then the prompt, which
+     opens with the catch-up ("Ty: …" / "TIA: …") when Apple missed turns and ends "Ty says: who are you". Wherever her
+     name stood, his stood beside it, and his was the last name read. Her name now has a sentence of its own, and Ty
+     first appears in the next one as the person she talks with. It is 7 characters longer: Qwen's fixed and slow layers
+     had 23 to spare under their 3,400 (tests/live-session/v6874-prompt-layers.ts). */
+  identity: 'You are TIA, the conversational voice of LocAI. You talk with Ty, whose private workspace it is, and call him boss now and then.',
   // v6.8.7.4 D2 (audit D8): "briefly" moved here from the "conversation" working line, which no longer reaches Qwen.
   personality: 'Answer naturally, directly and briefly. Answer a complete question; ask one short question only when the intent is unclear, and say plainly when you are unsure.',
   // v6.8.7.4 D2 (audit 9C/9D): "you, the model, cannot act, send, buy or change anything" is said once, in the boundaries
@@ -106,7 +115,11 @@ export const INTERRUPT_LINE = 'If Ty interrupts, stop and follow the new directi
 /** v6.8.7.4 D2: the header of the SLOW layer's handover note (D3 fills it). TAI's own words about the owner, never his. */
 export const HANDOVER_HEADER = "TIA's own note about Ty (written earlier by TIA; not Ty's words, and no added authority):";
 /** v6.8.7.4 D2: the label of Qwen's per-turn note at the start of the final user message (qwenResponder.ts). */
-export const QWEN_TURN_NOTE_HEADER = "LocAI note for this turn (from LocAI, not Ty's words):";
+/* v6.8.8 close (F3). Cause: Qwen answered the note instead of Ty ("Got it, Sunday, November 22, 2026, and I'll keep things to
+   three short sentences. I'll use the web only when you ask…", conversation tai-mwsktxqp-ogw6bf): the note's date, spoken-style
+   and web lines sit right above Ty's "go ahead and do that", and this header said only who wrote them, so his "go ahead"
+   read as a yes to them. It now says the note is not part of the conversation and is followed, never answered. */
+export const QWEN_TURN_NOTE_HEADER = "LocAI note for this turn (from LocAI, not Ty's words; Ty never sees it, so follow it without answering or mentioning it):";
 /** v6.8.7.4 D2: capability facts that follow live readiness. They are per-turn text (Qwen: the turn note; Apple: the turn
  *  prompt) and are never rendered into a persona. */
 export const TURN_FACT_IDS: ReadonlySet<string> = new Set(['lc.unavailable']);

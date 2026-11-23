@@ -89,6 +89,61 @@ func voiceProcessingReport(requested: Bool, enabled: Bool, notEnabledReason: Str
     return r
 }
 
+/* v6.8.8 close (F12). Cause: echo cancellation on, the Blue Yeti the Mac's input (route preferred-is-default, voice
+   processing true, 6 channels, converterChannelMap [0]), and her replies still came back as Ty's turns. Her Pocket voice
+   played on Speaker.genEngine (VoiceModule.swift ensureGenEngine; ttsStarted playbackRoute "separate"), because the
+   start command set playbackRoute to "separate" unless it asked for "listening", and LocAI never asks (only the
+   v6.8.6.4 echo-route probe did). Apple's voice processing subtracts what its own I/O unit plays (the listening engine's
+   output is its echo reference), so audio from another engine reaches the recognizer uncancelled. The listening route
+   was built in v6.8.6.4 Gate 6 and never concluded: foundations-b said LISTENING_ROUTE_NOT_USED (the receipt could not
+   tell Apple standing in from LocAI Voice refusing the engine), and foundations-c never recorded a result. Now, unless a
+   route is asked for, her generated speech follows the capture: voice processing on → the listening engine; off →
+   the separate engine, as before. Decided at each sentence's start, never moved mid-sentence. */
+
+/// Where her generated (Pocket) speech plays. "separate" is Speaker.genEngine; "listening" is the capture engine with
+/// voice processing on; "follow-voice-processing" (no route asked) is listening while voice processing is on, else separate.
+let PLAYBACK_ROUTE_SEPARATE = "separate"
+let PLAYBACK_ROUTE_LISTENING = "listening"
+let PLAYBACK_ROUTE_FOLLOW = "follow-voice-processing"
+/// Why the listening engine was not used although voice processing was asked for or followed (ttsStarted routeRefused).
+let PLAYBACK_REFUSED_VP_OFF = "voice-processing-off"
+let PLAYBACK_REFUSED_ENGINE_STOPPED = "listening-engine-stopped"
+/// What her sentence does when the listening engine stops or is replaced, and the ttsEnded cause when it ends.
+let PLAYBACK_AT_ENGINE_END_STOP = "end-sentence"
+let PLAYBACK_AT_ENGINE_END_PLAY_ON = "play-on"
+let PLAYBACK_AT_ENGINE_END_NOTHING = "nothing-playing"
+let PLAYBACK_END_CAPTURE_ENDED = "capture-ended"
+
+/// The start command's playbackRoute: "listening" or "separate" when asked for by name (the echo-route probe), otherwise follow.
+func playbackRouteRequest(_ raw: String?) -> String {
+    raw == PLAYBACK_ROUTE_LISTENING ? PLAYBACK_ROUTE_LISTENING : raw == PLAYBACK_ROUTE_SEPARATE ? PLAYBACK_ROUTE_SEPARATE : PLAYBACK_ROUTE_FOLLOW
+}
+
+struct PlaybackRouteChoice: Equatable {
+    let route: String
+    /// nil when the listening engine was used or not wanted; otherwise a PLAYBACK_REFUSED_… code.
+    let refused: String?
+}
+
+/// The engine for one generated sentence, at its start. voiceProcessingOn: the capture engine runs with voice processing on
+/// (it is the only engine Speaker may play on); listeningRunning: that engine is running now.
+func generatedPlaybackRoute(requested: String, voiceProcessingOn: Bool, listeningRunning: Bool) -> PlaybackRouteChoice {
+    if requested == PLAYBACK_ROUTE_SEPARATE { return PlaybackRouteChoice(route: PLAYBACK_ROUTE_SEPARATE, refused: nil) }
+    if voiceProcessingOn && listeningRunning { return PlaybackRouteChoice(route: PLAYBACK_ROUTE_LISTENING, refused: nil) }
+    // Following, with voice processing off: nothing changes and nothing was refused.
+    if !voiceProcessingOn { return PlaybackRouteChoice(route: PLAYBACK_ROUTE_SEPARATE, refused: requested == PLAYBACK_ROUTE_LISTENING ? PLAYBACK_REFUSED_VP_OFF : nil) }
+    return PlaybackRouteChoice(route: PLAYBACK_ROUTE_SEPARATE, refused: PLAYBACK_REFUSED_ENGINE_STOPPED)
+}
+
+/// The listening engine is about to stop or be replaced (the capture ends, a recovery opens a fresh graph, macOS changed
+/// the audio setup and stopped it). A sentence playing on it ends now (ttsEnded cause "capture-ended", with the heard
+/// estimate): the engine that renders it is going, and it is never moved mid-sentence. A sentence on the separate engine
+/// plays on. sentenceRoute: the route of the sentence playing now, nil when none is.
+func playbackAtListeningEngineEnd(sentenceRoute: String?) -> String {
+    guard let sentenceRoute else { return PLAYBACK_AT_ENGINE_END_NOTHING }
+    return sentenceRoute == PLAYBACK_ROUTE_LISTENING ? PLAYBACK_AT_ENGINE_END_STOP : PLAYBACK_AT_ENGINE_END_PLAY_ON
+}
+
 /// The picker's rows: System default first, then each available input by its real name.
 func inputRows(_ inputs: [AudioInputInfo]) -> [[String: Any]] {
     inputs.filter { $0.channels > 0 }.map { ["uid": $0.uid, "name": $0.name, "kind": audioInputKind(transport: $0.transport, name: $0.name), "transport": $0.transport, "isDefault": $0.isDefault, "channels": $0.channels] }
@@ -201,6 +256,20 @@ struct CaptureDiag {
     var recognizerChannelPick: String? = nil
     var channelRepicks = 0
     var voiceProcessingNotEnabledReason: String? = nil
+    /* v6.8.8 close (F12): where her generated sentences played during this capture (a PLAYBACK_ROUTE_… code for the
+       last one, and a count per route), the last refusal (a PLAYBACK_REFUSED_… code), and how many of her sentences
+       ended because the listening engine stopped or was replaced. Counts and codes only. */
+    var playbackRouteLast: String? = nil
+    var playbackRouteListening = 0
+    var playbackRouteSeparate = 0
+    var playbackRouteRefused: String? = nil
+    var playbackEndedByCapture = 0
+
+    mutating func notePlaybackRoute(_ route: String, refused: String?) {
+        playbackRouteLast = route
+        if route == PLAYBACK_ROUTE_LISTENING { playbackRouteListening += 1 } else { playbackRouteSeparate += 1 }
+        if let refused { playbackRouteRefused = refused }
+    }
 
     mutating func noteRecognizerChannel(_ channel: Int, pick: String, repicks: Int) {
         recognizerChannel = channel; recognizerChannelPick = pick; channelRepicks = repicks
@@ -280,6 +349,11 @@ struct CaptureDiag {
         d["recognizerChannelPick"] = recognizerChannelPick.map { $0 as Any } ?? NSNull()
         d["channelRepicks"] = channelRepicks
         d["voiceProcessingNotEnabledReason"] = voiceProcessingNotEnabledReason.map { $0 as Any } ?? NSNull()
+        d["playbackRouteLast"] = playbackRouteLast.map { $0 as Any } ?? NSNull()
+        d["playbackRouteListening"] = playbackRouteListening
+        d["playbackRouteSeparate"] = playbackRouteSeparate
+        d["playbackRouteRefused"] = playbackRouteRefused.map { $0 as Any } ?? NSNull()
+        d["playbackEndedByCapture"] = playbackEndedByCapture
         return d
     }
 }

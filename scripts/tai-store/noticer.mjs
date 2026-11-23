@@ -63,6 +63,7 @@ export function candidateTurns(session) {
     if (t?.restricted) { restrictedSeen = true; continue; }
     if (t?.role !== 'user' || restrictedSeen) continue;
     const text = clean(t.text);
+    if (wordless(text)) continue;   // v6.8.8 close (F13): a turn with no words is never noticed
     const n = wordCount(text);
     if (n < 4 || n > 80 || text.length > 600) continue;
     if (/\?\s*$/.test(text) || /^(what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|did|will)\b/i.test(text)) continue;
@@ -129,11 +130,18 @@ export async function noticeSession(session, { decide, store, now = () => Date.n
   return report;
 }
 
-/** The lines an episode summary is made from: the owner's words and what TAI delivered, without private-source turns. */
+/** A turn with no letter or digit in any script ("." from the recognizer): no words to notice or summarize. */
+export const wordless = (text) => !/[\p{L}\p{N}]/u.test(String(text ?? ''));
+/** The lines an episode summary is made from: the owner's words and what TAI delivered, without private-source turns.
+ *  v6.8.8 close (F16, F13): without a wordless user turn and the replies that answered it either. Echoes of her reply
+ *  never reach here: the app leaves them (and the replies to them) out of the session it sends (memory/observer.ts
+ *  endedSession, with memory/echo.ts's measure); this is the same rule for a wordless turn, on this side too. */
 export function episodeTranscript(session, maxChars = 12_000) {
   const lines = [];
+  let answering = false;
   for (const t of Array.isArray(session?.turns) ? session.turns : []) {
-    if (t?.restricted) continue;
+    if (t?.role === 'user') answering = wordless(t?.text);
+    if (t?.restricted || answering) continue;
     const text = clean(t?.text);
     if (text) lines.push(`${t.role === 'user' ? 'Ty' : 'TIA'}: ${text.slice(0, 800)}`);
   }

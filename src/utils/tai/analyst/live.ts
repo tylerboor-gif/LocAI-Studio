@@ -16,7 +16,7 @@ import { rankWebPassages, webPagesOn, webPageActivity } from '../browser/webLook
 import { heavyIdleAllowed, idleCheck } from '../standing/client';
 import type { BeatReason } from '../standing/heartbeat';
 import { listGitHubIssues, listRecentCommits } from '../../githubClient';
-import { learnAndIntegrate, packetFor, pendingDiscoveries, updatePacketFact, type DiscoveredModel } from '../../modelDiscovery';
+import { learnAndIntegrate, onSites, packetFor, pendingDiscoveries, providerSites, updatePacketFact, type DiscoveredModel } from '../../modelDiscovery';
 import { intakeKey } from '../../modelIntake';
 import { squash } from './finding';
 import { cleanupStore, loadAnalyst, setLastCleanupAt, writeFinding } from './store';
@@ -70,7 +70,8 @@ export async function cleanupOnBeat(reason: BeatReason): Promise<DowntimeOutcome
 }
 
 // ── packets ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-export function liveWeb(requestedBy: RequestedBy): PacketWeb {
+/** `sites`: the provider's own sites (modelDiscovery.providerSites). Their search results are read first. */
+export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = []): PacketWeb {
   return {
     pagesOn: () => webPagesOn(),
     async read(query, signal) {
@@ -78,7 +79,9 @@ export function liveWeb(requestedBy: RequestedBy): PacketWeb {
       const s = await dispatchCapability<WebSearchOutcome>({ id: 'web.search', args: { query: query.slice(0, 300), taskId }, requestedBy, why, ...(signal ? { signal } : {}) });
       const results = s.status === 'ran' && s.result?.value.ok ? s.result.value.results ?? [] : [];
       if (!results.length || signal?.aborted) return [];
-      const f = await dispatchCapability<{ docs: Array<WebDoc | { url: string; code: string }> }>({ id: 'web.fetch', args: { urls: results.slice(0, 3).map(r => r.url), taskId }, requestedBy, why, ...(signal ? { signal } : {}) });
+      /* v6.8.8 close (F6, F8): the provider's own pages win, so its results are read first (the top three are read). */
+      const ordered = [...results.filter(r => onSites(r.url, sites)), ...results.filter(r => !onSites(r.url, sites))];
+      const f = await dispatchCapability<{ docs: Array<WebDoc | { url: string; code: string }> }>({ id: 'web.fetch', args: { urls: ordered.slice(0, 3).map(r => r.url), taskId }, requestedBy, why, ...(signal ? { signal } : {}) });
       const docs = (f.status === 'ran' ? f.result?.value.docs ?? [] : []).filter((d): d is WebDoc => 'docId' in d && d.chars > 0);
       docs.forEach((d, i) => { void activityAppend(webPageActivity(taskId, i + 1, d, query), AbortSignal.timeout(3000)).then(e => activityEvent(e.id, 'verification', browserStepOutcome({ frame: null, frameError: 'read in a hidden reader; LocAI kept the text hash' }))).catch(() => null); });
       return docs.map(d => ({ url: d.url, title: d.title, text: d.text, fetchedAt: d.fetchedAt }));
@@ -104,9 +107,10 @@ export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: Reque
   try {
     await loadAnalyst();
     const packet = learnAndIntegrate({ provider: d.provider, model: d.model, firstSeenAt: d.firstSeenAt, account: d.account });
+    const sites = providerSites(d.provider, d.model);   // the model came from this provider's list: its sites are known
     const result = await lookInto({ subject: 'model-packet', modelKey: key }, {
-      model: { key, provider: d.provider, model: d.model, ...(d.facts?.displayName ? { displayName: d.facts.displayName } : {}) },
-      web: o.web ?? liveWeb(o.requestedBy ?? 'owner-intent'), ask: o.ask ?? appleAsk, now: () => Date.now(),
+      model: { key, provider: d.provider, model: d.model, providerSites: sites, ...(d.facts?.displayName ? { displayName: d.facts.displayName } : {}) },
+      web: o.web ?? liveWeb(o.requestedBy ?? 'owner-intent', sites), ask: o.ask ?? appleAsk, now: () => Date.now(),
       facts: () => packetFor(d.provider, d.model)?.facts ?? packet.facts,
       writeFact: (field, fact) => updatePacketFact(packet.id, field, fact),
       writeFinding, signal: o.signal,

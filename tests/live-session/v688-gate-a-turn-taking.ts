@@ -18,13 +18,13 @@
 //      question) keeps his part; u14 (his, overlapping her by about 170 ms) and short answers after she stops are kept.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { createAppleSpeechAdapter, echoOfHerReply, judgeHerTurn, ECHO_TAIL_MS, ECHO_SHORT_OVERLAP_MS, ECHO_HOLD_MS, VOICE_CLOCK_ERROR_MS, PROVISIONAL_SETTLE_CAP_MS, echoDropStats, type HelperEvent, type SpeechBridge, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, echoOfHerReply, judgeHerTurn, hasWords, ECHO_TAIL_MS, ECHO_SHORT_OVERLAP_MS, ECHO_HOLD_MS, VOICE_CLOCK_ERROR_MS, PROVISIONAL_SETTLE_CAP_MS, echoDropStats, type HelperEvent, type SpeechBridge, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import type { TaiAssistantTurnV1, TaiUserTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { appleDecide, createTypedRouter, decideParts } from '../../src/utils/tai/router/router';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
-import { ECHO_MIN_WORDS } from '../../src/utils/tai/memory/echo';
+import { ECHO_MIN_WORDS, ECHO_LETTER_SIMILARITY, allWordsHers, isEchoOfReply, letterEchoMeasure } from '../../src/utils/tai/memory/echo';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 const REPLY = 'Sure, I added the cedar shelf to your build notes and set a reminder for Friday morning.';
@@ -346,6 +346,131 @@ await provesAsync({ claim: undefined as never, id: 'v688.a2_6.his_short_answers_
   await c.stop();
 });
 
+/* ── v6.8.8 close (F11, F13): Ty's closing-check runs on 21501da ──
+   Run c (tai-mwtcq341-9oqqji, Blue Yeti, echo cancellation off): her r1 came back as u5, 17 of its 20 words hers in order, one
+   final with audio 7,800–30,795 ms against her playback at about 18,740–27,467 (LocAI Voice's clock), delivered 4.9 s after
+   she stopped. Kept, because the window asked only where the range BEGAN; the recognizer's range starts where its previous
+   result ended (silence included). Run a (tai-mwtclhl7-yr9bzc, echo cancellation on, her Pocket voice): u5 "." (audio
+   21,300–38,494) was answered with r3; r3 came back torn, u6 "fascinating creatureaptations.", and a later reply as u9
+   "ingating cre wonder if curious about those faces the window". The brief carries her r1 (run c) and r4 (run a) only as
+   "17 of 20 words hers" and "after r4": R1C and R4A below are stand-ins built around the heard words; R3A is her r3 as said.
+   Her playback times in run a are not in the brief either: the ranges here put u6's range where u5's ended (38,494), as the
+   recognizer does, and her r3 after it. */
+const R1C = "That sounds like a pretty wild test! Pro tip: it clears up, or rather, all at once, like when you're ready to start.";
+const U5C = "that sounds like a pretty wild test Pro XL ears or rather all like when you're ready to start free.";
+const R3A = 'Octopuses are fascinating creatures with incredible adaptations!';
+const U6A = 'fascinating creatureaptations.';
+const R4A = "Octopuses really are fascinating creatures, and I wonder if you're curious about those faces in the window right now?";
+const U9A = 'ingating cre wonder if curious about those faces the window';
+
+proves({ claim: undefined as never, id: 'v688.close.her_voice_in_a_range_that_began_before_her', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.ts judgeHerTurn (inHer: began or overlap > ECHO_SHORT_OVERLAP_MS) → memory/echo.ts isEchoOfReply' }, () => {
+  const r1 = heardAt(R1C, 18_740, 27_467);
+  // The cause: its range began 10,940 ms before her playback, outside the clock's error; its words are hers.
+  assert.ok(7_800 < 18_740 - VOICE_CLOCK_ERROR_MS); assert.equal(isEchoOfReply(U5C, R1C), true);
+  const u5 = judgeHerTurn(U5C, 100_000, r1, 104_900, [7_800, 30_795]);
+  assert.equal(u5?.kind, 'drop'); assert.equal(u5!.rule, 'sound'); assert.equal(u5!.clock, 'voice');
+  assert.deepEqual([u5!.d.overlapMs, u5!.d.soundAfterEndMs, u5!.d.shared, u5!.d.userWords], [8_727, -19_667, 17, 20]);
+  assert.ok(Object.values(u5!.d).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers only');
+  // What did not change: a range that only grazes her playback (u14's ~170 ms) and begins before it is not hers…
+  assert.equal(judgeHerTurn(U5C, 100_000, r1, 104_900, [7_800, 18_740 + 170]), null);
+  // …a short turn of her whole words is still judged only when its range BEGAN in her playback ("yes" after she stops,
+  // its range running back over her playback to his last turn's end, is his)…
+  const rq = heardAt('Yes, they do. Want me to add it to your notes?', 10_000, 11_600);
+  for (const [text, audio] of [['yes', [7_500, 12_900]], ['add it to your notes', [7_500, 13_400]]] as const)
+    assert.equal(judgeHerTurn(text, 100_400, rq, 101_000, [...audio]), null, text);
+  // …and a long turn of his own words is his, whatever its range covers.
+  assert.equal(judgeHerTurn(U14, 100_000, r1, 104_900, [7_800, 30_795]), null);
+});
+
+proves({ claim: undefined as never, id: 'v688.close.her_reply_torn_by_the_recognizer', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.ts judgeHerTurn rule sound-letters → memory/echo.ts isTornEchoOfReply, letterEchoMeasure' }, () => {
+  // u6: two words, one not a word of hers: the word rules cannot see it.
+  assert.equal(isEchoOfReply(U6A, R3A), false); assert.equal(allWordsHers(U6A, R3A), false);
+  const l = letterEchoMeasure(U6A, R3A);
+  assert.deepEqual([l.letters, l.hers, l.forms, l.fragments, l.others], [28, 1, 0, 1, 0]); assert.ok(l.similarity >= ECHO_LETTER_SIMILARITY, `${l.similarity}`);
+  const r3 = heardAt(R3A, 41_200, 44_900);
+  const u6 = judgeHerTurn(U6A, 100_300, r3, 101_500, [38_494, 47_100]);
+  assert.equal(u6?.kind, 'drop'); assert.equal(u6!.rule, 'sound-letters'); assert.equal(u6!.clock, 'voice');
+  assert.deepEqual([u6!.d.overlapMs, (u6!.d as { fragments?: number }).fragments, (u6!.d as { letters?: number }).letters], [3_700, 1, 28]);
+  assert.ok(Object.values(u6!.d).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers only');
+  // u9: ten words, eight hers in order, but only 8 of her 19 (the reply share keeps it from the word rule); two torn pieces.
+  assert.equal(isEchoOfReply(U9A, R4A), false);
+  const u9 = judgeHerTurn(U9A, 100_300, heardAt(R4A, 60_000, 66_500), 103_000, [52_000, 69_800]);
+  assert.equal(u9?.kind, 'drop'); assert.equal(u9!.rule, 'sound-letters'); assert.equal((u9!.d as { fragments?: number }).fragments, 2);
+  // Never by its letters alone: its range after her playback, or overlapping it by no more than the margin, is his.
+  assert.equal(judgeHerTurn(U6A, 100_300, r3, 101_500, [44_900 + VOICE_CLOCK_ERROR_MS + 1, 47_100]), null);
+  assert.equal(judgeHerTurn(U6A, 100_300, r3, 101_500, [38_494, 41_200 + ECHO_SHORT_OVERLAP_MS]), null, 'at the margin');
+  assert.equal(judgeHerTurn(U6A, 100_300, { ...r3, sound: undefined }, 101_500, [38_494, 47_100]), null, 'no sound clock: the letters never decide');
+  // Ty's own turns with her words in them stay his, over the same range: a word of his own, or her words and their forms only.
+  for (const text of ['fascinating creatures indeed', 'creature adaptations', 'incredible adaptation', 'fascinating creatures', 'Why is the sky blue? Keep it short.'])
+    assert.equal(judgeHerTurn(text, 100_300, r3, 101_500, [38_494, 47_100]), null, text);
+});
+
+await provesAsync({ claim: undefined as never, id: 'v688.close.tys_runs_a_and_c_by_the_sound', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts onHelper partial (hasWords, echoLike) → onFinal (hasWords → dropWordless; judgeHerTurn → dropEcho)' }, async () => {
+  // Run c: Ty asks; her r1 plays 18,740–27,467; u5's text arrives as one final 4.9 s after she stopped, its range from 7,800.
+  let c = await session({ micAt: 1_763_900_000_000, startAt: 0, endAt: 0 });
+  await exchange(c, 'apple-u1', 'Can you run a quick test for me?', [3_000, 7_800], R1C, 18_740, 27_467);
+  skew += 4_900;
+  hearSound('apple-u5', U5C, [7_800, 30_795]);
+  await sleep(60);
+  assert.equal(users(c).length, 1, 'u5 is not his turn'); assert.equal(asked.length, 1, 'not answered');
+  assert.equal(records.length, 1);
+  assert.deepEqual([records[0].kind, records[0].rule, records[0].clock, records[0].overlapMs, records[0].shown], ['echo-dropped', 'sound', 'voice', 8_727, false]);
+  noWords(records[0], U5C, R1C);
+  await c.stop();
+  // Run a: "." is not a turn; Ty's question is answered with r3; r3 torn (u6) is not his turn; then his next turn is answered.
+  c = await session({ micAt: 1_763_900_000_000, startAt: 0, endAt: 0 });
+  push({ type: 'partial', turnId: 'apple-u5', text: '.' });
+  push({ type: 'final', turnId: 'apple-u5', text: '.', provisional: false, timing: timing('final'), audioMs: [21_300, 38_494] });
+  await sleep(40);
+  assert.equal(users(c).length, 0, '"." is not shown'); assert.equal(asked.length, 0, '"." is not routed or answered');
+  assert.equal(records.length, 1);
+  assert.deepEqual([records[0].kind, records[0].code, records[0].chars, records[0].audioMs, records[0].closedOn], ['turn-without-words', 'no-letters-or-digits', 1, 17_194, 'final']);
+  assert.ok(Object.entries(records[0]).every(([k, v]) => typeof v === 'number' || typeof v === 'boolean' || ['id', 'kind', 'code', 'closedOn', 'turnId', 'sessionId'].includes(k)), 'codes and numbers');
+  push({ type: 'final', turnId: 'apple-u5', text: '.', provisional: false, revision: 1, timing: timing('final'), audioMs: [21_300, 38_494] });
+  await sleep(20);
+  assert.equal(records.length, 1, 'recorded once per turn');
+  await exchange(c, 'apple-u4', 'Tell me something about octopuses.', [12_000, 15_000], R3A, 41_200, 44_900);
+  skew += 2_000;
+  hearSound('apple-u6', U6A, [38_494, 47_100]);
+  await sleep(60);
+  assert.equal(users(c).length, 1, 'u6 is not his turn'); assert.equal(asked.length, 1, 'u6 is not answered');
+  assert.equal(records.length, 2); const r = records[1];
+  assert.deepEqual([r.kind, r.rule, r.clock, r.fragments, r.shown], ['echo-dropped', 'sound-letters', 'voice', 1, false]);
+  noWords(r, U6A, R3A);
+  // A later result for u6's audio, still torn, is absorbed.
+  push({ type: 'final', turnId: 'apple-u6', text: 'fascinating creatureaptations', provisional: false, revision: 1, timing: timing('final'), audioMs: [38_494, 47_200] });
+  await sleep(20);
+  assert.equal(asked.length, 1);
+  skew += 3_000;
+  hearSound('apple-u7', 'What do they eat?', [47_100, 52_000]);
+  await until(() => asked.length === 2, 'his next turn is answered');
+  assert.equal(asked[1], 'What do they eat?'); assert.equal(records.length, 2);
+  await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v688.close.a_final_without_words_is_never_a_turn', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts onFinal (hasWords → dropWordless), onHelper partial (hasWords)' }, async () => {
+  const c = await session();
+  for (const [id, text] of [['apple-u1', '.'], ['apple-u2', ' … ?! '], ['apple-u3', '']] as const) {
+    push({ type: 'partial', turnId: id, text });
+    push({ type: 'final', turnId: id, text, provisional: true, timing: timing('provisional') });
+  }
+  await sleep(40);
+  assert.equal(users(c).length, 0); assert.equal(asked.length, 0); assert.equal(records.filter(r => r.kind === 'turn-without-words').length, 3);
+  // The same audio re-reported with words is his turn, judged afresh.
+  push({ type: 'final', turnId: 'apple-u1', text: 'What time is it?', provisional: false, revision: 1, timing: timing('final') });
+  await until(() => asked.length === 1, 'answered');
+  assert.equal(asked[0], 'What time is it?');
+  // A turn with words is never replaced by a later result without them; its settling still answers it, with his words.
+  push({ type: 'partial', turnId: 'apple-u4', text: 'tell me a joke' });
+  push({ type: 'final', turnId: 'apple-u4', text: 'tell me a joke', provisional: true, timing: timing('provisional') });
+  push({ type: 'final', turnId: 'apple-u4', text: '.', provisional: false, settledBy: 'final', timing: { ...timing('final'), closedOn: 'settled' } });
+  await until(() => asked.length === 2, 'settled and answered');
+  assert.equal(asked[1], 'tell me a joke'); assert.equal(users(c).find(u => u.id === 'apple-u4')?.text, 'tell me a joke');
+  // Numbers in any script are words; a digit alone is a turn.
+  assert.equal(hasWords('42'), true); assert.equal(hasWords('¿Qué?'), true); assert.equal(hasWords('。'), false); assert.equal(hasWords('… —'), false);
+  await c.stop();
+});
+
 /* ── B: the settle wait ── */
 await provesAsync({ claim: undefined as never, id: 'v688.a7.a_reopened_turn_is_not_answered_half_way', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts armSettleCap (provisional close, turnReopened, partial); BargeIn.swift absorbLateResult turnReopened' }, async () => {
   const realSetTimeout = globalThis.setTimeout;
@@ -383,6 +508,41 @@ await provesAsync({ claim: undefined as never, id: 'v688.a7.a_reopened_turn_is_n
     assert.equal(vt?.settledBy, 'browser-cap'); assert.ok((vt?.settleWaitMs ?? 0) >= CAP + CAP / 2 - 10, `settleWaitMs is the real wait (${vt?.settleWaitMs})`);
     await c.stop();
   } finally { globalThis.setTimeout = realSetTimeout; }
+});
+
+/* v6.8.8 close (F10): Ty's first spoken turn in run b waited 5,465 ms (run c: 5,497) with closedOn "settled", settledBy
+   "final". The wait runs from the turn's FIRST close, a provisional one; LocAI Voice held it until the recognizer's own final;
+   a settle by "final" after more than LocAI Voice's 4 s window means the window was started again by a reopen and a further
+   provisional close. The page answers in the same event the settling final arrives, and records which step the wait was. */
+await provesAsync({ claim: undefined as never, id: 'v688.close.the_first_turns_settle_wait_is_named', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts onFinal (provisional close → settle) → noteSettle; turnReopened; BargeIn.swift closeTurn/absorbLateResult/settleClosed' }, async () => {
+  const SAID = 'what time do the Pittsburgh Steelers play next';
+  for (const [reopened, wait] of [[true, 5_465], [false, 3_900]] as const) {
+    const c = await session();
+    push({ type: 'partial', turnId: 'apple-u1', text: SAID });
+    push({ type: 'final', turnId: 'apple-u1', text: SAID, provisional: true, timing: timing('provisional') });   // first close: words still volatile
+    if (reopened) {
+      push({ type: 'turnReopened', turnId: 'apple-u1', chars: SAID.length, final: false, audioRanges: true });   // re-reported at once
+      push({ type: 'partial', turnId: 'apple-u1', text: SAID });
+      skew += 1_600;                                                                    // partialCloseMs with no new result
+      push({ type: 'final', turnId: 'apple-u1', text: SAID, provisional: true, timing: timing('provisional') });
+      skew += wait - 1_600;
+    } else skew += wait;
+    await sleep(20);
+    assert.equal(asked.length, 0, 'not answered before it settles');
+    const t0 = Date.now();
+    push({ type: 'final', turnId: 'apple-u1', text: SAID, provisional: false, settledBy: 'final', timing: { ...timing('final'), closedOn: 'settled' } });
+    await until(() => asked.length === 1, 'answered on the settling final', 500);
+    assert.ok(Date.now() - t0 < 200, 'nothing is waited for after the settling final');
+    const vt = users(c)[0].transcriptionReceipt?.voiceTiming;
+    assert.equal(vt?.settledBy, 'final'); assert.ok(Math.abs((vt?.settleWaitMs ?? 0) - wait) <= 60, `settleWaitMs ${vt?.settleWaitMs}`);
+    const r = records.find(x => x.kind === 'provisional-settle')!;
+    assert.ok(r, 'the settle record');
+    assert.deepEqual([r.settledBy, r.closes, r.reopens], ['final', reopened ? 2 : 1, reopened ? 1 : 0]);
+    assert.ok(Math.abs(Number(r.settleWaitMs) - wait) <= 60 && Math.abs(Number(r.sinceLastCloseMs) - (reopened ? wait - 1_600 : wait)) <= 60, JSON.stringify(r));
+    assert.ok(Object.entries(r).every(([k, v]) => typeof v === 'number' || ['id', 'kind', 'settledBy', 'turnId', 'sessionId'].includes(k)), 'codes and numbers');
+    assert.ok(!JSON.stringify(r).toLowerCase().includes('steelers'), 'no words');
+    await c.stop();
+  }
 });
 
 /* ── C: the decision's record ── */

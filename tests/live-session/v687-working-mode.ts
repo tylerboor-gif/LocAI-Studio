@@ -83,11 +83,13 @@ await provesAsync({ id: 'v6874.g1.light_turn_tool_less_session_caught_up_and_war
     assert.equal(lt.sessionId, light.args.sessionId, 'a light turn runs on the tool-less session');
     assert.doesNotMatch(lt.prompt, /Right now it is|Working state:|No tools are needed/); assert.ok(!lt.prompt.includes(NO_TOOLS_LINE));
     assert.ok(lt.prompt.includes(APPLE_EXIT_LINE), 'the hand-up line stays');
-    assert.match(lt.prompt, /Ty: How does sidechain compression work\?\nTIA: reply to How does sidechain/, 'the light session is caught up on the turn the tool session answered');
+    // v6.8.8 close (F14): the catch-up says Ty's lines as "Ty said:" and hers as "You replied:" (was "Ty:" and "TIA:", a script
+    // Apple went on with under her name: run c's reply began "TIA:").
+    assert.match(lt.prompt, /Ty said: How does sidechain compression work\?\nYou replied: reply to How does sidechain/, 'the light session is caught up on the turn the tool session answered');
     // v6.8.8 Gate T: like for like. The light turn's own prompt is shorter than the full turn's; the catch-up block it carries for
     // the turn it did not answer is context, not its prompt. (Compared whole, the two were 2 characters apart, and the full
-    // prompt's two "the owner" → "Ty" lines made them equal.)
-    assert.ok(lt.prompt.replace(/^Earlier in this conversation[^\n]*\n(?:(?:Ty|TIA): [^\n]*\n)+\n/, '').length < full.prompt.length - 100, 'the light prompt is shorter by far more than a label');
+    // prompt's two "the owner" → "Ty" lines made them equal.) v6.8.8 close (F14): the catch-up's labels are "Ty said" and "You replied".
+    assert.ok(lt.prompt.replace(/^Earlier in this conversation[^\n]*\n(?:(?:Ty said|You replied): [^\n]*\n)+\n/, '').length < full.prompt.length - 100, 'the light prompt is shorter by far more than a label');
     const dated = await turn('u3', 'what day is it tomorrow?', { light: true });
     assert.match(dated.prompt, /^It is \w+day, .*, by Ty's Mac clock\.\n\n/m, 'a date question keeps a short date line'); assert.doesNotMatch(dated.prompt, /Use this for/);
     assert.doesNotMatch(dated.prompt, /sidechain|thanks, that helps/, 'nothing the light session already has is sent again');
@@ -95,9 +97,9 @@ await provesAsync({ id: 'v6874.g1.light_turn_tool_less_session_caught_up_and_war
     // Back on the tool session: caught up on both light turns, not on its own u1.
     const back = await turn('u4', 'How does a gate differ from an expander?');
     assert.equal(back.sessionId, tool.args.sessionId);
-    assert.match(back.prompt, /Ty: thanks, that helps[\s\S]*Ty: what day is it tomorrow\?/); assert.doesNotMatch(back.prompt, /Ty: How does sidechain/);
+    assert.match(back.prompt, /Ty said: thanks, that helps[\s\S]*Ty said: what day is it tomorrow\?/); assert.doesNotMatch(back.prompt, /Ty said: How does sidechain/);
     const again = await turn('u5', 'cool', { light: true });
-    assert.match(again.prompt, /Ty: How does a gate differ/); assert.doesNotMatch(again.prompt, /TIA: reply to thanks|TIA: reply to what day|sidechain/, 'its own earlier replies are not offered back to it');
+    assert.match(again.prompt, /Ty said: How does a gate differ/); assert.doesNotMatch(again.prompt, /You replied: reply to thanks|You replied: reply to what day|sidechain/, 'its own earlier replies are not offered back to it');
 
     // After a reply, idle: both sessions prewarmed again.
     await settled();
@@ -116,7 +118,7 @@ await provesAsync({ id: 'v6874.g1.light_turn_tool_less_session_caught_up_and_war
     const next = await turn('u7', 'thanks', { light: true });
     assert.equal(calls.filter(c => c.op === 'open').length, n, 'the next turn finds its session already open');
     assert.ok(reopened.some(o => o.args.sessionId === next.sessionId) || next.sessionId === light.args.sessionId);
-    assert.match(next.prompt, /Ty: and a limiter\?/);
+    assert.match(next.prompt, /Ty said: and a limiter\?/);
   } finally { await brain.close!(); setDispatchInputsForTests(null); resetDispatcherForTests(); saveWorkingMode(beforeMode); }
   assert.equal(calls.filter(c => c.op === 'close').length >= 2, true, 'close ends both sessions');
 });

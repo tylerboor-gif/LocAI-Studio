@@ -23,6 +23,7 @@ import { packContextExact } from '../context/appleCounts';
 import { nowLine, shortNowLine } from '../now';
 import { ABOUT_TY_TURN_LINE, APPLE_EXIT_LINE, CONTINUED_TURN_LINE } from '../router/conversation';
 import { PERSONA_RECORD } from '../personaRecord';
+import { ownSpeakerLabel, withoutOwnSpeakerLabel } from '../speakable';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
@@ -89,8 +90,11 @@ export const NO_TOOLS_NEEDED_LINE = 'Answer directly. No tools are needed for th
    itself, so its built-in answer won. The late-decision path is not the cause: a late decision lets Apple's answer go
    ahead with these same instructions, as a decision for Apple does. The answer to a question about her is now stated,
    as the last line of her instructions before the no-tools sentence (and of the tool profile's and the two sessions'),
-   and Apple's evaluation "Carries a conversation" asks it with these exact instructions (cases i01 to i03). */
-export const APPLE_IDENTITY_LINE = `If Ty asks who or what you are, you are ${PERSONA_RECORD.writtenName}, LocAI's assistant, and you say so. Apple's on-device model is only what you run on: never say you are Apple's AI or that Apple developed you.`;
+   and Apple's evaluation "Carries a conversation" asks it with these exact instructions (cases i01 to i03).
+   v6.8.8 close (F1): typed "who are you" was answered "I'm Ty." The line began "If Ty asks who or what you are, you are
+   TIA": his name and hers, the question and the answer, in one breath (the cause is named at persona.ts identity). It
+   now says the answer without his name. Cases i04 and i05 ask it as he typed it, lower case, with and without "?". */
+export const APPLE_IDENTITY_LINE = `Asked who or what you are, you say you are ${PERSONA_RECORD.writtenName}, LocAI's assistant. Apple's on-device model is only what you run on: never say you are Apple's AI or that Apple developed you.`;
 /** The instructions an Apple session is opened with: the persona, then the identity line. */
 export const appleInstructions = (personaText: string) => `${personaText}\n\n${APPLE_IDENTITY_LINE}`;
 /** The light profile's fixed instructions: the light persona, the identity line, the no-tools sentence. */
@@ -158,7 +162,15 @@ export function appleCatchUpDetail(history: readonly TaiTurnV1[], seen: AppleSee
     ownReply = false;
     if (seen.ids.has(t.id) || t.id === 'assist-summary' || t.id.startsWith('sense-')) continue;
     const text = deliveredText(t).replace(/\s+/g, ' ').trim();
-    if (text) missed.push({ id: t.id, line: `${t.role === 'user' ? 'Ty' : 'TIA'}: ${text}` }); else empty.push(t.id);
+    /* v6.8.8 close (F14). Cause: in run c Apple's reply to an echoed turn began "TIA:". This block is the text an
+       ordinary turn gives Apple with her name as a speaker (a saved conversation's tail, memory/rollingSummary.ts
+       "After that: Ty: … TIA: …", reaches it only when recalled): it wrote each turn as a script line, "Ty: …" and "TIA: …",
+       and the prompt goes on "Ty says: …", so the model went on with the script under her name. An echo makes it
+       likelier: her reply comes back as Ty's turn, so when that reply was not Apple's own (Qwen's, or one taken out
+       of Apple's history) the block held "TIA: <her words>" and the prompt "Ty says: <the same words>". Apple's own
+       transcript has no labels (LocAI Senses keeps prompts and replies as entries). Her lines are now said to her as
+       hers ("You replied:"), as the persona speaks to her, and no line carries her name as a speaker. */
+    if (text) missed.push({ id: t.id, line: t.role === 'user' ? `${PERSONA_RECORD.boss.name} said: ${text}` : `You replied: ${text}` }); else empty.push(t.id);
   }
   const kept: Array<{ id: string; line: string; cut: boolean }> = []; let chars = 0;
   // v6.8.7.3 D1: the last question and answer are carried in full (they are what a follow-up is about); older lines keep
@@ -430,11 +442,23 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // history Apple sees. A reply cancelled while it was written is left out by LocAI Senses itself.
       const replyKey = `r${(++replySeq).toString(36)}-${Date.now().toString(36)}`;
       let alive = false;
+      /* v6.8.8 close (F14): her own name as a speaker label at the start of the reply is taken off before a character is
+         shown (speakable.ts ownSpeakerLabel). The first few characters are held only while they could still be one. */
+      let head = '', headDone = false, trimLead = false;
+      const shown = (d: string) => {
+        if (!headDone) {
+          head += d; const n = ownSpeakerLabel(head);
+          if (n === null) return;
+          headDone = true; trimLead = n > 0; d = head.slice(n); head = '';
+        }
+        if (trimLead) { d = d.replace(/^\s+/, ''); if (!d) return; trimLead = false; }
+        context.onText?.(d);
+      };
       const watchdog = profiled ? setTimeout(() => { if (!alive) { profileSilent = true; ac.abort(); } }, opts.profileFirstWordMs ?? PROFILE_FIRST_WORD_MS) : undefined;
       const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number; profileSwitched?: boolean; guardrails?: string }>(
         'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, workingLine, replyKey, stream: profiled || !!context.onText, ...(profiled ? { profile: profileName } : {}), ...(linesInInstructions ? { lightTurnLine: turnLines.join('\n\n') } : {}),
           ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
-        { signal: ac.signal, deadlineMs: 60000, onChunk: (c) => { alive = true; const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal: ac.signal })
+        { signal: ac.signal, deadlineMs: 60000, onChunk: (c) => { alive = true; const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) shown(k.delta); } }), { signal: ac.signal })
         .finally(() => { clearTimeout(watchdog); signal.removeEventListener('abort', onAbort); });
       await Promise.allSettled(answering);
       const switched = profiled ? result.profileSwitched === true : lastProfileName != null && lastProfileName !== profileName;
@@ -473,7 +497,9 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // After the reply: fresh facts for the next turn, then (when no reply is running) any reopen they need and a prewarm,
       // so the next turn finds its session open and warm.
       void (opts.tools ? refreshCapabilityInputs() : Promise.resolve()).catch(() => undefined).then(settle);
-      return result.text;
+      if (!headDone && head) context.onText?.(head);   // a reply too short to tell: shown as written
+      const text = withoutOwnSpeakerLabel(result.text);
+      return text === result.text ? text : text.replace(/^\s+/, '');
     } catch (e) {
       /* P1b (item 1). (a) No first word within the bound: the profile session is closed, the conversation goes on with
          the two sessions (each caught up from the shared history), and every later turn's record says why. Once only.

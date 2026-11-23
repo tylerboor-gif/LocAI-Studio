@@ -14,7 +14,9 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, appleDecide, deterministicIntent, type Decide } from '../../src/utils/tai/router/router';
-import { ROUTER_SCHEMA, ROUTER_VERSION } from '../../src/utils/tai/router/intents';
+import { ROUTER_SCHEMA, ROUTER_VERSION, ROUTER_INSTRUCTIONS, DECISION_EXCHANGE_LIMITS, decisionPrompt, type DecisionExchange } from '../../src/utils/tai/router/intents';
+import { exchangeBefore } from '../../src/utils/tai/brains/hybridBrain';
+import { beginEarly } from '../../src/utils/tai/floor/earlyStart';
 import { DECISION_HOLD_MS, ROUTING_ARRANGEMENTS, staysWithThread, followsQwen, ABOUT_TY_TURN_LINE } from '../../src/utils/tai/router/conversation';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
 import { appleLightPrompt } from '../../src/utils/tai/brains/appleBrain';
@@ -49,16 +51,17 @@ const memory = (n = 3): TurnMemory => {
 };
 
 type Ctx = TaiResponderContext;
-interface RigOptions { decide?: (text: string) => Values; decideMs?: number; parts?: Record<string, unknown>; apple?: (t: string) => string; qwen?: (t: string) => string;
+interface RigOptions { decide?: (text: string, exchange?: DecisionExchange | null) => Values; decideMs?: number; parts?: Record<string, unknown>; apple?: (t: string) => string; qwen?: (t: string) => string;
   lookup?: (d: Record<string, unknown>) => string | null; headStart?: boolean; holdMs?: number; /** Apple's stand-in takes this long before it writes. */ appleMs?: number; /** the tool names Apple's session offers */ tools?: string[] }
 /** One conversation on the real hybrid brain. `events` is the order things happened in: Apple's and Qwen's stand-ins
  *  being asked and writing, the decision landing, and what the turn itself was given to show or speak (`heard`). */
 function rig(o: RigOptions = {}) {
-  const events: string[] = [], decided: string[] = [];
-  const decide: Decide = async (prompt) => {
+  const events: string[] = [], decided: string[] = [], exchanges: Array<DecisionExchange | null> = [];
+  // v6.8.8 close (F2): the exchange a decision was asked with is kept beside the message it judged.
+  const decide: Decide = async (prompt, _signal, _desk, _hub, exchange) => {
     events.push('decide-asked'); if (o.decideMs) await wait(o.decideMs);
-    decided.push(prompt); events.push('decided');
-    return { values: { ...(o.decide?.(prompt) ?? QWEN) }, ms: o.decideMs ?? 5, ...(o.parts ? { parts: o.parts } : {}) } as never;
+    decided.push(prompt); exchanges.push(exchange ?? null); events.push('decided');
+    return { values: { ...(o.decide?.(prompt, exchange) ?? QWEN) }, ms: o.decideMs ?? 5, ...(o.parts ? { parts: o.parts } : {}) } as never;
   };
   const asked = { apple: [] as Array<{ text: string; ctx: Ctx }>, qwen: [] as Array<{ text: string; ctx: Ctx }> }, lookups: Array<Record<string, unknown>> = [];
   // Gate T corrective (item 4): each finished stand-in reply has a ref, and `leftOut` lists the ones the brain discarded.
@@ -81,7 +84,7 @@ function rig(o: RigOptions = {}) {
       { id: `a${n}`, role: 'assistant', generatedText: out, heardText: out, delivery } as never);
     return { out, heard: heard.join(''), routes, route: Object.assign({}, ...routes) as Record<string, any> };
   };
-  return { ask, asked, lookups, decided, events, brain, history, leftOut, ready: () => brain.prepare!(new AbortController().signal) };
+  return { ask, asked, lookups, decided, exchanges, events, brain, history, leftOut, ready: () => brain.prepare!(new AbortController().signal) };
 }
 
 /* ── item 2: the fresh-information field ── */
@@ -405,6 +408,65 @@ await provesAsync({ claim: 'v688.t2.a_lookup_never_waits_behind_a_head_start', e
   assert.equal(headAbortedAtLookup, true, 'and it was ended before the lookup began, so the pages’ answer can be written');
   assert.equal(a.out, WEB); assert.equal(a.heard, '', 'nothing of the head start was shown or spoken');
   assert.equal(a.route.headStart, 'dropped');
+});
+
+/* ── v6.8.8 close (F2): a follow-up is judged with the exchange it continues ── */
+await provesAsync({ ...JUDGE, id: 'v688.close.a_follow_up_is_judged_with_the_exchange_it_continues', sourceRef: 'hybridBrain.respond: followUp → exchangeBefore(history) → route(…, { exchange }); router.ts createTypedRouter → decide(…, exchange); appleDecide → intents.ts decisionPrompt; early decision adopted only with the same exchange' }, async () => {
+  // Ty's closing-check turn: Qwen offered the web, and "go ahead and do that" was judged alone (intent unknown, not fresh).
+  const ASKED = 'What is new with the latest ChatGPT models?', OFFER = 'I know a little from training. We could check the web if you want the freshest updates.', GO = 'go ahead and do that';
+  assert.equal(deterministicIntent(GO), null, 'no LocAI rule owns it');
+  // Stand-in for Apple's decision (it proves what LocAI sends and does, not what Apple decides): fresh only when the
+  // exchange it is given ends on an offer to look it up.
+  const r = rig({ headStart: true, lookup: () => WEB, decide: (t, ex) => (t === GO && ex && /check the web/.test(ex.reply) ? FRESH_NEWS : QWEN), qwen: t => (t === ASKED ? OFFER : QWEN_SAID) }); await r.ready();
+  const first = await r.ask(ASKED);
+  assert.equal(first.out, OFFER); assert.equal(r.exchanges.at(-1), null, 'a first turn is judged on its own words');
+  const go = await r.ask(GO);
+  assert.equal(go.route.preScreen, 'follow-up');
+  assert.equal(r.decided.at(-1), GO, 'the message is still the message');
+  assert.deepEqual(r.exchanges.at(-1), { said: ASKED, reply: OFFER }, 'the decision was given his turn before and her reply');
+  assert.equal(r.lookups.length, 1, 'so the offer he accepted was looked up'); assert.equal(go.out, WEB);
+  // Begun early on the partial transcript: asked with the exchange the brain last ended, and adopted only when the
+  // conversation's record gives the same exchange.
+  const early = async (cut: boolean) => {
+    const e = rig({ headStart: true, lookup: () => WEB, decide: (t, ex) => (t === GO && ex && /check the web/.test(ex.reply) ? FRESH_NEWS : QWEN), qwen: t => (t === ASKED ? OFFER : QWEN_SAID) }); await e.ready();
+    await e.ask(ASKED);
+    if (cut) Object.assign(e.history.at(-1)!, { delivery: 'interrupted', heardText: 'I know a little' });
+    const n = e.decided.length;
+    beginEarly(GO); await wait(5);
+    const t = await e.ask(GO);
+    return { e, t, decisions: e.decided.length - n };
+  };
+  const same = await early(false);
+  assert.equal(same.t.route.earlyRoute, true, 'the same exchange: the early decision is the turn’s'); assert.equal(same.decisions, 1);
+  assert.deepEqual(same.e.exchanges.at(-1), { said: ASKED, reply: OFFER }); assert.equal(same.e.lookups.length, 1);
+  const other = await early(true);
+  assert.notEqual(other.t.route.earlyRoute, true, 'he heard less than she wrote: the early decision is not used'); assert.equal(other.decisions, 2);
+  assert.deepEqual(other.e.exchanges.at(-1), { said: ASKED, reply: 'I know a little [interrupted]' }, 'the turn is judged with what he heard');
+  // Not a follow-up (Apple answered the turn before): the message alone, as before.
+  const a = rig({ decide: () => APPLE }); await a.ready();
+  await a.ask('What is the capital of Australia?'); await a.ask('And of Canada?');
+  assert.deepEqual(a.exchanges, [null, null], 'a turn after one Apple answered carries no exchange');
+  // Bounded: his turn from its start, her reply from its end (where an offer or a question is).
+  const long = `${'A long explanation of the models. '.repeat(40)}${OFFER}`;
+  const ex = exchangeBefore([{ id: 'u1', role: 'user', text: `${'Tell me everything about it. '.repeat(30)}`, status: 'final' } as never, { id: 'a1', role: 'assistant', generatedText: long, delivery: 'heard' } as never, { id: 'u2', role: 'user', text: GO, status: 'final' } as never], 'u2')!;
+  assert.ok(ex.reply.length <= DECISION_EXCHANGE_LIMITS.reply && ex.reply.endsWith(OFFER), 'her reply keeps its end');
+  assert.ok(ex.said.length <= DECISION_EXCHANGE_LIMITS.said && ex.said.startsWith('Tell me everything'), 'his turn keeps its start');
+  assert.equal(exchangeBefore([{ id: 'u1', role: 'user', text: 'hi', status: 'final' } as never], 'u2'), null, 'no reply yet: no exchange');
+  // A reply cut short is given as he heard it.
+  assert.equal(exchangeBefore([{ id: 'u1', role: 'user', text: 'hi', status: 'final' } as never, { id: 'a1', role: 'assistant', generatedText: 'Hello there, how can I help?', heardText: 'Hello there', delivery: 'interrupted' } as never], 'u2')!.reply, 'Hello there [interrupted]');
+  // What Apple's model is sent: the same instructions and schema; the exchange ahead of the message only on a follow-up.
+  const sent: Array<Record<string, any>> = [];
+  setNativeTransportForTests((async (_url: string, init?: { body?: string }) => {
+    const body = JSON.parse(String(init?.body ?? '{}')); sent.push(body);
+    return new Response(`${JSON.stringify({ t: 'result', result: { values: { ...QWEN, about_ty: false }, ms: 5, schemaValid: true }, receipt: { resultClass: 'ok', osBuild: 'fixture', ms: 5 } })}\n`, { status: 200 });
+  }) as never);
+  try {
+    await appleDecide(GO); await appleDecide(GO, undefined, undefined, undefined, { said: ASKED, reply: OFFER });
+  } finally { setNativeTransportForTests(null); }
+  assert.equal(sent[0]!.args.prompt, GO, 'a turn that is not a follow-up sends the message alone');
+  assert.equal(sent[1]!.args.prompt, decisionPrompt(GO, { said: ASKED, reply: OFFER }));
+  assert.match(sent[1]!.args.prompt, /^The message continues this exchange \(context only\):\nTy said: What is new[^\n]*\nTia replied: [^\n]*check the web[^\n]*\n\nThe message: go ahead and do that$/);
+  for (const b of sent) { assert.equal(b.args.instructions, ROUTER_INSTRUCTIONS, 'the router text is unchanged'); assert.deepEqual(b.args.schema, JSON.parse(JSON.stringify(ROUTER_SCHEMA))); }
 });
 
 finishEvidenceSuite('v6.8.8 P1b — the fresh field, every turn judged by the typed decision, an honest answer about Ty · real hybrid brain and router, stand-in models');

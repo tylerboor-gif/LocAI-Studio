@@ -93,9 +93,9 @@ export async function run(ctx) {
   const apple = app.createAppleBrain({ sessionPrefix: 'probe-pickup', refusalAsReply: false, tools: false, invoke });
   // P1b: steps 3 and 4's fixed sentences get a scripted light decision; every other sentence takes Apple's real one.
   const SCRIPTED_LIGHT = [LIGHT_1, LIGHT_2, NON_ANSWER_QUESTION];
-  const decide = (prompt, signal, deskFact, hub) => SCRIPTED_LIGHT.includes(prompt)
+  const decide = (prompt, signal, deskFact, hub, exchange) => SCRIPTED_LIGHT.includes(prompt)
     ? Promise.resolve({ values: { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false }, ms: 0 })
-    : app.appleDecide(prompt, signal, deskFact, hub);
+    : app.appleDecide(prompt, signal, deskFact, hub, exchange);   // v6.8.8 close (F2): a follow-up's exchange, as the app sends it
   const route = app.createTypedRouter({ decide, rules: async () => ({ rules: [] }), record: () => undefined });
   const hybrid = app.createHybridBrain({ qwen, apple, route, assists: false, localBrain: () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }) });
   const history = []; let n = 0;

@@ -52,6 +52,36 @@ export function routerInstructionsNaming(name: string | null): string {
 }
 export const ROUTER_INSTRUCTIONS = routerInstructionsNaming(PERSONA_RECORD.spokenName);
 
+/* v6.8.8 close (F2). Cause: typed "go ahead and do that", straight after Qwen offered "We could check the web if you want
+   the freshest updates", was judged on its own words (intent unknown, needs_fresh_information false), so nothing was
+   looked up. The turn was marked a follow-up (hybridBrain.ts: Qwen answered the turn before), but that mark only chose
+   who started alongside the decision; the decision itself was given the message alone. The locked plan (Block U item 1)
+   says a continued turn is judged with the exchange it continues. A follow-up's decision is now asked with that exchange
+   (his turn before and her reply to it) ahead of the message, each part bounded; every other turn's input is the message
+   alone, exactly as before. The instructions and the schema are unchanged (router version 3; the two routing datasets
+   carry the same router), so this is the decision's input, not its text. No word decides anything here. */
+/** The exchange a follow-up continues: what Ty said in the turn before, and what she replied (as delivered). */
+export interface DecisionExchange { said: string; reply: string }
+/** The most of each part the decision is given: his turn from its start, her reply from its end (an offer or a question
+ *  closes a reply). */
+export const DECISION_EXCHANGE_LIMITS = Object.freeze({ said: 300, reply: 500 });
+const clip = (t: string, n: number, keep: 'start' | 'end') => {
+  const s = t.replace(/\s+/g, ' ').trim();
+  if (s.length <= n) return s;
+  return keep === 'start' ? `${s.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : `…${s.slice(s.length - n + 1).replace(/^\S*\s+/, '')}`;
+};
+/** The exchange, bounded. Null when there is no reply to continue. */
+export function boundedExchange(said: string, reply: string): DecisionExchange | null {
+  const r = clip(reply, DECISION_EXCHANGE_LIMITS.reply, 'end');
+  return r ? { said: clip(said, DECISION_EXCHANGE_LIMITS.said, 'start'), reply: r } : null;
+}
+/** What the decision is asked to classify: the message, after the exchange it continues when there is one. */
+export function decisionPrompt(message: string, exchange?: DecisionExchange | null): string {
+  if (!exchange) return message;
+  const him = PERSONA_RECORD.boss.name, her = PERSONA_RECORD.spokenName;
+  return `The message continues this exchange (context only):\n${exchange.said ? `${him} said: ${exchange.said}\n` : ''}${her} replied: ${exchange.reply}\n\nThe message: ${message}`;
+}
+
 /* v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and Ty lets TAI see the desk, the same decision gains
  * one field, and its instructions carry the desk's fact (senses/deskSense.ts deskFactLine). With the desk off the
  * schema and the instructions are exactly the ones above. */

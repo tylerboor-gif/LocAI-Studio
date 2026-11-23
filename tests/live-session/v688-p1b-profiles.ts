@@ -125,7 +125,9 @@ await provesAsync({ ...C, id: 'v688.p1b.one_session_answers_light_and_tool_turns
     // A turn Qwen answered is still caught up, once.
     c.elsewhere('q1', 'Why do minor chords sound sad?');
     const t5 = await c.turn('u5', 'ok', { light: true });
-    assert.match(t5.last.prompt, /Ty: Why do minor chords sound sad\?\nTIA: Qwen on Why do minor chords/, 'a turn another brain answered is supplied');
+    // v6.8.8 close (F14): the catch-up says Ty's lines as "Ty said:" and hers as "You replied:" (was "Ty:" and "TIA:", a script
+    // Apple went on with under her name: run c's reply began "TIA:").
+    assert.match(t5.last.prompt, /Ty said: Why do minor chords sound sad\?\nYou replied: Qwen on Why do minor chords/, 'a turn another brain answered is supplied');
     const t6 = await c.turn('u6', 'How does a gate differ from an expander?');
     assert.doesNotMatch(t6.last.prompt, /minor chords/, 'and not supplied a second time, in either profile');
     await settled();
@@ -164,7 +166,7 @@ await provesAsync({ ...C, id: 'v688.p1b.when_the_profiles_did_not_open_the_two_s
       const t2 = await c.turn('u2', 'thanks, that helps', { light: true });
       assert.equal(t2.last.sessionId, lightS.args.sessionId, 'a light turn runs on the tool-less session');
       assert.equal(t2.route.appleProfile?.session, 'sessions'); assert.equal(t2.route.appleProfile?.name, 'light'); assert.equal(t2.route.appleProfile?.switched, true); assert.match(String(t2.route.appleProfile?.notRun), why);
-      assert.match(t2.last.prompt, /Ty: How does sidechain compression work\?/, 'the two sessions still catch each other up');
+      assert.match(t2.last.prompt, /Ty said: How does sidechain compression work\?/, 'the two sessions still catch each other up');
     } finally { await brain.close!(); }
   }
 });
@@ -185,7 +187,7 @@ await provesAsync({ ...C, id: 'v688.p1b.a_silent_profile_session_falls_back_once
     // Later turns: no profile session is asked for again in this conversation, and the record keeps saying why.
     const t2 = await c.turn('u2', 'How does sidechain compression work?');
     assert.equal(t2.sent.length, 1); assert.equal(t2.last.profile, undefined); assert.equal(t2.route.appleProfile?.session, 'sessions'); assert.match(String(t2.route.appleProfile?.notRun), /gave no first word within/);
-    assert.match(t2.last.prompt, /Ty: thanks, that helps/, 'the conversation went on: the new session is caught up from the shared history');
+    assert.match(t2.last.prompt, /Ty said: thanks, that helps/, 'the conversation went on: the new session is caught up from the shared history');
     const t3 = await c.turn('u3', 'nice', { light: true });
     assert.equal(t3.sent.length, 1);
     await settled();
@@ -226,7 +228,7 @@ await provesAsync({ ...C, id: 'v688.p1b.a_switched_capability_reopens_the_sessio
     assert.ok(s.calls.some(x => x.op === 'close' && x.args.sessionId === first.sessionId), 'the old session was closed');
     // The first turn on the new session is caught up from the shared history: nothing of the conversation is lost.
     assert.equal(t3.last.sessionId, next.sessionId); assert.equal(t3.route.appleProfile?.session, 'profiles');
-    assert.match(t3.last.prompt, /Ty: My locker number is 4721\.\nTIA: reply to My locker number is 4721\.\nTy: thanks/, 'the new session is caught up: nothing is lost');
+    assert.match(t3.last.prompt, /Ty said: My locker number is 4721\.\nYou replied: reply to My locker number is 4721\.\nTy said: thanks/, 'the new session is caught up: nothing is lost');
     // And once is enough: the next turn, in the other profile of that session, is sent none of it again.
     const t4 = await c.turn('u4', 'What was my locker number?', { light: true });
     assert.equal(t4.last.sessionId, next.sessionId); assert.equal(t4.last.profile, 'light'); assert.equal(t4.route.appleProfile?.session, 'profiles');
