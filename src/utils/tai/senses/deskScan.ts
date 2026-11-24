@@ -29,7 +29,7 @@ export const POINT_TO_SCAN = 'Point at what you want me to scan, then ask me aga
 export const SCAN_CANCELLED = 'Scan cancelled. The copy stays a photo.';
 export const SCAN_CAPABILITY = 'sense.desk.scan';
 /** Ty's one-time model setup (house rule 5: LocAI never downloads it). The same command as sharp-model.mjs SHARP_SETUP_COMMAND. */
-export const SCAN_SETUP_COMMAND = 'node scripts/sharp-setup.mjs';
+export const SCAN_SETUP_COMMAND = 'npm run sharp:setup';
 /** Names a scan file the launcher wrote into `.locai/tai/scans/`. Nothing else is ever asked for. */
 export const SCAN_FILE = /^scan-[0-9a-f]{16}\.ply$/;
 

@@ -50,7 +50,7 @@ export async function run(ctx) {
   if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   if (!st.ok) return { status: 'fail', code: `HTTP_${st.status || 'ERROR'}` };
   const say = (line) => { try { (ctx.out ?? process.stdout).write(`${line}\n`); } catch { /* no terminal */ } };
-  if (st.body?.model?.installed !== true) { say(`SHARP's model is not installed. Run: ${st.body?.setupCommand ?? 'node scripts/sharp-setup.mjs'}`); return { status: 'not-run', code: 'NO_MODEL' }; }
+  if (st.body?.model?.installed !== true) { say(`SHARP's model is not installed. Run: ${st.body?.setupCommand ?? 'npm run sharp:setup'}`); return { status: 'not-run', code: 'NO_MODEL' }; }
   // A selection made before the question appeared counts (Ty often sets up first): read the last ten minutes, this commit.
   const { result, rows } = await askThenRead(ctx, SCAN_QUESTION, { since: (ctx.now ?? Date.now)() - 600_000, steps: SCAN_STEPS });
   if (result) return result;

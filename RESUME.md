@@ -1,24 +1,25 @@
-# v6.8.8.1 "Scan" - Gates A-D built; re-check fixes pushed; owner check waiting for Ty
+# v6.8.8.1 "Scan" - closed as a candidate; PR open for Ty; next v6.8.8.2
 
-**NOT RELEASED · NOT QUALIFIED.** Branch `claude/magical-cerf-war41e`, from `main` at `8fd27e4`; the candidate is the branch tip. Nothing here is accepted on Ty's Mac.
+**NOT RELEASED · candidate.** Branch `claude/magical-cerf-war41e`, from `main` at `8fd27e4`. Ty ran the owner check on 11-24 with exceptions. The milestone grid has not been run.
 
 ## Status
 
-- Gates A to D are built and pushed. Ty ran part of the owner check on 11-24 (`3f1c5a53`); his eight fixes are in the next push ([GATE_D](docs/build-contract/v6.8.8.1/GATE_D.md#re-check-fixes-ty-1124)). Reports: [GATE_A](docs/build-contract/v6.8.8.1/GATE_A.md), [GATE_B](docs/build-contract/v6.8.8.1/GATE_B.md), [GATE_C](docs/build-contract/v6.8.8.1/GATE_C.md), [GATE_D](docs/build-contract/v6.8.8.1/GATE_D.md).
-- The new owner check (starts with `npm install`, then the re-check) is waiting for Ty: [CLOSEOUT, Ty's owner check](docs/build-contract/v6.8.8.1/CLOSEOUT.md#tys-owner-check).
+- v6.8.8.1 is closed as a candidate: owner check run with exceptions. One PR to main, opened at the close, is waiting for Ty to merge. Close report: [CLOSEOUT](docs/build-contract/v6.8.8.1/CLOSEOUT.md). Plan: [PLAN](docs/build-contract/v6.8.8.1/PLAN.md).
+- The exceptions are carried to v6.8.8.2 with their causes: late typed decisions, the memory misses, and four smaller items (CLOSEOUT, "Carried to v6.8.8.2").
 
 ## Next
 
-1. Ty runs the new owner check on the new branch tip (GitHub Desktop pull, then `npm install`).
-2. Then the close: version 6.8.8.1 "Scan", `npm run sharp:setup`, release notes with SHARP's licence line, CLOSEOUT, archive per house rule 16, one PR.
+1. Ty merges the PR: GitHub Desktop, Merge, switch to `main`, Pull origin, quit LocAI, `npm install`, start it again. SHARP's model stays set up; if Scan says it is not installed, `npm run sharp:setup`.
+2. Next build: v6.8.8.2, the sleep framework and overall quality. It starts from the carried list in CLOSEOUT.
+3. The milestone grid only if Ty dispatches it. No builder does.
 
 ## Questions for Ty
 
-Each has a builder's default; see the "Questions for Ty" sections of [GATE_B](docs/build-contract/v6.8.8.1/GATE_B.md#questions-for-ty) (includes the D4 question), [GATE_C](docs/build-contract/v6.8.8.1/GATE_C.md#questions-for-ty) and [GATE_D](docs/build-contract/v6.8.8.1/GATE_D.md#questions-for-ty).
+None open. Answers and the defaults kept are in CLOSEOUT, "Answers to questions".
 
 ## Links
 
-[PLAN](docs/build-contract/v6.8.8.1/PLAN.md) · [v6.8.8 CLOSEOUT](docs/build-contract/v6.8.8/CLOSEOUT.md) · archive branch `archive/build-contracts-to-v6.8.8`: https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8/docs/build-contract/
+[CLOSEOUT](docs/build-contract/v6.8.8.1/CLOSEOUT.md) · [PLAN](docs/build-contract/v6.8.8.1/PLAN.md) · [GATE_D](docs/build-contract/v6.8.8.1/GATE_D.md)
 
 ## Continue here
 

@@ -23,7 +23,7 @@ function rig(t, { rows = [deskRow('desk-select', { number: 1, byPoint: true, pic
   const fetchImpl = async (url, init = {}) => {
     if (down) throw Object.assign(new Error('refused'), { cause: { code: 'ECONNREFUSED' } });
     const path = new URL(url).pathname;
-    if (path === '/tai/native/shape/status') return Response.json({ model: { installed }, setupCommand: 'node scripts/sharp-setup.mjs' });
+    if (path === '/tai/native/shape/status') return Response.json({ model: { installed }, setupCommand: 'npm run sharp:setup' });
     if (path === '/tai/native/status') return Response.json({ state: 'ready' });
     if (path === '/tai/telemetry/bench') return Response.json({ runs: rows.map((r) => ({ suiteId: 'hands-workspace', source: { ...identity, dirty: false }, runId: r.runId, at: r.at, event: r.event, metrics: r.metrics })) });
     if (path === '/tai/native/consent/grant') return Response.json({ consentRef: 'c1' });

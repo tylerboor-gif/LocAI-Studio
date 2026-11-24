@@ -1,7 +1,7 @@
 // ── scripts/tai-native/sharp-model.mjs (v6.8.8.1 Gate A) — the one SHARP model LocAI uses, pinned ──
 //
 // Apple's SHARP (single picture → 3D Gaussians) as the Core ML package pearsonkyle/Sharp-coreml, at one Hugging Face
-// revision, every file's size and sha256 fixed here. Ty installs it himself with `node scripts/sharp-setup.mjs`
+// revision, every file's size and sha256 fixed here. Ty installs it himself with `npm run sharp:setup`
 // (house rule 5): LocAI never downloads it. It lives in .locai/models/sharp/ (git-ignored) and is never bundled,
 // committed or redistributed. The weights are under Apple's Machine Learning Research Model licence: research use only,
 // not commercial; LocAI is Ty's private tool.
@@ -21,7 +21,7 @@ export const SHARP_MODEL = Object.freeze({
   ]),
   licence: "SHARP's weights are under Apple's Machine Learning Research Model licence: research use only, not commercial. They stay on this Mac; LocAI never bundles, commits or shares them.",
 });
-export const SHARP_SETUP_COMMAND = 'node scripts/sharp-setup.mjs';
+export const SHARP_SETUP_COMMAND = 'npm run sharp:setup';
 /** The compiled model's cache name follows the revision, so a new pin never loads an old compile. */
 export const sharpModelKey = (model = SHARP_MODEL) => model.revision.slice(0, 12);
 

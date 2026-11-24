@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createNativeServices } from '../../scripts/tai-native/services.mjs';
 import { FIX_CORNERS } from '../../scripts/tai-native/desk-fixtures.mjs';
+import { SHARP_SETUP_COMMAND } from '../../scripts/tai-native/sharp-model.mjs';
 import { setNativeTransportForTests, nativeInvoke, nativeConsentGrant } from '../../src/utils/tai/nativeClient';
 import type { DeskObjectInfo } from '../../src/utils/tai/senses/deskProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -71,7 +72,7 @@ await provesAsync({ ...C, id: 'v6881.shape.status_and_the_routes_without_a_desk_
   try {
     const s = await L.call('/tai/native/shape/status');
     assert.equal(s.status, 200);
-    assert.equal(s.body.running, false); assert.equal(s.body.model.installed, true); assert.equal(s.body.setupCommand, 'node scripts/sharp-setup.mjs');
+    assert.equal(s.body.running, false); assert.equal(s.body.model.installed, true); assert.equal(s.body.setupCommand, SHARP_SETUP_COMMAND);
     assert.ok(!('message' in s.body), 'nothing to say when the model is there');
     // no Desk Lab run: no scan, whatever else is true
     const scan = await L.call('/tai/native/shape/scan', { object: 1, way: 'cutout', consentRef: await grant() });
