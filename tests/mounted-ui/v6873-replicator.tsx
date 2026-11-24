@@ -185,7 +185,7 @@ await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] 
     // No camera running: nothing is offered. The camera runs: one control, with nothing selected, lifted or enlarged.
     assert.equal(q('[data-replica-capture-start]'), null); await key('c'); assert.deepEqual(asked, []);
     await act(async () => { stage.runStarted('desk', null); });
-    assert.equal(preview.querySelector('[data-replica-capture-start]')!.textContent, 'Capture what I’m holding'); assert.equal(q('[data-replica]'), null);
+    assert.equal(q('[data-replica-capture-start]'), null, 'no capture button: the hand capture starts with the C key'); assert.equal(q('[data-replica-capture-offer]'), null, 'no note: nothing is offered'); assert.equal(q('[data-replica]'), null);
     nothingBelow('watching');
     // A copy lifted by pointing keeps its one picture. Its line and an ✕ are on the preview; Flip mirrors it, with a short turn.
     await act(async () => { await stage.liftObject({ number: 3, pictureId: 1, box: { x: 0.4, y: 0.4, w: 0.1, h: 0.1 }, name: null }, 'button', { mirror: false }); });
@@ -200,8 +200,8 @@ await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] 
     await click('[data-replica-enlarge]');
     assert.equal(q('[data-replica]')!.getAttribute('data-replica-expanded'), 'yes'); assert.ok(!/See more of it|Pick the object up/.test(host.textContent ?? ''), 'the old way in is gone, with its panel text');
     nothingBelow('enlarged');
-    // The one control starts it. The enlarged copy is shrunk out of the hand's way; the capture has the top of the preview.
-    await click('[data-replica-capture-start]');
+    // The C key starts it. The enlarged copy is shrunk out of the hand's way; the capture has the top of the preview.
+    await key('c');
     assert.deepEqual([asked, said], [[true], ['Hold it up to the camera.']], 'LocAI Senses is asked for a capture from the hand; the prompt is handed over to be spoken once');
     const cap = () => preview.querySelector('[data-replica-capture]')!, prompt = () => preview.querySelector('[data-replica-capture-prompt]')!.textContent, dots = () => preview.querySelector('[data-replica-capture-dots]')!.getAttribute('data-replica-capture-dots');
     const why = () => preview.querySelector('[data-replica-capture-why]')!, kept = () => preview.querySelector('[data-replica-capture-kept]') as HTMLImageElement | null;
@@ -241,7 +241,7 @@ await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] 
     // He sets it down: three tries in a row find nothing held. The capture ends and its copy is made from the views.
     await miss('only-hand', false); await miss('only-hand', false); assert.ok(q('[data-replica-capture]'));
     await miss('only-hand', false);
-    assert.deepEqual(asked, [true, false], 'LocAI Senses stops trying'); assert.equal(q('[data-replica-capture]'), null); assert.ok(q('[data-replica-capture-start]'), 'another can be started');
+    assert.deepEqual(asked, [true, false], 'LocAI Senses stops trying'); assert.equal(q('[data-replica-capture]'), null); assert.equal(q('[data-replica-capture-start]'), null, 'still no capture button');
     assert.equal(preview.querySelector('[data-replica-captured]')!.textContent, 'Captured · 4 views', 'the preview says what was captured');
     assert.deepEqual([line(), img(), q('[data-replica]')!.getAttribute('data-replica-views')], ['View 1 of 3 · 4 views in all', picture(200001).dataUri, '4'], 'the copy on the stage, its front the first view kept');
     assert.equal(preview.querySelectorAll('[data-replica-docked]').length, 1, 'the copy that was on the stage is on the shelf');
@@ -277,11 +277,11 @@ await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] 
     await key('Escape');
     assert.deepEqual([q('[data-replica-capture]'), q('[data-replica]'), preview.querySelector('[data-replica-capture-note]')!.textContent], [null, null, 'Capture discarded. Nothing was kept.']);
     // The ✕ on a capture in progress does the same.
-    await click('[data-replica-capture-start]'); assert.equal(q('[data-replica-capture-note]'), null, 'the line goes when the next capture starts');
+    await key('c'); assert.equal(q('[data-replica-capture-note]'), null, 'the line goes when the next capture starts');
     await click('[data-replica-capture-discard]');
     assert.deepEqual([q('[data-replica-capture]'), asked], [null, [true, false, true, false, true, false]]);
     // A capture that kept nothing makes no copy, and the preview says why in one line.
-    await click('[data-replica-capture-start]');
+    await key('c');
     await act(async () => { stage.viewMissed({ object: sense, side: 0, found: false, reason: 'only-hand', held: false, following: false }); });
     await frame(30_000);
     assert.deepEqual([q('[data-replica-capture]'), q('[data-replica]'), preview.querySelector('[data-replica-capture-note]')!.textContent], [null, null, 'No copy was made: I never saw anything in your hand.']);

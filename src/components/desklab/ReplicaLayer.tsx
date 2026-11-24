@@ -7,9 +7,9 @@
 // v6.8.8 D1R: capture is from the hand, before any copy exists, and everything about it is ON THE PREVIEW, readable over
 // a bright or a dark picture (styles/91-v688-d1r.css). From the start of a capture to its end nothing needs a click, a
 // key or a scroll.
-//   Start      `.replica-capture-start`, top of the preview, whenever the camera runs and no capture is on: one button,
-//              "Capture what I’m holding" (the C key does the same), and under it one line about the last capture when
-//              it made no copy.
+//   Start      the C key, whenever the camera runs and no capture is on. (Re-check, Ty 11-24: the "Capture what I’m
+//              holding" button and its help are gone; hand capture stays frozen underneath.) `.replica-capture-start`,
+//              top of the preview, keeps only the one line about the last capture when it made no copy.
 //   Capture    `.replica-capture`, in the same place: that a capture has started, the current prompt in large text, a row
 //              of dots (views kept in this set, of how many wanted) with the view kept last shown small beside them,
 //              why the last try kept nothing, and an ✕ that discards it (Escape too).
@@ -27,11 +27,12 @@
 // Seam for keeping objects: `keepSlot` puts a control (a name and "Keep") beside the copy's buttons.
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Surface, SurfaceHead, Button, ButtonRow } from '../ui';
-import { CALLOUT_SLOTS, CAPTURE_HAND_LOST, CAPTURE_START, CAPTURE_STARTED, LOOKING_LINE, QUESTIONS, SIDE_REASON_LINES, captureDots, captureLine, captureNewest, replicaWidth, shownSide, turntableLine, turntableOf, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
+import { CALLOUT_SLOTS, CAPTURE_HAND_LOST, CAPTURE_STARTED, LOOKING_LINE, QUESTIONS, SIDE_REASON_LINES, captureDots, captureLine, captureNewest, replicaWidth, shownSide, turntableLine, turntableOf, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
 import { shelfSlot } from '../../utils/tai/senses/replicaShelf';
 import { SCAN_FIRST_LINE, SCAN_LINE } from '../../utils/tai/senses/deskScan';
 import type { PointZones } from '../../utils/tai/senses/pointZones';
-import { ShapeCanvas, shapeReadout, subscribeShapeReadout } from './ShapeLayer';
+import { shapeReadout, subscribeShapeReadout } from './shapeReadout';
+import { ShapeSlot } from './ShapeSlot';
 import { ShapeTickers } from './ShapeTickers';
 
 const shapeKeyOf = (r: Replica) => r.shape?.phase === 'ready' ? `${r.id}:${r.shape.kept ?? r.shape.scan}` : null;
@@ -55,7 +56,8 @@ function Dots({ total, filled, current }: { total: number; filled: number; curre
 /** Typing somewhere, or a control that uses the arrow keys itself: the turntable leaves the key alone. */
 const typingIn = (t: EventTarget | null) => { const e = t as HTMLElement | null; return !!e?.closest?.('input, textarea, select, [contenteditable="true"], [role="listbox"], [role="option"], [role="slider"], [role="menu"], dialog:not(.desk-lab-expanded)'); };
 
-export function ReplicaLayer({ stage, zones, recordShape, trackerFps, aspect, measure = false }: { stage: ReplicaStage;
+export function ReplicaLayer({ stage, zones, recordShape, trackerFps, aspect, measure = false, pinControls = false }: { stage: ReplicaStage;
+  /** re-check (Ty): "Pin the controls" on: the tickers stay where they are on screen while the copy is grabbed or moved */ pinControls?: boolean;
   /** v6.8.8.1 Gate D: the run's pointing controls (the tickers), the `desk-shape` record, the hand tracker's rate, the stage's shape */
   zones?: PointZones | null; recordShape?: (m: Record<string, number | boolean>) => void; trackerFps?: () => number; aspect?: () => number;
   /** measuring switch on: a 3D copy is drawn with MEASURE_GAUSSIANS made here, for the frame rate at the size limit */ measure?: boolean }) {
@@ -94,7 +96,7 @@ export function ReplicaLayer({ stage, zones, recordShape, trackerFps, aspect, me
       <div className="replica-turn" style={{ transform: `rotate(${rep.rotation}deg)` }}><div key={face} className={`replica-face${flipped.current.has(rep.id) ? ' is-flipping' : ''}`} data-replica-face={face}>
         <img className={`replica-image${rep.mirrored ? ' is-mirrored' : ''}`} data-replica-mirrored={rep.mirrored ? 'yes' : 'no'} src={side.dataUri} alt={nameOf(rep)} draggable={false} /></div></div>
       {rep.shape?.phase === 'scanning' && <div className="replica-shape-sweep" aria-hidden="true" data-replica-scanning={rep.shape.first ? 'first' : 'yes'} />}
-      {three && shapeKey && <ShapeCanvas key={shapeKey} rep={rep} width={width} measure={measure} trackerFps={trackerFps} record={recordShape} onShown={(shown, why) => setDrawn({ key: shapeKey, shown, why: why ?? null })} />}
+      {three && shapeKey && <ShapeSlot key={shapeKey} rep={rep} width={width} measure={measure} trackerFps={trackerFps} record={recordShape} onShown={(shown, why) => setDrawn({ key: shapeKey, shown, why: why ?? null })} />}
       {s.expanded && rep.callouts.map((c, i) => { const [cx, cy] = CALLOUT_SLOTS[i % CALLOUT_SLOTS.length]!; return <Button key={c.id} size="sm" variant="quiet" className="replica-callout" data-replica-callout={c.kind}
         style={{ left: pct(0.5 + cx), top: pct(0.5 + cy) }} title="Have TIA say more about this" onClick={() => stage.sayMore(c.id)}>{c.label}</Button>; })}
       {s.expanded && several && !capture && <>
@@ -102,10 +104,9 @@ export function ReplicaLayer({ stage, zones, recordShape, trackerFps, aspect, me
         <Button size="sm" variant="quiet" className="replica-step replica-step-next" aria-label="Next view" title="Next view (right arrow key)" onClick={() => stage.apply({ type: 'step', dir: 1 })} data-replica-view-next>›</Button>
       </>}
     </div>}
-    {rep && three && !capture && <ShapeTickers stage={stage} rep={rep} expanded={s.expanded} zones={zones} aspect={aspect?.()} />}
-    {canStart && <div className="replica-capture-start" data-replica-capture-offer>
-      <Button variant="primary" onClick={() => stage.startCapture('button')} title="Hold something up to the camera, then press this (or the C key)." data-replica-capture-start>{CAPTURE_START}</Button>
-      {s.note && <p className="replica-capture-note" role="status" data-replica-capture-note>{s.note}</p>}
+    {rep && three && !capture && <ShapeTickers stage={stage} rep={rep} expanded={s.expanded} zones={zones} aspect={aspect?.()} pinned={pinControls} />}
+    {canStart && s.note && <div className="replica-capture-start" data-replica-capture-offer>
+      <p className="replica-capture-note" role="status" data-replica-capture-note>{s.note}</p>
     </div>}
     {capture && dots && <div className="replica-capture" data-replica-capture={capture.step} data-replica-capture-following={capture.following ? 'yes' : 'no'}>
       <div role="status" aria-live="polite">

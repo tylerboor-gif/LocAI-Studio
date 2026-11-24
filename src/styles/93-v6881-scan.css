@@ -49,3 +49,12 @@
 @media (prefers-reduced-motion: reduce) {
   .shape-tickers { animation: none; }
 }
+
+/* re-check (Ty, 11-24) — Mini TIA herself takes the "reading my screen" shape for the life of a scan: her ring morphs into
+   the full horizon's box (dockRing.ts ringDistance), and her core is held inside it (the box's top and bottom sit at about
+   0.85 of her shell). The rest state is the host's own box, which clips nothing (its picture is already masked round). */
+.tai-dock-orb .tai-host { clip-path: inset(0 round 0); transition: clip-path 0.3s ease-out; }
+.tai-dock-orb[data-tai-look-shape="screen"] .tai-host { clip-path: inset(8% 0 round 12%); }
+@media (prefers-reduced-motion: reduce) {
+  .tai-dock-orb .tai-host { transition: none; }
+}

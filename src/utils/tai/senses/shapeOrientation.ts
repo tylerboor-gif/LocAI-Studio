@@ -38,3 +38,9 @@ export function hashMarks(every = 15, limit = SHARP_TILT_DEG): Array<{ t: number
 export function wheelDegrees(cx: number, cy: number, x: number, y: number): number { return round1(wrapDeg(Math.atan2(x - cx, -(y - cy)) * 180 / Math.PI)); }
 /** A short readout, e.g. "−12°". */
 export const degreesWords = (d: number) => `${d < 0 ? '−' : ''}${Math.abs(Math.round(d))}°`;
+
+/** Re-check (Ty, 11-24): "Pin the controls". On: a 3D copy's tickers stay where they are on screen while the copy is
+ *  grabbed or moved (ShapeTickers). A per-Mac convenience; off unless turned on. */
+const PIN_KEY = 'locai.deskLab.pinControls';
+export function deskPinControls(): boolean { try { return globalThis.localStorage?.getItem(PIN_KEY) === 'on'; } catch { return false; } }
+export function setDeskPinControls(on: boolean): void { try { if (on) localStorage.setItem(PIN_KEY, 'on'); else localStorage.removeItem(PIN_KEY); } catch { /* a convenience */ } }

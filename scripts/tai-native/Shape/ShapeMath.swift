@@ -63,6 +63,44 @@ func shapeMaskKeep(_ g: ShapeGaussians, mask: [UInt8], maskW: Int, maskH: Int) -
     return keep
 }
 
+/// v6.8.8.1 re-check (Ty, 11-24: "the white spray that trails off the copy"). SHARP returns two Gaussians for each cell of
+/// a 768 × 768 grid over the picture (1,179,648 in all): the surface the camera saw, and a guess at what lies behind it.
+/// Inside the object's outline that second guess is the desk under the object; along the outline, pixels that are part
+/// object and part desk get depths between the two. The mask keeps both (it only asks where a Gaussian projects), and a
+/// turned copy shows them as a pale spray trailing back from its edges. The rule: a Gaussian stays only when it is within
+/// `tolerance` of its own depth of the nearest surface the camera saw there — the closest Gaussian among those kept in
+/// its own grid cell and the eight around it. Everything behind that surface goes. Returned in `among`'s order.
+let SHAPE_GRID_SIDE = 768
+let SHAPE_FRONT_TOLERANCE: Float = 0.03
+func shapeFrontSurface(_ g: ShapeGaussians, among: [Int], grid: Int = SHAPE_GRID_SIDE, tolerance: Float = SHAPE_FRONT_TOLERANCE) -> [Int] {
+    guard grid > 0, !among.isEmpty else { return among }
+    var nearest = [Float](repeating: .infinity, count: grid * grid)
+    var cells = [Int](repeating: -1, count: among.count)
+    for (k, i) in among.enumerated() {
+        let z = g.means[i * 3 + 2]
+        if !(z > SHAPE_MIN_Z) { continue }
+        let u = (g.means[i * 3] / z + 1) * Float(grid) / 2, v = (g.means[i * 3 + 1] / z + 1) * Float(grid) / 2
+        if !(u >= 0 && v >= 0 && u < Float(grid) && v < Float(grid)) { continue }
+        let c = Int(v) * grid + Int(u)
+        cells[k] = c
+        if z < nearest[c] { nearest[c] = z }
+    }
+    var keep: [Int] = []
+    keep.reserveCapacity(among.count)
+    for (k, i) in among.enumerated() {
+        let c = cells[k]
+        if c < 0 { continue }
+        let cx = c % grid, cy = c / grid
+        var front = Float.infinity
+        for dy in -1...1 { for dx in -1...1 {
+            let x = cx + dx, y = cy + dy
+            if x >= 0 && y >= 0 && x < grid && y < grid { front = min(front, nearest[y * grid + x]) }
+        } }
+        if g.means[i * 3 + 2] <= front * (1 + tolerance) { keep.append(i) }
+    }
+    return keep
+}
+
 /// Keeps the `keepRatio` share of `among` (at least one) with the largest s0·s1·s2·opacity, as the community runner's
 /// decimation does; ties go to the lower index. Returned in ascending index order. A ratio of 1 or more keeps all.
 func shapeDecimate(_ g: ShapeGaussians, among: [Int], keepRatio: Double) -> [Int] {

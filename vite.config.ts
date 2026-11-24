@@ -9,6 +9,8 @@ import { grokPwaPlugin } from './scripts/grok-pwa-plugin.mjs'
 import { appEnvPlugin } from './scripts/app-env-plugin.mjs'
 // @ts-expect-error JS plugin alongside the TS vite config
 import { alibabaMediationMiddleware } from './scripts/alibaba-mediation.mjs'
+// @ts-expect-error JS plugin alongside the TS vite config
+import { optionalPackagesPlugin } from './scripts/optional-packages-plugin.mjs'
 
 /* ── v6.4.3 (§4) — ALIBABA SAME-ORIGIN MEDIATION ─────────────────────────────
    Alibaba is the one provider whose host is per-connection
@@ -213,7 +215,7 @@ export const RUNTIME_WATCH_IGNORES = ['**/.locai/**'] as const;
 
 export default defineConfig({
   // Mediation first: it must claim /alibaba-api before the SPA fallback does.
-  plugins: [alibabaMediationPlugin(), appEnvPlugin(), grokPwaPlugin(), react()],
+  plugins: [optionalPackagesPlugin(), alibabaMediationPlugin(), appEnvPlugin(), grokPwaPlugin(), react()],
   define: {
     __LOCAI_SOURCE__: JSON.stringify(BUILD_SOURCE),
     __PKG_VERSION__: JSON.stringify(PKG_VERSION),

@@ -149,6 +149,11 @@ export const VISION_PROFILES: Readonly<Record<HorizonVisionStage, { aperture: nu
   cancelled:  { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
   failed:     { aperture: 0,    defocus: 0,    frame: 0,    sweep: 0,    focus: 0 },
 });
+/** v6.8.8.1 re-check (Ty, 11-24: "Mini TIA's orb itself morphs"). How far Mini takes the "reading my screen" shape: the
+ *  full horizon's own box (horizonShader, u_scanDetail.x = the screen frame), 0 (her circle) to 1 (the box). Only a screen
+ *  look (a scan is one: deskScan SCAN_VISION) morphs her; the camera and desk looks keep their own marks. */
+export function lookMorph(kind: HorizonVisionKind, stage: HorizonVisionStage): number { return kind === 'screen' ? VISION_PROFILES[stage].frame : 0; }
+
 
 interface Published {
   mode: HorizonMode; state: HorizonState; micOn: boolean; energy: number;

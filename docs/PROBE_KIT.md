@@ -8,7 +8,7 @@ What matters is the **receipt**: a machine-readable record tied to one exact com
 
 Run these from the LocAI folder on the Mac. The builder's handoff gives you the exact stage and SHA.
 
-In GitHub Desktop, choose the dev branch and press **Pull origin** (house rule 14). The branch tip is the candidate; you never check out a commit or detach HEAD. Then restart LocAI. The SHA the probe needs is the tip's:
+In GitHub Desktop, choose the dev branch and press **Pull origin** (house rule 14). The branch tip is the candidate; you never check out a commit or detach HEAD. Then restart LocAI. If the pull changed `package.json` or `package-lock.json` (a build added or changed a package), quit LocAI, run `npm install` in the LocAI folder, then start it again; without it LocAI can fail at load. The SHA the probe needs is the tip's:
 
 ```bash
 git rev-parse HEAD

@@ -112,3 +112,100 @@ Each has the builder's default. It stays as built unless he says otherwise.
 - No work for tall objects (the camera limit in GATE_C.md).
 - Hand-captured views are not scanned (hand capture is frozen).
 - The weights are never bundled, committed or redistributed. The release notes carry SHARP's licence line, at the close.
+
+## Re-check fixes (Ty, 11-24)
+
+Ty ran part of the owner check on the old candidate `3f1c5a53`. LocAI first crashed at load with "Failed to resolve import `@sparkjsdev/spark`" until he ran `npm install`. Then scan by chip worked: the scan, sweep, status line, tickers, shelf round trip and Keep. Real scan: 171,808 Gaussians, 100 frames a second, hands 19 a second. Measuring switch (700,000): 84 to 100 frames a second, hands 21 to 27 a second. He first took the measuring blob for a failed scan; it was the switch. Scan by voice 3.1 passed first try (route `desk-scan`). The rest of the check is not run yet. He asked for eight fixes in one push.
+
+### 1. More detail, and the white spray
+
+- **Asked.** More detail in the 3D copy, and no white spray when it is turned.
+- **Detail.** `SCAN_DECIMATE` (`src/utils/tai/senses/deskScan.ts`) goes from 0.5 to 1: every Gaussian is kept after the trim.
+- **Cause of the spray.** SHARP returns two Gaussians for each cell of a 768 × 768 grid over the picture (1,179,648 in all, as Gate A measured): the surface the camera saw, and a guess at what lies behind it. Inside the object's outline, the second guess is the desk under the object. Along the outline, pixels that are part object and part desk get depths between the two. The scan's mask keeps both, because it only asks where a Gaussian projects, never how deep it is. A turned copy shows them as a pale spray trailing back from its edges.
+- **Built.** The front-surface rule in LocAI Shape (`shapeFrontSurface` in `scripts/tai-native/Shape/ShapeMath.swift`): a Gaussian stays only when it is within 3% of its own depth of the nearest surface the camera saw there. That is the closest Gaussian in its own grid cell and the eight around it. Everything behind that surface goes. The runner reports how many it trimmed (`gaussiansTrimmed`). TIA Activity's scan row now carries `inMask` and `trimmed` in its evidence.
+- **Expected count.** Higher detail, but not the 340,000 Ty estimated: about half of what is inside the outline is the hidden layer, now trimmed. The exact number shows on the bar under the copy.
+- **Checked here.** The trim is only proven by the Swift test on the sandbox Mac CI, not on this Linux machine. LocAI Shape is rebuilt by the launcher on start. Tests: see the list below.
+
+### 2. The 3D copy landed far too small
+
+- **Asked.** The 3D copy should land on its photo at the photo's size.
+- **Cause.** The view was not tied to the photo. `shapeView` fitted its camera to the bounding sphere of every Gaussian (the sphere around the object's longest diagonal, depth included, and around the spray behind its edges) and made that sphere fill 90% of the copy's box. The object covered a fraction of it. It was not a metres-to-stage scale; there is none.
+- **Built.** `src/utils/tai/senses/shapeFit.ts` and `shapeView.ts`. The camera is SHARP's own (the file's intrinsic and image_size elements). The canvas shows the window of SHARP's picture that the photo copy shows, found by matching the Gaussians' projected box with the photo's opaque box (alpha 128 or more, the same outline the scan's mask used). At orientation zero the 3D copy covers the photo at the photo copy's size. The canvas is made larger than the copy (1.4 to 2.6 times, same centre) so a turned copy is not cut off.
+- **Checked here.** Headless Chromium with a synthetic card: drawn over 0.120 to 0.880 of the box against the photo's 0.125 to 0.875. It stays inside the canvas at yaw 45, pitch 45, roll 90 and a combined turn. Tests: see the list below.
+
+### 3. Pin the controls
+
+- **Asked.** A switch to keep the tickers still while the copy is grabbed or moved.
+- **Built.** A Toggle row "Pin the controls" under the Work area row in the Desk Lab's Camera column. On: the tickers stay where they are on screen while the copy is grabbed or moved. They are placed once when they appear or when the switch goes on; enlarging or shrinking, or a new 3D copy, places them again. Off: as before, they follow. Saved per Mac.
+- **Checked here.** Tests: see the list below.
+
+### 4. Mini TIA's orb morphs during a scan
+
+- **Asked.** Mini's orb itself should change shape for a scan, not only the sweep.
+- **Built.** During a scan (a "screen" look) Mini's ring takes the full horizon's rounded-box shape, the same box the full-size horizon morphs into for "reading my screen". It moves in a few quick steps (at once with reduced motion). Her core is clipped inside that box. The sweep over the preview stays.
+- **Checked here.** Tests: see the list below.
+
+### 5. The "Capture what I'm holding" button is gone
+
+- **Asked.** Remove the button.
+- **Built.** The button and its help text are removed. Hand capture stays frozen underneath. The C key still starts a hand capture (see question (a)).
+- **Checked here.** Tests: see the list below.
+
+### 6. An error boundary around the 3D layer
+
+- **Asked.** A missing or broken package must blank only the 3D copy, never TIA's page. On 11-24 LocAI failed at load.
+- **Cause.** The 3D layer (ShapeLayer, with THREE and Spark) was imported at load. When `@sparkjsdev/spark` was not installed, the dev server failed on the import and the whole page failed with it.
+- **Built.** The 3D layer now loads on demand inside a boundary (`src/components/desklab/ShapeSlot.tsx`). For the dev server, a missing optional package resolves to a module that throws when loaded (`scripts/optional-packages-plugin.mjs`). A missing or broken package blanks only the 3D copy; the photo stays. The bar says: "The 3D copy can’t be drawn: a package it needs isn’t installed. Quit LocAI, run npm install in the LocAI folder, and start it again. The photo copy stays." A build is unchanged: it still fails on a missing package.
+- **Checked here.** With the package moved aside, every Desk Lab file still transforms and the import becomes the throwing module. With it installed, nothing changes. Tests: see the list below.
+
+### 7. Help text
+
+- **Asked.** Replace the tall-objects line. (The measuring switch's help is the builder's addition: it misled Ty on 11-24.)
+- **Built.** "Scans work best with the object lying down, face up, or held up." replaces the tall-objects line. The measuring switch's help now says it draws a made-up 700,000-Gaussian test shape instead of the scan.
+- **Checked here.** Tests: see the list below.
+
+### 8. The npm install rule
+
+- **Asked.** Whenever a build adds or changes a package, the owner check's first step is: quit LocAI, run `npm install`, then start it again.
+- **Built.** Written into CLOSEOUT's owner check, PLAN's owner-check template and the close steps, and `docs/PROBE_KIT.md`.
+- **Checked here.** Documents only; no test.
+
+### Tests
+
+New files, both registered in `src/utils/bench/suites.ts`:
+- `tests/live-session/v6881-recheck.ts` (14 proofs):
+  - `plyFacts`, `alphaBox`, `shapeFrame`, `marginFor` and `canvasBox`;
+  - the Mini ring's box morph (`ringDistance`, `lookMorph`, `morphToward`);
+  - `pinnedLayout` and the pin setting;
+  - the optional-package plugin, and the missing-package line;
+  - the scan posting decimate 1 and carrying `inMask` and `trimmed` into its Activity row.
+- `tests/mounted-ui/v6881-recheck-ui.tsx` (3 proofs):
+  - the 3D copy's boundary renders nothing, leaves its siblings alone and says why once;
+  - the Desk Lab's Pin the controls switch sits under Work area and keeps its setting;
+  - the new help line.
+
+Changed:
+- `v6881-gate-d-tickers.tsx`: +2 proofs. Pinned tickers stay put when the copy moves and are placed again when it is enlarged; unpinned tickers follow the copy.
+- `v6881-shape-math.ts` and `tests/support/shape-math/main.swift`: +1 proof of `shapeFrontSurface` against the test's own implementation of the rule. It is NOT RUN here (no Swift toolchain); the sandbox Mac CI runs it.
+- `v6881-gate-c.ts`: expects decimate `SCAN_DECIMATE` (1).
+- `v6873-replicator.tsx` and `v688-desk-capture-layout.ts`: no start button; a capture starts with the C key.
+
+Checked by hand here:
+- headless Chromium: the fit, with the numbers in item 2;
+- the Vite dev server with Spark moved aside, then put back: item 6.
+
+### Questions for Ty
+
+Each has the builder's default.
+
+1. **The C key.** The C key still starts a hand capture. Remove it too? Default: keep it.
+2. **The front-surface tolerance.** It is 3% of depth. If some spray remains, or the edges look eroded, say which, and the builder tunes it.
+3. **The canvas margin.** The canvas is 1.4 to 2.6 times the copy. If a turned copy is still cut off, say at which turn.
+
+### Before the push
+
+Typecheck clean. Each touched test run alone: `v6881-recheck` 14/14, `v6881-recheck-ui` 3/3, `v6881-gate-c` 22/22, `v6881-gate-d`, `v6881-gate-d-tickers` 8/8, `v6873-replicator` 4/4, `v688-desk-capture-layout` 1/1, and the horizon and TaiCompanion tests (`v6853-horizon-reissue`, `v6835-horizon-lifecycle`, `tai-stabilization`, `tai-companion`) all pass. Design rules pass. Quick lane (`--pre-push`): PASS, the boot check and 115 test files (7 NOT RUN: need macOS).
+
+### After the push
+
+Filled in by the builder.

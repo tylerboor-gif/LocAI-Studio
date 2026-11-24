@@ -15,8 +15,9 @@ import { launcherGet, launcherPost, nativeConsentGrant, NativeCallError } from '
 import { activityAppend, type ActivityEntryInput } from '../activity/client';
 import { DESK_LAB_PURPOSE } from './objectLift';
 
-/** Ty's values (11-24). The decimation SHARP keeps (1,179,648 → about half, before the outline mask). */
-export const SCAN_DECIMATE = 0.5;
+/** Ty's values (11-24). The share of SHARP's Gaussians kept after the outline mask and the front-surface trim: all of them
+ *  (his re-check: 0.5 → 1.0 for detail; at 700,000 Gaussians the frame rate held at 84–100 a second). */
+export const SCAN_DECIMATE = 1;
 /** How far yaw and pitch may turn a 3D copy, either way, in degrees: what SHARP's one view can show (Ty may change it after trying it). */
 export const SHARP_TILT_DEG = 45;
 /** The largest scan the stage takes, in bytes (objects.mjs MAX_SHAPE_BYTES is the same number). */
@@ -50,7 +51,8 @@ export const scanReason = (code: string) => SCAN_REASONS[code] ?? SCAN_REASONS['
 
 export interface ScanStatus { installed: boolean; compiled: boolean; running: boolean; message: string | null }
 export type ScanOutcome =
-  | { ok: true; file: string; bytes: number; gaussians: number; wallMs: number; compiledNow: boolean; scannedAt: number }
+  | { ok: true; file: string; bytes: number; gaussians: number; wallMs: number; compiledNow: boolean; scannedAt: number;
+      /** Gaussians inside the outline, and those trimmed as lying behind the surface the camera saw (-1: not said) */ inMask?: number; trimmed?: number }
   | { ok: false; code: string; reason: string };
 
 /** What the launcher says about SHARP now. Unknown (LocAI not answering) reads as not installed, never as ready. */
@@ -79,10 +81,11 @@ export async function runDeskScan(o: { pictureId: number; name: string }, signal
   try {
     const consentRef = await grant();
     if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-    const r = await post<{ ok?: boolean; code?: string; file?: string; bytes?: number; gaussiansAfter?: number; wallMs?: number; compiledNow?: boolean }>(
+    const r = await post<{ ok?: boolean; code?: string; file?: string; bytes?: number; gaussiansAfter?: number; gaussiansInMask?: number; gaussiansTrimmed?: number; wallMs?: number; compiledNow?: boolean }>(
       '/tai/native/shape/scan', { object: o.pictureId, way: 'context', decimate: SCAN_DECIMATE, consentRef }, signal);
     if (r.ok === true && typeof r.file === 'string' && SCAN_FILE.test(r.file) && typeof r.bytes === 'number' && r.bytes > 0)
-      out = { ok: true, file: r.file, bytes: r.bytes, gaussians: typeof r.gaussiansAfter === 'number' ? r.gaussiansAfter : -1, wallMs: typeof r.wallMs === 'number' ? r.wallMs : Math.round(now() - t0), compiledNow: r.compiledNow === true, scannedAt: now() };
+      out = { ok: true, file: r.file, bytes: r.bytes, gaussians: typeof r.gaussiansAfter === 'number' ? r.gaussiansAfter : -1, wallMs: typeof r.wallMs === 'number' ? r.wallMs : Math.round(now() - t0), compiledNow: r.compiledNow === true, scannedAt: now(),
+        inMask: typeof r.gaussiansInMask === 'number' ? r.gaussiansInMask : -1, trimmed: typeof r.gaussiansTrimmed === 'number' ? r.gaussiansTrimmed : -1 };
     else { const code = signal.aborted ? 'cancelled' : String(r.code ?? 'runner-failed'); out = { ok: false, code, reason: scanReason(code) }; }
   } catch (e) {
     const code = signal.aborted || (e as Error)?.name === 'AbortError' ? 'cancelled' : e instanceof NativeCallError ? e.code : 'runner-failed';
@@ -102,7 +105,7 @@ export function scanActivity(name: string, r: ScanOutcome, at: number): Activity
     why: { turnId: null, sessionId: null, paraphrase: 'You asked TIA to scan an object on your desk.', requestedBy: 'owner-intent', origin: 'local' },
     where: { app: 'shape', shortcut: null, module: 'shape' }, approval: { policy: 'auto', by: 'the Desk Lab run', at: null, what: 'Made on this Mac · not sent anywhere' },
     inputs: 'the object’s picture at rest', verification: { spec: null, channel: null }, duplicateKey: null, undo: null, money: null, globalLedgerRefs: [],
-    evidence: r.ok ? { bytes: r.bytes, gaussians: r.gaussians, wallMs: r.wallMs, compiledNow: r.compiledNow, onDevice: true } : { code: r.code, onDevice: true },
+    evidence: r.ok ? { bytes: r.bytes, gaussians: r.gaussians, inMask: r.inMask ?? -1, trimmed: r.trimmed ?? -1, wallMs: r.wallMs, compiledNow: r.compiledNow, onDevice: true } : { code: r.code, onDevice: true },
   };
 }
 

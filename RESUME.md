@@ -1,15 +1,15 @@
-# v6.8.8.1 "Scan" - Gates A-D built; owner check waiting for Ty
+# v6.8.8.1 "Scan" - Gates A-D built; re-check fixes pushed; owner check waiting for Ty
 
 **NOT RELEASED · NOT QUALIFIED.** Branch `claude/magical-cerf-war41e`, from `main` at `8fd27e4`; the candidate is the branch tip. Nothing here is accepted on Ty's Mac.
 
 ## Status
 
-- Gates A to D are built and pushed. Reports: [GATE_A](docs/build-contract/v6.8.8.1/GATE_A.md), [GATE_B](docs/build-contract/v6.8.8.1/GATE_B.md), [GATE_C](docs/build-contract/v6.8.8.1/GATE_C.md), [GATE_D](docs/build-contract/v6.8.8.1/GATE_D.md).
-- The owner check is written and waiting for Ty: [CLOSEOUT, Ty's owner check](docs/build-contract/v6.8.8.1/CLOSEOUT.md#tys-owner-check).
+- Gates A to D are built and pushed. Ty ran part of the owner check on 11-24 (`3f1c5a53`); his eight fixes are in the next push ([GATE_D](docs/build-contract/v6.8.8.1/GATE_D.md#re-check-fixes-ty-1124)). Reports: [GATE_A](docs/build-contract/v6.8.8.1/GATE_A.md), [GATE_B](docs/build-contract/v6.8.8.1/GATE_B.md), [GATE_C](docs/build-contract/v6.8.8.1/GATE_C.md), [GATE_D](docs/build-contract/v6.8.8.1/GATE_D.md).
+- The new owner check (starts with `npm install`, then the re-check) is waiting for Ty: [CLOSEOUT, Ty's owner check](docs/build-contract/v6.8.8.1/CLOSEOUT.md#tys-owner-check).
 
 ## Next
 
-1. Ty runs the owner check on the branch tip (GitHub Desktop pull).
+1. Ty runs the new owner check on the new branch tip (GitHub Desktop pull, then `npm install`).
 2. Then the close: version 6.8.8.1 "Scan", `npm run sharp:setup`, release notes with SHARP's licence line, CLOSEOUT, archive per house rule 16, one PR.
 
 ## Questions for Ty

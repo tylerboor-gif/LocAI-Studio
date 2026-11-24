@@ -44,13 +44,13 @@ function newStage() {
 }
 const orient = (stage: ReplicaStage) => { const sh = stage.state().stage?.shape; return sh?.phase === 'ready' ? sh.orientation : null; };
 
-function Harness({ stage, zones }: { stage: ReplicaStage; zones: PointZones }) {
+function Harness({ stage, zones, pinned = false }: { stage: ReplicaStage; zones: PointZones; pinned?: boolean }) {
   const s = useSyncExternalStore(stage.subscribe, stage.state, stage.state);
-  return <div data-desk-overlay style={{ position: 'relative' }}>{s.stage && <ShapeTickers stage={stage} rep={s.stage} expanded={s.expanded} zones={zones} aspect={A} />}</div>;
+  return <div data-desk-overlay style={{ position: 'relative' }}>{s.stage && <ShapeTickers stage={stage} rep={s.stage} expanded={s.expanded} zones={zones} aspect={A} pinned={pinned} />}</div>;
 }
-async function mount(stage: ReplicaStage, zones = new PointZones()) {
+async function mount(stage: ReplicaStage, zones = new PointZones(), pinned = false) {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
-  await act(async () => { root.render(<Harness stage={stage} zones={zones} />); await settle(); });
+  await act(async () => { root.render(<Harness stage={stage} zones={zones} pinned={pinned} />); await settle(); });
   const el = (k: 'yaw' | 'pitch' | 'roll') => host.querySelector(`[data-shape-ticker="${k}"]`) as HTMLElement | null;
   const value = (k: 'yaw' | 'pitch' | 'roll') => Number(el(k)!.getAttribute('data-shape-ticker-value'));
   const key = async (k: 'yaw' | 'pitch' | 'roll', name: string, shift = false) => { await act(async () => { const e = document.createEvent('Event') as Event & { key: string; shiftKey: boolean }; e.initEvent('keydown', true, true); Object.defineProperty(e, 'key', { value: name }); Object.defineProperty(e, 'shiftKey', { value: shift }); el(k)!.dispatchEvent(e); await settle(2); }); };
@@ -164,6 +164,31 @@ await provesAsync({ ...C, id: 'v6881.d2.the_panel_of_a_3d_copy_has_no_flip_and_a
   assert.equal(host.querySelector('[data-replica-flip]'), null, 'a 3D copy has no Flip'); assert.equal(host.querySelector('[data-replica-turn-over]'), null, 'and no Turn over');
   assert.ok(host.querySelector('[data-replica-dock]') && host.querySelector('[data-replica-enlarge]'), 'the rest of the panel is there');
   await act(async () => { root.unmount(); }); host.remove();
+});
+
+await provesAsync({ ...C, id: 'v6881.recheck.pinned_tickers_stay_put_when_the_copy_moves_and_are_placed_again_when_enlarged', sourceRef: 'ShapeTickers pinned → pinnedLayout holds the layout for `${rep.id}:stage|enlarged`; data-shape-tickers-pinned; ReplicaStage.apply(move), expand' }, async () => {
+  const stage = newStage(); await threeD(stage); const M = await mount(stage, new PointZones(), true);
+  const rects = () => (['yaw', 'pitch', 'roll'] as const).map(k => { const st = M.el(k)!.style; return `${st.left},${st.top}`; });
+  const wrap = () => M.host.querySelector('[data-shape-tickers]')!.getAttribute('data-shape-tickers-pinned');
+  assert.equal(wrap(), 'yes'); const placed = rects();
+  const copyAt = stage.state().stage!.y; await M.act2(() => { stage.apply({ type: 'move', dx: 0, dy: -0.2 }); }); assert.notEqual(stage.state().stage!.y, copyAt, 'the copy moved');
+  assert.deepEqual(rects(), placed, 'pinned: the three tickers did not follow the copy'); assert.equal(wrap(), 'yes');
+  await M.act2(() => { stage.apply({ type: 'move', dx: 0.15, dy: 0.1 }); }); assert.deepEqual(rects(), placed, 'and not on a second move');
+  await M.act2(() => { stage.expand(); }); assert.equal(stage.state().expanded, true);
+  const enlarged = rects(); assert.notDeepEqual(enlarged, placed, 'enlarged: placed again');
+  await M.act2(() => { stage.collapse(); }); assert.equal(stage.state().expanded, false);
+  assert.notDeepEqual(rects(), enlarged, 'shrunk: placed again for the stage');
+  await M.unmount();
+});
+
+await provesAsync({ ...C, id: 'v6881.recheck.unpinned_tickers_follow_the_copy', sourceRef: 'ShapeTickers pinned=false: a fresh tickerLayout each draw; data-shape-tickers-pinned="no"' }, async () => {
+  const stage = newStage(); await threeD(stage); const M = await mount(stage, new PointZones(), false);
+  const rects = () => (['yaw', 'pitch', 'roll'] as const).map(k => { const st = M.el(k)!.style; return `${st.left},${st.top}`; });
+  assert.equal(M.host.querySelector('[data-shape-tickers]')!.getAttribute('data-shape-tickers-pinned'), 'no');
+  const placed = rects();
+  await M.act2(() => { stage.apply({ type: 'move', dx: 0, dy: -0.2 }); });
+  const after = rects(); assert.notEqual(after[0], placed[0], 'yaw followed'); assert.notEqual(after[1], placed[1], 'pitch followed');
+  await M.unmount();
 });
 
 proto.getBoundingClientRect = realRect as never;

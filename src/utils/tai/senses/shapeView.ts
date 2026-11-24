@@ -6,12 +6,15 @@
 // kept object's shape.ply. Nothing is fetched from anywhere else.
 //
 // SHARP's files use the camera's convention (OpenCV: x right, y down, z forward, metres from the camera). The view puts
-// a camera where the desk camera was and looks at the object's centre, so at orientation zero the 3D copy shows the same
-// view as its photo. `orient` turns the object about its own centre: yaw about the vertical, pitch about the horizontal,
-// roll in the picture's plane (order YXZ). It never changes the orientation state; it only draws it.
+// a camera where the desk camera was, with SHARP's own focal length, and shows the window of its picture that the photo
+// copy shows (shapeFit.ts `shapeFrame`, the re-check fix for a copy that landed far too small), so at orientation zero
+// the 3D copy covers its photo at the photo copy's size. `orient` turns the object about its own centre (the frame's
+// pivot): yaw about the vertical, pitch about the horizontal, roll in the picture's plane (order YXZ). It never changes
+// the orientation state; it only draws it. A file without SHARP's camera falls back to fitting the object's bounds.
 // Frame rate: the render loop counts frames; `fps()` is the last second's count (the Desk Lab records it with the hand
 // tracker's rate, so a 3D copy that slows the page is seen).
 import type { Orientation } from './replicaStage';
+import type { ShapeFrame } from './shapeFit';
 
 type Three = typeof import('three');
 type Spark = typeof import('@sparkjsdev/spark');
@@ -28,10 +31,11 @@ export class ShapeView {
   private camera: import('three').PerspectiveCamera | null = null;
   private frames = 0; private second = 0; private lastFps = 0;
   private pending: Orientation | null = null;
+  private fixed = false;
   constructor(private canvas: HTMLCanvasElement, private now: () => number = () => performance.now()) {}
 
   /** Load the file and start drawing. Resolves with what was drawn, or throws (the photo copy then stays). */
-  async show(bytes: ArrayBuffer, orientation: Orientation): Promise<ShapeViewInfo> {
+  async show(bytes: ArrayBuffer, orientation: Orientation, frame: ShapeFrame | null = null): Promise<ShapeViewInfo> {
     const t0 = this.now();
     const { THREE, spark } = await load();
     if (this.stopped) throw new Error('stopped');
@@ -44,17 +48,27 @@ export class ShapeView {
     this.mesh = mesh;
     await mesh.initialized;
     if (this.stopped) throw new Error('stopped');
-    // centre the object on its own middle (splat centres), and place the camera where the desk camera was
-    const box = mesh.getBoundingBox(true), centre = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-    mesh.position.set(-centre.x, -centre.y, -centre.z);
     const flip = new THREE.Group(); flip.quaternion.set(1, 0, 0, 0); flip.add(mesh);   // OpenCV (y down, z forward) to THREE (y up, z back)
     const orient = this.orientGroup = new THREE.Group(); orient.rotation.order = 'YXZ'; orient.add(flip);
-    const distance = Math.max(0.05, Math.abs(centre.z) || 0.4);
-    orient.position.set(0, 0, -distance);
+    if (frame) {
+      // the desk camera's own view: every Gaussian where its pixel was, through the window the photo copy shows
+      const [px, py, pz] = frame.pivot;
+      mesh.position.set(-px, -py, -pz);
+      orient.position.set(px, -py, -pz);   // the pivot, flipped: at orientation zero nothing moves
+      camera.fov = 2 * Math.atan(frame.full.height / 2 / frame.full.focal) * 180 / Math.PI;
+      camera.aspect = frame.full.width / frame.full.height;
+      camera.setViewOffset(frame.full.width, frame.full.height, frame.window.x, frame.window.y, frame.window.w, frame.window.h);
+      this.fixed = true;
+    } else {
+      // no camera in the file: the object's bounding sphere fills about 90% of the view at any orientation
+      const box = mesh.getBoundingBox(true), centre = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+      mesh.position.set(-centre.x, -centre.y, -centre.z);
+      const distance = Math.max(0.05, Math.abs(centre.z) || 0.4);
+      orient.position.set(0, 0, -distance);
+      const radius = Math.max(size.length() / 2, 1e-3), half = Math.asin(Math.min(0.9, radius / distance));
+      camera.fov = Math.min(100, 2 * half * 1.1 * 180 / Math.PI);
+    }
     scene.add(orient);
-    // fit: the object's bounding sphere fills about 90% of the view at any orientation (a turn brings its depth forward)
-    const radius = Math.max(size.length() / 2, 1e-3), half = Math.asin(Math.min(0.9, radius / distance));
-    camera.fov = Math.min(100, 2 * half * 1.1 * 180 / Math.PI);
     this.resize();
     this.orient(orientation);
     renderer.setAnimationLoop(() => {
@@ -73,7 +87,9 @@ export class ShapeView {
     const r = this.renderer, c = this.camera, w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!r || !c || !(w > 0 && h > 0)) return;
     r.setSize(w, h, false);
-    c.aspect = w / h; c.updateProjectionMatrix();
+    // with SHARP's camera the window already has the canvas's shape (shapeFit); only the bounds fit follows the canvas
+    if (!this.fixed) c.aspect = w / h;
+    c.updateProjectionMatrix();
   }
   /** Draw this orientation from the next frame on (it reads the state; it never changes it). */
   orient(o: Orientation) { this.pending = { ...o }; }

@@ -7,7 +7,8 @@
 //
 // It writes `out` as `out.partial` first and renames it only when whole, so a cancel (the launcher kills the process)
 // never leaves a partial .ply under the real name. One scan at a time: `lock` is held with flock while it runs.
-// It prints exactly one JSON line on stdout: ok, the timings, peak memory, Gaussian counts, bytes and the focal length.
+// It prints exactly one JSON line on stdout: ok, the timings, peak memory, Gaussian counts (before, in the mask, trimmed as
+// behind the seen surface, after), bytes and the focal length.
 import CoreGraphics
 import Foundation
 
@@ -67,7 +68,10 @@ do {
     }
     let kept = keep.count
     guard kept > 0 else { throw ShapeFailure(code: "nothing-kept", message: "No part of the scene fell inside the object's outline.") }
-    let chosen = shapeDecimate(g, among: keep, keepRatio: decimate)
+    // v6.8.8.1 re-check: only the surface the camera saw (ShapeMath shapeFrontSurface); what lies behind it is trimmed
+    let front = shapeFrontSurface(g, among: keep)
+    guard !front.isEmpty else { throw ShapeFailure(code: "nothing-kept", message: "No part of the scene fell inside the object's outline.") }
+    let chosen = shapeDecimate(g, among: front, keepRatio: decimate)
     let metric = shapeUnproject(g, indices: chosen, sx: Double(width) / (2 * focalPx), sy: Double(height) / (2 * focalPx))
     let ply = shapePLY(metric, focalPx: focalPx, width: width, height: height)
     let postMs = shapeMs(since: postStarted)
@@ -76,7 +80,7 @@ do {
     let peaks = shapeMemoryPeaks()
     shapeSay(["ok": true, "ms": predictMs, "loadMs": loadMs, "postMs": postMs, "wallMs": shapeMs(since: shapeStarted), "compiledNow": compiled.compiledNow,
               "peakFootprintBytes": peaks.footprint, "peakResidentBytes": peaks.resident,
-              "gaussiansBefore": g.count, "gaussiansInMask": kept, "gaussiansAfter": metric.count, "bytes": ply.count,
+              "gaussiansBefore": g.count, "gaussiansInMask": kept, "gaussiansTrimmed": kept - front.count, "gaussiansAfter": metric.count, "bytes": ply.count,
               "focalPx": (focalPx * 100).rounded() / 100, "focalSource": focalSource, "disparityFactor": Double(shapeDisparityFactor(focalPx: focalPx, width: width)),
               "inputWidth": width, "inputHeight": height, "maskWidth": maskWidth, "maskHeight": maskHeight, "decimate": decimate])
     exit(0)

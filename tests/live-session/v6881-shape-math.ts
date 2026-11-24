@@ -12,7 +12,7 @@ import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargei
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
 const id = (name: string) => ({ claim: undefined as never, id: `v6881.shape.${name}`, evidence: 'artifact' as const, sourceRef: 'tests/support/shape-math/main.swift ↔ scripts/tai-native/Shape/ShapeMath.swift (Apple ml-sharp conventions)' });
-const ALL = ['unproject_scales_means_and_keeps_the_covariance_dsd', 'mask_keeps_pixels_inside_the_picture_in_front', 'decimate_keeps_the_largest_in_index_order', 'ply_layout_header_and_sizes', 'ply_values_follow_save_ply', 'quantile_and_camera_numbers'];
+const ALL = ['unproject_scales_means_and_keeps_the_covariance_dsd', 'mask_keeps_pixels_inside_the_picture_in_front', 'decimate_keeps_the_largest_in_index_order', 'ply_layout_header_and_sizes', 'ply_values_follow_save_ply', 'quantile_and_camera_numbers', 'front_surface_drops_what_is_behind_the_nearest_in_its_cell_and_neighbours'];
 
 const tool = findSwiftc();
 if (!tool) { for (const n of ALL) notRun(id(n), swiftcMissingReason()); }
@@ -103,6 +103,38 @@ else {
     assert.equal(dec(all, 0.04).length, 1, 'at least one');
     assert.deepEqual(dec(all, 1.5), all, 'a ratio of 1 or more keeps all');
     assert.equal(dec([1, 3, 4, 6, 7, 8, 9], 0.5).length, 4, 'round(3.5) = 4 of 7');
+  });
+
+  proves(id('front_surface_drops_what_is_behind_the_nearest_in_its_cell_and_neighbours'), () => {
+    ready();
+    const G = 4;
+    const pts: Array<[number, number, number]> = [[-0.75, -0.75, 1], [-0.765, -0.765, 1.02], [-0.7875, -0.7875, 1.05], [0.5, 0.5, 2], [0.75, 0.25, 1], [-3.75, 3.75, 5], [0, 0, 0], [0, 0, -1], [3, 0, 1], [1, 0, 1]];
+    /** the rule, written again here: nearest z per cell; kept when z <= (nearest over its cell and the eight around it) · (1 + tolerance) */
+    const front = (among: number[], tol: number) => {
+      const cell = new Map<number, number>(), own = new Map<number, number>();
+      for (const i of among) {
+        const [x, y, zz] = pts[i].map(F), z = zz;
+        if (!(z > 1e-6)) continue;
+        const u = F(F(F(x / z) + 1) * G / 2), v = F(F(F(y / z) + 1) * G / 2);
+        if (!(u >= 0 && v >= 0 && u < G && v < G)) continue;
+        const c = Math.floor(v) * G + Math.floor(u); own.set(i, c);
+        if (!(cell.get(c)! <= z)) cell.set(c, z);
+      }
+      return among.filter(i => {
+        const c = own.get(i); if (c === undefined) return false;
+        const cx = c % G, cy = Math.floor(c / G); let near = Infinity;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < G && y < G) near = Math.min(near, cell.get(y * G + x) ?? Infinity); }
+        return F(pts[i][2]) <= F(near * F(1 + F(tol)));
+      });
+    };
+    const all = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    assert.deepEqual(ints('T'), front(all, 0.03)); assert.deepEqual(ints('T'), [0, 1, 4, 5], 'within 3% kept; 1.05 and the far one beside a nearer cell trimmed; behind and outside dropped');
+    assert.deepEqual(ints('T2'), front(all, 0.1)); assert.deepEqual(ints('T2'), [0, 1, 2, 4, 5], 'a wider tolerance keeps 1.05');
+    assert.deepEqual(ints('T3'), front(all, 0)); assert.deepEqual(ints('T3'), [0, 4, 5], 'no tolerance keeps only the nearest');
+    assert.deepEqual(ints('T4'), front(all, 1.5)); assert.deepEqual(ints('T4'), [0, 1, 2, 3, 4, 5], 'a very wide tolerance keeps the neighbour-trimmed one too');
+    const subset = [4, 2, 5, 3, 1, 8];
+    assert.deepEqual(ints('T5'), front(subset, 0.03)); assert.deepEqual(ints('T5'), [4, 2, 5, 1], 'among\'s order is kept, and the surface is of the subset only');
+    assert.deepEqual(ints('T6'), [], 'nothing in, nothing out');
   });
 
   // ── the PLY ──

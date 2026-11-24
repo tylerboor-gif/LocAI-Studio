@@ -35,7 +35,7 @@ import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { INLINE_MAX_PICTURE_BYTES } from '../../src/utils/tai/bench/applePicture';
 import { ReplicaStage, type ReplicaStageDeps } from '../../src/utils/tai/senses/replicaStage';
 import { PointZones, along, POINT_GRACE_MS, SLIDE_MARGIN } from '../../src/utils/tai/senses/pointZones';
-import { POINT_TO_SCAN, SET_IT_DOWN, SCAN_CANCELLED, SCAN_FILE, SCAN_CAPABILITY, runDeskScan, scanActivity, scanVisionOn, setScanVision, subscribeScanVision, MAX_SHAPE_BYTES, type ScanOutcome, type ScanStatus } from '../../src/utils/tai/senses/deskScan';
+import { POINT_TO_SCAN, SET_IT_DOWN, SCAN_CANCELLED, SCAN_FILE, SCAN_CAPABILITY, SCAN_DECIMATE, runDeskScan, scanActivity, scanVisionOn, setScanVision, subscribeScanVision, MAX_SHAPE_BYTES, type ScanOutcome, type ScanStatus } from '../../src/utils/tai/senses/deskScan';
 import type { DeskObject } from '../../src/utils/tai/senses/deskObjects';
 import type { ActivityEntryInput } from '../../src/utils/tai/activity/client';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -376,13 +376,13 @@ await provesAsync({ ...C, id: 'v6881.c4.a_captured_or_kept_copy_is_not_scanned_a
 });
 
 /* ── the scan run (deskScan.ts runDeskScan) ── */
-await provesAsync({ ...C, id: 'v6881.c4.a_scan_run_posts_the_context_way_and_one_activity_row_says_what_was_made', sourceRef: 'deskScan.ts runDeskScan → POST /tai/native/shape/scan {way context, decimate 0.5} → scanActivity' }, async () => {
+await provesAsync({ ...C, id: 'v6881.c4.a_scan_run_posts_the_context_way_and_one_activity_row_says_what_was_made', sourceRef: 'deskScan.ts runDeskScan → POST /tai/native/shape/scan {way context, decimate SCAN_DECIMATE} → scanActivity' }, async () => {
   const posts: Array<{ path: string; body: any }> = [], rows: ActivityEntryInput[] = [];
   const post = async (path: string, body: unknown) => { posts.push({ path, body }); return { ok: true, file: 'scan-00ff00ff00ff00ff.ply', bytes: 2_500_000, gaussiansAfter: 99, wallMs: 14_000, compiledNow: true } as never; };
   const r = await runDeskScan({ pictureId: 77, name: 'capo' }, new AbortController().signal, { grant: async () => 'ref-1', post, activity: async e => { rows.push(e); }, now: () => 5_000 });
   assert.ok(r.ok); if (r.ok) { assert.equal(r.file, 'scan-00ff00ff00ff00ff.ply'); assert.equal(r.bytes, 2_500_000); assert.equal(r.gaussians, 99); assert.equal(r.compiledNow, true); }
   assert.deepEqual(posts.map(p => p.path), ['/tai/native/shape/scan']);
-  assert.deepEqual(posts[0]!.body, { object: 77, way: 'context', decimate: 0.5, consentRef: 'ref-1' });
+  assert.deepEqual(posts[0]!.body, { object: 77, way: 'context', decimate: SCAN_DECIMATE, consentRef: 'ref-1' });
   assert.equal(rows.length, 1, 'one Activity row'); assert.equal(rows[0]!.title, 'Scanned capo'); assert.equal(rows[0]!.status, 'ran'); assert.equal(rows[0]!.effect, 'create'); assert.equal(rows[0]!.capabilityId, SCAN_CAPABILITY); assert.equal(SCAN_CAPABILITY, 'sense.desk.scan');
   assert.ok(!/base64|data:image|\.ply/.test(JSON.stringify(rows[0])), 'no picture and no file path in the row');
   // a row from scanActivity directly, for a failure

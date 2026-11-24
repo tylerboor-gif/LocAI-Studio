@@ -114,7 +114,7 @@ Runner: pearsonkyle/Sharp-coreml with `sharp.swift`, `-d 0.5`, iPhone .heic inpu
 - Focal length: derive it from the camera's field of view if LocAI knows it; otherwise use SHARP's default and say so.
 
 Push Gate A. Give Ty this check (about 10 minutes):
-1. Pull, then quit and restart LocAI.
+1. Pull. If the build adds or changes a package, quit LocAI, run `npm install`, then start it again; otherwise quit and restart LocAI.
 2. Run the setup command.
 3. Desk Lab: set the Iron Man down and select it.
 4. Run the probe.
@@ -248,7 +248,7 @@ Build B while Ty runs Gate A. There are two pushes: one for the TypeScript batch
 
 ## Ty's owner check (written once, in CLOSEOUT, at the top; total time first)
 On the branch tip.
-1. Pull, then quit and restart LocAI.
+1. Pull. If the build adds or changes a package, quit LocAI, run `npm install`, then start it again; otherwise quit and restart LocAI.
 2. **Scan by chip.** Desk Lab: set the Iron Man down and select it. Point at Scan and hold. The orb and the copy sweep magenta, then the 3D copy appears with three tickers. Then:
    - slide yaw and pitch with a pointing finger; they stop at the bright range;
    - grab and twist, and yaw follows;
@@ -279,7 +279,7 @@ Give each step's conditions and the files to export.
    - then remove `docs/build-contract/v6.8.8/` and v6.8.8.1's superseded gate reports, keeping PLAN.md, CLOSEOUT.md and the last gate report;
    - `grid-modernization` stays;
    - the launcher-boundary test already finds the newest build's plan (`currentBuildFolder`).
-4. BUILD_STATE, RESUME and AGENTS.md true. One PR to `main`, described in plain words for Ty, with the merge steps he used last time.
+4. BUILD_STATE, RESUME and AGENTS.md true. One PR to `main`, described in plain words for Ty, with the merge steps he used last time; the merge steps start with: quit LocAI, run `npm install` (this build added a package), start it again.
 
 ## Builder's record
 
@@ -300,3 +300,17 @@ Where the 11-24 kickoff differs from this plan, the kickoff wins:
 - **The close.** Adds the `npm run sharp:setup` alias. The release notes mention the model setup command and SHARP's licence line. CLOSEOUT carries the Gate A and B answers, B5's redo and the camera limit.
 - **Camera limit.** Tall objects (the Iron Man, about 15") cannot be captured; the overhead camera sees their top. Noted in GATE_C.md and in the help text ("tall things scan best lying down or held up"). Nothing is built for it.
 - **Receipt fix.** The desk-scan probe title no longer names a home path. The receipt's HOME_PATH privacy check blocked the post. The privacy check is unchanged.
+
+## Changes after Ty's owner check, part 1 (11-24)
+
+Ty ran part of the owner check on `3f1c5a53`. Eight decisions follow; where they differ from this plan, they win:
+
+- **Decimation 1.** `SCAN_DECIMATE` is 1: every Gaussian is kept after the trim. (This replaces 0.5 above.)
+- **Spray trimmed.** The front-surface rule drops Gaussians more than 3% of their depth behind the nearest surface the camera saw.
+- **The 3D copy lands on its photo.** The camera is SHARP's own, and the canvas shows the photo's window.
+- **Pin the controls.** A switch in the Camera column keeps the tickers still while the copy is moved.
+- **Mini's orb morphs.** During a scan her ring takes the reading-my-screen box shape.
+- **Capture button gone.** Hand capture stays frozen; the C key stays until Ty says otherwise.
+- **Error boundary and on-demand 3D layer.** A missing package blanks only the 3D copy.
+- **Help line.** "Scans work best with the object lying down, face up, or held up." Plus a line on what the measuring switch draws.
+- **The npm install rule.** When a build adds or changes a package, the owner check's first step is: quit LocAI, run `npm install`, start it again.

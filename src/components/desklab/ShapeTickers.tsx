@@ -8,6 +8,9 @@
 // Point and slide: a pointing fingertip resting on a bar for HOVER_MS engages it (it highlights); while engaged, the
 // fingertip's place along the bar sets the value, clamped; another hand shape or leaving the bar releases it and the
 // value stays (pointZones.ts). The mouse drags them; the arrow keys step them (Shift: ten degrees). Shared look only.
+// Re-check (Ty, 11-24): "Pin the controls" (Desk Lab, Camera, under Work area). On, the tickers stay where they are on
+// screen: placed once for the copy as it is when they appear (or when the switch goes on), then held while the copy is
+// grabbed or moved; enlarging or shrinking the copy, or a new 3D copy, places them again. Off, they follow the copy.
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { HOVER_MS } from '../../utils/tai/senses/replicaGestures';
 import { SHARP_TILT_DEG } from '../../utils/tai/senses/deskScan';
@@ -44,6 +47,14 @@ export function tickerLayout(rep: Pick<Replica, 'x' | 'y' | 'scale'>, expanded: 
   const roll = candidates.find(c => inStage(c) && gapTo(c, cx, cy) >= out - 1e-9 && !overlaps(c, yaw) && !overlaps(c, pitch))
     ?? { x: clamp(cx + sx * base, 0.01, 0.99 - ww), y: clamp(cy + sy * base, 0.01, 0.99 - wh), w: ww, h: wh };   // an enlarged copy fills the stage: no room outside it
   return { yaw, pitch, roll };
+}
+
+/** The layout to draw: while pinned, the one held for this copy (placed afresh for a new copy or a change of size);
+ *  otherwise a fresh one, which is also what a pin then holds. */
+export function pinnedLayout<L>(held: { key: string; at: L } | null, key: string, pinned: boolean, place: () => L): { layout: L; held: { key: string; at: L } } {
+  if (pinned && held && held.key === key) return { layout: held.at, held };
+  const at = place();
+  return { layout: at, held: { key, at } };
 }
 
 function Bar({ id, label, axis, value, rect, zones, set, engaged }: { id: string; label: string; axis: 'x' | 'y'; value: number; rect: { x: number; y: number; w: number; h: number };
@@ -87,15 +98,16 @@ function Wheel({ value, rect, zones, set, engaged }: { value: number; rect: { x:
 }
 
 /** The tickers of the 3D copy on the stage, or nothing. */
-export function ShapeTickers({ stage, rep, expanded, zones, aspect }: { stage: ReplicaStage; rep: Replica; expanded: boolean; zones?: PointZones | null; aspect?: number }) {
-  const active = useActiveZone(zones);
+export function ShapeTickers({ stage, rep, expanded, zones, aspect, pinned = false }: { stage: ReplicaStage; rep: Replica; expanded: boolean; zones?: PointZones | null; aspect?: number; pinned?: boolean }) {
+  const active = useActiveZone(zones), held = useRef<{ key: string; at: ReturnType<typeof tickerLayout> } | null>(null);
   if (rep.shape?.phase !== 'ready') return null;
-  const o: Orientation = rep.shape.orientation, at = tickerLayout(rep, expanded, aspect);
+  const o: Orientation = rep.shape.orientation, at = pinnedLayout(held.current, `${rep.id}:${expanded ? 'enlarged' : 'stage'}`, pinned, () => tickerLayout(rep, expanded, aspect));
+  held.current = at.held;
   const set = (change: Partial<Orientation>) => stage.setOrientation(rep.id, change, 'ticker');
   const on = (id: string) => active?.id === id && active.engaged;
-  return <div className="shape-tickers" data-shape-tickers={rep.id}>
-    <Bar id="ticker-yaw" label="Turn left or right" axis="x" value={o.yaw} rect={at.yaw} zones={zones} set={yaw => set({ yaw })} engaged={on('ticker-yaw')} />
-    <Bar id="ticker-pitch" label="Tilt up or down" axis="y" value={o.pitch} rect={at.pitch} zones={zones} set={pitch => set({ pitch })} engaged={on('ticker-pitch')} />
-    <Wheel value={o.roll} rect={at.roll} zones={zones} set={roll => set({ roll })} engaged={on('ticker-roll')} />
+  return <div className="shape-tickers" data-shape-tickers={rep.id} data-shape-tickers-pinned={pinned ? 'yes' : 'no'}>
+    <Bar id="ticker-yaw" label="Turn left or right" axis="x" value={o.yaw} rect={at.layout.yaw} zones={zones} set={yaw => set({ yaw })} engaged={on('ticker-yaw')} />
+    <Bar id="ticker-pitch" label="Tilt up or down" axis="y" value={o.pitch} rect={at.layout.pitch} zones={zones} set={pitch => set({ pitch })} engaged={on('ticker-pitch')} />
+    <Wheel value={o.roll} rect={at.layout.roll} zones={zones} set={roll => set({ roll })} engaged={on('ticker-roll')} />
   </div>;
 }
