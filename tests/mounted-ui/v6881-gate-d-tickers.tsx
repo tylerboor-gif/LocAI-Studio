@@ -141,6 +141,29 @@ await provesAsync({ ...C, id: 'v6881.d3.each_ticker_is_a_pointing_zone_where_it_
   for (const k of ['yaw', 'pitch', 'roll']) assert.equal(zones.has(`ticker-${k}`), false, `${k}: its zone goes when it goes`);
 });
 
+await provesAsync({ ...C, id: 'v6881.d3.each_tickers_registered_zone_is_its_drawn_rect_and_the_whole_roll_square_is_the_roll_hit_zone', sourceRef: 'usePointZone measures the drawn element against data-desk-overlay: ticker-yaw / -pitch / -roll zone rect = the element’s rect; a fingertip at any corner of the roll square engages it' }, async () => {
+  const stage = newStage(); await threeD(stage);
+  const zones = new PointZones(), seen = new Map<string, { x: number; y: number; w: number; h: number }>(), setZone = zones.setZone.bind(zones);
+  zones.setZone = (id, z) => { if (z) seen.set(id, z.rect); else seen.delete(id); setZone(id, z); };
+  const M = await mount(stage, zones);
+  const drawn = (k: 'yaw' | 'pitch' | 'roll') => { const r = M.el(k)!.getBoundingClientRect() as { left: number; top: number; width: number; height: number }; return { x: r.left / STAGE_W, y: r.top / STAGE_H, w: r.width / STAGE_W, h: r.height / STAGE_H }; };
+  for (const k of ['yaw', 'pitch', 'roll'] as const) { const z = seen.get(`ticker-${k}`)!, d = drawn(k); assert.ok(z, `${k}: registered`); for (const f of ['x', 'y', 'w', 'h'] as const) assert.ok(Math.abs(z[f] - d[f]) < 1e-9, `${k}.${f}: zone ${z[f]} vs drawn ${d[f]}`); }
+  const roll = drawn('roll'); assert.ok(Math.abs(roll.w * STAGE_W - roll.h * STAGE_H) < 1, 'the roll wheel is drawn square');
+  // the whole square works: a fingertip near each corner (not just the round part) engages it
+  let now = 0; const tick = async (tips: Array<{ x: number; y: number } | null>, dt = 50) => { now += dt; await M.act2(() => { zones.frame(tips, now); }); };
+  const e = 0.03;
+  for (const [fx, fy] of [[e, e], [1 - e, e], [e, 1 - e], [1 - e, 1 - e]] as const) {
+    const tip = { x: roll.x + roll.w * fx, y: roll.y + roll.h * fy };
+    await tick([tip]); await tick([tip], HOVER_MS + 20);
+    assert.equal(M.el('roll')!.getAttribute('data-shape-ticker-engaged'), 'yes', `engaged from the corner (${fx}, ${fy}) of the square`);
+    await tick([], 50); assert.equal(M.el('roll')!.getAttribute('data-shape-ticker-engaged'), 'no');
+  }
+  // just outside the square it does not
+  const out = { x: roll.x - 0.01, y: roll.y + roll.h / 2 }; await tick([out]); await tick([out], HOVER_MS + 20);
+  assert.equal(M.el('roll')!.getAttribute('data-shape-ticker-engaged'), 'no', 'a fingertip outside the square engages nothing');
+  await M.unmount();
+});
+
 await provesAsync({ ...C, id: 'v6881.d3.the_tickers_and_their_values_go_to_the_shelf_with_the_copy_and_come_back_unchanged_and_follow_it_when_enlarged', sourceRef: 'ShapeTickers with ReplicaStage dock / undock / expand / collapse: zones removed while docked; rects follow the copy' }, async () => {
   const stage = newStage(), rep = await threeD(stage), zones = new PointZones(), M = await mount(stage, zones);
   await M.act2(() => { stage.setOrientation(rep.id, { yaw: 31, pitch: -12, roll: -100 }); });
@@ -170,10 +193,11 @@ await provesAsync({ ...C, id: 'v6881.recheck.pinned_tickers_stay_put_when_the_co
   const stage = newStage(); await threeD(stage); const M = await mount(stage, new PointZones(), true);
   const rects = () => (['yaw', 'pitch', 'roll'] as const).map(k => { const st = M.el(k)!.style; return `${st.left},${st.top}`; });
   const wrap = () => M.host.querySelector('[data-shape-tickers]')!.getAttribute('data-shape-tickers-pinned');
-  assert.equal(wrap(), 'yes'); const placed = rects();
+  assert.equal(wrap(), 'yes'); const placed = rects(), placed2 = [M.el('roll')!.style.width, M.el('roll')!.style.height];
   const copyAt = stage.state().stage!.y; await M.act2(() => { stage.apply({ type: 'move', dx: 0, dy: -0.2 }); }); assert.notEqual(stage.state().stage!.y, copyAt, 'the copy moved');
   assert.deepEqual(rects(), placed, 'pinned: the three tickers did not follow the copy'); assert.equal(wrap(), 'yes');
-  await M.act2(() => { stage.apply({ type: 'move', dx: 0.15, dy: 0.1 }); }); assert.deepEqual(rects(), placed, 'and not on a second move');
+  assert.deepEqual(rects()[2], placed[2], 'the roll wheel is held too'); assert.deepEqual([M.el('roll')!.style.width, M.el('roll')!.style.height], [placed2[0], placed2[1]], 'and keeps its size');
+  await M.act2(() => { stage.apply({ type: 'move', dx: 0.15, dy: 0.1 }); }); assert.deepEqual(rects(), placed, 'and not on a second move'); assert.equal(rects()[2], placed[2], 'the roll wheel did not follow it either');
   await M.act2(() => { stage.expand(); }); assert.equal(stage.state().expanded, true);
   const enlarged = rects(); assert.notDeepEqual(enlarged, placed, 'enlarged: placed again');
   await M.act2(() => { stage.collapse(); }); assert.equal(stage.state().expanded, false);

@@ -1,6 +1,6 @@
 // v6.8.8 D1R — the layout of a capture from the hand, in a real browser. Headless Chrome at 1400 x 1100 opens the real
 // Desk Lab with the app's own stylesheet (tests/support/desk-capture-layout/entry.tsx, run by run.mjs). With the camera
-// running and nothing selected, lifted or enlarged, there is no start button (hand capture starts with the C key). Ty has
+// running and nothing selected, lifted or enlarged, there is no start button (the C key starts nothing; the stage API does). Ty has
 // scrolled down to the options and presses C: the capture starts and the preview is brought back into the window. Then
 // the prompt card (that a capture has started, the prompt, the dots, the small view kept last, the coaching line) and its
 // ✕ are inside the preview's box and inside the window; the prompt is the large text; nothing about a capture is
@@ -22,7 +22,7 @@ type Shot = { window: { width: number; height: number }; scrollY: number; previe
 type Ink = { ink: number[]; opacity: number; px: number } | null;
 type Block = { back: number[]; lines: Ink[] } | null;
 type Colours = { what: 'capture' | 'copy'; scheme: 'light' | 'dark'; dark: boolean; capture: Block; start: Block; turntable: Block };
-type Result = { notRun?: string; failed?: string; started?: boolean; scrolledTo?: number; idle?: Shot; capturing?: Shot; round?: Shot; after?: Shot; colours?: Colours[]; errors?: string[] };
+type Result = { notRun?: string; failed?: string; keyStarted?: boolean; started?: boolean; scrolledTo?: number; idle?: Shot; capturing?: Shot; round?: Shot; after?: Shot; colours?: Colours[]; errors?: string[] };
 
 const S = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.capture.layout_control_prompt_dots_kept_view_and_discard_are_inside_the_preview_and_legible',
   sourceRef: 'DeskLab → DeskStage overlay → ReplicaLayer .replica-capture-start / .replica-capture / .replica-turntable (91-v688-d1r.css); DeskLab scrollIntoView on capture start; headless Chrome 1400 x 1100, light and dark' };
@@ -50,7 +50,8 @@ else proves(S, () => {
   assert.deepEqual([idle.window, idle.startText, idle.start, idle.offer, idle.block, idle.turntable], [{ width: 1400, height: 1100 }, null, null, null, null, null], 'idle: no start button, and with no note no offer block at all');
   assert.equal(idle.below, 0, 'idle: nothing about a capture below the preview');
   // C pressed with the page scrolled down to the options: it starts, and the preview comes back into the window by itself
-  assert.equal(r.started, true, 'the C key started the capture');
+  assert.equal(r.keyStarted, false, 'the C key does not start a capture');
+  assert.equal(r.started, true, 'the stage API started the capture');
   assert.ok(r.scrolledTo! > 0 && r.capturing!.scrollY < r.scrolledTo!, `scrolled to ${r.scrolledTo}, then ${r.capturing!.scrollY}`);
   assert.ok(r.capturing!.preview!.top >= -0.5 && r.capturing!.preview!.bottom <= 1100.5, 'the whole preview is in the window');
   for (const [name, shot] of [['raise it', r.capturing!], ['turn it round', r.round!]] as const) {

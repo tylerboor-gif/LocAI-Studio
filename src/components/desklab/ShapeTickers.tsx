@@ -21,7 +21,10 @@ import { useActiveZone, usePointZone } from './PointZone';
 
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-export const TICKER_GAP = 0.04, BAR_LONG = 0.3, BAR_THICK = 0.06, WHEEL = 0.09;
+export const TICKER_GAP = 0.04, BAR_LONG = 0.3, BAR_THICK = 0.06;
+/** The roll wheel's side (stage height). Ty, 11-24: 0.09 was too small to target by hand or mouse; 0.18 gives it the
+ *  yaw bar's own target area (0.3 of the width × 0.06 of the height, at 16:9), and the whole square is its hit zone. */
+export const WHEEL = 0.18;
 
 type Rect = { x: number; y: number; w: number; h: number };
 const inStage = (r: Rect) => r.x >= 0.01 && r.y >= 0.01 && r.x + r.w <= 0.99 && r.y + r.h <= 0.99;

@@ -42,7 +42,7 @@
 .shape-ticker-value { position: absolute; right: 4px; bottom: -1px; font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; opacity: 0.9; pointer-events: none; }
 .shape-ticker-pitch .shape-ticker-value { right: auto; left: 50%; bottom: -16px; transform: translateX(-50%); }
 .shape-ticker-roll { border-radius: 50%; }
-.shape-wheel { position: absolute; inset: 14%; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.85); }
+.shape-wheel { position: absolute; inset: 8%; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.85); }
 .shape-wheel-pointer { position: absolute; left: 50%; top: -1px; width: 2px; height: 40%; background: #fff; transform: translateX(-50%); }
 .shape-ticker-roll .shape-ticker-value { right: auto; left: 50%; bottom: -16px; transform: translateX(-50%); }
 

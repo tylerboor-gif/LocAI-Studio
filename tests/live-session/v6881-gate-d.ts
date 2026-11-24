@@ -270,6 +270,27 @@ proves({ ...C, id: 'v6881.d3.the_roll_wheel_sits_outside_the_copys_reach_ring_an
   assert.equal(bad.length, 0, `${bad.length} copy positions put the roll wheel inside the reach ring (a reach there starts a grab), e.g. ${bad.slice(0, 4).join('; ')}`);
 });
 
+proves({ ...C, id: 'v6881.d3.the_roll_wheel_is_a_square_with_the_yaw_bars_target_area', sourceRef: 'ShapeTickers.tickerLayout (roll vs yaw) at 16:9, a centred copy: area in height² units, and square on screen' }, () => {
+  const L = tickerLayout({ x: 0.5, y: 0.5, scale: 1 }, false, A);
+  const wheel = L.roll.w * A * L.roll.h, bar = L.yaw.w * A * L.yaw.h;
+  assert.ok(Math.abs(wheel - bar) <= bar * 0.02, `the wheel's area (${wheel.toFixed(5)}) is the yaw bar's (${bar.toFixed(5)}) within 2%`);
+  near(L.roll.w * A, L.roll.h, 1e-9, 'square on screen: width in pixels equals height in pixels');
+});
+
+proves({ ...C, id: 'v6881.d3.the_roll_wheel_never_touches_the_yaw_or_pitch_bar_and_stays_in_the_stage_at_every_copy_position', sourceRef: 'ShapeTickers.tickerLayout (roll) vs (yaw, pitch): copy x, y 0.04–0.96 step 0.04, scales 0.6 / 1 / 1.4, not enlarged and enlarged, 16:9 and 4:3' }, () => {
+  const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w - 1e-9 && b.x < a.x + a.w - 1e-9 && a.y < b.y + b.h - 1e-9 && b.y < a.y + a.h - 1e-9;
+  const bad: string[] = []; let cases = 0;
+  for (const aspect of [16 / 9, 4 / 3]) for (const scale of [0.6, 1, 1.4]) for (const expanded of [false, true]) for (let i = 1; i <= 24; i++) for (let j = 1; j <= 24; j++) {
+    const x = Math.round(i * 4) / 100, y = Math.round(j * 4) / 100, L = tickerLayout({ x, y, scale }, expanded, aspect), b = L.roll, tag = `(${x},${y}) scale ${scale}${expanded ? ' enlarged' : ''} aspect ${aspect.toFixed(2)}`;
+    cases++;
+    if (b.x < 0.01 - 1e-9 || b.y < 0.01 - 1e-9 || b.x + b.w > 0.99 + 1e-9 || b.y + b.h > 0.99 + 1e-9) bad.push(`outside the stage ${tag}`);
+    if (hit(b, L.yaw)) bad.push(`on the yaw bar ${tag}`);
+    if (hit(b, L.pitch)) bad.push(`on the pitch bar ${tag}`);
+  }
+  assert.ok(cases === 24 * 24 * 12, `${cases} cases`);
+  assert.equal(bad.length, 0, `${bad.length} of ${cases}: ${bad.slice(0, 5).join('; ')}`);
+});
+
 /* ══ D3: pointing at a ticker ══ */
 await provesAsync({ ...C, id: 'v6881.d3.pointing_at_a_ticker_engages_slides_clamps_through_setorientation_and_release_keeps_the_value', sourceRef: 'PointZones slide zones at tickerLayout rects (ids ticker-yaw, ticker-pitch, ticker-roll, holdMs HOVER_MS) → setOrientation' }, async () => {
   const { stage } = rig(); const rep = await threeD(stage), id = rep.id;

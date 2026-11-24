@@ -19,8 +19,8 @@
 //             turned) and turned over. The rotate gesture steps through the set that is showing; the flip gesture, or
 //             Turn over, goes to the other set; the arrow keys and the previous / next buttons go through every view
 //             of both. TIA looks at the view showing.
-//   Capture   v6.8.8 D1R, from the hand, BEFORE any copy exists (`startCapture`: one control on the preview, or the C
-//             key). It is tied to no desk object, no "removed" event and no copy: LocAI Senses follows the hand that
+//   Capture   v6.8.8 D1R, from the hand, BEFORE any copy exists (`startCapture`; v6.8.8.1: frozen, nothing on the
+//             page starts it now, Ty 11-24). It is tied to no desk object, no "removed" event and no copy: LocAI Senses follows the hand that
 //             holds something and tries views of it (deskLab.deskCapture; DeskMemory.swift decides what is kept: sharp
 //             enough, big enough, mostly not hand, different enough). The preview prompts one step at a time (raise
 //             it; turn it slowly, all the way round; turn it over) and it advances by itself: from start to end nothing

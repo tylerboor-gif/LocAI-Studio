@@ -153,5 +153,5 @@ export async function packetFromAsk(name: string): Promise<{ value: string; evid
   const key = intakeKey(r.model);
   if (packetRunFor(key)?.state === 'running') return { value: `Already looking up the facts for ${r.model.model}.`, evidence: { resolved: true, already: true } };
   void preparePacketFor(r.model, { requestedBy: 'system' });
-  return { value: `Started looking up the facts for ${r.model.model}. They show on its card in Hub › Squad › New models: every fact with its source page, or unknown after looking. Prices wait for Ty to confirm.`, evidence: { resolved: true, started: true } };
+  return { value: `Started looking up the facts for ${r.model.model}. They show on its card in Hub › Squad › New models: every fact with its source page, or unknown after looking. Prices wait for you to confirm.`, evidence: { resolved: true, started: true } };
 }

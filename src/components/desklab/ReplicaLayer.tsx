@@ -7,8 +7,8 @@
 // v6.8.8 D1R: capture is from the hand, before any copy exists, and everything about it is ON THE PREVIEW, readable over
 // a bright or a dark picture (styles/91-v688-d1r.css). From the start of a capture to its end nothing needs a click, a
 // key or a scroll.
-//   Start      the C key, whenever the camera runs and no capture is on. (Re-check, Ty 11-24: the "Capture what I’m
-//              holding" button and its help are gone; hand capture stays frozen underneath.) `.replica-capture-start`,
+//   Start      nothing on the page starts one any more (Ty, 11-24: the "Capture what I’m holding" button, its help and
+//              then the C key are gone; hand capture stays frozen underneath, `stage.startCapture`). `.replica-capture-start`,
 //              top of the preview, keeps only the one line about the last capture when it made no copy.
 //   Capture    `.replica-capture`, in the same place: that a capture has started, the current prompt in large text, a row
 //              of dots (views kept in this set, of how many wanted) with the view kept last shown small beside them,
@@ -73,22 +73,21 @@ export function ReplicaLayer({ stage, zones, recordShape, trackerFps, aspect, me
   const shapeKey = rep ? shapeKeyOf(rep) : null, shapeDrawn = !!shapeKey && drawn?.key === shapeKey && drawn.shown, shapeFailed = !!shapeKey && drawn?.key === shapeKey && !drawn.shown ? drawn.why : null;
   const why = capture ? (capture.handLost ? CAPTURE_HAND_LOST : capture.why ? SIDE_REASON_LINES[capture.why] : null) : null, dots = capture ? captureDots(capture) : null, newest = capture ? captureNewest(capture) : null;
   // Keys, while the Desk Lab is showing (never out of a field being typed in, and never with a modifier):
-  //   C                 start a capture of what Ty is holding;
+  //   (C no longer starts a hand capture: Ty, 11-24 — hand capture is frozen and its button is gone)
   //   Escape            discard: the capture in progress, or else the copy on the stage;
   //   left, right       go through every view of the copy on the stage (not while a capture is on).
   const canStart = s.live && !capture, canDiscard = !!capture || !!rep, stepKeys = several && !capture;
   useEffect(() => {
-    if (!canStart && !canDiscard && !stepKeys) return;
+    if (!canDiscard && !stepKeys) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || typingIn(e.target)) return;
       if (stepKeys && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); stage.apply({ type: 'step', dir: e.key === 'ArrowRight' ? 1 : -1 }); }
-      else if (canStart && !e.repeat && !e.shiftKey && (e.key === 'c' || e.key === 'C')) { e.preventDefault(); stage.startCapture('key'); }
       // (in the view enlarged 2×, Escape returns to the lab: that dialog's own key)
       else if (canDiscard && e.key === 'Escape' && !(e.target as HTMLElement | null)?.closest?.('dialog')) { e.preventDefault(); stage.discard(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [stage, canStart, canDiscard, stepKeys]);
+  }, [stage, canDiscard, stepKeys]);
   return <>
     {s.moment && <div className="replica-scan" data-replica-scan style={{ left: pct(s.moment.box.x), top: pct(s.moment.box.y), width: pct(s.moment.box.w), height: pct(s.moment.box.h) }} />}
     {rep && side && <div className={`replica${arriving ? ' is-arriving' : ''}${shapeDrawn ? ' has-shape' : ''}`} data-replica-3d={three ? (shapeDrawn ? 'drawn' : shapeFailed ? 'failed' : 'drawing') : 'no'} data-replica={rep.id} data-replica-side={rep.showing} data-replica-view={turntableOf(rep).index} data-replica-views={turntableOf(rep).views} data-replica-expanded={s.expanded ? 'yes' : 'no'} data-replica-mode={s.mode} data-replica-capturing={capture ? 'yes' : 'no'}

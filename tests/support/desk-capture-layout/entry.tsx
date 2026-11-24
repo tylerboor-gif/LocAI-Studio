@@ -57,7 +57,11 @@ async function run() {
   window.scrollTo(0, document.documentElement.scrollHeight);
   await wait(100);
   const scrolledTo = Math.round(window.scrollY);
+  // the C key starts nothing now; the frozen capture flow is reached through the stage API
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true }));
+  await wait(50);
+  const keyStarted = !!s.state().capture;
+  s.startCapture('key');
   await wait(50);
   const started = !!s.state().capture, S = senseId;
   s.viewMissed({ object: S, side: 0, found: false, reason: 'same-view', held: true, following: true });
@@ -72,7 +76,7 @@ async function run() {
   for (let k = 0; k < 3; k++) s.viewMissed({ object: S, side: 0, found: false, reason: 'only-hand', held: false, following: true });
   await wait(500);
   const after = measure();
-  return { started, scrolledTo, idle, capturing, round, after };
+  return { keyStarted, started, scrolledTo, idle, capturing, round, after };
 }
 /** For the colours: a capture on with a reason showing (`capture`), or the copy on the stage and the start control with its
  *  one line (`copy`). */
