@@ -124,7 +124,7 @@ Before the push:
 - The quick lane (`--pre-push`, against `origin/main`: 99 changed files) said PRE-PUSH PASS: the boot check and 114 test files, 8 of them NOT RUN (needs macOS). It left 183 files to the push (E2, E3 and time), and the deleted `wakeTest.ts` to the milestone run.
 - Per the plan's testing rule, the full selection was not run in the container.
 
-After the push: the sandbox Mac CI run is named in GATE_D.md (the next push).
+After the push: sandbox Mac CI run https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45428927730 on `34634647` passed the typecheck, the build, every native app (LocAI Shape included), the 14 Swift-only files and 151 of 152 quick-lane files. The one failure was `v6881.c5.shape_status_compiled_follows_the_cache_file_and_clear_scratch_removes_only_scans`: the test wrote both `scan-0123456789ABCDEF.ply` and `scan-0123456789abcdef.ply`, and macOS's file system ignores case, so they were one file. A test fix (an upper-case name with no lower-case twin), not a code fix; it is in Gate D's push.
 
 Per the plan's testing rule, the full selection was not run in the container.
 

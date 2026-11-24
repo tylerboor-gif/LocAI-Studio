@@ -338,6 +338,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6881-shape-route.ts',       // v6.8.8.1 Gate A: the Shape routes in fixture mode: inputs handed over and deleted, one file name back, grants, refusals
   'tests/live-session/v6881-gate-b.ts',            // v6.8.8.1 Gate B (TypeScript): cloud lines, promised actions, a late about-Ty decision, Qwen's model-facts run
   'tests/live-session/v6881-gate-c.ts',            // v6.8.8.1 Gate C (Scan): the look's hand-over by size, scan by the typed decision, the stage's scan and cancel, the scan run, pointing zones, the store keeping a scan
+  'tests/live-session/v6881-gate-d.ts',            // v6.8.8.1 Gate D (Orient): a 3D copy's orientation (clamp, hand turns, no flip, kept through shelf and size), the tickers' places and pointing, no grab from a ticker, the measuring scan's header
+  'tests/mounted-ui/v6881-gate-d-tickers.tsx',     // v6.8.8.1 Gate D: the three tickers mounted on the stage's state (keys, hands, pointing zones, shelf), and no Flip on a 3D copy's panel
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

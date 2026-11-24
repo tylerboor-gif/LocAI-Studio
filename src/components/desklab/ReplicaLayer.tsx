@@ -21,12 +21,27 @@
 // v6.8.8.1 C2, C4: Scan. The copy's panel has a Scan button. While it scans, the copy shows the orb's magenta sweep over
 // its picture and the bar at the bottom of the preview says SCAN_LINE (SCAN_FIRST_LINE when the model compiles); its ✕
 // (Escape too) cancels the scan and the copy stays a photo.
+// v6.8.8.1 Gate D: a 3D copy (its scan made) is drawn in the copy's own box (ShapeLayer: the photo hides under it once
+// drawn) with its three tickers (ShapeTickers). It has no Flip or Turn over (its back does not exist); the bar on the
+// preview says what is shown and, while drawn, its Gaussians and frames a second.
 // Seam for keeping objects: `keepSlot` puts a control (a name and "Keep") beside the copy's buttons.
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Surface, SurfaceHead, Button, ButtonRow } from '../ui';
 import { CALLOUT_SLOTS, CAPTURE_HAND_LOST, CAPTURE_START, CAPTURE_STARTED, LOOKING_LINE, QUESTIONS, SIDE_REASON_LINES, captureDots, captureLine, captureNewest, replicaWidth, shownSide, turntableLine, turntableOf, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
 import { shelfSlot } from '../../utils/tai/senses/replicaShelf';
 import { SCAN_FIRST_LINE, SCAN_LINE } from '../../utils/tai/senses/deskScan';
+import type { PointZones } from '../../utils/tai/senses/pointZones';
+import { ShapeCanvas, shapeReadout, subscribeShapeReadout } from './ShapeLayer';
+import { ShapeTickers } from './ShapeTickers';
+
+const shapeKeyOf = (r: Replica) => r.shape?.phase === 'ready' ? `${r.id}:${r.shape.kept ?? r.shape.scan}` : null;
+/** v6.8.8.1 D1: the 3D copy's line on the preview: what is shown, and its numbers while drawn. */
+function ShapeLine({ failed }: { failed: string | null }) {
+  const r = useSyncExternalStore(subscribeShapeReadout, shapeReadout, shapeReadout);
+  if (failed) return <>{failed}</>;
+  if (!r) return <>3D copy · drawing…</>;
+  return <>3D copy{r.measure ? ' (measuring)' : ''} · {r.gaussians > 0 ? `${r.gaussians.toLocaleString('en-GB')} Gaussians · ` : ''}{r.fps} frames a second{r.trackerFps >= 0 ? ` · hands ${r.trackerFps} a second` : ''}</>;
+}
 
 const LOUPE_ZOOM = 3, LOUPE_SHARE = 0.2;
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
@@ -40,15 +55,20 @@ function Dots({ total, filled, current }: { total: number; filled: number; curre
 /** Typing somewhere, or a control that uses the arrow keys itself: the turntable leaves the key alone. */
 const typingIn = (t: EventTarget | null) => { const e = t as HTMLElement | null; return !!e?.closest?.('input, textarea, select, [contenteditable="true"], [role="listbox"], [role="option"], [role="slider"], [role="menu"], dialog:not(.desk-lab-expanded)'); };
 
-export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
+export function ReplicaLayer({ stage, zones, recordShape, trackerFps, aspect, measure = false }: { stage: ReplicaStage;
+  /** v6.8.8.1 Gate D: the run's pointing controls (the tickers), the `desk-shape` record, the hand tracker's rate, the stage's shape */
+  zones?: PointZones | null; recordShape?: (m: Record<string, number | boolean>) => void; trackerFps?: () => number; aspect?: () => number;
+  /** measuring switch on: a 3D copy is drawn with MEASURE_GAUSSIANS made here, for the frame rate at the size limit */ measure?: boolean }) {
   const s = useSyncExternalStore(stage.subscribe, stage.state, stage.state);
+  const [drawn, setDrawn] = useState<{ key: string; shown: boolean; why: string | null } | null>(null);
   const rep = s.stage, side = rep ? shown(rep) : null, width = rep ? replicaWidth(rep, s.expanded) : 0;
   const arriving = !!rep && s.moment?.id === rep.id;
   // The flip turn plays when the face shown changes (a wrist roll or the Flip button), never when a copy first arrives:
   // the face is keyed, so a change remounts it and replays the short turn.
   const face = rep ? `${rep.showing}:${rep.showing === 'back' ? rep.overIndex : rep.sideIndex}:${rep.mirrored ? 'm' : 'f'}` : '', faces = useRef(new Map<string, string>()), flipped = useRef(new Set<string>());
   if (rep) { const was = faces.current.get(rep.id); if (was !== undefined && was !== face) flipped.current.add(rep.id); faces.current.set(rep.id, face); }
-  const capture = s.capture, table = rep ? turntableOf(rep) : null, several = !!table && table.views > 1;
+  const capture = s.capture, table = rep ? turntableOf(rep) : null, three = rep?.shape?.phase === 'ready', several = !!table && table.views > 1 && !three;
+  const shapeKey = rep ? shapeKeyOf(rep) : null, shapeDrawn = !!shapeKey && drawn?.key === shapeKey && drawn.shown, shapeFailed = !!shapeKey && drawn?.key === shapeKey && !drawn.shown ? drawn.why : null;
   const why = capture ? (capture.handLost ? CAPTURE_HAND_LOST : capture.why ? SIDE_REASON_LINES[capture.why] : null) : null, dots = capture ? captureDots(capture) : null, newest = capture ? captureNewest(capture) : null;
   // Keys, while the Desk Lab is showing (never out of a field being typed in, and never with a modifier):
   //   C                 start a capture of what Ty is holding;
@@ -69,11 +89,12 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
   }, [stage, canStart, canDiscard, stepKeys]);
   return <>
     {s.moment && <div className="replica-scan" data-replica-scan style={{ left: pct(s.moment.box.x), top: pct(s.moment.box.y), width: pct(s.moment.box.w), height: pct(s.moment.box.h) }} />}
-    {rep && side && <div className={`replica${arriving ? ' is-arriving' : ''}`} data-replica={rep.id} data-replica-side={rep.showing} data-replica-view={turntableOf(rep).index} data-replica-views={turntableOf(rep).views} data-replica-expanded={s.expanded ? 'yes' : 'no'} data-replica-mode={s.mode} data-replica-capturing={capture ? 'yes' : 'no'}
+    {rep && side && <div className={`replica${arriving ? ' is-arriving' : ''}${shapeDrawn ? ' has-shape' : ''}`} data-replica-3d={three ? (shapeDrawn ? 'drawn' : shapeFailed ? 'failed' : 'drawing') : 'no'} data-replica={rep.id} data-replica-side={rep.showing} data-replica-view={turntableOf(rep).index} data-replica-views={turntableOf(rep).views} data-replica-expanded={s.expanded ? 'yes' : 'no'} data-replica-mode={s.mode} data-replica-capturing={capture ? 'yes' : 'no'}
       style={{ left: pct(s.expanded ? 0.5 : rep.x), top: pct(s.expanded ? 0.5 : rep.y), width: pct(width), aspectRatio: `${Math.max(1, side.width)} / ${Math.max(1, side.height)}` }}>
       <div className="replica-turn" style={{ transform: `rotate(${rep.rotation}deg)` }}><div key={face} className={`replica-face${flipped.current.has(rep.id) ? ' is-flipping' : ''}`} data-replica-face={face}>
         <img className={`replica-image${rep.mirrored ? ' is-mirrored' : ''}`} data-replica-mirrored={rep.mirrored ? 'yes' : 'no'} src={side.dataUri} alt={nameOf(rep)} draggable={false} /></div></div>
       {rep.shape?.phase === 'scanning' && <div className="replica-shape-sweep" aria-hidden="true" data-replica-scanning={rep.shape.first ? 'first' : 'yes'} />}
+      {three && shapeKey && <ShapeCanvas key={shapeKey} rep={rep} width={width} measure={measure} trackerFps={trackerFps} record={recordShape} onShown={(shown, why) => setDrawn({ key: shapeKey, shown, why: why ?? null })} />}
       {s.expanded && rep.callouts.map((c, i) => { const [cx, cy] = CALLOUT_SLOTS[i % CALLOUT_SLOTS.length]!; return <Button key={c.id} size="sm" variant="quiet" className="replica-callout" data-replica-callout={c.kind}
         style={{ left: pct(0.5 + cx), top: pct(0.5 + cy) }} title="Have TIA say more about this" onClick={() => stage.sayMore(c.id)}>{c.label}</Button>; })}
       {s.expanded && several && !capture && <>
@@ -81,6 +102,7 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
         <Button size="sm" variant="quiet" className="replica-step replica-step-next" aria-label="Next view" title="Next view (right arrow key)" onClick={() => stage.apply({ type: 'step', dir: 1 })} data-replica-view-next>›</Button>
       </>}
     </div>}
+    {rep && three && !capture && <ShapeTickers stage={stage} rep={rep} expanded={s.expanded} zones={zones} aspect={aspect?.()} />}
     {canStart && <div className="replica-capture-start" data-replica-capture-offer>
       <Button variant="primary" onClick={() => stage.startCapture('button')} title="Hold something up to the camera, then press this (or the C key)." data-replica-capture-start>{CAPTURE_START}</Button>
       {s.note && <p className="replica-capture-note" role="status" data-replica-capture-note>{s.note}</p>}
@@ -99,9 +121,9 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
       {s.captured?.replicaId === rep.id && <span className="replica-turntable-done" role="status" data-replica-captured={s.captured.views}>Captured · {s.captured.views} view{s.captured.views === 1 ? '' : 's'}</span>}
       {several && !s.expanded && <Button size="sm" variant="quiet" className="replica-step" aria-label="Previous view" title="Previous view (left arrow key)" onClick={() => stage.apply({ type: 'step', dir: -1 })} data-replica-view-previous>‹</Button>}
       {table.of > 1 && <Dots total={table.of} filled={table.of} current={table.index - 1} />}
-      <span role="status" data-replica-turntable-line>{rep.shape?.phase === 'scanning' ? (rep.shape.first ? SCAN_FIRST_LINE : SCAN_LINE) : turntableLine(rep)}</span>
+      <span role="status" data-replica-turntable-line>{rep.shape?.phase === 'scanning' ? (rep.shape.first ? SCAN_FIRST_LINE : SCAN_LINE) : three ? <ShapeLine failed={shapeFailed} /> : turntableLine(rep)}</span>
       {several && !s.expanded && <Button size="sm" variant="quiet" className="replica-step" aria-label="Next view" title="Next view (right arrow key)" onClick={() => stage.apply({ type: 'step', dir: 1 })} data-replica-view-next>›</Button>}
-      {table.hasOver && <Button size="sm" variant="quiet" className="replica-turntable-over" onClick={() => stage.apply({ type: 'flip' })} data-replica-turn-over>{table.over ? 'Turn back' : 'Turn over'}</Button>}
+      {table.hasOver && !three && <Button size="sm" variant="quiet" className="replica-turntable-over" onClick={() => stage.apply({ type: 'flip' })} data-replica-turn-over>{table.over ? 'Turn back' : 'Turn over'}</Button>}
       {rep.shape?.phase === 'scanning'
         ? <Button size="sm" variant="quiet" className="replica-dismiss" aria-label="Cancel the scan" title="Cancel the scan; the copy stays a photo (Escape)" onClick={() => stage.discard()} data-replica-scan-cancel>✕</Button>
         : <Button size="sm" variant="quiet" className="replica-dismiss" aria-label="Let it go" title="Let this copy go (Escape)" onClick={() => stage.discard()} data-replica-discard>✕</Button>}
@@ -131,7 +153,7 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot, onAsk }: { stag
       {s.expanded && <Button variant="quiet" onClick={() => stage.collapse()} data-replica-shrink>Shrink</Button>}
       {(rep.scale !== 1 || rep.rotation !== 0) && <Button variant="quiet" onClick={() => stage.resetSize()} data-replica-normal-size>Normal size</Button>}
       <Button variant="quiet" aria-pressed={!!s.loupe} onClick={() => stage.apply({ type: 'loupe', on: !s.loupe })} data-replica-magnifier>Magnifier</Button>
-      <Button variant="quiet" onClick={() => stage.apply({ type: 'flip' })} data-replica-flip title={table?.hasOver ? 'You can also roll your wrist over while you hold it.' : 'Shows the other side, mirrored. You can also roll your wrist over while you hold it.'}>{table?.hasOver ? (table.over ? 'Turn back' : 'Turn over') : 'Flip'}</Button>
+      {rep.shape?.phase !== 'ready' && <Button variant="quiet" onClick={() => stage.apply({ type: 'flip' })} data-replica-flip title={table?.hasOver ? 'You can also roll your wrist over while you hold it.' : 'Shows the other side, mirrored. You can also roll your wrist over while you hold it.'}>{table?.hasOver ? (table.over ? 'Turn back' : 'Turn over') : 'Flip'}</Button>}
       <Button variant={rep.shape ? 'quiet' : 'primary'} disabled={rep.shape?.phase === 'scanning' || stage.scanRunning} title="Make a 3D copy of it on this Mac from its picture at rest" onClick={() => void stage.scan()} data-replica-scan>{rep.shape?.phase === 'scanning' ? 'Scanning…' : 'Scan'}</Button>
       <Button variant="quiet" onClick={() => stage.dock()} data-replica-dock>Put on the shelf</Button>
       <Button variant="quiet" onClick={() => stage.dismiss(rep.id)} data-replica-dismiss>Let it go</Button>

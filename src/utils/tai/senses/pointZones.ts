@@ -86,3 +86,11 @@ export class PointZones {
     return claimed;
   }
 }
+
+/** One frame's hands with any hand whose pointing fingertip is on a control left out (it works that control instead).
+ *  `tipOf`: the hand's pointing fingertip in stage coordinates, or null when the hand is not pointing. The Desk Lab
+ *  feeds what this returns to the desk's selecting and the copy's grabbing. */
+export function handsOffControls<H>(zones: PointZones, hands: readonly H[], tipOf: (h: H) => { x: number; y: number } | null, now: number): H[] {
+  const claimed = zones.frame(hands.map(tipOf), now);
+  return claimed.size ? hands.filter((_, i) => !claimed.has(i)) : [...hands];
+}

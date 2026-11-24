@@ -39,7 +39,7 @@ import { liftMeasure } from '../utils/tai/senses/objectLift';
 import type { TrackedHand } from '../utils/tai/senses/deskLab';
 import { sayHostLine } from '../utils/tai/scribe/scribeSession';
 import { replyIsSpeaking } from '../utils/tai/floor/replySpeaking';
-import { PointZones } from '../utils/tai/senses/pointZones';
+import { PointZones, handsOffControls } from '../utils/tai/senses/pointZones';
 import { handShape } from '../utils/tai/senses/handShape';
 import { POINT_TO_SCAN, SET_IT_DOWN, setScanVision } from '../utils/tai/senses/deskScan';
 
@@ -221,9 +221,8 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     // v6.8.8.1: a pointing finger on a preview control (pointZones) works that control; that hand is left out of selecting
     // and grabbing for the frame, so reaching for Scan or a ticker never selects, lifts or grabs anything.
     const aspect = f0.sourceHeight > 0 ? f0.sourceWidth / f0.sourceHeight : undefined;
-    const tips = c.armed ? f0.hands.map(h => { const sh = handShape(h, c.sensitivity, aspect); if (sh?.kind !== 'point' || !sh.tip) return null; const [x, y] = session.toStage(sh.tip.x, sh.tip.y); return { x, y }; }) : [];
-    const claimed = zones.frame(tips, Date.now());
-    const f = claimed.size ? { ...f0, hands: f0.hands.filter((_, i) => !claimed.has(i)) } : f0;
+    const hands = handsOffControls(zones, f0.hands, h => { if (!c.armed) return null; const sh = handShape(h, c.sensitivity, aspect); if (sh?.kind !== 'point' || !sh.tip) return null; const [x, y] = session.toStage(sh.tip.x, sh.tip.y); return { x, y }; }, Date.now());
+    const f = hands.length === f0.hands.length ? f0 : { ...f0, hands };
     watch.frame(f, c);
     replicas.frame(f, { ...c, aspect, away: watch.desk?.away(c.mirror) });
     // D10: Mini TAI on the preview sees where the hands and the work area are, as shown (toStage mirrors with the view).
@@ -354,7 +353,9 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   const allDone = ACTIONS.every(a => st.completed.includes(a.action));
   const phones = (cams.cameras ?? []).filter(c => isPhone(c.kind));
   const closeUpOptions = [{ value: '', label: 'Desk webcam' }, ...phones.map(c => ({ value: c.id, label: 'iPhone', hint: c.label })), ...(closeUp && !phones.some(c => c.id === closeUp.id) ? [{ value: closeUp.id, label: 'iPhone (not connected)' }] : [])];
-  const layer = <><DeskObjectsLayer session={session} watch={watch} stage={replicas} mirror={mirror} marking={marking} onMark={mark} zones={zones} onScan={n => { void watch.scanObject(mirror, n); }} /><ReplicaLayer stage={replicas} /><DeskFlash /></>;
+  const layer = <><DeskObjectsLayer session={session} watch={watch} stage={replicas} mirror={mirror} marking={marking} onMark={mark} zones={zones} onScan={n => { void watch.scanObject(mirror, n); }} />
+    <ReplicaLayer stage={replicas} zones={zones} measure={measureSides} aspect={() => { const r = session.renderer.stage?.getBoundingClientRect(); return r && r.height > 0 ? r.width / r.height : 16 / 9; }}
+      trackerFps={() => session.readings().stats?.fps ?? -1} recordShape={m => { void emitHandsEvent('desk-shape', session.currentRunId(), m); }} /><DeskFlash /></>;
   const resting = desk.objects.filter(o => o.state === 'resting').length;
   const chip = !running ? null : marking ? 'Marking the corners' : flow === 'selected' ? `Selected · ${desk.selected}` : flow === 'copy' ? `Copy on stage · ${MODE_WORDS[rs.mode]}` : flow === 'enlarged' ? `Enlarged · ${MODE_WORDS[rs.mode]}` : flow === 'watching' ? (desk.memory === 'watching' ? `Watching · ${resting} object${resting === 1 ? '' : 's'}` : desk.memory === 'relearning' ? 'Relearning the desk' : 'Learning the desk') : FLOW_WORDS[flow];
   const compareOptions = [{ value: '', label: 'Choose' }, ...(cams.cameras ?? []).map(c => ({ value: c.id, label: c.label }))];

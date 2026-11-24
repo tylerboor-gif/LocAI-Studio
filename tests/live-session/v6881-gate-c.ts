@@ -647,7 +647,8 @@ proves({ ...C, id: 'v6881.c5.shape_status_compiled_follows_the_cache_file_and_cl
     // clearScratch removes only scan-<16 hex>.ply (and its .partial), nothing else
     const runner = mk(true), scans = scansDirFor(root);
     mkdirSync(scans, { recursive: true });
-    const scanFiles = ['scan-0123456789abcdef.ply', 'scan-fedcba9876543210.ply', 'scan-0123456789abcdef.ply.partial'], keep = ['notes.txt', 'scan-xyz.ply', 'scan-0123456789ABCDEF.ply', 'scan-0123456789abcdef.png', 'other.ply'];
+    // (macOS's file system ignores case: an upper-case name must not be a lower-case one's twin, or both are one file)
+    const scanFiles = ['scan-0123456789abcdef.ply', 'scan-fedcba9876543210.ply', 'scan-0123456789abcdef.ply.partial'], keep = ['notes.txt', 'scan-xyz.ply', 'scan-ABCDEF0123456789.ply', 'scan-0123456789abcdef.png', 'other.ply'];
     for (const f of [...scanFiles, ...keep]) writeFileSync(join(scans, f), 'x');
     mkdirSync(join(scans, 'scan-aaaaaaaaaaaaaaaa.ply.d'));
     assert.deepEqual(runner.clearScratch(), { removed: 3 });
