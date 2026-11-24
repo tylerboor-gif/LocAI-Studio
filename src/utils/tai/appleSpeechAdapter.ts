@@ -39,7 +39,6 @@ import { loadTtsPrefs, noteTtsFallback, voiceMenu, appleRateFor, isGeneratedVoic
 import { ensureVoiceWarm, noteVoiceDiagnostic } from './voiceReadiness';
 import { speakable, heardAsWritten, type Speakable } from './speakable';
 import { tapSpeechEvent, releaseSpeechStreamHold } from './speechTap';
-import { noteWakeTestEvent } from './ambient/wakeTest';
 import { ECHO_MIN_WORDS, ECHO_SIMILARITY, allWordsHers, echoMeasure, herLead, isEchoOfReply, isTornEchoOfReply, letterEchoMeasure } from './memory/echo';
 import { queueDecisionRecord } from './telemetry/client';
 
@@ -1090,9 +1089,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
 
   function onHelper(e: HelperEvent) {
     if (ctx?.signal.aborted) return;
-    // v6.8.8 Gate T (item 3): a wake-test result goes to the wake test's on-screen tally and nowhere else (no tap, no waiter,
-    // no session event, no transcript): for a miss it carries the first letters of one heard word.
-    if (e.type === 'ambientWakeTest') { noteWakeTestEvent(e); return; }
+    // v6.8.8.1 B8: the wake test is removed; a result from a LocAI Voice built before it is dropped here, unseen.
+    if (e.type === 'ambientWakeTest') return;
     tapSpeechEvent(e);   // v6.8.7.3 D4: a spoken automation follows its own sentence on this conversation's stream
     for (const w of waiters.get(e.type) ?? []) w(e);
     waiters.delete(e.type);
@@ -1360,7 +1358,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (ctx?.signal.aborted) return;
       const ambient = ambientCapture(); captureAmbient = !!ambient; acknowledgedEpoch = null;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
-      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases, ...(ambient.wakeTest ? { wakeTest: true } : {}) } } : {}), ...(opts.mode ? { mode: opts.mode } : {}),
+      await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : {}), ...(opts.mode ? { mode: opts.mode } : {}),
         ...micStartFields() });   // v6.8.6 Gate E: the owner's microphone and echo-cancellation test, read at each mic start
       await applyInterruptionPolicy();
     },

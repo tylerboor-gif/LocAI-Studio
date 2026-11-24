@@ -26,9 +26,7 @@ final class AmbientEngine {
         var musicThreshold = 0.6                // music confidence that marks a window as music…
         var speechFloor = 0.4                   // …unless speech is at least this confident
         var musicMemoryMs: Double = 2000        // a music window covers this long
-        /// v6.8.8 Gate T (item 3): the owner's wake test. Every utterance is only counted as woke or did not wake; nothing
-        /// becomes a turn, nothing engages, and no window opens after a bare wake phrase.
-        var wakeTest = false
+        // v6.8.8.1 B8: the owner's wake test (v6.8.8 Gate T item 3) is removed with its flag; Ty asked for it gone (11-22).
     }
     /// How the recognizer often writes "TAI". "Ty" is deliberately absent: it is the owner's name.
     static let taiSpellings: Set<String> = ["tai", "tie", "thai", "tye", "tay"]
@@ -204,17 +202,6 @@ final class AmbientEngine {
         if duringSpeech { bump("ignoredWhileSpeaking"); return }
         if echo(heard) { bump("echoGated"); return }
         if musicDuringTurn() { bump("musicGated"); if addressed { emit("ambientDiscarded", ["reason": "music"]) }; return }
-        if tuning.wakeTest {
-            // v6.8.8 Gate T (item 3). Cause: a ten-try wake test gave a hit rate but could not say how the recognizer wrote the
-            // misses, because only counts leave LocAI Voice. For a miss, the first letters of the word where her name was
-            // expected leave, for the screen only (never the word, never the rest); the app shows them and keeps nothing.
-            let woke = wakeLength(heard) > 0
-            bump(woke ? "wakeTest.wakes" : "wakeTest.misses")
-            var fields: [String: Any] = ["woke": woke]
-            if !woke { let s = AmbientEngine.wakeTestStub(heard); fields["stub"] = s.stub; fields["greeted"] = s.greeted }
-            emit("ambientWakeTest", fields)
-            return
-        }
         if wakeWords > 0 && wakeLength(heard) == 0 { addressed = false }
         guard addressed else {   // never emitted, never stored: only a count and why it did not wake
             bump("unaddressedDiscarded"); bump("reject.\(rejectionReason(heard))")
@@ -245,17 +232,6 @@ final class AmbientEngine {
     }
 
     static let greetings: Set<String> = ["hey", "hi", "hay", "hello", "okay", "ok", "a"]
-    /// v6.8.8 Gate T (item 3): what the wake test shows for a miss. The first two letters of the first heard word, or of the
-    /// word after a leading greeting ("hey tea" gives "te"), and whether a greeting led. Never a whole word: a word of one
-    /// or two letters gives one letter fewer than it has.
-    static func wakeTestStub(_ text: String) -> (stub: String, greeted: Bool) {
-        let w = words(text)
-        guard let w0 = w.first else { return ("", false) }
-        let greeted = greetings.contains(w0) && w.count > 1
-        let word = greeted ? w[1] : w0
-        return (String(word.prefix(min(2, max(0, word.count - 1)))), greeted)
-    }
-
     /// Why an utterance did not wake TAI, as one category of the wake vocabulary only (never its words). Says, for
     /// example, whether the recognizer wrote the owner's name "Ty" where a wake phrase was expected.
     func rejectionReason(_ text: String) -> String {

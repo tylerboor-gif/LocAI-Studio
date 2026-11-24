@@ -15,7 +15,7 @@
 // they reach onArm are unchanged.
 // v6.8.8 Gate T (item 3): the wake phrases and the time are saved (they were component state: the defaults on every open).
 // A third card, Wake test: Ty arms it with one phrase ("Hey TIA"), says it ten times with ordinary talk in between, and
-// sees wakes and misses counted; each miss shows the first letters of the first heard word. On screen only (wakeTest.ts).
+// sees wakes and misses counted; each miss shows the first letters of the first heard word. On screen only (removed in v6.8.8.1 B8).
 // v6.8.8 Gate A2 (item 9, Ty 11-22): the wake test is done (Gate T: "Hey TIA", spelling "tia"), so its card leaves the rail.
 import { useEffect, useState } from 'react';
 import { CapabilitySwitch } from './CapabilitySwitch';

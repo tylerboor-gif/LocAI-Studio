@@ -131,6 +131,23 @@ export async function turnProfileFlags(selfRoot, app, sdkFlags, target, run) {
   const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
   return r.code === 0 ? { flags: ['-D', 'LOCAI_TURN_PROFILES'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
 }
+/** v6.8.8.1 B9 (F11): the first word's own audio range (`.audioTimeRange` on a live result) is read with a spelling not yet
+ *  proven on the owner's SDK. It is typechecked by itself first; only if it compiles is `-D LOCAI_SPEECH_TIME_RANGE` passed
+ *  to LocAI Voice, so a wrong spelling can never stop it building (it then keeps the result's overall range, as before). */
+export const SPEECH_TIME_RANGE_CHECK_SOURCE = ['import CoreMedia', 'import Speech', '@available(macOS 26.0, *)',
+  'func locaiFirstWordStart(_ r: SpeechTranscriber.Result) -> Double? {',
+  '    for run in r.text.runs { if let tr = run[AttributeScopes.SpeechAttributes.TimeRangeAttribute.self] { return tr.start.seconds } }',
+  '    return nil', '}', ''].join('\n');
+export async function speechTimeRangeFlags(selfRoot, app, target, run) {
+  if (app !== 'voice') return { flags: [], checked: false };
+  const dir = join(outDirFor(selfRoot), 'build'); mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'speech-time-range-check.swift');
+  writeFileSync(file, SPEECH_TIME_RANGE_CHECK_SOURCE);
+  const r = await run('xcrun', ['swiftc', '-typecheck', '-swift-version', '5', '-target', target, file], { timeout: 120000 });
+  rmSync(file, { force: true });
+  const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
+  return r.code === 0 ? { flags: ['-D', 'LOCAI_SPEECH_TIME_RANGE'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
+}
 export const OS_UPGRADE_PERMISSION_WARNING = 'macOS or the SDK changed since the last build, so the native apps were rebuilt. With ad-hoc signing, macOS may ask again for microphone, camera, screen recording and other permissions.';
 
 const home = homedir();
@@ -172,9 +189,11 @@ async function buildOne(selfRoot, app, facts, run) {
   const flags = sdkCompileFlags(facts.sdkVersion);
   const pcc = await pccProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P0: the probe-only profile, only if it typechecks
   const turnProfiles = await turnProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P1b: the turn profiles, only if they typecheck
-  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const timeRange = await speechTimeRangeFlags(selfRoot, app, target, run);   // v6.8.8.1 B9: the first word's audio range, only if it typechecks
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
   const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, ...(pcc.checked ? { pccProfile: { compiled: pcc.compiled, ...(pcc.firstError ? { firstError: pcc.firstError } : {}) } } : {}),
-    ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+    ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}),
+    ...(timeRange.checked ? { speechTimeRange: { compiled: timeRange.compiled, ...(timeRange.firstError ? { firstError: timeRange.firstError } : {}) } } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
   writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');
