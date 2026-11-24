@@ -47,7 +47,7 @@ None yet. There is one owner check, at the end of the build. Gate A's probe is t
 - The evaluation dataset `picks-up-where-left-off.json` changed with them: 14 rendered notes and its header.
 - **Tests.** `v6874-picks-up-skill.ts` (dataset equals production). `v688-gate-t-identity.ts` (her name is not in the header line).
 
-**B5. "I'll be right back".**
+**B5. "I'll be right back".** Redone on 11-24: the replacement below was undone; see [B5, redone](#b5-redone-ty-1124).
 - **Cause.** `capabilities/actionTruth.ts` judged only claims of a finished action (`actionState.ts` CLAIM, for example "I've added…"). A promise of an action of her own passed.
 - **Fix.** Same method, extended. `promisesAction` finds the promise form followed by an action verb. Verbs that open ordinary phrases, such as "put it this way" or "go with", are left out.
 - **When a promise is spoken as-is.** Only when something started on the turn:
@@ -136,6 +136,29 @@ Each has the builder's default. It stays as built unless he says otherwise.
 2. **B6, a shown answer.** An Apple answer already shown when the late decision lands is left as it is. Only a caught, unseen reply is redone. Default: as built.
 3. **B7, when the facts run starts.** When the turn needs fresh information or asks for a lookup, and names exactly one detected model. Default: as built.
 4. **B9, the two values.** The 500 ms short-echo margin and the 150 ms clock bound stay until a run with the exact clock shows a reason. Default: as built.
+
+## Ty's answers
+
+11-24.
+
+- **2, 3 and 4:** keep as built.
+- **1: changed.** B5's replacement is undone.
+
+### B5, redone (Ty, 11-24)
+
+- Her words are never rewritten for a promise.
+- `NOTHING_STARTED` and its use in `actionTruth.ts` are removed.
+- `promisesAction` is kept only to record. When a reply promises an action and nothing started on the turn, the turn's route gets `promiseNotStarted` = "Promised '<verb>'; nothing started on this turn." It is a new optional field on `TaiTurnRoute` in `src/utils/tai/sessionProtocol.ts`.
+- The record does not set `answeredBy`, so it never relabels who answered. The reply is unchanged.
+- The CLAIM check (`NOTHING_DONE`) stays exactly as it was.
+- **Tests,** in `tests/live-session/v6881-gate-b.ts`:
+  - `v6881.b5.a_promise_with_nothing_started_is_unchanged_and_recorded`
+  - `v6881.b5.a_promise_on_a_turn_where_a_capability_ran_is_not_recorded`
+  - `v6881.b5.a_reply_with_no_promise_writes_no_record`
+  - the two unchanged ones.
+- **Why.** The case came from v6.8.8 echo run a. Her own "Give me a second." came back as Ty's turn (an echo), and Apple answered it with "Sure thing—I'll be right back!". The echo work (A2-6, F11, B9) addresses that cause. Ty does not want baked-in replies triggered by phrase matches.
+
+**Question for Ty.** v6.8.7.4 D4 (`jobs/conversation.ts`, `promiseReplaced`) still replaces an unbacked "I'll get back to you later" promise with a true line. It was not part of B5 and is left as built. Default: keep D4 as built unless Ty says his 11-24 rule covers it too.
 
 ## What Gate B does not do
 

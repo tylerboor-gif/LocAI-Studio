@@ -286,3 +286,17 @@ Give each step's conditions and the files to export.
 Committed as the plan on branch `claude/magical-cerf-war41e` from `main` at `8fd27e4` on 2026-11-24 (the plan is dated 2026-11-23).
 
 The Desk Lab correctives moved to the iPhone scan track in v6.8.8 (CLOSEOUT: D1, D1R and D2 first values, U3 step 4) are closed as obsolete by Ty on 11-23; their first values stay as built.
+
+## Changes after Gates A and B (Ty, 11-24)
+
+Where the 11-24 kickoff differs from this plan, the kickoff wins:
+
+- **Gate C input.** Way (b) only (`objectLift scanInputs` context). Scan never uses way (a). The probe keeps both, for comparison.
+- **Values.** Decimation 0.5. `MAX_SHAPE_BYTES` 40 MB. `SHARP_TILT_DEG` 45: yaw and pitch are live within ±45°, greyed hash marks run to ±180°, roll is free. It is one named constant; Ty may change it after trying it.
+- **Status line.** "Scanning · about 15 seconds". For the first scan after the setup command, while the model compiles: "Scanning · the first scan takes up to a minute". This replaces C4's "about 30 seconds for the first scan since LocAI started".
+- **What Scan scans.** The selected object's at-rest picture, by way (b). Hand-captured views are not scanned (hand capture is frozen). If the object has no context copy (only the newest 8 keep one), one line: "Set it down again and take your hand away so I can scan it." This replaces C2's "or a captured front view".
+- **B5 redone.** Her words are never rewritten for a promise. `NOTHING_STARTED` is removed. `promisesAction` only records (route field `promiseNotStarted`: "Promised '<verb>'; nothing started on this turn."). The CLAIM check (`NOTHING_DONE`) is unchanged.
+- **Owner check, step 4.** The "Give me a second." line becomes: her reply is unchanged, and a "promised, nothing started" record appears only if she promised something.
+- **The close.** Adds the `npm run sharp:setup` alias. The release notes mention the model setup command and SHARP's licence line. CLOSEOUT carries the Gate A and B answers, B5's redo and the camera limit.
+- **Camera limit.** Tall objects (the Iron Man, about 15") cannot be captured; the overhead camera sees their top. Noted in GATE_C.md and in the help text ("tall things scan best lying down or held up"). Nothing is built for it.
+- **Receipt fix.** The desk-scan probe title no longer names a home path. The receipt's HOME_PATH privacy check blocked the post. The privacy check is unchanged.

@@ -1,23 +1,24 @@
-# v6.8.8.1 "Scan" - Gates A and B pushed; waiting for Ty's Gate A probe
+# v6.8.8.1 "Scan" - Gates A and B done; Gates C and D in progress
 
 **NOT RELEASED · NOT QUALIFIED.** Branch `claude/magical-cerf-war41e`, from `main` at `8fd27e4`; the candidate is the branch tip. Nothing here is accepted on Ty's Mac.
 
 ## Status
 
-- Gate A (the SHARP runner "LocAI Shape", `node scripts/sharp-setup.mjs`, probe `desk-scan-1`) is pushed: [GATE_A](docs/build-contract/v6.8.8.1/GATE_A.md).
-- Gate B (B1 to B11) is pushed: [GATE_B](docs/build-contract/v6.8.8.1/GATE_B.md). Its owner checks wait for the one owner check at the end.
-- Gates C, D, the owner check and the close are not started.
+- Gate A's probe was run by Ty on 11-24 (VALID, `SCANNED_BOTH`; way (b) chosen): [GATE_A](docs/build-contract/v6.8.8.1/GATE_A.md#tys-check-1124).
+- Gate B (B1 to B11) is pushed: [GATE_B](docs/build-contract/v6.8.8.1/GATE_B.md).
+- The first push of the Gates C/D builder fixes the probe receipt title (it was blocked by `HOME_PATH`) and redoes B5.
 - v6.8.8 "TIA" is merged to `main` (`8fd27e4`). Ty's final-check results are not written in its CLOSEOUT; none are claimed.
 
 ## Next
 
-1. Ty runs Gate A's check (about 10 minutes, no spend): [GATE_A, Ty's check](docs/build-contract/v6.8.8.1/GATE_A.md#tys-check). In short: pull, restart LocAI, `node scripts/sharp-setup.mjs`, then `npm run probe -- --stage desk-scan-1 --sha <tip>`, and say which of the two files on the Desktop looks better and how far each tilts.
-2. His answers set Gate C's four values (input (a) or (b), the decimation, `SHARP_TILT_DEG`, the `.ply` size limit). If both desk renders are clearly unusable (his call), the builder stops here and waits.
-3. Then Gate C (Scan), Gate D (the 3D copy and the tickers), one owner check, the close.
+1. Gate C (Scan), then Gate D (the 3D copy and the tickers). Push each, read CI.
+2. The owner check, then the close.
 
 ## Questions for Ty
 
-The plan's three defaults stand unless Ty vetoes them (the release name "Scan", the hand turns on the 3D copy, the B4 note wording, now built). Gate A's six questions and Gate B's four, each with its default, are in [GATE_A](docs/build-contract/v6.8.8.1/GATE_A.md#questions-for-ty) and [GATE_B](docs/build-contract/v6.8.8.1/GATE_B.md#questions-for-ty).
+Ty's answers to Gates A and B are in [GATE_A](docs/build-contract/v6.8.8.1/GATE_A.md#tys-answers) and [GATE_B](docs/build-contract/v6.8.8.1/GATE_B.md#tys-answers).
+
+- **D4.** v6.8.7.4 D4 (`jobs/conversation.ts`, `promiseReplaced`) still replaces an unbacked "I'll get back to you later" promise with a true line. Default: keep D4 as built unless Ty says his 11-24 rule covers it too.
 
 ## Links
 

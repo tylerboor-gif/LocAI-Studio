@@ -4,7 +4,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { buildCloudPrompt } from '../../src/utils/tai/brains/cloudPrompt';
-import { withActionTruth, NOTHING_STARTED, NOTHING_DONE } from '../../src/utils/tai/capabilities/actionTruth';
+import { withActionTruth, NOTHING_DONE } from '../../src/utils/tai/capabilities/actionTruth';
 import { promisesAction } from '../../src/utils/tai/capabilities/actionState';
 import { dispatchCapability, dispatchLog, resetDispatcherForTests, registerCapabilityExecutor } from '../../src/utils/tai/capabilities/dispatch';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -33,25 +33,30 @@ proves({ ...C, id: 'v6881.b2.cloud_conversation_lines_say_who_said_what', source
   assert.ok(!lines.some(l => /^(?:Ty|TIA):/.test(l)), 'no script-style speaker line to carry on');
 });
 
-/* ── B5: a promised action nothing started ── */
+/* ── B5 (redone, Ty 11-24): a promised action nothing started is recorded; her words are never rewritten ── */
 const stub = (reply: string, stream: boolean) => ({ source: 'qwen-local', label: 'q',
   respond: async (_t: string, c: TaiResponderContext) => { if (stream && c.onText) for (const piece of reply.match(/.{1,7}/g) ?? []) c.onText(piece); return reply; } }) as unknown as TaiResponder;
 const run = async (r: TaiResponder, text: string, extra: Partial<TaiResponderContext> = {}) => {
-  const shown: string[] = [], routes: Array<{ reason?: string }> = [];
+  const shown: string[] = [], routes: Array<{ reason?: string; answeredBy?: string; promiseNotStarted?: string }> = [];
   const out = await withActionTruth(r).respond(text, { turnIndex: 1, sessionId: 's', currentTurnId: 'turn-b5', onText: (t: string) => shown.push(t), onRoute: (x: never) => routes.push(x), ...extra } as TaiResponderContext);
   return { out, shown: shown.join(''), routes };
 };
 const PROMISE = 'Sure thing—I\'ll be right back!';
-await provesAsync({ ...C, id: 'v6881.b5.a_promise_with_nothing_started_is_replaced', sourceRef: 'capabilities/actionTruth.ts withActionTruth guard (promisesAction, startedOnTurn)' }, async () => {
+const RECORD = "Promised 'be right back'; nothing started on this turn.";
+await provesAsync({ ...C, id: 'v6881.b5.a_promise_with_nothing_started_is_unchanged_and_recorded', sourceRef: 'capabilities/actionTruth.ts withActionTruth guard (promisesAction, startedOnTurn)' }, async () => {
   resetDispatcherForTests();
   for (const stream of [false, true]) {
     const r = await run(stub(PROMISE, stream), 'Give me a second.');
-    assert.equal(r.out, NOTHING_STARTED, `returned text (streaming=${stream})`);
-    assert.equal(r.shown, NOTHING_STARTED, `shown text (streaming=${stream})`);
-    assert.ok(r.routes.some(x => /promised action/i.test(x.reason ?? '')), `route reason names the promised action (streaming=${stream})`);
+    assert.equal(r.out, PROMISE, `returned text unchanged (streaming=${stream})`);
+    if (stream) assert.equal(r.shown, PROMISE, 'shown text unchanged');
+    const rec = r.routes.filter(x => x.promiseNotStarted);
+    assert.equal(rec.length, 1, `one record (streaming=${stream})`);
+    assert.equal(rec[0].promiseNotStarted, RECORD);
+    assert.equal(rec[0].answeredBy, undefined, 'the record does not relabel who answered');
+    assert.ok(!r.routes.some(x => /replaced/i.test(x.reason ?? '')), 'nothing says it was replaced');
   }
 });
-await provesAsync({ ...C, id: 'v6881.b5.a_promise_on_a_turn_where_a_capability_ran_is_kept', sourceRef: 'actionTruth.ts startedOnTurn ← dispatch.ts dispatchLog' }, async () => {
+await provesAsync({ ...C, id: 'v6881.b5.a_promise_on_a_turn_where_a_capability_ran_is_not_recorded', sourceRef: 'actionTruth.ts startedOnTurn ← dispatch.ts dispatchLog' }, async () => {
   resetDispatcherForTests();
   const d = await dispatchCapability({ id: 'mic.choose', requestedBy: 'owner-intent', turnId: 'turn-b5', exec: async () => ({ value: 'ok' }) });
   assert.equal(d.status, 'ran'); assert.ok(dispatchLog().some(e => e.turnId === 'turn-b5' && e.status === 'ran'));
@@ -59,11 +64,17 @@ await provesAsync({ ...C, id: 'v6881.b5.a_promise_on_a_turn_where_a_capability_r
     const r = await run(stub(PROMISE, stream), 'Give me a second.');
     assert.equal(r.out, PROMISE, `kept as is (streaming=${stream})`);
     if (stream) assert.equal(r.shown, PROMISE);
-    assert.ok(!r.routes.some(x => /promised action/i.test(x.reason ?? '')));
+    assert.ok(!r.routes.some(x => x.promiseNotStarted), 'no record when something started');
   }
   const other = await run(stub(PROMISE, false), 'Give me a second.', { currentTurnId: 'another-turn' });
-  assert.equal(other.out, NOTHING_STARTED, 'a run on another turn does not back this one');
+  assert.equal(other.out, PROMISE, 'another turn: still unchanged');
+  assert.ok(other.routes.some(x => x.promiseNotStarted === RECORD), 'a run on another turn does not back this one: recorded');
   resetDispatcherForTests();
+});
+await provesAsync({ ...C, id: 'v6881.b5.a_reply_with_no_promise_writes_no_record', sourceRef: 'actionTruth.ts withActionTruth guard' }, async () => {
+  resetDispatcherForTests();
+  const r = await run(stub('Take your time.', true), 'Give me a second.');
+  assert.equal(r.out, 'Take your time.'); assert.equal(r.routes.length, 0);
 });
 proves({ ...C, id: 'v6881.b5.promisesAction_ordinary_phrases_and_real_promises', sourceRef: 'capabilities/actionState.ts promisesAction' }, () => {
   for (const s of ['Let me put it this way.', "I'll go with the Ludwig.", 'Let me know if that helps.', "I'll save you the trouble."]) assert.equal(promisesAction(s), null, s);

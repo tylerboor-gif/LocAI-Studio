@@ -23,6 +23,31 @@ Ty's answers set four values in Gate C: the input method, (a) or (b); the decima
 
 **The probe deletes files by your request.** `desk-scan-1` empties `~/Desktop/LocAI-scan-test/` first, then copies the two `.ply` files there and deletes its own scratch copies. It is the one probe that writes and deletes files outside its outbox. You asked for it.
 
+## Ty's check, 11-24
+
+**Receipt.** `desk-scan-1` on `fefdce4c` was VALID: 4 pass, 0 fail, `SCANNED_BOTH`. It did not post: `state: blocked-privacy`, `HOME_PATH`.
+- **Cause.** The `desk-scan` title in `scripts/probe/probe-list.json` contained a `~/Desktop` path. `scripts/probe/receipt.mjs` `privacyFindings` `HOME_PATH` matches it.
+- **Fix.** The title now says "a LocAI-scan-test folder on the Desktop". The privacy check is unchanged. A probe-kit test now checks that every probe title passes the privacy check.
+
+| | (a) cut-out on grey | (b) box with outline |
+|---|---|---|
+| SHARP time / wall time | 35,315 / 36,830 ms (compiled the model this run) | 13,137 / 13,431 ms |
+| Load | 340 ms | 37 ms |
+| Peak footprint / resident | 5,171 / 3,548 MB | 4,814 / 5,410 MB |
+| Gaussians before / in mask / after | 1,179,648 / 1,179,648 / 589,824 | 1,179,648 / 321,976 / 160,988 |
+| PLY bytes | 33,030,941 | 9,016,125 |
+| Focal px (default) | 521 | 815.24 |
+| Input px | 451 × 601 | 753 × 903 |
+
+- Still frame: 1920 × 1080. Mac: macOS 27.2.1 (26B131), Apple M2 Pro. The setup command copied the model from `~/sharp-test` (every hash matched, 2.67 GB).
+- **Ty's verdict:**
+  - (b) is better. The cut is solid and the model holds up well "pushed on every axis".
+  - (a)'s grey backdrop must not come onto the stage.
+  - The object was a custom droid about 1 ft tall.
+- **The planner's reading of the (b) file.** 160,988 Gaussians spanning about 21 × 28 × 25 cm (1st to 99th percentile). Those are plausible proportions for the droid, so the unprojection and the default focal length hold.
+- **Camera limit.** The Iron Man (about 15" tall) could not be captured; the overhead camera's view of a tall object is its top. This goes in GATE_C.md and the help text ("tall things scan best lying down or held up"). Nothing is built for it.
+- The stop rule did not trigger: Ty judged (b) good.
+
 ## What was built
 
 ### A1. LocAI Shape, the runner
@@ -158,6 +183,17 @@ Each has the builder's default. It stays as built unless he says otherwise.
 4. **The background for (a).** Mid grey. Default: as built.
 5. **Compute units.** All (Neural Engine, GPU and CPU), as the reference runner. Default: as built.
 6. **Units of the files.** LocAI Shape's files are in metres (Apple's unprojection), unlike his 11-23 files. Default: as built.
+
+## Ty's answers
+
+11-24.
+
+1. **The setup command.** Yes. `npm run sharp:setup` is added at the close.
+2. **Focal length.** Keep the default.
+3. **The context copy.** Keep as built.
+4. **The background for (a).** Moot. Way (a) is not used by Scan.
+5. **Compute units.** Keep all.
+6. **Units of the files.** Keep metres.
 
 ## What this gate does not do
 

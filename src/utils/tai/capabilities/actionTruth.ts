@@ -6,12 +6,8 @@ import { dispatchLog } from './dispatch';
 import { turnMadeSomething } from '../jobs/conversation';
 
 export const NOTHING_DONE = 'Correction: nothing was actually done on this turn. I can only add, send or delete things through an action you approve, and none ran.';
-/** v6.8.8.1 B5: said instead of a promise when nothing started on the turn ("Sure thing, I'll be right back!" to "Give me a
- *  second."). True whatever was promised: she is here and nothing of hers is running for it. */
-export const NOTHING_STARTED = 'I’m here; I haven’t started anything.';
-/** Whether something started on this turn: a capability dispatched (not refused or declined), or what v6.8.7.4 D4's
- *  later-promise rule counts (an action, or a job made for this turn; jobs/conversation.ts turnMadeSomething), so a promise
- *  D4 let through because it was backed is never replaced here. */
+/** v6.8.8.1 B5: whether something started on this turn: a capability dispatched (not refused or declined), or what v6.8.7.4
+ *  D4's later-promise rule counts (an action, or a job made for this turn; jobs/conversation.ts turnMadeSomething). */
 const startedOnTurn = (turnId: string | undefined) => !!turnId && (dispatchLog().some(e => e.turnId === turnId && e.status !== 'refused' && e.status !== 'declined') || turnMadeSomething(turnId, Number.POSITIVE_INFINITY));
 export function withActionTruth<T extends TaiResponder>(responder: T): T {
   const wrapped = Object.create(responder) as T;
@@ -19,11 +15,11 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
     const guard = (sentence: string) => {
       const verb = claimsAction(sentence);
       if (!verb) {
-        // v6.8.8.1 B5: a promise is spoken as-is only when something really started on this turn.
+        // v6.8.8.1 B5 (redone, Ty 11-24): her words are never rewritten for a promise. A promise with nothing started on
+        // the turn is only recorded on the turn's route; the reply goes out unchanged. answeredBy is not touched.
         const promise = promisesAction(sentence);
-        if (!promise || startedOnTurn(context.currentTurnId)) return sentence;
-        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `Promised action replaced: nothing started on this turn (${promise}).` });
-        return NOTHING_STARTED + (/\s$/.test(sentence) ? ' ' : '');
+        if (promise && !startedOnTurn(context.currentTurnId)) context.onRoute?.({ promiseNotStarted: `Promised '${promise}'; nothing started on this turn.` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+        return sentence;
       }
       const actions = actionStatesFor(context.currentTurnId ?? '');
       // Even a verified unrelated action cannot lend authority to the model's invented arguments. The canonical facts
