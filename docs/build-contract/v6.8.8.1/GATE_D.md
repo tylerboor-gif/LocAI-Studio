@@ -109,7 +109,7 @@ Each has the builder's default. It stays as built unless he says otherwise.
 - The frame rate is not measured. Software GL here cannot say.
 - No Flip or back side for a 3D copy. The back does not exist.
 - Pitch has no hand input in this build (ticker only).
-- No work for tall objects (the camera limit in GATE_C.md).
+- No work for tall objects (the camera limit in GATE_C.md, on the archive branch `archive/build-contracts-to-v6.8.8.1`).
 - Hand-captured views are not scanned (hand capture is frozen).
 - The weights are never bundled, committed or redistributed. The release notes carry SHARP's licence line, at the close.
 
