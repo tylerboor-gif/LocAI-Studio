@@ -103,7 +103,7 @@ export interface DeskRecords {
   'desk-object': { number: number; appeared: boolean; removed: boolean; pointed: boolean; returned: boolean; moved: boolean; refined: boolean; agreement: number; instanceScore: number; outlineShare: number; fromInstance: boolean; dashed: boolean; picture: boolean;
     /** v6.8.8 D2: it lies across the edge of the work area (its outline is the part inside, drawn dashed) */ edge: boolean };
   /** an object was selected */
-  'desk-select': { number: number; byPoint: boolean; byGrab: boolean; byTag: boolean; holdMs: number; agreement: number };
+  'desk-select': { number: number; byPoint: boolean; byGrab: boolean; byTag: boolean; holdMs: number; agreement: number; pictureId: number };
   /** a copy was asked for: by picking the object up, by pointing longer, or with the Lift button */
   'desk-lift': { number: number; byPickup: boolean; byPointHold: boolean; byButton: boolean; found: boolean; /** from the object leaving (or the ring filling, or the press) to the copy on the stage */ ms: number; cutoutWidth: number; cutoutHeight: number; cutoutBytes: number };
   /** the first frame of each way of handling a copy (one flag true) */

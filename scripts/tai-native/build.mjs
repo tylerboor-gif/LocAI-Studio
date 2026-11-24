@@ -30,6 +30,9 @@ export const APPS = Object.freeze({
   // never shares a process with Mail, Contacts or the camera. Its page scripts are plain .js resources shared with the
   // Linux twin (fixture-browser.mjs), so both run the very same scripts.
   browser: { bundle: 'LocAI Browser.app', exe: 'LocAIBrowser', id: 'local.locai.browser', plist: 'Browser/Info.plist', sources: browserSources, resources: browserResources },
+  // v6.8.8.1 Gate A: SHARP's one-shot runner. Started by the launcher for one scan and gone when it is done (never
+  // resident, never beside Qwen in LocAI Senses); no macOS privacy permissions and no broker connection.
+  shape: { bundle: 'LocAI Shape.app', exe: 'LocAIShape', id: 'local.locai.shape', plist: 'Shape/Info.plist', sources: (_nativeDir) => ['Shape/ShapeMath.swift', 'Shape/ShapeRunner.swift', 'Shape/main.swift'] },
 });
 
 export const outDirFor = (selfRoot) => join(selfRoot, '.locai', 'native');

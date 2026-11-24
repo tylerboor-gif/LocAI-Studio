@@ -237,7 +237,8 @@ export class DeskWatch {
     const o = this.inv.get(number);
     if (!o || this.st.selected === number) return;
     if (this.st.replay) this.replayStats.selections++;
-    this.record('desk-select', { number, byPoint: by === 'point', byGrab: by === 'grab', byTag: by === 'tag', holdMs, agreement: o.agreement });
+    // v6.8.8.1 Gate A: the picture id names the object for a scan (desk-scan-1 reads it); -1 when it has none.
+    this.record('desk-select', { number, byPoint: by === 'point', byGrab: by === 'grab', byTag: by === 'tag', holdMs, agreement: o.agreement, pictureId: o.pictureId ?? -1 });
     this.set({ selected: number });
   }
   /** Ty pressed an object's number tag. */

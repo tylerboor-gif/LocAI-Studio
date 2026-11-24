@@ -285,23 +285,71 @@ func liftFromRegion(_ image: CGImage, framed: Bool, boxOnly: Bool, maxSide: Int)
     return result
 }
 
+/// v6.8.8.1 Gate A: one scan input written 0600 into the exchange directory under a random name; returns the name.
+/// The launcher hands the file to LocAI Shape and deletes it when the scan ends.
+func writeScanFile(_ data: Data, _ suffix: String) -> String? {
+    guard !sensesExchangeDir.isEmpty else { return nil }
+    let name = "scan-" + (0..<9).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined() + suffix
+    let path = URL(fileURLWithPath: sensesExchangeDir).appendingPathComponent(name).path
+    return FileManager.default.createFile(atPath: path, contents: data, attributes: [.posixPermissions: 0o600]) ? name : nil
+}
+
+/// v6.8.8.1 Gate A: the object's outline over its context copy, one grey byte per pixel (255 inside), as a PNG: the
+/// cut-out's own transparency drawn where the cut-out sat. Nil when the cut-out cannot be read.
+func scanMaskPNG(cutout: Data, pictureRect: CGRect, contextRect: CGRect, width w: Int, height h: Int) -> Data? {
+    guard let source = CGImageSourceCreateWithData(cutout as CFData, nil), let cut = CGImageSourceCreateImageAtIndex(source, 0, nil),
+          let rgba = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+          let base = rgba.data else { return nil }
+    let k = Double(w) / Double(contextRect.width), l = Double(h) / Double(contextRect.height)
+    let left = (Double(pictureRect.minX) - Double(contextRect.minX)) * k, top = (Double(pictureRect.minY) - Double(contextRect.minY)) * l
+    let pw = Double(pictureRect.width) * k, ph = Double(pictureRect.height) * l
+    rgba.interpolationQuality = .high
+    rgba.draw(cut, in: CGRect(x: left, y: Double(h) - top - ph, width: pw, height: ph))   // CoreGraphics counts rows from the bottom
+    let bytes = base.assumingMemoryBound(to: UInt8.self), rowBytes = rgba.bytesPerRow
+    var grey = [UInt8](repeating: 0, count: w * h)
+    for y in 0..<h { for x in 0..<w { grey[y * w + x] = bytes[y * rowBytes + x * 4 + 3] } }
+    guard let provider = CGDataProvider(data: Data(grey) as CFData),
+          let image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
+    return encodeLiftPNG(image)
+}
+
 final class ObjectLiftModule: BrokerModule {
     let id = "objectLift"
     let version = "1"
     private var standby: StillCamera?
 
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["standby", "release", "lift"], "readiness": cameraDevices().isEmpty ? "not-applicable" : "ready",
+        ["id": id, "version": version, "operations": ["standby", "release", "lift", "scanInputs"], "readiness": cameraDevices().isEmpty ? "not-applicable" : "ready",
          "readinessReason": cameraDevices().isEmpty ? "No camera is connected." : "", "permission": ["camera": cameraPermission()],
          "osGating": ["minimum": "26.0"], "writes": "none", "standby": standby?.deviceId ?? ""]
     }
 
     func shutdown() { standby?.stop(); standby = nil }
 
+    /// v6.8.8.1 Gate A: what a scan of a known object is given, as files in the exchange directory (never in a frame).
+    ///   way "cutout":  the at-rest cut-out as kept (PNG with transparency; LocAI Shape sets it on a neutral grey);
+    ///   way "context": the frame around the object (no transparency) and the object's outline over it as a grey mask.
+    /// Nothing is opened or captured: both come from what desk memory kept when the object came to rest.
+    private func scanInputs(_ call: BrokerCall) {
+        guard let object = (call.args["object"] as? NSNumber)?.intValue, let p = DeskPictures.shared.get(object) else { call.finish(["found": false, "reason": "no-picture"]); return }
+        let way = (call.args["way"] as? String) ?? "cutout"
+        if way == "cutout" {
+            guard let file = writeScanFile(p.png, "-in.png") else { call.fail("unavailable", "The picture could not be handed to LocAI.", .unavailable); return }
+            call.finish(["found": true, "way": way, "file": file, "width": p.width, "height": p.height, "bytes": p.png.count, "stillWidth": p.stillWidth, "stillHeight": p.stillHeight])
+            return
+        }
+        guard way == "context" else { call.fail("invalid", "A scan input is the cut-out or its context.", .invalid); return }
+        guard let context = p.context, !p.contextRect.isNull, !p.pictureRect.isNull else { call.finish(["found": false, "reason": "no-context"]); return }
+        guard let png = encodeLiftPNG(context), let mask = scanMaskPNG(cutout: p.png, pictureRect: p.pictureRect, contextRect: p.contextRect, width: context.width, height: context.height),
+              let file = writeScanFile(png, "-in.png"), let maskFile = writeScanFile(mask, "-mask.png") else { call.fail("unavailable", "The picture could not be handed to LocAI.", .unavailable); return }
+        call.finish(["found": true, "way": way, "file": file, "mask": maskFile, "width": context.width, "height": context.height, "bytes": png.count, "stillWidth": p.stillWidth, "stillHeight": p.stillHeight])
+    }
+
     func invoke(_ call: BrokerCall) {
         if call.op == "release" { standby?.stop(); standby = nil; call.finish(["released": true]); return }
-        guard call.op == "standby" || call.op == "lift" else { call.fail("unsupported", "objectLift has no operation \(call.op).", .invalid); return }
+        guard call.op == "standby" || call.op == "lift" || call.op == "scanInputs" else { call.fail("unsupported", "objectLift has no operation \(call.op).", .invalid); return }
         guard (call.args["purpose"] as? String) == DESK_LAB_PURPOSE else { call.fail("consent", "Lifting an object runs only from the Desk Lab.", .refused); return }
+        if call.op == "scanInputs" { scanInputs(call); return }
         // v6.8.7.3 Desk Lab rework (D5): the copy of an object the desk already knows comes from the picture desk memory
         // took of it at rest, with no hand on it (DeskVision.swift). No camera is opened and no still is taken.
         if call.op == "lift", let object = (call.args["object"] as? NSNumber)?.intValue {

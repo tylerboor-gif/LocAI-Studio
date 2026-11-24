@@ -624,11 +624,25 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   // lift-camera-gone (the camera disconnected), lift-slow (a cold camera takes 400 ms for its still).
   let liftStandby = '', lifts = 0;
   const objectLift = {
-    manifest: () => ({ id: 'objectLift', version: '1', operations: ['standby', 'release', 'lift'], readiness: camera.length ? 'ready' : 'not-applicable', readinessReason: camera.length ? '' : 'No camera is connected.', permission: { camera: 'granted' }, osGating: { minimum: '26.0' }, writes: 'none', standby: liftStandby, fixture: true }),
+    manifest: () => ({ id: 'objectLift', version: '1', operations: ['standby', 'release', 'lift', 'scanInputs'], readiness: camera.length ? 'ready' : 'not-applicable', readinessReason: camera.length ? '' : 'No camera is connected.', permission: { camera: 'granted' }, osGating: { minimum: '26.0' }, writes: 'none', standby: liftStandby, fixture: true }),
     invoke(call) {
       if (call.op === 'release') { liftStandby = ''; return call.finish({ released: true }); }
-      if (call.op !== 'standby' && call.op !== 'lift') return call.fail('unsupported', `objectLift has no operation ${call.op}.`, 'invalid');
+      if (call.op !== 'standby' && call.op !== 'lift' && call.op !== 'scanInputs') return call.fail('unsupported', `objectLift has no operation ${call.op}.`, 'invalid');
       if (call.args.purpose !== 'desk-lab') return call.fail('consent', 'Lifting an object runs only from the Desk Lab.', 'refused');
+      // v6.8.8.1 Gate A: a scan's inputs as files in the exchange directory (ObjectLiftModule.scanInputs). The twin's
+      // context is the cut-out itself and its mask is the cut-out again (its transparency is the outline).
+      if (call.op === 'scanInputs') {
+        const p = deskPictures.get(Math.trunc(Number(call.args.object)));
+        if (!p) return call.finish({ found: false, reason: 'no-picture', fixture: true });
+        const way = call.args.way ?? 'cutout';
+        if (way !== 'cutout' && way !== 'context') return call.fail('invalid', 'A scan input is the cut-out or its context.', 'invalid');
+        if (!exchangeDir) return call.fail('unavailable', 'The picture could not be handed to LocAI.', 'unavailable');
+        const name = (suffix) => `scan-${randomBytes(9).toString('hex')}${suffix}`;
+        const file = name('-in.png'); writeFileSync(join(exchangeDir, file), p.png, { mode: 0o600 });
+        const mask = way === 'context' ? name('-mask.png') : null;
+        if (mask) writeFileSync(join(exchangeDir, mask), p.png, { mode: 0o600 });
+        return call.finish({ found: true, way, file, ...(mask ? { mask } : {}), width: p.width, height: p.height, bytes: p.png.length, stillWidth: p.stillWidth, stillHeight: p.stillHeight, fixture: true });
+      }
       // v6.8.7.3 Desk Lab rework (D5): the picture desk memory took of a known object at rest (no camera, no still).
       if (call.op === 'lift' && typeof call.args.object === 'number' && Number.isFinite(call.args.object)) {
         const p = deskPictures.get(Math.trunc(call.args.object));

@@ -196,7 +196,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                     let W = Double(image.width), H = Double(image.height), side = W * DESK_POINT_CROP_SHARE
                     let crop = CGRect(x: x * W - side / 2, y: y * H - side / 2, width: side, height: side)
                     let found = deskFindObject(in: image, crop: crop, ask: .point(DeskPoint(x: x * W, y: y * H), avoid: calm ? nil : avoid.map { DeskPoint(x: $0.x * W, y: $0.y * H) }), workAreaPixels: area * W * H)
-                    var info = deskObjectInfo(id: id, found: found, imageWidth: image.width, imageHeight: image.height)
+                    var info = deskObjectInfo(id: id, found: found, imageWidth: image.width, imageHeight: image.height, frame: image)
                     info["calm"] = calm
                     let answer = info
                     self.queue.async { self.lastLabels = found.labels; self.lastLabelsWidth = found.labelsWidth; self.lastLabelsHeight = found.labelsHeight }
@@ -355,7 +355,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 let id = e.id
                 visionQueue.async {
                     let found = deskFindObject(in: image, crop: crop, ask: .region(hull), workAreaPixels: area * Double(image.width * image.height))
-                    let info = deskObjectInfo(id: id, found: found, imageWidth: image.width, imageHeight: image.height)
+                    let info = deskObjectInfo(id: id, found: found, imageWidth: image.width, imageHeight: image.height, frame: image)
                     self.queue.async { self.lastLabels = found.labels; self.lastLabelsWidth = found.labelsWidth; self.lastLabelsHeight = found.labelsHeight }
                     DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskObject": info]) } }
                 }

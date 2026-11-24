@@ -146,7 +146,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     // release only ever turns a camera off.
     // `look` is the launcher's own step (services.mjs /tai/native/lift-look): the lifted cut-out the owner enlarged goes to
     // the local model's single-use slot. It never reaches LocAI Senses.
-    case 'objectLift': return op === 'release' ? null : op === 'lift' || op === 'standby' || op === 'look' ? 'desk-lab' : { refuse: `objectLift has no governed operation ${op}.` };
+    case 'objectLift': return op === 'release' ? null : op === 'lift' || op === 'standby' || op === 'look' || op === 'scanInputs' ? 'desk-lab' : { refuse: `objectLift has no governed operation ${op}.` };
     case 'language': return 'language';
     // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the
     // cleanup check; no consent beyond macOS's permission, and no other event is read.

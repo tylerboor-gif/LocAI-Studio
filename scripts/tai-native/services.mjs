@@ -25,6 +25,12 @@
 //                                    gzipped (3 at most); {kind: replay} puts the newest clip back for `handPose.replay`;
 //                                    {kind: clear} empties the folder.
 //   POST /tai/native/exchange        {dataUri} → {path}: a dropped image into the 0700 exchange directory (read once)
+//   GET  /tai/native/shape/status    v6.8.8.1 Gate A: SHARP's model installed or not (and the setup command), a scan running
+//   POST /tai/native/shape/scan      {object, way: cutout|context, decimate?, consentRef} → one scan of a Desk Lab object
+//                                    at rest: LocAI Senses writes its inputs into the exchange directory (scanInputs), LocAI
+//                                    Shape turns them into .locai/tai/scans/scan-<id>.ply and exits; the inputs are deleted.
+//                                    Only while a Desk Lab run is on, with a per-use desk-lab grant. Closing the request cancels.
+//   POST /tai/native/shape/cancel    stops the running scan; it keeps no file
 //   POST /tai/native/smoke-file      writes one file into locai-spotlight-smoke/ for the Spotlight smoke → {dir, name}
 //   POST /tai/native/look            v6.8.5.1 {source: camera|screen, deviceId?|target?, consentRef} → one still for
 //                                    Qwen: LocAI Senses writes it to the exchange directory, the launcher reads and
@@ -43,16 +49,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
-import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
+import { buildNative, freshness, APPS, outDirFor, bundlePath } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
 import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
 import { checkBrowserUrl } from './browser-policy.mjs';
 import { createBrowserShow } from './browser-show.mjs';
 import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES } from './browser-web.mjs';
 import { createBrowserIdle } from './browser-idle.mjs';
+import { createShapeRunner, SHAPE_DEFAULT_DECIMATE } from './shape.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
+/** v6.8.8.1 Gate A: a scan input's exchange file name, as LocAI Senses writes it (scanInputs). Nothing else is handed on. */
+export const SCAN_INPUT = /^scan-[0-9a-f]{18}-(in|mask)\.png$/;
 /** v6.8.7.3 D6: the one Desk Lab preview file LocAI Senses overwrites in the exchange directory (fallback only). */
 export const DESK_PREVIEW_FILE = 'desk-preview.jpg';
 /** v6.8.7.3 D7: how many lifted cut-outs the launcher remembers during a Desk Lab run (stage, shelf of three, fronts and backs). */
@@ -130,6 +139,20 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     return deskDebugRoot;
   };
   const dropLifts = () => { for (const l of lifts.values()) l.bytes.fill(0); lifts.clear(); };
+  // v6.8.8.1 Gate A: SHARP's one-shot runner. Built on first use like the other apps; never started in fixture mode
+  // (tests pass their own runner through supervisorOptions.shape).
+  const shape = createShapeRunner({
+    selfRoot, exchangeDir: () => supervisor.exchangeDir(),
+    exePath: () => join(bundlePath(selfRoot, 'shape'), 'Contents', 'MacOS', APPS.shape.exe),
+    ensureBuilt: async () => {
+      if (fixture || platform !== 'darwin') throw new NativeError('unsupported-platform', 'LocAI Shape runs only on macOS.');
+      if (appFreshness('shape') !== 'fresh') {
+        const r = await build({ apps: ['shape'] });
+        if (!r.ok || appFreshness('shape') !== 'fresh') throw new NativeError('build-failed', `${APPS.shape.bundle} did not build. ${r.reason ?? r.apps?.shape?.error ?? ''}`.trim());
+      }
+    },
+    ...(supervisorOptions.shape ?? {}),
+  });
   // v6.8.7.1.1: LocAI Browser quits after 60 s unused (no task call, no frame watched, no owner input) and starts again
   // on demand. The live frames stop with it.
   const browserIdle = createBrowserIdle({ supervisor, log, onQuit: () => show.stop(), ...(supervisorOptions.browserIdleMs ? { idleMs: supervisorOptions.browserIdleMs } : {}) });
@@ -200,11 +223,12 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/native/')) return false;
-    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') || url.pathname === '/tai/native/desk-preview' || (url.pathname === '/tai/native/desk-debug' && req.method === 'GET');
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') || url.pathname === '/tai/native/desk-preview' || (url.pathname === '/tai/native/desk-debug' && req.method === 'GET') || url.pathname === '/tai/native/shape/status';
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
     if (url.pathname === '/tai/native/status') { json(200, { ...status(), browserIdle: browserIdle.status() }); return true; }
+    if (url.pathname === '/tai/native/shape/status') { json(200, shape.status()); return true; }
     if (url.pathname === '/tai/native/browser/frame') { if (supervisor.status().apps.browser?.state === 'ready') browserIdle.touch(); const f = show.frame(); json(200, { frame: f }); return true; }
     if (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') {
       const e = show.readEvidence(url.searchParams.get('task'), url.searchParams.get('frame'));
@@ -307,6 +331,32 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     const { body, error } = await readBoundedJson(req, 300 * 1024);
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+    if (url.pathname === '/tai/native/shape/cancel') { json(200, shape.cancel()); return true; }
+    if (url.pathname === '/tai/native/shape/scan') {
+      if (!deskRuns) { json(403, { ok: false, error: 'Scanning works only while the Desk Lab is running.', code: 'desk-lab-off' }); return true; }
+      const object = Number(body?.object), way = body?.way === 'context' ? 'context' : 'cutout';
+      if (!Number.isInteger(object) || object < 0) { json(400, { ok: false, error: 'Say which object to scan.', code: 'invalid' }); return true; }
+      const st = shape.status();
+      if (!st.model.installed) { json(409, { ok: false, code: 'no-model', error: st.message, message: st.message }); return true; }
+      if (st.running) { json(429, { ok: false, code: 'busy', error: 'Another scan is running.' }); return true; }
+      const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
+      const allowed = consent.authorize('objectLift', 'scanInputs', { object, way }, consentRef, { taiCameraUse: taiCameraUse() });
+      if (!allowed.ok) { json(403, { ok: false, error: allowed.error, code: allowed.code }); return true; }
+      allowed.consume();
+      try { await ready('senses'); } catch (e) { fail(e); return true; }
+      let inputs = null, dir = null;
+      try { dir = resolve(await supervisor.exchangeDir()); inputs = (await supervisor.invoke('senses', 'objectLift', 'scanInputs', allowed.args, { deadlineMs: 15000, consentRef })).result; } catch (e) { fail(e); return true; }
+      const files = [inputs?.file, inputs?.mask].filter(n => typeof n === 'string' && SCAN_INPUT.test(n));
+      try {
+        if (inputs?.found !== true) { json(200, { ok: false, code: String(inputs?.reason ?? 'no-picture'), message: 'Desk memory has no picture of that object at rest.' }); return true; }
+        if (!SCAN_INPUT.test(String(inputs.file)) || (inputs.mask != null && !SCAN_INPUT.test(String(inputs.mask)))) { json(502, { ok: false, code: 'bad-input', error: 'LocAI Senses handed over an unexpected file.' }); return true; }
+        res.on('close', () => { if (!res.writableFinished) shape.cancel(); });   // the caller went away: stop, keep nothing
+        const d = Number(body?.decimate), decimate = Number.isFinite(d) && d > 0 && d <= 1 ? d : SHAPE_DEFAULT_DECIMATE;
+        const r = await shape.scan({ picture: join(dir, inputs.file), mask: inputs.mask ? join(dir, inputs.mask) : null, decimate });
+        json(200, { ...r, way, cutoutWidth: Number(inputs.width) || 0, cutoutHeight: Number(inputs.height) || 0, cutoutBytes: Number(inputs.bytes) || 0, stillWidth: Number(inputs.stillWidth) || 0, stillHeight: Number(inputs.stillHeight) || 0 });
+      } finally { for (const n of files) rmSync(join(dir, n), { force: true }); }
+      return true;
+    }
     if (url.pathname === '/tai/native/smoke-file') {
       const dir = smokeDirFor(selfRoot);
       mkdirSync(dir, { recursive: true });
@@ -397,6 +447,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (refused) { json(403, { error: refused, code: 'policy' }); return true; }
       // A look capture leaves LocAI Senses only through /tai/native/look, which hands it straight to Qwen.
       if (module === 'imageSource' && op === 'look') { json(403, { error: 'A look is taken only through Test Lab → Look.', code: 'policy' }); return true; }
+      // v6.8.8.1 Gate A: a scan's inputs leave LocAI Senses only through /tai/native/shape/scan, which deletes them.
+      if (module === 'objectLift' && op === 'scanInputs') { json(403, { error: 'A scan is started only through the scan route.', code: 'policy' }); return true; }
       // v6.8.7.1 D2: LocAI Browser's address rules, checked here first so a refused address never reaches the app.
       if (app === 'browser' && (op === 'open' || op === 'navigate')) {
         const c = checkBrowserUrl(body?.args?.url, { allowLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1' });
@@ -525,5 +577,5 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     json(404, { error: 'unknown native route' }); return true;
   }
 
-  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, show, web, shutdown: () => { consent.disarmAll(); show.stop(); browserIdle.dispose(); return supervisor.shutdown(); } };
+  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, show, web, shape, shutdown: () => { consent.disarmAll(); show.stop(); browserIdle.dispose(); shape.cancel(); return supervisor.shutdown(); } };
 }
