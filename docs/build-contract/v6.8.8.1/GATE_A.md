@@ -144,7 +144,7 @@ Before the push:
   - `tests/storage-integrity/v6863-launcher-boundary.ts`, "a committed build-contract document reads back: 400". Cause: it looks in the newest build folder for a file whose name contains `BUILD_PLAN`; this build's plan is `PLAN.md` (the plan asks for that name), so it asked for `…/v6.8.8.1/undefined`. Both readers of that document (`v6863-launcher-boundary.ts` and `tests/live-session/v6863-remote-tai.ts`) now also accept `PLAN.md`; the check itself (a committed document under the approved root reads back, 200) is unchanged. Both pass.
   - `tests/live-session/tai-senses.ts`: only because the builder's Linux Swift toolchain was set, which made a macOS-only NaturalLanguage simulation compile here. Without it the Swift parts report NOT RUN (needs macOS), as before; the sandbox Mac runs them.
 
-After the push: the sandbox Mac CI run is named in the session report and written here with Gate B.
+After the push: sandbox Mac CI run https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45306447923 compiled every native app, LocAI Shape included, and passed all 14 Swift-only test files. Its one failure was `tests/live-session/v686-macos27-readiness.ts`, which counted three native apps; it counts four from the Gate B TypeScript batch.
 
 Per the plan's testing rule, the full selection was not run in the container.
 
