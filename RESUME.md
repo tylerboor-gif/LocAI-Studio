@@ -1,27 +1,29 @@
-# v6.8.8 "TIA" - closed, waiting for Ty's final check
+# v6.8.8.1 "Scan" - building, Gate A in progress
 
-**NOT RELEASED · NOT QUALIFIED.** Branch `claude/zealous-lamport-joay5y`; the candidate is the branch tip named in the session report. Nothing here is accepted on Ty's Mac.
+**NOT RELEASED · NOT QUALIFIED.** Branch `claude/magical-cerf-war41e`, from `main` at `8fd27e4`; the candidate is the branch tip. Nothing here is accepted on Ty's Mac.
 
 ## Status
 
-- v6.8.8 "TIA" is built and its close is written: [CLOSEOUT](docs/build-contract/v6.8.8/CLOSEOUT.md). It holds the gate table, Ty's answers, what is carried to v6.8.8.1, the fixes made after his closing check (F1 to F16) and his final check.
-- Fixes after the closing check are in [GATE_A2](docs/build-contract/v6.8.8/GATE_A2.md#after-the-closing-check). They are Linux-checked, with Swift compiled on the sandbox Mac CI. Not proven on Ty's Mac.
-- The next build's plan is not written yet.
+- The plan is committed: [PLAN](docs/build-contract/v6.8.8.1/PLAN.md). Gate A (the SHARP runner "LocAI Shape" and its probe `desk-scan-1`) is in progress. Nothing is pushed for it yet.
+- Gates B, C, D, the owner check and the close are not started.
+- v6.8.8 "TIA" is merged to `main` (`8fd27e4`). Ty's final-check results are not written in its CLOSEOUT; none are claimed.
 
-## Next for Ty
+## Next
 
-1. The final check: [CLOSEOUT, Ty's final check](docs/build-contract/v6.8.8/CLOSEOUT.md#tys-final-check) (about 25 minutes, no spend).
-2. Then the pull request from `claude/zealous-lamport-joay5y` to `main`. Ty merges. Nothing is merged by a builder. The milestone grid runs only if Ty dispatches it.
-
-## Links
-
-[CLOSEOUT](docs/build-contract/v6.8.8/CLOSEOUT.md) · [GATE_A2](docs/build-contract/v6.8.8/GATE_A2.md) · [GATE_A](docs/build-contract/v6.8.8/GATE_A.md) · [build plan](docs/build-contract/v6.8.8/LocAI_v6_8_8_BUILD_PLAN_LOCKED_2026-11-19.md) · [amendment 1](docs/build-contract/v6.8.8/LocAI_v6_8_8_PLAN_AMENDMENT_1_LOCKED_2026-11-20.md). Every other gate report, and the build folders v6.8.6 to v6.8.7.5, are on the archive branch `archive/build-contracts-to-v6.8.8`, same paths: https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8/docs/build-contract/ (for example the previous close, [v6.8.7.5 CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8/docs/build-contract/v6.8.7.5/CLOSEOUT.md)).
+1. Push Gate A alone.
+2. Ty runs Gate A's probe; the command is named in GATE_A.md when Gate A is pushed. Meanwhile Gate B is built.
+3. Ty's probe result decides Gate C's inputs. If both desk renders are clearly unusable (Ty's call), the builder stops after Gate B and waits for Ty.
 
 ## Questions for Ty
 
-Only what is still open after Ty's answers: see [CLOSEOUT, "Ty's answers to the builders' questions"](docs/build-contract/v6.8.8/CLOSEOUT.md#tys-answers-to-the-builders-questions). Each line marked "not answered" there stays as built until he says otherwise. The proposal about the note's guidance wording (F15) is in GATE_A2.
+None yet beyond the plan's three defaults, which stand unless Ty vetoes them: the release name "Scan", the hand turns on the 3D copy, and the B4 note wording.
+
+## Links
+
+[PLAN](docs/build-contract/v6.8.8.1/PLAN.md) · [v6.8.8 CLOSEOUT](docs/build-contract/v6.8.8/CLOSEOUT.md) · archive branch `archive/build-contracts-to-v6.8.8`: https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8/docs/build-contract/
 
 ## Continue here
 
-- Read `docs/HOUSE_RULES.md`, this file, then [CLOSEOUT](docs/build-contract/v6.8.8/CLOSEOUT.md) and [GATE_A2](docs/build-contract/v6.8.8/GATE_A2.md). Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
-- `npm ci --ignore-scripts`; `git fetch --unshallow origin` (the quick lane and preflight need history). Ty pulls in GitHub Desktop; never ask him to check out a commit. Never merge; never dispatch the grid. Before pushing, run `node scripts/boot-check.mjs` (loads the whole app in a browser).
+- Read `docs/HOUSE_RULES.md`, this file, then the PLAN. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
+- `npm ci --ignore-scripts`; `git fetch --unshallow origin` (the quick lane and preflight need history). Ty pulls in GitHub Desktop; never ask him to check out a commit. Never merge; never dispatch the grid.
+- Testing rule (Ty, 11-23): fix first; between fixes run only touched tests. One push per batch; before it run once typecheck, the touched tests and the quick lane. Build and boot-check only if UI or start-up changed. Never run the full selection in the container; the sandbox Mac CI is the full check, read after each push. A cancelled CI run is not a reason to run everything locally.
