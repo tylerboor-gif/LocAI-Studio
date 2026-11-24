@@ -135,7 +135,7 @@ export interface DeskRecords {
      *  handing Apple the picture to its answer (-1 when not measured: Qwen's answer comes in the conversation) */
     apple: boolean; qwen: boolean; answerMs: number };
   /** the routing decision was asked whether a turn needs the desk (one flag true); `failed`: Apple's model gave no decision */
-  'desk-decision': { none: boolean; object: boolean; desk: boolean; failed: boolean; ms: number };
+  'desk-decision': { none: boolean; object: boolean; desk: boolean; /** v6.8.8.1 C3 */ scan?: boolean; failed: boolean; ms: number };
   /** TIA outlined an object by its number */
   'desk-highlight': { number: number; /** the number exists on the desk */ known: boolean; labelled: boolean };
   /** v6.8.8 D1: a guided capture ended. Views the copy has now (the at-rest picture included; `round` and `over`: the

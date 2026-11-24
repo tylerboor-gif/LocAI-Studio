@@ -31,6 +31,7 @@
 //                                    Shape turns them into .locai/tai/scans/scan-<id>.ply and exits; the inputs are deleted.
 //                                    Only while a Desk Lab run is on, with a per-use desk-lab grant. Closing the request cancels.
 //   POST /tai/native/shape/cancel    stops the running scan; it keeps no file
+//   GET  /tai/native/shape/file      v6.8.8.1 C5: ?name=scan-<16 hex>.ply → one scratch scan's bytes, while the Desk Lab runs
 //   POST /tai/native/smoke-file      writes one file into locai-spotlight-smoke/ for the Spotlight smoke → {dir, name}
 //   POST /tai/native/look            v6.8.5.1 {source: camera|screen, deviceId?|target?, consentRef} → one still for
 //                                    Qwen: LocAI Senses writes it to the exchange directory, the launcher reads and
@@ -57,6 +58,7 @@ import { createBrowserShow } from './browser-show.mjs';
 import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES } from './browser-web.mjs';
 import { createBrowserIdle } from './browser-idle.mjs';
 import { createShapeRunner, SHAPE_DEFAULT_DECIMATE } from './shape.mjs';
+import { MAX_SHAPE_BYTES, plyHeader, sendShape } from '../tai-store/objects.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
@@ -223,12 +225,20 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/native/')) return false;
-    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') || url.pathname === '/tai/native/desk-preview' || (url.pathname === '/tai/native/desk-debug' && req.method === 'GET') || url.pathname === '/tai/native/shape/status';
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') || url.pathname === '/tai/native/desk-preview' || (url.pathname === '/tai/native/desk-debug' && req.method === 'GET') || url.pathname === '/tai/native/shape/status' || url.pathname === '/tai/native/shape/file';
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
     if (url.pathname === '/tai/native/status') { json(200, { ...status(), browserIdle: browserIdle.status() }); return true; }
     if (url.pathname === '/tai/native/shape/status') { json(200, shape.status()); return true; }
+    if (url.pathname === '/tai/native/shape/file') {
+      // v6.8.8.1 C5: the stage draws a scratch scan from here; only while a Desk Lab run is on, by name, size and header checked
+      const p = deskRuns ? shape.scratchPath?.(url.searchParams.get('name')) : null;
+      let ok = false;
+      try { ok = !!p && statSync(p).size <= MAX_SHAPE_BYTES && !!plyHeader(p); } catch { ok = false; }
+      if (!ok || !res) { json(404, { error: 'That scan is not here.', code: 'no-shape' }); return true; }
+      sendShape(res, p); return true;
+    }
     if (url.pathname === '/tai/native/browser/frame') { if (supervisor.status().apps.browser?.state === 'ready') browserIdle.touch(); const f = show.frame(); json(200, { frame: f }); return true; }
     if (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') {
       const e = show.readEvidence(url.searchParams.get('task'), url.searchParams.get('frame'));
@@ -352,7 +362,9 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         if (!SCAN_INPUT.test(String(inputs.file)) || (inputs.mask != null && !SCAN_INPUT.test(String(inputs.mask)))) { json(502, { ok: false, code: 'bad-input', error: 'LocAI Senses handed over an unexpected file.' }); return true; }
         res.on('close', () => { if (!res.writableFinished) shape.cancel(); });   // the caller went away: stop, keep nothing
         const d = Number(body?.decimate), decimate = Number.isFinite(d) && d > 0 && d <= 1 ? d : SHAPE_DEFAULT_DECIMATE;
-        const r = await shape.scan({ picture: join(dir, inputs.file), mask: inputs.mask ? join(dir, inputs.mask) : null, decimate });
+        let r = await shape.scan({ picture: join(dir, inputs.file), mask: inputs.mask ? join(dir, inputs.mask) : null, decimate });
+        // v6.8.8.1 C5: the stage takes at most MAX_SHAPE_BYTES; a larger scan is deleted here and said plainly.
+        if (r.ok && typeof r.file === 'string' && r.bytes > MAX_SHAPE_BYTES) { rmSync(shape.scratchPath?.(r.file) ?? join(dir, '.none'), { force: true }); r = { ok: false, code: 'too-large', message: `The scan was over ${MAX_SHAPE_BYTES / 1024 / 1024} MB, so it was not kept.`, bytes: r.bytes, wallMs: r.wallMs }; }
         json(200, { ...r, way, cutoutWidth: Number(inputs.width) || 0, cutoutHeight: Number(inputs.height) || 0, cutoutBytes: Number(inputs.bytes) || 0, stillWidth: Number(inputs.stillWidth) || 0, stillHeight: Number(inputs.stillHeight) || 0 });
       } finally { for (const n of files) rmSync(join(dir, n), { force: true }); }
       return true;
@@ -500,7 +512,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         line({ t: 'result', result: out.result, receipt: out.receipt });
       } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
       finally {
-        if (deskRun && --deskRuns === 0) { dropLifts(); void supervisor.invoke(app, 'objectLift', 'release', {}, { deadlineMs: 4000 }).catch(() => undefined); }   // the close-up camera never outlives the run
+        if (deskRun && --deskRuns === 0) { dropLifts(); void supervisor.invoke(app, 'objectLift', 'release', {}, { deadlineMs: 4000 }).catch(() => undefined); shape.clearScratch?.(); }   // the close-up camera never outlives the run; v6.8.8.1 C5: nor do scans that were not kept
         shield.afterCapture(shieldId);   // the capture is over: a Gallery hidden with no PIN comes back
         if (deskReplay && !deskRuns) { try { rmSync(join(await supervisor.exchangeDir(), DESK_CLIP_FILE), { force: true }); } catch { /* gone */ } }   // the replay's copy goes with it
         if (deskPreview && --deskPreviewRuns === 0) { try { const dir = await supervisor.exchangeDir(); for (const f of [DESK_PREVIEW_FILE, 'desk-preview.tmp']) rmSync(join(dir, f), { force: true }); } catch { /* gone */ } }

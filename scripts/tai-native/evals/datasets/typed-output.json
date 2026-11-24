@@ -112,7 +112,7 @@
   }
  ],
  "router": {
-  "version": 3,
+  "version": 4,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [

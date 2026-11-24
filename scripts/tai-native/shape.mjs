@@ -7,7 +7,7 @@
 // folder, 0600 files); only its name is returned.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SHARP_MODEL, SHARP_SETUP_COMMAND, scansDirFor, sharpCacheFor, sharpModelKey, sharpModelState, sharpPackageFor } from './sharp-model.mjs';
 
@@ -16,6 +16,8 @@ export const SHAPE_TIMEOUT_MS = 180000;
 /** Ty's measured run used -d 0.5 (1,179,648 → 589,824 Gaussians). Gate C sets the decimation from the probe. */
 export const SHAPE_DEFAULT_DECIMATE = 0.5;
 const OUT_LIMIT = 64 * 1024;
+/** A scan file's name, as the launcher writes it and as the stage asks for it. */
+export const SCAN_FILE = /^scan-[0-9a-f]{16}\.ply$/;
 
 /** The words for each way a scan can end without a file (Gate C shows them in TIA Activity). */
 export const SHAPE_REASONS = Object.freeze({
@@ -32,7 +34,10 @@ export function createShapeRunner({ selfRoot, exchangeDir, exePath, ensureBuilt 
 
   function status() {
     const m = modelState();
-    return { running: !!running, model: { installed: m.installed, reason: m.reason, revision: model.revision }, setupCommand: SHARP_SETUP_COMMAND, ...(m.installed ? {} : { message: SHAPE_REASONS['no-model'] }) };
+    // v6.8.8.1 C4: `compiled`: the compiled model is cached, so this scan skips the one-time compile ("about 15 seconds");
+    // without it the first scan after the setup command compiles first ("up to a minute").
+    const compiled = m.installed && existsSync(join(sharpCacheFor(selfRoot), `sharp-${sharpModelKey(model)}.mlmodelc`));
+    return { running: !!running, compiled, model: { installed: m.installed, reason: m.reason, revision: model.revision }, setupCommand: SHARP_SETUP_COMMAND, ...(m.installed ? {} : { message: SHAPE_REASONS['no-model'] }) };
   }
 
   /** Runs SHARP once. `picture` (and `mask`) are paths the caller owns and deletes. Resolves, never rejects. */
@@ -89,5 +94,17 @@ export function createShapeRunner({ selfRoot, exchangeDir, exePath, ensureBuilt 
     return { cancelled: true };
   }
 
-  return { status, scan, cancel, isRunning: () => !!running };
+  /** v6.8.8.1 C5: the Desk Lab stopped. A running scan is cancelled and every scratch scan is deleted; a kept one was
+   *  already moved into its object's folder (objects.mjs). Returns how many files went. */
+  function clearScratch() {
+    cancel();
+    let removed = 0;
+    const scans = scansDirFor(selfRoot);
+    try { for (const f of readdirSync(scans)) if (SCAN_FILE.test(f) || /^scan-[0-9a-f]{16}\.ply\.partial$/.test(f)) { rmSync(join(scans, f), { force: true }); removed++; } } catch { /* no folder yet */ }
+    return { removed };
+  }
+  /** The path of one scratch scan by its name, or null (only `scan-<16 hex>.ply`, only in `.locai/tai/scans/`). */
+  const scratchPath = (name) => (typeof name === 'string' && SCAN_FILE.test(name) ? join(scansDirFor(selfRoot), name) : null);
+
+  return { status, scan, cancel, clearScratch, scratchPath, isRunning: () => !!running };
 }

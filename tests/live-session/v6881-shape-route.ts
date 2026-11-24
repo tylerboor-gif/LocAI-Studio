@@ -22,16 +22,17 @@ const CLIENT = { 'X-LocAI-Client': 'locai-app' };
 type Seen = { job: { picture: string; mask: string | null; out: string; decimate: number }; pictureExisted: boolean; maskExisted: boolean | null; pictureBytes: number };
 
 /** A launcher over the Senses twin with a fake LocAI Shape. `state.installed` is read at every call. */
-async function launcher() {
+async function launcher(o: { /** what the fake runner writes: a real PLY header, or that and then more than the largest scan the stage takes */ ply?: 'header' | 'oversize' } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'locai-shape-route-'));
   const record = join(root, 'seen.jsonl'), exe = join(root, 'fake-shape.mjs');
   writeFileSync(exe, `#!/usr/bin/env node
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 const job = JSON.parse(readFileSync(process.argv[process.argv.indexOf('--job') + 1], 'utf8'));
 appendFileSync(${JSON.stringify(record)}, JSON.stringify({ job, pictureExisted: existsSync(job.picture), maskExisted: job.mask ? existsSync(job.mask) : null, pictureBytes: existsSync(job.picture) ? statSync(job.picture).size : 0 }) + '\\n');
 mkdirSync(dirname(job.out), { recursive: true });
-writeFileSync(job.out, 'ply\\n');
+writeFileSync(job.out, ${JSON.stringify(o.ply ? 'ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nend_header\n' : 'ply\n')} + ${JSON.stringify(o.ply ? 'abcdefghijkl' : '')});
+if (${JSON.stringify(o.ply === 'oversize')}) truncateSync(job.out, 41 * 1024 * 1024);
 console.log(JSON.stringify({ ok: true, gaussians: 1234, wallMs: 5 }));
 `, { mode: 0o755 });
   chmodSync(exe, 0o755);
@@ -46,11 +47,12 @@ console.log(JSON.stringify({ ok: true, gaussians: 1234, wallMs: 5 }));
     const r = await realFetch(`${base}${path}`, body ? { method: 'POST', headers: { ...CLIENT, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: CLIENT });
     return { status: r.status, body: await r.json() as Record<string, any> };
   };
+  const raw = async (path: string) => { const r = await realFetch(`${base}${path}`, { headers: CLIENT }); return { status: r.status, type: r.headers.get('content-type'), bytes: Buffer.from(await r.arrayBuffer()) }; };
   const seen = (): Seen[] => (existsSync(record) ? readFileSync(record, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
   const exchange = async () => resolve(await services.supervisor.exchangeDir());
   const inputsLeft = async () => readdirSync(await exchange()).filter(n => /^scan-.*\.png$/.test(n));
   const scansDir = join(root, '.locai', 'tai', 'scans');
-  return { services, call, seen, exchange, inputsLeft, state, root, scansDir, async close() { setNativeTransportForTests(null); await services.shutdown(); await new Promise<void>(r => server.close(() => r())); rmSync(root, { recursive: true, force: true }); } };
+  return { services, call, raw, seen, exchange, inputsLeft, state, root, scansDir, async close() { setNativeTransportForTests(null); await services.shutdown(); await new Promise<void>(r => server.close(() => r())); rmSync(root, { recursive: true, force: true }); } };
 }
 const grant = async () => (await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' })).consentRef;
 /** A Desk Lab run on the fixture webcam with the fixture work area: its objects as they are reported. */
@@ -145,6 +147,48 @@ await provesAsync({ ...C, id: 'v6881.shape.scan_needs_a_grant_and_an_object_with
     assert.equal(L.seen().length, 0, 'the runner never started'); assert.deepEqual(await L.inputsLeft(), []);
     const bad = await L.call('/tai/native/shape/scan', { object: 'x', consentRef: await grant() });
     assert.deepEqual([bad.status, bad.body.code], [400, 'invalid']);
+  } finally { await run.stop(); await L.close(); }
+});
+
+/* v6.8.8.1 C5: a scratch scan is served to the stage only while a Desk Lab run is on, by name, size and header; a scan over
+   the largest the stage takes is deleted and answered too-large; and the scratch scans go when the last run ends. */
+await provesAsync({ ...C, id: 'v6881.c5.a_scratch_scan_is_served_only_while_a_desk_lab_run_is_on_and_goes_when_it_ends', sourceRef: 'GET /tai/native/shape/file?name= → shape.scratchPath, plyHeader, MAX_SHAPE_BYTES; last desk run ends → shape.clearScratch()' }, async () => {
+  const L = await launcher({ ply: 'header' });
+  const run = track();
+  try {
+    await until(() => run.objects.some(o => o.picture && typeof o.id === 'number'), 'an object with a picture');
+    const obj = run.objects.find(o => o.picture)!;
+    const r = await L.call('/tai/native/shape/scan', { object: obj.id, way: 'context', consentRef: await grant() });
+    assert.equal(r.body.ok, true, JSON.stringify(r.body));
+    const name = r.body.file as string, onDisk = readFileSync(join(L.scansDir, name));
+    // while the run is on: the file's bytes, nothing else
+    const f = await L.raw(`/tai/native/shape/file?name=${name}`);
+    assert.equal(f.status, 200); assert.equal(f.type, 'application/octet-stream'); assert.deepEqual(f.bytes, onDisk, 'the scan’s own bytes');
+    for (const q of ['name=../scan-0123456789abcdef.ply', 'name=scan-0123456789abcdef.ply', 'name=other.ply', `name=${name}/..`, 'name=', '']) { const x = await L.raw(`/tai/native/shape/file${q ? `?${q}` : ''}`); assert.equal(x.status, 404, q || '(no name)'); }
+    writeFileSync(join(L.scansDir, 'scan-00000000000000aa.ply'), 'not a ply at all');
+    assert.equal((await L.raw('/tai/native/shape/file?name=scan-00000000000000aa.ply')).status, 404, 'a file with no PLY header is not served');
+    // the run ends: the scratch scans are deleted, and nothing is served
+    await run.stop();
+    await until(() => readdirSync(L.scansDir).filter(n => /^scan-[0-9a-f]{16}\.ply$/.test(n)).length === 0, 'the scratch scans are deleted');
+    assert.equal((await L.raw(`/tai/native/shape/file?name=${name}`)).status, 404);
+    // with no run at all, a scan that is on disk is still not served (put one back by hand)
+    writeFileSync(join(L.scansDir, name), onDisk);
+    const off = await L.raw(`/tai/native/shape/file?name=${name}`);
+    assert.equal(off.status, 404, 'no Desk Lab run, no file'); assert.equal(off.bytes.includes(onDisk.subarray(0, 12)), false, 'and none of its bytes');
+  } finally { await run.stop(); await L.close(); }
+});
+
+await provesAsync({ ...C, id: 'v6881.c5.a_scan_over_the_largest_the_stage_takes_is_deleted_and_answered_too_large', sourceRef: 'POST /tai/native/shape/scan: r.bytes > MAX_SHAPE_BYTES → rmSync + code too-large' }, async () => {
+  const L = await launcher({ ply: 'oversize' });
+  const run = track();
+  try {
+    await until(() => run.objects.some(o => o.picture && typeof o.id === 'number'), 'an object with a picture');
+    const obj = run.objects.find(o => o.picture)!;
+    const r = await L.call('/tai/native/shape/scan', { object: obj.id, way: 'context', consentRef: await grant() });
+    assert.equal(r.body.ok, false); assert.equal(r.body.code, 'too-large'); assert.equal(typeof r.body.message, 'string'); assert.ok(!r.body.file, 'no file name is handed back');
+    assert.equal(L.seen().length, 1, 'the runner did run');
+    assert.deepEqual(readdirSync(L.scansDir).filter(n => n.endsWith('.ply')), [], 'the oversize file was deleted');
+    assert.deepEqual(await L.inputsLeft(), [], 'the inputs are gone too');
   } finally { await run.stop(); await L.close(); }
 });
 

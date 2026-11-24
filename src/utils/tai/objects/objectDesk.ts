@@ -5,7 +5,7 @@
 // It remembers which copy on the stage came from which kept object, so "forget this object" deletes the right one.
 import { pngDataUri } from '../senses/objectLift';
 import { turntableViews, type Replica, type ReplicaStage } from '../senses/replicaStage';
-import { clearKeptObjects, deleteKeptObject, findKeptObject, fitKeptViews, getKeptObject, keepObject, listKeptObjects, updateKeptObject, type KeptObjectMeta } from './keptObjects';
+import { attachKeptShape, clearKeptObjects, deleteKeptObject, findKeptObject, fitKeptViews, getKeptObject, keepObject, listKeptObjects, updateKeptObject, type KeptObjectMeta } from './keptObjects';
 import { objectIntentOf } from './objectIntents';
 
 export const SHELF_FULL_LINE = 'The shelf is full. Push one away to make room, then put it on the stage again.';
@@ -45,13 +45,21 @@ export class KeptDesk {
     const rep = this.replicas().find(r => r.id === replicaId);
     if (!rep) return { ok: false, error: 'That copy isn’t on the stage any more.' };
     const had = this.st.kept[replicaId];
+    // v6.8.8.1 C5: scanned after it was kept: Keep now moves the scan into the kept object's folder
+    const scan = rep.shape?.phase === 'ready' && rep.shape.scan ? { file: rep.shape.scan, scannedAt: rep.shape.scannedAt } : null;
+    if (had && scan) {
+      this.set({ keeping: replicaId, keepError: { ...this.st.keepError, [replicaId]: '' } });
+      try { await attachKeptShape(had.id, scan); this.stage.shapeKept(replicaId, had.id); this.set({ keeping: null }); if (this.st.objects) void this.refresh(); return { ok: true, id: had.id, name: had.name, already: false, defaulted: false }; }
+      catch (e) { this.set({ keeping: null, keepError: { ...this.st.keepError, [replicaId]: errWords(e) } }); return { ok: false, error: errWords(e) }; }
+    }
     if (had) return { ok: true, id: had.id, name: had.name, already: true, defaulted: false };
     const typed = name?.replace(/\s+/g, ' ').trim(), chosen = typed || rep.name || defaultObjectName(), defaulted = !typed && !rep.name;
     this.set({ keeping: replicaId, keepError: { ...this.st.keepError, [replicaId]: '' } });
     try {
       // v6.8.8 D1: a kept object keeps its turntable, within the cap (fitKeptViews says what is dropped first)
       const fit = fitKeptViews(rep.front.png.length, turntableViews(rep));
-      const object = await keepObject({ name: chosen, notes: rep.notes ?? '', front: png(rep.front.png), views: fit.views.map(v => ({ png: png(v.png), over: v.over })) });
+      const object = await keepObject({ name: chosen, notes: rep.notes ?? '', front: png(rep.front.png), views: fit.views.map(v => ({ png: png(v.png), over: v.over })), shape: scan });
+      if (scan) this.stage.shapeKept(replicaId, object.id);   // the file moved on the Mac: the stage draws it from the kept object
       if (fit.dropped) this.set({ line: `Kept with ${1 + fit.views.length} of its ${1 + fit.views.length + fit.dropped} views: the rest were over the size limit for one object.` });
       this.set({ keeping: null, kept: { ...this.st.kept, [replicaId]: { id: object.id, name: object.name } } });
       if (rep.name !== object.name) this.stage.setName(replicaId, object.name);
@@ -99,7 +107,9 @@ export class KeptDesk {
     catch (e) { this.set({ line: `Couldn’t get it: ${errWords(e)}` }); return { outcome: 'failed', name: null, error: errWords(e) }; }
     if (!got) { this.set({ line: 'That object isn’t kept any more.' }); void this.refresh(); return { outcome: 'gone', name: null }; }
     const views = await Promise.all(got.views.map(async v => ({ png: await bytes(v.png), over: v.over })));
-    const replicaId = this.stage.addReplica({ front: await bytes(got.front), back: got.back ? await bytes(got.back) : null, views, name: got.object.name, notes: got.object.notes || null, width: got.object.front.width, height: got.object.front.height });
+    const sh = got.object.shape;
+    const replicaId = this.stage.addReplica({ front: await bytes(got.front), back: got.back ? await bytes(got.back) : null, views, name: got.object.name, notes: got.object.notes || null, width: got.object.front.width, height: got.object.front.height,
+      ...(sh ? { shape: { kept: got.object.id, bytes: sh.bytes, gaussians: sh.gaussians, scannedAt: sh.scannedAt } } : {}) });   // v6.8.8.1 C5
     if (!replicaId) { this.set({ line: SHELF_FULL_LINE }); return { outcome: 'shelf-full', name: got.object.name }; }
     this.set({ line: `${q(got.object.name)} is on the stage.`, kept: { ...this.st.kept, [replicaId]: { id: got.object.id, name: got.object.name } } });
     return { outcome: 'placed', name: got.object.name };

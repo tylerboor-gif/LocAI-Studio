@@ -29,6 +29,11 @@
 //             the kept views (the first is its front) and put on the stage with its turntable; with none kept there is
 //             no copy and the preview says why. `discard` (the ✕ on the preview, Escape) ends a capture keeping
 //             nothing, or lets the copy on the stage go. A copy lifted by pointing keeps its one picture.
+//   Scan      v6.8.8.1 Gate C (`scan`): a 3D copy of a lifted copy, made on this Mac by SHARP from the object's at-rest
+//             picture (way b, deskScan.ts). While it runs the copy's `shape` is `scanning` (the preview sweeps and says
+//             SCAN_LINE); it becomes `ready` only once the launcher answered with the file, so nothing says a scan is
+//             done before the file exists. `cancelScan` (the ✕, Escape) kills it, keeps no file, and the copy stays a
+//             photo. A captured or kept copy has no at-rest picture: SET_IT_DOWN. Scratch scans go when the run stops.
 // Seam for keeping objects: `expandedReplica()` (front and back PNG bytes, name, notes) and `addReplica()`.
 import { noteReplacingCause } from '../floor/replySpeaking';
 import { confirmLook, discardCapture, discardLook, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
@@ -38,6 +43,8 @@ import { SWITCH_OFF_LINE, deskSeeAllowed } from './deskSense';
 import { ReplicaGestureTracker, type HandsFrame, type ReplicaEvent, type ReplicaMode, type ReplicaReading } from './replicaGestures';
 import type { DeskRecords, DeskSideReason } from './deskProtocol';
 import { SHELF, SHELF_ROWS } from './replicaShelf';
+import { SCAN_CANCELLED, SET_IT_DOWN, SHARP_TILT_DEG, runDeskScan, scanStatus, type ScanOutcome, type ScanStatus } from './deskScan';
+import { clampOrientation } from './shapeOrientation';
 
 /** As many as the shelf has slots (replicaShelf.ts). */
 export const SHELF_MAX = SHELF_ROWS;
@@ -146,7 +153,16 @@ export interface Replica {
   /** the desk object it is a copy of (its number tag); null for one captured from the hand or put back from keeping */ objectNumber: number | null;
   /** v6.8.8 D1R: which of this run's captures made it (from 1); absent for any other copy */ captureNumber?: number;
   /** its still came from the close-up camera (the iPhone): that picture is the inset while it is enlarged */ closeUp: boolean;
+  /** v6.8.8.1 Gate C: desk memory's id for the object's picture at rest (what a scan reads); absent when it has none */ pictureId?: number | null;
+  /** v6.8.8.1 Gate C: its 3D copy, while scanning or once made */ shape?: ReplicaShape;
 }
+/** v6.8.8.1 Gate D: a 3D copy's orientation in degrees (yaw left/right, pitch up/down, roll in the picture's plane). */
+export interface Orientation { yaw: number; pitch: number; roll: number }
+/** v6.8.8.1 Gate C: a copy's 3D copy. `scanning`: a scan of it is running (`first`: the model compiles this time).
+ *  `ready`: the file exists: a scratch scan (`scan`, its name) or a kept object's shape (`kept`, the object's id). */
+export type ReplicaShape =
+  | { phase: 'scanning'; first: boolean; since: number }
+  | { phase: 'ready'; scan: string | null; kept: string | null; bytes: number; gaussians: number; scannedAt: number; sourceView: 'at-rest'; orientation: Orientation };
 export interface ReplicaMoment { id: string; box: LiftBox; side: 'front' | 'back'; at: number }
 export interface ReplicaState {
   /** the replica on the stage (the one the hands act on), or null */
@@ -173,7 +189,7 @@ export type LiftVia = 'pickup' | 'point-hold' | 'button';
 export type LiftOutcome = 'lifted' | 'nothing' | 'busy';
 /** What the Desk Lab hands over so TIA can look: the conversation's own "say this" and whether she can look right now. */
 export interface ReplicaTai { /** null when TIA can look now; otherwise one plain line saying why not */ unavailable(): string | null; ask(text: string): Promise<unknown> | void }
-type RecordName = keyof DeskRecords | 'replica-standby' | 'replica-look';
+type RecordName = keyof DeskRecords | 'replica-standby' | 'replica-look' | 'desk-orient';
 export interface ReplicaStageDeps {
   lift?: typeof liftKnownObject; standby?: typeof liftStandby; release?: typeof liftRelease; look?: typeof liftLook;
   show?: typeof showCapture; confirm?: typeof confirmLook; discard?: typeof discardLook;
@@ -192,6 +208,9 @@ export interface ReplicaStageDeps {
   capture?: (on: boolean) => Promise<{ object?: number } | null | undefined | void> | void;
   /** D1 correction: a capture's step began: its prompt, once (the Desk Lab speaks it when a voice session is on). */
   say?: (text: string, step: CaptureStep) => void;
+  /** v6.8.8.1 Gate C: one scan (deskScan.ts runDeskScan) and what the launcher says about SHARP (scanStatus). */
+  scan?: (o: { pictureId: number; name: string }, signal: AbortSignal) => Promise<ScanOutcome>;
+  scanStatus?: () => Promise<ScanStatus>;
 }
 
 const EMPTY: ReplicaState = { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null, shelfHover: null, capture: null, captured: null, live: false, note: null };
@@ -246,6 +265,8 @@ export class ReplicaStage {
   private gen = 0;
   private grab: { at: number; shape: 'pinch' | 'fist'; held: number; missed: number; seen: Set<string> } | null = null;
   private hoverAt = -Infinity;
+  /** v6.8.8.1 Gate C: the scan running (one at a time), by the copy it belongs to */
+  private scanning: { id: string; ac: AbortController } | null = null;
   /** Where the acting hand is, as shown (the small hand cursor); read by the renderer every frame, never React state. */
   cursor: ReplicaReading['cursor'] = null;
   private record(event: RecordName, metrics: Record<string, number | boolean>) { try { this.deps.record?.(event, metrics); } catch { /* a record never breaks the stage */ } }
@@ -286,6 +307,7 @@ export class ReplicaStage {
   /** The run stopped: the close-up camera is released and every replica goes (nothing was saved). */
   clear() {
     this.endCapture('stopped');
+    this.cancelScan();
     this.gen++; this.deskCamera = null; this.wantStandby = false;
     if (this.st.closeUp) void (this.deps.release ?? liftRelease)();
     this.dropLook(); this.unsubLook?.(); this.unsubLook = null;
@@ -317,7 +339,7 @@ export class ReplicaStage {
     const side: ReplicaSide = { png: r.png, dataUri: r.dataUri, width: r.width, height: r.height, sha256: r.sha256 };
     const box = opts.mirror ? { ...o.box, x: 1 - o.box.x - o.box.w } : o.box, current = this.st.stage;
     if (this.st.expanded) this.collapse();
-    const rep: Replica = { id: `replica-${++ids}`, front: side, showing: 'front', sides: [], sideIndex: 0, over: [], overIndex: 0, liftedBy: via, mirrored: false, x: clamp(box.x + box.w / 2), y: clamp(box.y + box.h / 2), scale: 1, rotation: 0, name: o.name, notes: null, callouts: [], look: { phase: 'none' }, origin: 'lift', liftedAt: this.now(), closeUp: false, objectNumber: o.number };
+    const rep: Replica = { id: `replica-${++ids}`, front: side, showing: 'front', sides: [], sideIndex: 0, over: [], overIndex: 0, liftedBy: via, mirrored: false, x: clamp(box.x + box.w / 2), y: clamp(box.y + box.h / 2), scale: 1, rotation: 0, name: o.name, notes: null, callouts: [], look: { phase: 'none' }, origin: 'lift', liftedAt: this.now(), closeUp: false, objectNumber: o.number, pictureId: o.pictureId };
     this.set({ stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, loupe: null });
     this.moment(rep.id, box, 'front'); this.deps.cue?.();
     return done(r, 'lifted', { line: null });
@@ -388,6 +410,11 @@ export class ReplicaStage {
     if (!rep) return;
     if (e.type === 'move') { if (!this.st.expanded) this.patchReplica(rep.id, { x: clamp(rep.x + e.dx), y: clamp(rep.y + e.dy) }); }
     else if (e.type === 'step') this.step(rep, e.dir, by, true);
+    else if (e.type === 'rotate' && rep.shape?.phase === 'ready') {
+      // v6.8.8.1 D2: a 3D copy turns in 3D: one hand's twist is yaw, a turn of both hands is roll (pitch is ticker-only).
+      // At the limit a hand turn stops there; it never wraps.
+      this.setOrientation(rep.id, o => e.twoHands ? { ...o, roll: o.roll + e.degrees } : { ...o, yaw: o.yaw + e.degrees }, 'hand');
+    }
     else if (e.type === 'rotate') {
       // The turntable: with more than one view in the set showing, turning steps through them (TURN_STEP_DEG a view);
       // a copy with one view turns in the plane, as it always did.
@@ -398,6 +425,7 @@ export class ReplicaStage {
     }
     else if (e.type === 'scale') this.resize(rep, rep.scale * e.factor);
     else if (e.type === 'loupe') this.set({ loupe: e.on ? { x: this.st.expanded ? 0.5 : rep.x, y: this.st.expanded ? 0.5 : rep.y, u: 0.5, v: 0.5 } : null });
+    else if (e.type === 'flip' && rep.shape?.phase === 'ready') { /* v6.8.8.1 D2: a 3D copy has no back to show: no flip, no turn over */ }
     else if (e.type === 'flip') {   // the turned-over set and back; with none, the picture's mirror image stands in for the other side
       this.turnCarry = 0;
       if (this.st.captured) this.set({ captured: null });
@@ -469,6 +497,7 @@ export class ReplicaStage {
     this.set({ stage: rep, shelf: this.st.stage ? [...rest, this.st.stage] : rest, loupe: null, line: null, shelfHover: null });
   }
   dismiss(id: string) {
+    if (this.scanning?.id === id) this.cancelScan();
     if (this.st.stage?.id === id) { if (this.st.expanded) this.collapse(); this.set({ stage: null, loupe: null, moment: null, inset: null, line: null, captured: null }); }
     else this.set({ shelf: this.st.shelf.filter(r => r.id !== id) });
   }
@@ -489,6 +518,70 @@ export class ReplicaStage {
     if (rep) this.patchReplica(rep.id, { scale: 1, ...(rep.look.phase === 'looking' ? { look: { phase: 'none' as const } } : {}) });
   }
   private side(rep: Replica) { return shownSide(rep); }
+
+  /* ── scan (v6.8.8.1 Gate C) ── */
+  /** Is a scan running (on any copy)? */
+  get scanRunning(): boolean { return !!this.scanning; }
+  /** Scan a copy (the one on the stage unless `id` names one on the shelf). One at a time. Resolves when it ends:
+   *  `ready` (the file exists), `failed` (the copy's line says why, in plain words), `cancelled`, or `nothing` (no copy,
+   *  or it has no picture at rest) / `busy` (a scan is running). */
+  async scan(id?: string): Promise<'ready' | 'failed' | 'cancelled' | 'nothing' | 'busy'> {
+    const rep = id ? [this.st.stage, ...this.st.shelf].find(r => r?.id === id) ?? null : this.st.stage;
+    if (!rep) return 'nothing';
+    if (this.scanning) { this.set({ line: 'A scan is running. Wait for it, or press ✕ to cancel it.' }); return 'busy'; }
+    if (rep.origin !== 'lift' || rep.pictureId == null) { this.set({ line: SET_IT_DOWN }); return 'nothing'; }
+    const gen = this.gen, ac = new AbortController(), name = rep.name ?? (rep.objectNumber != null ? `object ${rep.objectNumber}` : 'the object');
+    this.scanning = { id: rep.id, ac };
+    const before = rep.shape;
+    this.patchReplica(rep.id, { shape: { phase: 'scanning', first: false, since: this.now() } });
+    this.set({ line: null });
+    // the status line says how long: the first scan after the setup command compiles the model (up to a minute)
+    void (this.deps.scanStatus ?? scanStatus)().then(st => { if (this.scanning?.ac === ac && !st.compiled && st.installed) this.patchReplica(rep.id, { shape: { phase: 'scanning', first: true, since: this.now() } }); }).catch(() => undefined);
+    let r: ScanOutcome;
+    try { r = await (this.deps.scan ?? runDeskScan)({ pictureId: rep.pictureId, name }, ac.signal); }
+    catch { r = { ok: false, code: 'runner-failed', reason: 'The scanner failed.' }; }
+    if (this.scanning?.ac === ac) this.scanning = null;
+    if (gen !== this.gen) return 'cancelled';
+    const still = [this.st.stage, ...this.st.shelf].some(x => x?.id === rep.id);
+    if (!still) return ac.signal.aborted ? 'cancelled' : r.ok ? 'ready' : 'failed';
+    if (r.ok && !ac.signal.aborted) {
+      this.patchReplica(rep.id, { shape: { phase: 'ready', scan: r.file, kept: null, bytes: r.bytes, gaussians: r.gaussians, scannedAt: r.scannedAt, sourceView: 'at-rest', orientation: before?.phase === 'ready' ? before.orientation : { yaw: 0, pitch: 0, roll: 0 } } });
+      return 'ready';
+    }
+    // not made: the copy stays as it was (a photo, or the 3D copy it already had)
+    this.patchReplica(rep.id, { shape: before?.phase === 'ready' ? before : undefined });
+    const cancelled = ac.signal.aborted || (!r.ok && r.code === 'cancelled');
+    this.set({ line: cancelled ? SCAN_CANCELLED : !r.ok && (r.code === 'no-picture' || r.code === 'no-context') ? SET_IT_DOWN : `Scan didn’t finish: ${r.ok ? 'it was cancelled.' : r.reason}` });
+    return cancelled ? 'cancelled' : 'failed';
+  }
+  /** Cancel the running scan: the scanner is killed and no file is kept. False when none was running. */
+  cancelScan(): boolean {
+    const s = this.scanning;
+    if (!s) return false;
+    this.scanning = null; s.ac.abort();
+    return true;
+  }
+  /** v6.8.8.1 D2: the one way a 3D copy's orientation changes. Every input (a ticker, the mouse, the arrow keys, a hand
+   *  turn) comes through here and is clamped by clampOrientation: yaw and pitch within ±SHARP_TILT_DEG, roll free. The
+   *  tickers and the 3D layer only read the result. Returns the orientation now (null: no such 3D copy). */
+  setOrientation(id: string, change: Partial<Orientation> | ((o: Orientation) => Orientation), by: 'ticker' | 'hand' | 'key' | 'mouse' = 'ticker'): Orientation | null {
+    const rep = [this.st.stage, ...this.st.shelf].find(r => r?.id === id), sh = rep?.shape;
+    if (!rep || sh?.phase !== 'ready') return null;
+    const next = clampOrientation(typeof change === 'function' ? change(sh.orientation) : { ...sh.orientation, ...change });
+    const o = sh.orientation;
+    if (next.yaw !== o.yaw || next.pitch !== o.pitch || next.roll !== o.roll) {
+      this.patchReplica(id, { shape: { ...sh, orientation: next } });
+      if (!this.orientedBy.has(`${id}:${by}`)) {   // one row per copy and kind of input (numbers only)
+        this.orientedBy.add(`${id}:${by}`); this.record('desk-orient', { byTicker: by === 'ticker', byHand: by === 'hand', byKey: by === 'key', byMouse: by === 'mouse', yaw: next.yaw, pitch: next.pitch, roll: next.roll, atLimit: Math.abs(next.yaw) >= SHARP_TILT_DEG || Math.abs(next.pitch) >= SHARP_TILT_DEG }); }
+    }
+    return next;
+  }
+  private orientedBy = new Set<string>();
+  /** Keeping moved this copy's scan into its kept object (objects.mjs): it is drawn from there from now on. */
+  shapeKept(id: string, objectId: string) {
+    const rep = [this.st.stage, ...this.st.shelf].find(r => r?.id === id), sh = rep?.shape;
+    if (sh?.phase === 'ready') this.patchReplica(id, { shape: { ...sh, scan: null, kept: objectId } });
+  }
 
   /* ── capture from the hand (v6.8.8 D1R) ── */
   /** Start a capture of what Ty is holding. Nothing has to be selected, lifted or enlarged: it is tied to no desk object
@@ -581,6 +674,7 @@ export class ReplicaStage {
     if (this.st.capture) { this.endCapture('discarded'); return true; }
     const rep = this.st.stage;
     if (!rep) return false;
+    if (this.scanning?.id === rep.id) return this.cancelScan();   // v6.8.8.1 C4: the ✕ or Escape cancels a scan; the copy stays a photo
     this.dismiss(rep.id);
     return true;
   }
@@ -691,23 +785,25 @@ export class ReplicaStage {
 
   /* ── the seam for keeping objects (Gate 6) ── */
   /** The enlarged replica as something that can be kept: its cut-out (and other side), TIA's name for it and her notes. */
-  expandedReplica(): { id: string; front: Uint8Array; views: Array<{ png: Uint8Array; over: boolean }>; name: string | null; notes: string | null } | null {
+  expandedReplica(): { id: string; front: Uint8Array; views: Array<{ png: Uint8Array; over: boolean }>; name: string | null; notes: string | null; shape: ReplicaShape | null } | null {
     const r = this.st.stage;
-    return r ? { id: r.id, front: r.front.png, views: turntableViews(r), name: r.name, notes: r.notes } : null;
+    return r ? { id: r.id, front: r.front.png, views: turntableViews(r), name: r.name, notes: r.notes, shape: r.shape ?? null } : null;
   }
   /** The name a copy was kept under (Gate 6): the stage shows it and "keep ⟨name⟩" / "show me my ⟨name⟩" use it. */
   setName(id: string, name: string) { if ([this.st.stage, ...this.st.shelf].some(r => r?.id === id)) this.patchReplica(id, { name }); }
   /** Put a kept object on the stage (PNG bytes with transparency), with its turntable: `views` in capture order, each
    *  in the round or the turned-over set (`back`: an object kept before the turntable had one other side; it is the
    *  first of the turned-over set). The replica there, if any, moves to the shelf. Returns its id, or null when the shelf is full. */
-  addReplica(o: { front: Uint8Array; back?: Uint8Array | null; views?: Array<{ png: Uint8Array; over: boolean }>; name?: string | null; notes?: string | null; width?: number; height?: number }): string | null {
+  addReplica(o: { front: Uint8Array; back?: Uint8Array | null; views?: Array<{ png: Uint8Array; over: boolean }>; name?: string | null; notes?: string | null; width?: number; height?: number;
+    /** v6.8.8.1 C5: the kept object's 3D copy (its id names the file the stage draws) */ shape?: { kept: string; bytes: number; gaussians: number; scannedAt: number } | null }): string | null {
     const current = this.st.stage;
     if (current && this.st.shelf.length >= SHELF_MAX) { this.set({ line: SHELF_FULL }); return null; }
     if (this.st.expanded) this.collapse();
     const size = pngSize(o.front), side = (png: Uint8Array): ReplicaSide => { const s = pngSize(png); return { png, dataUri: pngDataUri(png), width: s.width, height: s.height, sha256: null }; };
     const rep: Replica = { id: `replica-${++ids}`, front: { ...side(o.front), width: o.width ?? size.width, height: o.height ?? size.height }, showing: 'front', sides: (o.views ?? []).filter(v => !v.over).slice(0, ROUND_MAX).map(v => side(v.png)), sideIndex: 0,
       over: [...(o.back ? [o.back] : []), ...(o.views ?? []).filter(v => v.over).map(v => v.png)].slice(0, OVER_MAX).map(side), overIndex: 0, liftedBy: null, mirrored: false, x: 0.5, y: 0.5, scale: 1, rotation: 0,
-      name: o.name ?? null, notes: o.notes ?? null, callouts: [], look: { phase: 'none' }, origin: 'kept', liftedAt: this.now(), closeUp: false, objectNumber: null };
+      name: o.name ?? null, notes: o.notes ?? null, callouts: [], look: { phase: 'none' }, origin: 'kept', liftedAt: this.now(), closeUp: false, objectNumber: null,
+      ...(o.shape ? { shape: { phase: 'ready' as const, scan: null, kept: o.shape.kept, bytes: o.shape.bytes, gaussians: o.shape.gaussians, scannedAt: o.shape.scannedAt, sourceView: 'at-rest' as const, orientation: { yaw: 0, pitch: 0, roll: 0 } } } : {}) };
     this.set({ stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, loupe: null, line: null });
     return rep.id;
   }

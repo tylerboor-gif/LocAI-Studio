@@ -49,7 +49,7 @@ export async function askApplePicture(prompt: string, image: PictureImage, signa
  *  within Apple's bound. A picture the bridge carries in one request goes as askApplePicture sends it; a larger one is
  *  handed over through LocAI's exchange directory on this Mac (`/tai/native/exchange`, the bridge's route for large
  *  data), which LocAI Senses reads once and deletes at once, and the launcher deletes when the call ends. Nothing is kept.
- *  The Desk Lab's hand-over keeps askApplePicture unchanged. */
+ *  v6.8.8.1 C1: the Desk Lab's no-conversation hand-over (deskLook.ts appleLook) uses this same rule. */
 export async function askApplePictureAnySize(prompt: string, image: PictureImage, signal?: AbortSignal): Promise<ApplePictureOutcome> {
   if (bytesOfBase64(image.base64) <= INLINE_MAX_PICTURE_BYTES) return askApplePicture(prompt, image, signal);
   return askAppleWith(prompt, async () => {

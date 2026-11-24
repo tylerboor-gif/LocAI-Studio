@@ -43,6 +43,7 @@ import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue } from './tai-store/noticer.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
+import { scansDirFor } from './tai-native/sharp-model.mjs';
 import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
@@ -231,7 +232,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.7.3 D8 — objects Ty keeps from the Desk Lab (cut-out, other side, name, TAI's notes, date), on the Mac only. */
   let objects = null;
   const objectsDir = () => envValue('LOCAI_TAI_OBJECTS_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-objects-')) : objectsDirFor(selfRoot));
-  const objectStore = () => (objects ??= createObjectStore({ dir: objectsDir(), now }));
+  const objectStore = () => (objects ??= createObjectStore({ dir: objectsDir(), now, scansDir: scansDirFor(selfRoot) }));   // v6.8.8.1 C5: Keep moves a scan from here
   let notice = null;
   // v6.8.7.4 (the close, Ty's answer 5): noticing runs on Apple's on-device model, so it waits only under critical pressure.
   const noticeQueue = () => (notice ??= createNoticeQueue({ decide: noticeDecide, store: memoryStore(), now, log, idleMs: Number(envValue('LOCAI_TAI_NOTICE_IDLE_MS')) || 20_000, held: () => standing.governor.heldNow('apple') }));
@@ -1011,7 +1012,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/retired/')) return backgroundRetired.handle(url, req, json);
     if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
     if (url.pathname === '/tai/knowing/embed') return knowingEmbed(req, json);
-    if (url.pathname.startsWith('/tai/objects/')) { try { return await objectStore().handle(url, req, json); } catch (e) { json(503, { error: `Kept objects are unavailable: ${e.message}`, code: 'objects-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/objects/')) { try { return await objectStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Kept objects are unavailable: ${e.message}`, code: 'objects-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/store/')) { try { return await taiStore().handle(url, req, json); } catch (e) { json(503, { error: `TIA's store is unavailable: ${e.message}`, code: 'store-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);

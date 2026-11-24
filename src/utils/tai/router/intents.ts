@@ -3,8 +3,10 @@
 import { PERSONA_RECORD } from '../personaRecord';
 /* v6.8.8 P1b (item 2): version 2. The needs_fresh_information description changed (below), so decisions and benchmark
    results are not comparable with version 1. v6.8.8 Gate A2: version 3. The instructions name her "Tia" (A2-2) and the
-   schema gains about_ty (A2-3); the check-up's routing datasets carry the same router. */
-export const ROUTER_VERSION = 3;
+   schema gains about_ty (A2-3); the check-up's routing datasets carry the same router. v6.8.8.1 C3: version 4. The desk
+   field gains one choice, `scan` (with the desk off the schema and the instructions are unchanged); both routing
+   datasets carry version 4. */
+export const ROUTER_VERSION = 4;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -85,12 +87,12 @@ export function decisionPrompt(message: string, exchange?: DecisionExchange | nu
 /* v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and Ty lets TAI see the desk, the same decision gains
  * one field, and its instructions carry the desk's fact (senses/deskSense.ts deskFactLine). With the desk off the
  * schema and the instructions are exactly the ones above. */
-export const DESK_LOOK_FIELD = Object.freeze({ name: 'needs_desk_look', kind: 'enum', choices: ['none', 'object', 'desk'],
-  description: 'Does answering need a picture from the desk camera? object: the message is about the one object Ty is pointing at or holding. desk: it is about the things on the desk in general (which one, where, where to start, what is there). none: anything else, including questions the desk has nothing to do with.' } as const);
+export const DESK_LOOK_FIELD = Object.freeze({ name: 'needs_desk_look', kind: 'enum', choices: ['none', 'object', 'desk', 'scan'],
+  description: 'Does answering need a picture from the desk camera? object: the message is about the one object Ty is pointing at or holding. desk: it is about the things on the desk in general (which one, where, where to start, what is there). scan: Ty asks TIA to scan the object he is pointing at or holding, or the copy on the stage, to make a 3D copy of it. none: anything else, including questions the desk has nothing to do with.' } as const);
 export const DESK_ROUTER_SCHEMA = Object.freeze({ name: ROUTER_SCHEMA.name, fields: [...ROUTER_SCHEMA.fields, DESK_LOOK_FIELD] } as const);
 export const deskRouterInstructions = (factLine: string) => `${ROUTER_INSTRUCTIONS} ${factLine} Set needs_desk_look to "none" unless the message is about those objects or the desk.`;
-/** The desk field of a typed decision: one of its three choices, or none for anything else. */
-export function deskLookOf(values: unknown): 'none' | 'object' | 'desk' { const v = (values as Record<string, unknown> | null)?.needs_desk_look; return v === 'object' || v === 'desk' ? v : 'none'; }
+/** The desk field of a typed decision: one of its four choices, or none for anything else. */
+export function deskLookOf(values: unknown): 'none' | 'object' | 'desk' | 'scan' { const v = (values as Record<string, unknown> | null)?.needs_desk_look; return v === 'object' || v === 'desk' || v === 'scan' ? v : 'none'; }
 
 /* v6.8.7.5 Gate 8 (TAI at the controls): while the Hub's engine is registered with TAI, the same decision gains one
  * field, `work_size`: is this message answered in the conversation, or is it real work for the Hub's crew? It is judged

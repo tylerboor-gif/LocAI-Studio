@@ -213,6 +213,7 @@ export class DeskWatch {
   private async lift(o: DeskObject, via: LiftVia, mirror: boolean, since: number) {
     const outcome = await this.deps.stage.liftObject({ number: o.number, pictureId: o.picture ? o.pictureId : null, box: o.box, name: o.name }, via, { mirror, since });
     if (outcome === 'lifted') this.set({ selected: null, ring: null });
+    return outcome;
   }
   private async pointAt(x: number, y: number, avoid: [number, number] | null, now: number) {
     if (this.asking) return;
@@ -245,6 +246,17 @@ export class DeskWatch {
   selectByTag(number: number) { const f = this.flow(); if (f === 'watching' || f === 'selected') this.select(number, 'tag', 0); }
   /** The Lift button on the selected object's tag. */
   liftSelected(mirror: boolean) { const o = this.st.selected != null ? this.inv.get(this.st.selected) : null; if (o) void this.lift(o, 'button', mirror, this.now()); }
+  /** v6.8.8.1 C2: Scan on an object (the selected one unless `number` names another resting one): its copy lifts exactly
+   *  as Lift lifts it, then that copy is scanned. 'nothing' when there is no such object or no copy could lift. */
+  async scanObject(mirror: boolean, number: number | null = this.st.selected): Promise<'started' | 'nothing'> {
+    const o = number != null ? this.inv.get(number) : null;
+    if (!o || o.state !== 'resting') return 'nothing';
+    const f = this.flow();
+    if (f !== 'watching' && f !== 'selected') return 'nothing';
+    if (await this.lift(o, 'button', mirror, this.now()) !== 'lifted') return 'nothing';
+    void this.deps.stage.scan();
+    return 'started';
+  }
   /** "Select another": back to Watching. A copy on the stage goes to the shelf. */
   selectAnother() { this.deps.stage.dock(); this.selector.reset(); this.set({ selected: null, ring: null }); }
   private without(number: number) { const { [number]: _gone, ...rest } = this.st.suggestions; return rest; }

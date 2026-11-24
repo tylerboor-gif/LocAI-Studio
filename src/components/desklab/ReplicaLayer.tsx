@@ -18,11 +18,15 @@
 //              go through every view, the rotate gesture through the set showing), Turn over, and an ✕ that lets the
 //              copy go (Escape too; the same as "Let it go").
 // It renders only when the store (senses/replicaStage.ts) changes; gestures and frames never touch React state here.
+// v6.8.8.1 C2, C4: Scan. The copy's panel has a Scan button. While it scans, the copy shows the orb's magenta sweep over
+// its picture and the bar at the bottom of the preview says SCAN_LINE (SCAN_FIRST_LINE when the model compiles); its ✕
+// (Escape too) cancels the scan and the copy stays a photo.
 // Seam for keeping objects: `keepSlot` puts a control (a name and "Keep") beside the copy's buttons.
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { Surface, SurfaceHead, Button, ButtonRow } from '../ui';
 import { CALLOUT_SLOTS, CAPTURE_HAND_LOST, CAPTURE_START, CAPTURE_STARTED, LOOKING_LINE, QUESTIONS, SIDE_REASON_LINES, captureDots, captureLine, captureNewest, replicaWidth, shownSide, turntableLine, turntableOf, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
 import { shelfSlot } from '../../utils/tai/senses/replicaShelf';
+import { SCAN_FIRST_LINE, SCAN_LINE } from '../../utils/tai/senses/deskScan';
 
 const LOUPE_ZOOM = 3, LOUPE_SHARE = 0.2;
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
@@ -69,6 +73,7 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
       style={{ left: pct(s.expanded ? 0.5 : rep.x), top: pct(s.expanded ? 0.5 : rep.y), width: pct(width), aspectRatio: `${Math.max(1, side.width)} / ${Math.max(1, side.height)}` }}>
       <div className="replica-turn" style={{ transform: `rotate(${rep.rotation}deg)` }}><div key={face} className={`replica-face${flipped.current.has(rep.id) ? ' is-flipping' : ''}`} data-replica-face={face}>
         <img className={`replica-image${rep.mirrored ? ' is-mirrored' : ''}`} data-replica-mirrored={rep.mirrored ? 'yes' : 'no'} src={side.dataUri} alt={nameOf(rep)} draggable={false} /></div></div>
+      {rep.shape?.phase === 'scanning' && <div className="replica-shape-sweep" aria-hidden="true" data-replica-scanning={rep.shape.first ? 'first' : 'yes'} />}
       {s.expanded && rep.callouts.map((c, i) => { const [cx, cy] = CALLOUT_SLOTS[i % CALLOUT_SLOTS.length]!; return <Button key={c.id} size="sm" variant="quiet" className="replica-callout" data-replica-callout={c.kind}
         style={{ left: pct(0.5 + cx), top: pct(0.5 + cy) }} title="Have TIA say more about this" onClick={() => stage.sayMore(c.id)}>{c.label}</Button>; })}
       {s.expanded && several && !capture && <>
@@ -94,10 +99,12 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
       {s.captured?.replicaId === rep.id && <span className="replica-turntable-done" role="status" data-replica-captured={s.captured.views}>Captured · {s.captured.views} view{s.captured.views === 1 ? '' : 's'}</span>}
       {several && !s.expanded && <Button size="sm" variant="quiet" className="replica-step" aria-label="Previous view" title="Previous view (left arrow key)" onClick={() => stage.apply({ type: 'step', dir: -1 })} data-replica-view-previous>‹</Button>}
       {table.of > 1 && <Dots total={table.of} filled={table.of} current={table.index - 1} />}
-      <span role="status" data-replica-turntable-line>{turntableLine(rep)}</span>
+      <span role="status" data-replica-turntable-line>{rep.shape?.phase === 'scanning' ? (rep.shape.first ? SCAN_FIRST_LINE : SCAN_LINE) : turntableLine(rep)}</span>
       {several && !s.expanded && <Button size="sm" variant="quiet" className="replica-step" aria-label="Next view" title="Next view (right arrow key)" onClick={() => stage.apply({ type: 'step', dir: 1 })} data-replica-view-next>›</Button>}
       {table.hasOver && <Button size="sm" variant="quiet" className="replica-turntable-over" onClick={() => stage.apply({ type: 'flip' })} data-replica-turn-over>{table.over ? 'Turn back' : 'Turn over'}</Button>}
-      <Button size="sm" variant="quiet" className="replica-dismiss" aria-label="Let it go" title="Let this copy go (Escape)" onClick={() => stage.discard()} data-replica-discard>✕</Button>
+      {rep.shape?.phase === 'scanning'
+        ? <Button size="sm" variant="quiet" className="replica-dismiss" aria-label="Cancel the scan" title="Cancel the scan; the copy stays a photo (Escape)" onClick={() => stage.discard()} data-replica-scan-cancel>✕</Button>
+        : <Button size="sm" variant="quiet" className="replica-dismiss" aria-label="Let it go" title="Let this copy go (Escape)" onClick={() => stage.discard()} data-replica-discard>✕</Button>}
     </div>}
     {rep && side && s.loupe && <div className="replica-loupe" data-replica-loupe style={{ left: pct(s.loupe.x), top: pct(s.loupe.y), width: pct(LOUPE_SHARE) }}>
       <img src={side.dataUri} alt="" draggable={false} style={{ width: pct(width * LOUPE_ZOOM / LOUPE_SHARE), left: pct(0.5 - s.loupe.u * width * LOUPE_ZOOM / LOUPE_SHARE), top: pct(0.5 - s.loupe.v * (width * LOUPE_ZOOM / LOUPE_SHARE) * (side.height / Math.max(1, side.width))) }} />
@@ -125,6 +132,7 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot, onAsk }: { stag
       {(rep.scale !== 1 || rep.rotation !== 0) && <Button variant="quiet" onClick={() => stage.resetSize()} data-replica-normal-size>Normal size</Button>}
       <Button variant="quiet" aria-pressed={!!s.loupe} onClick={() => stage.apply({ type: 'loupe', on: !s.loupe })} data-replica-magnifier>Magnifier</Button>
       <Button variant="quiet" onClick={() => stage.apply({ type: 'flip' })} data-replica-flip title={table?.hasOver ? 'You can also roll your wrist over while you hold it.' : 'Shows the other side, mirrored. You can also roll your wrist over while you hold it.'}>{table?.hasOver ? (table.over ? 'Turn back' : 'Turn over') : 'Flip'}</Button>
+      <Button variant={rep.shape ? 'quiet' : 'primary'} disabled={rep.shape?.phase === 'scanning' || stage.scanRunning} title="Make a 3D copy of it on this Mac from its picture at rest" onClick={() => void stage.scan()} data-replica-scan>{rep.shape?.phase === 'scanning' ? 'Scanning…' : 'Scan'}</Button>
       <Button variant="quiet" onClick={() => stage.dock()} data-replica-dock>Put on the shelf</Button>
       <Button variant="quiet" onClick={() => stage.dismiss(rep.id)} data-replica-dismiss>Let it go</Button>
       <span data-replica-keep-slot>{keepSlot?.(stage)}</span>

@@ -133,7 +133,8 @@ await provesAsync({ ...C, id: 'v6873.desk_routing.demonstrative_with_something_i
     assert.equal(R.seen.qwen.length, 1); assert.equal(R.seen.qwen[0]!.look, true, `“${q}”: the picture reaches the model that sees`);
     assert.match(R.seen.qwen[0]!.instruction!, /object number 2/, 'about the object Ty indicated');
     assert.deepEqual(R.seen.lifts, [502], 'that object’s at-rest picture');
-    assert.deepEqual(R.seen.decided, [], 'LocAI’s pre-screen decided; no router model');
+    // v6.8.8.1 C3: the typed decision is now asked once (it could say scan); the look still follows LocAI's pre-screen, and no router model changes which object is looked at.
+    assert.equal(R.seen.decided.length, 1, 'the typed decision is asked once (v6.8.8.1 C3: it could say scan)'); assert.match(R.seen.decided[0]!.deskFact!, /pointing at object 2/);
     assert.equal(R.seen.applePrompts.length, 0, 'Apple’s model, which cannot see, was not asked');
     assert.equal(lookRows(R)[0]!.byDemonstrative, true);
     assert.ok(t.routes.some(r => r.intent === 'look' || /only Qwen can see/.test(String(r.reason ?? ''))) || R.seen.qwen[0]!.look);
@@ -224,7 +225,8 @@ await provesAsync({ ...C, id: 'v6873.desk_routing.refused_look_is_answered_with_
   assert.ok(out.startsWith('I couldn’t look:')); assert.match(out, /Run the vision readiness check first/); assert.doesNotMatch(out, /nothing was captured/i);
   assert.equal(shown.join(''), out, 'said as the turn’s text');
   assert.ok(routes.some(r => r.answeredBy === 'none' && r.tier === 'rules' && r.intent === 'look'), JSON.stringify(routes));
-  assert.deepEqual([R.seen.qwen.length, R.seen.applePrompts.length - appleBefore, R.seen.decided.length, cloudAuto.length, R.seen.cloudRuns.length], [0, 0, 0, 0, 0], 'no model, no router decision, no cloud');
+  // v6.8.8.1 C3: the pre-screen's look turn now takes the typed decision once (it could say scan); no model answers and no cloud is asked.
+  assert.deepEqual([R.seen.qwen.length, R.seen.applePrompts.length - appleBefore, R.seen.decided.length, cloudAuto.length, R.seen.cloudRuns.length], [0, 0, 1, 0, 0], 'no model answers, one router decision, no cloud');
   assert.deepEqual(R.seen.holds, [], 'nothing held'); assert.equal(lookRows(R)[0]!.refused, true); assert.equal(lookRows(R)[0]!.noVision, true);
   // The same through the wrapped brain (the cloud lane around it).
   const W = await R.ask('What is that?');
@@ -284,7 +286,7 @@ await provesAsync({ ...C, id: 'v6873.desk_routing.apple_decide_sends_the_old_sch
     assert.deepEqual(bodies[0]!.args, JSON.parse(JSON.stringify({ prompt: 'What is this?', instructions: ROUTER_INSTRUCTIONS, schema: ROUTER_SCHEMA, temperature: 0 })), 'exactly the old request');
     assert.deepEqual(bodies[1]!.args.schema, JSON.parse(JSON.stringify(DESK_ROUTER_SCHEMA)));
     assert.deepEqual(bodies[1]!.args.schema.fields.slice(0, -1), JSON.parse(JSON.stringify(ROUTER_SCHEMA.fields)), 'the same fields plus one');
-    assert.equal(bodies[1]!.args.schema.fields.at(-1).name, 'needs_desk_look'); assert.deepEqual(bodies[1]!.args.schema.fields.at(-1).choices, ['none', 'object', 'desk']);
+    assert.equal(bodies[1]!.args.schema.fields.at(-1).name, 'needs_desk_look'); assert.deepEqual(bodies[1]!.args.schema.fields.at(-1).choices, ['none', 'object', 'desk', 'scan']);   // v6.8.8.1 C3: the desk field gained scan
     assert.ok(bodies[1]!.args.instructions.startsWith(ROUTER_INSTRUCTIONS)); assert.match(bodies[1]!.args.instructions, /Numbered objects on the desk: 1, 2\./);
   } finally {
     setNativeTransportForTests((async (url: RequestInfo | URL) => { launcherCalls.push(new URL(String(url), 'http://x').pathname); return Response.json({ ok: true }); }) as typeof fetch);

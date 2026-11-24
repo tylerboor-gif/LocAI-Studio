@@ -84,7 +84,7 @@ export interface RouteDecision {
   arrangement?: RoutingArrangement;
   decisionLate?: boolean;
   /** v6.8.7.3 Desk Lab rework (D11): with the Desk Lab live, whether answering needs a picture from the desk. */
-  needsDeskLook?: 'none' | 'object' | 'desk';
+  needsDeskLook?: 'none' | 'object' | 'desk' | 'scan';
   /** v6.8.7.4 D1.1: the typed decision was begun on the partial transcript, before the turn closed. */
   earlyRoute?: boolean;
   /** v6.8.7.5 Gate 8: with the Hub registered, the decision's own reading of the amount of work (a reply here, or a job
@@ -156,7 +156,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** v6.8.7.3 D1: the hold for Apple's first words while the typed decision is taken (default DECISION_HOLD_MS). */
   decisionHoldMs?: number;
   /** v6.8.7.3 Desk Lab rework (D11): the desk as a sense (default: the Desk Lab's own, senses/deskSense.ts). */
-  desk?: Pick<DeskSense, 'fact' | 'look' | 'nameRequest' | 'refusal'> & Partial<Pick<DeskSense, 'decided' | 'prepare'>>;
+  desk?: Pick<DeskSense, 'fact' | 'look' | 'nameRequest' | 'refusal'> & Partial<Pick<DeskSense, 'decided' | 'prepare' | 'scan'>>;
   /** v6.8.7.4 D1.1: start Qwen alongside the typed decision after a turn he answered (default: the saved setting). */
   qwenHeadStart?: () => boolean;
   /** v6.8.7.5 Gate 8: the Hub as the turn sees it (default: the one the app registered, controls/seam.ts; none: no Hub). */
@@ -187,8 +187,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   const stateOf = (text: string): { desk?: string; hub?: HubFact } | null => {
     try {
       const fact = (opts.desk ?? deskSense).fact();
-      if (fact && deskPreScreen(text, fact) !== 'none') return null;   // LocAI's rule looks; no decision
-      const h = hubNow()?.fact() ?? null;
+      // v6.8.8.1 C3: a turn LocAI's rule reads as a look takes the decision too (only the decision can say it is a scan),
+      // with the desk's fact only: the Hub's fields never ride a look.
+      const looks = !!fact && deskPreScreen(text, fact) !== 'none';
+      const h = looks ? null : hubNow()?.fact() ?? null;
       // U3 (item 7): on a partial transcript the turn before is the last one this brain answered.
       return { ...(fact ? { desk: deskFactLine(fact, deskLookTurn != null && deskLookTurn === lastTurn) } : {}), ...(h && h.inPlay !== false ? { hub: h } : {}) };
     } catch { return null; }
@@ -329,9 +331,13 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          turn the conversation pre-screen flagged, so "What is this?" and "Where do I start?" (not flagged: no listed
          question word, under its word count) never took a look. Both were the same question answered two ways, one from
          the engine being loaded and one from the turn's wording. It is now answered once, from the state. */
-      let want: 'none' | 'object' | 'desk' = deskFact ? deskPreScreen(text, deskFact) : 'none', lookBy: 'demonstrative' | 'router' = 'demonstrative';
+      let want: 'none' | 'object' | 'desk' | 'scan' = deskFact ? deskPreScreen(text, deskFact) : 'none', lookBy: 'demonstrative' | 'router' = 'demonstrative';
+      // v6.8.8.1 C3: what LocAI's own rule read (a look at what Ty indicates), kept: the typed decision may only turn it into
+      // a scan (no phrase list); otherwise the look happens as before, and a failed or declined decision never scans.
+      const preScreen = want;
       // A turn one of LocAI's own rules owns (a look, a file search, a calendar turn, a light rule) takes no decision.
-      const unrecognised = appleReady && want === 'none' && !calendarAsk && !context.hostRead && !deterministicIntent(text)
+      // v6.8.8.1 C3: a look by that rule, with the desk live, does take it (its picture is taken meanwhile).
+      const unrecognised = appleReady && (want === 'none' || !!deskFact) && !calendarAsk && !context.hostRead && !deterministicIntent(text)
         && !(lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId) || fileSearchRequest(text) || calendarToolRequest(text));
       // v6.8.8 U3 (item 7): was the reply before this turn, in this conversation, answered from a desk look? From the
       // conversation's own record (Ty's turn before this one is the turn that looked), never from the wording.
@@ -340,7 +346,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       if (context.currentTurnId) lastTurn = context.currentTurnId;
       const deskLine = deskFact && unrecognised ? deskFactLine(deskFact, afterDeskLook) : undefined;
       // The Hub's fact rides the decision only while the Hub is in play, and only for a turn Ty made here.
-      const hubLine = hub && unrecognised && hub.mine(context) ? hub.fact() : null;
+      const hubLine = hub && unrecognised && preScreen === 'none' && hub.mine(context) ? hub.fact() : null;   // v6.8.8.1 C3: never on a look
       const hubFact: HubFact | null = hubLine && hubLine.inPlay !== false ? hubLine : null;
       const preferred = localRoute(text, policy), active = !!policy && conversationRoutingActive(policy) && appleReady;
       /* v6.8.8 P1b (item 3): a follow-up is read from the conversation's state: the turn before was answered by Qwen or
@@ -383,7 +389,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         // v6.8.8 U2: only while he is pointing at or holding something (the thing may move before the decision lands). With
         // nothing indicated every turn would photograph the whole desk for a decision that mostly says no look.
         if (deskLine && deskFact?.indicated) desk.prepare?.();
-        if (active && !preferred && !deterministicIntent(text)) {
+        if (active && !preferred && !deterministicIntent(text) && preScreen === 'none') {
           if (!followUp) speculative = speculateApple(text, context);
           else if (headStartOn()) head = speculateQwen(text, context);
         }
@@ -392,12 +398,25 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           return null;   // the decision failed: the turn goes on as an ordinary one (what was started alongside may still be kept)
         });
         if (deskLine && deskFact) {
-          want = stateDecision?.needsDeskLook ?? 'none'; lookBy = 'router';
-          desk.decided?.(want, !stateDecision || stateDecision.tier !== 'apple-model', Math.round(stateDecision?.routeMs ?? -1));
+          const said = stateDecision?.needsDeskLook ?? 'none', byModel = stateDecision?.tier === 'apple-model';
+          desk.decided?.(said, !stateDecision || !byModel, Math.round(stateDecision?.routeMs ?? -1));
+          // v6.8.8.1 C3: only Apple's own typed decision starts a scan; the keyword fallback never does. A look LocAI's
+          // rule already read stays that look unless the decision says scan.
+          if (said === 'scan' && byModel) { want = 'scan'; lookBy = 'router'; }
+          else if (preScreen !== 'none') want = preScreen;
+          else { want = said === 'scan' ? 'none' : said; lookBy = 'router'; }
           if (want === 'object' && !deskFact.indicated && !deskFact.holding) want = 'desk';   // nothing is indicated or held: the whole desk, numbers drawn on
           if (want !== 'none') { (speculative as SpeculativeApple | null)?.drop(); speculative = null; }   // the turn needs the model that sees
         }
-      } else if (want !== 'none') desk.prepare?.(want);
+      } else if (want === 'object' || want === 'desk') desk.prepare?.(want);
+      // v6.8.8.1 C3: "TIA, scan this": LocAI starts the scan (the copy on the stage, else what Ty indicates) and says one
+      // line: that it started, or why not. No model answers, and nothing says it is done before the file exists.
+      if (want === 'scan') {
+        const line = desk.scan ? await desk.scan() : 'Scanning works only while the Desk Lab is running.';
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'desk-scan', reason: 'The routing decision said to scan: LocAI started the scan, or said why it could not; no model answered.' });
+        context.onText?.(line);
+        return line;
+      }
       if (deskFact) {
         let busy = null as JobBusy | null;
         if (want !== 'none') noteTurnDoing(id, 'looking');
