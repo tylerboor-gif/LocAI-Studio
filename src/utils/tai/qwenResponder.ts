@@ -4,7 +4,7 @@ import { markTurn, timedWait } from './telemetry/turnTimings';
 import { workingProfileFrom, workingStateOf, workingGuidance, noteWorkingState } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
-import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine } from './persona';
+import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine, HANDOVER_HEADER } from './persona';
 import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
@@ -57,17 +57,21 @@ function verifiedIdentity(value: unknown): value is Identity {
 /** K3: where a request first differs from the warm read before it. `none`: every message the warm read held is the start
  *  of this request (all of it can be reused). Otherwise the layer the first different character is in, the message's
  *  index and the character offset in it. Numbers and a kind only. */
-export interface WarmDifference { kind: 'none' | 'system-fixed' | 'system-slow' | 'earlier-owner' | 'earlier-reply' | 'this-turn'; message: number; offset: number }
+export interface WarmDifference { kind: 'none' | 'system-fixed' | 'system-slow' | 'earlier-owner' | 'earlier-reply' | 'this-turn'; message: number; offset: number; noteInWarm: boolean; noteInRequest: boolean }
+/** v6.8.8.1 B1 (F5, the carried check): whether her handover note was in the system text of the warm read and of the request.
+ *  A difference at the note's first character then says which side lacked it (true/false only, never text). */
+const hasNote = (m: readonly Message[]) => m[0]?.role === 'system' && m[0].content.includes(HANDOVER_HEADER);
 export function warmDifference(primed: readonly Message[], sent: readonly Message[], fixedChars: number): WarmDifference {
+  const notes = { noteInWarm: hasNote(primed), noteInRequest: hasNote(sent) };
   for (let i = 0; i < primed.length; i++) {
     const a = primed[i]!, b = sent[i];
     if (b && a.role === b.role && a.content === b.content) continue;
     let k = 0; const x = a.content, y = b?.content ?? ''; while (k < x.length && k < y.length && x[k] === y[k]) k++;
     const last = i === sent.length - 1;
     const kind: WarmDifference['kind'] = !b || last ? 'this-turn' : a.role === 'system' ? (k < fixedChars ? 'system-fixed' : 'system-slow') : a.role === 'assistant' ? 'earlier-reply' : 'earlier-owner';
-    return { kind, message: i, offset: k };
+    return { kind, message: i, offset: k, ...notes };
   }
-  return { kind: 'none', message: primed.length, offset: 0 };
+  return { kind: 'none', message: primed.length, offset: 0, ...notes };
 }
 export const interruptedNote = (heardText: string | undefined) => `[TIA's previous reply was interrupted. Reported spoken text: ${heardText || '(none)'}. The rest may only have been shown.]`;
 function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): { messages: Message[]; ids: string[]; trailingNote: string | null } {

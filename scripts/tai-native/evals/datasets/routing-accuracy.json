@@ -14,7 +14,8 @@
   "r41",
   "r46",
   "r51",
-  "r56"
+  "r56",
+  "r61"
  ],
  "samples": [
   {
@@ -376,6 +377,18 @@
    "text": "turn this into a polite reminder: invoice overdue",
    "intent": "writing-help",
    "fastLane": true
+  },
+  {
+   "id": "r61",
+   "text": "go ahead and do that",
+   "intent": "quick-fact",
+   "fastLane": false,
+   "exchange": {
+    "said": "What's the newest MacBook Pro?",
+    "reply": "I can look that up for you if you like."
+   },
+   "fresh": true,
+   "input": "The message continues this exchange (context only):\nTy said: What's the newest MacBook Pro?\nTia replied: I can look that up for you if you like.\n\nThe message: go ahead and do that"
   }
  ],
  "router": {

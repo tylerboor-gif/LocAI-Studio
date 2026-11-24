@@ -185,10 +185,18 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
     case "routing-accuracy":
         guard let apple = subject as? AppleSubject, let router = ds.raw["router"] as? [String: Any], let schema = router["schema"] as? [String: Any] else { throw EvalError.subject("Routing is checked on Apple's typed decision; the keyword rules are checked in LocAI.") }
         let text = (s["text"] as? String) ?? "", want = (s["intent"] as? String) ?? ""
+        // v6.8.8.1 B3: a follow-up sample carries the exact decision input (the exchange, then the message: LocAI's
+        // decisionPrompt) and is graded on needs_fresh_information alone.
+        let input = (s["input"] as? String) ?? text
         let t0 = nowMs()
-        let d = (try? await apple.decide(text, schema: schema, instructions: (router["instructions"] as? String) ?? "")) ?? [:]
-        let got = d["intent"] ?? "(no decision)"
-        out.row = (Row(id: id, input: text, expected: want, actual: got, pass: got == want, grade: got == want ? "good" : "wrong", ms: nowMs() - t0))
+        let d = (try? await apple.decide(input, schema: schema, instructions: (router["instructions"] as? String) ?? "")) ?? [:]
+        if let fresh = s["fresh"] as? Bool {
+            let got = d["needs_fresh_information"] ?? "(no decision)", wanted = fresh ? "true" : "false"
+            out.row = (Row(id: id, input: input, expected: "needs_fresh_information=\(wanted)", actual: "needs_fresh_information=\(got)", pass: got == wanted, grade: got == wanted ? "good" : "wrong", ms: nowMs() - t0))
+        } else {
+            let got = d["intent"] ?? "(no decision)"
+            out.row = (Row(id: id, input: text, expected: want, actual: got, pass: got == want, grade: got == want ? "good" : "wrong", ms: nowMs() - t0))
+        }
     case "typed-output":
         let prompt = (s["prompt"] as? String) ?? ""
         let t0 = nowMs()

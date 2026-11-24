@@ -43,7 +43,8 @@ const ABOUT_MAX = 6, IN_PROGRESS_MAX = 5, LINE_MAX = 160;
 /** Memory categories that feed "In progress" until open loops exist (D6). */
 export const IN_PROGRESS_CATEGORIES: readonly string[] = ['project', 'commitment'];
 /** The one instruction that travels with the note (in the same block), not a global rule. */
-export const NOTE_GUIDANCE = 'The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.';
+// v6.8.8.1 B4 (F15, the planner's default wording): the old line invited her to bring a fact up unasked.
+export const NOTE_GUIDANCE = "Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.";
 const BY_WORDS: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: "LocAI's plain template (no model)", 'owner-edit': 'Ty, who edited it' };
 
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -134,7 +135,7 @@ export function mergeKept(prev: HandoverNote | null, fresh: Record<HandoverSecti
   return out;
 }
 /* v6.8.8 close (F15). Cause (Ty's run a, tai-mwtclhl7-yr9bzc: Qwen said "My desk faces the window" as hers): the note is
-   headed "TIA's own note about Ty (… not Ty's words …)" (persona.ts HANDOVER_HEADER), and a line of it could still be Ty's
+   headed "Your notes about Ty (… not his words …)" (persona.ts HANDOVER_HEADER), and a line of it could still be Ty's
    own first-person sentence, bare: a memory he added himself ("My studio monitors are Mackie Thump Pro XLs", source
    owner) went in as its text, and Apple's rewrite may drop a "Ty said:" frame and keep his "my" (grounded() counts content
    words only). Under that header a bare "my" reads as hers. An About or In progress line in the first person (the

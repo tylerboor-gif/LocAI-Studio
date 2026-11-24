@@ -336,6 +336,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/provider-wire/v688-gate-a-commits.ts',        // A (item 2): the launcher's read of recent commits is git log only, nothing fetched or written
   'tests/live-session/v6881-shape-math.ts',        // v6.8.8.1 Gate A: LocAI Shape's arithmetic against Apple's conventions (Swift; NOT RUN without a toolchain)
   'tests/live-session/v6881-shape-route.ts',       // v6.8.8.1 Gate A: the Shape routes in fixture mode: inputs handed over and deleted, one file name back, grants, refusals
+  'tests/live-session/v6881-gate-b.ts',            // v6.8.8.1 Gate B (TypeScript): cloud lines, promised actions, a late about-Ty decision, Qwen's model-facts run
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

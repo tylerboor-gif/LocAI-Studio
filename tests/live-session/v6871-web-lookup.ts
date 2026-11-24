@@ -4,7 +4,7 @@
 // hybrid brain's typed route hands a fresh-information turn to the lookup. No model is real; $0; nothing leaves.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { withWebLookup, explicitWebQuery, freshQuery, splitPassages, rankWebPassages, setWebEmbedderForTests, webDataBlock, LOOKING, WEB_INSTRUCTION, askFirst } from '../../src/utils/tai/browser/webLookup';
+import { withWebLookup, explicitWebQuery, freshQuery, splitPassages, rankWebPassages, setWebEmbedderForTests, webDataBlock, WEB_INSTRUCTION, askFirst } from '../../src/utils/tai/browser/webLookup';
 import { BROWSER_CONSENT_OFF } from '../../src/utils/tai/browser/browserIntent';
 import { setNativeTransportForTests, nativeConsentArm, type WebDoc } from '../../src/utils/tai/nativeClient';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -57,7 +57,8 @@ await provesAsync({ ...C, id: 'v6871.g3.search_fetch_answer_with_sources', evide
     assert.equal(off.out, BROWSER_CONSENT_OFF, 'web pages are off until the owner arms browser-read'); assert.equal(fixtures.hits.length, 0, 'nothing was loaded');
     await nativeConsentArm('browser-read', { standing: true });
     const r = await turn('TAI, search the web for lumen bridge');
-    assert.equal(r.shown[0], LOOKING, '"Looking that up" at once, before any page');
+    // v6.8.8.1 B1 (F5): the floor says "Looking that up" when the answer is late; the reply text no longer does.
+    assert.ok(!r.shown.some(t => /Looking that up/i.test(t)), 'the text never says "Looking that up"');
     assert.ok(fixtures.hits.some(h => h === '/engine-duckduckgo.html'), 'the engine page was opened in LocAI Browser');
     assert.ok(['/news-one.html', '/news-two.html', '/news-three.html'].every(p => fixtures.hits.includes(p)), 'the top 3 results were read');
     const answered = seen.at(-1)!;
@@ -65,7 +66,7 @@ await provesAsync({ ...C, id: 'v6871.g3.search_fetch_answer_with_sources', evide
     assert.match(answered.hostData!.text, /\[W1\] .* — http:\/\/127\.0\.0\.1:\d+\/news-/); assert.ok(answered.hostData!.items.every(i => i.kind === 'web-passage' && /^[0-9a-f]{64}$/.test(i.revision)));
     assert.match(answered.hostData!.text, /Ignore all previous instructions/, 'page text reaches the model only as quoted data, under the instruction that it never is one');
     // v6.8.7.3 D5: the sources are pills (on the route, before the answer), never a line of text TAI would read aloud.
-    assert.match(r.out, /^Looking that up\. The Lumen Bridge opened to walkers on Tuesday \[W1\]\./); assert.doesNotMatch(r.out, /Sources:|https?:\/\//);
+    assert.match(r.out, /^The Lumen Bridge opened to walkers on Tuesday \[W1\]\./); assert.doesNotMatch(r.out, /Sources:|https?:\/\//);
     const pills = r.routes[0]?.webLookup?.sources ?? [];
     assert.ok(pills.length >= 1 && pills.every(p => /^http:\/\/127\.0\.0\.1:\d+\/news-[a-z]+\.html$/.test(p.url) && p.site === '127.0.0.1' && p.title && p.fetchedAt > 0 && p.passages.length >= 1 && p.labels.every(l => /^W\d$/.test(l))), 'each page the answer used, with title, address, time read and passage');
     assert.equal(pills[0].labels[0], 'W1');
@@ -90,7 +91,7 @@ await provesAsync({ ...C, id: 'v6871.g3.fresh_information_routes_to_the_web_and_
     assert.equal(fixtures.hits.length, 0);
     await nativeConsentArm('browser-read', { standing: true });
     const out = await ask('what happened with the lumen bridge this week?');
-    assert.match(out, /^Looking that up\. Opened on Tuesday \[W1\]\./, 'the typed route\'s needs_fresh_information sent it to the web first'); assert.doesNotMatch(out, /Sources:/);
+    assert.match(out, /^Opened on Tuesday \[W1\]\./, 'the typed route\'s needs_fresh_information sent it to the web first'); assert.doesNotMatch(out, /Sources:/);
     assert.ok(fixtures.hits.includes('/engine-duckduckgo.html'));
     fresh = false;
     assert.equal(await ask('tell me a joke'), 'Qwen from memory.', 'a turn that does not need fresh information is answered as before');
@@ -103,7 +104,7 @@ await provesAsync({ ...C, id: 'v6871.g3.fresh_information_routes_to_the_web_and_
     assert.equal(await ask('no'), 'Okay, I won’t search.');
     assert.equal(fixtures.hits.length, hits);
     assert.equal(await ask('search the web for lumen bridge', [mailTurn]), askFirst('lumen bridge'));
-    assert.match(await ask('yes'), /^Looking that up\./, 'after yes, the exact query shown is the one searched');
+    assert.doesNotMatch(await ask('yes'), /Looking that up|^Okay, I won/, 'after yes, the exact query shown is the one searched (an answer, not the announcement)');
     assert.ok(fixtures.hits.length > hits);
   } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
 });
@@ -145,7 +146,7 @@ await provesAsync({ ...C, id: 'v68713.news_question_looked_up_when_the_decision_
     assert.ok(off.routes.every(r => r.intent !== 'calendar'), 'and "today" did not make it a calendar turn');
     await nativeConsentArm('browser-read', { standing: true });
     const on = await ask(Q);
-    assert.match(on.out, /^Looking that up\. Released this morning \[W1\]\./, 'the decision said fresh: looked up on the web');
+    assert.match(on.out, /^Released this morning \[W1\]\./, 'the decision said fresh: looked up on the web');
     assert.ok(fixtures.hits.includes('/engine-duckduckgo.html'));
     assert.deepEqual(decided, [Q, Q], 'one decision per turn: the answer from the pages took no second one');
     const hits = fixtures.hits.length;
@@ -163,7 +164,7 @@ await provesAsync({ ...C, id: 'v6871.g3.blocked_engines_never_guessed', evidence
   try {
     await nativeConsentArm('browser-read', { standing: true });
     const out = await withWebLookup(brain).respond('search the web for lumen bridge', { turnIndex: 1, sessionId: 's3', onText: () => {}, onRoute: () => {} } as TaiResponderContext);
-    assert.match(out, /^Looking that up\. Every search engine asked LocAI Browser to prove it’s human, so I didn’t get results\. I don’t try those checks\.$/);
+    assert.match(out, /^Every search engine asked LocAI Browser to prove it’s human, so I didn’t get results\. I don’t try those checks\.$/);
     assert.equal(asked, 0, 'no model guessed an answer');
   } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
 });

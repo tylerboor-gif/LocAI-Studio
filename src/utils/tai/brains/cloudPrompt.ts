@@ -13,6 +13,7 @@
 import type { TaiTurnV1 } from '../sessionProtocol';
 import type { TurnMemory } from '../memory/withMemory';
 import type { CloudLane } from './cloudIntents';
+import { PERSONA_RECORD } from '../personaRecord';
 
 /** The lanes' prompt budget: the Shortcuts runner's input bound. The PCC context size on macOS 26.5 is unknown. */
 export const CLOUD_PROMPT_BUDGET_CHARS = 24000;
@@ -61,7 +62,9 @@ export function scrubForCloud(text: string): string {
     .replace(/\blook-[a-f0-9]{8,}\.jpe?g\b/gi, '[capture omitted]');
 }
 const stripBridge = (text: string) => { let t = text.trimStart(); for (const b of ALL_BRIDGES) if (t.startsWith(b)) t = t.slice(b.length).trimStart(); return t; };
-const line = (t: TaiTurnV1) => t.role === 'user' ? `Ty: ${scrubForCloud(t.text)}` : `TIA: ${scrubForCloud(stripBridge(t.generatedText))}`;
+// v6.8.8.1 B2 (F14 for the cloud lanes): as Apple's catch-up (appleBrain.ts), "Ty said: …" and "You replied: …". A script of
+// "Ty:" / "TIA:" lines invited the reply to start "TIA:" and to carry on the script.
+const line = (t: TaiTurnV1) => t.role === 'user' ? `${PERSONA_RECORD.boss.name} said: ${scrubForCloud(t.text)}` : `You replied: ${scrubForCloud(stripBridge(t.generatedText))}`;
 
 export function buildCloudPrompt(input: CloudPromptInput): CloudPrompt {
   const budget = input.budgetChars ?? CLOUD_PROMPT_BUDGET_CHARS;

@@ -358,6 +358,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // A speculative Apple answer is adopted only when the decision (or the hold running out) says Apple; Qwen's head
       // start (v6.8.7.4 D1.1) only when the decision is plainly Qwen's. Until then nothing of either is shown or spoken.
       let speculative: SpeculativeApple | null = null, head: SpeculativeQwen | null = null;
+      // v6.8.8.1 B6 (F4): the decision that missed the hold keeps running; it is consulted (never waited for) where it can
+      // still change an answer nobody has seen or heard.
+      let lateDecision: Promise<RouteDecision> | null = null;
       const headStartOn = () => !deskLine && !context.hostRead && (opts.qwenHeadStart ?? loadQwenHeadStart)();
       let stateDecision: RouteDecision | null = null;
       let remarkRule = false;   // v6.8.8 P1a (item 5): a remark after a turn Qwen answered, which Apple answers (P1b: by the typed decision)
@@ -467,6 +470,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const first = await Promise.race([routed.then(d => ({ d }), e => ({ e })), new Promise<null>(res => { timer = setTimeout(() => res(null), holdMs); })]);
         clearTimeout(timer);
         if (first && 'e' in first) { speculative.drop(); speculative = null; throw first.e; }
+        if (!first) lateDecision = routed;
         if (!first) return { decisionId: `held-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules', arrangement, decisionLate: true,
           reason: `The routing decision took longer than ${holdMs} ms, so Apple Intelligence's answer went ahead; he hands the question up to Qwen if it needs more.` };
         return { ...first.d, arrangement };
@@ -518,7 +522,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          (router/conversation.ts ABOUT_TY_TURN_LINE), a don't-know or a question back is its answer (no non-answer
          escalation, no cloud), and an answer begun before the decision (Apple's speculative answer, Qwen's head start)
          is not kept, because it was begun without the line. Every other turn escalates as before P1b item 4. */
-      const ownThings = decision.aboutTy === true && decision.needsFreshInformation !== true;
+      let ownThings = decision.aboutTy === true && decision.needsFreshInformation !== true;
       if (ownThings) context = { ...context, aboutTy: true };
       // A speculative Apple answer is kept only for a plain Apple turn; anything else (Qwen, the cloud, fresh information,
       // a calendar turn) cancels it before a word was shown or spoken.
@@ -666,6 +670,27 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
             if (apple.model) context.onRoute?.({ answeredBy: 'apple', answeredModel: apple.model });   // the label names who answered
             brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
             return settle('apple', r.out);
+          }
+          /* v6.8.8.1 B6 (F4). Cause: when the decision misses the hold, the turn runs on a placeholder with no about_ty, so
+             Apple's answer is begun and judged without the about-Ty line, a don't-know escalates, and the real decision is
+             only recorded. Of GATE_A2's two ways out, this one adds no time to ordinary turns: the late decision is read
+             here, where Apple's reply was caught and so was neither shown nor spoken, and only if it has already landed
+             (it almost always has: Apple's reply took longer). If it says the turn is about Ty, Apple is asked again with
+             the line, and from here the turn follows the about-Ty rules (a don't-know stands; no cloud). Starting the
+             decision first would add its time to every turn under contention. */
+          const latePending = lateDecision as Promise<RouteDecision> | null;   // set inside the decision's closure above
+          if (decision.decisionLate && latePending && !ownThings && !simple) {
+            const late = await Promise.race([latePending.catch(() => null), new Promise<null>(res => setTimeout(() => res(null), 0))]);
+            if (late?.aboutTy === true && late.needsFreshInformation !== true) {
+              ownThings = true; context = { ...context, aboutTy: true };
+              context.onRoute?.({ answeredBy: 'apple', reason: 'The routing decision came late and said the question is about Ty; Apple’s first reply had not been shown or spoken, so Apple was asked again with the about-Ty line.' } as import('../sessionProtocol').TaiTurnRoute);
+              const again = await appleAnswer(text, path === 'light' ? { ...context, light: true } : context, undefined, { only: 'hand-ups' });
+              if ('out' in again) {
+                if (apple.model) context.onRoute?.({ answeredBy: 'apple', answeredModel: apple.model });
+                brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
+                return settle('apple', again.out);
+              }
+            }
           }
           appleWantsWeb = !simple && r.caught.kind === 'current-facts';
           // v6.8.8 P1a (item 2): the current-facts reason is set below, once the lookup has run, from what it did.

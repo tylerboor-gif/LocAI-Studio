@@ -97,7 +97,7 @@ export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [])
 
 export { packetRunFor, subscribePacketRuns, packetRunsRevision, WEB_OFF_TEXT, type PacketRun } from './runs';
 
-type PacketTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
+export type PacketTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
 /** Prepare one detected model's packet (the card's button, or TIA's ask). One run per model at a time. */
 export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: RequestedBy; ask?: LocalAsk; web?: PacketWeb; signal?: AbortSignal } = {}): Promise<PacketRun> {
   const key = intakeKey(d);
@@ -133,6 +133,15 @@ export function resolveDetectedModel(name: string, list: readonly PacketTarget[]
   if (exact.length === 1) return { model: exact[0] };
   const near = (exact.length ? exact : list.filter(d => squash(d.model).includes(q) || squash(d.facts?.displayName ?? '').includes(q)));
   return near.length === 1 ? { model: near[0] } : { choices: (near.length ? near : list).map(d => d.facts?.displayName || d.model).slice(0, 8) };
+}
+
+/** v6.8.8.1 B7: the one model the Hub detected that a message names (its id or its display name, compared without case,
+ *  spaces or punctuation, at least 4 characters), or null when none or more than one is named. The names are the Hub's
+ *  own detected models, not a list of phrases. */
+export function detectedModelIn(text: string, list: readonly PacketTarget[] = pendingDiscoveries()): PacketTarget | null {
+  const t = squash(text);
+  const hits = list.filter(d => [d.model, d.facts?.displayName ?? ''].some(n => { const s = squash(n); return s.length >= 4 && t.includes(s); }));
+  return hits.length === 1 ? hits[0] : null;
 }
 
 /** The capability `prepare.model-packet` (a model asked): resolve the name, start the run, say what happens. The run goes

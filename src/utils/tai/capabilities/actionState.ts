@@ -43,4 +43,10 @@ export function actionSentence(a: TaiActionRecord): string {
 /** A reply that CLAIMS an action happened ("I've added…", "Done, I scheduled…") when no action ran on this turn. */
 const CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i went ahead and|done[,!.]?\s+i|all set[,!.]?\s+i|okay[,!.]?\s+i(?:'|’)?ve)\s+(?:gone ahead and\s+)?(added|created|scheduled|booked|put|sent|deleted|removed|cancell?ed|saved|set up|emailed|texted|messaged)\b/i;
 export function claimsAction(reply: string): string | null { const m = CLAIM.exec(reply); return m ? m[1].toLowerCase() : null; }
+/** v6.8.8.1 B5 (house rule 4): a reply that PROMISES an action of TIA's own ("I'll be right back", "I'm going to check…",
+ *  "let me go and fetch…"). The same method as CLAIM: the claim's form (here a promise) followed by an action verb, checked
+ *  by the caller against what started on the turn. Verbs that also open ordinary turns of phrase ("put it this way",
+ *  "save you the trouble", "go with", "get it right") are left out. */
+const PROMISE = /\b(?:i(?:'|’)?ll|i will|i(?:'|’)?m going to|i am going to|let me)\s+(?:just\s+|quickly\s+)?(?:go\s+(?:and\s+)?)?(be right back|be back|come back|step away|check|look into|look up|find out|fetch|grab|add|create|schedule|book|send|delete|remove|cancel|set up|email|text|message|remind|call)\b/i;
+export function promisesAction(reply: string): string | null { const m = PROMISE.exec(reply); return m ? m[1].toLowerCase() : null; }
 export function resetActionStatesForTests(): void { records.clear(); notify(); }

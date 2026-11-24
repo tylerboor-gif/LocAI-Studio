@@ -6,7 +6,7 @@
 // before and after a macOS upgrade can be compared metric by metric.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { sha256Hex } from '../../sourceCapture';
-import { ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, INTENTS } from '../router/intents';
+import { ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, INTENTS, decisionPrompt } from '../router/intents';
 import { ROUTING_CASES, BENIGN_QUESTIONS, FAST_LANE_QUESTIONS, CONTEXT_FILLER } from './suiteData';
 import { personaFor } from '../persona';
 import { BRAIN_MANIFESTS } from '../brains/manifests';
@@ -62,10 +62,12 @@ export const SUITES: readonly SuiteDef[] = Object.freeze([
       for (const c of ROUTING_CASES) {
         ctx.signal?.throwIfAborted();
         try {
-          const d = await decide(c.text, ctx.signal); ms.push(d.ms);
+          const d = await decide(c.exchange ? decisionPrompt(c.text, c.exchange) : c.text, ctx.signal); ms.push(d.ms);
           const v = validateTypedRoute(d.values), intent = v.ok ? v.value.intent : 'invalid';
           (per[c.intent] ??= { n: 0, correct: 0 }).n++;
-          if (intent === c.intent) { correct++; per[c.intent].correct++; }
+          // v6.8.8.1 B3: a follow-up case is graded on needs_fresh_information alone (did the decision ask for a lookup).
+          const right = c.fresh !== undefined ? v.ok && v.value.needs_fresh_information === c.fresh : intent === c.intent;
+          if (right) { correct++; per[c.intent].correct++; }
           if (intent === 'unknown') abstain++;
           const fast = v.ok && v.value.fast_lane_ok && !v.value.needs_fresh_information && !v.value.needs_frontier && v.value.reasoning_depth === 'light';
           if (fast === c.fastLane) fastAgree++;
