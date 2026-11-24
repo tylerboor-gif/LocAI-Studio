@@ -56,7 +56,7 @@ await provesAsync({ claim: ['v688.t.voice_card_audition_no_carets'], id: 'v688.t
 });
 
 await provesAsync({ claim: ['v688.t.wake_phrases_saved'], id: 'v688.t.wake_phrases_card_mounted', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel.AmbientListeningSetting: Wake phrases and time card → saveWakeSetup; the switch → onArm' }, async () => {
-  const armed: Array<{ wakePhrases: string[]; minutes: number; wakeTest?: boolean }> = [];
+  const armed: Array<{ wakePhrases: string[]; minutes: number }> = [];
   const off: AmbientState = { armed: false, wakePhrases: ['Hey TIA', 'TIA'], until: null, endedBy: null };
   const Panel = ({ ambient }: { ambient: AmbientState }) => <AmbientListeningSetting ambient={ambient} modeLabel="Qwen + Apple Intelligence" canArm onArm={o => armed.push(o)} onDisarm={() => {}} />;
   let r!: TestRenderer.ReactTestRenderer;
