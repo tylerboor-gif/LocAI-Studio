@@ -208,4 +208,5 @@ Typecheck clean. Each touched test run alone: `v6881-recheck` 14/14, `v6881-rech
 
 ### After the push
 
-Filled in by the builder.
+- Sandbox Mac CI run https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45472779389 on `bf9e193a` **passed**. That run compiled LocAI Shape with the front-surface rule, and it ran the Swift proof of the rule.
+- The screen-geometry diagnostic (run 45472779963, "NOT qualification") failed. It ran because a Swift test file changed. The failure is its preflight step: every v6.8.8.1 test's claim (`v6881.gate_b`, `gate_c`, `gate_d`, `recheck`) is not yet declared in `bench/planIntent.ts`. Gates B to D carry the same flag. The declarations are the close's step 1 ("`bench/planIntent.ts` declarations as before"); nothing in the code failed.
