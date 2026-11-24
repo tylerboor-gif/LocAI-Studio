@@ -5,8 +5,8 @@
 **Status: built and checked on Linux. LocAI Voice's Swift compiles only on the sandbox Mac CI. Nothing is proven on Ty's Mac. NOT RELEASED · NOT QUALIFIED.**
 
 Two pushes:
-- The TypeScript batch, `04ec5415`. CI run: https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45308827453 - result: named in the session report (it was still running when this was written).
-- The Swift batch: code `3bc7f495`, tests `759c0cf9` and this report. Its CI run is named in the session report.
+- The TypeScript batch, `04ec5415`. Its push run (https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45308827453) was cancelled by the next push (the workflow keeps one run per branch), so it is covered by the run below.
+- The Swift batch: code `3bc7f495`, tests `759c0cf9` and this report. Its push run was replaced by a run started by hand on the branch, which plans against `main` and so covers Gates A and B together: https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45310354917 (tip `1b6e7ff2`) **passed**: every native app built (LocAI Shape included), the 14 Swift-only test files passed, and the quick lane ran 229 files, all passing. Its verdict was ESCALATED only for the deleted `wakeTest.ts` (answered by the milestone run), with 8 milestone-tier tests deferred. Whether the B9 time-range spelling compiled is not in the log; the native report on Ty's Mac (`.locai/native/report.json`, `speechTimeRange.compiled`) says.
 
 **Gate A's CI run, for the record.** https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45306447923 compiled every native app, LocAI Shape included, and passed all 14 Swift-only test files. Its one failure was `tests/live-session/v686-macos27-readiness.ts`, which counted three native apps. It now counts four. The fix is in the TypeScript batch.
 
