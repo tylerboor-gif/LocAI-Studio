@@ -90,7 +90,7 @@ Before the push:
 - The quick lane (`--pre-push`, against `origin/main`) said PRE-PUSH PASS: the boot check and 114 test files, 8 NOT RUN (needs macOS). It left 185 files to the push, and `package.json` and `package-lock.json` (E1) and the deleted `wakeTest.ts` to the milestone run.
 - Per the plan's testing rule, the full selection was not run in the container.
 
-After the push: (the builder fills this in)
+After the push: sandbox Mac CI run https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45432629186 on `a41746b6` **passed** (it plans against the push before, `34634647`, so it also ran the fixed Gate C test). Gate C's code was covered by its own run (https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/45428927730), where only that test failed.
 
 Per the plan's testing rule, the full selection was not run in the container.
 
