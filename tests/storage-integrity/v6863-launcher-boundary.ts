@@ -25,8 +25,8 @@ import { currentBuildFolder } from '../../scripts/heal/remote-lane.mjs';
 // the launcher correctly answers 404 for a missing file. The checks prove the same things: the same route still refuses a foreign host, origin,
 // credential or forged header, is not reachable from the phone, and a committed document under the approved root reads back (200).
 // They now name the plan of the newest build folder (found as scripts/heal/remote-lane.mjs currentBuildFolder finds it; its file name holds
-// BUILD_PLAN), a document every close keeps.
-const BUILD_DOC = (() => { const f = currentBuildFolder(process.cwd())!; const plan = readdirSync(join(process.cwd(), 'docs/build-contract', f)).find(n => n.includes('BUILD_PLAN') && n.endsWith('.md'))!; return `docs/build-contract/${f}/${plan}`; })();
+// BUILD_PLAN, or from v6.8.8.1 is PLAN.md), a document every close keeps.
+const BUILD_DOC = (() => { const f = currentBuildFolder(process.cwd())!; const plan = readdirSync(join(process.cwd(), 'docs/build-contract', f)).find(n => (n.includes('BUILD_PLAN') || n === 'PLAN.md') && n.endsWith('.md'))!; return `docs/build-contract/${f}/${plan}`; })();
 
 const PORT = 18890 + Math.floor(Math.random() * 900);
 const H = { 'X-LocAI-Client': 'locai-app' };
