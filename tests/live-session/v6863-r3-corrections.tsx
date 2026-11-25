@@ -107,7 +107,7 @@ await provesAsync({ claim: 'v6863.r3_tool_relevance', id: 'v6863.r3.unrelated_tu
   assert.equal(projectReads, 1); assert.equal(calendarReads, 1);
   // Simple turns: no date line (round 2 R.2), and no memory recall at all.
   await turn('What is 12 plus 30?', { toolScope: 'none' });
-  assert.ok(!/^Right now it is/.test(prompts.at(-1)!), 'a simple turn carries no date line'); assert.match(prompts.at(-1)!, /^Answer directly\. No tools/);
+  assert.ok(!/^Right now it is/.test(prompts.at(-1)!), 'a simple turn carries no long date line'); assert.match(prompts.at(-1)!, /^It is \w+day, .*, by Ty's Mac clock\.\n\nAnswer directly\. No tools/, 'v6.8.8.2 C1: every answering path gets today\'s short date line, then the no-tools line');
   assert.equal(scopeLine(undefined, false, false), '', 'no tools offered: no extra line');
   assert.equal(toolEligibility('sense.calendar.read', 'Am I free on Friday?').eligible, true);
   assert.equal(toolEligibility('sense.spotlight.search', 'Find the PDF called invoice').eligible, true);

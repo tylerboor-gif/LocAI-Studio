@@ -5,12 +5,14 @@
 ## Status
 
 - Gate A (measure PCC through `fm serve`) built and pushed: [GATE_A](docs/build-contract/v6.8.8.2/GATE_A.md). Ty runs `pcc-1` and "Check-up · Private cloud".
-- Gate C (leftovers) in progress, built while Ty runs Gate A's probe. Then B (with Gate A's numbers), D, E, one owner check, the close.
+- Gate C (leftovers) built and pushed: [GATE_C](docs/build-contract/v6.8.8.2/GATE_C.md). Ty runs `c1-decide` (about 3 minutes).
+- Then B (with Gate A's numbers), D, E, one owner check, the close.
 
 ## Next
 
 1. Ty: Gate A's check (GATE_A.md, "Ty's check"; no `npm install` needed). Send the `pcc-1` receipt and the check-up line.
-2. Builder: Gate C; then Gate B unless Gate A's stop rule holds.
+2. Ty: Gate C's probe (GATE_C.md, "Ty's check"). Send the `c1-decide` receipt.
+3. Builder: Gate B once Ty's `pcc-1` numbers are in, unless Gate A's stop rule holds.
 
 ## Questions for Ty
 

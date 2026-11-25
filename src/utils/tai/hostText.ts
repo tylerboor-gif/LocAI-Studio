@@ -34,7 +34,7 @@ export function withoutHost(text: string, host: HostText | null): string {
 export function modelTurn<T extends TaiTurnV1>(t: T): T {
   const host = hostOf(t);
   if (!host || t.role !== 'assistant') return t;
-  const generatedText = withoutHost(t.generatedText, host);
+  const generatedText = withoutHost(t.generatedText ?? '', host);
   const heard = t.heardText ?? '';
   // What was heard is cut the same way: a heard range shorter than the host lead heard none of her answer.
   const heardText = host.whole ? '' : heard.length > (host.leadChars ?? 0) ? withoutHost(heard, host) : '';
@@ -43,5 +43,5 @@ export function modelTurn<T extends TaiTurnV1>(t: T): T {
 
 /** A history as models may read it: host-only replies left out, host leads cut. */
 export function modelHistory(turns: readonly TaiTurnV1[] | undefined): TaiTurnV1[] {
-  return (turns ?? []).map(modelTurn).filter(t => t.role !== 'assistant' || !!t.generatedText.trim() || !!(t.heardText ?? '').trim());
+  return (turns ?? []).map(modelTurn).filter(t => t.role !== 'assistant' || !!(t.generatedText ?? '').trim() || !!(t.heardText ?? '').trim());
 }
