@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { createMemoryStore } from './memory.mjs';
 import { createSleepService, assertAllowed, FORBIDDEN_CHANGES } from './sleep.mjs';
 import { lessonLine } from './sleepLearn.mjs';
+// A stand-in for the router's instructions (test input, never sent to a model).
+const BASE_RULES = 'ROUTER';
 
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
 const HOUR = 3_600_000;
@@ -25,7 +27,7 @@ const day = (at, tag = 0) => [
 const lessonOf = { id: 'x', text: LESSON_PROMPT, fields: { needs_fresh_information: true } };
 // The stub typed decision: the lesson line in the instructions makes the lesson's own prompt fresh; everything else keeps its answer.
 const decide = async (prompt, instructions) => ({ values: { intent: 'chat', needs_fresh_information: prompt === LESSON_PROMPT && instructions.includes(lessonLine(lessonOf)) } });
-const routingSet = () => ({ samples: [{ id: 'r1', input: 'hello', intent: 'chat' }, { id: 'r2', input: 'draft a poem', intent: 'writing' }], router: { instructions: 'ROUTER', schema: {} } });
+const routingSet = () => ({ samples: [{ id: 'r1', input: 'hello', intent: 'chat' }, { id: 'r2', input: 'draft a poem', intent: 'writing' }], router: { instructions: BASE_RULES, schema: {} } });
 
 function world({ ownerPinAfterPlan = false, rulesInit = [] } = {}) {
   let t = START;

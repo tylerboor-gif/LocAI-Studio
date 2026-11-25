@@ -3,6 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recallFit, mineFriction, lessonsSlice, lessonLine, replayLesson, replayPin, watchdog, LESSONS_CAP_CHARS, WATCH_TURNS } from './sleepLearn.mjs';
+// A stand-in for the router's instructions (test input, never sent to a model).
+const BASE_RULES = 'BASE';
 
 const DAY = 86_400_000;
 const MEM = 'alpha bravo charlie delta echo';
@@ -101,7 +103,7 @@ const DATASET = [{ id: 'c1', input: 'hello there', intent: 'chat' }, { id: 'c2',
 const L = { id: 'cand', text: 'latest score?', fields: { needs_fresh_information: true }, intent: 'chat' };
 const taught = (ins) => ins.includes(lessonLine(L));
 const decideWith = (fn) => async (prompt, instructions) => ({ values: fn(prompt, taught(instructions)) });
-const replay = (decide, dataset = DATASET) => replayLesson({ lesson: L, sources: [{ text: 'latest score?' }], dataset, decide, instructions: 'BASE', schema: {} });
+const replay = (decide, dataset = DATASET) => replayLesson({ lesson: L, sources: [{ text: 'latest score?' }], dataset, decide, instructions: BASE_RULES, schema: {} });
 
 test('replayLesson: kept when its sources improve and no routing case is lost', async () => {
   const v = await replay(decideWith((p, withL) => ({ intent: 'chat', needs_fresh_information: p === 'latest score?' ? withL : p === 'news today' })));
