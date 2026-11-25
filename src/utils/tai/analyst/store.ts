@@ -88,6 +88,17 @@ export async function setFindingState(id: string, next: Exclude<FindingState, 'o
 }
 export const dismissFinding = (id: string, at?: number) => setFindingState(id, 'dismissed', at);
 export const markFindingActed = (id: string, at?: number) => setFindingState(id, 'acted', at);
+/** v6.8.8.2 Gate E2: "Later". The finding leaves the open list until the next conversation starts. */
+export const snoozeFinding = (id: string, at?: number) => setFindingState(id, 'snoozed', at);
+/** A new conversation began at `at`: everything snoozed before it is open again. Returns how many came back. */
+export async function reopenSnoozed(at = Date.now()): Promise<number> {
+  const s = await loadAnalyst();
+  const back = s.findings.filter(f => f.state === 'snoozed' && (f.stateAt ?? 0) < at);
+  if (!back.length) return 0;
+  const ids = new Set(back.map(f => f.id));
+  await commit({ ...s, findings: s.findings.map(f => (ids.has(f.id) ? { ...f, state: 'open' as const, stateAt: at } : f)) });
+  return back.length;
+}
 
 export async function rememberJudged(entries: Record<string, string>): Promise<void> {
   if (!Object.keys(entries).length) return;

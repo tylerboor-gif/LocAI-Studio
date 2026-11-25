@@ -2,7 +2,7 @@
 
 **Status.** Built and pushed on branch `claude/gifted-mayer-yywhg7`. A1b (PCC through Terminal) added after Ty's first `pcc-1`. Checked on Linux only. Nothing about how TIA answers changed: this gate only measures. The stop rule waits for Ty's next `pcc-1` run; Gate B waits for one that passes it. NOT RELEASED · NOT QUALIFIED.
 
-Sandbox CI on `c94ca5e7` (run 45524744309): 7 pass, 1 fail, 1 not run. The failure was `tests/live-session/v6873-checkup-skills.ts` (a Gate C rule; see GATE_C.md, C4). Sandbox CI on the A1b push: read after the push.
+Sandbox CI on `c94ca5e7` (run 45524744309): 7 pass, 1 fail, 1 not run. The failure was `tests/live-session/v6873-checkup-skills.ts` (a Gate C rule; see GATE_C.md, C4). Sandbox CI on the A1b push `c2f7a714` (run 45662328196): **success**.
 
 ## Ty's results on `c94ca5e7` (11-25)
 

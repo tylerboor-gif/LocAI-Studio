@@ -4,6 +4,7 @@
 // Live values refresh once a second ONLY while this tab is visible: the timer is cleared the moment it is hidden or
 // unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
 import { FeelsFastCard } from './FeelsFast';
+import { SleepHealth } from '../SleepHealth';
 import { useWhatsRunning } from './WhatsRunning';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PccQuotaLine } from '../PccQuotaLine';
@@ -284,6 +285,8 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
         {sample && <p className="ins-fine" data-ins-available>{sample.availableMemBytes == null ? 'Memory available to apps: not measured.' : `Memory available to apps: about ${gb(sample.availableMemBytes)}${sample.totalMemBytes ? ` of ${gb(sample.totalMemBytes)}` : ''}, counting what macOS can free up at once.`}</p>}
         {sample && <p className="ins-fine" data-ins-everything-else>{sample.otherBytes == null ? `Everything else on this Mac: not measured${sample.notMeasured?.otherBytes ? `. ${sample.notMeasured.otherBytes}` : ''}.` : `Everything else on this Mac: about ${gb(sample.otherBytes)}.`}</p>}
       </Surface>
+
+      <SleepHealth />
 
       <Surface data-ins-health-apple>
         <SurfaceHead title="Apple Intelligence" />

@@ -112,6 +112,8 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number } =
     // v6.8.8 Gate A: a timer beat may look for clean-up proposals (analyst/downtime.ts decides: at most every 6 hours,
     // no conversation live, idle work allowed, the Mac idle, GitHub connected). Read only; it starts nothing.
     if (reason === 'timer') void import('../analyst/live').then(m => m.cleanupOnBeat(reason)).then(() => announce(), () => undefined);
+    // v6.8.8.2 Gate D: after the sleep pass changed memories, the handover note is rewritten from the cleaned set.
+    if (reason === 'timer') void import('../sleep/client').then(m => m.noteAfterSleep()).catch(() => undefined);
   };
   const hb = createHeartbeat({ load: async () => (await standingStateGet()).heartbeat, save: s => standingStatePatch({ heartbeat: s }), beat });
   // TAI appearing reads nothing from the launcher (round 2): the standing layer's first read, the start-up beat, comes

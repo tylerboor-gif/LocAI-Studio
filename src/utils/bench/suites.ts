@@ -344,6 +344,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6881-recheck-ui.tsx',         // v6.8.8.1 re-check: the 3D copy's boundary (renders nothing, says why once) and the Desk Lab's Pin the controls switch
   'tests/live-session/v6882-gate-a.ts',            // v6.8.8.2 Gate A: fm serve lines, Private cloud today, the shortcut lane's usage note
   'tests/live-session/v6882-gate-c.ts',            // v6.8.8.2 Gate C: a late decision waited for, today's date everywhere, host text never history, bracketed asides caught, promises recorded not rewritten
+  'tests/mounted-ui/v6882-gate-e-delivery.tsx',    // v6.8.8.2 Gates D and E (page): the open-items pill, the Mini TIA drawer and ribbon, Later, the sleep pass's Undo, Health's Sleep line
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

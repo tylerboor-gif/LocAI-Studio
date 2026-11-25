@@ -6,12 +6,13 @@
 
 - Gate A (measure PCC through `fm serve`) built, plus A1b (PCC through Terminal, after Ty's 11-25 `pcc-1` got 503 "not available in this context" on every call): [GATE_A](docs/build-contract/v6.8.8.2/GATE_A.md).
 - Gate C (leftovers) built; Ty's `c1-decide` in, question 7 answered (no change): [GATE_C](docs/build-contract/v6.8.8.2/GATE_C.md).
+- Gate D (sleep pass) and Gate E (delivery): first slices built: [GATE_D](docs/build-contract/v6.8.8.2/GATE_D.md), [GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md).
 - Changes from Ty's 11-25 note: PLAN.md, "Changes after Gates A and C".
 
 ## Next
 
 1. Ty: pull, restart LocAI with `npm run dev` in Terminal, re-run `pcc-1` and "Check-up · Private cloud" (GATE_A.md, "Ty's check"). Allow Terminal control if macOS asks.
-2. Builder, meanwhile: Gate E, and the parts of Gate D that do not need the deep brain (D2: PCC when reachable, else AFM).
+2. Builder, meanwhile: the rest of Gate D (D4 what fits the turn; D5 mining; D6 replay; D7 pins, lessons, watchdog) and Gate E (E2 "what's waiting?" by the typed decision; E3 Save this; E4 Help).
 3. Builder: fill GATE_A.md's "Which way worked" from the receipt. Gate B only once a `pcc-1` passes the stop rule.
 
 ## Questions for Ty

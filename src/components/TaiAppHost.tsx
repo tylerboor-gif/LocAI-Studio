@@ -115,6 +115,7 @@ import { installCapabilityPhase2 } from '../utils/tai/capabilities/phase2';
 import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
 import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiActionsWorkspace } from './TaiActionsWorkspace';
+import { TaiDelivery } from './tai/TaiDelivery';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { sayAloud, sayingNow, stopSaying, lastSayStopAt } from '../utils/tai/triggers/sayAloud';
@@ -715,6 +716,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {/* v6.8.7.3 D4: while a Say automation speaks (with or without a conversation open), what he is saying and Stop. */}
       <TaiSayingNow />
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
+      {taiMounted && <TaiDelivery session={session} />}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
       {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><BackgroundPresenceRetiredNotice /><TaiRailStatus onOpenDiagnostics={openModelHealth} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}

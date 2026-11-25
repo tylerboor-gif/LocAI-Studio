@@ -586,3 +586,31 @@ h4.ui-surface-title { font-size: 13.5px; }
 .nm-group-title { margin: 6px 0 0; font-size: 13px; font-weight: 650; color: var(--text-dim); text-transform: none; }
 .nm-popover-row { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--ui-glass-border); }
 @media (max-width: 560px) { .nm-steps { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── v6.8.8.2 Gate E1–E2: the open-items pill at the orb's bottom rim, Mini TIA's ribbon and drawer ── */
+.tai-open-pill {
+  position: fixed; z-index: 31; transform: translate(-50%, 0); padding: 3px 10px; border-radius: 999px;
+  font: 500 12px/1.3 var(--font-ui, system-ui); white-space: nowrap; cursor: pointer;
+  color: var(--text-1, #e9eefc); border: 1px solid color-mix(in srgb, var(--tai-ring, #6b9eff) 45%, transparent);
+  background: color-mix(in srgb, var(--surface-2, #10131c) 62%, transparent); backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tai-ring, #6b9eff) 25%, transparent);
+}
+.tai-open-pill[data-anchor="mini"] { font-size: 11px; padding: 2px 8px; }
+.tai-open-pill:focus-visible { outline: 2px solid var(--tai-ring, #6b9eff); outline-offset: 2px; }
+.tai-ribbon {
+  position: fixed; z-index: 30; transform: translate(-50%, 0); max-width: 300px; display: grid; gap: 1px; text-align: center;
+  background: none; border: 0; padding: 0; cursor: pointer; font: 12px/1.35 var(--font-ui, system-ui); color: var(--text-1, #e9eefc);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 55%); animation: tai-ribbon-in 220ms ease-out;
+}
+.tai-ribbon span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.tai-ribbon-you { opacity: 0.55; }
+@keyframes tai-ribbon-in { from { opacity: 0; } to { opacity: 1; } }
+.tai-drawer { position: fixed; z-index: 40; transform: translate(-50%, 0); width: min(340px, calc(100vw - 32px)); }
+.tai-drawer > .ui-surface { max-height: min(400px, calc(100vh - 120px)); overflow: auto; display: grid; gap: 10px;
+  background: color-mix(in srgb, var(--surface-2, #10131c) 78%, transparent); backdrop-filter: blur(14px) saturate(1.2); }
+.tai-drawer-item { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line, rgb(255 255 255 / 8%)); }
+.tai-drawer-pitch { margin: 0; font-weight: 500; }
+.tai-drawer-transcript ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; }
+.tai-drawer-transcript li[data-who="You"] { opacity: 0.7; }
+.tai-drawer-who { font-weight: 600; margin-right: 4px; }
+@media (prefers-reduced-motion: reduce) { .tai-ribbon { animation: none; } }

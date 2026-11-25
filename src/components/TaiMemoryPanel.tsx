@@ -12,7 +12,7 @@ import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, Surf
 import { browserMemorySources, importBrowserMemory } from '../utils/tai/memory/importer';
 import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
 
-const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped' };
+const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped', consolidated: 'Tidied while asleep', demoted: 'Now fades', restored: 'Put back' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** v6.8.8 Gate M (item 2): what the forget button removes, counted before Ty presses it. */
 export function forgetLine(c: PickedUpCounts): string {

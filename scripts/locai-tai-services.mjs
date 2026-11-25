@@ -42,6 +42,7 @@ import { createEvalsService } from './tai-native/evals.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue } from './tai-store/noticer.mjs';
+import { createSleepService, sleepDirFor } from './tai-store/sleep.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -244,7 +245,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const g = guardRequest(req, { mutating: !isGet }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (p === 'notice-status') { json(200, noticeQueue().status()); return true; }
     const { body, error } = await readBoundedJson(req, 2 * 1024 * 1024); if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
-    if (p === 'session-active') { noticeQueue().setActive(body?.active === true); json(200, noticeQueue().status()); return true; }
+    if (p === 'session-active') { noticeQueue().setActive(body?.active === true); if (body?.active === true) sleep?.conversationStarted(); else sleep?.conversationActivity(); json(200, noticeQueue().status()); return true; }
     if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
     const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true })) : [];
     if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
@@ -269,6 +270,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     try { const q = qwen?.pid?.(); if (Number.isInteger(q)) out.push(q); } catch { /* none */ } return out; };
   const standing = createStandingService({ prefsDir: envValue('LOCAI_TAI_PREFERENCES_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-standing-')) : appearanceDirFor(selfRoot)),
     health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now });
+  /* v6.8.8.2 Gate D: the sleep pass. It yields to any conversation (voice, or a typed session the memory observer reports)
+     and waits only under critical memory pressure (the governor holds 'apple' work only then). Idle work off, or Ty's
+     Pause in Health, keeps it stopped. AFM screens with the noticer's own typed decide. Not in fixture mode. */
+  const sleep = native.mode === 'fixture' && !envValue('LOCAI_TAI_SLEEP_DIR') ? null : createSleepService({ dir: envValue('LOCAI_TAI_SLEEP_DIR') || sleepDirFor(selfRoot), memory: memoryStore, now, log,
+    turns: () => telemetryStore().turns({ limit: 1000 }), decide: (...a) => noticeDecide(...a),
+    conversationLive: () => voiceLive || noticeQueue().status().active === true, critical: () => standing.governor.heldNow('apple'),
+    idleWork: () => standing.prefs.load().idleWork !== false, autoTick: envValue('LOCAI_TAI_SLEEP_TICK') !== 'off' });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });
@@ -866,7 +874,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
       // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
       const ambientStart = verb === 'start' && !!fields.ambient;
-      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); }
+      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); sleep?.conversationStarted(); }
       if (verb === 'stop') voiceLive = false;   // a live session's capture is never stopped by an ambient consent ending
       if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }   // LocAI Voice resets its barge-in counters at each capture
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
@@ -1046,6 +1054,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
     if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
+    if (url.pathname.startsWith('/tai/sleep/')) { if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.' }); return true; } return sleep.handle(url, req, json); }
     // v6.8.7.2 D4/D10: one live hardware sample for the Health tab while it is visible (read when asked; not stored).
     if (url.pathname === '/tai/insights/health') {
       const g = guardRequest(req); if (!g.ok) { json(g.code, { error: g.error }); return true; }
@@ -1121,5 +1130,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

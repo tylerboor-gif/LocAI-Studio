@@ -2,7 +2,7 @@
 
 **Status.** Built on Linux. The code is TypeScript, plus two check-up Swift files (`Skills.swift` and `Core.swift`) that only the sandbox Mac CI compiles. The Swift here is the check-up package, not the app. Nothing is proven on Ty's Mac. Gate B waits for Ty's Gate A numbers (the stop rule in PLAN: if the `pcc-1` run trips it, the builder stops after Gate C and does not build Gate B). NOT RELEASED · NOT QUALIFIED.
 
-Sandbox CI on `c94ca5e7` (run 45524744309): 7 pass, 1 fail, 1 not run. The one failure was C4's (below, "The CI failure on c94ca5e7"); fixed in the A1b push.
+Sandbox CI on `c94ca5e7` (run 45524744309): 7 pass, 1 fail, 1 not run. The one failure was C4's (below, "The CI failure on c94ca5e7"); fixed in the A1b push; sandbox CI on `c2f7a714` (run 45662328196): **success**.
 
 ## Ty's `c1-decide` on `c94ca5e7` (11-25)
 

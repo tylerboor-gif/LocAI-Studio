@@ -1,0 +1,66 @@
+// ── sleep/client.ts (v6.8.8.2 Gate D) — the page's view of the sleep pass (scripts/tai-store/sleep.mjs) ──
+// Health's "Sleep" line and its buttons, the changes it made (with Why and Undo, for Gate E's pill and drawer), and the
+// handover note's rewrite once the pass says the cleaned set is ready. The pass itself runs in the launcher.
+
+type Fetch = typeof fetch;
+let fetchImpl: Fetch = (...a) => fetch(...a);
+export function setSleepTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
+const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+
+export type SleepWhy = 'paused' | 'idle-work-off' | 'conversation' | 'memory-critical' | 'not-yet' | 'overnight' | 'quiet' | 'asked';
+export interface SleepStatus {
+  state: 'running' | 'paused' | 'off' | 'resumable' | 'idle'; paused: boolean; idleWork: boolean; mayRunNow: boolean; why: SleepWhy;
+  lastRunAt: number | null; lastFinishedAt: number | null;
+  lastPass: { passId: string; steps: number; changes: number; undone: number } | null;
+  open: { passId: string; steps: number; done: number } | null;
+  lastYield: { at: number; why: string } | null; unseen: number; noteDue: boolean;
+  window: { startHour: number; endHour: number; quietMinutes: number; everyHours: number };
+}
+export interface SleepChange {
+  id: string; at: number; passId: string; stepId: string; step: string; kind: 'memory-retire' | 'memory-demote' | 'routing-pin' | 'decision-lesson' | 'note-rewrite';
+  memoryId?: string; keptId?: string | null; reason: string; text: string | null; evidence?: Record<string, unknown>; undoneAt?: number; undoneBy?: string;
+}
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const r = await fetchImpl(`/launcher/tai/sleep/${path}`, body === undefined ? { headers: HEADERS } : { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error((out as { error?: string; code?: string }).error ?? (out as { code?: string }).code ?? `LocAI answered ${r.status}.`), { code: (out as { code?: string }).code });
+  return out as T;
+}
+export const sleepStatus = () => call<SleepStatus>('status');
+export const sleepChanges = (o: { unseen?: boolean; limit?: number } = {}) => call<{ changes: SleepChange[] }>(`changes?${o.unseen ? 'unseen=1' : `limit=${o.limit ?? 100}`}`).then(r => r.changes);
+export const sleepUndo = (changeId: string) => call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId });
+export const sleepSeen = (ids?: string[]) => call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {});
+export const sleepPause = (paused: boolean) => call<SleepStatus>('pause', { paused });
+export const sleepRunNow = () => call<{ ran: boolean; why?: string; finished?: boolean; yielded?: string; changes?: number }>('run-now', {});
+export const sleepNoteDone = () => call<{ ok: boolean }>('note-done', {});
+
+const WHY_WORDS: Record<string, string> = {
+  paused: 'paused by you', 'idle-work-off': '“Idle work” is off in What TIA may do without asking', conversation: 'waiting for the conversation to end',
+  'memory-critical': 'waiting: memory pressure is critical', 'not-yet': 'next after 30 quiet minutes or overnight', overnight: 'overnight', quiet: 'the Mac has been quiet', asked: 'asked',
+};
+const ago = (t: number, now: number) => { const m = Math.round((now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+
+/** Health › "Sleep: last ran …, steps done, changes made". */
+export function sleepLine(s: SleepStatus | null, now = Date.now()): string {
+  if (!s) return 'Sleep: not read yet.';
+  if (s.state === 'running') return `Sleep: running now${s.open ? ` (${s.open.done} of ${s.open.steps} steps)` : ''}.`;
+  const last = s.lastPass && s.lastFinishedAt ? `last ran ${ago(s.lastFinishedAt, now)}, ${s.lastPass.steps} step${s.lastPass.steps === 1 ? '' : 's'}, ${s.lastPass.changes} change${s.lastPass.changes === 1 ? '' : 's'}${s.lastPass.undone ? ` (${s.lastPass.undone} undone)` : ''}` : 'has not run yet';
+  const open = s.open ? ` · ${s.open.done} of ${s.open.steps} steps done; it carries on later` : '';
+  const why = s.paused ? ' · paused by you' : !s.idleWork ? ` · off: ${WHY_WORDS['idle-work-off']}` : !s.mayRunNow ? ` · ${WHY_WORDS[s.why] ?? s.why}` : '';
+  return `Sleep: ${last}${open}${why}.`;
+}
+
+/** The heartbeat's hook (standing/live.ts): once the sleep pass has changed memories, the handover note is rewritten from
+ *  the cleaned set by the page's own writer (Apple's on-device model, in idle time, as a job), then marked done. Read only
+ *  until then; never while a conversation is live (scheduleHandoverNote waits for the noticer's idle). */
+let noteRun: Promise<unknown> | null = null;
+export async function noteAfterSleep(rewrite: () => Promise<unknown> = async () => (await import('../memory/handoverNote')).scheduleHandoverNote()): Promise<'written' | 'not-due' | 'not-written' | 'busy'> {
+  if (noteRun) return 'busy';
+  let s: SleepStatus; try { s = await sleepStatus(); } catch { return 'not-due'; }
+  if (!s.noteDue) return 'not-due';
+  noteRun = rewrite();
+  try { const note = await noteRun; if (!note) return 'not-written'; await sleepNoteDone(); return 'written'; }
+  catch { return 'not-written'; }
+  finally { noteRun = null; }
+}
