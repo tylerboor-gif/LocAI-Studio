@@ -30,7 +30,7 @@ import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, 
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
-import { MiniConversation, useMiniConversation } from '../TaiDelivery';
+import { MiniConversation, useMiniConversation } from './TaiMiniConversation';
 import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
@@ -859,7 +859,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
                 if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
-              {convoOpen && <MiniConversation session={conversation.session} hands={working ? `Simulation · ${hands!.state}` : null} liveView={liveView} />}
+              {convoOpen && <MiniConversation session={conversation.session} action={working ? `Simulation · ${hands!.state}` : doing ?? null} liveView={liveView} />}
               {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
             </div>
           )}

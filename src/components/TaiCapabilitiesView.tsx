@@ -59,7 +59,7 @@ export function TaiCapabilitiesView({ minutes }: { minutes?: ReactNode } = {}) {
   const refresh = useCallback(async () => {
     setBusy(true);
     const [s, ledger] = await Promise.all([refreshCapabilityInputs(), nativeConsent().catch(() => null)]);
-    setSnap(s); setScopes(ledger?.capabilities.find(x => x.id === 'spotlight')?.scopes ?? null); setBusy(false);
+    setSnap(s); setScopes(ledger?.capabilities?.find?.(x => x.id === 'spotlight')?.scopes ?? null);   // a ledger read without its list never breaks the view setBusy(false);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { if (snap) setSnap(currentCapabilitySnapshot()); }, [rev]);   // a switch applies at once (local)

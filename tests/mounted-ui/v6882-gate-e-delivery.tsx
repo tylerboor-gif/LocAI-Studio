@@ -6,6 +6,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { miniConversationOpen, setMiniConversationOpen, __resetDeliveryBusForTests } from '../../src/components/tai/deliveryBus';
 import { TaiDelivery, pillLabel, ribbonLines, changePitch, miniPlacement, stageNode, stagePopover, actionLine, PILL_GAP, BUBBLE_W, BUBBLE_GAP, EDGE, NODE_AT } from '../../src/components/TaiDelivery';
 import { setAnalystBackingForTests, writeFinding, findingsNow, reopenSnoozed, loadAnalyst } from '../../src/utils/tai/analyst/store';
 import { setSleepTransportForTests, sleepLine, noteAfterSleep, type SleepChange, type SleepStatus } from '../../src/utils/tai/sleep/client';
@@ -61,12 +62,16 @@ await provesAsync({ ...C, id: 'v6882.e2.drawer_items_undo_later_dismiss_transcri
   assert.equal(pill!.dataset.side, 'right'); assert.equal(pill!.style.left, `${160 + PILL_GAP}px`); assert.equal(pill!.style.top, '130px');
   const bubble = document.querySelector<HTMLElement>('[data-tai-bubble]')!;
   assert.equal(bubble.dataset.side, 'right'); assert.ok(parseFloat(bubble.style.left) >= 160 + BUBBLE_GAP, 'the bubble is beside the orb, not under it'); assert.ok(parseFloat(bubble.style.top) < 160, 'and level with it');
+  /* v6.8.8.2 U4 (Ty, 11-25): the bubble opens Mini TIA's conversation (composer), not the drawer. */
+  __resetDeliveryBusForTests();
+  await act(async () => bubble.click());
+  assert.equal(document.querySelector('[data-tai-drawer]'), null, 'the bubble does not open the drawer'); assert.equal(miniConversationOpen(), true);
+  setMiniConversationOpen(false);
   await act(async () => pill!.click());
   const drawer = document.querySelector('[data-tai-drawer]');
   assert.ok(drawer);
-  const items = drawer!.querySelector('[data-tai-drawer-items]')!, transcript = drawer!.querySelector('[data-tai-drawer-transcript]')!;
-  assert.ok(items.compareDocumentPosition(transcript) & 4 /* following */, 'open items first, the transcript below');
-  assert.match(transcript.textContent ?? '', /Morning, Ty\./);
+  assert.ok(drawer!.querySelector('[data-tai-drawer-items]'), 'the popover holds the open items');
+  assert.equal(drawer!.querySelector('[data-tai-drawer-transcript]'), null, 'no transcript in the popover (it is in the composer)'); assert.equal(drawer!.querySelector('[data-tai-drawer-live]'), null, 'no live view in the popover');
   assert.match(drawer!.querySelector('[data-tai-drawer-idea]')!.textContent ?? '', /Why: They were merged weeks ago\. \(2 pieces of evidence\)/);
   // Later: gone from the open list until the next conversation.
   await act(async () => drawer!.querySelector<HTMLButtonElement>('[data-drawer-later]')!.click()); await settle();

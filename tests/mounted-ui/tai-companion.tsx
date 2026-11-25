@@ -372,12 +372,17 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     /* v6.8.8 D2: the dock counts its placements in a module that imports nothing (checked below); the host writes the row. */
     './dockStats',
     /* v6.8.7.1 D6: the shared UI blocks (IconButton for Move / Restore / Close). A pure view module, checked below. */
-    '../ui']);
+    '../ui',
+    /* v6.8.8.2 U3/U4: the delivery layer's shared state (plain module state, imports nothing) and Mini TIA's conversation
+       view (React and sessionProtocol only, checked below). No transport, ledger or navigation. */
+    './deliveryBus', './TaiMiniConversation']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.doesNotMatch(readFileSync('src/components/ui/index.tsx','utf8'), /fetch\(|inferenceFetch|recordLedger|onNavigate|from\s+['"](?!react['"])/, 'shared UI blocks are a pure view: React only, no transport or navigation');
   // v6.8.8 D2 (Ty, 2026-11-20: one switch on TAI's panels): the switch may import the shared UI blocks, and only them; they
   // are asserted a pure view just above. Still no transport, ledger or navigation.
   assert.doesNotMatch(readFileSync('src/components/tai/dockStats.ts','utf8'), /\bimport\b|fetch\(|recordLedger|onNavigate/, 'the dock\'s counter imports nothing and sends nothing');
+  assert.doesNotMatch(readFileSync('src/components/tai/deliveryBus.ts','utf8'), /\bimport\b|fetch\(|recordLedger|onNavigate/, 'the delivery bus imports nothing and sends nothing');
+  assert.doesNotMatch(readFileSync('src/components/tai/TaiMiniConversation.tsx','utf8'), /fetch\(|recordLedger|onNavigate|actOnProposal|from\s+['"](?!react['"]|\.\.\/\.\.\/utils\/tai\/sessionProtocol['"]|\.\/deliveryBus['"])/, 'Mini TIA\'s conversation is a pure view');
   const capsw = readFileSync('src/components/CapabilitySwitch.tsx','utf8');
   assert.deepEqual([...capsw.matchAll(/(?:from\s+|import\s*\(?\s*)['"]([^'"]+)['"]/g)].map(m => m[1]), ['./ui'], 'shared Interact switch imports only the shared UI blocks');
   assert.doesNotMatch(capsw, /fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
