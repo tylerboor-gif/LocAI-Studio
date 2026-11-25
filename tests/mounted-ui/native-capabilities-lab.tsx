@@ -35,7 +35,7 @@ try {
     const after = calls; await settle(300); assert.equal(calls, after, 'no polling after the first read');
     // v6.8.6.4 rewrite: one card per sense; the order is presentation (calendar moved first in v6.8.6.3; Gate 5 redesigns this page).
     // v6.8.6.4 Gate 5 rewrite: cards are the shared Surface, so count rendered elements only (not the component too).
-    assert.deepEqual(r.root.findAll(n => typeof n.type === 'string' && n.props['data-capability']).map(n => n.props['data-capability']).sort(), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight', 'apple-model'].sort());
+    assert.deepEqual(r.root.findAll(n => typeof n.type === 'string' && n.props['data-capability']).map(n => n.props['data-capability']).sort(), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight', 'apple-model', 'pcc-serve'].sort());   // v6.8.8.2 Gate A: the fm serve card
     // Camera: status only, no smoke button, not available to TAI.
     assert.match(text(card('camera')), /Built, not enabled for TIA/); assert.match(text(card('camera')), /Not available to TIA/);
     assert.equal(card('camera').findAll(n => n.type === 'button' && /smoke/i.test(text(n))).length, 0);

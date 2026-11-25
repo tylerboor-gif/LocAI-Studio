@@ -92,7 +92,8 @@ proves({ ...C, id: 'v6874.d3.picks_up_rule_and_prompt', sourceRef: 'fixture-eval
 proves({ ...C, id: 'v6874.d3.picks_up_named_for_ty', sourceRef: 'skills.json + insights/verdicts SKILL_NAMES/SKILL_MEANINGS' }, () => {
   const s = (loadSkills(DIR) as Array<{ id: string; name: string; subjects: string[]; swiftTest?: string; judged: boolean }>).find(x => x.id === 'picks-up-where-left-off')!;
   assert.equal(s.name, 'Picks up where you left off'); assert.equal(SKILL_NAMES[s.id], s.name); assert.ok(skillMeaning(s.id));
-  assert.deepEqual(s.subjects, ['apple', 'qwen']); assert.equal(s.swiftTest, 'picksUpWhereLeftOff'); assert.equal(s.judged, false, 'the rule decides');
+  assert.deepEqual(s.subjects, ['apple', 'qwen', 'pcc']);   // v6.8.8.2 Gate A: the private cloud too, by name only
+  assert.equal(s.swiftTest, 'picksUpWhereLeftOff'); assert.equal(s.judged, false, 'the rule decides');
 });
 
 finishEvidenceSuite('v6.8.7.4 check-up skill: picks up where you left off (and doesn\'t bring up stale things)');
