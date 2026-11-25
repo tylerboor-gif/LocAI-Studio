@@ -701,3 +701,4 @@ Ty, PLAN.md "Decisions already made": "PCC may read all of Ty's private sources 
 | `tests/live-session/v6865-privacy-follows-data.ts` | The Mail sentinel never left the Mac, through either lane, including after a summary. | **Rewritten:** never MacGPT (summary withheld too); the Apple Cloud lane carries it. |
 | `tests/live-session/v6873-conversation.ts` | Automatic escalation withheld the Mail turn. | **Rewritten:** the Apple Cloud lane carries it; MacGPT is covered in `v6882-gate-b.ts`. |
 | `tests/live-session/v6865-keep-ready.ts` | Qwen launched in Qwen + Apple. | **Kept** for Qwen in the deep seat; a new case: with the private cloud in the seat, Qwen is not launched (B4). |
+| `tests/live-session/v6863-r2-corrections.tsx` | Check readiness launched Qwen in Qwen + Apple. | **Kept** for Qwen in the deep seat (its stand-in says so); the private-cloud case is in `v6865-keep-ready.ts`. |

@@ -187,6 +187,7 @@ try {
     const calls: string[] = [];
     let senses = 'stopped', qwen = 'stopped', polls = 0;
     const deps = (over: Partial<ReadinessDeps> = {}): Partial<ReadinessDeps> => ({
+      deepIsPcc: () => false,   // v6.8.8.2 Gate B: Qwen in the deep seat (with the private cloud there, Qwen is on demand: v6865-keep-ready.ts)
       nativeStatus: async () => { calls.push('status'); return { mode: 'native', apps: { senses: { state: senses }, voice: { state: 'ready' } } } as never; },
       nativeEnsure: async app => { calls.push(`ensure:${app}`); if (app === 'senses') senses = 'ready'; return { state: 'ready', lastError: null } as never; },
       nativeConsent: async () => { calls.push('consent'); return { capabilities: [{ id: 'calendar-read', armed: false, standing: false } as never] }; },
