@@ -35,7 +35,7 @@ export interface SkillHistory { skillId: string; subject: string; runs: SkillRun
 export interface InsightsSummary {
   generatedAt: number; range: InsightsRange; since: number; turns: number;
   models: Record<ModelKey, ModelAggregate>;
-  routing: { apple: number; appleAssisted: number; qwen: number; web: number; cloud: number; none: number; /** v6.8.8.2 Gate B: of the deep turns, those the private cloud answered (absent before) */ deepPcc?: number };
+  routing: { apple: number; appleAssisted: number; qwen: number; web: number; cloud: number; none: number; /** v6.8.8.2 Gate B: of the deep turns, those the private cloud answered (absent before) */ deepPcc?: number; /** v6.8.8.2 B7: of the deep turns, those Apple on device answered as the private cloud's fallback */ deepApple?: number };
   /** Per kind of request (the router's intent) in the range: who answered, re-asks and Ty's ratings. */
   byIntent: Record<string, { n: number; apple: number; qwen: number; web: number; cloud: number; reasked: number; rated: number; ratingSum: number; interact: number }>;
   skills: SkillHistory[];

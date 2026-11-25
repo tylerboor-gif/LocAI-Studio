@@ -170,7 +170,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
        not measured; writing = estimated output tokens over the time after first words (an estimate). */
     const blank = () => ({ turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [], readingTokensPerSecond: [], writingTokensPerSecond: [] });
     const models = { apple: blank(), qwen: blank() };
-    const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0, deepPcc: 0 };   // v6.8.8.2 Gate B: deepPcc counts the deep seat's private-cloud turns inside qwen/appleAssisted/web
+    const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0, deepPcc: 0, deepApple: 0 };   // v6.8.8.2 Gate B: deepPcc counts the deep seat's private-cloud turns inside qwen/appleAssisted/web; after Gate B (B7): deepApple, Apple on device in the deep seat
     let inRange = 0;
     const byIntent = {};
     for (const rec of rows) {
@@ -200,7 +200,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       if (Number.isFinite(rec.outcome?.ownerRating)) { b.rated++; b.ratingSum += rec.outcome.ownerRating; }
       if (m) { models[m].turns++; models[m].lastUsed = rec.at; }
       if (rec.route?.deepBrain === 'pcc' && m === 'qwen') routing.deepPcc++;
-      if (rec.route?.deepBrain === 'apple' && m === 'qwen') routing.deepApple = (routing.deepApple ?? 0) + 1;   // v6.8.8.2 B7
+      if (rec.route?.deepBrain === 'apple' && m === 'qwen') routing.deepApple++;   // v6.8.8.2 B7
       if (rec.answeredBy === 'cloud') routing.cloud++;
       else if (rec.route?.intent === 'web') routing.web++;
       else if (rec.answeredBy === 'apple') routing.apple++;
