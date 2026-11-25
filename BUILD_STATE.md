@@ -2,11 +2,11 @@
 
 Branch `claude/gifted-mayer-yywhg7`, started from `main` at `90b04da1` (the v6.8.8.1 merge). Plan: [PLAN](docs/build-contract/v6.8.8.2/PLAN.md). Gate reports in `docs/build-contract/v6.8.8.2/`.
 
-**Status: Gates A and C built and pushed; Gate B waits for Ty's Gate A numbers (`pcc-1`, the stop rule).** Linux-checked; the sandbox Mac CI is the full check. Nothing is claimed on Ty's Mac until he runs it.
+**Status: Gates A and C built; A1b (PCC through Terminal) pushed after Ty's first `pcc-1`. Gate B waits for a `pcc-1` that passes the stop rule.** Linux-checked; the sandbox Mac CI is the full check. Nothing is claimed on Ty's Mac until he runs it.
 
-- **Gate A, measure Apple's private cloud through `fm serve`: built.** The launcher supervises `fm serve`, a streaming client with receipts, the usage log, probe stage `pcc-1`, check-up subject `pcc`. No change to how TIA answers. Waiting for Ty's `pcc-1` run (the stop rule). [GATE_A](docs/build-contract/v6.8.8.2/GATE_A.md)
-- **Gate C, leftovers: built.** Each with its cause named from code: the late decision waited for (the Steelers turn) and today's date on every path, host text never given back to a model, bracketed asides caught, invented specifics in noticed memories refused, the first Pocket reply's clock, the settle bound 1.4 s, promises recorded not rewritten, check-up honesty. r5 carried to Gate D. Probe stage `c1-decide` measures the decision's cost. [GATE_C](docs/build-contract/v6.8.8.2/GATE_C.md)
-- **Next:** Gate B (with Gate A's numbers), then D, E, one owner check, the close.
+- **Gate A, measure Apple's private cloud through `fm serve`: built, plus A1b.** Ty's `pcc-1` on `c94ca5e7`: every `pcc` call was a 503 "not available in this context"; `fm` serves the private cloud only when attached to a terminal. A1b runs `fm serve` with LocAI's own Terminal session as its input, else in a minimised "LocAI private cloud" Terminal window, else keeps the "TAI Cloud" shortcut, proven by one tiny call at start. Which way worked waits for Ty's next `pcc-1`. Also: a 503 is NOT RUN in `pcc1-tools` and `pcc1-size`; GitHub posting names the real status or error. [GATE_A](docs/build-contract/v6.8.8.2/GATE_A.md)
+- **Gate C, leftovers: built.** Each with its cause named from code. Ty's `c1-decide`: about-Ty costs 164 ms, the shorter wording saves 21 ms, so no change. The `c94ca5e7` CI failure was C4's invented-specifics rule refusing "I'm" (check-up n1); the rule is fixed, the test unchanged. r5 carried to Gate D. [GATE_C](docs/build-contract/v6.8.8.2/GATE_C.md)
+- **Next:** Ty re-runs `pcc-1` and "Check-up · Private cloud". Meanwhile Gate E and the parts of Gate D that do not need the deep brain. Then B (once `pcc-1` passes), one owner check, the close.
 - **Last merged build:** v6.8.8.1 "Scan", merged by Ty at `90b04da1` ([pull request 116](https://github.com/tylerboor-gif/LocAI-Studio/pull/116)).
 - **Known failing, not from this build:** `tests/hub-execution/v6875-gate8.ts` and `tests/hub-execution/v6821-contained-profile.ts` (in `KNOWN_FAILING`, for the later Hub build).
 

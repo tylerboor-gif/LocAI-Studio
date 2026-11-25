@@ -282,6 +282,9 @@ function shutdown() {
 }
 process.on('SIGINT', () => { shutdown(); process.exit(0); });
 process.on('SIGTERM', () => { shutdown(); process.exit(0); });
+// v6.8.8.2 A1b: closing the Terminal that runs `npm run dev` sends SIGHUP; quit cleanly so a "LocAI private cloud"
+// window's fm serve is stopped with LocAI (node's default on SIGHUP exits without running any of this).
+process.on('SIGHUP', () => { shutdown(); process.exit(0); });
 
 /* ── v6.0 — NOTHING LAUNCHES ON `npm run dev`. ────────────────────────────────
    Ty: "npm run dev boots ComfyUI as the default backend. Strip that; the

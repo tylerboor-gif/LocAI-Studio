@@ -97,7 +97,11 @@ export function inventedSpecifics(memoryText, turnText) {
     const opens = !before || /[.!?:"“(]$/.test(before);
     const specific = /\d/.test(word) || (/^[A-Z]/.test(word) && !opens);
     if (!specific) continue;
-    const parts = word.toLowerCase().split(/[-']/).filter(Boolean);
+    // A word Ty said whole is his ("I'm", "TAI"). Otherwise each hyphen part counts by its base: a contraction or
+    // possessive ending ("'m", "'s", "'ve") is the grammar of a word he said, not a new specific ("Ty's", "Harbour's").
+    const lower = word.toLowerCase();
+    if (STOP.has(lower) || said.has(lower)) continue;
+    const parts = lower.split('-').map(p => p.replace(/'.*$/, '')).filter(Boolean);
     if (parts.every(p => STOP.has(p) || said.has(p) || said.has(stem(p)))) continue;
     out.push(word.toLowerCase());
   }

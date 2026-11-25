@@ -158,6 +158,26 @@ Otherwise take the default and write it down.
 
 ---
 
+## Changes after Gates A and C (Ty, 11-25)
+
+Ty's hand-off note of 11-25 wins over this plan where they differ.
+
+- **A1b, PCC through Terminal (new, pushed before anything else).** Ty's `pcc-1` on `c94ca5e7`: every `pcc` call was HTTP 503, "not available in this context. Please use the Terminal app." In his Terminal, `fm respond --model pcc` works (also under `env -i`) but fails with stdin, stdout and stderr redirected. So `fm` serves `pcc` only when attached to a terminal; Gate A spawned `fm serve` with nothing attached.
+  - (a) When `npm run dev` runs in a terminal, `fm serve`'s input is that same Terminal session (its real `/dev/tty`); its output still goes to LocAI's log. One tiny `pcc` call at start checks it.
+  - (b) If that still returns the "not available in this context" 503: `fm serve` in a Terminal window titled "LocAI private cloud" (AppleScript `tell application "Terminal" to do script`, minimised), its PID recorded, used as a client, stopped when LocAI quits. Native capabilities says closing that window turns the private cloud off.
+  - (c) If both fail: the "TAI Cloud" Shortcut lane stays, and Native capabilities says why.
+  - GATE_A.md says which way worked.
+- **Ty's rulings:** no entitlement and no developer account, so no native PCC entitlement path. Running `fm` from Terminal for PCC is legitimate use of his own Apple account on his own Mac. A real Terminal session or a real Terminal window only: no fake environment variables, no made-up pseudo-terminals.
+- **The CI failure on `c94ca5e7`** (run 45524744309, `v6873.checkup.memory_skills_catch_wrong_keeps_and_misses`): name the case C4 moved and why, and fix whichever of the test or the rule is wrong, without loosening the test to pass.
+- **GitHub posting:** `scripts/github/service.mjs` reports the real status or error instead of a bare "uncertain".
+- **`pcc1-tools`:** a 503 is NOT RUN, not `TOOLS_REJECTED`.
+- **Order from here:** Ty re-runs `pcc-1` and "Check-up · Private cloud". Meanwhile the builder builds Gate E and the parts of Gate D that do not depend on the deep brain; D2 uses PCC when it is reachable and AFM otherwise. **Gate B waits for a `pcc-1` that passes the stop rule.**
+- **Gate C's `c1-decide`** (VALID, medians): today's schema 1,159 ms; without about-Ty 995 ms (about-Ty costs 164 ms); shorter about-Ty 1,138 ms (saves 21 ms); scan choice +39 ms; desk field +233 ms. Gate C question 7: no change.
+- All Gate A and Gate C defaults stand, including leaving the "Stretch your legs" automation as it is.
+- Stop and tell Ty only for: a refused push, something that cannot be undone, or a Mac-only failure that cannot be named from the CI log.
+
+---
+
 ## Gate A: measure PCC through `fm serve` (Opus; push alone; no behaviour change)
 
 **A1. The launcher supervises `fm serve`.**

@@ -9,7 +9,10 @@ let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setPccServeTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 
-export type PccServeState = 'stopped' | 'starting' | 'ready' | 'restarting' | 'failed' | 'missing' | 'unsupported' | 'port-clash' | 'refused';
+export type PccServeState = 'stopped' | 'starting' | 'ready' | 'restarting' | 'failed' | 'missing' | 'unsupported' | 'port-clash' | 'refused' | 'window-closed';
+/** v6.8.8.2 A1b (Ty, 11-25): where fm serve runs. Apple serves `pcc` only to a process attached to a terminal. */
+export type PccRoute = 'tty' | 'window' | 'plain';
+export interface PccRouteCheck { route: PccRoute; ok: boolean; httpStatus: number | null; code: string; detail?: string }
 export type AppleQuotaState = 'below-limit' | 'approaching-limit' | 'limit-reached';
 export interface PccReceipt { id: string; at: number; model: 'pcc' | 'system'; purpose: string; ok: boolean; httpStatus: number | null; firstTextMs: number | null; totalMs: number | null;
   promptChars: number; outputChars: number; finishReason: string | null; toolCalls: number; error: { code: string; body: string } | null }
@@ -20,6 +23,10 @@ export interface PccServeStatus {
   startedAt: number | null; readyAt: number | null; upMs: number | null; restarts: number; lastExit: { at: number; code: number | string | null; signal: string | null } | null;
   lastHealthAt: number | null; lastHealthOk: boolean | null; inFlight: number; receipts: PccReceipt[];
   usage: { today: PccToday; learned: PccLearned; keptDays: number } | null;
+  /** Absent from a launcher older than A1b. */
+  route?: PccRoute | null; routeLine?: string | null;
+  pccCheck?: { available: boolean | null; via: PccRoute | null; checkedAt: number | null; checking: boolean; tried: PccRouteCheck[] };
+  window?: { title: string; id: number; pid: number } | null;
 }
 
 export async function pccServeStatus(signal?: AbortSignal): Promise<PccServeStatus> {
@@ -47,12 +54,22 @@ const STATE_WORDS: Record<AppleQuotaState, string> = { 'below-limit': 'below the
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const when = (t: number, now: number) => (new Date(t).toDateString() === new Date(now).toDateString() ? time(t) : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + time(t));
 
+/** Native capabilities: where the private cloud runs, and what the start-up check said (A1b). */
+export function pccRouteLine(s: PccServeStatus): string | null {
+  const c = s.pccCheck;
+  if (c?.checking) return "Checking Apple's private cloud with one short call…";
+  const tried = (c?.tried ?? []).filter(t => t.code !== 'ok').map(t => `${t.route === 'tty' ? "LocAI's Terminal" : t.route === 'window' ? 'its own Terminal window' : t.route}: ${t.code === 'not-in-this-context' ? 'Apple said “not available in this context”' : t.code === 'automation-refused' ? 'macOS did not allow LocAI to control Terminal' : t.code === 'no-terminal' ? 'LocAI was not started from a Terminal' : t.code}`);
+  const parts = [s.routeLine ?? null, c?.available === true ? 'The start-up check answered.' : null, tried.length ? `Tried: ${tried.join('; ')}.` : null].filter(Boolean);
+  return parts.length ? parts.join(' ') : null;
+}
+
 /** Native capabilities: one line for `fm serve`. */
 export function pccServeLine(s: PccServeStatus, now = Date.now()): string {
   if (s.state === 'ready') return `fm serve running on 127.0.0.1:${s.port}${s.upMs != null ? ` · up ${Math.max(1, Math.round(s.upMs / 60_000))} min` : ''}${s.restarts ? ` · restarted ${s.restarts}×` : ''}${s.flags && !s.flags.port ? " · fm's default port" : ''}`;
   if (s.state === 'missing' || s.state === 'unsupported') return s.reason ?? 'fm is not on this Mac.';
   if (s.state === 'starting') return 'fm serve is starting…';
   if (s.state === 'stopped') return 'fm serve is not running (LocAI starts it on a Mac with macOS 27).';
+  if (s.state === 'window-closed') return s.reason ?? "The “LocAI private cloud” Terminal window was closed, so Apple's private cloud is off. Press Restart to turn it back on.";
   return `${s.reason ?? `fm serve is ${s.state}`}${s.lastExit ? ` (last exit ${s.lastExit.signal ?? s.lastExit.code} at ${when(s.lastExit.at, now)})` : ''}`;
 }
 

@@ -2,7 +2,23 @@
 
 **Status.** Built on Linux. The code is TypeScript, plus two check-up Swift files (`Skills.swift` and `Core.swift`) that only the sandbox Mac CI compiles. The Swift here is the check-up package, not the app. Nothing is proven on Ty's Mac. Gate B waits for Ty's Gate A numbers (the stop rule in PLAN: if the `pcc-1` run trips it, the builder stops after Gate C and does not build Gate B). NOT RELEASED · NOT QUALIFIED.
 
-Sandbox CI: (filled in after the push)
+Sandbox CI on `c94ca5e7` (run 45524744309): 7 pass, 1 fail, 1 not run. The one failure was C4's (below, "The CI failure on c94ca5e7"); fixed in the A1b push.
+
+## Ty's `c1-decide` on `c94ca5e7` (11-25)
+
+Not posted to GitHub ("Remote outcome is uncertain"; see GATE_A.md for the fix), so kept here. VALID. Medians:
+
+| Variant | Median |
+|---|---|
+| Today's schema | 1,159 ms |
+| Without about-Ty | 995 ms (about-Ty costs 164 ms) |
+| Shorter about-Ty | 1,138 ms (saves 21 ms) |
+| Scan choice | +39 ms |
+| Desk field | +233 ms |
+
+- About-Ty is most of the 0.98 s to 1.17 s change in the check-up's decision, as the character count said.
+- The shorter description saves only 21 ms. Question 7: **no change** (Ty).
+- The desk field costs 233 ms, but only on turns while the desk is on, where it is needed.
 
 ## C1. The Steelers turn: a late decision must not let a stale answer stand
 
@@ -84,6 +100,12 @@ Measured from code, not from a clock. These are the characters the decision read
 **What changed.**
 - n7: `noticer.mjs` `inventedSpecifics`. A name (a capitalised word not opening a sentence) or a number in a proposed memory must be in Ty's words, or it is refused as `invented-specific`. A form check, no word list.
 - r5: not fixable without the row. Carried into Gate D: D3 re-checks noticed memories against Ty's words, and D4 measures recall fit with n7 and r5 before and after.
+
+**The CI failure on `c94ca5e7`** (`v6873.checkup.memory_skills_catch_wrong_keeps_and_misses`, expects `['n1','n2']`).
+- Which case moved: **n1** ("Hi TAI, I'm doing alright today, thanks for asking.", small talk). The test's decision keeps every line in Ty's own words, so small talk must be wrongly kept and named. It was refused instead, as `invented-specific`.
+- Why: `inventedSpecifics` split each capitalised word at the apostrophe and checked the parts. "I'm" became "i" and "m". Ty's words keep "i'm" whole, so "m" was not found, and the word Ty said himself counted as invented. The same would refuse "Ty's drummer" ("s").
+- So **the rule was wrong**, not the test. The test still expects n1 and n2, unchanged.
+- Fix: a word Ty said whole is his. Otherwise each hyphen part counts by its base before the apostrophe ("Harbour's" is "harbour"). A name he never said is still refused ("Genelec's"). `noticer-c4.test.mjs` has the case.
 
 ## C5. Pocket slow-first-audio
 
@@ -175,4 +197,4 @@ The rest of Gate C is checked in the one owner check at the end of the build (PL
 4. The "Stretch your legs" automation is queued each time it was missed or fell in quiet hours. Default: leave it. Ty may want it removed.
 5. The `aside` rule: a reply that is only a bracketed note is not said. Default: keep.
 6. The check-up now runs Qwen under her real instructions. Default: keep.
-7. A shorter about-Ty description. Default: no change yet. Wait for the `c1-decide` numbers and `afm3-about-ty` accuracy.
+7. A shorter about-Ty description. **Answered (Ty, 11-25): no change.** It saves 21 ms.

@@ -15,6 +15,20 @@
  *       call; 60 days are kept. From it: "Private cloud today" and how many calls fit before Apple says "approaching" and
  *       "reached" ("learned from N days").
  *
+ *   A1b (Ty, 11-25) where `fm serve` runs. Ty's pcc-1 on c94ca5e7: every `pcc` call was HTTP 503 "Model 'pcc' is
+ *       unavailable: Private Cloud Compute is not available in this context. Please use the Terminal app." In his Terminal,
+ *       `fm respond --model pcc` works, and works under `env -i`, but fails the same way with stdin, stdout and stderr all
+ *       redirected: fm serves `pcc` only when attached to a terminal. Gate A spawned it with stdio ['ignore','pipe','pipe'].
+ *       So each start tries, in order, and keeps the first that one tiny `pcc` call proves (Ty's rulings: a real terminal,
+ *       never an imitation; no entitlement path):
+ *         tty      `npm run dev`'s own Terminal session: fm serve's stdin is the launcher's controlling terminal (/dev/tty),
+ *                  its output still goes to LocAI's log. Skipped when LocAI has no controlling terminal.
+ *         window   a Terminal window titled "LocAI private cloud" (AppleScript `do script`, minimised), its fm serve's
+ *                  PID recorded, used as a client, stopped when LocAI quits. Closing that window turns the private cloud
+ *                  off; LocAI does not reopen it until Ty restarts it.
+ *         plain    neither worked: fm serve as Gate A ran it (on device only), and the "TAI Cloud" shortcut stays the
+ *                  private cloud's lane. Native capabilities says why.
+ *
  * Routes (the launcher's guard: loopback Host and Origin, X-LocAI-Client):
  *   GET  /tai/pcc/status     supervisor state, the last receipts, today and what was learned
  *   POST /tai/pcc/chat       {requestId, messages, model?, maxTokens?, temperature?, tools?, purpose?} → NDJSON:
@@ -24,8 +38,8 @@
  *   GET  /tai/pcc/quota      Apple's quota state, read now (the probe's before and after)
  *   POST /tai/pcc/restart    the owner's restart (Native capabilities)
  */
-import { spawn as nodeSpawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { spawn as nodeSpawn, execFile, execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, openSync, closeSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson, portAnswers } from './locai-local-services.mjs';
@@ -49,6 +63,39 @@ const APPLE_STATES = new Set(['below-limit', 'approaching-limit', 'limit-reached
 const PURPOSES = new Set(['turn', 'escalation', 'probe', 'checkup', 'sleep', 'test']);
 
 export const pccDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'pcc');
+
+/* ── A1b: where fm serve runs (see the header) ── */
+export const WINDOW_TITLE = 'LocAI private cloud';
+export const ROUTES = Object.freeze(['tty', 'window', 'plain']);
+/** The one tiny call each start spends to prove `pcc` answers on a route. */
+export const CONTEXT_CHECK = Object.freeze({ messages: Object.freeze([Object.freeze({ role: 'user', content: 'Reply with the single word OK.' })]), maxTokens: 5 });
+/** fm's refusal when it is not attached to a terminal (Ty's Mac, 11-25). Read from fm's error, never from TIA's words. */
+export const isContextRefusal = (receipt) => receipt?.httpStatus === 503 && /not available in this context|use the terminal app/i.test(String(receipt?.error?.body ?? ''));
+const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+const asq = (v) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+/** The shell line the window runs: record its own PID, then become fm serve (exec keeps the PID). Pure. */
+export function terminalCommand({ fm, args, pidFile }) { return `echo $$ > ${shq(pidFile)}; exec ${[fm, ...args].map(shq).join(' ')}`; }
+/** AppleScript: open the window, title it, minimise it, return its id. Pure. */
+export function openWindowScript(command) {
+  return ['tell application "Terminal"', `set t to do script ${asq(command)}`, `set custom title of t to ${asq(WINDOW_TITLE)}`, 'set title displays custom title of t to true',
+    'set wid to id of front window', 'try', 'set miniaturized of window id wid to true', 'end try', 'return wid', 'end tell'].join('\n');
+}
+export const windowExistsScript = (id) => `tell application "Terminal" to return (exists window id ${Number(id)})`;
+export const closeWindowScript = (id) => `tell application "Terminal" to if (exists window id ${Number(id)}) then close window id ${Number(id)}`;
+/** Native capabilities' words for each route. Pure. */
+export function routeWords(route, pccAvailable) {
+  if (route === 'tty') return "Apple's private cloud runs through LocAI's own Terminal session (npm run dev). Closing that Terminal quits LocAI.";
+  if (route === 'window') return `Apple's private cloud runs in a minimised Terminal window titled “${WINDOW_TITLE}”. Closing that window turns the private cloud off until you press Restart.`;
+  if (route === 'plain' && pccAvailable === false) return "Apple serves its private cloud only to a Terminal session, and neither LocAI's own Terminal nor a Terminal window of its own worked. Private-cloud answers keep using the “TAI Cloud” shortcut; fm serve stays up for the on-device model.";
+  return null;
+}
+const defaultOpenTty = () => openSync('/dev/tty', 'r');
+const defaultOsascript = (script, timeoutMs = 90_000) => new Promise((resolve) => {
+  execFile('/usr/bin/osascript', ['-e', script], { timeout: timeoutMs, encoding: 'utf8' }, (e, stdout, stderr) => resolve({ code: e ? (Number.isInteger(e.code) ? e.code : 1) : 0, stdout: String(stdout ?? '').trim(), stderr: String(stderr ?? '').trim().slice(0, 300) }));
+});
+const defaultOsascriptSync = (script) => { try { execFileSync('/usr/bin/osascript', ['-e', script], { timeout: 3000, stdio: 'ignore' }); } catch { /* best effort on quit */ } };
+const defaultPidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; } };
+const defaultProcName = (pid) => { try { return execFileSync('/bin/ps', ['-o', 'comm=', '-p', String(pid)], { encoding: 'utf8', timeout: 2000 }).trim(); } catch { return ''; } };
 
 /** What `fm serve --help` offers, from its text. Pure. */
 export function serveFlags(helpText) {
@@ -192,12 +239,23 @@ export function cleanMessages(messages, maxChars = 200_000) {
 }
 
 export function createPccService({ selfRoot, envValue = () => '', platform = process.platform, spawnImpl = nodeSpawn, fetchImpl = fetch, now = () => Date.now(),
-  exists = existsSync, readQuota = null, dir = null, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
-  const usage = createPccUsageLog({ dir: dir ?? pccDirFor(selfRoot), now });
+  exists = existsSync, readQuota = null, dir = null, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout,
+  /* A1b: the routes' injected edges (tests fake them all) */
+  checkContext = true, openTty = defaultOpenTty, closeFd = closeSync, osascript = defaultOsascript, osascriptSync = defaultOsascriptSync,
+  pidAlive = defaultPidAlive, killPid = (pid, sig) => process.kill(pid, sig), procName = defaultProcName,
+  sleep = (ms) => new Promise(r => { const t = setTimeout(r, ms); t.unref?.(); }) } = {}) {
+  const pccDir = dir ?? pccDirFor(selfRoot);
+  const usage = createPccUsageLog({ dir: pccDir, now });
+  const pidFile = join(pccDir, 'terminal.pid'), winFile = join(pccDir, 'terminal.json');
   const configuredPort = Number(envValue('LOCAI_PCC_PORT') || LOCAI_FM_PORT);
   let quotaReader = readQuota;
   let state = 'stopped', reason = null, fmPath = null, flags = null, port = null, child = null, banner = { url: null, loopback: null };
   let startedAt = null, readyAt = null, lastExit = null, restartTimer = null, healthTimer = null, attempt = 0, restarts = 0, healthFails = 0, wanted = false, lastHealthAt = null, lastHealthOk = null;
+  /* A1b: the route in use, the ones left to try this start, what each check said, and the window when there is one. */
+  let route = null, routePlan = [], checkedRoute = null, childExited = null, win = null, winTimer = null, closing = null;
+  let pccCheck = { available: null, via: null, checkedAt: null, checking: false, tried: [] };
+  const windowAllowed = () => platform === 'darwin' && !envValue('CI') && !envValue('GITHUB_ACTIONS') && envValue('LOCAI_PCC_TERMINAL') !== 'off';
+  const planRoutes = () => [...(checkContext ? ['tty', ...(windowAllowed() ? ['window'] : [])] : ['tty']), 'plain'];
   const receipts = [];
   const inFlight = new Map();
 
@@ -217,7 +275,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     try { const r = await fetchImpl(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(3000) }); lastHealthAt = now(); lastHealthOk = r.ok; return r.ok; }
     catch { lastHealthAt = now(); lastHealthOk = false; return false; }
   };
-  const clearTimers = () => { if (restartTimer) { clearTimer(restartTimer); restartTimer = null; } if (healthTimer) { clearTimer(healthTimer); healthTimer = null; } };
+  const clearTimers = () => { if (restartTimer) { clearTimer(restartTimer); restartTimer = null; } if (healthTimer) { clearTimer(healthTimer); healthTimer = null; } if (winTimer) { clearTimer(winTimer); winTimer = null; } };
   const scheduleHealth = () => {
     if (healthTimer) clearTimer(healthTimer);
     healthTimer = setTimer(async () => {
@@ -238,11 +296,111 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   };
   const kill = () => {
     const mine = child; child = null;
+    if (win) { const w = win; win = null; closing = closeWindow(w); }
     if (!mine) return;
     try { mine.kill('SIGTERM'); } catch { /* gone */ }
     const t = setTimer(() => { if (mine.exitCode === null && mine.signalCode === null) { try { mine.kill('SIGKILL'); } catch { /* gone */ } } }, 1500);
     t.unref?.();
   };
+  /** Stops whatever runs fm serve now and waits (at most 3 s) until it is gone, so the next route finds the port free. */
+  const stopNow = async () => {
+    const exited = childExited, w = win;
+    kill();
+    if (exited) await Promise.race([exited, sleep(3000)]);
+    if (w) await closeWindow(w);
+  };
+
+  /* ── the window route ── */
+  const readPid = () => { try { const n = Number.parseInt(readFileSync(pidFile, 'utf8').trim(), 10); return Number.isInteger(n) && n > 1 ? n : null; } catch { return null; } };
+  const forgetWindow = () => { try { rmSync(winFile, { force: true }); } catch { /* none */ } };
+  /** Ends the window's fm serve (SIGTERM, then SIGKILL after 1.5 s) and closes the window. Never throws. */
+  async function closeWindow(w) {
+    if (w.closing) return w.closing;
+    w.closing = (async () => {
+      if (winTimer && win === null) { clearTimer(winTimer); winTimer = null; }
+      try { if (pidAlive(w.pid)) killPid(w.pid, 'SIGTERM'); } catch { /* gone */ }
+      for (let i = 0; i < 15 && pidAlive(w.pid); i++) await sleep(100);
+      try { if (pidAlive(w.pid)) killPid(w.pid, 'SIGKILL'); } catch { /* gone */ }
+      for (let i = 0; i < 5 && pidAlive(w.pid); i++) await sleep(100);
+      try { await osascript(closeWindowScript(w.id), 10_000); } catch { /* best effort */ }
+      forgetWindow();
+    })();
+    return w.closing;
+  }
+  /** A window LocAI opened in an earlier run that did not end cleanly: its own fm serve is stopped and its window closed. */
+  async function clearStaleWindow() {
+    let old = null; try { old = JSON.parse(readFileSync(winFile, 'utf8')); } catch { return; }
+    if (!Number.isInteger(old?.pid) || !Number.isInteger(old?.id)) { forgetWindow(); return; }
+    if (pidAlive(old.pid) && /(^|\/)fm$/.test(procName(old.pid))) { log(`Closing the “${WINDOW_TITLE}” window left from an earlier run (fm serve ${old.pid}).`); await closeWindow(old); }
+    else { try { await osascript(closeWindowScript(old.id), 10_000); } catch { /* best effort */ } forgetWindow(); }
+  }
+  /** While the window route runs: its fm serve's PID is watched. Gone with the window still open: fm stopped, restart.
+   *  Gone with the window closed: Ty closed it, and the private cloud stays off until he restarts it. */
+  const watchWindow = (w) => {
+    winTimer = setTimer(async () => {
+      winTimer = null;
+      if (win !== w) return;
+      if (pidAlive(w.pid)) { watchWindow(w); return; }
+      win = null; readyAt = null; lastExit = { at: now(), code: null, signal: 'window' };
+      const open = await osascript(windowExistsScript(w.id), 10_000).then(r => r.stdout === 'true', () => false);
+      if (open) { await closeWindow(w); if (wanted) scheduleRestart('exited in its Terminal window'); return; }
+      forgetWindow(); wanted = false; state = 'window-closed';
+      reason = `The “${WINDOW_TITLE}” Terminal window was closed, so Apple's private cloud is off. Press Restart to turn it back on.`;
+      log(reason);
+    }, 2000);
+    winTimer.unref?.();
+  };
+  async function launchWindow(args) {
+    state = 'starting'; reason = null; startedAt = now(); readyAt = null; banner = { url: null, loopback: null };
+    try { mkdirSync(pccDir, { recursive: true }); rmSync(pidFile, { force: true }); } catch { /* the window writes it */ }
+    log(`Starting fm serve in a Terminal window titled “${WINDOW_TITLE}” (macOS may ask once whether LocAI may control Terminal).`);
+    const r = await osascript(openWindowScript(terminalCommand({ fm: fmPath, args, pidFile })));
+    const id = Number.parseInt(String(r?.stdout ?? ''), 10);
+    if (r?.code !== 0 || !Number.isInteger(id)) {
+      const refused = /-1743|not authori[sz]ed/i.test(String(r?.stderr ?? ''));
+      return advance({ route: 'window', ok: false, httpStatus: null, code: refused ? 'automation-refused' : 'window-failed', ...(r?.stderr ? { detail: String(r.stderr).slice(0, 160) } : {}) });
+    }
+    let pid = null;
+    for (let i = 0; i < 40 && !pid; i++) { pid = readPid(); if (!pid) await sleep(250); }
+    if (!pid) { await closeWindow({ id, pid: -1 }); return advance({ route: 'window', ok: false, httpStatus: null, code: 'no-pid' }); }
+    const w = { id, pid };
+    win = w;
+    try { writeFileSync(winFile, JSON.stringify({ id, pid, at: now() }), { mode: 0o600 }); } catch { /* the PID is still kept in memory */ }
+    watchWindow(w);
+    const until = now() + READY_TIMEOUT_MS;
+    while (win === w && now() < until) {
+      if (await health()) { if (win !== w) break; return becameReady(); }
+      await sleep(500);
+    }
+    if (win === w) { win = null; await closeWindow(w); scheduleRestart('did not answer its health check in time'); }
+    return status();
+  }
+
+  /** The next route of this start (after a refusal, or when one could not be used). */
+  async function advance(entry) {
+    if (entry) pccCheck.tried.push(entry);
+    route = routePlan.shift() ?? 'plain';
+    if (route === 'plain' && checkContext && pccCheck.tried.some(t => t.code !== 'no-terminal')) {
+      pccCheck.available = false; pccCheck.via = null;
+      log("fm serve could not reach Apple's private cloud from a Terminal; private-cloud answers keep using the “TAI Cloud” shortcut.");
+    }
+    return launch();
+  }
+  /** Ready on a route: one tiny pcc call proves it once per start; fm's "not in this context" refusal moves on. */
+  async function becameReady() {
+    state = 'ready'; reason = null; readyAt = now(); healthFails = 0; scheduleHealth();
+    log(`fm serve ready on 127.0.0.1:${port}${route === 'tty' ? " (attached to LocAI's Terminal)" : route === 'window' ? ` (in the “${WINDOW_TITLE}” window)` : ''}.`);
+    if (route === 'plain' || !checkContext || checkedRoute === route) return status();
+    pccCheck.checking = true;
+    const { receipt } = await chat({ messages: CONTEXT_CHECK.messages, model: 'pcc', maxTokens: CONTEXT_CHECK.maxTokens, purpose: 'test', requestId: `pcc-context-${route}-${now().toString(36)}` });
+    pccCheck.checking = false; pccCheck.checkedAt = now();
+    const refused = isContextRefusal(receipt);
+    const entry = { route, ok: receipt.ok, httpStatus: receipt.httpStatus, code: receipt.ok ? 'ok' : refused ? 'not-in-this-context' : String(receipt.error?.code ?? 'error').slice(0, 40) };
+    if (refused && wanted) { log(`Apple's private cloud refused fm serve on the ${route} route ("not available in this context"); trying the next.`); await stopNow(); return advance(entry); }
+    pccCheck.tried.push(entry);
+    checkedRoute = route; pccCheck.via = route; pccCheck.available = receipt.ok ? true : null;
+    return status();
+  }
 
   async function launch() {
     if (!wanted) return status();
@@ -252,17 +410,27 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (!flags) flags = serveFlags(await helpOf(fmPath));
     port = flags.port ? configuredPort : FM_DEFAULT_PORT;
     if (!Number.isInteger(port) || port < 1024 || port > 65535) { state = 'failed'; reason = 'LOCAI_PCC_PORT must be an unprivileged port.'; return status(); }
+    if (!route) route = routePlan.shift() ?? 'plain';
+    if (closing) { await closing; closing = null; }   // a window being closed frees its port first
+    await clearStaleWindow();
     if (await portAnswers(port)) {
       state = 'port-clash'; reason = `Port ${port} is already in use by something LocAI did not start${flags.port ? '' : " (fm serve's own default; this fm offers no --port)"}. LocAI left it alone and is not using it.`;
       child = null; if (wanted) { const t = setTimer(() => { if (state === 'port-clash') void launch(); }, 60_000); t.unref?.(); }
       return status();
     }
     const args = ['serve', ...(flags.port ? ['--port', String(port)] : []), ...(flags.hostFlag ? [flags.hostFlag, '127.0.0.1'] : [])];
+    if (route === 'window') return launchWindow(args);
+    // A1b: on the tty route fm serve's input is the launcher's real controlling terminal (npm run dev's own Terminal
+    // session); its output still comes here, to LocAI's log. Without one, this route is skipped.
+    let tty = null;
+    if (route === 'tty') { try { tty = openTty(); } catch (e) { return advance({ route: 'tty', ok: false, httpStatus: null, code: 'no-terminal', detail: String(e?.code ?? 'no controlling terminal').slice(0, 40) }); } }
     state = 'starting'; reason = null; startedAt = now(); readyAt = null; banner = { url: null, loopback: null };
     let mine;
-    try { mine = spawnImpl(fmPath, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: false, env: { PATH: process.env.PATH, HOME: process.env.HOME } }); }
+    try { mine = spawnImpl(fmPath, args, { stdio: [tty ?? 'ignore', 'pipe', 'pipe'], detached: false, env: { PATH: process.env.PATH, HOME: process.env.HOME } }); }
     catch { state = 'failed'; reason = 'fm serve could not be started.'; scheduleRestart('could not start'); return status(); }
+    finally { if (tty !== null) { try { closeFd(tty); } catch { /* the child keeps its own copy */ } } }
     child = mine;
+    childExited = new Promise(r => mine.once('exit', r));
     const seen = [];
     const take = (line) => {
       if (child !== mine || seen.length >= 40) return;
@@ -285,20 +453,19 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     while (child === mine && now() < until) {
       if (await health()) {
         if (child !== mine) break;
-        if (banner.url && banner.url.port !== port) { state = 'failed'; reason = `fm serve is serving on port ${banner.url.port}, not ${port}.`; port = banner.url.port; }
-        state = 'ready'; reason = null; readyAt = now(); healthFails = 0; scheduleHealth();
-        log(`fm serve ready on 127.0.0.1:${port}.`);
-        return status();
+        if (banner.url && banner.url.port !== port) { log(`fm serve is serving on port ${banner.url.port}, not ${port}.`); port = banner.url.port; }
+        return becameReady();
       }
-      await new Promise(r => { const t = setTimer(r, 500); t.unref?.(); });
+      await sleep(500);
     }
     if (child === mine) { kill(); scheduleRestart('did not answer its health check in time'); }
     return status();
   }
 
   function status() {
-    return { state, reason, fm: fmPath, flags, port, pid: child?.pid ?? null, owned: !!child, startedAt, readyAt, upMs: readyAt ? now() - readyAt : null,
-      restarts, lastExit, lastHealthAt, lastHealthOk, banner, inFlight: inFlight.size, receipts: receipts.slice(-12), usage: (() => { try { return usage.summary(); } catch { return null; } })() };
+    return { state, reason, fm: fmPath, flags, port, pid: child?.pid ?? win?.pid ?? null, owned: !!(child || win), startedAt, readyAt, upMs: readyAt ? now() - readyAt : null,
+      restarts, lastExit, lastHealthAt, lastHealthOk, banner, inFlight: inFlight.size, receipts: receipts.slice(-12), usage: (() => { try { return usage.summary(); } catch { return null; } })(),
+      route, routeLine: routeWords(route, pccCheck.available), pccCheck: { ...pccCheck, tried: pccCheck.tried.slice(-6) }, window: win ? { title: WINDOW_TITLE, id: win.id, pid: win.pid } : null };
   }
   async function readAppleQuota() {
     if (!quotaReader) return { appleState: null, resetAt: null, problem: 'not-readable' };
@@ -383,7 +550,23 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     return true;
   }
 
-  async function start() { wanted = true; attempt = 0; clearTimers(); if (child) return status(); return launch(); }
-  async function stop() { wanted = false; clearTimers(); for (const c of inFlight.values()) c.abort(); kill(); if (!['missing', 'unsupported', 'refused'].includes(state)) state = 'stopped'; return status(); }
-  return { handle, start, stop, status, chat, readAppleQuota, usage, setQuotaReader(f) { quotaReader = f; }, shutdown() { wanted = false; clearTimers(); for (const c of inFlight.values()) c.abort(); const mine = child; child = null; if (mine) { try { mine.kill('SIGKILL'); } catch { /* gone */ } } } };
+  async function start() {
+    wanted = true; attempt = 0; clearTimers(); if (child || win) return status();
+    routePlan = planRoutes(); route = null; checkedRoute = null; pccCheck = { available: null, via: null, checkedAt: null, checking: false, tried: [] };
+    return launch();
+  }
+  async function stop() { wanted = false; clearTimers(); for (const c of inFlight.values()) c.abort(); await stopNow(); if (!['missing', 'unsupported', 'refused'].includes(state)) state = 'stopped'; return status(); }
+  /** LocAI is quitting: synchronous. The window's fm serve is killed and its window closed. */
+  function shutdown() {
+    wanted = false; clearTimers(); for (const c of inFlight.values()) c.abort();
+    const mine = child; child = null; if (mine) { try { mine.kill('SIGKILL'); } catch { /* gone */ } }
+    const w = win; win = null;
+    if (w) {
+      try { killPid(w.pid, 'SIGKILL'); } catch { /* gone */ }
+      const lock = new Int32Array(new SharedArrayBuffer(4));
+      for (let i = 0; i < 10 && pidAlive(w.pid); i++) Atomics.wait(lock, 0, 0, 50);
+      osascriptSync(closeWindowScript(w.id)); forgetWindow();
+    }
+  }
+  return { handle, start, stop, status, chat, readAppleQuota, usage, setQuotaReader(f) { quotaReader = f; }, shutdown };
 }

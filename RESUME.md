@@ -4,15 +4,15 @@
 
 ## Status
 
-- Gate A (measure PCC through `fm serve`) built and pushed: [GATE_A](docs/build-contract/v6.8.8.2/GATE_A.md). Ty runs `pcc-1` and "Check-up · Private cloud".
-- Gate C (leftovers) built and pushed: [GATE_C](docs/build-contract/v6.8.8.2/GATE_C.md). Ty runs `c1-decide` (about 3 minutes).
-- Then B (with Gate A's numbers), D, E, one owner check, the close.
+- Gate A (measure PCC through `fm serve`) built, plus A1b (PCC through Terminal, after Ty's 11-25 `pcc-1` got 503 "not available in this context" on every call): [GATE_A](docs/build-contract/v6.8.8.2/GATE_A.md).
+- Gate C (leftovers) built; Ty's `c1-decide` in, question 7 answered (no change): [GATE_C](docs/build-contract/v6.8.8.2/GATE_C.md).
+- Changes from Ty's 11-25 note: PLAN.md, "Changes after Gates A and C".
 
 ## Next
 
-1. Ty: Gate A's check (GATE_A.md, "Ty's check"; no `npm install` needed). Send the `pcc-1` receipt and the check-up line.
-2. Ty: Gate C's probe (GATE_C.md, "Ty's check"). Send the `c1-decide` receipt.
-3. Builder: Gate B once Ty's `pcc-1` numbers are in, unless Gate A's stop rule holds.
+1. Ty: pull, restart LocAI with `npm run dev` in Terminal, re-run `pcc-1` and "Check-up · Private cloud" (GATE_A.md, "Ty's check"). Allow Terminal control if macOS asks.
+2. Builder, meanwhile: Gate E, and the parts of Gate D that do not need the deep brain (D2: PCC when reachable, else AFM).
+3. Builder: fill GATE_A.md's "Which way worked" from the receipt. Gate B only once a `pcc-1` passes the stop rule.
 
 ## Questions for Ty
 

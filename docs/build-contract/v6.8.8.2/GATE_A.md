@@ -1,8 +1,57 @@
 # v6.8.8.2 Gate A: measure Apple's private cloud (fm serve)
 
-**Status.** Built and pushed on branch `claude/gifted-mayer-yywhg7`. Checked on Linux only. Nothing about how TIA answers changed: this gate only measures. The stop rule waits for Ty's `pcc-1` run. NOT RELEASED · NOT QUALIFIED.
+**Status.** Built and pushed on branch `claude/gifted-mayer-yywhg7`. A1b (PCC through Terminal) added after Ty's first `pcc-1`. Checked on Linux only. Nothing about how TIA answers changed: this gate only measures. The stop rule waits for Ty's next `pcc-1` run; Gate B waits for one that passes it. NOT RELEASED · NOT QUALIFIED.
 
-Sandbox CI: (filled in after the push)
+Sandbox CI on `c94ca5e7` (run 45524744309): 7 pass, 1 fail, 1 not run. The failure was `tests/live-session/v6873-checkup-skills.ts` (a Gate C rule; see GATE_C.md, C4). Sandbox CI on the A1b push: read after the push.
+
+## Ty's results on `c94ca5e7` (11-25)
+
+Neither receipt posted to GitHub ("Remote outcome is uncertain" both times), so they are kept here.
+
+**`pcc-1`: VALID, 6 pass, 2 fail.**
+- `fm serve` ran under the launcher: port 8896, 0 restarts.
+- Every `pcc` call returned HTTP 503: "Model 'pcc' is unavailable: Private Cloud Compute is not available in this context. Please use the Terminal app."
+- `pcc1-system` (on device, through the same server): 1,518-token prompt, first text 1,721 ms median, total 2,563 ms, 3 of 3 answered.
+- Apple's quota unchanged.
+- `pcc1-tools` reported `TOOLS_REJECTED` for that 503. That was wrong: nothing about tools was measured. It is now NOT RUN `PCC_UNAVAILABLE` (below).
+
+**The cause, confirmed in Ty's Terminal:**
+- `fm respond --model pcc …` works.
+- `env -i PATH="$PATH" HOME="$HOME" fm respond --model pcc …` also works, so the environment is not the cause.
+- `fm respond --model pcc … </dev/null >/tmp/pcc.txt 2>&1` fails with the same "not available in this context". So `fm` serves `pcc` only when attached to a terminal.
+- Ty always starts LocAI with `npm run dev` in Terminal.
+- The launcher spawned `fm serve` with `stdio: ['ignore','pipe','pipe']` (`locai-pcc-service.mjs`), so nothing was attached.
+
+## A1b: PCC through Terminal (Ty, 11-25)
+
+Ty's rulings: no entitlement and no developer account, so no native entitlement path. Running `fm` from Terminal for the private cloud is his own Apple account on his own Mac. A real Terminal session or a real Terminal window only: no fake environment variables, no made-up pseudo-terminals.
+
+**What was built** (`scripts/locai-pcc-service.mjs`). Each start tries these in order and keeps the first that works:
+1. **LocAI's own Terminal session.** The launcher is the `npm run dev` process, so it opens its own controlling terminal (`/dev/tty`) and gives it to `fm serve` as its input. The output still goes to LocAI's log. If LocAI has no controlling terminal (not started from Terminal), this is skipped.
+2. **A Terminal window of its own.** If the check below still gets the "not available in this context" 503: `fm serve` is stopped, and AppleScript (`tell application "Terminal" to do script`) starts it in a new Terminal window titled "LocAI private cloud", minimised. The window's shell writes its PID, then becomes `fm serve` (`exec`, same PID). LocAI talks to it on the same port, watches the PID, and stops it and closes the window when LocAI quits. macOS may ask once whether LocAI may control Terminal.
+   - If Ty closes that window, the private cloud is off. LocAI does not reopen it. Native capabilities says so, and its Restart button turns it back on.
+   - If `fm serve` stops but the window is still open, LocAI closes the window and starts a new one (the usual restart backoff).
+   - A window left from a run that did not end cleanly is closed at the next start (only if its PID is still `fm`).
+3. **Neither worked:** `fm serve` runs as before (the on-device model only). The "TAI Cloud" shortcut stays the private cloud's lane. Native capabilities says why.
+
+- **The check:** once `fm serve` answers `/health` on route 1 or 2, one tiny `pcc` call ("Reply with the single word OK.", at most 5 tokens, purpose `test`). It is one private-cloud call per start, two if route 1 is refused. It is logged like every call. A restart after a crash keeps the route already proven and does not check again; the Restart button starts over.
+- Only fm's own refusal moves to the next route: HTTP 503 with "not available in this context" or "use the Terminal app" in fm's error. Any other failure keeps the route and is shown.
+- Never on CI (`CI` or `GITHUB_ACTIONS` set) and never with `LOCAI_PCC_TERMINAL=off`: no Terminal window is opened there.
+- Closing the Terminal that runs `npm run dev` sends SIGHUP. The launcher now quits cleanly on it (`dev-local.mjs`), so the window's `fm serve` stops with LocAI.
+- **Native capabilities** › "Apple's private cloud (fm serve)" has a line: which route runs it, what the start-up check said, and each route tried. On route 2 it says: "Closing that window turns the private cloud off until you press Restart."
+- **`pcc-1`** step `pcc1-serve` reports `pccRoute` (1 LocAI's Terminal, 2 its own window, 0 neither, -1 an older launcher) and `pccAvailable`. It fails `PCC_NOT_IN_TERMINAL` when neither route worked, with each route's code. `WINDOW_CLOSED` when Ty closed the window.
+
+**Which way worked:** not known yet. It is read from Ty's next `pcc-1` (`pcc1-serve`: `pccRoute`) or Native capabilities. The builder fills this line in from that receipt.
+
+**Not certain from Linux:**
+- Whether `fm` needs only its input on a terminal. Ty's failing command redirected all three. If it also needs its output on a terminal, route 1 is refused and route 2 runs (it has all three on the window's terminal). The receipt says which.
+- `fm serve`'s input is shared with `npm run dev`'s Terminal. `fm serve` is a server and should not read it; if typed keys ever go missing in that Terminal, that is the cause.
+- On route 2 LocAI cannot read `fm serve`'s banner (it prints in the window), so `loopbackSaid` is false there. It still passes the host flag 127.0.0.1 when `fm serve --help` offers one, and talks to it on 127.0.0.1 only.
+
+**Also fixed in this push:**
+- `pcc1-tools`: a 503 is NOT RUN `PCC_UNAVAILABLE`. `TOOLS_REJECTED` now means a 4xx. Any other failure is `TOOLS_CALL_FAILED`.
+- `pcc1-size`: a 503 before any size was accepted is NOT RUN `PCC_UNAVAILABLE`, not `LARGEST_UNDER_16K`. The model was unavailable, so no limit was measured, and the stop rule must not trip on it.
+- **GitHub posting** (`scripts/github/service.mjs`). Cause: every unexpected status on a write, and every network error or timeout, became the bare fault "uncertain". The fault now names what happened: "GitHub answered HTTP 502 Bad Gateway to POST /issues/101/comments, request <GitHub's request id>", or "network error on POST …: TypeError · ECONNRESET", or "no answer from GitHub within 10 s … (timed out)". The probe prints it ("Probe kit stopped: …"). It never includes the error body's or the error's free text, which could echo something sent (the existing redaction proof still holds). A later reconcile names the earlier attempt's detail. The two failed posts from 11-25 cannot be diagnosed after the fact; the next failure will say.
 
 ## Measured on Ty's Mac (11-24)
 
@@ -101,8 +150,9 @@ These are Ty's own numbers. They are not on GitHub, so they are kept here.
 
 ## Tests
 
-- `scripts/locai-pcc-service.test.mjs` (18)
-- `scripts/probe/pcc-1.test.mjs` (9)
+- `scripts/locai-pcc-service.test.mjs` (24; A1b added 6: fm's refusal read only from a 503 that says so; LocAI's Terminal as `fm serve`'s input with one check call; no terminal, no pretend one; refused on the tty, the "LocAI private cloud" window with its PID and closed on quit; the window closed by Ty, off and not reopened; both refused, the shortcut lane)
+- `scripts/probe/pcc-1.test.mjs` (10; the route in `pcc1-serve`, a 503 NOT RUN in size and tools)
+- `tests/provider-wire/github-service.ts` (one more proof: the real status, request id, network code or timeout, never free text)
 - `scripts/tai-native/evals-pcc.test.mjs` (3)
 - `tests/live-session/v6882-gate-a.ts` (8 proofs, registered in `src/utils/bench/suites.ts`)
 
@@ -112,8 +162,8 @@ Each file was run one at a time in the Linux container and passed. The sandbox M
 
 1. Pull the branch in GitHub Desktop.
 2. `npm install` is not needed. Gate A changes no package.
-3. Restart LocAI.
-4. Native capabilities shows `fm serve` running.
+3. Quit LocAI, then start it again with `npm run dev` in Terminal. If macOS asks whether LocAI (or Terminal) may control Terminal, allow it: that is route 2's window.
+4. Native capabilities shows `fm serve` running, and which route runs the private cloud. If a minimised "LocAI private cloud" window appeared in the Dock, leave it open.
 5. Run `pcc-1`. First, check the commit:
 
 ```bash
@@ -139,6 +189,9 @@ The builder stops after Gate C and reports to Ty, and does not build Gate B on t
 - `fm serve` cannot be kept running. Probe step `pcc1-serve`: `SERVE_NOT_RUNNING`, or its restarts count.
 
 ## Questions for Ty, with the builder's default
+
+5. A1b spends one private-cloud call at each start (two if LocAI's own Terminal is refused) to prove the route. Default: keep.
+6. If Ty closes the "LocAI private cloud" window, LocAI leaves the private cloud off until Restart (or the next start). Default: keep.
 
 1. Use port 8896 for `fm serve` when it offers `--port`? Default: keep.
 2. LocAI starts `fm serve` whenever it runs on macOS 27 (it costs nothing until called). Default: keep. `LOCAI_PCC_SERVE=off` turns it off.

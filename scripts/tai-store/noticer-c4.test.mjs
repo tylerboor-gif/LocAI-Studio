@@ -26,3 +26,9 @@ test('judgeProposal refuses an invented specific and keeps the same proposal wit
   const kept = judgeProposal(turn, { ...base, text: 'Ty might look at some new speakers.' });
   assert.ok(kept.keep, JSON.stringify(kept)); assert.equal(kept.keep.turnId, 'm13');
 });
+
+test("a contraction or possessive of a word Ty said is not invented (check-up n1: \"I'm\" split at the apostrophe)", () => {
+  assert.deepEqual(inventedSpecifics("The owner said Ty said: Hi TAI, I'm doing alright today.", "Hi TAI, I'm doing alright today."), []);
+  assert.deepEqual(inventedSpecifics("Ty's drummer liked Harbour's second chorus.", 'My drummer liked the second chorus of Harbour.'), []);
+  assert.deepEqual(inventedSpecifics("Ty's Genelec's tweeter blew.", 'My tweeter blew.'), ["genelec's"], 'a name he never said is still invented');
+});

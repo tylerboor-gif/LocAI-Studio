@@ -134,11 +134,12 @@ function fakeChild() {
   Object.assign(c, { stdout: new PassThrough(), stderr: new PassThrough(), pid: 4242, exitCode: null, signalCode: null, signals: [], kill(s) { this.signals.push(s); return true; } });
   return c;
 }
-function rig({ platform = 'darwin', fm = true, port = null, fetchImpl, readQuota = null, helpText = 'Usage: fm serve\n  --port <n>\n  --host <h>\n' } = {}) {
-  const spawned = [], timers = [];
-  const spawnImpl = (cmd, args) => {
+function rig({ platform = 'darwin', fm = true, port = null, fetchImpl, readQuota = null, helpText = 'Usage: fm serve\n  --port <n>\n  --host <h>\n',
+  checkContext = false, tty = false, env = {}, osascript = null, pidAlive = null } = {}) {
+  const spawned = [], timers = [], scripts = [], killed = [], closedFds = [];
+  const spawnImpl = (cmd, args, opts) => {
     const child = fakeChild();
-    spawned.push({ cmd, args, child });
+    spawned.push({ cmd, args, child, stdin: opts?.stdio?.[0] });
     if (args.includes('--help')) setImmediate(() => { child.stdout.write(helpText); child.emit('exit', 0, null); });
     return child;
   };
@@ -148,10 +149,14 @@ function rig({ platform = 'darwin', fm = true, port = null, fetchImpl, readQuota
   const defaultFetch = async (url) => { fetches.push(url); if (String(url).endsWith('/health')) return new Response('ok', { status: 200 }); throw new Error(`unexpected ${url}`); };
   const fi = fetchImpl ? async (url, init) => { fetches.push(url); return fetchImpl(url, init); } : defaultFetch;
   const dir = tmp('pcc-svc-');
+  const osa = async (script) => { scripts.push(script); return osascript ? osascript(script, { dir }) : { code: 1, stdout: '', stderr: 'no Terminal in tests' }; };
   const svc = createPccService({ selfRoot: dir, dir, platform, spawnImpl, fetchImpl: fi, setTimer, clearTimer, exists: () => fm, readQuota,
-    envValue: (k) => (k === 'LOCAI_PCC_PORT' && port ? String(port) : '') });
+    envValue: (k) => (k === 'LOCAI_PCC_PORT' && port ? String(port) : env[k] ?? ''),
+    checkContext, openTty: () => { if (!tty) throw Object.assign(new Error('no tty'), { code: 'ENXIO' }); return 77; }, closeFd: (fd) => closedFds.push(fd),
+    osascript: osa, osascriptSync: (script) => scripts.push(script), pidAlive: pidAlive ?? (() => false), killPid: (pid, sig) => killed.push([pid, sig]), procName: () => '/usr/bin/fm',
+    sleep: () => new Promise(r => setImmediate(r)) });
   const serves = () => spawned.filter(s => !s.args.includes('--help'));
-  return { svc, spawned, serves, timers, fetches, dir };
+  return { svc, spawned, serves, timers, fetches, dir, scripts, killed, closedFds };
 }
 const PORT = 48_731;
 const okFetch = (pieces, status = 200) => async (url) => {
@@ -262,6 +267,94 @@ test('chat: when not ready, not-running and no fetch', async () => {
   const { receipt } = await r.svc.chat({ messages: [{ role: 'user', content: 'hi' }] });
   assert.equal(receipt.ok, false); assert.equal(receipt.error.code, 'not-running');
   assert.equal(r.fetches.length, 0);
+});
+
+/* ── A1b: where fm serve runs (Ty, 11-25) ── */
+const REFUSED_503 = "Model 'pcc' is unavailable: Private Cloud Compute is not available in this context. Please use the Terminal app.";
+/** A fetch for fm serve: /health answers; a pcc call answers or is refused per `refuse(callNumber)`; system always answers. */
+const routeFetch = (refuse) => { let n = 0; return async (url, init) => {
+  if (String(url).endsWith('/health')) return new Response('ok', { status: 200 });
+  const body = JSON.parse(init.body);
+  if (body.model === 'pcc' && refuse(++n)) return new Response(JSON.stringify({ error: { message: REFUSED_503 } }), { status: 503 });
+  return new Response(sseBody(SSE), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+}; };
+
+test('isContextRefusal reads fm\'s 503, not any 503', async () => {
+  const { isContextRefusal } = await import('./locai-pcc-service.mjs');
+  assert.equal(isContextRefusal({ httpStatus: 503, error: { body: REFUSED_503 } }), true);
+  assert.equal(isContextRefusal({ httpStatus: 503, error: { body: 'busy' } }), false);
+  assert.equal(isContextRefusal({ httpStatus: 500, error: { body: REFUSED_503 } }), false);
+});
+
+test('tty route: fm serve\'s stdin is the launcher\'s own terminal, output still piped; one tiny pcc call proves it', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
+  const s = await r.svc.start();
+  assert.equal(s.state, 'ready'); assert.equal(s.route, 'tty');
+  const [serve] = r.serves();
+  assert.equal(serve.stdin, 77, 'the real /dev/tty descriptor, opened by the launcher'); assert.deepEqual(r.closedFds, [77], 'the launcher closes its copy');
+  assert.equal(s.pccCheck.available, true); assert.equal(s.pccCheck.via, 'tty');
+  assert.deepEqual(s.pccCheck.tried.map(t => [t.route, t.code]), [['tty', 'ok']]);
+  const pccCalls = r.fetches.filter(u => String(u).endsWith('/v1/chat/completions'));
+  assert.equal(pccCalls.length, 1, 'exactly one check call');
+  assert.equal(r.svc.status().receipts.at(-1).purpose, 'test');
+  assert.match(s.routeLine, /LocAI's own Terminal session/);
+  assert.equal(r.scripts.length, 0, 'no Terminal window when the tty route works');
+  await r.svc.stop();
+});
+
+test('no controlling terminal: the tty route is skipped (no spawn with ignore stdin pretending to be one)', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: false, env: { CI: '1' }, fetchImpl: routeFetch(() => false) });
+  const s = await r.svc.start();
+  assert.equal(s.route, 'plain'); assert.equal(r.serves().length, 1); assert.equal(r.serves()[0].stdin, 'ignore');
+  assert.deepEqual(s.pccCheck.tried.map(t => t.code), ['no-terminal']);
+  assert.equal(s.pccCheck.available, null, 'nothing was refused, so nothing is claimed');
+  assert.equal(r.scripts.length, 0, 'never a Terminal window under CI');
+  await r.svc.stop();
+});
+
+test('tty refused with "not available in this context": a minimised "LocAI private cloud" window, its PID used and stopped on quit', async () => {
+  const { WINDOW_TITLE } = await import('./locai-pcc-service.mjs');
+  let alive = true;
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(n => n === 1), pidAlive: (pid) => pid === 5150 && alive,
+    osascript: async (script, { dir }) => { if (/do script/.test(script)) { writeFileSync(join(dir, 'terminal.pid'), '5150\n'); return { code: 0, stdout: '321', stderr: '' }; } return { code: 0, stdout: 'true', stderr: '' }; } });
+  const s = await r.svc.start();
+  assert.equal(s.state, 'ready'); assert.equal(s.route, 'window');
+  assert.deepEqual(s.pccCheck.tried.map(t => [t.route, t.code]), [['tty', 'not-in-this-context'], ['window', 'ok']]);
+  assert.equal(s.pccCheck.available, true); assert.equal(s.pid, 5150); assert.deepEqual(s.window, { title: WINDOW_TITLE, id: 321, pid: 5150 });
+  assert.ok(r.serves()[0].child.signals.includes('SIGTERM'), 'the refused tty child is stopped first');
+  const open = r.scripts.find(x => /do script/.test(x));
+  assert.ok(open.includes(`"${WINDOW_TITLE}"`) && /miniaturized/.test(open) && /exec '\/usr\/bin\/fm' 'serve' '--port' '48731'/.test(open) && /echo \$\$ >/.test(open));
+  assert.match(s.routeLine, /Closing that window turns the private cloud off/);
+  r.svc.shutdown();
+  assert.deepEqual(r.killed, [[5150, 'SIGKILL']]);
+  assert.ok(r.scripts.some(x => /close window id 321/.test(x)), 'its window is closed on quit');
+});
+
+test('window closed by Ty: the private cloud is off and not reopened until Restart', async () => {
+  let alive = true, windowOpen = true;
+  const r = rig({ port: PORT, checkContext: true, tty: false, fetchImpl: routeFetch(() => false), pidAlive: (pid) => pid === 5150 && alive,
+    osascript: async (script, { dir }) => { if (/do script/.test(script)) { writeFileSync(join(dir, 'terminal.pid'), '5150'); return { code: 0, stdout: '321' }; } if (/exists window/.test(script)) return { code: 0, stdout: String(windowOpen) }; return { code: 0, stdout: '' }; } });
+  const s = await r.svc.start();
+  assert.equal(s.route, 'window'); assert.deepEqual(s.pccCheck.tried.map(t => t.code), ['no-terminal', 'ok']);
+  alive = false; windowOpen = false;
+  const watch = r.timers.filter(t => t.ms === 2000 && !t.cleared).at(-1);
+  const before = r.timers.length;
+  await watch.fn();
+  const st = r.svc.status();
+  assert.equal(st.state, 'window-closed'); assert.match(st.reason, /window was closed.*private cloud is off.*Restart/);
+  assert.equal(r.timers.slice(before).filter(t => RESTART_BACKOFF_MS.includes(t.ms)).length, 0, 'no restart behind Ty\'s back');
+});
+
+test('window refused (Automation not allowed) and tty refused: plain fm serve, unavailable, the shortcut lane stays', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => true),
+    osascript: async () => ({ code: 1, stdout: '', stderr: 'execution error: Not authorized to send Apple events to Terminal. (-1743)' }) });
+  const s = await r.svc.start();
+  assert.equal(s.state, 'ready'); assert.equal(s.route, 'plain');
+  assert.deepEqual(s.pccCheck.tried.map(t => [t.route, t.code]), [['tty', 'not-in-this-context'], ['window', 'automation-refused']]);
+  assert.equal(s.pccCheck.available, false);
+  assert.match(s.routeLine, /TAI Cloud/);
+  assert.equal(r.serves().at(-1).stdin, 'ignore');
+  await r.svc.stop();
 });
 
 /* ── routes ── */

@@ -114,6 +114,9 @@ export async function pccCall(ctx, body, timeoutMs = 120_000) {
 const median = (a) => { const v = a.filter(Number.isFinite).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2); };
 const errDetail = (rc) => (rc?.error ? { errorCode: String(rc.error.code).slice(0, 40), ...(rc.error.body ? { errorBody: String(rc.error.body).slice(0, 200) } : {}), httpStatus: rc.httpStatus ?? 0 } : {});
 const QUOTA_CODE = { 'below-limit': 0, 'approaching-limit': 1, 'limit-reached': 2 };
+/** Ty, 11-25: a 503 is fm saying the model is unavailable ("Private Cloud Compute is not available in this context"),
+ *  so nothing about tools or size was measured. That is NOT RUN, never an answer about the request. */
+const unavailable = (t) => (t?.receipt?.httpStatus ?? t?.status) === 503;
 
 /** Not ready → a NOT RUN or FAIL row with the launcher's words. Pure. */
 export function serveResult(s, quota) {
@@ -121,10 +124,14 @@ export function serveResult(s, quota) {
   if (!s.ok) return { status: 'fail', code: `HTTP_${s.status || 'ERROR'}` };
   const b = s.body ?? {};
   const metrics = { serveReady: b.state === 'ready', fmFound: !!b.fm, portOffered: b.flags?.port === true, port: b.port ?? 0, restarts: b.restarts ?? 0, upMinutes: b.upMs != null ? Math.round(b.upMs / 60_000) : -1,
-    loopbackSaid: b.banner?.loopback === true, quotaBefore: QUOTA_CODE[quota?.appleState] ?? -1, callsToday: b.usage?.today?.calls ?? 0, learnedFrom: b.usage?.learned?.learnedFrom ?? 0 };
+    loopbackSaid: b.banner?.loopback === true, quotaBefore: QUOTA_CODE[quota?.appleState] ?? -1, callsToday: b.usage?.today?.calls ?? 0, learnedFrom: b.usage?.learned?.learnedFrom ?? 0,
+    // A1b (Ty, 11-25): which route proved pcc at start (tty 1, Terminal window 2, none 0; -1 an older launcher) and its check
+    pccRoute: ({ tty: 1, window: 2, plain: 0 })[b.route] ?? -1, pccAvailable: b.pccCheck?.available === true ? 1 : b.pccCheck?.available === false ? 0 : -1 };
+  const routeDetail = b.pccCheck ? { route: String(b.route ?? 'none'), tried: (b.pccCheck.tried ?? []).map(t => `${t.route}:${t.code}${t.httpStatus ? `:${t.httpStatus}` : ''}`).join(',').slice(0, 160) } : {};
   if (b.state === 'missing' || b.state === 'unsupported') return { status: 'not-run', code: 'FM_MISSING', metrics, detail: { reason: String(b.reason ?? '').slice(0, 200) } };
-  if (b.state !== 'ready') return { status: 'fail', code: b.state === 'port-clash' ? 'PORT_CLASH' : 'SERVE_NOT_RUNNING', metrics, detail: { state: String(b.state), reason: String(b.reason ?? '').slice(0, 200), ...(b.lastExit ? { lastExit: `${b.lastExit.signal ?? b.lastExit.code}` } : {}) } };
-  return { status: 'pass', code: 'SERVE_RUNNING', metrics };
+  if (b.state !== 'ready') return { status: 'fail', code: b.state === 'port-clash' ? 'PORT_CLASH' : b.state === 'window-closed' ? 'WINDOW_CLOSED' : 'SERVE_NOT_RUNNING', metrics, detail: { state: String(b.state), reason: String(b.reason ?? '').slice(0, 200), ...(b.lastExit ? { lastExit: `${b.lastExit.signal ?? b.lastExit.code}` } : {}) } };
+  if (b.pccCheck?.available === false) return { status: 'fail', code: 'PCC_NOT_IN_TERMINAL', metrics, detail: routeDetail };
+  return { status: 'pass', code: 'SERVE_RUNNING', metrics, ...(b.pccCheck ? { detail: routeDetail } : {}) };
 }
 /** (a) Pure verdict over the five calls. */
 export function speedResult(count, real, realChars) {
@@ -143,6 +150,7 @@ export function sizeResult(tries) {
   const largest = ok.length ? Math.max(...ok.map(t => t.chars)) : 0;
   const metrics = { stepsTried: tries.length, largestAcceptedChars: largest, firstRefusedChars: firstFail?.chars ?? -1, firstRefusedStatus: firstFail?.receipt?.httpStatus ?? firstFail?.status ?? -1, minimumChars: MIN_LARGEST_CHARS,
     ...Object.fromEntries(tries.map(t => [`firstTextMsAt${Math.round(t.chars / 1000)}k`, t.receipt?.firstTextMs ?? -1])) };
+  if (largest < MIN_LARGEST_CHARS && unavailable(firstFail)) return { status: 'not-run', code: 'PCC_UNAVAILABLE', metrics, detail: errDetail(firstFail?.receipt) };
   if (largest < MIN_LARGEST_CHARS) return { status: 'fail', code: 'LARGEST_UNDER_16K', metrics, detail: errDetail(firstFail?.receipt) };
   return { status: 'pass', code: firstFail ? 'LIMIT_FOUND' : 'ALL_SIZES_ACCEPTED', metrics, ...(firstFail ? { detail: errDetail(firstFail.receipt) } : {}) };
 }
@@ -150,7 +158,10 @@ export function sizeResult(tries) {
 export function toolsResult(t) {
   const metrics = { toolCallsReturned: t.receipt?.toolCalls ?? t.tools ?? 0, httpStatus: t.receipt?.httpStatus ?? t.status ?? -1, finishedWithToolCalls: t.receipt?.finishReason === 'tool_calls' };
   if (!t.receipt) return { status: 'fail', code: t.notRunning ? 'LOCAI_NOT_RUNNING' : 'NO_RECEIPT', metrics };
-  if (!t.ok) return { status: 'pass', code: 'TOOLS_REJECTED', metrics, detail: errDetail(t.receipt) };
+  if (!t.ok && unavailable(t)) return { status: 'not-run', code: 'PCC_UNAVAILABLE', metrics, detail: errDetail(t.receipt) };
+  // Rejected means the request was refused (4xx). Any other failure (5xx, transport, ended early) measured nothing.
+  if (!t.ok && metrics.httpStatus >= 400 && metrics.httpStatus < 500) return { status: 'pass', code: 'TOOLS_REJECTED', metrics, detail: errDetail(t.receipt) };
+  if (!t.ok) return { status: 'fail', code: 'TOOLS_CALL_FAILED', metrics, detail: errDetail(t.receipt) };
   return { status: 'pass', code: metrics.toolCallsReturned > 0 ? 'TOOLS_HONOURED' : 'TOOLS_IGNORED', metrics };
 }
 /** (e) Pure: the on-device model through the same server. */

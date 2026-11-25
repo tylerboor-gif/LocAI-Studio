@@ -14,7 +14,7 @@ import { requestCalendarAccess } from '../utils/tai/senses/calendar';
 import { CalendarPreviewCard } from './CalendarPreviewCard';
 import { LookSourcesSettings } from './LookSourcesSettings';
 import { MICRO_BENCHES, composeVisionQuestion, type ComposeResult, type MicroBench } from '../utils/tai/senses/microbench';
-import { pccServeStatus, pccServeLine, restartPccServe, type PccServeStatus } from '../utils/tai/brains/pccServe';
+import { pccServeStatus, pccServeLine, pccRouteLine, restartPccServe, type PccServeStatus } from '../utils/tai/brains/pccServe';
 import { PrivateCloudToday } from './PrivateCloudToday';
 
 /** v6.8.8.2 Gate A: Apple's private cloud through macOS 27's `fm serve`, supervised by the launcher. Read on open and Refresh. */
@@ -25,8 +25,9 @@ function PccServeCard({ revision }: { revision: number }) {
   const last = s?.receipts.at(-1);
   return (
     <Surface level={2} as="article" data-capability="pcc-serve" data-pcc-serve-state={s?.state ?? (err ? 'unknown' : 'reading')}>
-      <SurfaceHead level={4} title="Apple's private cloud (fm serve)" help="macOS 27's own fm tool serves Apple's private cloud on this Mac only (loopback). LocAI starts it, checks it every 30 seconds and restarts it if it stops. Nothing is installed or downloaded for it." />
+      <SurfaceHead level={4} title="Apple's private cloud (fm serve)" help="macOS 27's own fm tool serves Apple's private cloud on this Mac only (loopback). Apple answers it only from a Terminal, so LocAI runs it in the Terminal session you started LocAI from, or else in a minimised Terminal window titled “LocAI private cloud” (closing that window turns the private cloud off). LocAI checks it every 30 seconds and restarts it if it stops. Nothing is installed or downloaded for it." />
       {err ? <p className="ui-alert" role="alert">{err}</p> : <p className="ui-note" data-pcc-serve-line>{s ? pccServeLine(s) : 'Reading…'}</p>}
+      {s && pccRouteLine(s) && <p className="ui-note" data-pcc-route={s.route ?? 'none'} data-pcc-available={String(s.pccCheck?.available ?? 'unknown')}>{pccRouteLine(s)}</p>}
       <PrivateCloudToday className="ui-note" />
       {last && <p className="ui-note" data-pcc-last-receipt>Last call: {last.model} · {last.ok ? 'answered' : `failed (${last.error?.code ?? 'error'})`}{last.firstTextMs != null ? ` · first text ${(last.firstTextMs / 1000).toFixed(1)} s` : ''}{last.totalMs != null ? ` · ${(last.totalMs / 1000).toFixed(1)} s in all` : ''}</p>}
       {s && !['missing', 'unsupported'].includes(s.state) && <ButtonRow style={{ marginTop: 8 }}><Button size="sm" variant="quiet" onClick={() => void restartPccServe().then(setS, e => setErr((e as Error).message))} data-pcc-serve-restart>Restart fm serve</Button></ButtonRow>}

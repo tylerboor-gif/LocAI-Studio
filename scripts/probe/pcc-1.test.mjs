@@ -10,7 +10,8 @@ import { serveResult, speedResult, sizeResult, toolsResult, systemResult, quotaA
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const rc = (o = {}) => ({ ok: true, httpStatus: 200, firstTextMs: 500, totalMs: 900, outputChars: 100, toolCalls: 0, finishReason: 'stop', error: null, ...o });
 const call = (o = {}) => ({ ok: true, status: 200, receipt: rc(o), pieces: 3, tools: 0 });
-const failed = (code = 'http-500', body = 'boom') => ({ ok: false, status: 500, receipt: rc({ ok: false, httpStatus: 500, error: { code, body } }) });
+const failed = (code = 'http-500', body = 'boom') => { const st = Number(/^http-(\d+)$/.exec(code)?.[1] ?? 0); return { ok: false, status: 200, receipt: rc({ ok: false, httpStatus: st, error: { code, body } }) }; };
+const UNAVAILABLE_503 = "Model 'pcc' is unavailable: Private Cloud Compute is not available in this context. Please use the Terminal app.";
 
 test('serveResult: not running, missing, not ready, port clash, running', () => {
   assert.deepEqual([serveResult({ notRunning: true }).status, serveResult({ notRunning: true }).code], ['not-run', 'LOCAI_NOT_RUNNING']);
@@ -22,6 +23,18 @@ test('serveResult: not running, missing, not ready, port clash, running', () => 
   const ok = serveResult({ ok: true, body: { state: 'ready', fm: '/usr/bin/fm', port: 8896, flags: { port: true }, banner: { loopback: true }, upMs: 180_000, usage: { today: { calls: 2 }, learned: { learnedFrom: 1 } } } }, { appleState: 'approaching-limit' });
   assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'SERVE_RUNNING');
   assert.equal(ok.metrics.serveReady, true); assert.equal(ok.metrics.port, 8896); assert.equal(ok.metrics.loopbackSaid, true); assert.equal(ok.metrics.quotaBefore, 1); assert.equal(ok.metrics.upMinutes, 3);
+});
+
+test('serveResult: which route proved pcc at start (Ty, 11-25), and a failing check when no Terminal route worked', () => {
+  const base = { state: 'ready', fm: '/usr/bin/fm', port: 8896, flags: { port: true }, banner: {}, upMs: 60_000 };
+  const tty = serveResult({ ok: true, body: { ...base, route: 'tty', pccCheck: { available: true, tried: [{ route: 'tty', code: 'ok', httpStatus: 200 }] } } }, null);
+  assert.equal(tty.code, 'SERVE_RUNNING'); assert.equal(tty.metrics.pccRoute, 1); assert.equal(tty.metrics.pccAvailable, 1); assert.equal(tty.detail.tried, 'tty:ok:200');
+  const win = serveResult({ ok: true, body: { ...base, route: 'window', pccCheck: { available: true, tried: [{ route: 'tty', code: 'not-in-this-context', httpStatus: 503 }, { route: 'window', code: 'ok', httpStatus: 200 }] } } }, null);
+  assert.equal(win.metrics.pccRoute, 2); assert.equal(win.detail.tried, 'tty:not-in-this-context:503,window:ok:200');
+  const none = serveResult({ ok: true, body: { ...base, route: 'plain', pccCheck: { available: false, tried: [{ route: 'tty', code: 'not-in-this-context', httpStatus: 503 }, { route: 'window', code: 'automation-refused', httpStatus: null }] } } }, null);
+  assert.equal(none.status, 'fail'); assert.equal(none.code, 'PCC_NOT_IN_TERMINAL'); assert.equal(none.metrics.pccRoute, 0);
+  assert.equal(serveResult({ ok: true, body: { state: 'window-closed', reason: 'closed' } }, null).code, 'WINDOW_CLOSED');
+  assert.equal(serveResult({ ok: true, body: base }, null).metrics.pccRoute, -1, 'an older launcher says nothing about routes');
 });
 
 test('speedResult: the 4,000 ms stop rule (median first text of the real-size calls)', () => {
@@ -51,6 +64,9 @@ test('sizeResult: the 16,000 character stop rule (largest accepted prompt)', () 
   assert.equal(under.status, 'fail'); assert.equal(under.code, 'LARGEST_UNDER_16K');
   const first = sizeResult([t(8000, false)]);
   assert.equal(first.status, 'fail'); assert.equal(first.code, 'LARGEST_UNDER_16K'); assert.equal(first.metrics.largestAcceptedChars, 0);
+  // Ty's pcc-1 on c94ca5e7: every pcc call was a 503 "not available in this context". No size was measured.
+  const off = sizeResult([{ ...failed('http-503', UNAVAILABLE_503), chars: 8000 }]);
+  assert.equal(off.status, 'not-run'); assert.equal(off.code, 'PCC_UNAVAILABLE'); assert.equal(off.detail.httpStatus, 503);
 });
 
 test('toolsResult: honoured, ignored, rejected, no receipt', () => {
@@ -60,6 +76,11 @@ test('toolsResult: honoured, ignored, rejected, no receipt', () => {
   assert.equal(rej.status, 'pass'); assert.equal(rej.code, 'TOOLS_REJECTED'); assert.equal(rej.detail.errorCode, 'http-400');
   assert.equal(toolsResult({ ok: false, notRunning: true, receipt: null }).code, 'LOCAI_NOT_RUNNING');
   assert.equal(toolsResult({ ok: false, receipt: null }).code, 'NO_RECEIPT');
+  // Ty, 11-25: a 503 is NOT RUN, not TOOLS_REJECTED; any other non-4xx failure measured nothing either.
+  const off = toolsResult(failed('http-503', UNAVAILABLE_503));
+  assert.equal(off.status, 'not-run'); assert.equal(off.code, 'PCC_UNAVAILABLE'); assert.match(off.detail.errorBody, /not available in this context/);
+  const broke = toolsResult(failed('transport', 'socket hang up'));
+  assert.equal(broke.status, 'fail'); assert.equal(broke.code, 'TOOLS_CALL_FAILED');
 });
 
 test('systemResult: measured or failed', () => {
