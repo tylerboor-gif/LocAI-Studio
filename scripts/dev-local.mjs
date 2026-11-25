@@ -907,6 +907,9 @@ function startLauncher() {
   // v6.8.6.3 Gate D — Remote TAI: its own loopback listener (8891), only while the owner has Remote access on.
   remoteTai = createRemoteTai({ triggers, dir: process.env.LOCAI_TAI_REMOTE_DIR_FOR_TESTS || remoteDirFor(SELF_ROOT), port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
     activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });
+  // v6.8.8.2 Gate A: Apple's private cloud through macOS 27's own `fm serve`, supervised while LocAI runs (LOCAI_PCC_SERVE=off
+  // leaves it alone). On a Mac without `fm` it reports "missing" and the "TAI Cloud" shortcut lane stays as it was.
+  if (process.platform === 'darwin' && envValue('LOCAI_PCC_SERVE') !== 'off') void localServices.taiReady.then(tai => tai.pcc.start()).catch(e => console.error('fm serve supervision failed to start:', e.message));
   if (process.platform === 'darwin') void localServices.taiReady
     .then(tai => nativePreflight({ selfRoot: SELF_ROOT, build: () => tai.native.build(), log: m => console.log(dim(m)) }))
     .catch(e => console.error('Native startup build failed:', e.message));

@@ -33,6 +33,7 @@ import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { createStandingService } from './tai-standing/service.mjs';
 import { createPocketService, isPocketVoiceId } from './locai-pocket-service.mjs';
+import { createPccService } from './locai-pcc-service.mjs';
 import { createNativeServices } from './tai-native/services.mjs';
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
@@ -256,6 +257,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS, TAI's voice (LOCAI_POCKET_FIXTURE=1 in tests). v6.8.6.6 Gate 5d: Qwen3-TTS is
      removed; what remains of its service is the fallback log (locai-speech-fallbacks.mjs). */
+  /* v6.8.8.2 Gate A: Apple's private cloud through macOS 27's `fm serve` (supervised; started by the launcher on macOS).
+     Apple's quota state is read through LocAI Senses just after each call, for the usage log. */
+  const pcc = createPccService({ selfRoot, envValue, platform, log, ...(envValue('LOCAI_TAI_PCC_DIR') ? { dir: envValue('LOCAI_TAI_PCC_DIR') } : {}),
+    readQuota: async () => { await native.ready('senses'); return (await native.supervisor.invoke('senses', 'privateCloud', 'quota', {}, { deadlineMs: 4000 })).result; } });
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createSpeechFallbackLog({ now });
   /* v6.8.7.4 Gates 5–6: TAI's standing layer (the Mac sense, the memory governor, quitting an app; the heartbeat's state).
@@ -1017,6 +1022,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
+    if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
     if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
     // v6.8.7.2 D4/D10: one live hardware sample for the Health tab while it is visible (read when asked; not stored).
@@ -1094,5 +1100,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

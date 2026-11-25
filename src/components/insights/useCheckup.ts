@@ -34,6 +34,11 @@ export function useCheckup(visible: boolean, onFinished?: () => void) {
     setError(null);
     try { setRun(await evalsRun({ size, skillIds, subjects: ['apple', 'qwen'] })); } catch (e) { setError(String((e as Error)?.message ?? e)); }
   }, []);
+  /** v6.8.8.2 Gate A: "Check-up · Private cloud": Apple's private cloud alone, quick size, never part of the default run. */
+  const startPrivateCloud = useCallback(async () => {
+    setError(null);
+    try { setRun(await evalsRun({ size: 'quick', subjects: ['pcc'] })); } catch (e) { setError(String((e as Error)?.message ?? e)); }
+  }, []);
   const cancel = useCallback(async () => { if (runId) { await evalsCancel(runId).catch(() => undefined); const p = await evalsProgress(runId).catch(() => null); if (p) setRun(p); } }, [runId]);
 
   const estimate = (size: 'quick' | 'full') => minutes(list?.estimates?.[size]);
@@ -43,5 +48,6 @@ export function useCheckup(visible: boolean, onFinished?: () => void) {
     : run.state === 'cancelled' ? 'Check-up stopped. Nothing more was run.'
     : run.state === 'yielded' ? 'Check-up paused for your voice conversation. Start it again when you are done.'
     : `Check-up didn't finish: ${run.reason ?? 'unknown reason'}.`;
-  return { status, list, run, error, start, cancel, estimate, stateLine, running: run?.state === 'running' };
+  const privateCloud = list?.privateCloud ?? null;
+  return { status, list, run, error, start, startPrivateCloud, privateCloud, cancel, estimate, stateLine, running: run?.state === 'running' };
 }

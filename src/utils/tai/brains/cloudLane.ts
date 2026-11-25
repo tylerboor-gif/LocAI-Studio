@@ -27,6 +27,7 @@ import { dispatchCapability } from '../capabilities/dispatch';
 import { cloudSafeHistory, type SourceCloudPermissions } from '../sourcePolicy';
 import { whileTurnDoing } from '../floor/turnFloor';
 import { readPccQuota, autoEscalationAllowed, spentNotice, notePccEscalation, notePccQuotaError, looksLikeQuotaError, type PccQuota } from './pccQuota';
+import { notePccShortcutCall, SHORTCUT_REACHED_CLOUD } from './pccServe';
 /** v6.8.6.5 Gate 4c: no private source may go off-device in this build (each needs its own permission, none granted). */
 const SOURCE_CLOUD_PERMISSIONS: SourceCloudPermissions = Object.freeze({});
 
@@ -158,7 +159,7 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
     if (bridge) clearTimeout(bridge);
     if (r.outcome === 'non-text' || r.text == null) throw new CloudLaneError(lane, 'non-text', laneFailureLabel(lane, 'non-text'), { ...facts, state: 'failed', outcome: 'non-text', ms: r.ms, outputKind: r.outputKind, outputBytes: r.outputBytes });
     const answer = r.text.trim();
-    if (lane === 'apple-cloud') notePccEscalation(now());   // LocAI's own count of what it sent to Apple's private cloud today
+    if (lane === 'apple-cloud') { notePccEscalation(now()); notePccShortcutCall(true); }   // LocAI's own count; v6.8.8.2 Gate A: and the launcher's usage log
     report({ ...facts, state: 'answered', outcome: 'ok', ms: r.ms, elapsedMs: r.ms, outputKind: 'text', outputBytes: r.outputBytes },
       { answeredModel: { requested: LANE_DESTINATION[lane], resolved: `shortcut:${name}` } });   // the label names who answered
     context.onText?.(answer);
@@ -170,6 +171,7 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
     // v6.8.7.3 D1: a quota error from the shortcut means "spent until tomorrow" (LocAI's count), said plainly.
     const quotaError = lane === 'apple-cloud' && looksLikeQuotaError(lost?.result.stderr);
     if (quotaError) notePccQuotaError(now());
+    if (lane === 'apple-cloud' && (quotaError || (SHORTCUT_REACHED_CLOUD as readonly string[]).includes(outcome))) notePccShortcutCall(false);   // v6.8.8.2 Gate A: every call that may have reached it
     const reason = quotaError ? "Apple's private cloud is used up for today" : laneFailureLabel(lane, outcome);
     const failed: TaiCloudRoute = { ...facts, state: outcome === 'cancelled' && context.signal?.aborted ? 'cancelled' : 'failed', outcome, reason, ms: lost?.result.ms ?? now() - startedAt,
       ...(lost?.result.stderr ? { rawError: lost.result.stderr.slice(0, 600) } : !lost && !(e instanceof CloudLaneError) ? { rawError: String((e as Error)?.message ?? e).slice(0, 600) } : {}),

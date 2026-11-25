@@ -342,6 +342,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6881-recheck.ts',           // v6.8.8.1 re-check: the 3D copy lands on its photo (shapeFit), the Mini ring's box morph, pinned tickers, the optional-package plugin, the scan's in-mask and trimmed numbers
   'tests/mounted-ui/v6881-gate-d-tickers.tsx',     // v6.8.8.1 Gate D: the three tickers mounted on the stage's state (keys, hands, pointing zones, shelf), and no Flip on a 3D copy's panel
   'tests/mounted-ui/v6881-recheck-ui.tsx',         // v6.8.8.1 re-check: the 3D copy's boundary (renders nothing, says why once) and the Desk Lab's Pin the controls switch
+  'tests/live-session/v6882-gate-a.ts',            // v6.8.8.2 Gate A: fm serve lines, Private cloud today, the shortcut lane's usage note
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

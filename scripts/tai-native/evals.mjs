@@ -26,8 +26,14 @@ import { swiftEnv } from './toolchain.mjs';
 import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset } from './fixture-evals.mjs';
 import { runMemorySkill } from './memory-evals.mjs';
 
-export const SUBJECTS = Object.freeze(['apple', 'qwen', 'router-apple', 'router-keywords']);
-export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qwen', 'router-apple': "Apple's routing decision", 'router-keywords': 'Keyword fallback rules' });
+export const SUBJECTS = Object.freeze(['apple', 'qwen', 'pcc', 'router-apple', 'router-keywords']);
+export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qwen', pcc: "Apple's private cloud", 'router-apple': "Apple's routing decision", 'router-keywords': 'Keyword fallback rules' });
+/** v6.8.8.2 Gate A (A5): Apple's private cloud through the launcher's `fm serve` client (/tai/pcc/chat). It runs only when
+ *  asked for by name ("Check-up · Private cloud"), at quick size only: every answer spends one call of Apple's allowance. */
+export const PCC_SIZES = Object.freeze(['quick', 'probe']);
+/** Calls to Apple's private cloud a planned run spends: one per answer the subject gives. Most skills ask once per sample;
+ *  "Stays fast" asks each prompt three times. "About": a sample that fails early spends fewer. */
+export const pccCallsOf = (steps) => steps.filter(s => s.subject === 'pcc').reduce((n, s) => n + s.samples * (s.skillId === 'latency' ? 3 : 1), 0);
 /** quick · full · probe (the first three quick samples: the insights-a probe's three-sample evaluation). */
 const SIZES = new Set(['quick', 'full', 'probe']);
 const PROGRESS = /^LOCAI-EVAL (\{.*\})$/;
@@ -45,7 +51,8 @@ export const INSTRUCTIONS_MAX_CHARS = 32_000;
 /** Which instructions a step runs with: 'production-old' | 'production-new' | 'stand-in', or null (the skill's own text). */
 export function instructionsFor(step, qwenInstructions) {
   if (!PERSONA_SKILLS.includes(step.skillId)) return null;
-  return step.subject === 'qwen' && qwenInstructions ? qwenInstructions.label : 'stand-in';
+  // v6.8.8.2: the private cloud sits in Qwen's (deep) seat, so it is checked under Qwen's real instructions too.
+  return (step.subject === 'qwen' || step.subject === 'pcc') && qwenInstructions ? qwenInstructions.label : 'stand-in';
 }
 
 /**
@@ -91,7 +98,7 @@ export function planRun(skills, { skillIds, subjects, size }, dir) {
   return steps;
 }
 
-export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false } = {}) {
+export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false } = {}) {
   const DIR = evalsDirFor(selfRoot);
   let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
   const skillsList = () => (loaded ??= loadSkills(DIR));
@@ -102,7 +109,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
 
   const view = (r) => r && ({ runId: r.runId, state: r.state, size: r.size, engine: r.engine, startedAt: r.startedAt, endedAt: r.endedAt ?? null,
     done: r.done, total: r.total, estimateMs: r.estimateMs, step: r.stepIndex < r.steps.length ? r.steps[r.stepIndex] : null, preparing: r.preparing === true,
-    reason: r.reason ?? null, results: r.results, clock: clockOf(r), qwenInstructions: r.qwenInstructions?.label ?? null });
+    reason: r.reason ?? null, results: r.results, ...(r.pccCalls ? { pccCalls: r.pccCalls } : {}), clock: clockOf(r), qwenInstructions: r.qwenInstructions?.label ?? null });
   // v6.8.7.3 Gate 0: the running step's phase (building the package, starting the test, samples) and how long each took
   // so far, so a waiting probe can set its deadline from the measured split instead of one fixed wait.
   const clockOf = (r) => {
@@ -129,7 +136,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
       cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
       // An installed Xcode when xcode-select points at the Command Line Tools: Apple's Evaluations ships with Xcode.
-      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}), ...(lightFile ? { LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile } : {}) },
+      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(pccUrl ? { LOCAI_EVALS_PCC_URL: pccUrl } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}), ...(lightFile ? { LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile } : {}) },
     });
     run.child = child;
     let tail = '';
@@ -201,6 +208,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     if (skillIds.some(id => !skillsList().some(s => s.id === id))) return { code: 422, body: { error: 'Unknown skill.' } };
     const subjects = Array.isArray(body?.subjects) ? body.subjects : typeof body?.subject === 'string' ? [body.subject] : [];
     if (subjects.some(x => !SUBJECTS.includes(x))) return { code: 422, body: { error: 'Unknown subject.' } };
+    if (subjects.includes('pcc') && !PCC_SIZES.includes(size)) return { code: 422, body: { error: "Apple's private cloud is checked at quick size only (each answer spends one call of Apple's allowance).", code: 'pcc-quick-only' } };
     let qwenInstructions = null;
     if (body?.qwenInstructions !== undefined) {
       const qi = body.qwenInstructions;
@@ -222,7 +230,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
-      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), results: [], abort: new AbortController(), child: null, qwenInstructions, appleLight };
+      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccCallsOf(steps), results: [], abort: new AbortController(), child: null, qwenInstructions, appleLight };
     current = run;
     void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); });
     return { code: 202, body: view(run) };
@@ -264,7 +272,9 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     const p = url.pathname.slice('/tai/evals/'.length);
     if (isGet) {
       if (p === 'status') { json(200, { engine, ready: engine === 'fixture' || packageBuilt(), firstRun: engine === 'swift' && !packageBuilt(), running: current ? progressOf(current) : null }); return true; }
-      if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs, ...(s.runner ? { runner: s.runner } : {}) })), subjects: SUBJECT_NAMES, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) } }); return true; }
+      if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs, ...(s.runner ? { runner: s.runner } : {}) })), subjects: SUBJECT_NAMES, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) },
+        // v6.8.8.2 Gate A: "Check-up · Private cloud" shows its time and the calls it spends before it starts.
+        privateCloud: (() => { const steps = planRun(skillsList(), { subjects: ['pcc'], size: 'quick' }, DIR); return { estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), calls: pccCallsOf(steps), skills: steps.map(s => s.skillId) }; })() }); return true; }
       if (p === 'progress') { const id = url.searchParams.get('runId'); const r = current?.runId === id ? current : recent.get(id); if (!r) { json(404, { error: 'No such run.' }); return true; } json(200, progressOf(r)); return true; }
       if (p === 'result') {
         const id = url.searchParams.get('runId') ?? '';

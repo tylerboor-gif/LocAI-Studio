@@ -7,6 +7,7 @@ import { FeelsFastCard } from './FeelsFast';
 import { useWhatsRunning } from './WhatsRunning';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PccQuotaLine } from '../PccQuotaLine';
+import { PrivateCloudToday } from '../PrivateCloudToday';
 import { Button, ButtonRow, Disclosure, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, type ProcessReading } from '../../utils/tai/insights/client';
@@ -287,6 +288,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
       <Surface data-ins-health-apple>
         <SurfaceHead title="Apple Intelligence" />
         <PccQuotaLine />
+        <PrivateCloudToday />
         {nativeError ? <Gap>{`LocAI Senses can't be reached: ${nativeError}`}</Gap>
           : !native ? <Gap>Reading Apple Intelligence…</Gap>
           : !appleModule ? <Gap>{sensesApp?.state === 'ready' ? 'LocAI Senses did not report Apple Intelligence.' : 'LocAI Senses is not running, so Apple Intelligence cannot be checked.'}</Gap>

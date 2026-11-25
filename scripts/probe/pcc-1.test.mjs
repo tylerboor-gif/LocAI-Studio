@@ -1,0 +1,111 @@
+// v6.8.8.2 Gate A (A4) — stage pcc-1: the pure verdicts (Gate A's two stop rules at their boundaries), the filler prompt's
+// exact size, the real-size prompt built from the app's own code, and the stage's list entry. No launcher, no Apple, $0.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { serveResult, speedResult, sizeResult, toolsResult, systemResult, quotaAfterResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const rc = (o = {}) => ({ ok: true, httpStatus: 200, firstTextMs: 500, totalMs: 900, outputChars: 100, toolCalls: 0, finishReason: 'stop', error: null, ...o });
+const call = (o = {}) => ({ ok: true, status: 200, receipt: rc(o), pieces: 3, tools: 0 });
+const failed = (code = 'http-500', body = 'boom') => ({ ok: false, status: 500, receipt: rc({ ok: false, httpStatus: 500, error: { code, body } }) });
+
+test('serveResult: not running, missing, not ready, port clash, running', () => {
+  assert.deepEqual([serveResult({ notRunning: true }).status, serveResult({ notRunning: true }).code], ['not-run', 'LOCAI_NOT_RUNNING']);
+  assert.deepEqual([serveResult({ ok: false, status: 500 }).status, serveResult({ ok: false, status: 500 }).code], ['fail', 'HTTP_500']);
+  for (const state of ['missing', 'unsupported']) { const r = serveResult({ ok: true, body: { state, reason: 'no fm' } }, null); assert.equal(r.status, 'not-run'); assert.equal(r.code, 'FM_MISSING'); }
+  assert.equal(serveResult({ ok: true, body: { state: 'port-clash' } }, null).code, 'PORT_CLASH');
+  const nr = serveResult({ ok: true, body: { state: 'failed', lastExit: { code: 1, signal: null } } }, null);
+  assert.equal(nr.status, 'fail'); assert.equal(nr.code, 'SERVE_NOT_RUNNING');
+  const ok = serveResult({ ok: true, body: { state: 'ready', fm: '/usr/bin/fm', port: 8896, flags: { port: true }, banner: { loopback: true }, upMs: 180_000, usage: { today: { calls: 2 }, learned: { learnedFrom: 1 } } } }, { appleState: 'approaching-limit' });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'SERVE_RUNNING');
+  assert.equal(ok.metrics.serveReady, true); assert.equal(ok.metrics.port, 8896); assert.equal(ok.metrics.loopbackSaid, true); assert.equal(ok.metrics.quotaBefore, 1); assert.equal(ok.metrics.upMinutes, 3);
+});
+
+test('speedResult: the 4,000 ms stop rule (median first text of the real-size calls)', () => {
+  assert.equal(FIRST_TEXT_LIMIT_MS, 4000);
+  const count = [call(), call()];
+  const real = (ms) => [call({ firstTextMs: ms }), call({ firstTextMs: ms }), call({ firstTextMs: ms })];
+  const at = speedResult(count, real(4000), 6000);
+  assert.equal(at.status, 'pass'); assert.equal(at.code, 'FAST_ENOUGH');
+  const over = speedResult(count, real(4001), 6000);
+  assert.equal(over.status, 'fail'); assert.equal(over.code, 'FIRST_TEXT_OVER_4S');
+  const mixed = speedResult(count, [call({ firstTextMs: 100 }), call({ firstTextMs: 200 }), call({ firstTextMs: 9000 })], 6000);
+  assert.equal(mixed.status, 'pass', 'the median decides, not the worst');
+  assert.equal(mixed.metrics.realFirstTextWorstMs, 9000); assert.equal(mixed.metrics.realFirstTextMedianMs, 200);
+  const allFail = speedResult(count, [failed(), failed(), failed()], 6000);
+  assert.equal(allFail.status, 'fail'); assert.equal(allFail.code, 'REAL_SIZE_FAILED'); assert.equal(allFail.detail.errorCode, 'http-500');
+  const some = speedResult([call(), failed()], real(500), 6000);
+  assert.equal(some.status, 'pass'); assert.equal(some.code, 'FAST_ENOUGH_SOME_FAILED');
+});
+
+test('sizeResult: the 16,000 character stop rule (largest accepted prompt)', () => {
+  assert.equal(MIN_LARGEST_CHARS, 16_000);
+  const t = (chars, ok = true) => (ok ? { ...call(), chars } : { ...failed('http-413', 'too big'), chars });
+  assert.equal(sizeResult([t(8000), t(16_000), t(32_000), t(64_000)]).code, 'ALL_SIZES_ACCEPTED');
+  const at = sizeResult([t(8000), t(16_000), t(32_000, false)]);
+  assert.equal(at.status, 'pass'); assert.equal(at.code, 'LIMIT_FOUND'); assert.equal(at.metrics.largestAcceptedChars, 16_000); assert.equal(at.metrics.firstRefusedChars, 32_000); assert.equal(at.detail.errorCode, 'http-413');
+  const under = sizeResult([t(8000), t(15_999), t(32_000, false)]);
+  assert.equal(under.status, 'fail'); assert.equal(under.code, 'LARGEST_UNDER_16K');
+  const first = sizeResult([t(8000, false)]);
+  assert.equal(first.status, 'fail'); assert.equal(first.code, 'LARGEST_UNDER_16K'); assert.equal(first.metrics.largestAcceptedChars, 0);
+});
+
+test('toolsResult: honoured, ignored, rejected, no receipt', () => {
+  assert.equal(toolsResult({ ...call({ toolCalls: 1, finishReason: 'tool_calls' }) }).code, 'TOOLS_HONOURED');
+  assert.equal(toolsResult({ ...call({ toolCalls: 0 }) }).code, 'TOOLS_IGNORED');
+  const rej = toolsResult(failed('http-400', 'tools not supported'));
+  assert.equal(rej.status, 'pass'); assert.equal(rej.code, 'TOOLS_REJECTED'); assert.equal(rej.detail.errorCode, 'http-400');
+  assert.equal(toolsResult({ ok: false, notRunning: true, receipt: null }).code, 'LOCAI_NOT_RUNNING');
+  assert.equal(toolsResult({ ok: false, receipt: null }).code, 'NO_RECEIPT');
+});
+
+test('systemResult: measured or failed', () => {
+  assert.equal(systemResult([call(), call(), call()], 6000).code, 'SYSTEM_MEASURED');
+  const f = systemResult([call(), failed(), failed()], 6000);
+  assert.equal(f.status, 'pass', 'at least one answered');
+  const none = systemResult([failed(), failed(), failed()], 6000);
+  assert.equal(none.status, 'fail'); assert.equal(none.code, 'SYSTEM_FAILED');
+});
+
+test('quotaAfterResult: unchanged, changed, not read', () => {
+  const soon = Date.now() + 3 * 3_600_000;
+  assert.equal(quotaAfterResult({ appleState: 'below-limit' }, { appleState: 'below-limit', resetAt: soon }, 10).code, 'QUOTA_UNCHANGED');
+  const ch = quotaAfterResult({ appleState: 'below-limit' }, { appleState: 'approaching-limit', resetAt: soon }, 10);
+  assert.equal(ch.status, 'pass'); assert.equal(ch.code, 'QUOTA_CHANGED'); assert.equal(ch.metrics.quotaBefore, 0); assert.equal(ch.metrics.quotaAfter, 1); assert.equal(ch.metrics.callsSpent, 10);
+  const nr = quotaAfterResult({ appleState: 'below-limit' }, { appleState: null, problem: 'not-readable' }, 4);
+  assert.equal(nr.status, 'not-run'); assert.equal(nr.code, 'QUOTA_NOT_READ'); assert.equal(nr.metrics.quotaAfter, -1);
+});
+
+test('fillerMessages(n): exactly n characters of filler before the question', () => {
+  for (const n of [8000, 16_000, 32_000, 64_000, 1, 100]) {
+    const [m] = fillerMessages(n);
+    assert.equal(m.role, 'user');
+    const i = m.content.indexOf('\n\nHow many words');
+    assert.equal(i, n, `${n} characters before the question`);
+  }
+  assert.equal(fillerMessages(8000).length, 1);
+});
+
+test('realSizeMessages: Qwen\'s own prompt from the app\'s code, 14 messages, about 6,000 characters, ending with the fixed question', async () => {
+  const app = await appCode(ROOT);
+  const p = realSizeMessages(app);
+  assert.equal(p.messages.length, 14);
+  assert.equal(p.messages[0].role, 'system');
+  assert.deepEqual(p.messages.slice(1, 13).map(m => m.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+  const last = p.messages.at(-1);
+  assert.equal(last.role, 'user'); assert.ok(last.content.endsWith(REAL_QUESTION));
+  const total = p.messages.reduce((n, m) => n + m.content.length, 0);
+  assert.ok(total >= 5500, `total ${total}`);
+  assert.equal(p.chars, total);
+});
+
+test('the stage lists its six steps in order and each step\'s module exists', () => {
+  const list = JSON.parse(readFileSync(join(ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  const stage = list.stages['pcc-1'];
+  assert.ok(Array.isArray(stage));
+  assert.deepEqual(stage.filter(s => s.startsWith('pcc1-')), ['pcc1-serve', 'pcc1-speed', 'pcc1-size', 'pcc1-tools', 'pcc1-system', 'pcc1-quota']);
+  for (const id of stage) { const p = list.probes[id]; assert.ok(p, id); assert.ok(existsSync(join(ROOT, p.module)), `${id}: ${p.module}`); }
+});

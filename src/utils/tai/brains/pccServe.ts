@@ -1,0 +1,72 @@
+// ── brains/pccServe.ts (v6.8.8.2 Gate A) — the page's view of Apple's private cloud through macOS 27's `fm serve` ──
+// The launcher supervises `fm serve` and owns the client, the receipts and the usage log (scripts/locai-pcc-service.mjs).
+// Here: reading its status for Native capabilities and Health, telling it about a call the "TAI Cloud" shortcut made (so
+// the usage log counts every private-cloud call, whichever way it went), and the plain lines both pages show. Nothing
+// here sends a prompt; Gate A changes nothing about how TIA answers.
+
+type Fetch = typeof fetch;
+let fetchImpl: Fetch = (...a) => fetch(...a);
+export function setPccServeTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
+const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+
+export type PccServeState = 'stopped' | 'starting' | 'ready' | 'restarting' | 'failed' | 'missing' | 'unsupported' | 'port-clash' | 'refused';
+export type AppleQuotaState = 'below-limit' | 'approaching-limit' | 'limit-reached';
+export interface PccReceipt { id: string; at: number; model: 'pcc' | 'system'; purpose: string; ok: boolean; httpStatus: number | null; firstTextMs: number | null; totalMs: number | null;
+  promptChars: number; outputChars: number; finishReason: string | null; toolCalls: number; error: { code: string; body: string } | null }
+export interface PccToday { calls: number; answered: number; viaServe: number; viaShortcut: number; appleState: AppleQuotaState | null; appleStateAt: number | null; lastChangedAt: number | null; resetAt: number | null }
+export interface PccLearned { learnedFrom: number; periods: number; beforeApproaching: number | null; beforeReached: number | null; approachingSamples: number; reachedSamples: number }
+export interface PccServeStatus {
+  state: PccServeState; reason: string | null; fm: string | null; flags: { port: boolean; host: boolean } | null; port: number | null; pid: number | null; owned: boolean;
+  startedAt: number | null; readyAt: number | null; upMs: number | null; restarts: number; lastExit: { at: number; code: number | string | null; signal: string | null } | null;
+  lastHealthAt: number | null; lastHealthOk: boolean | null; inFlight: number; receipts: PccReceipt[];
+  usage: { today: PccToday; learned: PccLearned; keptDays: number } | null;
+}
+
+export async function pccServeStatus(signal?: AbortSignal): Promise<PccServeStatus> {
+  const r = await fetchImpl('/launcher/tai/pcc/status', { headers: HEADERS, signal });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body as { error?: string }).error ?? `LocAI answered ${r.status}.`);
+  return body as PccServeStatus;
+}
+export async function restartPccServe(): Promise<PccServeStatus> {
+  const r = await fetchImpl('/launcher/tai/pcc/restart', { method: 'POST', headers: HEADERS, body: '{}' });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body as { error?: string }).error ?? `LocAI answered ${r.status}.`);
+  return body as PccServeStatus;
+}
+
+/** A call the "TAI Cloud" shortcut made reached (or tried to reach) Apple's private cloud: the launcher logs it with Apple's
+ *  quota state read just after. Best effort, never awaited by a turn, never throws. */
+export function notePccShortcutCall(ok: boolean): void {
+  void fetchImpl('/launcher/tai/pcc/usage', { method: 'POST', headers: HEADERS, body: JSON.stringify({ via: 'shortcut', ok }) }).catch(() => undefined);
+}
+/** Shortcut outcomes where the shortcut ran (so Apple's private cloud may have been asked); the others never left LocAI. */
+export const SHORTCUT_REACHED_CLOUD = Object.freeze(['ok', 'failed', 'timed-out', 'runner-lost', 'non-text']);
+
+const STATE_WORDS: Record<AppleQuotaState, string> = { 'below-limit': 'below the limit', 'approaching-limit': 'approaching the limit', 'limit-reached': 'limit reached' };
+const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const when = (t: number, now: number) => (new Date(t).toDateString() === new Date(now).toDateString() ? time(t) : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + time(t));
+
+/** Native capabilities: one line for `fm serve`. */
+export function pccServeLine(s: PccServeStatus, now = Date.now()): string {
+  if (s.state === 'ready') return `fm serve running on 127.0.0.1:${s.port}${s.upMs != null ? ` · up ${Math.max(1, Math.round(s.upMs / 60_000))} min` : ''}${s.restarts ? ` · restarted ${s.restarts}×` : ''}${s.flags && !s.flags.port ? " · fm's default port" : ''}`;
+  if (s.state === 'missing' || s.state === 'unsupported') return s.reason ?? 'fm is not on this Mac.';
+  if (s.state === 'starting') return 'fm serve is starting…';
+  if (s.state === 'stopped') return 'fm serve is not running (LocAI starts it on a Mac with macOS 27).';
+  return `${s.reason ?? `fm serve is ${s.state}`}${s.lastExit ? ` (last exit ${s.lastExit.signal ?? s.lastExit.code} at ${when(s.lastExit.at, now)})` : ''}`;
+}
+
+/** Health › "Private cloud today": calls today, Apple's state and when it last changed, and what LocAI has learned. */
+export function privateCloudTodayLine(s: Pick<PccServeStatus, 'usage'> | null, now = Date.now()): string {
+  const u = s?.usage;
+  if (!u) return 'Private cloud today: not known (LocAI is not answering).';
+  const t = u.today, calls = t.calls === 1 ? '1 call' : `${t.calls} calls`;
+  const parts = [`Private cloud today: ${calls}${t.calls && t.answered !== t.calls ? ` (${t.answered} answered)` : ''}`];
+  parts.push(t.appleState ? `Apple: ${STATE_WORDS[t.appleState]}${t.lastChangedAt ? `, changed ${when(t.lastChangedAt, now)}` : ''}` : "Apple's state not read yet");
+  const l = u.learned;
+  if (l.learnedFrom > 0) {
+    const fit = [l.beforeApproaching != null ? `about ${l.beforeApproaching} calls before "approaching"` : null, l.beforeReached != null ? `about ${l.beforeReached} before "reached"` : null].filter(Boolean).join(', ');
+    parts.push(`${fit} (learned from ${l.learnedFrom} day${l.learnedFrom === 1 ? '' : 's'}; LocAI's own calls only)`);
+  } else parts.push('limits not learned yet');
+  return parts.join(' · ');
+}

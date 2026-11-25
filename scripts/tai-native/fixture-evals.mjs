@@ -76,7 +76,7 @@ export function threadVerdict(reply, s, nonAnswer = []) {
    formatters' own output (tests/live-session/v6874-picks-up-skill.ts re-renders them). */
 /** The instructions: the conversation instructions (Qwen's real ones when handed over), then the note. */
 export function pickUpInstructions(base, s, header, subject) {
-  const note = String(s.handover?.[subject === 'qwen' ? 'qwen' : 'apple'] ?? '').trim();
+  const note = String(s.handover?.[subject === 'qwen' || subject === 'pcc' ? 'qwen' : 'apple'] ?? '').trim();
   return !note || !header ? base : `${base}\n\n${header}\n${note}`;
 }
 /** The prompt: the carried earlier turns in the "Carries a conversation" form, or the owner's message alone. */

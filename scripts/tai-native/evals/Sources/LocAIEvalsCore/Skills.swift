@@ -78,7 +78,7 @@ public func threadVerdict(_ a: Answer, _ s: [String: Any], nonAnswer: [String]) 
 /// one. The same rule as pickUpInstructions / pickUpPrompt / pickUpVerdict in scripts/tai-native/fixture-evals.mjs.
 public func pickUpInstructions(_ base: String, _ s: [String: Any], header: String, subject: String) -> String {
     let forms = (s["handover"] as? [String: Any]) ?? [:]
-    let note = ((forms[subject == "qwen" ? "qwen" : "apple"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let note = ((forms[subject == "qwen" || subject == "pcc" ? "qwen" : "apple"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     return note.isEmpty || header.isEmpty ? base : "\(base)\n\n\(header)\n\(note)"
 }
 
@@ -301,7 +301,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
 /// available); returns its rows and any skill-level metrics. Progress per sample.
 public func runSkill(_ c: EvalConfig, judge: AppleJudge? = AppleJudge()) async throws -> (rows: [Row], metrics: [String: Double]) {
     let ds = try Dataset.load(c.skillId, from: c.datasets, size: c.size)
-    let subject = try makeSubject(c.subject, qwenURL: c.qwenURL)
+    let subject = try makeSubject(c.subject, qwenURL: c.qwenURL, pccURL: c.pccURL)
     var rows: [Row] = []
     var metrics: [String: Double] = [:]
     for i in ds.samples.indices {

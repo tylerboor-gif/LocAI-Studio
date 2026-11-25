@@ -7,7 +7,7 @@ import { Button, ButtonRow, Surface, SurfaceHead, Trend, Verdict as VerdictBlock
 import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
-import { useCheckup } from './useCheckup';
+import { useCheckup, minutes } from './useCheckup';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
@@ -73,10 +73,17 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         <ButtonRow>
           <Button variant="primary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('quick')} data-sk-start-quick>Quick check-up · {checkup.estimate('quick')}</Button>
           <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('full')} data-sk-start-full>Full check-up · {checkup.estimate('full')}</Button>
+          {/* v6.8.8.2 Gate A: Apple's private cloud alone, never part of the runs above; its cost in calls is on the button. */}
+          {checkup.privateCloud && checkup.privateCloud.calls > 0 && <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.startPrivateCloud()} data-sk-start-pcc
+            title="Asks Apple's private cloud the quick questions of six skills, through macOS's fm serve. Each answer spends one call of Apple's daily allowance.">
+            Check-up · Private cloud · about {checkup.privateCloud.calls} calls · {minutes(checkup.privateCloud.estimateMs)}</Button>}
           {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
         </ButtonRow>
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
         {(checkup.stateLine || checkup.error) && <p className="ins-run-state" role="status" data-sk-state>{checkup.error ?? checkup.stateLine}</p>}
+        {!checkup.running && checkup.run?.pccCalls && checkup.run.results?.some(x => x.subject === 'pcc') && <ul className="ins-fine" data-sk-pcc-results>
+          {checkup.run.results.filter(x => x.subject === 'pcc').map(x => <li key={x.skillId} data-sk-pcc-result={x.skillId}>{checkup.list?.skills.find(k => k.id === x.skillId)?.name ?? x.skillId} · private cloud {x.passed} of {x.samples}</li>)}
+        </ul>}
         {checkup.running && checkup.run && <progress className="sk-progress" max={checkup.run.total ?? 0} value={checkup.run.done} aria-label="Check-up progress" data-sk-progress />}
       </Surface>
       {rows.length === 0 && <Gap>No skills checked yet. Run a check-up to see how TIA does.</Gap>}
