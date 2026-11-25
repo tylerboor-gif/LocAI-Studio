@@ -75,7 +75,9 @@ const NOT_A_WAIT_BEFORE = new Set(['routing-decision', 'web-follow-up', 'end-of-
  *  `replaced-before-sound` and `late-revision`). The words and the headline rule live in turn-measures.mjs. */
 export const UNHEARD_REASONS = new Set(REASONS);
 
-export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () => Date.now() }) {
+export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () => Date.now(),
+  /* v6.8.8.2 D4/D7: what the sleep pass learned for the router (the lessons slice, the recall fit), read with the rules. */
+  routerExtras = () => ({}) }) {
   let commit = null;
   const environment = () => {
     if (commit === null) { try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: selfRoot, encoding: 'utf8', timeout: 5000 }).trim(); } catch { commit = 'Unknown'; } }
@@ -358,16 +360,19 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   function rules({ changes: withChanges = true } = {}) {
     const rows = db.prepare('SELECT intent, pin, demoted, updated_at, reason FROM routing_rules LIMIT 200').all();
     const changes = withChanges ? db.prepare('SELECT * FROM rule_changes ORDER BY at DESC LIMIT 100').all().map((c) => ({ ...c, evidence: c.evidence ? JSON.parse(c.evidence) : null })) : [];
-    return { thresholds: thresholds(), rules: rows.map((r) => ({ intent: r.intent, pin: r.pin, demoted: !!r.demoted, updatedAt: r.updated_at, reason: r.reason })), changes };
+    let extras = {}; try { extras = routerExtras() ?? {}; } catch { extras = {}; }
+    return { thresholds: thresholds(), rules: rows.map((r) => ({ intent: r.intent, pin: r.pin, demoted: !!r.demoted, updatedAt: r.updated_at, reason: r.reason })), changes, ...extras };
   }
-  function setPin(intent, pin, reason = 'Owner pin') {
+  /* v6.8.8.2 D5: `deep` pins an intent to whichever brain sits in the deep seat (the private cloud or Qwen); the sleep pass
+     sets it (`by: sleep`), Ty can too. */
+  function setPin(intent, pin, reason = 'Owner pin', by = 'owner') {
     if (typeof intent !== 'string' || !/^[a-z][a-z-]{1,40}$/.test(intent)) throw Object.assign(new Error('intent required'), { code: 'invalid' });
-    if (!['apple', 'qwen', 'auto'].includes(pin)) throw Object.assign(new Error("pin must be 'apple', 'qwen' or 'auto'"), { code: 'invalid' });
+    if (!['apple', 'qwen', 'deep', 'auto'].includes(pin)) throw Object.assign(new Error("pin must be 'apple', 'qwen', 'deep' or 'auto'"), { code: 'invalid' });
     const prev = db.prepare('SELECT pin, demoted FROM routing_rules WHERE intent = ?').get(intent);
     // "auto" hands the intent back to the evidence: the pin and any earlier demotion are cleared.
     db.prepare('INSERT INTO routing_rules(intent,pin,demoted,updated_at,reason) VALUES(?,?,?,?,?) ON CONFLICT(intent) DO UPDATE SET pin=excluded.pin, demoted=excluded.demoted, updated_at=excluded.updated_at, reason=excluded.reason')
       .run(intent, pin === 'auto' ? null : pin, pin === 'auto' ? 0 : (prev?.demoted ?? 0), now(), reason);
-    logChange(intent, `pin ${prev?.pin ?? 'auto'} → ${pin}`, 'owner', reason);
+    logChange(intent, `pin ${prev?.pin ?? 'auto'} → ${pin}`, by === 'sleep' ? 'sleep' : 'owner', reason);
     return rules();
   }
   /** After outcomes arrive: an intent Apple keeps answering badly is demoted to Qwen, transparently and logged. */

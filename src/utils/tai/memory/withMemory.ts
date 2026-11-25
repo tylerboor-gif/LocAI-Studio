@@ -16,6 +16,7 @@ import type { TaiMemory } from '../contracts';
 import { noteRecall, pastConversationQuestion, type RecalledItem } from './usage';
 import { pointingSentence, recallQuery, topicLine, topicAfter, noteNextTopic, upcomingTopic } from './recallTopic';
 import { noteTurnRecallQuery } from '../telemetry/continuity';
+import { learnedNow } from '../telemetry/client';
 
 /** A verified memory of a calendar action TIA performed (it cites the event id). */
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
@@ -27,7 +28,17 @@ export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: num
   episodes?: Array<{ text: string; day: string }>;
   /** v6.8.8 Gate M (item 3): each packed memory's raw similarity from the store (the score before tier and recency
    *  weighting), keyed by id, so the turn record can carry it beside the id. Numbers only. */
-  scores?: Record<string, number> }
+  scores?: Record<string, number>;
+  /** v6.8.8.2 D4: the learned fit applied to this recall (memories under `minScore` were not supplied). */
+  fit?: { minScore: number; dropped: number } }
+/** v6.8.8.2 D4 (only what fits the turn): a recalled memory reaches the turn only when its raw score is at least the fit
+ *  the sleep pass learned from Ty's own records (sleepLearn.mjs recallFit: the score most of his used memories reach). No
+ *  word list; with no learned fit yet, recall is as before. Verified action records (LocAI's own Activity facts) stay. Pure. */
+export function fitHits<T extends { score: number; memory: { source?: string } }>(hits: readonly T[], minScore: number | null | undefined): { kept: T[]; dropped: number } {
+  if (minScore == null || !Number.isFinite(minScore)) return { kept: [...hits], dropped: 0 };
+  const kept = hits.filter(h => h.memory.source === 'tai-verified' || h.score >= minScore);
+  return { kept, dropped: hits.length - kept.length };
+}
 /** v6.8.8 Gate M (item 3): the recalled ids' raw similarities, rounded to two decimals, in the same order as the ids.
  *  Cause: route.memory said which memories rode along but not how close each was, so the recall floor (cosine > 0.2)
  *  and limit (12) could not be set from Ty's transcripts (on 2026-11-21 unrelated questions carried 1 to 7 memories).
@@ -89,7 +100,8 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TIA's memories of past calendar actions ("Added … to
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
-    const hits = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
+    const asked = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
+    const minScore = learnedNow().fit?.minScore ?? null, fitted = fitHits(asked, minScore), hits = fitted.kept;   // v6.8.8.2 D4
     // v6.8.7.3 D2: a question about an earlier conversation also recalls past conversations (episodes), with their dates.
     // Checkpoint A: the two newest conversations always come along ("last time" names no topic for similarity to find),
     // then the ones whose summaries match the question.
@@ -102,6 +114,7 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
       episodes = [...newest, ...similar].filter(h => h.memory.kind === 'episode' && !seen.has(h.memory.id) && !!seen.add(h.memory.id)).slice(0, 4);
     }
     if (signal?.aborted || (!hits.length && !episodes.length)) return null;
+    const fit = minScore != null ? { minScore, dropped: fitted.dropped } : undefined;
     const records = await actionRecords(hits, deps, signal).catch(() => []);
     // The first use of a noticed memory is confirmed in passing, once: one per turn, the best-ranked unconfirmed one.
     const confirmId = hits.find(h => h.memory.tier === 'noticed' && !h.memory.confirmedAt)?.memory.id;
@@ -112,7 +125,7 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     const supplied = episodes.filter(e => packed.has(e.memory.id)).sort((x, y) => y.memory.createdAt - x.memory.createdAt).map(e => ({ text: e.memory.text, day: dayOf(e.memory.createdAt) }));
     const scores: Record<string, number> = {};
     for (const h of [...hits, ...episodes]) if (packed.has(h.memory.id) && !(h.memory.id in scores)) scores[h.memory.id] = h.score;
-    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}), scores };
+    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}), scores, ...(fit ? { fit } : {}) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
@@ -191,7 +204,7 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     }
     const ids = memory.full.ids.slice(0, 12);
     const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}), ...(gate ?? {}),
-      ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores) };
+      ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores), ...(memory.fit ? { fit: memory.fit } : {}) };
     const out = await responder.respond(text, { ...context, memory, recallRan: true,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });
     const dated = context.signal?.aborted ? '' : episodeDateNote(out, memory.episodes);

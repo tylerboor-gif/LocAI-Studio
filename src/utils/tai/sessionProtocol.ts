@@ -325,6 +325,8 @@ export interface TaiTurnRoute {
   request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting';
   /** v6.8.8.2 R5: a guard set the request aside: a hold read on a turn that answers her own question or offer. */
   requestGuard?: 'answers-her-question';
+  /** v6.8.8.2 D4: the handover note's list lines that fit this turn (sent), of how many. */
+  noteFit?: { lines: number; kept: number };
   /** v6.8.8.2 R4: a sentence claiming a camera switch or a look's result was replaced: no look ran on the turn. */
   lookClaim?: 'replaced';
   /** v6.8.8.2 R4: Ty's reply to "Which camera?" was read by Apple's on-device model (the rules could not settle it). */
@@ -393,6 +395,8 @@ export interface TaiTurnRoute {
   memory?: { recalled: number; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
     /** v6.8.8 Gate M2 (item 3): recall gave up after this many ms and the turn went on without memory (never left out). */
     gaveUpAfterMs?: number;
+    /** v6.8.8.2 D4: the learned fit applied (memories under `minScore` were not supplied). */
+    fit?: { minScore: number; dropped: number };
     /** v6.8.8 M2b: which shared-word check ran: Apple's tagger (content words) or the word rule; why the tagger did not
      *  run (`tagFailed`); `reason` when the turn had no noun, name or adjective, so nothing was recalled by similarity. */
     gate?: 'tagger' | 'words'; tagFailed?: 'timeout' | 'error'; reason?: 'no content words';

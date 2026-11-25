@@ -70,6 +70,15 @@ export function ribbonLines(s: TaiSessionV1): { you: string | null; tia: string 
 }
 /** The sleep pass's change as one sentence and its Why. Pure. */
 export function changePitch(c: SleepChange): { pitch: string; why: string } {
+  // v6.8.8.2 D5–D7: what the sleep pass learned about routing, with the replay's score; and a change the watchdog undid.
+  if (c.kind === 'routing-pin' || c.kind === 'decision-lesson') {
+    const field = c.lesson ? Object.entries(c.lesson.fields).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`).join(', ') : '';
+    const what = c.kind === 'routing-pin' ? `${c.intent ?? 'these'} questions go to her deep brain` : `“${(c.lesson?.text ?? '').slice(0, 80)}” is read as ${field}`;
+    if (c.undoneBy === 'watchdog') return { pitch: `TIA undid a change she made: ${what}.`, why: c.undoneWhy ?? 'It made things worse.' };
+    const r = c.replay, score = r ? ` Replayed: ${r.sources.after} of ${r.sources.n} of the turns it came from now right (was ${r.sources.before}); the routing check-up lost ${r.set.lost.length} of ${r.set.n}.` : '';
+    const evidence = Array.isArray((c.evidence as { turnIds?: unknown[] } | undefined)?.turnIds) ? (c.evidence as { turnIds: unknown[] }).turnIds.length : 0;
+    return { pitch: `TIA learned from your turns: ${what}.`, why: `${c.reason}${evidence ? ` (${plural(evidence, 'turn', 'turns')})` : ''}.${score}` };
+  }
   const what = c.text ? `“${c.text.length > 90 ? `${c.text.slice(0, 87)}…` : c.text}”` : 'a memory';
   const pitch = c.kind === 'memory-demote' ? `TIA will let ${what} fade unless it comes up again.` : `TIA tidied away ${what}.`;
   const evidence = Array.isArray((c.evidence as { turnIds?: unknown[] } | undefined)?.turnIds) ? ((c.evidence as { turnIds: unknown[] }).turnIds.length) : c.keptId ? 1 : 0;
@@ -188,7 +197,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands 
   const doIt = (p: Finding) => act(p.id, async () => { const a = DO_IT.find(x => p.actions.includes(x)); if (!a) return 'Nothing to run for this one.'; return (await actOnProposal(p, a, await liveActionHost())).text; });
   const dismiss = (p: Finding) => act(p.id, async () => (await actOnProposal(p, 'dismiss', await liveActionHost())).text);
   const later = (p: Finding) => act(p.id, async () => { await snoozeFinding(p.id); return 'It will be back at your next conversation.'; });
-  const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); rereadChanges(); return r.ok ? 'Undone: the memory is back as it was.' : r.code === 'changed-since' ? 'Not undone: that memory changed since.' : 'Not undone.'; });
+  const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); rereadChanges(); const learned = c.kind === 'routing-pin' || c.kind === 'decision-lesson'; return r.ok ? (learned ? 'Undone: routing is back as it was, and TIA won’t learn that again.' : 'Undone: the memory is back as it was.') : r.code === 'changed-since' ? (learned ? 'Not undone: you pinned that yourself since.' : 'Not undone: that memory changed since.') : 'Not undone.'; });
   const keep = (c: SleepChange) => act(c.id, async () => { await sleepSeen([c.id]); rereadChanges(); });
 
   if (typeof document === 'undefined' || !anchor) return null;
@@ -228,7 +237,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands 
                 <p className="tai-drawer-pitch">{pitch}</p>
                 <p className="ui-note">Why: {why}</p>
                 <ButtonRow>
-                  <Button size="sm" variant="secondary" disabled={busy === c.id} onClick={() => void undo(c)} data-drawer-undo>Undo</Button>
+                  {c.undoneBy !== 'watchdog' && <Button size="sm" variant="secondary" disabled={busy === c.id} onClick={() => void undo(c)} data-drawer-undo>Undo</Button>}
                   <Button size="sm" variant="quiet" disabled={busy === c.id} onClick={() => void keep(c)} data-drawer-keep>Keep</Button>
                 </ButtonRow>
               </article>); })}

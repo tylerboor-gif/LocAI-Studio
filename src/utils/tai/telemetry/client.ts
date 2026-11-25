@@ -98,12 +98,20 @@ export async function downloadTelemetryExport(kind: 'turns' | 'bench' | 'checkup
 // ── decision records and routing rules (M5) ──────────────────────────────────────────────────────
 export interface RoutingRules {
   thresholds: { minSamples: number; demoteRate: number; windowTurns: number };
-  rules: Array<{ intent: string; pin: 'apple' | 'qwen' | null; demoted: boolean; updatedAt: number; reason: string | null }>;
-  changes: Array<{ id: string; at: number; intent: string; change: string; by: 'owner' | 'adaptation'; reason: string; evidence: Record<string, unknown> | null }>;
+  rules: Array<{ intent: string; pin: 'apple' | 'qwen' | 'deep' | null; demoted: boolean; updatedAt: number; reason: string | null }>;
+  changes: Array<{ id: string; at: number; intent: string; change: string; by: 'owner' | 'adaptation' | 'sleep'; reason: string; evidence: Record<string, unknown> | null }>;
+  /** v6.8.8.2 D7: the sleep pass's learned-lessons slice for the routing decision, and its revision. */
+  lessons?: { rev: number; text: string };
+  /** v6.8.8.2 D4: the recall score below which a memory is not supplied (learned from Ty's own records; null: none yet). */
+  fit?: { minScore: number | null };
 }
 export const routingRules = () => getJson<RoutingRules>('rules');
 /** v6.8.6.4 Gate 4 (TAI11): the router's light read (no change log). */
-export const routingRulesForRouter = () => getJson<RoutingRules>('rules?changes=0');
+let lastLearned: { lessons: RoutingRules['lessons'] | null; fit: RoutingRules['fit'] | null } = { lessons: null, fit: null };
+export const routingRulesForRouter = () => getJson<RoutingRules>('rules?changes=0').then(r => { lastLearned = { lessons: r?.lessons ?? null, fit: r?.fit ?? null }; return r; });
+/** v6.8.8.2 D4/D7: what the sleep pass learned, as of the router's last rules read (recall reads the fit from it). */
+export const learnedNow = () => lastLearned;
+export function setLearnedForTests(v: typeof lastLearned): void { lastLearned = v; }
 /** v6.8.6.3 Gate A (§3.5): the router's fast path keeps a copy of the routing rules; a change made here drops it at once. */
 const rulesListeners = new Set<() => void>();
 export const onRoutingRulesChanged = (f: () => void) => { rulesListeners.add(f); return () => { rulesListeners.delete(f); }; };

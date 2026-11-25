@@ -178,7 +178,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));
-  const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: telemetryDir(), selfRoot }));
+  const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: telemetryDir(), selfRoot, routerExtras: () => sleep?.routerExtras?.() ?? {} }));   // v6.8.8.2 D4/D7
   // v6.8.7.2 D5: TAI's check-ups. Apple's Evaluations through the LocAIEvals package on a Mac; the twin elsewhere and in
   // tests. A live voice session (not ambient listening) makes a running check-up yield, and none starts during one.
   let voiceLive = false;
@@ -280,7 +280,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const sleep = native.mode === 'fixture' && !envValue('LOCAI_TAI_SLEEP_DIR') ? null : createSleepService({ dir: envValue('LOCAI_TAI_SLEEP_DIR') || sleepDirFor(selfRoot), memory: memoryStore, now, log,
     turns: () => telemetryStore().turns({ limit: 1000 }), decide: (...a) => noticeDecide(...a),
     conversationLive: () => voiceLive || noticeQueue().status().active === true, critical: () => standing.governor.heldNow('apple'),
-    idleWork: () => standing.prefs.load().idleWork !== false, autoTick: envValue('LOCAI_TAI_SLEEP_TICK') !== 'off' });
+    idleWork: () => standing.prefs.load().idleWork !== false, autoTick: envValue('LOCAI_TAI_SLEEP_TICK') !== 'off',
+    // v6.8.8.2 D5–D7: pins (owner pins win), and the routing set the replay guards with (never a source of lessons).
+    rules: () => telemetryStore().rules({ changes: false }), setPin: (intent, pin, reason) => telemetryStore().setPin(intent, pin, reason, 'sleep'),
+    routingSet: () => { try { return JSON.parse(readFileSync(join(selfRoot, 'scripts', 'tai-native', 'evals', 'datasets', 'routing-accuracy.json'), 'utf8')); } catch { return null; } } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });

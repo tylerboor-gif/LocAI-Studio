@@ -19,6 +19,9 @@ export interface SleepStatus {
 export interface SleepChange {
   id: string; at: number; passId: string; stepId: string; step: string; kind: 'memory-retire' | 'memory-demote' | 'routing-pin' | 'decision-lesson' | 'note-rewrite';
   memoryId?: string; keptId?: string | null; reason: string; text: string | null; evidence?: Record<string, unknown>; undoneAt?: number; undoneBy?: string;
+  /** v6.8.8.2 D5–D7: a learned pin or lesson: its intent, the lesson, the replay's scores, and why the watchdog undid it. */
+  intent?: string; pin?: string; lesson?: { id: string; text: string; fields: Record<string, unknown> }; undoneWhy?: string; proven?: boolean;
+  replay?: { keep: boolean; sources: { n: number; before: number; after: number }; set: { n: number; before?: number; after?: number; lost: string[]; gained: string[] }; guardrail: string };
 }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {

@@ -22,6 +22,7 @@ import { randomBytes } from 'node:crypto';
 import { wordSimilarity, NEAR_DUPLICATE, subjectKey } from './memory.mjs';
 import { grounding, GROUNDING, inventedSpecifics } from './noticer.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
+import { recallFit, mineFriction, replayLesson, replayPin, lessonsSlice, watchdog } from './sleepLearn.mjs';
 
 export const SLEEP_WINDOW = Object.freeze({ startHour: 1, endHour: 6 });   // [default] 01:00–06:00, local time
 export const QUIET_MS = 30 * 60_000;                                        // [default] 30 minutes with no conversation
@@ -174,9 +175,15 @@ export function sleepDirFor(selfRoot) { return join(selfRoot, '.locai', 'tai', '
  *   conversationLive(), critical(), idleWork(), now?, log?, setTimer?, clearTimer?, autoTick? }
  */
 export function createSleepService({ dir, memory, turns = () => [], decide = null, conversationLive = () => false, critical = () => false, idleWork = () => true,
-  now = () => Date.now(), log = () => {}, setTimer = setInterval, clearTimer = clearInterval, autoTick = true } = {}) {
+  now = () => Date.now(), log = () => {}, setTimer = setInterval, clearTimer = clearInterval, autoTick = true,
+  /* v6.8.8.2 D5–D7: the routing rules (owner pins win), setting a pin, and the routing set the replay guards with
+     ({ samples, router: { instructions, schema } }, scripts/tai-native/evals/datasets/routing-accuracy.json). */
+  rules = () => ({ rules: [] }), setPin = null, routingSet = () => null } = {}) {
   const journal = jsonl(join(dir, 'journal.jsonl')), changes = jsonl(join(dir, 'changes.jsonl'));
-  const stateFile = join(dir, 'state.json');
+  const stateFile = join(dir, 'state.json'), lessonsFile = join(dir, 'lessons.json');
+  /* D7: the learned-lessons slice the routing decision reads (its revision rises with every change). */
+  const readLessons = () => { try { const j = JSON.parse(readFileSync(lessonsFile, 'utf8')); return { rev: Number(j.rev) || 0, lessons: Array.isArray(j.lessons) ? j.lessons : [] }; } catch { return { rev: 0, lessons: [] }; } };
+  const writeLessons = (lessons) => { const next = { rev: readLessons().rev + 1, lessons }; mkdirSync(dir, { recursive: true }); const tmp = `${lessonsFile}.tmp`; writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 }); renameSync(tmp, lessonsFile); return next; };
   const readState = () => { try { return { paused: false, noteDue: false, seenUpTo: 0, lastConversationAt: null, ...JSON.parse(readFileSync(stateFile, 'utf8')) }; } catch { return { paused: false, noteDue: false, seenUpTo: 0, lastConversationAt: null }; } };
   const writeState = (patch) => { const next = { ...readState(), ...patch }; mkdirSync(dir, { recursive: true }); const tmp = `${stateFile}.tmp`; writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 }); renameSync(tmp, stateFile); return next; };
   let running = null, ctl = null, lastYield = null, ticker = null;
@@ -201,6 +208,45 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   function record(change) {
     assertAllowed(change.kind);
     return changes.append({ type: 'change', id: `chg-${randomBytes(6).toString('hex')}`, at: now(), ...change });
+  }
+
+  function safeRules() { try { return rules() ?? { rules: [] }; } catch { return { rules: [] }; } }
+  /** D6–D7: one candidate replayed, and applied when it is kept. A dropped candidate is journalled with its scores. */
+  async function learn(c, passId, stepId, signal) {
+    if (c.kind === 'routing-pin') {
+      const owner = (safeRules().rules ?? []).find(r => r.intent === c.intent && r.pin);
+      if (owner || !setPin) return { result: [], verdict: { keep: false, why: owner ? 'owner-pin' : 'no-pin-store' } };
+      const verdict = replayPin({ candidate: c, dataset: routingSet()?.samples ?? [] });
+      if (!verdict.keep) return { result: [], verdict };
+      setPin(c.intent, 'deep', `Sleep pass: ${c.why}`.slice(0, 300));
+      return { result: [record({ kind: 'routing-pin', passId, stepId, intent: c.intent, pin: 'deep', previous: null, candidateId: c.id, reason: c.why, replay: verdict, evidence: { turnIds: c.sources } })], verdict };
+    }
+    if (c.kind === 'decision-lesson') {
+      const set = routingSet();
+      if (!decide || !set?.router) return { result: [], verdict: { keep: false, why: 'no-model' } };
+      const all = turns() ?? [], live = readLessons().lessons;
+      const sources = c.sources.map(id => all.find(r => r.turnId === id)).filter(Boolean).map(r => ({ text: String(r.text?.prompt ?? '') })).filter(s => s.text);
+      const verdict = await replayLesson({ lesson: c, sources, dataset: set.samples, decide, instructions: set.router.instructions, schema: set.router.schema, live, signal });
+      if (!verdict.keep) return { result: [], verdict };
+      const lesson = { id: `lsn-${randomBytes(4).toString('hex')}`, text: c.text, fields: c.fields, intent: c.intent, at: now(), proven: false, candidateId: c.id };
+      const { kept, dropped } = lessonsSlice([...live, lesson]);
+      writeLessons(kept);
+      const out = [record({ kind: 'decision-lesson', passId, stepId, intent: c.intent, lesson, candidateId: c.id, reason: c.why, replay: verdict, evidence: { turnIds: c.sources } })];
+      for (const d of dropped) out.push(record({ kind: 'decision-lesson', passId, stepId, intent: d.intent, lesson: d, removed: true, reason: 'The lessons slice is full; the oldest unproven lesson left first.' }));
+      return { result: out, verdict };
+    }
+    return { result: [], verdict: { keep: false, why: 'unknown-kind' } };
+  }
+  /** D7 watchdog: each learned change still standing and not yet proven, over its intent's next real turns. */
+  function watch() {
+    const all = turns() ?? [], out = [];
+    for (const c of changeList({ limit: 500 })) {
+      if (c.undoneAt || c.removed || c.proven || (c.kind !== 'routing-pin' && c.kind !== 'decision-lesson')) continue;
+      const w = watchdog({ change: c, records: all });
+      if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `More re-asks, corrections or hand-ups for ${c.intent} since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} turns, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ changeId: c.id, verdict: 'reverted', ...w }); }
+      else if (w.verdict === 'proven') { changes.append({ type: 'proven', changeId: c.id, at: now(), ...w }); if (c.kind === 'decision-lesson') { const ls = readLessons().lessons.map(l => (l.id === c.lesson?.id ? { ...l, proven: true } : l)); writeLessons(ls); } out.push({ changeId: c.id, verdict: 'proven' }); }
+    }
+    return out;
   }
 
   async function runStep(step, passId, signal) {
@@ -230,6 +276,13 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         }
         return [];
       }
+      case 'fit': {
+        const fit = recallFit(turns() ?? [], { memoryText: (id) => store.get(id)?.text ?? null });
+        writeState({ fit: { ...fit, at: now() } });
+        return [];
+      }
+      case 'learn': { const { result, verdict } = await learn(step.candidate, passId, step.id, signal); step.verdict = verdict; return result; }
+      case 'watch': { step.watched = watch(); return []; }
       default: return [];
     }
   }
@@ -245,6 +298,11 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       const cut = now() - JOURNAL_KEEP_DAYS * 86_400_000;
       if (js.rows.length && js.rows[0].at < cut) journal.rewrite(js.rows.filter(r => r.at >= cut));
       const steps = planConsolidation({ memories: store.list({ limit: 10_000 }), turns: recs, scriptedWindows: store.scriptedWindows?.() ?? [] });
+      // D4–D7: what fits a turn, the day's friction as candidates (each replayed, then kept or dropped), and the watchdog.
+      const st = readState(), pins = Object.fromEntries((safeRules().rules ?? []).filter(r => r.pin).map(r => [r.intent, r.pin]));
+      const mined = mineFriction(recs, { since: st.minedUpTo ?? now() - 86_400_000, known: { pins, lessons: readLessons().lessons }, dismissed: st.dismissed ?? [] });
+      steps.push({ id: 'fit', kind: 'fit' }, ...mined.candidates.map((c, i) => ({ id: `learn-${i}`, kind: 'learn', candidate: c })), { id: 'watch', kind: 'watch' });
+      writeState({ minedUpTo: now(), lastMined: { turns: mined.turns, candidates: mined.candidates.length, at: now() } });
       plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps });
       done = new Set();
       log(`Sleep pass ${plan.passId}: ${steps.length} step${steps.length === 1 ? '' : 's'} planned.`);
@@ -262,7 +320,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         journal.append({ type: 'done', passId: plan.passId, stepId: step.id, at: now(), error: String(e?.code ?? e?.message ?? e).slice(0, 80) }); continue;
       }
       made += result.length;
-      journal.append({ type: 'done', passId: plan.passId, stepId: step.id, at: now(), changes: result.map(c => c.id) });
+      journal.append({ type: 'done', passId: plan.passId, stepId: step.id, at: now(), changes: result.map(c => c.id), ...(step.verdict ? { verdict: step.verdict, candidate: step.candidate?.id } : {}), ...(step.watched?.length ? { watched: step.watched } : {}) });
     }
     const all = journalState().rows.filter(r => r.type === 'done' && r.passId === plan.passId).reduce((n, r) => n + (r.changes?.length ?? 0), 0);
     journal.append({ type: 'finished', passId: plan.passId, at: now(), steps: plan.steps.length, changes: all });
@@ -281,14 +339,27 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
 
   /** Every change with its undo state, newest first. */
   function changeList({ limit = 100 } = {}) {
-    const rows = changes.rows(), undone = new Map();
-    for (const r of rows) if (r.type === 'undo') undone.set(r.changeId, r);
-    return rows.filter(r => r.type === 'change').reverse().slice(0, Math.max(1, Math.min(500, limit))).map(c => ({ ...c, ...(undone.has(c.id) ? { undoneAt: undone.get(c.id).at, undoneBy: undone.get(c.id).by } : {}) }));
+    const rows = changes.rows(), undone = new Map(), proven = new Set();
+    for (const r of rows) { if (r.type === 'undo') undone.set(r.changeId, r); else if (r.type === 'proven') proven.add(r.changeId); }
+    return rows.filter(r => r.type === 'change').reverse().slice(0, Math.max(1, Math.min(500, limit))).map(c => ({ ...c, ...(proven.has(c.id) ? { proven: true } : {}), ...(undone.has(c.id) ? { undoneAt: undone.get(c.id).at, undoneBy: undone.get(c.id).by, ...(undone.get(c.id).why ? { undoneWhy: undone.get(c.id).why } : {}) } : {}) }));
   }
-  function undo(changeId, { by = 'owner' } = {}) {
+  function undo(changeId, { by = 'owner', why = null } = {}) {
     const c = changeList({ limit: 500 }).find(x => x.id === changeId);
     if (!c) return { ok: false, code: 'not-found' };
     if (c.undoneAt) return { ok: true, already: true };
+    // D7: a learned pin goes back to the evidence (auto) unless Ty pinned the intent since; a lesson leaves the slice.
+    // Ty's Undo also means "not this pattern again" (the candidate is never proposed again).
+    if (c.kind === 'routing-pin' || c.kind === 'decision-lesson') {
+      if (c.kind === 'routing-pin') {
+        const now_ = (safeRules().rules ?? []).find(r => r.intent === c.intent);
+        if (now_?.pin && now_.pin !== 'deep') return { ok: false, code: 'changed-since' };
+        try { setPin?.(c.intent, 'auto', `Undone (${by}): ${c.reason}`.slice(0, 300)); } catch { return { ok: false, code: 'pin-store' }; }
+      } else if (c.removed) return { ok: false, code: 'not-undoable' };
+      else writeLessons(readLessons().lessons.filter(l => l.id !== c.lesson?.id));
+      changes.append({ type: 'undo', changeId, at: now(), by, ...(why ? { why } : {}) });
+      if (by === 'owner' && c.candidateId) writeState({ dismissed: [...(readState().dismissed ?? []), c.candidateId].slice(-300) });
+      return { ok: true };
+    }
     if (c.kind !== 'memory-retire' && c.kind !== 'memory-demote') return { ok: false, code: 'not-undoable' };
     const r = memory().sleepRestore(c.snapshot, { changedAt: c.at, by, reason: `Undone: ${c.reason}` });
     if (!r.restored) return { ok: false, code: r.reason };
@@ -296,7 +367,9 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     writeState({ noteDue: true });
     return { ok: true };
   }
-  const unseen = () => { const st = readState(), kept = new Set(st.seenIds ?? []); return changeList({ limit: 500 }).filter(c => !c.undoneAt && c.at > (st.seenUpTo ?? 0) && !kept.has(c.id)); };
+  // D7: a change the watchdog reverted is announced too ("the change reverts itself and says so"); a lesson that only left
+  // the full slice is not.
+  const unseen = () => { const st = readState(), kept = new Set(st.seenIds ?? []), since = st.seenUpTo ?? 0; return changeList({ limit: 500 }).filter(c => !c.removed && !kept.has(c.id) && ((!c.undoneAt && c.at > since) || (c.undoneBy === 'watchdog' && c.undoneAt > since))); };
 
   function status() {
     const st = readState(), js = journalState();
@@ -310,6 +383,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       lastPass: last ? { passId: last.passId, steps: last.steps, changes: last.changes, undone: lastPassChanges.filter(c => c.undoneAt).length } : null,
       open: js.open ? { passId: js.open.passId, steps: js.open.steps.length, done: js.done.size } : null,
       lastYield, unseen: unseen().length, noteDue: !!st.noteDue,
+      fit: st.fit ?? null, lessons: (() => { const l = readLessons(); return { rev: l.rev, count: l.lessons.length, chars: lessonsSlice(l.lessons).text.length }; })(), lastMined: st.lastMined ?? null,
       window: { ...SLEEP_WINDOW, quietMinutes: QUIET_MS / 60_000, everyHours: SLEEP_EVERY_MS / 3_600_000 },
     };
   }
@@ -342,7 +416,9 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     json(404, { error: 'Unknown sleep route.' }); return true;
   }
 
+  /** What the routing decision and recall read (through the routing rules read): the lessons slice and the fit. */
+  function routerExtras() { const l = readLessons(), st = readState(); return { lessons: { rev: l.rev, text: lessonsSlice(l.lessons).text }, fit: { minScore: st.fit?.minScore ?? null } }; }
   const tick = () => run({ scheduled: true }).catch(e => { log(`Sleep pass stopped: ${e?.message ?? e}`); return { ran: false, why: 'error' }; });
   if (autoTick) { ticker = setTimer(() => { void tick(); }, TICK_MS); ticker?.unref?.(); }
-  return { handle, run, tick, status, changeList, undo, unseen, conversationStarted, conversationActivity, record, shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
+  return { handle, run, tick, status, changeList, undo, unseen, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
 }

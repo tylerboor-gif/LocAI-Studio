@@ -10,7 +10,7 @@
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
 import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
-import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
+import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
 
 /** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
@@ -49,8 +49,9 @@ export function decideParts(result: Record<string, unknown>): DecideParts | unde
 export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string, hub?: { fact: string; jobs: boolean }, exchange?: DecisionExchange | null) => Promise<DecideResult>;
 
 /** The schema and instructions one decision is asked with. Pure (tested): without the desk and the Hub, exactly the base ones. */
-export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
-  const base = deskFact ? deskRouterInstructions(deskFact) : ROUTER_INSTRUCTIONS;
+export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }, lessons?: string | null): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
+  // v6.8.8.2 D7: the sleep pass's learned-lessons slice (examples from Ty's own turns, capped) follows the instructions.
+  const base = `${deskFact ? deskRouterInstructions(deskFact) : ROUTER_INSTRUCTIONS}${lessons ? `\n${lessons}` : ''}`;
   if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs }) };
   return { instructions: base, schema: deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA };
 }
@@ -63,7 +64,7 @@ export const appleDecide: Decide = async (prompt, signal, deskFact, hub, exchang
   try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
   const asked = Date.now();
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; schemaValid?: boolean } & Record<string, unknown>>('senses', 'appleModel', 'decide',
-    { prompt: decisionPrompt(prompt, exchange), ...decisionRequest(deskFact, hub), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
+    { prompt: decisionPrompt(prompt, exchange), ...decisionRequest(deskFact, hub, learnedNow().lessons?.text ?? null), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
   const parts = decideParts(result), roundTripMs = Math.max(0, Date.now() - asked);
   return { values: result.values, ms: result.ms, ...(parts ? { parts } : {}), roundTripMs };
 };
@@ -144,7 +145,7 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
   const set = new Set<Intent>(DEFAULT_FAST_SET);
   for (const rule of r?.rules ?? []) {
     if (rule.pin === 'apple') set.add(rule.intent as Intent);
-    else if (rule.pin === 'qwen' || rule.demoted) set.delete(rule.intent as Intent);
+    else if (rule.pin === 'qwen' || rule.pin === 'deep' || rule.demoted) set.delete(rule.intent as Intent);   // v6.8.8.2 D5: deep = the deep seat
   }
   return set;
 }
@@ -164,7 +165,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
-      record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION,
+      record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION, lessonsRev: learnedNow().lessons?.rev ?? 0,   // v6.8.8.2 D7
         inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
         typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null,
           ...(out.workSize ? { workSize: out.workSize, hubRequest: out.hubRequest ?? 'none' } : {}) },
@@ -181,7 +182,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       if (!cachedRules || now() - cachedAt > RULES_MAX_AGE_MS) await Promise.race([refreshRules(), new Promise(r => setTimeout(r, 250))]);
       else void refreshRules();
       const rule = cachedRules?.rules.find(x => x.intent === known), fast = effectiveFastSet(cachedRules);
-      const answer: 'apple' | 'qwen' = rule?.pin === 'qwen' ? 'qwen' : rule?.pin === 'apple' || fast.has(known) ? 'apple' : 'qwen';
+      const answer: 'apple' | 'qwen' = rule?.pin === 'qwen' || rule?.pin === 'deep' ? 'qwen' : rule?.pin === 'apple' || fast.has(known) ? 'apple' : 'qwen';
       return finish({ answer, tier: 'rules', intent: known, fastLaneOk: true, needsFreshInformation: false, reasoningDepth: 'light', needsFrontier: false,
         reason: rule?.pin ? `Recognized ${known} (LocAI rule, no router model); owner pinned it to ${rule.pin}.` : answer === 'apple' ? `Recognized ${known} (LocAI rule, no router model): fast lane.` : `Recognized ${known} (LocAI rule, no router model); not in the fast lane${rule?.demoted ? ' (demoted by recorded outcomes)' : ''}.` }, { fastPath: true });
     }
@@ -206,8 +207,9 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     // v6.8.8.2 (B9, B7): Ty asked her to think harder, or asked for Qwen: the deep seat answers this turn, whatever the
     // fast lane or a pin would say (a per-turn override read by the typed decision).
     const deep = t.request === 'deeper' || t.request === 'qwen';
-    const answer: 'apple' | 'qwen' = deep ? 'qwen' : pin === 'qwen' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
+    const answer: 'apple' | 'qwen' = deep ? 'qwen' : pin === 'qwen' || pin === 'deep' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
     const reason = deep ? (t.request === 'qwen' ? 'Ty asked for Qwen (the typed decision read it): the deep seat answers, on Qwen.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
+      : pin === 'deep' ? `${t.intent} is pinned to the deep seat${/^Sleep pass/.test(rules?.rules.find(x => x.intent === t.intent)?.reason ?? '') ? ' by the sleep pass (it learned this from your turns; Undo is at the orb)' : ''}.`
       : pin ? `Owner pinned ${t.intent} to ${pin}.`
       : answer === 'apple' ? `${t.intent} is in the fast lane and this turn is light.`
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
