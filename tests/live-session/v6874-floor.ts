@@ -4,7 +4,7 @@
 // No microphone, recognizer, voice or Mac is claimed: real timings on the Mac are the probe kit's.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { createAppleSpeechAdapter, EARLY_START_STABLE_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { LATE_JOIN_MS, createAppleSpeechAdapter, EARLY_START_STABLE_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { submitTypedTurn } from '../../src/utils/tai/typedTurn';
 import { createTurnRecorder } from '../../src/utils/tai/telemetry/turnRecorder';
@@ -165,10 +165,13 @@ const responder: TaiResponder = {
 };
 const records: TaiTurnRecord[] = [], decisions: Array<Record<string, unknown>> = [];
 const recorder = createTurnRecorder({ queue: r => { const i = records.findIndex(x => x.turnId === r.turnId); if (i >= 0) records[i] = r; else records.push(r); }, queueDecision: d => decisions.push(d) });
+/* v6.8.8.2 R6: the adapter's clock can run ahead (a late result after LocAI Voice's late-final window, LATE_JOIN_MS). */
+let skew = 0;
 async function session(voiceId: string | null = null) {
+  skew = 0;
   resetTurnTimingsForTests(); setTurnTimingClockForTests(null); resetTurnFloorForTests(); resetAcknowledgmentForTests(); resetEarlyStartForTests(); setEarlyClose(false);
   cmds.length = 0; events.length = 0; asked.length = 0; continued.length = 0; routeAs = null; records.length = 0; decisions.length = 0; replyDelay = 0; stubborn = 0; startDelay = 20; speakMs = 120; ackMs = 120; onAsk = () => {};
-  const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder, speechTimeoutMs: 5000 }) }, observe: (e, s) => recorder.observe(e, s) });
+  const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder, speechTimeoutMs: 5000, now: () => Date.now() + skew }) }, observe: (e, s) => recorder.observe(e, s) });
   await c.start('qwen-local', { voiceId }); await sleep(10);
   return c;
 }
@@ -522,7 +525,9 @@ await provesAsync({ claim: undefined as never, id: 'v6874.k1.words_after_reply_b
   await until(() => replies(c)[0]?.delivery === 'playing', 'TAI is answering');
   await until(() => cmds.some(x => x.cmd === 'turnBoundary'), 'LocAI names the boundary at the answer\'s first sound');
   assert.deepEqual(cmds.filter(x => x.cmd === 'turnBoundary').map(x => [x.turnId, x.why]), [['apple-u1', 'answered']]);
-  // An older LocAI Voice (or the recognizer anyway) reports what he said next as more words of the answered turn.
+  // An older LocAI Voice (or the recognizer anyway) reports what he said next as more words of the answered turn, after
+  // LocAI Voice's late-final window (v6.8.8.2 R6: inside it, the words join the turn; proved below).
+  skew += LATE_JOIN_MS + 500;
   final('What is that? The thing on my screen');
   await until(() => asked.length === 2, 'the new words get their own reply');
   assert.deepEqual(asked, ['What is that?', 'The thing on my screen'], 'never dropped; never the answered words again');
@@ -545,6 +550,7 @@ await provesAsync({ claim: undefined as never, id: 'v688.u2.words_after_reply_be
   let c = await session(); speakMs = 400; routeAs = { answeredBy: 'qwen', tier: 'rules', reason: 'scripted' };
   final('Have you heard anything about');
   await until(() => replies(c)[0]?.delivery === 'playing', 'TAI is answering the first half');
+  skew += LATE_JOIN_MS + 500;   // v6.8.8.2 R6: after LocAI Voice's late-final window
   final('Have you heard anything about GPT 6.2 that came out this week');
   await until(() => asked.length === 2, 'the later words are answered');
   assert.equal(asked[1], 'GPT 6.2 that came out this week', 'the turn itself is the new words (host rules never see the first half twice)');
@@ -557,10 +563,29 @@ await provesAsync({ claim: undefined as never, id: 'v688.u2.words_after_reply_be
   for (const acted of [{ answeredBy: 'none', tier: 'rules', intent: 'hub' }, { answeredBy: 'qwen', tier: 'rules', intent: 'look' }, { answeredBy: 'apple', tools: [{ capability: 'sense.calendar.read', outcome: 'ok' }] }]) {
     c = await session(); speakMs = 400; routeAs = acted;
     final('Make me a web page'); await until(() => replies(c)[0]?.delivery === 'playing', 'answering');
+    skew += 200;   // inside the late-final window: still its own turn, because LocAI acted on the first words
     final('Make me a web page with a countdown'); await until(() => asked.length === 2, 'the later words are answered');
     assert.equal(asked[1], 'with a countdown'); assert.equal(continued[1], null, `${JSON.stringify(acted)}: not joined`);
     await c.stop();
   }
+});
+
+/* v6.8.8.2 R6 (Ty's tai-mwwo7amn: "Second option typh" then "phone camera." were two turns, each answered): a
+   continuation of the same audio inside LocAI Voice's late-final window joins the turn before any answer stands. The
+   reply to the half stops; the whole is answered once, as a restart (lateRevision `joined`). */
+await provesAsync({ claim: undefined as never, id: 'v6882.r6.a_continuation_inside_the_window_joins_its_turn', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.onFinal late revision → LATE_JOIN_MS → joined → interruptReply + restartAfterRevision' }, async () => {
+  const c = await session(); speakMs = 400; routeAs = { answeredBy: 'qwen', tier: 'rules', reason: 'scripted' };
+  const final = (text: string) => push({ type: 'final', turnId: 'apple-u1', text, provisional: false, timing: { closedOn: 'final', partialTurnDelayMs: 2200, finalTurnDelayMs: 2200 } });
+  final('Second option typh');
+  await until(() => replies(c)[0]?.delivery === 'playing', 'TAI is answering the half');
+  skew += 1500;
+  final('Second option typhphone camera');
+  await until(() => asked.length === 2, 'the whole is answered');
+  assert.equal(asked[1], 'Second option typhphone camera', 'one turn, the whole sentence');
+  assert.equal(users(c).length, 1, 'no second turn'); assert.equal(users(c)[0].text, 'Second option typhphone camera');
+  assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, 'joined');
+  assert.notEqual(replies(c)[0]?.delivery, 'heard', 'the reply to the half was stopped');
+  await c.stop();
 });
 
 await provesAsync({ claim: undefined as never, id: 'v6874.k1.boundary_only_to_a_voice_that_takes_it', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter ready.turnBoundary → sendTurnBoundary; closeOnCompleteRequest → closed' }, async () => {
