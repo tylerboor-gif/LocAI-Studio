@@ -12,6 +12,12 @@
 // E3 · On the big TIA Companion stage, no pill over the composer: a persistent clickable node inside the neural-network
 //   visualisation (inside the ring, upper right), labelled with what is open ("2 ideas"). Clicking it opens the same
 //   drawer as a popover on the right side of the stage, never over TIA or the composer; click the node again or Esc closes.
+// v6.8.8.2 U1–U4 (Ty's notes on 31d8c065): U1 the Mini pill is drawn in front of the photon ring (above the dock's layer).
+//   U2 the popover and the bubble use the design system's Surface and text tokens in both themes (no hard-coded dark card).
+//   U3 the stage's node is one real neuron of the network (taiScene.ts), its pathways lit and signal sent along them when
+//   what is open changes; the label sits on that neuron. U4 the bubble opens Mini TIA's conversation, which grows out of
+//   her composer (MiniConversation, rendered inside it); the pill's popover holds only what is waiting. The two are
+//   independent: closing one never closes the other.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -28,6 +34,7 @@ import { doingNow } from './TaiJobs';
 import { STATE_WORD } from './BrowserLiveView';
 import { currentExecution, subscribeExecution } from '../utils/tai/hands/events';
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
+import { ideaNodeAt, setIdeaNode, setMiniConversationOpen, requestMiniComposer, miniConversationOpen, subscribeMiniConversation } from './tai/deliveryBus';
 
 export const RIBBON_FADE_MS = 8000;
 /** E1: the gap between the Mini orb's rim and the pill; the room kept from the screen's edge. */
@@ -118,8 +125,8 @@ function orbAnchor(): Anchor | null {
 }
 const anchorKey = (a: Anchor | null) => !a ? '' : a.mini ? `m${Math.round(a.orb.left)},${Math.round(a.orb.top)},${Math.round(a.orb.width)}` : `r${Math.round(a.ring.cx)},${Math.round(a.ring.cy)},${Math.round(a.ring.rh)}`;
 
-export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands = null, liveView = null }: { session: TaiSessionV1; /** tests only */ firstReadMs?: number;
-  /** E2: a running simulation's line ("Simulation · acting"), from the host. */ hands?: string | null; /** E2: the browser task's live view, shown in the drawer */ liveView?: ReactNode }) {
+export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands = null }: { session: TaiSessionV1; /** tests only */ firstReadMs?: number;
+  /** E2: a running simulation's line ("Simulation · acting"), from the host. */ hands?: string | null; /** U4: the browser task's live view is in Mini TIA's conversation (MiniConversation) now; kept for callers */ liveView?: ReactNode }) {
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
   const execution = useSyncExternalStore(subscribeExecution, currentExecution, currentExecution);
   const [changes, rereadChanges] = useSleepChanges(firstReadMs);
@@ -132,22 +139,33 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands 
   useEffect(() => { if (sessionId) void reopenSnoozed(Date.now()); }, [sessionId]);
   const ideas = openProposals(findingsNow()).filter(p => Array.isArray(p.evidence));
   const label = pillLabel({ changes: changes.length, ideas: ideas.length, jobs, overnight: changes.length > 0 && changes.every(c => isOvernight(c.at)) });
+  // U3: the network's ideas neuron follows what is open; a change of items sends signal along its pathways.
+  const openKey = [...changes.map(c => c.id), ...ideas.map(p => p.id), `jobs:${jobs}`].join('|');
+  useEffect(() => { setIdeaNode(label ? changes.length + ideas.length + jobs : 0, openKey); }, [label, openKey, changes.length, ideas.length, jobs]);
 
   const [open, setOpen] = useState(false), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
+  const convoOpen = useMiniConversation();
   const pill = useRef<HTMLButtonElement | null>(null), card = useRef<HTMLDivElement | null>(null), bubble = useRef<HTMLButtonElement | null>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [pillW, setPillW] = useState(0);
   // Placed each frame (the orb moves and morphs); state only when it changes by a pixel.
   useEffect(() => {
     let raf = 0, last = '';
-    const place = () => { const a = orbAnchor(); const k = anchorKey(a); if (k !== last) { last = k; setAnchor(a); } raf = requestAnimationFrame(place); };
+    const place = () => {
+      const a = orbAnchor(); const k = anchorKey(a); if (k !== last) { last = k; setAnchor(a); }
+      // U3: the label sits on the ideas neuron wherever the network has turned it (set directly: no render per frame).
+      const at = a && !a.mini ? ideaNodeAt() : null, el = pill.current;
+      if (at && el?.dataset.taiOpenNode !== undefined) { el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; el.dataset.front = at.front >= 0.45 ? 'true' : 'false'; }
+      raf = requestAnimationFrame(place);
+    };
     place();
     return () => cancelAnimationFrame(raf);
   }, []);
   useEffect(() => { const w = pill.current?.offsetWidth ?? 0; if (w !== pillW) setPillW(w); });
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => { const t = e.target as Node; if (!card.current?.contains(t) && !pill.current?.contains(t) && !bubble.current?.contains(t)) setOpen(false); };
+    // U4: a click in Mini TIA's composer or its conversation never closes the popover (they are independent).
+    const away = (e: PointerEvent) => { const t = e.target as Node; if (!card.current?.contains(t) && !pill.current?.contains(t) && !bubble.current?.contains(t) && !(t as Element)?.closest?.('[data-tai-whisper]')) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); pill.current?.focus?.(); } };
     document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); };
@@ -174,7 +192,6 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands 
 
   if (typeof document === 'undefined' || !anchor) return null;
   const style = { ['--tai-ring' as string]: ring };
-  const transcript = Array.isArray(session?.turns) ? transcriptLines(session).filter(l => (l.text ?? '').trim()) : [];
   const vw = window.innerWidth, vh = window.innerHeight;
   const mini = anchor.mini ? miniPlacement(anchor.orb, { pillW, vw }) : null;
   const node = !anchor.mini ? stageNode(anchor.ring) : null;
@@ -192,15 +209,16 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands 
         <span className="tai-open-node-dot" aria-hidden="true" /><span className="tai-open-node-label">{label}</span>
       </button>
     )}
-    {mini && fresh && !open && (lines.tia || lines.you || action) && (
-      <button ref={bubble} type="button" className="tai-bubble" data-tai-bubble data-tai-ribbon data-side={mini.bubble.side} style={{ left: mini.bubble.x, top: mini.bubble.y, width: BUBBLE_W }} onClick={() => setOpen(true)} aria-label="Open the conversation and what is waiting">
+    {mini && fresh && !convoOpen && (lines.tia || lines.you || action) && (
+      <button ref={bubble} type="button" className="tai-bubble" data-tai-bubble data-tai-ribbon data-side={mini.bubble.side} style={{ left: mini.bubble.x, top: mini.bubble.y, width: BUBBLE_W }}
+        onClick={() => { setMiniConversationOpen(true); requestMiniComposer(); }} aria-label="Open this conversation in Mini TIA's composer">
         {lines.you && <span className="tai-bubble-you tai-ribbon-you">{lines.you}</span>}
         {lines.tia && <span className={`tai-bubble-tia tai-ribbon-tia${action ? '' : ' is-two'}`}>{lines.tia}</span>}
         {action && <span className="tai-bubble-action" data-tai-bubble-action>{action}</span>}
       </button>
     )}
     {open && (
-      <div ref={card} className="tai-drawer" data-tai-drawer data-anchor={mini ? 'mini' : 'ring'} style={drawerStyle} role="dialog" aria-label="What is waiting, and this conversation">
+      <div ref={card} className="tai-drawer" data-tai-drawer data-anchor={mini ? 'mini' : 'ring'} style={drawerStyle} role="dialog" aria-label="What is waiting">
         <Surface level={2}>
           <section aria-label="Open items" data-tai-drawer-items>
             {!changes.length && !ideas.length && !jobs && <p className="ui-note">Nothing is waiting.</p>}
@@ -227,12 +245,43 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands 
             {jobs > 0 && <p className="ui-note" data-tai-drawer-jobs>{plural(jobs, 'finished job is', 'finished jobs are')} in TIA Activity.</p>}
             {said && <p className="ui-note" role="status" data-drawer-said>{said}</p>}
           </section>
-          {mini && liveView && <section aria-label="What TIA is doing" data-tai-drawer-live>{liveView}</section>}
-          <section aria-label="This conversation" className="tai-drawer-transcript" data-tai-drawer-transcript>
-            {transcript.length ? <ol>{transcript.map(l => <li key={l.id} data-who={l.who}><span className="tai-drawer-who">{l.label}</span> {l.text}</li>)}</ol> : <p className="ui-note">No conversation yet.</p>}
-          </section>
         </Surface>
       </div>
     )}
   </>, document.body);
+}
+
+/* ── v6.8.8.2 U4: Mini TIA's conversation, grown out of her composer ─────────────────────────────────────────────────────
+   Rendered inside the Mini composer (TaiCompanion), above the input, in the composer's own material: the running turns
+   (scrollable, newest in view), her action line at its edge, and the browser task's live view when there is one. It
+   collapses back into the composer when the conversation ends or has been idle for MINI_CONVO_IDLE_MS. */
+export const MINI_CONVO_IDLE_MS = 120_000;
+export function useMiniConversation(): boolean { return useSyncExternalStore(subscribeMiniConversation, miniConversationOpen, miniConversationOpen); }
+export function MiniConversation({ session, hands = null, liveView = null, now = () => Date.now() }: { session: TaiSessionV1; hands?: string | null; liveView?: ReactNode; /** tests only */ now?: () => number }) {
+  const execution = useSyncExternalStore(subscribeExecution, currentExecution, currentExecution);
+  const [doing, setDoing] = useState(() => doingNow(taiJobs.jobs())?.line ?? null);
+  useEffect(() => taiJobs.subscribe(() => setDoing(doingNow(taiJobs.jobs())?.line ?? null)), []);
+  const lines = Array.isArray(session?.turns) ? transcriptLines(session).filter(l => (l.text ?? '').trim()) : [];
+  const action = actionLine({ hands, doing, execution: execution as Parameters<typeof actionLine>[0]['execution'] });
+  const list = useRef<HTMLOListElement | null>(null);
+  useEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [lines.length, lines.at(-1)?.text]);
+  const ended = ['idle', 'stopped', 'error'].includes(session?.state as string);
+  const lastAt = Math.max(0, ...(session?.turns ?? []).map(t => Number((t as { updatedAt?: number }).updatedAt ?? 0)));
+  const busy = !!session?.activeResponseId || !!action;
+  useEffect(() => {
+    if (ended) { setMiniConversationOpen(false); return; }
+    if (busy) return;
+    const left = Math.max(0, lastAt + MINI_CONVO_IDLE_MS - now());
+    const t = setTimeout(() => setMiniConversationOpen(false), left);
+    return () => clearTimeout(t);
+  }, [ended, busy, lastAt, now]);
+  if (ended) return null;
+  return (
+    <section className="tai-mini-convo" data-tai-mini-convo aria-label="This conversation">
+      {lines.length ? <ol ref={list} className="tai-mini-convo-turns">{lines.map(l => <li key={l.id} data-who={l.who}><span className="tai-drawer-who">{l.label}</span> {l.text}</li>)}</ol>
+        : <p className="ui-note">No conversation yet.</p>}
+      {liveView && <div className="tai-mini-convo-live" data-tai-mini-convo-live>{liveView}</div>}
+      {action && <p className="tai-mini-convo-action" role="status" data-tai-mini-convo-action>{action}</p>}
+    </section>
+  );
 }

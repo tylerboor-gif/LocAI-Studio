@@ -84,7 +84,8 @@ import { openShortcut } from '../utils/tai/senses/shortcuts';
 import { pendingShortcutQuestion } from '../utils/tai/ownerShortcuts';
 import { TaiModelSettings } from './TaiModelSettings';
 import { TaiShortcutsPanel } from './TaiShortcutsPanel';
-import { MODEL_CARDS, cardForMode, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from '../utils/tai/modelConfig';
+import { loadDeepBrain, subscribeDeepBrain, deepBrainRevision } from '../utils/tai/brains/deepSeat';
+import { MODEL_CARDS, modelCardFor, cardForMode, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from '../utils/tai/modelConfig';
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/tai/host';
 import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
@@ -149,7 +150,8 @@ const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
   'qwen-apple': [{ mode: 'qwen-apple', label: 'Apple voice' }], macgpt: [{ mode: 'macgpt', label: 'Apple voice' }], 'xai-realtime': [{ mode: 'xai-realtime', label: 'Grok voice' }],
   'gemini-live-free': [{ mode: 'gemini-live-free', label: 'Gemini voice' }], 'gemini-live-paid': [{ mode: 'gemini-live-paid', label: 'Gemini voice' }],
 };
-const TAI_CARDS: TaiModelCardView[] = MODEL_CARDS.map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: c.voice, model: c.model, note: c.note, accent: CARD_ACCENT[c.id] }));
+/** v6.8.8.2 U5: the hybrid card follows the Deep brain setting (modelCardFor). */
+const taiCards = (deep: 'pcc' | 'qwen'): TaiModelCardView[] => MODEL_CARDS.map(x => modelCardFor(x, deep)).map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: c.voice, model: c.model, note: c.note, accent: CARD_ACCENT[c.id] }));
 /** Identity of the settings a mode would start with (an approval for a paid or Live session is bound to it). */
 const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join('+') : undefined; };
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */
@@ -643,6 +645,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // Keep-ready follows the option the owner actually talks through: the composer's (a live session's own, else the chosen one),
   // and the voice that option resolves to, which may only be known once Pocket's roster arrives (that also kicks a prepare).
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
+  useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);   // v6.8.8.2 U5
+  const deepBrainNow = loadDeepBrain();
   const composerMode = composerLive ? session.mode : preferredMode;
   const keepReadyMode = composerMode;
   const keepReadyVoice = effectiveVoiceFor(keepReadyMode);
@@ -760,7 +764,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         context={facts.stageMode ? (embedded ? embedded.context : slot(setContextEl, 'context')) : undefined}
         conversation={{
           session, transports, voices, voiceDiscovery, voiceIds, preferredMode, qwenOnlyVoices, onSelectMode: mode => { setPreferredMode(mode); saveTaiTransportPreference(mode); }, busy: sessionBusy,
-          cards: TAI_CARDS, modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null}
+          cards: taiCards(deepBrainNow), modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null}
             ambient={AMBIENT_MODES.has(mode) ? <AmbientListeningSetting ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} /> : undefined} />,
           usagePanel: !facts.usageRailEl ? <TaiSessionUsage session={session} /> : undefined,
           // v6.8.6.3 Stage 3 U.5: the conversation library lives in TAI Activity; the companion keeps the live exchange and one link.

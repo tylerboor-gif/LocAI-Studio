@@ -61,7 +61,13 @@ export function loadDeepBrain(): DeepBrain {
 export function saveDeepBrain(v: DeepBrain): void {
   try { store()?.setItem(DEEP_BRAIN_KEY, v); } catch { /* the earlier choice stands */ }
   saveCloudPrefs({ appleCloud: v === 'pcc' });
+  deepRevision++; for (const f of [...deepListeners]) f();
 }
+/* v6.8.8.2 U5: what shows the deep brain (the model card, its facts line) follows the setting as it changes. */
+let deepRevision = 0;
+const deepListeners = new Set<() => void>();
+export const subscribeDeepBrain = (f: () => void) => { deepListeners.add(f); return () => { deepListeners.delete(f); }; };
+export const deepBrainRevision = () => deepRevision;
 
 export type QuotaLevel = 'plenty' | 'low' | 'spent' | 'unknown';
 /** B7: who answers this deep turn, and why. Pure. */

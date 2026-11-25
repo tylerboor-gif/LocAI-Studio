@@ -30,6 +30,8 @@ import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, 
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
+import { MiniConversation, useMiniConversation } from '../TaiDelivery';
+import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
@@ -311,7 +313,15 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     const box = host.ownerDocument?.querySelector<HTMLElement>('.tai-panel[data-taui] .taui-composer');
     setHeldHeight(box?.offsetHeight ?? 0); setWhisper(true);
   }, [host]);
-  const closeWhisper = useCallback(() => { setWhisper(false); requestAnimationFrame(() => summonRef.current?.focus({ preventScroll: true })); }, []);
+  const closeWhisper = useCallback(() => { setWhisper(false); setMiniConversationOpen(false); requestAnimationFrame(() => summonRef.current?.focus({ preventScroll: true })); }, []);
+  /* v6.8.8.2 U4: the bubble asks for the composer; the conversation grows out of it (MiniConversation, inside it). */
+  const convoOpen = useMiniConversation();
+  useEffect(() => {
+    if (!canWhisper) return;
+    const open = () => openWhisper();
+    window.addEventListener(OPEN_MINI_COMPOSER, open);
+    return () => window.removeEventListener(OPEN_MINI_COMPOSER, open);
+  }, [canWhisper, openWhisper]);
   useEffect(() => {
     if (!canWhisper) return;
     const onKey = (e: KeyboardEvent) => { if (e.code === 'Space' && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (whisper) closeWhisper(); else openWhisper(); } };
@@ -849,6 +859,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
                 if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
+              {convoOpen && <MiniConversation session={conversation.session} hands={working ? `Simulation · ${hands!.state}` : null} liveView={liveView} />}
               {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
             </div>
           )}

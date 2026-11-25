@@ -6,7 +6,7 @@
  */
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  MODEL_CARDS, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
+  MODEL_CARDS, modelCardFor, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
   modelConfigValues, loadModelConfig, subscribeModelConfig, modelConfigVersion, appleGuardrailSupport, subscribeModelCapabilities, modelCapabilitiesVersion,
   type TaiConfigSection, type TaiConfigValues, type TaiControl, type TaiFact,
 } from '../utils/tai/modelConfig';
@@ -15,7 +15,7 @@ import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
 import { SettingRow, Select, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
-import { DEEP_BRAIN_OPTIONS, loadDeepBrain, saveDeepBrain, type DeepBrain } from '../utils/tai/brains/deepSeat';
+import { DEEP_BRAIN_OPTIONS, loadDeepBrain, saveDeepBrain, subscribeDeepBrain, deepBrainRevision, type DeepBrain } from '../utils/tai/brains/deepSeat';
 import { PccQuotaLine } from './PccQuotaLine';
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 
@@ -29,7 +29,8 @@ export function TaiModelSettings({ mode, live, startedWith, ambient }: { mode: T
   ambient?: ReactNode }) {
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
   useSyncExternalStore(subscribeModelCapabilities, modelCapabilitiesVersion);
-  const cardId = cardForMode(mode), card = MODEL_CARDS.find(c => c.id === cardId);
+  useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
+  const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? modelCardFor(found, loadDeepBrain()) : undefined;   // v6.8.8.2 U5
   const [error, setError] = useState('');
   if (!card) return <section className="taui-model-settings" data-tai-model-settings="none"><p className="tai-fine">{mode === 'text' ? 'Notes only: no model, nothing to configure.' : 'Rehearsal: fixture dialogue, nothing to configure.'}</p></section>;
   const values = modelConfigValues(), restored = loadModelConfig().restored;
