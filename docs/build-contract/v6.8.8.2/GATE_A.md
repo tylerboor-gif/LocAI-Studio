@@ -1,8 +1,25 @@
 # v6.8.8.2 Gate A: measure Apple's private cloud (fm serve)
 
-**Status.** Built and pushed on branch `claude/gifted-mayer-yywhg7`. A1b (PCC through Terminal) added after Ty's first `pcc-1`. Checked on Linux only. Nothing about how TIA answers changed: this gate only measures. The stop rule waits for Ty's next `pcc-1` run; Gate B waits for one that passes it. NOT RELEASED · NOT QUALIFIED.
+**Status.** Built and pushed on branch `claude/gifted-mayer-yywhg7`. A1b (PCC through Terminal) added after Ty's first `pcc-1`. Checked on Linux only. Nothing about how TIA answers changed: this gate only measures. Ty's `pcc-1` on `c2f7a714` passes the stop rule; Gate B goes ahead. NOT RELEASED · NOT QUALIFIED.
 
 Sandbox CI on `c94ca5e7` (run 45524744309): 7 pass, 1 fail, 1 not run. The failure was `tests/live-session/v6873-checkup-skills.ts` (a Gate C rule; see GATE_C.md, C4). Sandbox CI on the A1b push `c2f7a714` (run 45662328196): **success**.
+
+## Ty's `pcc-1` on `c2f7a714` (11-25): the stop rule does not hold
+
+VALID, 8 pass, 0 fail, 0 not run (issue 101). Gate B goes ahead.
+
+| Step | Result |
+|---|---|
+| `pcc1-serve` | `SERVE_RUNNING`: port 8896, 0 restarts, up 4 min, route 2 (the Terminal window), private cloud available, Apple's quota below the limit |
+| `pcc1-speed` | `FAST_ENOUGH`: real-size prompt (6,072 characters, about 1,518 tokens) first text **1,119 ms median** (worst 1,134), total 1,255 ms, 3 of 3; count to 40: first text 663 ms, total 1,583 ms |
+| `pcc1-size` | `ALL_SIZES_ACCEPTED`: **64,000 characters accepted**. First text 1,099 ms at 8K, 1,692 ms at 16K, 2,861 ms at 32K, 5,450 ms at 64K |
+| `pcc1-tools` | `TOOLS_HONOURED`: one tool call returned, finish reason `tool_calls` |
+| `pcc1-system` | on device through fm serve: first text 1,486 ms median, total 1,803 ms, 3 of 3 |
+| `pcc1-quota` | `QUOTA_UNCHANGED` after 10 calls (below the limit before and after) |
+
+- Stop rule: real-size first text 1,119 ms (limit 4,000), largest accepted 64,000 characters (limit 16,000), `fm serve` kept running with 0 restarts. None holds.
+- For Gate B's prompt budget: every size was accepted, but first text grows with size (about 85 ms per 1,000 characters). 32K characters keeps first text under 3 s.
+- The private cloud answered faster than the on-device model through the same server on the same prompt (1,119 ms against 1,486 ms first text).
 
 ## Ty's results on `c94ca5e7` (11-25)
 
@@ -41,7 +58,7 @@ Ty's rulings: no entitlement and no developer account, so no native entitlement 
 - **Native capabilities** › "Apple's private cloud (fm serve)" has a line: which route runs it, what the start-up check said, and each route tried. On route 2 it says: "Closing that window turns the private cloud off until you press Restart."
 - **`pcc-1`** step `pcc1-serve` reports `pccRoute` (1 LocAI's Terminal, 2 its own window, 0 neither, -1 an older launcher) and `pccAvailable`. It fails `PCC_NOT_IN_TERMINAL` when neither route worked, with each route's code. `WINDOW_CLOSED` when Ty closed the window.
 
-**Which way worked:** not known yet. It is read from Ty's next `pcc-1` (`pcc1-serve`: `pccRoute`) or Native capabilities. The builder fills this line in from that receipt.
+**Which way worked: route 2, the "LocAI private cloud" Terminal window.** Ty's `pcc-1` on `c2f7a714` (issue 101, posted 11-25): `pcc1-serve` `pccRoute` 2, `pccAvailable` 1. So giving `fm serve` LocAI's own Terminal as its input alone was refused. `fm` wants more of a terminal than its input (Ty's failing command redirected all three); the window gives it all three. `loopbackSaid` is false there, as expected (the banner prints in the window).
 
 **Not certain from Linux:**
 - Whether `fm` needs only its input on a terminal. Ty's failing command redirected all three. If it also needs its output on a terminal, route 1 is refused and route 2 runs (it has all three on the window's terminal). The receipt says which.

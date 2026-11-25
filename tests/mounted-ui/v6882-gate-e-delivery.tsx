@@ -6,7 +6,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TaiDelivery, pillLabel, ribbonLines, changePitch } from '../../src/components/tai/TaiDelivery';
+import { TaiDelivery, pillLabel, ribbonLines, changePitch } from '../../src/components/TaiDelivery';
 import { setAnalystBackingForTests, writeFinding, findingsNow, reopenSnoozed, loadAnalyst } from '../../src/utils/tai/analyst/store';
 import { setSleepTransportForTests, sleepLine, noteAfterSleep, type SleepChange, type SleepStatus } from '../../src/utils/tai/sleep/client';
 import type { Finding } from '../../src/utils/tai/analyst/finding';
@@ -21,7 +21,7 @@ const idea = (o: Partial<Finding> = {}): Finding => ({ id: 'f-1', subject: 'clea
 const session = (turns: Array<{ role: 'user' | 'assistant'; text: string }>): TaiSessionV1 => ({ sessionId: 'sess-1', state: 'listening', mode: 'qwen-apple', activeResponseId: null,
   turns: turns.map((t, i) => t.role === 'user' ? { id: `u${i}`, role: 'user', text: t.text, source: 'typed' } : { id: `a${i}`, role: 'assistant', responseId: `r${i}`, generatedText: t.text, heardText: t.text, delivery: 'completed' }) } as unknown as TaiSessionV1);
 
-proves({ ...C, id: 'v6882.e1.pill_words', sourceRef: 'TaiDelivery.tsx pillLabel' }, () => {
+proves({ ...C, id: 'v6882.e1.pill_words', sourceRef: 'components/TaiDelivery.tsx pillLabel' }, () => {
   assert.equal(pillLabel({ changes: 2, ideas: 0, jobs: 0, overnight: true }), '2 changes overnight');
   assert.equal(pillLabel({ changes: 1, ideas: 1, jobs: 0, overnight: false }), '1 change while you were away · 1 idea');
   assert.equal(pillLabel({ changes: 0, ideas: 0, jobs: 1, overnight: false }), '1 job finished');
@@ -50,7 +50,7 @@ await provesAsync({ ...C, id: 'v6882.e2.drawer_items_undo_later_dismiss_transcri
   dock.append(orb); document.body.append(dock);
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   const s = session([{ role: 'user', text: 'Morning.' }, { role: 'assistant', text: 'Morning, Ty.' }]);
-  await act(async () => root.render(<TaiDelivery session={s} />));
+  await act(async () => root.render(<TaiDelivery session={s} firstReadMs={0} />));
   await settle(80);
   const pill = document.querySelector<HTMLButtonElement>('[data-tai-open-pill]');
   assert.ok(pill, 'a pill when something is open'); assert.equal(pill!.textContent, '1 change overnight · 1 idea'); assert.equal(pill!.dataset.anchor, 'mini');
@@ -79,7 +79,7 @@ await provesAsync({ ...C, id: 'v6882.e2.drawer_items_undo_later_dismiss_transcri
 
 await provesAsync({ ...C, id: 'v6882.d.health_line_and_note_after_sleep', sourceRef: 'sleep/client.ts sleepLine, noteAfterSleep' }, async () => {
   const base: SleepStatus = { state: 'idle', paused: false, idleWork: true, mayRunNow: false, why: 'not-yet', lastRunAt: 0, lastFinishedAt: Date.now() - 3 * 3_600_000,
-    lastPass: { passId: 'p', steps: 7, changes: 3, undone: 1 }, open: null, lastYield: null, unseen: 2, noteDue: true, window: { startHour: 1, endHour: 6, quietMinutes: 30, everyHours: 6 } };
+    lastPass: { passId: 'p', steps: 7, changes: 3, undone: 1 }, open: null, lastYield: null, unseen: 2, noteDue: true, window: { startHour: 1, endHour: 6, quietMinutes: 30, everyHours: 4 } };
   assert.equal(sleepLine(base), 'Sleep: last ran 3 h ago, 7 steps, 3 changes (1 undone) · next after 30 quiet minutes or overnight.');
   assert.match(sleepLine({ ...base, paused: true }), /paused by you/);
   assert.match(sleepLine({ ...base, idleWork: false }), /“Idle work” is off/);

@@ -25,7 +25,7 @@ import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 
 export const SLEEP_WINDOW = Object.freeze({ startHour: 1, endHour: 6 });   // [default] 01:00–06:00, local time
 export const QUIET_MS = 30 * 60_000;                                        // [default] 30 minutes with no conversation
-export const SLEEP_EVERY_MS = 6 * 3_600_000;                                // [default] at most one pass in six hours
+export const SLEEP_EVERY_MS = 4 * 3_600_000;                                // Ty, 11-25: at most one pass every four hours
 export const TICK_MS = 60_000;
 export const PCC_CALLS_PER_NIGHT = 15;                                      // [default] D2
 export const SCREEN_PAIRS_PER_PASS = 30;

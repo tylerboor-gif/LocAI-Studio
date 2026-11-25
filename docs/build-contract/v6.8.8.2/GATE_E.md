@@ -27,7 +27,7 @@ Sandbox CI: read after the push.
 
 - `tests/mounted-ui/v6882-gate-e-delivery.tsx`: the pill's words; the ribbon's lines; a change's sentence and Why; mounted on the Mini orb: the pill, the ribbon, the drawer with items before the transcript, Why with evidence, Later and its return at the next conversation, Undo, and a click away closing it.
 
-## Questions for Ty, with the builder's default
+## Questions for Ty
 
-1. "Keep" on a sleep change (it stays applied and leaves the drawer). The plan named Undo only for sleep changes. Default: keep both.
-2. The pill counts finished jobs too, which the Mini dock's jobs badge already shows. Default: keep both for now.
+1. "Keep" on a sleep change (it stays applied and leaves the drawer), beside Undo. **Answered (Ty, 11-25): agreed.**
+2. The pill counts finished jobs too, which the Mini dock's jobs badge already shows. **Answered: agreed.**

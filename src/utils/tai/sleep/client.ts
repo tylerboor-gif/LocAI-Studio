@@ -28,7 +28,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return out as T;
 }
 export const sleepStatus = () => call<SleepStatus>('status');
-export const sleepChanges = (o: { unseen?: boolean; limit?: number } = {}) => call<{ changes: SleepChange[] }>(`changes?${o.unseen ? 'unseen=1' : `limit=${o.limit ?? 100}`}`).then(r => r.changes);
+export const sleepChanges = (o: { unseen?: boolean; limit?: number } = {}) => call<{ changes: SleepChange[] }>(`changes?${o.unseen ? 'unseen=1' : `limit=${o.limit ?? 100}`}`).then(r => (Array.isArray(r?.changes) ? r.changes : []));   // an older launcher, or a stand-in, may say nothing
 export const sleepUndo = (changeId: string) => call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId });
 export const sleepSeen = (ids?: string[]) => call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {});
 export const sleepPause = (paused: boolean) => call<SleepStatus>('pause', { paused });

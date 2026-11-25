@@ -11,9 +11,9 @@
 
 ## Next
 
-1. Ty: pull, restart LocAI with `npm run dev` in Terminal, re-run `pcc-1` and "Check-up · Private cloud" (GATE_A.md, "Ty's check"). Allow Terminal control if macOS asks.
+1. Ty: `pcc-1` on `c2f7a714` passed (8 of 8; the Terminal window route). Still to send: "Check-up · Private cloud".
 2. Builder, meanwhile: the rest of Gate D (D4 what fits the turn; D5 mining; D6 replay; D7 pins, lessons, watchdog) and Gate E (E2 "what's waiting?" by the typed decision; E3 Save this; E4 Help).
-3. Builder: fill GATE_A.md's "Which way worked" from the receipt. Gate B only once a `pcc-1` passes the stop rule.
+3. Builder: Gate B (PCC in the deep seat), with Gate A's numbers (GATE_A.md).
 
 ## Questions for Ty
 

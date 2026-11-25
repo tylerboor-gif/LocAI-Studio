@@ -11,20 +11,23 @@
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, ButtonRow, Surface } from '../ui';
-import { horizonRingGeometry } from './horizon/horizonBus';
-import { TAI_BASE_COLOR } from './taiModel';
-import { findingsNow, findingsRevision, loadAnalyst, reopenSnoozed, snoozeFinding, subscribeFindings } from '../../utils/tai/analyst/store';
-import { openProposals, type Finding, type FindingAction } from '../../utils/tai/analyst/finding';
-import { actOnProposal, liveActionHost } from '../../utils/tai/analyst/actions';
-import { sleepChanges, sleepSeen, sleepUndo, type SleepChange } from '../../utils/tai/sleep/client';
-import { taiJobs, unseenJobs } from '../../utils/tai/jobs/client';
-import { transcriptLines, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
+import { Button, ButtonRow, Surface } from './ui';
+import { horizonRingGeometry } from './tai/horizon/horizonBus';
+import { TAI_BASE_COLOR } from './tai/taiModel';
+import { findingsNow, findingsRevision, loadAnalyst, reopenSnoozed, snoozeFinding, subscribeFindings } from '../utils/tai/analyst/store';
+import { openProposals, type Finding, type FindingAction } from '../utils/tai/analyst/finding';
+import { actOnProposal, liveActionHost } from '../utils/tai/analyst/actions';
+import { sleepChanges, sleepSeen, sleepUndo, type SleepChange } from '../utils/tai/sleep/client';
+import { taiJobs, unseenJobs } from '../utils/tai/jobs/client';
+import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
 
 /** How far below the ring line the pill sits, as a share of the ring radius. */
 export const PILL_OUTSET = 0.13;
 export const RIBBON_FADE_MS = 8000;
 const SLEEP_POLL_MS = 60_000;
+/** TIA appearing reads nothing from the launcher (v6.8.5.3 round 2): the first read of the sleep pass's changes waits as
+ *  long as the standing layer's first read (standing/live.ts STANDING_START_DELAY_MS). */
+export const FIRST_READ_DELAY_MS = 30_000;
 const ring = `rgb(${TAI_BASE_COLOR.map(c => Math.round(c * 255)).join(' ')})`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -40,7 +43,8 @@ export function pillLabel({ changes, ideas, jobs, overnight }: { changes: number
 const isOvernight = (at: number) => { const h = new Date(at).getHours(); return h >= 1 && h < 6; };
 /** Mini TIA's ribbon: Ty's last line and her last line, in order. Pure. */
 export function ribbonLines(s: TaiSessionV1): { you: string | null; tia: string | null } {
-  const lines = transcriptLines(s).filter(l => l.text.trim());
+  if (!Array.isArray(s?.turns)) return { you: null, tia: null };
+  const lines = transcriptLines(s).filter(l => (l.text ?? '').trim());
   const lastTia = [...lines].reverse().find(l => l.who === 'TAI') ?? null, lastYou = [...lines].reverse().find(l => l.who === 'You') ?? null;
   return { you: lastYou?.text ?? null, tia: lastTia?.text ?? null };
 }
@@ -53,10 +57,10 @@ export function changePitch(c: SleepChange): { pitch: string; why: string } {
 }
 const DO_IT: FindingAction[] = ['open-in-work-queue', 'make-draft-job', 'file-as-ticket'];
 
-function useSleepChanges(): [SleepChange[], () => void] {
+function useSleepChanges(firstReadMs: number): [SleepChange[], () => void] {
   const [changes, setChanges] = useState<SleepChange[]>([]);
-  const read = useCallback(() => { void sleepChanges({ unseen: true }).then(setChanges, () => setChanges([])); }, []);
-  useEffect(() => { const t = setTimeout(read, 0); const i = setInterval(read, SLEEP_POLL_MS); return () => { clearTimeout(t); clearInterval(i); }; }, [read]);
+  const read = useCallback(() => { void sleepChanges({ unseen: true }).then(c => setChanges(Array.isArray(c) ? c : []), () => setChanges([])); }, []);
+  useEffect(() => { let i: ReturnType<typeof setInterval> | undefined; const t = setTimeout(() => { read(); i = setInterval(read, SLEEP_POLL_MS); }, firstReadMs); return () => { clearTimeout(t); if (i) clearInterval(i); }; }, [read, firstReadMs]);
   return [changes, read];
 }
 
@@ -70,16 +74,16 @@ function orbAnchor(): { x: number; y: number; mini: boolean } | null {
   return null;
 }
 
-export function TaiDelivery({ session }: { session: TaiSessionV1 }) {
+export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { session: TaiSessionV1; /** tests only */ firstReadMs?: number }) {
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
-  const [changes, rereadChanges] = useSleepChanges();
+  const [changes, rereadChanges] = useSleepChanges(firstReadMs);
   const [jobs, setJobs] = useState(() => unseenJobs(taiJobs));
   useEffect(() => taiJobs.subscribe(() => setJobs(unseenJobs(taiJobs))), []);
   useEffect(() => { void loadAnalyst(); }, []);
   // "Later" comes back at the next conversation.
   const sessionId = session.sessionId;
   useEffect(() => { if (sessionId) void reopenSnoozed(Date.now()); }, [sessionId]);
-  const ideas = openProposals(findingsNow());
+  const ideas = openProposals(findingsNow()).filter(p => Array.isArray(p.evidence));
   const label = pillLabel({ changes: changes.length, ideas: ideas.length, jobs, overnight: changes.length > 0 && changes.every(c => isOvernight(c.at)) });
 
   const [open, setOpen] = useState(false), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
@@ -119,7 +123,7 @@ export function TaiDelivery({ session }: { session: TaiSessionV1 }) {
 
   if (typeof document === 'undefined') return null;
   const style = { ['--tai-ring' as string]: ring };
-  const transcript = transcriptLines(session).filter(l => l.text.trim());
+  const transcript = Array.isArray(session?.turns) ? transcriptLines(session).filter(l => (l.text ?? '').trim()) : [];
   return createPortal(<>
     {label && anchor && (
       <button ref={pill} type="button" className="tai-open-pill" data-tai-open-pill data-anchor={anchor.mini ? 'mini' : 'ring'} style={{ ...style, left: anchor.x, top: anchor.y }}

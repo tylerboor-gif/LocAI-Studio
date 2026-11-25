@@ -7,7 +7,7 @@ Sandbox CI: read after the push.
 ## What was built
 
 **D1. The scheduler and the journal** (`scripts/tai-store/sleep.mjs`, wired in `scripts/locai-tai-services.mjs`).
-- A pass may start overnight (01:00–06:00) or after 30 minutes with no conversation. At most one pass every 6 hours (default). The launcher checks once a minute.
+- A pass may start overnight (01:00–06:00) or after 30 minutes with no conversation. At most one pass every 4 hours (Ty, 11-25). The launcher checks once a minute.
 - A pass is a list of small steps (one memory, or one pair). The plan and each finished step are appended to `.locai/tai/sleep/journal.jsonl`. After an interruption the pass resumes at the first step not done; a step already done is never repeated. 60 days of journal are kept.
 - It yields at once when a conversation starts: a voice session starting, or a typed or spoken session the memory observer reports. A model call in progress is aborted; that step is asked again on resume.
 - It waits under **critical** memory pressure only (the governor holds `apple` work only then). "Warning" is not a reason to wait.
@@ -44,8 +44,8 @@ Sandbox CI: read after the push.
 - `scripts/tai-store/sleep.test.mjs` (8): when it may run (overnight, quiet, never in a conversation, critical yes, warning no, Pause, Idle work); the forbidden-change list; each consolidation kind planned; a pass applied with its log and an exact Undo; Undo refused after a newer change; an interruption mid-pass resumed without repeating a step; Pause holds across a day; AFM's same and contradicts, and never over a core memory.
 - `tests/mounted-ui/v6882-gate-e-delivery.tsx`: Health's Sleep line, and the note rewrite marked done only once written.
 
-## Questions for Ty, with the builder's default
+## Questions for Ty
 
-1. At most one pass every 6 hours (overnight, or after 30 quiet minutes). Default: keep.
-2. A merge keeps the stronger memory's own words; no model rewrites a merged memory in this version. Default: keep.
-3. A known memory used in a reply he corrected or re-asked is demoted to fade in 30 days, not deleted. Default: keep.
+1. How often? **Answered (Ty, 11-25): at most one pass every 4 hours.**
+2. A merge keeps the stronger memory's own words; no model rewrites a merged memory in this version. **Answered: agreed.**
+3. A known memory used in a reply he corrected or re-asked is demoted to fade in 30 days, not deleted. **Answered: agreed.**
