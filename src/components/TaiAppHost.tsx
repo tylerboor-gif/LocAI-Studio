@@ -116,6 +116,7 @@ import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
 import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiDelivery } from './TaiDelivery';
+import { HANDS_LIVE } from './tai/TaiCompanion';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { sayAloud, sayingNow, stopSaying, lastSayStopAt } from '../utils/tai/triggers/sayAloud';
@@ -711,12 +712,16 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const portal = (node: ReactNode, el: HTMLElement | null) => embedded ? node : el ? createPortal(node, el) : null;
   const slot = (set: (el: HTMLElement | null) => void, name: string) => <div ref={set} data-tai-host-slot={name} style={{ display: 'contents' }} />;
   const selected = labActive && facts.selected;
+  // v6.8.8.2 E2: the simulation's presence, for the stage and for Mini TIA's bubble.
+  const handsProp = nativeHandsTask ? { id: nativeHandsTask.id, state: (nativeHandsTask.state === 'running' ? 'acting' : nativeHandsTask.state === 'confirmed' ? 'completed' : nativeHandsTask.state === 'paused' ? 'paused/stopped' : 'uncertain') as import('./tai/taiModel').HandsPresence, detail: nativeHandsTask.detail, onStop: stopNativeExecution }
+    : handsTask?.started ? { id: handsTask.id, state: (handsTask.activity ?? 'paused/stopped') as import('./tai/taiModel').HandsPresence, detail: handsTask.detail, onStop: pauseHandsForOwnerAction } : undefined;
   return (
     <>
       {/* v6.8.7.3 D4: while a Say automation speaks (with or without a conversation open), what he is saying and Stop. */}
       <TaiSayingNow />
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
-      {taiMounted && <TaiDelivery session={session} />}
+      {/* v6.8.8.2 E2: Mini TIA's bubble carries her action line; the drawer carries the browser task's live view. */}
+      {taiMounted && <TaiDelivery session={session} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
       {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><BackgroundPresenceRetiredNotice /><TaiRailStatus onOpenDiagnostics={openModelHealth} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
@@ -739,7 +744,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         vision={vision}
         appearance={appearance}
         liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />}
-        hands={nativeHandsTask ? { id: nativeHandsTask.id, state: nativeHandsTask.state === 'running' ? 'acting' : nativeHandsTask.state === 'confirmed' ? 'completed' : nativeHandsTask.state === 'paused' ? 'paused/stopped' : 'uncertain', detail: nativeHandsTask.detail, onStop: stopNativeExecution } : handsTask?.started ? { id: handsTask.id, state: handsTask.activity ?? 'paused/stopped', detail: handsTask.detail, onStop: pauseHandsForOwnerAction } : undefined}
+        hands={handsProp}
         scribing={scribe.phase === 'starting' || scribe.phase === 'scribing' || scribe.phase === 'stopping'}
         scribeBeat={scribe.heard}
         diagnosticsHost={rehearsalEl}

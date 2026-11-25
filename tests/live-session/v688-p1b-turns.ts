@@ -349,10 +349,16 @@ await provesAsync({ ...OWN, id: 'v688.p1b.tys_desk_question_with_nothing_recalle
   const ra = await apple.ask(DESK, { cloudAuto: apple.cloudAuto as never, recallRan: true });
   assert.equal(ra.route.ownThings, true); assert.equal(ra.out, "I don't know what you're building yet. Tell me?"); assert.deepEqual(apple.cloud, []);
   assert.equal((apple.asked.apple.at(-1)!.ctx as { aboutTy?: boolean }).aboutTy, true, 'Apple is given the about-Ty line for this turn');
-  // A hand-up is still a hand-up on an own-things turn (LocAI looks it up).
-  const hands = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'NEEDS_WEB', lookup: () => WEB }); await hands.ready();
+  // v6.8.8.2 F4 (Ty, 11-25: the typed decision's fresh-information call decides). The decision said not fresh, so a
+  // hand-up runs no lookup: it is never shown or spoken, and Qwen is asked again without the hand-up line.
+  let calls = 0;
+  const hands = cloudRig({ decide: () => ABOUT_TY, qwen: () => (++calls === 1 ? 'NEEDS_WEB' : 'From what you told me, I don’t know yet. What are you building?'), lookup: () => WEB }); await hands.ready();
   const rh = await hands.ask(DESK, { cloudAuto: hands.cloudAuto as never, recallRan: true });
-  assert.equal(rh.out, WEB); assert.deepEqual(hands.cloud, []);
+  assert.equal(rh.out, 'From what you told me, I don’t know yet. What are you building?'); assert.deepEqual(hands.cloud, []);
+  assert.ok(!rh.heard.includes('NEEDS_WEB') && !rh.out.includes(WEB), 'no hand-up word and no lookup');
+  // Fresh by the decision: a hand-up is still looked up.
+  const freshHands = cloudRig({ decide: () => ({ ...ABOUT_TY, needs_fresh_information: true }), qwen: () => 'NEEDS_WEB', lookup: () => WEB }); await freshHands.ready();
+  assert.equal((await freshHands.ask(DESK, { cloudAuto: freshHands.cloudAuto as never, recallRan: true })).out, WEB);
 });
 
 proves({ ...OWN, id: 'v688.a2.the_about_ty_line_reaches_both_models', sourceRef: 'router/conversation.ts ABOUT_TY_TURN_LINE; qwenResponder.ts qwenTurnNote; appleBrain.ts appleLightPrompt; router/intents.ts ROUTER_SCHEMA about_ty' }, () => {

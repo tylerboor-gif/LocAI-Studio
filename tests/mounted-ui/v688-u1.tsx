@@ -15,7 +15,9 @@ import { createRoot } from 'react-dom/client';
 import { TaiCompanion, __resetTaiSessionForTests } from '../../src/components/tai/TaiCompanion';
 import { __resetTaiDockForTests } from '../../src/components/tai/useTaiDock';
 import { TaiJobs, TaiDoingLine, doingNow } from '../../src/components/TaiJobs';
-import { AppleCloudSettings, MacGptSettings, appleCloudUse } from '../../src/components/TaiCloudLanes';
+import { actionLine } from '../../src/components/TaiDelivery';
+import { AppleCloudSettings, MacGptSettings, APPLE_CLOUD_POINTER } from '../../src/components/TaiCloudLanes';
+import { loadDeepBrain, saveDeepBrain, DEEP_BRAIN_KEY } from '../../src/utils/tai/brains/deepSeat';
 import { TaiCapabilitiesWorkspace } from '../../src/components/TaiCapabilitiesWorkspace';
 import { TaiTriggersPanel } from '../../src/components/TaiTriggersPanel';
 import { TaiActionsWorkspace } from '../../src/components/TaiActionsWorkspace';
@@ -85,9 +87,10 @@ await provesAsync({ claim: 'v688.u1.mini_says_what_tai_is_doing', id: 'v688.u1.m
     assert.equal(m.q('[data-tai-hands-state]'), null, 'no "Simulation · completed" for a finished simulation');
     assert.equal(stopButton(), null, 'no "Stop simulation" when nothing is simulating');
     assert.doesNotMatch(dock()!.textContent ?? '', /Simulation/);
-    const doing = () => m.q('[data-tai-dock] [data-tai-doing]');
-    assert.equal(doing()?.getAttribute('data-tai-doing'), 'hub'); assert.equal(doing()?.textContent, 'Hub job: Coin flip · The crew is working: 1 of 3 tasks done.', 'the spot says what he is really doing');
-    assert.equal(m.qa('[data-tai-dock] [data-tai-doing]').length, 1, 'one line');
+    // v6.8.8.2 E2 (Ty, 11-25): what she is doing is the action line in Mini TIA's bubble (TaiDelivery actionLine), not floating
+    // text under the orb. The line itself is the same one.
+    assert.equal(m.qa('[data-tai-dock] [data-tai-doing]').length, 0, 'no floating doing line under the Mini orb');
+    assert.equal(actionLine({ doing: doingNow(q.jobs())?.line ?? null }), 'Hub job: Coin flip · The crew is working: 1 of 3 tasks done.', 'the bubble says what he is really doing');
     for (const s of ['paused/stopped', 'uncertain'] as const) {
       await act(async () => { m.root.render(mini(s)); }); await settle();
       assert.equal(m.q('[data-tai-hands-state]'), null, `${s}: not running, so no simulation line`); assert.equal(stopButton(), null);
@@ -95,8 +98,8 @@ await provesAsync({ claim: 'v688.u1.mini_says_what_tai_is_doing', id: 'v688.u1.m
     // A simulation that is really running: its line and its Stop, in the same one spot.
     for (const s of ['acting', 'awaiting owner approval'] as const) {
       await act(async () => { m.root.render(mini(s)); }); await settle();
-      assert.equal(m.q('[data-tai-hands-state]')?.getAttribute('data-tai-hands-state'), s); assert.equal(m.q('[data-tai-hands-state]')?.textContent, `Simulation · ${s}`);
-      assert.equal(m.qa('[data-tai-dock] [data-tai-doing]').length, 1, 'still one line (the simulation is what he is doing)');
+      assert.equal(m.q('[data-tai-dock] [data-tai-hands-state]'), null, 'v6.8.8.2 E2: the simulation line is in the bubble');
+      assert.equal(actionLine({ hands: `Simulation · ${s}`, doing: doingNow(q.jobs())?.line ?? null }), `Simulation · ${s}`, 'still one line (the simulation is what he is doing)');
       assert.ok(stopButton() && !(stopButton() as HTMLButtonElement).disabled, 'Stop simulation, and it works');
     }
     await click(stopButton()); assert.equal(stops, 1);
@@ -178,32 +181,22 @@ await provesAsync({ claim: 'v688.u1.said_in_automations', id: 'v688.u1.said_move
   } finally { await w.unmount(); setDispatchInputsForTests(null); }
 });
 
-/* ── item 4: Apple Cloud, one three-way choice over the same stored settings ── */
-await provesAsync({ claim: 'v688.u1.apple_cloud_three_way', id: 'v688.u1.apple_cloud_is_one_three_way_choice', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiCloudLanes.AppleCloudSettings (Segmented) → cloudPrefs appleCloud/autoEscalate' }, async () => {
-  saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS });
+/* ── item 4, rewritten for v6.8.8.2 B9 (Ty, 11-25): the three-way Apple Cloud choice is retired; one control, Deep brain ── */
+await provesAsync({ claim: 'v688.u1.apple_cloud_three_way', id: 'v688.u1.apple_cloud_points_to_the_one_deep_brain_control', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiCloudLanes.AppleCloudSettings (pointer, no control) · deepSeat.ts loadDeepBrain/saveDeepBrain → cloudPrefs appleCloud' }, async () => {
+  saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); try { localStorage.removeItem(DEEP_BRAIN_KEY); } catch { /* none */ }
   const m = await mount(<AppleCloudSettings />);
   try {
     const lane = () => m.q('[data-tai-cloud-lane="apple-cloud"]')!;
-    assert.equal(lane().querySelectorAll('[role="switch"]').length, 0, 'no switches: the two old ones are gone');
-    assert.equal(lane().querySelectorAll('select, [role="listbox"], [aria-haspopup="listbox"]').length, 0, 'no dropdown');
-    const group = lane().querySelector('[role="radiogroup"]')!;
-    assert.equal(group.getAttribute('aria-label'), 'Use Apple Cloud'); assert.ok(group.classList.contains('ui-segmented'), 'the shared segmented control');
-    const seg = (id: string) => group.querySelector(`[data-segment="${id}"]`) as HTMLButtonElement;
-    assert.deepEqual(Array.from(group.querySelectorAll('[role="radio"]')).map(b => b.textContent), ['Off', 'When I ask', 'Automatic']);   // v6.8.8 Gate C: the short labels
-    const chosen = () => Array.from(group.querySelectorAll('[role="radio"][aria-checked="true"]')).map(b => b.getAttribute('data-segment'));
-    assert.deepEqual(chosen(), ['tai-decides'], 'the defaults (Apple Cloud on, automatic on) read as "When TAI decides"');
-    await click(seg('think-harder'));
-    assert.deepEqual({ a: loadCloudPrefs().appleCloud, e: loadCloudPrefs().autoEscalate }, { a: true, e: false }); assert.deepEqual(chosen(), ['think-harder']);
-    await click(seg('off'));
-    assert.equal(loadCloudPrefs().appleCloud, false); assert.equal(loadCloudPrefs().autoEscalate, false, 'Off leaves the other setting as Ty had it'); assert.deepEqual(chosen(), ['off']);
-    await click(seg('tai-decides'));
-    assert.deepEqual({ a: loadCloudPrefs().appleCloud, e: loadCloudPrefs().autoEscalate }, { a: true, e: true }); assert.deepEqual(chosen(), ['tai-decides']);
-    // What Ty already set reads back as the matching choice (nothing he set is lost).
-    saveCloudPrefs({ appleCloud: false, autoEscalate: true }); await settle();
-    assert.deepEqual(chosen(), ['off']); assert.equal(loadCloudPrefs().autoEscalate, true);
-    await click(seg('tai-decides')); assert.equal(loadCloudPrefs().macgptShare, CLOUD_PREF_DEFAULTS.macgptShare, 'the other cloud settings are untouched');
-    assert.equal(appleCloudUse({ appleCloud: true, autoEscalate: false }), 'think-harder');
-  } finally { await m.unmount(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); }
+    assert.equal(lane().querySelectorAll('[role="switch"], [role="radiogroup"], select, [aria-haspopup="listbox"]').length, 0, 'no control here: it points to Deep brain');
+    assert.equal(m.q('[data-tai-cloud-pointer]')!.textContent, APPLE_CLOUD_POINTER);
+    assert.match(APPLE_CLOUD_POINTER, /Deep brain/); assert.match(APPLE_CLOUD_POINTER, /no longer answers turns/);
+    // The saved choice migrates: Apple Cloud off → Qwen; on → Private cloud. Saving Deep brain sets Apple Cloud to match.
+    assert.equal(loadDeepBrain(), 'pcc', 'the defaults (Apple Cloud on) read as Private cloud');
+    try { localStorage.removeItem(DEEP_BRAIN_KEY); } catch { /* none */ }
+    saveCloudPrefs({ appleCloud: false }); assert.equal(loadDeepBrain(), 'qwen', 'Apple Cloud off migrates to Qwen');
+    saveDeepBrain('pcc'); assert.equal(loadCloudPrefs().appleCloud, true); saveDeepBrain('qwen'); assert.equal(loadCloudPrefs().appleCloud, false);
+    assert.equal(loadCloudPrefs().macgptShare, CLOUD_PREF_DEFAULTS.macgptShare, 'the other cloud settings are untouched');
+  } finally { await m.unmount(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); try { localStorage.removeItem(DEEP_BRAIN_KEY); } catch { /* none */ } }
 });
 
 /* ── item 5: the old-style switches on these panels are the shared Toggle ── */

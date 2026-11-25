@@ -23,12 +23,13 @@ const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 /** The boxes that matter, in the scheme the browser is emulating now. */
 async function run() {
   await wait(150);
-  const card = q('[data-tai-cloud-use]'), group = card?.querySelector('[role="radiogroup"]') ?? null;
+  // v6.8.8.2 B9: the three-way card is retired; the Apple's private cloud section and its pointer line are measured.
+  const card = q('[data-tai-cloud-lane="apple-cloud"]'), group = card?.querySelector('[role="radiogroup"]') ?? null;
   const radios = group ? Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]')) : [];
   const wake = q('[data-tai-ambient-setup]'), heyTy = q('[role="switch"][aria-label="Also wake on Hey Ty"]');
   return {
     dark: matchMedia('(prefers-color-scheme: dark)').matches,
-    rail: boxOf(q('[data-rail]')), card: boxOf(card), group: boxOf(group), help: boxOf(q('[data-tai-cloud-use-help]')),
+    rail: boxOf(q('[data-rail]')), card: boxOf(card), group: boxOf(group), help: boxOf(q('[data-tai-cloud-pointer]')),
     radios: radios.map(r => ({ text: r.textContent, box: boxOf(r), truncated: r.scrollWidth > r.clientWidth + 1, checked: r.getAttribute('aria-checked') })),
     groupClass: group?.className ?? null,
     ambient: boxOf(q('[data-tai-ambient-setting] > div')),

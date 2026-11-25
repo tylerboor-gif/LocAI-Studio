@@ -162,7 +162,7 @@ function StaticNet({ size = 260 }: { size?: number }) {
 
 /** v6.8.8 U1: a Hands simulation that is running (or waiting on Ty's approval mid-run). Finished, paused, taken over or
  *  uncertain ones are in Activity history, not in TAI's status spot. */
-const HANDS_LIVE: readonly HandsPresence[] = ['preparing', 'observing', 'planning', 'acting', 'verifying', 'awaiting owner approval'];
+export const HANDS_LIVE: readonly HandsPresence[] = ['preparing', 'observing', 'planning', 'acting', 'verifying', 'awaiting owner approval'];
 
 export interface TaiCompanionProps {
   /** v6.8.7.4 D4: a small badge shown with Mini TAI's controls (the host passes the count of finished jobs to look at). */
@@ -852,7 +852,8 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
               {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
             </div>
           )}
-          {handsStatus}
+          {/* v6.8.8.2 E2 (Ty, 11-25): her action line (a simulation, a job, a lookup) is in Mini TIA's bubble now (TaiDelivery),
+              not floating text of its own under the orb. */}
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
@@ -863,7 +864,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
           )}
           {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}
           {handsStop}
-          {liveView}
+          {/* v6.8.8.2 E2: the browser task's live view is in the drawer the bubble opens, its state line in the bubble. */}
           <div className="tai-dock-actions" role="group" aria-label="Mini TIA controls">
             {dockBadge}
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)

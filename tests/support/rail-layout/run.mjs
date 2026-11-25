@@ -25,7 +25,7 @@ const SYSTEM_BROWSERS = [process.env.CHROME_PATH, '/Applications/Google Chrome.a
   '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/opt/pw-browsers/chromium'].filter(Boolean);
 const systemBrowser = () => SYSTEM_BROWSERS.find(p => existsSync(p)) ?? null;
 if (!chromium && !systemBrowser()) { say({ notRun: 'no Playwright and no Chrome, Chromium or Edge found here (set CHROME_PATH to one)' }); process.exit(0); }
-const READY = `(async () => { const end = Date.now() + 20000; while (!(window.railLayout && document.querySelector('[data-tai-cloud-use]'))) { if (Date.now() > end) throw new Error('the rail did not mount'); await new Promise(r => setTimeout(r, 100)); } return JSON.stringify(await window.railLayout.run()); })()`;
+const READY = `(async () => { const end = Date.now() + 20000; while (!(window.railLayout && document.querySelector('[data-tai-cloud-pointer]'))) { if (Date.now() > end) throw new Error('the rail did not mount'); await new Promise(r => setTimeout(r, 100)); } return JSON.stringify(await window.railLayout.run()); })()`;
 
 /** Without Playwright: the page in a headless browser, each scheme emulated, `window.railLayout.run()` awaited. */
 async function overDevTools(exe, url, profile) {

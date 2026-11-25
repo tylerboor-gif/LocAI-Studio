@@ -780,11 +780,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          sent an opinion question to the web: v6.8.8 U4's typed hand-up. The deep seat was offered the hand-up line on every
          turn LocAI could look up, used it, and LocAI ran the lookup although Apple's typed decision had said
          needs_fresh_information false. The typed decision's fresh-information call now decides: when Apple's own decision
-         said not fresh, the deep seat is not offered the hand-up, and a head start begun with it is not kept (nothing of
-         it was shown or spoken). A turn without a typed decision (rules, a late or failed decision) is as before. */
-      let held = headStart; headStart = null;
-      if (held && held.exit && decidedNotFresh) { held.drop(); held = null; context.onRoute?.({ headStart: 'dropped' } as import('../sessionProtocol').TaiTurnRoute); }
-      const taken = held;
+         said not fresh, the deep seat is not offered the hand-up, and a hand-up that still comes (a head start begun with
+         the line before the decision) runs no lookup: it is not shown or spoken, and the deep seat is asked again without
+         the line. A turn without a typed decision (rules, a late or failed decision) is as before. */
+      const taken = headStart; headStart = null;
       if (taken) context.onRoute?.({ answeredBy: 'qwen', headStart: 'adopted' });
       // v6.8.8 U4: Qwen is given the typed hand-up only on a turn LocAI could still look up: never one with a picture, a
       // calendar or host read, or one whose lookup already came back empty. A head start carries what it was started with.
@@ -805,7 +804,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          did before U4. That second ask happens only after a hand-up LocAI could not serve. */
       const qwenHandedUp = async (): Promise<string> => {
         context.onRoute?.({ answeredBy: by, nonAnswer: { by: 'qwen', kind: 'current-facts' } });
-        const web = await lookUpForHandUp('qwen');
+        const web = decidedNotFresh ? null : await lookUpForHandUp('qwen');
+        if (decidedNotFresh) context.onRoute?.({ handUp: { by: 'qwen', why: 'current-facts', web: 'none' }, reason: 'The deep seat handed this up for the web, but the routing decision said it needs no fresh information: nothing was looked up, and it was asked again without the hand-up.' } as import('../sessionProtocol').TaiTurnRoute);
         if (web != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) }); return settle(by, web); }
         const again = qwenContext ?? withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
         const out = await qwen.respond(text, again);
@@ -813,7 +813,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         return settle(by, out);
       };
       if (context.cloudAuto && !calendarAsk && !context.hostRead && decision.intent !== 'look' && decision.needsFreshInformation !== true && completeRequest(text) && !ownThings) {   // the private cloud has no web access; a question about Ty (Gate A2: about_ty) is not judged as a non-answer
-        const gate = createReplyGate({ question: text, currentFacts: qwenExit, previousWasClarifying: lastWasClarifying, emit: d => context.onText?.(d) });
+        // v6.8.8.2 F4: on a turn the decision called not fresh, a hand-up word is still caught (never spoken), and re-asked.
+        const gate = createReplyGate({ question: text, currentFacts: qwenExit || decidedNotFresh, previousWasClarifying: lastWasClarifying, emit: d => context.onText?.(d) });
         const held = await askQwen(context.onText ? (d: string) => gate.push(d) : undefined);
         const caught = gate.end(held);
         if (!caught) { answeredByQwen(); return settle(by, held); }
@@ -830,7 +831,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         answeredByQwen();
         return settle(by, held);
       }
-      if (qwenExit) {
+      if (qwenExit || decidedNotFresh) {
         // Held only while the first characters could still become the hand-up word; nothing else about the reply is judged.
         const gate = createReplyGate({ question: text, currentFacts: true, only: 'hand-ups', emit: d => context.onText?.(d) });
         const held = await askQwen(context.onText ? (d: string) => gate.push(d) : undefined);

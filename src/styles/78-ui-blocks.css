@@ -587,30 +587,46 @@ h4.ui-surface-title { font-size: 13.5px; }
 .nm-popover-row { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--ui-glass-border); }
 @media (max-width: 560px) { .nm-steps { grid-template-columns: minmax(0, 1fr); } }
 
-/* ── v6.8.8.2 Gate E1–E2: the open-items pill at the orb's bottom rim, Mini TIA's ribbon and drawer ── */
+/* ── v6.8.8.2 Gate E1–E3 (redone after Ty's 11-25 notes): the pill on Mini TIA's rim at 3 o'clock, her glass bubble beside
+   her, the "2 ideas" node inside the stage's network, and the drawer / popover ── */
 .tai-open-pill {
-  position: fixed; z-index: 31; transform: translate(-50%, 0); padding: 3px 10px; border-radius: 999px;
-  font: 500 12px/1.3 var(--font-ui, system-ui); white-space: nowrap; cursor: pointer;
+  position: fixed; z-index: 31; transform: translate(0, -50%); padding: 2px 8px; border-radius: 999px;
+  font: 500 11px/1.3 var(--font-ui, system-ui); white-space: nowrap; cursor: pointer;
   color: var(--text-1, #e9eefc); border: 1px solid color-mix(in srgb, var(--tai-ring, #6b9eff) 45%, transparent);
   background: color-mix(in srgb, var(--surface-2, #10131c) 62%, transparent); backdrop-filter: blur(10px) saturate(1.2);
   box-shadow: 0 0 12px color-mix(in srgb, var(--tai-ring, #6b9eff) 25%, transparent);
 }
-.tai-open-pill[data-anchor="mini"] { font-size: 11px; padding: 2px 8px; }
-.tai-open-pill:focus-visible { outline: 2px solid var(--tai-ring, #6b9eff); outline-offset: 2px; }
-.tai-ribbon {
-  position: fixed; z-index: 30; transform: translate(-50%, 0); max-width: 300px; display: grid; gap: 1px; text-align: center;
-  background: none; border: 0; padding: 0; cursor: pointer; font: 12px/1.35 var(--font-ui, system-ui); color: var(--text-1, #e9eefc);
-  text-shadow: 0 1px 3px rgb(0 0 0 / 55%); animation: tai-ribbon-in 220ms ease-out;
+.tai-open-pill:focus-visible, .tai-open-node:focus-visible, .tai-bubble:focus-visible { outline: 2px solid var(--tai-ring, #6b9eff); outline-offset: 2px; }
+.tai-bubble {
+  position: fixed; z-index: 30; display: grid; gap: 2px; text-align: left; cursor: pointer; padding: 8px 11px; border-radius: 14px;
+  font: 12.5px/1.35 var(--font-ui, system-ui); color: var(--text-1, #e9eefc);
+  border: 1px solid var(--ui-glass-border, rgb(255 255 255 / 12%));
+  background: color-mix(in srgb, var(--surface-2, #10131c) 72%, transparent); backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 28%); animation: tai-ribbon-in 220ms ease-out;
 }
-.tai-ribbon span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
-.tai-ribbon-you { opacity: 0.55; }
+.tai-bubble span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; min-width: 0; }
+.tai-bubble .tai-bubble-tia.is-two { -webkit-line-clamp: 2; }
+.tai-bubble-you { opacity: 0.55; }
+.tai-bubble-action { font-size: 11.5px; color: color-mix(in srgb, var(--tai-ring, #6b9eff) 70%, var(--text-1, #e9eefc)); }
 @keyframes tai-ribbon-in { from { opacity: 0; } to { opacity: 1; } }
-.tai-drawer { position: fixed; z-index: 40; transform: translate(-50%, 0); width: min(340px, calc(100vw - 32px)); }
-.tai-drawer > .ui-surface { max-height: min(400px, calc(100vh - 120px)); overflow: auto; display: grid; gap: 10px;
+.tai-open-node {
+  position: fixed; z-index: 31; transform: translate(-6px, -50%); display: inline-flex; align-items: center; gap: 6px; padding: 0;
+  background: none; border: 0; cursor: pointer; font: 600 11.5px/1.2 var(--font-ui, system-ui); color: var(--text-1, #e9eefc);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 60%);
+}
+.tai-open-node-dot {
+  width: 12px; height: 12px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle, #fff 0 25%, var(--tai-ring, #6b9eff) 55%, transparent 72%);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--tai-ring, #6b9eff) 60%, transparent); animation: tai-node-pulse 2.4s ease-in-out infinite;
+}
+.tai-open-node[aria-expanded="true"] .tai-open-node-dot { box-shadow: 0 0 14px 4px color-mix(in srgb, var(--tai-ring, #6b9eff) 80%, transparent); }
+@keyframes tai-node-pulse { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
+.tai-drawer { position: fixed; z-index: 40; width: min(340px, calc(100vw - 32px)); }
+.tai-drawer > .ui-surface { max-height: min(var(--tai-drawer-max, 400px), 400px, calc(100vh - 120px)); overflow: auto; display: grid; gap: 10px;
   background: color-mix(in srgb, var(--surface-2, #10131c) 78%, transparent); backdrop-filter: blur(14px) saturate(1.2); }
 .tai-drawer-item { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line, rgb(255 255 255 / 8%)); }
 .tai-drawer-pitch { margin: 0; font-weight: 500; }
 .tai-drawer-transcript ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; }
 .tai-drawer-transcript li[data-who="You"] { opacity: 0.7; }
 .tai-drawer-who { font-weight: 600; margin-right: 4px; }
-@media (prefers-reduced-motion: reduce) { .tai-ribbon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tai-bubble { animation: none; } .tai-open-node-dot { animation: none; } }

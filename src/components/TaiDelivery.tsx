@@ -1,15 +1,20 @@
-// ── TaiDelivery.tsx (v6.8.8.2 Gate E1–E2) — what is open for Ty, at the orb ─────────────────────────────────────────────
-// E1 · the pill: one compact translucent pill at the bottom rim of the orb, on the full orb and on Mini TIA, saying what is
-//   open ("2 changes overnight", "1 idea", "1 job finished"). No pill means nothing is open. It follows the analyst store
-//   (subscribeFindings), the sleep pass's unseen changes, and TIA's finished jobs. Placed like TaiRemoteGlyph: from the
-//   ring's geometry on the full orb, else from the Mini orb's own box.
-// E2 · Mini TIA: a borderless two-line subtitle ribbon under the mini orb while she rests or speaks (Ty's last line dimmed,
-//   hers current), fading after about 8 s of silence. Clicking the ribbon or the pill opens one translucent card: open items
-//   first (each with a one-sentence pitch, a "Why" line with its evidence count, and Do it / Undo / Later / Dismiss), then
-//   this conversation's transcript. A click anywhere else closes it.
+// ── TaiDelivery.tsx (v6.8.8.2 Gate E1–E3) — what is open for Ty, at the orb ─────────────────────────────────────────────
+// Redone after Ty's 11-25 design notes (the first slice collided with Mini TIA's quick buttons and sat over the composer):
+// E1 · Mini TIA: the pill sits on the orb's rim at 3 o'clock (12 o'clock is the mic indicator; the quick buttons are below),
+//   mirrored to 9 o'clock when the right side has no room. It lives in its own layer, outside the dock, so it never makes
+//   the landing logic move her. It says what is open ("2 changes overnight", "1 idea", "1 job finished"); none, no pill.
+// E2 · Mini TIA's conversation preview is one glass bubble beside her, on the open side, like an assistant's text display:
+//   Ty's last line dimmed, her current line, and her current action line (what she is doing: a job, a lookup, the browser
+//   task, a simulation), moved in from the separate floating text and card. At most three lines, ellipsized; it fades
+//   about 8 s after the last line while she is not speaking. Clicking it opens the drawer: open items first (one-sentence
+//   pitch, "Why" with its evidence count; Do it / Undo / Keep / Later / Dismiss), then this conversation's transcript,
+//   and the browser task's live view when there is one. A click elsewhere, or Esc, closes it.
+// E3 · On the big TIA Companion stage, no pill over the composer: a persistent clickable node inside the neural-network
+//   visualisation (inside the ring, upper right), labelled with what is open ("2 ideas"). Clicking it opens the same
+//   drawer as a popover on the right side of the stage, never over TIA or the composer; click the node again or Esc closes.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ButtonRow, Surface } from './ui';
 import { horizonRingGeometry } from './tai/horizon/horizonBus';
@@ -19,11 +24,18 @@ import { openProposals, type Finding, type FindingAction } from '../utils/tai/an
 import { actOnProposal, liveActionHost } from '../utils/tai/analyst/actions';
 import { sleepChanges, sleepSeen, sleepUndo, type SleepChange } from '../utils/tai/sleep/client';
 import { taiJobs, unseenJobs } from '../utils/tai/jobs/client';
+import { doingNow } from './TaiJobs';
+import { STATE_WORD } from './BrowserLiveView';
+import { currentExecution, subscribeExecution } from '../utils/tai/hands/events';
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
 
-/** How far below the ring line the pill sits, as a share of the ring radius. */
-export const PILL_OUTSET = 0.13;
 export const RIBBON_FADE_MS = 8000;
+/** E1: the gap between the Mini orb's rim and the pill; the room kept from the screen's edge. */
+export const PILL_GAP = 4, EDGE = 8;
+/** E2: the bubble's width and its gap from the orb (or from the pill on the same side). */
+export const BUBBLE_W = 260, BUBBLE_GAP = 10;
+/** E3: where the node sits inside the ring (a share of its radius, and its angle: upper right). */
+export const NODE_AT = { r: 0.58, deg: -38 } as const;
 const SLEEP_POLL_MS = 60_000;
 /** TIA appearing reads nothing from the launcher (v6.8.5.3 round 2): the first read of the sleep pass's changes waits as
  *  long as the standing layer's first read (standing/live.ts STANDING_START_DELAY_MS). */
@@ -64,21 +76,56 @@ function useSleepChanges(firstReadMs: number): [SleepChange[], () => void] {
   return [changes, read];
 }
 
-/** Where the orb is: the full ring's bottom, or the Mini orb's box. */
-function orbAnchor(): { x: number; y: number; mini: boolean } | null {
-  const g = horizonRingGeometry();
-  if (g) return { x: g.cx, y: g.cy + g.rh * (1 + PILL_OUTSET), mini: false };
-  const orb = document.querySelector<HTMLElement>('[data-tai-dock] .tai-dock-orb, [data-tai-dock] .tai-summon');
-  const r = orb?.getBoundingClientRect();
-  if (r && r.width > 0) return { x: r.left + r.width / 2, y: r.bottom + 4, mini: true };
-  return null;
+export interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
+/** E1–E2: Mini TIA's pill at 3 o'clock on the rim (9 o'clock when the right has no room) and the bubble on the open side,
+ *  beyond the pill when they share a side. Pure. */
+export function miniPlacement(orb: Box, o: { pillW: number; bubbleW?: number; vw: number }): { pill: { x: number; y: number; side: 'right' | 'left' }; bubble: { x: number; y: number; side: 'right' | 'left' } } {
+  const bw = o.bubbleW ?? BUBBLE_W, cy = orb.top + orb.height / 2;
+  const pillSide: 'right' | 'left' = orb.right + PILL_GAP + o.pillW <= o.vw - EDGE ? 'right' : 'left';
+  const pill = { x: pillSide === 'right' ? orb.right + PILL_GAP : orb.left - PILL_GAP - o.pillW, y: cy, side: pillSide };
+  const side: 'right' | 'left' = o.vw - orb.right >= orb.left ? 'right' : 'left';
+  const past = o.pillW > 0 && pillSide === side ? o.pillW + PILL_GAP : 0;
+  const x = side === 'right' ? Math.min(orb.right + BUBBLE_GAP + past, o.vw - EDGE - bw) : Math.max(EDGE, orb.left - BUBBLE_GAP - past - bw);
+  return { pill, bubble: { x, y: Math.max(EDGE, orb.top + orb.height * 0.12), side } };
+}
+/** E3: the node's place inside the ring (upper right of its centre). Pure. */
+export function stageNode(ring: { cx: number; cy: number; rh: number }): { x: number; y: number } {
+  const a = NODE_AT.deg * Math.PI / 180;
+  return { x: ring.cx + ring.rh * NODE_AT.r * Math.cos(a), y: ring.cy + ring.rh * NODE_AT.r * Math.sin(a) };
+}
+/** E3: the popover on the right side of the stage, clear of the ring (TIA) and above the composer. Pure. */
+export function stagePopover(ring: { cx: number; cy: number; rh: number }, o: { w: number; vw: number; vh: number; composerTop?: number | null }): { x: number; y: number; maxH: number } {
+  const x = Math.min(Math.max(ring.cx + ring.rh + 24, EDGE), Math.max(EDGE, o.vw - o.w - 16));
+  const floor = (o.composerTop ?? o.vh) - 12, y = Math.max(16, Math.min(ring.cy - ring.rh, floor - 200));
+  return { x, y, maxH: Math.max(160, floor - y) };
+}
+/** E2: her current action line: a simulation, a job or lookup she is doing, or the browser task's state. Pure. */
+export function actionLine(o: { hands?: string | null; doing?: string | null; execution?: { state: keyof typeof STATE_WORD; step?: number; environment?: string } | null }): string | null {
+  if (o.hands) return o.hands;
+  if (o.doing) return o.doing;
+  const e = o.execution;
+  return e && e.environment === 'browser' ? `${STATE_WORD[e.state] ?? e.state}${e.step ? ` · step ${e.step}` : ''}` : null;
 }
 
-export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { session: TaiSessionV1; /** tests only */ firstReadMs?: number }) {
+type Anchor = { mini: true; orb: Box } | { mini: false; ring: { cx: number; cy: number; rh: number } };
+/** Where she is: Mini TIA's orb when it is docked, else the full stage's ring. */
+function orbAnchor(): Anchor | null {
+  const orb = document.querySelector<HTMLElement>('[data-tai-dock] .tai-dock-orb, [data-tai-dock] .tai-summon');
+  const r = orb?.getBoundingClientRect();
+  if (r && r.width > 0) return { mini: true, orb: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } };
+  const g = horizonRingGeometry();
+  return g ? { mini: false, ring: g } : null;
+}
+const anchorKey = (a: Anchor | null) => !a ? '' : a.mini ? `m${Math.round(a.orb.left)},${Math.round(a.orb.top)},${Math.round(a.orb.width)}` : `r${Math.round(a.ring.cx)},${Math.round(a.ring.cy)},${Math.round(a.ring.rh)}`;
+
+export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands = null, liveView = null }: { session: TaiSessionV1; /** tests only */ firstReadMs?: number;
+  /** E2: a running simulation's line ("Simulation · acting"), from the host. */ hands?: string | null; /** E2: the browser task's live view, shown in the drawer */ liveView?: ReactNode }) {
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
+  const execution = useSyncExternalStore(subscribeExecution, currentExecution, currentExecution);
   const [changes, rereadChanges] = useSleepChanges(firstReadMs);
   const [jobs, setJobs] = useState(() => unseenJobs(taiJobs));
-  useEffect(() => taiJobs.subscribe(() => setJobs(unseenJobs(taiJobs))), []);
+  const [doing, setDoing] = useState(() => doingNow(taiJobs.jobs())?.line ?? null);
+  useEffect(() => taiJobs.subscribe(() => { setJobs(unseenJobs(taiJobs)); setDoing(doingNow(taiJobs.jobs())?.line ?? null); }), []);
   useEffect(() => { void loadAnalyst(); }, []);
   // "Later" comes back at the next conversation.
   const sessionId = session.sessionId;
@@ -87,32 +134,36 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
   const label = pillLabel({ changes: changes.length, ideas: ideas.length, jobs, overnight: changes.length > 0 && changes.every(c => isOvernight(c.at)) });
 
   const [open, setOpen] = useState(false), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
-  const pill = useRef<HTMLButtonElement | null>(null), card = useRef<HTMLDivElement | null>(null), ribbon = useRef<HTMLButtonElement | null>(null);
-  const [anchor, setAnchor] = useState<{ x: number; y: number; mini: boolean } | null>(null);
+  const pill = useRef<HTMLButtonElement | null>(null), card = useRef<HTMLDivElement | null>(null), bubble = useRef<HTMLButtonElement | null>(null);
+  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const [pillW, setPillW] = useState(0);
   // Placed each frame (the orb moves and morphs); state only when it changes by a pixel.
   useEffect(() => {
     let raf = 0, last = '';
-    const place = () => { const a = orbAnchor(); const k = a ? `${Math.round(a.x)},${Math.round(a.y)},${a.mini}` : ''; if (k !== last) { last = k; setAnchor(a); } raf = requestAnimationFrame(place); };
+    const place = () => { const a = orbAnchor(); const k = anchorKey(a); if (k !== last) { last = k; setAnchor(a); } raf = requestAnimationFrame(place); };
     place();
     return () => cancelAnimationFrame(raf);
   }, []);
+  useEffect(() => { const w = pill.current?.offsetWidth ?? 0; if (w !== pillW) setPillW(w); });
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => { const t = e.target as Node; if (!card.current?.contains(t) && !pill.current?.contains(t) && !ribbon.current?.contains(t)) setOpen(false); };
-    document.addEventListener('pointerdown', away, true);
-    return () => document.removeEventListener('pointerdown', away, true);
+    const away = (e: PointerEvent) => { const t = e.target as Node; if (!card.current?.contains(t) && !pill.current?.contains(t) && !bubble.current?.contains(t)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); pill.current?.focus?.(); } };
+    document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); };
   }, [open]);
 
-  // The ribbon: shown on Mini TIA while there are fresh lines, faded after RIBBON_FADE_MS of silence.
+  // The bubble: shown on Mini TIA while there are fresh lines, faded after RIBBON_FADE_MS of silence.
   const lines = useMemo(() => ribbonLines(session), [session]);
+  const action = actionLine({ hands, doing, execution: execution as Parameters<typeof actionLine>[0]['execution'] });
   const [fresh, setFresh] = useState(false);
   const speaking = !!session.activeResponseId;
   useEffect(() => {
-    if (!lines.tia && !lines.you) return;
+    if (!lines.tia && !lines.you && !action) return;
     const on = setTimeout(() => setFresh(true), 0);
     const off = speaking ? undefined : setTimeout(() => setFresh(false), RIBBON_FADE_MS);
     return () => { clearTimeout(on); if (off) clearTimeout(off); };
-  }, [lines.tia, lines.you, speaking]);
+  }, [lines.tia, lines.you, action, speaking]);
 
   const act = async (key: string, f: () => Promise<string | void>) => { setBusy(key); setSaid(''); try { const r = await f(); if (r) setSaid(r); } catch (e) { setSaid((e as Error).message); } finally { setBusy(null); } };
   const doIt = (p: Finding) => act(p.id, async () => { const a = DO_IT.find(x => p.actions.includes(x)); if (!a) return 'Nothing to run for this one.'; return (await actOnProposal(p, a, await liveActionHost())).text; });
@@ -121,22 +172,35 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
   const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); rereadChanges(); return r.ok ? 'Undone: the memory is back as it was.' : r.code === 'changed-since' ? 'Not undone: that memory changed since.' : 'Not undone.'; });
   const keep = (c: SleepChange) => act(c.id, async () => { await sleepSeen([c.id]); rereadChanges(); });
 
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined' || !anchor) return null;
   const style = { ['--tai-ring' as string]: ring };
   const transcript = Array.isArray(session?.turns) ? transcriptLines(session).filter(l => (l.text ?? '').trim()) : [];
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const mini = anchor.mini ? miniPlacement(anchor.orb, { pillW, vw }) : null;
+  const node = !anchor.mini ? stageNode(anchor.ring) : null;
+  const composerTop = !anchor.mini ? (document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect().top ?? null) : null;
+  const pop = !anchor.mini ? stagePopover(anchor.ring, { w: 340, vw, vh, composerTop }) : null;
+  const drawerStyle = mini ? { left: mini.bubble.side === 'right' ? mini.bubble.x : Math.max(EDGE, mini.bubble.x + BUBBLE_W - 340), top: mini.bubble.y } : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
   return createPortal(<>
-    {label && anchor && (
-      <button ref={pill} type="button" className="tai-open-pill" data-tai-open-pill data-anchor={anchor.mini ? 'mini' : 'ring'} style={{ ...style, left: anchor.x, top: anchor.y }}
+    {label && mini && (
+      <button ref={pill} type="button" className="tai-open-pill" data-tai-open-pill data-anchor="mini" data-side={mini.pill.side} style={{ ...style, left: mini.pill.x, top: mini.pill.y }}
         aria-expanded={open} aria-label={`${label}. Open what is waiting`} onClick={() => setOpen(o => !o)}>{label}</button>
     )}
-    {anchor?.mini && fresh && !open && (lines.tia || lines.you) && (
-      <button ref={ribbon} type="button" className="tai-ribbon" data-tai-ribbon style={{ left: anchor.x, top: anchor.y + (label ? 26 : 2) }} onClick={() => setOpen(true)} aria-label="Open the conversation and what is waiting">
-        {lines.you && <span className="tai-ribbon-you">{lines.you}</span>}
-        {lines.tia && <span className="tai-ribbon-tia">{lines.tia}</span>}
+    {label && node && (
+      <button ref={pill} type="button" className="tai-open-node" data-tai-open-node data-tai-open-pill data-anchor="ring" style={{ ...style, left: node.x, top: node.y }}
+        aria-expanded={open} aria-label={`${label}. Open what is waiting`} onClick={() => setOpen(o => !o)}>
+        <span className="tai-open-node-dot" aria-hidden="true" /><span className="tai-open-node-label">{label}</span>
       </button>
     )}
-    {open && anchor && (
-      <div ref={card} className="tai-drawer" data-tai-drawer data-anchor={anchor.mini ? 'mini' : 'ring'} style={{ left: anchor.x, top: anchor.y + 30 }} role="dialog" aria-label="What is waiting, and this conversation">
+    {mini && fresh && !open && (lines.tia || lines.you || action) && (
+      <button ref={bubble} type="button" className="tai-bubble" data-tai-bubble data-tai-ribbon data-side={mini.bubble.side} style={{ left: mini.bubble.x, top: mini.bubble.y, width: BUBBLE_W }} onClick={() => setOpen(true)} aria-label="Open the conversation and what is waiting">
+        {lines.you && <span className="tai-bubble-you tai-ribbon-you">{lines.you}</span>}
+        {lines.tia && <span className={`tai-bubble-tia tai-ribbon-tia${action ? '' : ' is-two'}`}>{lines.tia}</span>}
+        {action && <span className="tai-bubble-action" data-tai-bubble-action>{action}</span>}
+      </button>
+    )}
+    {open && (
+      <div ref={card} className="tai-drawer" data-tai-drawer data-anchor={mini ? 'mini' : 'ring'} style={drawerStyle} role="dialog" aria-label="What is waiting, and this conversation">
         <Surface level={2}>
           <section aria-label="Open items" data-tai-drawer-items>
             {!changes.length && !ideas.length && !jobs && <p className="ui-note">Nothing is waiting.</p>}
@@ -163,6 +227,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS }: { se
             {jobs > 0 && <p className="ui-note" data-tai-drawer-jobs>{plural(jobs, 'finished job is', 'finished jobs are')} in TIA Activity.</p>}
             {said && <p className="ui-note" role="status" data-drawer-said>{said}</p>}
           </section>
+          {mini && liveView && <section aria-label="What TIA is doing" data-tai-drawer-live>{liveView}</section>}
           <section aria-label="This conversation" className="tai-drawer-transcript" data-tai-drawer-transcript>
             {transcript.length ? <ol>{transcript.map(l => <li key={l.id} data-who={l.who}><span className="tai-drawer-who">{l.label}</span> {l.text}</li>)}</ol> : <p className="ui-note">No conversation yet.</p>}
           </section>
