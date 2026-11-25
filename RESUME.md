@@ -8,6 +8,7 @@
 - After Gate B: B6–B10 and fixes F1–F6 built: [GATE_B](docs/build-contract/v6.8.8.2/GATE_B.md), "After Gate B".
 - Gate E's E1–E3 redone on Ty's design notes: [GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md).
 - Gate D first slice: [GATE_D](docs/build-contract/v6.8.8.2/GATE_D.md).
+- U1–U5 and D4–D7 built ([GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md), [GATE_D](docs/build-contract/v6.8.8.2/GATE_D.md)). Left: Gate E's E2 "what's waiting?", E3 Save this, E4 Help; then Ty's verification pass; then the close by a Sonnet session.
 - Ty's 11-25 check on `31d8c065`: R1–R7 built ([GATE_B](docs/build-contract/v6.8.8.2/GATE_B.md), "After the 31d8c065 check").
 
 ## Next

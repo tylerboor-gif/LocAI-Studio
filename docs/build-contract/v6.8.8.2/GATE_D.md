@@ -49,3 +49,48 @@ Sandbox CI on `c0f8cb48` (run 45667746258): **success**.
 1. How often? **Answered (Ty, 11-25): at most one pass every 4 hours.**
 2. A merge keeps the stronger memory's own words; no model rewrites a merged memory in this version. **Answered: agreed.**
 3. A known memory used in a reply he corrected or re-asked is demoted to fade in 30 days, not deleted. **Answered: agreed.**
+
+---
+
+## D4–D7 (11-25, late)
+
+Built on Linux; nothing is proven on Ty's Mac. **NOT RELEASED · NOT QUALIFIED.**
+
+**D4, only what fits the turn.**
+- The sleep pass learns a recall fit from Ty's own turn records (`recallFit`). It is the 25th percentile of the scores of memories his replies actually used, kept between 0.2 and 0.6. There is none until 20 used samples. The distribution is kept in Health's sleep status.
+- Recall drops memories below it (`route.memory.fit`).
+- The handover note's list lines go with a turn only when they share a content word with its sentence or topic line (`route.noteFit`).
+- The before/after measure (Qwen prompt tokens, median, n7/r5) is for Ty's Mac: the turn records, and the check-up after a night.
+
+**D5, mining.** From the day's turn records the pass looks for: double-handled turns, hand-ups, late decisions, re-asks and corrections, cut-offs, a fresh-information answer without a lookup, and a calendar question without the read. It can make two kinds of proposal:
+- A per-intent pin to the deep seat (`deep`). It needs at least 5 Apple-answered turns of that intent, at least 30% friction, and worse than the deep seat's.
+- A decision lesson: an example with the corrected typed field, at most 3 a night.
+
+It never makes a phrase trigger and never rewrites her words. A pattern Ty undoes is never proposed again.
+
+**D6, replay.**
+- A lesson is replayed with Apple's typed decision against the turns it came from and against the full routing set (61 cases), without and with it. It is kept only if its source turns improve and no routing case is lost.
+- A pin is checked against the routing set's fast-lane cases of that intent.
+- The guardrail set is not run for either, because neither changes reply text. The check-up cases are only a guard.
+
+**D7, applying.**
+- Only routing pins and the lessons slice may change. The slice has a 600-character cap: proven lessons first, then newest. The oldest unproven lesson leaves first.
+- Never over an owner pin.
+- Each change is announced at the orb with its replay score and Undo.
+- Decision records carry `lessonsRev`.
+- The watchdog reverts a change if its intent's re-asks, corrections or hand-ups rise above their 7-day rate over its next 10–50 real turns, and says so at the orb. After 50 good turns the change is proven.
+
+**D2 note.** This version uses Apple on device only. The sleep pass makes no private-cloud calls.
+
+### Tests
+
+- `scripts/tai-store/sleepLearn.test.mjs`
+- `scripts/tai-store/sleep-learn-pass.test.mjs`
+- `tests/live-session/v6882-gate-d-learn.ts`
+- `v6874-continuity` rewritten for D4.
+
+### Questions for Ty
+
+1. Check-ups run the base router, and the decision records name the lessons revision live. Default: keep.
+2. A pin needs at least 5 turns and at least 30% friction in a day. Default: keep.
+3. The guardrail set is not part of the replay. Default: keep.

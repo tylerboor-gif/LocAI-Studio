@@ -44,3 +44,27 @@ Built on Linux (`src/components/TaiDelivery.tsx`, `src/styles/78-ui-blocks.css`)
 - Tests: pure placement tests in `tests/mounted-ui/v6882-gate-e-delivery.tsx`; `v688-u1.tsx` now checks the action line is the bubble's.
 
 Question (default): the node's spot inside the ring (upper right, 58% of the radius). Default: keep.
+
+---
+
+## UI notes U1–U5 (Ty, 11-25, late)
+
+Built on Linux; nothing is proven on Ty's Mac. **NOT RELEASED · NOT QUALIFIED.**
+
+- **U1, the pill in front.** The Mini pill is drawn above the dock's layer. It was at z 31 under the dock's 48. Now it sits in front of the photon ring.
+- **U2, the black card.** Cause: the pill, bubble, node and popover used `--surface-2` and `--text-1`. Those do not exist, so their hard-coded dark fallbacks drew a black card with grey text in both themes. They now use the theme's own tokens (`--bg-panel-strong`, `--text`, `--text-dim`, `--ui-glass-*`).
+- **U3, the ideas node.** It is one real neuron of the stage's network (`taiScene.ts`, upper right, with its own edges). While something is waiting it glows warm and its pathways light. When what is waiting changes, signal travels out along them. The clickable label follows that neuron on screen (`deliveryBus.ts`). Click opens the popover on the right side. Click again or Esc closes it.
+- **U4, Mini TIA's conversation.** The bubble opens her conversation inside her composer (`TaiMiniConversation.tsx`): running turns you can scroll, her action line at its edge, and the browser live view. It collapses when the session ends or after 2 minutes idle. Closing the composer closes it. The pill's popover now holds only what is waiting. The two are independent.
+- **U5, the model card follows Deep brain.** It says "Apple + Private Cloud" with "Apple on this Mac answers quick turns; Apple's private cloud answers the rest" (never "On this Mac" while deep turns leave it), or "Qwen + Apple" on this Mac. The settings facts line says the same.
+- **U6, noted, not fixed (next build).** The main TIA stage scrolls. 8 activity records are not in TIA Activity.
+
+### Tests
+
+- `tests/mounted-ui/v6882-ui-notes.tsx` (new).
+- Rewritten: `v6882-gate-e-delivery.tsx`, `tai-model-cards.tsx`, `tai-companion.tsx` (two TAI-internal modules allowed, both checked), `tai-vision-evidence.tsx` (R1's `for` field; "Where TIA looks").
+- `TaiCapabilitiesView` now tolerates a consent read without its list.
+
+### Questions for Ty
+
+1. Mini TIA's conversation collapses after 2 minutes idle. Default: keep.
+2. The ideas neuron is the network's most upper-right front node. Default: keep.
