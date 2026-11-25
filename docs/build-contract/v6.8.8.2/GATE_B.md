@@ -55,3 +55,81 @@ Recorded in `docs/TEST_DISPOSITION.md` (v6.8.8.2 Gate B): `v6864-mail-containmen
 1. Deep prompts are trimmed to 32,000 characters (first text under 3 s on Gate A's numbers). Default: keep.
 2. If Qwen's cold load is over 8 s, keep Qwen loaded while a conversation is live? Default: wait for `pcc1-qwen-cold`.
 3. Ty's explicit "think harder" still uses the "TAI Cloud" Shortcut (not streamed). Moving it to fm serve too is a small change. Default: keep the Shortcut for now.
+
+---
+
+## After Gate B: Ty's 11-25 results and rulings (B6–B10, F1–F6)
+
+Ty's results on `f7101dbb`: `pcc-1` passed on the Terminal window route (real-size first text median 1,185 ms, worst 1,442 ms; 64K accepted; tools honoured; quota unchanged after 62 calls; `pcc1-qwen-cold` COLD_LOAD_OVER_8S, 12,006 ms). "Check-up · Private cloud" (on `c0f8cb48`) 35/41. Four live sessions (`tai-mwwhxzon-sfv0w7`, `tai-mwwi9i49-i8zmd0`, `tai-mwwidp2i-yyrqc2`): every deep turn read `deepBrain: pcc`, the Steelers answer was right, the calendar read worked on the second ask, the reminder was marked as host text. Built on Linux; nothing is proven on Ty's Mac. NOT RELEASED · NOT QUALIFIED.
+
+### B6. Pictures go to Apple, not Qwen
+- "Raw pixels never leave the Mac" was a planner suggestion, never Ty's rule.
+- `pcc-1` gains **`pcc1-image`** (1 private-cloud call): one synthetic picture (the probe kit's blue square, never Ty's) through fm serve's `pcc` model. IMAGE_TAKEN, IMAGE_IGNORED or IMAGE_REFUSED (a 503 is NOT RUN). The word is kept on this Mac (`.locai/tai/pcc/capabilities.json`, via `POST /tai/pcc/capability`) and read in `/tai/pcc/status` as `image`.
+- A picture turn goes to the deep seat's private-cloud responder (`deepSeat.ts chooseDeep` → `pcc`, why `image`). It shows the picture to the private cloud only when `pcc1-image` said taken, the private cloud is ready, and nothing blocks the cloud (zero egress, unreadable settings). The launcher takes the picture from the same single-use, hash-confirmed slot Qwen used (`locai-qwen-service.mjs takeImage`, wired into `locai-pcc-service.mjs generate`) and sends it as an `image_url` part beside the last user message.
+- Otherwise Apple's on-device model looks (`qwenResponder.ts answerPictureOnDevice` → `bench/applePicture.ts askApplePictureAnySize` → LocAI Senses `respondImage`, as `senses/deskLook.ts` does). The picture is the preview Ty confirmed; the launcher's slot is discarded.
+- To Qwen only when Ty chose Qwen (setting, "Qwen first", asked by name).
+- The look capture no longer waits on Qwen's vision check when the private cloud holds the seat.
+- The route says who looked: `deepBrain` (`pcc` or `apple`), `deepWhy: image`, `pictureBy` (`pcc` or `apple-on-device`).
+
+### B7. Qwen stays unloaded unless Ty picks him
+- Fallback for a deep turn: private cloud → **Apple on device** (`createAppleBrain`, session prefix `deep`; resident, no cold load). On: quota approaching or reached, fm serve down or the private cloud unavailable, the cloud blocked, a private-cloud error before any text. Route: `deepBrain: apple` and why.
+- Qwen loads only for: Deep brain = Qwen; "Qwen first"; Ty asking for Qwen by name as the typed decision reads it (`request: qwen`, below; the router's "ask Qwen" rule stays for the obvious case).
+- When Qwen loads for a turn she says "Loading Qwen." once (host-marked; route `qwenLoaded`). The 10-minute idle unload stays.
+- The once-a-day quota line now says "Apple's private cloud is getting low, so Apple's on-device model is answering for now."
+- Session start prepares only the private cloud; if it cannot be reached, Apple on device, never Qwen.
+- Turns says "Apple on device (deep seat)"; Routing counts `deepApple`.
+
+### B8. Prompt budget
+`PCC_PROMPT_BUDGET_CHARS` = 64,000 (`locai-pcc-service.mjs`).
+
+### B9. "Think harder" without the Shortcut; one control
+- **Cause (from code):** the deep seat read only `appleCloud && !zeroEgress` (`host.ts`), so the three-way switch's middle option changed nothing.
+- The "TAI Cloud" Shortcut no longer answers turns, explicit or automatic (`cloudLane.ts withCloudLanes` `retireAppleCloud`, passed by every conversation mode in `host.ts`). The lane stays for Ty's own shortcuts and minutes polish. MacGPT's lane is unchanged.
+- One control, **Deep brain: Private cloud · Qwen** (Qwen + Apple card). Saving it sets the Apple Cloud consent to match. The other local cards show a short pointer and the quota line (`TaiCloudLanes.tsx AppleCloudSettings`). "What TIA may do without asking" shows where it is and what it is set to; it no longer switches anything (`TaiAllowed.tsx`).
+- Migration (`deepSeat.ts loadDeepBrain`): nothing saved yet → Apple Cloud off reads Qwen, on reads Private cloud; unreadable cloud settings → Qwen and nothing saved; any other stored value → Qwen (fail closed). Zero egress stays the hard off.
+- **"Think harder" is read by the typed decision.** Router **v5** adds one field, `request` (none · hold · deeper · qwen · waiting; `router/intents.ts REQUEST_FIELD`): `deeper` and `qwen` send the turn to the deep seat even when Apple's quick model would answer (`router.ts`). Both routing datasets carry v5. No phrase list.
+
+### B10. Who she is and how she runs
+- **Cause:** "What are you running on?" answered "…through your TAI Cloud shortcut": the deep seat's persona used the Shortcut lane's brain fact. Now the fact comes from the brain that answers (`persona.ts brainFacts`, manifest version `fm-serve`): Apple's Private Cloud Compute through fm serve; quick answers from Apple on device; Qwen when Ty chooses him. Qwen, Apple on device and the Shortcut lane keep their own facts. The capability list no longer describes the Shortcut.
+- Persona identity: "You are TIA, his assistant across his Mac, accounts and day. You talk with Ty, …" (it fits Qwen's 3,400-character fixed-prompt bound).
+- **Check-up · Private cloud now sends what the deep seat sends** (`qwenResponder.ts deepSeatCheckupTurn`): the deep seat's system text (persona with its fm serve fact, capability list, behaviour, handover note) and its turn note in front of each prompt, through `/tai/pcc/generate` (`evals.mjs` `pccTurn`, `LOCAI_EVALS_PCC_PREFIX_FILE`; Swift `QwenSubject.prefix`). The identity cases of "Carries a conversation" use that system text too (they used the dataset's stand-in). Results say `instructions: deep-seat`.
+- Failed samples keep their answer text on the Mac: a row's `actual` is kept to 2,000 characters (was 600) in the check-up record.
+
+### F1. She heard herself (two of her tails answered as Ty's turns)
+- **`tai-mwwhxzon` u6** "response also keeps the sound natural and clear.": eight words, all hers in her order (similarity 1.0), a clipped tail of a 33-word reply, its audio overlapping her playback. The long rule also wants half her reply or twelve words; the short rule is for under six words. **Cause: the reference rule**, not the timing (its first words reached the page 3.03 s after her end, just past `ECHO_TAIL_MS` on the page clock; the sound clock had it overlapping). New rule `sound-tail` (`judgeHerTurn`): six or more words, all hers in order, sound overlapping her playback by over 500 ms → dropped.
+- **`tai-mwwi9i49` u3** "Den Friday November 27 3000 p.  Vide": a torn echo of "…3:00 PM ET… Prime Video". **Cause:** the one-letter "p" (her "PM") had no three-letter piece, so it counted as a word of Ty's and kept the turn his; and the letter window was sized without the numbers. Now a one- or two-letter word that begins a word of hers is a tear, and the window counts the numbers' characters (`memory/echo.ts letterEchoMeasure`).
+- Both are matched against her own last reply's words, never a phrase list. Pocket's tail was not the cause.
+- **Voice-processing reference:** the calibration report shows voice processing bound to `BuiltInSpeakerDevice` with the Blue USB mic requested. If her voice plays elsewhere (headphones, an interface, a display), echo cancellation is referencing the wrong output. Question 1.
+
+### F2. Words lost at the start of his turns
+- **u1** (a late result became a new turn and was answered again): a late result whose words are all in the answered turn, in order, is absorbed (`lateRevision: absorbed`; `finishRule.ts containedInAnswered`).
+- **u4, u9** (final shorter than its partial, beginning dropped): the partial's words before where the final begins are put back (`finishRule.ts keepLostBeginning`; `voiceTiming.keptBeginning`).
+- **A hold gets no answer:** the typed decision's `request: hold` (router v5). Only Apple's own typed decision holds a turn; nothing is said and nothing begun alongside is kept.
+
+### F3. "What's on my calendar this week?" got "What are you asking about?"
+- **Cause:** `floor/finishRule.ts shortPointingQuestion` matched "this" in "this week"; with nothing said yet the pointing ask (`senses/pointingAsk.ts`) asked by rule alone.
+- Now the rule only names a candidate. With nothing said yet, the turn's routing decision must agree: an intent from Apple's typed decision (calendar here) means it is answered as that; only `unknown` (or no decision) keeps the clarifying question. The decision is shared for the turn (`router.ts sharedTurnRouter`), so the hybrid reuses it rather than asking Apple twice. No word list.
+
+### F4. Web lookups
+- **The rule that sent an opinion question to the web:** v6.8.8 U4's typed hand-up. The deep seat was offered the hand-up line on every turn LocAI could look up; the private cloud used it on "What do you think about the SM7B…" (route `handUp: {by: qwen, why: current-facts}`), and LocAI looked it up although Apple's decision said `needs_fresh_information: false`.
+- Now the typed decision decides: on a turn Apple's decision called not fresh, the deep seat is not offered the hand-up; a hand-up that still comes (a head start begun before the decision) runs no lookup, is never shown, and the deep seat is asked again without the line. Apple's own current-facts hand-up on such a turn goes to the deep seat. Fresh turns are as before.
+- The web instruction: answer Ty's question as he asked it, from the pages; if they don't cover it, say so; never answer a different question from them.
+
+### F5. Silence during lookups
+- **The pages were already read in parallel** (LocAI Browser `fetchPages`, three hidden readers). The two consent rows 4.4 s apart were the search, then that one read (about 3.3 s), then the answer.
+- **Why the acknowledgement didn't cover it (`floor/acknowledgment.ts`):** one line from a fixed table at 1.2 s, only when that line's audio is already prepared in her voice (Pocket prepares them in the background at session start); a reply's own first sound (the reminder said first) cancels it; once said, nothing covers the 10+ s after. The C1 comment in `hybridBrain.ts` relies on the same line. Which of these held on each turn is in the turn records' ack state.
+- **Now:** once a lookup has run 2 s with no words of hers, Apple's on-device model writes one short line saying what she is checking (`floor/lookupBridge.ts`; not an answer and not canned). It is said before the answer, host-marked so no model is given it back, on spoken turns only, and dropped if not written within 2.5 s.
+
+### F6
+- The held reminder's text loses its own quote marks before LocAI quotes it (`triggers.mjs keepSayForNext`).
+- A holiday on two calendars is one line: all-day, same day, different calendars, one title's words inside the other's; the longer title is kept (`senses/calendar.ts mergeSameOccasion`).
+
+### Tests (after Gate B)
+New: `tests/live-session/v6882-after-b.ts`. Updated: `v6882-gate-b.ts`, `scripts/probe/pcc-1.test.mjs`, `scripts/locai-pcc-service.test.mjs`, `scripts/tai-native/evals.test.mjs`, and the rewrites listed in `docs/TEST_DISPOSITION.md` ("v6.8.8.2 after Gate B"). Each touched file was run alone on Linux.
+
+### Questions for Ty (after Gate B), with the builder's default
+1. **Where does her voice play?** The voice-processing reference is the built-in speakers. If it plays through headphones, an interface or a display, say which. Default: no change until you answer.
+2. The `request` field adds about 400 characters to the routing decision (about-Ty's 275 cost about 164 ms in `c1-decide`). Default: keep; `c1-decide` can measure it.
+3. Until `pcc1-image` says IMAGE_TAKEN, pictures go to Apple on device. Default: keep.
+4. The lookup bridge waits 2 s after the lookup starts. Default: keep.
+5. "Think harder" in Apple Intelligence or Qwen alone no longer reaches the private cloud (the Shortcut is off the turn path; the deep brain is Qwen + Apple's). Default: accepted.

@@ -31,3 +31,16 @@ Sandbox CI on `c0f8cb48` (run 45667746258): **success**.
 
 1. "Keep" on a sleep change (it stays applied and leaves the drawer), beside Undo. **Answered (Ty, 11-25): agreed.**
 2. The pill counts finished jobs too, which the Mini dock's jobs badge already shows. **Answered: agreed.**
+
+---
+
+## E1–E3 redone after Ty's 11-25 design notes
+
+Built on Linux (`src/components/TaiDelivery.tsx`, `src/styles/78-ui-blocks.css`); nothing is proven on Ty's Mac.
+
+- **E1, the pill on Mini TIA:** it sits on the orb's rim at 3 o'clock (12 o'clock is the mic indicator; the quick buttons are below), mirrored to 9 o'clock when the right side has no room (`miniPlacement`). It lives in its own layer outside the dock, so it never makes the landing logic move her.
+- **E2, the conversation preview:** one glass bubble beside her, on the side with more room (beyond the pill when they share a side). It holds Ty's last line (dimmed), her current line, and her action line (a running simulation, a job or lookup she is doing, or the browser task's state, `actionLine`). At most three lines, ellipsized, fading 8 s after the last line while she is not speaking. The floating doing line and the browser live-view card under the Mini orb are gone; the live view is in the drawer. Clicking the bubble opens the drawer.
+- **E3, the big stage:** no pill over the composer. A persistent clickable node inside the neural-network visualisation (inside the ring, upper right, `stageNode`), labelled with what is open ("2 ideas"). Clicking it opens the drawer as a popover on the right side of the stage, clear of the ring and above the composer (`stagePopover`). Clicking the node again or Esc closes it.
+- Tests: pure placement tests in `tests/mounted-ui/v6882-gate-e-delivery.tsx`; `v688-u1.tsx` now checks the action line is the bubble's.
+
+Question (default): the node's spot inside the ring (upper right, 58% of the radius). Default: keep.

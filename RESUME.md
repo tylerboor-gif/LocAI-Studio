@@ -4,17 +4,16 @@
 
 ## Status
 
-- Gate A (measure PCC through `fm serve`) built, plus A1b (PCC through Terminal, after Ty's 11-25 `pcc-1` got 503 "not available in this context" on every call): [GATE_A](docs/build-contract/v6.8.8.2/GATE_A.md).
-- Gate C (leftovers) built; Ty's `c1-decide` in, question 7 answered (no change): [GATE_C](docs/build-contract/v6.8.8.2/GATE_C.md).
-- Gate B (the private cloud in the deep seat): built: [GATE_B](docs/build-contract/v6.8.8.2/GATE_B.md).
-- Gate D (sleep pass) and Gate E (delivery): first slices built: [GATE_D](docs/build-contract/v6.8.8.2/GATE_D.md), [GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md).
-- Changes from Ty's 11-25 note: PLAN.md, "Changes after Gates A and C".
+- Gates A, B and C built; Ty's 11-25 results on `f7101dbb` are in (PLAN.md, "Changes after Gate B").
+- After Gate B: B6–B10 and fixes F1–F6 built: [GATE_B](docs/build-contract/v6.8.8.2/GATE_B.md), "After Gate B".
+- Gate E's E1–E3 redone on Ty's design notes: [GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md).
+- Gate D first slice: [GATE_D](docs/build-contract/v6.8.8.2/GATE_D.md).
 
 ## Next
 
-1. Ty: `pcc-1` on `c2f7a714` passed (8 of 8; the Terminal window route). Still to send: "Check-up · Private cloud".
-2. Builder, meanwhile: the rest of Gate D (D4 what fits the turn; D5 mining; D6 replay; D7 pins, lessons, watchdog) and Gate E (E2 "what's waiting?" by the typed decision; E3 Save this; E4 Help).
-3. Ty: Gate B's check (GATE_B.md, about 10 minutes): deep turns on the private cloud, a look on Qwen, `pcc-1` again for Qwen's cold load.
+1. Ty: the owner check on the branch tip (in the session report and GATE_B.md): `pcc-1` with `pcc1-image`, "Check-up · Private cloud", a picture, "What are you running on?", "What's on my calendar this week?" first, a follow-up, one web question.
+2. Builder: Gate D (D4 what fits the turn, D5 mining, D6 replay, D7 pins, lessons, watchdog) and Gate E ("what's waiting?" by the typed decision, Save this, Help).
+3. Then one owner check and the close.
 
 ## Questions for Ty
 

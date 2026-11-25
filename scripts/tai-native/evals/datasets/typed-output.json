@@ -181,7 +181,7 @@
       "qwen",
       "waiting"
      ],
-     "description": "What Ty asks of Tia besides an answer. hold: he asks her to wait, or says he has not finished, so no answer is wanted yet. deeper: he asks her to think harder or more carefully about it. qwen: he asks for Qwen, LocAI's local model, to answer. waiting: he asks what is waiting for him from her: ideas, changes she made, or finished work. none: anything else; almost every message is none."
+     "description": "What Ty asks of Tia besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). none: anything else; almost always none."
     }
    ]
   },

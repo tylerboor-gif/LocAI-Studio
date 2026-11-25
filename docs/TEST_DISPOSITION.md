@@ -702,3 +702,15 @@ Ty, PLAN.md "Decisions already made": "PCC may read all of Ty's private sources 
 | `tests/live-session/v6873-conversation.ts` | Automatic escalation withheld the Mail turn. | **Rewritten:** the Apple Cloud lane carries it; MacGPT is covered in `v6882-gate-b.ts`. |
 | `tests/live-session/v6865-keep-ready.ts` | Qwen launched in Qwen + Apple. | **Kept** for Qwen in the deep seat; a new case: with the private cloud in the seat, Qwen is not launched (B4). |
 | `tests/live-session/v6863-r2-corrections.tsx` | Check readiness launched Qwen in Qwen + Apple. | **Kept** for Qwen in the deep seat (its stand-in says so); the private-cloud case is in `v6865-keep-ready.ts`. |
+
+## v6.8.8.2 after Gate B: tests rewritten on Ty's own rulings (11-25)
+
+Ty's 11-25 note: B9 "Retire the 'TAI Cloud' Shortcut from the turn path, and retire the three-way Apple Cloud switch … One control: 'Deep brain: Private cloud · Qwen'"; B10 her persona says she is his assistant across his Mac, accounts and day; F4 "let the typed decision's fresh-information call decide"; E2 her action line moves into Mini TIA's bubble. Each test kept its guard where the promise still stands; nothing was deleted.
+
+| Test | Was | Now |
+|---|---|---|
+| `tests/live-session/v6863-r2-corrections.tsx` | The Qwen + Apple card showed the three-way Apple Cloud choice above Ambient listening. | **Rewritten (B9):** the card shows Deep brain and Ambient listening, and no second Apple Cloud control. Its privacy and readiness cases are unchanged. |
+| `tests/live-session/v6862-persona-truth.ts` | The identity sentence "the conversational voice of LocAI". | **Rewritten (B10):** "his assistant across his Mac, accounts and day"; every other persona guard unchanged. |
+| `tests/live-session/v688-p1b-turns.ts` | A hand-up on a turn the decision called not fresh was looked up. | **Rewritten (F4):** no lookup; the hand-up word is never shown and the deep seat is asked again; a fresh turn's hand-up is still looked up. |
+| `tests/mounted-ui/v688-u1.tsx`, `tests/mounted-ui/v688-gate-c.tsx`, `tests/mounted-ui/v688-gate-c-rail-layout.ts` | The three-way Apple Cloud card; the doing line under the Mini orb. | **Rewritten (B9, E2):** the section points to Deep brain (and the saved choice migrates); the action line is the bubble's. |
+| `tests/live-session/tai-qwen-vision.ts` | The look route said only Qwen can see. | **Rewritten (B6):** pictures go to the deep seat (the private cloud when it takes them, else Apple on device; Qwen when chosen). |

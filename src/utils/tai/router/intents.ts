@@ -32,7 +32,7 @@ export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
 export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waiting'] as const);
 export type TurnRequest = typeof REQUESTS[number];
 export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS],
-  description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait, or says he has not finished, so no answer is wanted yet. deeper: he asks her to think harder or more carefully about it. qwen: he asks for Qwen, LocAI's local model, to answer. waiting: he asks what is waiting for him from her: ideas, changes she made, or finished work. none: anything else; almost every message is none.` } as const);
+  description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). none: anything else; almost always none.` } as const);
 /** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
 export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }
 
