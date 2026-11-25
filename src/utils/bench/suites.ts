@@ -347,6 +347,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6882-gate-c.ts',            // v6.8.8.2 Gate C: a late decision waited for, today's date everywhere, host text never history, bracketed asides caught, promises recorded not rewritten
   'tests/live-session/v6882-verify-fixes.ts',      // v6.8.8.2 verification fixes R1–R7 (looks with Qwen stopped, Ask TIA, camera reader, offer answers, late join, bridge)
   'tests/live-session/v6882-gate-d-learn.ts',      // v6.8.8.2 Gate D (D4–D7) page side: recall and note fit, lessons in the decision, deep pin, learned-change wording
+  'tests/live-session/v6882-gate-e-ask.ts',        // v6.8.8.2 Gate E (E2–E4) ask side: router v6 save, what's waiting opens the popover and says the label, Save this (typed read, governed dispatch, never "Saved" unless it ran), conversation as Markdown
   'tests/live-session/v6882-after-b.ts',           // v6.8.8.2 after Gate B: echo, lost beginnings, router v5, hold, pointing ask, bridge line, picture on Apple, retired shortcut
   'tests/mounted-ui/v6882-gate-e-delivery.tsx',    // v6.8.8.2 Gates D and E (page): the open-items pill, the Mini TIA drawer and ribbon, Later, the sleep pass's Undo, Health's Sleep line
   'tests/mounted-ui/v6882-ui-notes.tsx',          // v6.8.8.2 Gate E UI notes U2-U5: the bubble opens the composer conversation, the ideas neuron bus, the hybrid card's deep seat, theme tokens
