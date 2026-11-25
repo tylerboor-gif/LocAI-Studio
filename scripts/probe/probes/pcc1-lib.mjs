@@ -227,3 +227,32 @@ export async function runQuotaAfter(ctx) {
   const sh = shared(ctx);
   return quotaAfterResult(sh.before, s.body, sh.spent);
 }
+
+/* ── v6.8.8.2 Gate B (B4): Qwen's cold load on this Mac, for "Qwen on demand" ── */
+export const QWEN_COLD_LIMIT_MS = 8000;
+/** Pure verdict. Over 8 s is not a failure: GATE_B.md then offers keeping Qwen resident while a conversation is live. */
+export function qwenColdResult(r) {
+  if (r.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  if (r.notInstalled) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
+  const metrics = { coldLoadMs: r.ms ?? -1, wasLoaded: r.wasLoaded === true, limitMs: QWEN_COLD_LIMIT_MS };
+  if (!r.ready) return { status: 'fail', code: r.failed ? 'QWEN_FAILED' : 'QWEN_NOT_READY_IN_120S', metrics, ...(r.reason ? { detail: { reason: String(r.reason).slice(0, 200) } } : {}) };
+  return { status: 'pass', code: r.ms > QWEN_COLD_LIMIT_MS ? 'COLD_LOAD_OVER_8S' : 'COLD_LOAD_UNDER_8S', metrics };
+}
+export async function runQwenCold(ctx) {
+  const s0 = await launcher(ctx, '/tai/local/status');
+  if (s0.notRunning) return qwenColdResult({ notRunning: true });
+  const c = s0.body?.configured;
+  if (c && (!c.pythonExists || !c.modelExists)) return qwenColdResult({ notInstalled: true });
+  const wasLoaded = s0.body?.state === 'ready';
+  if (wasLoaded) { ctx.event?.('stopping Qwen to time a cold load'); await launcher(ctx, '/tai/local/stop', {}); for (let i = 0; i < 40; i++) { const s = await launcher(ctx, '/tai/local/status'); if (s.body?.state !== 'ready' && s.body?.state !== 'stopping') break; await new Promise(r => setTimeout(r, 250)); } }
+  ctx.event?.('loading Qwen from cold');
+  const t0 = Date.now();
+  const l = await launcher(ctx, '/tai/local/launch', {});
+  if (!l.ok) return qwenColdResult({ ready: false, wasLoaded, reason: l.body?.error });
+  for (let end = t0 + 120_000; Date.now() < end; await new Promise(r => setTimeout(r, 200))) {
+    const s = await launcher(ctx, '/tai/local/status');
+    if (s.body?.state === 'ready') { const ms = Date.now() - t0; if (!wasLoaded) await launcher(ctx, '/tai/local/stop', {}); return qwenColdResult({ ready: true, ms, wasLoaded }); }
+    if (s.body?.state === 'failed') return qwenColdResult({ ready: false, failed: true, wasLoaded, reason: s.body?.lastError?.message });
+  }
+  return qwenColdResult({ ready: false, wasLoaded });
+}

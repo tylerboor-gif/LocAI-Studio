@@ -358,10 +358,10 @@ test('window refused (Automation not allowed) and tty refused: plain fm serve, u
 });
 
 /* ── routes ── */
-async function call(svc, method, path, body, headers = { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' }) {
+async function call(svc, method, path, body, headers = { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' }, res = {}) {
   const req = Object.assign(new EventEmitter(), { method, headers });
   let out;
-  const done = svc.handle(new URL(`http://127.0.0.1${path}`), req, (code, b) => { out = { code, body: b }; }, {});
+  const done = svc.handle(new URL(`http://127.0.0.1${path}`), req, (code, b) => { out = { code, body: b }; }, res);
   if (method === 'POST') { req.emit('data', Buffer.from(JSON.stringify(body ?? {}))); req.emit('end'); }
   assert.equal(await done, true);
   return out;
@@ -382,4 +382,34 @@ test('routes: status answers; the client header is required; the usage route log
   assert.equal(r.svc.usage.rows().length, 1, 'a refused note writes nothing');
   const q = await call(r.svc, 'GET', '/tai/pcc/quota');
   assert.equal(q.code, 200);
+});
+
+/* ── v6.8.8.2 Gate B: the deep seat's route ── */
+test('fitMessages: the system message and Ty\'s turn stay; the oldest turns go first; a lone answer at the front goes too', async () => {
+  const { fitMessages } = await import('./locai-pcc-service.mjs');
+  const m = (role, n, c = 'x') => ({ role, content: c.repeat(n) });
+  const all = [m('system', 100), m('user', 200, 'a'), m('assistant', 200, 'b'), m('user', 200, 'c'), m('assistant', 200, 'd'), m('user', 50, 'e')];
+  const f = fitMessages(all, 600);
+  assert.deepEqual(f.messages.map(x => x.content[0]), ['x', 'c', 'd', 'e']); assert.equal(f.dropped, 2); assert.ok(f.chars <= 600);
+  assert.deepEqual(fitMessages(all, 10_000).messages.length, 6);
+  assert.equal(fitMessages([m('system', 500), m('user', 200)], 600), null, 'over budget even without earlier turns');
+});
+
+test('generate: Qwen\'s stream from the private cloud (started with fm serve\'s identity, text, metrics, completed); refused when not ready', async () => {
+  const { PCC_IDENTITY } = await import('./locai-pcc-service.mjs');
+  const notReady = rig({ port: PORT });
+  const res0 = Object.assign(new EventEmitter(), { writeHead() {}, write() {}, end() {}, flushHeaders() {}, writableEnded: false, destroyed: false });
+  const out0 = await call(notReady.svc, 'POST', '/tai/pcc/generate', { requestId: 'g0', messages: [{ role: 'user', content: 'hi' }] }, undefined, res0);
+  assert.equal(out0.code, 503); assert.equal(out0.body.code, 'not-running');
+  const r = rig({ port: PORT, fetchImpl: okFetch(SSE) });
+  await r.svc.start();
+  const lines = [];
+  const res = Object.assign(new EventEmitter(), { writeHead() {}, flushHeaders() {}, write(s) { lines.push(...String(s).split('\n').filter(Boolean).map(l => JSON.parse(l))); }, end() { this.writableEnded = true; }, writableEnded: false, destroyed: false });
+  await call(r.svc, 'POST', '/tai/pcc/generate', { requestId: 'g1', messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Ty asks: why?' }], maxTokens: 300 }, undefined, res);
+  assert.deepEqual(lines.map(l => l.type), ['started', 'text', 'text', 'metrics', 'completed']);
+  assert.ok(lines.every(l => l.requestId === 'g1'));
+  assert.deepEqual(lines[0].identity, PCC_IDENTITY);
+  assert.equal(lines.filter(l => l.type === 'text').map(l => l.text).join(''), 'The reply is here.');
+  assert.equal(r.svc.status().receipts.at(-1).purpose, 'turn', 'the receipt and usage log count it as a turn');
+  await r.svc.stop();
 });

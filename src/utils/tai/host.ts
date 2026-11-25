@@ -1,6 +1,11 @@
 import { loadCloudPrefs } from './cloudPrefs';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
+import { createDeepSeat, loadDeepBrain } from './brains/deepSeat';
+import { cloudBlockedReason } from './cloudPrefs';
+import { readPccQuota } from './brains/pccQuota';
+import { PCC_DEEP_MANIFEST } from './brains/manifests';
+import type { BrainManifest } from './contracts';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
 import { loadLocalBrainPreference, appleFirstActive, type LocalBrainPolicy } from './localBrain';
 import { appleContextBasis } from './appleContext';
@@ -86,8 +91,13 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       setResumption:state=>{if(state&&credential)resumptions.set(profile.id,{state,credential});else resumptions.delete(profile.id);},
     });
   };
+  // v6.8.8.2 Gate B (B5): with the private cloud in the deep seat, automatic escalation through the Shortcut stands aside.
+  const deepIsPcc = () => { const p = loadCloudPrefs(); return loadDeepBrain() === 'pcc' && p.appleCloud && !cloudBlockedReason(p); };
   const hybridBrain = () => {
-    const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }));
+    const responderOf = (transport: 'qwen-local' | 'pcc', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain });
+    // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
+    const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'), preference: () => loadLocalBrainPreference(), quota: async () => (await readPccQuota()).level,
+      cloudAllowed: () => { const p = loadCloudPrefs(); return p.appleCloud && !cloudBlockedReason(p); } }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route: opts.route, senses: opts.senses ?? createSenseContext(), localBrain });
@@ -106,7 +116,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
     'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withActionTruth(withJobs(withScribe(withDesk(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true })), { mode: 'qwen-local' })))))))))))))))))) }),
     'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true })), { mode: 'apple-intelligence' })))))))))))))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
-    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withJobs(withScribe(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(hybridBrain(), { voice: true })), { mode: 'qwen-apple' }))))))))))))))))) }),
+    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withJobs(withScribe(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(hybridBrain(), { voice: true, deepIsPcc })), { mode: 'qwen-apple' }))))))))))))))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.
     macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true })), { mode: 'macgpt' }))))))))))))))) }),

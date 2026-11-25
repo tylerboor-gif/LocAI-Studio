@@ -37,3 +37,6 @@ export const MACGPT_SUBTITLE = 'ChatGPT via Apple Intelligence';
 
 /** Apple's compaction assist (hybrid mode): data only, so the instruction registry can show it without importing the brain. */
 export const APPLE_COMPACTION_INSTRUCTIONS = 'You summarize conversations faithfully and briefly. No commentary.';
+
+/** v6.8.8.2 Gate B: the private cloud in the deep seat, through macOS's own fm serve (streamed; Gate A measured it). */
+export const PCC_DEEP_MANIFEST: BrainManifest = Object.freeze({ ...BRAIN_MANIFESTS['apple-cloud'], label: "Apple's Private Cloud Compute (through fm serve on this Mac)", version: 'fm-serve', streaming: true });

@@ -2,7 +2,7 @@
 
 **Status.** First slice built on Linux: the scheduler and journal (D1), which brain (D2, AFM only so far), consolidation applied with Undo (D3), the allowed-change list (D7), and Health's Sleep line. Not yet built: D4 (only what fits the turn), D5 (mining the day's friction), D6 (replay before keeping), and the routing pins, lessons and watchdog of D7. Nothing here needs the deep brain; per Ty's 11-25 note, Gate B waits for a `pcc-1` that passes. Nothing is proven on Ty's Mac. NOT RELEASED · NOT QUALIFIED.
 
-Sandbox CI: read after the push.
+Sandbox CI on `c0f8cb48` (run 45667746258): **success**.
 
 ## What was built
 

@@ -59,11 +59,13 @@ await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.sentinel_n
   const brain = withCloudLanes(hybrid(), deps());
   let r = await turn(brain, 'Why does parallel compression sound louder?', mailHistory);
   assert.equal(sent.length, 1, 'automatic Apple Cloud ran with the cloud-safe history');
-  for (const phrase of ['Think harder about parallel compression', 'Ask ChatGPT about parallel compression']) {
-    reset(); r = await turn(brain, phrase, mailHistory);
-    assert.equal(sent.length, 1, phrase);
-    assert.equal(r.said.split(NOTICE).length - 1, 1, 'the one-line notice is shown once'); assert.ok(!r.said.includes('\n'), 'one line');
-  }
+  // v6.8.8.2 Gate B (B1), rewritten on Ty's own ruling (11-24): Apple's private cloud may read every private source; MacGPT
+  // never may. So "think harder" carries the Mail turn with no notice, and "ask ChatGPT" withholds it with the notice.
+  reset(); r = await turn(brain, 'Think harder about parallel compression', mailHistory);
+  assert.equal(sent.length, 1); assert.ok(sent[0].includes('ZEBRA-QUARTZ-7731'), "Apple's private cloud may read it"); assert.ok(!r.said.includes(NOTICE));
+  reset(); r = await turn(brain, 'Ask ChatGPT about parallel compression', mailHistory);
+  assert.equal(sent.length, 1); assert.ok(!sent[0].includes('ZEBRA-QUARTZ-7731'), 'MacGPT never gets it');
+  assert.equal(r.said.split(NOTICE).length - 1, 1, 'the one-line notice is shown once'); assert.ok(!r.said.includes('\n'), 'one line');
   reset();
   const macgpt = createMacGptBrain({ fallback: qwen, deps: deps() });
   r = await turn(macgpt, 'What mastering chain suits a drum bus?', mailHistory);
@@ -71,7 +73,7 @@ await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.sentinel_n
   reset();
   for (const lane of ['apple-cloud', 'macgpt'] as const) await runCloudLane(lane, 'anything', { turnIndex: 2, history: mailHistory }, { trigger: 'explicit', deps: deps() });
   assert.equal(sent.length, 2);
-  assert.ok(!sent.some(s => s.includes('ZEBRA-QUARTZ-7731')), 'the sentinel never reached the mocked transport');
+  assert.ok(sent[0].includes('ZEBRA-QUARTZ-7731') && !sent[1].includes('ZEBRA-QUARTZ-7731'), "Apple's private cloud may read it (Ty, 11-24); the sentinel never reached MacGPT's transport");
 });
 
 await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.reader_marks_the_turn_end_to_end', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'senses/readers.ts withReaders → response.route → reduceTaiSession → conversationHasMail → withCloudLanes' }, async () => {
@@ -99,8 +101,8 @@ await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.reader_mar
   assert.ok(!rr.some(r => r.mailDerived), 'reminders are not Mail-derived');
   // The follow-up through the mocked cloud transport.
   reset();
-  const out = await withCloudLanes(hybrid(), deps()).respond('Think harder about parallel compression', { turnIndex: 2, history: ss.turns });
-  assert.equal(sent.length, 1); assert.ok(!sent[0].includes('ZEBRA-QUARTZ-7731'), 'the quoted mail never reached the cloud transport'); assert.match(out, /Mail stays on this Mac/);
+  const out = await withCloudLanes(hybrid(), deps()).respond('Ask ChatGPT about parallel compression', { turnIndex: 2, history: ss.turns });
+  assert.equal(sent.length, 1); assert.ok(!sent[0].includes('ZEBRA-QUARTZ-7731'), "the quoted mail never reached MacGPT's transport (v6.8.8.2: Apple's private cloud may read it, by Ty's ruling)"); assert.match(out, /Mail stays on this Mac/);
 });
 
 await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.clean_conversations_unchanged', evidence: 'production-behavior', sourceRef: 'cloudLane.ts (control: no Mail, the lane still runs)' }, async () => {

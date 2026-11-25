@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { serveResult, speedResult, sizeResult, toolsResult, systemResult, quotaAfterResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
+import { serveResult, speedResult, sizeResult, toolsResult, systemResult, quotaAfterResult, qwenColdResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const rc = (o = {}) => ({ ok: true, httpStatus: 200, firstTextMs: 500, totalMs: 900, outputChars: 100, toolCalls: 0, finishReason: 'stop', error: null, ...o });
@@ -123,10 +123,19 @@ test('realSizeMessages: Qwen\'s own prompt from the app\'s code, 14 messages, ab
   assert.equal(p.chars, total);
 });
 
-test('the stage lists its six steps in order and each step\'s module exists', () => {
+test('the stage lists its seven steps in order (Gate B adds Qwen\'s cold load) and each step\'s module exists', () => {
   const list = JSON.parse(readFileSync(join(ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
   const stage = list.stages['pcc-1'];
   assert.ok(Array.isArray(stage));
-  assert.deepEqual(stage.filter(s => s.startsWith('pcc1-')), ['pcc1-serve', 'pcc1-speed', 'pcc1-size', 'pcc1-tools', 'pcc1-system', 'pcc1-quota']);
+  assert.deepEqual(stage.filter(s => s.startsWith('pcc1-')), ['pcc1-serve', 'pcc1-speed', 'pcc1-size', 'pcc1-tools', 'pcc1-system', 'pcc1-qwen-cold', 'pcc1-quota']);
   for (const id of stage) { const p = list.probes[id]; assert.ok(p, id); assert.ok(existsSync(join(ROOT, p.module)), `${id}: ${p.module}`); }
+});
+
+test('qwenColdResult: the cold load time against 8 s; not installed and not running are NOT RUN', () => {
+  assert.equal(qwenColdResult({ ready: true, ms: 6200, wasLoaded: true }).code, 'COLD_LOAD_UNDER_8S');
+  const over = qwenColdResult({ ready: true, ms: 11_400, wasLoaded: false });
+  assert.equal(over.status, 'pass', 'over 8 s asks a question; it is not a failure'); assert.equal(over.code, 'COLD_LOAD_OVER_8S'); assert.equal(over.metrics.coldLoadMs, 11_400);
+  assert.equal(qwenColdResult({ notRunning: true }).code, 'LOCAI_NOT_RUNNING');
+  assert.equal(qwenColdResult({ notInstalled: true }).status, 'not-run');
+  assert.equal(qwenColdResult({ ready: false, failed: true, reason: 'boom' }).code, 'QWEN_FAILED');
 });

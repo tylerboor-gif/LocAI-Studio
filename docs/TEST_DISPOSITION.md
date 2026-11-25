@@ -690,3 +690,14 @@ repository, so they failed in every fresh checkout. None is in the milestone gri
 | `tests/live-session/tai-voice-bargein.ts` | Since `5e8f6cd7` a recognised "wait" carries an interruption, so "known limit still reproduces" checks failed. | v6.8.7.4 G5 gave Y3 ordinary words; **this branch gives Y4 the same**, which was still failing on the merged tree. Passes. |
 | `tests/mounted-ui/gallery-radial-preview.tsx` | Reads commit `94815e99`; a shallow clone lacks it. | Environment only; the grid checks out full history. |
 | `tests/live-session/v6873-desk-routing.ts` | **Product:** since `c058a6f1` the desk decision is asked only for turns the pre-screen flags; "What is this?" and "Where do I start?" are not flagged, so no desk look is taken. | **Fixed in v6.8.8 U2** (was `KNOWN_FAILING`, "question 4"): with the Desk Lab live every unrecognised turn takes the desk decision. The test passes, unchanged. |
+
+## v6.8.8.2 Gate B: protected privacy tests rewritten on Ty's own ruling (11-24)
+
+Ty, PLAN.md "Decisions already made": "PCC may read all of Ty's private sources (Mail, Calendar, Contacts, Reminders, Notes, Spotlight results, desk and screen descriptions) … This applies to the Apple Cloud lane only, never MacGPT and never any Hub or Roundtable provider." Each test below kept its guard and now applies it to MacGPT; each also checks that Apple's private cloud may carry the source. Nothing was deleted.
+
+| Test | Was | Now |
+|---|---|---|
+| `tests/live-session/v6864-mail-containment.ts` | A Mail-derived turn never reached either cloud lane. | **Rewritten:** never MacGPT (with the one-line notice); Apple's private cloud may carry it, with no notice. |
+| `tests/live-session/v6865-privacy-follows-data.ts` | The Mail sentinel never left the Mac, through either lane, including after a summary. | **Rewritten:** never MacGPT (summary withheld too); the Apple Cloud lane carries it. |
+| `tests/live-session/v6873-conversation.ts` | Automatic escalation withheld the Mail turn. | **Rewritten:** the Apple Cloud lane carries it; MacGPT is covered in `v6882-gate-b.ts`. |
+| `tests/live-session/v6865-keep-ready.ts` | Qwen launched in Qwen + Apple. | **Kept** for Qwen in the deep seat; a new case: with the private cloud in the seat, Qwen is not launched (B4). |

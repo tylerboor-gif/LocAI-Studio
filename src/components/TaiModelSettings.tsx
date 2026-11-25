@@ -15,6 +15,7 @@ import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
 import { SettingRow, Select, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
+import { DEEP_BRAIN_OPTIONS, loadDeepBrain, saveDeepBrain, type DeepBrain } from '../utils/tai/brains/deepSeat';
 
 /** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
 const snap = (c: { min: number; step: number }, x: number) => Number((Math.round((x - c.min) / c.step) * c.step + c.min).toFixed(4));
@@ -39,6 +40,7 @@ export function TaiModelSettings({ mode, live, startedWith, ambient }: { mode: T
     {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here. The voice is chosen below.</p>}
     {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
     {card.id === 'qwen-apple' && <LocalBrainSetting />}
+    {card.id === 'qwen-apple' && <DeepBrainSetting />}
     <div className="taui-model-tools" data-tai-model-tools><p className="field-label">Tools</p>
       {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
     </div>
@@ -82,6 +84,16 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
     })}
     <div className="taui-control-foot"><button type="button" className="btn btn-ghost" data-tai-restore-defaults={section} disabled={isDefault} onClick={onRestore}>Restore defaults</button>
       <small className="tai-fine">Settings <code>{receipt.configId}</code>{isDefault ? ' · defaults' : ''} · recorded with each {section.startsWith('gemini') ? 'session' : 'turn'}.</small></div>
+  </div>;
+}
+
+/** v6.8.8.2 Gate B — who sits in the deep seat of Qwen + Apple. Read at each turn; no new session mode. */
+export const DEEP_BRAIN_HELP = "Private cloud: questions that need thought go to Apple's Private Cloud Compute, which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees (never the pictures themselves). Qwen on this Mac answers image turns, and takes over when the private cloud is low, down, or switched off in Apple Cloud. Qwen: everything stays on this Mac, as before.";
+function DeepBrainSetting() {
+  const [value, setValue] = useState<DeepBrain>(() => loadDeepBrain());
+  return <div data-tai-deep-brain>
+    <SettingRow label="Deep brain" help={DEEP_BRAIN_HELP}
+      control={<Select label="Deep brain" width="sm" value={value} options={DEEP_BRAIN_OPTIONS} onChange={v => { saveDeepBrain(v as DeepBrain); setValue(loadDeepBrain()); }} />} />
   </div>;
 }
 

@@ -76,7 +76,9 @@ await provesAsync({ claim: 'v6865.privacy_follows_data', id: 'v6865.g4c.mail_sen
   await hybrid.prepare(new AbortController().signal);
   const long = [...turns, ...Array.from({ length: 12 }, (_, i) => i % 2 ? { id: `pad-a${i}`, role: 'assistant', responseId: `pad-a${i}`, source: 'qwen-local', generatedText: 'p'.repeat(800), delivery: 'heard' } as unknown as TaiTurnV1 : user(`pad-u${i}`, 'q'.repeat(800)))];
   await hybrid.respond('warm up', { turnIndex: 3, history: long } as never); await new Promise(r => setTimeout(r, 10));
-  for (const phrase of ['Think harder about parallel compression', 'Ask ChatGPT about parallel compression']) {
+  // v6.8.8.2 Gate B (B1), rewritten on Ty's own ruling (11-24): Apple's private cloud may read every private source; MacGPT
+  // never may. The withholding below now guards MacGPT; Apple's lane is checked after it.
+  for (const phrase of ['Ask ChatGPT about parallel compression']) {
     reset();
     const said: string[] = [];
     const out = await withCloudLanes(hybrid, deps()).respond(phrase, { turnIndex: 4, history: long, onText: d => said.push(d) } as never);
@@ -89,8 +91,11 @@ await provesAsync({ claim: 'v6865.privacy_follows_data', id: 'v6865.g4c.mail_sen
   }
   // Automatic escalation and the choke point itself, whatever calls it (recipe, trigger, future caller).
   reset();
+  await runCloudLane('macgpt', 'anything', { turnIndex: 2, history: long }, { trigger: 'explicit', deps: deps() });
+  assert.equal(sent.length, 1); assert.ok(!sent.some(s => s.includes(SENTINEL)), 'MacGPT: never');
+  reset();
   await runCloudLane('apple-cloud', 'anything', { turnIndex: 2, history: long }, { trigger: 'explicit', deps: deps() });
-  assert.equal(sent.length, 1); assert.ok(!sent.some(s => s.includes(SENTINEL)));
+  assert.equal(sent.length, 1); assert.ok(sent[0].includes(SENTINEL), "Apple's private cloud: may read it, by Ty's ruling");
   // The "what the model saw" record names what was withheld and why.
   useMemoryModelSawForTests(true); reset();
   await runCloudLane('macgpt', 'anything', { turnIndex: 2, history: long }, { trigger: 'explicit', deps: deps() });

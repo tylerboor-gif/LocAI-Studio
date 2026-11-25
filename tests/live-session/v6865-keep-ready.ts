@@ -80,6 +80,7 @@ await provesAsync({ ...C, id: 'v6865.close.prepare_pass_staggered_real_state_nev
   const log: string[] = []; const sleeps: number[] = [];
   let pocket: VoiceReadiness['state'] = 'cold', apple = true;
   const deps: Partial<ReadinessDeps> = {
+    deepIsPcc: () => false,   // v6.8.8.2 Gate B: Qwen in the deep seat (Ty's choice); the private-cloud case is below
     now: () => Date.now(), sleep: (ms) => { sleeps.push(ms); return new Promise(r => setTimeout(r, ms / 100)); },   // 100× faster, same order
     nativeStatus: async () => ({ mode: 'live', apps: {} } as never),
     nativeEnsure: async (app) => { log.push(`ensure:${app}`); return { state: 'ready' } as never; },
@@ -103,6 +104,10 @@ await provesAsync({ ...C, id: 'v6865.close.prepare_pass_staggered_real_state_nev
   assert.deepEqual([...sleeps].filter(s => s >= 1000).sort((a, b) => a - b), [1000, 2000, 3000], 'each heavy part waits its turn (stagger)');
   assert.deepEqual(prep.guarantees, { microphone: 'not-opened', conversation: 'not-started', consent: 'not-changed', cloud: 'not-contacted' });
   assert.ok(prep.items.find(i => i.id === 'microphone')!.state === 'not-needed');
+  // v6.8.8.2 Gate B (B4): with Apple's private cloud in the deep seat, Qwen is loaded on demand, never held ready here.
+  log.length = 0; const onDemand = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'pocket:paul', prepare: true, staggerMs: 0, deps: { ...deps, deepIsPcc: () => true } });
+  assert.ok(!log.includes('qwen-launch'), 'Qwen is not launched'); assert.equal(onDemand.items.find(i => i.id === 'qwen')!.state, 'not-needed');
+  assert.match(onDemand.items.find(i => i.id === 'qwen')!.reason ?? '', /only when needed/);
   // Apple's prewarm is an optimisation: its failure never makes TAI "not ready".
   log.length = 0; const bad = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'pocket:paul', prepare: true, staggerMs: 0, deps: { ...deps, prewarmApple: async () => { throw new Error('no'); } } });
   assert.equal(bad.items.find(i => i.id === 'apple')!.state, 'ready'); assert.match(bad.items.find(i => i.id === 'apple')!.reason ?? '', /did not complete/);

@@ -43,6 +43,14 @@ type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const abortError = () => new DOMException('Local response cancelled', 'AbortError');
+/** v6.8.8.2 Gate B: the deep seat's private cloud speaks this responder's stream through the launcher's `/tai/pcc/`
+ *  routes (scripts/locai-pcc-service.mjs `generate`); its identity is fm serve's, never Qwen's. */
+export const PCC_IDENTITY: Identity = Object.freeze({ id: 'apple-private-cloud-compute', configSha256: 'fm-serve', runtime: 'fm-serve', runtimeVersion: 'macos-27', fixture: false, contextTokens: 0 });
+export const PCC_MODEL = 'apple-private-cloud-compute';
+function pccIdentity(value: unknown): boolean {
+  const i = value as Partial<Identity> | null;
+  return !!i && i.id === PCC_IDENTITY.id && i.runtime === PCC_IDENTITY.runtime && i.fixture === false;
+}
 function verifiedIdentity(value: unknown): value is Identity {
   if (!value || typeof value !== 'object') return false;
   const i = value as Partial<Identity>;
@@ -143,8 +151,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /** v6.8.5.3 Gate B — the native look seam (tests inject; production uses LocAI Senses). */
   lookDeps?: DirectLookDeps;
   /** v6.8.6.2 Gate G — what LocAI can do, from the capability snapshot (the host passes it; tests may omit it). */
-  capabilityFacts?: () => readonly import('./contracts').CapabilityFact[] } = {}): TaiResponder {
+  capabilityFacts?: () => readonly import('./contracts').CapabilityFact[];
+  /** v6.8.8.2 Gate B: 'pcc' answers through Apple's private cloud (fm serve, the launcher's `/tai/pcc/` routes) with this
+   *  responder's whole prompt; no launch, stop, warm-up or image. Default: the local Qwen worker. */
+  transport?: 'qwen-local' | 'pcc' } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const pcc = opts.transport === 'pcc';
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
   let previousRequest: Promise<void> = Promise.resolve();
@@ -163,7 +175,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
   let nextPrefix: Message[] | null = null;
   const prime = async (slowChanged = false): Promise<void> => {
-    if (opts.systemPrompt !== undefined || !identity) return;
+    if (opts.systemPrompt !== undefined || !identity || pcc) return;   // the private cloud keeps no warm prefix
     if (slowChanged) nextPrefix = null;   // the system message the next turn sends changed: prime that instead
     if (inFlight || priming) { primeAgain = true; return; }
     let messages: Message[];
@@ -192,7 +204,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     const t = setTimeout(() => { done(); resolve(); }, ms);
     signal.addEventListener('abort', stop, { once: true }); if (signal.aborted) stop();
   });
-  const call = (path: string, body?: unknown, signal?: AbortSignal) => fetchImpl(`/launcher/tai/local/${path}`, {
+  const call = (path: string, body?: unknown, signal?: AbortSignal) => fetchImpl(`/launcher/tai/${pcc ? 'pcc' : 'local'}/${path === 'generate' || !pcc ? path : 'status'}`, {
     headers: HEADERS, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,
   });
   const status = async (signal?: AbortSignal) => {
@@ -200,10 +212,18 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     if (!r.ok) throw new Error(`Local runtime status unavailable (HTTP ${r.status}).`);
     return r.json();
   };
+  const pccPrepare = async (signal: AbortSignal) => {
+    const s = await status(signal).catch(() => null) as { state?: string; reason?: string; pccCheck?: { available?: boolean | null } } | null;
+    if (!s) throw new Error('The LocAI launcher is not reachable for the private cloud.');
+    if (s.state !== 'ready') throw new Error(s.reason ?? `fm serve is ${s.state ?? 'not running'}.`);
+    if (s.pccCheck?.available === false) throw new Error("Apple's private cloud is not available to fm serve here.");
+    identity = PCC_IDENTITY; prepared = true;
+  };
   return {
-    source: 'qwen-local', label: 'Qwen3.5-4B · MLX-VLM on this Mac', streaming: true,
-    get model() { return { requested: QWEN_LOCAL_MODEL, resolved: identity?.id ?? null }; },
+    source: 'qwen-local', label: pcc ? "Apple's Private Cloud Compute · fm serve" : 'Qwen3.5-4B · MLX-VLM on this Mac', streaming: true,
+    get model() { return pcc ? { requested: PCC_MODEL, resolved: identity ? PCC_MODEL : null } : { requested: QWEN_LOCAL_MODEL, resolved: identity?.id ?? null }; },
     async availability() {
+      if (pcc) { try { await pccPrepare(new AbortController().signal); return { available: true, state: 'ready' as const }; } catch (e) { return { available: false, state: 'unavailable' as const, reason: (e as Error).message }; } }
       try {
         const s = await status();
         if (!s.configured?.pythonExists || !s.configured?.modelExists) return { available: false, state: 'unavailable', reason: 'Qwen runtime/model is not installed at the configured local paths. Nothing was downloaded.' };
@@ -213,6 +233,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       } catch { return { available: false, state: 'launcher-offline', reason: 'The LocAI launcher is not reachable. Start LocAI; nothing falls back to a provider.' }; }
     },
     async prepare(signal) {
+      if (pcc) return pccPrepare(signal);
       const r = await call('launch', {}, signal);
       if (!r.ok) { const body = await r.json().catch(() => ({})); throw new Error(body.error ?? `Local launch refused (HTTP ${r.status}).`); }
       prepared = true;
@@ -242,7 +263,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     async close() {
       identity = null; primeAbort?.abort(); for (const u of unsubscribe) u(); unsubscribe = [];
       if (!prepared) return;
-      prepared = false; if (opts.stopOnClose !== false) await call('stop', {}).catch(() => undefined);
+      prepared = false; if (opts.stopOnClose !== false && !pcc) await call('stop', {}).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
       if (context.continues) userText = context.continues.joined;   // v6.8.8 U2: a continued turn is answered as the whole sentence
@@ -444,7 +465,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           const e = JSON.parse(line);
           if (e.requestId !== requestId) throw new Error('Local stream identity mismatch.');
           if (finished || !['started','context','text','metrics','completed','error','cancelled'].includes(e.type)) throw new Error('Unexpected local stream state.');
-          if (e.type === 'started' && (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== 'mlx-vlm' || e.identity?.runtimeVersion !== '0.7.8' || e.identity?.fixture !== false))
+          if (e.type === 'started' && (pcc ? !pccIdentity(e.identity) : (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== 'mlx-vlm' || e.identity?.runtimeVersion !== '0.7.8' || e.identity?.fixture !== false)))
             throw new Error('Local generation identity changed after readiness.');
           if (e.type === 'started' && e.sampling && typeof e.sampling === 'object') {
             // What the worker actually runs with (it validates; nothing is assumed from what was asked).
@@ -528,7 +549,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
            summary's lineage, recalled memory, host reads; omissions with reasons; a digest of the request. Only a request that
            was actually sent is recorded. */
         if (requestSent) void recordModelSaw({
-          surface: 'tai', label: 'TAI · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          surface: 'tai', label: pcc ? "TAI · Apple's private cloud (deep seat)" : 'TAI · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
           supplied: [
             ...sentHistoryIds.filter(id => !receipt.workerHistory || receipt.workerHistory.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
             ...(context.memory?.full.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),

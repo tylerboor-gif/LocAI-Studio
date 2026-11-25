@@ -343,6 +343,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6881-gate-d-tickers.tsx',     // v6.8.8.1 Gate D: the three tickers mounted on the stage's state (keys, hands, pointing zones, shelf), and no Flip on a 3D copy's panel
   'tests/mounted-ui/v6881-recheck-ui.tsx',         // v6.8.8.1 re-check: the 3D copy's boundary (renders nothing, says why once) and the Desk Lab's Pin the controls switch
   'tests/live-session/v6882-gate-a.ts',            // v6.8.8.2 Gate A: fm serve lines, Private cloud today, the shortcut lane's usage note
+  'tests/live-session/v6882-gate-b.ts',            // v6.8.8.2 Gate B: the private cloud in the deep seat, each fallback, no speculative call, Qwen on demand, MacGPT kept out
   'tests/live-session/v6882-gate-c.ts',            // v6.8.8.2 Gate C: a late decision waited for, today's date everywhere, host text never history, bracketed asides caught, promises recorded not rewritten
   'tests/mounted-ui/v6882-gate-e-delivery.tsx',    // v6.8.8.2 Gates D and E (page): the open-items pill, the Mini TIA drawer and ribbon, Later, the sleep pass's Undo, Health's Sleep line
 ];

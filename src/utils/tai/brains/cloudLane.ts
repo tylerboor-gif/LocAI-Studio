@@ -28,8 +28,15 @@ import { cloudSafeHistory, type SourceCloudPermissions } from '../sourcePolicy';
 import { whileTurnDoing } from '../floor/turnFloor';
 import { readPccQuota, autoEscalationAllowed, spentNotice, notePccEscalation, notePccQuotaError, looksLikeQuotaError, type PccQuota } from './pccQuota';
 import { notePccShortcutCall, SHORTCUT_REACHED_CLOUD } from './pccServe';
-/** v6.8.6.5 Gate 4c: no private source may go off-device in this build (each needs its own permission, none granted). */
-const SOURCE_CLOUD_PERMISSIONS: SourceCloudPermissions = Object.freeze({});
+/** v6.8.6.5 Gate 4c: each private source needs its own off-device permission, per lane.
+ *  v6.8.8.2 Gate B (B1): Ty, 11-24: "PCC may read all of Ty's private sources (Mail, Calendar, Contacts, Reminders, Notes,
+ *  Spotlight results, desk and screen descriptions). I already store my digital life in Apple's iCloud infrastructure, so
+ *  to me this is no different." This applies to the Apple Cloud lane ONLY: never MacGPT, never any Hub or Roundtable
+ *  provider. Raw pixels still never leave the Mac (an image turn stays with Qwen or Apple on device). */
+export const SOURCE_CLOUD_PERMISSIONS: Readonly<Record<CloudLane, SourceCloudPermissions>> = Object.freeze({
+  'apple-cloud': Object.freeze({ mail: true, reminders: true, contacts: true, shelf: true, hands: true }),
+  macgpt: Object.freeze({}),
+});
 
 export const LANE_LABEL: Readonly<Record<CloudLane, string>> = Object.freeze({ 'apple-cloud': 'Apple Cloud', macgpt: 'MacGPT' });
 export const LANE_DESTINATION: Readonly<Record<CloudLane, NonNullable<TaiCloudRoute['destination']>>> = Object.freeze({ 'apple-cloud': 'apple-private-cloud-compute', macgpt: 'openai-via-apple' });
@@ -62,6 +69,9 @@ export interface CloudLaneDeps {
   run?: typeof runShortcut; list?: typeof listTaiShortcuts; prefs?: () => CloudPrefsRead; now?: () => number;
   /** v6.8.7.3 D1: the private-cloud quota state (Apple's report, or LocAI's own count). Default: brains/pccQuota.ts. */
   quota?: () => Promise<PccQuota>;
+  /** v6.8.8.2 Gate B (B5): the private cloud holds the deep seat (deepSeat.ts). Then the deep seat IS the private cloud,
+   *  streamed through fm serve, and an automatic escalation through the Shortcut would ask it the same question twice. */
+  deepIsPcc?: () => boolean;
   /** Voice sessions speak a bridge line; text sessions never do. */
   voice?: boolean; bridgeDelayMs?: number; readinessTtlMs?: number;
 }
@@ -115,7 +125,7 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
   /* v6.8.6.5 Gate 4c: privacy follows the data. Turns derived from a private source (Mail, Reminders…), local answers made
      with them, and summaries of them are withheld from every off-device request (Private Cloud Compute included); the owner
      hears one line saying so. A private source needs its own off-device permission; none is granted in this build. */
-  const safe = cloudSafeHistory(context.history, SOURCE_CLOUD_PERMISSIONS);
+  const safe = cloudSafeHistory(context.history, SOURCE_CLOUD_PERMISSIONS[lane]);
   let prompt;
   try {
     prompt = buildCloudPrompt({ lane, persona: personaFor(BRAIN_MANIFESTS[lane], context.behaviorText ?? loadTaiBehavior().text).text, turn: text, history: safe.history, memory: context.memory ?? null, share: prefs.macgptShare });
@@ -239,6 +249,7 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
     }
     const p = prefs();
     if (!p.appleCloud || !p.autoEscalate) return local(text, context);
+    if (deps.deepIsPcc?.() === true) return local(text, context);   // B5: the deep seat answers it
     let escalated = false;   // at most one automatic escalation per question
     return responder.respond(text, { ...context, cloudAuto: async (decision, why = 'route') => {
       if (escalated || !(why === 'qwen-non-answer' || autoEscalates(decision))) return null;

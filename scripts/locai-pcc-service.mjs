@@ -59,6 +59,24 @@ export const MAX_IN_FLIGHT = 2;
 const REQUEST_ID = /^[a-zA-Z0-9_:.-]{1,100}$/;
 const ROLES = new Set(['system', 'user', 'assistant', 'tool']);
 const APPLE_STATES = new Set(['below-limit', 'approaching-limit', 'limit-reached']);
+/** v6.8.8.2 Gate B: the deep seat's prompt budget, from Gate A's measurement on Ty's Mac (pcc-1 on c2f7a714): every size to
+ *  64,000 characters was accepted; first text 1.1 s at 8K, 1.7 s at 16K, 2.9 s at 32K, 5.5 s at 64K. 32K keeps it under 3 s. */
+export const PCC_PROMPT_BUDGET_CHARS = 32_000;
+/** What the page's PCC responder checks in place of Qwen's worker identity (`started` and status). */
+export const PCC_IDENTITY = Object.freeze({ id: 'apple-private-cloud-compute', configSha256: 'fm-serve', runtime: 'fm-serve', runtimeVersion: 'macos-27', fixture: false });
+/** Fit Qwen-shaped messages to the budget: the system message and the last (Ty's turn) always stay; the oldest of the turns
+ *  between go first. Pure. Returns null when even those two are over the budget. */
+export function fitMessages(messages, budget = PCC_PROMPT_BUDGET_CHARS) {
+  const size = (ms) => ms.reduce((n, m) => n + m.content.length, 0);
+  if (!messages.length) return null;
+  const head = messages[0].role === 'system' ? [messages[0]] : [], last = messages.at(-1), middle = messages.slice(head.length, -1);
+  let kept = middle.slice(), dropped = 0;
+  while (kept.length && size([...head, ...kept, last]) > budget) { kept.shift(); dropped++; }
+  // A lone assistant turn left at the front has lost the question it answered: it goes too.
+  while (kept.length && kept[0].role === 'assistant') { kept.shift(); dropped++; }
+  const out = [...head, ...kept, last];
+  return size(out) > budget ? null : { messages: out, dropped, chars: size(out) };
+}
 /** Purposes a call may name (they label receipts and the usage log; nothing else). */
 const PURPOSES = new Set(['turn', 'escalation', 'probe', 'checkup', 'sleep', 'test']);
 
@@ -533,6 +551,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
       json(200, { ok: true, row: await logUsage({ at: now(), ok: body.ok, httpStatus: Number.isInteger(body.httpStatus) ? body.httpStatus : null, via: 'shortcut', purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn' }) });
       return true;
     }
+    if (url.pathname === '/tai/pcc/generate') return generate(body, json, res);
     if (url.pathname !== '/tai/pcc/chat') { json(404, { error: 'Unknown private-cloud route.' }); return true; }
     if (typeof body?.requestId !== 'string' || !REQUEST_ID.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
     if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
@@ -546,6 +565,37 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
       purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name) => send({ type: 'tool-call', name }) });
     res.off('close', gone);
     send(receipt.ok ? { type: 'done', receipt } : { type: 'error', code: receipt.error?.code ?? 'error', message: receipt.error?.body ?? '', receipt });
+    if (!res.destroyed && !res.writableEnded) res.end();
+    return true;
+  }
+
+  /** v6.8.8.2 Gate B: the deep seat's call. The page's PCC responder is Qwen's own (the same persona, capability list,
+   *  note, memory, history, turn note, web passages), so this speaks the Qwen worker's stream: started, text, metrics,
+   *  completed, or error / cancelled, each with the requestId. Text is never stored; the receipt and usage log are chat()'s. */
+  async function generate(body, json, res) {
+    if (typeof body?.requestId !== 'string' || !REQUEST_ID.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
+    if (typeof body.supersedes === 'string') inFlight.get(body.supersedes)?.abort();
+    if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
+    const clean = cleanMessages(body.messages);
+    if (!clean) { json(422, { error: 'messages must be 1–80 {role, content}.', code: 'bad-request' }); return true; }
+    const fit = fitMessages(clean.messages);
+    if (!fit) { json(413, { error: `The prompt is over the private cloud's ${PCC_PROMPT_BUDGET_CHARS.toLocaleString('en-US')}-character budget even without earlier turns.`, code: 'too-long' }); return true; }
+    if (state !== 'ready') { json(503, { error: reason ?? `fm serve is ${state}.`, code: 'not-running' }); return true; }
+    if (pccCheck.available === false) { json(503, { error: "Apple's private cloud is not available to fm serve here.", code: 'pcc-unavailable' }); return true; }
+    const requestId = body.requestId, maxTokens = Number.isInteger(body.maxTokens) && body.maxTokens > 0 ? Math.min(body.maxTokens, 4096) : 512;
+    const temperature = typeof body.temperature === 'number' ? body.temperature : undefined;
+    const ctl = new AbortController();
+    const gone = () => { if (!res.writableEnded) ctl.abort(); };
+    res.on('close', gone);
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
+    const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify({ requestId, ...o }) + '\n'); };
+    send({ type: 'started', identity: PCC_IDENTITY, sampling: { temperature: temperature ?? 0.7, topP: typeof body.topP === 'number' ? body.topP : 1, maxTokens }, droppedTurns: fit.dropped, promptChars: fit.chars });
+    const { receipt } = await chat({ messages: fit.messages, model: 'pcc', maxTokens, temperature, signal: ctl.signal, purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn', requestId, onText: (text) => send({ type: 'text', text }) });
+    res.off('close', gone);
+    send({ type: 'metrics', firstTextMs: receipt.firstTextMs, totalMs: receipt.totalMs, promptChars: receipt.promptChars, outputChars: receipt.outputChars, droppedTurns: fit.dropped, httpStatus: receipt.httpStatus });
+    if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason });
+    else if (receipt.error?.code === 'aborted') send({ type: 'cancelled' });
+    else send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus });
     if (!res.destroyed && !res.writableEnded) res.end();
     return true;
   }

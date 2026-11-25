@@ -17,6 +17,8 @@
 // (keepReady.ts). It is the SAME coordinator: prepare adds only (a) Kyutai Pocket TTS loaded with the selected voice (a plain
 // check, which loads nothing, when it is false), (b) Apple's on-device model prewarmed, and (c) a stagger between the heavy
 // parts so startup and the UI stay responsive. The guarantees above are unchanged and stated in the report.
+import { loadDeepBrain } from './brains/deepSeat';
+import { loadCloudPrefs, cloudBlockedReason } from './cloudPrefs';
 import type { TaiSessionMode } from './sessionProtocol';
 import { isQwenVoice, isPocketVoice } from './ttsPrefs';
 import { ensureVoiceWarm, checkVoiceReadiness, type VoiceReadiness } from './voiceReadiness';
@@ -40,6 +42,8 @@ export interface ReadinessDeps {
   /** Qwen: current state, and launch (loading continues on the launcher after this returns). */
   qwenStatus: () => Promise<{ state?: string; configured?: { pythonExists?: boolean; modelExists?: boolean }; lastError?: { message?: string } | null }>;
   qwenLaunch: () => Promise<void>;
+  /** v6.8.8.2 Gate B (B4): does Apple's private cloud hold the hybrid's deep seat now? Then Qwen is on demand. */
+  deepIsPcc?: () => boolean;
   appleAvailability: () => Promise<{ available: boolean; reason?: string }>;
   warmVoice: (voiceId: string) => Promise<VoiceReadiness>;
   /** v6.8.6.5 close: the voice's real state, loading nothing (a manual Check Readiness reads Pocket this way). */
@@ -57,6 +61,7 @@ const HEADERS = { 'X-LocAI-Client': 'locai-app' };
 const productionDeps = (): ReadinessDeps => ({
   nativeStatus, nativeEnsure, nativeConsent,
   qwenStatus: async () => { const r = await fetch('/launcher/tai/local/status', { headers: HEADERS }); if (!r.ok) throw new Error(`Qwen status HTTP ${r.status}`); return r.json(); },
+  deepIsPcc: () => { try { const p = loadCloudPrefs(); return loadDeepBrain() === 'pcc' && p.appleCloud && !cloudBlockedReason(p); } catch { return false; } },
   qwenLaunch: async () => { const r = await fetch('/launcher/tai/local/launch', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}' }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(String(b.error ?? `Qwen launch HTTP ${r.status}`)); } },
   appleAvailability: async () => {
     const { createAppleBrain } = await import('./brains/appleBrain');   // availability only: no Apple session is opened
@@ -114,10 +119,14 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
   });
   const senses = SENSES_MODES.has(mode) ? await native('senses', 'LocAI Senses') : notNeeded('senses', 'LocAI Senses', 'This option does not use it.');
 
+  // v6.8.8.2 Gate B (B4): with Apple's private cloud in the hybrid's deep seat, Qwen is loaded on demand (an image turn, a
+  // fallback, Ty's choice), never held ready here, and stopped after ten minutes unused (brains/deepSeat.ts).
+  const qwenOnDemand = mode === 'qwen-apple' && (d.deepIsPcc?.() ?? false);
   const pocketVoice = VOICE_MODES.has(mode) && isPocketVoice(opts.voiceId);
-  const slotVoiceApp = claim(VOICE_MODES.has(mode)), slotVoice = claim(pocketVoice || (VOICE_MODES.has(mode) && isQwenVoice(opts.voiceId))), slotApple = claim(APPLE_MODES.has(mode)), slotQwen = claim(QWEN_MODES.has(mode));
+  const slotVoiceApp = claim(VOICE_MODES.has(mode)), slotVoice = claim(pocketVoice || (VOICE_MODES.has(mode) && isQwenVoice(opts.voiceId))), slotApple = claim(APPLE_MODES.has(mode)), slotQwen = claim(QWEN_MODES.has(mode) && !qwenOnDemand);
   const [voiceApp, qwen, apple, ttsVoice, calendar] = await Promise.all([
     VOICE_MODES.has(mode) ? staggered(slotVoiceApp, () => native('voice', 'LocAI Voice')) : Promise.resolve(notNeeded('voice-app', 'LocAI Voice', 'Text only: TIA does not speak in this option.')),
+    qwenOnDemand ? Promise.resolve(notNeeded('qwen', 'Qwen (local model)', "Loaded only when needed: Apple's private cloud answers deep turns.")) :
     QWEN_MODES.has(mode) ? staggered(slotQwen, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       const s0 = await within(d.qwenStatus(), dl.consentMs);
       if (!s0.ok) return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: s0.timeout ? 'The launcher did not answer.' : s0.error, action: 'Start LocAI with npm run dev.' };

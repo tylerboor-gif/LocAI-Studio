@@ -2,7 +2,7 @@
 
 **Status.** First slice built on Linux: the orb pill (E1) and the Mini TIA ribbon and drawer (E2). Not yet built: asking her "what's waiting?" through the typed decision (E2), "Save this" (E3), and the Help paragraphs (E4). Nothing is proven on Ty's Mac. NOT RELEASED · NOT QUALIFIED.
 
-Sandbox CI: read after the push.
+Sandbox CI on `c0f8cb48` (run 45667746258): **success**.
 
 ## What was built (`src/components/tai/TaiDelivery.tsx`, mounted by `TaiAppHost.tsx`)
 
