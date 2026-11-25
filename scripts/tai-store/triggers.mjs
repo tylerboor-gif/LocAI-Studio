@@ -175,16 +175,20 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
   }
   const busy = (t) => state.runs.some((r) => r.triggerId === t.id && (r.status === 'queued' || r.status === 'running'));
   /** v6.8.7.3 D4: a Say that could not be said aloud, or a reminder that could not run, is kept for the next conversation (when that delivery is on), with why. */
+  /** v6.8.8.2 F6: text without the quote marks that wrap all of it (straight or curly, any number of layers). Pure. */
+  const unquote = (x) => { let v = String(x ?? '').trim(); for (let i = 0; i < 3 && /^["“”'‘’]/.test(v) && /["“”'‘’]$/.test(v) && v.length > 1; i++) v = v.slice(1, -1).trim(); return v; };
   function keepSayForNext(t, r, why) {
     // v6.8.7.3 Checkpoint A (owner, question 8): "Remind me" gets the same late delivery as Say.
     const say = t.action?.kind === 'say', remind = t.action?.kind === 'instruction';
     if ((!say && !remind) || !t.delivery?.nextConversation) return;
     const when = clock(r.scheduledFor ?? r.at);
+    // v6.8.8.2 F6: the automation's own text may already carry quotes ("Stretch your legs" was heard as “"Stretch your legs"”).
+    const quoted = `“${unquote(t.action.text)}”`;
     const text = say
-      ? (why === 'quiet' ? `It was your quiet time at ${when}, so I didn’t say this aloud. You asked me to say: “${t.action.text}”`
-        : `At ${when} I was due to say this aloud, but LocAI wasn’t running then. You asked me to say: “${t.action.text}”`)
-      : (why === 'quiet' ? `It was your quiet time at ${when}, so I held this reminder: “${t.action.text}”`
-        : `At ${when} I was due to remind you, but LocAI wasn’t running then: “${t.action.text}”`);
+      ? (why === 'quiet' ? `It was your quiet time at ${when}, so I didn’t say this aloud. You asked me to say: ${quoted}`
+        : `At ${when} I was due to say this aloud, but LocAI wasn’t running then. You asked me to say: ${quoted}`)
+      : (why === 'quiet' ? `It was your quiet time at ${when}, so I held this reminder: ${quoted}`
+        : `At ${when} I was due to remind you, but LocAI wasn’t running then: ${quoted}`);
     for (const n of state.notices) if (n.channel === 'next' && n.triggerId === t.id && !n.consumedAt) n.consumedAt = now();
     state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: t.id, name: t.name, at: now(), kind: 'reminder', expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline: text.slice(0, 280), text });
     if (state.notices.length > MAX_NOTICES) state.notices.length = MAX_NOTICES;

@@ -53,9 +53,11 @@ import { modelConfigValues, configReceipt, configId, geminiActivityDetection, ty
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
 import { withPointingAsk } from './senses/pointingAsk';
+import { sharedTurnRouter } from './router/router';
 import { withMacSense } from './standing/macTurn';
 /** The desk's own first step, then (Desk Lab off) the one clarifying question for a pointing question with nothing to point at. */
-const deskFirstThenAsk = <T extends import('./responder').TaiResponder>(r: T): T => withDeskFirst(withPointingAsk(r));
+// v6.8.8.2 F3: the pointing ask is given the turn's shared routing decision (createTaiController below).
+const deskFirstThenAskWith = (decide?: import('./senses/pointingAsk').PointingAskDeps['decide']) => <T extends import('./responder').TaiResponder>(r: T): T => withDeskFirst(withPointingAsk(r, decide ? { decide } : {}));
 import { withJobs } from './jobs/conversation';
 import { fullCapabilityFacts } from './capabilities/personaFacts';
 /** v6.8.6.2 Gate G — Qwen's full persona names what LocAI can do, from the capability snapshot (switched-off and unready
@@ -75,6 +77,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   /** v6.8.5.2 — the TAI model-card settings (defaults to the saved ones). Per-turn values are read at each turn; session-bound
    *  ones (Apple guardrails, Gemini activity detection) are read when a session's adapter is created, i.e. at Start. */
   getModelConfig?: () => TaiConfigValues }) {
+  // v6.8.8.2 F3: one routing decision per turn, shared by the pointing ask and the hybrid.
+  const route = opts.route ? sharedTurnRouter(opts.route) : undefined;
+  const deskFirstThenAsk = deskFirstThenAskWith(route ? (text, context) => route(text, context, { appleReady: true }) : undefined);
   const cfg = opts.getModelConfig ?? modelConfigValues;
   const sampling = () => { const q = cfg().qwen; return { ...q, configId: configId('qwen', q) }; };
   const apple = () => cfg().apple;
@@ -106,7 +111,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()) }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
-    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route: opts.route, senses: opts.senses ?? createSenseContext(), localBrain });
+    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses: opts.senses ?? createSenseContext(), localBrain });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };

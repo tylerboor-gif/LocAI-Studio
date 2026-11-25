@@ -217,3 +217,20 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }
+
+/** v6.8.8.2 F3: one typed decision per turn, shared. The pointing ask (senses/pointingAsk.ts) asks the routing decision
+ *  before it asks Ty "What are you asking about?"; the hybrid then reuses that same decision for the same turn, words and
+ *  facts instead of asking Apple twice. Keyed by turn id, text and the decision's inputs; the last few are kept. */
+export function sharedTurnRouter(route: TurnRouter, keep = 4): TurnRouter {
+  const memo = new Map<string, Promise<RouteDecision>>();
+  return (text, context, state) => {
+    if (!context.currentTurnId) return route(text, context, state);
+    const key = JSON.stringify([context.currentTurnId, text, state.appleReady, state.deskFact ?? '', state.hub?.fact ?? '', state.hub?.jobs ?? false, state.exchange ?? null]);
+    const hit = memo.get(key);
+    if (hit) return hit;
+    const p = route(text, context, state);
+    memo.set(key, p); p.catch(() => memo.delete(key));
+    while (memo.size > keep) memo.delete(memo.keys().next().value!);
+    return p;
+  };
+}

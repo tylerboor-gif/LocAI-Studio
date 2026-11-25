@@ -676,6 +676,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         if (cloud != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
       }
       let escalationReason: string | undefined, overWindow: AppleOverWindow | null = null, appleWantsWeb = false;
+      // v6.8.8.2 F4 (below): Apple's own typed decision said this needs no fresh information.
+      const decidedNotFresh = decision.tier === 'apple-model' && decision.needsFreshInformation === false;
       if (decision.answer === 'apple' && appleReady && decision.intent === 'calendar' && appleTools.includes('calendar_read')) {
         // Gate S R1 (CAL-02): a calendar answer must come from a calendar read. Apple's reply is held (not streamed) until
         // its tool receipts show calendar_read answered ok; otherwise Qwen answers from LocAI's own governed read (or
@@ -746,7 +748,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
               }
             }
           }
-          appleWantsWeb = !simple && r.caught.kind === 'current-facts';
+          // v6.8.8.2 F4: Apple's current-facts hand-up on a turn the typed decision called not fresh is a hand-up to the
+          // deep seat, never a lookup.
+          appleWantsWeb = !simple && r.caught.kind === 'current-facts' && !decidedNotFresh;
           // v6.8.8 P1a (item 2): the current-facts reason is set below, once the lookup has run, from what it did.
           escalationReason = simple ? 'Apple replied to a simple turn with a hand-up word (it was not offered one); it was not shown or spoken, and Qwen answered.'
             : r.caught.kind === 'sentinel' ? 'Apple handed this question up (it needs more than a short answer); Qwen answered.'
@@ -772,11 +776,19 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         // The lookup's reply is the turn's: the reason goes on the record last, so it is the one the turn keeps.
         if (web != null) { context.onRoute?.({ escalationReason } as import('../sessionProtocol').TaiTurnRoute); dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
-      const taken = headStart; headStart = null;
+      /* v6.8.8.2 F4 (Ty's tai-mwwhxzon-sfv0w7: "What do you think about the SM7B for recording vocals?"). The rule that
+         sent an opinion question to the web: v6.8.8 U4's typed hand-up. The deep seat was offered the hand-up line on every
+         turn LocAI could look up, used it, and LocAI ran the lookup although Apple's typed decision had said
+         needs_fresh_information false. The typed decision's fresh-information call now decides: when Apple's own decision
+         said not fresh, the deep seat is not offered the hand-up, and a head start begun with it is not kept (nothing of
+         it was shown or spoken). A turn without a typed decision (rules, a late or failed decision) is as before. */
+      let held = headStart; headStart = null;
+      if (held && held.exit && decidedNotFresh) { held.drop(); held = null; context.onRoute?.({ headStart: 'dropped' } as import('../sessionProtocol').TaiTurnRoute); }
+      const taken = held;
       if (taken) context.onRoute?.({ answeredBy: 'qwen', headStart: 'adopted' });
       // v6.8.8 U4: Qwen is given the typed hand-up only on a turn LocAI could still look up: never one with a picture, a
       // calendar or host read, or one whose lookup already came back empty. A head start carries what it was started with.
-      const qwenExit = taken ? taken.exit : canLookUp && !webAsked && !calendarAsk && decision.intent !== 'look' && decision.intent !== 'calendar';
+      const qwenExit = taken ? taken.exit : canLookUp && !webAsked && !calendarAsk && !decidedNotFresh && decision.intent !== 'look' && decision.intent !== 'calendar';
       const qwenContext = taken ? null : withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
       const askQwen = (onText?: (d: string) => void): Promise<string> => taken ? taken.adopt(onText) : qwen.respond(text, { ...qwenContext!, ...(qwenExit ? { currentFactsExit: true } : {}), ...(onText ? { onText } : {}) });
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';

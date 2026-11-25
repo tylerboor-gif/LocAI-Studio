@@ -280,6 +280,8 @@ export interface TaiTurnRoute {
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
    *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
   host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number };
+  /** v6.8.8.2 F5: Apple wrote one line while the lookup ran (said before the answer; LocAI's own text by the host mark). */
+  lookupBridge?: true;
   /** v6.8.6.4 close (R64-04): the host quoted mail in this reply. The reducer marks the turn `mailDerived` (Gate 4c: restricted to this Mac). */
   mailDerived?: boolean;
   /** v6.8.6.5 Gate 4c: private sources the host read for this reply. */
