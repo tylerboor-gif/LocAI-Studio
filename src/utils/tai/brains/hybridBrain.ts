@@ -748,9 +748,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
               }
             }
           }
-          // v6.8.8.2 F4: Apple's current-facts hand-up on a turn the typed decision called not fresh is a hand-up to the
-          // deep seat, never a lookup.
-          appleWantsWeb = !simple && r.caught.kind === 'current-facts' && !decidedNotFresh;
+          // v6.8.8.2 F4 is the deep seat's (below). Apple's own hand-up stays as v6.8.8 made it: the small model saying it
+          // lacks the facts (and the way "go ahead" after her offer reaches the web, P1a and the v6.8.8 close F2).
+          appleWantsWeb = !simple && r.caught.kind === 'current-facts';
           // v6.8.8 P1a (item 2): the current-facts reason is set below, once the lookup has run, from what it did.
           escalationReason = simple ? 'Apple replied to a simple turn with a hand-up word (it was not offered one); it was not shown or spoken, and Qwen answered.'
             : r.caught.kind === 'sentinel' ? 'Apple handed this question up (it needs more than a short answer); Qwen answered.'

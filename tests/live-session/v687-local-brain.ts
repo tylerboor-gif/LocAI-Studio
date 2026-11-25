@@ -82,7 +82,7 @@ await provesAsync({ ...C, id: 'v687.local_brain.qwen_conditions_are_stated', sou
   // An image turn: Apple's model cannot take it, so LocAI's look rule sends it to Qwen in every position.
   const img = await ready(rig({ preference: 'apple-first', windowBasis: REPORTED }));
   const i = await img.ask('Look at my screen and tell me what is wrong.');
-  assert.equal(i.out, 'qwen reply'); assert.equal(i.appleCalled, false); assert.equal(i.receipt.intent, 'look'); assert.match(i.receipt.reason!, /Apple Intelligence cannot/);
+  assert.equal(i.out, 'qwen reply'); assert.equal(i.appleCalled, false); assert.equal(i.receipt.intent, 'look'); assert.match(i.receipt.reason!, /the deep seat looks/);   // v6.8.8.2 B6: a picture goes to the deep seat (private cloud or Apple on device; Qwen when chosen)
   // The owner asked for Qwen for this turn.
   const asked = await img.ask('Ask Qwen what a suspension bridge is.');
   assert.equal(asked.out, 'qwen reply'); assert.match(asked.receipt.reason!, /You asked for Qwen/);

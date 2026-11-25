@@ -112,7 +112,7 @@ Ty's results on `f7101dbb`: `pcc-1` passed on the Terminal window route (real-si
 
 ### F4. Web lookups
 - **The rule that sent an opinion question to the web:** v6.8.8 U4's typed hand-up. The deep seat was offered the hand-up line on every turn LocAI could look up; the private cloud used it on "What do you think about the SM7B…" (route `handUp: {by: qwen, why: current-facts}`), and LocAI looked it up although Apple's decision said `needs_fresh_information: false`.
-- Now the typed decision decides: on a turn Apple's decision called not fresh, the deep seat is not offered the hand-up; a hand-up that still comes (a head start begun before the decision) runs no lookup, is never shown, and the deep seat is asked again without the line. Apple's own current-facts hand-up on such a turn goes to the deep seat. Fresh turns are as before.
+- Now the typed decision decides for the deep seat: on a turn Apple's decision called not fresh, the deep seat is not offered the hand-up; a hand-up that still comes (a head start begun before the decision) runs no lookup, is never shown, and the deep seat is asked again without the line. Fresh turns, and turns with no typed fresh call, are as before. Apple's own hand-up (the small model saying it lacks the facts) is unchanged: it is how "go ahead" after her offer reaches the web (v6.8.8 P1a and close F2), which the sandbox CI showed the wider rule would break. Default; question 6.
 - The web instruction: answer Ty's question as he asked it, from the pages; if they don't cover it, say so; never answer a different question from them.
 
 ### F5. Silence during lookups
@@ -132,4 +132,5 @@ New: `tests/live-session/v6882-after-b.ts`. Updated: `v6882-gate-b.ts`, `scripts
 2. The `request` field adds about 400 characters to the routing decision (about-Ty's 275 cost about 164 ms in `c1-decide`). Default: keep; `c1-decide` can measure it.
 3. Until `pcc1-image` says IMAGE_TAKEN, pictures go to Apple on device. Default: keep.
 4. The lookup bridge waits 2 s after the lookup starts. Default: keep.
+6. F4 covers the deep seat's hand-up only; Apple's own hand-up still runs a lookup when the decision said not fresh (it carries "go ahead" after her offer). Default: keep.
 5. "Think harder" in Apple Intelligence or Qwen alone no longer reaches the private cloud (the Shortcut is off the turn path; the deep brain is Qwen + Apple's). Default: accepted.
