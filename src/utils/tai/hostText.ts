@@ -6,19 +6,19 @@
 // every summary made from the saved transcript (memory/observer.ts → the noticer's episode → the handover note), gave the
 // reminder to the model as part of what was said. Nothing marked it as LocAI's own.
 // Now the stored turn carries the mark (`route.host`, kept with the transcript), and every history path reads a turn
-// through `modelText`: Apple's catch-up and the follow-up exchange (appleBrain.ts deliveredText), Qwen's history
+// through `modelTurn`: Apple's catch-up and the follow-up exchange (appleBrain.ts deliveredText), Qwen's history
 // (qwenResponder.ts), the cloud prompt (cloudPrompt.ts), the carried thread (thread.ts), and the noticer, episode and
 // handover note (observer.ts reads deliveredText). It reads a mark, never the words: no phrase list.
 import type { TaiTurnV1, TaiTurnRoute } from './sessionProtocol';
 
 /** What LocAI presented on an assistant turn: the whole reply, or its first `leadChars` characters (a reminder said before
  *  her answer). `kind` says what it was. */
-export interface HostText { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number }
+export type HostText = NonNullable<TaiTurnRoute['host']>;
 
 /** The route fact a presenter reports. Merged into the turn's route like any other fact. */
-export const hostFact = (host: HostText): TaiTurnRoute => ({ host } as TaiTurnRoute);
+export const hostFact = (host: HostText): TaiTurnRoute => ({ host } as TaiTurnRoute);   // no answeredBy: the reducer keeps the one reported
 
-const hostOf = (t: TaiTurnV1): HostText | null => (t.role === 'assistant' ? ((t.route as (TaiTurnRoute & { host?: HostText }) | undefined)?.host ?? null) : null);
+const hostOf = (t: TaiTurnV1): HostText | null => (t.role === 'assistant' ? t.route?.host ?? null : null);
 export const isHostOnly = (t: TaiTurnV1): boolean => hostOf(t)?.whole === true;
 
 /** An assistant turn's text with what LocAI presented taken out (the same for generated and heard text). */

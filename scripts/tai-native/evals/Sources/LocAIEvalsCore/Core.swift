@@ -122,7 +122,12 @@ public struct AppleSubject: EvalSubject {
         let sessionMs = nowMs() - opened
         let options = GenerationOptions(maximumResponseTokens: ANSWER_MAX_TOKENS)
         // Earlier turns of a scripted conversation go through the same session, so the model keeps its own history.
-        for t in turns { _ = try? await session.respond(to: t, options: options) }
+        // v6.8.8.2 Gate C (C8c). Cause ("Keeps track of a long conversation": about 80 s of set-up for 5 answers under 1.1 s
+        // each): every scripted earlier turn was answered in full (up to ANSWER_MAX_TOKENS) only to put it in the session's
+        // transcript. What is measured is whether the earlier user turns are kept; Qwen's side answers them with a fixed
+        // "Okay." So the set-up replies are capped at 16 tokens; the measured answer is unchanged.
+        let setUp = GenerationOptions(maximumResponseTokens: 16)
+        for t in turns { _ = try? await session.respond(to: t, options: setUp) }
         let started = nowMs()
         var first: Double?
         var text = ""

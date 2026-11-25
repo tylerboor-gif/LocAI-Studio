@@ -90,7 +90,10 @@ async function qwenInstructionsForEvals(): Promise<{ label: 'production-new'; te
 }
 export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full' }) => {
   const appleLightInstructions = await appleLightForEvals();
-  const qwenInstructions = o.subjects?.includes('pcc') ? await qwenInstructionsForEvals() : undefined;
+  // v6.8.8.2 Gate C (C8b): every check-up runs Qwen (and the private cloud) under her real instructions, as her turns do;
+  // before, the app's check-up gave Qwen the short stand-in and only the probe's runs gave the real ones (each result's
+  // `instructions` says which).
+  const qwenInstructions = o.subjects?.some(s => s === 'qwen' || s === 'pcc') ? await qwenInstructionsForEvals() : undefined;
   return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(appleLightInstructions ? { appleLightInstructions } : {}), ...(qwenInstructions ? { qwenInstructions } : {}) });
 };
 export const evalsProgress = (runId: string) => get<EvalProgress>(`/tai/evals/progress?runId=${encodeURIComponent(runId)}`);

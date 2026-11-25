@@ -5,7 +5,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createJobQueue, JobBusy, JobCancelled, JobReleased, IDLE_AFTER_TURN_MS, LONG_QUIET_MS, MAX_PAUSES, PAUSED_FOR_TURN, type Job, type JobQueue } from '../../src/utils/tai/jobs/queue';
-import { withJobs, replacePromise, mayOpenPromise, deliverJob, deliveryLine, startDetachedJob, startJobDelivery, jobStats, resetJobStatsForTests, NEVER_MIND, ASKS_ABOUT_JOB, PROMISE, NO_PROMISE_LINE } from '../../src/utils/tai/jobs/conversation';
+import { withJobs, deliverJob, deliveryLine, startDetachedJob, startJobDelivery, jobStats, resetJobStatsForTests, NEVER_MIND, ASKS_ABOUT_JOB, PROMISE } from '../../src/utils/tai/jobs/conversation';
 import { asTurnJob, busyLine } from '../../src/utils/tai/jobs/inTurn';
 import { scheduleHandoverNote } from '../../src/utils/tai/memory/handoverNote';
 import { setActionState } from '../../src/utils/tai/capabilities/actionState';
@@ -153,24 +153,26 @@ await provesAsync({ ...C, id: 'v6874.d4.a_question_about_a_running_job_and_keepi
   w.release();
 });
 
-await provesAsync({ ...C, id: 'v6874.d4.no_empty_promises', sourceRef: 'jobs/conversation.withJobs → PROMISE, turnMadeSomething, replacePromise' }, async () => {
+await provesAsync({ ...C, id: 'v6874.d4.no_empty_promises', sourceRef: 'jobs/conversation.withJobs → PROMISE, turnMadeSomething (v6.8.8.2 C7: record only)' }, async () => {
   for (const s of ["I'll get back to you on that.", 'I will let you know when it changes.', "I'll remind you tomorrow.", 'Let me keep an eye on it.', 'I’ll tell you when it’s ready.']) assert.ok(PROMISE.test(s), s);
   for (const s of ["I'll explain.", 'Let me think about that.', 'I will say it plainly: no.', "I'll start with the chords."]) assert.ok(!PROMISE.test(s), s);
-  assert.ok(mayOpenPromise('I') && mayOpenPromise("I'll get") && mayOpenPromise('Let me') && !mayOpenPromise('The ferry') && !mayOpenPromise('It leaves'));
-  assert.deepEqual(replacePromise("The ferry leaves at nine. I'll let you know if that changes."), { text: `The ferry leaves at nine. ${NO_PROMISE_LINE}`, caught: true });
   const { q } = fixture(); resetJobStatsForTests();
   const reply = (deltas: string[]): TaiResponder => ({ source: 'qwen-apple', label: 'x', streaming: true, respond: async (_t, c) => { for (const d of deltas) c.onText?.(d); return deltas.join(''); } }) as TaiResponder;
-  const run = async (deltas: string[], id: string) => { const shown: string[] = []; const out = await withJobs(reply(deltas), { queue: q }).respond('q', { turnIndex: 1, currentTurnId: id, sessionId: 's', onText: d => { shown.push(d); } }); return { out, shown: shown.join('') }; };
-  // A promise with nothing behind it: replaced, in what is shown and spoken as well as in the reply.
+  const run = async (deltas: string[], id: string) => { const shown: string[] = [], routes: Array<Record<string, unknown>> = [];
+    const out = await withJobs(reply(deltas), { queue: q }).respond('q', { turnIndex: 1, currentTurnId: id, sessionId: 's', onText: d => { shown.push(d); }, onRoute: (r: never) => routes.push(r) } as TaiResponderContext);
+    return { out, shown: shown.join(''), routes }; };
+  // A promise with nothing behind it: her words stand as written, shown and spoken too; the route records it.
+  const words = "The ferry leaves at nine. I'll let you know if that changes.";
   const a = await run(['The ferry ', 'leaves at nine. ', "I'll ", 'let you know ', 'if that changes.'], 'p1');
-  assert.equal(a.out, `The ferry leaves at nine. ${NO_PROMISE_LINE}`);
-  assert.equal(a.shown, a.out, 'nothing of the promise was shown or spoken');
-  // The same words when the turn made an action: they stand.
+  assert.equal(a.out, words); assert.equal(a.shown, words, 'shown and spoken unchanged');
+  assert.ok(a.routes.some(r => r.promiseUnbacked === true), 'recorded on the route');
+  assert.ok(!a.routes.some(r => r.promiseReplaced), 'nothing says it was replaced');
+  // The same words when the turn made an action: they stand, and nothing is recorded.
   setActionState({ turnId: 'p2', capabilityId: 'trigger.create', title: 'Add an automation', state: 'unknown', activityId: 'act-x1234', detail: 'checking' });
   const b = await run(['The ferry leaves at nine. ', "I'll let you know if that changes."], 'p2');
-  assert.equal(b.out, "The ferry leaves at nine. I'll let you know if that changes.");
-  assert.equal(b.shown, b.out);
-  // An ordinary sentence that opens like a promise is passed along whole, once it is complete.
+  assert.equal(b.out, words); assert.equal(b.shown, words);
+  assert.ok(!b.routes.some(r => r.promiseUnbacked), 'a backed promise is not recorded as unbacked');
+  // An ordinary sentence that opens like a promise is passed along whole.
   const c = await run(["I'll ", 'explain it ', 'simply. ', 'Boats float.'], 'p3');
   assert.deepEqual([c.out, c.shown], ["I'll explain it simply. Boats float.", "I'll explain it simply. Boats float."]);
   assert.deepEqual([jobStats.promisesCaught, jobStats.promisesBacked], [1, 1], 'counted for the receipt');

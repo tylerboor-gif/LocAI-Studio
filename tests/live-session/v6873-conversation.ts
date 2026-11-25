@@ -66,7 +66,7 @@ function rig(o: RigOpts = {}) {
   const route = createTypedRouter({ record: () => undefined, rules: async () => ({ rules: [], thresholds: {}, changes: [] }) as never,
     decide: async (text) => { decided.push(text); if (o.decideMs) await sleep(o.decideMs); return { values: o.decide ? o.decide(text) : LIGHT, ms: o.decideMs ?? 1 }; } });
   const hybrid = createHybridBrain({ qwen, apple: appleBrain, route, assists: false, ...(o.policy === null ? {} : { localBrain: () => o.policy ?? AUTO27 }),
-    ...(o.holdMs != null ? { decisionHoldMs: o.holdMs } : {}) });
+    ...(o.holdMs != null ? { decisionHoldMs: o.holdMs, lateDecisionCapMs: o.holdMs } : {}) });   // v6.8.8.2 C1: no second wait here; v6882-gate-c covers it
   const prefs: CloudPrefs = { ...CLOUD_PREF_DEFAULTS, ...o.prefs };
   const quota: PccQuota = { basis: 'apple', level: 'plenty', resetAt: null, countToday: 0, at: Date.now(), ...o.quota };
   const brain = withCloudLanes(hybrid, { prefs: () => prefs, quota: async () => quota, readinessTtlMs: 0, bridgeDelayMs: 60_000,

@@ -21,6 +21,7 @@ import { noteAppleContextTokens, estimateAppleRequest } from '../appleContext';
 import { sliceChars } from '../context/budget';
 import { packContextExact } from '../context/appleCounts';
 import { nowLine, shortNowLine } from '../now';
+import { modelTurn } from '../hostText';
 import { ABOUT_TY_TURN_LINE, APPLE_EXIT_LINE, CONTINUED_TURN_LINE } from '../router/conversation';
 import { PERSONA_RECORD } from '../personaRecord';
 import { ownSpeakerLabel, withoutOwnSpeakerLabel } from '../speakable';
@@ -141,7 +142,10 @@ export interface AppleSeen { ids: Set<string>; ownReplyAfter: string | null }
 export const APPLE_CATCH_UP = Object.freeze({ maxTurns: 8, get maxChars() { return sliceChars('apple', 'history'); } });
 /** v6.8.6.5 Gate 4a (R64-01): the most the summarizer is given. Callers pack whole turns under it and claim only those. */
 export const APPLE_SUMMARY_MAX_CHARS = 20_000;
-export function deliveredText(t: TaiTurnV1): string {
+/** What a turn delivered, as a model may read it. v6.8.8.2 Gate C (C2): LocAI's own host text is left out (hostText.ts):
+ *  Apple's catch-up, the follow-up exchange and the noticer (memory/observer.ts) all read turns through here. */
+export function deliveredText(turn: TaiTurnV1): string {
+  const t = modelTurn(turn);
   if (t.role === 'user') return t.status === 'final' ? t.text : '';
   if (t.delivery === 'cancelled' || t.delivery === 'interrupted') return t.heardText ? `${t.heardText} [interrupted]` : '';
   return t.generatedText;
@@ -207,11 +211,13 @@ export function markAppleSupplied(seen: AppleSeen, c: Pick<AppleCatchUp, 'suppli
 export function isLightTurn(context: TaiResponderContext): boolean {
   return (context as { light?: boolean }).light === true && (context.toolScope ?? context.toolFocus) !== 'calendar';
 }
-const TIME_WORDS = /\b(?:today|tonight|tomorrow|yesterday|date|dates|day|days|week|weekend|month|year|years|time|clock|o'?clock|now|morning|afternoon|evening|ago|age|old|birthday|until|since|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:19|20)\d\d\b/i;
-/** v6.8.7.4 Gate 1: a light turn's clock line. Only when Ty's words touch a date or time (round 2 R.2: a date line on
- *  every simple turn made Apple open "12 plus 30" with date commentary), and then short: the date, the time, whose clock. */
-export function lightDateLine(userText: string, d: Date = new Date()): string {
-  if (!TIME_WORDS.test(userText)) return '';
+/** v6.8.7.4 Gate 1: a light turn's clock line, short: the date, the time, whose clock.
+ *  v6.8.8.2 Gate C (C1): on every light turn. Cause: it was sent only when Ty's words matched a list of time words
+ *  (TIME_WORDS), so "When do the Pittsburgh Steelers play next?" (turn apple-r1-aa4rci, 11-24) reached Apple with no date
+ *  and Apple invented "Sunday, September 21, 2025". A word list cannot know which questions depend on today; every
+ *  answering path now gets today's date (the short line, so a sum is not opened with date commentary). `userText` is kept
+ *  for callers; it no longer decides. */
+export function lightDateLine(_userText: string, d: Date = new Date()): string {
   return shortNowLine(d);   // v6.8.7.4 D2 (audit D21): one date helper (now.ts), two lengths
 }
 
@@ -428,7 +434,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       const exitInInstructions = linesInInstructions && !!context.appleExit;
       const prompt = isLight
         ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, aboutTy: !!context.aboutTy && !linesInInstructions, appleExit: !!context.appleExit && !exitInInstructions }, userText)
-        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.aboutTy ? `${ABOUT_TY_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}Ty says: ${userText}`;
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? `${shortNowLine()}\n\n` : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.aboutTy ? `${ABOUT_TY_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}Ty says: ${userText}`;
       const requestBudget = estimateAppleRequest({ prompt, instructions: linesInInstructions ? `${instructions}\n\n${turnLines.join('\n\n')}` : instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.

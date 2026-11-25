@@ -51,7 +51,16 @@ import { queueDecisionRecord } from './telemetry/client';
  *  browser's cap still ran from the first close, answered the half sentence, and the reopened turn's close then revised
  *  a reply that had not sounded yet: restarted, the first reply cancelled. Now a reopen, a new word of the turn or a
  *  further provisional close starts the bound again: it fires only after this long with nothing new from LocAI Voice. */
-export const PROVISIONAL_SETTLE_CAP_MS = 6000;
+/* v6.8.8.2 Gate C (C6, F10). Named step (17 turns since 11-20, median 5.4 s): LocAI Voice closes a turn after 1,600 ms with
+   no new result (partialCloseMs) while the recognizer's words are still volatile, then holds it for the recognizer's own
+   final, up to lateFinalWindowMs (4,000) from its latest close, restarted by each reopen (BargeIn.swift closeTurn,
+   absorbLateResult, settleClosed). Nothing waits on that final but this page: the decision and recall already begin on
+   the stable partial (floor/earlyStart.ts), and a final with the same words changes nothing. The reopen it guards is
+   still needed (a sentence that goes on after a pause), but this bound restarts at every new word, reopen or close, so
+   it fires only after this long with nothing new from LocAI Voice. It is now 1,400 ms (was 6,000; not 1,500, which a test stand-in would confuse with the build poll): a turn whose words
+   have been still for 1.6 s and then 1.4 s more is answered. A later final with the same words is absorbed; more words
+   take the late-revision path (restarted while nothing was heard, else a turn of their own that continues this one). */
+export const PROVISIONAL_SETTLE_CAP_MS = 1400;
 /** v6.8.8 Gate A item 7 (A): how soon after her reply stops playing a turn may BEGIN and still be judged as that reply
  *  heard back (echo cancellation off). Judged on when the turn's first words reached LocAI (its first partial, held or
  *  not), never on its close: a long echo closes late. Ty's check: her reply came back as his turn 1.6 s after it ended;

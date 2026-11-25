@@ -74,7 +74,7 @@ function rig(o: RigOptions = {}) {
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
     respond: async (t: string, c: Ctx) => { asked.qwen.push({ text: t, ctx: c }); events.push('qwen-asked'); const a = o.qwen ? o.qwen(t) : QWEN_SAID; c.onText?.(a); events.push('qwen-wrote'); return a; } };
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
-    hub: null, localBrain: AUTO, qwenHeadStart: () => o.headStart === true, assists: false, ...(o.holdMs != null ? { decisionHoldMs: o.holdMs } : {}) });
+    hub: null, localBrain: AUTO, qwenHeadStart: () => o.headStart === true, assists: false, ...(o.holdMs != null ? { decisionHoldMs: o.holdMs, lateDecisionCapMs: o.holdMs } : {}) });   // v6.8.8.2 C1: no second wait here; v6882-gate-c covers it
   const history: TaiTurnV1[] = []; let n = 0;
   const ask = async (text: string, extra: Partial<Ctx> = {}, delivery: string = 'heard') => {
     const id = `u${++n}`, at = n * 1000, routes: Array<Record<string, unknown>> = [], heard: string[] = [];

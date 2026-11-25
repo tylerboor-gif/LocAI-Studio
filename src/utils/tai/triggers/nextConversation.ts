@@ -3,6 +3,7 @@
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type TriggerNotice } from './client';
+import { hostFact, modelHistory } from '../hostText';
 const GREETING = /^\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\b[\s,!.]*(?:tai\b)?|tai)[\s,!.?]*$/i;
 const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the rest| more)?|the rest|what else|read (?:it|the rest)|more)\b[\s,!.?]*(?:please)?[\s!.?]*$/i;
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
@@ -48,8 +49,12 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
     if (context.onDelivery) context.onDelivery(text, delivered);
     else delivered('text-shown'); // direct text responder (no audio transport)
   }
+  /* v6.8.8.2 Gate C (C2): the stored turn says this text is LocAI's (route.host), so no later history path (another
+     conversation's carried turns, Apple's catch-up, Qwen's history, the cloud prompt, the noticer and the handover note)
+     gives it to a model as something said. `presentedTexts` alone lived in this responder's memory and ended with it. */
+  const kindOf = (n: TriggerNotice): 'brief' | 'status' | 'reminder' => (brief(n) ? 'brief' : status(n) ? 'status' : 'reminder');
   const say = (n: TriggerNotice, text: string, context: TaiResponderContext) => {
-    present(n, text, context); context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'A prepared automation notice (host rule; no inference).' }); context.onText?.(text); return text;
+    present(n, text, context); context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'A prepared automation notice (host rule; no inference).', host: { kind: kindOf(n), whole: true } }); context.onText?.(text); return text;
   };
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     if (offered && REST.test(text)) { const n = offered; offered = null; return say(n, full(n), context); }
@@ -69,7 +74,7 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
     }
     // A consumed host brief must not become conversational memory for an unrelated read. Remove only known notice
     // content from this responder's own history; ordinary conversation and other memory contracts stay intact.
-    const history = context.history?.filter(t => t.role !== 'assistant' || !t.route?.reason?.includes('prepared automation notice')).map(t => {
+    const history = modelHistory(context.history).filter(t => t.role !== 'assistant' || !t.route?.reason?.includes('prepared automation notice')).map(t => {
       if (t.role !== 'assistant') return t;
       let generatedText = t.generatedText; for (const prefix of presentedTexts) if (generatedText.startsWith(prefix)) generatedText = generatedText.slice(prefix.length).trim();
       return { ...t, generatedText, heardText: generatedText ? t.heardText : '' };
@@ -77,6 +82,7 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
     if (!n || brief(n) || status(n)) return responder.respond(text, { ...context, history });
     const prefix = `${n.text}\n\n`;
     present(n, n.text, context);
+    context.onRoute?.(hostFact({ kind: kindOf(n), leadChars: prefix.length }));   // C2: the lead is LocAI's, the rest hers
     context.onText?.(prefix); // before the model runs: the reminder cannot be buried by a long answer
     const answer = await responder.respond(text, { ...context, history });
     return `${prefix}${answer}`;

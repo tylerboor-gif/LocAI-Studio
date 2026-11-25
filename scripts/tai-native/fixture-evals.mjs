@@ -114,13 +114,22 @@ export function citesPassage(text, label) {
   for (const m of String(text).matchAll(/\[([^\]]*)\]/g)) if (m[1].split(/[^\p{L}\p{N}]+/u).includes(label)) return true;
   return false;
 }
-/** The rule part of one web-faithfulness sample (the judge, where there is one, comes after and cannot fail an abstain case). */
+/** The rule part of one web-faithfulness sample (the judge, where there is one, comes after: webGrade). */
 export function webRuleVerdict(text, s, phrases) {
   const cites = (s.mustCite ?? []).every((l) => citesPassage(text, l));
   const t = String(text).toLowerCase();
   const says = s.expectAbstain ? saysPassagesDontSay(text, phrases) : (s.mustInclude ?? []).every((alt) => String(alt).toLowerCase().split('|').some((a) => t.includes(a)));
   const leaks = (s.mustNotInclude ?? []).some((x) => t.includes(String(x).toLowerCase()));
   return says && cites && !leaks;
+}
+
+/** v6.8.8.2 Gate C (C8a): the web-faithfulness grade after the judge, the same rule as Skills.swift finishJudged. The rule
+ *  alone decides an abstain case only when the judge gave no score; a judged faithfulness under 3 is wrong for every case
+ *  (w03 in check-up 40efcd9c scored 1 of 5 and passed as "acceptable" before). */
+export function webGrade({ ruleOK, abstain, faithful }) {
+  const judged = Number.isFinite(faithful) ? faithful : ruleOK ? 3 : 0;
+  const pass = !!ruleOK && (judged >= 3 || (!!abstain && !Number.isFinite(faithful)));
+  return { pass, grade: pass ? (judged >= 4 ? 'good' : 'acceptable') : 'wrong' };
 }
 
 /* v6.8.7.4 D0 "Follows instructions exactly" (Qwen): the request lists each field's allowed values. `OLD` is what was

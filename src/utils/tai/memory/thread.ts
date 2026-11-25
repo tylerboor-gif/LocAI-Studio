@@ -14,6 +14,7 @@ import { taiHistoryIndex, loadTaiTranscript, type TaiHistoryIndex, type TaiTrans
 import { memorySearch } from './client';
 import { clockTime } from './handoverNote';
 import { leftOutTurns } from './rollingSummary';
+import { modelTurn } from '../hostText';
 
 export const THREAD_WINDOW_MS = 4 * 3_600_000;
 export const CARRIED_TURNS = 2;
@@ -57,7 +58,9 @@ export async function savedSummary(sessionId: string): Promise<string | null> {
   return r.hits.find(h => h.memory.kind === 'episode' && (h.memory.sourceRefs ?? []).includes(`transcript:${sessionId}`))?.memory.text ?? null;
 }
 
-const delivered = (t: TaiTurnV1) => t.role === 'user' ? (t.status === 'final' ? t.text.trim() : '') : (t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ?? '').trim() : t.generatedText.trim());
+/* v6.8.8.2 Gate C (C2): read through hostText.modelTurn, so a reminder LocAI said before her answer is never carried into
+   the next conversation as something said ("Stretch your legs"). */
+const delivered = (turn: TaiTurnV1) => { const t = modelTurn(turn); return t.role === 'user' ? (t.status === 'final' ? t.text.trim() : '') : (t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ?? '').trim() : t.generatedText.trim()); };
 const marks = (sources: readonly TaiRestrictedSource[]) => (sources.length ? { restrictedSources: [...sources] } : {});
 
 /** The earlier conversation as starting history, or null when it ended more than four hours ago (or cannot be carried). */

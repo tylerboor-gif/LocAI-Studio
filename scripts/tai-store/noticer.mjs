@@ -82,6 +82,28 @@ export function grounding(memoryText, turnText) {
   return m.length ? m.filter(w => t.has(w)).length / m.length : 0;
 }
 
+/** v6.8.8.2 Gate C (C4, check-up case n7). Cause: grounding is a share of content words, so a proposal mostly in Ty's
+ *  words that adds one specific of the model's own ("Ty might look at some new Genelec speakers": 4 of 5 content words
+ *  his) passed at GROUNDING 0.6, and an invented brand was kept for "I might look at some new speakers at some point."
+ *  A specific is a name (a capitalised word that does not open a sentence) or a number; a proposal may carry one only
+ *  when Ty said it. Read from the words' form, never a list of words. Returns the invented specifics (lower case). */
+export function inventedSpecifics(memoryText, turnText) {
+  const said = new Set((String(turnText).toLowerCase().match(/[a-z0-9']+/g) ?? []).flatMap(w => [w, stem(w)]));
+  const out = [];
+  const re = /[A-Za-z0-9][A-Za-z0-9'-]*/g; let m;
+  const text = String(memoryText);
+  while ((m = re.exec(text))) {
+    const word = m[0], before = text.slice(0, m.index).trimEnd();
+    const opens = !before || /[.!?:"“(]$/.test(before);
+    const specific = /\d/.test(word) || (/^[A-Z]/.test(word) && !opens);
+    if (!specific) continue;
+    const parts = word.toLowerCase().split(/[-']/).filter(Boolean);
+    if (parts.every(p => STOP.has(p) || said.has(p) || said.has(stem(p)))) continue;
+    out.push(word.toLowerCase());
+  }
+  return out;
+}
+
 /** Judge one model proposal for one turn. Returns { keep: memory } or { refuse: reason }. */
 export function judgeProposal(turn, values) {
   const screen = explicitOnly(turn.text);
@@ -94,6 +116,7 @@ export function judgeProposal(turn, values) {
   if (text.length < 8 || text.length > 240) return { refuse: 'text-length' };
   if (explicitOnly(text)) return { refuse: `explicit-only:${explicitOnly(text)}` };
   if (grounding(text, turn.text) < GROUNDING) return { refuse: 'not-in-the-owners-words' };
+  if (inventedSpecifics(text, turn.text).length) return { refuse: 'invented-specific' };   // C4 (n7): a name or number Ty never said
   return { keep: { text: /^(?:ty|the (?:boss|owner))\b/i.test(text) ? text.replace(/^the (?:boss|owner)\b/i, 'Ty') : `Ty said: "${clean(turn.text).slice(0, 200)}"`, kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, turnId: turn.id } };
 }
 

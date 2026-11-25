@@ -40,7 +40,7 @@ import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY
 import { boundedExchange, type DecisionExchange } from '../router/intents';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent } from '../router/router';
-import { followsQwen, staysWithThread, completeRequest, clarifyingReply, createReplyGate, nonAnswer, DECISION_HOLD_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
+import { followsQwen, staysWithThread, completeRequest, clarifyingReply, createReplyGate, nonAnswer, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
@@ -83,6 +83,9 @@ export interface RouteDecision {
   ownThings?: boolean;
   arrangement?: RoutingArrangement;
   decisionLate?: boolean;
+  /** v6.8.8.2 Gate C (C1): the decision missed the hold and was waited for (nothing of Apple's had been shown or spoken);
+   *  how long after the hold it landed. Absent when it came within the hold, or never came within the cap. */
+  decisionWaitedMs?: number;
   /** v6.8.7.3 Desk Lab rework (D11): with the Desk Lab live, whether answering needs a picture from the desk. */
   needsDeskLook?: 'none' | 'object' | 'desk' | 'scan';
   /** v6.8.7.4 D1.1: the typed decision was begun on the partial transcript, before the turn closed. */
@@ -153,6 +156,8 @@ export interface HybridBrain extends Brain {
 export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses;
   /** v6.8.7 decision 4: TAI's local brain preference and Apple's window basis, read each turn. Absent: the typed route decides. */
   localBrain?: () => LocalBrainPolicy;
+  /** v6.8.8.2 Gate C (C1): how long a decision that missed the hold is still waited for, in all (default LATE_DECISION_CAP_MS). */
+  lateDecisionCapMs?: number;
   /** v6.8.7.3 D1: the hold for Apple's first words while the typed decision is taken (default DECISION_HOLD_MS). */
   decisionHoldMs?: number;
   /** v6.8.7.3 Desk Lab rework (D11): the desk as a sense (default: the Desk Lab's own, senses/deskSense.ts). */
@@ -489,9 +494,25 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const first = await Promise.race([routed.then(d => ({ d }), e => ({ e })), new Promise<null>(res => { timer = setTimeout(() => res(null), holdMs); })]);
         clearTimeout(timer);
         if (first && 'e' in first) { speculative.drop(); speculative = null; throw first.e; }
+        /* v6.8.8.2 Gate C (C1). Cause (turn apple-r1-aa4rci, 11-24, typed "When do the Pittsburgh Steelers play next?"):
+           the decision took 2,504 ms, 4 ms past the hold, so Apple's light answer went ahead on a placeholder with no
+           needs_fresh_information; the late decision was read only for about-Ty (B6, below), no lookup ran, and Apple
+           invented a date. Apple's answer begun alongside is held (speculateApple: nothing is shown or spoken until it
+           is adopted), so the decision is waited for a little longer, up to LATE_DECISION_CAP_MS in all, while her
+           acknowledgement covers the wait. If it lands, it decides as any decision does (a lookup, Qwen or the deep
+           seat drop the held answer); if it never lands, Apple's answer stands as before. */
+        if (!first) {
+          const capMs = Math.max(holdMs, opts.lateDecisionCapMs ?? LATE_DECISION_CAP_MS), heldAt = Date.now();
+          let t2: ReturnType<typeof setTimeout> | undefined;
+          const second = capMs > holdMs ? await Promise.race([routed.then(d => ({ d }), e => ({ e })), new Promise<null>(res => { t2 = setTimeout(() => res(null), capMs - holdMs); })]) : null;
+          clearTimeout(t2);
+          if (second && 'e' in second) { speculative.drop(); speculative = null; throw second.e; }
+          if (second) return { ...second.d, arrangement, decisionWaitedMs: Date.now() - heldAt,
+            reason: `${second.d.reason} The decision took longer than ${holdMs} ms; nothing had been shown or spoken, so it was waited for (up to ${capMs} ms in all).` };
+        }
         if (!first) lateDecision = routed;
         if (!first) return { decisionId: `held-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules', arrangement, decisionLate: true,
-          reason: `The routing decision took longer than ${holdMs} ms, so Apple Intelligence's answer went ahead; he hands the question up to Qwen if it needs more.` };
+          reason: `The routing decision took longer than ${Math.max(holdMs, opts.lateDecisionCapMs ?? LATE_DECISION_CAP_MS)} ms, so Apple Intelligence's answer went ahead; he hands the question up to Qwen if it needs more.` };
         return { ...first.d, arrangement };
       }).catch(e => { (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop(); throw e; });
       // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on

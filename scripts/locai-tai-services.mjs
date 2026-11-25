@@ -596,7 +596,28 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const deadline = appleAllowed ? (job.at ?? dueAt) + f.firstAudioMs : dueAt + bound;
     const startReceipt = () => noteReceipt(job, { purpose: 'live', ...(reused ? { prefetched: true } : {}), dueAtMs: job.info?.receipt ? dueAt - job.info.receipt.enqueuedAt : null, deadlineMs: bound, firstOfReply, ...(!firstOfReply ? { replyHeardBefore: heardInQwen } : {}), whenNotReady: f.whenNotReady });
     startReceipt(); setTimeout(startReceipt, 0);   // the receipt exists once the job's plan resolved (one tick for a fresh job)
-    while (!job.chunks.length && !job.done) { const left = deadline - now(); if (left <= 0 || !(await waitFor(left))) break; }
+    /* v6.8.8.2 Gate C (C5). Cause (Ty's 11-24 Pocket receipt: the first reply fell back to the Apple voice, "queued 1.5 s",
+       slowPhase waiting-for-worker): the limit is counted from the job's start, and at a session start the Pocket worker is
+       busy with the acknowledgment lines' warm-up (ackWarmLoop), which yields to a reply only at its next audio chunk
+       (cancelGranularity "chunk"), the slowest chunk being the first after a load. So the first reply's first sentence
+       could spend its whole limit queued behind LocAI's own background work. For the session's first reply only, the
+       limit now counts from when the worker takes the sentence, while it waits in the queue, never beyond the first
+       reply's warm wait (FIRST_REPLY_WARM_WAIT_MS from when it was due). Later sentences keep the limit as it was. */
+    const firstOfSession = isPocket && appleAllowed && firstOfReply && sessionFirstReply?.rid === rid;
+    const limitAt = () => {
+      if (!firstOfSession) return deadline;
+      const r = job.info?.receipt, cap = dueAt + FIRST_REPLY_WARM_WAIT_MS;
+      if (r?.outcome === 'queued') return Math.max(deadline, Math.min(cap, now() + f.firstAudioMs));
+      if (Number.isFinite(r?.dispatchedAt)) return Math.max(deadline, Math.min(cap, r.dispatchedAt + f.firstAudioMs));
+      return deadline;
+    };
+    while (!job.chunks.length && !job.done) {
+      const left = limitAt() - now();
+      if (left <= 0) break;
+      const woke = await waitFor(firstOfSession ? Math.min(left, 100) : left);   // the first reply re-reads the queue every 100 ms
+      if (!woke && !firstOfSession) break;
+    }
+    if (firstOfSession && job.info?.receipt?.queueWaitMs > 0) noteReceipt(job, { firstReplyQueuedMs: job.info.receipt.queueWaitMs, deadlineFrom: 'worker-start' });
     if (job.ac.signal.aborted) return;
     if (!job.chunks.length) {
       if (job.error && job.error.code === 'cancelled') return;

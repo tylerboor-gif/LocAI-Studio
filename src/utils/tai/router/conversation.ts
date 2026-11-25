@@ -16,6 +16,9 @@ export const ROUTING_ARRANGEMENTS: readonly RoutingArrangement[] = Object.freeze
    every turn and the decision was never used. When it still runs out, Apple's answer goes ahead and the record says the
    decision was late; he can still hand the question up. */
 export const DECISION_HOLD_MS = 2500;
+/** v6.8.8.2 Gate C (C1): a decision that missed the hold is still waited for, while Apple's answer begun alongside it has
+ *  been neither shown nor spoken, up to this long in all (her acknowledgement covers the wait). */
+export const LATE_DECISION_CAP_MS = 4000;
 
 /** The one exact reply Apple gives when a question is beyond a sentence or two. Never shown, never spoken. */
 export const APPLE_EXIT_SENTINEL = 'PASS_TO_QWEN';
@@ -108,7 +111,18 @@ export function clarifyingReply(reply: string): boolean {
   return s.length > 0 && reply.trim().length <= 280 && s.every(x => x.endsWith('?'));
 }
 
-export type NonAnswerKind = 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice';
+export type NonAnswerKind = 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside';
+/* v6.8.8.2 Gate C (C3). Cause (turn apple-r2-aa4rci, 11-24, typed "Give me a second."): Apple's reply was
+   "(No information available at the moment. Please check later.)". No such text is in LocAI (searched src and scripts):
+   it is Apple's own output. The turn was a late decision's placeholder (C1), so Apple answered as a light turn with its
+   own session's four retained turns (the Steelers question it had answered from nothing just before) and the hand-up
+   line, which tells it how to say a question needs current facts. It wrote a status note for a lookup instead of either
+   answering or handing up, and the gate passed it: it judged only the hand-up words, a fixed wording list and questions
+   back. A reply made only of a note in brackets is not something she says to Ty; it is now judged by its form (the
+   whole reply is one bracketed aside), not its words, as a non-answer: not shown or spoken, and the turn goes on as any
+   caught reply does. Her words are never rewritten. */
+export const isAside = (reply: string): boolean => { const r = reply.trim(); return r.length > 2 && ((r.startsWith('(') && r.endsWith(')')) || (r.startsWith('[') && r.endsWith(']'))) && !/[)\]]/.test(r.slice(1, -1)); };
+const ASIDE: NonAnswer = Object.freeze({ kind: 'aside', reason: 'wrote only a note in brackets, not an answer' });
 export interface NonAnswer { kind: NonAnswerKind; reason: string }
 const isSentinel = (reply: string) => reply.toUpperCase().replace(/[^A-Z_]/g, '') === APPLE_EXIT_SENTINEL;
 const CURRENT_FACTS: NonAnswer = Object.freeze({ kind: 'current-facts', reason: 'handed the question up: it needs current or online facts' });
@@ -124,6 +138,7 @@ export function nonAnswer(question: string, reply: string, o: { sentinel?: boole
   if (o.currentFacts && asksForWeb(r)) return CURRENT_FACTS;
   if (o.sentinel && (isSentinel(r) || r.toUpperCase().includes(APPLE_EXIT_SENTINEL))) return { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' };
   if (o.only === 'hand-ups') return null;
+  if (isAside(r)) return ASIDE;
   const complete = completeRequest(question);
   if (NON_ANSWER_WORDING.test(norm(sentences(r).slice(0, 2).join(' '))) && (complete || o.previousWasClarifying)) return { kind: 'wording', reason: 'said it could not answer or did not understand a complete question' };
   if (clarifyingReply(r)) {
@@ -158,6 +173,11 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; curre
       if (APPLE_EXIT_SENTINEL.startsWith(letters) && h.length <= APPLE_EXIT_SENTINEL.length + 4) return;   // may still become the sentinel
     }
     if (o.only === 'hand-ups') { release(); return; }
+    // C3: a reply that opens a bracket is held while it could still be only a bracketed note (judged at its end).
+    if ((h.startsWith('(') || h.startsWith('[')) && h.length < GATE_MAX_HOLD_CHARS) {
+      const close = h.startsWith('(') ? ')' : ']', at = h.indexOf(close);
+      if (at < 0 || !h.slice(at + 1).trim()) return;
+    }
     const s = sentences(h), firstDone = s.length > 1 || /[.!?]\s*$/.test(h);
     if (!firstDone && h.length < GATE_MAX_HOLD_CHARS) return;
     if ((complete || o.previousWasClarifying) && NON_ANSWER_WORDING.test(norm(s.slice(0, 2).join(' ')))) { caught = { kind: 'wording', reason: 'said it could not answer or did not understand a complete question' }; return; }

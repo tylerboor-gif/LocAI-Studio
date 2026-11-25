@@ -8,6 +8,7 @@ import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine, HANDOVER_
 import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
+import { modelHistory } from './hostText';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
 export { qwenSystemLayers, qwenSystemPrefix, type QwenPromptInputs } from './qwenPrompt';
@@ -77,7 +78,7 @@ export const interruptedNote = (heardText: string | undefined) => `[TIA's previo
 function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): { messages: Message[]; ids: string[]; trailingNote: string | null } {
   const messages: Message[] = [], ids: string[] = [];
   let note: string | null = null;
-  for (const t of turns) {
+  for (const t of modelHistory(turns)) {   // v6.8.8.2 Gate C (C2): LocAI's own host text is never Qwen's history
     if (t.id === currentTurnId) continue;
     if (t.role === 'user' && t.status === 'final') { messages.push({ role: 'user', content: note ? `${note}\n\n${t.text}` : t.text }); ids.push(t.id); note = null; }
     if (t.role === 'assistant' && t.generatedText) {

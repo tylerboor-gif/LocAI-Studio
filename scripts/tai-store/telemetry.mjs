@@ -49,6 +49,9 @@ const MIGRATIONS = [
 ];
 /** v6.8.7.2 D10: the bench table's kinds. `evaluation` is a check-up run (Apple's Evaluations or LocAI's own checker). */
 export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation']);
+/** v6.8.8.2 Gate C (C8d): the Desk Lab's record suites, listed once per session in the unfiltered bench list. */
+export const DESK_SUITES = Object.freeze(['hands-workspace', 'hands-native']);
+export const DESK_SESSIONS_LISTED = 20;
 // v6.8.7.4 D0: `desk-lab` is one reading every five seconds while the Desk Lab runs (with its analysis rate).
 const SAMPLE_SOURCES = new Set(['turn', 'evaluation', 'probe', 'desk-lab']);
 const PRESSURES = new Set(['normal', 'warning', 'critical', 'unknown']);
@@ -310,9 +313,24 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   const benchByKind = ({ kind, since = 0, limit = 200 }) => db.prepare('SELECT json FROM bench WHERE kind = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(kind, Number(since) || 0, Math.min(1000, limit)).map((r) => JSON.parse(r.json));
   // `since` (v6.8.7.3 desk probes): one suite's rows from a moment on, so a probe can count what the owner did during a
   // whole stage (a row a second adds up to more than 500 in a few minutes).
-  const bench = ({ suite = null, limit = 50, since = 0 } = {}) => (suite
-    ? db.prepare('SELECT json FROM bench WHERE suite_id = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(suite, Number(since) || 0, Math.min(Number(since) > 0 ? 5000 : 500, limit))
-    : db.prepare('SELECT json FROM bench ORDER BY at DESC LIMIT ?').all(Math.min(500, limit))).map((r) => JSON.parse(r.json));
+  /* v6.8.8.2 Gate C (C8d). Cause (about 470 of the last 500 rows on Ty's Mac): the unfiltered list was the newest rows of
+     every kind, and the Desk Lab's own records (suites hands-workspace and hands-native: a sample batch every ten seconds
+     and each desk event, hands/events.ts) pushed check-ups and other runs out of it. The unfiltered list now counts its cap
+     on the other rows only, and shows each Desk Lab session (run) once, by its latest row. Asking for a suite by name
+     (the probes do) is unchanged. */
+  const bench = ({ suite = null, limit = 50, since = 0 } = {}) => {
+    if (suite) return db.prepare('SELECT json FROM bench WHERE suite_id = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(suite, Number(since) || 0, Math.min(Number(since) > 0 ? 5000 : 500, limit)).map((r) => JSON.parse(r.json));
+    const cap = Math.min(500, limit);
+    const others = db.prepare(`SELECT json FROM bench WHERE suite_id NOT IN (${DESK_SUITES.map(() => '?').join(',')}) ORDER BY at DESC LIMIT ?`).all(...DESK_SUITES, cap).map((r) => JSON.parse(r.json));
+    const seen = new Set(), desk = [];
+    for (const r of db.prepare(`SELECT json FROM bench WHERE suite_id IN (${DESK_SUITES.map(() => '?').join(',')}) ORDER BY at DESC LIMIT 2000`).all(...DESK_SUITES)) {
+      const row = JSON.parse(r.json), key = `${row.suiteId}:${row.runId ?? row.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key); desk.push(row);
+      if (desk.length >= DESK_SESSIONS_LISTED) break;
+    }
+    return [...others, ...desk].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));   // the Desk Lab rows sit outside the cap
+  };
   // ── decisions, routing rules and adaptation (M5) ──────────────────────────────────────────────
   function putDecisions(records) {
     if (!Array.isArray(records) || !records.length || records.length > 100) throw Object.assign(new Error('Send 1–100 decision records.'), { code: 'invalid' });

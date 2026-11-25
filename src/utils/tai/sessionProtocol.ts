@@ -266,6 +266,9 @@ export interface TaiWebSource { labels: string[]; site: string; title: string; u
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
+  /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
+   *  its first `leadChars` characters. Kept with the transcript; no history path gives it to a model (hostText.ts). */
+  host?: { kind: 'reminder' | 'brief' | 'status' | 'locai'; whole?: boolean; leadChars?: number };
   /** v6.8.6.4 close (R64-04): the host quoted mail in this reply. The reducer marks the turn `mailDerived` (Gate 4c: restricted to this Mac). */
   mailDerived?: boolean;
   /** v6.8.6.5 Gate 4c: private sources the host read for this reply. */
@@ -323,8 +326,12 @@ export interface TaiTurnRoute {
   headStart?: 'adopted' | 'dropped';
   /** v6.8.8 U2 (item 1): this turn's words continued the turn before it, and it was judged and answered as the joined sentence. */
   joined?: boolean;
-  /** v6.8.7.4 D4: the reply promised to do something later and the turn made no job or action: LocAI replaced the promise with a true line. */
+  /** v6.8.7.4 D4: the reply promised to do something later and the turn made no job or action: LocAI replaced the promise with a true line.
+   *  Turns recorded before v6.8.8.2 only: the promise is no longer replaced. */
   promiseReplaced?: boolean;
+  /** v6.8.8.2 Gate C (C7): the reply promised to do something later and the turn made no job or action. A record only; her
+   *  words are not changed. */
+  promiseUnbacked?: boolean;
   /** v6.8.8.1 B5 (redone): the reply promised an action of hers ("I'll be right back") and nothing started on the turn.
    *  A record only ("Promised '<verb>'; nothing started on this turn."); the reply is never changed for it. */
   promiseNotStarted?: string;
@@ -332,7 +339,7 @@ export interface TaiTurnRoute {
   /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
    *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
   shadowDecision?: { firstWordsMs: number; decisionMs: number | null; arrivedBeforeFirstWords: boolean; wouldAnswer?: 'apple' | 'qwen' };
-  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' };
+  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' };
   /** v6.8.8 U4: a model handed the turn up with the typed hand-up (it needs current or online facts), as codes: who,
    *  why, and what LocAI's lookup came to. `answered`: the lookup's answer is the turn's answer. `none`: web pages are
    *  off or nothing could be looked up, so the turn went on without the web. `not-offered`: this turn had no lookup. */
