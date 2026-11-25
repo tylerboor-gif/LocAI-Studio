@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { serveResult, speedResult, sizeResult, toolsResult, systemResult, quotaAfterResult, qwenColdResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
+import { serveResult, speedResult, imageResult, sizeResult, toolsResult, systemResult, quotaAfterResult, qwenColdResult, fillerMessages, realSizeMessages, appCode, REAL_QUESTION, FIRST_TEXT_LIMIT_MS, MIN_LARGEST_CHARS } from './probes/pcc1-lib.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const rc = (o = {}) => ({ ok: true, httpStatus: 200, firstTextMs: 500, totalMs: 900, outputChars: 100, toolCalls: 0, finishReason: 'stop', error: null, ...o });
@@ -121,6 +121,25 @@ test('realSizeMessages: Qwen\'s own prompt from the app\'s code, 14 messages, ab
   const total = p.messages.reduce((n, m) => n + m.content.length, 0);
   assert.ok(total >= 5500, `total ${total}`);
   assert.equal(p.chars, total);
+});
+
+test('imageResult (v6.8.8.2 B6): taken, ignored, refused, not run on 503, fail without a receipt', () => {
+  const taken = imageResult(call(), true);
+  assert.equal(taken.status, 'pass'); assert.equal(taken.code, 'IMAGE_TAKEN'); assert.equal(taken.verdict, 'taken'); assert.equal(taken.metrics.answerRight, true);
+  const ignored = imageResult(call(), false);
+  assert.equal(ignored.status, 'pass'); assert.equal(ignored.code, 'IMAGE_IGNORED'); assert.equal(ignored.verdict, 'ignored'); assert.equal(ignored.metrics.answerRight, false);
+  const refused = imageResult(failed('http-400', 'images not supported'), false);
+  assert.equal(refused.status, 'pass'); assert.equal(refused.code, 'IMAGE_REFUSED'); assert.equal(refused.verdict, 'refused'); assert.equal(refused.detail.errorCode, 'http-400');
+  assert.equal(imageResult(failed('http-422', 'bad image'), false).verdict, 'refused', 'any 4xx is a refusal');
+  // A 503 "not available in this context" measured nothing: NOT RUN, and no verdict is recorded for it.
+  const off = imageResult(failed('http-503', UNAVAILABLE_503), false);
+  assert.equal(off.status, 'not-run'); assert.equal(off.code, 'PCC_UNAVAILABLE'); assert.equal(off.verdict, undefined);
+  // Any other failure measured nothing either: a failure, with no verdict.
+  const broke = imageResult(failed('transport', 'socket hang up'), false);
+  assert.equal(broke.status, 'fail'); assert.equal(broke.code, 'IMAGE_CALL_FAILED'); assert.equal(broke.verdict, undefined);
+  assert.deepEqual([imageResult({ ok: false, receipt: null }, false).status, imageResult({ ok: false, receipt: null }, false).code], ['fail', 'NO_RECEIPT']);
+  assert.equal(imageResult({ ok: false, notRunning: true, receipt: null }, false).code, 'LOCAI_NOT_RUNNING');
+  assert.equal(imageResult({ ok: false, receipt: null }, true).verdict, undefined, 'a right answer without a receipt is still no verdict');
 });
 
 test('the stage lists its seven steps in order (Gate B adds Qwen\'s cold load) and each step\'s module exists', () => {

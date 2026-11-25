@@ -413,3 +413,46 @@ test('generate: Qwen\'s stream from the private cloud (started with fm serve\'s 
   assert.equal(r.svc.status().receipts.at(-1).purpose, 'turn', 'the receipt and usage log count it as a turn');
   await r.svc.stop();
 });
+
+/* ── v6.8.8.2 after Gate B: pictures (B6) and the prompt budget (B8) ── */
+test('withImage: the picture goes beside the text of the LAST user message; without a picture or a user message nothing changes', async () => {
+  const { withImage } = await import('./locai-pcc-service.mjs');
+  const image = { mime: 'image/png', base64: 'AAAA' };
+  const msgs = [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'first' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'What is this?' }];
+  const out = withImage(msgs, image);
+  assert.deepEqual(out[3].content, [{ type: 'text', text: 'What is this?' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }]);
+  assert.deepEqual(out.slice(0, 3), msgs.slice(0, 3), 'earlier messages are untouched');
+  assert.equal(typeof msgs[3].content, 'string', 'the input is not changed');
+  assert.equal(withImage(msgs, null), msgs); assert.equal(withImage(msgs, undefined), msgs);
+  const noUser = [{ role: 'system', content: 's' }, { role: 'assistant', content: 'a' }];
+  assert.equal(withImage(noUser, image), noUser);
+  assert.equal(withImage([{ role: 'user', content: 'x' }], { mime: 'image/jpeg', base64: 'BBBB' })[0].content[1].image_url.url, 'data:image/jpeg;base64,BBBB');
+});
+
+test('the prompt budget is 64,000 characters (B8, Ty 11-25): a 40,000-character turn fits, 64,001 does not', async () => {
+  const { PCC_PROMPT_BUDGET_CHARS, fitMessages } = await import('./locai-pcc-service.mjs');
+  assert.equal(PCC_PROMPT_BUDGET_CHARS, 64_000);
+  const big = (n) => [{ role: 'system', content: 's' }, { role: 'user', content: 'x'.repeat(n) }];
+  assert.ok(fitMessages(big(40_000), PCC_PROMPT_BUDGET_CHARS));
+  assert.equal(fitMessages(big(PCC_PROMPT_BUDGET_CHARS + 1), PCC_PROMPT_BUDGET_CHARS), null);
+  const r = rig();
+  assert.equal((await call(r.svc, 'GET', '/tai/pcc/status')).body.promptBudgetChars, 64_000, 'status reports it');
+});
+
+test('capability route: a verdict word is stored and /tai/pcc/status reports it as image; anything else is refused and changes nothing', async () => {
+  const r = rig();
+  assert.equal((await call(r.svc, 'GET', '/tai/pcc/status')).body.image, null, 'nothing recorded yet');
+  for (const verdict of ['taken', 'ignored', 'refused']) {
+    const w = await call(r.svc, 'POST', '/tai/pcc/capability', { image: verdict });
+    assert.equal(w.code, 200); assert.deepEqual(w.body, { ok: true, image: verdict });
+    assert.equal((await call(r.svc, 'GET', '/tai/pcc/status')).body.image, verdict);
+  }
+  const bad = await call(r.svc, 'POST', '/tai/pcc/capability', { image: 'maybe' });
+  assert.equal(bad.code, 422); assert.match(bad.body.error, /taken, ignored, refused/);
+  assert.equal((await call(r.svc, 'GET', '/tai/pcc/status')).body.image, 'refused', 'a refused write keeps the last verdict');
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/capability', {})).code, 422);
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/capability', { image: 'taken' }, { host: '127.0.0.1:5173' })).code, 403, 'the client header is required');
+  // It survives a new service on the same folder (kept on this Mac).
+  const again = createPccService({ selfRoot: r.dir, dir: r.dir, platform: 'darwin', exists: () => true, spawnImpl: () => fakeChild(), fetchImpl: async () => new Response('ok'), setTimer: () => ({ unref() {} }), clearTimer() {} });
+  assert.equal(again.status().image, 'refused');
+});
