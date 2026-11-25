@@ -739,3 +739,11 @@ Ty's U4 ruling: "The bubble opens that extension, not the ideas. Ideas stay on t
 | `tests/mounted-ui/tai-companion.tsx` (`v681.tai.contained_no_authority`) | The TAI module's import allowlist. | **Extended (U3, U4):** two TAI-internal modules are allowed, `./deliveryBus` (plain state, imports nothing) and `./TaiMiniConversation` (a view of React and sessionProtocol only); both are checked by new asserts in the same test. Every other guard (no transport, ledger, navigation, Hub or Governor import) is unchanged. |
 | `tests/mounted-ui/tai-vision-evidence.tsx` (`v6851.c.one_camera_look_inspected_confirmed_answered_and_graded`) | The capture call's exact body; the read-only sources line said "Where TAI looks". | **Rewritten (R1):** the capture names the brain that looks (`for: 'qwen'` for the Qwen responder). The sources line reads "Where TIA looks" (the v6.8.8 rename; this assertion was not reached while the earlier one failed). |
 | `tests/live-session/v6874-floor.ts` (`v6874.k1.words_after_reply_began_are_a_new_turn`, `v688.u2.words_after_reply_began_say_which_turn_they_continue`) | Words after her reply began were always a turn of their own. | **Rewritten (R6, Ty: "A late result that continues the open or just-answered turn within the settle window joins it before any answer"):** those cases now arrive after LocAI Voice's late-final window (`LATE_JOIN_MS`, clock skew in the test) and keep their promise; new `v6882.r6.a_continuation_inside_the_window_joins_its_turn` proves the join inside it. The "LocAI acted on the first words" case is unchanged. (The sandbox CI on `e68f70ab`, run 45720983347, failed on these two.) |
+
+## v6.8.8.2 Gate D (D4–D7): tests updated (11-25, late)
+
+PLAN D4: "Recall and the note reach a turn only when they fit its topic … This replaces 'every note line on every turn'." The promise kept: the conversation's note is the one stored note, never another.
+
+| Test | Was | Now |
+|---|---|---|
+| `tests/live-session/v6874-continuity.ts` (`v6874.d3.thread_within_four_hours_continues_with_restrictions`) | Every turn got the whole note; the first turn record's `noteChars` equalled what was sent. | **Rewritten (D4):** later turns get lines of the same stored note (those that fit the turn; `noteFit` on the route); `noteChars` is the note the conversation started with. |
