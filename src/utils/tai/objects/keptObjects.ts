@@ -7,9 +7,12 @@
 export interface KeptPicture { bytes: number; width: number; height: number }
 /** v6.8.8 D1: `views`: the object's turntable beyond its front, in capture order (`over`: the turned-over set). */
 export interface KeptView extends KeptPicture { over: boolean }
-export interface KeptObjectMeta { id: string; name: string; notes: string; keptAt: number; updatedAt: number; front: KeptPicture; back: KeptPicture | null; views?: KeptView[] }
+/** v6.8.8.1 C5: a kept object's 3D copy (shape.ply in its folder). */
+export interface KeptShape { bytes: number; gaussians: number; sourceView: 'at-rest'; scannedAt: number }
+export interface KeptObjectMeta { id: string; name: string; notes: string; keptAt: number; updatedAt: number; front: KeptPicture; back: KeptPicture | null; views?: KeptView[]; shape?: KeptShape }
 export interface KeptObject { object: KeptObjectMeta; front: Blob; back: Blob | null; views: Array<{ png: Blob; over: boolean }> }
-export interface KeepInput { name: string; notes?: string; front: Blob; back?: Blob | null; views?: Array<{ png: Blob; over: boolean }> }
+/** `shape`: a scratch scan (its file name only): the Mac moves the file into the kept object's folder. */
+export interface KeepInput { name: string; notes?: string; front: Blob; back?: Blob | null; views?: Array<{ png: Blob; over: boolean }>; shape?: { file: string; scannedAt: number } | null }
 /** What one kept object's turntable may weigh (the launcher's store refuses more: scripts/tai-store/objects.mjs): at
  *  most KEPT_VIEWS_MAX views beyond the front, and KEPT_OBJECT_MAX_BYTES for all its pictures together. */
 export const KEPT_VIEWS_MAX = 11, KEPT_OBJECT_MAX_BYTES = 12 * 1024 * 1024;
@@ -56,8 +59,12 @@ const pngBlob = (b64: string) => new Blob([Uint8Array.from(atob(b64), c => c.cha
 /** Keep an object: its cut-out (PNG), optional other side (PNG), name and TIA's notes. Returns what was stored. */
 export async function keepObject(input: KeepInput): Promise<KeptObjectMeta> {
   const views = await Promise.all((input.views ?? []).map(async v => ({ png: await toBase64(v.png), over: v.over })));
-  const body = { name: input.name, notes: input.notes ?? '', front: await toBase64(input.front), back: input.back ? await toBase64(input.back) : null, ...(views.length ? { views } : {}) };
+  const body = { name: input.name, notes: input.notes ?? '', front: await toBase64(input.front), back: input.back ? await toBase64(input.back) : null, ...(views.length ? { views } : {}), ...(input.shape ? { shape: input.shape } : {}) };
   return (await call<{ object: KeptObjectMeta }>('keep', body)).object;
+}
+/** v6.8.8.1 C5: a scan made after the object was kept moves into its folder. */
+export async function attachKeptShape(id: string, shape: { file: string; scannedAt: number }): Promise<KeptObjectMeta> {
+  return (await call<{ object: KeptObjectMeta }>('attach-shape', { id, shape })).object;
 }
 /** Every kept object, newest first (no pictures). */
 export async function listKeptObjects(): Promise<KeptObjectMeta[]> { return (await call<{ objects: KeptObjectMeta[] }>('list')).objects; }

@@ -39,6 +39,13 @@ import { liftMeasure } from '../utils/tai/senses/objectLift';
 import type { TrackedHand } from '../utils/tai/senses/deskLab';
 import { sayHostLine } from '../utils/tai/scribe/scribeSession';
 import { replyIsSpeaking } from '../utils/tai/floor/replySpeaking';
+import { PointZones, handsOffControls } from '../utils/tai/senses/pointZones';
+import { handShape } from '../utils/tai/senses/handShape';
+import { POINT_TO_SCAN, SET_IT_DOWN, setScanVision } from '../utils/tai/senses/deskScan';
+import { deskPinControls, setDeskPinControls } from '../utils/tai/senses/shapeOrientation';
+
+/** v6.8.8.1 C3: TIA's line when "TIA, scan this" started a scan (no promise: it says what is happening). */
+export const SCAN_STARTED_LINE = 'Scanning it now. It takes about 15 seconds.';
 
 const SENSITIVITY = [{ value: '0.25', label: 'Strict' }, { value: '0.5', label: 'Normal' }, { value: '0.75', label: 'Loose' }];
 const ENDED_WORDS: Record<string, string> = {
@@ -46,7 +53,9 @@ const ENDED_WORDS: Record<string, string> = {
   'screen-locked': 'Stopped because the screen locked. The camera is off.', hidden: 'Stopped because this tab was hidden. The camera is off.', 'replay-ended': 'The clip finished. The camera was never on.', error: 'Tracking stopped.',
 };
 export const GESTURE_HELP = 'Swipe: move one open hand sideways across the view. Expand: frame a shape with both hands, then widen them to see the camera view twice as large. Collapse: with the view enlarged, bring both hands slowly together. Stop: hold up only your middle finger for under a second. Rest your hands briefly between gestures.';
-export const REPLICA_HELP = 'First mark your desk’s four corners. Then set something down in that area and take your hand away: it gets an outline and a number. Select it by pointing at it (index finger out, the others curled) and holding still, or by closing an open hand on it. Pick it up and its copy stays behind where it lay; for something you can’t pick up, keep pointing a second longer or press Lift on its number. Close a hand on the copy (a pinch or a fist) to grab and move it, and open your hand to let it stay. Twist your wrist while holding it to turn it. Close both hands on it to turn and stretch it; stretched far enough it is enlarged, squeezed small it returns. Let go of it at a side edge to put it on the shelf. A fast open-hand shove that starts on it lets it go. Magnifier and Flip are buttons. To capture something from every side, hold it up to the camera and press “Capture what I’m holding” on the picture (or the C key): the picture tells you what to do, keeps views as you turn it, and finishes when you set it down or open your hand. Its copy is made from those views. The left and right arrow keys go through them; turning your wrist while you hold the copy does too. The ✕ on the picture, or Escape, discards a capture or lets the copy go.';
+export const REPLICA_HELP = 'First mark your desk’s four corners. Then set something down in that area and take your hand away: it gets an outline and a number. Select it by pointing at it (index finger out, the others curled) and holding still, or by closing an open hand on it. Pick it up and its copy stays behind where it lay; for something you can’t pick up, keep pointing a second longer or press Lift on its number. Close a hand on the copy (a pinch or a fist) to grab and move it, and open your hand to let it stay. Twist your wrist while holding it to turn it. Close both hands on it to turn and stretch it; stretched far enough it is enlarged, squeezed small it returns. Let go of it at a side edge to put it on the shelf. A fast open-hand shove that starts on it lets it go. Magnifier and Flip are buttons. The ✕ on the picture, or Escape, lets the copy go.';
+/** v6.8.8.1 D4: Scan and the tickers (one paragraph). Re-check (Ty, 11-24): the capture sentences are gone from REPLICA_HELP with its button, and the tall-objects line is his own words. */
+export const SCAN_HELP = 'To make a 3D copy, select something resting on the desk and press Scan on its number (or point at Scan and hold still until the ring fills), press Scan under a copy, or say “TIA, scan this”. It is made on this Mac from the picture taken while it rested, in about 15 seconds (the first scan after setting up takes up to a minute); the ✕ or Escape cancels it and the copy stays a photo. Scans work best with the object lying down, face up, or held up. A 3D copy has three tickers: left and right under it, up and down beside it, and a wheel for turning it in place. Rest a pointing finger on one until it lights up, then slide along it; the mouse and the arrow keys work too. Left, right, up and down stop where the scan can still show it; the faint marks beyond are for later. Twisting your wrist while you hold the copy turns it left and right, and turning it with both hands turns the wheel. The tickers always show how it is turned now. They follow the copy as you move it; Pin the controls, under Work area, keeps them where they are. Keep keeps the 3D copy with the object.';
 export const DESK_PRIVACY = 'While the Desk Lab runs, LocAI remembers what your desk looks like so it can tell what you set down or pick up. That memory stays on this Mac, is never saved, and is forgotten when you press Stop. While “Let TIA see the desk while the Desk Lab is on” is on, TIA may take one picture of the desk or of one object when you ask about it or hand it to her: the picture flashes, is read by the model on this Mac only, and is listed in TIA Activity. Turn that off and she never looks. Nothing is kept unless you say to keep it.';
 export const FLOW_WORDS: Record<DeskFlow, string> = { calibrate: 'Mark your desk', watching: 'Watching', selected: 'Selected', copy: 'Copy on stage', enlarged: 'Enlarged' };
 /* The close-up camera: the Desk Lab's own choice (the desk webcam when unset), and whether the iPhone is held ready
@@ -143,9 +152,13 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   const looksRef = useRef<DeskLooks | null>(null);
   const handOver = useRef<((rep: Replica, by: 'hand-over' | 'button', text?: string) => void) | null>(null), taiRef = useRef<DeskTai | null>(tai);
   taiRef.current = tai;
+  // v6.8.8.1 Gates C and D: controls on the preview a pointing finger works (the Scan chip; the tickers)
+  const [zones] = useState(() => new PointZones());
+  const mirrorRef = useRef(true);
   const [watch] = useState(() => new DeskWatch({ stage: replicas, sense: deskSense, record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics as unknown as Record<string, number | boolean>); } }));
   const [closeUp, setCloseUp] = useState(deskCloseUp), [phoneReady, setPhoneReady] = useState(closeUpReady), [liftSound, setLiftSound] = useState(liftCueOn);
   const [measureSides, setMeasureSides] = useState(deskMeasureOn);   // v6.8.8 D0: off unless turned on
+  const [pinControls, setPinControls] = useState(deskPinControls);   // re-check: the 3D copy's tickers stay put; off unless turned on
   const st = useSyncExternalStore(session.subscribe, session.state, session.state);
   const desk = useSyncExternalStore(watch.subscribe, watch.state, watch.state);
   const rs = useSyncExternalStore(replicas.subscribe, replicas.state, replicas.state);
@@ -168,7 +181,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   useEffect(() => { void deskDebugState().then(setDebug).catch(() => undefined); }, []);
   useEffect(() => { void listPageCameras().then(setPageCams); }, [st.picture.pageVideoLive]);   // names appear once the browser may use a camera
   useEffect(() => { setPageChoice(chosen ? pageCameraChoice(chosen.id) : null); }, [chosen]);
-  useEffect(() => { session.configure({ mirror, sensitivity: Number(sensitivity) }); }, [session, mirror, sensitivity]);
+  useEffect(() => { session.configure({ mirror, sensitivity: Number(sensitivity) }); mirrorRef.current = mirror; }, [session, mirror, sensitivity]);
   const expand = () => { session.configure({ expanded: true }); setExpandedWidth(old => old ?? Math.max(1, (session.renderer.stage?.getBoundingClientRect().width || 640) * 2)); };
   const collapse = () => { session.configure({ expanded: false }); setExpandedWidth(null); };
   useEffect(() => { replicas.setTai(tai); }, [replicas, tai]);
@@ -187,14 +200,33 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics as unknown as Record<string, number | boolean>); },
   }));
   looksRef.current = looks;
-  useEffect(() => { deskSense.setRecorder((kind, failed, ms) => { void emitHandsEvent('desk-decision', session.currentRunId(), { none: kind === 'none', object: kind === 'object', desk: kind === 'desk', failed, ms }); }); return () => deskSense.setRecorder(null); }, [session]);
+  useEffect(() => { deskSense.setRecorder((kind, failed, ms) => { void emitHandsEvent('desk-decision', session.currentRunId(), { none: kind === 'none', object: kind === 'object', desk: kind === 'desk', scan: kind === 'scan', failed, ms }); }); return () => deskSense.setRecorder(null); }, [session]);
+  // v6.8.8.1 C3: "TIA, scan this": the copy on the stage, else the object selected or pointed at; one line back.
+  const scanFor = async (): Promise<string> => {
+    const s = replicas.state();
+    if (replicas.scanRunning) return 'A scan is already running. Press ✕ to cancel it.';
+    if (s.stage) { void replicas.scan(); return replicas.scanRunning ? SCAN_STARTED_LINE : replicas.state().line ?? SET_IT_DOWN; }
+    const n = watch.state().selected ?? deskSense.fact()?.indicated?.number ?? null;
+    if (n == null) return POINT_TO_SCAN;
+    const r = await watch.scanObject(mirrorRef.current, n);
+    return r === 'started' ? SCAN_STARTED_LINE : replicas.state().line ?? SET_IT_DOWN;
+  };
+  // v6.8.8.1 C4: the orb sweeps magenta for the life of a scan only
+  const scanningNow = !![rs.stage, ...rs.shelf].some(r => r?.shape?.phase === 'scanning');
+  useEffect(() => { setScanVision(scanningNow); }, [scanningNow]);
+  useEffect(() => () => setScanVision(false), []);
   useEffect(() => () => looks.dispose(), [looks]);
   handOver.current = (rep, by, text) => { const side = shownSide(rep); void looks.handOver({ objectNumber: rep.objectNumber, side: { sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.png.length } }, by, text); };
   const deskSee = useSyncExternalStore(subscribeDeskSee, deskSeeAllowed, deskSeeAllowed);
   // Every analysed frame, outside React: the desk first (objects, selecting, lifting), then the copy's own handling.
-  useEffect(() => session.onFrame((f, c) => {
+  useEffect(() => session.onFrame((f0, c) => {
+    // v6.8.8.1: a pointing finger on a preview control (pointZones) works that control; that hand is left out of selecting
+    // and grabbing for the frame, so reaching for Scan or a ticker never selects, lifts or grabs anything.
+    const aspect = f0.sourceHeight > 0 ? f0.sourceWidth / f0.sourceHeight : undefined;
+    const hands = handsOffControls(zones, f0.hands, h => { if (!c.armed) return null; const sh = handShape(h, c.sensitivity, aspect); if (sh?.kind !== 'point' || !sh.tip) return null; const [x, y] = session.toStage(sh.tip.x, sh.tip.y); return { x, y }; }, Date.now());
+    const f = hands.length === f0.hands.length ? f0 : { ...f0, hands };
     watch.frame(f, c);
-    replicas.frame(f, { ...c, aspect: f.sourceHeight > 0 ? f.sourceWidth / f.sourceHeight : undefined, away: watch.desk?.away(c.mirror) });
+    replicas.frame(f, { ...c, aspect, away: watch.desk?.away(c.mirror) });
     // D10: Mini TAI on the preview sees where the hands and the work area are, as shown (toStage mirrors with the view).
     if (deskPresence.state().on) {
       const stage = (p: readonly [number, number]) => { const [x, y] = session.toStage(p[0], p[1]); return { x, y }; };
@@ -203,7 +235,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
       const carrying = replicas.state().mode === 'grabbed' || replicas.state().mode === 'turning';
       deskPresence.frame({ hands: f.hands.map(palmOf).filter((p): p is [number, number] => !!p).map(stage), corners: corners ? corners.map(stage) : null, carrying });
     }
-  }), [session, watch, replicas]);
+  }), [session, watch, replicas, zones]);
   useEffect(() => session.onDeskObject(o => watch.deskObject(o)), [session, watch]);
   useEffect(() => session.onDeskSide(o => { void watch.deskSide(o); }), [session, watch]);
   useEffect(() => session.onDeskSideMeasure(m => { void watch.deskSideMeasure(m); }), [session, watch]);
@@ -220,7 +252,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   // A run ends: desk memory's objects, the selection and every copy go (Stop really stops).
   const startedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!st.running && startedFor.current) { startedFor.current = null; deskSense.setLive(false); watch.stop(); replicas.clear(); setMarking(null); }
+    if (!st.running && startedFor.current) { startedFor.current = null; deskSense.setLive(false); watch.stop(); replicas.clear(); zones.clear(); setMarking(null); }
     if (!st.running) setExpandedWidth(null);
   }, [st.running, watch, replicas]);
   useEffect(() => () => { watch.stop(); replicas.clear(); }, [watch, replicas]);
@@ -258,6 +290,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     const measureCloseUp = measureSides && closeUp && closeUp.id !== chosen.id ? closeUp.id : null;
     watch.start(corners, false, measureCloseUp ? restPalm2 => liftMeasure(measureCloseUp, restPalm2) : null); replicas.runStarted(chosen.id, closeUp, phoneReady ? 'warm' : 'on-demand');
     deskSense.setLive(true, looks.looker, (n, name) => watch.setName(n, name), () => looks.whyNot);   // D11: the desk is one of TAI's senses while this runs
+    deskSense.setScanner(scanFor);   // v6.8.8.1 C3
     void session.start(chosen, pageChoice, measureSides ? { corners, measureSides: true } : { corners });
   };
   const runCompare = async () => {
@@ -322,7 +355,9 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   const allDone = ACTIONS.every(a => st.completed.includes(a.action));
   const phones = (cams.cameras ?? []).filter(c => isPhone(c.kind));
   const closeUpOptions = [{ value: '', label: 'Desk webcam' }, ...phones.map(c => ({ value: c.id, label: 'iPhone', hint: c.label })), ...(closeUp && !phones.some(c => c.id === closeUp.id) ? [{ value: closeUp.id, label: 'iPhone (not connected)' }] : [])];
-  const layer = <><DeskObjectsLayer session={session} watch={watch} stage={replicas} mirror={mirror} marking={marking} onMark={mark} /><ReplicaLayer stage={replicas} /><DeskFlash /></>;
+  const layer = <><DeskObjectsLayer session={session} watch={watch} stage={replicas} mirror={mirror} marking={marking} onMark={mark} zones={zones} onScan={n => { void watch.scanObject(mirror, n); }} />
+    <ReplicaLayer stage={replicas} zones={zones} measure={measureSides} pinControls={pinControls} aspect={() => { const r = session.renderer.stage?.getBoundingClientRect(); return r && r.height > 0 ? r.width / r.height : 16 / 9; }}
+      trackerFps={() => session.readings().stats?.fps ?? -1} recordShape={m => { void emitHandsEvent('desk-shape', session.currentRunId(), m); }} /><DeskFlash /></>;
   const resting = desk.objects.filter(o => o.state === 'resting').length;
   const chip = !running ? null : marking ? 'Marking the corners' : flow === 'selected' ? `Selected · ${desk.selected}` : flow === 'copy' ? `Copy on stage · ${MODE_WORDS[rs.mode]}` : flow === 'enlarged' ? `Enlarged · ${MODE_WORDS[rs.mode]}` : flow === 'watching' ? (desk.memory === 'watching' ? `Watching · ${resting} object${resting === 1 ? '' : 's'}` : desk.memory === 'relearning' ? 'Relearning the desk' : 'Learning the desk') : FLOW_WORDS[flow];
   const compareOptions = [{ value: '', label: 'Choose' }, ...(cams.cameras ?? []).map(c => ({ value: c.id, label: c.label }))];
@@ -346,7 +381,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
       <p className="ui-note" data-desk-gesture-feedback data-desk-action-state={running && armed ? 'armed' : 'off'} data-desk-guide-complete={allDone}>{running && armed ? 'Gesture actions on' : 'Gesture actions off'} · <span data-desk-accepted>{st.accepted}</span> accepted{allDone ? ' · all five action gestures accepted' : ''}</p>
       <p className="ui-note" data-desk-last-action>Last gesture: {st.lastAction}</p>
       <Disclosure title="How to do the gestures" data-desk-gesture-help><p className="ui-note">{GESTURE_HELP}</p></Disclosure>
-      <Disclosure title="How to select, lift and handle an object" data-desk-replica-help><p className="ui-note">{REPLICA_HELP}</p></Disclosure>
+      <Disclosure title="How to select, lift and handle an object" data-desk-replica-help><p className="ui-note">{REPLICA_HELP}</p><p className="ui-note" data-desk-scan-help>{SCAN_HELP}</p></Disclosure>
     </Surface>
   </>;
 
@@ -371,9 +406,12 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
         control={<ButtonRow>
           <Button size="sm" variant={running && !desk.corners && !marking ? 'primary' : 'secondary'} disabled={!running || desk.replay} onClick={() => { setAreaNote(null); setMarking(marking ? null : []); }} data-desk-mark>{marking ? 'Cancel' : desk.corners ? 'Recalibrate' : 'Mark the corners'}</Button>
           <Button size="sm" variant="quiet" disabled={!running || !desk.corners || desk.replay || !!marking} onClick={relearn} data-desk-relearn>Relearn the desk</Button>
-        </ButtonRow>} />
+        </ButtonRow>}>
+        <SettingRow label="Pin the controls" help="On: a 3D copy’s controls stay where they are on the picture when you grab or move the copy. Off: they follow it."
+          control={<Toggle label="Pin the controls" checked={pinControls} onChange={v => { setPinControls(v); setDeskPinControls(v); }} data-desk-pin-controls />} />
+      </SettingRow>
       {areaNote && <p className="ui-note" role="status" data-desk-area-note>{areaNote}</p>}
-      <SettingRow label="Close-ups" help={closeUp && !phones.some(c => c.id === closeUp.id) ? 'Your iPhone isn’t connected. Copies come from the desk webcam.' : 'A copy is made from the desk webcam’s picture: of the object lying at rest, or of what you hold up when you capture it. The iPhone is used only if you choose it here.'}
+      <SettingRow label="Close-ups" help={closeUp && !phones.some(c => c.id === closeUp.id) ? 'Your iPhone isn’t connected. Copies come from the desk webcam.' : 'A copy is made from the desk webcam’s picture of the object lying at rest. The iPhone is used only if you choose it here.'}
         control={<Select label="Close-ups" width="md" value={closeUp?.id ?? ''} options={closeUpOptions} disabled={running} data-desk-close-up
           onChange={v => { const c = phones.find(x => x.id === v); const next = c ? { id: c.id, label: c.label } : null; setCloseUp(next); setDeskCloseUp(next); }} />} />
       {closeUp && <SettingRow label="Keep the iPhone ready" help="Off unless you turn it on. On: it stays connected during a run."
@@ -401,7 +439,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
         <Button size="sm" variant="quiet" disabled={running || !!debugBusy || !debug?.clips} onClick={() => void replayClip()} data-desk-replay-clip>Replay the last clip</Button>
         <Button size="sm" variant="quiet" disabled={!!debugBusy || !debug || debug.snapshots + debug.clips === 0} onClick={() => void clearDebug()} data-desk-debug-clear>Clear</Button>
       </ButtonRow>
-      <SettingRow label="Measure held objects" help="For a probe. Off unless you turn it on. On, from the next Start: each view tried while you capture what you are holding is also measured, as numbers only, kept on this Mac. Nothing you see changes."
+      <SettingRow label="Measure held objects" help="For measuring. Off unless you turn it on. On, from the next Start: every 3D copy is drawn as a made-up test shape of 700,000 Gaussians (the 40 MB limit) instead of its scan, so the frame rate under it is the frame rate at the limit. Views tried while capturing something held are measured too, as numbers only, kept on this Mac."
         control={<Toggle label="Measure held objects" checked={measureSides} disabled={running} onChange={v => { setMeasureSides(v); setDeskMeasureOn(v); }} data-desk-measure-sides />} />
       <p className="ui-note" role="status" data-desk-debug-note>{debugNote ?? (debug ? `${debug.snapshots} of 20 snapshots · ${debug.clips} clip${debug.clips === 1 ? '' : 's'} saved` : 'Nothing saved yet.')}</p>
     </Surface>

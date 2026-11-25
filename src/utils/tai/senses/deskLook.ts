@@ -10,7 +10,7 @@
 // (both from the turn code through senses/deskSense.ts), dropping a copy on TAI, or the enlarged copy's button.
 // With a conversation on, TAI answers aloud in it. With none, he answers once in text beside himself; no session starts.
 // v6.8.8 D2 (Ty, 2026-11-20; cause I): with no conversation, a copy handed to TAI (or its ask button) is looked at by
-// Apple's on-device model (bench/applePicture.ts askApplePicture, through LocAI Senses on this Mac): the look was refused
+// Apple's on-device model (bench/applePicture.ts askApplePictureAnySize, through LocAI Senses on this Mac): the look was refused
 // before (`take` checks the model that sees, Qwen, which nothing loads without a conversation), and the one answer went
 // to Qwen. Now no session starts and Qwen is not loaded; Apple's answer is the one text answer beside him, said as
 // Apple's; a refusal says Apple's own plain reason (plainPictureError) and never falls back to loading Qwen. It leaves
@@ -32,7 +32,7 @@ import { deskLookPicture, deskYield } from './deskLab';
 import { DESK_SEE_LABEL, SWITCH_OFF_LINE, deskSeeAllowed, type DeskLookBy, type DeskLooker, type IndicatedHow } from './deskSense';
 import type { DeskObject } from './deskObjects';
 import type { DeskRecords } from './deskProtocol';
-import { askApplePicture, pictureFromDataUri } from '../bench/applePicture';
+import { askApplePictureAnySize, fittedFromDataUri } from '../bench/applePicture';
 
 export const WHAT_IS_THIS = 'What is this?';
 export { SWITCH_OFF_LINE };
@@ -123,7 +123,7 @@ export interface DeskLookDeps {
   /** v6.8.7.4 D1.1: the limits a look's steps run under (tests shorten them) */ limits?: Partial<LookLimits>;
   /** v6.8.8 D2: Apple's on-device model, one question about one picture (bench/applePicture.ts), and the picture made fit
    *  for the local bridge; for a copy handed over with no conversation open */
-  apple?: typeof askApplePicture; appleImage?: typeof pictureFromDataUri;
+  apple?: typeof askApplePictureAnySize; appleImage?: (dataUri: string) => Promise<{ image: import('../bench/applePicture').PictureImage } | null>;
 }
 
 /** The number TAI points to in an answer about the numbered desk: "number 3", "object 3", "#3". */
@@ -386,14 +386,20 @@ export class DeskLooks {
     this.appleAsk?.abort();
     const ask = this.appleAsk = new AbortController();
     this.deps.bubble('Looking…');
-    const fit = await (this.deps.appleImage ?? pictureFromDataUri)(side.dataUri).catch(() => null);
+    // v6.8.8.1 C1: the Workbench's rule (applePicture.ts askApplePictureAnySize): a picture within Apple's bound goes
+    // inline up to INLINE_MAX_PICTURE_BYTES and through the exchange directory above it, never shrunk to fit one request.
+    // Why 192 to 200 KB failed: the hand-over always went inline, and the launcher takes at most 256 KiB of arguments
+    // (supervisor.mjs MAX_ARGS_BYTES). Base64 grows a picture by a third, so with the prompt anything over about 192 KB
+    // was args-too-large, while pictureFromDataUri let pictures through up to 200 KB. K2 shrank them instead; now no
+    // picture is shrunk for the bridge.
+    const fit = await (this.deps.appleImage ?? fittedFromDataUri)(side.dataUri).catch(() => null);
     if (ask.signal.aborted) return;
     if (!fit) { this.whyNot = APPLE_PICTURE_TOO_BIG; this.deps.bubble(APPLE_PICTURE_TOO_BIG); row({ refused: true, noPicture: true }); return; }
     // the picture is handed over now: it flashes, and the Activity row is written as for a Qwen look
     this.deps.flash();
     const activity = this.toActivity('object', number, 1, by, side, false, 'apple');
     const prompt = `${this.note('object', target, objects)}\n\n${text}`;
-    const sent = this.now(), r = await (this.deps.apple ?? askApplePicture)(prompt, fit.image, ask.signal);
+    const sent = this.now(), r = await (this.deps.apple ?? askApplePictureAnySize)(prompt, fit.image, ask.signal);
     if (this.appleAsk === ask) this.appleAsk = null;
     const answerMs = Math.round(this.now() - sent), wrote = await activity.catch(() => false);
     if (ask.signal.aborted) { row({ attached: true, flashed: true, activity: wrote, refused: true, answerMs }); return; }

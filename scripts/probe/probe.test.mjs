@@ -423,6 +423,14 @@ test('Gate 7 probes: Reminders and Mail readers report permission, switch, laten
   assert.ok(['reminders-reader', 'mail-reader', 'echo-route', 'pocket-voice'].every(id => list.stages['foundations-c'].includes(id)));
 });
 
+// v6.8.8.1 (Ty, 11-24): desk-scan-1's receipt was VALID but blocked-privacy (HOME_PATH) because its probe title named a
+// home path. Titles are rendered into every receipt comment, so no title may trip the privacy check.
+test('every probe title renders into a comment the privacy check lets post', () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  const bad = Object.entries(list.probes).filter(([, p]) => privacyFindings(String(p.title ?? '')).length).map(([id]) => id);
+  assert.deepEqual(bad, []);
+});
+
 // v6.8.6.5 Gate 1c: the knowing-a stage. A probe whose gate is not built yet is NOT RUN, never a pass.
 test('knowing-a: stage seeded; unbuilt probes are NOT RUN; the fixture probe counts files and never passes on none', async () => {
   const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));

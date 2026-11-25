@@ -54,7 +54,7 @@ import { overShelf, shelfItemAt } from './replicaShelf';
 export type ReplicaEvent =
   | { type: 'grab'; shape: 'pinch' | 'fist' }
   | { type: 'move'; dx: number; dy: number }
-  | { type: 'rotate'; degrees: number }
+  | { type: 'rotate'; degrees: number; /** v6.8.8.1 D2: the turn of both hands (a 3D copy's roll); absent: one hand's wrist twist (its yaw) */ twoHands?: boolean }
   | { type: 'scale'; factor: number }
   /** `by` (v6.8.8 D2): the hand was read open / the hand was not seen for HOLD_LOST_MS; `closed`: its last definite reading was closed */
   | { type: 'drop'; by?: 'open' | 'lost'; closed?: boolean }
@@ -446,7 +446,7 @@ export class ReplicaGestureTracker {
       if (Math.abs(d) <= TWIST_JUMP_DEG) g.turn += d;
       const factor = span / p.span;
       if (span >= SCALE_MIN_GAP && p.span >= SCALE_MIN_GAP && factor >= SCALE_MIN && factor <= SCALE_MAX) g.size *= factor;
-      events.push(...this.flush(g));
+      events.push(...this.flush(g, true));
       return events;
     }
     // One hand: the wrist rolled over flips it (at most once per FLIP_GAP_MS; a roll the grace carried still counts).
@@ -476,9 +476,9 @@ export class ReplicaGestureTracker {
     return events;
   }
   /** Emit the turn and resize carried so far once they are big enough to show. */
-  private flush(g: Grab): ReplicaEvent[] {
+  private flush(g: Grab, twoHands = false): ReplicaEvent[] {
     const out: ReplicaEvent[] = [];
-    if (Math.abs(g.turn) >= TWIST_STEP_DEG) { out.push({ type: 'rotate', degrees: Math.round(g.turn * 10) / 10 }); g.turn -= Math.round(g.turn * 10) / 10; }
+    if (Math.abs(g.turn) >= TWIST_STEP_DEG) { out.push({ type: 'rotate', degrees: Math.round(g.turn * 10) / 10, ...(twoHands ? { twoHands: true } : {}) }); g.turn -= Math.round(g.turn * 10) / 10; }
     if (Math.abs(g.size - 1) >= SCALE_STEP) { out.push({ type: 'scale', factor: g.size }); g.size = 1; }
     return out;
   }

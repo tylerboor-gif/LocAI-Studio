@@ -6,18 +6,35 @@
 //   • while Ty is marking the corners: the clicks so far and which corner comes next.
 // With a copy held, turned or enlarged there are no outlines and no hints (one state at a time).
 // It renders when the store changes, never per frame; the ring's fill is a CSS animation.
-import { useSyncExternalStore, type CSSProperties, type MouseEvent } from 'react';
+// v6.8.8.1 C2: the selected object's tag also shows Scan beside Lift. A click scans; so does pointing at it and holding
+// still (the same ring fills, with Lift's hold time): its copy lifts exactly as Lift lifts it, then that copy is scanned.
+import { useRef, useSyncExternalStore, type CSSProperties, type MouseEvent } from 'react';
 import { Button } from '../ui';
 import type { DeskSession } from '../../utils/tai/senses/deskSession';
 import type { DeskWatch } from '../../utils/tai/senses/deskWatch';
 import type { ReplicaStage } from '../../utils/tai/senses/replicaStage';
 import { CORNER_ASKS } from '../../utils/tai/senses/deskGeometry';
+import { LIFT_HOLD_MS } from '../../utils/tai/senses/deskObjects';
+import type { PointZones } from '../../utils/tai/senses/pointZones';
+import { HoldRing, usePointZone } from './PointZone';
+
+/** The Scan chip: a click, or a pointing finger held on it for Lift's hold time. */
+function ScanChip({ zones, disabled, onScan }: { zones?: PointZones | null; disabled: boolean; onScan: () => void }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  usePointZone(zones, 'scan-chip', ref, disabled ? null : { kind: 'hold', holdMs: LIFT_HOLD_MS, onHold: onScan });
+  return <span ref={ref} className="desk-chip" data-desk-scan-chip>
+    <Button size="sm" variant="primary" disabled={disabled} title="Make a 3D copy of it on this Mac (point at this and hold, or click)" onClick={onScan} data-desk-scan>Scan</Button>
+    <HoldRing zones={zones} id="scan-chip" />
+  </span>;
+}
 
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
 const tagName = (o: { number: number; name: string | null }) => o.name ? `${o.number} · ${o.name}` : String(o.number);
 
-export function DeskObjectsLayer({ session, watch, stage, mirror, marking, onMark }: {
+export function DeskObjectsLayer({ session, watch, stage, mirror, marking, onMark, zones, onScan }: {
   session: DeskSession; watch: DeskWatch; stage: ReplicaStage; mirror: boolean;
+  /** v6.8.8.1 C2: the run's pointing controls, and what Scan on the selected object does */
+  zones?: PointZones | null; onScan?: (number: number) => void;
   /** the corners clicked so far while marking the work area (stage coordinates as shown), or null when not marking */
   marking: Array<[number, number]> | null; onMark: (x: number, y: number) => void;
 }) {
@@ -43,6 +60,7 @@ export function DeskObjectsLayer({ session, watch, stage, mirror, marking, onMar
         {w.suggestions[o.number] && !o.name && <Button size="sm" variant="quiet" title="TIA’s suggestion. Tap to accept the name." aria-label={`Name object ${o.number} ${w.suggestions[o.number]}`} onClick={() => watch.acceptSuggestion(o.number)} data-desk-suggestion={o.number}>{w.suggestions[o.number]}?</Button>}
         {o.number === w.highlight?.number && w.highlight.label && <span className="desk-tag-label" data-desk-highlight-label>{w.highlight.label}</span>}
         {selected && !copy && <Button size="sm" variant="primary" disabled={r.busy} onClick={() => watch.liftSelected(mirror)} data-desk-lift>{r.busy ? 'Lifting…' : 'Lift'}</Button>}
+        {selected && !copy && onScan && <ScanChip zones={zones} disabled={r.busy || stage.scanRunning} onScan={() => onScan(o.number)} />}
       </span>; })}
     {marking && <div className="desk-marking" role="application" aria-label="Mark your desk’s corners" onClick={click} data-desk-marking={marking.length}>
       {marking.map((p, i) => <span key={i} className="desk-corner" style={{ left: pct(p[0]), top: pct(p[1]) }}>{i + 1}</span>)}

@@ -87,7 +87,7 @@ await provesAsync({ ...C, id: 'v6873.desk.watch_numbers_objects_and_lifts_what_i
   assert.deepEqual(objs.filter(m => m.appeared).map(m => m.number), [1, 2, 3, 4, 5]);
   assert.deepEqual(objs.filter(m => m.refined).map(m => [m.number, m.fromInstance, m.dashed, m.picture]), [1, 2, 3, 4, 5].map(n => [n, true, false, true]));
   // Selected by its tag, then picked up: the object leaves its spot and its copy peels off.
-  watch.selectByTag(pen); assert.equal(watch.flow(), 'selected'); assert.deepEqual(R.of('desk-select').at(-1), { number: 1, byPoint: false, byGrab: false, byTag: true, holdMs: 0, agreement: 0.67 });
+  watch.selectByTag(pen); assert.equal(watch.flow(), 'selected'); assert.deepEqual(R.of('desk-select').at(-1), { number: 1, byPoint: false, byGrab: false, byTag: true, holdMs: 0, agreement: 0.67, pictureId: 1 });
   R.removed(B.pen); await tick(20);
   assert.equal(watch.flow(), 'copy'); assert.equal(watch.state().selected, null); assert.equal(stage.state().stage!.objectNumber, 1);
   assert.deepEqual(R.lifts, [R.watch.state().objects.find(o => o.number === 1)!.pictureId]);

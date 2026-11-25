@@ -6,7 +6,8 @@ export type HandsEvent = 'intent' | 'receipt' | 'started' | 'observed' | 'propos
   /* v6.8.8 D0, only with the Desk Lab's measuring switch on (desk-3-capture-measure reads it) */ | 'desk-side-measure'
   /* v6.8.8 D1, guided capture and the turntable (the probe stage desk-3 reads them) */ | 'desk-capture' | 'desk-turntable'
   /* v6.8.8 D2, every open-hand move that started on the copy (the probe stage desk-3, part handling, reads it) */ | 'desk-shove'
-  /* v6.8.8 D2, Mini TAI's placements counted (TaiAppHost from tai/dockStats.ts; desk-3 part dock reads it) */ | 'tai-dock';
+  /* v6.8.8 D2, Mini TAI's placements counted (TaiAppHost from tai/dockStats.ts; desk-3 part dock reads it) */ | 'tai-dock'
+  /* v6.8.8.1 Gate D: a 3D copy drawn (its Gaussians, load time and frame rate beside the hand tracker's) and turned */ | 'desk-shape' | 'desk-orient';
 /* v6.8.7.4 D0: the two once-a-second readings (`gesture-sample`, `desk-sample`) used to be a stored row each: two rows a
  * second for as long as the Desk Lab ran (479 in one of Ty's sessions). They are now kept in the page and stored together
  * as one `sample-batch` row every ten seconds, and when the camera stops or the page is hidden. The probes that read them

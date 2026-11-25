@@ -1,6 +1,6 @@
 // v6.8.8 D1R — the layout of a capture from the hand, in a real browser. Headless Chrome at 1400 x 1100 opens the real
 // Desk Lab with the app's own stylesheet (tests/support/desk-capture-layout/entry.tsx, run by run.mjs). With the camera
-// running and nothing selected, lifted or enlarged, the one control "Capture what I’m holding" is on the preview. Ty has
+// running and nothing selected, lifted or enlarged, there is no start button (the C key starts nothing; the stage API does). Ty has
 // scrolled down to the options and presses C: the capture starts and the preview is brought back into the window. Then
 // the prompt card (that a capture has started, the prompt, the dots, the small view kept last, the coaching line) and its
 // ✕ are inside the preview's box and inside the window; the prompt is the large text; nothing about a capture is
@@ -13,7 +13,7 @@ import '../support/setup';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { CAPTURE_LINES, CAPTURE_START, SIDE_REASON_LINES } from '../../src/utils/tai/senses/replicaStage';
+import { CAPTURE_LINES, SIDE_REASON_LINES } from '../../src/utils/tai/senses/replicaStage';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
 type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
@@ -22,7 +22,7 @@ type Shot = { window: { width: number; height: number }; scrollY: number; previe
 type Ink = { ink: number[]; opacity: number; px: number } | null;
 type Block = { back: number[]; lines: Ink[] } | null;
 type Colours = { what: 'capture' | 'copy'; scheme: 'light' | 'dark'; dark: boolean; capture: Block; start: Block; turntable: Block };
-type Result = { notRun?: string; failed?: string; started?: boolean; scrolledTo?: number; idle?: Shot; capturing?: Shot; round?: Shot; after?: Shot; colours?: Colours[]; errors?: string[] };
+type Result = { notRun?: string; failed?: string; keyStarted?: boolean; started?: boolean; scrolledTo?: number; idle?: Shot; capturing?: Shot; round?: Shot; after?: Shot; colours?: Colours[]; errors?: string[] };
 
 const S = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.capture.layout_control_prompt_dots_kept_view_and_discard_are_inside_the_preview_and_legible',
   sourceRef: 'DeskLab → DeskStage overlay → ReplicaLayer .replica-capture-start / .replica-capture / .replica-turntable (91-v688-d1r.css); DeskLab scrollIntoView on capture start; headless Chrome 1400 x 1100, light and dark' };
@@ -47,12 +47,11 @@ else proves(S, () => {
   const onPreview = (shot: Shot, what: string, b: Box | null) => { assert.ok(shot.preview, 'the preview'); inside(shot.preview, b, `${what} / the preview`); inside(WIN, b, `${what} / the window`); };
   // the camera runs, nothing is selected, lifted or enlarged: the one control is on the preview
   const idle = r.idle!;
-  assert.deepEqual([idle.window, idle.startText, idle.block, idle.turntable], [{ width: 1400, height: 1100 }, CAPTURE_START, null, null]);
-  onPreview(idle, 'idle: “Capture what I’m holding”', idle.start); onPreview(idle, 'idle: its backing', idle.offer);
-  assert.ok(idle.start!.height >= 28, 'a control large enough to press');
+  assert.deepEqual([idle.window, idle.startText, idle.start, idle.offer, idle.block, idle.turntable], [{ width: 1400, height: 1100 }, null, null, null, null, null], 'idle: no start button, and with no note no offer block at all');
   assert.equal(idle.below, 0, 'idle: nothing about a capture below the preview');
   // C pressed with the page scrolled down to the options: it starts, and the preview comes back into the window by itself
-  assert.equal(r.started, true, 'the C key started the capture');
+  assert.equal(r.keyStarted, false, 'the C key does not start a capture');
+  assert.equal(r.started, true, 'the stage API started the capture');
   assert.ok(r.scrolledTo! > 0 && r.capturing!.scrollY < r.scrolledTo!, `scrolled to ${r.scrolledTo}, then ${r.capturing!.scrollY}`);
   assert.ok(r.capturing!.preview!.top >= -0.5 && r.capturing!.preview!.bottom <= 1100.5, 'the whole preview is in the window');
   for (const [name, shot] of [['raise it', r.capturing!], ['turn it round', r.round!]] as const) {
@@ -71,15 +70,15 @@ else proves(S, () => {
   // after he set it down: the copy's turntable line, its controls and its ✕ are on the preview, in the window
   const a = r.after!;
   assert.equal(a.block, null, 'the prompt card is gone'); assert.equal(a.turntableText, 'View 1 of 2');
-  for (const [what, b] of [['the turntable line', a.turntable], ['next', a.next], ['previous', a.previous], ['the copy’s ✕', a.discardCopy], ['“Capture what I’m holding”, offered again', a.start]] as const) onPreview(a, `after: ${what}`, b);
+  for (const [what, b] of [['the turntable line', a.turntable], ['next', a.next], ['previous', a.previous], ['the copy’s ✕', a.discardCopy]] as const) onPreview(a, `after: ${what}`, b);
   for (const b of [a.next, a.previous, a.discardCopy]) inside(a.turntable!, b, 'a turntable control / the turntable line');
-  assert.ok(a.start!.bottom <= a.turntable!.top, 'the start control and the turntable line do not overlap');
+  assert.deepEqual([a.start, a.offer], [null, null], 'after: still no start button, and no note, so no offer block');
   assert.equal(a.below, 0, 'and nothing about the turntable below the preview');
   // legible over any picture, in both colour schemes: a nearly solid backing, full-contrast text, nothing dimmed
   const seen = r.colours!.map(c => `${c.what}:${c.scheme}:${c.dark}`);
   assert.deepEqual(seen, ['capture:light:false', 'capture:dark:true', 'copy:light:false', 'copy:dark:true'], 'measured with a capture on and with a copy on the stage, in light and in dark');
   for (const c of r.colours!) {
-    const blocks: Array<[string, Block]> = c.what === 'capture' ? [['the prompt card', c.capture]] : [['the start control’s backing', c.start], ['the turntable line', c.turntable]];
+    const blocks: Array<[string, Block]> = c.what === 'capture' ? [['the prompt card', c.capture]] : [['the turntable line', c.turntable], ...(c.start ? [['the last-capture note’s backing', c.start] as [string, Block]] : [])];
     for (const [name, b] of blocks) {
       assert.ok(b, `${c.scheme}: ${name} is drawn`);
       assert.ok((b.back[3] ?? 1) >= 0.9, `${c.scheme}: ${name} has a nearly solid backing (${b.back[3]})`);

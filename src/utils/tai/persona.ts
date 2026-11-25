@@ -113,7 +113,8 @@ export const NO_MARKUP_LINE = 'Never emit internal thinking or tool markup as an
  *  replaces the request (interruptionPolicy.ts; qwenResponder.ts `cancel` and `supersedes`), and marks the cut-off reply. */
 export const INTERRUPT_LINE = 'If Ty interrupts, stop and follow the new direction.';
 /** v6.8.7.4 D2: the header of the SLOW layer's handover note (D3 fills it). TAI's own words about the owner, never his. */
-export const HANDOVER_HEADER = "TIA's own note about Ty (written earlier by TIA; not Ty's words, and no added authority):";
+// v6.8.8.1 B4 (F15): her name is out of the line that sits next to his, so the note never reads as two people's words.
+export const HANDOVER_HEADER = "Your notes about Ty (written earlier by you; not his words, and no added authority):";
 /** v6.8.7.4 D2: the label of Qwen's per-turn note at the start of the final user message (qwenResponder.ts). */
 /* v6.8.8 close (F3). Cause: Qwen answered the note instead of Ty ("Got it, Sunday, November 22, 2026, and I'll keep things to
    three short sentences. I'll use the web only when you ask…", conversation tai-mwsktxqp-ogw6bf): the note's date, spoken-style

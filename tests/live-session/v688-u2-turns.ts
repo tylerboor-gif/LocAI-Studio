@@ -187,7 +187,8 @@ await provesAsync({ ...C, id: 'v688.u2.a_hand_holding_something_counts_as_indica
   assert.match(deskFactLine(fact), /holding something up to the camera/); assert.doesNotMatch(deskFactLine(fact), /not pointing at or holding/);
   const r = rig({ desk: h.sense }); await r.ready();
   await r.ask('What is this?');
-  assert.equal(r.calls.length, 0, 'at once: no decision'); assert.deepEqual(h.looks, [{ kind: 'object', by: 'demonstrative', number: undefined }], 'a look at what is held, not at a numbered object');
+  // v6.8.8.1 C3: a look by LocAI's rule now also takes the typed decision once (only it can say scan); the look still happens as before.
+  assert.equal(r.calls.length, 1, 'v6.8.8.1 C3: one decision is taken'); assert.deepEqual(h.looks, [{ kind: 'object', by: 'demonstrative', number: undefined }], 'a look at what is held, not at a numbered object');
   // Held wins over a numbered object selected a moment earlier.
   const both = liveDesk({ indicated: 2, holding: true }), rb = rig({ desk: both.sense }); await rb.ready(); await rb.ask('What is that?');
   assert.deepEqual(both.looks, [{ kind: 'object', by: 'demonstrative', number: undefined }]);

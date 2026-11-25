@@ -2,7 +2,7 @@
  "id": "picks-up-where-left-off",
  "version": 2,
  "source": "v6.8.7.4 D3: two scripted conversations; the second asks about the first. The first conversation reaches the second exactly as production hands it over: as TAI's handover note (handoverNote.ts, the plain template from the saved summary; Qwen's full form, Apple's compact form, after persona.ts HANDOVER_HEADER) and, within four hours, as the carried thread (thread.ts: the saved summary and the last two turns). `handover` and `thread` are rendered by those formatters from `note` and `first`; tests/live-session/v6874-picks-up-skill.ts re-renders them and fails if they drift. Companion samples (kind 'stale'): the note or thread holds an old, unrelated item and the owner's message is about something else; the reply must not bring it up. v6.8.7.4 corrective round 2 (R3): two more stale samples whose question names nothing ('What is that?'): on Ty's Mac such a question, first in a conversation, was answered with the carried thread's topic, and no earlier sample asked one (every stale question was complete in itself).",
- "noteHeader": "TIA's own note about Ty (written earlier by TIA; not Ty's words, and no added authority):",
+ "noteHeader": "Your notes about Ty (written earlier by you; not his words, and no added authority):",
  "forgot": [
   "don't have any record",
   "don't have a record",
@@ -86,7 +86,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Mon, Nov 16 at 8:21 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Mon, Nov 16: The owner compared two snare drums for the album and chose the Ludwig Supraphonic, tuned low, keeping the Pearl as a spare.\n- Fri, Nov 13: The owner practised the bridge of 'Low Tide' and slowed it to 84 BPM.",
+    "qwen": "(Written Mon, Nov 16 at 8:21 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Mon, Nov 16: The owner compared two snare drums for the album and chose the Ludwig Supraphonic, tuned low, keeping the Pearl as a spare.\n- Fri, Nov 13: The owner practised the bridge of 'Low Tide' and slowed it to 84 BPM.",
     "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner compared two snare drums for the album and chose the Ludwig Supraphonic, tuned low, keeping the Pearl as a spare."
    },
    "thread": [
@@ -152,7 +152,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Sun, Nov 15 at 6:47 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Sun, Nov 15: The owner set the release date of the single 'Northern Lights' for Friday, December 4.",
+    "qwen": "(Written Sun, Nov 15 at 6:47 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Sun, Nov 15: The owner set the release date of the single 'Northern Lights' for Friday, December 4.",
     "apple": "(Sun, Nov 15, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Sun, Nov 15: The owner set the release date of the single 'Northern Lights' for Friday, December 4."
    }
   },
@@ -204,7 +204,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Mon, Nov 16 at 1:57 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Mon, Nov 16: The owner planned the acoustic guitar mics: a small-diaphragm condenser at the twelfth fret and a ribbon mic over the shoulder.",
+    "qwen": "(Written Mon, Nov 16 at 1:57 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Mon, Nov 16: The owner planned the acoustic guitar mics: a small-diaphragm condenser at the twelfth fret and a ribbon mic over the shoulder.",
     "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner planned the acoustic guitar mics: a small-diaphragm condenser at the twelfth fret and a ribbon mic over the shoulder."
    },
    "thread": [
@@ -274,7 +274,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Sun, Nov 15 at 4:36 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Sun, Nov 15: The owner booked Studio B at Greenhouse Sound for the vocal sessions in the week of December 7.\n- Sat, Nov 14: The owner tried three reverb plates on the piano and kept the shortest one.",
+    "qwen": "(Written Sun, Nov 15 at 4:36 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Sun, Nov 15: The owner booked Studio B at Greenhouse Sound for the vocal sessions in the week of December 7.\n- Sat, Nov 14: The owner tried three reverb plates on the piano and kept the shortest one.",
     "apple": "(Sun, Nov 15, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Sun, Nov 15: The owner booked Studio B at Greenhouse Sound for the vocal sessions in the week of December 7."
    }
   },
@@ -326,7 +326,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Mon, Nov 16 at 11:26 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Mon, Nov 16: The owner and TAI wrote a sixty-word band bio for the press kit that opens with the band's Halifax roots.",
+    "qwen": "(Written Mon, Nov 16 at 11:26 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Mon, Nov 16: The owner and TAI wrote a sixty-word band bio for the press kit that opens with the band's Halifax roots.",
     "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner and TAI wrote a sixty-word band bio for the press kit that opens with the band's Halifax roots."
    },
    "thread": [
@@ -392,7 +392,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Sat, Nov 14 at 8:16 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Sat, Nov 14: The owner decided to master the album to -14 LUFS for streaming, with a separate louder master for CD.",
+    "qwen": "(Written Sat, Nov 14 at 8:16 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Sat, Nov 14: The owner decided to master the album to -14 LUFS for streaming, with a separate louder master for CD.",
     "apple": "(Sat, Nov 14, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Sat, Nov 14: The owner decided to master the album to -14 LUFS for streaming, with a separate louder master for CD."
    }
   },
@@ -429,7 +429,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Tue, Nov 10 at 5:36 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Tue, Nov 10: The owner returned the faulty Focusrite interface to the shop and the refund came through.",
+    "qwen": "(Written Tue, Nov 10 at 5:36 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Tue, Nov 10: The owner returned the faulty Focusrite interface to the shop and the refund came through.",
     "apple": "(Tue, Nov 10, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Tue, Nov 10: The owner returned the faulty Focusrite interface to the shop and the refund came through."
    }
   },
@@ -466,7 +466,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Mon, Nov 9 at 9:06 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 9: The owner sold his old Yamaha DX7 keyboard to a collector in Moncton.",
+    "qwen": "(Written Mon, Nov 9 at 9:06 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 9: The owner sold his old Yamaha DX7 keyboard to a collector in Moncton.",
     "apple": "(Mon, Nov 9, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 9: The owner sold his old Yamaha DX7 keyboard to a collector in Moncton."
    }
   },
@@ -516,7 +516,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Mon, Nov 16 at 9:16 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner booked winter tires at Kal Tire for Thursday morning.",
+    "qwen": "(Written Mon, Nov 16 at 9:16 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner booked winter tires at Kal Tire for Thursday morning.",
     "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner booked winter tires at Kal Tire for Thursday morning."
    },
    "thread": [
@@ -567,7 +567,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Wed, Nov 11 at 3:06 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Wed, Nov 11: The owner finished the lyric sheet for 'Paper Boats' and sent it to the printer.",
+    "qwen": "(Written Wed, Nov 11 at 3:06 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Wed, Nov 11: The owner finished the lyric sheet for 'Paper Boats' and sent it to the printer.",
     "apple": "(Wed, Nov 11, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Wed, Nov 11: The owner finished the lyric sheet for 'Paper Boats' and sent it to the printer."
    }
   },
@@ -606,7 +606,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Thu, Nov 12 at 12:06 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Thu, Nov 12: The owner cancelled the Toronto show at the Horseshoe Tavern because of the snowstorm.",
+    "qwen": "(Written Thu, Nov 12 at 12:06 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nIn progress:\n- Recording the album 'Tidelines' this winter.\nLately:\n- Thu, Nov 12: The owner cancelled the Toronto show at the Horseshoe Tavern because of the snowstorm.",
     "apple": "(Thu, Nov 12, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Thu, Nov 12: The owner cancelled the Toronto show at the Horseshoe Tavern because of the snowstorm."
    }
   },
@@ -657,7 +657,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Mon, Nov 16 at 7:36 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner cleaned the tape heads on the old Tascam four-track before the morning session.",
+    "qwen": "(Written Mon, Nov 16 at 7:36 am by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner cleaned the tape heads on the old Tascam four-track before the morning session.",
     "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner cleaned the tape heads on the old Tascam four-track before the morning session."
    },
    "thread": [
@@ -721,7 +721,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Mon, Nov 16 at 2:56 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo.",
+    "qwen": "(Written Mon, Nov 16 at 2:56 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo.",
     "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo."
    },
    "thread": [
@@ -785,7 +785,7 @@
     ]
    },
    "handover": {
-    "qwen": "(Written Mon, Nov 16 at 2:56 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo.",
+    "qwen": "(Written Mon, Nov 16 at 2:56 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.)\nAbout Ty:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo.",
     "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo."
    },
    "thread": [

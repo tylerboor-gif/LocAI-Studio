@@ -15,7 +15,11 @@ import Vision
 /// The object pictures of the running Desk Lab, by the id desk memory gave each. Forgotten when the run ends.
 final class DeskPictures: @unchecked Sendable {
     static let shared = DeskPictures()
-    struct Picture { let png: Data; let width: Int; let height: Int; let box: [String: Double]; let stillWidth: Int; let stillHeight: Int }
+    /// v6.8.8.1 Gate A: an at-rest picture also keeps the frame around it (`context`, an own copy at most
+    /// SCAN_CONTEXT_MAX_SIDE, no hand on it) and where the cut-out and that copy sat in the frame (pixels), so a scan can be
+    /// given "the object's box from the frame" with its outline as the mask. Only the newest SCAN_CONTEXTS_KEPT keep it.
+    struct Picture { let png: Data; let width: Int; let height: Int; let box: [String: Double]; let stillWidth: Int; let stillHeight: Int
+        var context: CGImage? = nil; var contextRect = CGRect.null; var pictureRect = CGRect.null }
     private let lock = NSLock()
     private var pictures: [Int: Picture] = [:]
     private var order: [Int] = []
@@ -23,6 +27,7 @@ final class DeskPictures: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         pictures[id] = p; order.removeAll { $0 == id }; order.append(id)
         while order.count > 24 { pictures[order.removeFirst()] = nil }
+        for old in order.dropLast(SCAN_CONTEXTS_KEPT) where pictures[old]?.context != nil { pictures[old]?.context = nil }
     }
     func get(_ id: Int) -> Picture? { lock.lock(); defer { lock.unlock() }; return pictures[id] }
     func clear() { lock.lock(); defer { lock.unlock() }; pictures = [:]; order = [] }
@@ -87,6 +92,7 @@ struct DeskFound {
     var outline: [DeskPoint] = []   // in pixels of the whole picture
     var x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0
     var picture: CGImage? = nil
+    var pictureRect = CGRect.null   // v6.8.8.1: where `picture` sits in the whole picture (pixels)
     var labels: [UInt8] = []; var labelsWidth = 0; var labelsHeight = 0   // for a debug snapshot only
 }
 
@@ -159,6 +165,8 @@ func deskFindObject(in image: CGImage, crop: CGRect, ask: DeskAsk, workAreaPixel
                 let box = CGRect(x: Double(shape.x0) * fx, y: Double(shape.y0) * fy, width: Double(shape.x1 - shape.x0) * fx, height: Double(shape.y1 - shape.y0) * fy).integral.intersection(CGRect(x: 0, y: 0, width: full.width, height: full.height))
                 if box.width >= 8, box.height >= 8, let picture = full.cropping(to: box) {
                     out.found = true; out.fromInstance = true; out.picture = picture
+                    let k = Double(area.width) / Double(full.width), l = Double(area.height) / Double(full.height)
+                    out.pictureRect = CGRect(x: Double(area.minX) + Double(box.minX) * k, y: Double(area.minY) + Double(box.minY) * l, width: Double(box.width) * k, height: Double(box.height) * l)
                     out.outline = shape.hull.map(toImage)
                     let a = toImage(DeskPoint(x: Double(shape.x0), y: Double(shape.y0))), b = toImage(DeskPoint(x: Double(shape.x1), y: Double(shape.y1)))
                     out.x0 = a.x; out.y0 = a.y; out.x1 = b.x; out.y1 = b.y
@@ -193,13 +201,31 @@ func deskFindObject(in image: CGImage, crop: CGRect, ask: DeskAsk, workAreaPixel
     ctx.translateBy(x: 0, y: CGFloat(oh)); ctx.scaleBy(x: 1, y: -1)
     ctx.draw(piece, in: CGRect(x: 0, y: 0, width: ow, height: oh))
     guard let picture = ctx.makeImage() else { out.reason = "vision-failed"; return out }
-    out.found = true; out.fromInstance = false; out.picture = picture; out.outline = regionHull
+    out.found = true; out.fromInstance = false; out.picture = picture; out.outline = regionHull; out.pictureRect = box
     out.x0 = Double(box.minX); out.y0 = Double(box.minY); out.x1 = Double(box.maxX); out.y1 = Double(box.maxY)
     return out
 }
 
+/// v6.8.8.1 Gate A: the frame around a cut-out that a scan may be given: the cut-out's box widened by SCAN_CONTEXT_MARGIN of
+/// its longer side on every side, inside the frame, copied into its own bitmap (a crop would keep the whole frame alive)
+/// at most SCAN_CONTEXT_MAX_SIDE on its longer side. Nil when the box is too small or the copy fails.
+let SCAN_CONTEXT_MARGIN = 0.25, SCAN_CONTEXT_MAX_SIDE = 1024, SCAN_CONTEXTS_KEPT = 8
+func deskScanContext(_ frame: CGImage, pictureRect: CGRect) -> (image: CGImage, rect: CGRect)? {
+    guard !pictureRect.isNull, pictureRect.width >= 8, pictureRect.height >= 8 else { return nil }
+    let m = max(pictureRect.width, pictureRect.height) * SCAN_CONTEXT_MARGIN
+    let rect = pictureRect.insetBy(dx: -m, dy: -m).integral.intersection(CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
+    guard rect.width >= 8, rect.height >= 8, let piece = frame.cropping(to: rect) else { return nil }
+    let scale = min(1, Double(SCAN_CONTEXT_MAX_SIDE) / Double(max(rect.width, rect.height)))
+    let w = max(1, Int((Double(rect.width) * scale).rounded())), h = max(1, Int((Double(rect.height) * scale).rounded()))
+    guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+    ctx.interpolationQuality = .high
+    ctx.draw(piece, in: CGRect(x: 0, y: 0, width: w, height: h))
+    return ctx.makeImage().map { ($0, rect) }
+}
+
 /// What the page is told about a found object (0–1 of the picture, top-left origin), and its picture put in the store.
-func deskObjectInfo(id: Int, found: DeskFound, imageWidth W: Int, imageHeight H: Int) -> [String: Any] {
+/// `frame` (v6.8.8.1): the whole picture it was found in, for the scan's context copy; the at-rest finds pass it.
+func deskObjectInfo(id: Int, found: DeskFound, imageWidth W: Int, imageHeight H: Int, frame: CGImage? = nil) -> [String: Any] {
     func r4(_ x: Double) -> Double { (x * 10000).rounded() / 10000 }
     var info: [String: Any] = ["id": id, "found": found.found, "fromInstance": found.fromInstance, "instances": found.instances,
                                "inside": r4(found.inside), "cover": r4(found.cover), "score": r4(found.score), "picture": false]
@@ -209,7 +235,9 @@ func deskObjectInfo(id: Int, found: DeskFound, imageWidth W: Int, imageHeight H:
     info["box"] = box
     info["outline"] = found.outline.map { [r4($0.x / Double(W)), r4($0.y / Double(H))] }
     if let picture = found.picture, let png = deskPNG(picture) {
-        DeskPictures.shared.put(id, DeskPictures.Picture(png: png.data, width: png.width, height: png.height, box: box, stillWidth: W, stillHeight: H))
+        var stored = DeskPictures.Picture(png: png.data, width: png.width, height: png.height, box: box, stillWidth: W, stillHeight: H)
+        if let frame = frame, let c = deskScanContext(frame, pictureRect: found.pictureRect) { stored.context = c.image; stored.contextRect = c.rect; stored.pictureRect = found.pictureRect }
+        DeskPictures.shared.put(id, stored)
         info["picture"] = true; info["width"] = png.width; info["height"] = png.height; info["bytes"] = png.data.count
     }
     return info

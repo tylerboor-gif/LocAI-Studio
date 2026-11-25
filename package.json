@@ -1,7 +1,7 @@
 {
   "name": "locai-studio",
   "private": true,
-  "version": "6.8.8",
+  "version": "6.8.8.1",
   "type": "module",
   "overrides": {
     "nf3": "0.3.17"
@@ -13,6 +13,7 @@
     "dev:win": "node scripts/dev-local-win.mjs",
     "dev:sandbox": "node scripts/with-app-env.mjs vite --host 0.0.0.0 --port 8080 --strictPort",
     "check:version": "node scripts/check-version.mjs",
+    "sharp:setup": "node scripts/sharp-setup.mjs",
     "lint": "eslint src",
     "build": "node scripts/check-design-rules.mjs && node scripts/build-local.mjs",
     "preview": "node scripts/with-app-env.mjs vite preview",
@@ -48,6 +49,8 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^4.2.0",
+    "@sparkjsdev/spark": "2.4.0",
+    "acorn": "8.18.0",
     "adm-zip": "^0.5.18",
     "docx-preview": "0.4.0",
     "gpt-tokenizer": "^3.4.0",
@@ -55,8 +58,7 @@
     "pdfjs-dist": "^5.4.296",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "three": "^0.186.1",
-    "acorn": "8.18.0"
+    "three": "^0.186.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -6,7 +6,7 @@ import { SpeechSegments } from '../../src/utils/tai/speechSegments';
 import { runPlaybackSim } from '../../scripts/tai-native/playback-sim.mjs';
 import { proves,provesAsync,provesRan,provesStatic,finishEvidenceSuite } from '../support/evidence';
 const sim=runPlaybackSim();
-provesRan({claim:['v6861.tts_playback'],id:'v6861.f.swift_playback',evidence:'artifact',sourceRef:`production GeneratedPlayback.swift Linux simulation (${sim.compiler})`},sim.ran,sim.reason,()=>{assert.equal(sim.rows.length,6);assert.ok(sim.rows.every((r:any)=>r.correct));});
+provesRan({claim:['v6861.tts_playback'],id:'v6861.f.swift_playback',evidence:'artifact',sourceRef:`production GeneratedPlayback.swift Linux simulation (${sim.compiler})`},sim.ran,sim.reason,()=>{assert.equal(sim.rows.length,7);assert.ok(sim.rows.every((r:any)=>r.correct));});
 provesStatic({claim:['v6861.tts_playback'],id:'v6861.f.build_sources',sourceRef:'native build Voice source list',detail:'macOS AVFoundation remains owner-Mac verification'},()=>{const build=readFileSync('scripts/tai-native/build.mjs','utf8');for(const f of readdirSync('scripts/tai-native/Voice').filter(f=>f.endsWith('.swift')))assert.ok(build.includes(f),f);});
 proves({claim:['v6861.tts_playback'],id:'v6861.f.bounds',evidence:'production-behavior',sourceRef:'SpeechSegments bounded mode'},()=>{
  for(const text of ['word '.repeat(400),'x'.repeat(1400),'First sentence. '+'second '.repeat(100)+'Last.']){const b=new SpeechSegments(400);const pieces=[...b.push(text),...b.finish()];assert.equal(pieces.join('').trim(),text.trim());assert.ok(pieces.every(p=>p.length<=400));}

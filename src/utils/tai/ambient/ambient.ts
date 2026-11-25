@@ -12,9 +12,8 @@ import { taiPrefGet, taiPrefSet } from '../prefsStore';
 export const DEFAULT_WAKE_PHRASES: readonly string[] = PERSONA_RECORD.wakePhrases;
 export const DEFAULT_AMBIENT_MINUTES = 30;
 export type AmbientEndReason = 'owner' | 'test-lab-hidden' | 'timeout' | 'end-of-day' | 'launcher-closed' | 'session-ended' | 'disarmed';
-export interface AmbientState { armed: boolean; engaged?: boolean; wakePhrases: string[]; until: number | null; endedBy: AmbientEndReason | null;
-  /** v6.8.8 Gate T (item 3): armed as the owner's wake test: LocAI Voice only counts wakes and misses; nothing is answered. */
-  wakeTest?: boolean }
+// v6.8.8.1 B8: the owner's wake test (v6.8.8 Gate T item 3) is removed: its flag, its forwarding and its tally.
+export interface AmbientState { armed: boolean; engaged?: boolean; wakePhrases: string[]; until: number | null; endedBy: AmbientEndReason | null }
 
 /* v6.8.8 Gate T (item 3): the wake phrases and the time are saved. Cause: TaiAlwaysOnPanel held them in component state, so
    every open of the page started again from the defaults. Stored with TAI's other preferences on the Mac (choices only). */
@@ -39,9 +38,9 @@ export const getAmbient = () => state;
 export const subscribeAmbient = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 
 /** What the speech adapter's next capture should ask LocAI Voice for, if ambient is armed. */
-export function ambientCapture(now = Date.now()): { wakePhrases: string[]; maxSeconds: number; wakeTest?: true } | null {
+export function ambientCapture(now = Date.now()): { wakePhrases: string[]; maxSeconds: number } | null {
   if (!state.armed || state.until == null || state.until <= now) return null;
-  return { wakePhrases: state.wakePhrases, maxSeconds: Math.max(10, Math.min(1800, Math.ceil((state.until - now) / 1000))), ...(state.wakeTest ? { wakeTest: true as const } : {}) };
+  return { wakePhrases: state.wakePhrases, maxSeconds: Math.max(10, Math.min(1800, Math.ceil((state.until - now) / 1000))) };
 }
 
 /* v6.8.8 Gate T (item 10): the "Also answer to Hey Ty" opt-in is retired. It existed because Apple's recognizer wrote "TAI"
@@ -53,23 +52,23 @@ export function armedPhrases(list: string): string[] {
   return out;
 }
 
-export async function armAmbient(opts: { wakePhrases?: string[]; minutes?: number; wakeTest?: boolean } = {}): Promise<AmbientState> {
+export async function armAmbient(opts: { wakePhrases?: string[]; minutes?: number } = {}): Promise<AmbientState> {
   const wakePhrases = (opts.wakePhrases ?? [...DEFAULT_WAKE_PHRASES]).map(w => w.trim()).filter(w => w && w.length <= 40).slice(0, 5);
   const r = await nativeConsentArm('ambient-listening', { minutes: opts.minutes ?? DEFAULT_AMBIENT_MINUTES });
-  publish({ armed: true, wakePhrases: wakePhrases.length ? wakePhrases : [...DEFAULT_WAKE_PHRASES], until: r.expiresAt, endedBy: null, ...(opts.wakeTest ? { wakeTest: true } : {}) });
+  publish({ armed: true, wakePhrases: wakePhrases.length ? wakePhrases : [...DEFAULT_WAKE_PHRASES], until: r.expiresAt, endedBy: null });
   return state;
 }
 
 /** Ends ambient listening locally and in LocAI's consent ledger (which stops LocAI Voice's capture). Idempotent. */
 export async function disarmAmbient(reason: AmbientEndReason): Promise<void> {
   const was = state.armed;
-  publish({ ...state, armed: false, engaged: false, wakeTest: false, until: null, endedBy: was ? reason : state.endedBy });
+  publish({ ...state, armed: false, engaged: false, until: null, endedBy: was ? reason : state.endedBy });
   if (was) await nativeConsentDisarm('ambient-listening').catch(() => undefined);
 }
 
 /** The launcher ended it (timeout, end of day): record why, without asking it again. */
 export function noteAmbientEnded(reason: AmbientEndReason): void {
-  if (state.armed) publish({ ...state, armed: false, engaged: false, wakeTest: false, until: null, endedBy: reason });
+  if (state.armed) publish({ ...state, armed: false, engaged: false, until: null, endedBy: reason });
 }
 export function resetAmbientForTests(): void { publish({ armed: false, wakePhrases: [...DEFAULT_WAKE_PHRASES], until: null, endedBy: null }); }
 

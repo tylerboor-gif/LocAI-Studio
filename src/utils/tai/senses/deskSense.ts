@@ -56,16 +56,26 @@ export class DeskSense {
   private looker: DeskLooker | null = null;
   private namer: ((number: number, name: string) => void) | null = null;
   private whyNot: (() => string | null) | null = null;
-  private onDecided: ((kind: DeskLookKind, failed: boolean, ms: number) => void) | null = null;
+  private onDecided: ((kind: DeskLookKind | 'scan', failed: boolean, ms: number) => void) | null = null;
+  /** v6.8.8.1 C3: what starts a scan for "TIA, scan this" (the Desk Lab's own: the copy on the stage, else the object
+   *  indicated); it answers with TIA's one line. Null while the Desk Lab is off. */
+  private scanner: (() => Promise<string>) | null = null;
   /** The Desk Lab records what the routing decision said about the desk (numbers and flags only). */
-  setRecorder(fn: ((kind: DeskLookKind, failed: boolean, ms: number) => void) | null) { this.onDecided = fn; }
+  setRecorder(fn: ((kind: DeskLookKind | 'scan', failed: boolean, ms: number) => void) | null) { this.onDecided = fn; }
+  /** v6.8.8.1 C3: the Desk Lab's scanner while it runs (null when it stops). */
+  setScanner(fn: (() => Promise<string>) | null) { this.scanner = this.live ? fn : null; }
+  /** v6.8.8.1 C3: the routing decision said `scan`: start one, and say TIA's line (what started, or why not). */
+  async scan(): Promise<string> {
+    if (!this.live || !this.scanner) return 'Scanning works only while the Desk Lab is running.';
+    try { return await this.scanner(); } catch { return 'I couldn’t start the scan.'; }
+  }
   /** The turn code: the routing decision answered (or failed to) for a turn with the desk's fact in front of it. */
-  decided(kind: DeskLookKind, failed: boolean, ms: number) { try { if (this.live) this.onDecided?.(kind, failed, ms); } catch { /* a record never breaks a turn */ } }
+  decided(kind: DeskLookKind | 'scan', failed: boolean, ms: number) { try { if (this.live) this.onDecided?.(kind, failed, ms); } catch { /* a record never breaks a turn */ } }
   constructor(private now: () => number = () => Date.now(), private allowed: () => boolean = deskSeeAllowed) {}
   /** The Desk Lab run started (with a marked work area) or ended. Ending forgets everything (house rule 3). */
   setLive(live: boolean, looker: DeskLooker | null = null, namer: ((number: number, name: string) => void) | null = null, whyNot: (() => string | null) | null = null) {
     const was = this.looker;
-    this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; this.whyNot = live ? whyNot : null; if (!live) { this.objects = []; this.ind = null; this.heldAt = null; }
+    this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; this.whyNot = live ? whyNot : null; if (!live) { this.objects = []; this.ind = null; this.heldAt = null; this.scanner = null; }
     // v6.8.7.4 D1.1: the looker gets ready when the run starts (vision readiness, once, kept) and lets go when it ends.
     if (was && was !== this.looker) { try { was.cool?.(); } catch { /* best effort */ } }
     if (this.looker && this.looker !== was) { try { this.looker.warm?.(); } catch { /* a look will still check */ } }

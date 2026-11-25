@@ -25,6 +25,7 @@ export function KeepControl({ stage }: { stage: ReplicaStage }) {
     <Field width="sm" aria-label="Name to keep it under" value={value} onChange={e => setTyped({ id: rep.id, name: e.target.value })} data-kept-name />
     {kept ? <>
       <span className="ui-note" role="status" data-kept-state>Kept</span>
+      {rep.shape?.phase === 'ready' && rep.shape.scan && <Button size="sm" disabled={keeping} onClick={() => void desk.keep(rep.id)} data-kept-keep-shape>{keeping ? 'Keeping…' : 'Keep the 3D copy'}</Button>}
       {changed && <Button size="sm" variant="quiet" onClick={() => void desk.rename(rep.id, value).then(r => { if (r.ok) setTyped(null); })} data-kept-rename>Rename</Button>}
     </> : <Button size="sm" disabled={keeping} onClick={() => void desk.keep(rep.id, value)} data-kept-keep-button>{keeping ? 'Keeping…' : 'Keep'}</Button>}
     {error ? <span className="ui-note" role="status" data-kept-error>Not kept: {error}</span> : null}

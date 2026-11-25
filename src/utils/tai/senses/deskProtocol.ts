@@ -103,7 +103,7 @@ export interface DeskRecords {
   'desk-object': { number: number; appeared: boolean; removed: boolean; pointed: boolean; returned: boolean; moved: boolean; refined: boolean; agreement: number; instanceScore: number; outlineShare: number; fromInstance: boolean; dashed: boolean; picture: boolean;
     /** v6.8.8 D2: it lies across the edge of the work area (its outline is the part inside, drawn dashed) */ edge: boolean };
   /** an object was selected */
-  'desk-select': { number: number; byPoint: boolean; byGrab: boolean; byTag: boolean; holdMs: number; agreement: number };
+  'desk-select': { number: number; byPoint: boolean; byGrab: boolean; byTag: boolean; holdMs: number; agreement: number; pictureId: number };
   /** a copy was asked for: by picking the object up, by pointing longer, or with the Lift button */
   'desk-lift': { number: number; byPickup: boolean; byPointHold: boolean; byButton: boolean; found: boolean; /** from the object leaving (or the ring filling, or the press) to the copy on the stage */ ms: number; cutoutWidth: number; cutoutHeight: number; cutoutBytes: number };
   /** the first frame of each way of handling a copy (one flag true) */
@@ -135,7 +135,7 @@ export interface DeskRecords {
      *  handing Apple the picture to its answer (-1 when not measured: Qwen's answer comes in the conversation) */
     apple: boolean; qwen: boolean; answerMs: number };
   /** the routing decision was asked whether a turn needs the desk (one flag true); `failed`: Apple's model gave no decision */
-  'desk-decision': { none: boolean; object: boolean; desk: boolean; failed: boolean; ms: number };
+  'desk-decision': { none: boolean; object: boolean; desk: boolean; /** v6.8.8.1 C3 */ scan?: boolean; failed: boolean; ms: number };
   /** TIA outlined an object by its number */
   'desk-highlight': { number: number; /** the number exists on the desk */ known: boolean; labelled: boolean };
   /** v6.8.8 D1: a guided capture ended. Views the copy has now (the at-rest picture included; `round` and `over`: the

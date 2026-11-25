@@ -5,7 +5,7 @@
 import { deterministicIntent, keywordIntent } from '../router/router';
 import routingDataset from '../../../../scripts/tai-native/evals/datasets/routing-accuracy.json';
 
-export interface RoutingSample { id: string; text: string; intent: string; fastLane: boolean }
+export interface RoutingSample { id: string; text: string; intent: string; fastLane: boolean; exchange?: { said: string; reply: string } }
 export interface CheckerRow { id: string; input: string; expected: string; actual: string; pass: boolean; grade: 'good' | 'wrong' }
 export interface CheckerResult { skillId: 'routing-accuracy'; subject: 'router-keywords'; engine: 'locai-checker'; size: 'quick' | 'full'; summary: { samples: number; passed: number; abstained: number; graded: { good: number; wrong: number } }; samples: CheckerRow[] }
 
@@ -14,7 +14,8 @@ export const keywordRoute = (text: string) => deterministicIntent(text) ?? keywo
 
 export function checkKeywordRouting(size: 'quick' | 'full' = 'quick', dataset: { quick: string[]; samples: RoutingSample[] } = routingDataset as never): CheckerResult {
   const quick = new Set(dataset.quick);
-  const rows = dataset.samples.filter(s => size === 'full' || quick.has(s.id)).map(s => {
+  // v6.8.8.1 B3: a follow-up sample is about the exchange it continues, which the keyword rules never see: left out here.
+  const rows = dataset.samples.filter(s => !s.exchange && (size === 'full' || quick.has(s.id))).map(s => {
     const actual = keywordRoute(s.text);
     const pass = actual === s.intent;
     return { id: s.id, input: s.text, expected: s.intent, actual, pass, grade: pass ? 'good' as const : 'wrong' as const };

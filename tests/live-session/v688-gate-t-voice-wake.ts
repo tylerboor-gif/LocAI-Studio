@@ -1,6 +1,5 @@
 // v6.8.8 Gate T, first push (items 1 to 3): the persona record; all 21 Kyutai Pocket presets offered, each with an audition
-// in that voice and no other; the wake test (wakes and misses counted, a miss shown as the first letters of one word, on
-// screen only) and saved wake phrases. Against the real launcher routes with the fixture LocAI Voice twin and the fixture
+// in that voice and no other; saved wake phrases (the wake test was removed in v6.8.8.1 B8; an old result is dropped). Against the real launcher routes with the fixture LocAI Voice twin and the fixture
 // Pocket worker. $0, loopback only.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -10,12 +9,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { POCKET_VOICE_PACK } from '../../scripts/locai-pocket-service.mjs';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
+import { onSpeechEvent } from '../../src/utils/tai/speechTap';
 import { ttsLauncher, until } from '../support/v6861-tts-launcher';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createAppleSpeechAdapter, launcherSpeechBridge, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
-import { armAmbient, armedPhrases, disarmAmbient, getAmbient, resetAmbientForTests, loadWakeSetup, saveWakeSetup, DEFAULT_WAKE_PHRASES } from '../../src/utils/tai/ambient/ambient';
-import { beginWakeTest, clearWakeTest, wakeTestTally, wakeTestSummary, noteWakeTestEvent } from '../../src/utils/tai/ambient/wakeTest';
+import { armAmbient, ambientCapture, armedPhrases, disarmAmbient, getAmbient, resetAmbientForTests, loadWakeSetup, saveWakeSetup, DEFAULT_WAKE_PHRASES } from '../../src/utils/tai/ambient/ambient';
 import { PERSONA_RECORD, personaNamePattern, personaSelfNames, personaVoice, setPersonaVoice } from '../../src/utils/tai/personaRecord';
 import { auditionSentences, auditionVoice, resetAuditionsForTests } from '../../src/utils/tai/voiceAudition';
 import { resetSayForTests } from '../../src/utils/tai/triggers/sayAloud';
@@ -98,7 +100,7 @@ await provesAsync({ claim: ['v688.t.all_presets_offered'], id: 'v688.t.twenty_on
   } finally { await L.close(); }
 });
 
-/* ── the wake test ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+/* ── the wake test (removed: an old result is dropped) ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 const storeRoot = mkdtempSync(join(tmpdir(), 'locai-gate-t-'));
 const allText = (dir: string): string => readdirSync(dir).map(f => { const p = join(dir, f); return statSync(p).isDirectory() ? allText(p) : readFileSync(p).toString('latin1'); }).join('\n');
 async function launcher(env: Record<string, string>) {
@@ -114,62 +116,66 @@ async function launcher(env: Record<string, string>) {
   return { services, localFetch, close: async () => { setNativeTransportForTests(null); await services.tai?.native.shutdown(); services.shutdown(); await new Promise<void>(r => server.close(() => r())); } };
 }
 
-await provesAsync({ claim: ['v688.t.wake_test_counts_on_screen_only'], id: 'v688.t.wake_test_counts_and_letter_stubs_nothing_answered_or_kept', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'armAmbient{wakeTest} → appleSpeechAdapter.startCapture(ambient.wakeTest) → launcher start{ambient.wakeTest} → fixture AmbientEngine twin ambientWakeTest → noteWakeTestEvent → wakeTestTally' }, async () => {
+await provesAsync({ claim: ['v688.t.wake_test_counts_on_screen_only'], id: 'v6881.b8.a_wake_test_result_from_an_older_voice_is_dropped_unseen', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'armAmbient / ambientCapture (no wakeTest) → appleSpeechAdapter.onHelper drops ambientWakeTest; launcher deliver() drops ambientWakeTest from an older LocAI Voice' }, async () => {
   const W = await launcher({ LOCAI_TAI_SPEECH_FIXTURE: '1', LOCAI_TAI_VOICE_PATH: 'broker', LOCAI_TAI_TELEMETRY_DIR: join(storeRoot, 'telemetry'), LOCAI_TAI_MEMORY_DIR: join(storeRoot, 'memory'), LOCAI_TAI_BACKGROUND_DIR: join(storeRoot, 'background') });
   try {
-    resetAmbientForTests(); clearWakeTest();
+    resetAmbientForTests();
     const said: string[] = [];
     const brain: TaiResponder = { source: 'qwen-local', label: 'Qwen (test)', model: { requested: 'qwen', resolved: 'qwen' }, async respond(text) { said.push(text); return 'ok'; } };
     const commands: Array<Record<string, unknown>> = [], events: Array<Record<string, unknown>> = [];
+    let push: ((e: Record<string, unknown>) => void) | null = null;
     const base = launcherSpeechBridge(W.localFetch);
     const spy: SpeechBridge = { ...launcherSpeechBridge((async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input).endsWith('/speech/command') && init?.body) commands.push(JSON.parse(String(init.body))); return W.localFetch(input, init); }) as typeof fetch),
-      events: (onEvent, signal) => base.events(e => { events.push(e as Record<string, unknown>); onEvent(e); }, signal) };
+      events: (onEvent, signal) => { push = e => onEvent(e as never); return base.events(e => { events.push(e as Record<string, unknown>); onEvent(e); }, signal); } };
     assert.equal((await base.post('/tai/speech/launch')).ok, true);
     await until(() => W.services.tai!.native.status().apps.voice.state === 'ready', 'voice ready');
-    beginWakeTest('Hey TIA');
-    const armed = await armAmbient({ wakePhrases: ['Hey TIA'], minutes: 5, wakeTest: true });
-    assert.equal(armed.wakeTest, true);
+    // Arming takes no wake test, and the capture asked for carries only the phrases and the time.
+    const armed = await armAmbient({ wakePhrases: ['Hey TIA'], minutes: 5, wakeTest: true } as never);
+    assert.ok(!('wakeTest' in armed), 'the armed state has no wakeTest');
+    assert.ok(!('wakeTest' in getAmbient()));
+    assert.deepEqual(Object.keys(ambientCapture()!).sort(), ['maxSeconds', 'wakePhrases']);
+    assert.deepEqual(ambientCapture()!.wakePhrases, ['Hey TIA']);
     const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge: spy, responder: brain, speechTimeoutMs: 8000 }) } });
     await c.start('qwen-local');
-    assert.deepEqual(commands.find(x => x.cmd === 'start')!.ambient, { wakePhrases: ['Hey TIA'], wakeTest: true });
-    await until(() => events.some(e => e.type === 'ambientArmed'), 'armed');
-    const sim = (text: string) => base.post('/tai/speech/command', { cmd: 'simulate', text });
-    const PRIVATE = 'so my bank pin is four four seven one';
-    await sim('Hey Tia.');                        // woke (a bare wake: in a test it opens no window)
-    await sim('Hey tea, what time is it?');       // the recognizer wrote "tea": a miss
-    await sim(PRIVATE);                           // ordinary talk: a miss
-    await sim('Hey Tia, what time is it?');       // woke
-    await sim('Hey tiara what time is it');       // a miss
-    await until(() => (wakeTestTally()?.wakes ?? 0) + (wakeTestTally()?.misses.length ?? 0) === 5, 'five results on the tally');
-    const t = wakeTestTally()!;
-    assert.equal(t.wakes, 2);
-    assert.deepEqual(t.misses, [{ stub: 'te', greeted: true }, { stub: 's', greeted: false }, { stub: 'ti', greeted: true }]);
-    assert.equal(wakeTestSummary(t), 'Wake test, “Hey TIA”: woke 2, did not wake 3 (hey te…, s…, hey ti…)');
-    assert.equal(wakeTestSummary(t, false), 'Wake test, “Hey TIA” (echo cancellation off): woke 2, did not wake 3 (hey te…, s…, hey ti…)');
-    // Nothing was answered: no turn reached the brain or the conversation, and nothing was spoken.
+    assert.deepEqual(commands.find(x => x.cmd === 'start')!.ambient, { wakePhrases: ['Hey TIA'] });
+    await until(() => events.some(e => e.type === 'ambientArmed') && push !== null, 'armed');
+    assert.ok(!('wakeTest' in events.find(e => e.type === 'ambientArmed')!), 'LocAI Voice reports no wake test');
+    // An older LocAI Voice's result (for a miss, the first letters of one heard word) reaches the page: dropped, unseen.
+    const tapped: string[] = [], off = onSpeechEvent(e => tapped.push(e.type));
+    const sessionEvents: string[] = [], offSession = c.subscribe(() => sessionEvents.push('changed'));
+    const before = JSON.stringify(c.getSnapshot());
+    push!({ type: 'ambientWakeTest', woke: false, stub: 'bank', greeted: true, at: Date.now() });
+    push!({ type: 'ambientWakeTest', woke: true, at: Date.now() });
     await new Promise(r => setTimeout(r, 150));
+    off(); offSession();
+    assert.ok(!tapped.includes('ambientWakeTest'), 'not tapped');
+    assert.deepEqual(sessionEvents, [], 'not a session event');
+    assert.equal(JSON.stringify(c.getSnapshot()), before, 'the session did not change');
     assert.deepEqual(said, []); assert.equal(c.getSnapshot().turns.length, 0);
-    assert.ok(!events.some(e => e.type === 'final' || e.type === 'partial' || e.type === 'ttsStarted' || e.type === 'ambientEngagement'));
-    // What left LocAI Voice for a miss: a boolean and at most two letters. Never a word of what was said.
-    const results = events.filter(e => e.type === 'ambientWakeTest');
-    assert.equal(results.length, 5);
-    for (const r of results) assert.deepEqual(Object.keys(r).filter(k => !['type', 'at', 'fixture'].includes(k)).sort(), r.woke ? ['woke'] : ['greeted', 'stub', 'woke']);
-    // The stubs are on the tally (the screen) only: not in the session, and in no store on disk.
-    const snapshot = JSON.stringify(c.getSnapshot());
-    assert.ok(!snapshot.includes('ambientWakeTest') && !snapshot.includes('bank'));
+    assert.ok(!JSON.stringify(c.getSnapshot()).includes('bank'));
     const stores = allText(storeRoot);
-    assert.ok(!stores.includes('ambientWakeTest') && !stores.includes('"stub"') && !stores.includes('bank pin'));
-    // The tally takes a boolean and two letters whatever arrives.
-    noteWakeTestEvent({ woke: false, stub: 'whole words here', greeted: 'yes' });
-    assert.deepEqual(wakeTestTally()!.misses.at(-1), { stub: '', greeted: false });
+    assert.ok(!stores.includes('ambientWakeTest') && !stores.includes('"stub"') && !stores.includes('bank'));
     await c.stop(); await disarmAmbient('owner');
-    assert.equal(getAmbient().wakeTest, false);
-    beginWakeTest('Hey TIA'); assert.equal(wakeTestTally()!.misses.length, 0, 'the next run starts clean');
-    // A test that counted nothing says it heard nothing, and names echo cancellation first when it is on.
-    assert.equal(wakeTestSummary(wakeTestTally()!, true), 'Wake test, “Hey TIA” (echo cancellation on): heard nothing');
-    // Ty, 11-22: the wake test is done (Gate T: 'Hey TIA', spelling 'tia'); the card leaves the rail, and its on-screen
-    // "It heard nothing" line (nothingHeardLine) with it.
+    assert.ok(!('wakeTest' in getAmbient()));
   } finally { await W.close(); }
+
+  // The launcher: a result from an older LocAI Voice is never written to the page, queued or kept.
+  const child = Object.assign(new EventEmitter(), { pid: 4343, stdout: new PassThrough(), stderr: new PassThrough(), exitCode: null as number | null, stdin: new PassThrough(), kill() {} });
+  const tai = createTaiServices({ selfRoot: process.cwd(), envValue: (k: string) => (k === 'LOCAI_TAI_SPEECH_FIXTURE' ? '1' : k === 'LOCAI_TAI_VOICE_PATH' ? 'legacy' : k === 'LOCAI_TAI_TELEMETRY_DIR' ? join(storeRoot, 'telemetry2') : undefined), spawnImpl: (() => child) as never });
+  const OLD = { type: 'ambientWakeTest', woke: false, stub: 'ba', greeted: false, at: 1 };
+  assert.equal(tai.launch().code, 202);
+  // Before anyone listens: nothing is queued for a later subscriber.
+  child.stdout.write(JSON.stringify(OLD) + '\n'); child.stdout.write(JSON.stringify({ type: 'ready', at: 2 }) + '\n');
+  await new Promise(r => setTimeout(r, 50));
+  const written: string[] = [];
+  const res = Object.assign(new EventEmitter(), { headersSent: false, writableEnded: false, destroyed: false, writable: true, writeHead() { return this; }, flushHeaders() {}, write(s: string) { written.push(String(s)); return true; }, end() { this.writableEnded = true; } });
+  const req = Object.assign(new EventEmitter(), { method: 'GET', headers: { 'x-locai-client': 'locai-app', host: '127.0.0.1' }, socket: { remoteAddress: '127.0.0.1' } });
+  assert.equal(await tai.handle(new URL('http://127.0.0.1/tai/speech/events'), req as never, () => {}, res as never), true);
+  child.stdout.write(JSON.stringify(OLD) + '\n'); child.stdout.write(JSON.stringify({ type: 'transcriptPartial', text: 'marker', at: 3 }) + '\n');
+  await until(() => written.join('').includes('marker'), 'a later event reaches the page');
+  const all = written.join('');
+  assert.ok(!all.includes('ambientWakeTest') && !all.includes('"stub"'), 'the old result is neither replayed nor written live');
+  tai.shutdown();
 });
 
 proves({ claim: ['v688.t.wake_phrases_saved'], id: 'v688.t.wake_phrases_and_minutes_survive_a_reopen', evidence: ['production-behavior'], sourceRef: 'ambient.ts loadWakeSetup / saveWakeSetup (prefsStore)' }, () => {

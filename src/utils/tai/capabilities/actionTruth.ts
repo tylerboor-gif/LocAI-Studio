@@ -1,14 +1,26 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, actionSentence } from './actionState';
+import { actionStatesFor, claimsAction, promisesAction, actionSentence } from './actionState';
+import { dispatchLog } from './dispatch';
+import { turnMadeSomething } from '../jobs/conversation';
 
 export const NOTHING_DONE = 'Correction: nothing was actually done on this turn. I can only add, send or delete things through an action you approve, and none ran.';
+/** v6.8.8.1 B5: whether something started on this turn: a capability dispatched (not refused or declined), or what v6.8.7.4
+ *  D4's later-promise rule counts (an action, or a job made for this turn; jobs/conversation.ts turnMadeSomething). */
+const startedOnTurn = (turnId: string | undefined) => !!turnId && (dispatchLog().some(e => e.turnId === turnId && e.status !== 'refused' && e.status !== 'declined') || turnMadeSomething(turnId, Number.POSITIVE_INFINITY));
 export function withActionTruth<T extends TaiResponder>(responder: T): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     const guard = (sentence: string) => {
-      const verb = claimsAction(sentence); if (!verb) return sentence;
+      const verb = claimsAction(sentence);
+      if (!verb) {
+        // v6.8.8.1 B5 (redone, Ty 11-24): her words are never rewritten for a promise. A promise with nothing started on
+        // the turn is only recorded on the turn's route; the reply goes out unchanged. answeredBy is not touched.
+        const promise = promisesAction(sentence);
+        if (promise && !startedOnTurn(context.currentTurnId)) context.onRoute?.({ promiseNotStarted: `Promised '${promise}'; nothing started on this turn.` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+        return sentence;
+      }
       const actions = actionStatesFor(context.currentTurnId ?? '');
       // Even a verified unrelated action cannot lend authority to the model's invented arguments. The canonical facts
       // describe the actual action and its actual state (including failure/unknown); the model's claim is never repeated.

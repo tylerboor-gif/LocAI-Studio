@@ -60,3 +60,13 @@ do {
     for i in 0..<100 { e.add("x\(i)") }
     report("P6-ended-bounded", e.contains("x99") && !e.contains("x0"), [:])
 }
+// P7 — the player's position is progress only: it moves what was heard, never the end. A sentence is complete only when
+// every buffer has completed (playedSamples), however far the position has run.
+do {
+    var s = GeneratedSentence(id: "u7", text: text, replyId: nil, final: false, sampleRate: 24000)
+    _ = s.accept(seq: 1, samples: 24000, last: true)
+    s.positionSamples = 24000; s.playedSamples = 12000
+    let notDone = !s.complete, heardAtPosition = s.heardChars()
+    s.playedSamples = 24000
+    report("P-position-is-progress-only", notDone && heardAtPosition == text.count && s.complete && s.heardChars() == text.count, ["heardAtPosition": heardAtPosition])
+}

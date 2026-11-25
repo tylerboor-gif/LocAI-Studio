@@ -67,7 +67,7 @@ proves({ claim: ['v688.t.she_is_tia_and_ty_is_the_boss'], id: 'v688.t.identity_a
     assert.doesNotMatch(p.text, /TAI’s settings/, `${brain.id}: her settings read TIA`);
   }
   assert.match(TAI_REQUIRED_BOUNDARIES, /Ty’s style never authorizes/);
-  assert.match(HANDOVER_HEADER, /^TIA's own note about Ty/); assert.match(QWEN_TURN_NOTE_HEADER, /not Ty's words/);
+  assert.match(HANDOVER_HEADER, /^Your notes about Ty/); assert.ok(!/TIA|Tia/.test(HANDOVER_HEADER), 'v6.8.8.1 B4: her name is not in the line beside his'); assert.match(QWEN_TURN_NOTE_HEADER, /not Ty's words/);
   assert.equal(QWEN_OWNER_LABEL, 'Ty asks: ');
   assert.match(NOTICE_INSTRUCTIONS, /one thing Ty said to TIA/); assert.doesNotMatch(NOTICE_INSTRUCTIONS, /owner|TAI/);
 });

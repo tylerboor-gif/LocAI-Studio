@@ -1,9 +1,11 @@
-# LocAI start here — v6.8.8 "TIA" is closed (the build before it was v6.8.7.5, the Hub build)
+# LocAI start here — v6.8.8.1 "Scan" is closed (the builds before it: v6.8.8 "TIA", v6.8.7.5, the Hub build)
 
-**NOT RELEASED · NOT QUALIFIED.** v6.8.8 "TIA" is built and its close is written: [CLOSEOUT](build-contract/v6.8.8/CLOSEOUT.md).
+**NOT RELEASED · NOT QUALIFIED.** v6.8.8.1 "Scan" is built and its close is written: [CLOSEOUT](build-contract/v6.8.8.1/CLOSEOUT.md). v6.8.8's close is on the archive branch `archive/build-contracts-to-v6.8.8.1`, same path (`docs/build-contract/v6.8.8/CLOSEOUT.md`).
 Status and next steps: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). Every section below
 is history, not current instructions.
 
+> **v6.8.8.1 close:** `docs/build-contract/v6.8.8/` and v6.8.8.1's GATE_A, GATE_B and GATE_C now live on the archive branch `archive/build-contracts-to-v6.8.8.1`, same paths; links below into them point there.
+>
 > **v6.8.8 close:** links below into `docs/build-contract/v6.8.6` … `v6.8.7.5`, and into v6.8.8's gate reports other than the plan, Amendment 1, GATE_A, GATE_A2 and CLOSEOUT, point at files that now live on the archive branch `archive/build-contracts-to-v6.8.8` (same paths).
 
 ---

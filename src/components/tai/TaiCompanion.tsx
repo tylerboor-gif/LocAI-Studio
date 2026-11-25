@@ -31,7 +31,7 @@ import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, w
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
-import { horizon, HORIZON_DEFAULTS, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
+import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
 import { useTaiDock, type TaiDockMover } from './useTaiDock';
 
@@ -422,6 +422,9 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
   // the shutter only once a capture has come back, "examining" only once the local model has decoded the approved
   // frame, and it closes on the answer, a refusal or a discard.
   const visionKind = vision?.kind ?? null, visionStage = vision?.stage ?? 'none', visionNote = vision?.note ?? null;
+  // v6.8.8.1 re-check (Ty): in a screen look (a scan is one) Mini TIA herself takes the box: her ring morphs (horizonBus
+  // lookMorph, dockRing) and her core is held inside it (93-v6881-scan.css `data-tai-look-shape`).
+  const lookShape = lookMorph(visionKind, visionStage) > 0 ? 'screen' : undefined;
   useEffect(() => { horizon.publish({ visionKind, visionStage }); }, [visionKind, visionStage]);
   useEffect(() => {
     if (visionNote) appendLog({ at: Date.now(), cause: `Look · ${visionKind === 'camera' ? 'camera' : visionKind === 'desk' ? 'desk' : 'screen'}`, effect: visionNote, source: 'event' });
@@ -615,7 +618,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
               const p = summonPointer.current; summonPointer.current = null;
               if (e.detail && p && (p.cancelled || p.moved >= 5)) return;
               if (whisperOpen) closeWhisper(); else openWhisper();
-            }}><div className="tai-dock-orb" ref={dockAt}>{fallback && <StaticNet size={132} />}</div></button>;
+            }}><div className="tai-dock-orb" ref={dockAt} data-tai-look-shape={lookShape}>{fallback && <StaticNet size={132} />}</div></button>;
   const spend = conversation?.session.spend;
   const metered = !!spend && spend.kind !== 'none' && spend.kind !== 'local-zero';
 
@@ -836,7 +839,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
         <div className="tai-dock" aria-label="TIA docked" data-tai-dock data-tai-whisper-open={whisperOpen || undefined} {...deskLook}>
           {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
           {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
-            : <div className="tai-dock-orb" ref={dockAt}>{fallback && <StaticNet size={132} />}</div>}
+            : <div className="tai-dock-orb" ref={dockAt} data-tai-look-shape={lookShape}>{fallback && <StaticNet size={132} />}</div>}
           {whisperOpen && conversation && (
             <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TIA" data-tai-whisper
               style={whisperPos ? { left: whisperPos.left, top: whisperPos.top, width: whisperPos.width } : { opacity: 0, pointerEvents: 'none' }}

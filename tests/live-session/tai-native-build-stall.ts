@@ -49,12 +49,13 @@ function fakeRoot() {
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '6.8.5' }));
   return root;
 }
-function fakeToolchain({ identity }: { identity: boolean }) {
+function fakeToolchain({ identity, timeRangeError }: { identity: boolean; timeRangeError?: string }) {
   const calls: Array<{ cmd: string; args: string[] }> = [];
   const run = async (cmd: string, args: string[]) => {
     calls.push({ cmd, args });
     if (cmd === 'swiftc' && args[0] === '--version') return { code: 0, stdout: 'swift-driver version: 1.127 Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3)\n', stderr: '' };
     if (cmd === 'swiftc') { const out = args[args.indexOf('-o') + 1]; writeFileSync(out, 'binary'); return { code: 0, stdout: '', stderr: `warning: something in ${homedir()}/x.swift\n` }; }
+    if (cmd === 'xcrun' && timeRangeError && args[0] === 'swiftc' && args.includes('-typecheck') && String(args.at(-1)).endsWith('speech-time-range-check.swift')) return { code: 1, stdout: '', stderr: `${timeRangeError}\nnote: elsewhere\n` };
     if (cmd === 'xcrun') return { code: 0, stdout: args[0] === '--show-sdk-version' ? '26.5\n' : `${homedir()}/sdk\n`, stderr: '' };
     if (cmd === 'sw_vers') return { code: 0, stdout: args[0] === '-productVersion' ? '26.5.2\n' : '25F84\n', stderr: '' };
     if (cmd === 'security') return { code: 0, stdout: identity ? `  1) ABCDEF "${SIGNING_IDENTITY}" (CSSMERR_TP_NOT_TRUSTED)\n` : '0 valid identities found\n', stderr: '' };
@@ -70,12 +71,15 @@ await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.build_scr
   const r1 = await buildNative({ selfRoot: root, run: signed.run as never, platform: 'darwin' });
   assert.equal(r1.ok, true); assert.equal(r1.toolchain.signing.identity, SIGNING_IDENTITY);
   const compile = signed.calls.filter(c => c.cmd === 'swiftc' && c.args[0] === '-O');
-  // v6.8.7.1 D2: three bundles (Voice, Senses and LocAI Browser); every one compiles, targets macOS 26 and signs.
-  assert.equal(compile.length, Object.keys(APPS).length); assert.equal(compile.length, 3);
-  for (const c of compile) { assert.ok(c.args.includes('-target')); assert.match(c.args[c.args.indexOf('-target') + 1], /-apple-macosx26\.0$/); assert.ok(c.args.some(a => a.endsWith('Shared/BrokerCore.swift'))); }
+  // v6.8.7.1 D2: three broker bundles (Voice, Senses and LocAI Browser); v6.8.8.1 Gate A adds LocAI Shape, SHARP's one-shot
+  // runner, which is no broker client. Every one compiles, targets macOS 26 and signs.
+  assert.equal(compile.length, Object.keys(APPS).length); assert.equal(compile.length, 4);
+  for (const c of compile) { assert.ok(c.args.includes('-target')); assert.match(c.args[c.args.indexOf('-target') + 1], /-apple-macosx26\.0$/); }
+  for (const c of compile.slice(0, 3)) assert.ok(c.args.some(a => a.endsWith('Shared/BrokerCore.swift')));
+  assert.ok(compile[3].args.some(a => a.endsWith('Shape/ShapeRunner.swift')) && !compile[3].args.some(a => a.includes('/Shared/') || a.includes('/Senses/')), 'LocAI Shape compiles its own sources only');
   assert.ok(compile[0].args.some(a => a.endsWith('Voice/VoiceModule.swift')) && compile[0].args.some(a => a.endsWith('Voice/main.swift')));
   const sign = signed.calls.filter(c => c.cmd === 'codesign' && c.args[0] === '--force');
-  assert.deepEqual(sign.map(c => c.args[2]), [SIGNING_IDENTITY, SIGNING_IDENTITY, SIGNING_IDENTITY]); assert.deepEqual(sign.map(c => c.args[4]), ['local.locai.voice', 'local.locai.senses', 'local.locai.browser']);
+  assert.deepEqual(sign.map(c => c.args[2]), [SIGNING_IDENTITY, SIGNING_IDENTITY, SIGNING_IDENTITY, SIGNING_IDENTITY]); assert.deepEqual(sign.map(c => c.args[4]), ['local.locai.voice', 'local.locai.senses', 'local.locai.browser', 'local.locai.shape']);
   assert.ok(compile[2].args.some(a => a.endsWith('Browser/BrowserModule.swift')) && !compile[2].args.some(a => a.includes('/Senses/')), 'LocAI Browser compiles its own sources only');
   assert.ok(existsSync(join(root, '.locai', 'native', APPS.browser.bundle, 'Contents', 'Resources', 'observe.js')), 'the page scripts ship inside the bundle');
   // v6.8.7.1 ci: freshness is judged against the fake toolchain's own stamp (macOS build, SDK, compiler). Without it,
@@ -90,9 +94,34 @@ await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.build_scr
   assert.equal(freshness(root, 'senses', fakePlatform), 'stale'); assert.equal(freshness(root, 'voice', fakePlatform), 'fresh', 'a Senses change does not rebuild Voice');
   const forced = fakeToolchain({ identity: false }); const r3 = await buildNative({ selfRoot: root, run: forced.run as never, platform: 'darwin', force: true });
   assert.equal(r3.toolchain.signing.identity, 'ad-hoc'); assert.match(r3.toolchain.signing.note, /permissions may not persist/);
-  assert.deepEqual(forced.calls.filter(c => c.cmd === 'codesign' && c.args[0] === '--force').map(c => c.args[2]), ['-', '-', '-']);
+  assert.deepEqual(forced.calls.filter(c => c.cmd === 'codesign' && c.args[0] === '--force').map(c => c.args[2]), ['-', '-', '-', '-']);
   const linux = await buildNative({ selfRoot: fakeRoot(), platform: 'linux' }); assert.equal(linux.ok, false); assert.match(linux.reason, /only on macOS/);
   assert.notEqual(sourceHash(root, 'voice'), sourceHash(root, 'senses'));
+});
+
+await provesAsync({ claim: ['v685.native_build_signing'], id: 'v6881.b9.speech_time_range_flag_only_when_its_snippet_typechecks', evidence: ['production-behavior', 'artifact'], sourceRef: 'build.mjs speechTimeRangeFlags → buildOne: LocAI Voice only, -D LOCAI_SPEECH_TIME_RANGE iff the snippet typechecks; report.apps.voice.speechTimeRange' }, async () => {
+  const hasFlag = (args: string[]) => args.some((a, i) => a === '-D' && args[i + 1] === 'LOCAI_SPEECH_TIME_RANGE');
+  const compiles = (calls: Array<{ cmd: string; args: string[] }>) => calls.filter(c => c.cmd === 'swiftc' && c.args[0] === '-O');
+  const nameOf = (args: string[]) => args[args.indexOf('-module-name') + 1];
+  // The snippet typechecks (the fake xcrun answers 0): only LocAI Voice's compile carries the flag.
+  const ok = fakeToolchain({ identity: true });
+  const r1 = await buildNative({ selfRoot: fakeRoot(), run: ok.run as never, platform: 'darwin' });
+  const c1 = compiles(ok.calls); assert.equal(c1.length, 4);
+  const voice = c1.find(c => c.args.some(a => a.endsWith('Voice/VoiceModule.swift')))!;
+  assert.ok(hasFlag(voice.args), 'LocAI Voice compiles with -D LOCAI_SPEECH_TIME_RANGE');
+  for (const c of c1.filter(x => x !== voice)) assert.ok(!hasFlag(c.args), `${nameOf(c.args)} does not get the flag`);
+  assert.ok(ok.calls.some(c => c.cmd === 'xcrun' && c.args.includes('-typecheck') && String(c.args.at(-1)).endsWith('speech-time-range-check.swift')), 'the snippet was typechecked');
+  assert.equal(r1.apps.voice.speechTimeRange.compiled, true);
+  for (const app of ['senses', 'browser', 'shape']) assert.equal((r1.apps as Record<string, { speechTimeRange?: unknown }>)[app].speechTimeRange, undefined, `${app} reports no speech time range`);
+  // The snippet does not typecheck: LocAI Voice still builds, without the flag, and the report keeps the first error.
+  const bad = fakeToolchain({ identity: true, timeRangeError: `${homedir()}/x/speech-time-range-check.swift:4:60: error: type 'AttributeScopes.SpeechAttributes' has no member 'TimeRangeAttribute'` });
+  const r2 = await buildNative({ selfRoot: fakeRoot(), run: bad.run as never, platform: 'darwin' });
+  const c2 = compiles(bad.calls); assert.equal(c2.length, 4);
+  for (const c of c2) assert.ok(!hasFlag(c.args), 'no compile carries the flag');
+  assert.equal(r2.ok, true, 'the build still succeeds');
+  const t = r2.apps.voice.speechTimeRange;
+  assert.equal(t.compiled, false); assert.match(t.firstError, /error: type 'AttributeScopes\.SpeechAttributes' has no member 'TimeRangeAttribute'/);
+  assert.ok(t.firstError.includes('~/x/') && !t.firstError.includes(homedir() + '/'), 'the home folder is shortened'); assert.ok(!t.firstError.includes('note: elsewhere'));
 });
 
 await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.bundle_identity_and_usage_strings', evidence: 'artifact', sourceRef: 'scripts/tai-native/{Voice,Senses}/Info.plist' }, async () => {

@@ -97,7 +97,7 @@ export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [])
 
 export { packetRunFor, subscribePacketRuns, packetRunsRevision, WEB_OFF_TEXT, type PacketRun } from './runs';
 
-type PacketTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
+export type PacketTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
 /** Prepare one detected model's packet (the card's button, or TIA's ask). One run per model at a time. */
 export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: RequestedBy; ask?: LocalAsk; web?: PacketWeb; signal?: AbortSignal } = {}): Promise<PacketRun> {
   const key = intakeKey(d);
@@ -135,6 +135,15 @@ export function resolveDetectedModel(name: string, list: readonly PacketTarget[]
   return near.length === 1 ? { model: near[0] } : { choices: (near.length ? near : list).map(d => d.facts?.displayName || d.model).slice(0, 8) };
 }
 
+/** v6.8.8.1 B7: the one model the Hub detected that a message names (its id or its display name, compared without case,
+ *  spaces or punctuation, at least 4 characters), or null when none or more than one is named. The names are the Hub's
+ *  own detected models, not a list of phrases. */
+export function detectedModelIn(text: string, list: readonly PacketTarget[] = pendingDiscoveries()): PacketTarget | null {
+  const t = squash(text);
+  const hits = list.filter(d => [d.model, d.facts?.displayName ?? ''].some(n => { const s = squash(n); return s.length >= 4 && t.includes(s); }));
+  return hits.length === 1 ? hits[0] : null;
+}
+
 /** The capability `prepare.model-packet` (a model asked): resolve the name, start the run, say what happens. The run goes
  *  on after the turn; its result is on the model's card in Hub › Squad › New models. */
 export async function packetFromAsk(name: string): Promise<{ value: string; evidence: Record<string, unknown> }> {
@@ -144,5 +153,5 @@ export async function packetFromAsk(name: string): Promise<{ value: string; evid
   const key = intakeKey(r.model);
   if (packetRunFor(key)?.state === 'running') return { value: `Already looking up the facts for ${r.model.model}.`, evidence: { resolved: true, already: true } };
   void preparePacketFor(r.model, { requestedBy: 'system' });
-  return { value: `Started looking up the facts for ${r.model.model}. They show on its card in Hub › Squad › New models: every fact with its source page, or unknown after looking. Prices wait for Ty to confirm.`, evidence: { resolved: true, started: true } };
+  return { value: `Started looking up the facts for ${r.model.model}. They show on its card in Hub › Squad › New models: every fact with its source page, or unknown after looking. Prices wait for you to confirm.`, evidence: { resolved: true, started: true } };
 }

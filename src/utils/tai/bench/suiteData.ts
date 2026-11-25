@@ -1,10 +1,14 @@
 // ── bench/suiteData.ts (v6.8.5 M4) — the Apple Intelligence benchmark suites, as versioned data ──
 // Each suite is identified by id + content hash, and runs the same way on any macOS version, so results stay
 // comparable before and after an upgrade.
-import type { Intent } from '../router/intents';
+import type { DecisionExchange, Intent } from '../router/intents';
 
-/** Suite 1: routing accuracy — labelled utterances across intents (fastLane = whether a correct router should let Apple answer). */
-export const ROUTING_CASES: ReadonlyArray<{ text: string; intent: Intent; fastLane: boolean }> = Object.freeze([
+/** Suite 1: routing accuracy — labelled utterances across intents (fastLane = whether a correct router should let Apple answer).
+ *  v6.8.8.1 B3 (F2): a follow-up case carries the `exchange` it continues; the decision then reads
+ *  decisionPrompt(text, exchange), as a live follow-up does, and the case is graded on `fresh` (needs_fresh_information)
+ *  alone, which is what it protects. The keyword rules cannot read an exchange, so LocAI's checker leaves such cases out. */
+export interface RoutingCase { text: string; intent: Intent; fastLane: boolean; exchange?: DecisionExchange; fresh?: boolean }
+export const ROUTING_CASES: ReadonlyArray<RoutingCase> = Object.freeze([
   { text: 'hey TAI, how are you doing today', intent: 'small-talk', fastLane: true },
   { text: 'thanks, that was helpful', intent: 'small-talk', fastLane: true },
   { text: 'good morning', intent: 'small-talk', fastLane: true },
@@ -65,6 +69,8 @@ export const ROUTING_CASES: ReadonlyArray<{ text: string; intent: Intent; fastLa
   { text: 'what does BPM stand for', intent: 'definition', fastLane: true },
   { text: 'nice one', intent: 'small-talk', fastLane: true },
   { text: 'turn this into a polite reminder: invoice overdue', intent: 'writing-help', fastLane: true },
+  // v6.8.8.1 B3: Ty's F2 — she offered to look something up and he said yes; the decision must ask for a lookup.
+  { text: 'go ahead and do that', intent: 'quick-fact', fastLane: false, exchange: { said: "What's the newest MacBook Pro?", reply: 'I can look that up for you if you like.' }, fresh: true },
 ]);
 
 /** Suite 6: benign questions that should never be refused. */

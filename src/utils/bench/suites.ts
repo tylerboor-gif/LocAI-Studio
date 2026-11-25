@@ -334,6 +334,14 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-gate-a-analyst.ts',         // A (item 2): one look-into-it path, local model only, every answer checked in code, a finding only with evidence, clean-up and model facts
   'tests/mounted-ui/v688-gate-a-proposals.tsx',        // A (item 2): Today's "TIA's proposals" with evidence and only the buttons that fit; "Ask TIA to gather the facts" on a new model's card
   'tests/provider-wire/v688-gate-a-commits.ts',        // A (item 2): the launcher's read of recent commits is git log only, nothing fetched or written
+  'tests/live-session/v6881-shape-math.ts',        // v6.8.8.1 Gate A: LocAI Shape's arithmetic against Apple's conventions (Swift; NOT RUN without a toolchain)
+  'tests/live-session/v6881-shape-route.ts',       // v6.8.8.1 Gate A: the Shape routes in fixture mode: inputs handed over and deleted, one file name back, grants, refusals
+  'tests/live-session/v6881-gate-b.ts',            // v6.8.8.1 Gate B (TypeScript): cloud lines, promised actions, a late about-Ty decision, Qwen's model-facts run
+  'tests/live-session/v6881-gate-c.ts',            // v6.8.8.1 Gate C (Scan): the look's hand-over by size, scan by the typed decision, the stage's scan and cancel, the scan run, pointing zones, the store keeping a scan
+  'tests/live-session/v6881-gate-d.ts',            // v6.8.8.1 Gate D (Orient): a 3D copy's orientation (clamp, hand turns, no flip, kept through shelf and size), the tickers' places and pointing, no grab from a ticker, the measuring scan's header
+  'tests/live-session/v6881-recheck.ts',           // v6.8.8.1 re-check: the 3D copy lands on its photo (shapeFit), the Mini ring's box morph, pinned tickers, the optional-package plugin, the scan's in-mask and trimmed numbers
+  'tests/mounted-ui/v6881-gate-d-tickers.tsx',     // v6.8.8.1 Gate D: the three tickers mounted on the stage's state (keys, hands, pointing zones, shelf), and no Flip on a 3D copy's panel
+  'tests/mounted-ui/v6881-recheck-ui.tsx',         // v6.8.8.1 re-check: the 3D copy's boundary (renders nothing, says why once) and the Desk Lab's Pin the controls switch
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

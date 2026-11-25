@@ -8,6 +8,7 @@ import { lookRequest, takeLookOrder, resetLookForTests } from '../../src/utils/t
 import { withPointingAsk, resetPointingAskForTests, POINTING_ASK_LINE, endsPendingQuestion, replyMayTurnOnASense, type PointingReader, type PointingRefersTo } from '../../src/utils/tai/senses/pointingAsk';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { createQwenResponder, qwenHistory, warmDifference, interruptedNote } from '../../src/utils/tai/qwenResponder';
+import { HANDOVER_HEADER } from '../../src/utils/tai/persona';
 import { announceConversationNote } from '../../src/utils/tai/memory/conversationNote';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
@@ -82,11 +83,16 @@ proves({ ...C, id: 'v6874.k3.a_cut_short_reply_stays_as_written', sourceRef: 'qw
 proves({ ...C, id: 'v6874.k3.where_a_request_first_differs_from_the_warm_read', sourceRef: 'qwenResponder.warmDifference' }, () => {
   const sys = { role: 'system' as const, content: 'FIXED PART.SLOW PART' };
   const primed = [sys, { role: 'user' as const, content: 'Hi' }, { role: 'assistant' as const, content: 'Hello there.' }];
-  assert.deepEqual(warmDifference(primed, [...primed, { role: 'user', content: 'Next' }], 11), { kind: 'none', message: 3, offset: 0 });
-  assert.deepEqual(warmDifference(primed, [sys, primed[1]!, { role: 'assistant', content: '[Previous response interrupted. Hello there.]' }, { role: 'user', content: 'x' }], 11), { kind: 'earlier-reply', message: 2, offset: 0 });
-  assert.deepEqual(warmDifference(primed, [{ role: 'system', content: 'FIXED PART.OTHER' }, { role: 'user', content: 'x' }], 11), { kind: 'system-slow', message: 0, offset: 11 });
-  assert.deepEqual(warmDifference(primed, [{ role: 'system', content: 'FIXED BART.SLOW PART' }, { role: 'user', content: 'x' }], 11), { kind: 'system-fixed', message: 0, offset: 6 });
+  assert.deepEqual(warmDifference(primed, [...primed, { role: 'user', content: 'Next' }], 11), { kind: 'none', message: 3, offset: 0, noteInWarm: false, noteInRequest: false });
+  assert.deepEqual(warmDifference(primed, [sys, primed[1]!, { role: 'assistant', content: '[Previous response interrupted. Hello there.]' }, { role: 'user', content: 'x' }], 11), { kind: 'earlier-reply', message: 2, offset: 0, noteInWarm: false, noteInRequest: false });
+  assert.deepEqual(warmDifference(primed, [{ role: 'system', content: 'FIXED PART.OTHER' }, { role: 'user', content: 'x' }], 11), { kind: 'system-slow', message: 0, offset: 11, noteInWarm: false, noteInRequest: false });
+  assert.deepEqual(warmDifference(primed, [{ role: 'system', content: 'FIXED BART.SLOW PART' }, { role: 'user', content: 'x' }], 11), { kind: 'system-fixed', message: 0, offset: 6, noteInWarm: false, noteInRequest: false });
   assert.deepEqual(warmDifference([sys], [sys, { role: 'user', content: 'x' }], 11).kind, 'none');
+  // v6.8.8.1 B1 (F5's carried check): whether her note was in the warm read and in the request, so a difference where the note
+  // begins says which side lacked it.
+  const noted = { role: 'system' as const, content: `FIXED PART.SLOW PART\n${HANDOVER_HEADER}\nA line.` };
+  assert.deepEqual(warmDifference([sys, primed[1]!], [noted, primed[1]!, { role: 'user', content: 'x' }], 11), { kind: 'system-slow', message: 0, offset: 20, noteInWarm: false, noteInRequest: true });
+  assert.deepEqual(warmDifference([noted], [sys, { role: 'user', content: 'x' }], 11), { kind: 'system-slow', message: 0, offset: 20, noteInWarm: true, noteInRequest: false });
 });
 
 await provesAsync({ ...C, id: 'v6874.k3.the_turn_after_a_cut_short_reply_starts_with_the_warm_read', sourceRef: 'qwenResponder.respond → nextPrefix prime → next respond (warmRead.differs); memory/conversationNote → prime(true)' }, async () => {

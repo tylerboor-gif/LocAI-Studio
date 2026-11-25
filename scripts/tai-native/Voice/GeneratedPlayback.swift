@@ -15,6 +15,16 @@ struct GeneratedSentence {
     let sampleRate: Double
     var receivedSamples = 0
     var playedSamples = 0
+    /// v6.8.8.1 B10: where the player is, from its own clock (a progress estimate only). Cause of the clipped last word: the
+    /// 200 ms progress timer raised `playedSamples` to the player's position, and each buffer's completion then added its
+    /// frames on top of a count that already held them, so `complete` could turn true while the last buffer was still
+    /// playing and `finish` stopped the node. Now only completed buffers count toward `complete`; the position feeds
+    /// progress (playedSec) alone.
+    var positionSamples = 0
+    /// v6.8.8.1 B11: an Apple voice rendered to buffers and played here (echo cancellation on): its own id and name, so
+    /// ttsStarted names the voice that really spoke. Nil for Pocket (the engine's own id and label).
+    var voiceId: String? = nil
+    var voiceLabel: String? = nil
     var lastReceived = false
     var nextSeq = 1
 
@@ -22,7 +32,7 @@ struct GeneratedSentence {
         self.id = id; self.text = text; self.replyId = replyId; self.final = final; self.sampleRate = sampleRate > 0 ? sampleRate : 24000
     }
     var receivedSec: Double { Double(receivedSamples) / sampleRate }
-    var playedSec: Double { Double(min(playedSamples, receivedSamples)) / sampleRate }
+    var playedSec: Double { Double(min(max(playedSamples, positionSamples), receivedSamples)) / sampleRate }
     /// Complete when the launcher said "last" and every received sample has played.
     var complete: Bool { lastReceived && playedSamples >= receivedSamples }
 

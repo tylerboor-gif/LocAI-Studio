@@ -7,7 +7,21 @@
  * Animation on opacity, and which flashes on real playback marks. It never
  * lenses anything.
  */
-import { horizon, subscribeHorizon, subscribeMarks, ringTint, ambientHot, liveMicMarker, GEOMETRY, STATE_PROFILES, VISION_PROFILES, LENS_TIGHTEN } from './horizonBus';
+import { horizon, subscribeHorizon, subscribeMarks, ringTint, ambientHot, liveMicMarker, GEOMETRY, STATE_PROFILES, VISION_PROFILES, LENS_TIGHTEN, lookMorph } from './horizonBus';
+
+/** v6.8.8.1 re-check (Ty, 11-24: "Mini TIA's orb itself morphs"): the Mini ring takes the full horizon's box in a
+ *  screen look (horizonBus lookMorph). The ring's distance at a point, in horizon radii (1 is on the ring), with the shader's own morph:
+ *  vr = 1 + mix(vr − 1, boxDistance, morph), the box half 0.97 × 0.58 with corners rounded by 0.12. */
+export function ringDistance(dx: number, dy: number, rh: number, morph: number): number {
+  const vr = Math.hypot(dx, dy) / rh;
+  if (!(morph > 0)) return vr;
+  const bx = Math.abs(dx / rh) - 0.97, by = Math.abs(dy / rh) - 0.58;
+  const box = Math.hypot(Math.max(bx, 0), Math.max(by, 0)) + Math.min(Math.max(bx, by), 0) - 0.12;
+  return 1 + (vr - 1) + (box - (vr - 1)) * Math.min(1, morph);
+}
+/** One step of the morph toward its target (a few redraws of the sprite, ~40 ms apart). */
+export const MORPH_STEP = 0.25, MORPH_STEP_MS = 40;
+export const morphToward = (from: number, to: number) => Math.abs(to - from) <= MORPH_STEP ? to : from + Math.sign(to - from) * MORPH_STEP;
 
 export class DockRing {
   private wrap = document.createElement('div');
@@ -19,6 +33,7 @@ export class DockRing {
   private observer: ResizeObserver | null = null;
   private visibility = () => this.sync();
   private key = ''; private animKey = ''; private visible = false;
+  private morph = 0; private morphTimer: ReturnType<typeof setTimeout> | null = null;
   private unsub: Array<() => void> = [];
 
   constructor(private container: HTMLElement) {
@@ -60,7 +75,13 @@ export class DockRing {
     const size = Math.ceil(Rh * 2.4);
     Object.assign(this.wrap.style, { left: `${a.x - box.left - size / 2}px`, top: `${a.y - box.top - size / 2}px`, width: `${size}px`, height: `${size}px` });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const key = [size, dpr, st.dark, st.state, st.micOn, st.visionKind, st.visionStage, st.settings.ring, st.settings.depth, st.settings.blackPoint, st.settings.opacity, st.settings.intensity].join('|');
+    // re-check: a screen look (a scan) morphs her ring into the box, in a few steps (at once with reduced motion)
+    const morphTo = lookMorph(st.visionKind, st.visionStage);
+    if (this.morph !== morphTo) {
+      this.morph = st.reduced ? morphTo : morphToward(this.morph, morphTo);
+      if (this.morph !== morphTo && !this.morphTimer) this.morphTimer = setTimeout(() => { this.morphTimer = null; this.sync(); }, MORPH_STEP_MS);
+    }
+    const key = [size, dpr, st.dark, st.state, st.micOn, st.visionKind, st.visionStage, this.morph, st.settings.ring, st.settings.depth, st.settings.blackPoint, st.settings.opacity, st.settings.intensity].join('|');
     if (key !== this.key) { this.draw(size, dpr, Rh); this.key = key; }
     const ak = `${st.state}|${st.reduced}`;
     if (ak !== this.animKey) {
@@ -81,7 +102,7 @@ export class DockRing {
       let ctx: CanvasRenderingContext2D | null; try { ctx = cv.getContext('2d'); } catch { continue; } if (!ctx) continue;
       const img = ctx.createImageData(W, W);
       for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-        const dx = x + 0.5 - c, dy = y + 0.5 - c, vr = Math.hypot(dx, dy) / rh;
+        const dx = x + 0.5 - c, dy = y + 0.5 - c, vr = ringDistance(dx, dy, rh, this.morph);
         if (vr > 1.2) continue;
         // Local soft gravitational depth behind the restored neural structure. No rectangular fill.
         if (cv === this.base && vr < 0.98) {
@@ -164,5 +185,5 @@ export class DockRing {
     this.pulse?.cancel(); this.pulse = this.flash.animate?.([{ opacity: 0 }, { opacity: Math.min(0.7, 0.25 + 0.45 * s), offset: 0.25 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' }) ?? null;
   }
 
-  dispose(): void { for (const u of this.unsub) u(); this.breath?.cancel(); this.fade?.cancel(); this.pulse?.cancel(); this.observer?.disconnect(); document.removeEventListener('visibilitychange', this.visibility); this.wrap.remove(); }
+  dispose(): void { if (this.morphTimer) clearTimeout(this.morphTimer); this.morphTimer = null; for (const u of this.unsub) u(); this.breath?.cancel(); this.fade?.cancel(); this.pulse?.cancel(); this.observer?.disconnect(); document.removeEventListener('visibilitychange', this.visibility); this.wrap.remove(); }
 }

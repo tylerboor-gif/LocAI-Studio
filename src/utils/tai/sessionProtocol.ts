@@ -325,6 +325,9 @@ export interface TaiTurnRoute {
   joined?: boolean;
   /** v6.8.7.4 D4: the reply promised to do something later and the turn made no job or action: LocAI replaced the promise with a true line. */
   promiseReplaced?: boolean;
+  /** v6.8.8.1 B5 (redone): the reply promised an action of hers ("I'll be right back") and nothing started on the turn.
+   *  A record only ("Promised '<verb>'; nothing started on this turn."); the reply is never changed for it. */
+  promiseNotStarted?: string;
   earlyRoute?: boolean;
   /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
    *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
