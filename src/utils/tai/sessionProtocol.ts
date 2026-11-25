@@ -190,7 +190,9 @@ export interface TaiVoiceTiming {
   closedOn: 'provisional' | 'final' | 'settled'; partialTurnDelayMs?: number; finalTurnDelayMs?: number; appliedRevision?: number; pending?: boolean;
   settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
   /** A revision that arrived after TIA's reply had already begun and was applied by restarting it (or not, and why). */
-  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress' | 'new-turn';
+  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress' | 'new-turn' | /** v6.8.8.2 F2: its words were already in the answered turn */ 'absorbed';
+  /** v6.8.8.2 F2: the final dropped the partial's first words; they were put back in front of it. */
+  keptBeginning?: true;
 }
 
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the
@@ -266,8 +268,13 @@ export interface TaiWebSource { labels: string[]; site: string; title: string; u
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
-  /** v6.8.8.2 Gate B: who sat in the deep seat for this turn (the private cloud or Qwen), and why. */
-  deepBrain?: 'pcc' | 'qwen';
+  /** v6.8.8.2 Gate B: who sat in the deep seat for this turn (the private cloud or Qwen), and why. After Gate B (B7):
+   *  'apple' is Apple's on-device model answering as the private cloud's fallback (or looking at a picture, B6). */
+  deepBrain?: 'pcc' | 'qwen' | 'apple';
+  /** v6.8.8.2 B7: Qwen was loaded for this turn (she said "Loading Qwen."). */
+  qwenLoaded?: true;
+  /** v6.8.8.2 B6: who looked at this turn's picture. */
+  pictureBy?: 'pcc' | 'apple-on-device' | 'qwen';
   deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error';
   deepError?: string;
   /** v6.8.8.2 Gate C (C2): text LocAI presented itself on this reply (a reminder, a brief, a status): the whole reply, or
@@ -311,6 +318,8 @@ export interface TaiTurnRoute {
   ownThings?: boolean;
   /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field as it came. */
   aboutTy?: boolean;
+  /** v6.8.8.2 (router v5): the decision's request field as it came (none, hold, deeper, qwen, waiting). */
+  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting';
   /** v6.8.8 P1b (item 1): the Apple profile this turn's reply ran in. `session`: 'profiles' is one native session with a
    *  light and a tool profile; 'sessions' is the earlier pair of sessions (then `notRun` says why the profiles did not
    *  run). `name`: the active profile (light or tool). `switched`: it differs from the profile of the Apple reply before

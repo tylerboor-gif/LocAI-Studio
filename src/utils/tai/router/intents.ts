@@ -6,7 +6,10 @@ import { PERSONA_RECORD } from '../personaRecord';
    schema gains about_ty (A2-3); the check-up's routing datasets carry the same router. v6.8.8.1 C3: version 4. The desk
    field gains one choice, `scan` (with the desk off the schema and the instructions are unchanged); both routing
    datasets carry version 4. */
-export const ROUTER_VERSION = 4;
+/* v6.8.8.2 (Ty, 11-25): version 5. The schema gains `request` (below): "think harder", asking for Qwen by name, a hold
+   ("give me a second") and "what's waiting?" are read by the typed decision, never by a phrase list. Both routing datasets
+   carry version 5. */
+export const ROUTER_VERSION = 5;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -21,6 +24,17 @@ export const REASONING_DEPTHS = Object.freeze(['light', 'moderate', 'deep'] as c
    15/18 about Ty (misses only "What is my sister's name?"), 15/15 not about Ty, fresh 15/15 and stale 18/18 unchanged. */
 export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
   description: `True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about ${PERSONA_RECORD.spokenName}.` } as const);
+
+/* v6.8.8.2 (Ty, 11-25; B7, B9, F2, E2): one field for what Ty asks of her besides an answer. Ty's rulings: "think harder"
+   is a per-turn routing override read by the typed decision (send this turn to the deep seat); Qwen loads when Ty asks
+   for him by name, as the typed decision reads it; a hold gets no answer; "what's waiting?" opens the drawer. One field
+   for the four, so the decision grows once. No phrase list anywhere: the model reads the message. */
+export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waiting'] as const);
+export type TurnRequest = typeof REQUESTS[number];
+export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS],
+  description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait, or says he has not finished, so no answer is wanted yet. deeper: he asks her to think harder or more carefully about it. qwen: he asks for Qwen, LocAI's local model, to answer. waiting: he asks what is waiting for him from her: ideas, changes she made, or finished work. none: anything else; almost every message is none.` } as const);
+/** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
+export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }
 
 /** The runtime schema sent to Apple's model (DynamicGenerationSchema): no fractional ordinals, no invented choices. */
 /* v6.8.8 P1b (item 2): needs_fresh_information. Cause: the description named "current events, today, prices, weather or
@@ -37,6 +51,8 @@ export const ROUTER_SCHEMA = Object.freeze({
     { name: 'needs_frontier', kind: 'boolean', description: 'True if only a frontier cloud model could answer well.' },
     // Gate A2 (A2-3): last, as measured. The desk's and the Hub's fields come after it when those are live.
     ABOUT_TY_FIELD,
+    // v6.8.8.2: after about_ty; the desk's and the Hub's fields still come after these when live.
+    REQUEST_FIELD,
   ],
 } as const);
 
@@ -125,7 +141,7 @@ export function hubFieldsOf(values: unknown): { workSize: 'reply' | 'job'; hubRe
 
 /** `about_ty` (Gate A2): Apple's schema-constrained output always carries it; a decision without it (a fixture, an older
  *  record) reads as not about Ty, which is the old behaviour of every escalation. */
-export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean; about_ty?: boolean }
+export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean; about_ty?: boolean; /** v6.8.8.2 */ request?: TurnRequest }
 
 /** Strict validation of a typed decision. Apple's schema-constrained output should always pass; a fixture or a
  *  future model that does not is caught here, never trusted. */
@@ -135,5 +151,6 @@ export function validateTypedRoute(v: unknown): { ok: true; value: TypedRoute } 
   for (const b of ['fast_lane_ok', 'needs_fresh_information', 'needs_frontier']) if (typeof o[b] !== 'boolean') problems.push(`${b} is not a boolean`);
   if (!(REASONING_DEPTHS as readonly string[]).includes(String(o.reasoning_depth))) problems.push(`reasoning_depth "${String(o.reasoning_depth)}" is not an ordinal level`);
   if (o.about_ty !== undefined && typeof o.about_ty !== 'boolean') problems.push('about_ty is not a boolean');
+  if (o.request !== undefined && !(REQUESTS as readonly unknown[]).includes(o.request)) problems.push(`request "${String(o.request)}" is not a choice`);
   return problems.length ? { ok: false, problems } : { ok: true, value: o as unknown as TypedRoute };
 }

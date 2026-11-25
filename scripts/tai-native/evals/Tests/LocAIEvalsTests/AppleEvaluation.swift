@@ -194,7 +194,7 @@ struct SkillEvaluation: Evaluation {
 @available(macOS 27.0, *)
 func runWithAppleEvaluations(_ c: EvalConfig) async throws -> (rows: [Row], metrics: [String: Double]) {
     let ds = try Dataset.load(c.skillId, from: c.datasets, size: c.size)
-    let runner = try makeSubject(c.subject, qwenURL: c.qwenURL, pccURL: c.pccURL)
+    let runner = try makeSubject(c.subject, qwenURL: c.qwenURL, pccURL: c.pccURL, pccPrefix: c.pccPrefix)
     let store = Store(total: ds.samples.count)
     let samples = ds.samples.indices.map { i in
         LocAISample(index: i, question: JUDGE_DIMENSIONS[c.skillId] != nil ? judgeQuestion(c.skillId, ds.samples[i]) : ((ds.samples[i]["question"] ?? ds.samples[i]["prompt"] ?? ds.samples[i]["text"]) as? String ?? ""),

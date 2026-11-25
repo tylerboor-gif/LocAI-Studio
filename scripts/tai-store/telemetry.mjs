@@ -200,6 +200,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       if (Number.isFinite(rec.outcome?.ownerRating)) { b.rated++; b.ratingSum += rec.outcome.ownerRating; }
       if (m) { models[m].turns++; models[m].lastUsed = rec.at; }
       if (rec.route?.deepBrain === 'pcc' && m === 'qwen') routing.deepPcc++;
+      if (rec.route?.deepBrain === 'apple' && m === 'qwen') routing.deepApple = (routing.deepApple ?? 0) + 1;   // v6.8.8.2 B7
       if (rec.answeredBy === 'cloud') routing.cloud++;
       else if (rec.route?.intent === 'web') routing.web++;
       else if (rec.answeredBy === 'apple') routing.apple++;

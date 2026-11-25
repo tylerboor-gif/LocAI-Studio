@@ -261,6 +261,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.8.2 Gate A: Apple's private cloud through macOS 27's `fm serve` (supervised; started by the launcher on macOS).
      Apple's quota state is read through LocAI Senses just after each call, for the usage log. */
   const pcc = createPccService({ selfRoot, envValue, platform, log, ...(envValue('LOCAI_TAI_PCC_DIR') ? { dir: envValue('LOCAI_TAI_PCC_DIR') } : {}),
+    takeImage: (ref, sha256) => qwen?.vision?.take?.(ref, sha256) ?? { error: 'image-expired' },   // v6.8.8.2 B6
     readQuota: async () => { await native.ready('senses'); return (await native.supervisor.invoke('senses', 'privateCloud', 'quota', {}, { deadlineMs: 4000 })).result; } });
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createSpeechFallbackLog({ now });

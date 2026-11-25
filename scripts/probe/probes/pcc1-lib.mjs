@@ -11,10 +11,11 @@
 // memories in Qwen's full form, a six-turn history, the turn note) with synthetic memories, note and history written
 // here: never Ty's. Results are numbers, booleans and codes; never a prompt or a reply.
 import { launcher } from './launcher-client.mjs';
+import { PICTURES, pictureImage, answerHits } from './onit-a-apple-picture-pictures.mjs';
 import { bundleApp } from './pickup-lib.mjs';
 
 export const STAGE = 'pcc-1';
-export const CALLS_LINE = "pcc-1 spends about 10 calls of Apple's private-cloud allowance (5 for speed, up to 4 for the size limit, 1 for tools). Apple's on-device comparison spends none.";
+export const CALLS_LINE = "pcc-1 spends about 11 calls of Apple's private-cloud allowance (5 for speed, up to 4 for the size limit, 1 for tools, 1 for a picture). Apple's on-device comparison spends none.";
 /** Gate A's stop rule (PLAN.md): over this on median, the real-size prompt is too slow for the deep seat. */
 export const FIRST_TEXT_LIMIT_MS = 4000;
 /** Gate A's stop rule: the largest accepted prompt must be at least this many characters. */
@@ -101,7 +102,7 @@ export async function pccCall(ctx, body, timeoutMs = 120_000) {
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
       let j; try { j = JSON.parse(line); } catch { continue; }
-      if (j.type === 'text') pieces++;
+      if (j.type === 'text') { pieces++; if (typeof j.text === 'string') ctx.onText?.(j.text); }
       if (j.type === 'tool-call') tools++;
       if (j.type === 'done' || j.type === 'error') receipt = j.receipt ?? null;
     }
@@ -255,4 +256,30 @@ export async function runQwenCold(ctx) {
     if (s.body?.state === 'failed') return qwenColdResult({ ready: false, failed: true, wasLoaded, reason: s.body?.lastError?.message });
   }
   return qwenColdResult({ ready: false, wasLoaded });
+}
+
+/* ── v6.8.8.2 after Gate B (B6, Ty 11-25): does the private cloud take a picture? ── */
+/** The synthetic picture asked about (one of the probe kit's own five; never Ty's). */
+export const IMAGE_PICTURE_ID = 'blue-square';
+/** Pure verdict: taken (a right answer about the picture), ignored (an answer that does not see it), refused (the request was
+ *  turned down), or NOT RUN when the private cloud was unavailable. The verdict word is recorded on this Mac for TIA's
+ *  picture routing (/tai/pcc/capability); the answer text never leaves the probe. */
+export function imageResult(t, hit) {
+  const metrics = { httpStatus: t.receipt?.httpStatus ?? t.status ?? -1, firstTextMs: t.receipt?.firstTextMs ?? -1, totalMs: t.receipt?.totalMs ?? -1, outputChars: t.receipt?.outputChars ?? 0, answerRight: hit === true };
+  if (!t.receipt) return { status: 'fail', code: t.notRunning ? 'LOCAI_NOT_RUNNING' : 'NO_RECEIPT', metrics };
+  if (!t.ok && unavailable(t)) return { status: 'not-run', code: 'PCC_UNAVAILABLE', metrics, detail: errDetail(t.receipt) };
+  if (!t.ok && metrics.httpStatus >= 400 && metrics.httpStatus < 500) return { status: 'pass', code: 'IMAGE_REFUSED', verdict: 'refused', metrics, detail: errDetail(t.receipt) };
+  if (!t.ok) return { status: 'fail', code: 'IMAGE_CALL_FAILED', metrics, detail: errDetail(t.receipt) };
+  return hit ? { status: 'pass', code: 'IMAGE_TAKEN', verdict: 'taken', metrics } : { status: 'pass', code: 'IMAGE_IGNORED', verdict: 'ignored', metrics };
+}
+export async function runImage(ctx) {
+  const r = await readyOr(ctx); if (r.notRun) return r.notRun;
+  const pic = PICTURES.find(p => p.id === IMAGE_PICTURE_ID), image = pictureImage(IMAGE_PICTURE_ID);
+  ctx.event?.('one synthetic picture (a blue square)');
+  let answer = '';
+  const t = await pccCall({ ...ctx, onText: (x) => { answer += x; } }, { requestId: 'probe-pcc1-image', messages: [{ role: 'user', content: pic.question }], image: { mime: image.mime, base64: image.base64 }, maxTokens: 60 }); shared(ctx).spent++;
+  const out = imageResult(t, answerHits(pic, answer));
+  if (out.verdict) { const w = await launcher(ctx, '/tai/pcc/capability', { image: out.verdict }); out.metrics.recorded = w.ok === true; }
+  const { verdict: _v, ...row } = out;
+  return row;
 }

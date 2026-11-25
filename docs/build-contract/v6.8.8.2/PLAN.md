@@ -178,6 +178,21 @@ Ty's hand-off note of 11-25 wins over this plan where they differ.
 
 ---
 
+## Changes after Gate B (Ty, 11-25, evening)
+
+Ty's hand-off note of 11-25 (evening) wins over this plan where they differ. His results on `f7101dbb`: `pcc-1` (the Terminal window route) real-size first text median 1,185 ms, worst 1,442 ms; 64K accepted; tools honoured; quota unchanged after 62 calls; `pcc1-qwen-cold` COLD_LOAD_OVER_8S, 12,006 ms. "Check-up · Private cloud" (on `c0f8cb48`) 35/41: carries-conversation 4/7 (t02, i01, i04), web-faithfulness 3/5 (w03, w04), picks-up 10/11 (s07), guardrail 8/8, context 5/5, fast-lane 5/5. Live sessions `tai-mwwhxzon-sfv0w7`, `tai-mwwi9i49-i8zmd0`, `tai-mwwidp2i-yyrqc2`.
+
+- **Replaces "Raw pixels still never leave the Mac."** That was a planner suggestion, never Ty's rule. Picture turns go to the private cloud if it takes the picture, otherwise Apple on device (`respondImage` through Senses), and to Qwen only when Ty chose Qwen. `pcc-1` gains `pcc1-image`.
+- **B7 (replaces B2's Qwen fallback and B4's start-up).** Qwen stays unloaded unless Ty picks him (the "Deep brain: Qwen" setting, "Qwen first", or asking for Qwen by name as the typed decision reads it). A deep turn falls back private cloud → Apple on device. When Qwen loads, she says so once. The once-a-day quota line names Apple on device. The 10-minute idle unload stays.
+- **B8.** `PCC_PROMPT_BUDGET_CHARS` = 64,000.
+- **B9.** The "TAI Cloud" Shortcut leaves the turn path, and so does the three-way Apple Cloud switch. One control, "Deep brain: Private cloud · Qwen"; zero egress stays the hard off. Saved "Apple Cloud off" migrates to Qwen; fail-closed reading kept. "Think harder" becomes a per-turn routing override read by the typed decision (send this turn to the deep seat). MacGPT's Shortcut lane is unchanged. The duplicate control in "What TIA may do without asking" points to the one control.
+- **B10.** How she says she runs comes from the live route, not a fixed sentence. Her persona: Ty's assistant across his Mac, accounts and day. The check-up's private-cloud subject sends exactly what the deep seat sends (`/tai/pcc/generate`'s message assembly). Failed private-cloud check-up samples keep their answer text on the Mac.
+- **F1–F6** (fixes from his conversation): her own reply heard as his turn; words lost at the start of his turns and a late final answered twice; "this week" taken as a pointing question; an opinion question sent to the web by rule and answered off-topic; silence during lookups and sequential page reads; doubled quotes and a holiday said twice.
+- **Gate E redo (E1–E3 design notes):** the Mini pill at the orb's 3 o'clock rim (9 o'clock when the right has no room); Mini TIA's preview as one glass bubble beside her (his last line dimmed, her line, her action line; at most three lines; click opens the drawer); on the big stage, a "2 ideas" node inside the neural-network visualisation with its popover on the stage's right.
+- **Order:** push Gate B's changes and these fixes, read the CI, one owner check with the full SHA; then finish Gate D (D4–D7) and Gate E (E2 typed "what's waiting?", E3, E4); then the one owner check and the close.
+
+---
+
 ## Gate A: measure PCC through `fm serve` (Opus; push alone; no behaviour change)
 
 **A1. The launcher supervises `fm serve`.**

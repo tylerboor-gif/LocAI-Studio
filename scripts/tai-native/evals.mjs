@@ -49,7 +49,11 @@ export const PERSONA_SKILLS = Object.freeze(['fast-lane-quality', 'latency', 'co
 export const INSTRUCTION_LABELS = Object.freeze(['production-old', 'production-new']);
 export const INSTRUCTIONS_MAX_CHARS = 32_000;
 /** Which instructions a step runs with: 'production-old' | 'production-new' | 'stand-in', or null (the skill's own text). */
-export function instructionsFor(step, qwenInstructions) {
+/** v6.8.8.2 B10: the deep seat's own system text and turn prefix, handed in by the app for the private-cloud subject. */
+export const PCC_TURN_MAX = Object.freeze({ system: 64_000, prefix: 8_000 });
+export function instructionsFor(step, qwenInstructions, pccTurn = null) {
+  // v6.8.8.2 B10: with the deep seat's assembly the private cloud is checked with exactly what a deep turn sends.
+  if (step.subject === 'pcc' && pccTurn) return 'deep-seat';
   if (!PERSONA_SKILLS.includes(step.skillId)) return null;
   // v6.8.8.2: the private cloud sits in Qwen's (deep) seat, so it is checked under Qwen's real instructions too.
   return (step.subject === 'qwen' || step.subject === 'pcc') && qwenInstructions ? qwenInstructions.label : 'stand-in';
@@ -129,14 +133,19 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     const clock = run.stepClock = { spawnAt: now(), buildDoneAt: null, startedAt: null };
     // v6.8.7.4 Gate 2: Qwen's real instructions reach the Swift through a file in this step's own temporary folder (removed
     // with it below); Skills.swift reads it for the conversation skills and falls back to the stand-in without it.
-    const production = instructionsFor(step, run.qwenInstructions)?.startsWith('production') ? join(out, 'instructions.txt') : null;
-    if (production) writeFileSync(production, run.qwenInstructions.text, { mode: 0o600 });
+    const which = instructionsFor(step, run.qwenInstructions, run.pccTurn);
+    const production = which?.startsWith('production') || which === 'deep-seat' ? join(out, 'instructions.txt') : null;
+    if (production) writeFileSync(production, which === 'deep-seat' ? run.pccTurn.system : run.qwenInstructions.text, { mode: 0o600 });
+    // v6.8.8.2 B10: the deep seat's turn note goes in front of the final user message, through the deep seat's own route.
+    const prefixFile = which === 'deep-seat' ? join(out, 'pcc-prefix.txt') : null;
+    if (prefixFile) writeFileSync(prefixFile, run.pccTurn.prefix, { mode: 0o600 });
+    const stepPccUrl = which === 'deep-seat' ? 'http://127.0.0.1:8890/tai/pcc/generate' : pccUrl;
     const lightFile = run.appleLight && step.subject === 'apple' && step.skillId === 'carries-conversation' ? join(out, 'apple-light.txt') : null;
     if (lightFile) writeFileSync(lightFile, run.appleLight, { mode: 0o600 });
     const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
       cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
       // An installed Xcode when xcode-select points at the Command Line Tools: Apple's Evaluations ships with Xcode.
-      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(pccUrl ? { LOCAI_EVALS_PCC_URL: pccUrl } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}), ...(lightFile ? { LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile } : {}) },
+      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(stepPccUrl ? { LOCAI_EVALS_PCC_URL: stepPccUrl } : {}), ...(prefixFile ? { LOCAI_EVALS_PCC_PREFIX_FILE: prefixFile } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}), ...(lightFile ? { LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile } : {}) },
     });
     run.child = child;
     let tail = '';
@@ -183,7 +192,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       run.done += step.samples;
       if (r.failed) { run.state = 'failed'; run.reason = r.reason; run.failTail = r.tail; break; }
       if (r.cancelled) break;
-      const instructions = instructionsFor(step, run.qwenInstructions);
+      const instructions = instructionsFor(step, run.qwenInstructions, run.pccTurn);
       const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: run.size, ...(instructions ? { instructions } : {}), engine: inLauncher ? r.frameworkEngine : engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
         judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, timing: r.timing ?? null, at: now() };
       run.results.push({ skillId: step.skillId, subject: step.subject, ...(instructions ? { instructions } : {}), passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing });
@@ -195,6 +204,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : 'done';
     run.endedAt = now();
     if (run.qwenInstructions) run.qwenInstructions = { label: run.qwenInstructions.label };   // the text is not kept after the run
+    if (run.pccTurn) run.pccTurn = null;
     run.appleLight = null;
     if (run.state === 'done') { try { await sampleNow?.({ source: 'evaluation', refId: run.runId }); } catch { /* a missing sample is not a failed run */ } }
     recent.set(run.runId, run); if (recent.size > 20) recent.delete(recent.keys().next().value);
@@ -224,13 +234,20 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       if (typeof t !== 'string' || !t.trim() || t.length > INSTRUCTIONS_MAX_CHARS) return { code: 422, body: { error: `appleLightInstructions is text (at most ${INSTRUCTIONS_MAX_CHARS} characters).`, code: 'instructions' } };
       appleLight = t;
     }
+    let pccTurn = null;
+    if (body?.pccTurn !== undefined) {
+      const t = body.pccTurn;
+      if (!t || typeof t !== 'object' || typeof t.system !== 'string' || !t.system.trim() || t.system.length > PCC_TURN_MAX.system || typeof t.prefix !== 'string' || t.prefix.length > PCC_TURN_MAX.prefix)
+        return { code: 422, body: { error: `pccTurn is { system, prefix } (at most ${PCC_TURN_MAX.system} and ${PCC_TURN_MAX.prefix} characters).`, code: 'instructions' } };
+      pccTurn = { system: t.system, prefix: t.prefix };
+    }
     if (voiceActive()) return { code: 409, body: { error: 'TIA is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
     // v6.8.7.4 Gate 5 (the memory governor): a check-up nobody asked for waits while memory is under pressure. One Ty starts runs.
     if (body?.startedBy === 'idle' && idleHeld()) return { code: 409, body: { error: 'Memory is under pressure; TIA\'s own check-up waits until it is normal.', code: 'memory-pressure' } };
     const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
-      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccCallsOf(steps), results: [], abort: new AbortController(), child: null, qwenInstructions, appleLight };
+      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccCallsOf(steps), results: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };
     current = run;
     void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); });
     return { code: 202, body: view(run) };

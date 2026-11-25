@@ -6,9 +6,12 @@ import type { ContextManifest } from '../../utils/tai/sessionProtocol';
 
 export const WHO_LABEL: Record<string, string> = { apple: 'Apple', qwen: 'Qwen', 'apple-then-qwen': 'Apple then Qwen', cloud: 'TAI Cloud', none: 'Rules only' };
 /** v6.8.8.2 Gate B (B6): a deep turn names who sat in the deep seat: the private cloud, or Qwen. */
-const deepOf = (r: TaiTurnRecord) => (r.route as { deepBrain?: 'pcc' | 'qwen' } | null | undefined)?.deepBrain;
+const deepOf = (r: TaiTurnRecord) => (r.route as { deepBrain?: 'pcc' | 'qwen' | 'apple' } | null | undefined)?.deepBrain;
 export const whoLabel = (r: TaiTurnRecord) => {
   const deep = deepOf(r);
+  // v6.8.8.2 B7: Apple on device answering in the deep seat (the private cloud's fallback, or a picture it looked at).
+  if (deep === 'apple' && r.answeredBy === 'qwen') return 'Apple on device (deep seat)';
+  if (deep === 'apple' && r.answeredBy === 'apple-then-qwen') return 'Apple, then Apple on device (deep seat)';
   if (deep === 'pcc' && r.answeredBy === 'qwen') return 'Private cloud';
   if (deep === 'pcc' && r.answeredBy === 'apple-then-qwen') return 'Apple then private cloud';
   return WHO_LABEL[r.answeredBy] ?? 'Not recorded';

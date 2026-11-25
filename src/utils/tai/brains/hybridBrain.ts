@@ -67,6 +67,9 @@ export interface RouteDecision {
   needsFrontier?: boolean;
   /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field: the question is about Ty himself or something of his. */
   aboutTy?: boolean;
+  /** v6.8.8.2 (router v5): what Ty asked of her besides an answer: a hold (no answer), think harder (the deep seat),
+   *  Qwen by name, or what's waiting (the drawer). */
+  request?: import('../router/intents').TurnRequest;
   schemaValid?: boolean;
   refusal?: boolean;
   /** v6.8.7.3 D1: the arrangement in force on macOS 27, and whether the decision arrived after Apple's words were released.
@@ -444,7 +447,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       }
       const routeOnce: TurnRouter = (t, c, st) => stateDecision ? Promise.resolve(stateDecision) : route(t, c, { ...st, ...hubState(hubFact) });
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
-        ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
+        ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'A picture: the deep seat looks (Apple’s private cloud when it takes pictures, otherwise Apple on device; Qwen when you chose Qwen).' }
         : fileSearchRequest(text)
           ? appleTools.includes('spotlight_search')
             ? { decisionId: `files-${Date.now().toString(36)}`, answer: 'apple' as const, tier: 'rules' as const, intent: 'file-search', reason: 'Finding files: Apple Intelligence searches your chosen folders itself (Spotlight tool, names only).' }
@@ -586,6 +589,17 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer, path, ...(continuing ? { joined: true } : {}), ...(ownThings ? { ownThings: true } : {}) });
+      /* v6.8.8.2 F2 (Ty's tai-mwwhxzon-sfv0w7 u9, "Give me a second" heard as "me a second."): a hold was answered. The
+         typed decision's `request` reads it (router v5); no phrase list. Only Apple's own typed decision holds a turn:
+         nothing is said, nothing begun alongside is kept. */
+      if (decision.request === 'hold' && decision.tier === 'apple-model') {
+        spec?.drop(); dropHead(true);
+        context.onRoute?.({ answeredBy: 'none', reason: 'The routing decision read this as a hold (Ty asked her to wait, or had not finished): no answer.' } as import('../sessionProtocol').TaiTurnRoute);
+        brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+        return settle('none', '');
+      }
+      // v6.8.8.2 (B7, B9): "think harder" and Qwen by name reach the deep seat as the decision read them.
+      if (decision.request === 'deeper' || decision.request === 'qwen') context = { ...context, routeRequest: decision.request };
       /* v6.8.8 P1a (item 5): a remark answers the last reply, not long-term memory. Cause: on Ty's 11-21 transcript
          ("Yeah, sure, go ahead." after Qwen offered to search) the remark rule sent the turn to Apple with 7 recalled
          memories (scores 0.30 to 0.55), and Apple answered about one of them. Recall runs before this brain decides

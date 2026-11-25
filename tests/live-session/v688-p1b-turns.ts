@@ -92,7 +92,7 @@ proves({ ...FRESH, id: 'v688.p1b.the_fresh_field_is_the_description_measured_on_
   const field = ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information')!;
   assert.equal(field.description, CANDIDATE_DESCRIPTION, 'the candidate afm-3 measured, word for word');
   assert.equal(field.kind, 'boolean');
-  assert.equal(ROUTER_VERSION, 4, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan)');
+  assert.equal(ROUTER_VERSION, 5, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan; 5 from v6.8.8.2: the request field)');
   assert.equal(FRESH_QUESTIONS.length, 6); assert.equal(STALE_QUESTIONS.length, 6);
 });
 
@@ -356,8 +356,10 @@ await provesAsync({ ...OWN, id: 'v688.p1b.tys_desk_question_with_nothing_recalle
 });
 
 proves({ ...OWN, id: 'v688.a2.the_about_ty_line_reaches_both_models', sourceRef: 'router/conversation.ts ABOUT_TY_TURN_LINE; qwenResponder.ts qwenTurnNote; appleBrain.ts appleLightPrompt; router/intents.ts ROUTER_SCHEMA about_ty' }, () => {
-  assert.equal(ROUTER_SCHEMA.fields.at(-1)!.name, 'about_ty', 'the field is last in the schema, as measured');
-  assert.match(ROUTER_SCHEMA.fields.at(-1)!.description, /^True if the question asks about Ty himself or something of his: .* or questions about Tia\.$/);
+  // v6.8.8.2: `request` follows it (router v5); about_ty keeps its place after the five measured fields.
+  const aboutTy = ROUTER_SCHEMA.fields.find(f => f.name === 'about_ty')!;
+  assert.equal(ROUTER_SCHEMA.fields.indexOf(aboutTy), 5, 'about_ty follows the five fields it was measured after');
+  assert.match(aboutTy.description, /^True if the question asks about Ty himself or something of his: .* or questions about Tia\.$/);
   assert.ok(qwenTurnNote({ now: 'now', aboutTy: true }).includes(ABOUT_TY_TURN_LINE)); assert.ok(!qwenTurnNote({ now: 'now' }).includes(ABOUT_TY_TURN_LINE));
   assert.ok(appleLightPrompt({ aboutTy: true }, 'Hi.').includes(ABOUT_TY_TURN_LINE)); assert.ok(!appleLightPrompt({}, 'Hi.').includes(ABOUT_TY_TURN_LINE));
   assert.doesNotMatch(ABOUT_TY_TURN_LINE, /\bowner\b|\bTAI\b/);

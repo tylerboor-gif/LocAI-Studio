@@ -19,6 +19,9 @@ public struct EvalConfig: Sendable {
     /// v6.8.8 Gate A (item 4): Apple's light profile's real instructions, when the app handed them in with the run (the
     /// identity cases of "Carries a conversation"); nil means the dataset's stand-in with the identity line.
     public var appleLight: String? = nil
+    /// v6.8.8.2 B10: the deep seat's own turn note and owner label, put in front of the subject's final user message, so
+    /// the private cloud is checked with exactly what the deep seat sends (with `instructions` = the deep seat's system).
+    public var pccPrefix: String? = nil
     public static func fromEnvironment() -> EvalConfig {
         let e = ProcessInfo.processInfo.environment
         let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -28,6 +31,7 @@ public struct EvalConfig: Sendable {
                           instructions: e["LOCAI_EVALS_INSTRUCTIONS_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 })
         if let p = e["LOCAI_EVALS_PCC_URL"], let u = URL(string: p) { c.pccURL = u }
         c.appleLight = e["LOCAI_EVALS_APPLE_LIGHT_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
+        c.pccPrefix = e["LOCAI_EVALS_PCC_PREFIX_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
         return c
     }
     /// True when the launcher asked for this skill (a bare `swift test` runs nothing and passes).
@@ -101,11 +105,11 @@ public protocol EvalSubject: Sendable {
     func answer(_ prompt: String, instructions: String, turns: [String], prewarm: Bool) async throws -> Answer
 }
 
-public func makeSubject(_ id: String, qwenURL: URL, pccURL: URL = URL(string: "http://127.0.0.1:8890/tai/pcc/chat")!) throws -> EvalSubject {
+public func makeSubject(_ id: String, qwenURL: URL, pccURL: URL = URL(string: "http://127.0.0.1:8890/tai/pcc/chat")!, pccPrefix: String? = nil) throws -> EvalSubject {
     switch id {
     case "apple", "router-apple": return AppleSubject(id: id)
     case "qwen": return QwenSubject(url: qwenURL)
-    case "pcc": return QwenSubject(url: pccURL, id: "pcc", label: "Apple's private cloud", extra: ["model": "pcc", "purpose": "checkup"])
+    case "pcc": return QwenSubject(url: pccURL, id: "pcc", label: "Apple's private cloud", extra: ["model": "pcc", "purpose": "checkup"], prefix: pccPrefix)
     default: throw EvalError.subject("Unknown subject \(id)")
     }
 }
@@ -173,11 +177,13 @@ public struct QwenSubject: EvalSubject {
     let url: URL
     let label: String
     let extra: [String: String]
-    public init(url: URL, id: String = "qwen", label: String = "Qwen", extra: [String: String] = [:]) { self.url = url; self.id = id; self.label = label; self.extra = extra }
+    /// v6.8.8.2 B10: the deep seat's turn note and owner label, in front of the final user message (nil: the prompt alone).
+    let prefix: String?
+    public init(url: URL, id: String = "qwen", label: String = "Qwen", extra: [String: String] = [:], prefix: String? = nil) { self.url = url; self.id = id; self.label = label; self.extra = extra; self.prefix = prefix }
     public func answer(_ prompt: String, instructions: String, turns: [String], prewarm: Bool) async throws -> Answer {
         var messages: [[String: String]] = [["role": "system", "content": instructions]]
         for (i, t) in turns.enumerated() { messages.append(["role": "user", "content": t]); messages.append(["role": "assistant", "content": i % 2 == 0 ? "Okay." : "Noted."]) }
-        messages.append(["role": "user", "content": prompt])
+        messages.append(["role": "user", "content": (prefix ?? "") + prompt])
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("locai-app", forHTTPHeaderField: "x-locai-client")
@@ -213,7 +219,7 @@ public struct Row: Sendable {
         self.id = id; self.input = input; self.expected = expected; self.actual = actual; self.pass = pass; self.grade = grade; self.ms = ms; self.scores = scores
     }
     var json: [String: Any] {
-        var o: [String: Any] = ["id": id, "input": String(input.prefix(300)), "expected": String(expected.prefix(300)), "actual": String(actual.prefix(600)), "pass": pass, "grade": grade]
+        var o: [String: Any] = ["id": id, "input": String(input.prefix(300)), "expected": String(expected.prefix(300)), "actual": String(actual.prefix(2000)), "pass": pass, "grade": grade]
         if let ms { o["ms"] = Int(ms) }
         if !scores.isEmpty { o["scores"] = scores }
         if !timing.isEmpty { o["timing"] = timing.mapValues { Int($0.rounded()) } }

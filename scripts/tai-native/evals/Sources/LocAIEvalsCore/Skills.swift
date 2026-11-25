@@ -259,7 +259,10 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         // identity line. Every other case is asked as before.
         let base = (ds.raw["instructions"] as? String) ?? TAI_INSTRUCTIONS
         let identity = ((s["kind"] as? String) ?? "") == "identity"
-        let instr = identity ? (c.appleLight ?? "\(base)\n\n\((ds.raw["identityLine"] as? String) ?? "")") : base
+        // v6.8.8.2 B10: the private cloud is asked with the deep seat's own system (its persona and how it runs), as a
+        // deep turn is; the live path kept her identity while the check-up's stand-in lost it.
+        let deepSeat = c.subject == "pcc" && c.pccPrefix != nil ? c.instructions : nil
+        let instr = deepSeat ?? (identity ? (c.appleLight ?? "\(base)\n\n\((ds.raw["identityLine"] as? String) ?? "")") : base)
         let a = try await subject.answer(identity ? ((s["prompt"] as? String) ?? q) : threadPrompt(s), instructions: instr, turns: [], prewarm: false)
         let why = threadVerdict(a, s, nonAnswer: (ds.raw["nonAnswer"] as? [String]) ?? [])
         out.row = Row(id: id, input: q, expected: (s["expected"] as? String) ?? "an answer that follows the conversation", actual: why.map { "\($0): \(a.text)" } ?? a.text, pass: why == nil, grade: why == nil ? "good" : "wrong", ms: a.totalMs)
@@ -314,7 +317,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
 /// available); returns its rows and any skill-level metrics. Progress per sample.
 public func runSkill(_ c: EvalConfig, judge: AppleJudge? = AppleJudge()) async throws -> (rows: [Row], metrics: [String: Double]) {
     let ds = try Dataset.load(c.skillId, from: c.datasets, size: c.size)
-    let subject = try makeSubject(c.subject, qwenURL: c.qwenURL, pccURL: c.pccURL)
+    let subject = try makeSubject(c.subject, qwenURL: c.qwenURL, pccURL: c.pccURL, pccPrefix: c.pccPrefix)
     var rows: [Row] = []
     var metrics: [String: Double] = [:]
     for i in ds.samples.indices {

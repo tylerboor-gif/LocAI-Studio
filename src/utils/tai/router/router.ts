@@ -166,7 +166,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
       record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION,
         inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
-        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null,
+        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null,
           ...(out.workSize ? { workSize: out.workSize, hubRequest: out.hubRequest ?? 'none' } : {}) },
         schemaValid: out.schemaValid ?? null, refusal: out.refusal ?? false, timings: { routeMs: out.routeMs, ...extra }, outcome: null });
       return out;
@@ -203,13 +203,17 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     const pin = rules?.rules.find(x => x.intent === t.intent)?.pin ?? null;
     const fast = effectiveFastSet(rules);
     const light = t.fast_lane_ok && !t.needs_fresh_information && !t.needs_frontier && t.reasoning_depth === 'light';
-    const answer: 'apple' | 'qwen' = pin === 'qwen' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
-    const reason = pin ? `Owner pinned ${t.intent} to ${pin}.`
+    // v6.8.8.2 (B9, B7): Ty asked her to think harder, or asked for Qwen: the deep seat answers this turn, whatever the
+    // fast lane or a pin would say (a per-turn override read by the typed decision).
+    const deep = t.request === 'deeper' || t.request === 'qwen';
+    const answer: 'apple' | 'qwen' = deep ? 'qwen' : pin === 'qwen' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
+    const reason = deep ? (t.request === 'qwen' ? 'Ty asked for Qwen (the typed decision read it): the deep seat answers, on Qwen.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
+      : pin ? `Owner pinned ${t.intent} to ${pin}.`
       : answer === 'apple' ? `${t.intent} is in the fast lane and this turn is light.`
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
       { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }

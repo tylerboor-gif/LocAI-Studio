@@ -60,8 +60,22 @@ const REQUEST_ID = /^[a-zA-Z0-9_:.-]{1,100}$/;
 const ROLES = new Set(['system', 'user', 'assistant', 'tool']);
 const APPLE_STATES = new Set(['below-limit', 'approaching-limit', 'limit-reached']);
 /** v6.8.8.2 Gate B: the deep seat's prompt budget, from Gate A's measurement on Ty's Mac (pcc-1 on c2f7a714): every size to
- *  64,000 characters was accepted; first text 1.1 s at 8K, 1.7 s at 16K, 2.9 s at 32K, 5.5 s at 64K. 32K keeps it under 3 s. */
-export const PCC_PROMPT_BUDGET_CHARS = 32_000;
+ *  64,000 characters was accepted; first text 1.1 s at 8K, 1.7 s at 16K, 2.9 s at 32K, 5.5 s at 64K. B8 (Ty, 11-25): 64,000
+ *  (his f7101dbb run: 64K accepted, 6.1 s first text at 64K; ordinary deep prompts are about 6,000 and answer in about 1.2 s). */
+export const PCC_PROMPT_BUDGET_CHARS = 64_000;
+/** v6.8.8.2 B6: what pcc-1's pcc1-image found the private cloud does with a picture. Only `taken` sends pictures there. */
+export const PICTURE_VERDICTS = Object.freeze(['taken', 'ignored', 'refused']);
+/** v6.8.8.2 B6: a picture handed to the private cloud, as one request carries it (the slot's own bound is 6 MB). */
+export const PCC_IMAGE_MAX_BYTES = 6 * 1024 * 1024;
+const IMAGE_MIME = new Set(['image/png', 'image/jpeg']);
+/** The last user message with the picture beside its text (OpenAI Chat Completions content parts). Pure. */
+export function withImage(messages, image) {
+  if (!image) return messages;
+  const out = messages.slice(), i = out.map(m => m.role).lastIndexOf('user');
+  if (i < 0) return messages;
+  out[i] = { role: 'user', content: [{ type: 'text', text: out[i].content }, { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } }] };
+  return out;
+}
 /** What the page's PCC responder checks in place of Qwen's worker identity (`started` and status). */
 export const PCC_IDENTITY = Object.freeze({ id: 'apple-private-cloud-compute', configSha256: 'fm-serve', runtime: 'fm-serve', runtimeVersion: 'macos-27', fixture: false });
 /** Fit Qwen-shaped messages to the budget: the system message and the last (Ty's turn) always stay; the oldest of the turns
@@ -258,6 +272,8 @@ export function cleanMessages(messages, maxChars = 200_000) {
 
 export function createPccService({ selfRoot, envValue = () => '', platform = process.platform, spawnImpl = nodeSpawn, fetchImpl = fetch, now = () => Date.now(),
   exists = existsSync, readQuota = null, dir = null, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout,
+  /* v6.8.8.2 B6: the confirmed picture slot (the Qwen service's single-use slot: bound to the hash Ty's preview showed) */
+  takeImage = null,
   /* A1b: the routes' injected edges (tests fake them all) */
   checkContext = true, openTty = defaultOpenTty, closeFd = closeSync, osascript = defaultOsascript, osascriptSync = defaultOsascriptSync,
   pidAlive = defaultPidAlive, killPid = (pid, sig) => process.kill(pid, sig), procName = defaultProcName,
@@ -265,6 +281,10 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   const pccDir = dir ?? pccDirFor(selfRoot);
   const usage = createPccUsageLog({ dir: pccDir, now });
   const pidFile = join(pccDir, 'terminal.pid'), winFile = join(pccDir, 'terminal.json');
+  /* v6.8.8.2 B6: what pcc1-image found (kept on this Mac; a verdict word and when, nothing else). */
+  const capFile = join(pccDir, 'capabilities.json');
+  const readCaps = () => { try { const c = JSON.parse(readFileSync(capFile, 'utf8')); return c && typeof c === 'object' ? c : {}; } catch { return {}; } };
+  const writeCaps = (c) => { try { mkdirSync(pccDir, { recursive: true }); writeFileSync(capFile, JSON.stringify(c)); return true; } catch { return false; } };
   const configuredPort = Number(envValue('LOCAI_PCC_PORT') || LOCAI_FM_PORT);
   let quotaReader = readQuota;
   let state = 'stopped', reason = null, fmPath = null, flags = null, port = null, child = null, banner = { url: null, loopback: null };
@@ -483,7 +503,8 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   function status() {
     return { state, reason, fm: fmPath, flags, port, pid: child?.pid ?? win?.pid ?? null, owned: !!(child || win), startedAt, readyAt, upMs: readyAt ? now() - readyAt : null,
       restarts, lastExit, lastHealthAt, lastHealthOk, banner, inFlight: inFlight.size, receipts: receipts.slice(-12), usage: (() => { try { return usage.summary(); } catch { return null; } })(),
-      route, routeLine: routeWords(route, pccCheck.available), pccCheck: { ...pccCheck, tried: pccCheck.tried.slice(-6) }, window: win ? { title: WINDOW_TITLE, id: win.id, pid: win.pid } : null };
+      route, routeLine: routeWords(route, pccCheck.available), pccCheck: { ...pccCheck, tried: pccCheck.tried.slice(-6) }, window: win ? { title: WINDOW_TITLE, id: win.id, pid: win.pid } : null,
+      image: PICTURE_VERDICTS.includes(readCaps().image) ? readCaps().image : null, promptBudgetChars: PCC_PROMPT_BUDGET_CHARS };
   }
   async function readAppleQuota() {
     if (!quotaReader) return { appleState: null, resetAt: null, problem: 'not-readable' };
@@ -499,7 +520,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   }
 
   /** One call (A2). Resolves {text, receipt}; never throws. `onText` receives each piece of text as it arrives. */
-  async function chat({ messages, model = 'pcc', maxTokens, temperature, tools, signal, onText = () => {}, onTool = () => {}, purpose = 'turn', requestId = null }) {
+  async function chat({ messages, model = 'pcc', maxTokens, temperature, tools, signal, onText = () => {}, onTool = () => {}, purpose = 'turn', requestId = null, image = null }) {
     const at = now(), id = requestId ?? `pcc-${at.toString(36)}`;
     const receipt = { id: String(id).slice(0, 100), at, model, purpose: PURPOSES.has(purpose) ? purpose : 'turn', ok: false, httpStatus: null, firstTextMs: null, totalMs: null, promptChars: 0, outputChars: 0, finishReason: null, toolCalls: 0, error: null };
     const finish = (extra = {}) => { Object.assign(receipt, extra, { totalMs: now() - at }); receipts.push(receipt); if (receipts.length > RECEIPTS_KEPT) receipts.shift(); return receipt; };
@@ -515,7 +536,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     inFlight.set(receipt.id, ctl);
     let text = '';
     try {
-      const body = { model, messages: clean.messages, stream: true, ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { max_tokens: Math.min(maxTokens, 8192) } : {}),
+      const body = { model, messages: withImage(clean.messages, image), stream: true, ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { max_tokens: Math.min(maxTokens, 8192) } : {}),
         ...(typeof temperature === 'number' && temperature >= 0 && temperature <= 2 ? { temperature } : {}), ...(Array.isArray(tools) && tools.length ? { tools } : {}) };
       const r = await fetchImpl(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(body), signal: ctl.signal });
       receipt.httpStatus = r.status;
@@ -552,6 +573,11 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
       return true;
     }
     if (url.pathname === '/tai/pcc/generate') return generate(body, json, res);
+    if (url.pathname === '/tai/pcc/capability') {
+      // v6.8.8.2 B6: pcc-1's pcc1-image records what the private cloud does with a picture (a word; nothing else).
+      if (!PICTURE_VERDICTS.includes(body?.image)) { json(422, { error: `image must be one of ${PICTURE_VERDICTS.join(', ')}.` }); return true; }
+      json(writeCaps({ ...readCaps(), image: body.image, imageAt: now() }) ? 200 : 500, { ok: true, image: body.image }); return true;
+    }
     if (url.pathname !== '/tai/pcc/chat') { json(404, { error: 'Unknown private-cloud route.' }); return true; }
     if (typeof body?.requestId !== 'string' || !REQUEST_ID.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
     if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
@@ -561,7 +587,9 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     res.on('close', gone);
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
     const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
-    const { receipt } = await chat({ messages: body.messages, model: PCC_MODELS.includes(body.model) ? body.model : 'pcc', maxTokens: body.maxTokens, temperature: body.temperature, tools, signal: ctl.signal,
+    // v6.8.8.2 B6: a probe's synthetic picture (pcc1-image): PNG or JPEG, base64, inside this request's bound.
+    const image = body.image && IMAGE_MIME.has(body.image.mime) && typeof body.image.base64 === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.image.base64) ? { mime: body.image.mime, base64: body.image.base64 } : null;
+    const { receipt } = await chat({ messages: body.messages, model: PCC_MODELS.includes(body.model) ? body.model : 'pcc', maxTokens: body.maxTokens, temperature: body.temperature, tools, signal: ctl.signal, image,
       purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name) => send({ type: 'tool-call', name }) });
     res.off('close', gone);
     send(receipt.ok ? { type: 'done', receipt } : { type: 'error', code: receipt.error?.code ?? 'error', message: receipt.error?.body ?? '', receipt });
@@ -582,6 +610,16 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (!fit) { json(413, { error: `The prompt is over the private cloud's ${PCC_PROMPT_BUDGET_CHARS.toLocaleString('en-US')}-character budget even without earlier turns.`, code: 'too-long' }); return true; }
     if (state !== 'ready') { json(503, { error: reason ?? `fm serve is ${state}.`, code: 'not-running' }); return true; }
     if (pccCheck.available === false) { json(503, { error: "Apple's private cloud is not available to fm serve here.", code: 'pcc-unavailable' }); return true; }
+    /* v6.8.8.2 B6: a picture is named by the confirmed slot's reference and hash (the page never sends the bytes); the slot is
+       single use: taken here whether or not the call succeeds, and its bytes are wiped once sent. */
+    let image = null;
+    if (body.image !== undefined) {
+      const taken = typeof takeImage === 'function' && body.image && typeof body.image.ref === 'string' && typeof body.image.sha256 === 'string' ? takeImage(body.image.ref, body.image.sha256) : { error: 'image-expired' };
+      if (!taken?.image) { json(taken?.error === 'image-mismatch' || taken?.error === 'image-not-confirmed' ? 409 : 410, { error: 'That picture expired, was not confirmed, or differs from the one you saw; nothing was sent.', code: taken?.error ?? 'image-expired' }); return true; }
+      if (taken.image.bytes.length > PCC_IMAGE_MAX_BYTES) { taken.image.bytes.fill(0); json(413, { error: 'That picture is too large to send.', code: 'image-too-large' }); return true; }
+      image = { mime: taken.image.format === 'png' ? 'image/png' : 'image/jpeg', base64: taken.image.bytes.toString('base64') };
+      taken.image.bytes.fill(0);
+    }
     const requestId = body.requestId, maxTokens = Number.isInteger(body.maxTokens) && body.maxTokens > 0 ? Math.min(body.maxTokens, 4096) : 512;
     const temperature = typeof body.temperature === 'number' ? body.temperature : undefined;
     const ctl = new AbortController();
@@ -590,7 +628,8 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
     const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify({ requestId, ...o }) + '\n'); };
     send({ type: 'started', identity: PCC_IDENTITY, sampling: { temperature: temperature ?? 0.7, topP: typeof body.topP === 'number' ? body.topP : 1, maxTokens }, droppedTurns: fit.dropped, promptChars: fit.chars });
-    const { receipt } = await chat({ messages: fit.messages, model: 'pcc', maxTokens, temperature, signal: ctl.signal, purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn', requestId, onText: (text) => send({ type: 'text', text }) });
+    const { receipt } = await chat({ messages: fit.messages, model: 'pcc', maxTokens, temperature, signal: ctl.signal, purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn', requestId, image, onText: (text) => send({ type: 'text', text }) });
+    image = null;
     res.off('close', gone);
     send({ type: 'metrics', firstTextMs: receipt.firstTextMs, totalMs: receipt.totalMs, promptChars: receipt.promptChars, outputChars: receipt.outputChars, droppedTurns: fit.dropped, httpStatus: receipt.httpStatus });
     if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason });

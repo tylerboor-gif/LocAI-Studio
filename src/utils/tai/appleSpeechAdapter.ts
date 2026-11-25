@@ -16,7 +16,7 @@ import { beginTurnFloor, endTurnFloor } from './floor/turnFloor';
 import { ACK_DEADLINE_MS, ALL_ACK_LINES, noteAckSpoken, scheduleAcknowledgment, type AckChoice, type AckHandle } from './floor/acknowledgment';
 import { createAckVoiceBank } from './floor/ackVoice';
 import { holdOpen } from '../launcherPool';
-import { COMPLETE_REQUEST_SILENCE_MS, DEFAULT_CLOSE_DELAYS, closesEarly, earlyCloseEnabled, finishSilenceMs, wordsBeyond, type CloseDelays } from './floor/finishRule';
+import { COMPLETE_REQUEST_SILENCE_MS, DEFAULT_CLOSE_DELAYS, closesEarly, earlyCloseEnabled, finishSilenceMs, wordsBeyond, containedInAnswered, keepLostBeginning, type CloseDelays } from './floor/finishRule';
 import { beginEarly, discardEarly, earlyKey } from './floor/earlyStart';
 import { noteOwnerActivity } from '../knowing/workPriority';
 import { bindSignalToTurn } from './origin/turnOrigin';
@@ -135,7 +135,7 @@ export interface EchoTrim { msAfterPlaybackEnd: number; beganDuringPlayback: boo
  *  begun in her playback and overlapping it by more than ECHO_SHORT_OVERLAP_MS), `sound-letters` (v6.8.8 close, F11: her
  *  reply torn by the recognizer, memory/echo.ts isTornEchoOfReply, its audio overlapping her playback by more than
  *  ECHO_SHORT_OVERLAP_MS); and the clock: `audio`, `voice` or `page` (THE CLOCK above). */
-export type EchoRule = 'tail' | 'sound' | 'short-sound' | 'sound-letters';
+export type EchoRule = 'tail' | 'sound' | 'short-sound' | 'sound-letters' | /** v6.8.8.2 F1: six or more words, all hers in her order, sound overlapping */ 'sound-tail';
 export type EchoClock = 'audio' | 'voice' | 'page';
 export type EchoJudgement =
   | { kind: 'drop'; d: EchoDrop; rule: EchoRule; clock: EchoClock }
@@ -191,6 +191,13 @@ export function judgeHerTurn(text: string, beganAt: number, heard: HeardReply | 
   const measured = { similarity: Math.round(m.similarity * 100) / 100, userWords: m.userWords, replyWords: m.replyWords, shared: m.shared, ...(m.numbers ? { numbers: m.numbers } : {}) };
   if ((sound ? inHer : ms <= ECHO_TAIL_MS) && isEchoOfReply(text, ref)) return { kind: 'drop', d: { ...base, ...measured }, rule: sound ? 'sound' : 'tail', clock };
   if (!sound || !inHer) return null;
+  /* v6.8.8.2 F1 (Ty's tai-mwwhxzon-sfv0w7 u6, "response also keeps the sound natural and clear."). Cause: eight words, every
+     one hers in her order (similarity 1.0), the clipped tail of a 33-word reply, its audio overlapping her playback. The long
+     rule (isEchoOfReply) also asks that the shared words be half her reply or twelve words, which a clipped tail is not;
+     the short rule is only for turns under six words. A turn of at least ECHO_MIN_WORDS words that are ALL hers, in her
+     order, whose sound overlapped her playback by more than ECHO_SHORT_OVERLAP_MS, is her reply heard back (rule
+     `sound-tail`): matched against her own last reply's words, never a word list. */
+  if (m.userWords >= ECHO_MIN_WORDS && over && allWordsHers(text, ref)) return { kind: 'drop', d: { ...base, ...measured }, rule: 'sound-tail', clock };
   if (m.userWords < ECHO_MIN_WORDS && sound.began && over && allWordsHers(text, ref)) return { kind: 'drop', d: { ...base, ...measured }, rule: 'short-sound', clock };
   if (over && isTornEchoOfReply(text, ref)) {   // v6.8.8 close (F11): her reply torn by the recognizer
     const l = letterEchoMeasure(text, ref);
@@ -856,6 +863,10 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     }
     // v6.8.8 Gate A2 item 6: a turn that began with her words keeps only his part in every later result for its audio.
     if (turn?.cut && !wordless) text = herLead(text, turn.cut.reply)?.kept ?? text;
+    // v6.8.8.2 F2: a final shorter than its partial that dropped the partial's first words keeps them (finishRule.ts).
+    { const seen = partialFacts.get(id)?.text, before = turn?.text ?? seen ?? '';
+      const fixed = !wordless && before ? keepLostBeginning(before, text) : null;
+      if (fixed) { text = fixed; if (timing) timing.keptBeginning = true; } }
     const answeredText = turn?.text ?? '';   // K1: what TAI was answering before this result
     const created = !turn;
     if (!turn) {
@@ -909,8 +920,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     // Only once the reply has begun: a revision during a look stays one request (a second capture would be a second
     // grant), and a revision whose audio ends where the answered turn's did re-reports the same speech (no new words).
     const sameAudio = !!audio && turn.audioEnd != null && audio[1] <= turn.audioEnd + 50;
-    const extra = outcome !== 'kept-reply-audible' || sameAudio ? '' : wordsBeyond(answeredText, text);
+    let extra = outcome !== 'kept-reply-audible' || sameAudio ? '' : wordsBeyond(answeredText, text);
     if (audio && !sameAudio) turn.audioEnd = Math.max(turn.audioEnd ?? 0, audio[1]);
+    // v6.8.8.2 F2 (Ty's tai-mwwhxzon-sfv0w7 u1): words already in the answered turn, in its order, are no turn of their
+    // own (that late result became "sure SM7B for recording vocals?" and was answered again). Absorbed, recorded.
+    if (extra && containedInAnswered(extra, answeredText)) { extra = ''; outcome = 'absorbed'; }
     if (extra) outcome = 'new-turn';
     emit({ type: 'user.final', at, turnId: id, text: outcome === 'new-turn' ? answeredText : text, source: 'apple-transcribed', revision: true, voiceTiming: { ...(timing ?? { closedOn: 'final' }), revisions: turn.revisions, lateRevision: outcome } });
     if (outcome === 'restarted') restartAfterRevision(id, turn, at);

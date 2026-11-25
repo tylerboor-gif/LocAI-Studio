@@ -51,7 +51,7 @@ proves({ claim: ['v688.t.she_is_tia_and_ty_is_the_boss'], id: 'v688.t.identity_a
   // v6.8.8 close (F1): her name has the first sentence to itself; Ty first appears in the second (the two shared one
   // sentence before, and Apple answered "who are you" with "I'm Ty."). Was "…voice of LocAI, Ty's private workspace." and
   // "You talk with Ty, and call him boss now and then."
-  assert.ok(TAI_PERSONA.identity.startsWith(`You are ${PERSONA_RECORD.writtenName}, the conversational voice of LocAI. You talk with ${PERSONA_RECORD.boss.name},`));
+  assert.ok(TAI_PERSONA.identity.startsWith(`You are ${PERSONA_RECORD.writtenName}, LocAI's assistant, there for everything on this Mac, in its accounts and through the day. You talk with ${PERSONA_RECORD.boss.name},`));   // v6.8.8.2 B10
   assert.doesNotMatch(TAI_PERSONA.identity.split('. ')[0]!, new RegExp(`\\b${PERSONA_RECORD.boss.name}\\b`), 'his name is not in her sentence');
   assert.match(TAI_PERSONA.identity, new RegExp(`You talk with ${PERSONA_RECORD.boss.name}, whose private workspace it is, and call him ${PERSONA_RECORD.boss.address} now and then\\.`));
   for (const { brain, p } of personas) {

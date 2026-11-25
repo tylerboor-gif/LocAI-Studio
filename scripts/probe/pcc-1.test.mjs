@@ -127,7 +127,7 @@ test('the stage lists its seven steps in order (Gate B adds Qwen\'s cold load) a
   const list = JSON.parse(readFileSync(join(ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
   const stage = list.stages['pcc-1'];
   assert.ok(Array.isArray(stage));
-  assert.deepEqual(stage.filter(s => s.startsWith('pcc1-')), ['pcc1-serve', 'pcc1-speed', 'pcc1-size', 'pcc1-tools', 'pcc1-system', 'pcc1-qwen-cold', 'pcc1-quota']);
+  assert.deepEqual(stage.filter(s => s.startsWith('pcc1-')), ['pcc1-serve', 'pcc1-speed', 'pcc1-size', 'pcc1-tools', 'pcc1-image', 'pcc1-system', 'pcc1-qwen-cold', 'pcc1-quota']);
   for (const id of stage) { const p = list.probes[id]; assert.ok(p, id); assert.ok(existsSync(join(ROOT, p.module)), `${id}: ${p.module}`); }
 });
 

@@ -200,7 +200,10 @@ export function letterEchoMeasure(userText: string, replyText: string | null | u
   const herPieces = pieces(r.join(''));
   // One stretch of her letters: windows of about twice the heard letters, overlapping by more than half, so every stretch
   // up to twice the heard letters lies inside one of them.
-  const width = 2 * letters + 8, step = Math.max(1, Math.floor(letters / 2));
+  // v6.8.8.2 F1: the stretch is sized by every heard character, numbers included: a number set aside as a word still
+  // stands for her letters ("27", "3000" for her "27 at 3:00"), so a torn echo with numbers in it fits one stretch.
+  const spanLetters = letters + echoWords(userText).filter(isNumberToken).reduce((n, w) => n + w.length, 0);
+  const width = 2 * spanLetters + 8, step = Math.max(1, Math.floor(letters / 2));
   let shared = 0, at = 0;
   for (let s = 0; ; s += step) {
     const n = lcsPlain(heard, herPieces.slice(s, s + width));
@@ -212,6 +215,11 @@ export function letterEchoMeasure(userText: string, replyText: string | null | u
   for (const w of u) {
     if (words.has(w)) { hers++; continue; }
     if (r.some(v => isForm(w, v))) { forms++; continue; }
+    /* v6.8.8.2 F1 (Ty's tai-mwwi9i49-i8zmd0 u3, "Den Friday November 27 3000 p.  Vide", her "… 3:00 PM ET … Prime Video").
+       Cause: the recognizer's one-letter "p" (her "PM" torn) has no three-letter piece, so it counted as a word of Ty's
+       own (`other`) and kept the whole turn his. A word too short for a piece (one or two letters) that begins a word of
+       hers is a piece of hers (a tear); one that begins none of hers is still his. */
+    if (w.length < 3 && r.some(v => v.length > w.length && v.startsWith(w))) { fragments++; continue; }
     const p = pieces(w);
     if (p.length && p.filter(x => stretch.has(x)).length >= ECHO_FRAGMENT_SHARE * p.length) fragments++; else others++;
   }

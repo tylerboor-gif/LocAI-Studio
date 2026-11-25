@@ -420,7 +420,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     }
     return true;
   }
-  return { handle, status, launch, stop, cancel, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady }, shutdown() {
+  return { handle, status, launch, stop, cancel, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady, /** v6.8.8.2 B6: the private cloud takes a confirmed picture from the same single-use slot */ take: takeImage }, shutdown() {
     cancelRestart();
     clearTimeout(readinessTimer);
     discardImage('launcher-closed');

@@ -84,6 +84,8 @@ export interface TaiResponderContext {
   /** v6.8.8 P1a (item 4): the typed routing decision's intent for this turn, set by the hybrid brain once a decision is
    *  taken (the working state reads it). Absent: no decision was taken, or it is not known yet. */
   routeIntent?: string;
+  /** v6.8.8.2 (router v5): the typed decision's `request` when Ty asked her to think harder or asked for Qwen. */
+  routeRequest?: 'deeper' | 'qwen';
   /** v6.8.6.3 Gate B (§4.2): what LocAI read for this turn before the model ran (host-first), as plain lines with the
    *  exact days read. The brain answers from it; its reply is checked against it (A05). */
   hostRead?: string;

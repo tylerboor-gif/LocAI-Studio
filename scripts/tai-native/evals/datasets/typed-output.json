@@ -112,7 +112,7 @@
   }
  ],
  "router": {
-  "version": 4,
+  "version": 5,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -170,6 +170,18 @@
      "name": "about_ty",
      "kind": "boolean",
      "description": "True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about Tia."
+    },
+    {
+     "name": "request",
+     "kind": "enum",
+     "choices": [
+      "none",
+      "hold",
+      "deeper",
+      "qwen",
+      "waiting"
+     ],
+     "description": "What Ty asks of Tia besides an answer. hold: he asks her to wait, or says he has not finished, so no answer is wanted yet. deeper: he asks her to think harder or more carefully about it. qwen: he asks for Qwen, LocAI's local model, to answer. waiting: he asks what is waiting for him from her: ideas, changes she made, or finished work. none: anything else; almost every message is none."
     }
    ]
   },

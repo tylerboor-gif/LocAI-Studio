@@ -8,6 +8,7 @@ import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine, HANDOVER_
 import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
+import { PCC_DEEP_MANIFEST } from './brains/manifests';
 import { modelHistory } from './hostText';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
@@ -18,9 +19,11 @@ import type { WorkingProfile } from './workingMode';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
 import { holdOpen, whileOpen } from '../launcherPool';
-import { takeLookOrder } from './senses/look';
+import { takeLookOrder, discardCapture } from './senses/look';
 import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource, type LookSubject } from './senses/look';
-import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
+import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, NATIVE_LOOK, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
+import { askApplePictureAnySize, fittedFromDataUri, type ApplePictureOutcome, type PictureImage } from './bench/applePicture';
+import { PERSONA_RECORD } from './personaRecord';
 import { packContext, sliceChars } from './context/budget';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
@@ -43,6 +46,9 @@ type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const abortError = () => new DOMException('Local response cancelled', 'AbortError');
+/** v6.8.8.2 B6: who is looking, for Apple's on-device picture answer (it takes one prompt, no instructions). */
+const PCC_PICTURE_LEAD = `You are ${PERSONA_RECORD.spokenName}, Ty's assistant. Answer him in a short spoken reply.`;
+const APPLE_PICTURE_TOO_BIG_LINE = 'That picture is too large for Apple’s on-device model.';
 /** v6.8.8.2 Gate B: the deep seat's private cloud speaks this responder's stream through the launcher's `/tai/pcc/`
  *  routes (scripts/locai-pcc-service.mjs `generate`); its identity is fm serve's, never Qwen's. */
 export const PCC_IDENTITY: Identity = Object.freeze({ id: 'apple-private-cloud-compute', configSha256: 'fm-serve', runtime: 'fm-serve', runtimeVersion: 'macos-27', fixture: false, contextTokens: 0 });
@@ -133,6 +139,17 @@ export const QWEN_HISTORY_TRIM_TO = 0.7;
 
 /** v6.8.7.4 D2: the label before the owner's words in Qwen's final user message (after the note, memory and host data). */
 export const QWEN_OWNER_LABEL = 'Ty asks: ';
+/** v6.8.8.2 B10: what the deep seat sends for a spoken turn, for "Check-up · Private cloud": the system text the private
+ *  cloud's responder sends (persona with its own brain facts, capability list, behaviour, handover note) and what goes in
+ *  front of Ty's words (the turn note: date, spoken style; then the owner label). Before, the check-up sent Qwen's
+ *  instructions alone through /tai/pcc/chat, and its identity cases used the dataset's stand-in, so it measured something
+ *  the deep seat does not do (it lost her identity where the live path kept it). */
+export function deepSeatCheckupTurn(i: { capabilityFacts?: readonly CapabilityFact[]; handoverNote?: string; behaviorText?: string } = {}): { system: string; prefix: string } {
+  const split = splitCapabilityFacts([...(i.capabilityFacts ?? [])]);
+  const system = qwenSystemLayers({ brain: PCC_DEEP_MANIFEST, behaviorText: i.behaviorText, capabilityFacts: split.fixed, handoverNote: i.handoverNote }).text;
+  const note = qwenTurnNote({ now: nowLine(), facts: split.turn, spoken: spokenStyleLine() });
+  return { system, prefix: `${note}\n\n${QWEN_OWNER_LABEL}` };
+}
 /** The owner's words in a final user message Qwen was sent (the whole text when it carries no LocAI blocks). For tests and
  *  probes that look for the current turn. */
 export function qwenOwnerWords(content: string): string {
@@ -153,10 +170,22 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /** v6.8.6.2 Gate G — what LocAI can do, from the capability snapshot (the host passes it; tests may omit it). */
   capabilityFacts?: () => readonly import('./contracts').CapabilityFact[];
   /** v6.8.8.2 Gate B: 'pcc' answers through Apple's private cloud (fm serve, the launcher's `/tai/pcc/` routes) with this
-   *  responder's whole prompt; no launch, stop, warm-up or image. Default: the local Qwen worker. */
-  transport?: 'qwen-local' | 'pcc' } = {}): TaiResponder {
+   *  responder's whole prompt; no launch, stop or warm-up. Default: the local Qwen worker. */
+  transport?: 'qwen-local' | 'pcc';
+  /** v6.8.8.2 B6 (pcc transport): may this turn's picture go to Apple's private cloud (house rule 1: zero egress keeps it
+   *  here)? It goes there only when also fm serve reported that the private cloud takes pictures (pcc-1, pcc1-image);
+   *  otherwise Apple's on-device model looks (respondImage through LocAI Senses). */
+  pictureToCloud?: () => boolean;
+  /** v6.8.8.2 B6: Apple's on-device picture answer (tests inject; production: bench/applePicture.ts). */
+  applePicture?: (prompt: string, image: PictureImage, signal?: AbortSignal) => Promise<ApplePictureOutcome>;
+  /** v6.8.8.2 B6: a picture made ready for Apple's bound (tests inject; production: fittedFromDataUri). */
+  fitPicture?: (dataUri: string) => Promise<{ image: PictureImage } | null> } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const pcc = opts.transport === 'pcc';
+  /* v6.8.8.2 B6: with the private cloud a look never waits on Qwen's vision check (Qwen is not loaded); the capture, its
+     preview and Ty's confirmation are the same as ever. */
+  const lookDeps: DirectLookDeps | undefined = opts.lookDeps ?? (pcc ? { ...NATIVE_LOOK, ready: async () => undefined } : undefined);
+  let pccTakesPictures = false;
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
   let previousRequest: Promise<void> = Promise.resolve();
@@ -213,12 +242,33 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     return r.json();
   };
   const pccPrepare = async (signal: AbortSignal) => {
-    const s = await status(signal).catch(() => null) as { state?: string; reason?: string; pccCheck?: { available?: boolean | null } } | null;
+    const s = await status(signal).catch(() => null) as { state?: string; reason?: string; pccCheck?: { available?: boolean | null }; image?: string | null } | null;
     if (!s) throw new Error('The LocAI launcher is not reachable for the private cloud.');
     if (s.state !== 'ready') throw new Error(s.reason ?? `fm serve is ${s.state ?? 'not running'}.`);
     if (s.pccCheck?.available === false) throw new Error("Apple's private cloud is not available to fm serve here.");
-    identity = PCC_IDENTITY; prepared = true;
+    identity = PCC_IDENTITY; prepared = true; pccTakesPictures = s.image === 'taken';
   };
+  /** v6.8.8.2 B6: Apple's on-device model looks at the confirmed picture and answers once; the look's receipt and Activity
+   *  are finished as for any look. Its route says who looked. */
+  async function answerPictureOnDevice(look: ArmedLook, said: string, context: TaiResponderContext, signal: AbortSignal): Promise<string> {
+    context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'apple', deepWhy: 'image', pictureBy: 'apple-on-device', reason: "A picture: Apple's private cloud does not take pictures here (or may not be used now), so Apple's on-device model looked." });
+    void discardCapture(look.capture.imageRef).catch(() => undefined);
+    const image: TaiImageReceipt = { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
+      outcome: 'failed', discarded: true, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain };
+    const fit = await (opts.fitPicture ?? fittedFromDataUri)(look.capture.preview).catch(() => null);
+    if (signal.aborted) throw abortError();
+    const fail = (text: string, outcome: TaiImageReceipt['outcome'] = 'refused') => { finishLook(outcome, { ...image, outcome }, text, { answer: text, operationId: look.operationId }); context.onText?.(text); return text; };
+    if (!fit) return fail(APPLE_PICTURE_TOO_BIG_LINE);
+    const prompt = `${PCC_PICTURE_LEAD}\n\n${lookInstruction(look)}\n\nTy says: ${said}`;
+    const r = await (opts.applePicture ?? askApplePictureAnySize)(prompt, fit.image, signal);
+    if (signal.aborted) throw abortError();
+    if (!r.ok) return fail(r.message);
+    const answer = r.text.trim();
+    if (!answer) return fail('Apple’s on-device model gave no answer about the picture.');
+    finishLook('answered', { ...image, outcome: 'answered' }, null, { answer, operationId: look.operationId });
+    context.onText?.(answer);
+    return answer;
+  }
   return {
     source: 'qwen-local', label: pcc ? "Apple's Private Cloud Compute · fm serve" : 'Qwen3.5-4B · MLX-VLM on this Mac', streaming: true,
     get model() { return pcc ? { requested: PCC_MODEL, resolved: identity ? PCC_MODEL : null } : { requested: QWEN_LOCAL_MODEL, resolved: identity?.id ?? null }; },
@@ -273,7 +323,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
       primeAbort?.abort(); nextPrefix = null; primeAgain = false;
       context = await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
-      if (!identity) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
+      // v6.8.8.2 B6: with the private cloud a picture can still be answered by Apple on device when fm serve is down.
+      if (!identity && !pcc) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
       let signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       // v6.8.5.2 — conversational looks. A request naming no source asks "Screen or camera?" and captures nothing; the
@@ -283,7 +334,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // (lookDirect.ts). "Visual analysis" still asks "Screen or camera?"; several cameras/displays → "Which one?".
       let look: ArmedLook | null = null, lookText = userText;
       const runLook = async (source: LookSource, question: string | null, target?: LookTargetOption, subject?: LookSubject) => {
-        const r = await timedWait(turnId, 'look-capture', directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}), ...(subject ? { subject } : {}) }));
+        const r = await timedWait(turnId, 'look-capture', directLook({ source, question, origin: context.origin, heard: userText, signal, deps: lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}), ...(subject ? { subject } : {}) }));
         if (r.kind === 'reply') return hostReply(r.text, r.reason);
         markTurn(turnId, 'pictureCaptured');
         look = r.look; lookText = question ?? userText; return null;
@@ -345,6 +396,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.8 Gate A2 (A2-3): a question about Ty himself: answer only from what he told her.
         ...(context.aboutTy && !look ? { aboutTy: true } : {}) });
       const said = look ? lookText : userText;
+      /* v6.8.8.2 B6 (Ty, 11-25): a picture goes to Apple's private cloud when it takes pictures and may be used, otherwise
+         to Apple's on-device model, never to Qwen from here. The picture Apple gets is the preview Ty confirmed (its hash
+         is the slot's), and the launcher's slot is discarded, so no copy is kept. */
+      if (pcc && look && !(identity && pccTakesPictures && opts.pictureToCloud?.() === true)) return answerPictureOnDevice(look, said, context, signal);
+      if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
+      if (!identity) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor), historyIds = prior.ids;
       historyFloor = prior.floor;

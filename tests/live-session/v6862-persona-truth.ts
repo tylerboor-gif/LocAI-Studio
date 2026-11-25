@@ -55,7 +55,7 @@ proves({ ...C, id: 'v6862.g.renderings_per_brain', evidence: 'production-behavio
     // v6.8.8 close (F1): her name has a sentence of its own, and Ty first appears in the next (Apple answered "who are you"
     // with "I'm Ty." when the two names shared one sentence). Was "You are TIA, the conversational voice of LocAI, Ty's
     // private workspace. You talk with Ty, and call him boss now and then."
-    assert.match(p.text, /You are TIA, the conversational voice of LocAI\. You talk with Ty, whose private workspace it is, and call him boss now and then\./, `${brain.id}: the identity sentence`);
+    assert.match(p.text, /You are TIA, LocAI's assistant, there for everything on this Mac, in its accounts and through the day\. You talk with Ty, whose private workspace it is, and call him boss now and then\./, `${brain.id}: the identity sentence (v6.8.8.2 B10)`);
     // ≤ 6 short fact lines; with them the compact persona stays under 1,700 characters (about 425 tokens of Apple's 4K
     // context; PROGRESS D-17). Without facts it stays under the v6.8.5 1,400 (tai-persona-registry.tsx).
     if (brain.persona === 'compact') { assert.ok(p.fixed.endsWith(TAI_PERSONA.compactBoundaries)); assert.ok(p.chars < 1700, `compact persona is small (${p.chars})`); assert.ok(personaFor(brain).chars < 1400); }

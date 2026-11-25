@@ -72,6 +72,9 @@ export interface CloudLaneDeps {
   /** v6.8.8.2 Gate B (B5): the private cloud holds the deep seat (deepSeat.ts). Then the deep seat IS the private cloud,
    *  streamed through fm serve, and an automatic escalation through the Shortcut would ask it the same question twice. */
   deepIsPcc?: () => boolean;
+  /** v6.8.8.2 B9: the "TAI Cloud" Shortcut answers no turn. Every conversation mode passes true (host.ts); the lane's own
+   *  mechanics (still the transport for Ty's own shortcuts and minutes polish) keep their tests without it. */
+  retireAppleCloud?: boolean;
   /** Voice sessions speak a bridge line; text sessions never do. */
   voice?: boolean; bridgeDelayMs?: number; readinessTtlMs?: number;
 }
@@ -234,6 +237,14 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
     }
     if (lane === 'macgpt' && responder.source === 'macgpt') return local(text, context);   // MacGPT is already the selected brain
     if (lane === 'macgpt') return viaLane('macgpt', text, context, 'explicit', () => local(text, context));
+    /* v6.8.8.2 B9 (Ty, 11-25): the "TAI Cloud" Shortcut leaves the turn path, explicit and automatic. Its "When I say
+       think harder" choice already changed nothing (the deep seat read only appleCloud && !zeroEgress). "Think harder"
+       is now a per-turn routing override the typed decision reads (router v5 `request: deeper`: the deep seat answers),
+       so the words go to the brain as they are; no phrase sends anything anywhere. MacGPT's lane is unchanged. */
+    if (deps.retireAppleCloud === true) {
+      if (lane === 'apple-cloud') context.onRoute?.({ answeredBy: 'none', reason: 'The “TAI Cloud” shortcut no longer answers turns (v6.8.8.2): the routing decision reads “think harder” and sends the turn to the deep seat.' });
+      return local(text, context);
+    }
     const quota = deps.quota ?? (() => readPccQuota());
     if (lane === 'apple-cloud') {
       if (!prefs().appleCloud) { context.onRoute?.({ answeredBy: 'none', reason: 'Apple Cloud is off in TIA’s settings; answered on this Mac.' }); return local(text, context); }

@@ -88,13 +88,26 @@ async function qwenInstructionsForEvals(): Promise<{ label: 'production-new'; te
   try { const { qwenCheckupInstructions } = await import('../qwenPrompt'); const text = qwenCheckupInstructions('new'); return text.trim() ? { label: 'production-new', text: text.slice(0, 32_000) } : undefined; }
   catch { return undefined; }
 }
+/** v6.8.8.2 B10: for the private cloud, exactly what the deep seat sends: its system text and the turn note in front of
+ *  Ty's words (qwenResponder.ts deepSeatCheckupTurn), for the owner's current capabilities, behaviour and handover note. */
+async function pccTurnForEvals(): Promise<{ system: string; prefix: string } | undefined> {
+  try {
+    const [{ deepSeatCheckupTurn }, { currentCapabilitySnapshot }, { fullCapabilityFacts }, { loadTaiBehavior }, { loadHandoverNote }] = await Promise.all([
+      import('../qwenResponder'), import('../capabilities/dispatch'), import('../capabilities/capabilityList'), import('../behaviorPrefs'), import('../memory/handoverNote')]);
+    const snapshot = (() => { try { return currentCapabilitySnapshot(); } catch { return null; } })();
+    const note = await loadHandoverNote().catch(() => null);
+    const t = deepSeatCheckupTurn({ capabilityFacts: snapshot ? fullCapabilityFacts(snapshot) : [], behaviorText: loadTaiBehavior().text, handoverNote: note?.qwen?.trim() || undefined });
+    return t.system.trim() ? { system: t.system.slice(0, 64_000), prefix: t.prefix.slice(0, 8_000) } : undefined;
+  } catch { return undefined; }
+}
 export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full' }) => {
   const appleLightInstructions = await appleLightForEvals();
   // v6.8.8.2 Gate C (C8b): every check-up runs Qwen (and the private cloud) under her real instructions, as her turns do;
   // before, the app's check-up gave Qwen the short stand-in and only the probe's runs gave the real ones (each result's
   // `instructions` says which).
   const qwenInstructions = o.subjects?.some(s => s === 'qwen' || s === 'pcc') ? await qwenInstructionsForEvals() : undefined;
-  return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(appleLightInstructions ? { appleLightInstructions } : {}), ...(qwenInstructions ? { qwenInstructions } : {}) });
+  const pccTurn = o.subjects?.includes('pcc') ? await pccTurnForEvals() : undefined;
+  return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(appleLightInstructions ? { appleLightInstructions } : {}), ...(qwenInstructions ? { qwenInstructions } : {}), ...(pccTurn ? { pccTurn } : {}) });
 };
 export const evalsProgress = (runId: string) => get<EvalProgress>(`/tai/evals/progress?runId=${encodeURIComponent(runId)}`);
 export const evalsCancel = (runId: string) => post<{ cancelled: boolean }>('/tai/evals/cancel', { runId });

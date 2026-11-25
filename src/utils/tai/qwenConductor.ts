@@ -22,8 +22,8 @@ import { dispatchCapability, type ApprovalAnswer } from './capabilities/dispatch
    failure wording are unchanged. A capability Ty switched off is not run, and the evidence says so. */
 const offEvidence = (reason: string) => `${reason} Nothing was retrieved; do not invent it.`;
 
-export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; /** v6.8.8.2 Gate B */ transport?: 'qwen-local' | 'pcc'; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling; capabilityFacts?: () => readonly import('./contracts').CapabilityFact[] }): TaiResponder {
-  const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain, getSampling: opts.getSampling, capabilityFacts: opts.capabilityFacts, transport: opts.transport });
+export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; /** v6.8.8.2 Gate B */ transport?: 'qwen-local' | 'pcc'; /** v6.8.8.2 B6 */ pictureToCloud?: () => boolean; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling; capabilityFacts?: () => readonly import('./contracts').CapabilityFact[] }): TaiResponder {
+  const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain, getSampling: opts.getSampling, capabilityFacts: opts.capabilityFacts, transport: opts.transport, pictureToCloud: opts.pictureToCloud });
   const ask = (name: string, args: Record<string, unknown>, context: TaiResponderContext) => requestToolApproval({ name, args,
     provider: 'tai-local', providerLabel: 'TIA · local Qwen · read only / $0 model charge', signal: context.signal });
   const card = (name: string, context: TaiResponderContext) => async (_c: unknown, args: Record<string, unknown>): Promise<ApprovalAnswer> => { const a = await ask(name, args, context); return { approved: a.approved, args: a.args, by: 'owner (approval card)' }; };
