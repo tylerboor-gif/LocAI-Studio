@@ -25,8 +25,12 @@ export function bridgeLine(raw: string): string | null {
   const line = clip(first, 120);
   return line.length >= 4 ? (/[.!?…]$/.test(line) ? line : `${line}.`) : null;
 }
-export const BRIDGE_INSTRUCTIONS = `You are ${PERSONA_RECORD.spokenName}, Ty's assistant. You say one short spoken line while LocAI looks something up.`;
-export const bridgePrompt = (question: string) => `Ty asked: "${clip(question, 300)}". LocAI is reading web pages for it now; the answer takes a few more seconds. In one short sentence of at most twelve words, tell him what you are checking. Do not answer the question and do not guess.`;
+/* v6.8.8.2 R7 (Ty, tai-mwwohvkt-1govzg r1: "Typing—LocAI is finding the Steelers' next game date."). Cause: the prompt
+   told Apple "LocAI is reading web pages", so it wrote about LocAI in the third person (and added a stage-direction
+   word). Now the lookup is hers: she says, in the first person and in her own voice, what she is checking. The words
+   are still Apple's; nothing is rewritten after. */
+export const BRIDGE_INSTRUCTIONS = `You are ${PERSONA_RECORD.spokenName}, Ty's assistant, talking with him out loud. While you look something up for him, you say one short line in your own voice about what you are checking.`;
+export const bridgePrompt = (question: string) => `Ty asked: "${clip(question, 300)}". You are checking the web for it now; the answer takes a few more seconds. In one short spoken sentence of at most ten words, in the first person, say what you are checking, starting with what you are doing (like "Checking …" or "Looking up …"). Do not answer the question and do not guess. Say only the words you would speak: no app names, no stage directions, no quotes.`;
 
 /** Apple's on-device model writes the line (one session, closed after). */
 export async function appleBridgeWriter(question: string, signal: AbortSignal): Promise<string | null> {

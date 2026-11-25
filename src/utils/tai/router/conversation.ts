@@ -106,6 +106,12 @@ const NON_ANSWER_WORDING = /\b(not sure what you mean|not sure what you('re| are
 const sentences = (s: string) => s.replace(/\s+/g, ' ').trim().match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map(x => x.trim()).filter(Boolean) ?? [];
 
 /** A reply made only of questions back to Ty (short, every sentence a question). */
+/** v6.8.8.2 R5: her reply ended by asking Ty something (a question or an offer: its last sentence is a question). Form
+ *  only, never words: his next turn answers it. */
+export function endsAsking(reply: string | null | undefined): boolean {
+  const s = sentences(String(reply ?? '').replace(/["”’)\]]+\s*$/, ''));
+  return s.length > 0 && s[s.length - 1]!.endsWith('?');
+}
 export function clarifyingReply(reply: string): boolean {
   const s = sentences(reply);
   return s.length > 0 && reply.trim().length <= 280 && s.every(x => x.endsWith('?'));

@@ -49,4 +49,16 @@ export function claimsAction(reply: string): string | null { const m = CLAIM.exe
  *  "save you the trouble", "go with", "get it right") are left out. */
 const PROMISE = /\b(?:i(?:'|’)?ll|i will|i(?:'|’)?m going to|i am going to|let me)\s+(?:just\s+|quickly\s+)?(?:go\s+(?:and\s+)?)?(be right back|be back|come back|step away|check|look into|look up|find out|fetch|grab|add|create|schedule|book|send|delete|remove|cancel|set up|email|text|message|remind|call)\b/i;
 export function promisesAction(reply: string): string | null { const m = PROMISE.exec(reply); return m ? m[1].toLowerCase() : null; }
-export function resetActionStatesForTests(): void { records.clear(); notify(); }
+/* v6.8.8.2 R4 (house rule 4; Ty's tai-mwwo0h1x r7 "I'm switching to the tyPhone Camera now", tai-mwwo7amn r3–r4 "I can't
+   see anything with the tyPhone Camera… nothing came through", with no look run on those turns). The CLAIM check's method
+   for looks: the form of a claim that she is switching to, looking through or seeing through a device, checked against
+   whether a look was attempted on the turn (qwenResponder notes every look, choice and clarification it runs). */
+const LOOK_CLAIM = /\b(?:i(?:'|’)?m|i am|i(?:'|’)?ve|i have|i just|now i(?:'|’)?m)\s+(?:now\s+|just\s+)?(switch(?:ing|ed)|chang(?:ing|ed)|look(?:ing|ed)|check(?:ing|ed))\s+(?:over\s+)?(?:to|at|through|with|on)\b[^.!?]{0,60}?\b(camera|webcam|screen|desk view|display|feed)\b/i;
+const LOOK_RESULT = /\bi\s+(?:can(?:'|’)?t|cannot|can|could(?:n(?:'|’)?t)?|don(?:'|’)?t|do not)\s+see\b[^.!?]{0,80}?\b(camera|webcam|screen|desk view|picture|image|feed)\b/i;
+export function claimsLook(reply: string): string | null { const m = LOOK_CLAIM.exec(reply) ?? LOOK_RESULT.exec(reply); return m ? (m[2] ? `${m[1]!.toLowerCase()} ${m[2].toLowerCase()}` : `see ${m[1]!.toLowerCase()}`) : null; }
+const looks = new Set<string>();
+/** A look (or the choice or question that starts one) was attempted on this turn. */
+export function noteLookOnTurn(turnId: string | undefined): void { if (!turnId) return; looks.add(turnId); while (looks.size > 200) looks.delete(looks.values().next().value!); }
+export const lookOnTurn = (turnId: string | undefined) => !!turnId && looks.has(turnId);
+export const LOOK_NOT_DONE = "Correction: I didn't look through any camera or at your screen on this turn, so I haven't seen anything. Ask me to look and I will.";
+export function resetActionStatesForTests(): void { records.clear(); looks.clear(); notify(); }

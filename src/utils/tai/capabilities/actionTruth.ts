@@ -1,7 +1,7 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, promisesAction, actionSentence } from './actionState';
+import { actionStatesFor, claimsAction, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { turnMadeSomething } from '../jobs/conversation';
 
@@ -13,6 +13,13 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     const guard = (sentence: string) => {
+      // v6.8.8.2 R4: a camera switch or a look's result she narrates with no look on this turn's record is replaced by the
+      // record's fact, as an action claim is. The host's own look lines come with a look noted, so they stand.
+      const look = claimsLook(sentence);
+      if (look && !lookOnTurn(context.currentTurnId)) {
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', lookClaim: 'replaced', reason: `Look claim replaced: no look ran on this turn (${look}).` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+        return LOOK_NOT_DONE + (/\s$/.test(sentence) ? ' ' : '');
+      }
       const verb = claimsAction(sentence);
       if (!verb) {
         // v6.8.8.1 B5 (redone, Ty 11-24): her words are never rewritten for a promise. A promise with nothing started on

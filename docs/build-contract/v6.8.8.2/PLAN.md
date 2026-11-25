@@ -193,6 +193,17 @@ Ty's hand-off note of 11-25 (evening) wins over this plan where they differ. His
 
 ---
 
+## Changes after the 31d8c065 check (Ty, 11-25, late)
+
+Ty's hand-off note of 11-25 (late) wins over this plan where they differ. His results on `31d8c065`: `pcc-1` (posted to #101) with `pcc1-image` IMAGE_TAKEN (answer right, 891 ms), real-size first text 1,171 ms, total 1,349 ms, quota unchanged after 94 calls today. "Who are you?", the calendar, the Steelers answer with the bridge, and "Hello" in the fast lane were right. Sessions `tai-mwwo0h1x-3wuncg`, `tai-mwwo7amn-18dy4b`, `tai-mwwohvkt-1govzg`.
+
+- **Answers to Gate B's questions:** 1 her voice plays through the Mac mini's built-in speakers, sometimes AirPods; 2 keep the request field and fix its hold misread (R5); 3 IMAGE_TAKEN, so pictures go to the private cloud (Apple on device the fallback); 4 keep the bridge at 2 s, fix its wording (R7); 5 accepted; 6 keep (his "go ahead" after her offer is his yes).
+- **Fixes, each visible in the turn record:** R1 looks with Qwen stopped (gate capture on the brain that receives the picture); R2 "Ask TIA" about a picture he drops or chooses; R3 echo judged by when the words were spoken (and the route each reply's audio took); R4 no narrated camera switch or look result, the "which camera?" reader, a camera named in the same breath, the list said naturally; R5 an answer to her own question or offer is never a hold; R6 a late continuation joins its turn; R7 the bridge line in the first person.
+- **UI (Gate E):** U1 the Mini pill in front of the photon ring; U2 readable popovers in both themes; U3 the ideas node part of the network; U4 Mini TIA's conversation grows out of the composer; U5 the model card follows the Deep brain setting. U6 (the stage scrolls; 8 activity records not in TIA Activity) is noted for the next build, not fixed.
+- **Order:** push the fixes, read the CI; finish Gate D (D4–D7) and Gate E (E2 "what's waiting?", E3, E4); one verification pass for Ty with the full SHA; stop. A Sonnet session does the close-out after his results.
+
+---
+
 ## Gate A: measure PCC through `fm serve` (Opus; push alone; no behaviour change)
 
 **A1. The launcher supervises `fm serve`.**

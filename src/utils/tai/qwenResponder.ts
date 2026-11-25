@@ -19,9 +19,10 @@ import type { WorkingProfile } from './workingMode';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
 import { holdOpen, whileOpen } from '../launcherPool';
-import { takeLookOrder, discardCapture } from './senses/look';
-import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource, type LookSubject } from './senses/look';
-import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, NATIVE_LOOK, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
+import { takeLookOrder, discardCapture, type LookBrain, type CaptureSource } from './senses/look';
+import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSubject } from './senses/look';
+import { noteLookOnTurn } from './capabilities/actionState';
+import { directLook, readLookChoice, appleLookChoiceReader, type LookChoiceReader, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 import { askApplePictureAnySize, fittedFromDataUri, type ApplePictureOutcome, type PictureImage } from './bench/applePicture';
 import { PERSONA_RECORD } from './personaRecord';
 import { packContext, sliceChars } from './context/budget';
@@ -179,13 +180,17 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /** v6.8.8.2 B6: Apple's on-device picture answer (tests inject; production: bench/applePicture.ts). */
   applePicture?: (prompt: string, image: PictureImage, signal?: AbortSignal) => Promise<ApplePictureOutcome>;
   /** v6.8.8.2 B6: a picture made ready for Apple's bound (tests inject; production: fittedFromDataUri). */
-  fitPicture?: (dataUri: string) => Promise<{ image: PictureImage } | null> } = {}): TaiResponder {
+  fitPicture?: (dataUri: string) => Promise<{ image: PictureImage } | null>;
+  /** v6.8.8.2 R4: reads Ty's reply to "Which camera?" when the rules cannot (tests inject; null: rules only). */
+  lookChoiceReader?: LookChoiceReader | null } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const pcc = opts.transport === 'pcc';
-  /* v6.8.8.2 B6: with the private cloud a look never waits on Qwen's vision check (Qwen is not loaded); the capture, its
-     preview and Ty's confirmation are the same as ever. */
-  const lookDeps: DirectLookDeps | undefined = opts.lookDeps ?? (pcc ? { ...NATIVE_LOOK, ready: async () => undefined } : undefined);
+  /* v6.8.8.2 R1: a look names the brain that will receive its picture (lookBrain), and the capture is gated on that brain
+     alone, here and in the launcher: the private cloud when it takes pictures and may be used, otherwise Apple on device;
+     Qwen only in Qwen's own transport. The capture, its preview and Ty's confirmation are the same as ever. */
+  const lookDeps: DirectLookDeps | undefined = opts.lookDeps;
   let pccTakesPictures = false;
+  const lookBrain = (): LookBrain => !pcc ? 'qwen' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
   let previousRequest: Promise<void> = Promise.resolve();
@@ -253,7 +258,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   async function answerPictureOnDevice(look: ArmedLook, said: string, context: TaiResponderContext, signal: AbortSignal): Promise<string> {
     context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'apple', deepWhy: 'image', pictureBy: 'apple-on-device', reason: "A picture: Apple's private cloud does not take pictures here (or may not be used now), so Apple's on-device model looked." });
     void discardCapture(look.capture.imageRef).catch(() => undefined);
-    const image: TaiImageReceipt = { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
+    const image: TaiImageReceipt = { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : look.capture.source === 'given' ? 'owner-image' : 'screen-look', captureMs: look.capture.captureMs,
       outcome: 'failed', discarded: true, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain };
     const fit = await (opts.fitPicture ?? fittedFromDataUri)(look.capture.preview).catch(() => null);
     if (signal.aborted) throw abortError();
@@ -332,9 +337,11 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const hostReply = (reply: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); context.onText?.(reply); return reply; };
       // v6.8.5.3 Gate B — conversation is the control: a direct owner request runs ONE look end to end on this turn
       // (lookDirect.ts). "Visual analysis" still asks "Screen or camera?"; several cameras/displays → "Which one?".
-      let look: ArmedLook | null = null, lookText = userText;
-      const runLook = async (source: LookSource, question: string | null, target?: LookTargetOption, subject?: LookSubject) => {
-        const r = await timedWait(turnId, 'look-capture', directLook({ source, question, origin: context.origin, heard: userText, signal, deps: lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}), ...(subject ? { subject } : {}) }));
+      let look: ArmedLook | null = null, lookText = userText, pictureFor: LookBrain = lookBrain();
+      const runLook = async (source: CaptureSource, question: string | null, target?: LookTargetOption, subject?: LookSubject) => {
+        noteLookOnTurn(turnId);   // R4: the route record shows a look was attempted on this turn (the claim check reads it)
+        pictureFor = lookBrain();   // R1: fixed at capture; the brain the capture was gated on is the brain that receives it
+        const r = await timedWait(turnId, 'look-capture', directLook({ source, question, origin: context.origin, heard: userText, signal, deps: lookDeps, sessionId: context.sessionId, brain: pictureFor, ...(target ? { target } : {}), ...(subject ? { subject } : {}) }));
         if (r.kind === 'reply') return hostReply(r.text, r.reason);
         markTurn(turnId, 'pictureCaptured');
         look = r.look; lookText = question ?? userText; return null;
@@ -342,7 +349,11 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.5.3 Gate E corrective — "Which camera?" is answered here, by the host, never by the model. An unclear answer
       // ("60") keeps the original question pending and asks again; a valid one looks once FOR THE ORIGINAL QUESTION. This
       // turn's own origin still decides authorization (an ambient answer gets the 8-second confirmation).
-      const pending = resolveLookChoice(userText, context.sessionId);
+      // v6.8.8.2 R4: the look reader reads his reply to "Which camera?" (rules, then Apple's on-device model), so noise
+      // around an answer still picks the device and the look then runs or truthfully fails.
+      const pending = await timedWait(turnId, 'look-choice-read', readLookChoice(userText, context.sessionId, opts.lookChoiceReader === undefined ? appleLookChoiceReader : opts.lookChoiceReader, signal));
+      if (pending.kind !== 'none') noteLookOnTurn(turnId);
+      if ('read' in pending && pending.read === 'model') context.onRoute?.({ answeredBy: 'qwen', lookChoiceRead: 'model' } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
       if (pending.kind === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Look target choice: owner cancelled; nothing captured.');
       if (pending.kind === 'lapsed') return hostReply(lookChoiceLapsedText(pending.why, pending.source), `Look target choice lapsed (${pending.why}) before an answer; nothing captured.`);
       if (pending.kind === 'unclear') return hostReply(lookChoiceClarification(pending), pending.gaveUp
@@ -353,6 +364,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (!look && !lookFor(userText) && lookClarifying()) {
         const answer = lookClarificationAnswer(userText);
         endLookClarification();
+        noteLookOnTurn(turnId);
         if (answer === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Owner declined the look; nothing selected or captured.');
         if (answer) { const said = await runLook(answer, lookQuestionFor(userText, answer)); if (said !== null) return said; }
       }
@@ -361,7 +373,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const ordered = !look && !lookFor(userText) ? takeLookOrder(userText) : null;
       if (ordered) { const said = await runLook(ordered.source, ordered.question, undefined, ordered.subject); if (said !== null) return said; }
       const requested = !look && !lookFor(userText) && lookRequest(userText);
-      if (requested === 'ask') { askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
+      if (requested === 'ask') { noteLookOnTurn(turnId); askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
       if (requested) { const said = await runLook(requested, lookQuestionFor(userText, requested)); if (said !== null) return said; }
       const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
       // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
@@ -399,7 +411,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       /* v6.8.8.2 B6 (Ty, 11-25): a picture goes to Apple's private cloud when it takes pictures and may be used, otherwise
          to Apple's on-device model, never to Qwen from here. The picture Apple gets is the preview Ty confirmed (its hash
          is the slot's), and the launcher's slot is discarded, so no copy is kept. */
-      if (pcc && look && !(identity && pccTakesPictures && opts.pictureToCloud?.() === true)) return answerPictureOnDevice(look, said, context, signal);
+      if (pcc && look && pictureFor !== 'pcc') return answerPictureOnDevice(look, said, context, signal);
       if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
       if (!identity) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
@@ -448,7 +460,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       contextManifest.omitted.push(...droppedHistoryIds.map(id => ({ id, kind: 'turn', reason: 'history-budget' as const })));
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
         promptSections, promptLayers, warmRead, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
-      let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
+      let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : look.capture.source === 'given' ? 'owner-image' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         ...(look.capture.geometry ? { captureGeometry: { ...look.capture.geometry } } : {}),
         // A camera's device name is kept; a window title can hold private text, so a screen look keeps only its kind.

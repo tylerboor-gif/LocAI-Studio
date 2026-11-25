@@ -96,7 +96,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
   function holdImage({ bytes, format, source, meta = {} }) {
     if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > IMAGE_MAX_BYTES) throw new Error('The capture must be 1 byte to 6 MB.');
     if (!IMAGE_MAGIC[format] || !IMAGE_MAGIC[format].every((b, i) => bytes[i] === b)) throw new Error('The capture is not a JPEG or PNG image.');
-    if (source !== 'camera' && source !== 'screen') throw new Error('Only camera and screen captures can be shown to TIA.');
+    // v6.8.8.2 R2: `given`, a picture Ty handed her ("Ask TIA" on a dropped image), takes the same slot, hash and expiry.
+    if (source !== 'camera' && source !== 'screen' && source !== 'given') throw new Error('Only camera and screen captures, or a picture you gave TIA, can be shown to her.');
     discardImage('replaced');
     const ref = `img-${randomBytes(9).toString('hex')}`, at = now();
     const timer = setTimeout(() => { if (slot?.ref === ref) discardImage('expired'); }, IMAGE_SLOT_TTL_MS); timer.unref?.();

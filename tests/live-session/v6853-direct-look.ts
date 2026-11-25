@@ -89,7 +89,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.b.quoted_or_retrieved_
 await provesAsync({ claim: undefined as never, id: 'v6853.b.ambiguity_asks_hash_binds_and_surface_change_cancels', evidence: ['production-behavior'], sourceRef: 'lookDirect ask(), confirmLook hash, takeArmedLook single use, noteLookSurface' }, async () => {
   let q = await fresh();
   displays = [{ id: 'display-1', label: 'Studio Display' }, { id: 'display-2', label: 'Built-in Retina Display' }];
-  assert.match(await q.respond('screen analysis', ctx('typed')), /Which screen should I look at\? first: Studio Display; second: Built-in Retina Display/);
+  assert.match(await q.respond('screen analysis', ctx('typed')), /Which screen: the Studio Display or the Built-in Retina Display\?/);
   assert.equal(captures.length, 0, 'no safe default: TAI asks, nothing captured');
   assert.equal(await q.respond('the second one', ctx('typed')), 'A red mug.');
   assert.deepEqual(captures.map(c => c.target), ['display-2'], 'the chosen display, once');

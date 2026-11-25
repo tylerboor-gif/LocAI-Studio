@@ -717,3 +717,13 @@ Ty's 11-25 note: B9 "Retire the 'TAI Cloud' Shortcut from the turn path, and ret
 | `tests/live-session/v688-u4-web.ts` | The deep seat's hand-up was looked up whatever the decision said. | **Rewritten (F4):** looked up when the decision made no fresh call; not offered and not looked up when it said not fresh; Apple's own hand-up unchanged. |
 | `tests/mounted-ui/v6874-allowed.tsx` | "Apple's private cloud" was a switch in What TIA may do without asking. | **Rewritten (B9):** the row points to Deep brain and follows it; the desk row is unchanged. |
 | `tests/live-session/v687-local-brain.ts`, `tests/live-session/v688-gate-a-turns.ts` | The look reason "only Qwen can see"; the Swift identity-case line. | **Rewritten (B6, B10):** the deep seat looks; the private cloud's identity cases use the deep seat's system text. |
+
+## v6.8.8.2 after the 31d8c065 check: tests rewritten on Ty's own rulings (11-25, late)
+
+Ty's note: R4 "Speak the camera list naturally ('the eMeet webcam, your iPhone, or Desk View?'). Do not read out 'first: …; second: …' and device model numbers", and "While a 'which camera?' question is pending, his reply goes to the look reader … even with noise around it." Each test keeps its guard (one capture of the chosen camera, nothing captured on an unclear answer, fail-closed lapses); only the wording and the routing of a pending choice changed. Nothing was deleted.
+
+| Test | Was | Now |
+|---|---|---|
+| `tests/live-session/v6853-look-choice-recovery.ts` | The ask read "Which camera should I look at? first: eMeet C960; second: iPhone Camera."; an unrelated request ended the choice in routing. | **Rewritten (R4):** "Which camera: the eMeet camera or your iPhone?"; the clarification ends "Or say cancel."; an unrelated request goes to the look reader, which ends the choice (a new look request still ends it in routing). |
+| `tests/live-session/v6853-direct-look.ts` | "Which screen should I look at? first: Studio Display; second: Built-in Retina Display". | **Rewritten (R4):** "Which screen: the Studio Display or the Built-in Retina Display?". |
+| `tests/live-session/v686-iphone-senses.ts` | "Your iPhone's camera or its screen? first: …; second: …". | **Rewritten (R4):** "Your iPhone's camera, Desk View, or its screen in iPhone Mirroring?". |

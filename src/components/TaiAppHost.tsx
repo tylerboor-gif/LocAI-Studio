@@ -74,7 +74,8 @@ import { TaiMemoryPanel } from './TaiMemoryPanel';
 import { Disclosure } from './ui';
 import { requestLabView } from '../utils/tai/insights/labNav';
 import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
-import { discardLook, lookState, lookUnsupportedReason, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
+import { discardLook, giveLook, lookState, lookUnsupportedReason, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
+import { lookRetainPreference } from '../utils/tai/senses/lookDirect';
 import { SCAN_VISION, scanVisionOn, subscribeScanVision } from '../utils/tai/senses/deskScan';
 import { TaiLookConsent } from './TaiLookConsent';
 import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
@@ -738,7 +739,14 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
         setup={<TaiSetupCard session={session} local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} onOpenCapabilities={() => facts.requestView?.('tai-capabilities')} />}
-        imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
+        imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); },
+          // v6.8.8.2 R2: "Ask TIA" about the picture itself: armed as a look (giveLook), then his typed question or next turn takes it.
+          onAskImage: async (uri, name, question) => {
+            const why = !lookSessionLive ? 'Start a conversation with TIA first, then ask her about the picture.' : lookUnsupportedReason(session.mode);
+            if (why) throw new Error(why);
+            await giveLook({ dataUri: uri, name, retain: lookRetainPreference() });
+            if (question) { noteReplacingCause('replaced'); void controller.say(question); }
+          } } : undefined}
         selected={selected}
         ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? DEFAULT_WAKE_PHRASES[0] }}
         vision={vision}

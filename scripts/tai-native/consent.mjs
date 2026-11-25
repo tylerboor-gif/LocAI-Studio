@@ -45,6 +45,8 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.5.1 (#59): the owner shows TAI one image from Test Lab → Look. TAI still cannot use the camera on his own.
   'camera-look':     { kind: 'per-use',  label: 'Show TIA one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TIA answers', purposes: ['owner-look'] },
   'screen-look':     { kind: 'per-use',  label: 'Show TIA one window or display you chose', how: 'Asked every time: one capture, discarded after TIA answers' },
+  // v6.8.8.2 R2: a picture Ty handed her (a drop or "+", then "Ask TIA"). Nothing is captured; his click is the go-ahead.
+  'given-image':     { kind: 'per-use',  label: 'Show TIA one picture you gave her', how: 'Only when you click Ask TIA on a picture you dropped or chose: that picture, once, discarded after TIA answers' },
   // v6.8.6.6 Gate 6: the Desk Lab (Test Lab). One tracking run per Start click. Per use, never standing: it ends on Stop,
   // leaving the page, a hidden tab or a locked screen. v6.8.7.3 D7: each lift, standby and look takes its own grant; a
   // lifted cut-out reaches the local model only when the owner enlarges it.
@@ -130,6 +132,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       return { refuse: `Unknown image source ${source.slice(0, 20)}.` };
     }
     case 'imageSource': {
+      if (op === 'give') return 'given-image';   // v6.8.8.2 R2: a picture Ty gave her (no capture)
       if (op !== 'look') return null;   // list, targets and cameras describe sources; they capture nothing
       const source = String(args?.source ?? '');
       return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TIA can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };

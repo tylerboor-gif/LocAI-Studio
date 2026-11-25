@@ -59,7 +59,7 @@ TEMPERATURE_RANGE, TOP_P_RANGE = (0.0, 1.2), (0.5, 1.0)
 
 # v6.8.5.1 — one still image. Bounds are checked before decoding, while decoding and after.
 IMAGE_FORMATS = {"jpeg": (b"\xff\xd8\xff", "JPEG"), "png": (b"\x89PNG\r\n\x1a\n", "PNG")}
-IMAGE_SOURCES = ("camera", "screen")
+IMAGE_SOURCES = ("camera", "screen", "given")  # v6.8.8.2 R2: a picture Ty gave her
 IMAGE_MAX_BYTES = 6 * 1024 * 1024
 IMAGE_MAX_BODY = MAX_BODY + (IMAGE_MAX_BYTES * 4) // 3 + 4096   # a text request plus one base64 image
 IMAGE_MIN_SIDE = 32                    # the processor's resize factor (patch 16 x merge 2)

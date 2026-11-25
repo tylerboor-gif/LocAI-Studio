@@ -28,7 +28,7 @@ export const LOOK_MEDIA_LIMITS = Object.freeze({
   maxTombstones: 200,
 });
 export type LookMediaType = 'image/jpeg' | 'image/png';
-export interface LookMediaEntry { sessionId: string; sha256: string; responseId: string | null; source: 'camera' | 'screen'; type: LookMediaType; bytes: number; savedAt: number }
+export interface LookMediaEntry { sessionId: string; sha256: string; responseId: string | null; source: 'camera' | 'screen' | 'given'; type: LookMediaType; bytes: number; savedAt: number }
 export type LookMediaGone = 'expired' | 'evicted' | 'deleted' | 'not-retained';
 export interface LookMediaTombstone { sessionId: string; sha256: string; state: LookMediaGone; reason: string; at: number }
 export interface LookMediaIndex { version: 1; entries: LookMediaEntry[]; tombstones: LookMediaTombstone[] }
@@ -78,7 +78,7 @@ export function pruneLookMedia(index: LookMediaIndex, history: LookMediaHistoryV
   }
 }
 
-export interface LookMediaSaveRequest { sessionId: string; responseId: string | null; sha256: string; source: 'camera' | 'screen'; type: LookMediaType; bytes: Uint8Array }
+export interface LookMediaSaveRequest { sessionId: string; responseId: string | null; sha256: string; source: 'camera' | 'screen' | 'given'; type: LookMediaType; bytes: Uint8Array }
 export type LookMediaSaveResult = { state: 'retained'; bytes: number } | { state: 'not-retained'; reason: string; bytes: number };
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {

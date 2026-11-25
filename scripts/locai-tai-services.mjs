@@ -34,7 +34,7 @@ import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { createStandingService } from './tai-standing/service.mjs';
 import { createPocketService, isPocketVoiceId } from './locai-pocket-service.mjs';
 import { createPccService } from './locai-pcc-service.mjs';
-import { createNativeServices } from './tai-native/services.mjs';
+import { createNativeServices, lookReadyFor } from './tai-native/services.mjs';
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
@@ -171,7 +171,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const voicePath = pathSetting === 'legacy' ? 'legacy' : pathSetting === 'broker' ? 'broker' : fixture || platform !== 'darwin' ? 'legacy' : 'broker';
   // Tests only: fixture-twin behaviours (the supervisor passes them to the fixture broker alone, never to a native app).
   const fixtureBehave = String(envValue('LOCAI_TAI_NATIVE_FIXTURE_BEHAVE') ?? '').replace(/[^a-z0-9,-]/g, '');
-  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink: qwen?.vision ?? null, ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
+  /* v6.8.8.2 R1: a look is gated on the brain that receives the picture (lookReadyFor); the slot stays the Qwen
+     service's (its worker need not be running to hold, confirm or hand over a picture). `pcc` is read at call time. */
+  const lookSink = qwen?.vision ? { ...qwen.vision, ready: (brain) => lookReadyFor(brain, { qwenReady: () => qwen.vision.ready(), pccStatus: () => pcc.status() }) } : null;
+  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink, ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
   /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));

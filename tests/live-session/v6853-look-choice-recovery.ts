@@ -47,7 +47,7 @@ const fresh = async () => {
   const q = createQwenResponder({ fetchImpl: scripted, pollMs: 1, lookDeps: deps }); await q.prepare!(new AbortController().signal); return q;
 };
 const ctx = (origin: TaiResponderContext['origin'] = 'active-speech', sessionId = 'tai-s1'): TaiResponderContext => ({ turnIndex: 1, origin, sessionId });
-const ASK = /Which camera should I look at\? first: eMeet C960; second: iPhone Camera\./;
+const ASK = /Which camera: the eMeet camera or your iPhone\?/;   // v6.8.8.2 R4 (Ty): said naturally, no ordinals or model numbers
 
 proves({ claim: undefined as never, id: 'v6853.e.target_parsing_is_recognizable_and_fail_closed', evidence: 'production-behavior', sourceRef: 'lookDirect.parseLookTarget' }, () => {
   const two = [EMEET, IPHONE];
@@ -69,7 +69,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.e.owner_repro_unclear_
     assert.match(await q.respond('What am I holding?', ctx(origin)), ASK, `${origin}: two cameras, no preference → asks`);
     assert.equal(captures.length, 0); assert.equal(gens().length, 0);
     const again = await q.respond('60', ctx(origin));
-    assert.equal(again, 'I heard “60.” Did you mean the eMeet C960 or the iPhone Camera? You can also say “first”, “second”, or “cancel”.', `${origin}: deterministic host clarification`);
+    assert.equal(again, 'I heard “60.” Did you mean the eMeet camera or your iPhone? Or say cancel.', `${origin}: deterministic host clarification`);
     assert.equal(captures.length, 0, '"60" is not proof of C960'); assert.equal(gens().length, 0, 'an unclear answer never becomes a general Qwen request');
     assert.ok(lookChoicePending('tai-s1'), 'the original task stays pending');
     assert.match(await q.respond('camera feed', ctx(origin)), /^I heard “camera feed\.” Did you mean/, 'generic words never guess');
@@ -104,19 +104,19 @@ await provesAsync({ claim: undefined as never, id: 'v6853.e.preferred_camera_is_
   assert.deepEqual(captures.map(c => c.deviceId), ['emeet-uid']); assert.equal(lookChoicePending('tai-s1'), false);
   // Preferred camera missing: no silent switch (not even to a built-in camera); TAI asks, the question kept.
   q = await fresh(); setLookPreferredTarget('camera', { id: EMEET.id, label: EMEET.label }); cams = [IPHONE, FACETIME];
-  assert.match(await q.respond('What am I holding?', ctx()), /^Your preferred camera, eMeet C960, isn't available right now, so I didn't switch to another one\. Which camera should I look at\? first: iPhone Camera; second: FaceTime HD Camera\./);
+  assert.match(await q.respond('What am I holding?', ctx()), /^Your preferred camera, eMeet C960, isn't available right now, so I didn't switch to another one\. Which camera: your iPhone or the built-in camera\?/);
   assert.equal(captures.length, 0);
   assert.equal(await q.respond('the FaceTime one', ctx()), 'You are holding a red mug.');
   assert.deepEqual(captures.map(c => c.deviceId), ['ft-uid']); assert.equal(qwenOwnerWords(gens()[0].body!.messages.at(-1).content), 'What am I holding?');
   assert.deepEqual(lookPreferredTarget('camera'), { id: EMEET.id, label: EMEET.label }, 'answering once never rewrites the preference');
   // Only one other camera: asks yes/cancel rather than using it.
   q = await fresh(); setLookPreferredTarget('camera', { id: EMEET.id, label: EMEET.label }); cams = [IPHONE];
-  assert.match(await q.respond('What am I holding?', ctx()), /didn't switch to another one\. Should I use the iPhone Camera\? Say yes or cancel\./);
+  assert.match(await q.respond('What am I holding?', ctx()), /didn't switch to another one\. Should I use your iPhone\?$/);
   assert.equal(captures.length, 0);
   assert.equal(await q.respond('yes', ctx()), 'You are holding a red mug.'); assert.deepEqual(captures.map(c => c.deviceId), ['iphone-uid']);
   // Without a preference, array order never decides: two non-built-in cameras always ask.
   q = await fresh(); cams = [IPHONE, EMEET];
-  assert.match(await q.respond('look at me', ctx()), /Which camera should I look at\?/); assert.equal(captures.length, 0);
+  assert.match(await q.respond('look at me', ctx()), /Which camera: /); assert.equal(captures.length, 0);
   // A preferred display works the same way for screen looks.
   q = await fresh(); setLookPreferredTarget('screen', { id: 'display-9', label: 'Old Display' });
   assert.match(await q.respond('look at my screen', ctx()), /Your preferred screen, Old Display, isn't available right now/); assert.equal(captures.length, 0);
@@ -135,7 +135,11 @@ await provesAsync({ claim: undefined as never, id: 'v6853.e.cancel_new_intent_st
   assert.equal(await q.respond('the eMeet', ctx()), 'Sure.'); assert.equal(captures.length, 0, 'a stale pick never resurfaces');
   // Routing predicate (hybrid brain / conductor) agrees and ends the choice on a new intent.
   q = await pend(); assert.equal(lookChoiceOwnsTurn('60', 'tai-s1'), true); assert.equal(lookChoiceOwnsTurn('second', 'tai-s1'), true);
-  assert.equal(lookChoiceOwnsTurn('tell me a joke about penguins', 'tai-s1'), false); assert.equal(lookChoicePending('tai-s1'), false);
+  // v6.8.8.2 R4 (Ty): while the choice is pending his turn goes to the look reader, which decides whether it is an answer
+  // (rules, then Apple's model); a new look request still ends it here, and the reader's "other" ends it in the responder.
+  assert.equal(lookChoiceOwnsTurn('tell me a joke about penguins', 'tai-s1'), true); assert.equal(lookChoicePending('tai-s1'), true);
+  assert.equal(await q.respond('tell me a joke about penguins', ctx()), 'Sure.'); assert.equal(lookChoicePending('tai-s1'), false);
+  q = await pend(); assert.equal(lookChoiceOwnsTurn('look at my screen', 'tai-s1'), false); assert.equal(lookChoicePending('tai-s1'), false);
   // Session stop (the host discards the look operation): a later pick says it lapsed; nothing captured.
   q = await pend(); discardLook('session-ended');
   assert.match(await q.respond('the eMeet', ctx()), /question about which camera to use was cancelled, so I didn't look\. Nothing was captured/);
@@ -153,7 +157,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.e.cancel_new_intent_st
   noteLookSurface(null);
   // The chosen camera disappears before capture: revalidated, asked again with the original question kept.
   q = await pend(); cams = [IPHONE];
-  assert.match(await q.respond('the eMeet', ctx()), /^The eMeet C960 isn't available any more, so I didn't look\. Should I use the iPhone Camera\?/);
+  assert.match(await q.respond('the eMeet', ctx()), /^The eMeet C960 isn't available any more, so I didn't look\. Should I use your iPhone\?/);
   assert.equal(captures.length, 0);
   assert.equal(await q.respond('yes', ctx()), 'You are holding a red mug.'); assert.equal(qwenOwnerWords(gens()[0].body!.messages.at(-1).content), 'What am I holding?');
   // Ambient-originated answer still needs the 8-second confirmation; Cancel captures nothing.
@@ -199,7 +203,7 @@ try {
     await c.start('qwen-local');
     assert.match((await speak(c, 'What am I holding?')).generatedText, ASK);
     const clarify = await speak(c, '60');
-    assert.match(clarify.generatedText, /^I heard “60\.” Did you mean the eMeet C960 or the iPhone Camera\?/);
+    assert.match(clarify.generatedText, /^I heard “60\.” Did you mean the eMeet camera or your iPhone\?/);
     assert.equal(clarify.route?.answeredBy, 'none', 'the host answered, not the model'); assert.match(clarify.route?.reason ?? '', /unclear answer \(1\/3\); original question kept/);
     assert.equal(captures.length, 0); assert.equal(gens().length, 0);
     const answer = await speak(c, 'the eMeet');

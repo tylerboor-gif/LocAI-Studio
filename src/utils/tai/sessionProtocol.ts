@@ -116,12 +116,12 @@ export interface TaiLocalGenerationReceipt {
 
 /** v6.8.5.1 (#59) — provenance of one owner-approved look. Counts, sizes and outcomes only. */
 export interface TaiImageReceipt {
-  source: 'camera' | 'screen';
+  source: 'camera' | 'screen' | /** v6.8.8.2 R2: a picture Ty gave her ("Ask TIA" on a dropped image) */ 'given';
   /** v6.8.6.6 — a desk look: a camera still of the owner's desk (Desk View or the chosen desk camera). */
   subject?: 'desk';
   /** v6.8.5.3 Gate B — the transport-set origin of the owner turn that authorized this look. */
   origin?: 'typed' | 'active-speech' | 'ambient-wake' | 'ambient-follow-up';
-  consent: 'camera-look' | 'screen-look';
+  consent: 'camera-look' | 'screen-look' | /** v6.8.8.2 R2: his click on "Ask TIA" for that picture */ 'owner-image';
   /** The worker's own facts after decoding: original and model-input sizes, image tokens, blankness scalars. */
   format?: string; bytes?: number; sourceWidth?: number; sourceHeight?: number; width?: number; height?: number; tokens?: number;
   meanLuminance?: number; luminanceSpread?: number; prepMs?: number; captureMs?: number | null;
@@ -190,7 +190,8 @@ export interface TaiVoiceTiming {
   closedOn: 'provisional' | 'final' | 'settled'; partialTurnDelayMs?: number; finalTurnDelayMs?: number; appliedRevision?: number; pending?: boolean;
   settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
   /** A revision that arrived after TIA's reply had already begun and was applied by restarting it (or not, and why). */
-  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress' | 'new-turn' | /** v6.8.8.2 F2: its words were already in the answered turn */ 'absorbed';
+  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress' | 'new-turn' | /** v6.8.8.2 F2: its words were already in the answered turn */ 'absorbed'
+    | /** v6.8.8.2 R6: a continuation inside LocAI Voice's late-final window joined the turn; the reply to the half was stopped and the whole is answered once */ 'joined';
   /** v6.8.8.2 F2: the final dropped the partial's first words; they were put back in front of it. */
   keptBeginning?: true;
 }
@@ -322,6 +323,12 @@ export interface TaiTurnRoute {
   aboutTy?: boolean;
   /** v6.8.8.2 (router v5): the decision's request field as it came (none, hold, deeper, qwen, waiting). */
   request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting';
+  /** v6.8.8.2 R5: a guard set the request aside: a hold read on a turn that answers her own question or offer. */
+  requestGuard?: 'answers-her-question';
+  /** v6.8.8.2 R4: a sentence claiming a camera switch or a look's result was replaced: no look ran on the turn. */
+  lookClaim?: 'replaced';
+  /** v6.8.8.2 R4: Ty's reply to "Which camera?" was read by Apple's on-device model (the rules could not settle it). */
+  lookChoiceRead?: 'model';
   /** v6.8.8 P1b (item 1): the Apple profile this turn's reply ran in. `session`: 'profiles' is one native session with a
    *  light and a tool profile; 'sessions' is the earlier pair of sessions (then `notRun` says why the profiles did not
    *  run). `name`: the active profile (light or tool). `switched`: it differs from the profile of the Apple reply before

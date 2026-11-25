@@ -345,6 +345,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6882-gate-a.ts',            // v6.8.8.2 Gate A: fm serve lines, Private cloud today, the shortcut lane's usage note
   'tests/live-session/v6882-gate-b.ts',            // v6.8.8.2 Gate B: the private cloud in the deep seat, each fallback, no speculative call, Qwen on demand, MacGPT kept out
   'tests/live-session/v6882-gate-c.ts',            // v6.8.8.2 Gate C: a late decision waited for, today's date everywhere, host text never history, bracketed asides caught, promises recorded not rewritten
+  'tests/live-session/v6882-verify-fixes.ts',      // v6.8.8.2 verification fixes R1–R7 (looks with Qwen stopped, Ask TIA, camera reader, offer answers, late join, bridge)
   'tests/live-session/v6882-after-b.ts',           // v6.8.8.2 after Gate B: echo, lost beginnings, router v5, hold, pointing ask, bridge line, picture on Apple, retired shortcut
   'tests/mounted-ui/v6882-gate-e-delivery.tsx',    // v6.8.8.2 Gates D and E (page): the open-items pill, the Mini TIA drawer and ribbon, Later, the sleep pass's Undo, Health's Sleep line
 ];

@@ -115,6 +115,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       ...(timed || spoken.length ? { waits: [...spoken, ...(timed?.waits ?? [])] } : {}),
       ...(timed?.ack ? { ack: { ...timed.ack } } : timed?.ackState ? { ackState: timed.ackState } : {}), ...(closed?.finish ? { finish: { ...closed.finish } } : {}),
       ...(timed?.voiceStart && Object.keys(timed.voiceStart).length ? { voiceStart: { ...timed.voiceStart } as TaiTurnRecord['voiceStart'] } : {}),
+      ...(timed?.playback ? { playback: { ...timed.playback } } : {}),   // v6.8.8.2 R3
       ...(load ? { load } : {}),
       route: r ? (({ apple: _a, answeredBy: _b, assists: _c, ...rest }) => rest)(r) : null,
       answeredBy: answeredByFor(s.mode, t),

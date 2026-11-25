@@ -134,3 +134,48 @@ New: `tests/live-session/v6882-after-b.ts`. Updated: `v6882-gate-b.ts`, `scripts
 4. The lookup bridge waits 2 s after the lookup starts. Default: keep.
 6. F4 covers the deep seat's hand-up only; Apple's own hand-up still runs a lookup when the decision said not fresh (it carries "go ahead" after her offer). Default: keep.
 5. "Think harder" in Apple Intelligence or Qwen alone no longer reaches the private cloud (the Shortcut is off the turn path; the deep brain is Qwen + Apple's). Default: accepted.
+
+---
+
+## After the 31d8c065 check: R1–R7 (Ty, 11-25, late)
+
+Ty's results on `31d8c065` and his answers to the questions above are in PLAN.md ("Changes after the 31d8c065 check"). Built on Linux; nothing is proven on Ty's Mac. NOT RELEASED · NOT QUALIFIED.
+
+### R1. Looks with Qwen stopped (a regression from B7)
+- **Cause (from code):** the launcher's `/tai/native/look` (and `/tai/native/lift-look`) asked `lookSink.ready()`, Qwen's `visionReady`, before any capture: "Start Qwen first; nothing was captured." B6 had skipped Qwen's check on the page only. Since B7 Qwen is usually not loaded, so every camera and screen look failed (tai-mwwo7amn r2, Mini TIA's screen look).
+- **Now:** the page names the brain that will receive the picture (`for`: `pcc`, `apple` or `qwen`, `qwenResponder.ts lookBrain`), fixed at capture, and that brain receives it. The launcher gates on it alone (`services.mjs lookReadyFor`): the private cloud needs fm serve ready and `pcc1-image` taken; Apple on device needs only LocAI Senses; Qwen's vision check only when Qwen looks. Consent, the preview hash and "nothing was captured" are unchanged. The slot stays the Qwen service's; it needs no worker to hold, confirm or hand over a picture. The look response says `for`.
+
+### R2. "Ask TIA" about a picture he gives her
+- A dropped or "+"-chosen picture (stage and Mini TIA, `TaiImageDrop`) now offers a question field and **Ask TIA**. The picture takes the look's bound path: his click mints a per-use grant (new consent capability `given-image`), the launcher holds it in the same single-use slot (`POST /tai/native/give-image`, JPEG or PNG; WebP and over-size pictures are re-drawn as JPEG on the page), the page shows the exact preview and binds the slot to its SHA-256 (`confirmLook`), and it is armed for the turn: his typed question, or his next turn (typed or spoken). Retention follows his "save look images" choice. Nothing is captured.
+- The brain is chosen when the turn takes it, as for any look (private cloud when it takes pictures and may be used, else Apple on device; Qwen when chosen). Receipts say `source: given`, `consent: owner-image`.
+
+### R3. Echo by when the words were spoken
+- **Cause (from the records):** each echo's audio lay inside her playback of one reply, but its final reached LocAI after her *next* reply had started. The adapter judged a turn only against the reply playing now (`heardReply`), which had been replaced. tai-mwwohvkt u4 "Steel" (audio 18,120–23,198 ms) overlapped r1's "…The Steelers" (about 14.4–19.4 s on the same clock) but was compared with r2; answered, it cut r2 off (r3 started). u5 is the same with r2.
+- **Now:** her last two replies are kept with their sound (`pastHeard`), and every turn, partial hold and early close is judged against every recent reply whose playback its audio overlaps, plus its tail (`judgeHer`). An echo so judged is dropped before it is shown, routed or answered, so it never interrupts her. Still matched against her own replies' words; no word list.
+- **The echo canceller's reference:** the calibration report's `playbackRouteListening: 3` is the *current capture's* count (the capture fields reset at each capture start, `VoiceModule.swift:570`), not the window's; in that capture all 3 sentences played on the listening engine (separate 0). Pocket and Apple voices both play there while voice processing is on (v6.8.8 F12, v6.8.8.1 B11). To prove it per reply, each turn record now has `playback: {listening, separate, refused?}` from LocAI Voice's `ttsStarted`. No compute or power cost was added.
+
+### R4. No narrated look; the camera reader
+- **Claims:** the CLAIM check's method (`actionTruth.ts`) now covers looks: a sentence claiming a camera switch or a look's result (`claimsLook`: her switching to, looking through or seeing through a camera or screen) with no look on the turn's record (`noteLookOnTurn`, set by every look, choice and clarification) is replaced by the record's fact, and the route says `lookClaim: replaced`. Her words stand when a look ran.
+- **The reader:** while "Which camera?" is pending his reply goes to the look reader (`lookChoiceOwnsTurn`): the rules first (ordinals, label words), then Apple's on-device model as a typed choice (`appleLookChoiceReader`, 3 s bound) when noise or a longer sentence surrounds the answer; "other" ends the choice and the turn is answered as usual. The route says `lookChoiceRead: model`. The look then runs or truthfully fails.
+- **Same breath:** a device named in the request itself ("What am I holding? You can use the tyPhone camera") is used (`namedInRequest`: label words only, never ordinals). "the tyPhone camera" picks the iPhone camera over Desk View (the one option all of whose name words were said).
+- **Said naturally:** "Which camera: the Emeet webcam, your iPhone, or Desk View?"; no "first: …; second: …" and no model numbers (`spokenDeviceName`). Ordinals and labels still answer it.
+
+### R5. "Sure, why not?" read as a hold
+- **Cause:** the typed decision was given her last line only after a turn Qwen answered (`followsQwen`); after her own offer it read "Sure, why not?" alone and said `hold`.
+- **Now:** a turn after any reply of hers that ended asking something (its last sentence a question, `endsAsking`) is decided with that exchange. And a guard: a hold read on such a turn is answered, with `requestGuard: answers-her-question` on the route. No schema change, so router v5 stands.
+
+### R6. Split turns
+- **Cause:** a late result for the same audio, arriving after her reply to the first half had begun, became its own turn (`lateRevision: new-turn`) and both were answered.
+- **Now:** inside LocAI Voice's own late-final window (`LATE_JOIN_MS` 4,000 ms from the turn's close) it joins the turn (`lateRevision: joined`): the reply to the half stops and the whole is answered once. Not when a picture was already captured for it or the reply acted on something; F2's "contained in" rule still runs first.
+
+### R7. The bridge line
+- **Cause:** the prompt said "LocAI is reading web pages", so Apple wrote about LocAI in the third person ("Typing—LocAI is finding…").
+- **Now:** the bridge is asked for in the first person, in her voice, saying what she is checking ("Checking …"); no app names or stage directions. Apple still writes it; nothing is rewritten after.
+
+### Tests
+New: `tests/live-session/v6882-verify-fixes.ts` (R1, R2, R4–R7) and the R3 call-site proof in `tests/live-session/v688-gate-a-turn-taking.ts`. Rewritten (wording only, R4): `v6853-look-choice-recovery.ts`, `v6853-direct-look.ts`, `v686-iphone-senses.ts` (`docs/TEST_DISPOSITION.md`).
+
+### Questions for Ty (R1–R7), with the builder's default
+1. R6 joins a late continuation only inside LocAI Voice's 4 s late-final window and only when no picture was captured for the first half. If the first half already ran a look, the continuation stays its own turn. Default: keep.
+2. R4's model reader runs only while a camera question is pending and the rules cannot settle the answer (one on-device call, 3 s bound). Default: keep.
+3. R3 keeps her last two replies for the echo judge. Default: two.
