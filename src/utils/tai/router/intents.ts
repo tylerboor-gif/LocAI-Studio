@@ -9,7 +9,9 @@ import { PERSONA_RECORD } from '../personaRecord';
 /* v6.8.8.2 (Ty, 11-25): version 5. The schema gains `request` (below): "think harder", asking for Qwen by name, a hold
    ("give me a second") and "what's waiting?" are read by the typed decision, never by a phrase list. Both routing datasets
    carry version 5. */
-export const ROUTER_VERSION = 5;
+/* v6.8.8.2 Gate E (E3, 11-25, late): version 6. The request field gains one choice, `save` (Ty asks her to save this
+   conversation, notes, a plan or a write-up). Both routing datasets carry version 6. */
+export const ROUTER_VERSION = 6;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -29,10 +31,10 @@ export const ABOUT_TY_FIELD = Object.freeze({ name: 'about_ty', kind: 'boolean',
    is a per-turn routing override read by the typed decision (send this turn to the deep seat); Qwen loads when Ty asks
    for him by name, as the typed decision reads it; a hold gets no answer; "what's waiting?" opens the drawer. One field
    for the four, so the decision grows once. No phrase list anywhere: the model reads the message. */
-export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waiting'] as const);
+export const REQUESTS = Object.freeze(['none', 'hold', 'deeper', 'qwen', 'waiting', 'save'] as const);
 export type TurnRequest = typeof REQUESTS[number];
 export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choices: [...REQUESTS],
-  description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). none: anything else; almost always none.` } as const);
+  description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up. none: anything else; almost always none.` } as const);
 /** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
 export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }
 

@@ -36,6 +36,7 @@ import { currentExecution, subscribeExecution } from '../utils/tai/hands/events'
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
 import { ideaNodeAt, setIdeaNode, setMiniConversationOpen, requestMiniComposer } from './tai/deliveryBus';
 import { useMiniConversation } from './tai/TaiMiniConversation';
+import { setWaitingLabel, registerWaitingOpener } from '../utils/tai/delivery/waiting';
 
 export const RIBBON_FADE_MS = 8000;
 /** E1: the gap between the Mini orb's rim and the pill; the room kept from the screen's edge. */
@@ -152,9 +153,13 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands 
   // U3: the network's ideas neuron follows what is open; a change of items sends signal along its pathways.
   const openKey = [...changes.map(c => c.id), ...ideas.map(p => p.id), `jobs:${jobs}`].join('|');
   useEffect(() => { setIdeaNode(label ? changes.length + ideas.length + jobs : 0, openKey); }, [label, openKey, changes.length, ideas.length, jobs]);
+  useEffect(() => { setWaitingLabel(label); }, [label]);   // E2: what she says when Ty asks what is waiting
 
   const [open, setOpen] = useState(false), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
   const convoOpen = useMiniConversation();
+  // E2: the typed decision's "waiting" opens this popover (only when something is open and it can be drawn).
+  const labelRef = useRef<string | null>(null); labelRef.current = label;
+  useEffect(() => registerWaitingOpener(() => { if (!labelRef.current) return false; setOpen(true); return true; }), []);
   const pill = useRef<HTMLButtonElement | null>(null), card = useRef<HTMLDivElement | null>(null), bubble = useRef<HTMLButtonElement | null>(null);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [pillW, setPillW] = useState(0);

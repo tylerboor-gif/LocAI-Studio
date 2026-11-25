@@ -39,6 +39,8 @@ import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
 import { boundedExchange, type DecisionExchange } from '../router/intents';
 import { noteLookOnTurn } from '../capabilities/actionState';
+import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
+import { saveThis, type SaveThis } from '../save/saveThis';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent } from '../router/router';
 import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
@@ -169,7 +171,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** v6.8.7.4 D1.1: start Qwen alongside the typed decision after a turn he answered (default: the saved setting). */
   qwenHeadStart?: () => boolean;
   /** v6.8.7.5 Gate 8: the Hub as the turn sees it (default: the one the app registered, controls/seam.ts; none: no Hub). */
-  hub?: HubSense | null }): HybridBrain {
+  hub?: HubSense | null;
+  /** v6.8.8.2 E3: the "save this" flow (default save/saveThis.ts; null: off, tests). */
+  save?: SaveThis | null }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
@@ -178,6 +182,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
      became unavailable (permission revoked). */
   let generation = 0, summaryAbort = new AbortController();
   const route = opts.route ?? qwenOnlyRouter;
+  /** E3: the deep seat writes a document from this conversation (the conversation as context; nothing shown or spoken). */
+  const writeWithDeepSeat = async (prompt: string, context: TaiResponderContext, signal?: AbortSignal): Promise<string> =>
+    String(await qwen.respond(prompt, { ...context, onText: undefined, onRoute: undefined, ...(signal ? { signal } : {}), currentTurnId: `${context.currentTurnId ?? 'save'}-write` } as TaiResponderContext) ?? '');
   /* v6.8.7.3 D1: who answered the previous turn (a follow-up to a turn Qwen answered is flagged for the typed decision),
      and whether TAI's last reply was a clarifying question (never two in a row). Reset when the session closes. */
   let lastAnsweredBy: AnsweredBy | null = null, lastWasClarifying = false;
@@ -609,6 +616,23 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         context.onRoute?.({ answeredBy: 'none', reason: 'The routing decision read this as a hold (Ty asked her to wait, or had not finished): no answer.' } as import('../sessionProtocol').TaiTurnRoute);
         brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
         return settle('none', '');
+      }
+      /* v6.8.8.2 E2: "what's waiting?" read by the typed decision (request waiting): the popover opens and she says what is
+         open, as LocAI's own line (host-marked). E3: "save this" (request save): the save flow (save/saveThis.ts), which
+         shows Ty exactly what goes where and saves only on his approval. Only Apple's own typed decision does either. */
+      if (decision.request === 'waiting' && decision.tier === 'apple-model') {
+        spec?.drop(); dropHead(true);
+        const opened = openWaiting(), line = waitingLine(waitingLabel(), opened);
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `The routing decision read "what's waiting": ${opened ? 'the popover opened' : 'said where it is'}.`, host: { kind: 'status', whole: true } } as import('../sessionProtocol').TaiTurnRoute);
+        context.onText?.(line);
+        brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+        return settle('none', line);
+      }
+      if (decision.request === 'save' && decision.tier === 'apple-model' && opts.save !== null) {
+        spec?.drop(); dropHead(true);
+        const line = await (opts.save ?? saveThis)(text, context, { write: (prompt, signal) => writeWithDeepSeat(prompt, context, signal) });
+        brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+        return settle('none', line);
       }
       // v6.8.8.2 (B7, B9): "think harder" and Qwen by name reach the deep seat as the decision read them.
       if (decision.request === 'deeper' || decision.request === 'qwen') context = { ...context, routeRequest: decision.request };

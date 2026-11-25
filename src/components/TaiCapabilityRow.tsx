@@ -28,7 +28,7 @@ export function ledgerOf(id: string): string | null {
 /** The standing read a capability is (its ledger id), or null. */
 export function standingReadOf(id: string): string | null {
   const l = ledgerOf(id);
-  return l && (STANDING_READS as readonly string[]).includes(l) ? l : null;
+  return l && ((STANDING_READS as readonly string[]).includes(l) || l === 'save-folder') ? l : null;   // v6.8.8.2 E3: TIA's one standing write
 }
 /** Shown in the top list, so not again below. */
 export const inTopList = (id: string) => { const l = ledgerOf(id); return !!l && TOP_LIST_LEDGERS.includes(l); };

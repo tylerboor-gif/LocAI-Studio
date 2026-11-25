@@ -378,6 +378,29 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       } catch (e) { bytes.fill(0); json(422, { error: String(e?.message ?? e), code: 'invalid' }); }
       return true;
     }
+    if (url.pathname === '/tai/native/save-markdown') {
+      // v6.8.8.2 E3: TIA saves one Markdown file into the folder Ty approved (standing consent `save-folder`, scoped to it).
+      // Only `.md`, only directly in that folder, never over an existing file (a free name is chosen: "Name (2).md").
+      const { body, error: bodyErr } = await readBoundedJson(req, 2 * 1024 * 1024);
+      if (bodyErr) { json(413, { error: 'That document is too large to save.', code: 'too-large' }); return true; }
+      const allowed = consent.authorize('files', 'saveMarkdown', {}, null);
+      if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      const folder = allowed.args?.scopes?.[0];
+      const text = typeof body?.text === 'string' ? body.text : '';
+      const base = String(body?.name ?? '').replace(/[\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.md$/i, '').slice(0, 100) || 'TIA';
+      if (!folder || !text.trim()) { json(422, { error: 'Nothing to save, or no folder chosen.', code: 'invalid' }); return true; }
+      try {
+        if (!statSync(folder).isDirectory()) throw Object.assign(new Error('The folder you chose is not there any more.'), { code: 'missing' });
+        let name = `${base}.md`, n = 1, path = join(folder, name);
+        for (;;) {
+          try { writeFileSync(path, text, { flag: 'wx', mode: 0o644 }); break; }
+          catch (e) { if (e?.code !== 'EEXIST' || ++n > 50) throw e; name = `${base} (${n}).md`; path = join(folder, name); }
+        }
+        allowed.consume();
+        json(200, { ok: true, path, name, folder, bytes: Buffer.byteLength(text) });
+      } catch (e) { json(e?.code === 'missing' || e?.code === 'ENOENT' ? 404 : 500, { error: String(e?.message ?? e).slice(0, 200), code: String(e?.code ?? 'error') }); }
+      return true;
+    }
     if (url.pathname === '/tai/native/receipts') { json(200, { receipts: supervisor.receipts() }); return true; }
     if (url.pathname === '/tai/native/capabilities') {
       if (url.searchParams.get('ensure') === '1') { for (const a of BACKGROUND_APPS) { try { await ready(a); } catch { /* reported per app below */ } } }

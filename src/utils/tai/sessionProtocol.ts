@@ -322,7 +322,7 @@ export interface TaiTurnRoute {
   /** v6.8.8 Gate A2 (A2-3): the decision's about_ty field as it came. */
   aboutTy?: boolean;
   /** v6.8.8.2 (router v5): the decision's request field as it came (none, hold, deeper, qwen, waiting). */
-  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting';
+  request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save';
   /** v6.8.8.2 R5: a guard set the request aside: a hold read on a turn that answers her own question or offer. */
   requestGuard?: 'answers-her-question';
   /** v6.8.8.2 D4: the handover note's list lines that fit this turn (sent), of how many. */

@@ -392,7 +392,7 @@
   }
  ],
  "router": {
-  "version": 5,
+  "version": 6,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -459,9 +459,10 @@
       "hold",
       "deeper",
       "qwen",
-      "waiting"
+      "waiting",
+      "save"
      ],
-     "description": "What Ty asks of Tia besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). none: anything else; almost always none."
+     "description": "What Ty asks of Tia besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up. none: anything else; almost always none."
     }
    ]
   },
