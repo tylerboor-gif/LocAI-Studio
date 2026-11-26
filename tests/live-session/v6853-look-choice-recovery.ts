@@ -17,7 +17,7 @@ import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import type { TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import { resetLookForTests, discardLook, noteLookSurface, lookState } from '../../src/utils/tai/senses/look';
-import { __resetDirectLookForTests, answerLookConsent, lookConsentRequest, lookChoicePending, lookChoiceOwnsTurn, parseLookTarget, setLookPreferredTarget, lookPreferredTarget, LOOK_CHOICE_TTL_MS, type DirectLookDeps } from '../../src/utils/tai/senses/lookDirect';
+import { __resetDirectLookForTests, forgetConversationPicksForTests, answerLookConsent, lookConsentRequest, lookChoicePending, lookChoiceOwnsTurn, parseLookTarget, setLookPreferredTarget, lookPreferredTarget, LOOK_CHOICE_TTL_MS, type DirectLookDeps } from '../../src/utils/tai/senses/lookDirect';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 const still = readFileSync('scripts/tai-native/fixture-look/camera.jpg'), sha = createHash('sha256').update(still).digest('hex');
@@ -42,7 +42,7 @@ const deps: DirectLookDeps = {
 };
 const gens = () => calls.filter(c => c.path.endsWith('/generate'));
 const fresh = async () => {
-  resetLookForTests(); __resetDirectLookForTests(); setLookPreferredTarget('camera', null); setLookPreferredTarget('screen', null);
+  resetLookForTests(); __resetDirectLookForTests(); forgetConversationPicksForTests(); setLookPreferredTarget('camera', null); setLookPreferredTarget('screen', null);
   calls.length = 0; captures.length = 0; cams = [EMEET, IPHONE];
   const q = createQwenResponder({ fetchImpl: scripted, pollMs: 1, lookDeps: deps }); await q.prepare!(new AbortController().signal); return q;
 };

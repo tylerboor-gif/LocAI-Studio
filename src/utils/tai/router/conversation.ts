@@ -153,8 +153,8 @@ const asksForWeb = (reply: string) => reply.toUpperCase().includes(CURRENT_FACTS
 export const REPEAT: NonAnswer = Object.freeze({ kind: 'repeat', reason: 'said her previous line again, word for word' });
 /** Two lines of hers are the same words (case, spacing and the closing stop aside). */
 export const sameLine = (a: string, b: string) => { const x = norm(a).replace(/[.!?…\s]+$/, ''), y = norm(b).replace(/[.!?…\s]+$/, ''); return !!x && x === y; };
-/** The reply so far could still become her previous line (a prefix of it). */
-const mayRepeat = (held: string, previous?: string) => { if (!previous) return false; const h = norm(held), p = norm(previous); return h.length > 0 && p.startsWith(h) && h.length < p.length; };
+/** The reply so far could still be her previous line (a prefix of it, or all of it: held to the end, where it is judged). */
+const mayRepeat = (held: string, previous?: string) => { if (!previous) return false; const h = norm(held), p = norm(previous); return h.length > 0 && p.startsWith(h) && h.length <= p.length; };
 export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; /** Gate F (F1.5) */ previousLine?: string } = {}): NonAnswer | null {
   const r = reply.trim();
   if (!r) return null;

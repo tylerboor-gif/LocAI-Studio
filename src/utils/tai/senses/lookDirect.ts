@@ -527,4 +527,4 @@ export async function directLook(o: { source: LookSource; question: string | nul
 }
 
 /** Tests only. */
-export function __resetDirectLookForTests() { if (pending) answerLookConsent(pending.id, false); pending = null; pendingRequest = null; choice = null; consentListeners.clear(); for (const k of Object.keys(preferredCache)) delete preferredCache[k as LookSource]; }
+export function __resetDirectLookForTests() { if (pending) answerLookConsent(pending.id, false); pending = null; pendingRequest = null; choice = null; consentListeners.clear(); for (const k of Object.keys(preferredCache)) delete preferredCache[k as LookSource]; conversationPick.clear(); }

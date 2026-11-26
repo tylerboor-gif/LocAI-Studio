@@ -387,12 +387,14 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
   assert.deepEqual([...capsw.matchAll(/(?:from\s+|import\s*\(?\s*)['"]([^'"]+)['"]/g)].map(m => m[1]), ['./ui'], 'shared Interact switch imports only the shared UI blocks');
   assert.doesNotMatch(capsw, /fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
   const pureDependencies = ['src/components/tai/sessionPresentation.ts','src/components/tai/taiModel.ts','src/utils/tai/sessionProtocol.ts'];
+  assert.deepEqual([...readFileSync('src/utils/tai/brains/deepBrainNames.ts','utf8').matchAll(/(?:from\s+|import\s*\()['"]([^'"]+)['"]/g)], [], 'the deep brain names module imports nothing');
   for (const path of pureDependencies) {
     const source = readFileSync(path,'utf8');
     // Inline import(...).Type annotations are erased, not executable Governor authority.
     const executable = source.replace(/import\(['"](?:\.\.\/governor\/protocol|\.\.\/\.\.\/utils\/tai\/sessionProtocol)['"]\)\.[A-Za-z]+/g,'ErasedType');
     const deps = [...executable.matchAll(/(?:from\s+|import\s*\()['"]([^'"]+)['"]/g)].map(m=>m[1]);
-    assert.ok(deps.every(d=>['../../utils/tai/sessionProtocol','./taiModel'].includes(d)), path+' remains a closed pure dependency chain');
+    // v6.8.8.2 Gate F (F4): sessionProtocol names the deep brain through brains/deepBrainNames, itself a pure module (checked below).
+    assert.ok(deps.every(d=>['../../utils/tai/sessionProtocol','./taiModel','./brains/deepBrainNames'].includes(d)), path+' remains a closed pure dependency chain');
     assert.doesNotMatch(executable,/\bfetch\s*\(|\bimport\s*\(\s*[^\s'"]|recordLedger|onNavigate|sessionController\s*\(/,path+' cannot acquire executable authority');
   }
   const imageAdapter = readFileSync('src/utils/tai/imageDraft.ts','utf8') + readFileSync('src/utils/tai/localImage.ts','utf8');

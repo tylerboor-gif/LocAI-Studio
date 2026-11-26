@@ -467,5 +467,10 @@
    ]
   },
   "instructions": "You classify one message Ty said to Tia, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
+ },
+ "exchangeField": {
+  "name": "continues_topic",
+  "kind": "boolean",
+  "description": "True if the message stays on the subject of the exchange before it: a follow-up about that subject, or Ty saying yes to what Tia offered or asked. False if it turns to a new subject, or says no to her offer."
  }
 }
