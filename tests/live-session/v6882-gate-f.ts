@@ -7,6 +7,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { judgeHerTurn, ECHO_TAIL_WORDS_MS, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
 import { endsHerReply, isEchoOfReply } from '../../src/utils/tai/memory/echo';
 import { ROUTER_SCHEMA, ROUTER_VERSION, CONTINUES_TOPIC_FIELD, continuesTopicOf, validateTypedRoute } from '../../src/utils/tai/router/intents';
@@ -43,6 +44,11 @@ proves({ ...C, id: 'v6882.f1.continues_topic_is_asked_only_with_an_exchange', so
   assert.equal(validateTypedRoute({ ...base, continues_topic: true }).ok, true);
   assert.equal(validateTypedRoute({ ...base, continues_topic: 'yes' }).ok, false, 'a non-boolean is a schema fault');
   assert.equal(validateTypedRoute(base).ok, true, 'absent is fine: it is asked only with an exchange');
+});
+
+proves({ ...C, evidence: 'source-static', id: 'v6882.f1.the_routing_set_carries_the_same_exchange_field_the_router_asks', sourceRef: 'scripts/tai-native/evals/datasets/routing-accuracy.json exchangeField ↔ intents.ts CONTINUES_TOPIC_FIELD' }, () => {
+  const set = JSON.parse(readFileSync('scripts/tai-native/evals/datasets/routing-accuracy.json', 'utf8')) as { exchangeField?: unknown };
+  assert.deepEqual(set.exchangeField, JSON.parse(JSON.stringify(CONTINUES_TOPIC_FIELD)), 'the measured set asks what the router asks');
 });
 
 const BASE = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false };

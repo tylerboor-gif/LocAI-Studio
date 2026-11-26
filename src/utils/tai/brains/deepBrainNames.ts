@@ -33,6 +33,6 @@ export function reasonInBrainTerms(reason: string, route: { deepBrain?: unknown 
   return reason.replace(/(^|[.:;]\s+)Qwen\b/g, (_m, lead: string) => `${lead}${name[0]!.toUpperCase()}${name.slice(1)}`).replace(/\bQwen\b/g, name);
 }
 /** The request id prefix and runtime a deep-seat receipt names. */
-export function deepReceiptRuntime(pcc: boolean): { prefix: string; runtime: string; runtimeVersion: string } {
+export function deepReceiptRuntime(pcc: boolean): { prefix: 'pcc' | 'qwen'; runtime: 'fm-serve' | 'mlx-vlm'; runtimeVersion: 'macos-27' | '0.7.8' } {
   return pcc ? { prefix: 'pcc', runtime: 'fm-serve', runtimeVersion: 'macos-27' } : { prefix: 'qwen', runtime: 'mlx-vlm', runtimeVersion: '0.7.8' };
 }

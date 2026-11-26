@@ -8,7 +8,7 @@ import { handoverGet } from '../utils/tai/memory/client';
 import { HANDOVER_SECTIONS, SECTION_TITLE, saveOwnerEdit, scheduleHandoverNote, type HandoverBy, type HandoverNote, type HandoverSection } from '../utils/tai/memory/handoverNote';
 import { Button, ButtonRow, Surface, SurfaceHead, TextArea } from './ui';
 
-export const BY_LABEL: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: 'a plain template (no model was available)', 'owner-edit': 'you' };
+export const BY_LABEL: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: 'a plain template (no model was available)', 'owner-edit': 'you', 'private-cloud': "Apple's private cloud, while TIA slept" };
 export const writtenLine = (n: Pick<HandoverNote, 'writtenAt' | 'by'>) => `Written ${new Date(n.writtenAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} by ${BY_LABEL[n.by]}`;
 
 /** `note` given: TAI memory read it with everything else (one read when opened), and `reload` reads again after a change. */

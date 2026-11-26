@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { createMemoryStore } from './memory.mjs';
 import { createSleepService, planConsolidation, mayRun, inSleepWindow, hostTextsOf, assertAllowed, FORBIDDEN_CHANGES, ALLOWED_CHANGES, QUIET_MS } from './sleep.mjs';
 
@@ -173,4 +174,200 @@ test('screen-pair: AFM judges the same fact (merged) and a contradiction (the ne
   noticed(v.store, 'Ty is flying to Porto for the gig in April instead.', { category: 'date' });
   await v.svc.run();
   assert.equal(v.store.get(core.id).deletedAt, undefined); assert.equal(v.svc.changeList().length, 0);
+});
+
+
+// ───────── v6.8.8.2 Gate S (S3): the two brains, on a real memory store ─────────
+function worldP({ clock = at(2), turns = [], decide = null, pcc = null } = {}) {
+  let t = clock;
+  const now = () => t, dir = tmp('sleep-dir-');
+  const store = createMemoryStore({ dir: tmp('sleep-mem-'), now });
+  const state = { live: false };
+  const svc = createSleepService({ dir, memory: () => store, turns: () => turns, decide, now, autoTick: false, pcc, conversationLive: () => state.live, critical: () => false, idleWork: () => true });
+  return { store, svc, dir, state, advance: (ms) => { t += ms; }, now };
+}
+const rowsOf = (w) => readFileSync(join(w.dir, 'journal.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const SAME = async () => ({ values: { same_fact: true, contradicts: false } });
+const pccWith = (reply, { ready = true, appleState = 'below-limit' } = {}) => {
+  const calls = [];
+  return { calls, ready: () => ready, quota: async () => ({ appleState }), chat: async ({ messages }) => { calls.push(messages); return { text: typeof reply === 'function' ? reply(messages) : reply, receipt: { ok: true, totalMs: 3 } }; } };
+};
+const LOGIC_A = 'Ty prefers Logic over Ableton for mixing.', LOGIC_B = 'Ty prefers Logic to Ableton for mixing.';
+function dupes(w) {
+  const keep = noticed(w.store, LOGIC_A);
+  w.store.reinforce(keep.id, 'said-again', { by: 'noticer' }); w.store.reinforce(keep.id, 'said-again', { by: 'noticer' });
+  w.advance(1000);
+  const drop = owner(w.store, LOGIC_B, { source: 'imported' });
+  return { keep, drop };
+}
+const MERGED = 'Ty prefers Logic over Ableton for his mixing.';
+
+test('S3: the private cloud merges two duplicates into one better sentence, Apple on device judges it, and Undo puts the old words back', async () => {
+  const pcc = pccWith((m) => (m[1].content.includes('handover note') ? '{"about": []}' : JSON.stringify({ merged: MERGED })));
+  const w = worldP({ decide: SAME, pcc });
+  const { keep, drop } = dupes(w);
+  await w.svc.run();
+  assert.equal(w.store.get(keep.id).text, MERGED);
+  assert.ok(w.store.get(drop.id).deletedAt);
+  const cs = w.svc.changeList();
+  const rw = cs.find((c) => c.kind === 'memory-rewrite'), rt = cs.find((c) => c.kind === 'memory-retire');
+  assert.ok(rw && rt); assert.deepEqual(rw.brains, { proposed: 'pcc', judged: 'afm' }); assert.equal(rw.memoryId, keep.id);
+  const dream = rowsOf(w).find((r) => r.type === 'dream' && r.what === 'merge'); assert.equal(dream.verdict, 'kept');
+  assert.equal(rowsOf(w).find((r) => r.type === 'finished').brains, 'on-device + private cloud');
+  w.advance(1000);
+  assert.equal(w.svc.undo(rw.id).ok, true);
+  assert.equal(w.store.get(keep.id).text, LOGIC_A, 'Undo of a memory-rewrite restores the old text');
+  assert.equal(w.svc.undo(rt.id).ok, true); assert.equal(w.store.get(drop.id).text, LOGIC_B);
+});
+
+test('S3: a merge with an invented name or number is rejected: the memory text stays, the duplicate retires plainly, the rejection is journalled', async () => {
+  for (const bad of ['Ty prefers Logic over Ableton for mixing with Genelec monitors.', 'Ty prefers Logic over Ableton for mixing since 2019.']) {
+    const w = worldP({ decide: SAME, pcc: pccWith((m) => (m[1].content.includes('handover note') ? '{"about": []}' : JSON.stringify({ merged: bad }))) });
+    const { keep, drop } = dupes(w);
+    await w.svc.run();
+    assert.equal(w.store.get(keep.id).text, LOGIC_A, 'the stronger memory\'s own words');
+    assert.ok(w.store.get(drop.id).deletedAt);
+    const cs = w.svc.changeList();
+    assert.equal(cs.some((c) => c.kind === 'memory-rewrite'), false);
+    assert.deepEqual(cs.find((c) => c.kind === 'memory-retire').brains, { proposed: 'rules', judged: 'rules' });
+    const d = rowsOf(w).find((r) => r.type === 'dream' && r.what === 'merge');
+    assert.equal(d.verdict, 'rejected'); assert.equal(d.why, 'invented-specifics');
+  }
+});
+
+test('S3: a merge Apple on device does not agree is the same fact as each original is not written', async () => {
+  const w = worldP({ decide: async () => ({ values: { same_fact: false, contradicts: false } }), pcc: pccWith((m) => (m[1].content.includes('handover note') ? '{"about": []}' : JSON.stringify({ merged: MERGED }))) });
+  const { keep } = dupes(w);
+  await w.svc.run();
+  assert.equal(w.store.get(keep.id).text, LOGIC_A);
+  assert.equal(rowsOf(w).find((r) => r.type === 'dream' && r.what === 'merge').why, 'afm-disagrees');
+});
+
+test('S3: PCC unavailable: duplicates merge as before, the stronger memory keeps its own words, nothing calls the cloud', async () => {
+  for (const pcc of [null, pccWith('{}', { ready: false }), pccWith('{}', { appleState: 'approaching-limit' })]) {
+    const w = worldP({ decide: SAME, pcc });
+    const { keep, drop } = dupes(w);
+    await w.svc.run();
+    assert.equal(w.store.get(keep.id).text, LOGIC_A); assert.ok(w.store.get(drop.id).deletedAt);
+    assert.equal(rowsOf(w).filter((r) => r.type === 'pcc').length, 0);
+    const b = rowsOf(w).find((r) => r.type === 'brains'); assert.equal(b.privateCloud, false); assert.match(b.line, /on-device only/);
+    assert.equal(rowsOf(w).find((r) => r.type === 'finished').brains, 'on-device only');
+    if (pcc) assert.equal(pcc.calls.length, 0, 'chat never called');
+  }
+});
+
+test('S3: Apple unsure about a pair and the private cloud disagrees: no change, a dream row says disagree; when it agrees the pair is retired', async () => {
+  const unsure = async () => ({ values: { same_fact: true, contradicts: true } });
+  const w = worldP({ decide: unsure, pcc: pccWith('{"same_fact": false, "contradicts": false}') });
+  const older = noticed(w.store, 'Ty is flying to Lisbon for a gig in March.', { category: 'date' });
+  w.advance(1000);
+  noticed(w.store, 'Ty is flying to Porto for the gig in April instead.', { category: 'date' });
+  await w.svc.run();
+  assert.equal(w.svc.changeList().length, 0); assert.equal(w.store.get(older.id).deletedAt, undefined);
+  const d = rowsOf(w).find((r) => r.type === 'dream' && r.what === 'pair');
+  assert.equal(d.verdict, 'disagree'); assert.equal(d.afm, 'unsure'); assert.equal(d.pcc, 'neither');
+  assert.equal(rowsOf(w).filter((r) => r.type === 'pcc').length, 1);
+  const y = worldP({ decide: unsure, pcc: pccWith('{"same_fact": false, "contradicts": true}') });
+  const o2 = noticed(y.store, 'Ty is flying to Lisbon for a gig in March.', { category: 'date' });
+  y.advance(1000);
+  noticed(y.store, 'Ty is flying to Porto for the gig in April instead.', { category: 'date' });
+  await y.svc.run();
+  assert.equal(rowsOf(y).find((r) => r.type === 'dream' && r.what === 'pair').verdict, 'agree');
+  assert.ok(y.store.get(o2.id).deletedAt, 'both brains say they contradict: the newer stays'); assert.deepEqual(y.svc.changeList().find((c) => c.step === 'screen-pair').brains, { proposed: 'pcc', judged: 'afm' });
+  // without a second opinion (PCC down) an unsure pair changes nothing either
+  const z = worldP({ decide: unsure, pcc: null });
+  noticed(z.store, 'Ty is flying to Lisbon for a gig in March.', { category: 'date' }); z.advance(1000);
+  noticed(z.store, 'Ty is flying to Porto for the gig in April instead.', { category: 'date' });
+  await z.svc.run();
+  assert.equal(z.svc.changeList().length, 0); assert.equal(rowsOf(z).find((r) => r.type === 'dream').verdict, 'no-second-opinion');
+});
+
+const ABOUT = JSON.stringify({ about: ['Ty prefers Logic over Ableton for mixing.', 'Ty mixes on the studio monitors at night.', 'Ty is working on the album Harbour Lights.', 'Ty owns 4 Genelec speakers.'] });
+test('S3: the note is rewritten by the private cloud (invented lines dropped) only when the pass changed memory; Undo restores the previous note unless rewritten since', async () => {
+  const pcc = pccWith((m) => (m[1].content.includes('handover note') ? ABOUT : JSON.stringify({ merged: MERGED })));
+  const w = worldP({ decide: SAME, pcc });
+  dupes(w);
+  owner(w.store, 'Ty mixes on the studio monitors at night.', { source: 'imported', category: 'work' });
+  owner(w.store, 'Ty is working on the album Harbour Lights.', { source: 'imported', category: 'project' });
+  const before = { schema: 'locai-tai-handover/1', writtenAt: w.now() - 5000, by: 'template', sections: { about: [{ text: 'An old line.' }], inProgress: [], lately: [] } };
+  w.store.handoverPut(before);
+  await w.svc.run();
+  const note = w.store.handoverGet();
+  assert.equal(note.by, 'private-cloud'); assert.equal(note.sections.about.length, 3, 'the line with an invented number and name is dropped');
+  assert.ok(!note.sections.about.some((l) => /Genelec/.test(l.text)));
+  const nd = rowsOf(w).find((r) => r.type === 'dream' && r.what === 'note'); assert.equal(nd.verdict, 'kept'); assert.equal(nd.dropped, 1);
+  const c = w.svc.changeList().find((x) => x.kind === 'note-rewrite');
+  assert.ok(c); assert.deepEqual(c.brains, { proposed: 'pcc', judged: 'rules' }); assert.equal(w.svc.status().noteDue, false);
+  assert.equal(w.svc.undo(c.id).ok, true);
+  assert.equal(w.store.handoverGet().sections.about[0].text, 'An old line.', 'the previous note');
+  // rewritten since: refused
+  const w2 = worldP({ decide: SAME, pcc });
+  dupes(w2); owner(w2.store, 'Ty mixes on the studio monitors at night.', { source: 'imported', category: 'work' }); owner(w2.store, 'Ty is working on the album Harbour Lights.', { source: 'imported', category: 'project' });
+  await w2.svc.run();
+  const c2 = w2.svc.changeList().find((x) => x.kind === 'note-rewrite');
+  w2.advance(60_000);
+  w2.store.handoverPut({ schema: 'locai-tai-handover/1', writtenAt: w2.now(), by: 'owner-edit', sections: { about: [{ text: 'Ty edited this.' }], inProgress: [], lately: [] } });
+  assert.deepEqual(w2.svc.undo(c2.id), { ok: false, code: 'changed-since' });
+  assert.equal(w2.store.handoverGet().sections.about[0].text, 'Ty edited this.');
+});
+
+test('S3: the note step does nothing when the pass changed no memory; with fewer than 3 grounded lines the page writer takes it (noteDue)', async () => {
+  const pcc = pccWith(ABOUT);
+  const quiet = worldP({ decide: SAME, pcc });
+  owner(quiet.store, 'Ty uses a Neumann microphone for vocals.', { source: 'imported' });
+  await quiet.svc.run();
+  assert.equal(pcc.calls.length, 0); assert.equal(quiet.store.handoverGet(), null);
+  const few = worldP({ decide: SAME, pcc: pccWith((m) => (m[1].content.includes('handover note') ? '{"about": ["Ty prefers Logic over Ableton for mixing."]}' : JSON.stringify({ merged: MERGED }))) });
+  dupes(few);
+  await few.svc.run();
+  assert.equal(few.store.handoverGet(), null); assert.equal(few.svc.status().noteDue, true);
+  assert.equal(rowsOf(few).find((r) => r.type === 'dream' && r.what === 'note').verdict, 'page-writer');
+});
+
+test('D1/S3: an interruption during a private-cloud step: finished steps are not repeated, the aborted one is redone on resume', async () => {
+  let n = 0, w = null;
+  const pcc = { ready: () => true, quota: async () => ({ appleState: 'below-limit' }), calls: 0,
+    chat: async ({ messages, signal }) => { pcc.calls++; if (messages[1].content.includes('handover note')) return { text: '{"about": []}', receipt: { ok: true } };
+      if (++n === 1) { w.svc.conversationStarted(); if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }
+      return { text: JSON.stringify({ merged: MERGED }), receipt: { ok: true } }; } };
+  w = worldP({ clock: at(14), decide: SAME, pcc });
+  // a step that finishes first (re-grounding: the noticed memory is not in his words) and a merge that calls the cloud
+  const turns = [{ turnId: 't', sessionId: 's1', text: { prompt: 'I prefer Logic over Ableton for mixing.', response: '' } }];
+  w.svc = createSleepService({ dir: w.dir, memory: () => w.store, turns: () => turns, decide: SAME, now: w.now, autoTick: false, pcc, conversationLive: () => w.state.live, critical: () => false, idleWork: () => true });
+  const inv = noticed(w.store, 'Ty might look at some new Genelec speakers.');
+  const { keep, drop } = dupes(w);
+  const first = await w.svc.run();
+  assert.equal(first.yielded, 'conversation');
+  const midDone = rowsOf(w).filter((r) => r.type === 'done').map((r) => r.stepId);
+  assert.ok(midDone.some((s) => s.startsWith('reground')), 'the finished step is kept'); assert.ok(!midDone.some((s) => s.startsWith('merge-duplicate')), 'the aborted one is not marked done');
+  w.advance(QUIET_MS);
+  const second = await w.svc.run();
+  assert.equal(second.finished, true); assert.equal(second.passId, first.passId);
+  assert.equal(w.svc.changeList().filter((c) => c.memoryId === inv.id).length, 1, 'the finished step was not repeated');
+  assert.equal(w.svc.changeList().filter((c) => c.kind === 'memory-rewrite').length, 1);
+  assert.equal(w.store.get(keep.id).text, MERGED); assert.ok(w.store.get(drop.id).deletedAt);
+  assert.equal(rowsOf(w).filter((r) => r.type === 'done' && r.stepId.startsWith('merge-duplicate')).length, 1);
+  assert.equal(rowsOf(w).filter((r) => r.type === 'finished').length, 1);
+});
+
+test('S3: the cap of 15 private-cloud calls per night holds across passes (counted from the journal)', async () => {
+  const pcc = pccWith(() => '{"merged": "' + MERGED + '"}');
+  const w = worldP({ decide: SAME, pcc });
+  const { appendFileSync } = await import('node:fs');
+  appendFileSync(join(w.dir, 'journal.jsonl'), Array.from({ length: 15 }, () => JSON.stringify({ type: 'pcc', passId: 'x', at: w.now() - 1000, what: 'merge', ok: true })).join('\n') + '\n');
+  const { keep } = dupes(w);
+  await w.svc.run();
+  assert.equal(pcc.calls.length, 0); assert.equal(w.store.get(keep.id).text, LOGIC_A);
+  assert.equal(rowsOf(w).find((r) => r.type === 'brains').why, 'nightly-cap');
+});
+
+test('S3: a memory-rewrite undone is refused when the memory changed since (never overwrites a newer edit)', async () => {
+  const w = worldP({ decide: SAME, pcc: pccWith((m) => (m[1].content.includes('handover note') ? '{"about": []}' : JSON.stringify({ merged: MERGED }))) });
+  const { keep } = dupes(w);
+  await w.svc.run();
+  const rw = w.svc.changeList().find((c) => c.kind === 'memory-rewrite');
+  w.advance(10_000);
+  w.store.update(keep.id, { text: 'Ty prefers Logic and Ableton, edited.' }, { by: 'owner' });   // Ty edited it after the pass
+  assert.deepEqual(w.svc.undo(rw.id), { ok: false, code: 'changed-since' });
+  assert.equal(w.store.get(keep.id).text, 'Ty prefers Logic and Ableton, edited.');
 });

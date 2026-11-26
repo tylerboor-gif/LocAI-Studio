@@ -207,9 +207,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   let turnWeb: { subject: string; seat: 'apple' | 'deep' } | null = null, turnIdNow: string | undefined, turnRoute: ((r: import('../sessionProtocol').TaiTurnRoute) => void) | undefined, turnPrevLine = '';
   const settle = (by: AnsweredBy, reply: string) => {
     lastAnsweredBy = by; lastWasClarifying = clarifyingReply(reply); lastExchange = boundedExchange(turnSaid, reply);
-    if (reply && turnPrevLine && sameLine(reply, turnPrevLine)) turnRoute?.({ repeatedOwnLine: true });   // F6
+    if (reply && turnPrevLine && sameLine(reply, turnPrevLine)) turnRoute?.({ repeatedOwnLine: true } as import('../sessionProtocol').TaiTurnRoute);   // F6
     pendingOffer = turnWeb && turnIdNow && endsAsking(reply) ? { ...turnWeb, turnId: turnIdNow } : null;
-    if (pendingOffer) turnRoute?.({ offer: { seat: pendingOffer.seat, subject: pendingOffer.subject } });
+    if (pendingOffer) turnRoute?.({ offer: { seat: pendingOffer.seat, subject: pendingOffer.subject } } as import('../sessionProtocol').TaiTurnRoute);
     return reply;
   };
   /* v6.8.7.4 D1.4: the typed decision may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
@@ -724,7 +724,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         handUpFact(by, web != null ? 'answered' : 'none');
         if (offered) context.onRoute?.({ offerAccepted: { seat: offered.seat, ran: web != null, by: 'hand-up' } } as import('../sessionProtocol').TaiTurnRoute);
-        if (web == null && lookupOutcome !== 'asked-first') turnWeb = { seat: by === 'apple' ? 'apple' : 'deep', subject: askedSubject() };
+        if (web == null && (lookupOutcome as string) !== 'asked-first') turnWeb = { seat: by === 'apple' ? 'apple' : 'deep', subject: askedSubject() };
         return web;
       };
       /* v6.8.8.2 Gate F (F1, Ty's tai-mwwut7lo-6nmjpy). His yes to her offer, read by the typed decision: his reply on the
@@ -763,7 +763,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const web = await timedWait(id, 'web-lookup', context.freshLookup(decision, o => { told = o; }));
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
-        if (lookupOutcome !== 'asked-first') turnWeb = { seat: decision.answer === 'apple' ? 'apple' : 'deep', subject: askedSubject() };   // F1: an offer, if her reply asks
+        if ((lookupOutcome as string) !== 'asked-first') turnWeb = { seat: decision.answer === 'apple' ? 'apple' : 'deep', subject: askedSubject() };   // F1: an offer, if her reply asks
       }
       if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownThings) {   // a turn with a picture never goes up; nor one only Ty can answer (Gate A2: about_ty)
         const cloud = await timedWait(id, 'private-cloud', context.cloudAuto(decision, 'route'));
