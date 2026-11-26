@@ -68,3 +68,49 @@ Built on Linux; nothing is proven on Ty's Mac. **NOT RELEASED · NOT QUALIFIED.*
 
 1. Mini TIA's conversation collapses after 2 minutes idle. Default: keep.
 2. The ideas neuron is the network's most upper-right front node. Default: keep.
+
+---
+
+## E2–E4 (11-25, late)
+
+**Status:** built on Linux; nothing is proven on Ty's Mac. **NOT RELEASED · NOT QUALIFIED.**
+
+- **E2, "what's waiting?"** It is read by the typed decision (request `waiting`, router v5), not by matching words. The hybrid opens the popover when something is waiting and says "Here's what's waiting: <the pill's words>. I've opened it for you." (or where it is), or "Nothing is waiting for you right now." It is LocAI's own line (host-marked). Only Apple's own typed decision does it.
+- **E3, "Save this."**
+  - Router v6 adds one choice, `save`, to the request field. Both datasets are updated together.
+  - A second typed read, on Apple on device, says what to save (this conversation, a write-up, or notes) and where (a LocAI Project, "TIA" unless he names one; Apple Notes; or his folder).
+  - The conversation is saved as he and she said it; an interrupted reply is marked. A write-up or notes are written by the deep seat from the conversation, "only what was actually said".
+  - Every save goes through the governed dispatcher. The Project save is the minutes' path made general. Notes is `minutes.notes-send`. The folder is a new capability, `files.save-folder`, with a standing consent `save-folder` that Ty approves once for one folder in What TIA can do › "Save to your folder". Markdown only, never over an existing file (the launcher picks "Name (2).md").
+  - She says where it went only after the dispatcher reports it ran (house rule 4). She does not offer to open it, because nothing opens a saved file yet.
+- **E4, Help.** "What TIA can do" ends with a fold, "How the pill, 'Save this' and the sleep pass work": one paragraph each for the pill, what is waiting and the conversation, "Save this", and the sleep pass.
+- **Fix:** the capabilities view's Refresh finishes again (an earlier edit in this build had cut off its last step).
+
+### Tests
+
+`tests/live-session/v6882-gate-e-ask.ts`, `scripts/tai-native/save-markdown.test.mjs`. The router-version assertions in `v688-p1b-turns.ts` and `v6882-after-b.ts` follow v6.
+
+### Questions for Ty
+
+1. Saves go to a Project named "TIA" when he names no place. Default: keep.
+2. She does not offer to open what she saved (opening would be a new action). Default: next build.
+3. The save folder is one folder. Default: keep.
+
+---
+
+## Ty's verification pass
+
+On the branch tip: pull in GitHub Desktop. `npm install` is not needed (no package change). Quit LocAI and start it with `npm run dev` in Terminal. Each item, with what to look for:
+
+1. **pcc-1** (with pcc1-image): which route works, and whether the image call is taken.
+2. **"Check-up · Private cloud"** (about 41 calls): the score; any failing call named.
+3. **A camera look and a screen look with Qwen stopped.** In Turns, `pictureBy` is private cloud or Apple on device. There is no "Start Qwen first".
+4. **"Ask TIA" about a dropped image**, on the stage and on Mini TIA. Type a question or just say it; she answers about the picture.
+5. **A camera choice in the same breath:** "What am I holding? You can use the tyPhone camera". No question comes back.
+6. **"Sure, why not?" after her offer.** It is answered, and the route is `requestGuard` when the decision read a hold.
+7. **One web question with the bridge.** The bridge is in the first person ("Checking …").
+8. **Five minutes of normal talk at normal mic gain**, watching for echo. Each turn record now has `playback` with listening/separate counts.
+9. **The Mini composer extension** (click the bubble), **the pill in front of the ring**, **the popovers in light and dark themes**, and **the ideas neuron on the big stage**.
+10. **Gate D's checks:** Health › Sleep › Run sleep now, then the pill: a learned change with its replay score, and Undo.
+11. **Gate E's checks:** "what's waiting?"; "save this conversation" to a Project; then to the folder after choosing it once; the Help fold.
+
+**Send:** the session transcripts, the turns export, and the probe receipts.

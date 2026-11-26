@@ -8,13 +8,13 @@
 - After Gate B: B6–B10 and fixes F1–F6 built: [GATE_B](docs/build-contract/v6.8.8.2/GATE_B.md), "After Gate B".
 - Gate E's E1–E3 redone on Ty's design notes: [GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md).
 - Gate D first slice: [GATE_D](docs/build-contract/v6.8.8.2/GATE_D.md).
-- U1–U5 and D4–D7 built ([GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md), [GATE_D](docs/build-contract/v6.8.8.2/GATE_D.md)). Left: Gate E's E2 "what's waiting?", E3 Save this, E4 Help; then Ty's verification pass; then the close by a Sonnet session.
+- U1–U5 and D4–D7 built ([GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md), [GATE_D](docs/build-contract/v6.8.8.2/GATE_D.md)). Gate E's E2–E4 are built too.
 - Ty's 11-25 check on `31d8c065`: R1–R7 built ([GATE_B](docs/build-contract/v6.8.8.2/GATE_B.md), "After the 31d8c065 check").
 
 ## Next
 
-1. Builder: Gate E's UI notes U1–U5; Gate D (D4 what fits the turn, D5 mining, D6 replay, D7 pins, lessons, watchdog); Gate E ("what's waiting?" by the typed decision, Save this, Help).
-2. Ty: one verification pass on the full SHA (listed in the session report and the last gate report).
+1. Built: Gates A–E, including E2–E4 ([GATE_E](docs/build-contract/v6.8.8.2/GATE_E.md)).
+2. Ty: one verification pass on the branch tip: [GATE_E, "Ty's verification pass"](docs/build-contract/v6.8.8.2/GATE_E.md).
 3. Then the close, by a Sonnet session after Ty's results.
 
 ## Questions for Ty
