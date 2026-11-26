@@ -26,7 +26,7 @@ Opus writes all code. Sonnet subagents write documents, release notes and test f
 1. `docs/HOUSE_RULES.md`
 2. `AGENTS.md` and `RESUME.md`
 3. This plan
-4. `docs/build-contract/v6.8.8.1/CLOSEOUT.md`
+4. v6.8.8.1's CLOSEOUT, on the archive branch: https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.2/docs/build-contract/v6.8.8.1/CLOSEOUT.md
 
 Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole. The repo's `docs/LocAI_ARCHITECTURE.md`, `LocAI_CODEMAP.md` and `architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md` stop at v6.8.5.1. Do not trust them for current structure; read the code.
 

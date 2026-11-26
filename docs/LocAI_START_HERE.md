@@ -1,6 +1,6 @@
-# LocAI start here — v6.8.8.1 "Scan" is closed (the builds before it: v6.8.8 "TIA", v6.8.7.5, the Hub build)
+# LocAI start here — v6.8.8.2 "Sleep" is closed (the builds before it: v6.8.8.1 "Scan", v6.8.8 "TIA", v6.8.7.5, the Hub build)
 
-**NOT RELEASED · NOT QUALIFIED.** v6.8.8.1 "Scan" is built and its close is written: [CLOSEOUT](build-contract/v6.8.8.1/CLOSEOUT.md). v6.8.8's close is on the archive branch `archive/build-contracts-to-v6.8.8.1`, same path (`docs/build-contract/v6.8.8/CLOSEOUT.md`).
+**NOT RELEASED · NOT QUALIFIED.** v6.8.8.2 "Sleep" is built and its close is written: [CLOSEOUT](build-contract/v6.8.8.2/CLOSEOUT.md). v6.8.8.1's close is on the archive branch `archive/build-contracts-to-v6.8.8.2`, same path (`docs/build-contract/v6.8.8.1/CLOSEOUT.md`); v6.8.8's close is on `archive/build-contracts-to-v6.8.8.1`.
 Status and next steps: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). Every section below
 is history, not current instructions.
 
