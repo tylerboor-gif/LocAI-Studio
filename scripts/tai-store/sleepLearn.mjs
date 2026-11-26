@@ -183,11 +183,11 @@ export function mineFriction(records, { since = 0, known = { pins: {}, lessons: 
     else if (f.includes('offer-accepted-not-done') && r.route.continuesTopic === false) { fields = { continues_topic: true }; why = 'his answer to her offer was read as a new subject'; signal = 'offer-accepted-not-done'; }
     if (!fields) continue;
     const key = `lesson:${JSON.stringify(fields)}:${text.toLowerCase()}`;
+    if (out.some((x) => x.id === key)) continue;   // the same lesson from an older turn: counted once
     const c = { id: key, kind: 'decision-lesson', text, fields, intent: r.route.intent ?? 'unknown', sources: [r.turnId], evidenceAt: r.at ?? 0, why, signal };
     if (taught.has(text)) { skipped.taught++; continue; }
     if (skip.has(key)) { skipped.dismissed++; continue; }
     if (triedBefore(c, tried)) { skipped.tried++; continue; }
-    if (out.some((x) => x.id === key)) continue;
     out.push(c);
     if (out.filter((x) => x.kind === 'decision-lesson').length >= LESSONS_PER_NIGHT) break;
   }
