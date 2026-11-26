@@ -92,7 +92,7 @@ proves({ ...FRESH, id: 'v688.p1b.the_fresh_field_is_the_description_measured_on_
   const field = ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information')!;
   assert.equal(field.description, CANDIDATE_DESCRIPTION, 'the candidate afm-3 measured, word for word');
   assert.equal(field.kind, 'boolean');
-  assert.equal(ROUTER_VERSION, 6, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan; 5 from v6.8.8.2: the request field; 6 from v6.8.8.2 E3: its save choice)');
+  assert.equal(ROUTER_VERSION, 7, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan; 5 from v6.8.8.2: the request field; 6 from v6.8.8.2 E3: its save choice; 7 from Gate F: the follow-up decision continues_topic field)');
   assert.equal(FRESH_QUESTIONS.length, 6); assert.equal(STALE_QUESTIONS.length, 6);
 });
 
@@ -474,7 +474,11 @@ await provesAsync({ ...JUDGE, id: 'v688.close.a_follow_up_is_judged_with_the_exc
   assert.equal(sent[0]!.args.prompt, GO, 'a turn that is not a follow-up sends the message alone');
   assert.equal(sent[1]!.args.prompt, decisionPrompt(GO, { said: ASKED, reply: OFFER }));
   assert.match(sent[1]!.args.prompt, /^The message continues this exchange \(context only\):\nTy said: What is new[^\n]*\nTia replied: [^\n]*check the web[^\n]*\n\nThe message: go ahead and do that$/);
-  for (const b of sent) { assert.equal(b.args.instructions, ROUTER_INSTRUCTIONS, 'the router text is unchanged'); assert.deepEqual(b.args.schema, JSON.parse(JSON.stringify(ROUTER_SCHEMA))); }
+  for (const b of sent) assert.equal(b.args.instructions, ROUTER_INSTRUCTIONS, 'the router text is unchanged');
+  // v6.8.8.2 Gate F (F1): the schema is the router's own; with the exchange it gains one boolean (continues_topic) and nothing else changes.
+  assert.deepEqual(sent[0]!.args.schema, JSON.parse(JSON.stringify(ROUTER_SCHEMA)));
+  assert.deepEqual(sent[1]!.args.schema.fields.slice(0, ROUTER_SCHEMA.fields.length), JSON.parse(JSON.stringify(ROUTER_SCHEMA)).fields);
+  assert.deepEqual(sent[1]!.args.schema.fields.slice(ROUTER_SCHEMA.fields.length).map((f: { name: string }) => f.name), ['continues_topic']);
 });
 
 finishEvidenceSuite('v6.8.8 P1b — the fresh field, every turn judged by the typed decision, an honest answer about Ty · real hybrid brain and router, stand-in models');

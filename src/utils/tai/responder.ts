@@ -78,9 +78,16 @@ export interface TaiResponderContext {
    *  answers from the pages (resolves the answer). Null: answer as usual. */
   freshLookup?: (decision: { needsFreshInformation?: boolean; intent?: string; tier?: string;
     /** v6.8.8 P1a (item 6): this lookup serves a model's typed hand-up (not the routing decision). */
-    handUp?: 'apple' | 'qwen' },
+    handUp?: 'apple' | 'qwen';
+    /** v6.8.8.2 Gate F (F1): Ty said yes to the lookup she offered on the turn before: the query (and the bridge line) is
+     *  that offer's subject, his own question, never his reply ("Sure."). */
+    offered?: { subject: string; seat: 'apple' | 'deep' } },
     /** v6.8.8 P1a (item 2): what the lookup did, so the turn's record says what happened, never a guessed cause. */
     report?: (outcome: FreshLookupOutcome) => void) => Promise<string | null>;
+  /** v6.8.8.2 Gate F (F1): offered by browser/webLookup.ts withWebLookup while this conversation has pages read for a web
+   *  answer on the turn before. The hybrid brain calls it only when the typed decision says the turn continues that topic
+   *  (continues_topic); the pages are re-ranked against the new question. Null: nothing in them answers it. */
+  webFollowUp?: () => Promise<string | null>;
   /** v6.8.8 P1a (item 4): the typed routing decision's intent for this turn, set by the hybrid brain once a decision is
    *  taken (the working state reads it). Absent: no decision was taken, or it is not known yet. */
   routeIntent?: string;

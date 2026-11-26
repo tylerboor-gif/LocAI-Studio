@@ -117,8 +117,11 @@ await provesAsync({ ...C, id: 'v6871.g4.follow_ups_rerank_and_long_pages_noted_t
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
   setNativeTransportForTests(L.fetcher); forgetWebDocsForTests();
-  const calls: Array<{ text: string; c: TaiResponderContext }> = [];
-  const brain = { source: 'qwen-local', label: 'q', respond: async (text: string, c: TaiResponderContext) => { calls.push({ text, c }); return c.hostRead === NOTES_INSTRUCTION ? 'a note' : c.hostRead === COMBINE_INSTRUCTION ? 'The page is about the fixture.' : c.hostData ? 'From the pages [W1].' : 'model'; } } as unknown as TaiResponder;
+  const calls: Array<{ text: string; c: TaiResponderContext }> = []; let continues = true;
+  const brain = { source: 'qwen-local', label: 'q', respond: async (text: string, c: TaiResponderContext) => { calls.push({ text, c });
+    // v6.8.8.2 Gate F (F1): the pages are reused only when the typed decision says the turn continues their topic; this stand-in is the brain whose decision said so (`continues`).
+    if (continues && c.webFollowUp && !c.hostData) { const f = await c.webFollowUp(); if (f != null) return f; }
+    return c.hostRead === NOTES_INSTRUCTION ? 'a note' : c.hostRead === COMBINE_INSTRUCTION ? 'The page is about the fixture.' : c.hostData ? 'From the pages [W1].' : 'model'; } } as unknown as TaiResponder;
   const web = withWebLookup(brain);
   const routes: TaiTurnRoute[] = [];
   const ctx = (history: TaiTurnV1[] = []) => ({ turnIndex: 1, sessionId: 's4', history, onText: () => {}, onRoute: (r: TaiTurnRoute) => routes.push(r) } as TaiResponderContext);

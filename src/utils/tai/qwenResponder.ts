@@ -1,4 +1,5 @@
 import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
+import { deepReceiptRuntime } from './brains/deepBrainNames';
 import { subscribeConversationNote } from './memory/conversationNote';
 import { markTurn, timedWait } from './telemetry/turnTimings';
 import { workingProfileFrom, workingStateOf, workingGuidance, noteWorkingState } from './workingMode';
@@ -145,11 +146,16 @@ export const QWEN_OWNER_LABEL = 'Ty asks: ';
  *  front of Ty's words (the turn note: date, spoken style; then the owner label). Before, the check-up sent Qwen's
  *  instructions alone through /tai/pcc/chat, and its identity cases used the dataset's stand-in, so it measured something
  *  the deep seat does not do (it lost her identity where the live path kept it). */
-export function deepSeatCheckupTurn(i: { capabilityFacts?: readonly CapabilityFact[]; handoverNote?: string; behaviorText?: string } = {}): { system: string; prefix: string } {
+/* v6.8.8.2 Gate F (F1.4): the check-up's web-faithfulness cases (w03 must abstain, w04 must cite) were asked with the
+   dataset's one-line instruction, not what a deep web turn sends; with `webInstruction` (webLookup.ts WEB_INSTRUCTION) the
+   result also carries the web turn's note (the same note with that instruction as its host read) and the owner label, so
+   the private cloud is checked with the live web turn's layout: note, the pages as data, then Ty's question. */
+export function deepSeatCheckupTurn(i: { capabilityFacts?: readonly CapabilityFact[]; handoverNote?: string; behaviorText?: string; webInstruction?: string } = {}): { system: string; prefix: string; web?: { note: string; owner: string } } {
   const split = splitCapabilityFacts([...(i.capabilityFacts ?? [])]);
   const system = qwenSystemLayers({ brain: PCC_DEEP_MANIFEST, behaviorText: i.behaviorText, capabilityFacts: split.fixed, handoverNote: i.handoverNote }).text;
   const note = qwenTurnNote({ now: nowLine(), facts: split.turn, spoken: spokenStyleLine() });
-  return { system, prefix: `${note}\n\n${QWEN_OWNER_LABEL}` };
+  const web = i.webInstruction ? { note: qwenTurnNote({ now: nowLine(), facts: split.turn, hostRead: i.webInstruction, spoken: spokenStyleLine() }), owner: QWEN_OWNER_LABEL } : undefined;
+  return { system, prefix: `${note}\n\n${QWEN_OWNER_LABEL}`, ...(web ? { web } : {}) };
 }
 /** The owner's words in a final user message Qwen was sent (the whole text when it carries no LocAI blocks). For tests and
  *  probes that look for the current turn. */
@@ -375,7 +381,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const requested = !look && !lookFor(userText) && lookRequest(userText);
       if (requested === 'ask') { noteLookOnTurn(turnId); askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
       if (requested) { const said = await runLook(requested, lookQuestionFor(userText, requested)); if (said !== null) return said; }
-      const requestId = `qwen-${globalThis.crypto.randomUUID()}`;
+      // v6.8.8.2 Gate F (F4): a private-cloud turn's receipt names fm serve, never Qwen (brains/deepBrainNames.ts).
+      const rt = deepReceiptRuntime(pcc);
+      const requestId = `${rt.prefix}-${globalThis.crypto.randomUUID()}`;
       // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
       look ??= takeLook(userText);
       if (look) signal = AbortSignal.any([signal, lookOperationSignal()]);
@@ -458,7 +466,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(context.memory?.full.text ? { memory: [{ id: 'tai-memory', text: context.memory.full.text }] } : {}),
         history: sent.map((m, i) => ({ id: historyIds[i] ?? `m${i}`, kind: historyIds[i] === 'assist-summary' ? 'summary' : 'turn', text: m.content })) }).manifest;
       contextManifest.omitted.push(...droppedHistoryIds.map(id => ({ id, kind: 'turn', reason: 'history-budget' as const })));
-      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
+      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: rt.runtime, runtimeVersion: rt.runtimeVersion, configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
         promptSections, promptLayers, warmRead, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : look.capture.source === 'given' ? 'owner-image' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,

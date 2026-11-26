@@ -1,5 +1,6 @@
 import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
+import { hybridModeName } from '../../utils/tai/sessionProtocol';
 import { CapabilitySwitch } from '../CapabilitySwitch';
 import { IconButton, Surface } from '../ui';
 import { deskPresence, deskPresenceStage } from '../../utils/tai/senses/deskPresence';
@@ -110,7 +111,7 @@ export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; caus
 }
 
 function voiceLabel(e: { via: string; rehearsal: boolean }): string {
-  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'apple-intelligence' ? 'Apple Intelligence' : e.via === 'qwen-apple' ? 'Qwen + Apple Intelligence' : e.via === 'macgpt' ? 'MacGPT' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'fixture' ? 'Fixture' : 'Typed';
+  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'apple-intelligence' ? 'Apple Intelligence' : e.via === 'qwen-apple' ? hybridModeName() : e.via === 'macgpt' ? 'MacGPT' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'fixture' ? 'Fixture' : 'Typed';
   return e.rehearsal ? `Rehearsal (${name.toLowerCase()})` : name;
 }
 

@@ -76,14 +76,21 @@ export function changePitch(c: SleepChange): { pitch: string; why: string } {
     const field = c.lesson ? Object.entries(c.lesson.fields).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`).join(', ') : '';
     const what = c.kind === 'routing-pin' ? `${c.intent ?? 'these'} questions go to her deep brain` : `“${(c.lesson?.text ?? '').slice(0, 80)}” is read as ${field}`;
     if (c.undoneBy === 'watchdog') return { pitch: `TIA undid a change she made: ${what}.`, why: c.undoneWhy ?? 'It made things worse.' };
-    const r = c.replay, score = r ? ` Replayed: ${r.sources.after} of ${r.sources.n} of the turns it came from now right (was ${r.sources.before}); the routing check-up lost ${r.set.lost.length} of ${r.set.n}.` : '';
+    // v6.8.8.2 Gate S (S2b): a pin shows its evidence (light-lane against deep-seat friction over the window), never a replay score.
+    const rates = (c.evidence as { rates?: { light: { turns: number; rate: number }; deep: { turns: number; rate: number }; windowDays?: number } | null } | undefined)?.rates;
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
+    const r = c.replay, score = c.kind === 'routing-pin' ? (rates ? ` Evidence: ${pct(rates.light.rate)} of ${rates.light.turns} quick-lane turns went wrong, against ${pct(rates.deep.rate)} of ${rates.deep.turns} in the deep seat, over ${rates.windowDays ?? 7} days.` : '')
+      : r ? ` Replayed: ${r.sources.after} of ${r.sources.n} of the turns it came from now right (was ${r.sources.before}); the routing check-up lost ${r.set.lost.length} of ${r.set.n}.` : '';
     const evidence = Array.isArray((c.evidence as { turnIds?: unknown[] } | undefined)?.turnIds) ? (c.evidence as { turnIds: unknown[] }).turnIds.length : 0;
     return { pitch: `TIA learned from your turns: ${what}.`, why: `${c.reason}${evidence ? ` (${plural(evidence, 'turn', 'turns')})` : ''}.${score}` };
   }
   const what = c.text ? `“${c.text.length > 90 ? `${c.text.slice(0, 87)}…` : c.text}”` : 'a memory';
-  const pitch = c.kind === 'memory-demote' ? `TIA will let ${what} fade unless it comes up again.` : `TIA tidied away ${what}.`;
+  // v6.8.8.2 Gate S (S3): a merged memory's new sentence, the note's rewrite, and which brain wrote and which checked it.
+  const pitch = c.kind === 'memory-demote' ? `TIA will let ${what} fade unless it comes up again.` : c.kind === 'memory-rewrite' ? `TIA merged ${what} with a memory that said the same, into one sentence.`
+    : c.kind === 'note-rewrite' ? 'TIA rewrote the about-you part of her handover note from her tidied memories.' : `TIA tidied away ${what}.`;
+  const by = c.brains?.proposed === 'pcc' ? ` Written by Apple's private cloud, checked ${c.brains.judged === 'afm' ? 'by Apple on this Mac' : 'against her memories'}.` : '';
   const evidence = Array.isArray((c.evidence as { turnIds?: unknown[] } | undefined)?.turnIds) ? ((c.evidence as { turnIds: unknown[] }).turnIds.length) : c.keptId ? 1 : 0;
-  return { pitch, why: `${c.reason}${evidence ? ` (${plural(evidence, 'piece', 'pieces')} of evidence)` : ''}` };
+  return { pitch, why: `${c.reason}${evidence ? ` (${plural(evidence, 'piece', 'pieces')} of evidence)` : ''}${by}` };
 }
 const DO_IT: FindingAction[] = ['open-in-work-queue', 'make-draft-job', 'file-as-ticket'];
 

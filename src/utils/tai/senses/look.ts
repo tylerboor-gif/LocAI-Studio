@@ -173,7 +173,7 @@ export async function lookCameras(): Promise<Array<{ id: string; label: string; 
 /** v6.8.8.2 R1: which brain will look at a capture: Apple's private cloud, Apple's on-device model, or Qwen. The
  *  launcher gates the capture on that brain only (never on Qwen when Qwen will not see it). */
 export type LookBrain = 'qwen' | 'pcc' | 'apple';
-export async function captureLook(opts: { source: CaptureSource; deviceId?: string; target?: string; signal?: AbortSignal; for?: LookBrain }): Promise<LookCapture> {
+export async function captureLook(opts: { source: CaptureSource; deviceId?: string; target?: string; signal?: AbortSignal; for?: LookBrain; /** v6.8.8.2 Gate F (F3.2) */ warm?: boolean }): Promise<LookCapture> {
   // v6.8.6.2 Gate B — one capture is capability `sense.look` through the governed dispatcher. Its approval is the
   // owner's own look request (the native per-use grant below and the preview confirmation stay exactly as before).
   const run = await dispatchCapability<LookCapture>({ id: 'sense.look', args: { source: opts.source }, requestedBy: 'owner-intent', signal: opts.signal, readinessCheckedByBinding: true,
@@ -182,10 +182,10 @@ export async function captureLook(opts: { source: CaptureSource; deviceId?: stri
   if (run.status === 'cancelled' && !run.error) throw new DOMException('Look cancelled before capture', 'AbortError');
   throw run.error ?? new Error(run.reason);
 }
-async function captureLookNow(opts: { source: CaptureSource; deviceId?: string; target?: string; signal?: AbortSignal; for?: LookBrain }): Promise<LookCapture> {
+async function captureLookNow(opts: { source: CaptureSource; deviceId?: string; target?: string; signal?: AbortSignal; for?: LookBrain; warm?: boolean }): Promise<LookCapture> {
   const grant = opts.source === 'camera' ? await nativeConsentGrant('camera-look', { purpose: CAMERA_LOOK_PURPOSE }) : await nativeConsentGrant('screen-look');
   if (opts.signal?.aborted) throw new DOMException('Look cancelled before capture', 'AbortError');
-  return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), ...(opts.for ? { for: opts.for } : {}), consentRef: grant.consentRef }, opts.signal);
+  return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), ...(opts.for ? { for: opts.for } : {}), ...(opts.warm && opts.source === 'camera' ? { warm: true } : {}), consentRef: grant.consentRef }, opts.signal);
 }
 /* ── v6.8.8.2 R2 (Ty, 11-25): "Ask TIA" about a picture he gives her ─────────────────────────────────────────────────────
    A dropped or chosen picture offered Radial Send-To and "read text", never a question to her. Now "Ask TIA" puts that

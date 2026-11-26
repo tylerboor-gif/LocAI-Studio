@@ -589,6 +589,10 @@ h4.ui-surface-title { font-size: 13.5px; }
 
 /* ── v6.8.8.2 Gate E1–E3 (redone after Ty's 11-25 notes): the pill on Mini TIA's rim at 3 o'clock, her glass bubble beside
    her, the "2 ideas" node inside the stage's network, and the drawer / popover ── */
+/* v6.8.8.2 Gate F (F5). Cause: opening the composer lifts the whole dock, photon ring included, to z 80
+   (76-tai-workspaces.css `.tai-dock[data-tai-whisper-open]`), while the pill (portaled to the body) stayed at the dock's
+   resting layer + 1 (49), so it tucked behind the ring. While the composer is open the pill sits one above the lifted dock. */
+body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-pill { z-index: 81; }
 .tai-open-pill {
   /* U1: in front of Mini TIA's photon ring (the dock's own layer is --tai-dock-layer), still under fixed bars and composers. */
   position: fixed; z-index: calc(var(--tai-dock-layer, 48) + 1); transform: translate(0, -50%); padding: 2px 9px; border-radius: 999px;

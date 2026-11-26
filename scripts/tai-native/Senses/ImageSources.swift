@@ -264,7 +264,10 @@ final class CameraSource: ImageSource {
         if cameraPermission() == "not-requested" { guard await AVCaptureDevice.requestAccess(for: .video) else { throw ImageSourceError.refused("Camera permission was not given.") } }
         guard cameraPermission() == "granted" else { throw ImageSourceError.refused("Camera permission is off for LocAI Senses.") }
         var still: CGImage?
-        try await CameraCapture().capture(device: d, frames: 1, maxFps: CAMERA_MAX_FPS) { still = $0 }
+        // v6.8.8.2 Gate F (F3.2): a warmed capture (the launcher's second try after an empty frame) lets the camera settle,
+        // keeping the last of `warmFrames` frames (1…8); otherwise the first frame, as before.
+        let frames = min(8, max(1, (args["warmFrames"] as? Int) ?? 1))
+        try await CameraCapture().capture(device: d, frames: frames, maxFps: CAMERA_MAX_FPS) { still = $0 }
         guard let image = still else { throw ImageSourceError.unavailable("The camera returned no image.") }
         return image
     }

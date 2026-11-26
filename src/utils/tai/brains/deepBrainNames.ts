@@ -1,0 +1,38 @@
+// ── brains/deepBrainNames.ts (v6.8.8.2 Gate F, F4) — the one place the deep seat's stored values become the brain's name ──
+/* Cause (Ty's 11-26 pass): the deep seat reuses Qwen's responder slot, so receipts and screens said "Qwen" when Apple's
+   private cloud answered: "Qwen + Apple Intelligence" on every TIA Activity conversation and in the big stage's
+   transcript, "Rules → Qwen" chips, route reasons such as "Qwen answers from them", and receipts with a `qwen-` request id
+   and `runtime: mlx-vlm 0.7.8` on private-cloud turns.
+   The mapping (the stored values stay: telemetry, `isDeep` and every lab filter rely on them):
+   - `answeredBy: 'qwen'` (and 'apple-then-qwen') means THE DEEP SEAT answered; who sat in it is `deepBrain`:
+       'pcc' → Apple's private cloud, 'qwen' → Qwen, 'apple' → Apple on device (the private cloud's fallback).
+     A record without `deepBrain` is from before Gate B, when the deep seat was always Qwen.
+   - session mode 'qwen-apple' is the hybrid (Apple decides and answers light turns; the deep seat answers the rest); its
+     name follows the Deep brain setting: "Apple Intelligence + private cloud" or "Qwen + Apple Intelligence".
+   - turn source 'qwen-local' and the internal names stay (out of scope: about 30 files).
+   Every display and receipt reads the brain through the functions below. */
+export type DeepBrainValue = 'pcc' | 'qwen' | 'apple';
+/** The brain's name, as a label ("Private cloud") and in a sentence ("Apple's private cloud"). */
+export const DEEP_BRAIN_LABEL: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: 'Private cloud', qwen: 'Qwen', apple: 'Apple on device' });
+export const DEEP_BRAIN_SENTENCE: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: "Apple's private cloud", qwen: 'Qwen', apple: "Apple's on-device model" });
+const valid = (v: unknown): v is DeepBrainValue => v === 'pcc' || v === 'qwen' || v === 'apple';
+/** Who sat in the deep seat for a route: its `deepBrain`, else `fallback` (the setting, for a turn still deciding), else Qwen
+ *  (a record from before the private cloud held the seat). */
+export function deepBrainOf(route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null): DeepBrainValue {
+  return valid(route?.deepBrain) ? route!.deepBrain as DeepBrainValue : fallback ?? 'qwen';
+}
+export const deepLabelOf = (route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null) => DEEP_BRAIN_LABEL[deepBrainOf(route, fallback)];
+/** The hybrid's name for the deep brain setting. */
+export function hybridLabel(setting: 'pcc' | 'qwen'): string { return setting === 'pcc' ? 'Apple Intelligence + private cloud' : 'Qwen + Apple Intelligence'; }
+/** LocAI's own reason text (never her words) in the brain's terms: "Qwen" names the deep seat in reasons written before
+ *  the brain was known; on a turn the private cloud or Apple on device answered it is shown as that brain. Pure. */
+export function reasonInBrainTerms(reason: string, route: { deepBrain?: unknown } | null | undefined): string {
+  const b = deepBrainOf(route);
+  if (b === 'qwen' || !reason) return reason;
+  const name = DEEP_BRAIN_SENTENCE[b];
+  return reason.replace(/(^|[.:;]\s+)Qwen\b/g, (_m, lead: string) => `${lead}${name[0]!.toUpperCase()}${name.slice(1)}`).replace(/\bQwen\b/g, name);
+}
+/** The request id prefix and runtime a deep-seat receipt names. */
+export function deepReceiptRuntime(pcc: boolean): { prefix: string; runtime: string; runtimeVersion: string } {
+  return pcc ? { prefix: 'pcc', runtime: 'fm-serve', runtimeVersion: 'macos-27' } : { prefix: 'qwen', runtime: 'mlx-vlm', runtimeVersion: '0.7.8' };
+}

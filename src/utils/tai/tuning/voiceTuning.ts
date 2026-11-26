@@ -39,8 +39,9 @@ export const VOICE_TUNING_CONTROLS: readonly VoiceTuningControl[] = [
   { key: 'startThresholdMilli', group: 'threshold', label: 'Starting threshold', unit: 'milli', min: 4, max: 40, default: 20, step: 1, integer: false, recommended: [12, 25],
     description: 'Used until LocAI Voice has measured your speaking level (about half a second of your speech outside TIA’s replies).',
     hint: 'Lower it if your microphone is quiet and TIA cannot be interrupted early in a session.' },
-  { key: 'minimumThresholdMilli', group: 'threshold', label: 'Lowest threshold', unit: 'milli', min: 2, max: 20, default: 6, step: 0.5, integer: false, recommended: [4, 8],
-    description: 'The lowest the threshold may go, however quiet your measured voice.',
+  // v6.8.8.2 Gate F (F2): 2 (was 6). The floor that keeps her own voice out is now her measured echo × 1.5 (BargeIn.swift echoFloor).
+  { key: 'minimumThresholdMilli', group: 'threshold', label: 'Lowest threshold', unit: 'milli', min: 1, max: 20, default: 2, step: 0.5, integer: false, recommended: [2, 6],
+    description: 'The lowest the threshold may go, however quiet your measured voice. Her own voice is kept out by its measured echo level, which the threshold never goes below.',
     hint: 'Only for a genuinely quiet microphone. It can never exceed the starting threshold.' },
   { key: 'partialTurnDelayMs', group: 'turns', label: 'Partial-turn completion delay', unit: 'ms', min: 800, max: 4000, default: 1600, step: 100, integer: true, recommended: [1200, 2200],
     description: 'How long TIA waits after the last provisional words before treating your turn as finished.',

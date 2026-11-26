@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
-import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
+import { CONTINUES_TOPIC_FIELD, continuesTopicOf, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
 
@@ -49,11 +49,14 @@ export function decideParts(result: Record<string, unknown>): DecideParts | unde
 export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string, hub?: { fact: string; jobs: boolean }, exchange?: DecisionExchange | null) => Promise<DecideResult>;
 
 /** The schema and instructions one decision is asked with. Pure (tested): without the desk and the Hub, exactly the base ones. */
-export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }, lessons?: string | null): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
+/** `exchange` (v6.8.8.2 Gate F, F1): the decision is given the exchange the message continues; the schema then gains
+ *  `continues_topic` (last). Without one the schema is exactly as before. */
+export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }, lessons?: string | null, exchange = false): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
   // v6.8.8.2 D7: the sleep pass's learned-lessons slice (examples from Ty's own turns, capped) follows the instructions.
   const base = `${deskFact ? deskRouterInstructions(deskFact) : ROUTER_INSTRUCTIONS}${lessons ? `\n${lessons}` : ''}`;
-  if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs }) };
-  return { instructions: base, schema: deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA };
+  const topic = (s: { name: string; fields: readonly unknown[] }) => (exchange ? { name: s.name, fields: [...s.fields, CONTINUES_TOPIC_FIELD] } : s);
+  if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: topic(hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs })) };
+  return { instructions: base, schema: topic(deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA) };
 }
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
@@ -64,7 +67,7 @@ export const appleDecide: Decide = async (prompt, signal, deskFact, hub, exchang
   try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
   const asked = Date.now();
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; schemaValid?: boolean } & Record<string, unknown>>('senses', 'appleModel', 'decide',
-    { prompt: decisionPrompt(prompt, exchange), ...decisionRequest(deskFact, hub, learnedNow().lessons?.text ?? null), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
+    { prompt: decisionPrompt(prompt, exchange), ...decisionRequest(deskFact, hub, learnedNow().lessons?.text ?? null, !!exchange), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
   const parts = decideParts(result), roundTripMs = Math.max(0, Date.now() - asked);
   return { values: result.values, ms: result.ms, ...(parts ? { parts } : {}), roundTripMs };
 };
@@ -167,7 +170,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
       record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION, lessonsRev: learnedNow().lessons?.rev ?? 0,   // v6.8.8.2 D7
         inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
-        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null,
+        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null, ...(out.continuesTopic !== undefined ? { continuesTopic: out.continuesTopic } : {}),
           ...(out.workSize ? { workSize: out.workSize, hubRequest: out.hubRequest ?? 'none' } : {}) },
         schemaValid: out.schemaValid ?? null, refusal: out.refusal ?? false, timings: { routeMs: out.routeMs, ...extra }, outcome: null });
       return out;
@@ -215,7 +218,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(state.exchange && continuesTopicOf(d.value.values) !== undefined ? { continuesTopic: continuesTopicOf(d.value.values) } : {}), schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
       { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }

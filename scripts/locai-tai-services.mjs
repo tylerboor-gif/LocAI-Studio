@@ -283,7 +283,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     idleWork: () => standing.prefs.load().idleWork !== false, autoTick: envValue('LOCAI_TAI_SLEEP_TICK') !== 'off',
     // v6.8.8.2 D5–D7: pins (owner pins win), and the routing set the replay guards with (never a source of lessons).
     rules: () => telemetryStore().rules({ changes: false }), setPin: (intent, pin, reason) => telemetryStore().setPin(intent, pin, reason, 'sleep'),
-    routingSet: () => { try { return JSON.parse(readFileSync(join(selfRoot, 'scripts', 'tai-native', 'evals', 'datasets', 'routing-accuracy.json'), 'utf8')); } catch { return null; } } });
+    routingSet: () => { try { return JSON.parse(readFileSync(join(selfRoot, 'scripts', 'tai-native', 'evals', 'datasets', 'routing-accuracy.json'), 'utf8')); } catch { return null; } },
+    /* v6.8.8.2 Gate S (S3): Apple's private cloud writes while she sleeps (fm serve's own client, purpose `sleep`), when it
+       is running and Apple's quota is below the limit; the sleep pass counts its calls (PCC_CALLS_PER_NIGHT). */
+    pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false; }, quota: () => pcc.readAppleQuota(),
+      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }) } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });

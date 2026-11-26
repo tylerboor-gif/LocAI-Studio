@@ -22,6 +22,9 @@ public struct EvalConfig: Sendable {
     /// v6.8.8.2 B10: the deep seat's own turn note and owner label, put in front of the subject's final user message, so
     /// the private cloud is checked with exactly what the deep seat sends (with `instructions` = the deep seat's system).
     public var pccPrefix: String? = nil
+    /// v6.8.8.2 Gate F (F1.4): the deep web turn's note (with LocAI's web instruction as its host read) and the owner label,
+    /// so web-faithfulness asks the private cloud as a deep web turn does: note, the pages as data, then the question.
+    public var pccWebNote: (note: String, owner: String)? = nil
     public static func fromEnvironment() -> EvalConfig {
         let e = ProcessInfo.processInfo.environment
         let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -32,6 +35,8 @@ public struct EvalConfig: Sendable {
         if let p = e["LOCAI_EVALS_PCC_URL"], let u = URL(string: p) { c.pccURL = u }
         c.appleLight = e["LOCAI_EVALS_APPLE_LIGHT_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
         c.pccPrefix = e["LOCAI_EVALS_PCC_PREFIX_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
+        if let path = e["LOCAI_EVALS_PCC_WEB_NOTE_FILE"], let d = FileManager.default.contents(atPath: path),
+           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let n = o["note"] as? String, let w = o["owner"] as? String, !n.isEmpty { c.pccWebNote = (n, w) }
         return c
     }
     /// True when the launcher asked for this skill (a bare `swift test` runs nothing and passes).
@@ -113,6 +118,10 @@ public func makeSubject(_ id: String, qwenURL: URL, pccURL: URL = URL(string: "h
     default: throw EvalError.subject("Unknown subject \(id)")
     }
 }
+/// v6.8.8.2 Gate F (F1.4): the private cloud with no prefix of its own (the web case builds its final message whole).
+public func makeSubjectForWeb(_ c: EvalConfig) -> QwenSubject {
+    QwenSubject(url: c.pccURL, id: "pcc", label: "Apple's private cloud", extra: ["model": "pcc", "purpose": "checkup"], prefix: nil)
+}
 
 func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
 
@@ -184,6 +193,21 @@ public struct QwenSubject: EvalSubject {
         var messages: [[String: String]] = [["role": "system", "content": instructions]]
         for (i, t) in turns.enumerated() { messages.append(["role": "user", "content": t]); messages.append(["role": "assistant", "content": i % 2 == 0 ? "Okay." : "Noted."]) }
         messages.append(["role": "user", "content": (prefix ?? "") + prompt])
+        return try await send(messages)
+    }
+    /// v6.8.8.2 Gate F (F1.4): a conversation as a deep turn sends it: the earlier turns as real user and assistant messages
+    /// (`history`: role "user" or "assistant", text), then the final user message with the turn note in front.
+    public func answer(_ prompt: String, instructions: String, history: [(role: String, text: String)]) async throws -> Answer {
+        var messages: [[String: String]] = [["role": "system", "content": instructions]]
+        for h in history { messages.append(["role": h.role == "assistant" ? "assistant" : "user", "content": h.text]) }
+        messages.append(["role": "user", "content": (prefix ?? "") + prompt])
+        return try await send(messages)
+    }
+    /// v6.8.8.2 Gate F (F1.4): a final user message sent whole (the caller built its note and owner label).
+    public func answerWhole(_ content: String, instructions: String) async throws -> Answer {
+        return try await send([["role": "system", "content": instructions], ["role": "user", "content": content]])
+    }
+    func send(_ messages: [[String: String]]) async throws -> Answer {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("locai-app", forHTTPHeaderField: "x-locai-client")

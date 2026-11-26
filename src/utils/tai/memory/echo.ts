@@ -81,6 +81,14 @@ export function allWordsHers(userText: string, replyText: string | null | undefi
   const m = echoMeasure(userText, replyText);
   return m.userWords > 0 && m.shared === m.userWords;
 }
+/** v6.8.8.2 Gate F (F2): the heard turn's words are exactly the words her reply ended with (her last word, or her last few,
+ *  number tokens set aside). A reverberant tail of her playback ("here." for her "…right here.") is this. Words alone
+ *  never decide: the voice side asks when its sound happened (appleSpeechAdapter.ts judgeHerTurn, rule `tail-words`). */
+export function endsHerReply(userText: string, replyText: string | null | undefined): boolean {
+  if (!replyText) return false;
+  const u = heardWords(userText).words, r = echoWords(replyText).filter(w => !isNumberToken(w));
+  return u.length > 0 && u.length < ECHO_MIN_WORDS && u.length <= r.length && u.every((w, i) => w === r[r.length - u.length + i]);
+}
 /** How much of the user turn is her reply heard back (0–1): LCS of the word sequences over the user turn's word count. */
 export const echoSimilarity = (userText: string, replyText: string | null | undefined): number => echoMeasure(userText, replyText).similarity;
 

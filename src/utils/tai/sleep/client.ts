@@ -11,13 +11,17 @@ export type SleepWhy = 'paused' | 'idle-work-off' | 'conversation' | 'memory-cri
 export interface SleepStatus {
   state: 'running' | 'paused' | 'off' | 'resumable' | 'idle'; paused: boolean; idleWork: boolean; mayRunNow: boolean; why: SleepWhy;
   lastRunAt: number | null; lastFinishedAt: number | null;
-  lastPass: { passId: string; steps: number; changes: number; undone: number } | null;
+  /** v6.8.8.2 Gate S (S4): what the pass looked at, its candidates, how many were kept and dropped, which brains dreamt, and
+   *  the friction it saw that nothing in sleep's reach can change (absent on passes finished before Gate S). */
+  lastPass: { passId: string; steps: number; changes: number; undone: number; looked?: { turns: number; memories: number }; candidates?: number; kept?: number; dropped?: number; brains?: string; seen?: Record<string, number> } | null;
   open: { passId: string; steps: number; done: number } | null;
   lastYield: { at: number; why: string } | null; unseen: number; noteDue: boolean;
   window: { startHour: number; endHour: number; quietMinutes: number; everyHours: number };
 }
 export interface SleepChange {
-  id: string; at: number; passId: string; stepId: string; step: string; kind: 'memory-retire' | 'memory-demote' | 'routing-pin' | 'decision-lesson' | 'note-rewrite';
+  id: string; at: number; passId: string; stepId: string; step: string; kind: 'memory-retire' | 'memory-demote' | 'memory-rewrite' | 'routing-pin' | 'decision-lesson' | 'note-rewrite';
+  /** v6.8.8.2 Gate S (S3): who proposed the change and who judged it. */
+  brains?: { proposed: 'rules' | 'afm' | 'pcc'; judged: 'rules' | 'afm' };
   memoryId?: string; keptId?: string | null; reason: string; text: string | null; evidence?: Record<string, unknown>; undoneAt?: number; undoneBy?: string;
   /** v6.8.8.2 D5–D7: a learned pin or lesson: its intent, the lesson, the replay's scores, and why the watchdog undid it. */
   intent?: string; pin?: string; lesson?: { id: string; text: string; fields: Record<string, unknown> }; undoneWhy?: string; proven?: boolean;
@@ -44,10 +48,20 @@ const WHY_WORDS: Record<string, string> = {
 };
 const ago = (t: number, now: number) => { const m = Math.round((now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 
-/** Health › "Sleep: last ran …, steps done, changes made". */
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Health › "Sleep: last ran …". v6.8.8.2 Gate S (S4): what the pass looked at, its candidates and what it kept, and which
+ *  brains dreamt: "Last ran 19 min ago · looked at 38 turns and 52 memories · 2 candidates, 1 kept · on-device + private
+ *  cloud". A pass finished before Gate S says its steps and changes, as before. */
 export function sleepLine(s: SleepStatus | null, now = Date.now()): string {
   if (!s) return 'Sleep: not read yet.';
   if (s.state === 'running') return `Sleep: running now${s.open ? ` (${s.open.done} of ${s.open.steps} steps)` : ''}.`;
+  const p = s.lastPass;
+  if (p && s.lastFinishedAt && p.looked && Number.isFinite(p.candidates)) {
+    const open = s.open ? ` · ${s.open.done} of ${s.open.steps} steps done; it carries on later` : '';
+    const why = s.paused ? ' · paused by you' : !s.idleWork ? ` · off: ${WHY_WORDS['idle-work-off']}` : '';
+    const changed = p.changes ? ` · ${plural(p.changes, 'change')}${p.undone ? ` (${p.undone} undone)` : ''}` : '';
+    return `Last ran ${ago(s.lastFinishedAt, now)} · looked at ${plural(p.looked.turns, 'turn')} and ${plural(p.looked.memories, 'memory', 'memories')} · ${plural(p.candidates!, 'candidate')}, ${p.kept ?? 0} kept${changed}${p.brains ? ` · ${p.brains}` : ''}${open}${why}`;
+  }
   const last = s.lastPass && s.lastFinishedAt ? `last ran ${ago(s.lastFinishedAt, now)}, ${s.lastPass.steps} step${s.lastPass.steps === 1 ? '' : 's'}, ${s.lastPass.changes} change${s.lastPass.changes === 1 ? '' : 's'}${s.lastPass.undone ? ` (${s.lastPass.undone} undone)` : ''}` : 'has not run yet';
   const open = s.open ? ` · ${s.open.done} of ${s.open.steps} steps done; it carries on later` : '';
   const why = s.paused ? ' · paused by you' : !s.idleWork ? ` · off: ${WHY_WORDS['idle-work-off']}` : !s.mayRunNow ? ` · ${WHY_WORDS[s.why] ?? s.why}` : '';

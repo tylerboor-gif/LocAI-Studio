@@ -62,6 +62,8 @@ import { MAX_SHAPE_BYTES, plyHeader, sendShape } from '../tai-store/objects.mjs'
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
+/** v6.8.8.2 Gate F (F3.2): frames a warmed camera capture lets pass, keeping the last (about 0.4 s at LocAI's frame cap). */
+export const LOOK_WARM_FRAMES = 5;
 /** v6.8.8.1 Gate A: a scan input's exchange file name, as LocAI Senses writes it (scanInputs). Nothing else is handed on. */
 export const SCAN_INPUT = /^scan-[0-9a-f]{18}-(in|mask)\.png$/;
 /** v6.8.7.3 D6: the one Desk Lab preview file LocAI Senses overwrites in the exchange directory (fallback only). */
@@ -622,7 +624,9 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (ac.signal.aborted) return true;
       if (!vision.ready) { json(409, { error: vision.reason, code: 'vision-not-ready' }); return true; }
       const args = source === 'camera'
-        ? { source, ...(typeof body?.deviceId === 'string' && body.deviceId.length <= 200 ? { deviceId: body.deviceId } : {}) }
+        // v6.8.8.2 Gate F (F3.2): `warm` (a second capture after an empty frame) lets the camera deliver LOOK_WARM_FRAMES frames
+        // and keeps the last; the first frames after a camera opens are often dark.
+        ? { source, ...(typeof body?.deviceId === 'string' && body.deviceId.length <= 200 ? { deviceId: body.deviceId } : {}), ...(body?.warm === true ? { warmFrames: LOOK_WARM_FRAMES } : {}) }
         : { source, target: String(body?.target ?? '').slice(0, 40) };
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       // As /invoke does: start LocAI Senses first, so its camera policy is known before the ledger decides.

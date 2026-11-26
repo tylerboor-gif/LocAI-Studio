@@ -78,7 +78,7 @@ proves({ ...C, id: 'v6882.f2.words_already_in_the_answered_turn_are_no_turn_of_t
 
 /* ── router v5: the `request` field ── */
 proves({ ...C, id: 'v6882.router5.the_decision_carries_request_after_about_ty', sourceRef: 'router/intents.ts ROUTER_SCHEMA / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 6);   // v6.8.8.2 E3: the request field gained `save`
+  assert.equal(ROUTER_VERSION, 7);   // v6.8.8.2 E3: the request field gained `save`
   const names = ROUTER_SCHEMA.fields.map(f => f.name);
   assert.equal(names.indexOf('request'), names.indexOf('about_ty') + 1, 'request follows about_ty');
   assert.deepEqual([...REQUEST_FIELD.choices], [...REQUESTS]);

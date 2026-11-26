@@ -43,7 +43,7 @@ import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent } from '../router/router';
-import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
+import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, sameLine, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
@@ -73,6 +73,8 @@ export interface RouteDecision {
   /** v6.8.8.2 (router v5): what Ty asked of her besides an answer: a hold (no answer), think harder (the deep seat),
    *  Qwen by name, or what's waiting (the drawer). */
   request?: import('../router/intents').TurnRequest;
+  /** v6.8.8.2 Gate F (F1, router v7): the decision's continues_topic, asked only when it was given an exchange. */
+  continuesTopic?: boolean;
   schemaValid?: boolean;
   refusal?: boolean;
   /** v6.8.7.3 D1: the arrangement in force on macOS 27, and whether the decision arrived after Apple's words were released.
@@ -173,7 +175,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** v6.8.7.5 Gate 8: the Hub as the turn sees it (default: the one the app registered, controls/seam.ts; none: no Hub). */
   hub?: HubSense | null;
   /** v6.8.8.2 E3: the "save this" flow (default save/saveThis.ts; null: off, tests). */
-  save?: SaveThis | null }): HybridBrain {
+  save?: SaveThis | null;
+  /** v6.8.8.2 Gate F (F4): this brain's name as the Deep brain setting reads now (brains/deepBrainNames.ts hybridLabel). */
+  label?: () => string }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
@@ -194,7 +198,20 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   let turnSaid = '', lastExchange: DecisionExchange | null = null;
   // v6.8.8 U3 (item 7): the turn whose reply was answered from a desk look, and the last turn that reached this brain.
   let deskLookTurn: string | null = null, lastTurn: string | null = null;
-  const settle = (by: AnsweredBy, reply: string) => { lastAnsweredBy = by; lastWasClarifying = clarifyingReply(reply); lastExchange = boundedExchange(turnSaid, reply); return reply; };
+  /* v6.8.8.2 Gate F (F1, F6). Her offer of a web lookup, read from the turn's own state, never from her words: on Ty's turn a
+     seat asked for the web (Apple's typed hand-up, the deep seat's sentinel, or the decision's fresh call), no lookup
+     answered it, and her reply asked him something (by its form, endsAsking). `subject`: his own question on that turn.
+     It is open only on his very next turn (the turn before that one is the turn it was made on). */
+  let pendingOffer: { subject: string; seat: 'apple' | 'deep'; turnId: string } | null = null;
+  // This turn's state for settle(): a seat's unmet call for the web, the turn's id and route, her previous line.
+  let turnWeb: { subject: string; seat: 'apple' | 'deep' } | null = null, turnIdNow: string | undefined, turnRoute: ((r: import('../sessionProtocol').TaiTurnRoute) => void) | undefined, turnPrevLine = '';
+  const settle = (by: AnsweredBy, reply: string) => {
+    lastAnsweredBy = by; lastWasClarifying = clarifyingReply(reply); lastExchange = boundedExchange(turnSaid, reply);
+    if (reply && turnPrevLine && sameLine(reply, turnPrevLine)) turnRoute?.({ repeatedOwnLine: true });   // F6
+    pendingOffer = turnWeb && turnIdNow && endsAsking(reply) ? { ...turnWeb, turnId: turnIdNow } : null;
+    if (pendingOffer) turnRoute?.({ offer: { seat: pendingOffer.seat, subject: pendingOffer.subject } });
+    return reply;
+  };
   /* v6.8.7.4 D1.4: the typed decision may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
      Only for a turn that would wait on it (v6.8.8 U2: the same rule as the turn itself, above). It reads; it answers
      nothing. It is asked with the desk's and the Hub's facts as they are at that moment, and the turn adopts it only when
@@ -237,7 +254,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   });
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
-    source: 'qwen-apple', label: 'Qwen + Apple Intelligence', streaming: true,
+    source: 'qwen-apple', get label() { return opts.label?.() ?? 'Qwen + Apple Intelligence'; }, streaming: true,   // v6.8.8.2 Gate F (F4): the host names the deep brain
     get model() { return qwen.model; },
     get appleReady() { return appleReady; },
     async availability() { return qwen.availability ? qwen.availability() : { available: true }; },
@@ -253,6 +270,18 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // joined sentence. Cause: the new words alone ("…that came out this week") read as a remark and went to the light lane.
       const text = context.continues?.joined ?? said, continuing = !!context.continues;
       turnSaid = text;
+      // v6.8.8.2 Gate F (F1, F6): this turn's state for settle(), and the offer she made on his turn before, if any.
+      turnWeb = null; turnIdNow = context.currentTurnId; turnRoute = context.onRoute;
+      const priorReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant' && t.id !== context.currentTurnId);
+      turnPrevLine = priorReply ? deliveredText(priorReply) : '';
+      const hisTurnBefore = [...(context.history ?? [])].reverse().find(t => t.role === 'user' && t.id !== context.currentTurnId);
+      const offerOpen = pendingOffer && hisTurnBefore?.id === pendingOffer.turnId ? pendingOffer : null;
+      // His reply to her offer, not a request by itself ("Sure.", "Yes, please"): the lookup asks the offered subject.
+      const yesShaped = !!offerOpen && !completeRequest(text);
+      /** What this turn is about, in his own words: the turn's words when they are a request, the offered subject when they
+       *  answer her offer, else his last request before (at most two turns back), else the turn's words. */
+      const askedSubject = (): string => (completeRequest(text) ? text : offerOpen ? offerOpen.subject
+        : [...(context.history ?? [])].reverse().filter(t => t.role === 'user' && t.id !== context.currentTurnId).slice(0, 2).map(t => deliveredText(t)).find(t => completeRequest(t)) ?? text).slice(0, 300);
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
       // v6.8.5.2: so does the answer to "Screen or camera?" (the Qwen responder owns that host question).
@@ -383,7 +412,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          can see it is his answer. */
       const before = exchangeBefore(context.history ?? [], context.currentTurnId);
       const answersHer = active && !!before && endsAsking(before.reply);
-      const exchange = followUp || answersHer ? before : null;
+      // v6.8.8.2 Gate F (F1): a turn right after a web answer is judged with that exchange too (continues_topic decides
+      // whether its pages are reused).
+      const afterWeb = active && !!before && !!context.webFollowUp;
+      const exchange = followUp || answersHer || afterWeb ? before : null;
       // A speculative Apple answer is adopted only when the decision (or the hold running out) says Apple; Qwen's head
       // start (v6.8.7.4 D1.1) only when the decision is plainly Qwen's. Until then nothing of either is shown or spoken.
       let speculative: SpeculativeApple | null = null, head: SpeculativeQwen | null = null;
@@ -686,11 +718,36 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         webAsked = true;
         let told: FreshLookupOutcome | null = null;
         dropHead();   // Gate T corrective (item 8): never a held head start while the lookup's answer is written
-        const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true, handUp: by }, o => { told = o; }));
+        // v6.8.8.2 Gate F (F1): a seat's hand-up on his reply to her offer is his yes, read by that seat: the offered subject.
+        const offered = yesShaped && offerOpen ? { subject: offerOpen.subject, seat: offerOpen.seat } : undefined;
+        const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true, handUp: by, ...(offered ? { offered } : {}) }, o => { told = o; }));
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         handUpFact(by, web != null ? 'answered' : 'none');
+        if (offered) context.onRoute?.({ offerAccepted: { seat: offered.seat, ran: web != null, by: 'hand-up' } } as import('../sessionProtocol').TaiTurnRoute);
+        if (web == null && lookupOutcome !== 'asked-first') turnWeb = { seat: by === 'apple' ? 'apple' : 'deep', subject: askedSubject() };
         return web;
       };
+      /* v6.8.8.2 Gate F (F1, Ty's tai-mwwut7lo-6nmjpy). His yes to her offer, read by the typed decision: his reply on the
+         turn after she offered (not a request by itself) and the decision says it stays on that subject (continues_topic).
+         The lookup asks the offered subject, and its bridge line names it. Cause: after her offer Ty said "Sure." and the
+         lookup searched "sure", because the query came from his reply. Ty's ruling (Q6): his yes counts whatever the
+         decision's fresh call says (the F4 exception now covers an accepted offer from either seat). */
+      if (yesShaped && offerOpen && canLookUp && decision.tier === 'apple-model' && decision.continuesTopic === true) {
+        spec?.drop(); dropHead();
+        webAsked = true;
+        let told: FreshLookupOutcome | null = null;
+        const web = await timedWait(id, 'web-lookup', context.freshLookup!({ needsFreshInformation: true, offered: { subject: offerOpen.subject, seat: offerOpen.seat } }, o => { told = o; }));
+        lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
+        context.onRoute?.({ offerAccepted: { seat: offerOpen.seat, ran: web != null, by: 'decision' } } as import('../sessionProtocol').TaiTurnRoute);
+        if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
+      }
+      /* v6.8.8.2 Gate F (F1): the pages read for the answer before are reused only when the typed decision says this turn
+         continues that topic; otherwise the turn is a fresh one and gets its own lookup when it needs one (below). */
+      if (context.webFollowUp && !webAsked && !context.hostRead && decision.tier === 'apple-model' && decision.continuesTopic === true) {
+        dropHead();
+        const f = await context.webFollowUp();
+        if (f != null) { spec?.drop(); dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, f); }
+      }
       if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead) {
         /* v6.8.8 Gate T corrective (item 8). Ty's 11-22 turn "What can you tell me about the latest ChatGPT models?":
            the decision asked for fresh information, two pages were read, the reply was only "Looking that up." and no
@@ -706,6 +763,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const web = await timedWait(id, 'web-lookup', context.freshLookup(decision, o => { told = o; }));
         lookupOutcome = told ?? (web != null ? 'answered' : 'no-report');
         if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
+        if (lookupOutcome !== 'asked-first') turnWeb = { seat: decision.answer === 'apple' ? 'apple' : 'deep', subject: askedSubject() };   // F1: an offer, if her reply asks
       }
       if (context.cloudAuto && !adopt && decision.intent !== 'look' && !ownThings) {   // a turn with a picture never goes up; nor one only Ty can answer (Gate A2: about_ty)
         const cloud = await timedWait(id, 'private-cloud', context.cloudAuto(decision, 'route'));
@@ -788,7 +846,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           // lacks the facts (and the way "go ahead" after her offer reaches the web, P1a and the v6.8.8 close F2).
           appleWantsWeb = !simple && r.caught.kind === 'current-facts';
           // v6.8.8 P1a (item 2): the current-facts reason is set below, once the lookup has run, from what it did.
-          escalationReason = simple ? 'Apple replied to a simple turn with a hand-up word (it was not offered one); it was not shown or spoken, and Qwen answered.'
+          escalationReason = simple && r.caught.kind !== 'repeat' ? 'Apple replied to a simple turn with a hand-up word (it was not offered one); it was not shown or spoken, and Qwen answered.'
             : r.caught.kind === 'sentinel' ? 'Apple handed this question up (it needs more than a short answer); Qwen answered.'
             : appleWantsWeb ? undefined
             : `Apple's reply was not an answer (it ${r.caught.reason}); it was not shown or spoken, and Qwen answered.`;
@@ -796,7 +854,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         } catch (e) {
           if (context.signal?.aborted) throw e;
           if (e instanceof AppleOverWindow) overWindow = e;   // nothing was sent to Apple's model
-          else if (e instanceof AppleGuardrailRefusal) escalationReason = 'Apple guardrail declined; Qwen answered.';
+          else if (e instanceof AppleGuardrailRefusal) { escalationReason = 'Apple guardrail declined; Qwen answered.'; context.onRoute?.({ guardrail: { by: 'apple' } } as import('../sessionProtocol').TaiTurnRoute); }   // Gate S (S2): on the record
           else if (e instanceof AppleUnavailable) { appleReady = false; escalationReason = `Apple became unavailable (${e.message}); Qwen answered.`; }
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
@@ -823,7 +881,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       if (taken) context.onRoute?.({ answeredBy: 'qwen', headStart: 'adopted' });
       // v6.8.8 U4: Qwen is given the typed hand-up only on a turn LocAI could still look up: never one with a picture, a
       // calendar or host read, or one whose lookup already came back empty. A head start carries what it was started with.
-      const qwenExit = taken ? taken.exit : canLookUp && !webAsked && !calendarAsk && !decidedNotFresh && decision.intent !== 'look' && decision.intent !== 'calendar';
+      // v6.8.8.2 Gate F (F1): his reply to her offer keeps the hand-up line however the decision's fresh call read it (Q6).
+      const qwenExit = taken ? taken.exit : canLookUp && !webAsked && !calendarAsk && (!decidedNotFresh || yesShaped) && decision.intent !== 'look' && decision.intent !== 'calendar';
       const qwenContext = taken ? null : withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
       const askQwen = (onText?: (d: string) => void): Promise<string> => taken ? taken.adopt(onText) : qwen.respond(text, { ...qwenContext!, ...(qwenExit ? { currentFactsExit: true } : {}), ...(onText ? { onText } : {}) });
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
@@ -840,8 +899,15 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          did before U4. That second ask happens only after a hand-up LocAI could not serve. */
       const qwenHandedUp = async (): Promise<string> => {
         context.onRoute?.({ answeredBy: by, nonAnswer: { by: 'qwen', kind: 'current-facts' } });
-        const web = decidedNotFresh ? null : await lookUpForHandUp('qwen');
-        if (decidedNotFresh) context.onRoute?.({ handUp: { by: 'qwen', why: 'current-facts', web: 'none' }, reason: 'The deep seat handed this up for the web, but the routing decision said it needs no fresh information: nothing was looked up, and it was asked again without the hand-up.' } as import('../sessionProtocol').TaiTurnRoute);
+        /* v6.8.8.2 Gate F (F1.3, Ty's ruling Q6): F4's refusal does not apply to his yes to her offer, from either seat:
+           "Want me to search the web for…? Yes, please." then the sentinel, and F4 refused it because the decision said not
+           fresh. Now his reply to her offer is looked up (the offered subject). */
+        const refused = decidedNotFresh && !yesShaped;
+        const web = refused ? null : await lookUpForHandUp('qwen');
+        if (refused) {
+          context.onRoute?.({ handUp: { by: 'qwen', why: 'current-facts', web: 'none' }, deepDeclined: { why: 'hand-up-refused' }, reason: 'The deep seat handed this up for the web, but the routing decision said it needs no fresh information: nothing was looked up, and it was asked again without the hand-up.' } as import('../sessionProtocol').TaiTurnRoute);
+          turnWeb = { seat: 'deep', subject: askedSubject() };
+        }
         if (web != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) }); return settle(by, web); }
         const again = qwenContext ?? withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
         const out = await qwen.respond(text, again);
@@ -864,6 +930,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           return settle('cloud', cloud);
         }
         context.onText?.(held);   // it could not go up: Qwen's answer stands
+        if (!webAsked) context.onRoute?.({ deepDeclined: { why: 'non-answer' } } as import('../sessionProtocol').TaiTurnRoute);   // F6
         answeredByQwen();
         return settle(by, held);
       }
@@ -919,7 +986,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     if (outer?.aborted) ac.abort(); else outer?.addEventListener('abort', onAbort, { once: true });
     const routes: import('../sessionProtocol').TaiTurnRoute[] = [];
     const emit = sink?.emit ?? ((d: string) => context.onText?.(d));
-    const gate = createReplyGate({ question: text, sentinel: true, currentFacts: true, ...(o.only ? { only: o.only } : {}), previousWasClarifying: lastWasClarifying, emit });
+    // v6.8.8.2 Gate F (F1.5): her previous line word for word is caught (`repeat`), never shown or spoken.
+    const gate = createReplyGate({ question: text, sentinel: true, currentFacts: true, ...(o.only ? { only: o.only } : {}), previousWasClarifying: lastWasClarifying, ...(turnPrevLine ? { previousLine: turnPrevLine } : {}), emit });
     try {
       const out = await apple.respond(text, { ...context, signal: ac.signal, cloudAuto: undefined, ...(o.exitLine === false ? {} : { appleExit: true }), onRoute: r => { routes.push(r); },
         ...(context.onText ? { onText: (d: string) => { gate.push(d); if (gate.caught) ac.abort(); } } : {}) });

@@ -147,7 +147,9 @@ export function turnFacts(r, p) {
   const route = r?.route ?? {}, by = r?.answeredBy ?? null, m = {};
   m[`${p}Found`] = !!r;
   if (!r) return m;
-  m[`${p}ByApple`] = by === 'apple'; m[`${p}ByQwen`] = by === 'qwen'; m[`${p}ByAppleThenQwen`] = by === 'apple-then-qwen'; m[`${p}ByLocai`] = by === 'none';   // none of the four: the private cloud
+  // v6.8.8.2 Gate F (F4): answeredBy 'qwen' is the deep seat; which brain sat in it is route.deepBrain (brains/deepBrainNames.ts).
+  const deep = route.deepBrain === 'pcc' || route.deepBrain === 'apple' ? route.deepBrain : 'qwen';
+  m[`${p}ByApple`] = by === 'apple'; m[`${p}ByQwen`] = by === 'qwen' && deep === 'qwen'; m[`${p}ByPrivateCloud`] = by === 'qwen' && deep === 'pcc'; m[`${p}ByAppleOnDeviceDeep`] = by === 'qwen' && deep === 'apple'; m[`${p}ByAppleThenQwen`] = by === 'apple-then-qwen'; m[`${p}ByLocai`] = by === 'none';   // none of the four: the private cloud
   // The rule: LocAI's light lane, its follow-up rule, another rule of LocAI's, or the typed decision.
   m[`${p}RuleLight`] = route.tier === 'rules' && route.path === 'light';
   m[`${p}RuleFollowUp`] = route.tier === 'rules' && route.preScreen === 'follow-up';

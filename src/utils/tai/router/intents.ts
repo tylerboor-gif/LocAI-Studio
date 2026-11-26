@@ -11,7 +11,10 @@ import { PERSONA_RECORD } from '../personaRecord';
    carry version 5. */
 /* v6.8.8.2 Gate E (E3, 11-25, late): version 6. The request field gains one choice, `save` (Ty asks her to save this
    conversation, notes, a plan or a write-up). Both routing datasets carry version 6. */
-export const ROUTER_VERSION = 6;
+/* v6.8.8.2 Gate F (F1, Ty's tai-mwwut7lo-6nmjpy): version 7. A decision asked with the exchange it continues gains one
+   boolean, `continues_topic` (CONTINUES_TOPIC_FIELD, below); every other decision's schema and instructions are unchanged.
+   Both routing datasets carry version 7. */
+export const ROUTER_VERSION = 7;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -37,6 +40,17 @@ export const REQUEST_FIELD = Object.freeze({ name: 'request', kind: 'enum', choi
   description: `What Ty asks of ${PERSONA_RECORD.spokenName} besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up. none: anything else; almost always none.` } as const);
 /** The decision's `request` field: one of its choices, or none for anything else (an older decision has none). */
 export function requestOf(values: unknown): TurnRequest { const v = (values as Record<string, unknown> | null)?.request; return (REQUESTS as readonly unknown[]).includes(v) ? v as TurnRequest : 'none'; }
+
+/* v6.8.8.2 Gate F (F1). Cause (Ty's tai-mwwut7lo-6nmjpy, "Is the Shure SM7B a good microphone…" after the Steelers
+   answer): webLookup.ts followUp() treated any question within FOLLOW_UP_MS of a web answer as a follow-up whenever
+   re-ranking found a passage, so the mic question was answered from the Steelers pages. Whether a turn continues the last
+   topic is now the typed decision's call: one boolean, asked only when the decision is given the exchange the message
+   continues (after a deep-seat reply, a reply of hers that asked him something, or a web answer). It also reads his
+   answer to her offer: yes stays on the subject, no turns away from it. Measured by c1-decide (part `continues-topic`). */
+export const CONTINUES_TOPIC_FIELD = Object.freeze({ name: 'continues_topic', kind: 'boolean',
+  description: `True if the message stays on the subject of the exchange before it: a follow-up about that subject, or Ty saying yes to what ${PERSONA_RECORD.spokenName} offered or asked. False if it turns to a new subject, or says no to her offer.` } as const);
+/** The decision's `continues_topic` field: true or false when it was asked (a decision with an exchange), else undefined. */
+export function continuesTopicOf(values: unknown): boolean | undefined { const v = (values as Record<string, unknown> | null)?.continues_topic; return typeof v === 'boolean' ? v : undefined; }
 
 /** The runtime schema sent to Apple's model (DynamicGenerationSchema): no fractional ordinals, no invented choices. */
 /* v6.8.8 P1b (item 2): needs_fresh_information. Cause: the description named "current events, today, prices, weather or
@@ -143,7 +157,7 @@ export function hubFieldsOf(values: unknown): { workSize: 'reply' | 'job'; hubRe
 
 /** `about_ty` (Gate A2): Apple's schema-constrained output always carries it; a decision without it (a fixture, an older
  *  record) reads as not about Ty, which is the old behaviour of every escalation. */
-export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean; about_ty?: boolean; /** v6.8.8.2 */ request?: TurnRequest }
+export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean; about_ty?: boolean; /** v6.8.8.2 */ request?: TurnRequest; /** v6.8.8.2 Gate F: only with an exchange */ continues_topic?: boolean }
 
 /** Strict validation of a typed decision. Apple's schema-constrained output should always pass; a fixture or a
  *  future model that does not is caught here, never trusted. */
@@ -153,6 +167,7 @@ export function validateTypedRoute(v: unknown): { ok: true; value: TypedRoute } 
   for (const b of ['fast_lane_ok', 'needs_fresh_information', 'needs_frontier']) if (typeof o[b] !== 'boolean') problems.push(`${b} is not a boolean`);
   if (!(REASONING_DEPTHS as readonly string[]).includes(String(o.reasoning_depth))) problems.push(`reasoning_depth "${String(o.reasoning_depth)}" is not an ordinal level`);
   if (o.about_ty !== undefined && typeof o.about_ty !== 'boolean') problems.push('about_ty is not a boolean');
+  if (o.continues_topic !== undefined && typeof o.continues_topic !== 'boolean') problems.push('continues_topic is not a boolean');
   if (o.request !== undefined && !(REQUESTS as readonly unknown[]).includes(o.request)) problems.push(`request "${String(o.request)}" is not a choice`);
   return problems.length ? { ok: false, problems } : { ok: true, value: o as unknown as TypedRoute };
 }

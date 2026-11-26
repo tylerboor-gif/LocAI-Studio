@@ -26,6 +26,15 @@
 
 /** v6.8.7.1 Gate 4 (D5): the context packer's record of one model request (context/budget.ts packs it). Defined here so
  * this module stays a closed pure chain (v6.8.7.1.1); budget.ts imports these types from here. */
+import { deepLabelOf, reasonInBrainTerms } from './brains/deepBrainNames';
+/** v6.8.8.2 Gate F (F4): a route's own reason texts read in the brain that sat in the deep seat (LocAI's text, never hers). */
+const inBrainTerms = <R extends { reason?: string; escalationReason?: string; deepBrain?: unknown }>(r: R): R =>
+  r.deepBrain === 'pcc' || r.deepBrain === 'apple' ? { ...r, ...(r.reason ? { reason: reasonInBrainTerms(r.reason, r) } : {}), ...(r.escalationReason ? { escalationReason: reasonInBrainTerms(r.escalationReason, r) } : {}) } : r;
+/** v6.8.8.2 Gate F (F4): the hybrid mode's name as the Deep brain setting reads now; the host registers it (host.ts), so
+ *  components that may read only this module name the brain that answers. */
+let hybridName: () => string = () => 'Qwen + Apple Intelligence';
+export const hybridModeName = () => hybridName();
+export function setHybridModeName(f: () => string) { hybridName = f; }
 export type BudgetRoute = 'apple' | 'qwen';
 export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
 export interface SliceUse { tokens: number; budget: number }
@@ -86,8 +95,9 @@ export interface TaiLocalGenerationReceipt {
   workerHistory?: { turnIds: string[]; summaryRetained: boolean | null };
   requestId: string;
   modelId: string;
-  runtime: 'mlx-vlm';
-  runtimeVersion: '0.7.8';
+  /** v6.8.8.2 Gate F (F4): fm serve on a private-cloud turn (brains/deepBrainNames.ts), mlx-vlm on Qwen's. */
+  runtime: 'mlx-vlm' | 'fm-serve';
+  runtimeVersion: '0.7.8' | 'macos-27';
   configSha256: string;
   contextTokens: number;
   /** v6.8.5.2 (Gate C) — the sampling this request actually used, as the worker echoed it, and the TAI model
@@ -325,6 +335,24 @@ export interface TaiTurnRoute {
   request?: 'none' | 'hold' | 'deeper' | 'qwen' | 'waiting' | 'save';
   /** v6.8.8.2 R5: a guard set the request aside: a hold read on a turn that answers her own question or offer. */
   requestGuard?: 'answers-her-question';
+  /** v6.8.8.2 Gate F (F1, F6): the decision's continues_topic field as it came (asked only with an exchange). */
+  continuesTopic?: boolean;
+  /** v6.8.8.2 Gate F (F1, F6): she offered a web lookup on this turn: a seat asked for the web (Apple's hand-up, the deep
+   *  seat's sentinel, or the decision's fresh call), no lookup answered, and her reply asked him (by its form). `subject`:
+   *  his own question it is about (his words, as kept in the turn's prompt), `seat`: who offered. */
+  offer?: { seat: 'apple' | 'deep'; subject: string };
+  /** v6.8.8.2 Gate F (F1, F6): this turn read as his yes to the offer on the turn before (the decision's continues_topic, or
+   *  a seat's hand-up), and whether the lookup of the offered subject ran. */
+  offerAccepted?: { seat: 'apple' | 'deep'; ran: boolean; by: 'decision' | 'hand-up' };
+  /** v6.8.8.2 Gate F (F1, F6): the web lookup's query (his words) and where it came from: this turn's words, the offered
+   *  subject, or his earlier question (a reply that is not a request by itself); `followUp`: the pages already read. */
+  lookup?: { query: string; source: 'turn' | 'offer' | 'earlier-turn'; followUp: boolean };
+  /** v6.8.8.2 Gate F (F1, F6): the deep seat declined (a hand-up the decision refused, or a non-answer) and no lookup ran. */
+  deepDeclined?: { why: 'hand-up-refused' | 'non-answer' };
+  /** v6.8.8.2 Gate F (F1.5, F6): her reply was word for word her previous one. */
+  repeatedOwnLine?: true;
+  /** v6.8.8.2 Gate S (S2): Apple's guardrails declined to answer this turn (the deep seat answered it). */
+  guardrail?: { by: 'apple' };
   /** v6.8.8.2 D4: the handover note's list lines that fit this turn (sent), of how many. */
   noteFit?: { lines: number; kept: number };
   /** v6.8.8.2 R4: a sentence claiming a camera switch or a look's result was replaced: no look ran on the turn. */
@@ -363,7 +391,7 @@ export interface TaiTurnRoute {
   /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
    *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
   shadowDecision?: { firstWordsMs: number; decisionMs: number | null; arrivedBeforeFirstWords: boolean; wouldAnswer?: 'apple' | 'qwen' };
-  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' };
+  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' | 'repeat' };
   /** v6.8.8 U4: a model handed the turn up with the typed hand-up (it needs current or online facts), as codes: who,
    *  why, and what LocAI's lookup came to. `answered`: the lookup's answer is the turn's answer. `none`: web pages are
    *  off or nothing could be looked up, so the turn went on without the web. `not-offered`: this turn had no lookup. */
@@ -549,6 +577,8 @@ export type TaiSessionEvent =
   | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
   | { type: 'user.speech-started'; epoch: number; at: number }
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
+  /** v6.8.8.2 Gate F (F2): words shown as a partial turn were her own reply heard back; the partial leaves the screen. */
+  | { type: 'user.partial-withdrawn'; epoch: number; at: number; turnId: string }
   | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; revision?: boolean; voiceTiming?: TaiVoiceTiming; origin?: TaiImageReceipt['origin']; nativeAmbientAuthorized?: boolean }
   | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string; /** v6.8.6.3 Stage 3 U.5: owner-chosen words, e.g. "from iPhone" (never a device id). */ from?: string }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
@@ -656,6 +686,11 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
         : { id: e.turnId, role: 'user', source: e.source, recognizedOn: recognizedOn(e.source), text: e.text, status: 'partial', startedAt: e.at, updatedAt: e.at, revisions: 1 };
       return { ...s, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'transcribing', turns: bounded(existing ? s.turns.map(t => (t.id === e.turnId ? turn : t)) : [...s.turns, turn]) };
     }
+    case 'user.partial-withdrawn': {   // v6.8.8.2 Gate F (F2): an echo's partial never stays on screen as his words
+      const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
+      if (!existing || existing.status !== 'partial') return s;
+      return { ...s, turns: s.turns.filter(t => t.id !== e.turnId), ...(s.state === 'transcribing' ? { state: 'listening' as const } : {}) };
+    }
     case 'user.final': {
       const existing = s.turns.find(t => t.role === 'user' && t.id === e.turnId) as TaiUserTurnV1 | undefined;
       if (existing?.status === 'final') {
@@ -698,7 +733,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const answeredBy = e.route.answeredBy ?? a.route?.answeredBy;
       const inherited = answeredBy === 'cloud' ? [] : s.turns.slice(0, Math.max(0, at)).flatMap(t => [...(t.restrictedSources ?? []), ...(t.mailDerived ? ['mail' as const] : [])]);
       const restricted = [...new Set([...(a.restrictedSources ?? []), ...(e.route.restrictedSources ?? []), ...(e.route.mailDerived ? ['mail' as const] : []), ...inherited])];
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: { ...t.route, ...e.route }, ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: inBrainTerms({ ...t.route, ...e.route }), ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);
@@ -837,10 +872,12 @@ export function routeChip(route: TaiTurnRoute | undefined): string {
   const s = (ms: number | null | undefined) => (ms == null ? null : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
   const first = s(route.apple?.ttftMs);
   if (route.answeredBy === 'apple') return `${route.tier === 'apple-model' && route.routeMs != null ? `Apple routed in ${s(route.routeMs)} · answered` : 'Apple answered'}${first ? ` · first word ${first}` : ''}`;
-  if (route.answeredBy === 'apple-then-qwen') return 'Apple declined → Qwen';
-  if (route.tier === 'apple-model') return `Apple routed in ${s(route.routeMs) ?? '?'} → Qwen`;
-  if (route.tier === 'keyword-fallback') return 'Keyword fallback → Qwen';
-  if (route.tier === 'rules') return `Rules → ${route.answeredBy === 'qwen' ? 'Qwen' : route.answeredBy}`;
+  // v6.8.8.2 Gate F (F4): the deep seat by the brain that sat in it (brains/deepBrainNames.ts), never "Qwen" for the private cloud.
+  const deep = deepLabelOf(route);
+  if (route.answeredBy === 'apple-then-qwen') return `Apple declined → ${deep}`;
+  if (route.tier === 'apple-model') return `Apple routed in ${s(route.routeMs) ?? '?'} → ${deep}`;
+  if (route.tier === 'keyword-fallback') return `Keyword fallback → ${deep}`;
+  if (route.tier === 'rules') return `Rules → ${route.answeredBy === 'qwen' ? deep : route.answeredBy}`;
   return '';
 }
 /** Human-readable conversation transcript; heard vs generated stays distinct. */

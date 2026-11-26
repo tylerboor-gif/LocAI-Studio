@@ -139,13 +139,16 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     // v6.8.8.2 B10: the deep seat's turn note goes in front of the final user message, through the deep seat's own route.
     const prefixFile = which === 'deep-seat' ? join(out, 'pcc-prefix.txt') : null;
     if (prefixFile) writeFileSync(prefixFile, run.pccTurn.prefix, { mode: 0o600 });
+    // v6.8.8.2 Gate F (F1.4): the deep web turn's note and owner label, for web-faithfulness.
+    const webNoteFile = which === 'deep-seat' && run.pccTurn.web ? join(out, 'pcc-web-note.json') : null;
+    if (webNoteFile) writeFileSync(webNoteFile, JSON.stringify(run.pccTurn.web), { mode: 0o600 });
     const stepPccUrl = which === 'deep-seat' ? 'http://127.0.0.1:8890/tai/pcc/generate' : pccUrl;
     const lightFile = run.appleLight && step.subject === 'apple' && step.skillId === 'carries-conversation' ? join(out, 'apple-light.txt') : null;
     if (lightFile) writeFileSync(lightFile, run.appleLight, { mode: 0o600 });
     const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
       cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
       // An installed Xcode when xcode-select points at the Command Line Tools: Apple's Evaluations ships with Xcode.
-      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(stepPccUrl ? { LOCAI_EVALS_PCC_URL: stepPccUrl } : {}), ...(prefixFile ? { LOCAI_EVALS_PCC_PREFIX_FILE: prefixFile } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}), ...(lightFile ? { LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile } : {}) },
+      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(stepPccUrl ? { LOCAI_EVALS_PCC_URL: stepPccUrl } : {}), ...(prefixFile ? { LOCAI_EVALS_PCC_PREFIX_FILE: prefixFile } : {}), ...(webNoteFile ? { LOCAI_EVALS_PCC_WEB_NOTE_FILE: webNoteFile } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}), ...(lightFile ? { LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile } : {}) },
     });
     run.child = child;
     let tail = '';
@@ -239,7 +242,9 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       const t = body.pccTurn;
       if (!t || typeof t !== 'object' || typeof t.system !== 'string' || !t.system.trim() || t.system.length > PCC_TURN_MAX.system || typeof t.prefix !== 'string' || t.prefix.length > PCC_TURN_MAX.prefix)
         return { code: 422, body: { error: `pccTurn is { system, prefix } (at most ${PCC_TURN_MAX.system} and ${PCC_TURN_MAX.prefix} characters).`, code: 'instructions' } };
-      pccTurn = { system: t.system, prefix: t.prefix };
+      // v6.8.8.2 Gate F (F1.4): the deep web turn's note and owner label (optional; without them the web skill keeps the dataset's text).
+      const web = t.web && typeof t.web === 'object' && typeof t.web.note === 'string' && t.web.note.trim() && t.web.note.length <= PCC_TURN_MAX.prefix && typeof t.web.owner === 'string' && t.web.owner.length <= 200 ? { note: t.web.note, owner: t.web.owner } : null;
+      pccTurn = { system: t.system, prefix: t.prefix, ...(web ? { web } : {}) };
     }
     if (voiceActive()) return { code: 409, body: { error: 'TIA is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
     // v6.8.7.4 Gate 5 (the memory governor): a check-up nobody asked for waits while memory is under pressure. One Ty starts runs.

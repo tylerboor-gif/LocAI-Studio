@@ -90,14 +90,15 @@ async function qwenInstructionsForEvals(): Promise<{ label: 'production-new'; te
 }
 /** v6.8.8.2 B10: for the private cloud, exactly what the deep seat sends: its system text and the turn note in front of
  *  Ty's words (qwenResponder.ts deepSeatCheckupTurn), for the owner's current capabilities, behaviour and handover note. */
-async function pccTurnForEvals(): Promise<{ system: string; prefix: string } | undefined> {
+async function pccTurnForEvals(): Promise<{ system: string; prefix: string; web?: { note: string; owner: string } } | undefined> {
   try {
-    const [{ deepSeatCheckupTurn }, { currentCapabilitySnapshot }, { fullCapabilityFacts }, { loadTaiBehavior }, { loadHandoverNote }] = await Promise.all([
-      import('../qwenResponder'), import('../capabilities/dispatch'), import('../capabilities/capabilityList'), import('../behaviorPrefs'), import('../memory/handoverNote')]);
+    const [{ deepSeatCheckupTurn }, { currentCapabilitySnapshot }, { fullCapabilityFacts }, { loadTaiBehavior }, { loadHandoverNote }, { WEB_INSTRUCTION }] = await Promise.all([
+      import('../qwenResponder'), import('../capabilities/dispatch'), import('../capabilities/capabilityList'), import('../behaviorPrefs'), import('../memory/handoverNote'), import('../browser/webLookup')]);
     const snapshot = (() => { try { return currentCapabilitySnapshot(); } catch { return null; } })();
     const note = await loadHandoverNote().catch(() => null);
-    const t = deepSeatCheckupTurn({ capabilityFacts: snapshot ? fullCapabilityFacts(snapshot) : [], behaviorText: loadTaiBehavior().text, handoverNote: note?.qwen?.trim() || undefined });
-    return t.system.trim() ? { system: t.system.slice(0, 64_000), prefix: t.prefix.slice(0, 8_000) } : undefined;
+    // v6.8.8.2 Gate F (F1.4): and the web turn's note, so web-faithfulness is asked as a deep web turn is.
+    const t = deepSeatCheckupTurn({ capabilityFacts: snapshot ? fullCapabilityFacts(snapshot) : [], behaviorText: loadTaiBehavior().text, handoverNote: note?.qwen?.trim() || undefined, webInstruction: WEB_INSTRUCTION });
+    return t.system.trim() ? { system: t.system.slice(0, 64_000), prefix: t.prefix.slice(0, 8_000), ...(t.web ? { web: { note: t.web.note.slice(0, 8_000), owner: t.web.owner.slice(0, 200) } } : {}) } : undefined;
   } catch { return undefined; }
 }
 export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full' }) => {

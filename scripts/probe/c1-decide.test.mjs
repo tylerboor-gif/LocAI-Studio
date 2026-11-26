@@ -8,9 +8,9 @@ import { appCode, variants, costMetrics, charsOf, VARIANTS } from './probes/c1-d
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const app = await appCode(root);
 
-test('variants gives five schemas; no-about drops about_ty; desk-noscan has no scan choice or scan description', () => {
+test('variants gives six schemas; no-about drops about_ty; desk-noscan has no scan choice or scan description', () => {
   const v = variants(app);
-  assert.deepEqual(Object.keys(v).sort(), [...VARIANTS].sort()); assert.equal(Object.keys(v).length, 5);
+  assert.deepEqual(Object.keys(v).sort(), [...VARIANTS].sort()); assert.equal(Object.keys(v).length, 6);
   const names = (s) => s.fields.map(f => f.name);
   assert.ok(names(v.today).includes('about_ty')); assert.ok(!names(v['no-about']).includes('about_ty'));
   const deskOf = (s) => s.fields.find(f => f.name === app.DESK_LOOK_FIELD.name);

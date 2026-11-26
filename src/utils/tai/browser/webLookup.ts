@@ -308,15 +308,24 @@ export function forgetWebDocsForTests() { sessionDocs.clear(); }
 const recentDocs = (sessionId?: string) => { const e = sessionDocs.get(sessionId ?? 'default'); return e && Date.now() - e.at < FOLLOW_UP_MS ? e.docs : null; };
 const QUESTION = /\?\s*$|^(?:what|who|when|where|why|how|which|is|are|does|did|was|were|can|could|will|would)\b/i;
 
-/** A follow-up re-ranks the pages already read against the new question (no new search, no model-driven paging). */
+/** Right after a web answer: TAI's previous reply in this conversation came from the pages, and they are still held. */
+export function webAnswerBefore(context: Pick<Turn, 'history' | 'sessionId'>): boolean {
+  if (!recentDocs(context.sessionId)) return false;
+  const lastReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant') as { route?: { intent?: string } } | undefined;
+  return lastReply?.route?.intent === 'web';
+}
+/** A follow-up re-ranks the pages already read against the new question (no new search, no model-driven paging).
+ *  v6.8.8.2 Gate F (F1): it runs only when the typed decision says the turn continues that topic (the hybrid brain calls it
+ *  through `context.webFollowUp`). Cause: it ran before any decision for every question within FOLLOW_UP_MS of a web
+ *  answer whenever re-ranking found any passage, so "Is the Shure SM7B a good microphone…" was answered from the Steelers
+ *  pages and no lookup of its own ran. */
 export async function followUp(responder: TaiResponder, text: string, context: Turn): Promise<string | null> {
   const docs = recentDocs(context.sessionId);
   if (!docs || !QUESTION.test(stripWake(text))) return null;
-  // Only right after a web answer: TAI's previous reply in this conversation came from the pages.
-  const lastReply = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant') as { route?: { intent?: string } } | undefined;
-  if (lastReply?.route?.intent !== 'web') return null;
+  if (!webAnswerBefore(context)) return null;
   const ranked = await rankWebPassages(text, docs, { signal: context.signal });
   if (ranked.mode === 'opening' || !ranked.passages.length) return null;   // nothing in those pages answers it: not a follow-up
+  context.onRoute?.({ lookup: { query: freshQuery(text), source: 'turn', followUp: true } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
   return answerFromDocs(responder, text, docs, context, { why: `A follow-up about the pages read ${Math.round((Date.now() - (sessionDocs.get(context.sessionId ?? 'default')?.at ?? Date.now())) / 1000)} s ago: re-ranked against the new question` });
 }
 
@@ -418,17 +427,23 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
           (signal, progress) => { progress('Searching and reading.'); return lookUpTask(responder, asked, explicit, { ...quiet, signal: AbortSignal.any([stop.signal, signal]) }, { quiet: true }, taskId, stop.signal).then(r => r.text).finally(offStop); }),
           'A web lookup you asked for, started as a job of its own (your setting): the answer is delivered when it is done.');
       }
+      context.onRoute?.({ lookup: { query: explicit, source: 'turn', followUp: false } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
       const r = await lookUp(responder, asked, explicit, context);
       if (!r.answered) return say(r.text, r.reason);
       return r.text;
     }
-    if (!explicit) { const f = await timedWait(context.currentTurnId, 'web-follow-up', followUp(responder, asked, context)); if (f != null) return f; }
     return responder.respond(text, {   // the turn's own words go on; the brain joins them again (context.continues)
       ...context,
+      // v6.8.8.2 Gate F (F1): the pages are reused only when the typed decision says this turn continues their topic.
+      ...(webAnswerBefore(context) ? { webFollowUp: () => timedWait(context.currentTurnId, 'web-follow-up', followUp(responder, asked, context)) } : {}),
       freshLookup: async (decision, report) => {
         if (!decision.needsFreshInformation) return null;
-        // v6.8.8 P1a (item 6): a hand-up's lookup asks the owner's real question (handUpQuestion).
-        const question = decision.handUp ? handUpQuestion(asked, context.history, context.currentTurnId) : asked;
+        /* v6.8.8 P1a (item 6): a hand-up's lookup asks the owner's real question (handUpQuestion). v6.8.8.2 Gate F (F1):
+           Ty's yes to her offer asks the offered subject (his own question on that turn). Cause: after her offer Ty said
+           "Sure." and the decision's fresh call searched "sure", because handUpQuestion applied only to a hand-up. A turn
+           that is not a request by itself is now asked as his earlier question too, whoever called for the lookup. */
+        const question = decision.offered ? decision.offered.subject : decision.handUp || !completeRequest(asked) ? handUpQuestion(asked, context.history, context.currentTurnId) : asked;
+        const from: 'turn' | 'offer' | 'earlier-turn' = decision.offered ? 'offer' : question !== asked ? 'earlier-turn' : 'turn';
         /* v6.8.8.1 B7. Cause: only Apple's model could start a model-facts run (prepare.model-packet is one of its tools,
            capabilities/bindings.ts); a turn Qwen answered had no way to it, so "look up GPT-6.2 Astra's facts" became a
            plain web lookup. Now, from the decision's own field: a turn that needs fresh information and names one model
@@ -438,6 +453,7 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
         if (facts != null) { report?.('answered'); return facts; }
         const q = freshQuery(question);
         if (!q) { report?.('no-query'); return null; }
+        context.onRoute?.({ lookup: { query: q, source: from, followUp: false } } as Parameters<NonNullable<Turn['onRoute']>>[0]);
         if (turnIsRestricted(context)) { pendingQueries.set(key, { query: q, at: Date.now() }); context.onText?.(askFirst(q)); report?.('asked-first'); return askFirst(q); }
         const r = await lookUp(responder, question, q, context);
         report?.(r.outcome);

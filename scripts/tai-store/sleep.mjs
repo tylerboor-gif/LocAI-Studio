@@ -7,8 +7,10 @@
  *      finishes, so an interruption loses at most the step in hand and the pass resumes where it stopped. It yields at once
  *      when a conversation starts and under critical memory pressure. Paused by Ty (Health) or with "Idle work" off in
  *      What TIA may do without asking, it stays stopped until he turns it back on (house rule 3).
- *  D2  which brain: AFM screens (a typed judgement on two memories). The deep brain writes nothing in this version; the
- *      handover note is rewritten by the page's own writer when the pass says it is due.
+ *  D2  which brain: AFM screens (a typed judgement on two memories). v6.8.8.2 Gate S (S3): Apple's private cloud writes
+ *      (merged memories, the note's about-Ty lines, lesson drafts, second opinions) when it is reachable and Apple's quota
+ *      is "below the limit", within PCC_CALLS_PER_NIGHT; AFM decides every one (sleepDream.mjs). Without it AFM does it all
+ *      and the pass journals "private cloud unavailable: on-device only".
  *  D3  consolidation, applied: duplicates merged, outdated ones superseded, noticed memories re-grounded in Ty's own words,
  *      memories used in replies he corrected or re-asked demoted, anything from a scripted run and LocAI's own text dropped.
  *  D7  only memory and note contents (and, in a later slice, routing pins and the lessons slice) may change; everything
@@ -22,18 +24,20 @@ import { randomBytes } from 'node:crypto';
 import { wordSimilarity, NEAR_DUPLICATE, subjectKey } from './memory.mjs';
 import { grounding, GROUNDING, inventedSpecifics } from './noticer.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
-import { recallFit, mineFriction, replayLesson, replayPin, lessonsSlice, watchdog } from './sleepLearn.mjs';
+import { recallFit, mineFriction, replayLesson, replayPin, lessonsSlice, watchdog, previousInSession, frictionOf, SIGNALS, SIGNALS_NEW_ONLY, REMEDY, MINE_WINDOW_DAYS, LESSON_TEXT_CHARS } from './sleepLearn.mjs';
+import { PCC_CALLS_PER_NIGHT, PCC_NIGHT_MS, privateCloudFor, brainsWords, mergeMessages, checkMerged, noteMessages, checkNoteLines, lessonMessages, checkLessonDraft, pairMessages, pairVerdict, afmUnsure, exchangePrompt, jsonIn, NOTE_MEMORIES_MAX } from './sleepDream.mjs';
+export { PCC_CALLS_PER_NIGHT };
 
 export const SLEEP_WINDOW = Object.freeze({ startHour: 1, endHour: 6 });   // [default] 01:00–06:00, local time
 export const QUIET_MS = 30 * 60_000;                                        // [default] 30 minutes with no conversation
 export const SLEEP_EVERY_MS = 4 * 3_600_000;                                // Ty, 11-25: at most one pass every four hours
 export const TICK_MS = 60_000;
-export const PCC_CALLS_PER_NIGHT = 15;                                      // [default] D2
 export const SCREEN_PAIRS_PER_PASS = 30;
 export const SCREEN_BAND = Object.freeze({ min: 0.45, max: NEAR_DUPLICATE });
 export const JOURNAL_KEEP_DAYS = 60;
 /** D7: what the sleep pass may change, and what it may never change. */
-export const ALLOWED_CHANGES = Object.freeze(['memory-retire', 'memory-demote', 'note-rewrite', 'routing-pin', 'decision-lesson']);
+// v6.8.8.2 Gate S (S3): memory-rewrite, a merged memory's better sentence (memory contents; undoable like the rest).
+export const ALLOWED_CHANGES = Object.freeze(['memory-retire', 'memory-demote', 'memory-rewrite', 'note-rewrite', 'routing-pin', 'decision-lesson']);
 export const FORBIDDEN_CHANGES = Object.freeze(['capability', 'approval', 'permission', 'spend', 'consent', 'persona', 'house-rule', 'source-permission']);
 export function assertAllowed(kind) {
   if (!ALLOWED_CHANGES.includes(kind)) throw Object.assign(new Error(`The sleep pass may not change "${String(kind).slice(0, 40)}".`), { code: 'forbidden-change' });
@@ -142,9 +146,12 @@ export function planConsolidation({ memories, turns = [], scriptedWindows = [], 
 }
 
 export const SCREEN_INSTRUCTIONS = 'You compare two things an assistant remembers about its owner, Ty. Say whether they state the same fact (one is a repeat of the other), or whether one contradicts the other (they cannot both be true now). Judge only from the two sentences.';
+/* v6.8.8.2 Gate S. Cause found while building S3: these fields said `type: 'boolean'`, and LocAI Senses reads a field's
+   `kind` (AppleModelModule.swift, the decide schema: name, kind enum|boolean|string), so the pair screen never had a valid
+   schema on the Mac and Gate D's step 7 could not judge a pair. They say `kind` now, as every other typed decision does. */
 export const SCREEN_SCHEMA = Object.freeze({ name: 'MemoryPair', fields: [
-  { name: 'same_fact', type: 'boolean', description: 'True if both sentences state the same fact about Ty.' },
-  { name: 'contradicts', type: 'boolean', description: 'True if both cannot be true at the same time.' },
+  { name: 'same_fact', kind: 'boolean', description: 'True if both sentences state the same fact about Ty.' },
+  { name: 'contradicts', kind: 'boolean', description: 'True if both cannot be true at the same time.' },
 ] });
 
 const REASONS = {
@@ -156,7 +163,12 @@ const REASONS = {
   'demote-corrected': 'Used in a reply Ty corrected or asked again; it now fades unless used again without a correction.',
   'screen-same': 'The same fact as another memory (Apple judged), which stays.',
   'screen-contradicts': 'Contradicted by a newer memory (Apple judged), which stays.',
+  'merge-written': 'The same as another memory; the two are now one sentence (Apple\'s private cloud wrote it, Apple on device checked it).',
+  'note-private-cloud': 'The note\'s about-Ty lines, rewritten from the tidied memories by Apple\'s private cloud (each line checked against them).',
 };
+/** v6.8.8.2 Gate S (S3): who proposed a change and who judged it (rules: LocAI's own measure; afm: Apple on device; pcc:
+ *  Apple's private cloud). */
+const BRAINS = Object.freeze({ rules: { proposed: 'rules', judged: 'rules' }, afm: { proposed: 'afm', judged: 'afm' }, rulesAfm: { proposed: 'rules', judged: 'afm' }, pccAfm: { proposed: 'pcc', judged: 'afm' }, pccRules: { proposed: 'pcc', judged: 'rules' }, afmAfm: { proposed: 'afm', judged: 'afm' } });
 
 /** The journal and the change log: append-only JSON lines, folded on read. */
 function jsonl(file) {
@@ -178,7 +190,10 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   now = () => Date.now(), log = () => {}, setTimer = setInterval, clearTimer = clearInterval, autoTick = true,
   /* v6.8.8.2 D5–D7: the routing rules (owner pins win), setting a pin, and the routing set the replay guards with
      ({ samples, router: { instructions, schema } }, scripts/tai-native/evals/datasets/routing-accuracy.json). */
-  rules = () => ({ rules: [] }), setPin = null, routingSet = () => null } = {}) {
+  rules = () => ({ rules: [] }), setPin = null, routingSet = () => null,
+  /* v6.8.8.2 Gate S (S3): Apple's private cloud through the launcher's fm serve client: { ready(), quota() → {appleState},
+     chat({messages, signal}) → {text, receipt} }. Null: on-device only. */
+  pcc = null } = {}) {
   const journal = jsonl(join(dir, 'journal.jsonl')), changes = jsonl(join(dir, 'changes.jsonl'));
   const stateFile = join(dir, 'state.json'), lessonsFile = join(dir, 'lessons.json');
   /* D7: the learned-lessons slice the routing decision reads (its revision rises with every change). */
@@ -187,9 +202,33 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   const readState = () => { try { return { paused: false, noteDue: false, seenUpTo: 0, lastConversationAt: null, ...JSON.parse(readFileSync(stateFile, 'utf8')) }; } catch { return { paused: false, noteDue: false, seenUpTo: 0, lastConversationAt: null }; } };
   const writeState = (patch) => { const next = { ...readState(), ...patch }; mkdirSync(dir, { recursive: true }); const tmp = `${stateFile}.tmp`; writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 }); renameSync(tmp, stateFile); return next; };
   let running = null, ctl = null, lastYield = null, ticker = null;
+  /** S2b: the replay's "before" results per schema shape, for the pass in hand (keyed inside by the live lessons slice). */
+  const baselines = new Map();
 
   const conversationAt = () => { const st = readState(); const latest = (() => { try { return turns()?.[0]?.at ?? null; } catch { return null; } })(); return Math.max(st.lastConversationAt ?? 0, latest ?? 0) || null; };
   const gate = (scheduled) => mayRun({ now: now(), live: !!conversationLive(), critical: !!critical(), idleWork: idleWork() !== false, paused: readState().paused, lastConversationAt: conversationAt(), scheduled });
+
+  /* v6.8.8.2 Gate S (S3): the private cloud's calls in the last PCC_NIGHT_MS (journal `pcc` rows), and one call. */
+  const pccUsed = () => journal.rows().filter(r => r.type === 'pcc' && r.at > now() - PCC_NIGHT_MS).length;
+  async function pccNow() {
+    if (!pcc) return { available: false, why: 'not-wired', left: 0 };
+    let ready = false, appleState = null;
+    try { ready = !!pcc.ready(); } catch { ready = false; }
+    if (ready) { try { appleState = (await pcc.quota())?.appleState ?? null; } catch { appleState = null; } }
+    return privateCloudFor({ ready, appleState, used: pccUsed() });
+  }
+  /** One private-cloud call when it may be made now (fm serve ready, quota below the limit, the nightly cap). Journalled. */
+  async function pccAsk(passId, what, messages, signal) {
+    const may = await pccNow();
+    if (!may.available) return { text: null, why: may.why };
+    const r = await pcc.chat({ messages, signal });
+    journal.append({ type: 'pcc', passId, at: now(), what, ok: !!r?.receipt?.ok, ms: r?.receipt?.totalMs ?? null });
+    return r?.receipt?.ok ? { text: String(r.text ?? '') } : { text: null, why: String(r?.receipt?.error?.code ?? 'failed').slice(0, 40) };
+  }
+  const afmValues = async (prompt, instructions, schema, signal) => (decide ? (await decide(prompt, instructions, schema, signal))?.values ?? null : null);
+  const afmPair = async (x, y, signal) => { const v = await afmValues(`First: ${x}\nSecond: ${y}`, SCREEN_INSTRUCTIONS, SCREEN_SCHEMA, signal); return pairVerdict(v); };
+  /** S1: a candidate tried, with its replay verdict, remembered (skipped later unless new evidence arrives). */
+  const rememberTried = (c, verdict) => { const t = readState().tried ?? {}; t[c.id] = { at: now(), keep: !!verdict?.keep }; const keys = Object.keys(t); for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete t[k]; writeState({ tried: t }); };
 
   /** The pass the journal has not finished (it resumes there), and when the last one finished. */
   function journalState() {
@@ -216,22 +255,35 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (c.kind === 'routing-pin') {
       const owner = (safeRules().rules ?? []).find(r => r.intent === c.intent && r.pin);
       if (owner || !setPin) return { result: [], verdict: { keep: false, why: owner ? 'owner-pin' : 'no-pin-store' } };
-      const verdict = replayPin({ candidate: c, dataset: routingSet()?.samples ?? [] });
+      const verdict = replayPin({ candidate: c });   // S2b: evidence, not a replay
       if (!verdict.keep) return { result: [], verdict };
       setPin(c.intent, 'deep', `Sleep pass: ${c.why}`.slice(0, 300));
-      return { result: [record({ kind: 'routing-pin', passId, stepId, intent: c.intent, pin: 'deep', previous: null, candidateId: c.id, reason: c.why, replay: verdict, evidence: { turnIds: c.sources } })], verdict };
+      return { result: [record({ kind: 'routing-pin', passId, stepId, intent: c.intent, pin: 'deep', previous: null, candidateId: c.id, reason: c.why, evidence: { turnIds: c.sources, rates: c.evidence ?? null }, brains: BRAINS.rules })], verdict };
     }
     if (c.kind === 'decision-lesson') {
       const set = routingSet();
       if (!decide || !set?.router) return { result: [], verdict: { keep: false, why: 'no-model' } };
       const all = turns() ?? [], live = readLessons().lessons;
-      const sources = c.sources.map(id => all.find(r => r.turnId === id)).filter(Boolean).map(r => ({ text: String(r.text?.prompt ?? '') })).filter(s => s.text);
-      const verdict = await replayLesson({ lesson: c, sources, dataset: set.samples, decide, instructions: set.router.instructions, schema: set.router.schema, live, signal });
+      /* v6.8.8.2 Gate S (S2): a continues_topic lesson is replayed as such decisions are asked: with the exchange its turn
+         continued (the record before it in the conversation), and the schema with that field (the routing set's
+         `exchangeField`, the app's router/intents.ts CONTINUES_TOPIC_FIELD). */
+      const topic = Object.prototype.hasOwnProperty.call(c.fields ?? {}, 'continues_topic');
+      if (topic && !set.exchangeField) return { result: [], verdict: { keep: false, why: 'no-exchange-field' } };
+      const prevOf = topic ? previousInSession(all) : null;
+      const sources = c.sources.map(id => all.find(r => r.turnId === id)).filter(Boolean).map(r => {
+        const text = String(r.text?.prompt ?? ''), p = prevOf?.get(r);
+        return { text: topic && p ? exchangePrompt(text, { said: String(p.text?.prompt ?? '').slice(0, 300), reply: String(p.text?.response ?? '').slice(-500) }) : text };
+      }).filter(s => s.text);
+      const schema = topic ? { ...set.router.schema, fields: [...set.router.schema.fields, set.exchangeField] } : set.router.schema;
+      // S2b: the routing set's "before" side, cached for this pass while the live lessons stay the same.
+      const full = await replayLesson({ lesson: c, sources, dataset: set.samples, decide, instructions: set.router.instructions, schema, live, signal, baseline: baselines.get(topic ? 'topic' : 'plain') ?? null });
+      baselines.set(topic ? 'topic' : 'plain', full.baseline);
+      const { baseline: _b, ...verdict } = full;
       if (!verdict.keep) return { result: [], verdict };
       const lesson = { id: `lsn-${randomBytes(4).toString('hex')}`, text: c.text, fields: c.fields, intent: c.intent, at: now(), proven: false, candidateId: c.id };
       const { kept, dropped } = lessonsSlice([...live, lesson]);
       writeLessons(kept);
-      const out = [record({ kind: 'decision-lesson', passId, stepId, intent: c.intent, lesson, candidateId: c.id, reason: c.why, replay: verdict, evidence: { turnIds: c.sources } })];
+      const out = [record({ kind: 'decision-lesson', passId, stepId, intent: c.intent, lesson, candidateId: c.id, reason: c.why, replay: verdict, evidence: { turnIds: c.sources }, brains: c.proposedBy === 'pcc' ? BRAINS.pccAfm : c.proposedBy === 'afm' ? BRAINS.afmAfm : BRAINS.rulesAfm })];
       for (const d of dropped) out.push(record({ kind: 'decision-lesson', passId, stepId, intent: d.intent, lesson: d, removed: true, reason: 'The lessons slice is full; the oldest unproven lesson left first.' }));
       return { result: out, verdict };
     }
@@ -249,16 +301,89 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     return out;
   }
 
+  /** S3: the fields of the routing decision a lesson may correct (the routing set's own schema, and continues_topic). */
+  function lessonFields() {
+    const set = routingSet();
+    return set?.router?.schema ? [...set.router.schema.fields.filter(f => f.kind === 'boolean' || f.kind === 'enum'), ...(set.exchangeField ? [set.exchangeField] : [])] : [];
+  }
+  async function draftLesson(turnId, signals, passId, signal) {
+    const all = turns() ?? [], r = all.find(x => x.turnId === turnId);
+    const text = String(r?.text?.prompt ?? '').replace(/\s+/g, ' ').trim(), fields = lessonFields();
+    if (!r || !text || text.length > LESSON_TEXT_CHARS || !fields.length) return null;
+    const p = previousInSession(all).get(r), exchange = p ? { said: String(p.text?.prompt ?? '').slice(0, 300), reply: String(p.text?.response ?? '').slice(-500) } : null;
+    const decided = { intent: r.route?.intent, fast_lane_ok: r.route?.fastLaneOk, needs_fresh_information: r.route?.needsFreshInformation, reasoning_depth: r.route?.reasoningDepth, needs_frontier: r.route?.needsFrontier, about_ty: r.route?.aboutTy, request: r.route?.request, continues_topic: r.route?.continuesTopic };
+    let proposedBy = 'pcc', got = null;
+    const asked = await pccAsk(passId, 'lesson', lessonMessages({ text, decided, signals, exchange, fields }), signal);
+    if (asked.text != null) got = checkLessonDraft(asked.text, { fields, decided });
+    else if (decide) {
+      // Without the private cloud, Apple on device drafts it (a typed choice of field and value).
+      proposedBy = 'afm';
+      const enums = fields.filter(f => f.kind === 'enum'), choices = [...new Set(enums.flatMap(f => f.choices ?? []))];
+      const v = await afmValues(`${exchange ? exchangePrompt(text, exchange) : text}\nThe decision said: ${JSON.stringify(decided)}\nThis went wrong: ${signals.join(', ')}.`,
+        'You review one routing decision that went wrong. Choose the one field that should have been different and its right value. Choose field none when no field was wrong.',
+        { name: 'LessonDraft', fields: [{ name: 'field', kind: 'enum', choices: ['none', ...fields.map(f => f.name)], description: 'The field that should have differed.' },
+          { name: 'boolean_value', kind: 'boolean', description: 'Its right value, when the field is true or false.' }, ...(choices.length ? [{ name: 'choice_value', kind: 'enum', choices, description: 'Its right value, when the field is a choice.' }] : [])] }, signal);
+      const f = fields.find(x => x.name === v?.field);
+      got = f ? checkLessonDraft(JSON.stringify({ field: f.name, value: f.kind === 'boolean' ? v?.boolean_value : v?.choice_value }), { fields, decided }) : { ok: false, why: 'no-field' };
+    }
+    journal.append({ type: 'dream', passId, at: now(), what: 'lesson', proposed: asked.text != null ? 'pcc' : decide ? 'afm' : 'none', verdict: got?.ok ? 'drafted' : 'none', why: got?.ok ? null : got?.why ?? asked.why ?? 'no-model' });
+    if (!got?.ok) return null;
+    return { id: `lesson:${JSON.stringify(got.fields)}:${text.toLowerCase()}`, kind: 'decision-lesson', text, fields: got.fields, intent: r.route?.intent ?? 'unknown', sources: [r.turnId], evidenceAt: r.at ?? 0, why: `drafted from a turn that went wrong (${signals.join(', ')})`, proposedBy };
+  }
+  /** S3: the handover note's about-Ty lines rewritten from the cleaned set by the private cloud, each line checked against
+   *  the memories; Ty's pinned and edited lines stay first. Without the private cloud (or too few lines pass) the page's
+   *  own writer rewrites it (noteDue), as before. */
+  async function writeNote(passId, stepId, signal) {
+    const store = memory();
+    if (typeof store.handoverGet !== 'function' || typeof store.handoverPut !== 'function') { writeState({ noteDue: true }); return []; }
+    const mems = store.list({ limit: 10_000 }).filter(m => !m.deletedAt && m.kind !== 'episode' && m.kind !== 'handover').sort((a, b) => (TIER_RANK[b.tier] ?? 0) - (TIER_RANK[a.tier] ?? 0) || (b.reinforcedCount ?? 0) - (a.reinforcedCount ?? 0)).slice(0, NOTE_MEMORIES_MAX);
+    if (!mems.length) return [];
+    const asked = await pccAsk(passId, 'note', noteMessages(mems), signal);
+    const c = asked.text != null ? checkNoteLines(asked.text, mems) : null;
+    journal.append({ type: 'dream', passId, at: now(), stepId, what: 'note', proposed: asked.text != null ? 'pcc' : 'none', verdict: c && c.kept.length >= 3 ? 'kept' : 'page-writer', kept: c?.kept.length ?? 0, dropped: c?.dropped ?? 0, why: asked.why ?? null });
+    if (!c || c.kept.length < 3) { writeState({ noteDue: true }); return []; }
+    const before = store.handoverGet();
+    const owners = (before?.sections?.about ?? []).filter(l => l.pinned || l.edited);
+    const about = [...owners, ...c.kept.filter(t => !owners.some(o => o.text === t)).map(text => ({ text }))].slice(0, 12);
+    const note = store.handoverPut({ schema: 'locai-tai-handover/1', writtenAt: now(), by: 'private-cloud', sections: { about, inProgress: before?.sections?.inProgress ?? [], lately: before?.sections?.lately ?? [] } });
+    writeState({ noteDue: false });
+    return [record({ kind: 'note-rewrite', passId, stepId, reason: REASONS['note-private-cloud'], previous: before, writtenAt: note.writtenAt, lines: { kept: c.kept.length, dropped: c.dropped }, brains: BRAINS.pccRules })];
+  }
+
   async function runStep(step, passId, signal) {
     const store = memory();
     const reasonFor = (k) => REASONS[k] ?? k;
     const retire = (id, why, keptId = null, extra = {}) => {
       const snapshot = store.sleepRetire(id, { reason: why, keptId });
-      return snapshot ? [record({ kind: 'memory-retire', passId, stepId: step.id, step: step.kind, memoryId: id, keptId, reason: why, snapshot, ...extra })] : [];
+      return snapshot ? [record({ kind: 'memory-retire', passId, stepId: step.id, step: step.kind, memoryId: id, keptId, reason: why, snapshot, brains: BRAINS.rules, ...extra })] : [];
+    };
+    /* S3: two memories that say the same thing. With the private cloud: one better sentence, checked against both
+       originals (grounding, invented specifics), then judged by Apple on device (the same fact as each). Kept only when
+       both pass; otherwise the stronger memory's own words stay, as before. */
+    const mergeBoth = async (keep, drop, reasonKind) => {
+      const asked = await pccAsk(passId, 'merge', mergeMessages(keep.text, drop.text), signal);
+      if (asked.text != null) {
+        const c = checkMerged(asked.text, keep.text, drop.text);
+        if (!c.ok) { journal.append({ type: 'dream', passId, at: now(), stepId: step.id, what: 'merge', proposed: 'pcc', verdict: 'rejected', why: c.why }); }
+        else {
+          const same = decide ? ((await afmPair(c.merged, keep.text, signal)) === 'same' && (await afmPair(c.merged, drop.text, signal)) === 'same') : false;
+          journal.append({ type: 'dream', passId, at: now(), stepId: step.id, what: 'merge', proposed: 'pcc', judged: 'afm', verdict: same ? 'kept' : 'rejected', why: same ? 'same-fact' : 'afm-disagrees' });
+          if (same) {
+            const snap = store.sleepRewrite(keep.id, c.merged, { reason: REASONS['merge-written'] });
+            if (snap) return [record({ kind: 'memory-rewrite', passId, stepId: step.id, step: 'merge-written', memoryId: keep.id, reason: REASONS['merge-written'], snapshot: snap, brains: BRAINS.pccAfm }), ...retire(drop.id, REASONS['merge-written'], keep.id, { brains: BRAINS.pccAfm })];
+          }
+        }
+      }
+      return retire(drop.id, reasonFor(reasonKind), keep.id);
     };
     switch (step.kind) {
       case 'drop-scripted': case 'drop-host-text': case 'reground': return retire(step.memoryId, reasonFor(step.kind));
-      case 'merge-duplicate': case 'supersede-outdated': return store.get(step.keptId)?.deletedAt ? [] : retire(step.memoryId, reasonFor(step.kind), step.keptId);
+      case 'supersede-outdated': return store.get(step.keptId)?.deletedAt ? [] : retire(step.memoryId, reasonFor(step.kind), step.keptId);
+      case 'merge-duplicate': {
+        const keep = store.get(step.keptId), drop = store.get(step.memoryId);
+        if (!keep || keep.deletedAt || !drop || drop.deletedAt) return [];
+        return mergeBoth(keep, drop, step.kind);
+      }
       case 'demote-corrected': {
         const snapshot = store.sleepDemote(step.memoryId, { reason: reasonFor(step.kind) });
         return snapshot ? [record({ kind: 'memory-demote', passId, stepId: step.id, step: step.kind, memoryId: step.memoryId, reason: reasonFor(step.kind), snapshot, evidence: { turnIds: step.turnIds ?? [] } })] : [];
@@ -267,12 +392,22 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         if (!decide) return [];
         const a = store.get(step.memoryId), b = store.get(step.otherId);
         if (!a || !b || a.deletedAt || b.deletedAt) return [];
-        const { values } = await decide(`First: ${a.text}\nSecond: ${b.text}`, SCREEN_INSTRUCTIONS, SCREEN_SCHEMA, signal);
-        if (values?.same_fact === true) { const [keep, drop] = better(a, b) >= 0 ? [a, b] : [b, a]; return retire(drop.id, reasonFor('screen-same'), keep.id, { evidence: { judged: 'same_fact' } }); }
-        if (values?.contradicts === true) {
+        let verdict = await afmPair(a.text, b.text, signal), brains = BRAINS.afm;
+        /* S3: AFM screens; the private cloud reviews only AFM's uncertain verdicts (both, or neither for a pair this alike).
+           When they disagree nothing changes and the pass journals it. */
+        if (afmUnsure(verdict, wordSimilarity(a.text, b.text))) {
+          const asked = await pccAsk(passId, 'second-opinion', pairMessages(a.text, b.text), signal);
+          const second = asked.text != null ? pairVerdict(jsonIn(asked.text)) : null;
+          const agrees = second && (verdict === 'unsure' ? second === 'same' || second === 'contradicts' : second === 'neither');
+          journal.append({ type: 'dream', passId, at: now(), stepId: step.id, what: 'pair', afm: verdict, pcc: second ?? asked.why ?? 'none', verdict: agrees ? 'agree' : second ? 'disagree' : 'no-second-opinion' });
+          if (!agrees) return [];
+          verdict = second; brains = BRAINS.pccAfm;
+        }
+        if (verdict === 'same') { const [keep, drop] = better(a, b) >= 0 ? [a, b] : [b, a]; return retire(drop.id, reasonFor('screen-same'), keep.id, { evidence: { judged: 'same_fact' }, brains }); }
+        if (verdict === 'contradicts') {
           let [keep, drop] = a.createdAt >= b.createdAt ? [a, b] : [b, a];
           if (drop.tier === 'core' && keep.tier !== 'core') return [];   // a noticed memory never overrides one Ty asked for
-          return retire(drop.id, reasonFor('screen-contradicts'), keep.id, { evidence: { judged: 'contradicts' } });
+          return retire(drop.id, reasonFor('screen-contradicts'), keep.id, { evidence: { judged: 'contradicts' }, brains });
         }
         return [];
       }
@@ -281,7 +416,21 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         writeState({ fit: { ...fit, at: now() } });
         return [];
       }
-      case 'learn': { const { result, verdict } = await learn(step.candidate, passId, step.id, signal); step.verdict = verdict; return result; }
+      case 'learn': { const { result, verdict } = await learn(step.candidate, passId, step.id, signal); step.verdict = verdict; rememberTried(step.candidate, verdict); return result; }
+      case 'draft': {
+        /* S3: a lesson drafted from a turn whose record shows a lesson signal no rule turned into a lesson: the private
+           cloud proposes the one typed field that should have differed (AFM, more slowly, when it cannot), and AFM's
+           replay decides (learn). */
+        const c = await draftLesson(step.turnId, step.signals, passId, signal);
+        if (!c) return [];
+        step.candidate = c;
+        const { result, verdict } = await learn(c, passId, step.id, signal); step.verdict = verdict; rememberTried(c, verdict);
+        return result;
+      }
+      case 'note': {   // only when this pass changed memory (or Undo did: noteDue)
+        const changed = journalState().rows.some(r => r.type === 'done' && r.passId === passId && r.stepId !== 'note' && (r.changes?.length ?? 0) > 0);
+        return changed || readState().noteDue ? writeNote(passId, step.id, signal) : [];
+      }
       case 'watch': { step.watched = watch(); return []; }
       default: return [];
     }
@@ -297,17 +446,29 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       let recs = []; try { recs = turns() ?? []; } catch { recs = []; }
       const cut = now() - JOURNAL_KEEP_DAYS * 86_400_000;
       if (js.rows.length && js.rows[0].at < cut) journal.rewrite(js.rows.filter(r => r.at >= cut));
-      const steps = planConsolidation({ memories: store.list({ limit: 10_000 }), turns: recs, scriptedWindows: store.scriptedWindows?.() ?? [] });
-      // D4–D7: what fits a turn, the day's friction as candidates (each replayed, then kept or dropped), and the watchdog.
+      const mems = store.list({ limit: 10_000 });
+      const steps = planConsolidation({ memories: mems, turns: recs, scriptedWindows: store.scriptedWindows?.() ?? [] });
+      // D4–D7: what fits a turn, the friction as candidates (each replayed, then kept or dropped), and the watchdog.
+      // S1: a rolling MINE_WINDOW_DAYS, every candidate tried remembered (skipped unless new evidence arrived).
       const st = readState(), pins = Object.fromEntries((safeRules().rules ?? []).filter(r => r.pin).map(r => [r.intent, r.pin]));
-      const mined = mineFriction(recs, { since: st.minedUpTo ?? now() - 86_400_000, known: { pins, lessons: readLessons().lessons }, dismissed: st.dismissed ?? [] });
-      steps.push({ id: 'fit', kind: 'fit' }, ...mined.candidates.map((c, i) => ({ id: `learn-${i}`, kind: 'learn', candidate: c })), { id: 'watch', kind: 'watch' });
-      writeState({ minedUpTo: now(), lastMined: { turns: mined.turns, candidates: mined.candidates.length, at: now() } });
-      plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps });
+      const mined = mineFriction(recs, { since: now() - MINE_WINDOW_DAYS * 86_400_000, known: { pins, lessons: readLessons().lessons }, dismissed: st.dismissed ?? [], tried: st.tried ?? {} });
+      // S3: which brains dream tonight. Lessons drafted from turns no rule turned into one go to the private cloud when
+      // it may write, otherwise to Apple on device; the note is rewritten when this pass changed memory.
+      const cloud = await pccNow();
+      const draftLeft = Math.max(0, 3 - mined.candidates.filter(c => c.kind === 'decision-lesson').length);
+      steps.push({ id: 'fit', kind: 'fit' }, ...mined.candidates.map((c, i) => ({ id: `learn-${i}`, kind: 'learn', candidate: c })),
+        ...mined.draftable.slice(0, draftLeft).map((d, i) => ({ id: `draft-${i}`, kind: 'draft', turnId: d.turnId, signals: d.signals })),
+        { id: 'watch', kind: 'watch' }, { id: 'note', kind: 'note' });
+      const looked = { turns: mined.turns, memories: mems.filter(m => !m.deletedAt && m.kind !== 'handover').length };
+      writeState({ minedUpTo: now(), lastMined: { turns: mined.turns, candidates: mined.candidates.length, at: now(), windowDays: MINE_WINDOW_DAYS, signals: mined.signals, seen: mined.seen, skipped: mined.skipped } });
+      plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps,
+        summary: { looked, candidates: mined.candidates.length, drafts: Math.min(draftLeft, mined.draftable.length), signals: mined.signals, seen: mined.seen, skipped: mined.skipped, privateCloud: { available: cloud.available, why: cloud.why } } });
+      journal.append({ type: 'brains', passId: plan.passId, at: now(), privateCloud: cloud.available, why: cloud.why, line: cloud.available ? 'private cloud available: on-device + private cloud' : `private cloud unavailable (${cloud.why}): on-device only` });
       done = new Set();
       log(`Sleep pass ${plan.passId}: ${steps.length} step${steps.length === 1 ? '' : 's'} planned.`);
     }
     ctl = new AbortController();
+    baselines.clear();   // S2b: one baseline per pass (a resumed pass computes it again once)
     let made = 0;
     for (const step of plan.steps) {
       if (done.has(step.id)) continue;
@@ -322,9 +483,16 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       made += result.length;
       journal.append({ type: 'done', passId: plan.passId, stepId: step.id, at: now(), changes: result.map(c => c.id), ...(step.verdict ? { verdict: step.verdict, candidate: step.candidate?.id } : {}), ...(step.watched?.length ? { watched: step.watched } : {}) });
     }
-    const all = journalState().rows.filter(r => r.type === 'done' && r.passId === plan.passId).reduce((n, r) => n + (r.changes?.length ?? 0), 0);
-    journal.append({ type: 'finished', passId: plan.passId, at: now(), steps: plan.steps.length, changes: all });
-    if (all) writeState({ noteDue: true });
+    const rows = journalState().rows.filter(r => r.passId === plan.passId);
+    const doneRows = rows.filter(r => r.type === 'done');
+    const all = doneRows.reduce((n, r) => n + (r.changes?.length ?? 0), 0);
+    // S4: what the pass looked at, its candidates, how many were kept and dropped, and which brains dreamt.
+    const verdicts = doneRows.filter(r => r.verdict), kept = verdicts.filter(r => r.verdict.keep).length;
+    const pccCalls = rows.filter(r => r.type === 'pcc').length;
+    const sum = plan.summary ?? {};
+    journal.append({ type: 'finished', passId: plan.passId, at: now(), steps: plan.steps.length, changes: all,
+      looked: sum.looked ?? null, candidates: verdicts.length, kept, dropped: verdicts.length - kept, brains: brainsWords(pccCalls > 0), pccCalls, seen: sum.seen ?? {} });
+    if (all && !doneRows.some(r => r.stepId === 'note' && (r.changes?.length ?? 0) > 0)) writeState({ noteDue: true });
     log(`Sleep pass ${plan.passId} finished: ${all} change${all === 1 ? '' : 's'}.`);
     return { ran: true, finished: true, passId: plan.passId, changes: all, madeNow: made };
   }
@@ -360,7 +528,14 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       if (by === 'owner' && c.candidateId) writeState({ dismissed: [...(readState().dismissed ?? []), c.candidateId].slice(-300) });
       return { ok: true };
     }
-    if (c.kind !== 'memory-retire' && c.kind !== 'memory-demote') return { ok: false, code: 'not-undoable' };
+    if (c.kind === 'note-rewrite') {   // S3: the note as it was, unless it was written again since
+      const store = memory(), cur = store.handoverGet?.();
+      if (!cur || cur.writtenAt !== c.writtenAt) return { ok: false, code: 'changed-since' };
+      if (c.previous) store.handoverPut(c.previous); else writeState({ noteDue: true });
+      changes.append({ type: 'undo', changeId, at: now(), by });
+      return { ok: true };
+    }
+    if (c.kind !== 'memory-retire' && c.kind !== 'memory-demote' && c.kind !== 'memory-rewrite') return { ok: false, code: 'not-undoable' };
     const r = memory().sleepRestore(c.snapshot, { changedAt: c.at, by, reason: `Undone: ${c.reason}` });
     if (!r.restored) return { ok: false, code: r.reason };
     changes.append({ type: 'undo', changeId, at: now(), by });
@@ -380,11 +555,48 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       state: running ? 'running' : st.paused ? 'paused' : idleWork() === false ? 'off' : js.open ? 'resumable' : 'idle',
       paused: !!st.paused, idleWork: idleWork() !== false, mayRunNow: g.ok, why: g.why,
       lastRunAt: js.rows.filter(r => r.type === 'plan').at(-1)?.at ?? null, lastFinishedAt: last?.at ?? null,
-      lastPass: last ? { passId: last.passId, steps: last.steps, changes: last.changes, undone: lastPassChanges.filter(c => c.undoneAt).length } : null,
+      lastPass: last ? { passId: last.passId, steps: last.steps, changes: last.changes, undone: lastPassChanges.filter(c => c.undoneAt).length,
+        ...(last.looked ? { looked: last.looked } : {}), ...(Number.isFinite(last.candidates) ? { candidates: last.candidates, kept: last.kept, dropped: last.dropped } : {}), ...(last.brains ? { brains: last.brains } : {}), ...(last.seen ? { seen: last.seen } : {}) } : null,
       open: js.open ? { passId: js.open.passId, steps: js.open.steps.length, done: js.done.size } : null,
       lastYield, unseen: unseen().length, noteDue: !!st.noteDue,
       fit: st.fit ?? null, lessons: (() => { const l = readLessons(); return { rev: l.rev, count: l.lessons.length, chars: lessonsSlice(l.lessons).text.length }; })(), lastMined: st.lastMined ?? null,
       window: { ...SLEEP_WINDOW, quietMinutes: QUIET_MS / 60_000, everyHours: SLEEP_EVERY_MS / 3_600_000 },
+    };
+  }
+
+  /** v6.8.8.2 Gate S (S0): what a pass would look at and plan, on the real stores, changing nothing. Counts and settings
+   *  only: no memory or turn text (the probe stage sleep-1 posts it). */
+  async function dryRun() {
+    const store = memory(), t = now(), DAYMS = 86_400_000;
+    const mems = store.list({ limit: 10_000, includeDeleted: true }).filter(m => m.kind !== 'handover');
+    const tally = (xs, key) => xs.reduce((o, x) => { const k = String(key(x) ?? 'none'); o[k] = (o[k] ?? 0) + 1; return o; }, {});
+    const live = mems.filter(m => !m.deletedAt), retired = mems.filter(m => m.deletedAt);
+    let recs = []; try { recs = turns() ?? []; } catch { recs = []; }
+    const turnCounts = (since) => { const xs = recs.filter(r => (r?.at ?? 0) >= since); return { n: xs.length, byMode: tally(xs, r => r.mode), byTier: tally(xs, r => r.route?.tier), byAnsweredBy: tally(xs, r => r.answeredBy), byDeepBrain: tally(xs, r => r.route?.deepBrain), withRoute: xs.filter(r => r.route).length, withMemoryIds: xs.filter(r => Array.isArray(r.route?.memory?.ids)).length, withMemoryIdsNonEmpty: xs.filter(r => r.route?.memory?.ids?.length).length,
+      deepWithMemory: xs.filter(r => r.route?.deepBrain && Array.isArray(r.route?.memory?.ids)).length, deepTurns: xs.filter(r => r.route?.deepBrain).length }; };
+    const st = readState(), pins = Object.fromEntries((safeRules().rules ?? []).filter(r => r.pin).map(r => [r.intent, r.pin]));
+    const week = t - MINE_WINDOW_DAYS * DAYMS;
+    const mined = mineFriction(recs, { since: week, known: { pins, lessons: readLessons().lessons }, dismissed: st.dismissed ?? [], tried: st.tried ?? {} });
+    const prevOf = previousInSession(recs.filter(r => r?.mode === 'qwen-apple'));
+    const f6 = (r) => ['continuesTopic', 'offer', 'offerAccepted', 'lookup', 'deepDeclined', 'repeatedOwnLine'].some(k => r?.route?.[k] !== undefined);
+    const weekRecs = recs.filter(r => (r?.at ?? 0) >= week && r?.route && r?.mode === 'qwen-apple');
+    const byAge = { newRecords: weekRecs.filter(f6).length, oldRecords: weekRecs.filter(r => !f6(r)).length, newSignals: {}, oldSignals: {} };
+    for (const r of weekRecs) for (const k of frictionOf(r, prevOf.get(r) ?? null)) { const o = f6(r) ? byAge.newSignals : byAge.oldSignals; o[k] = (o[k] ?? 0) + 1; }
+    const steps = planConsolidation({ memories: mems.filter(m => !m.deletedAt), turns: recs, scriptedWindows: store.scriptedWindows?.() ?? [] });
+    const fit = recallFit(recs, { memoryText: (id) => store.get(id)?.text ?? null });
+    const cloud = await pccNow();
+    let appleState = null; try { appleState = pcc ? (await pcc.quota())?.appleState ?? null : null; } catch { appleState = null; }
+    const js = journalState();
+    const passes = [...new Map(js.rows.filter(r => r.type === 'finished').map(r => [r.passId, r])).values()].slice(-10).map(r => ({ at: r.at, steps: r.steps, changes: r.changes, yields: js.rows.filter(y => y.type === 'yield' && y.passId === r.passId).length, ...(r.brains ? { brains: r.brains } : {}), ...(Number.isFinite(r.candidates) ? { candidates: r.candidates, kept: r.kept } : {}) }));
+    return {
+      memories: { live: live.length, retired: retired.length, liveByTier: tally(live, m => m.tier), liveBySource: tally(live, m => m.source), liveByKind: tally(live, m => m.kind), retiredBySource: tally(retired, m => m.source) },
+      turns: { day: turnCounts(t - DAYMS), week: turnCounts(week) },
+      friction: { signals: mined.signals, seen: mined.seen, remedies: REMEDY, signalsNewOnly: SIGNALS_NEW_ONLY, known: SIGNALS, ...byAge },
+      consolidation: { steps: tally(steps, x => x.kind) },
+      candidates: { byKind: tally(mined.candidates, c => c.kind), skipped: mined.skipped, draftable: mined.draftable.length, misses: mined.misses },
+      fit: { used: fit.used.n, unused: fit.unused.n, minScore: fit.minScore, basis: fit.basis, needed: 20 },
+      privateCloud: { reachable: !!(pcc && (() => { try { return pcc.ready(); } catch { return false; } })()), appleState, mayWrite: cloud.available, why: cloud.why, callsLeft: cloud.left, perNight: PCC_CALLS_PER_NIGHT },
+      passes, windowDays: MINE_WINDOW_DAYS,
     };
   }
 
@@ -398,6 +610,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (isGet && p === 'status') { json(200, status()); return true; }
+    if (isGet && p === 'dry-run') { json(200, await dryRun()); return true; }   // S0: counts only; changes nothing
     if (isGet && p === 'changes') { const unseenOnly = url.searchParams.get('unseen') === '1'; json(200, { changes: (unseenOnly ? unseen() : changeList({ limit: Number(url.searchParams.get('limit')) || 100 })).map(({ snapshot, ...c }) => ({ ...c, text: snapshot?.text ?? null })) }); return true; }
     if (isGet) { json(404, { error: 'Unknown sleep route.' }); return true; }
     const { body, error } = await readBoundedJson(req, 64 * 1024);
@@ -420,5 +633,5 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   function routerExtras() { const l = readLessons(), st = readState(); return { lessons: { rev: l.rev, text: lessonsSlice(l.lessons).text }, fit: { minScore: st.fit?.minScore ?? null } }; }
   const tick = () => run({ scheduled: true }).catch(e => { log(`Sleep pass stopped: ${e?.message ?? e}`); return { ran: false, why: 'error' }; });
   if (autoTick) { ticker = setTimer(() => { void tick(); }, TICK_MS); ticker?.unref?.(); }
-  return { handle, run, tick, status, changeList, undo, unseen, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
+  return { handle, run, tick, status, dryRun, changeList, undo, unseen, conversationStarted, conversationActivity, record, routerExtras, lessons: () => readLessons(), shutdown() { if (ticker) clearTimer(ticker); ticker = null; ctl?.abort(); } };
 }

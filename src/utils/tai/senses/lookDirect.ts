@@ -152,6 +152,8 @@ export function parseLookTarget(text: string, options: readonly LookTargetOption
   // v6.8.8.2 R4: "the tyPhone camera" when the iPhone camera and Desk View share "tyPhone": the one option whose every
   // distinctive-or-shared label word was said (and no other's) is meant.
   if (!picks.size) { const full = fullyNamed(said, options); if (full !== null) picks.add(full); }
+  // v6.8.8.2 Gate F (F3.1): his answer naming a device by its sound or spelling ("the Thai phone").
+  if (!picks.size && options.length > 1) { const bySound = namedBySound(text, options); if (bySound !== null) picks.add(bySound); }
   if (picks.size !== 1) return null;
   const [i] = picks;
   return i < options.length ? i : null;
@@ -164,8 +166,42 @@ function fullyNamed(said: ReadonlySet<string>, options: readonly LookTargetOptio
   const hits = options.map((o, i) => { const ws = nameWords(o); return ws.length && ws.every(w => said.has(w)) ? i : -1; }).filter(i => i >= 0);
   return hits.length === 1 ? hits[0] : null;
 }
+/* v6.8.8.2 Gate F (F3.1, Ty's tai-mwxomm98-gvze7s: "Now what am I holding? Use the tyPhone camera" heard as "Thai phone").
+   Cause: the device was matched by exact label words only, so "thai phone" (and its joined "thaiphone") named nothing and
+   she asked which camera. A heard word, or two adjacent heard words joined, now also names a device when it SOUNDS like
+   one of that device's own distinctive label words (soundKey: a consonant skeleton) or is spelt nearly like it (at least
+   80% the same letters, by edit distance). Only the device list's own names are compared; no list of misspellings. */
+/** A word's sound: its first letter, then its consonants with common spellings of one sound folded (ph→f, th→t, ck/c/q→k,
+ *  z→s), vowels, y, h and w dropped, doubles collapsed. "thaiphone" and "typhone" both give "tfn". Pure. */
+export function soundKey(word: string): string {
+  const w = word.toLowerCase().replace(/[^a-z]/g, '').replace(/ph/g, 'f').replace(/th/g, 't').replace(/ck/g, 'k').replace(/[cq]/g, 'k').replace(/z/g, 's');
+  if (!w) return '';
+  const rest = w.slice(1).replace(/[aeiouyhw]/g, '').replace(/(.)\1+/g, '$1');
+  return (w[0] + rest).replace(/(.)\1+/g, '$1');
+}
+/** How alike two spellings are: 1 − edit distance / the longer length. Pure. */
+export function spellingLikeness(a: string, b: string): number {
+  if (!a || !b) return 0;
+  const m = a.length, n = b.length; let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const cur = [i]; for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return 1 - prev[n]! / Math.max(m, n);
+}
+export const NAME_LIKENESS = 0.8;
+/** Does a heard word (or joined pair) sound or spell like a device's own label word? Both at least four letters. */
+const soundsLike = (heard: string, name: string) => heard.length >= 4 && name.length >= 4 && !/\d/.test(name)
+  && ((soundKey(heard).length >= 3 && soundKey(heard) === soundKey(name)) || spellingLikeness(heard, name) >= NAME_LIKENESS);
+/** The one option a heard text names by sound or spelling (its distinctive words), or null. Pure. */
+export function namedBySound(text: string, options: readonly LookTargetOption[]): number | null {
+  const tokens = tokensOf(text).filter(w => !FILLER.has(w));
+  const heard = new Set(tokens.filter(w => !GENERIC.has(w)));
+  for (let i = 0; i + 1 < tokens.length; i++) heard.add(tokens[i] + tokens[i + 1]);
+  const picks = new Set<number>();
+  distinctive(withAliases(options)).forEach((ws, i) => { if (ws.some(w => [...heard].some(h => soundsLike(h, w)))) picks.add(i); });
+  return picks.size === 1 ? [...picks][0]! : null;
+}
 /** v6.8.8.2 R4 (Ty's r1: "What am I holding? You can use the tyPhone camera"): the device named in the request itself, by
- *  its label words only (never an ordinal or a number, which a question can hold for other reasons). Pure. */
+ *  its label words only (never an ordinal or a number, which a question can hold for other reasons). Gate F (F3.1): or by
+ *  the sound or spelling of its own name (namedBySound). Pure. */
 export function namedInRequest(text: string, options: readonly LookTargetOption[]): number | null {
   const tokens = tokensOf(text);
   if (!tokens.length || options.length < 2) return null;
@@ -175,8 +211,22 @@ export function namedInRequest(text: string, options: readonly LookTargetOption[
   const d = distinctive(withAliases(options));
   d.forEach((ws, i) => { if (ws.some(w => said.has(w))) picks.add(i); });
   if (!picks.size) { const full = fullyNamed(said, options); if (full !== null) picks.add(full); }
+  if (!picks.size) { const bySound = namedBySound(text, options); if (bySound !== null) picks.add(bySound); }
   return picks.size === 1 ? [...picks][0] : null;
 }
+/* v6.8.8.2 Gate F (F3.3, the same session: the next "What am I holding?" asked which camera again). Cause: a chosen camera
+   was used for one look and forgotten (resolveLookChoice clears the choice; only the Settings preference persists). The
+   camera he chose or named in this conversation is now kept for it, per source, and used while it is still connected, until
+   he names another. A new conversation starts without it. */
+const conversationPick = new Map<string, { source: LookSource; id: string; label: string }>();
+const pickKey = (sessionId: string | undefined, source: LookSource) => `${sessionId ?? 'none'}|${source}`;
+export function rememberConversationPick(sessionId: string | undefined, source: LookSource, o: { id: string; label: string }) {
+  if (!sessionId) return;
+  conversationPick.set(pickKey(sessionId, source), { source, id: o.id, label: o.label });
+  if (conversationPick.size > 20) conversationPick.delete(conversationPick.keys().next().value!);
+}
+export const conversationPickOf = (sessionId: string | undefined, source: LookSource) => (sessionId ? conversationPick.get(pickKey(sessionId, source)) ?? null : null);
+export const forgetConversationPicksForTests = () => conversationPick.clear();
 /** v6.8.8.2 R4: how she says a device out loud: "the Emeet webcam", "your iPhone", "Desk View", "the built-in camera".
  *  No model numbers (any word with a digit) and no all-capitals spelling. Pure. */
 export function spokenDeviceName(o: LookTargetOption, source: LookSource = 'camera'): string {
@@ -309,7 +359,7 @@ export interface DirectLookDeps {
   /** v6.8.6 Gate F — named window targets (iPhone Mirroring). Optional: absent means none. */
   namedWindows?(): Promise<Array<LookTargetOption & { named: string }>>;
   ready(): Promise<unknown>;
-  capture(o: { source: LookSource; deviceId?: string; target?: string; signal: AbortSignal; for?: LookBrain }): Promise<LookCapture>;
+  capture(o: { source: LookSource; deviceId?: string; target?: string; signal: AbortSignal; for?: LookBrain; /** Gate F (F3.2): let the camera settle a few frames first */ warm?: boolean }): Promise<LookCapture>;
   /** The launcher's slot binding (tests inject; production posts /tai/local/vision/confirm). */
   bind?: (imageRef: string, sha256: string) => Promise<{ ok: true; confirmed: true }>;
 }
@@ -321,6 +371,16 @@ export const NATIVE_LOOK: DirectLookDeps = {
   capture: o => captureLook(o),
 };
 export type DirectLookResult = { kind: 'look'; look: ArmedLook } | { kind: 'reply'; text: string; reason: string };
+/** v6.8.8.2 Gate F (F3.2): the bound on the warmed second capture of an empty frame. */
+export const LOOK_WARM_RETRY_MS = 6000;
+/** An empty or all-dark frame, from LocAI Senses' own measures: almost no spread of brightness (the smoke test's "almost
+ *  uniform", under 4), a mean under 8 of 255 (black), or a content box with no area. Unknown measures are not empty. Pure. */
+export function blankCapture(c: Pick<LookCapture, 'meanLuminance' | 'luminanceSpread' | 'geometry'>): boolean {
+  const g = c.geometry;
+  const box = g && [g.contentX0, g.contentY0, g.contentX1, g.contentY1].every(v => typeof v === 'number') ? (g.contentX1! - g.contentX0!) * (g.contentY1! - g.contentY0!) : null;
+  return (typeof c.luminanceSpread === 'number' && c.luminanceSpread < 4) || (typeof c.meanLuminance === 'number' && c.meanLuminance < 8) || box === 0;
+}
+const blankWhy = (c: Pick<LookCapture, 'meanLuminance' | 'luminanceSpread' | 'geometry'>) => `mean ${c.meanLuminance ?? '?'}, spread ${c.luminanceSpread ?? '?'}, box ${c.geometry ? [c.geometry.contentX0, c.geometry.contentY0, c.geometry.contentX1, c.geometry.contentY1].join(',') : '?'}`;
 const REFUSED = new Set(['consent', 'policy', 'refused', 'permission', 'denied', 'vision-not-ready', 'unsupported-model']);
 const say = (text: string, reason: string): DirectLookResult => ({ kind: 'reply', text, reason });
 
@@ -373,7 +433,13 @@ export async function directLook(o: { source: LookSource; question: string | nul
       if (hint === 'phone') {
         const options = [...phoneCams.map(c => ({ id: `camera:${c.id}`, label: c.label, ...(c.kind ? { kind: c.kind } : {}) })), ...mirror.map(w => ({ id: `screen:${w.id}`, label: w.label }))];
         if (!options.length) { setLookPhase('refused', { source: o.source, detail: 'No iPhone source.' }, operationId); return say("I don't see your iPhone's camera or iPhone Mirroring right now. Nothing was captured.", 'Phone look requested; no Continuity Camera, Desk View or iPhone Mirroring available.'); }
-        if (options.length > 1) return ask(options, undefined, 'Phone look: both the iPhone camera and iPhone Mirroring are available; asked which. Nothing captured.');
+        // v6.8.8.2 Gate F (F3.1, F3.3): the one he named in this breath (by sound too), else the one chosen in this conversation.
+        if (options.length > 1) {
+          const named = namedInRequest(o.heard, options), kept = conversationPickOf(o.sessionId, 'camera');
+          const chosen = named !== null ? options[named]! : kept ? options.find(x => x.id === `camera:${kept.id}`) ?? null : null;
+          if (chosen) { setLookPhase('idle', {}, operationId); return directLook({ ...o, target: chosen, confirmed: true }); }
+          return ask(options, undefined, 'Phone look: both the iPhone camera and iPhone Mirroring are available; asked which. Nothing captured.');
+        }
         setLookPhase('idle', {}, operationId);
         return directLook({ ...o, target: options[0], confirmed: true });   // the owner already confirmed this turn (ambient)
       }
@@ -398,15 +464,42 @@ export async function directLook(o: { source: LookSource; question: string | nul
       const builtIn = available.filter(c => /^built.?in$/i.test(c.kind ?? ''));
       pick = builtIn.length === 1 ? builtIn[0] : null;
     }
-    // v6.8.8.2 R4: a device he named in the same breath is used rather than asked about (its label words only).
-    if (!pick && !o.target) { const named = namedInRequest(o.heard, available); if (named !== null) pick = available[named]!; }
+    // v6.8.8.2 R4: a device he named in the same breath is used rather than asked about (Gate F: by its sound too), and it
+    // replaces the one kept for this conversation. Gate F (F3.3): else the one chosen earlier in this conversation.
+    let namedNow = false;
+    if (!o.target) {
+      const named = available.length > 1 ? namedInRequest(o.heard, available) : null;
+      if (named !== null) { pick = available[named]!; namedNow = true; }
+      else if (!preferred && available.length > 1) { const kept = conversationPickOf(o.sessionId, o.source); const k = kept ? available.find(x => x.id === kept.id) : undefined; if (k) pick = k; }
+    }
     if (!pick) return ask(available);
+    if (o.target || namedNow) rememberConversationPick(o.sessionId, o.source, pick);   // his choice, or the one he named
     if (o.source === 'camera') deviceId = pick.id; else target = pick.id;
     targetLabel = pick.label;
     // v6.8.8.2 R1: Qwen's vision check only when Qwen will look; the private cloud and Apple on device never wait on it.
     if ((o.brain ?? 'qwen') === 'qwen') { await deps.ready(); if (!current()) return gone(); }
     setLookPhase('capturing', { source: o.source }, operationId);
-    const capture = await deps.capture({ source: o.source, signal: lookOperationSignal(), ...(deviceId ? { deviceId } : {}), ...(target ? { target } : {}), ...(o.brain ? { for: o.brain } : {}) });
+    let capture = await deps.capture({ source: o.source, signal: lookOperationSignal(), ...(deviceId ? { deviceId } : {}), ...(target ? { target } : {}), ...(o.brain ? { for: o.brain } : {}) });
+    /* v6.8.8.2 Gate F (F3.2, Ty's first tyPhone capture: black, content box 0,0,0,0, 4.2 s). Cause: LocAI Senses keeps the
+       FIRST frame a camera delivers (CameraSource.still, frames: 1), and a Continuity camera's first frames after it
+       opens are often dark (ObjectLiftModule skips them for that reason); nothing checked the frame before it was sent.
+       An empty or all-dark camera frame is now taken again once, with the camera warmed (a few frames let pass first),
+       within LOOK_WARM_RETRY_MS; nothing is sent until a frame has content. Only if the second is also empty does she
+       say so, and nothing is sent. */
+    if (o.source === 'camera' && blankCapture(capture)) {
+      if (!current()) return gone();
+      const bound = AbortSignal.any([lookOperationSignal(), AbortSignal.timeout(LOOK_WARM_RETRY_MS)]);
+      const again = await deps.capture({ source: o.source, signal: bound, warm: true, ...(deviceId ? { deviceId } : {}), ...(o.brain ? { for: o.brain } : {}) }).catch(() => null);
+      if (!current()) return gone();
+      if (!again || blankCapture(again)) {
+        setLookPhase('refused', { source: o.source, detail: 'The camera gave only an empty or dark picture.' }, operationId);
+        const spoken = spokenDeviceName({ id: `camera:${deviceId ?? ''}`, label: targetLabel ?? 'camera', ...(pick.kind ? { kind: pick.kind } : {}) }, 'camera');
+        const name = /^(?:the|your) /i.test(spoken) ? spoken : `the ${spoken}`;
+        return say(`${name[0]!.toUpperCase()}${name.slice(1)} gave me only a dark, empty picture, twice, so I didn't send anything. Check it's awake and pointed at you, then ask again.`,
+          `Camera frame empty or all dark (${blankWhy(capture)}); taken again warmed: ${again ? `still empty (${blankWhy(again)})` : 'no second frame'}. Nothing sent.`);
+      }
+      capture = again;
+    }
     if (!current() || !showCapture(capture, { targetLabel, operationId })) return gone();
     // The integrity check stays; only the manual click goes: hash of the exact bytes, bound by the launcher.
     const opts = { question: o.question ?? undefined, retain: lookRetainPreference() };

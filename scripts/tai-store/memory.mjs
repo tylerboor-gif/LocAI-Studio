@@ -54,7 +54,8 @@ const SCRIPTED_KEEP = 50;
 export const HANDOVER_KIND = 'handover';
 export const HANDOVER_ID = 'tai-handover-note';
 export const HANDOVER_SCHEMA = 'locai-tai-handover/1';
-export const HANDOVER_BY = Object.freeze(['apple-model', 'template', 'owner-edit']);
+// v6.8.8.2 Gate S (S3): 'private-cloud', the about-Ty lines the sleep pass had Apple's private cloud rewrite from the cleaned set.
+export const HANDOVER_BY = Object.freeze(['apple-model', 'template', 'owner-edit', 'private-cloud']);
 const HANDOVER_SECTIONS = Object.freeze(['about', 'inProgress', 'lately']);
 const HANDOVER_MAX_LINES = 12, HANDOVER_MAX_LINE = 300;
 /** The note as the store keeps it, or null when what was sent is not a note. Lines are plain text; nothing else is kept. */
@@ -411,6 +412,21 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       logLearned('consolidated', r.id, r.text, String(reason ?? 'consolidated').slice(0, 300), by, null);
     });
     scrubJournal(r.id); journal('consolidate', { id: r.id, by: keptId });
+    return snapshot;
+  }
+  /** v6.8.8.2 Gate S (S3): a memory's text replaced by the one better sentence the private cloud wrote for it and a
+   *  duplicate (checked against both, and judged by Apple on device). The whole row is kept for Undo; indexed again. */
+  function sleepRewrite(id, text, { reason, by = 'sleep' } = {}) {
+    const r = rawRow(id), t = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!r || r.deleted_at || r.kind === HANDOVER_KIND || !t || t.length > 300) return null;
+    const snapshot = snapshotOf(r);
+    tx(() => {
+      db.prepare('UPDATE memories SET text = ?, updated_at = ? WHERE id = ?').run(t, now(), r.id);
+      db.prepare('DELETE FROM vectors WHERE memory_id = ?').run(r.id);
+      logLearned('consolidated', r.id, r.text, String(reason ?? 'merged').slice(0, 300), by, null);
+    });
+    const memory = get(r.id);
+    journal('put', { memory }); scheduleIndex([memory]);
     return snapshot;
   }
   /** Demote a known memory to noticed: it fades in 30 days unless used again uncorrected. Never one Ty asked for (core). */
@@ -928,7 +944,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, sleepRetire, sleepDemote, sleepRestore, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

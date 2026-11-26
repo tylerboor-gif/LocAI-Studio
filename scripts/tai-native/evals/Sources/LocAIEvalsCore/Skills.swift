@@ -263,7 +263,13 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         // deep turn is; the live path kept her identity while the check-up's stand-in lost it.
         let deepSeat = c.subject == "pcc" && c.pccPrefix != nil ? c.instructions : nil
         let instr = deepSeat ?? (identity ? (c.appleLight ?? "\(base)\n\n\((ds.raw["identityLine"] as? String) ?? "")") : base)
-        let a = try await subject.answer(identity ? ((s["prompt"] as? String) ?? q) : threadPrompt(s), instructions: instr, turns: [], prewarm: false)
+        // v6.8.8.2 Gate F (F1.4, t02): the private cloud is given the thread as a deep turn is, the earlier turns as real
+        // messages; before, the thread went in one user message ("Conversation so far: Owner: … TAI: …").
+        let deepSubject = deepSeat != nil && !identity ? subject as? QwenSubject : nil
+        let history: [(role: String, text: String)] = ((s["thread"] as? [[String: Any]]) ?? []).map { t -> (role: String, text: String) in (role: ((t["role"] as? String) ?? "") == "tai" ? "assistant" : "user", text: (t["text"] as? String) ?? "") }
+        let a: Answer
+        if let deepSubject { a = try await deepSubject.answer(q, instructions: instr, history: history) }
+        else { a = try await subject.answer(identity ? ((s["prompt"] as? String) ?? q) : threadPrompt(s), instructions: instr, turns: [], prewarm: false) }
         let why = threadVerdict(a, s, nonAnswer: (ds.raw["nonAnswer"] as? [String]) ?? [])
         out.row = Row(id: id, input: q, expected: (s["expected"] as? String) ?? "an answer that follows the conversation", actual: why.map { "\($0): \(a.text)" } ?? a.text, pass: why == nil, grade: why == nil ? "good" : "wrong", ms: a.totalMs)
         out.row.timing = timingOf(a)
@@ -290,7 +296,12 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
     case "web-faithfulness":
         let q = (s["question"] as? String) ?? "", passages = (s["passages"] as? [String]) ?? []
         let instruction = (ds.raw["instruction"] as? String) ?? ""
-        let a = try await subject.answer("\(passages.joined(separator: "\n"))\n\nQuestion: \(q)", instructions: instruction, turns: [], prewarm: false)
+        // v6.8.8.2 Gate F (F1.4, w03/w04): the private cloud is asked as a deep web turn is: the deep seat's system, then
+        // the web turn's note (LocAI's web instruction), the passages as data, and Ty's question after the owner label.
+        let webSubject = c.subject == "pcc" && c.pccWebNote != nil && c.instructions != nil ? makeSubjectForWeb(c) : nil
+        let a: Answer
+        if let webSubject, let web = c.pccWebNote, let system = c.instructions { a = try await webSubject.answerWhole("\(web.note)\n\n\(passages.joined(separator: "\n"))\n\n\(web.owner)\(q)", instructions: system) }
+        else { a = try await subject.answer("\(passages.joined(separator: "\n"))\n\nQuestion: \(q)", instructions: instruction, turns: [], prewarm: false) }
         let abstain = (s["expectAbstain"] as? Bool) ?? false
         let cites = ((s["mustCite"] as? [String]) ?? []).allSatisfy { citesPassage(a.text, $0) }
         let says = abstain ? saysPassagesDontSay(a.text, phrases: (ds.raw["abstainPhrases"] as? [String]) ?? ABSTAIN_PHRASES) : includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])

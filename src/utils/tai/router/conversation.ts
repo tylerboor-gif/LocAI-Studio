@@ -47,7 +47,11 @@ export const APPLE_EXIT_LINE = `If a good answer needs more than a sentence or t
    the freshest updates"; Ty said "go ahead and do that", and nothing in the line said his yes to her offer was a reason to
    hand up, so Qwen answered the turn note instead ("Got it, Sunday, November 22, 2026…"). His yes to a lookup she
    offered now hands up too; the lookup asks his earlier question (webLookup.ts handUpQuestion), never "go ahead". */
-export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs current or online facts you do not have, or Ty says yes to a web lookup you offered, reply with exactly ${CURRENT_FACTS_SENTINEL} and nothing else: LocAI then looks it up on the web. Anything else, answer yourself.`;
+/* v6.8.8.2 Gate F (F1.4, Ty's tai-mwwut7lo-6nmjpy: "It's a Shure SM7B." answered "I don't know that mic—my notes don't
+   mention it." by the private cloud). "Current or online facts" read to a frontier-class model as anything one could look
+   up online, a well-known microphone included. The line now names facts that change over time, and says that what she
+   knows she answers herself. Only the instruction changed; nothing about her reply is scripted. */
+export const QWEN_CURRENT_FACTS_LINE = `If answering correctly needs facts that change over time and that you do not have (the latest version or release of something, news, who holds a role now, prices, schedules, live data), or Ty says yes to a web lookup you offered, reply with exactly ${CURRENT_FACTS_SENTINEL} and nothing else: LocAI then looks it up on the web. Anything you know, answer yourself from your own knowledge.`;
 
 const norm = (s: string) => s.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 const words = (s: string) => norm(s).split(' ').filter(Boolean);
@@ -117,7 +121,7 @@ export function clarifyingReply(reply: string): boolean {
   return s.length > 0 && reply.trim().length <= 280 && s.every(x => x.endsWith('?'));
 }
 
-export type NonAnswerKind = 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside';
+export type NonAnswerKind = 'sentinel' | 'current-facts' | 'wording' | 'clarifying' | 'clarifying-twice' | 'aside' | 'repeat';
 /* v6.8.8.2 Gate C (C3). Cause (turn apple-r2-aa4rci, 11-24, typed "Give me a second."): Apple's reply was
    "(No information available at the moment. Please check later.)". No such text is in LocAI (searched src and scripts):
    it is Apple's own output. The turn was a late decision's placeholder (C1), so Apple answered as a light turn with its
@@ -138,9 +142,23 @@ const asksForWeb = (reply: string) => reply.toUpperCase().includes(CURRENT_FACTS
 /** Whether a whole reply is a non-answer to this message. `sentinel`: the model may use Apple's exit.
  *  `currentFacts` (v6.8.8 U4): it may use the typed hand-up. `only: 'hand-ups'`: nothing but a hand-up is caught.
  *  `previousWasClarifying`: TAI's last reply was already a clarifying question (never two in a row). */
-export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean } = {}): NonAnswer | null {
+/* v6.8.8.2 Gate F (F1.5, Ty's tai-mwwut7lo-6nmjpy: "Okay." answered with her previous line word for word). Cause, from
+   the code: "Okay." is a turn LocAI's own rule calls small talk, so Apple's light lane answers it with no router model; the
+   reply before was the deep seat's, so Apple's catch-up (brains/appleBrain.ts appleCatchUpDetail) ends with "You replied:
+   <that line>" and the prompt goes on "Ty says: Okay.". A bare acknowledgement gives the small model nothing to answer
+   but the context, and it said the last line of it again. The gate was released at the first sentence and judged hand-up
+   words only on such a turn. A reply that is, word for word, the line she said last is now a non-answer (`repeat`): held
+   while it could still become that line, caught at its end, never shown or spoken. Her own two lines are compared; no
+   word list. */
+export const REPEAT: NonAnswer = Object.freeze({ kind: 'repeat', reason: 'said her previous line again, word for word' });
+/** Two lines of hers are the same words (case, spacing and the closing stop aside). */
+export const sameLine = (a: string, b: string) => { const x = norm(a).replace(/[.!?…\s]+$/, ''), y = norm(b).replace(/[.!?…\s]+$/, ''); return !!x && x === y; };
+/** The reply so far could still become her previous line (a prefix of it). */
+const mayRepeat = (held: string, previous?: string) => { if (!previous) return false; const h = norm(held), p = norm(previous); return h.length > 0 && p.startsWith(h) && h.length < p.length; };
+export function nonAnswer(question: string, reply: string, o: { sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; /** Gate F (F1.5) */ previousLine?: string } = {}): NonAnswer | null {
   const r = reply.trim();
   if (!r) return null;
+  if (o.previousLine && sameLine(r, o.previousLine)) return REPEAT;
   if (o.currentFacts && asksForWeb(r)) return CURRENT_FACTS;
   if (o.sentinel && (isSentinel(r) || r.toUpperCase().includes(APPLE_EXIT_SENTINEL))) return { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' };
   if (o.only === 'hand-ups') return null;
@@ -162,7 +180,7 @@ export interface ReplyGate { push(delta: string): void; end(full?: string): NonA
 /* v6.8.8 U4: `currentFacts` also catches the typed hand-up. `only: 'hand-ups'` is the gate on a reply that was not held
    before U4 (Qwen's, when the private cloud is not in play): it holds the first characters only while they could still
    become a hand-up word, releases the moment they cannot, and judges nothing else. */
-export function createReplyGate(o: { question: string; sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; emit: (delta: string) => void }): ReplyGate {
+export function createReplyGate(o: { question: string; sentinel?: boolean; currentFacts?: boolean; only?: 'hand-ups'; previousWasClarifying?: boolean; /** Gate F (F1.5): her last delivered line */ previousLine?: string; emit: (delta: string) => void }): ReplyGate {
   let held = '', open = false, caught: NonAnswer | null = null;
   const complete = completeRequest(o.question);
   const release = () => { open = true; if (held) o.emit(held); held = ''; };
@@ -178,6 +196,7 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; curre
       if (letters === APPLE_EXIT_SENTINEL || h.toUpperCase().includes(APPLE_EXIT_SENTINEL)) { caught = { kind: 'sentinel', reason: 'handed the question up: it needs more than a short answer' }; return; }
       if (APPLE_EXIT_SENTINEL.startsWith(letters) && h.length <= APPLE_EXIT_SENTINEL.length + 4) return;   // may still become the sentinel
     }
+    if (mayRepeat(h, o.previousLine)) return;   // F1.5: may still be her previous line, word for word (judged at its end)
     if (o.only === 'hand-ups') { release(); return; }
     // C3: a reply that opens a bracket is held while it could still be only a bracketed note (judged at its end).
     if ((h.startsWith('(') || h.startsWith('[')) && h.length < GATE_MAX_HOLD_CHARS) {
@@ -204,7 +223,7 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; curre
       if (caught) return caught;
       if (open) return null;
       const text = held || full || '';
-      caught = nonAnswer(o.question, text, { sentinel: o.sentinel, currentFacts: o.currentFacts, only: o.only, previousWasClarifying: o.previousWasClarifying });
+      caught = nonAnswer(o.question, text, { sentinel: o.sentinel, currentFacts: o.currentFacts, only: o.only, previousWasClarifying: o.previousWasClarifying, previousLine: o.previousLine });
       if (caught) return caught;
       if (held) release(); else open = true;
       return null;
@@ -217,4 +236,9 @@ export function createReplyGate(o: { question: string; sentinel?: boolean; curre
    was true on every general question (Ty's conversation tai-mws71spg-aqgq49: all six turns, octopuses and the sky
    included) and kept the cloud and the clarifying escalation away from them. Now only an about-Ty turn is answered from
    what Ty told her, and there a don't-know or a question back is the answer. */
-export const ABOUT_TY_TURN_LINE = "Ty is asking about himself or something of his. Answer only from what he told you: the memory lines, this conversation, your note. If those don't answer it, say you don't know, or ask him.";
+/* v6.8.8.2 Gate F (F1.4). Cause (Ty's "It's a Shure SM7B." in tai-mwwut7lo-6nmjpy): the decision's about_ty covers "what he
+   owns, uses", so naming his microphone made the turn about Ty, and this line said "Answer only from what he told you…
+   If those don't answer it, say you don't know": the deep seat (Apple's private cloud) obeyed and said "my notes don't
+   mention it" about a microphone it knows well. The line now keeps the rule where it belongs (facts about Ty and his
+   things come only from what he told her) and leaves general knowledge about the things he owns or uses to her own. */
+export const ABOUT_TY_TURN_LINE = "Ty is asking about himself or something of his. Facts about him and his things (what he has, does or plans, his people, what he told you) come only from what he told you: the memory lines, this conversation, your note; if those don't say, tell him you don't know, or ask him. What a thing he owns or uses is and how good it is, answer from your own knowledge.";
