@@ -177,8 +177,10 @@ test('S1: a dropped candidate is remembered (tried) and not replayed on the next
   w.turns.push(...day(START - 2 * HOUR));
   await w.svc.run({ scheduled: false });
   const first = asked;
-  assert.ok(first > 0); assert.ok(Object.keys(stateOf(w).tried).some((k) => k.startsWith('lesson:')));
+  assert.ok(first > 0); assert.ok(Object.keys(stateOf(w).tried).some((k) => k.startsWith('lesson|')));
   w.advance(5 * HOUR);
+  // G0.2: a turn of his with no friction arrives (so the pass mines, and is not a quiet one); the dropped candidate is skipped as tried
+  w.turns.push(turn('calm', w.now() - 10, 'chat', { prompt: 'thanks' }));
   await w.svc.run({ scheduled: false });
   assert.equal(asked, first, 'nothing new: not replayed');
   assert.equal(w.svc.status().lastMined.skipped.tried >= 1, true);
@@ -261,7 +263,9 @@ test('S3: a lesson the private cloud drafted that AFM\'s replay rejects is dropp
   const done = journalOf(w).find((r) => r.type === 'done' && r.stepId === 'draft-0');
   assert.equal(done.verdict.keep, false); assert.deepEqual(done.changes, []);
   const tried = Object.entries(stateOf(w).tried ?? {});
-  assert.equal(tried.length, 1); assert.equal(tried[0][1].keep, false); assert.ok(tried[0][0].startsWith('lesson:'));
+  // G0.2: remembered under the lesson's stable key and under the draft's own key (the turn is not drafted again)
+  assert.equal(tried.length, 2); assert.ok(tried.every(([, v]) => v.keep === false));
+  assert.deepEqual(tried.map(([k]) => k.split('|')[0]).sort(), ['draft', 'lesson']);
   const fin = journalOf(w).find((r) => r.type === 'finished');
   assert.equal(fin.dropped, 1); assert.equal(fin.kept, 0);
 });

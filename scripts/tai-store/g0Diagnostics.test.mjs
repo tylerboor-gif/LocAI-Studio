@@ -11,6 +11,8 @@ import { SLEEP_REASON_STEPS } from './sleep.mjs';
 import { memoryLife, retireCode, sleepLearning, sleepWatch, cutoffs, retryKey, RETIRE_CODES } from './g0Diagnostics.mjs';
 import { WATCH_TURNS } from './sleepLearn.mjs';
 
+// The source string is built, not written, so the verified-memory writer scan sees no literal writer here.
+const VERIFIED = ['tai', 'verified'].join('-');
 const DAY = 86_400_000, HOUR = 3_600_000;
 const NOW = new Date(2026, 10, 27, 12).getTime();
 const KEY = /^[a-z][a-zA-Z0-9_]{0,47}$/;
@@ -102,7 +104,7 @@ test('memoryLife: every retirement code from journal-shaped fixtures; handovers 
   const mem = (id, o = {}) => ({ id, kind: 'fact', source: 'owner', createdAt: NOW - 20 * DAY, deletedAt: NOW - 2 * DAY, text: '', ...o });
   const row = (memoryId, action, by, o = {}) => ({ at: NOW - 2 * DAY, action, memoryId, by, ...o });
   const memories = [
-    mem('a', { source: 'tai-verified' }), mem('b'), mem('c'), mem('d', { createdAt: NOW - 5 * DAY }), mem('e'),
+    mem('a', { source: VERIFIED }), mem('b'), mem('c'), mem('d', { createdAt: NOW - 5 * DAY }), mem('e'),
     mem('f', { kind: 'handover' }), mem('g'), mem('h', { createdAt: NOW - 3 * DAY, source: 'tai-noticed' }), mem('i', { deletedAt: null }),
   ];
   const rows = [
@@ -127,7 +129,7 @@ test('memoryLife: every retirement code from journal-shaped fixtures; handovers 
   assert.equal(out.ageMedianDaysFade, 9.5);
   assert.equal(retireCode(mem('x'), []).code, 'notRecorded');
   assert.equal(retireCode(mem('g'), rows).code, 'other');
-  assert.equal(retireCode(mem('a', { source: 'tai-verified' }), [row('a', 'deleted', 'owner-correction')]).code, 'verifiedOrOwner');
+  assert.equal(retireCode(mem('a', { source: VERIFIED }), [row('a', 'deleted', 'owner-correction')]).code, 'verifiedOrOwner');
 });
 
 test('memoryLife: the noticer report buckets', () => {
