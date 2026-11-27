@@ -14,6 +14,8 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import type { TurnMemory } from '../memory/withMemory';
 import type { CloudLane } from './cloudIntents';
 import { PERSONA_RECORD } from '../personaRecord';
+import { shortNowLine } from '../now';
+import { modelHistory } from '../hostText';
 
 /** The lanes' prompt budget: the Shortcuts runner's input bound. The PCC context size on macOS 26.5 is unknown. */
 export const CLOUD_PROMPT_BUDGET_CHARS = 24000;
@@ -31,6 +33,8 @@ export interface CloudPromptInput {
   lane: CloudLane; persona: string; turn: string; history?: readonly TaiTurnV1[]; memory?: TurnMemory | null;
   /** MacGPT's "Share memory and what TAI has seen" setting (ignored for Apple Cloud, which always may receive both). */
   share?: boolean; budgetChars?: number;
+  /** v6.8.8.2 Gate C (C1): today's date line (default: now.ts shortNowLine). */
+  dateLine?: string;
 }
 export interface CloudPrompt {
   text: string; promptChars: number; droppedTurns: number; memoryForm: 'full' | 'compact' | 'none';
@@ -69,7 +73,8 @@ const line = (t: TaiTurnV1) => t.role === 'user' ? `${PERSONA_RECORD.boss.name} 
 export function buildCloudPrompt(input: CloudPromptInput): CloudPrompt {
   const budget = input.budgetChars ?? CLOUD_PROMPT_BUDGET_CHARS;
   const mayShare = input.lane === 'apple-cloud' || input.share === true;
-  const history = (input.history ?? []).filter(t => t.role === 'assistant' ? !!t.generatedText.trim() : t.status === 'final' && !!t.text.trim());
+  const history = modelHistory(input.history).filter(   // v6.8.8.2 Gate C (C2): never LocAI's own host text
+   t => t.role === 'assistant' ? !!t.generatedText.trim() : t.status === 'final' && !!t.text.trim());
   const sensory = sensoryTurnIds(history);
   const eligible = mayShare ? history : history.filter(t => !sensory.has(t.id));
   const excludedSensoryTurns = history.length - eligible.length;
@@ -82,6 +87,8 @@ export function buildCloudPrompt(input: CloudPromptInput): CloudPrompt {
       scrubForCloud(input.persona.trim()),
       memory ? `What TIA remembers about Ty (recalled for this turn; use only if relevant):\n${scrubForCloud(memory)}` : '',
       convo ? `The conversation so far:\n${convo}` : '',
+      // v6.8.8.2 Gate C (C1): every answering path gets today's date (the cloud lane had none, so a date was guessed).
+      input.dateLine ?? shortNowLine(),
       `Ty says now:\n${scrubForCloud(input.turn.trim())}`,
       'Reply as TIA, in plain sentences that will be spoken aloud. No lists, headings or markup.',
     ].filter(Boolean).join('\n\n');

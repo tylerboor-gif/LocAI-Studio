@@ -16,6 +16,7 @@ import { resolveOrigin } from '../origin/turnOrigin';
 import { loadHandoverNote, type LoadedNote } from './handoverNote';
 import { resolveThread, THREAD_INTO_MODES, type CarriedThread, type ThreadDeps } from './thread';
 import { noteNextTopic, topicLine } from './recallTopic';
+import type { TaiTurnRoute } from '../sessionProtocol';
 import { announceConversationNote } from './conversationNote';
 
 export interface ContinuityDeps extends ThreadDeps {
@@ -79,6 +80,21 @@ export function startFresh(sessionId: string): boolean {
 }
 export function resetContinuityForTests(): void { conversations.clear(); listeners.clear(); }
 
+/* v6.8.8.2 D4 (only what fits the turn; it replaces "every note line on every turn"): a line of the handover note goes with a
+   turn only when it shares a content word (five letters or more, as recall's date note counts them) with the turn's
+   sentence or its topic line. The header and any line naming no such word stay. No word list: the turn's own words
+   decide. Pure. Returns the note to send and the counts for the route. */
+const words = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 5));
+export function fitNote(note: string | undefined, about: string): { note: string | undefined; lines: number; kept: number } {
+  if (!note) return { note, lines: 0, kept: 0 };
+  const said = words(about), lines = note.split('\n');
+  let total = 0, kept = 0;
+  const out = lines.filter(l => {
+    const w = words(l); if (!w.size || !/^\s*[-•*]/.test(l)) return true;   // headings and prose without a list mark stay
+    total++; const on = [...w].some(x => said.has(x)); if (on) kept++; return on;
+  });
+  return { note: total && !kept ? out.filter(l => l.trim()).length ? out.join('\n') : undefined : out.join('\n'), lines: total, kept };
+}
 const defaultOrigin = (turnId: string | undefined) => (turnId ? resolveOrigin({ turnId }).origin.kind : 'local');
 /** How long the first turn waits for the note and thread before going on without what is not ready (both normally local reads). */
 export const CONTINUITY_WAIT_MS = 800;
@@ -106,8 +122,15 @@ export function withHandoverNote<T extends TaiResponder>(responder: T, opts: { m
       noteTurnContinuity(context.currentTurnId, { thread: carry ? 'continued' : 'fresh', ...(c.gapMinutes != null ? { gapMinutes: c.gapMinutes } : {}),
         ...(carry ? { carriedTurns: c.thread!.carriedTurns } : {}), ...(n ? { noteChars: n.chars, noteBy: n.by, noteAgeMinutes: Math.max(0, Math.round((now - n.writtenAt) / 60_000)) } : { noteChars: 0 }) });
     }
+    // D4: the note's lines that fit this turn (its sentence and topic line), said on the route.
+    const about = `${text} ${topicLine(context.history, { turnId: context.currentTurnId, text }) ?? ''}`;
+    const q = fitNote(c.note?.qwen, about), a = fitNote(c.note?.apple, about);
+    if (c.note && q.lines) {
+      const route = context.onRoute; let said = false;
+      context = { ...context, onRoute: (r: TaiTurnRoute) => { route?.(said ? r : { ...r, noteFit: { lines: q.lines, kept: q.kept } } as TaiTurnRoute); said = true; } };
+    }
     const next: TaiResponderContext = { ...context,
-      ...(c.note ? { handoverNote: c.note.qwen, handoverNoteCompact: c.note.apple } : {}),
+      ...(c.note ? { handoverNote: q.note, handoverNoteCompact: a.note } : {}),
       ...(carry ? { history: [...c.thread!.turns, ...(context.history ?? [])] } : {}) };
     return responder.respond(text, next);
   };

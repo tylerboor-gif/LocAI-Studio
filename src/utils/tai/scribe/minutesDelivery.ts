@@ -62,12 +62,17 @@ export const minutesFileName = (m: MeetingMinutes) => {
 
 /** Write the minutes into a project (created if missing). Returns where they went. */
 export async function saveMinutesToProject(m: MeetingMinutes, projectName: string, previous?: { projectId: string | null; fileId: string | null }): Promise<{ projectId: string; projectName: string; fileId: string }> {
+  return saveMarkdownToProject(projectName.trim() || 'Meetings', minutesFileName(m), minutesMarkdown(m), previous);
+}
+/** v6.8.8.2 E3: minutes' project save, generalised to any document (a conversation, notes, a plan, a write-up): one
+ *  Markdown file in a LocAI Project (created if missing). Returns where it went. */
+export async function saveMarkdownToProject(projectName: string, fileName: string, text: string, previous?: { projectId: string | null; fileId: string | null }): Promise<{ projectId: string; projectName: string; fileId: string }> {
   await ensureProjectsLoaded();
-  const want = projectName.trim() || 'Meetings';
+  const want = projectName.trim() || 'TIA';
   let project = getProjects().find(p => p.name.trim().toLowerCase() === want.toLowerCase());
   if (!project) { const base = newProject(want); project = { ...base, lastActiveChatId: base.chats[0]?.id }; setProjects(prev => [...prev, project!]); }
-  const at = Date.now(), text = minutesMarkdown(m);
-  const file: ProjectFile = { id: `f_${at}_${Math.random().toString(36).slice(2, 8)}`, name: minutesFileName(m), bytes: new TextEncoder().encode(text).length, source: 'model', text, addedAt: at, revisions: [] };
+  const at = Date.now();
+  const file: ProjectFile = { id: `f_${at}_${Math.random().toString(36).slice(2, 8)}`, name: fileName, bytes: new TextEncoder().encode(text).length, source: 'model', text, addedAt: at, revisions: [] };
   const target = project.id;
   setProjects(prev => prev.map(p => {
     if (previous?.projectId && p.id === previous.projectId && p.id !== target) return { ...p, files: p.files.filter(f => f.id !== previous.fileId), updatedAt: at };   // moved, not copied

@@ -187,6 +187,7 @@ try {
     const calls: string[] = [];
     let senses = 'stopped', qwen = 'stopped', polls = 0;
     const deps = (over: Partial<ReadinessDeps> = {}): Partial<ReadinessDeps> => ({
+      deepIsPcc: () => false,   // v6.8.8.2 Gate B: Qwen in the deep seat (with the private cloud there, Qwen is on demand: v6865-keep-ready.ts)
       nativeStatus: async () => { calls.push('status'); return { mode: 'native', apps: { senses: { state: senses }, voice: { state: 'ready' } } } as never; },
       nativeEnsure: async app => { calls.push(`ensure:${app}`); if (app === 'senses') senses = 'ready'; return { state: 'ready', lastError: null } as never; },
       nativeConsent: async () => { calls.push('consent'); return { capabilities: [{ id: 'calendar-read', armed: false, standing: false } as never] }; },
@@ -320,7 +321,10 @@ try {
     // Order: the Apple Cloud section (with the private-cloud permission switch, v6.8.7.3 D1), then Ambient listening, in the same switch card.
     const order: string[] = [];
     const walk = (n: TestRenderer.ReactTestInstance) => { if (typeof n.type === 'string') { if (n.props['data-tai-cloud-lane'] === 'apple-cloud') order.push('apple-cloud'); if (n.props['data-tai-ambient-setting'] !== undefined) order.push('ambient'); } for (const ch of n.children) if (typeof ch !== 'string') walk(ch); };
-    walk(r.root); assert.deepEqual(order, ['apple-cloud', 'ambient'], 'directly beneath Apple Cloud');
+    // v6.8.8.2 B9 (Ty, 11-25): in Qwen + Apple the one control is Deep brain (the Apple Cloud section is on the other local cards).
+    const walk2 = (n: TestRenderer.ReactTestInstance) => { if (typeof n.type === 'string' && n.props['data-tai-deep-brain'] !== undefined) order.push('deep-brain'); for (const ch of n.children) if (typeof ch !== 'string') walk2(ch); };
+    walk(r.root); walk2(r.root); assert.ok(order.includes('deep-brain') && order.includes('ambient'), 'Deep brain and Ambient listening are both on the Qwen + Apple card');
+    assert.equal(order.includes('apple-cloud'), false, 'no second Apple Cloud control on the Qwen + Apple card');
     /* v6.8.8 U1 (item 4): Apple Cloud's two switches are one three-way choice (Off; When I say "think harder"; When TAI
        decides) over the same stored settings. Ambient listening keeps its switch, beneath it. */
     const switches = r.root.findAll(n => n.type === 'button' && n.props.role === 'switch').map(n => String(n.props['aria-label']).split(':')[0]);
@@ -328,8 +332,7 @@ try {
     assert.equal(switches.at(-1), 'Ambient listening', 'Ambient listening keeps the accepted CapabilitySwitch treatment, and is the last switch');
     assert.equal(switches.filter(l => /Hey Ty/.test(l)).length, 0, 'no “Hey Ty” switch under the card');
     assert.ok(!switches.includes('Apple Cloud') && !switches.includes('Let TAI use Apple’s private cloud when he needs to'), 'no Apple Cloud switches left');
-    const lane = r.root.find(n => n.props['data-tai-cloud-lane'] === 'apple-cloud');
-    assert.deepEqual(lane.findAll(n => n.type === 'button' && n.props.role === 'radio').map(n => n.children.join('')), ['Off', 'When I ask', 'Automatic'], 'one three-way choice for Apple Cloud');   // v6.8.8 Gate C labels
+    assert.equal(r.root.findAll(n => n.props['data-tai-cloud-use'] !== undefined).length, 0, 'v6.8.8.2 B9: the three-way Apple Cloud choice is retired');
     const amb = () => r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && String(n.props['aria-label']).startsWith('Ambient listening'))[0];
     // v6.8.8 Gate C: wake phrases and time are open, in a card under Ambient listening (no longer a fold).
     assert.ok(r.root.findAll(n => n.props['data-tai-ambient-setup'] !== undefined).length >= 1, 'wake phrases and time are under Ambient listening');

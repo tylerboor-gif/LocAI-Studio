@@ -6,7 +6,7 @@
  */
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  MODEL_CARDS, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
+  MODEL_CARDS, modelCardFor, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
   modelConfigValues, loadModelConfig, subscribeModelConfig, modelConfigVersion, appleGuardrailSupport, subscribeModelCapabilities, modelCapabilitiesVersion,
   type TaiConfigSection, type TaiConfigValues, type TaiControl, type TaiFact,
 } from '../utils/tai/modelConfig';
@@ -15,6 +15,9 @@ import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
 import { SettingRow, Select, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
+import { DEEP_BRAIN_OPTIONS, loadDeepBrain, saveDeepBrain, subscribeDeepBrain, deepBrainRevision, type DeepBrain } from '../utils/tai/brains/deepSeat';
+import { PccQuotaLine } from './PccQuotaLine';
+import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 
 /** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
 const snap = (c: { min: number; step: number }, x: number) => Number((Math.round((x - c.min) / c.step) * c.step + c.min).toFixed(4));
@@ -26,7 +29,8 @@ export function TaiModelSettings({ mode, live, startedWith, ambient }: { mode: T
   ambient?: ReactNode }) {
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
   useSyncExternalStore(subscribeModelCapabilities, modelCapabilitiesVersion);
-  const cardId = cardForMode(mode), card = MODEL_CARDS.find(c => c.id === cardId);
+  useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
+  const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? modelCardFor(found, loadDeepBrain()) : undefined;   // v6.8.8.2 U5
   const [error, setError] = useState('');
   if (!card) return <section className="taui-model-settings" data-tai-model-settings="none"><p className="tai-fine">{mode === 'text' ? 'Notes only: no model, nothing to configure.' : 'Rehearsal: fixture dialogue, nothing to configure.'}</p></section>;
   const values = modelConfigValues(), restored = loadModelConfig().restored;
@@ -39,11 +43,12 @@ export function TaiModelSettings({ mode, live, startedWith, ambient }: { mode: T
     {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here. The voice is chosen below.</p>}
     {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
     {card.id === 'qwen-apple' && <LocalBrainSetting />}
+    {card.id === 'qwen-apple' && <DeepBrainSetting />}
     <div className="taui-model-tools" data-tai-model-tools><p className="field-label">Tools</p>
       {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
     </div>
     {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}
-    {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && <AppleCloudSettings />}
+    {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && card.id !== 'qwen-apple' && <AppleCloudSettings />}
     {ambient && card.id !== 'macgpt' && card.family !== 'cloud' && mode !== 'qwen-text' && ambient}
     {restored.length > 0 && <p className="tai-fine" role="status">Saved settings for {restored.join(', ')} were not valid and the defaults are in use.</p>}
     {error && <p className="tn-error" role="alert">{error}</p>}
@@ -82,6 +87,20 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
     })}
     <div className="taui-control-foot"><button type="button" className="btn btn-ghost" data-tai-restore-defaults={section} disabled={isDefault} onClick={onRestore}>Restore defaults</button>
       <small className="tai-fine">Settings <code>{receipt.configId}</code>{isDefault ? ' · defaults' : ''} · recorded with each {section.startsWith('gemini') ? 'session' : 'turn'}.</small></div>
+  </div>;
+}
+
+/** v6.8.8.2 Gate B — who sits in the deep seat of Qwen + Apple. Read at each turn; no new session mode. */
+/* v6.8.8.2 after Gate B (Ty, 11-25): B9 makes this the one control for Apple's private cloud (the three-way Apple Cloud
+   switch is retired); B7 makes Apple on device its fallback and Qwen on demand; B6 sends pictures to it when it takes them. */
+export const DEEP_BRAIN_HELP = "Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is low, down or can't take a picture, Apple's on-device model answers. Qwen loads only when you pick him here, choose Qwen first, or ask for Qwen. Qwen: everything stays on this Mac. Zero egress keeps everything on this Mac either way.";
+function DeepBrainSetting() {
+  useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
+  const [value, setValue] = useState<DeepBrain>(() => loadDeepBrain());
+  return <div data-tai-deep-brain>
+    <SettingRow label="Deep brain" help={DEEP_BRAIN_HELP}
+      control={<Select label="Deep brain" width="sm" value={value} options={DEEP_BRAIN_OPTIONS} onChange={v => { saveDeepBrain(v as DeepBrain); setValue(loadDeepBrain()); }} />} />
+    <PccQuotaLine className="tai-fine taui-control-note" />
   </div>;
 }
 

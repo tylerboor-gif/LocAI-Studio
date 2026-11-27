@@ -3,7 +3,26 @@ import {createHash} from 'node:crypto';
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 export const API_ROOT = `https://api.github.com/repos/${REPOSITORY}`;
 export class GitHubFault extends Error {
- constructor(code, status=503, retryAt=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt; }
+ constructor(code, status=503, retryAt=null, detail=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
+  // v6.8.8.2 (Ty, 11-25): two probe posts ended as a bare "uncertain". `detail` names what actually happened (GitHub's
+  // HTTP status and request id, or the network error's code, or the timeout), so a failed post can be diagnosed. No free text.
+  this.detail=typeof detail==='string'&&detail?detail.slice(0,300):null;if(this.detail)this.message+=` (${this.detail})`; }
+}
+/** What GitHub answered: its status, status text and request id (GitHub support can trace it). Never its body's text,
+ *  which could echo something we sent (the protected rule in tests/provider-wire/github-service.ts). */
+export function statusDetail(method,path,response){
+ const id=String(response.headers?.get?.('x-github-request-id')??'').replace(/[^A-Za-z0-9:._-]/g,'').slice(0,64);
+ const text=String(response.statusText??'').replace(/[^A-Za-z ]/g,'').trim().slice(0,40);
+ return `GitHub answered HTTP ${response.status}${text?` ${text}`:''} to ${method} ${String(path).split('?')[0]}${id?`, request ${id}`:''}`;
+}
+/** A fetch that threw: the timeout, or the network error's name and code (ECONNRESET, ENOTFOUND, a certificate code...).
+ *  Never the error's free text. */
+export function networkDetail(method,path,e,timeoutMs,timedOut=false){
+ const where=`${method} ${String(path).split('?')[0]}`;
+ if(timedOut||e?.name==='AbortError')return `no answer from GitHub within ${Math.round(timeoutMs/1000)} s to ${where} (timed out)`;
+ const safe=v=>String(v??'').replace(/[^A-Za-z0-9_]/g,'').slice(0,48);
+ const parts=[safe(e?.name),safe(e?.code),safe(e?.cause?.name),safe(e?.cause?.code)].filter((v,i,a)=>v&&v!=='Error'&&a.indexOf(v)===i);
+ return `network error on ${where}: ${parts.join(' · ')||'no error code given'}`;
 }
 const text=(v,max=65536)=>typeof v==='string'&&v.length<=max?v:'';
 export function issueNumber(v) { const n=Number(v);if(!Number.isSafeInteger(n)||n<1)throw new GitHubFault('invalid',400);return n; }
@@ -42,9 +61,9 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
   }
   if(response.status===403)throw new GitHubFault('forbidden',403);
   if([409,412,422].includes(response.status))throw new GitHubFault('conflict',409);
-  if(!response.ok)throw new GitHubFault(method==='GET'?'offline':'uncertain',503);
+  if(!response.ok)throw new GitHubFault(method==='GET'?'offline':'uncertain',503,null,statusDetail(method,path,response));
   const data=await boundedJson(response);if(method==='GET'){if(scope===key&&versions.get(path)===sequence)cache.set(path,{data,etag:response.headers.get('etag')});}else cache.clear();return data;
-  }catch(e){if(e instanceof GitHubFault)throw e;throw new GitHubFault(method==='GET'?'offline':'uncertain',503);}finally{clearTimeout(timer);}
+  }catch(e){if(e instanceof GitHubFault)throw e;throw new GitHubFault(method==='GET'?'offline':'uncertain',503,null,networkDetail(method,path,e,timeoutMs,controller.signal.aborted));}finally{clearTimeout(timer);}
  }
  async function pages(path,{fresh=false}={}) {let all=[];for(let page=1;page<=maxPages;page++){const d=await request('GET',`${path}${path.includes('?')?'&':'?'}per_page=100&page=${page}`,{fresh});if(!Array.isArray(d))throw new GitHubFault('invalid',502);all.push(...d);if(d.length<100)return all;}throw new GitHubFault('invalid',502);}
  return {

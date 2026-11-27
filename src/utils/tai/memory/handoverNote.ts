@@ -26,7 +26,8 @@ import { withPriority, RESOURCES } from '../../knowing/workPriority';
 import { nativeInvoke } from '../nativeClient';
 import { ownerWords, OWNER_FRAME } from './packer';
 
-export type HandoverBy = 'apple-model' | 'template' | 'owner-edit';
+/** v6.8.8.2 Gate S (S3): 'private-cloud', the sleep pass's rewrite of the about-Ty lines from the cleaned memories. */
+export type HandoverBy = 'apple-model' | 'template' | 'owner-edit' | 'private-cloud';
 export type HandoverSection = 'about' | 'inProgress' | 'lately';
 export interface HandoverLine { text: string; pinned?: true; edited?: true; /** Lately: the conversation's date */ at?: number }
 export interface HandoverNote { schema: 'locai-tai-handover/1'; writtenAt: number; by: HandoverBy; sections: Record<HandoverSection, HandoverLine[]> }
@@ -45,7 +46,7 @@ export const IN_PROGRESS_CATEGORIES: readonly string[] = ['project', 'commitment
 /** The one instruction that travels with the note (in the same block), not a global rule. */
 // v6.8.8.1 B4 (F15, the planner's default wording): the old line invited her to bring a fact up unasked.
 export const NOTE_GUIDANCE = "Use a line only when Ty's message is about it; never bring one up otherwise, recite it or list it.";
-const BY_WORDS: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: "LocAI's plain template (no model)", 'owner-edit': 'Ty, who edited it' };
+const BY_WORDS: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: "LocAI's plain template (no model)", 'owner-edit': 'Ty, who edited it', 'private-cloud': "Apple's private cloud, while she slept" };
 
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
 const cut = (s: string, n = LINE_MAX) => { const t = tidy(s); if (t.length <= n) return t; const w = t.slice(0, n - 1); return `${w.slice(0, Math.max(w.lastIndexOf(' '), n * 0.6))}…`; };
@@ -149,7 +150,7 @@ const shown = (k: HandoverSection, l: HandoverLine) => (k === 'lately' ? l.text 
 // The persona labels the block as TAI's own note (persona.ts HANDOVER_HEADER); this line says when and by what it was
 // written (house rule 4), and carries the one instruction that goes with it.
 const header = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(Written ${noteDay(note.writtenAt)} at ${clockTime(note.writtenAt)} by ${BY_WORDS[note.by]}. Background from earlier conversations: maybe out of date, never the current state. ${NOTE_GUIDANCE})`;
-const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : 'Ty'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
+const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : note.by === 'private-cloud' ? "Apple's private cloud" : 'Ty'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
 /** Qwen's form: every part, cut at whole lines to QWEN_NOTE_CHARS (latest-first parts keep their newest lines). */
 export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS): string {
   const out = [header(note)];

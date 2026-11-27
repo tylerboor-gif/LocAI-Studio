@@ -62,6 +62,8 @@ import { MAX_SHAPE_BYTES, plyHeader, sendShape } from '../tai-store/objects.mjs'
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
+/** v6.8.8.2 Gate F (F3.2): frames a warmed camera capture lets pass, keeping the last (about 0.4 s at LocAI's frame cap). */
+export const LOOK_WARM_FRAMES = 5;
 /** v6.8.8.1 Gate A: a scan input's exchange file name, as LocAI Senses writes it (scanInputs). Nothing else is handed on. */
 export const SCAN_INPUT = /^scan-[0-9a-f]{18}-(in|mask)\.png$/;
 /** v6.8.7.3 D6: the one Desk Lab preview file LocAI Senses overwrites in the exchange directory (fallback only). */
@@ -105,6 +107,27 @@ export function lookGeometry(g) {
   if (g.targetKind === 'display' || g.targetKind === 'window') out.targetKind = g.targetKind;
   if (typeof g.reduced === 'boolean') out.reduced = g.reduced;
   return Object.keys(out).length ? out : null;
+}
+
+/** v6.8.8.2 R1 (Ty, 11-25): a look is gated on the brain that will receive the picture, never on Qwen alone. Since B7
+ *  Qwen is usually not loaded, so gating every look on his vision check refused every camera and screen look ("Start Qwen
+ *  first; nothing was captured") although the private cloud or Apple on device would look. `apple`: LocAI Senses' own
+ *  on-device model looks (the route readies Senses before capture). `pcc`: fm serve is ready and pcc1-image said the
+ *  private cloud takes pictures. `qwen` (and a page that names none): Qwen's own vision check, as before. The capture,
+ *  its preview, the consent and the hash binding are the same for all three. */
+export const LOOK_BRAINS = Object.freeze(['qwen', 'pcc', 'apple']);
+export const lookBrainOf = (v) => (LOOK_BRAINS.includes(v) ? v : 'qwen');
+export async function lookReadyFor(brain, { qwenReady, pccStatus } = {}) {
+  if (brain === 'apple') return { ready: true, brain };
+  if (brain === 'pcc') {
+    const s = typeof pccStatus === 'function' ? pccStatus() : null;
+    if (!s) return { ready: false, brain, reason: "Apple's private cloud is not set up on this launcher; nothing was captured." };
+    if (s.state !== 'ready') return { ready: false, brain, reason: `Apple's private cloud is not ready (fm serve is ${s.state ?? 'stopped'}); nothing was captured.` };
+    if (s.image !== 'taken') return { ready: false, brain, reason: "Apple's private cloud has not shown it takes pictures here (pcc1-image); nothing was captured." };
+    return { ready: true, brain };
+  }
+  if (typeof qwenReady !== 'function') return { ready: false, brain: 'qwen', reason: 'This launcher has no local vision model; nothing was captured.' };
+  return { ...(await qwenReady()), brain: 'qwen' };
 }
 
 export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null } = {}) {
@@ -331,6 +354,55 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       writeFileSync(path, bytes, { mode: 0o600 });
       json(200, { path, bytes: bytes.length }); return true;
     }
+    if (url.pathname === '/tai/native/give-image') {
+      // v6.8.8.2 R2 (Ty, 11-25): "Ask TIA" about a picture he dropped or chose. Nothing is captured: the page sends the
+      // picture it shows him (JPEG or PNG), and it takes the same single-use slot, hash binding and expiry as a look, gated
+      // on the brain that will receive it (lookReadyFor) and on his per-use go-ahead (consent `given-image`, his click).
+      const { body, error: bodyErr } = await readBoundedJson(req, 9 * 1024 * 1024);   // read before the general 300 KB limit
+      if (bodyErr) { json(413, { error: 'That picture is too large to show TIA.', code: 'too-large' }); return true; }
+      if (body?.app !== 'senses') { json(422, { error: 'Pictures for TIA come through LocAI Senses.' }); return true; }
+      if (!lookSink) { json(424, { error: 'This launcher has no picture slot; nothing was shown to TIA.', code: 'unsupported-model' }); return true; }
+      const m = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(body?.dataUri ?? ''));
+      if (!m) { json(422, { error: 'Only a JPEG or PNG picture can be shown to TIA.', code: 'invalid' }); return true; }
+      const bytes = Buffer.from(m[2], 'base64');
+      if (!bytes.length || bytes.length > LOOK_MAX_BYTES) { bytes.fill(0); json(413, { error: 'That picture is too large to show TIA.', code: 'too-large' }); return true; }
+      // Nothing is captured, so no brain gates the hold unless the page names one; the turn that takes it picks the brain.
+      const vision = body?.for === undefined ? { ready: true, brain: null } : await lookSink.ready(lookBrainOf(body.for));
+      if (!vision.ready) { bytes.fill(0); json(409, { error: String(vision.reason ?? '').replace('nothing was captured', 'nothing was shown to TIA'), code: 'vision-not-ready' }); return true; }
+      const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
+      const allowed = consent.authorize('imageSource', 'give', {}, consentRef);
+      if (!allowed.ok) { bytes.fill(0); json(403, { error: allowed.error, code: allowed.code }); return true; }
+      allowed.consume();
+      const dim = (v) => (Number.isInteger(v) && v > 0 && v <= 20000 ? v : null);
+      try {
+        const held = lookSink.holdImage({ bytes, format: m[1], source: 'given', meta: { width: dim(body?.width), height: dim(body?.height) } });
+        json(200, { ...held, source: 'given', width: dim(body?.width), height: dim(body?.height), bytes: bytes.length, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: vision.fixture === true, ...(vision.brain ? { for: vision.brain } : {}) });
+      } catch (e) { bytes.fill(0); json(422, { error: String(e?.message ?? e), code: 'invalid' }); }
+      return true;
+    }
+    if (url.pathname === '/tai/native/save-markdown') {
+      // v6.8.8.2 E3: TIA saves one Markdown file into the folder Ty approved (standing consent `save-folder`, scoped to it).
+      // Only `.md`, only directly in that folder, never over an existing file (a free name is chosen: "Name (2).md").
+      const { body, error: bodyErr } = await readBoundedJson(req, 2 * 1024 * 1024);
+      if (bodyErr) { json(413, { error: 'That document is too large to save.', code: 'too-large' }); return true; }
+      const allowed = consent.authorize('files', 'saveMarkdown', {}, null);
+      if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      const folder = allowed.args?.scopes?.[0];
+      const text = typeof body?.text === 'string' ? body.text : '';
+      const base = String(body?.name ?? '').replace(/[\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.md$/i, '').slice(0, 100) || 'TIA';
+      if (!folder || !text.trim()) { json(422, { error: 'Nothing to save, or no folder chosen.', code: 'invalid' }); return true; }
+      try {
+        if (!statSync(folder).isDirectory()) throw Object.assign(new Error('The folder you chose is not there any more.'), { code: 'missing' });
+        let name = `${base}.md`, n = 1, path = join(folder, name);
+        for (;;) {
+          try { writeFileSync(path, text, { flag: 'wx', mode: 0o644 }); break; }
+          catch (e) { if (e?.code !== 'EEXIST' || ++n > 50) throw e; name = `${base} (${n}).md`; path = join(folder, name); }
+        }
+        allowed.consume();
+        json(200, { ok: true, path, name, folder, bytes: Buffer.byteLength(text) });
+      } catch (e) { json(e?.code === 'missing' || e?.code === 'ENOENT' ? 404 : 500, { error: String(e?.message ?? e).slice(0, 200), code: String(e?.code ?? 'error') }); }
+      return true;
+    }
     if (url.pathname === '/tai/native/receipts') { json(200, { receipts: supervisor.receipts() }); return true; }
     if (url.pathname === '/tai/native/capabilities') {
       if (url.searchParams.get('ensure') === '1') { for (const a of BACKGROUND_APPS) { try { await ready(a); } catch { /* reported per app below */ } } }
@@ -529,7 +601,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       const sha256 = String(body?.sha256 ?? ''), lift = /^[0-9a-f]{64}$/.test(sha256) ? lifts.get(sha256) : null;
       if (!deskRuns || !lift) { json(410, { error: 'That object is no longer on the stage; nothing was shown to TIA.', code: 'lift-gone' }); return true; }
       if (lift.bytes.length > LOOK_MAX_BYTES) { json(413, { error: 'That cut-out is too large to show TIA.', code: 'too-large' }); return true; }
-      const vision = await lookSink.ready();
+      const vision = await lookSink.ready(lookBrainOf(body?.for));   // v6.8.8.2 R1: the brain that will receive it
       if (!vision.ready) { json(409, { error: vision.reason, code: 'vision-not-ready' }); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       const allowed = consent.authorize('objectLift', 'look', {}, consentRef, { taiCameraUse: taiCameraUse() });
@@ -537,7 +609,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       allowed.consume();
       try {
         const held = lookSink.holdImage({ bytes: Buffer.from(lift.bytes), format: 'png', source: 'camera', meta: { width: lift.width, height: lift.height } });
-        json(200, { ...held, source: 'camera', width: lift.width, height: lift.height, bytes: lift.bytes.length, kept: false, fixture: vision.fixture === true });
+        json(200, { ...held, source: 'camera', width: lift.width, height: lift.height, bytes: lift.bytes.length, kept: false, fixture: vision.fixture === true, for: vision.brain ?? 'qwen' });
       } catch (e) { json(422, { error: String(e?.message ?? e), code: 'invalid' }); }
       return true;
     }
@@ -548,11 +620,13 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (!lookSink) { json(424, { error: 'This launcher has no local vision model; nothing was captured.', code: 'unsupported-model' }); return true; }
       const source = String(body?.source ?? '');
       if (source !== 'camera' && source !== 'screen') { json(422, { error: 'Choose the camera or a screen capture.' }); return true; }
-      const vision = await lookSink.ready();
+      const vision = await lookSink.ready(lookBrainOf(body?.for));   // v6.8.8.2 R1: the brain that will receive it
       if (ac.signal.aborted) return true;
       if (!vision.ready) { json(409, { error: vision.reason, code: 'vision-not-ready' }); return true; }
       const args = source === 'camera'
-        ? { source, ...(typeof body?.deviceId === 'string' && body.deviceId.length <= 200 ? { deviceId: body.deviceId } : {}) }
+        // v6.8.8.2 Gate F (F3.2): `warm` (a second capture after an empty frame) lets the camera deliver LOOK_WARM_FRAMES frames
+        // and keeps the last; the first frames after a camera opens are often dark.
+        ? { source, ...(typeof body?.deviceId === 'string' && body.deviceId.length <= 200 ? { deviceId: body.deviceId } : {}), ...(body?.warm === true ? { warmFrames: LOOK_WARM_FRAMES } : {}) }
         : { source, target: String(body?.target ?? '').slice(0, 40) };
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       // As /invoke does: start LocAI Senses first, so its camera policy is known before the ledger decides.
@@ -578,7 +652,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         const r = out.result;
         json(200, { ...held, preview: `data:image/jpeg;base64,${bytes.toString('base64')}`, source, width: r.width, height: r.height, bytes: bytes.length, captureMs: r.captureMs ?? null,
           ...(source === 'camera' ? { cameraStopped: r.cameraStopped === true } : { target: args.target }),
-          meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null, ...(lookGeometry(r.geometry) ? { geometry: lookGeometry(r.geometry) } : {}), kept: false, fixture: vision.fixture === true, receipt: out.receipt });
+          meanLuminance: r.meanLuminance ?? null, luminanceSpread: r.luminanceSpread ?? null, ...(lookGeometry(r.geometry) ? { geometry: lookGeometry(r.geometry) } : {}), kept: false, fixture: vision.fixture === true, for: vision.brain ?? 'qwen', receipt: out.receipt });
       } catch (e) {
         // App refusals and denials (permission off, policy) are 403; a bad capture 422; everything else is unavailable.
         const code = String(e?.code ?? 'error');

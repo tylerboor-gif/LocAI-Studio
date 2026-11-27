@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { readTaiLocalImage } from '../../utils/tai/localImage';
 import { taiImageDestinations } from '../../utils/tai/imageDraft';
 import { registerTaiAttach } from './taiAttach';
+import { Button, Field } from '../ui';
 
 /** Geometry is bounded by actual stage, composer and viewport, around the actual neural centre. */
 export function taiImageRadialPlacement(frame:DOMRect,neural:DOMRect,viewport:{width:number;height:number},providers:number,composerTop=viewport.height){
@@ -26,11 +27,15 @@ export interface TaiImageDropProps {
   onReadText?:(dataUri:string,signal:AbortSignal)=>Promise<{text:string;lines:number}>;
   /** v6.8.5 M6 — hand the recognised text to TIA as the owner's next message. */
   onAskTai?:(text:string)=>void;
+  /** v6.8.8.2 R2 — ask TIA about the picture itself: it goes to her as a look (same slot, hash and retention), with the
+   *  question typed here or, when empty, his next turn (typed or spoken). Absent: the option is not shown. */
+  onAskImage?:(uri:string,name:string,question:string)=>Promise<void>;
 }
 function TaiImageRadialCard({children}:{children:ReactNode}) { return <div data-radial-host-stage>{children}</div>; }
-export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=readTaiLocalImage,onReadText,onAskTai}:TaiImageDropProps){
+export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=readTaiLocalImage,onReadText,onAskTai,onAskImage}:TaiImageDropProps){
   const [source,setSource]=useState<RadialSource|null>(null),[error,setError]=useState(''),[reading,setReading]=useState(false),[drag,setDrag]=useState(false);
   const [ocr,setOcr]=useState<{state:'reading'|'done'|'failed';text:string;lines:number}|null>(null);
+  const [ask,setAsk]=useState(''),[asking,setAsking]=useState<'idle'|'sending'|'failed'>('idle'),[askError,setAskError]=useState('');
   const area=useRef<HTMLDivElement>(null);
   const [placement,setPlacement]=useState<ReturnType<typeof taiImageRadialPlacement>|null>(null);
   const measure=useCallback(()=>{
@@ -47,12 +52,19 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
   },[measure]);
   useEffect(()=>{if(!source)return;let raf=0;const follow=()=>{measure();if(area.current?.querySelector('.tai-host')?.getAnimations?.().some(a=>a.playState==='running'))raf=requestAnimationFrame(follow);};follow();return()=>cancelAnimationFrame(raf);},[source,measure]);
   const picker=useRef<HTMLInputElement>(null),epoch=useRef(0),controller=useRef<AbortController|null>(null);
-  const cancel=(focus=false)=>{epoch.current++;controller.current?.abort();controller.current=null;setSource(null);setError('');setReading(false);setDrag(false);setOcr(null);if(focus)document.querySelector<HTMLButtonElement>('[data-composer-attach]')?.focus({preventScroll:true});};
+  const cancel=(focus=false)=>{epoch.current++;controller.current?.abort();controller.current=null;setSource(null);setError('');setReading(false);setDrag(false);setOcr(null);setAsk('');setAsking('idle');setAskError('');if(focus)document.querySelector<HTMLButtonElement>('[data-composer-attach]')?.focus({preventScroll:true});};
   const readText=async()=>{
     if(!source||!onReadText)return;
     const token=epoch.current,abort=new AbortController();controller.current=abort;setOcr({state:'reading',text:'',lines:0});
     try{const r=await onReadText(source.uri,abort.signal);if(token===epoch.current)setOcr({state:'done',text:r.text,lines:r.lines});}
     catch(e){if(token===epoch.current&&!abort.signal.aborted)setOcr({state:'failed',text:e instanceof Error?e.message:'Text could not be read.',lines:0});}
+  };
+  // v6.8.8.2 R2: the picture and his question as one turn, through the look's own bound path.
+  const askImage=async()=>{
+    if(!source||!onAskImage||asking==='sending')return;
+    const token=epoch.current;setAsking('sending');setAskError('');
+    try{await onAskImage(source.uri,source.name,ask.trim());if(token===epoch.current)cancel(true);}
+    catch(e){if(token===epoch.current){setAsking('failed');setAskError(e instanceof Error?e.message:'The picture could not be given to TIA.');}}
   };
   useEffect(()=>{if(!enabled)cancel();return()=>{epoch.current++;controller.current?.abort();};},[enabled]);
   // v6.8.5.3 Gate P: the composer's attachment "+" opens this same picker (same validation, same radial hand-off).
@@ -72,6 +84,11 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     // Keep that reflow until click, so the button cannot move between down and up.
     if((e.target as HTMLElement).closest?.('.radial-list [data-radial-provider]'))e.preventDefault();
   }}><figure className="tai-image-compact-source"><img src={source.uri} alt={source.name}/><figcaption>{source.name} · unsent image</figcaption><button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>
+    {onAskImage&&<form className="tai-image-ask" data-tai-ask-image onSubmit={e=>{e.preventDefault();void askImage();}}>
+      <Field width="full" value={ask} onChange={e=>setAsk(e.target.value)} placeholder="Ask TIA about this picture (or just say it)" aria-label="Your question about this picture" disabled={asking==='sending'}/>
+      <Button type="submit" variant="primary" size="sm" disabled={asking==='sending'}>{asking==='sending'?'Giving it to TIA…':'Ask TIA'}</Button>
+      {askError&&<p className="tai-image-error" role="alert">{askError}</p>}
+    </form>}
     {onReadText&&<button type="button" className="tai-pill" data-tai-read-text disabled={ocr?.state==='reading'} onClick={()=>void readText()}>{ocr?.state==='reading'?'Reading text on this Mac…':'Read text on this Mac'}</button>}</figure>
     {ocr&&ocr.state!=='reading'&&<div className="tai-image-ocr" data-tai-image-ocr={ocr.state} role="status">
       {ocr.state==='failed'?<p className="tai-image-error">{ocr.text}</p>:ocr.lines===0?<p>No text found in this image.</p>:<><p>{ocr.lines} line{ocr.lines===1?'':'s'} read on this Mac · nothing kept</p><pre>{ocr.text}</pre>

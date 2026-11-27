@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HubSheet } from './HubMissionControlUI';
 import { CapabilitySwitch } from './CapabilitySwitch';
-import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type VisionCheck } from '../utils/tai/senses/look';
+import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type CaptureSource, type VisionCheck } from '../utils/tai/senses/look';
 import { screenTargets } from '../utils/tai/senses/vision';
 import { lookPreferredTarget, lookRetainPreference, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain } from '../utils/tai/senses/lookDirect';
 import { NativeCallError } from '../utils/tai/nativeClient';
@@ -12,7 +12,7 @@ import { LOOK_MEDIA_LIMITS, lookMediaUsage, lookImageStatus, loadLookImage, dele
 import type { TaiAssistantTurnV1 } from '../utils/tai/sessionProtocol';
 import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
 
-const QUESTION: Record<LookSource, string> = { camera: 'TIA, look at me. What am I holding?', screen: "TIA, inspect this LocAI screen. What's wrong?" };
+const QUESTION: Record<LookSource, string> = { camera: 'TIA, look at me. What am I holding?', screen: "TIA, inspect this LocAI screen. What's wrong?", given: 'TIA, what is in this picture?' };
 const PHASE_LABEL: Record<LookPhase, string> = {
   idle: 'Ready for one Look', clarifying: 'Waiting for you to say screen or camera', requested: 'Choose and approve a source', selecting: 'Choosing a source', capturing: 'One-shot capture in progress…',
   confirming: 'Inspect this exact image, then Show TIA or Discard', armed: 'Confirmed: waiting for your question', sending: 'Sending the approved image to local Qwen…',
@@ -79,7 +79,7 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
   const look = useSyncExternalStore(subscribeLook, lookState);
   const body = useRef<HTMLDivElement>(null);
   const [check, setCheck] = useState<VisionCheck | null>(null), [checking, setChecking] = useState(false);
-  const [source, setSource] = useState<LookSource>(look.source ?? 'camera');
+  const [source, setSource] = useState<CaptureSource>(look.source === 'screen' ? 'screen' : 'camera');
   const [cameras, setCameras] = useState<Array<{ id: string; label: string }> | null>(null);
   const [targets, setTargets] = useState<Array<{ id: string; label: string }> | null>(null);
   const [deviceId, setDeviceId] = useState(''), [target, setTarget] = useState('');
@@ -91,7 +91,7 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
   useEffect(() => { if (look.phase !== 'confirming') return; let on = true; void lookMediaUsage().then(u => { if (on) setUsage(u); }).catch(() => { if (on) setUsage(null); }); return () => { on = false; }; }, [look.phase, look.operationId]);
   const [error, setError] = useState<string | null>(null), [graded, setGraded] = useState<string | null>(null);
   useEffect(() => { let mounted = true; void qwenVisionStatus().then(s => { if (mounted) setCheck(s.check); }).catch(() => undefined); return () => { mounted = false; }; }, []);
-  useEffect(() => { if (look.phase === 'requested') { setSource(look.source ?? 'camera'); setQuestion(look.question ?? QUESTION[look.source ?? 'camera']); setError(null); } }, [look.operationId, look.phase, look.question, look.source]);
+  useEffect(() => { if (look.phase === 'requested') { setSource(look.source === 'screen' ? 'screen' : 'camera'); setQuestion(look.question ?? QUESTION[look.source ?? 'camera']); setError(null); } }, [look.operationId, look.phase, look.question, look.source]);
   useEffect(() => {
     const panel = body.current?.closest('[role="dialog"]'); if (!panel) return;
     const trap = (event: Event) => {
@@ -107,7 +107,7 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
   const why = !live ? 'Start a local Qwen voice session to let TIA look. Opening this pane never starts the microphone.' : unsupported;
   const inFlight = BUSY.has(look.phase) || busyOp === look.operationId;
   const ev = look.evidence, r = look.receipt ?? ev?.receipt;
-  const choose = (s: LookSource) => { setSource(s); setQuestion(QUESTION[s]); setError(null); if (!why) { const id = requestLook(s); setLookPhase('selecting', { source: s }, id); } };
+  const choose = (s: CaptureSource) => { setSource(s); setQuestion(QUESTION[s]); setError(null); if (!why) { const id = requestLook(s); setLookPhase('selecting', { source: s }, id); } };
   const loadSources = async () => {
     const id = requestLook(source, question); setLookPhase('selecting', { source }, id); setError(null); setBusyOp(id);
     try {

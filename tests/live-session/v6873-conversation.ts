@@ -66,7 +66,7 @@ function rig(o: RigOpts = {}) {
   const route = createTypedRouter({ record: () => undefined, rules: async () => ({ rules: [], thresholds: {}, changes: [] }) as never,
     decide: async (text) => { decided.push(text); if (o.decideMs) await sleep(o.decideMs); return { values: o.decide ? o.decide(text) : LIGHT, ms: o.decideMs ?? 1 }; } });
   const hybrid = createHybridBrain({ qwen, apple: appleBrain, route, assists: false, ...(o.policy === null ? {} : { localBrain: () => o.policy ?? AUTO27 }),
-    ...(o.holdMs != null ? { decisionHoldMs: o.holdMs } : {}) });
+    ...(o.holdMs != null ? { decisionHoldMs: o.holdMs, lateDecisionCapMs: o.holdMs } : {}) });   // v6.8.8.2 C1: no second wait here; v6882-gate-c covers it
   const prefs: CloudPrefs = { ...CLOUD_PREF_DEFAULTS, ...o.prefs };
   const quota: PccQuota = { basis: 'apple', level: 'plenty', resetAt: null, countToday: 0, at: Date.now(), ...o.quota };
   const brain = withCloudLanes(hybrid, { prefs: () => prefs, quota: async () => quota, readinessTtlMs: 0, bridgeDelayMs: 60_000,
@@ -179,13 +179,15 @@ await provesAsync({ ...C, id: 'v6873.d1.deep_question_skips_qwen_and_quota_or_pr
   const s3 = await spentFresh.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
   assert.equal(s3.cloudRuns.length, 0); assert.match(s3.receipt.cloudHeld!, /used up/);
   await spentFresh.close();
-  // Private sources never go: earlier turns made from Mail are withheld from the request, as the containment rules say.
+  // v6.8.8.2 Gate B (B1), rewritten on Ty's own ruling (11-24): "PCC may read all of Ty's private sources … this applies to
+  // the Apple Cloud lane only, never MacGPT". An earlier turn made from Mail now goes with Apple's private-cloud request.
+  // MacGPT is still given none of it (tests/live-session/v6882-gate-b.ts, macgpt_still_gets_no_private_source).
   const mail = await ready({ decide: () => MUSIC, qwen: () => 'Could you clarify what you mean?' });
   const at = Date.now();
   mail.history.push({ id: 'm1', role: 'user', source: 'typed', recognizedOn: 'none', text: 'Read my latest email', status: 'final', startedAt: at, updatedAt: at, revisions: 0 },
     { id: 'm2', role: 'assistant', responseId: 'rm', source: 'qwen-apple', generatedText: 'It says the invoice is due.', heardText: '', heardMs: 0, delivery: 'heard', startedAt: at, updatedAt: at, mailDerived: true, route: { answeredBy: 'none', mailDerived: true } } as TaiTurnV1);
   const m = await mail.ask(QUESTION);
-  assert.equal(m.cloudRuns.length, 1); assert.doesNotMatch(m.cloudRuns[0]!, /invoice/, 'the Mail-derived turn never left the Mac'); assert.match(m.shown, /Mail stays on this Mac/);
+  assert.equal(m.cloudRuns.length, 1); assert.match(m.cloudRuns[0]!, /invoice/, "the Mail-derived turn goes to Apple's private cloud, by Ty's ruling"); assert.doesNotMatch(m.shown, /Mail stays on this Mac/);
   await mail.close();
   // A turn that itself carries what LocAI read on this Mac cannot go at all: Qwen's answer stands and TAI says so.
   const read = await ready({ decide: () => MUSIC, qwen: () => 'Could you clarify what you mean?' });

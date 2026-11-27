@@ -19,7 +19,10 @@ export interface TurnTimings { marks: Partial<Record<TurnMark, number>>; waits: 
   /** Checkpoint A (C7): how the acknowledgment plan ended when no line was asked for. */
   ackState?: string;
   /** Checkpoint A (C6): the voice's start for this reply, in parts (telemetry/types.ts `voiceStart`). */
-  voiceStart?: Record<string, number | boolean | string> }
+  voiceStart?: Record<string, number | boolean | string>;
+  /** v6.8.8.2 R3: where this reply's sentences played (LocAI Voice's ttsStarted playbackRoute): the listening engine (the
+   *  echo canceller's reference) or the separate engine, a count each, and the last refusal code. */
+  playback?: { listening: number; separate: number; refused?: string } }
 
 const MAX_TURNS = 40, MAX_WAITS = 60;
 const turns = new Map<string, TurnTimings>();
@@ -98,6 +101,15 @@ export function noteTurnAckFact(turnId: string | null | undefined, fact: { heard
 /** Checkpoint A (C7): how the reply's acknowledgment plan ended (kept only when no line was asked for). */
 export function noteTurnAckState(turnId: string | null | undefined, state: string): void {
   try { const t = entry(turnId, false); if (t && !t.ack) t.ackState = state; } catch { /* measuring never breaks a turn */ }
+}
+/** v6.8.8.2 R3: one sentence of this reply started playing on `route` (refused: why the listening engine was not used). */
+export function noteVoiceRoute(turnId: string | null | undefined, route: string, refused?: string | null): void {
+  try {
+    const t = entry(turnId, false); if (!t) return;
+    const p = (t.playback ??= { listening: 0, separate: 0 });
+    if (route === 'listening') p.listening++; else if (route === 'separate') p.separate++;
+    if (refused) p.refused = String(refused).slice(0, 40);
+  } catch { /* measuring never breaks a turn */ }
 }
 /** Checkpoint A (C6): parts of the voice's start for this reply; later facts add to earlier ones. */
 export function noteVoiceStart(turnId: string | null | undefined, facts: Record<string, number | boolean | string | undefined>): void {

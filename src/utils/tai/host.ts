@@ -1,6 +1,12 @@
 import { loadCloudPrefs } from './cloudPrefs';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
+import { createDeepSeat, loadDeepBrain } from './brains/deepSeat';
+import { hybridLabel } from './brains/deepBrainNames';
+import { cloudBlockedReason } from './cloudPrefs';
+import { readPccQuota } from './brains/pccQuota';
+import { PCC_DEEP_MANIFEST } from './brains/manifests';
+import type { BrainManifest } from './contracts';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
 import { loadLocalBrainPreference, appleFirstActive, type LocalBrainPolicy } from './localBrain';
 import { appleContextBasis } from './appleContext';
@@ -31,6 +37,7 @@ import { createLocalTextAdapter } from './localTextAdapter';
  */
 import { TaiSessionController } from './sessionController';
 import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from './sessionProtocol';
+import { setHybridModeName } from './sessionProtocol';
 import type { TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureAdapter } from './fixtureAdapter';
 import { createAppleSpeechAdapter } from './appleSpeechAdapter';
@@ -48,9 +55,11 @@ import { modelConfigValues, configReceipt, configId, geminiActivityDetection, ty
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
 import { withPointingAsk } from './senses/pointingAsk';
+import { sharedTurnRouter } from './router/router';
 import { withMacSense } from './standing/macTurn';
 /** The desk's own first step, then (Desk Lab off) the one clarifying question for a pointing question with nothing to point at. */
-const deskFirstThenAsk = <T extends import('./responder').TaiResponder>(r: T): T => withDeskFirst(withPointingAsk(r));
+// v6.8.8.2 F3: the pointing ask is given the turn's shared routing decision (createTaiController below).
+const deskFirstThenAskWith = (decide?: import('./senses/pointingAsk').PointingAskDeps['decide']) => <T extends import('./responder').TaiResponder>(r: T): T => withDeskFirst(withPointingAsk(r, decide ? { decide } : {}));
 import { withJobs } from './jobs/conversation';
 import { fullCapabilityFacts } from './capabilities/personaFacts';
 /** v6.8.6.2 Gate G — Qwen's full persona names what LocAI can do, from the capability snapshot (switched-off and unready
@@ -63,6 +72,10 @@ const capabilityFacts = () => fullCapabilityFacts(currentCapabilitySnapshot());
 export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture'];
 export const DEFAULT_LOCAL_MODE: TaiSessionMode = 'qwen-apple';
 export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', macgpt: 'MacGPT · ChatGPT via Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
+/* v6.8.8.2 Gate F (F4): the hybrid's name follows the Deep brain setting (brains/deepBrainNames.ts hybridLabel), so no
+   screen says "Qwen + Apple Intelligence" while Apple's private cloud holds the deep seat. Read at each use. */
+Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain()), enumerable: true, configurable: true });
+setHybridModeName(() => hybridLabel(loadDeepBrain()));
 
 /** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
 const zeroEgressBlocksSession = () => loadCloudPrefs().zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac: this cloud voice session was not connected. Turn Zero-egress off in What TIA can do to use it.' : null;
@@ -70,6 +83,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   /** v6.8.5.2 — the TAI model-card settings (defaults to the saved ones). Per-turn values are read at each turn; session-bound
    *  ones (Apple guardrails, Gemini activity detection) are read when a session's adapter is created, i.e. at Start. */
   getModelConfig?: () => TaiConfigValues }) {
+  // v6.8.8.2 F3: one routing decision per turn, shared by the pointing ask and the hybrid.
+  const route = opts.route ? sharedTurnRouter(opts.route) : undefined;
+  const deskFirstThenAsk = deskFirstThenAskWith(route ? (text, context) => route(text, context, { appleReady: true }) : undefined);
   const cfg = opts.getModelConfig ?? modelConfigValues;
   const sampling = () => { const q = cfg().qwen; return { ...q, configId: configId('qwen', q) }; };
   const apple = () => cfg().apple;
@@ -86,11 +102,22 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       setResumption:state=>{if(state&&credential)resumptions.set(profile.id,{state,credential});else resumptions.delete(profile.id);},
     });
   };
+  // v6.8.8.2 Gate B (B5): with the private cloud in the deep seat, automatic escalation through the Shortcut stands aside.
+  const deepIsPcc = () => loadDeepBrain() === 'pcc' && !cloudBlockedReason(loadCloudPrefs());
   const hybridBrain = () => {
-    const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }));
+    // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
+    const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
+    const responderOf = (transport: 'qwen-local' | 'pcc', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud });
+    // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
+    // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only
+    // when Ty picks him. B9: the one control (Deep brain) decides; zero egress or unreadable settings keep everything here.
+    const qwen = asQwenBrain(createDeepSeat({ pcc: responderOf('pcc', PCC_DEEP_MANIFEST), qwen: responderOf('qwen-local'),
+      apple: createAppleBrain({ sessionPrefix: 'deep', refusalAsReply: true, config: apple, tools: true }),
+      preference: () => loadLocalBrainPreference(), quota: async () => (await readPccQuota()).level,
+      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()) }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
-    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route: opts.route, senses: opts.senses ?? createSenseContext(), localBrain });
+    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses: opts.senses ?? createSenseContext(), localBrain, label: () => hybridLabel(loadDeepBrain()) });   // v6.8.8.2 Gate F (F4)
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };
@@ -99,17 +126,17 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     'apple-local': () => createAppleSpeechAdapter(),
     // v6.8.6 Gate B: every local option carries TAI's cloud lanes (explicit phrases; the hybrid also escalates
     // automatically from its typed route), inside withMemory so a lane gets the same recall. Text sessions never bridge.
-    'qwen-text':()=>createLocalTextAdapter(withActionTruth(withJobs(withScribe(withDesk(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}), { voice: false })), { mode: 'qwen-text' })))))))))))))))))),
+    'qwen-text':()=>createLocalTextAdapter(withActionTruth(withJobs(withScribe(withDesk(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}), { voice: false, retireAppleCloud: true })), { mode: 'qwen-text' })))))))))))))))))),
     // v6.8.6.1 Gate B: every local option starts scribe mode from "TAI, take minutes" (host action), and while scribing
     // no turn reaches a brain (scribeSession.ts withScribe).
     // v6.8.5.3 Gate D2: every local option routes a clear "take me to Projects" through the host (navIntent.ts), never the model.
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
-    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withActionTruth(withJobs(withScribe(withDesk(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true })), { mode: 'qwen-local' })))))))))))))))))) }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true })), { mode: 'apple-intelligence' })))))))))))))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
-    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withJobs(withScribe(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(hybridBrain(), { voice: true })), { mode: 'qwen-apple' }))))))))))))))))) }),
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withActionTruth(withJobs(withScribe(withDesk(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true, retireAppleCloud: true })), { mode: 'qwen-local' })))))))))))))))))) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true, retireAppleCloud: true })), { mode: 'apple-intelligence' })))))))))))))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
+    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withJobs(withScribe(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(hybridBrain(), { voice: true, deepIsPcc, retireAppleCloud: true })), { mode: 'qwen-apple' }))))))))))))))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.
-    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true })), { mode: 'macgpt' }))))))))))))))) }),
+    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withMacSense(withCalendarRequests(withShortcuts(withHandoverNote(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true, retireAppleCloud: true })), { mode: 'macgpt' }))))))))))))))) }),
     'gemini-live-free':()=>google('free'),
     'gemini-live-paid':()=>google('paid'),
     'xai-realtime': () => createXaiRealtimeAdapter({

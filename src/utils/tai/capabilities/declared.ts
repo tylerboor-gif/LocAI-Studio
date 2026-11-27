@@ -81,6 +81,12 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { handler: 'minutes.project-save' }, inputs: { type: 'object', fields: [{ name: 'project', kind: 'string', required: true, description: 'Project name.' }] }, outputs: { type: 'object', fields: [{ name: 'fileId', kind: 'string', required: true, description: 'Project file id.' }] },
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: projectSaveVerify, undo: { kind: 'manual', instructions: 'Remove the file from the Project.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'not-switchable' },
+  /* v6.8.8.2 E3: TIA saves a Markdown file into the one folder Ty approved (standing consent `save-folder`, scoped to it).
+     Only .md, never over an existing file (the launcher picks a free name). */
+  { id: 'files.save-folder', title: 'Save to your folder', description: 'Saves a Markdown file TIA wrote (a conversation, notes, a plan) into the folder you chose, never over an existing file.', method: 'host-rule',
+    binding: { handler: 'files.save-folder' }, inputs: { type: 'object', fields: [{ name: 'name', kind: 'string', required: true, description: 'File name.' }] }, outputs: { type: 'object', fields: [{ name: 'path', kind: 'string', required: true, description: 'Where it was saved.' }] },
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete the file from the folder.' }, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'save-folder', needsScopes: true }, defaultChoice: 'free', switchFrom: 'not-switchable' },
   { id: 'minutes.notes-send', title: 'Save to Apple Notes', description: 'Copies text into Apple Notes through your “TAI Save to Notes” shortcut.', method: 'shortcut',
     binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI Save to Notes', handler: 'minutes.notes-send' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'unknown', note: 'The shortcut decides.' },
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: notesVerify,
@@ -210,7 +216,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete it in TIA memory.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'not-switchable' },
   // ── cloud lanes (brains, not tools: never offered to a model, never in tool cards) ──
-  { id: 'cloud.apple-cloud', title: 'Think harder with Apple Cloud', description: 'Sends one turn to Apple Private Cloud Compute through your “TAI Cloud” shortcut.', method: 'cloud-lane',
+  { id: 'cloud.apple-cloud', title: 'Apple’s private cloud (deep brain)', description: 'Deep questions go to Apple Private Cloud Compute through fm serve on this Mac while Deep brain is Private cloud (v6.8.8.2; the “TAI Cloud” shortcut no longer answers turns).', method: 'cloud-lane',
     binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI Cloud', lane: 'apple-cloud', handler: 'cloud.lane' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'text', maxChars: 24000 },
     effect: 'read', residency: 'apple-cloud', egress: 'This turn’s text (and memory, per the lane’s data policy) goes to Apple Private Cloud Compute.', cost: { basis: 'quota-metered', ref: 'brain:apple-cloud' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'lane', lane: 'apple-cloud' }, consentFrom: { kind: 'cloud-pref', key: 'appleCloud' }, switchFrom: 'cloud-pref' },

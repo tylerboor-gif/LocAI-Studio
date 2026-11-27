@@ -36,4 +36,16 @@ await provesAsync({claim:undefined as never,id:'v6843.github.bounded_reads_and_s
  let release!:(r:Response)=>void,calls=0,etag='';const ordered=createGitHubService({credentialStore:{read:async()=> 'secret'},fetchImpl:async(_url:string,init:RequestInit)=>{calls++;if(calls===1)return new Promise<Response>(r=>{release=r;});if(calls===2)return response({...raw(),title:'new'},200,{etag:'new'});etag=(init.headers as Record<string,string>)['If-None-Match'];return response(null,304);}});
  const first=ordered.request('GET','/issues/27',{fresh:true});await new Promise(r=>setTimeout(r,1));await ordered.request('GET','/issues/27',{fresh:true});release(response({...raw(),title:'old'},200,{etag:'old'}));await first;assert.equal((await ordered.request('GET','/issues/27')).title,'new');assert.equal(etag,'new');
 });
+await provesAsync({claim:undefined as never,id:'v6882.github.uncertain_names_the_real_status_or_error',evidence:'production-behavior',sourceRef:'scripts/github/service.mjs request statusDetail / networkDetail'},async()=>{
+ // Ty, 11-25: two probe posts ended as a bare "Remote outcome is uncertain". The fault now names GitHub's status and
+ // request id, the network error's code, or the timeout, and still never the body's or the error's free text.
+ const s502=createGitHubService({credentialStore:{read:async()=> 'super-secret'},fetchImpl:async()=>new Response(JSON.stringify({message:'super-secret'}),{status:502,statusText:'Bad Gateway',headers:{'x-github-request-id':'ABCD:1234:EF'}})});
+ await assert.rejects(()=>s502.request('POST','/issues/101/comments',{body:{body:'x'}}),(e:unknown)=>e instanceof GitHubFault&&e.code==='uncertain'&&/HTTP 502 Bad Gateway to POST \/issues\/101\/comments, request ABCD:1234:EF/.test(e.message)&&!e.message.includes('super-secret'));
+ const reset=createGitHubService({credentialStore:{read:async()=> 'secret'},fetchImpl:async()=>{throw Object.assign(new TypeError('fetch failed secret token'),{cause:Object.assign(new Error('read ECONNRESET secret'),{code:'ECONNRESET'})});}});
+ await assert.rejects(()=>reset.request('PATCH','/issues/comments/9',{body:{body:'x'}}),(e:unknown)=>e instanceof GitHubFault&&e.code==='uncertain'&&/network error on PATCH \/issues\/comments\/9: TypeError · ECONNRESET/.test(e.message)&&!/secret|token/.test(e.message));
+ const slow=createGitHubService({timeoutMs:5,credentialStore:{read:async()=> 'secret'},fetchImpl:async(_u:string,init:RequestInit)=>new Promise((_r,rej)=>init.signal!.addEventListener('abort',()=>rej(Error('aborted'))))});
+ await assert.rejects(()=>slow.request('POST','/issues/101/comments',{body:{body:'x'}}),(e:unknown)=>e instanceof GitHubFault&&e.code==='uncertain'&&/timed out/.test(e.message)&&(e as GitHubFault&{detail:string}).detail.startsWith('no answer from GitHub'));
+ const read=createGitHubService({credentialStore:{read:async()=> 'secret'},fetchImpl:async()=>new Response('{}',{status:500})});
+ await assert.rejects(()=>read.list(),(e:unknown)=>e instanceof GitHubFault&&e.code==='offline'&&/HTTP 500/.test(e.message));
+});
 finishEvidenceSuite('v6.8.4.3 GitHub read service, private errors and owner route boundary');

@@ -64,10 +64,10 @@ await provesAsync({ claim: ['v686.iphone_senses'], id: 'v686.f.desk_view_and_mir
 await provesAsync({ claim: ['v686.iphone_senses'], id: 'v686.f.phone_asks_which', evidence: ['production-behavior'], sourceRef: 'directLook phone hint → ask (existing choice flow) → resolveLookChoice → directLook(prefixed target)' }, async () => {
   let q = await fresh([PHONE_CAM], [MIRROR]);
   const asked = await q.respond('look at my phone, what do you see?', ctx());
-  assert.match(asked, /Your iPhone's camera or its screen\? first: Ty’s iPhone Camera; second: iPhone Mirroring\./); assert.deepEqual(captures, [], 'nothing captured while asking');
+  assert.match(asked, /^Your iPhone's camera or its screen in iPhone Mirroring\?$/); assert.deepEqual(captures, [], 'nothing captured while asking');
   assert.equal(await q.respond('the screen', ctx()), 'I see it.'); assert.deepEqual(captures, [{ source: 'screen', deviceId: undefined, target: 'window-77' }]);
   q = await fresh([PHONE_CAM, DESK], [MIRROR]);
-  assert.match(await q.respond('look at my phone', ctx()), /first: Ty’s iPhone Camera; second: Desk View \(iPhone\); third: iPhone Mirroring/);
+  assert.match(await q.respond('look at my phone', ctx()), /^Your iPhone's camera, Desk View, or its screen in iPhone Mirroring\?$/);
   assert.equal(await q.respond('the first one', ctx()), 'I see it.'); assert.deepEqual(captures, [{ source: 'camera', deviceId: 'cc-1', target: undefined }]);
   q = await fresh([PHONE_CAM], []);
   assert.equal(await q.respond('look at my phone', ctx()), 'I see it.'); assert.deepEqual(captures, [{ source: 'camera', deviceId: 'cc-1', target: undefined }], 'only one iPhone source: no question');

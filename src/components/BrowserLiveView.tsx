@@ -14,7 +14,7 @@ import { pauseBrowserTaskForOwner } from '../utils/tai/browser/browserTask';
 import { browserInteractResumable } from '../utils/tai/browser/browserInteract';
 
 export const TAKEOVER_LINE = "You took over. Say 'go ahead' to resume.";
-const STATE_WORD: Record<ExecutionState, string> = { working: 'Working', 'waiting-approval': 'Waiting for you', paused: 'Paused', stopped: 'Stopped', done: 'Done', uncertain: 'Not sure it worked' };
+export const STATE_WORD: Record<ExecutionState, string> = { working: 'Working', 'waiting-approval': 'Waiting for you', paused: 'Paused', stopped: 'Stopped', done: 'Done', uncertain: 'Not sure it worked' };
 /** States in which the page can still change: frames are asked for. A finished task keeps the last frame it had. */
 const POLL_STATES: ExecutionState[] = ['working', 'waiting-approval', 'paused'];
 const FINISHED: ExecutionState[] = ['done', 'stopped', 'uncertain'];

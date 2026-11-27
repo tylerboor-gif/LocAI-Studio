@@ -49,6 +49,9 @@ const MIGRATIONS = [
 ];
 /** v6.8.7.2 D10: the bench table's kinds. `evaluation` is a check-up run (Apple's Evaluations or LocAI's own checker). */
 export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation']);
+/** v6.8.8.2 Gate C (C8d): the Desk Lab's record suites, listed once per session in the unfiltered bench list. */
+export const DESK_SUITES = Object.freeze(['hands-workspace', 'hands-native']);
+export const DESK_SESSIONS_LISTED = 20;
 // v6.8.7.4 D0: `desk-lab` is one reading every five seconds while the Desk Lab runs (with its analysis rate).
 const SAMPLE_SOURCES = new Set(['turn', 'evaluation', 'probe', 'desk-lab']);
 const PRESSURES = new Set(['normal', 'warning', 'critical', 'unknown']);
@@ -72,7 +75,9 @@ const NOT_A_WAIT_BEFORE = new Set(['routing-decision', 'web-follow-up', 'end-of-
  *  `replaced-before-sound` and `late-revision`). The words and the headline rule live in turn-measures.mjs. */
 export const UNHEARD_REASONS = new Set(REASONS);
 
-export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () => Date.now() }) {
+export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () => Date.now(),
+  /* v6.8.8.2 D4/D7: what the sleep pass learned for the router (the lessons slice, the recall fit), read with the rules. */
+  routerExtras = () => ({}) }) {
   let commit = null;
   const environment = () => {
     if (commit === null) { try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: selfRoot, encoding: 'utf8', timeout: 5000 }).trim(); } catch { commit = 'Unknown'; } }
@@ -167,7 +172,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
        not measured; writing = estimated output tokens over the time after first words (an estimate). */
     const blank = () => ({ turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [], readingTokensPerSecond: [], writingTokensPerSecond: [] });
     const models = { apple: blank(), qwen: blank() };
-    const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0 };
+    const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0, deepPcc: 0, deepApple: 0 };   // v6.8.8.2 Gate B: deepPcc counts the deep seat's private-cloud turns inside qwen/appleAssisted/web; after Gate B (B7): deepApple, Apple on device in the deep seat
     let inRange = 0;
     const byIntent = {};
     for (const rec of rows) {
@@ -196,6 +201,8 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       if (rec.outcome?.reaskedWithin30s) b.reasked++;
       if (Number.isFinite(rec.outcome?.ownerRating)) { b.rated++; b.ratingSum += rec.outcome.ownerRating; }
       if (m) { models[m].turns++; models[m].lastUsed = rec.at; }
+      if (rec.route?.deepBrain === 'pcc' && m === 'qwen') routing.deepPcc++;
+      if (rec.route?.deepBrain === 'apple' && m === 'qwen') routing.deepApple++;   // v6.8.8.2 B7
       if (rec.answeredBy === 'cloud') routing.cloud++;
       else if (rec.route?.intent === 'web') routing.web++;
       else if (rec.answeredBy === 'apple') routing.apple++;
@@ -310,9 +317,24 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   const benchByKind = ({ kind, since = 0, limit = 200 }) => db.prepare('SELECT json FROM bench WHERE kind = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(kind, Number(since) || 0, Math.min(1000, limit)).map((r) => JSON.parse(r.json));
   // `since` (v6.8.7.3 desk probes): one suite's rows from a moment on, so a probe can count what the owner did during a
   // whole stage (a row a second adds up to more than 500 in a few minutes).
-  const bench = ({ suite = null, limit = 50, since = 0 } = {}) => (suite
-    ? db.prepare('SELECT json FROM bench WHERE suite_id = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(suite, Number(since) || 0, Math.min(Number(since) > 0 ? 5000 : 500, limit))
-    : db.prepare('SELECT json FROM bench ORDER BY at DESC LIMIT ?').all(Math.min(500, limit))).map((r) => JSON.parse(r.json));
+  /* v6.8.8.2 Gate C (C8d). Cause (about 470 of the last 500 rows on Ty's Mac): the unfiltered list was the newest rows of
+     every kind, and the Desk Lab's own records (suites hands-workspace and hands-native: a sample batch every ten seconds
+     and each desk event, hands/events.ts) pushed check-ups and other runs out of it. The unfiltered list now counts its cap
+     on the other rows only, and shows each Desk Lab session (run) once, by its latest row. Asking for a suite by name
+     (the probes do) is unchanged. */
+  const bench = ({ suite = null, limit = 50, since = 0 } = {}) => {
+    if (suite) return db.prepare('SELECT json FROM bench WHERE suite_id = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(suite, Number(since) || 0, Math.min(Number(since) > 0 ? 5000 : 500, limit)).map((r) => JSON.parse(r.json));
+    const cap = Math.min(500, limit);
+    const others = db.prepare(`SELECT json FROM bench WHERE suite_id NOT IN (${DESK_SUITES.map(() => '?').join(',')}) ORDER BY at DESC LIMIT ?`).all(...DESK_SUITES, cap).map((r) => JSON.parse(r.json));
+    const seen = new Set(), desk = [];
+    for (const r of db.prepare(`SELECT json FROM bench WHERE suite_id IN (${DESK_SUITES.map(() => '?').join(',')}) ORDER BY at DESC LIMIT 2000`).all(...DESK_SUITES)) {
+      const row = JSON.parse(r.json), key = `${row.suiteId}:${row.runId ?? row.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key); desk.push(row);
+      if (desk.length >= DESK_SESSIONS_LISTED) break;
+    }
+    return [...others, ...desk].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));   // the Desk Lab rows sit outside the cap
+  };
   // ── decisions, routing rules and adaptation (M5) ──────────────────────────────────────────────
   function putDecisions(records) {
     if (!Array.isArray(records) || !records.length || records.length > 100) throw Object.assign(new Error('Send 1–100 decision records.'), { code: 'invalid' });
@@ -338,16 +360,19 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   function rules({ changes: withChanges = true } = {}) {
     const rows = db.prepare('SELECT intent, pin, demoted, updated_at, reason FROM routing_rules LIMIT 200').all();
     const changes = withChanges ? db.prepare('SELECT * FROM rule_changes ORDER BY at DESC LIMIT 100').all().map((c) => ({ ...c, evidence: c.evidence ? JSON.parse(c.evidence) : null })) : [];
-    return { thresholds: thresholds(), rules: rows.map((r) => ({ intent: r.intent, pin: r.pin, demoted: !!r.demoted, updatedAt: r.updated_at, reason: r.reason })), changes };
+    let extras = {}; try { extras = routerExtras() ?? {}; } catch { extras = {}; }
+    return { thresholds: thresholds(), rules: rows.map((r) => ({ intent: r.intent, pin: r.pin, demoted: !!r.demoted, updatedAt: r.updated_at, reason: r.reason })), changes, ...extras };
   }
-  function setPin(intent, pin, reason = 'Owner pin') {
+  /* v6.8.8.2 D5: `deep` pins an intent to whichever brain sits in the deep seat (the private cloud or Qwen); the sleep pass
+     sets it (`by: sleep`), Ty can too. */
+  function setPin(intent, pin, reason = 'Owner pin', by = 'owner') {
     if (typeof intent !== 'string' || !/^[a-z][a-z-]{1,40}$/.test(intent)) throw Object.assign(new Error('intent required'), { code: 'invalid' });
-    if (!['apple', 'qwen', 'auto'].includes(pin)) throw Object.assign(new Error("pin must be 'apple', 'qwen' or 'auto'"), { code: 'invalid' });
+    if (!['apple', 'qwen', 'deep', 'auto'].includes(pin)) throw Object.assign(new Error("pin must be 'apple', 'qwen', 'deep' or 'auto'"), { code: 'invalid' });
     const prev = db.prepare('SELECT pin, demoted FROM routing_rules WHERE intent = ?').get(intent);
     // "auto" hands the intent back to the evidence: the pin and any earlier demotion are cleared.
     db.prepare('INSERT INTO routing_rules(intent,pin,demoted,updated_at,reason) VALUES(?,?,?,?,?) ON CONFLICT(intent) DO UPDATE SET pin=excluded.pin, demoted=excluded.demoted, updated_at=excluded.updated_at, reason=excluded.reason')
       .run(intent, pin === 'auto' ? null : pin, pin === 'auto' ? 0 : (prev?.demoted ?? 0), now(), reason);
-    logChange(intent, `pin ${prev?.pin ?? 'auto'} → ${pin}`, 'owner', reason);
+    logChange(intent, `pin ${prev?.pin ?? 'auto'} → ${pin}`, by === 'sleep' ? 'sleep' : 'owner', reason);
     return rules();
   }
   /** After outcomes arrive: an intent Apple keeps answering badly is demoted to Qwen, transparently and logged. */

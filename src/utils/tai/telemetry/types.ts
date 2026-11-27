@@ -55,6 +55,9 @@ export interface TaiTurnRecord {
   voiceStart?: { wordsToRequestMs?: number; behindAckMs?: number; requestToSoundMs?: number; firstSentenceChars?: number; brainStillWriting?: boolean; engine?: string; queueWaitMs?: number; synthFirstAudioMs?: number; qwenWritingAtSynth?: boolean; prefetched?: boolean;
     /** v6.8.7.4 C2 (the close): how the first piece was cut: at a natural break, a sentence end, the size bound, or the end. */
     firstCut?: 'sentence' | 'break' | 'size' | 'end' };
+  /** v6.8.8.2 R3: where this reply's sentences played: LocAI Voice's listening engine (the echo canceller's reference) or
+   *  its separate engine, a count each, and the last refusal code (voice-processing-off, listening-engine-stopped). */
+  playback?: { listening: number; separate: number; refused?: string };
   /** v6.8.7.4 D1.3: which rule closed Ty's spoken turn, after how much silence (ms). Absent for typed turns. */
   finish?: { rule: 'complete-request' | 'default'; silenceMs: number; early?: { partials: number; held: number; qualified: boolean; finalQualified: boolean; sinceChangeMs: number | null; ambient?: true } };
   route: (Omit<TaiTurnRoute, 'apple' | 'answeredBy'>) | null;

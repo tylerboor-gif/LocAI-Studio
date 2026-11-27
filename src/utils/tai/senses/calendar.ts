@@ -115,16 +115,35 @@ function parseDay(v: string, now: Date, endOfDay = false): Date | null {
   return Number.isFinite(t) ? new Date(t) : (void now, null);
 }
 
+/** v6.8.8.2 F6 (Ty's tai-mwwidp2i-yyrqc2: "Thanksgiving Day on Thursday … and Thanksgiving again on Thursday"). A holiday
+ *  shown by two of his calendars is one occasion: two all-day events on the same day, from different calendars, where
+ *  every word of one title is in the other ("Thanksgiving" and "Thanksgiving Day"). The longer title is kept, once, in
+ *  its place. Timed events and different occasions are never merged. Structural; no word list. Pure. */
+export function mergeSameOccasion<T extends Pick<CalendarEvent, 'title' | 'start' | 'allDay' | 'calendar'>>(events: readonly T[]): T[] {
+  const words = (t: string) => t.toLowerCase().replace(/[‘’']/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const dayOf = (e: T) => new Date(e.start).toDateString();
+  const within = (a: string[], b: string[]) => a.length > 0 && a.every(w => b.includes(w));
+  const out: T[] = [];
+  for (const e of events) {
+    const i = e.allDay ? out.findIndex(o => o.allDay && o.calendar !== e.calendar && dayOf(o) === dayOf(e) && (within(words(o.title), words(e.title)) || within(words(e.title), words(o.title)))) : -1;
+    if (i < 0) { out.push(e); continue; }
+    if (words(e.title).length > words(out[i]!.title).length) out[i] = e;
+  }
+  return out;
+}
+
 /** Calendar context for a brain: what TIA may read, as plain lines, local time. */
-export function calendarContextText(events: readonly CalendarEvent[], days: number): string {
+export function calendarContextText(events0: readonly CalendarEvent[], days: number): string {
+  const events = mergeSameOccasion(events0);
   if (!events.length) return `Ty's calendar, read on this Mac just now: no events in the next ${days} days.`;
   return [`Ty's calendar, read on this Mac just now (next ${days} days, ${events.length} event${events.length === 1 ? '' : 's'}):`,
     ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)].join('\n');
 }
 
 /** Calendar context for any range: what TIA may read, as plain lines, local time. The default range keeps the v6.8.5 text. */
-export function calendarRangeText(events: readonly CalendarEvent[], start: Date, end: Date, isDefault = false, limit = 1500): string {
-  if (isDefault) return calendarContextText(events, DEFAULT_CALENDAR_DAYS).slice(0, limit);
+export function calendarRangeText(events0: readonly CalendarEvent[], start: Date, end: Date, isDefault = false, limit = 1500): string {
+  if (isDefault) return calendarContextText(events0, DEFAULT_CALENDAR_DAYS).slice(0, limit);
+  const events = mergeSameOccasion(events0);
   const day = dayWithYear;
   const last = new Date(end.getTime() - 1);
   const span = day(start) === day(last) ? day(start) : `${day(start)} – ${day(last)}`;

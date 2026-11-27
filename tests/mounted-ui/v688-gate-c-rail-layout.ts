@@ -1,4 +1,5 @@
-// v6.8.8 Gate C — Apple Cloud's three choices sit on ONE line inside its card at the rail's width, in a real browser.
+// v6.8.8 Gate C — Apple Cloud's settings fit TAI's rail in a real browser (v6.8.8.2 B9: the three-way choice it measured is retired;
+// the section now points to Deep brain, and its line must wrap inside the rail).
 // Headless Chrome opens TAI's settings rail at 270 px with the app's own stylesheet (tests/support/rail-layout/entry.tsx,
 // run by run.mjs), once in the light scheme and once in the dark. Then: the radiogroup is the shared Segmented in its
 // `fill` form; its three pills (Off · When I ask · Automatic) share one top and one height, none is cut short, all are
@@ -22,7 +23,7 @@ type Shot = { dark: boolean; rail: Box | null; card: Box | null; group: Box | nu
   segments?: Array<{ name: string; border: string; bg: string; color: string }>; setup?: Box | null; setupRail?: Box | null; setupLines?: string[] };
 type Result = { notRun?: string; failed?: string; errors?: string[]; light?: Shot; dark?: Shot };
 
-const S = { claim: 'v688.gatec.apple_cloud_one_line', evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.gatec.apple_cloud_pills_on_one_line_in_the_card_at_270px_light_and_dark',
+const S = { claim: 'v688.gatec.apple_cloud_one_line', evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.gatec.apple_cloud_section_fits_the_rail_light_and_dark',
   sourceRef: 'TaiCloudLanes.AppleCloudSettings → CapabilityCard + ui Segmented fill (.ui-segmented.is-fill, 78-ui-blocks.css); TaiAlwaysOnPanel Wake phrases and time card; headless Chrome, rail 270 px' };
 const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/rail-layout/run.mjs')], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24 });
 const line = run.stdout.trim().split('\n').filter(l => l.startsWith('{')).at(-1);
@@ -42,30 +43,21 @@ else proves(S, () => {
     const s = r[scheme]!;
     assert.ok(s, `${scheme}: measured`); assert.equal(s.dark, scheme === 'dark', `${scheme}: the browser is in the ${scheme} scheme`);
     assert.equal(s.rail!.width, 270, `${scheme}: the rail is 270 px`);
-    assert.match(s.groupClass ?? '', /\bui-segmented\b/); assert.match(s.groupClass ?? '', /\bis-fill\b/, `${scheme}: the shared Segmented, fill form`);
-    assert.deepEqual(s.radios.map(x => x.text), ['Off', 'When I ask', 'Automatic']);
-    const tops = s.radios.map(x => Math.round(x.box!.top)), heights = s.radios.map(x => Math.round(x.box!.height));
-    assert.ok(Math.max(...tops) - Math.min(...tops) <= 1, `${scheme}: one line (tops ${tops.join(', ')})`);
-    assert.ok(Math.max(...heights) - Math.min(...heights) <= 1 && heights[0] < 40, `${scheme}: one line high (heights ${heights.join(', ')})`);
-    assert.ok(s.group!.height < 44, `${scheme}: the group is one row (${s.group!.height}px)`);
-    for (const x of s.radios) { assert.equal(x.truncated, false, `${scheme}: “${x.text}” is shown whole`); inside(s.group, x.box, `${scheme}: “${x.text}” / the group`); }
-    assert.deepEqual(s.radios.map(x => x.checked), ['false', 'false', 'true'], `${scheme}: the defaults read as Automatic`);
-    inside(s.card, s.group, `${scheme}: the choice / the card`);
-    inside(s.card, s.help, `${scheme}: the help line / the card`);
-    assert.ok(s.help!.top >= s.group!.bottom - 0.5, `${scheme}: the help line is under the choice`);
-    inside(s.rail, s.card, `${scheme}: the card / the rail`);
+    // v6.8.8.2 B9 (Ty, 11-25): the three-way Apple Cloud choice is retired; its section only points to Deep brain. The
+    // pointer line wraps inside the section, which sits inside the rail.
+    assert.equal(s.group, null, `${scheme}: no choice group in the section`); assert.deepEqual(s.radios, []);
+    inside(s.card, s.help, `${scheme}: the pointer line / the section`);
+    inside(s.rail, s.card, `${scheme}: the section / the rail`);
     // Wake phrases and time: open, under the Ambient listening card, the same width, the shared Toggle and both fields inside.
     inside(s.rail, s.ambient, `${scheme}: the Ambient listening card / the rail`);
     inside(s.rail, s.wake, `${scheme}: Wake phrases and time / the rail`);
     assert.ok(s.wake!.top >= s.ambient!.bottom - 0.5, `${scheme}: Wake phrases and time is under the Ambient listening card`);
     assert.equal(Math.round(s.wake!.width), Math.round(s.ambient!.width), `${scheme}: the same width as the Ambient listening card`);
-    assert.equal(Math.round(s.card!.width), Math.round(s.ambient!.width), `${scheme}: Apple Cloud's card is the Ambient listening card's width`);
     // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired: it is not drawn in the card.
     assert.equal(s.heyTy, null, `${scheme}: no “Hey Ty” switch in Wake phrases and time`); assert.equal(s.heyTyClass, null);
     assert.equal(s.fields.length, 2, `${scheme}: two fields`); s.fields.forEach((f, i) => inside(s.wake, f, `${scheme}: field ${i + 1} / its card`));
   }
-  assert.notEqual(r.light!.cardBg, r.dark!.cardBg, 'the card surface follows the scheme');
-  assert.notEqual(r.light!.cardText, r.dark!.cardText, 'and so does its text');
+  assert.notEqual(r.light!.cardText, r.dark!.cardText, 'the section text follows the scheme');
 });
 // v6.8.8 D2 (Ty, 2026-11-20): one switch on TAI's panels. The Ambient listening and Calm motion switches (CapabilitySwitch)
 // and the shared Toggle are one drawing and one size (40 x 24); on TAI's panels "on" is the selected card's accent (Qwen +

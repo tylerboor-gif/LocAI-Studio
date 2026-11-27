@@ -30,7 +30,7 @@ test('summary counts who answered in range, keeps 14 days of speed points for "y
   const s = tel.insightsSummary({ range: '7d' });
   assert.equal(s.range, '7d');
   assert.equal(s.turns, 6, 'only turns inside the range are counted');
-  assert.deepEqual(s.routing, { apple: 1, appleAssisted: 1, qwen: 1, web: 1, cloud: 1, none: 1 });
+  assert.deepEqual(s.routing, { apple: 1, appleAssisted: 1, qwen: 1, web: 1, cloud: 1, none: 1, deepPcc: 0, deepApple: 0 });   // v6.8.8.2: the deep seat's private-cloud and Apple-on-device counts (none in these records)
   assert.equal(s.models.apple.turns, 1);
   assert.deepEqual(Object.keys(s.byIntent).sort(), ['browser-interact', 'unknown', 'web'], 'turns without a routed intent count as unknown');
   assert.equal(s.byIntent.web.web, 1, 'answers from the web are counted (v6.8.7.1 fresh-information turns)');

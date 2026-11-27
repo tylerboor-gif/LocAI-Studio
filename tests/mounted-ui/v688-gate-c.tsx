@@ -13,7 +13,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AppleCloudSettings, APPLE_CLOUD_HELP } from '../../src/components/TaiCloudLanes';
+import { AppleCloudSettings, APPLE_CLOUD_POINTER } from '../../src/components/TaiCloudLanes';
 import { AmbientListeningSetting } from '../../src/components/TaiAlwaysOnPanel';
 import { TaiCapabilitiesWorkspace } from '../../src/components/TaiCapabilitiesWorkspace';
 import { TaiMinutesSettings } from '../../src/components/TaiMinutes';
@@ -62,33 +62,14 @@ const reactProps = (el: Element) => (el as unknown as Record<string, { onChange?
 const type = async (input: HTMLInputElement, value: string) => { await act(async () => { reactProps(input).onChange!({ target: { value } }); }); };
 const summaries = (el: Element) => [...el.querySelectorAll('summary')].map(s => s.textContent?.trim());
 
-/* ── item 1: Apple Cloud is a card with Off · When I ask · Automatic over the same stored settings ── */
-await provesAsync({ claim: 'v688.gatec.apple_cloud_card', id: 'v688.gatec.apple_cloud_is_a_card_with_three_short_choices', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiCloudLanes.AppleCloudSettings → CapabilityCard (CapabilityCard.tsx, CapabilitySwitch’s surface) + ui Segmented fill → cloudPrefs appleCloud/autoEscalate' }, async () => {
+/* ── item 1, rewritten for v6.8.8.2 B9 (Ty, 11-25): no three-way card; the Apple's private cloud section points to Deep brain ── */
+await provesAsync({ claim: 'v688.gatec.apple_cloud_card', id: 'v688.gatec.apple_cloud_section_points_to_deep_brain', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiCloudLanes.AppleCloudSettings (pointer + PccQuotaLine)' }, async () => {
   saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS });
   const m = await mount(<AppleCloudSettings />);
   try {
-    const card = () => m.q('[data-tai-cloud-use]')!;
-    assert.ok(card(), 'the Use Apple Cloud card');
-    assert.match(card().textContent ?? '', /^☁ Use Apple Cloud/, 'titled like the Ambient listening card: glyph and label');
-    assert.equal(m.qa('[data-tai-cloud-lane="apple-cloud"] [role="switch"]').length, 0, 'no switch: the three-way choice takes its place');
-    assert.equal(m.qa('[data-tai-cloud-lane="apple-cloud"] select, [data-tai-cloud-lane="apple-cloud"] [aria-haspopup="listbox"], [data-tai-cloud-lane="apple-cloud"] details').length, 0, 'no dropdown, no fold');
-    const group = card().querySelector('[role="radiogroup"]')!;
-    assert.equal(group.getAttribute('aria-label'), 'Use Apple Cloud');
-    assert.ok(group.classList.contains('ui-segmented') && group.classList.contains('is-fill'), 'the shared Segmented, in its one-line fill form (no third control style)');
-    assert.deepEqual(Array.from(group.querySelectorAll('[role="radio"]')).map(b => b.textContent), ['Off', 'When I ask', 'Automatic']);
-    const help = () => card().querySelector('[data-tai-cloud-use-help]')!.textContent;
-    const seg = (id: string) => group.querySelector(`[data-segment="${id}"]`) as HTMLButtonElement;
-    assert.equal(card().getAttribute('data-tai-cloud-use'), 'tai-decides', 'the defaults (both on) read as Automatic');
-    assert.equal(help(), APPLE_CLOUD_HELP['tai-decides']); assert.match(help()!, /too deep[\s\S]*Qwen’s answer falls short/, 'Automatic: when a question is too deep or Qwen falls short');
-    await click(seg('think-harder'));
-    assert.deepEqual([loadCloudPrefs().appleCloud, loadCloudPrefs().autoEscalate], [true, false], 'When I ask = Apple Cloud on, automatic off');
-    assert.match(help()!, /Only when you say “think harder”/, 'When I ask: only when Ty says "think harder"');
-    await click(seg('off'));
-    assert.deepEqual([loadCloudPrefs().appleCloud, loadCloudPrefs().autoEscalate], [false, false], 'Off = Apple Cloud off; automatic left as it was');
-    assert.equal(help(), 'TIA never uses Apple Cloud.');
-    await click(seg('tai-decides'));
-    assert.deepEqual([loadCloudPrefs().appleCloud, loadCloudPrefs().autoEscalate], [true, true], 'Automatic = both on');
-    assert.equal(card().querySelectorAll('[data-tai-cloud-use-help]').length, 1, 'one help line');
+    assert.equal(m.q('[data-tai-cloud-use]'), null, 'the three-way card is retired');
+    assert.equal(m.qa('[data-tai-cloud-lane="apple-cloud"] [role="switch"], [data-tai-cloud-lane="apple-cloud"] [role="radiogroup"]').length, 0, 'no control: one control, Deep brain');
+    assert.equal(m.q('[data-tai-cloud-pointer]')?.textContent, APPLE_CLOUD_POINTER);
   } finally { await m.unmount(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); }
 });
 
@@ -111,11 +92,11 @@ await provesAsync({ claim: ['v688.gatec.style_open', 'v688.gatec.minutes_in_disc
     assert.equal(rail.querySelector('[data-tai-minutes-fold]'), null, 'no Listening & minutes fold');
     assert.equal(rail.querySelector('[data-tai-minutes-settings]'), null, 'and none of its settings');
     assert.ok(!summaries(rail).includes('Listening & minutes'));
-    // The cards in order: Apple Cloud's card, the Ambient listening card, then Wake phrases and time (open).
-    const cloud = rail.querySelector('[data-tai-cloud-use]'), ambient = rail.querySelector('[data-tai-ambient-setting]'), wake = rail.querySelector('[data-tai-ambient-setup]');
-    assert.ok(cloud && ambient && wake, 'Apple Cloud, Ambient listening and Wake phrases and time are in the rail');
-    const order = [...rail.querySelectorAll('[data-tai-cloud-use], [data-tai-ambient-setting]')];   // document order
-    assert.ok(order.indexOf(cloud) >= 0 && order.indexOf(cloud) < order.indexOf(ambient), 'Ambient listening is below Apple Cloud');
+    // The cards: Deep brain (v6.8.8.2 B9: the one control for Apple's private cloud in Qwen + Apple), the Ambient listening
+    // card, then Wake phrases and time (open).
+    const cloud = rail.querySelector('[data-tai-deep-brain]'), ambient = rail.querySelector('[data-tai-ambient-setting]'), wake = rail.querySelector('[data-tai-ambient-setup]');
+    assert.ok(cloud && ambient && wake, 'Deep brain, Ambient listening and Wake phrases and time are in the rail');
+    assert.equal(rail.querySelector('[data-tai-cloud-use]'), null, 'no three-way Apple Cloud card');
     assert.ok(ambient.contains(wake) && wake.closest('details') === null && wake.tagName !== 'DETAILS', 'Wake phrases and time is open, inside Ambient listening’s section');
     // The six other sections stay as they were (those present here keep their folds).
     for (const kept of ['Tools']) assert.ok(summaries(rail).includes(kept) || summaries(host).includes(kept), `${kept} is unchanged`);

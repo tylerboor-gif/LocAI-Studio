@@ -1,5 +1,6 @@
 import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
+import { hybridModeName } from '../../utils/tai/sessionProtocol';
 import { CapabilitySwitch } from '../CapabilitySwitch';
 import { IconButton, Surface } from '../ui';
 import { deskPresence, deskPresenceStage } from '../../utils/tai/senses/deskPresence';
@@ -30,6 +31,8 @@ import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, 
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
+import { MiniConversation, useMiniConversation } from './TaiMiniConversation';
+import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
@@ -108,7 +111,7 @@ export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; caus
 }
 
 function voiceLabel(e: { via: string; rehearsal: boolean }): string {
-  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'apple-intelligence' ? 'Apple Intelligence' : e.via === 'qwen-apple' ? 'Qwen + Apple Intelligence' : e.via === 'macgpt' ? 'MacGPT' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'fixture' ? 'Fixture' : 'Typed';
+  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'apple-intelligence' ? 'Apple Intelligence' : e.via === 'qwen-apple' ? hybridModeName() : e.via === 'macgpt' ? 'MacGPT' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'fixture' ? 'Fixture' : 'Typed';
   return e.rehearsal ? `Rehearsal (${name.toLowerCase()})` : name;
 }
 
@@ -162,7 +165,7 @@ function StaticNet({ size = 260 }: { size?: number }) {
 
 /** v6.8.8 U1: a Hands simulation that is running (or waiting on Ty's approval mid-run). Finished, paused, taken over or
  *  uncertain ones are in Activity history, not in TAI's status spot. */
-const HANDS_LIVE: readonly HandsPresence[] = ['preparing', 'observing', 'planning', 'acting', 'verifying', 'awaiting owner approval'];
+export const HANDS_LIVE: readonly HandsPresence[] = ['preparing', 'observing', 'planning', 'acting', 'verifying', 'awaiting owner approval'];
 
 export interface TaiCompanionProps {
   /** v6.8.7.4 D4: a small badge shown with Mini TAI's controls (the host passes the count of finished jobs to look at). */
@@ -201,7 +204,7 @@ export interface TaiCompanionProps {
   setup?: ReactNode;
   /** Existing Tuning Diagnostics owns reaction previews; no session or graphics authority is duplicated. */
   diagnosticsHost?: HTMLElement | null;
-  imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai'>;
+  imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai' | 'onAskImage'>;
   /** v6.8.5.1 (#59) — the current look as the host reports it; drives TAI's aperture/scan only. */
   vision?: { kind: HorizonVisionKind; stage: HorizonVisionStage; note: string | null };
   /** v6.8.5.1 (#57) — the owner's saved look (host-read) and how to save one. The host owns storage; this view only
@@ -311,7 +314,15 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     const box = host.ownerDocument?.querySelector<HTMLElement>('.tai-panel[data-taui] .taui-composer');
     setHeldHeight(box?.offsetHeight ?? 0); setWhisper(true);
   }, [host]);
-  const closeWhisper = useCallback(() => { setWhisper(false); requestAnimationFrame(() => summonRef.current?.focus({ preventScroll: true })); }, []);
+  const closeWhisper = useCallback(() => { setWhisper(false); setMiniConversationOpen(false); requestAnimationFrame(() => summonRef.current?.focus({ preventScroll: true })); }, []);
+  /* v6.8.8.2 U4: the bubble asks for the composer; the conversation grows out of it (MiniConversation, inside it). */
+  const convoOpen = useMiniConversation();
+  useEffect(() => {
+    if (!canWhisper) return;
+    const open = () => openWhisper();
+    window.addEventListener(OPEN_MINI_COMPOSER, open);
+    return () => window.removeEventListener(OPEN_MINI_COMPOSER, open);
+  }, [canWhisper, openWhisper]);
   useEffect(() => {
     if (!canWhisper) return;
     const onKey = (e: KeyboardEvent) => { if (e.code === 'Space' && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey) { e.preventDefault(); if (whisper) closeWhisper(); else openWhisper(); } };
@@ -849,10 +860,12 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
                 if(typeof target?.closest==='function'&&target.closest('[data-tai-voice-popup], [data-composer-destination-popup]'))return;
                 if (e.key === 'Escape' && !e.currentTarget.querySelector('#tl-commands')) { e.preventDefault(); e.stopPropagation(); closeWhisper(); }
               }}>
+              {convoOpen && <MiniConversation session={conversation.session} action={working ? `Simulation · ${hands!.state}` : doing ?? null} liveView={liveView} />}
               {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
             </div>
           )}
-          {handsStatus}
+          {/* v6.8.8.2 E2 (Ty, 11-25): her action line (a simulation, a job, a lookup) is in Mini TIA's bubble now (TaiDelivery),
+              not floating text of its own under the orb. */}
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
@@ -863,7 +876,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
           )}
           {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}
           {handsStop}
-          {liveView}
+          {/* v6.8.8.2 E2: the browser task's live view is in the drawer the bubble opens, its state line in the bubble. */}
           <div className="tai-dock-actions" role="group" aria-label="Mini TIA controls">
             {dockBadge}
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)

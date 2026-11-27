@@ -74,7 +74,7 @@ function rig(o: RigOptions = {}) {
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
     respond: async (t: string, c: Ctx) => { asked.qwen.push({ text: t, ctx: c }); events.push('qwen-asked'); const a = o.qwen ? o.qwen(t) : QWEN_SAID; c.onText?.(a); events.push('qwen-wrote'); return a; } };
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
-    hub: null, localBrain: AUTO, qwenHeadStart: () => o.headStart === true, assists: false, ...(o.holdMs != null ? { decisionHoldMs: o.holdMs } : {}) });
+    hub: null, localBrain: AUTO, qwenHeadStart: () => o.headStart === true, assists: false, ...(o.holdMs != null ? { decisionHoldMs: o.holdMs, lateDecisionCapMs: o.holdMs } : {}) });   // v6.8.8.2 C1: no second wait here; v6882-gate-c covers it
   const history: TaiTurnV1[] = []; let n = 0;
   const ask = async (text: string, extra: Partial<Ctx> = {}, delivery: string = 'heard') => {
     const id = `u${++n}`, at = n * 1000, routes: Array<Record<string, unknown>> = [], heard: string[] = [];
@@ -92,7 +92,7 @@ proves({ ...FRESH, id: 'v688.p1b.the_fresh_field_is_the_description_measured_on_
   const field = ROUTER_SCHEMA.fields.find(f => f.name === 'needs_fresh_information')!;
   assert.equal(field.description, CANDIDATE_DESCRIPTION, 'the candidate afm-3 measured, word for word');
   assert.equal(field.kind, 'boolean');
-  assert.equal(ROUTER_VERSION, 4, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan)');
+  assert.equal(ROUTER_VERSION, 7, 'a changed description is a new router version (3 from Gate A2: her name in the text, the about_ty field; 4 from v6.8.8.1 C3: the desk field gained scan; 5 from v6.8.8.2: the request field; 6 from v6.8.8.2 E3: its save choice; 7 from Gate F: the follow-up decision continues_topic field)');
   assert.equal(FRESH_QUESTIONS.length, 6); assert.equal(STALE_QUESTIONS.length, 6);
 });
 
@@ -349,15 +349,23 @@ await provesAsync({ ...OWN, id: 'v688.p1b.tys_desk_question_with_nothing_recalle
   const ra = await apple.ask(DESK, { cloudAuto: apple.cloudAuto as never, recallRan: true });
   assert.equal(ra.route.ownThings, true); assert.equal(ra.out, "I don't know what you're building yet. Tell me?"); assert.deepEqual(apple.cloud, []);
   assert.equal((apple.asked.apple.at(-1)!.ctx as { aboutTy?: boolean }).aboutTy, true, 'Apple is given the about-Ty line for this turn');
-  // A hand-up is still a hand-up on an own-things turn (LocAI looks it up).
-  const hands = cloudRig({ decide: () => ABOUT_TY, qwen: () => 'NEEDS_WEB', lookup: () => WEB }); await hands.ready();
+  // v6.8.8.2 F4 (Ty, 11-25: the typed decision's fresh-information call decides). The decision said not fresh, so a
+  // hand-up runs no lookup: it is never shown or spoken, and Qwen is asked again without the hand-up line.
+  let calls = 0;
+  const hands = cloudRig({ decide: () => ABOUT_TY, qwen: () => (++calls === 1 ? 'NEEDS_WEB' : 'From what you told me, I don’t know yet. What are you building?'), lookup: () => WEB }); await hands.ready();
   const rh = await hands.ask(DESK, { cloudAuto: hands.cloudAuto as never, recallRan: true });
-  assert.equal(rh.out, WEB); assert.deepEqual(hands.cloud, []);
+  assert.equal(rh.out, 'From what you told me, I don’t know yet. What are you building?'); assert.deepEqual(hands.cloud, []);
+  assert.ok(!rh.heard.includes('NEEDS_WEB') && !rh.out.includes(WEB), 'no hand-up word and no lookup');
+  // Fresh by the decision: a hand-up is still looked up.
+  const freshHands = cloudRig({ decide: () => ({ ...ABOUT_TY, needs_fresh_information: true }), qwen: () => 'NEEDS_WEB', lookup: () => WEB }); await freshHands.ready();
+  assert.equal((await freshHands.ask(DESK, { cloudAuto: freshHands.cloudAuto as never, recallRan: true })).out, WEB);
 });
 
 proves({ ...OWN, id: 'v688.a2.the_about_ty_line_reaches_both_models', sourceRef: 'router/conversation.ts ABOUT_TY_TURN_LINE; qwenResponder.ts qwenTurnNote; appleBrain.ts appleLightPrompt; router/intents.ts ROUTER_SCHEMA about_ty' }, () => {
-  assert.equal(ROUTER_SCHEMA.fields.at(-1)!.name, 'about_ty', 'the field is last in the schema, as measured');
-  assert.match(ROUTER_SCHEMA.fields.at(-1)!.description, /^True if the question asks about Ty himself or something of his: .* or questions about Tia\.$/);
+  // v6.8.8.2: `request` follows it (router v5); about_ty keeps its place after the five measured fields.
+  const aboutTy = ROUTER_SCHEMA.fields.find(f => f.name === 'about_ty')!;
+  assert.equal(ROUTER_SCHEMA.fields.indexOf(aboutTy), 5, 'about_ty follows the five fields it was measured after');
+  assert.match(aboutTy.description, /^True if the question asks about Ty himself or something of his: .* or questions about Tia\.$/);
   assert.ok(qwenTurnNote({ now: 'now', aboutTy: true }).includes(ABOUT_TY_TURN_LINE)); assert.ok(!qwenTurnNote({ now: 'now' }).includes(ABOUT_TY_TURN_LINE));
   assert.ok(appleLightPrompt({ aboutTy: true }, 'Hi.').includes(ABOUT_TY_TURN_LINE)); assert.ok(!appleLightPrompt({}, 'Hi.').includes(ABOUT_TY_TURN_LINE));
   assert.doesNotMatch(ABOUT_TY_TURN_LINE, /\bowner\b|\bTAI\b/);
@@ -466,7 +474,11 @@ await provesAsync({ ...JUDGE, id: 'v688.close.a_follow_up_is_judged_with_the_exc
   assert.equal(sent[0]!.args.prompt, GO, 'a turn that is not a follow-up sends the message alone');
   assert.equal(sent[1]!.args.prompt, decisionPrompt(GO, { said: ASKED, reply: OFFER }));
   assert.match(sent[1]!.args.prompt, /^The message continues this exchange \(context only\):\nTy said: What is new[^\n]*\nTia replied: [^\n]*check the web[^\n]*\n\nThe message: go ahead and do that$/);
-  for (const b of sent) { assert.equal(b.args.instructions, ROUTER_INSTRUCTIONS, 'the router text is unchanged'); assert.deepEqual(b.args.schema, JSON.parse(JSON.stringify(ROUTER_SCHEMA))); }
+  for (const b of sent) assert.equal(b.args.instructions, ROUTER_INSTRUCTIONS, 'the router text is unchanged');
+  // v6.8.8.2 Gate F (F1): the schema is the router's own; with the exchange it gains one boolean (continues_topic) and nothing else changes.
+  assert.deepEqual(sent[0]!.args.schema, JSON.parse(JSON.stringify(ROUTER_SCHEMA)));
+  assert.deepEqual(sent[1]!.args.schema.fields.slice(0, ROUTER_SCHEMA.fields.length), JSON.parse(JSON.stringify(ROUTER_SCHEMA)).fields);
+  assert.deepEqual(sent[1]!.args.schema.fields.slice(ROUTER_SCHEMA.fields.length).map((f: { name: string }) => f.name), ['continues_topic']);
 });
 
 finishEvidenceSuite('v6.8.8 P1b — the fresh field, every turn judged by the typed decision, an honest answer about Ty · real hybrid brain and router, stand-in models');

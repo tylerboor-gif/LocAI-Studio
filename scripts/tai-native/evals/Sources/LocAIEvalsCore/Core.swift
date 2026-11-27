@@ -11,12 +11,20 @@ public struct EvalConfig: Sendable {
     public let outPath: String?
     public let datasets: URL
     public let qwenURL: URL
+    /// v6.8.8.2 Gate A: Apple's private cloud through the launcher's `fm serve` client (subject "pcc").
+    public var pccURL: URL = URL(string: "http://127.0.0.1:8890/tai/pcc/chat")!
     /// v6.8.7.4 Gate 2: Qwen's real instructions for this run, when the launcher handed them over (a file it wrote for this
     /// step and removes after it); nil means the short stand-in, `TAI_INSTRUCTIONS`.
     public var instructions: String? = nil
     /// v6.8.8 Gate A (item 4): Apple's light profile's real instructions, when the app handed them in with the run (the
     /// identity cases of "Carries a conversation"); nil means the dataset's stand-in with the identity line.
     public var appleLight: String? = nil
+    /// v6.8.8.2 B10: the deep seat's own turn note and owner label, put in front of the subject's final user message, so
+    /// the private cloud is checked with exactly what the deep seat sends (with `instructions` = the deep seat's system).
+    public var pccPrefix: String? = nil
+    /// v6.8.8.2 Gate F (F1.4): the deep web turn's note (with LocAI's web instruction as its host read) and the owner label,
+    /// so web-faithfulness asks the private cloud as a deep web turn does: note, the pages as data, then the question.
+    public var pccWebNote: (note: String, owner: String)? = nil
     public static func fromEnvironment() -> EvalConfig {
         let e = ProcessInfo.processInfo.environment
         let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -24,7 +32,11 @@ public struct EvalConfig: Sendable {
                           outPath: e["LOCAI_EVALS_OUT"], datasets: URL(fileURLWithPath: e["LOCAI_EVALS_DATASETS"] ?? here.appendingPathComponent("datasets").path),
                           qwenURL: URL(string: e["LOCAI_EVALS_QWEN_URL"] ?? "http://127.0.0.1:8890/tai/local/generate")!,
                           instructions: e["LOCAI_EVALS_INSTRUCTIONS_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 })
+        if let p = e["LOCAI_EVALS_PCC_URL"], let u = URL(string: p) { c.pccURL = u }
         c.appleLight = e["LOCAI_EVALS_APPLE_LIGHT_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
+        c.pccPrefix = e["LOCAI_EVALS_PCC_PREFIX_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
+        if let path = e["LOCAI_EVALS_PCC_WEB_NOTE_FILE"], let d = FileManager.default.contents(atPath: path),
+           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let n = o["note"] as? String, let w = o["owner"] as? String, !n.isEmpty { c.pccWebNote = (n, w) }
         return c
     }
     /// True when the launcher asked for this skill (a bare `swift test` runs nothing and passes).
@@ -98,12 +110,17 @@ public protocol EvalSubject: Sendable {
     func answer(_ prompt: String, instructions: String, turns: [String], prewarm: Bool) async throws -> Answer
 }
 
-public func makeSubject(_ id: String, qwenURL: URL) throws -> EvalSubject {
+public func makeSubject(_ id: String, qwenURL: URL, pccURL: URL = URL(string: "http://127.0.0.1:8890/tai/pcc/chat")!, pccPrefix: String? = nil) throws -> EvalSubject {
     switch id {
     case "apple", "router-apple": return AppleSubject(id: id)
     case "qwen": return QwenSubject(url: qwenURL)
+    case "pcc": return QwenSubject(url: pccURL, id: "pcc", label: "Apple's private cloud", extra: ["model": "pcc", "purpose": "checkup"], prefix: pccPrefix)
     default: throw EvalError.subject("Unknown subject \(id)")
     }
+}
+/// v6.8.8.2 Gate F (F1.4): the private cloud with no prefix of its own (the web case builds its final message whole).
+public func makeSubjectForWeb(_ c: EvalConfig) -> QwenSubject {
+    QwenSubject(url: c.pccURL, id: "pcc", label: "Apple's private cloud", extra: ["model": "pcc", "purpose": "checkup"], prefix: nil)
 }
 
 func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
@@ -118,7 +135,12 @@ public struct AppleSubject: EvalSubject {
         let sessionMs = nowMs() - opened
         let options = GenerationOptions(maximumResponseTokens: ANSWER_MAX_TOKENS)
         // Earlier turns of a scripted conversation go through the same session, so the model keeps its own history.
-        for t in turns { _ = try? await session.respond(to: t, options: options) }
+        // v6.8.8.2 Gate C (C8c). Cause ("Keeps track of a long conversation": about 80 s of set-up for 5 answers under 1.1 s
+        // each): every scripted earlier turn was answered in full (up to ANSWER_MAX_TOKENS) only to put it in the session's
+        // transcript. What is measured is whether the earlier user turns are kept; Qwen's side answers them with a fixed
+        // "Okay." So the set-up replies are capped at 16 tokens; the measured answer is unchanged.
+        let setUp = GenerationOptions(maximumResponseTokens: 16)
+        for t in turns { _ = try? await session.respond(to: t, options: setUp) }
         let started = nowMs()
         var first: Double?
         var text = ""
@@ -157,27 +179,51 @@ public struct AppleSubject: EvalSubject {
 }
 
 /// Qwen through LocAI's own worker: the launcher's loopback route, same header the app sends. NDJSON text events.
+/// v6.8.8.2 Gate A: the same transport serves Apple's private cloud (id "pcc"): the launcher's `fm serve` client answers
+/// /tai/pcc/chat with the same NDJSON text events and records the call's receipt and quota row.
 public struct QwenSubject: EvalSubject {
-    public let id = "qwen"
+    public let id: String
     let url: URL
+    let label: String
+    let extra: [String: String]
+    /// v6.8.8.2 B10: the deep seat's turn note and owner label, in front of the final user message (nil: the prompt alone).
+    let prefix: String?
+    public init(url: URL, id: String = "qwen", label: String = "Qwen", extra: [String: String] = [:], prefix: String? = nil) { self.url = url; self.id = id; self.label = label; self.extra = extra; self.prefix = prefix }
     public func answer(_ prompt: String, instructions: String, turns: [String], prewarm: Bool) async throws -> Answer {
         var messages: [[String: String]] = [["role": "system", "content": instructions]]
         for (i, t) in turns.enumerated() { messages.append(["role": "user", "content": t]); messages.append(["role": "assistant", "content": i % 2 == 0 ? "Okay." : "Noted."]) }
-        messages.append(["role": "user", "content": prompt])
+        messages.append(["role": "user", "content": (prefix ?? "") + prompt])
+        return try await send(messages)
+    }
+    /// v6.8.8.2 Gate F (F1.4): a conversation as a deep turn sends it: the earlier turns as real user and assistant messages
+    /// (`history`: role "user" or "assistant", text), then the final user message with the turn note in front.
+    public func answer(_ prompt: String, instructions: String, history: [(role: String, text: String)]) async throws -> Answer {
+        var messages: [[String: String]] = [["role": "system", "content": instructions]]
+        for h in history { messages.append(["role": h.role == "assistant" ? "assistant" : "user", "content": h.text]) }
+        messages.append(["role": "user", "content": (prefix ?? "") + prompt])
+        return try await send(messages)
+    }
+    /// v6.8.8.2 Gate F (F1.4): a final user message sent whole (the caller built its note and owner label).
+    public func answerWhole(_ content: String, instructions: String) async throws -> Answer {
+        return try await send([["role": "system", "content": instructions], ["role": "user", "content": content]])
+    }
+    func send(_ messages: [[String: String]]) async throws -> Answer {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("locai-app", forHTTPHeaderField: "x-locai-client")
         req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["requestId": "eval-\(UUID().uuidString.prefix(12))", "messages": messages, "maxTokens": ANSWER_MAX_TOKENS, "temperature": 0])
+        var body: [String: Any] = ["requestId": "eval-\(UUID().uuidString.prefix(12))", "messages": messages, "maxTokens": ANSWER_MAX_TOKENS, "temperature": 0]
+        for (k, v) in extra { body[k] = v }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
         req.timeoutInterval = 120
         let started = nowMs()
         let (bytes, response) = try await URLSession.shared.bytes(for: req)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw EvalError.unavailable("Qwen is not ready (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)).") }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw EvalError.unavailable("\(label) is not ready (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)).") }
         var text = "", first: Double?
         for try await line in bytes.lines {
             guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let type = obj["type"] as? String else { continue }
             if type == "text", let t = obj["text"] as? String { if first == nil { first = nowMs() - started }; text += t }
-            if type == "error" { throw EvalError.unavailable("Qwen: \((obj["message"] as? String) ?? "error")") }
+            if type == "error" { throw EvalError.unavailable("\(label): \((obj["message"] as? String) ?? (obj["code"] as? String) ?? "error")") }
         }
         return Answer(text: text, firstMs: first, totalMs: nowMs() - started)
     }
@@ -197,7 +243,7 @@ public struct Row: Sendable {
         self.id = id; self.input = input; self.expected = expected; self.actual = actual; self.pass = pass; self.grade = grade; self.ms = ms; self.scores = scores
     }
     var json: [String: Any] {
-        var o: [String: Any] = ["id": id, "input": String(input.prefix(300)), "expected": String(expected.prefix(300)), "actual": String(actual.prefix(600)), "pass": pass, "grade": grade]
+        var o: [String: Any] = ["id": id, "input": String(input.prefix(300)), "expected": String(expected.prefix(300)), "actual": String(actual.prefix(2000)), "pass": pass, "grade": grade]
         if let ms { o["ms"] = Int(ms) }
         if !scores.isEmpty { o["scores"] = scores }
         if !timing.isEmpty { o["timing"] = timing.mapValues { Int($0.rounded()) } }

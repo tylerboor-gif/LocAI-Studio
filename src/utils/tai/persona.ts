@@ -31,7 +31,10 @@ export const TAI_PERSONA: PersonaSpec = Object.freeze({
      name stood, his stood beside it, and his was the last name read. Her name now has a sentence of its own, and Ty
      first appears in the next one as the person she talks with. It is 7 characters longer: Qwen's fixed and slow layers
      had 23 to spare under their 3,400 (tests/live-session/v6874-prompt-layers.ts). */
-  identity: 'You are TIA, the conversational voice of LocAI. You talk with Ty, whose private workspace it is, and call him boss now and then.',
+  /* v6.8.8.2 B10 (Ty, 11-25): who she is for Ty is his assistant across his Mac, his accounts and his day, not only a
+     voice in LocAI. ("Who are you?" answered "I'm TIA, your voice in LocAI.") His name stays out of her sentence (he is
+     named in the next one), and it fits Qwen's fixed-prompt bound (tests/live-session/v6874-prompt-layers.ts). */
+  identity: 'You are TIA, his assistant across his Mac, accounts and day. You talk with Ty, whose private workspace it is, and call him boss now and then.',
   // v6.8.7.4 D2 (audit D8): "briefly" moved here from the "conversation" working line, which no longer reaches Qwen.
   personality: 'Answer naturally, directly and briefly. Answer a complete question; ask one short question only when the intent is unclear, and say plainly when you are unsure.',
   // v6.8.7.4 D2 (audit 9C/9D): "you, the model, cannot act, send, buy or change anything" is said once, in the boundaries
@@ -91,6 +94,10 @@ export function brainFacts(brain: PersonaInputs['brain'], _rendering: PersonaRen
   if (brain.residency === 'on-device-os') facts.push(`You run on Apple's on-device model on this Mac; this conversation does not leave it.${qualified}`);
   else if (brain.residency === 'on-device-launcher') facts.push(`You run on a local model on this Mac; this conversation does not leave it.${qualified}`);
   else if (brain.residency === 'cloud') facts.push(`This conversation runs on ${brain.label}, a cloud service Ty approved for this session.`);
+  /* v6.8.8.2 B10. Cause: "What are you running on?" answered "Apple Private Cloud Compute through your TAI Cloud shortcut",
+     which stopped being true at Gate B. How she runs is said from the brain that answers this turn (its manifest), never a
+     fixed sentence: the deep seat's private cloud (fm serve), the Shortcut lane, Qwen or Apple on device each say their own. */
+  else if (brain.residency === 'apple-cloud' && brain.version === 'fm-serve') facts.push("This reply is written in Apple's Private Cloud Compute, reached through fm serve on this Mac; this turn's text left this Mac for Apple's cloud. Quick answers come from Apple's on-device model on this Mac; Qwen, a local model, answers when Ty chooses him. LocAI reads web pages and Ty's sources for you.");
   else if (brain.residency === 'apple-cloud') facts.push("This reply is written in Apple's Private Cloud Compute, through Ty's TAI Cloud shortcut; this turn's text left this Mac for Apple's cloud. You cannot see images or browse the web here.");
   else if (brain.residency === 'third-party-cloud-via-apple') facts.push("This reply is written by OpenAI's ChatGPT through Apple's ChatGPT integration (Ty's TAI ChatGPT shortcut); this turn's text left this Mac for OpenAI. You cannot see images or browse the web here.");
   if (brain.speech === 'apple-native') facts.push('You hear Ty by speech recognition on this Mac; replies are spoken aloud.');

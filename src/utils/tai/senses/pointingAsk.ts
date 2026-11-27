@@ -112,7 +112,9 @@ const lastLiveReply = (context: TaiResponderContext): string | null => {
   return null;
 };
 
-export interface PointingAskDeps { reader?: PointingReader; desk?: Pick<DeskSense, 'fact'>; senses?: () => readonly string[]; now?: () => number }
+export interface PointingAskDeps { reader?: PointingReader; desk?: Pick<DeskSense, 'fact'>; senses?: () => readonly string[]; now?: () => number;
+  /** v6.8.8.2 F3: the turn's own routing decision (the shared one the hybrid reuses). Absent: the rule alone, as before. */
+  decide?: (text: string, context: TaiResponderContext) => Promise<{ intent?: string; tier?: string } | null> }
 
 /** Wraps a local brain. Outermost but for the desk's own first step: no wait (notices, memory) comes before the ask. */
 export function withPointingAsk<T extends TaiResponder>(responder: T, deps: PointingAskDeps = {}): T {
@@ -168,6 +170,21 @@ export function withPointingAsk<T extends TaiResponder>(responder: T, deps: Poin
     if (!mine || live || !pointsOutside(text) || lookFor(text) || lookRequest(text) || lookClarifying() || lookChoicePending(context.sessionId)
       || (asked && asked.sessionId === session && now() < asked.until)) return responder.respond(text, context);
     const lastReply = lastLiveReply(context);
+    /* v6.8.8.2 F3 (Ty's tai-mwwidp2i-yyrqc2: "What's on my calendar this week?" got "What are you asking about?"). Cause:
+       `shortPointingQuestion` matched "this" in "this week", and with nothing said yet the rule asked by itself. The rule
+       only names a candidate now. With nothing said yet, the turn's own routing decision must agree that the question
+       points at something outside the conversation: when Apple's typed decision gives it an intent (calendar, here), it
+       is answered as that; only "unknown" (or no decision) keeps the clarifying question. No word list. */
+    if (!lastReply && deps.decide) {
+      noteTurnPath(id, 'slow');
+      let d: { intent?: string; tier?: string } | null = null;
+      try { d = await timedWait(id, 'pointing-decision', deps.decide(text, context)); }
+      catch (e) { if (context.signal?.aborted) throw e; d = null; }
+      if (d?.tier === 'apple-model' && d.intent && d.intent !== 'unknown') {
+        context.onRoute?.({ tier: 'rules', reason: `A short question with “this” or “that” and nothing said yet, but the routing decision read it as ${d.intent}: answered as that, not asked about.` } as import('../sessionProtocol').TaiTurnRoute);
+        return responder.respond(text, context);
+      }
+    }
     if (lastReply) {
       // Something was said in this conversation: the model says whether the question is about it. Unavailable: as before.
       noteTurnPath(id, 'slow');

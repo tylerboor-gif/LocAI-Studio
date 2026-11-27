@@ -26,7 +26,7 @@ import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 proves({ claim: ['v688.t2.boss_is_an_address_not_a_title'], evidence: ['production-behavior'], id: 'v688.t2.instructions_labels_and_frames_name_ty', sourceRef: 'persona.ts identity; qwenResponder.ts QWEN_OWNER_LABEL; webLookup.ts WEB_INSTRUCTION; packer.ts OWNER_FRAME; learner.ts; router/intents.ts ROUTER_INSTRUCTIONS; appleBrain.ts appleLightPrompt; noticer.mjs, cloudPrompt.ts (source)' }, () => {
   // v6.8.8 close (F1): her name in a sentence of its own, Ty in the next (was "…voice of LocAI, Ty's private workspace. You
   // talk with Ty, and call him boss now and then."; Apple answered "who are you" with "I'm Ty.").
-  assert.equal(TAI_PERSONA.identity, 'You are TIA, the conversational voice of LocAI. You talk with Ty, whose private workspace it is, and call him boss now and then.');
+  assert.equal(TAI_PERSONA.identity, "You are TIA, his assistant across his Mac, accounts and day. You talk with Ty, whose private workspace it is, and call him boss now and then.");   // v6.8.8.2 B10: his assistant across his Mac, accounts and day
   assert.equal(QWEN_OWNER_LABEL, 'Ty asks: '); assert.equal(OWNER_FRAME, 'Ty told you: ');
   assert.match(WEB_INSTRUCTION, /^Ty asked something/); assert.equal(learnFromOwnerText('Remember that my snare is a Ludwig.')!.text, 'Ty said: "my snare is a Ludwig"');
   // Gate A2 (A2-2, Ty 11-22): the routing decision names her "Tia" (her spoken name, a proper noun, from the persona record);

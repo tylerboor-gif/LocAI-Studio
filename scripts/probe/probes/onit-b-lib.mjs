@@ -236,7 +236,7 @@ export function jobsMetrics(jobs, records, extra = {}) {
     jobsDelivered: done.filter((j) => j.delivered === 'spoken' || j.delivered === 'board').length, jobsDeliveredSpoken: done.filter((j) => j.delivered === 'spoken').length, jobsDeliveredBoard: done.filter((j) => j.delivered === 'board').length,
     turnsDuringJob: during.length, turnsDuringJobAnswered: during.filter((r) => replied(r) || STILL_RUNNING.test(reasonOf(r))).length,
     stillRunningSaid: rs.filter((r) => r.route?.intent === 'job' && STILL_RUNNING.test(reasonOf(r))).length, neverMindTurns: rs.filter(neverMindTurn).length,
-    emptyPromisesReplaced: rs.filter((r) => r.route?.promiseReplaced === true).length,
+    emptyPromisesReplaced: rs.filter((r) => r.route?.promiseReplaced === true || r.route?.promiseUnbacked === true).length,
     lookupFound: found.has('j1'), timeAskFound: found.has('j2'), trainsFound: found.has('j3'), neverMindFound: found.has('j4'),
     timeAskedDuringJob: !!found.get('j2') && during.includes(found.get('j2')), timeAnsweredByApple: found.get('j2')?.answeredBy === 'apple',
     turns: rs.length,

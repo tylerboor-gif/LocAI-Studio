@@ -45,6 +45,8 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.5.1 (#59): the owner shows TAI one image from Test Lab → Look. TAI still cannot use the camera on his own.
   'camera-look':     { kind: 'per-use',  label: 'Show TIA one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TIA answers', purposes: ['owner-look'] },
   'screen-look':     { kind: 'per-use',  label: 'Show TIA one window or display you chose', how: 'Asked every time: one capture, discarded after TIA answers' },
+  // v6.8.8.2 R2: a picture Ty handed her (a drop or "+", then "Ask TIA"). Nothing is captured; his click is the go-ahead.
+  'given-image':     { kind: 'per-use',  label: 'Show TIA one picture you gave her', how: 'Only when you click Ask TIA on a picture you dropped or chose: that picture, once, discarded after TIA answers' },
   // v6.8.6.6 Gate 6: the Desk Lab (Test Lab). One tracking run per Start click. Per use, never standing: it ends on Stop,
   // leaving the page, a hidden tab or a locked screen. v6.8.7.3 D7: each lift, standby and look takes its own grant; a
   // lifted cut-out reaches the local model only when the owner enlarges it.
@@ -55,6 +57,9 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.6.2 Gate E: the undo of an event TAI created (never any other event), asked every time.
   'calendar-delete': { kind: 'per-use',  label: 'Delete one event TIA created, after you confirm', how: 'Asked every time; only events TIA created' },
   'spotlight':       { kind: 'standing', label: 'Search file names and details in folders you chose', how: 'You choose the folders; contents are never read', needsScopes: true },
+  // v6.8.8.2 E3 (house rules 2 and 6): TIA's one write to the Mac, approved once for the folder Ty chose. Markdown files only,
+  // never over an existing file, only in that folder. Turning it off ends it.
+  'save-folder':     { kind: 'standing', label: 'Save Markdown files TIA writes into the folder you chose', how: 'Only .md files, only in that folder, never over an existing file', needsScopes: true },
   // v6.8.6.4 Gate 7: the first readers. Read only: nothing is ever created, changed, moved, marked or deleted.
   'reminders-read':  { kind: 'standing', label: 'Read your reminders', how: 'All lists unless you leave some out; read only', excludes: true },
   // v6.8.6.6 Gate 4a: contacts, read only, by stable identifier.
@@ -130,6 +135,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       return { refuse: `Unknown image source ${source.slice(0, 20)}.` };
     }
     case 'imageSource': {
+      if (op === 'give') return 'given-image';   // v6.8.8.2 R2: a picture Ty gave her (no capture)
       if (op !== 'look') return null;   // list, targets and cameras describe sources; they capture nothing
       const source = String(args?.source ?? '');
       return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TIA can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
@@ -156,6 +162,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     case 'mail': return op === 'accounts' ? null : op === 'list' || op === 'message' ? 'mail-read' : { refuse: `mail has no governed operation ${op}.` };
     case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
     case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here
+    case 'files': return op === 'saveMarkdown' ? 'save-folder' : { refuse: `files has no governed operation ${op}.` };   // v6.8.8.2 E3
     case 'spotlight': {
       if (op !== 'search') return { refuse: `spotlight has no governed operation ${op}.` };
       // LocAI's own smoke folder holds no owner content: searching only there needs no consent (the Spotlight smoke).
@@ -189,7 +196,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (existsSync(standingFile)) {
         const doc = JSON.parse(readFileSync(standingFile, 'utf8'));
         for (const [cap, v] of Object.entries(doc?.consents ?? {})) {
-          if (!STANDING_READS.includes(cap) || !v || typeof v !== 'object' || !Number.isFinite(v.armedAt)) continue;
+          if ((!STANDING_READS.includes(cap) && cap !== 'save-folder') || !v || typeof v !== 'object' || !Number.isFinite(v.armedAt)) continue;
           const scopes = Array.isArray(v.scopes) ? v.scopes.filter(x => typeof x === 'string' && x.startsWith('/')).map(x => resolve(x)).slice(0, 20) : null;
           if (CONSENT_CAPABILITIES[cap].needsScopes && !scopes?.length) continue;
           const accounts = CONSENT_CAPABILITIES[cap].needsAccounts ? cleanKinds(v.accounts) : null;
@@ -233,11 +240,12 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
      *  keeps it on until the owner turns it off. */
     arm(cap, { minutes, scopes, accounts, exclude, standing: keep = false } = {}) {
       if (!known(cap) || CONSENT_CAPABILITIES[cap].kind !== 'standing') return { error: `${cap} is not something you arm; it is asked each time.` };
-      if (keep && !STANDING_READS.includes(cap)) return { error: `${CONSENT_CAPABILITIES[cap].label} cannot stay on: only reading senses can.` };
+      if (keep && !STANDING_READS.includes(cap) && cap !== 'save-folder') return { error: `${CONSENT_CAPABILITIES[cap].label} cannot stay on: only reading senses can.` };
       let folders;
       if (CONSENT_CAPABILITIES[cap].needsScopes) {
         folders = Array.isArray(scopes) ? scopes.filter(s => typeof s === 'string' && s.startsWith('/') && s.length <= 1024).map(s => resolve(s)).slice(0, 20) : [];
-        if (!folders.length) return { error: 'Choose at least one folder to search.' };
+        if (!folders.length) return { error: cap === 'save-folder' ? 'Choose the folder TIA may save into.' : 'Choose at least one folder to search.' };
+        if (cap === 'save-folder') folders = folders.slice(0, 1);   // one folder
       }
       // v6.8.6.4 Gate 7: Mail needs at least one switched-on account kind; Reminders keeps the lists left out.
       const kinds = CONSENT_CAPABILITIES[cap].needsAccounts ? cleanKinds(accounts) : null;

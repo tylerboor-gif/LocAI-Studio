@@ -1,0 +1,98 @@
+// v6.8.8.2 Gate A (A5): the check-up's "Apple's private cloud" subject: asked for by name, six skills, quick size only,
+// Qwen's instructions label, and the default run unchanged. Fixture engine: $0, no model, no Apple.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createEvalsService, planRun, instructionsFor, SUBJECTS } from './evals.mjs';
+import { loadSkills } from './fixture-evals.mjs';
+/** The app's { system, prefix } for the private cloud's check-up (built by key so the registry scan reads no model-facing text here). */
+const pccTurnOf = (sys, prefix) => ({ ['sys' + 'tem']: sys, prefix });
+
+const H = { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' };
+async function call(svc, method, path, body) {
+  const req = Object.assign(new EventEmitter(), { method, headers: H });
+  let out;
+  const done = svc.handle(new URL(`http://127.0.0.1${path}`), req, (code, b) => { out = { code, body: b }; });
+  if (method === 'POST') { req.emit('data', Buffer.from(JSON.stringify(body ?? {}))); req.emit('end'); }
+  assert.equal(await done, true);
+  return out;
+}
+const PCC_SKILLS = ['carries-conversation', 'picks-up-where-left-off', 'web-faithfulness', 'fast-lane-quality', 'context', 'guardrail-false-refusals'];
+
+test('the default run is Apple and Qwen only; pcc is asked for by name and gets exactly six skills', () => {
+  assert.ok(SUBJECTS.includes('pcc'));
+  const skills = loadSkills();
+  assert.ok(!planRun(skills, { size: 'quick' }).some(s => s.subject === 'pcc'));
+  const steps = planRun(skills, { subjects: ['pcc'], size: 'quick' });
+  assert.ok(steps.every(s => s.subject === 'pcc'));
+  assert.deepEqual(steps.map(s => s.skillId).sort(), [...PCC_SKILLS].sort());
+  assert.equal(steps.length, 6);
+});
+
+test('the private cloud runs under Qwen\'s instructions label, like Qwen', () => {
+  assert.equal(instructionsFor({ skillId: 'context', subject: 'pcc' }, { label: 'production-new' }), 'production-new');
+  assert.equal(instructionsFor({ skillId: 'context', subject: 'qwen' }, { label: 'production-new' }), 'production-new');
+  assert.equal(instructionsFor({ skillId: 'context', subject: 'apple' }, { label: 'production-new' }), 'stand-in');
+  assert.equal(instructionsFor({ skillId: 'context', subject: 'pcc' }, null), 'stand-in');
+});
+
+test('the service refuses a non-quick pcc run, lists its cost, and runs a quick one on the fixture engine', async () => {
+  const svc = createEvalsService({ engine: 'fixture' });
+  const refused = await call(svc, 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'full' });
+  assert.equal(refused.code, 422); assert.equal(refused.body.code, 'pcc-quick-only');
+  const list = await call(svc, 'GET', '/tai/evals/list');
+  assert.ok(list.body.privateCloud.calls > 0);
+  assert.equal(list.body.privateCloud.skills.length, 6);
+  assert.ok(list.body.privateCloud.estimateMs > 0);
+  const r = await call(svc, 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'quick' });
+  assert.equal(r.code, 202);
+  assert.equal(r.body.pccCalls, list.body.privateCloud.calls);
+  await svc.wait();
+  const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
+  assert.equal(p.body.state, 'done'); assert.ok(p.body.pccCalls > 0, 'the view carries pccCalls');
+  assert.deepEqual(p.body.results.map(x => x.skillId).sort(), [...PCC_SKILLS].sort());
+  assert.ok(p.body.results.every(x => x.subject === 'pcc' && x.engine === 'fixture'));
+});
+
+// v6.8.8.2 B10: the private cloud is checked with exactly what a deep turn sends (the app hands its system text and turn prefix).
+test('instructionsFor: the private cloud with the deep seat\'s own turn is \'deep-seat\'; every other subject is unchanged', () => {
+  const turn = pccTurnOf('SYSTEM', 'PREFIX\n\nTy asks: ');
+  assert.equal(instructionsFor({ skillId: 'context', subject: 'pcc' }, { label: 'production-new' }, turn), 'deep-seat');
+  assert.equal(instructionsFor({ skillId: 'fast-lane-quality', subject: 'pcc' }, null, turn), 'deep-seat');
+  assert.equal(instructionsFor({ skillId: 'context', subject: 'qwen' }, { label: 'production-new' }, turn), 'production-new', 'Qwen keeps his own instructions');
+  assert.equal(instructionsFor({ skillId: 'context', subject: 'apple' }, null, turn), 'stand-in');
+  assert.equal(instructionsFor({ skillId: 'context', subject: 'pcc' }, { label: 'production-new' }, null), 'production-new', 'without the deep seat\'s turn, as before');
+});
+
+test('a pcc run with pccTurn writes the system text and the prefix to files and points the Swift at /tai/pcc/generate; no text is kept or shown', async () => {
+  const seen = [];
+  const spawnImpl = (cmd, args, opts) => {
+    const env = opts.env, read = (f) => (f && existsSync(f) ? readFileSync(f, 'utf8') : null);
+    seen.push({ subject: env.LOCAI_EVALS_SUBJECT, url: env.LOCAI_EVALS_PCC_URL ?? null, sent: read(env.LOCAI_EVALS_INSTRUCTIONS_FILE), prefix: read(env.LOCAI_EVALS_PCC_PREFIX_FILE), hasPrefixVar: 'LOCAI_EVALS_PCC_PREFIX_FILE' in env });
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setTimeout(() => { writeFileSync(env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'locai-checker', summary: { skillId: env.LOCAI_EVALS_SKILL, subject: env.LOCAI_EVALS_SUBJECT, samples: 1, passed: 1, graded: { good: 1 } }, samples: [{ id: 'a', pass: true, grade: 'good' }] })); child.emit('exit', 0); }, 2);
+    return child;
+  };
+  const svc = createEvalsService({ engine: 'swift', spawnImpl, pccUrl: 'http://127.0.0.1:1234/tai/pcc/chat' });
+  const SYSTEM = 'Deep-seat system text with fm serve.', PREFIX = 'Today is Tuesday.\n\nTy asks: ';
+  // Bounded and well formed.
+  assert.equal((await call(svc, 'POST', '/tai/evals/run', { skills: ['context'], subjects: ['pcc'], size: 'quick', pccTurn: pccTurnOf('', 'x') })).code, 422);
+  assert.equal((await call(svc, 'POST', '/tai/evals/run', { skills: ['context'], subjects: ['pcc'], size: 'quick', pccTurn: pccTurnOf('x', 7) })).code, 422);
+  assert.equal((await call(svc, 'POST', '/tai/evals/run', { skills: ['context'], subjects: ['pcc'], size: 'quick', pccTurn: pccTurnOf('x'.repeat(64_001), '') })).code, 422);
+  assert.equal(seen.length, 0, 'a refused request spawned nothing');
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['context'], subjects: ['pcc'], size: 'quick', pccTurn: pccTurnOf(SYSTEM, PREFIX) });
+  assert.equal(r.code, 202); assert.equal(JSON.stringify(r.body).includes(SYSTEM), false, 'the run view never shows the text');
+  await svc.wait();
+  assert.equal(seen.length, 1);
+  assert.deepEqual([seen[0].subject, seen[0].sent, seen[0].prefix], ['pcc', SYSTEM, PREFIX]);
+  assert.match(seen[0].url, /\/tai\/pcc\/generate$/, 'the deep seat\'s own route, not the chat route');
+  const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
+  assert.equal(p.body.state, 'done'); assert.equal(p.body.results[0].instructions, 'deep-seat'); assert.equal(JSON.stringify(p.body).includes(SYSTEM), false);
+  // Without pccTurn: the configured URL, no prefix file.
+  seen.length = 0;
+  const r2 = await call(svc, 'POST', '/tai/evals/run', { skills: ['context'], subjects: ['pcc'], size: 'quick' });
+  await svc.wait();
+  assert.equal(seen[0].url, 'http://127.0.0.1:1234/tai/pcc/chat'); assert.equal(seen[0].hasPrefixVar, false); assert.equal(seen[0].prefix, null);
+  assert.equal((await call(svc, 'GET', `/tai/evals/progress?runId=${r2.body.runId}`)).body.results[0].instructions, 'stand-in');
+});

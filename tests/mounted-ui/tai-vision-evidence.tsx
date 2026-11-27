@@ -130,7 +130,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     assert.ok(visionCalls().some(c => c.path === '/tai/local/status'), 'readiness was checked before capture');
     const grant = calls.find(c => c.path === '/tai/native/consent/grant')!;
     assert.deepEqual(grant.body, { capability: 'camera-look', purpose: 'owner-look' }, 'a per-use camera-look grant, purpose owner-look');
-    assert.deepEqual(calls.find(c => c.path === '/tai/native/look')!.body, { app: 'senses', source: 'camera', deviceId: 'cam-1', consentRef: 'consent-camera-look-0001' }, 'the one camera is the safe default');
+    assert.deepEqual(calls.find(c => c.path === '/tai/native/look')!.body, { app: 'senses', source: 'camera', deviceId: 'cam-1', for: 'qwen', consentRef: 'consent-camera-look-0001' }, 'the one camera is the safe default; v6.8.8.2 R1: the capture names the brain that looks (Qwen here)');
     assert.equal(calls.filter(c => c.path === '/tai/native/look').length, 1, 'exactly one capture');
     assert.equal(calls.filter(c => c.path === '/tai/local/vision/confirm').length, 1, 'the exact bytes were hash-bound automatically');
     const gen = calls.filter(c => c.path === '/tai/local/generate').at(-1)!.body!;
@@ -164,7 +164,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     // v6.8.6.6 — the look sources moved to Native capabilities › Where TAI looks (tests/mounted-ui/v6866-look-sources.tsx);
     // Diagnostics keeps a read-only line pointing there.
     const prefs = document.querySelector('[data-tai-look-preferred-sources]')!;
-    assert.match(prefs.textContent!, /desk look Desk View only · camera ask each time .*Native capabilities › Where TAI looks/);
+    assert.match(prefs.textContent!, /desk look Desk View only · camera ask each time .*Native capabilities › Where TIA looks/);
     assert.equal(prefs.querySelector('button, [role="listbox"], select'), null, 'read-only');
     assert.equal(lookPreferredTarget('camera'), null);
     await click(byText(document.querySelector('[data-tai-vision-diagnostics]')!, /Open manual Look diagnostics/));

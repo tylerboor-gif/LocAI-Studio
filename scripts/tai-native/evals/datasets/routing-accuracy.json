@@ -392,7 +392,7 @@
   }
  ],
  "router": {
-  "version": 4,
+  "version": 7,
   "schema": {
    "name": "TaiTurnRoute",
    "fields": [
@@ -450,9 +450,27 @@
      "name": "about_ty",
      "kind": "boolean",
      "description": "True if the question asks about Ty himself or something of his: what he owns, uses, is making or planning, his people, his routines, or what he told you. False for general knowledge, current events, or questions about Tia."
+    },
+    {
+     "name": "request",
+     "kind": "enum",
+     "choices": [
+      "none",
+      "hold",
+      "deeper",
+      "qwen",
+      "waiting",
+      "save"
+     ],
+     "description": "What Ty asks of Tia besides an answer. hold: he asks her to wait or has not finished. deeper: he asks her to think harder about it. qwen: he asks for Qwen, the local model. waiting: he asks what is waiting for him (ideas, changes, finished work). save: he asks her to save this conversation, notes, a plan or a write-up. none: anything else; almost always none."
     }
    ]
   },
   "instructions": "You classify one message Ty said to Tia, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
+ },
+ "exchangeField": {
+  "name": "continues_topic",
+  "kind": "boolean",
+  "description": "True if the message stays on the subject of the exchange before it: a follow-up about that subject, or Ty saying yes to what Tia offered or asked. False if it turns to a new subject, or says no to her offer."
  }
 }

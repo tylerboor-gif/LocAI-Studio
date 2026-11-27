@@ -14,6 +14,26 @@ import { requestCalendarAccess } from '../utils/tai/senses/calendar';
 import { CalendarPreviewCard } from './CalendarPreviewCard';
 import { LookSourcesSettings } from './LookSourcesSettings';
 import { MICRO_BENCHES, composeVisionQuestion, type ComposeResult, type MicroBench } from '../utils/tai/senses/microbench';
+import { pccServeStatus, pccServeLine, pccRouteLine, restartPccServe, type PccServeStatus } from '../utils/tai/brains/pccServe';
+import { PrivateCloudToday } from './PrivateCloudToday';
+
+/** v6.8.8.2 Gate A: Apple's private cloud through macOS 27's `fm serve`, supervised by the launcher. Read on open and Refresh. */
+function PccServeCard({ revision }: { revision: number }) {
+  const [s, setS] = useState<PccServeStatus | null>(null), [err, setErr] = useState('');
+  const read = useCallback(async () => { try { setS(await pccServeStatus()); setErr(''); } catch (e) { setErr((e as Error).message); } }, []);
+  useEffect(() => { const t = setTimeout(() => void read(), 0); return () => clearTimeout(t); }, [read, revision]);
+  const last = s?.receipts.at(-1);
+  return (
+    <Surface level={2} as="article" data-capability="pcc-serve" data-pcc-serve-state={s?.state ?? (err ? 'unknown' : 'reading')}>
+      <SurfaceHead level={4} title="Apple's private cloud (fm serve)" help="macOS 27's own fm tool serves Apple's private cloud on this Mac only (loopback). Apple answers it only from a Terminal, so LocAI runs it in the Terminal session you started LocAI from, or else in a minimised Terminal window titled “LocAI private cloud” (closing that window turns the private cloud off). LocAI checks it every 30 seconds and restarts it if it stops. Nothing is installed or downloaded for it." />
+      {err ? <p className="ui-alert" role="alert">{err}</p> : <p className="ui-note" data-pcc-serve-line>{s ? pccServeLine(s) : 'Reading…'}</p>}
+      {s && pccRouteLine(s) && <p className="ui-note" data-pcc-route={s.route ?? 'none'} data-pcc-available={String(s.pccCheck?.available ?? 'unknown')}>{pccRouteLine(s)}</p>}
+      <PrivateCloudToday className="ui-note" />
+      {last && <p className="ui-note" data-pcc-last-receipt>Last call: {last.model} · {last.ok ? 'answered' : `failed (${last.error?.code ?? 'error'})`}{last.firstTextMs != null ? ` · first text ${(last.firstTextMs / 1000).toFixed(1)} s` : ''}{last.totalMs != null ? ` · ${(last.totalMs / 1000).toFixed(1)} s in all` : ''}</p>}
+      {s && !['missing', 'unsupported'].includes(s.state) && <ButtonRow style={{ marginTop: 8 }}><Button size="sm" variant="quiet" onClick={() => void restartPccServe().then(setS, e => setErr((e as Error).message))} data-pcc-serve-restart>Restart fm serve</Button></ButtonRow>}
+    </Surface>
+  );
+}
 
 const SMOKES: Record<string, () => Promise<SmokeOutcome> | SmokeOutcome> = {
   'vision-text': smokeVision, 'screen-capture': () => smokeScreen(), language: smokeLanguage,
@@ -43,7 +63,9 @@ export function NativeCapabilitiesLab() {
   const benchView = (id: string) => { const b = bench[id]; if (!b) return null; if ('running' in b) return <p className="ui-note">Measuring…</p>; if ('error' in b) return <p className="ncl-smoke ui-alert" data-smoke-status="fail" role="alert">{b.error}</p>;
     return <p className="ui-note" data-micro-bench={id}>{Object.entries(b.metrics).map(([k, m]) => `${k} ${m.value} ${m.unit}${m.p90 != null ? ` (p90 ${m.p90})` : ''} · n=${m.n}`).join(' · ')} · saved to benchmarks</p>; };
   const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
   const refresh = useCallback(async () => {
+    setRevision(r => r + 1);
     try { const [s, r] = await Promise.all([senseStates(), nativeReceipts()]); setStates(s); setReceipts(r.receipts); setError(''); }
     catch (e) { setError(`The LocAI launcher is not reachable: ${(e as Error).message}`); }
   }, []);
@@ -116,6 +138,7 @@ export function NativeCapabilitiesLab() {
         {group === 'Vision & capture' && <LookSourcesSettings />}
       </div></section>})), {id: 'window-inspection', title: 'Selected-window inspection', span: 12, content: <HandsWindowInspection />}, {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
       <section className="tai-native-group" aria-label="Model and integration tests"><h3 className="ui-surface-title" style={{ margin: '6px 0 10px' }}>Model &amp; integration tests</h3><div className="ui-grid-2">
+      <PccServeCard revision={revision} />
       <Surface level={2} as="article" data-capability="apple-model">
         <SurfaceHead level={4} title="Apple model" help={`${MICRO_BENCHES['apple-model'].label}.`} />
         <ButtonRow><Button size="sm" variant="quiet" disabled={!!bench['apple-model'] && 'running' in bench['apple-model']} onClick={() => void runBench('apple-model')}>Run micro-bench</Button></ButtonRow>

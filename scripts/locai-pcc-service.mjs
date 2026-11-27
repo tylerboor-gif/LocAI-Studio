@@ -1,0 +1,661 @@
+/** v6.8.8.2 Gate A — Apple's Private Cloud Compute through macOS 27's own `fm serve`, supervised by the launcher.
+ *
+ * `fm` is part of macOS 27 (`/usr/bin/fm`). Nothing is installed or downloaded for it (house rule 5). On a Mac without it
+ * the service says so (state `missing`) and TIA keeps the "TAI Cloud" shortcut lane exactly as before.
+ *
+ *   A1  the supervisor: `fm serve` as a child process (the Qwen worker's pattern: locai-qwen-service.mjs), loopback only,
+ *       on a port LocAI owns when `fm serve --help` offers `--port` (else the default 1976, and a clash is reported, never
+ *       killed: LocAI stops only the child it started). A health check (`GET /health`) after start and every 30 s; a lost
+ *       or unhealthy server restarts with backoff (1 s, 2 s, 5 s, 15 s, 30 s, then every 60 s); stopped on quit.
+ *   A2  the client: OpenAI Chat Completions, `stream: true`, model `pcc` (or `system`, on device, for comparison), with
+ *       abort and one receipt per call: time to first text, total time, prompt and output characters, HTTP status, and on
+ *       failure the error body's first 200 characters. A receipt never holds prompt or reply text.
+ *   A3  the quota log: every PCC call (this client, or the "TAI Cloud" shortcut reported by the page) appends
+ *       {at, ok, httpStatus, appleState, resetAt, via} to `.locai/tai/pcc/usage.jsonl`, Apple's state read just after the
+ *       call; 60 days are kept. From it: "Private cloud today" and how many calls fit before Apple says "approaching" and
+ *       "reached" ("learned from N days").
+ *
+ *   A1b (Ty, 11-25) where `fm serve` runs. Ty's pcc-1 on c94ca5e7: every `pcc` call was HTTP 503 "Model 'pcc' is
+ *       unavailable: Private Cloud Compute is not available in this context. Please use the Terminal app." In his Terminal,
+ *       `fm respond --model pcc` works, and works under `env -i`, but fails the same way with stdin, stdout and stderr all
+ *       redirected: fm serves `pcc` only when attached to a terminal. Gate A spawned it with stdio ['ignore','pipe','pipe'].
+ *       So each start tries, in order, and keeps the first that one tiny `pcc` call proves (Ty's rulings: a real terminal,
+ *       never an imitation; no entitlement path):
+ *         tty      `npm run dev`'s own Terminal session: fm serve's stdin is the launcher's controlling terminal (/dev/tty),
+ *                  its output still goes to LocAI's log. Skipped when LocAI has no controlling terminal.
+ *         window   a Terminal window titled "LocAI private cloud" (AppleScript `do script`, minimised), its fm serve's
+ *                  PID recorded, used as a client, stopped when LocAI quits. Closing that window turns the private cloud
+ *                  off; LocAI does not reopen it until Ty restarts it.
+ *         plain    neither worked: fm serve as Gate A ran it (on device only), and the "TAI Cloud" shortcut stays the
+ *                  private cloud's lane. Native capabilities says why.
+ *
+ * Routes (the launcher's guard: loopback Host and Origin, X-LocAI-Client):
+ *   GET  /tai/pcc/status     supervisor state, the last receipts, today and what was learned
+ *   POST /tai/pcc/chat       {requestId, messages, model?, maxTokens?, temperature?, tools?, purpose?} → NDJSON:
+ *                            {type:'text',text} … {type:'tool-call',name} … {type:'done',receipt} | {type:'error',code,message,receipt}
+ *   POST /tai/pcc/cancel     {requestId}
+ *   POST /tai/pcc/usage      {ok, via:'shortcut', httpStatus?}   a shortcut-lane call, logged with Apple's state read now
+ *   GET  /tai/pcc/quota      Apple's quota state, read now (the probe's before and after)
+ *   POST /tai/pcc/restart    the owner's restart (Native capabilities)
+ */
+import { spawn as nodeSpawn, execFile, execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, openSync, closeSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { guardRequest, readBoundedJson, portAnswers } from './locai-local-services.mjs';
+
+export const FM_PATHS = Object.freeze(['/usr/bin/fm', '/usr/local/bin/fm', '/opt/homebrew/bin/fm']);
+/** `fm serve`'s own default (Ty's Terminal, 11-24) and the port LocAI owns for it when `--port` is offered. */
+export const FM_DEFAULT_PORT = 1976;
+export const LOCAI_FM_PORT = 8896;
+export const PCC_MODELS = Object.freeze(['pcc', 'system']);
+export const RESTART_BACKOFF_MS = Object.freeze([1000, 2000, 5000, 15_000, 30_000, 60_000]);
+export const HEALTH_EVERY_MS = 30_000;
+export const READY_TIMEOUT_MS = 20_000;
+export const USAGE_KEEP_DAYS = 60;
+export const RECEIPTS_KEPT = 50;
+/** At most this many PCC calls at once (a live turn and a check-up step); more are refused as busy, never queued. */
+export const MAX_IN_FLIGHT = 2;
+const REQUEST_ID = /^[a-zA-Z0-9_:.-]{1,100}$/;
+const ROLES = new Set(['system', 'user', 'assistant', 'tool']);
+const APPLE_STATES = new Set(['below-limit', 'approaching-limit', 'limit-reached']);
+/** v6.8.8.2 Gate B: the deep seat's prompt budget, from Gate A's measurement on Ty's Mac (pcc-1 on c2f7a714): every size to
+ *  64,000 characters was accepted; first text 1.1 s at 8K, 1.7 s at 16K, 2.9 s at 32K, 5.5 s at 64K. B8 (Ty, 11-25): 64,000
+ *  (his f7101dbb run: 64K accepted, 6.1 s first text at 64K; ordinary deep prompts are about 6,000 and answer in about 1.2 s). */
+export const PCC_PROMPT_BUDGET_CHARS = 64_000;
+/** v6.8.8.2 B6: what pcc-1's pcc1-image found the private cloud does with a picture. Only `taken` sends pictures there. */
+export const PICTURE_VERDICTS = Object.freeze(['taken', 'ignored', 'refused']);
+/** v6.8.8.2 B6: a picture handed to the private cloud, as one request carries it (the slot's own bound is 6 MB). */
+export const PCC_IMAGE_MAX_BYTES = 6 * 1024 * 1024;
+const IMAGE_MIME = new Set(['image/png', 'image/jpeg']);
+/** The last user message with the picture beside its text (OpenAI Chat Completions content parts). Pure. */
+export function withImage(messages, image) {
+  if (!image) return messages;
+  const out = messages.slice(), i = out.map(m => m.role).lastIndexOf('user');
+  if (i < 0) return messages;
+  out[i] = { role: 'user', content: [{ type: 'text', text: out[i].content }, { type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.base64}` } }] };
+  return out;
+}
+/** What the page's PCC responder checks in place of Qwen's worker identity (`started` and status). */
+export const PCC_IDENTITY = Object.freeze({ id: 'apple-private-cloud-compute', configSha256: 'fm-serve', runtime: 'fm-serve', runtimeVersion: 'macos-27', fixture: false });
+/** Fit Qwen-shaped messages to the budget: the system message and the last (Ty's turn) always stay; the oldest of the turns
+ *  between go first. Pure. Returns null when even those two are over the budget. */
+export function fitMessages(messages, budget = PCC_PROMPT_BUDGET_CHARS) {
+  const size = (ms) => ms.reduce((n, m) => n + m.content.length, 0);
+  if (!messages.length) return null;
+  const head = messages[0].role === 'system' ? [messages[0]] : [], last = messages.at(-1), middle = messages.slice(head.length, -1);
+  let kept = middle.slice(), dropped = 0;
+  while (kept.length && size([...head, ...kept, last]) > budget) { kept.shift(); dropped++; }
+  // A lone assistant turn left at the front has lost the question it answered: it goes too.
+  while (kept.length && kept[0].role === 'assistant') { kept.shift(); dropped++; }
+  const out = [...head, ...kept, last];
+  return size(out) > budget ? null : { messages: out, dropped, chars: size(out) };
+}
+/** Purposes a call may name (they label receipts and the usage log; nothing else). */
+const PURPOSES = new Set(['turn', 'escalation', 'probe', 'checkup', 'sleep', 'test']);
+
+export const pccDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'pcc');
+
+/* ── A1b: where fm serve runs (see the header) ── */
+export const WINDOW_TITLE = 'LocAI private cloud';
+export const ROUTES = Object.freeze(['tty', 'window', 'plain']);
+/** The one tiny call each start spends to prove `pcc` answers on a route. */
+export const CONTEXT_CHECK = Object.freeze({ messages: Object.freeze([Object.freeze({ role: 'user', content: 'Reply with the single word OK.' })]), maxTokens: 5 });
+/** fm's refusal when it is not attached to a terminal (Ty's Mac, 11-25). Read from fm's error, never from TIA's words. */
+export const isContextRefusal = (receipt) => receipt?.httpStatus === 503 && /not available in this context|use the terminal app/i.test(String(receipt?.error?.body ?? ''));
+const shq = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`;
+const asq = (v) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+/** The shell line the window runs: record its own PID, then become fm serve (exec keeps the PID). Pure. */
+export function terminalCommand({ fm, args, pidFile }) { return `echo $$ > ${shq(pidFile)}; exec ${[fm, ...args].map(shq).join(' ')}`; }
+/** AppleScript: open the window, title it, minimise it, return its id. Pure. */
+export function openWindowScript(command) {
+  return ['tell application "Terminal"', `set t to do script ${asq(command)}`, `set custom title of t to ${asq(WINDOW_TITLE)}`, 'set title displays custom title of t to true',
+    'set wid to id of front window', 'try', 'set miniaturized of window id wid to true', 'end try', 'return wid', 'end tell'].join('\n');
+}
+export const windowExistsScript = (id) => `tell application "Terminal" to return (exists window id ${Number(id)})`;
+export const closeWindowScript = (id) => `tell application "Terminal" to if (exists window id ${Number(id)}) then close window id ${Number(id)}`;
+/** Native capabilities' words for each route. Pure. */
+export function routeWords(route, pccAvailable) {
+  if (route === 'tty') return "Apple's private cloud runs through LocAI's own Terminal session (npm run dev). Closing that Terminal quits LocAI.";
+  if (route === 'window') return `Apple's private cloud runs in a minimised Terminal window titled “${WINDOW_TITLE}”. Closing that window turns the private cloud off until you press Restart.`;
+  if (route === 'plain' && pccAvailable === false) return "Apple serves its private cloud only to a Terminal session, and neither LocAI's own Terminal nor a Terminal window of its own worked. Private-cloud answers keep using the “TAI Cloud” shortcut; fm serve stays up for the on-device model.";
+  return null;
+}
+const defaultOpenTty = () => openSync('/dev/tty', 'r');
+const defaultOsascript = (script, timeoutMs = 90_000) => new Promise((resolve) => {
+  execFile('/usr/bin/osascript', ['-e', script], { timeout: timeoutMs, encoding: 'utf8' }, (e, stdout, stderr) => resolve({ code: e ? (Number.isInteger(e.code) ? e.code : 1) : 0, stdout: String(stdout ?? '').trim(), stderr: String(stderr ?? '').trim().slice(0, 300) }));
+});
+const defaultOsascriptSync = (script) => { try { execFileSync('/usr/bin/osascript', ['-e', script], { timeout: 3000, stdio: 'ignore' }); } catch { /* best effort on quit */ } };
+const defaultPidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; } };
+const defaultProcName = (pid) => { try { return execFileSync('/bin/ps', ['-o', 'comm=', '-p', String(pid)], { encoding: 'utf8', timeout: 2000 }).trim(); } catch { return ''; } };
+
+/** What `fm serve --help` offers, from its text. Pure. */
+export function serveFlags(helpText) {
+  const t = String(helpText ?? '');
+  return { port: /(^|\s)--port\b/m.test(t), host: /(^|\s)--(host|hostname|bind)\b/m.test(t), hostFlag: (/(^|\s)(--(?:host|hostname|bind))\b/m.exec(t) ?? [])[2] ?? null };
+}
+/** `fm serve`'s banner lines: the URL it serves and whether it says loopback. Pure. */
+export function readBanner(lines) {
+  let url = null, loopback = null;
+  for (const raw of lines) {
+    const l = String(raw).slice(0, 300);
+    const u = /https?:\/\/([^\s/:]+|\[[^\]]+\]):(\d{2,5})/i.exec(l);
+    if (u && !url) url = { host: u[1].replace(/^\[|\]$/g, '').toLowerCase(), port: Number(u[2]) };
+    if (/loopback/i.test(l)) loopback = true;
+    else if (/\b(all interfaces|0\.0\.0\.0|lan|network-wide)\b/i.test(l) && /access|listen|bind/i.test(l)) loopback = false;
+  }
+  if (url && !['127.0.0.1', 'localhost', '::1'].includes(url.host)) loopback = false;
+  return { url, loopback };
+}
+export const backoffFor = (attempt) => RESTART_BACKOFF_MS[Math.min(Math.max(0, attempt), RESTART_BACKOFF_MS.length - 1)];
+
+/** The local calendar day of a time, as YYYY-MM-DD. */
+export const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
+
+/** "Private cloud today" from the log's rows: calls today, Apple's last state and when it last changed. Pure. */
+export function todayOf(rows, now) {
+  const today = dayOf(now), mine = rows.filter(r => dayOf(r.at) === today);
+  const withState = rows.filter(r => APPLE_STATES.has(r.appleState));
+  const last = withState.at(-1) ?? null;
+  let changedAt = null;
+  for (let i = withState.length - 1; i > 0; i--) if (withState[i].appleState !== withState[i - 1].appleState) { changedAt = withState[i].at; break; }
+  return { calls: mine.length, answered: mine.filter(r => r.ok).length, viaServe: mine.filter(r => r.via === 'serve').length, viaShortcut: mine.filter(r => r.via === 'shortcut').length,
+    appleState: last?.appleState ?? null, appleStateAt: last?.at ?? null, lastChangedAt: changedAt, resetAt: last?.resetAt ?? null };
+}
+/** How many calls fit before Apple said "approaching" and "reached", learned per quota period. A period is the span up to
+ *  Apple's reset time when Apple gave one, otherwise a calendar day. A period counts only when its first logged call was
+ *  "below the limit" (so the count started from a fresh allowance as far as LocAI can see). LocAI counts its own calls
+ *  only; Ty's other uses of the private cloud are invisible to it, so these are upper bounds. Pure. */
+export function learnThresholds(rows) {
+  const periods = new Map();
+  for (const r of rows) {
+    const key = Number.isFinite(r.resetAt) ? `reset:${r.resetAt}` : `day:${dayOf(r.at)}`;
+    if (!periods.has(key)) periods.set(key, []);
+    periods.get(key).push(r);
+  }
+  const approaching = [], reached = [];
+  let learnedFrom = 0;
+  for (const list of periods.values()) {
+    list.sort((a, b) => a.at - b.at);
+    if (list[0]?.appleState !== 'below-limit') continue;
+    const a = list.findIndex(r => r.appleState === 'approaching-limit' || r.appleState === 'limit-reached');
+    const z = list.findIndex(r => r.appleState === 'limit-reached');
+    if (a > 0) approaching.push(a + 1);
+    if (z > 0) reached.push(z + 1);
+    if (a > 0 || z > 0) learnedFrom++;
+  }
+  return { learnedFrom, periods: periods.size, beforeApproaching: median(approaching), beforeReached: median(reached), approachingSamples: approaching.length, reachedSamples: reached.length };
+}
+
+/** The usage log (A3): one JSON line per PCC call, 60 days kept. Rows hold no text. */
+export function createPccUsageLog({ dir, now = () => Date.now() }) {
+  const file = join(dir, 'usage.jsonl');
+  let pruneDay = null;
+  const read = () => {
+    if (!existsSync(file)) return [];
+    const out = [];
+    for (const line of readFileSync(file, 'utf8').split('\n')) { if (!line.trim()) continue; try { const r = JSON.parse(line); if (Number.isFinite(r?.at)) out.push(r); } catch { /* a damaged line is skipped */ } }
+    return out;
+  };
+  const prune = () => {
+    const today = dayOf(now());
+    if (pruneDay === today) return;
+    pruneDay = today;
+    const cut = now() - USAGE_KEEP_DAYS * 86_400_000, rows = read(), keep = rows.filter(r => r.at >= cut);
+    if (keep.length === rows.length) return;
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, keep.map(r => JSON.stringify(r)).join('\n') + (keep.length ? '\n' : ''), { mode: 0o600 });
+    renameSync(tmp, file);
+  };
+  return {
+    file,
+    append(row) {
+      mkdirSync(dir, { recursive: true });
+      const clean = { at: Number.isFinite(row.at) ? row.at : now(), ok: row.ok === true, httpStatus: Number.isInteger(row.httpStatus) ? row.httpStatus : null,
+        appleState: APPLE_STATES.has(row.appleState) ? row.appleState : null, resetAt: Number.isFinite(row.resetAt) ? row.resetAt : null,
+        via: row.via === 'shortcut' ? 'shortcut' : 'serve', ...(PURPOSES.has(row.purpose) ? { purpose: row.purpose } : {}) };
+      appendFileSync(file, JSON.stringify(clean) + '\n', { mode: 0o600 });
+      try { prune(); } catch { /* pruning is best effort */ }
+      return clean;
+    },
+    rows: read,
+    summary() { const rows = read(); return { today: todayOf(rows, now()), learned: learnThresholds(rows), keptDays: USAGE_KEEP_DAYS }; },
+  };
+}
+
+/** Reads one Server-Sent-Events stream of chat.completion.chunk objects. Calls onText for each content delta and onTool
+ *  for each tool call's name; resolves {finishReason, chunks, toolCalls}. */
+export async function readChatStream(body, { onText = () => {}, onTool = () => {}, signal } = {}) {
+  const reader = body.getReader(), dec = new TextDecoder();
+  let buf = '', finishReason = null, chunks = 0, toolCalls = 0, done = false;
+  const handle = (line) => {
+    if (!line.startsWith('data:')) return;
+    const data = line.slice(5).trim();
+    if (data === '[DONE]') { done = true; return; }
+    let j; try { j = JSON.parse(data); } catch { return; }
+    chunks++;
+    const c = j?.choices?.[0];
+    if (!c) return;
+    const text = c.delta?.content;
+    if (typeof text === 'string' && text) onText(text);
+    for (const t of Array.isArray(c.delta?.tool_calls) ? c.delta.tool_calls : []) { if (t?.function?.name) { toolCalls++; onTool(String(t.function.name).slice(0, 64)); } }
+    if (c.finish_reason) finishReason = String(c.finish_reason).slice(0, 32);
+  };
+  try {
+    while (!done) {
+      if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); handle(line); if (done) break; }
+    }
+    if (!done && buf.trim()) handle(buf.trim());
+  } finally { await reader.cancel().catch(() => {}); }
+  return { finishReason, chunks, toolCalls, sawDone: done };
+}
+
+/** Validates a chat request's messages: an array of {role, content}, total text bounded. */
+export function cleanMessages(messages, maxChars = 200_000) {
+  if (!Array.isArray(messages) || !messages.length || messages.length > 80) return null;
+  let total = 0;
+  const out = [];
+  for (const m of messages) {
+    if (!m || typeof m !== 'object' || !ROLES.has(m.role) || typeof m.content !== 'string') return null;
+    total += m.content.length;
+    if (total > maxChars) return null;
+    out.push({ role: m.role, content: m.content });
+  }
+  return { messages: out, chars: total };
+}
+
+export function createPccService({ selfRoot, envValue = () => '', platform = process.platform, spawnImpl = nodeSpawn, fetchImpl = fetch, now = () => Date.now(),
+  exists = existsSync, readQuota = null, dir = null, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout,
+  /* v6.8.8.2 B6: the confirmed picture slot (the Qwen service's single-use slot: bound to the hash Ty's preview showed) */
+  takeImage = null,
+  /* A1b: the routes' injected edges (tests fake them all) */
+  checkContext = true, openTty = defaultOpenTty, closeFd = closeSync, osascript = defaultOsascript, osascriptSync = defaultOsascriptSync,
+  pidAlive = defaultPidAlive, killPid = (pid, sig) => process.kill(pid, sig), procName = defaultProcName,
+  sleep = (ms) => new Promise(r => { const t = setTimeout(r, ms); t.unref?.(); }) } = {}) {
+  const pccDir = dir ?? pccDirFor(selfRoot);
+  const usage = createPccUsageLog({ dir: pccDir, now });
+  const pidFile = join(pccDir, 'terminal.pid'), winFile = join(pccDir, 'terminal.json');
+  /* v6.8.8.2 B6: what pcc1-image found (kept on this Mac; a verdict word and when, nothing else). */
+  const capFile = join(pccDir, 'capabilities.json');
+  const readCaps = () => { try { const c = JSON.parse(readFileSync(capFile, 'utf8')); return c && typeof c === 'object' ? c : {}; } catch { return {}; } };
+  const writeCaps = (c) => { try { mkdirSync(pccDir, { recursive: true }); writeFileSync(capFile, JSON.stringify(c)); return true; } catch { return false; } };
+  const configuredPort = Number(envValue('LOCAI_PCC_PORT') || LOCAI_FM_PORT);
+  let quotaReader = readQuota;
+  let state = 'stopped', reason = null, fmPath = null, flags = null, port = null, child = null, banner = { url: null, loopback: null };
+  let startedAt = null, readyAt = null, lastExit = null, restartTimer = null, healthTimer = null, attempt = 0, restarts = 0, healthFails = 0, wanted = false, lastHealthAt = null, lastHealthOk = null;
+  /* A1b: the route in use, the ones left to try this start, what each check said, and the window when there is one. */
+  let route = null, routePlan = [], checkedRoute = null, childExited = null, win = null, winTimer = null, closing = null;
+  let pccCheck = { available: null, via: null, checkedAt: null, checking: false, tried: [] };
+  const windowAllowed = () => platform === 'darwin' && !envValue('CI') && !envValue('GITHUB_ACTIONS') && envValue('LOCAI_PCC_TERMINAL') !== 'off';
+  const planRoutes = () => [...(checkContext ? ['tty', ...(windowAllowed() ? ['window'] : [])] : ['tty']), 'plain'];
+  const receipts = [];
+  const inFlight = new Map();
+
+  const findFm = () => FM_PATHS.find(p => exists(p)) ?? null;
+  const helpOf = (fm) => new Promise((resolve) => {
+    let out = '', done = false;
+    let p;
+    try { p = spawnImpl(fm, ['serve', '--help'], { stdio: ['ignore', 'pipe', 'pipe'] }); } catch { resolve(''); return; }
+    const finish = () => { if (done) return; done = true; clearTimer(t); resolve(out.slice(0, 8000)); };
+    const t = setTimer(() => { try { p.kill('SIGKILL'); } catch { /* gone */ } finish(); }, 5000);
+    p.stdout?.on('data', (c) => { out += c; }); p.stderr?.on('data', (c) => { out += c; });
+    p.on('error', finish); p.on('exit', finish);
+  });
+
+  const health = async () => {
+    if (!port) return false;
+    try { const r = await fetchImpl(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(3000) }); lastHealthAt = now(); lastHealthOk = r.ok; return r.ok; }
+    catch { lastHealthAt = now(); lastHealthOk = false; return false; }
+  };
+  const clearTimers = () => { if (restartTimer) { clearTimer(restartTimer); restartTimer = null; } if (healthTimer) { clearTimer(healthTimer); healthTimer = null; } if (winTimer) { clearTimer(winTimer); winTimer = null; } };
+  const scheduleHealth = () => {
+    if (healthTimer) clearTimer(healthTimer);
+    healthTimer = setTimer(async () => {
+      healthTimer = null;
+      if (!wanted || state !== 'ready') return;
+      if (await health()) { healthFails = 0; attempt = 0; }
+      else if (++healthFails >= 2) { log('fm serve stopped answering its health check; restarting it.'); kill(); scheduleRestart('unhealthy'); return; }
+      scheduleHealth();
+    }, HEALTH_EVERY_MS);
+    healthTimer.unref?.();
+  };
+  const scheduleRestart = (why) => {
+    if (!wanted || restartTimer) return;
+    const wait = backoffFor(attempt++);
+    state = 'restarting'; reason = `fm serve ${why}; restarting in ${Math.round(wait / 1000)} s.`;
+    restartTimer = setTimer(() => { restartTimer = null; restarts++; void launch(); }, wait);
+    restartTimer.unref?.();
+  };
+  const kill = () => {
+    const mine = child; child = null;
+    if (win) { const w = win; win = null; closing = closeWindow(w); }
+    if (!mine) return;
+    try { mine.kill('SIGTERM'); } catch { /* gone */ }
+    const t = setTimer(() => { if (mine.exitCode === null && mine.signalCode === null) { try { mine.kill('SIGKILL'); } catch { /* gone */ } } }, 1500);
+    t.unref?.();
+  };
+  /** Stops whatever runs fm serve now and waits (at most 3 s) until it is gone, so the next route finds the port free. */
+  const stopNow = async () => {
+    const exited = childExited, w = win;
+    kill();
+    if (exited) await Promise.race([exited, sleep(3000)]);
+    if (w) await closeWindow(w);
+  };
+
+  /* ── the window route ── */
+  const readPid = () => { try { const n = Number.parseInt(readFileSync(pidFile, 'utf8').trim(), 10); return Number.isInteger(n) && n > 1 ? n : null; } catch { return null; } };
+  const forgetWindow = () => { try { rmSync(winFile, { force: true }); } catch { /* none */ } };
+  /** Ends the window's fm serve (SIGTERM, then SIGKILL after 1.5 s) and closes the window. Never throws. */
+  async function closeWindow(w) {
+    if (w.closing) return w.closing;
+    w.closing = (async () => {
+      if (winTimer && win === null) { clearTimer(winTimer); winTimer = null; }
+      try { if (pidAlive(w.pid)) killPid(w.pid, 'SIGTERM'); } catch { /* gone */ }
+      for (let i = 0; i < 15 && pidAlive(w.pid); i++) await sleep(100);
+      try { if (pidAlive(w.pid)) killPid(w.pid, 'SIGKILL'); } catch { /* gone */ }
+      for (let i = 0; i < 5 && pidAlive(w.pid); i++) await sleep(100);
+      try { await osascript(closeWindowScript(w.id), 10_000); } catch { /* best effort */ }
+      forgetWindow();
+    })();
+    return w.closing;
+  }
+  /** A window LocAI opened in an earlier run that did not end cleanly: its own fm serve is stopped and its window closed. */
+  async function clearStaleWindow() {
+    let old = null; try { old = JSON.parse(readFileSync(winFile, 'utf8')); } catch { return; }
+    if (!Number.isInteger(old?.pid) || !Number.isInteger(old?.id)) { forgetWindow(); return; }
+    if (pidAlive(old.pid) && /(^|\/)fm$/.test(procName(old.pid))) { log(`Closing the “${WINDOW_TITLE}” window left from an earlier run (fm serve ${old.pid}).`); await closeWindow(old); }
+    else { try { await osascript(closeWindowScript(old.id), 10_000); } catch { /* best effort */ } forgetWindow(); }
+  }
+  /** While the window route runs: its fm serve's PID is watched. Gone with the window still open: fm stopped, restart.
+   *  Gone with the window closed: Ty closed it, and the private cloud stays off until he restarts it. */
+  const watchWindow = (w) => {
+    winTimer = setTimer(async () => {
+      winTimer = null;
+      if (win !== w) return;
+      if (pidAlive(w.pid)) { watchWindow(w); return; }
+      win = null; readyAt = null; lastExit = { at: now(), code: null, signal: 'window' };
+      const open = await osascript(windowExistsScript(w.id), 10_000).then(r => r.stdout === 'true', () => false);
+      if (open) { await closeWindow(w); if (wanted) scheduleRestart('exited in its Terminal window'); return; }
+      forgetWindow(); wanted = false; state = 'window-closed';
+      reason = `The “${WINDOW_TITLE}” Terminal window was closed, so Apple's private cloud is off. Press Restart to turn it back on.`;
+      log(reason);
+    }, 2000);
+    winTimer.unref?.();
+  };
+  async function launchWindow(args) {
+    state = 'starting'; reason = null; startedAt = now(); readyAt = null; banner = { url: null, loopback: null };
+    try { mkdirSync(pccDir, { recursive: true }); rmSync(pidFile, { force: true }); } catch { /* the window writes it */ }
+    log(`Starting fm serve in a Terminal window titled “${WINDOW_TITLE}” (macOS may ask once whether LocAI may control Terminal).`);
+    const r = await osascript(openWindowScript(terminalCommand({ fm: fmPath, args, pidFile })));
+    const id = Number.parseInt(String(r?.stdout ?? ''), 10);
+    if (r?.code !== 0 || !Number.isInteger(id)) {
+      const refused = /-1743|not authori[sz]ed/i.test(String(r?.stderr ?? ''));
+      return advance({ route: 'window', ok: false, httpStatus: null, code: refused ? 'automation-refused' : 'window-failed', ...(r?.stderr ? { detail: String(r.stderr).slice(0, 160) } : {}) });
+    }
+    let pid = null;
+    for (let i = 0; i < 40 && !pid; i++) { pid = readPid(); if (!pid) await sleep(250); }
+    if (!pid) { await closeWindow({ id, pid: -1 }); return advance({ route: 'window', ok: false, httpStatus: null, code: 'no-pid' }); }
+    const w = { id, pid };
+    win = w;
+    try { writeFileSync(winFile, JSON.stringify({ id, pid, at: now() }), { mode: 0o600 }); } catch { /* the PID is still kept in memory */ }
+    watchWindow(w);
+    const until = now() + READY_TIMEOUT_MS;
+    while (win === w && now() < until) {
+      if (await health()) { if (win !== w) break; return becameReady(); }
+      await sleep(500);
+    }
+    if (win === w) { win = null; await closeWindow(w); scheduleRestart('did not answer its health check in time'); }
+    return status();
+  }
+
+  /** The next route of this start (after a refusal, or when one could not be used). */
+  async function advance(entry) {
+    if (entry) pccCheck.tried.push(entry);
+    route = routePlan.shift() ?? 'plain';
+    if (route === 'plain' && checkContext && pccCheck.tried.some(t => t.code !== 'no-terminal')) {
+      pccCheck.available = false; pccCheck.via = null;
+      log("fm serve could not reach Apple's private cloud from a Terminal; private-cloud answers keep using the “TAI Cloud” shortcut.");
+    }
+    return launch();
+  }
+  /** Ready on a route: one tiny pcc call proves it once per start; fm's "not in this context" refusal moves on. */
+  async function becameReady() {
+    state = 'ready'; reason = null; readyAt = now(); healthFails = 0; scheduleHealth();
+    log(`fm serve ready on 127.0.0.1:${port}${route === 'tty' ? " (attached to LocAI's Terminal)" : route === 'window' ? ` (in the “${WINDOW_TITLE}” window)` : ''}.`);
+    if (route === 'plain' || !checkContext || checkedRoute === route) return status();
+    pccCheck.checking = true;
+    const { receipt } = await chat({ messages: CONTEXT_CHECK.messages, model: 'pcc', maxTokens: CONTEXT_CHECK.maxTokens, purpose: 'test', requestId: `pcc-context-${route}-${now().toString(36)}` });
+    pccCheck.checking = false; pccCheck.checkedAt = now();
+    const refused = isContextRefusal(receipt);
+    const entry = { route, ok: receipt.ok, httpStatus: receipt.httpStatus, code: receipt.ok ? 'ok' : refused ? 'not-in-this-context' : String(receipt.error?.code ?? 'error').slice(0, 40) };
+    if (refused && wanted) { log(`Apple's private cloud refused fm serve on the ${route} route ("not available in this context"); trying the next.`); await stopNow(); return advance(entry); }
+    pccCheck.tried.push(entry);
+    checkedRoute = route; pccCheck.via = route; pccCheck.available = receipt.ok ? true : null;
+    return status();
+  }
+
+  async function launch() {
+    if (!wanted) return status();
+    if (platform !== 'darwin') { state = 'unsupported'; reason = 'Private Cloud Compute through fm serve needs macOS 27; this is not a Mac.'; return status(); }
+    fmPath = findFm();
+    if (!fmPath) { state = 'missing'; reason = "macOS's fm tool is not on this Mac (it comes with macOS 27). The private cloud keeps using the “TAI Cloud” shortcut."; return status(); }
+    if (!flags) flags = serveFlags(await helpOf(fmPath));
+    port = flags.port ? configuredPort : FM_DEFAULT_PORT;
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) { state = 'failed'; reason = 'LOCAI_PCC_PORT must be an unprivileged port.'; return status(); }
+    if (!route) route = routePlan.shift() ?? 'plain';
+    if (closing) { await closing; closing = null; }   // a window being closed frees its port first
+    await clearStaleWindow();
+    if (await portAnswers(port)) {
+      state = 'port-clash'; reason = `Port ${port} is already in use by something LocAI did not start${flags.port ? '' : " (fm serve's own default; this fm offers no --port)"}. LocAI left it alone and is not using it.`;
+      child = null; if (wanted) { const t = setTimer(() => { if (state === 'port-clash') void launch(); }, 60_000); t.unref?.(); }
+      return status();
+    }
+    const args = ['serve', ...(flags.port ? ['--port', String(port)] : []), ...(flags.hostFlag ? [flags.hostFlag, '127.0.0.1'] : [])];
+    if (route === 'window') return launchWindow(args);
+    // A1b: on the tty route fm serve's input is the launcher's real controlling terminal (npm run dev's own Terminal
+    // session); its output still comes here, to LocAI's log. Without one, this route is skipped.
+    let tty = null;
+    if (route === 'tty') { try { tty = openTty(); } catch (e) { return advance({ route: 'tty', ok: false, httpStatus: null, code: 'no-terminal', detail: String(e?.code ?? 'no controlling terminal').slice(0, 40) }); } }
+    state = 'starting'; reason = null; startedAt = now(); readyAt = null; banner = { url: null, loopback: null };
+    let mine;
+    try { mine = spawnImpl(fmPath, args, { stdio: [tty ?? 'ignore', 'pipe', 'pipe'], detached: false, env: { PATH: process.env.PATH, HOME: process.env.HOME } }); }
+    catch { state = 'failed'; reason = 'fm serve could not be started.'; scheduleRestart('could not start'); return status(); }
+    finally { if (tty !== null) { try { closeFd(tty); } catch { /* the child keeps its own copy */ } } }
+    child = mine;
+    childExited = new Promise(r => mine.once('exit', r));
+    const seen = [];
+    const take = (line) => {
+      if (child !== mine || seen.length >= 40) return;
+      seen.push(String(line).slice(0, 300));
+      banner = readBanner(seen);
+      if (banner.loopback === false) { state = 'refused'; reason = 'fm serve said it is reachable beyond this Mac; LocAI stopped it (loopback only).'; wanted = false; kill(); }
+    };
+    const out = createInterface({ input: mine.stdout }), err = createInterface({ input: mine.stderr });
+    out.on('line', take); err.on('line', take);
+    mine.stdout?.on('error', () => {}); mine.stderr?.on('error', () => {});
+    mine.on('error', (e) => { if (child === mine) { child = null; lastExit = { at: now(), code: e?.code ?? 'error', signal: null }; state = 'failed'; reason = `fm serve failed (${e?.code ?? 'error'}).`; scheduleRestart('failed to start'); } });
+    mine.on('exit', (code, signal) => {
+      out.close(); err.close();
+      lastExit = { at: now(), code, signal };
+      if (child !== mine) return;
+      child = null; readyAt = null;
+      if (wanted) scheduleRestart(`exited (${signal ?? code})`); else if (state !== 'refused') state = 'stopped';
+    });
+    const until = now() + READY_TIMEOUT_MS;
+    while (child === mine && now() < until) {
+      if (await health()) {
+        if (child !== mine) break;
+        if (banner.url && banner.url.port !== port) { log(`fm serve is serving on port ${banner.url.port}, not ${port}.`); port = banner.url.port; }
+        return becameReady();
+      }
+      await sleep(500);
+    }
+    if (child === mine) { kill(); scheduleRestart('did not answer its health check in time'); }
+    return status();
+  }
+
+  function status() {
+    return { state, reason, fm: fmPath, flags, port, pid: child?.pid ?? win?.pid ?? null, owned: !!(child || win), startedAt, readyAt, upMs: readyAt ? now() - readyAt : null,
+      restarts, lastExit, lastHealthAt, lastHealthOk, banner, inFlight: inFlight.size, receipts: receipts.slice(-12), usage: (() => { try { return usage.summary(); } catch { return null; } })(),
+      route, routeLine: routeWords(route, pccCheck.available), pccCheck: { ...pccCheck, tried: pccCheck.tried.slice(-6) }, window: win ? { title: WINDOW_TITLE, id: win.id, pid: win.pid } : null,
+      image: PICTURE_VERDICTS.includes(readCaps().image) ? readCaps().image : null, promptBudgetChars: PCC_PROMPT_BUDGET_CHARS };
+  }
+  async function readAppleQuota() {
+    if (!quotaReader) return { appleState: null, resetAt: null, problem: 'not-readable' };
+    try {
+      const r = await quotaReader();
+      const appleState = r?.limitReached === true ? 'limit-reached' : APPLE_STATES.has(r?.state) ? r.state : null;
+      return { appleState, resetAt: Number.isFinite(r?.resetAtMs) ? r.resetAtMs : null, ...(appleState ? {} : { problem: String(r?.state ?? 'none').slice(0, 40) }) };
+    } catch (e) { return { appleState: null, resetAt: null, problem: String(e?.message ?? e).slice(0, 80) }; }
+  }
+  async function logUsage(row) {
+    const q = await readAppleQuota();
+    try { return usage.append({ ...row, appleState: q.appleState, resetAt: q.resetAt }); } catch { return null; }
+  }
+
+  /** One call (A2). Resolves {text, receipt}; never throws. `onText` receives each piece of text as it arrives. */
+  async function chat({ messages, model = 'pcc', maxTokens, temperature, tools, signal, onText = () => {}, onTool = () => {}, purpose = 'turn', requestId = null, image = null }) {
+    const at = now(), id = requestId ?? `pcc-${at.toString(36)}`;
+    const receipt = { id: String(id).slice(0, 100), at, model, purpose: PURPOSES.has(purpose) ? purpose : 'turn', ok: false, httpStatus: null, firstTextMs: null, totalMs: null, promptChars: 0, outputChars: 0, finishReason: null, toolCalls: 0, error: null };
+    const finish = (extra = {}) => { Object.assign(receipt, extra, { totalMs: now() - at }); receipts.push(receipt); if (receipts.length > RECEIPTS_KEPT) receipts.shift(); return receipt; };
+    const clean = cleanMessages(messages);
+    if (!clean) return { text: '', receipt: finish({ error: { code: 'bad-request', body: 'messages must be 1–80 {role, content} with at most 200,000 characters' } }) };
+    receipt.promptChars = clean.chars;
+    if (!PCC_MODELS.includes(model)) return { text: '', receipt: finish({ error: { code: 'bad-request', body: 'model must be pcc or system' } }) };
+    if (state !== 'ready' || !port) return { text: '', receipt: finish({ error: { code: 'not-running', body: reason ?? `fm serve is ${state}` } }) };
+    if (inFlight.size >= MAX_IN_FLIGHT) return { text: '', receipt: finish({ error: { code: 'busy', body: `At most ${MAX_IN_FLIGHT} private-cloud calls at once.` } }) };
+    const ctl = new AbortController();
+    const onAbort = () => ctl.abort();
+    if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', onAbort, { once: true }); }
+    inFlight.set(receipt.id, ctl);
+    let text = '';
+    try {
+      const body = { model, messages: withImage(clean.messages, image), stream: true, ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { max_tokens: Math.min(maxTokens, 8192) } : {}),
+        ...(typeof temperature === 'number' && temperature >= 0 && temperature <= 2 ? { temperature } : {}), ...(Array.isArray(tools) && tools.length ? { tools } : {}) };
+      const r = await fetchImpl(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(body), signal: ctl.signal });
+      receipt.httpStatus = r.status;
+      if (!r.ok || !r.body) {
+        const err = (await r.text().catch(() => '')).slice(0, 200);
+        return { text: '', receipt: finish({ error: { code: `http-${r.status}`, body: err } }) };
+      }
+      const s = await readChatStream(r.body, { signal: ctl.signal, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n) => onTool(n) });
+      return { text, receipt: finish({ ok: s.sawDone || !!s.finishReason, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length, ...(s.sawDone || s.finishReason ? {} : { error: { code: 'stream-ended-early', body: '' } }) }) };
+    } catch (e) {
+      const aborted = e?.name === 'AbortError' || ctl.signal.aborted;
+      return { text, receipt: finish({ outputChars: text.length, error: { code: aborted ? 'aborted' : 'transport', body: aborted ? '' : String(e?.message ?? e).slice(0, 200) } }) };
+    } finally {
+      inFlight.delete(receipt.id);
+      signal?.removeEventListener?.('abort', onAbort);
+      if (model === 'pcc') void logUsage({ at, ok: receipt.ok, httpStatus: receipt.httpStatus, via: 'serve', purpose: receipt.purpose });
+    }
+  }
+
+  async function handle(url, req, json, res) {
+    if (!url.pathname.startsWith('/tai/pcc/')) return false;
+    const get = url.pathname === '/tai/pcc/status' || url.pathname === '/tai/pcc/quota';
+    const g = guardRequest(req, { mutating: !get });
+    if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    if (url.pathname === '/tai/pcc/status') { json(200, status()); return true; }
+    if (url.pathname === '/tai/pcc/quota') { json(200, await readAppleQuota()); return true; }
+    const { body, error } = await readBoundedJson(req, 512 * 1024);
+    if (error) { json(error === 'too-large' ? 413 : 400, { error: error === 'too-large' ? 'The request is over 512 KB.' : 'Invalid JSON.' }); return true; }
+    if (url.pathname === '/tai/pcc/restart') { await stop(); json(202, await start()); return true; }
+    if (url.pathname === '/tai/pcc/cancel') { const c = inFlight.get(String(body?.requestId ?? '')); c?.abort(); json(200, { ok: true, matched: !!c }); return true; }
+    if (url.pathname === '/tai/pcc/usage') {
+      if (body?.via !== 'shortcut' || typeof body?.ok !== 'boolean') { json(422, { error: 'A shortcut-lane call names via "shortcut" and ok true or false.' }); return true; }
+      json(200, { ok: true, row: await logUsage({ at: now(), ok: body.ok, httpStatus: Number.isInteger(body.httpStatus) ? body.httpStatus : null, via: 'shortcut', purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn' }) });
+      return true;
+    }
+    if (url.pathname === '/tai/pcc/generate') return generate(body, json, res);
+    if (url.pathname === '/tai/pcc/capability') {
+      // v6.8.8.2 B6: pcc-1's pcc1-image records what the private cloud does with a picture (a word; nothing else).
+      if (!PICTURE_VERDICTS.includes(body?.image)) { json(422, { error: `image must be one of ${PICTURE_VERDICTS.join(', ')}.` }); return true; }
+      json(writeCaps({ ...readCaps(), image: body.image, imageAt: now() }) ? 200 : 500, { ok: true, image: body.image }); return true;
+    }
+    if (url.pathname !== '/tai/pcc/chat') { json(404, { error: 'Unknown private-cloud route.' }); return true; }
+    if (typeof body?.requestId !== 'string' || !REQUEST_ID.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
+    if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
+    const tools = Array.isArray(body.tools) && body.tools.length <= 4 && JSON.stringify(body.tools).length <= 4096 ? body.tools : undefined;
+    const ctl = new AbortController();
+    const gone = () => { if (!res.writableEnded) ctl.abort(); };
+    res.on('close', gone);
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
+    const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
+    // v6.8.8.2 B6: a probe's synthetic picture (pcc1-image): PNG or JPEG, base64, inside this request's bound.
+    const image = body.image && IMAGE_MIME.has(body.image.mime) && typeof body.image.base64 === 'string' && /^[A-Za-z0-9+/=]+$/.test(body.image.base64) ? { mime: body.image.mime, base64: body.image.base64 } : null;
+    const { receipt } = await chat({ messages: body.messages, model: PCC_MODELS.includes(body.model) ? body.model : 'pcc', maxTokens: body.maxTokens, temperature: body.temperature, tools, signal: ctl.signal, image,
+      purpose: body.purpose, requestId: body.requestId, onText: (text) => send({ type: 'text', text }), onTool: (name) => send({ type: 'tool-call', name }) });
+    res.off('close', gone);
+    send(receipt.ok ? { type: 'done', receipt } : { type: 'error', code: receipt.error?.code ?? 'error', message: receipt.error?.body ?? '', receipt });
+    if (!res.destroyed && !res.writableEnded) res.end();
+    return true;
+  }
+
+  /** v6.8.8.2 Gate B: the deep seat's call. The page's PCC responder is Qwen's own (the same persona, capability list,
+   *  note, memory, history, turn note, web passages), so this speaks the Qwen worker's stream: started, text, metrics,
+   *  completed, or error / cancelled, each with the requestId. Text is never stored; the receipt and usage log are chat()'s. */
+  async function generate(body, json, res) {
+    if (typeof body?.requestId !== 'string' || !REQUEST_ID.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
+    if (typeof body.supersedes === 'string') inFlight.get(body.supersedes)?.abort();
+    if (inFlight.has(body.requestId)) { json(409, { error: 'That request is already running.', code: 'duplicate' }); return true; }
+    const clean = cleanMessages(body.messages);
+    if (!clean) { json(422, { error: 'messages must be 1–80 {role, content}.', code: 'bad-request' }); return true; }
+    const fit = fitMessages(clean.messages);
+    if (!fit) { json(413, { error: `The prompt is over the private cloud's ${PCC_PROMPT_BUDGET_CHARS.toLocaleString('en-US')}-character budget even without earlier turns.`, code: 'too-long' }); return true; }
+    if (state !== 'ready') { json(503, { error: reason ?? `fm serve is ${state}.`, code: 'not-running' }); return true; }
+    if (pccCheck.available === false) { json(503, { error: "Apple's private cloud is not available to fm serve here.", code: 'pcc-unavailable' }); return true; }
+    /* v6.8.8.2 B6: a picture is named by the confirmed slot's reference and hash (the page never sends the bytes); the slot is
+       single use: taken here whether or not the call succeeds, and its bytes are wiped once sent. */
+    let image = null;
+    if (body.image !== undefined) {
+      const taken = typeof takeImage === 'function' && body.image && typeof body.image.ref === 'string' && typeof body.image.sha256 === 'string' ? takeImage(body.image.ref, body.image.sha256) : { error: 'image-expired' };
+      if (!taken?.image) { json(taken?.error === 'image-mismatch' || taken?.error === 'image-not-confirmed' ? 409 : 410, { error: 'That picture expired, was not confirmed, or differs from the one you saw; nothing was sent.', code: taken?.error ?? 'image-expired' }); return true; }
+      if (taken.image.bytes.length > PCC_IMAGE_MAX_BYTES) { taken.image.bytes.fill(0); json(413, { error: 'That picture is too large to send.', code: 'image-too-large' }); return true; }
+      image = { mime: taken.image.format === 'png' ? 'image/png' : 'image/jpeg', base64: taken.image.bytes.toString('base64') };
+      taken.image.bytes.fill(0);
+    }
+    const requestId = body.requestId, maxTokens = Number.isInteger(body.maxTokens) && body.maxTokens > 0 ? Math.min(body.maxTokens, 4096) : 512;
+    const temperature = typeof body.temperature === 'number' ? body.temperature : undefined;
+    const ctl = new AbortController();
+    const gone = () => { if (!res.writableEnded) ctl.abort(); };
+    res.on('close', gone);
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
+    const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify({ requestId, ...o }) + '\n'); };
+    send({ type: 'started', identity: PCC_IDENTITY, sampling: { temperature: temperature ?? 0.7, topP: typeof body.topP === 'number' ? body.topP : 1, maxTokens }, droppedTurns: fit.dropped, promptChars: fit.chars });
+    const { receipt } = await chat({ messages: fit.messages, model: 'pcc', maxTokens, temperature, signal: ctl.signal, purpose: PURPOSES.has(body.purpose) ? body.purpose : 'turn', requestId, image, onText: (text) => send({ type: 'text', text }) });
+    image = null;
+    res.off('close', gone);
+    send({ type: 'metrics', firstTextMs: receipt.firstTextMs, totalMs: receipt.totalMs, promptChars: receipt.promptChars, outputChars: receipt.outputChars, droppedTurns: fit.dropped, httpStatus: receipt.httpStatus });
+    if (receipt.ok) send({ type: 'completed', finishReason: receipt.finishReason });
+    else if (receipt.error?.code === 'aborted') send({ type: 'cancelled' });
+    else send({ type: 'error', code: receipt.error?.code ?? 'error', message: `Apple's private cloud did not answer (${receipt.error?.code ?? 'error'}${receipt.httpStatus ? `, HTTP ${receipt.httpStatus}` : ''}).`, httpStatus: receipt.httpStatus });
+    if (!res.destroyed && !res.writableEnded) res.end();
+    return true;
+  }
+
+  async function start() {
+    wanted = true; attempt = 0; clearTimers(); if (child || win) return status();
+    routePlan = planRoutes(); route = null; checkedRoute = null; pccCheck = { available: null, via: null, checkedAt: null, checking: false, tried: [] };
+    return launch();
+  }
+  async function stop() { wanted = false; clearTimers(); for (const c of inFlight.values()) c.abort(); await stopNow(); if (!['missing', 'unsupported', 'refused'].includes(state)) state = 'stopped'; return status(); }
+  /** LocAI is quitting: synchronous. The window's fm serve is killed and its window closed. */
+  function shutdown() {
+    wanted = false; clearTimers(); for (const c of inFlight.values()) c.abort();
+    const mine = child; child = null; if (mine) { try { mine.kill('SIGKILL'); } catch { /* gone */ } }
+    const w = win; win = null;
+    if (w) {
+      try { killPid(w.pid, 'SIGKILL'); } catch { /* gone */ }
+      const lock = new Int32Array(new SharedArrayBuffer(4));
+      for (let i = 0; i < 10 && pidAlive(w.pid); i++) Atomics.wait(lock, 0, 0, 50);
+      osascriptSync(closeWindowScript(w.id)); forgetWindow();
+    }
+  }
+  return { handle, start, stop, status, chat, readAppleQuota, usage, setQuotaReader(f) { quotaReader = f; }, shutdown };
+}

@@ -29,7 +29,7 @@ export function createGitHubMutations({service,journal=memoryJournal(),now=Date.
   if(record.op.kind==='create'){value=(await service.list('all')).find(i=>i.body.includes(marker));}
   else if(['comment','state','upsert-comment'].includes(record.op.kind)){const detail=await service.detail(record.op.number,{fresh:true});const comment=detail.comments.find(c=>c.body.includes(marker));if(comment)value={...detail,comment};}
   if(value&&(record.op.kind!=='state'||value.state===record.op.state&&(!record.op.stateReason||value.stateReason===record.op.stateReason))){journal.set(record.id,{...record,state:'done',result:value});return value;}
-  throw new GitHubFault('uncertain',409);
+  throw new GitHubFault('uncertain',409,null,`the earlier attempt${record.detail?` (${record.detail})`:''} left no ${record.op.kind==='create'?'issue':'comment'} carrying its marker${record.op.number?` on issue #${record.op.number}`:''}`);
  }
  async function execute(preview){return serial(preview.op.number??'create',async()=>{
   const existing=journal.get(preview.id);if(existing){if(existing.hash!==preview.hash)throw new GitHubFault('conflict',409);if(existing.state==='done')return existing.result;if(existing.state!=='refused')return reconcile(existing);}
@@ -62,7 +62,7 @@ export function createGitHubMutations({service,journal=memoryJournal(),now=Date.
    const readback=await service.detail(result.number,{fresh:true});
    if(op.labels!==undefined&&JSON.stringify(readback.labels.map(l=>l.name).sort())!==JSON.stringify(op.labels)||op.milestone!==undefined&&(readback.milestone?.number??null)!==op.milestone||op.title!==undefined&&readback.title!==op.title||op.kind==='edit'&&op.body!==undefined&&readback.body!==op.body||op.state!==undefined&&readback.state!==op.state)throw new GitHubFault('conflict',409);
    result={...readback,...(result.comment?{comment:result.comment}:{})};journal.set(record.id,{...record,state:'done',result});return result;
-  }catch(e){if(e instanceof GitHubFault&&['auth','forbidden','private','rate_limit','invalid'].includes(e.code)){journal.set(record.id,{...record,state:'refused',error:e.code});}throw e;}
+  }catch(e){if(e instanceof GitHubFault&&['auth','forbidden','private','rate_limit','invalid'].includes(e.code)){journal.set(record.id,{...record,state:'refused',error:e.code});}else if(e?.detail){journal.set(record.id,{...record,error:e.code??'error',detail:e.detail});}throw e;}
  });}
  return {async handle(input){
   if(input?.action==='preview'){

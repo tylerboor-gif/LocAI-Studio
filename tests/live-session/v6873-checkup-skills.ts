@@ -94,7 +94,7 @@ proves({ ...C, id: 'v6873.checkup.skills_named_for_ty', sourceRef: 'skills.json 
   const skills = loadSkills(DIR) as Array<{ id: string; name: string; subjects: string[]; runner?: string; swiftTest?: string }>;
   for (const s of skills) { assert.equal(SKILL_NAMES[s.id], s.name, `${s.id}: one name everywhere`); assert.ok(skillMeaning(s.id), `${s.id}: a plain meaning`); }
   const by = (id: string) => skills.find(s => s.id === id)!;
-  assert.equal(by('carries-conversation').name, 'Carries a conversation'); assert.deepEqual(by('carries-conversation').subjects, ['apple', 'qwen']); assert.equal(by('carries-conversation').swiftTest, 'carriesConversation');
+  assert.equal(by('carries-conversation').name, 'Carries a conversation'); assert.deepEqual(by('carries-conversation').subjects, ['apple', 'qwen', 'pcc']); assert.equal(by('carries-conversation').swiftTest, 'carriesConversation');
   assert.equal(by('remembers-correctly').name, 'Remembers correctly'); assert.equal(by('no-invented-memories').name, "Doesn't invent memories");
   for (const id of ['remembers-correctly', 'no-invented-memories']) { assert.equal(by(id).runner, 'launcher'); assert.deepEqual(by(id).subjects, ['apple'], 'the noticer is Apple\'s model'); }
   assert.match(engineLabel('locai-memory-check')!, /Apple's model chose what to keep/);

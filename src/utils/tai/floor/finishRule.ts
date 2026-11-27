@@ -59,3 +59,34 @@ export function wordsBeyond(answered: string, revised: string): string {
   }
   return cut < tokens.length ? tokens.slice(cut).join(' ') : '';
 }
+
+/** v6.8.8.2 F2 (Ty's tai-mwwhxzon-sfv0w7 u1): a late result whose words are all in the turn already answered, in the same
+ *  order ("sure SM7B for recording vocals?" after "What do you think about the sure SM7B for recording vocals?"), says
+ *  nothing new: it is absorbed, never a turn of its own. Pure. */
+export function containedInAnswered(words: string, answered: string): boolean {
+  const w = words.split(/\s+/).map(normWord).filter(Boolean), a = answered.split(/\s+/).map(normWord).filter(Boolean);
+  if (!w.length) return true;
+  let i = 0; for (const x of a) if (i < w.length && x === w[i]) i++;
+  return i === w.length;
+}
+/** v6.8.8.2 F2 (Ty's tai-mwwhxzon-sfv0w7 u4 and u9). Cause: the recognizer's final was shorter than the partial before it and
+ *  began part-way through it: he said "Does it need a lot of gain?" (the partial) and the final was "lot of gain."; "Give me
+ *  a sec" became "me a second.". The final is the recognizer's word for the words it kept; the words it dropped from the
+ *  front were already on screen. When a final has fewer words than its partial and its first two words (one, for a
+ *  one-word final) are the partial's words from a later position, the partial's words before that position are put back
+ *  in front of it. Otherwise null. Pure; no word list. */
+export function keepLostBeginning(partial: string, final: string): string | null {
+  const pTok = partial.trim().split(/\s+/).filter(t => normWord(t)), fTok = final.trim().split(/\s+/).filter(t => normWord(t));
+  const p = pTok.map(normWord), f = fTok.map(normWord);
+  if (!f.length || f.length >= p.length) return null;
+  const need = Math.min(2, f.length);
+  for (let k = 1; k + need <= p.length; k++) {
+    let ok = true;
+    for (let j = 0; j < need; j++) {
+      const last = j === need - 1 && k + j === p.length - 1;   // a partial's last word may be cut short ("sec" for "second")
+      if (!(p[k + j] === f[j] || (last && f[j]!.startsWith(p[k + j]!)))) { ok = false; break; }
+    }
+    if (ok) return `${pTok.slice(0, k).join(' ')} ${final.trim()}`;
+  }
+  return null;
+}

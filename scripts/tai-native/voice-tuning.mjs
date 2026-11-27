@@ -13,7 +13,7 @@ export const VOICE_TUNING_PARAMETERS = Object.freeze([
   { key: 'relativeThreshold', min: 0.2, max: 0.9, default: 0.5, integer: false },
   { key: 'noiseFloorMultiplier', min: 1.5, max: 6, default: 3, integer: false },
   { key: 'startThresholdMilli', min: 4, max: 40, default: 20, integer: false },
-  { key: 'minimumThresholdMilli', min: 2, max: 20, default: 6, integer: false },
+  { key: 'minimumThresholdMilli', min: 1, max: 20, default: 2, integer: false },   // v6.8.8.2 Gate F (F2): BargeIn.swift echoFloor keeps her echo out
   { key: 'partialTurnDelayMs', min: 800, max: 4000, default: 1600, integer: true },
   { key: 'finalTurnDelayMs', min: 400, max: 3000, default: 900, integer: true },
   { key: 'sentenceGraceMs', min: 200, max: 1500, default: 600, integer: true },

@@ -168,16 +168,18 @@ await provesAsync({ ...C, id: 'v6874.d3.thread_within_four_hours_continues_with_
   const view = continuityView('tai-new')!;
   assert.equal(view.status, 'continued'); assert.equal(view.continuingFrom, ENDED);
   const stored = (await handoverGet())!;
-  assert.deepEqual(continuityFacts('n1')?.continuity, { thread: 'continued', gapMinutes: 239, carriedTurns: 2, noteChars: seen[0]!.c.handoverNote!.length, noteBy: stored.by, noteAgeMinutes: Math.round((ENDED + THREAD_WINDOW_MS - 60_000 - stored.writtenAt) / 60_000) }, 'the first turn record says it continued, the gap, and the note (numbers only)');
+  assert.deepEqual(continuityFacts('n1')?.continuity, { thread: 'continued', gapMinutes: 239, carriedTurns: 2, noteChars: renderNote(stored).length, noteBy: stored.by, noteAgeMinutes: Math.round((ENDED + THREAD_WINDOW_MS - 60_000 - stored.writtenAt) / 60_000) }, 'the first turn record says it continued, the gap, and the note it started with (numbers only; v6.8.8.2 D4: the lines that fit each turn are on its route, noteFit)');
   // The next turn: the same note, the same carried context; "Start fresh" then drops the carried context.
   await r.respond('Thanks', turnCtx('tai-new', 'n2', [uturn('n1', 'x'), aturn('n1a', 'y'), uturn('n2', 'Thanks')]));
-  assert.equal(seen[1]!.c.handoverNote, seen[0]!.c.handoverNote, 'the same note on later turns');
+  // v6.8.8.2 D4 (it replaces "every note line on every turn"): later turns get lines of the SAME stored note, only those
+  // that fit the turn (fitNote); never another note.
+  { const all = new Set(renderNote(stored).split('\n')); for (const l of (seen[1]!.c.handoverNote ?? '').split('\n')) assert.ok(all.has(l), `a line of the same note on later turns: ${l.slice(0, 60)}`); }
   assert.equal(seen[1]!.c.history![0]!.id, 'carried-summary:tai-prev');
   assert.equal(continuityFacts('n2')?.continuity, undefined, 'continuity goes on the first turn record only');
   assert.ok(startFresh('tai-new'));
   await r.respond('Something else now', turnCtx('tai-new', 'n3', [uturn('n3', 'Something else now')]));
   assert.ok(!seen[2]!.c.history!.some(t => t.id.startsWith('carried')), '"Start fresh" drops the carried context');
-  assert.equal(seen[2]!.c.handoverNote, seen[0]!.c.handoverNote, 'the note stays');
+  { const all = new Set(renderNote(stored).split('\n')); assert.ok(seen[2]!.c.handoverNote !== undefined && seen[2]!.c.handoverNote.split('\n').every(l => all.has(l)), 'the note stays (its lines that fit the turn, v6.8.8.2 D4)'); }
   assert.equal(continuityView('tai-new')!.dropped, true);
 });
 

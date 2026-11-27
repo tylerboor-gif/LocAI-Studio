@@ -9,8 +9,8 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
-import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
-import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
+import { CONTINUES_TOPIC_FIELD, continuesTopicOf, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
+import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
 
 /** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
@@ -49,10 +49,14 @@ export function decideParts(result: Record<string, unknown>): DecideParts | unde
 export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string, hub?: { fact: string; jobs: boolean }, exchange?: DecisionExchange | null) => Promise<DecideResult>;
 
 /** The schema and instructions one decision is asked with. Pure (tested): without the desk and the Hub, exactly the base ones. */
-export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
-  const base = deskFact ? deskRouterInstructions(deskFact) : ROUTER_INSTRUCTIONS;
-  if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs }) };
-  return { instructions: base, schema: deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA };
+/** `exchange` (v6.8.8.2 Gate F, F1): the decision is given the exchange the message continues; the schema then gains
+ *  `continues_topic` (last). Without one the schema is exactly as before. */
+export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }, lessons?: string | null, exchange = false): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
+  // v6.8.8.2 D7: the sleep pass's learned-lessons slice (examples from Ty's own turns, capped) follows the instructions.
+  const base = `${deskFact ? deskRouterInstructions(deskFact) : ROUTER_INSTRUCTIONS}${lessons ? `\n${lessons}` : ''}`;
+  const topic = (s: { name: string; fields: readonly unknown[] }) => (exchange ? { name: s.name, fields: [...s.fields, CONTINUES_TOPIC_FIELD] } : s);
+  if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: topic(hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs })) };
+  return { instructions: base, schema: topic(deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA) };
 }
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
@@ -63,7 +67,7 @@ export const appleDecide: Decide = async (prompt, signal, deskFact, hub, exchang
   try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
   const asked = Date.now();
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; schemaValid?: boolean } & Record<string, unknown>>('senses', 'appleModel', 'decide',
-    { prompt: decisionPrompt(prompt, exchange), ...decisionRequest(deskFact, hub), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
+    { prompt: decisionPrompt(prompt, exchange), ...decisionRequest(deskFact, hub, learnedNow().lessons?.text ?? null, !!exchange), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
   const parts = decideParts(result), roundTripMs = Math.max(0, Date.now() - asked);
   return { values: result.values, ms: result.ms, ...(parts ? { parts } : {}), roundTripMs };
 };
@@ -144,7 +148,7 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
   const set = new Set<Intent>(DEFAULT_FAST_SET);
   for (const rule of r?.rules ?? []) {
     if (rule.pin === 'apple') set.add(rule.intent as Intent);
-    else if (rule.pin === 'qwen' || rule.demoted) set.delete(rule.intent as Intent);
+    else if (rule.pin === 'qwen' || rule.pin === 'deep' || rule.demoted) set.delete(rule.intent as Intent);   // v6.8.8.2 D5: deep = the deep seat
   }
   return set;
 }
@@ -164,9 +168,9 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
-      record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION,
+      record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION, lessonsRev: learnedNow().lessons?.rev ?? 0,   // v6.8.8.2 D7
         inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
-        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null,
+        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null, ...(out.continuesTopic !== undefined ? { continuesTopic: out.continuesTopic } : {}),
           ...(out.workSize ? { workSize: out.workSize, hubRequest: out.hubRequest ?? 'none' } : {}) },
         schemaValid: out.schemaValid ?? null, refusal: out.refusal ?? false, timings: { routeMs: out.routeMs, ...extra }, outcome: null });
       return out;
@@ -181,7 +185,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       if (!cachedRules || now() - cachedAt > RULES_MAX_AGE_MS) await Promise.race([refreshRules(), new Promise(r => setTimeout(r, 250))]);
       else void refreshRules();
       const rule = cachedRules?.rules.find(x => x.intent === known), fast = effectiveFastSet(cachedRules);
-      const answer: 'apple' | 'qwen' = rule?.pin === 'qwen' ? 'qwen' : rule?.pin === 'apple' || fast.has(known) ? 'apple' : 'qwen';
+      const answer: 'apple' | 'qwen' = rule?.pin === 'qwen' || rule?.pin === 'deep' ? 'qwen' : rule?.pin === 'apple' || fast.has(known) ? 'apple' : 'qwen';
       return finish({ answer, tier: 'rules', intent: known, fastLaneOk: true, needsFreshInformation: false, reasoningDepth: 'light', needsFrontier: false,
         reason: rule?.pin ? `Recognized ${known} (LocAI rule, no router model); owner pinned it to ${rule.pin}.` : answer === 'apple' ? `Recognized ${known} (LocAI rule, no router model): fast lane.` : `Recognized ${known} (LocAI rule, no router model); not in the fast lane${rule?.demoted ? ' (demoted by recorded outcomes)' : ''}.` }, { fastPath: true });
     }
@@ -203,13 +207,35 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     const pin = rules?.rules.find(x => x.intent === t.intent)?.pin ?? null;
     const fast = effectiveFastSet(rules);
     const light = t.fast_lane_ok && !t.needs_fresh_information && !t.needs_frontier && t.reasoning_depth === 'light';
-    const answer: 'apple' | 'qwen' = pin === 'qwen' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
-    const reason = pin ? `Owner pinned ${t.intent} to ${pin}.`
+    // v6.8.8.2 (B9, B7): Ty asked her to think harder, or asked for Qwen: the deep seat answers this turn, whatever the
+    // fast lane or a pin would say (a per-turn override read by the typed decision).
+    const deep = t.request === 'deeper' || t.request === 'qwen';
+    const answer: 'apple' | 'qwen' = deep ? 'qwen' : pin === 'qwen' || pin === 'deep' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
+    const reason = deep ? (t.request === 'qwen' ? 'Ty asked for Qwen (the typed decision read it): the deep seat answers, on Qwen.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
+      : pin === 'deep' ? `${t.intent} is pinned to the deep seat${/^Sleep pass/.test(rules?.rules.find(x => x.intent === t.intent)?.reason ?? '') ? ' by the sleep pass (it learned this from your turns; Undo is at the orb)' : ''}.`
+      : pin ? `Owner pinned ${t.intent} to ${pin}.`
       : answer === 'apple' ? `${t.intent} is in the fast lane and this turn is light.`
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(state.exchange && continuesTopicOf(d.value.values) !== undefined ? { continuesTopic: continuesTopicOf(d.value.values) } : {}), schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
       { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
+  };
+}
+
+/** v6.8.8.2 F3: one typed decision per turn, shared. The pointing ask (senses/pointingAsk.ts) asks the routing decision
+ *  before it asks Ty "What are you asking about?"; the hybrid then reuses that same decision for the same turn, words and
+ *  facts instead of asking Apple twice. Keyed by turn id, text and the decision's inputs; the last few are kept. */
+export function sharedTurnRouter(route: TurnRouter, keep = 4): TurnRouter {
+  const memo = new Map<string, Promise<RouteDecision>>();
+  return (text, context, state) => {
+    if (!context.currentTurnId) return route(text, context, state);
+    const key = JSON.stringify([context.currentTurnId, text, state.appleReady, state.deskFact ?? '', state.hub?.fact ?? '', state.hub?.jobs ?? false, state.exchange ?? null]);
+    const hit = memo.get(key);
+    if (hit) return hit;
+    const p = route(text, context, state);
+    memo.set(key, p); p.catch(() => memo.delete(key));
+    while (memo.size > keep) memo.delete(memo.keys().next().value!);
+    return p;
   };
 }

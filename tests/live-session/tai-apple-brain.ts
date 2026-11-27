@@ -18,6 +18,8 @@ import { personaFor } from '../../src/utils/tai/persona';
 import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { TRANSPORT_ORDER, TRANSPORT_LABEL, DEFAULT_LOCAL_MODE } from '../../src/utils/tai/host';
+import { hybridLabel } from '../../src/utils/tai/brains/deepBrainNames';
+import { loadDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { newTaiSession, reduceTaiSession, transcriptLines, type TaiAssistantTurnV1, type TaiSessionEvent } from '../../src/utils/tai/sessionProtocol';
 import { loadTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -123,7 +125,7 @@ try {
 
 proves({ claim: ['v685.selector'], id: 'v685.m3.selector_order_labels_and_old_modes', evidence: 'production-behavior', sourceRef: 'host.ts TRANSPORT_ORDER/TRANSPORT_LABEL; voicePrefs mapping; sessionProtocol reduces old modes; transcript lines' }, () => {
   assert.deepEqual(TRANSPORT_ORDER, ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture']);   // v6.8.6 Gate B: MacGPT
-  assert.equal(TRANSPORT_LABEL['apple-intelligence'], 'Apple Intelligence · on-device'); assert.equal(TRANSPORT_LABEL['qwen-apple'], 'Qwen + Apple Intelligence'); assert.equal(TRANSPORT_LABEL['qwen-local'], 'Qwen + Apple voice (control)');
+  assert.equal(TRANSPORT_LABEL['apple-intelligence'], 'Apple Intelligence · on-device'); assert.equal(TRANSPORT_LABEL['qwen-apple'], hybridLabel(loadDeepBrain()), 'v6.8.8.2 Gate F (F4): the hybrid is named for the deep brain the setting names'); assert.equal(TRANSPORT_LABEL['qwen-local'], 'Qwen + Apple voice (control)');
   assert.equal(TRANSPORT_LABEL.fixture, 'Rehearsal (no audio)'); assert.equal(DEFAULT_LOCAL_MODE, 'qwen-apple');
   assert.equal(TRANSPORT_LABEL['apple-local'], 'Rehearsal · Apple voice, fixture dialogue', 'the fixture dialogue stays reachable, under Rehearsal');
   assert.ok(TRANSPORT_ORDER.indexOf('apple-intelligence') < TRANSPORT_ORDER.indexOf('qwen-local'), 'Apple Intelligence sits among the local options');

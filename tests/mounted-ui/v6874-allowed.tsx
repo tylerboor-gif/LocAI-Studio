@@ -7,6 +7,7 @@ import { act } from 'react';
 import { TaiAllowed, applyIdleWorkPref } from '../../src/components/TaiAllowed';
 import { setStandingTransportForTests, heavyIdleAllowed, resetStandingClientForTests, type StandingPrefs } from '../../src/utils/tai/standing/client';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
+import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { loadCloudPrefs, saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { deskSeeAllowed, setDeskSeeAllowed } from '../../src/utils/tai/senses/deskSense';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -70,13 +71,16 @@ await provesAsync({ ...C, id: 'v6874.g6.allowed_cloud_and_desk_bound_to_their_ow
   saveCloudPrefs({ appleCloud: true }); setDeskSeeAllowed(true);
   const m = await mount();
   try {
-    assert.equal(on(m.host, 'apple-cloud'), true); assert.equal(on(m.host, 'desk'), true);
-    await click(toggle(m.host, 'apple-cloud'));
-    assert.equal(loadCloudPrefs().appleCloud, false, 'saved in the existing cloud settings'); assert.equal(on(m.host, 'apple-cloud'), false);
+    // v6.8.8.2 B9 (Ty, 11-25): one control for Apple's private cloud (Deep brain). This row says where it is and what it is
+    // set to, and follows it; it switches nothing itself.
+    const pointer = () => m.host.querySelector('[data-tai-allowed-pointer="apple-cloud"]')?.textContent;
+    assert.equal(toggle(m.host, 'apple-cloud'), null, 'no second switch'); assert.equal(pointer(), 'Deep brain · Private cloud'); assert.equal(on(m.host, 'desk'), true);
+    await act(async () => { saveDeepBrain('qwen'); await settle(20); });   // changed in Deep brain: the row follows
+    assert.equal(pointer(), 'Deep brain · Qwen'); assert.equal(loadCloudPrefs().appleCloud, false, 'and the Apple Cloud consent with it');
     await click(toggle(m.host, 'desk'));
     assert.equal(deskSeeAllowed(), false, 'saved in the existing desk setting'); assert.equal(on(m.host, 'desk'), false);
-    await act(async () => { saveCloudPrefs({ appleCloud: true }); setDeskSeeAllowed(true); await settle(20); });   // changed elsewhere: the row follows
-    assert.equal(on(m.host, 'apple-cloud'), true); assert.equal(on(m.host, 'desk'), true);
+    await act(async () => { saveDeepBrain('pcc'); setDeskSeeAllowed(true); await settle(20); });   // changed elsewhere: the rows follow
+    assert.equal(pointer(), 'Deep brain · Private cloud'); assert.equal(on(m.host, 'desk'), true);
   } finally { await m.unmount(); }
 });
 

@@ -169,7 +169,7 @@ const lookRows = (R: ReturnType<typeof rig>) => R.seen.records.filter(r => r.eve
 const scanDecision = (_t: string, f: string | undefined) => ({ ...NONE, needs_desk_look: f ? 'scan' : 'none' });
 
 proves({ ...C, id: 'v6881.c3.the_router_is_version_4_and_the_desk_field_gained_scan', sourceRef: 'router/intents.ts ROUTER_VERSION, DESK_LOOK_FIELD, deskLookOf' }, () => {
-  assert.equal(ROUTER_VERSION, 4);
+  assert.ok(ROUTER_VERSION >= 4, 'v6.8.8.2 moved it to 5 (the request field)');
   assert.deepEqual([...DESK_LOOK_FIELD.choices], ['none', 'object', 'desk', 'scan']);
   assert.equal(deskLookOf({ needs_desk_look: 'scan' }), 'scan');
   for (const v of ['object', 'desk', 'none']) assert.equal(deskLookOf({ needs_desk_look: v }), v);

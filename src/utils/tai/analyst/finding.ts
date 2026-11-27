@@ -10,7 +10,8 @@ import type { PacketField } from '../../modelDiscovery';
 
 export type FindingSubject = 'cleanup' | 'model-packet';
 export type FindingKind = 'issue-addressed' | 'housekeeping' | 'job-follow-up' | 'packet';
-export type FindingState = 'open' | 'dismissed' | 'acted';
+/** v6.8.8.2 Gate E2: `snoozed` ("Later" in the Mini TIA drawer) comes back open at the next conversation. */
+export type FindingState = 'open' | 'dismissed' | 'acted' | 'snoozed';
 /** What Ty can do with a finding. Each is a plain button on Today; none starts a job or writes to GitHub. */
 export type FindingAction = 'dismiss' | 'open-in-work-queue' | 'file-as-ticket' | 'make-draft-job';
 export type EvidenceKind = 'issue' | 'commit' | 'job' | 'web';

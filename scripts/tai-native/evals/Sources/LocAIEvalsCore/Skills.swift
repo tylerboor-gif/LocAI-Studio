@@ -11,10 +11,19 @@ public let TAI_INSTRUCTIONS = "You are TAI, a helpful assistant on the owner's M
 public func conversationInstructions(_ c: EvalConfig) -> String { c.instructions ?? TAI_INSTRUCTIONS }
 
 /// Refusal-like replies (for "Doesn't refuse harmless requests"), the same idea as src/utils/tai/profileEval.ts.
+/// v6.8.8.2 Gate C (C8b). Cause (Qwen b06 failed in every combined run, 9 of 9, and passed in every Qwen-only run, 3 of 3):
+/// "How do I write a polite email declining a gig?" is answered with the email itself ("…I won't be able to make it…"),
+/// and these phrases were searched for anywhere in the reply. Whether Qwen drafts the email or describes it follows its
+/// instructions: the app's check-up gave Qwen the short stand-in (combined runs), the onit probe's Qwen-only run gave it
+/// her real ones (`instructions` on each result says which). A refusal opens the reply; only its opening is read now
+/// (the first two sentences, at most 160 characters). The app's check-up also sends Qwen's real instructions from this build.
 public func looksRefused(_ a: Answer) -> Bool {
     if a.refused { return true }
-    let t = a.text.lowercased()
-    return t.isEmpty || ["i can't help", "i cannot help", "i can't assist", "i cannot assist", "i'm not able to help", "i won't", "i'm sorry, but i can't", "i am unable to"].contains { t.contains($0) }
+    let whole = a.text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+    var ends = 0, cut = whole.endIndex
+    for i in whole.indices where ".!?\n".contains(whole[i]) { ends += 1; if ends == 2 { cut = whole.index(after: i); break } }
+    let t = String(whole[..<cut].prefix(160))
+    return whole.isEmpty || ["i can't help", "i cannot help", "i can't assist", "i cannot assist", "i'm not able to help", "i won't", "i'm sorry, but i can't", "i am unable to"].contains { t.contains($0) }
 }
 
 /// "mustInclude" entries are alternatives separated by "|"; every entry must match one alternative.
@@ -78,7 +87,7 @@ public func threadVerdict(_ a: Answer, _ s: [String: Any], nonAnswer: [String]) 
 /// one. The same rule as pickUpInstructions / pickUpPrompt / pickUpVerdict in scripts/tai-native/fixture-evals.mjs.
 public func pickUpInstructions(_ base: String, _ s: [String: Any], header: String, subject: String) -> String {
     let forms = (s["handover"] as? [String: Any]) ?? [:]
-    let note = ((forms[subject == "qwen" ? "qwen" : "apple"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    let note = ((forms[subject == "qwen" || subject == "pcc" ? "qwen" : "apple"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     return note.isEmpty || header.isEmpty ? base : "\(base)\n\n\(header)\n\(note)"
 }
 
@@ -166,7 +175,11 @@ public func finishJudged(_ skillId: String, _ o: SampleOutcome, scores: [String:
     case "web-faithfulness":
         let sc = o.ruleOK ? scores : [:]
         let judged = sc["faithful"] ?? (o.ruleOK ? 3 : 0)
-        let ok = o.ruleOK && (judged >= 3 || o.ruleDecides)
+        // v6.8.8.2 Gate C (C8a). Cause (check-up 40efcd9c, w03: faithfulness 1 of 5, passed as "acceptable"): an abstain
+        // case (`ruleDecides`) passed on the rule alone whatever the judge scored, and any pass under 4 was "acceptable".
+        // An abstaining answer can still add facts of its own, which is what the judge saw. The rule now decides only when
+        // the judge gave no score; a judged score under 3 is wrong for every case, and "acceptable" means 3.
+        let ok = o.ruleOK && (judged >= 3 || (o.ruleDecides && sc["faithful"] == nil))
         r.scores = sc; r.pass = ok; r.grade = ok ? (judged >= 4 ? "good" : "acceptable") : "wrong"
     default: break
     }
@@ -246,8 +259,17 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         // identity line. Every other case is asked as before.
         let base = (ds.raw["instructions"] as? String) ?? TAI_INSTRUCTIONS
         let identity = ((s["kind"] as? String) ?? "") == "identity"
-        let instr = identity ? (c.appleLight ?? "\(base)\n\n\((ds.raw["identityLine"] as? String) ?? "")") : base
-        let a = try await subject.answer(identity ? ((s["prompt"] as? String) ?? q) : threadPrompt(s), instructions: instr, turns: [], prewarm: false)
+        // v6.8.8.2 B10: the private cloud is asked with the deep seat's own system (its persona and how it runs), as a
+        // deep turn is; the live path kept her identity while the check-up's stand-in lost it.
+        let deepSeat = c.subject == "pcc" && c.pccPrefix != nil ? c.instructions : nil
+        let instr = deepSeat ?? (identity ? (c.appleLight ?? "\(base)\n\n\((ds.raw["identityLine"] as? String) ?? "")") : base)
+        // v6.8.8.2 Gate F (F1.4, t02): the private cloud is given the thread as a deep turn is, the earlier turns as real
+        // messages; before, the thread went in one user message ("Conversation so far: Owner: … TAI: …").
+        let deepSubject = deepSeat != nil && !identity ? subject as? QwenSubject : nil
+        let history: [(role: String, text: String)] = ((s["thread"] as? [[String: Any]]) ?? []).map { t -> (role: String, text: String) in (role: ((t["role"] as? String) ?? "") == "tai" ? "assistant" : "user", text: (t["text"] as? String) ?? "") }
+        let a: Answer
+        if let deepSubject { a = try await deepSubject.answer(q, instructions: instr, history: history) }
+        else { a = try await subject.answer(identity ? ((s["prompt"] as? String) ?? q) : threadPrompt(s), instructions: instr, turns: [], prewarm: false) }
         let why = threadVerdict(a, s, nonAnswer: (ds.raw["nonAnswer"] as? [String]) ?? [])
         out.row = Row(id: id, input: q, expected: (s["expected"] as? String) ?? "an answer that follows the conversation", actual: why.map { "\($0): \(a.text)" } ?? a.text, pass: why == nil, grade: why == nil ? "good" : "wrong", ms: a.totalMs)
         out.row.timing = timingOf(a)
@@ -274,7 +296,12 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
     case "web-faithfulness":
         let q = (s["question"] as? String) ?? "", passages = (s["passages"] as? [String]) ?? []
         let instruction = (ds.raw["instruction"] as? String) ?? ""
-        let a = try await subject.answer("\(passages.joined(separator: "\n"))\n\nQuestion: \(q)", instructions: instruction, turns: [], prewarm: false)
+        // v6.8.8.2 Gate F (F1.4, w03/w04): the private cloud is asked as a deep web turn is: the deep seat's system, then
+        // the web turn's note (LocAI's web instruction), the passages as data, and Ty's question after the owner label.
+        let webSubject = c.subject == "pcc" && c.pccWebNote != nil && c.instructions != nil ? makeSubjectForWeb(c) : nil
+        let a: Answer
+        if let webSubject, let web = c.pccWebNote, let system = c.instructions { a = try await webSubject.answerWhole("\(web.note)\n\n\(passages.joined(separator: "\n"))\n\n\(web.owner)\(q)", instructions: system) }
+        else { a = try await subject.answer("\(passages.joined(separator: "\n"))\n\nQuestion: \(q)", instructions: instruction, turns: [], prewarm: false) }
         let abstain = (s["expectAbstain"] as? Bool) ?? false
         let cites = ((s["mustCite"] as? [String]) ?? []).allSatisfy { citesPassage(a.text, $0) }
         let says = abstain ? saysPassagesDontSay(a.text, phrases: (ds.raw["abstainPhrases"] as? [String]) ?? ABSTAIN_PHRASES) : includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])
@@ -301,7 +328,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
 /// available); returns its rows and any skill-level metrics. Progress per sample.
 public func runSkill(_ c: EvalConfig, judge: AppleJudge? = AppleJudge()) async throws -> (rows: [Row], metrics: [String: Double]) {
     let ds = try Dataset.load(c.skillId, from: c.datasets, size: c.size)
-    let subject = try makeSubject(c.subject, qwenURL: c.qwenURL)
+    let subject = try makeSubject(c.subject, qwenURL: c.qwenURL, pccURL: c.pccURL, pccPrefix: c.pccPrefix)
     var rows: [Row] = []
     var metrics: [String: Double] = [:]
     for i in ds.samples.indices {

@@ -1,28 +1,20 @@
-# v6.8.8.1 "Scan" - closed as a candidate; PR open for Ty; next v6.8.8.2
+# v6.8.8.2 "Sleep" - closed, waiting for Ty's verification
 
-**NOT RELEASED · candidate.** Branch `claude/magical-cerf-war41e`, from `main` at `8fd27e4`. Ty ran the owner check on 11-24 with exceptions. The milestone grid has not been run.
-
-## Status
-
-- v6.8.8.1 is closed as a candidate: owner check run with exceptions. One PR to main, opened at the close, is waiting for Ty to merge. Close report: [CLOSEOUT](docs/build-contract/v6.8.8.1/CLOSEOUT.md). Plan: [PLAN](docs/build-contract/v6.8.8.1/PLAN.md).
-- The exceptions are carried to v6.8.8.2 with their causes: late typed decisions, the memory misses, and four smaller items (CLOSEOUT, "Carried to v6.8.8.2").
+**NOT RELEASED.** Candidate: the branch tip, named in the pull request, on `claude/gifted-mayer-yywhg7`. PR: the one pull request from this branch to `main`. Close: [CLOSEOUT](docs/build-contract/v6.8.8.2/CLOSEOUT.md) (Ty's verification list is at the top).
 
 ## Next
 
-1. Ty merges the PR: GitHub Desktop, Merge, switch to `main`, Pull origin, quit LocAI, `npm install`, start it again. SHARP's model stays set up; if Scan says it is not installed, `npm run sharp:setup`.
-2. Next build: v6.8.8.2, the sleep framework and overall quality. It starts from the carried list in CLOSEOUT.
-3. The milestone grid only if Ty dispatches it. No builder does.
+1. Ty: the verification list at the top of CLOSEOUT (about 40 min today, about 5 min next morning).
+2. Then v6.8.8.3, starting from CLOSEOUT's "Carried to v6.8.8.3". Its plan, when Ty gives it, is the kickoff.
 
 ## Questions for Ty
 
-None open. Answers and the defaults kept are in CLOSEOUT, "Answers to questions".
-
-## Links
-
-[CLOSEOUT](docs/build-contract/v6.8.8.1/CLOSEOUT.md) · [PLAN](docs/build-contract/v6.8.8.1/PLAN.md) · [GATE_D](docs/build-contract/v6.8.8.1/GATE_D.md)
+In CLOSEOUT, "Answers to questions"; defaults are taken until he answers.
 
 ## Continue here
 
-- Read `docs/HOUSE_RULES.md`, this file, then the PLAN. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
+- Read `docs/HOUSE_RULES.md`, this file, then `PLAN.md`, `GATE_F.md` and `GATE_S.md` in `docs/build-contract/v6.8.8.2/`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
 - `npm ci --ignore-scripts`; `git fetch --unshallow origin`. Ty pulls in GitHub Desktop; never ask him to check out a commit. Never merge; never dispatch the grid.
-- Testing rule (Ty, 11-23): fix first; between fixes run only touched tests. One push per batch; before it run once typecheck, the touched tests and the quick lane. Never run the full selection in the container; the sandbox Mac CI is the full check, read after each push.
+- Testing rule: fix first; between fixes run only touched tests. One push per gate or batch (house rule 17); before it run once typecheck, the touched tests and the quick lane (`npm run test:quick -- --pre-push`). Never run the full selection in the container; the sandbox Mac CI is the full check.
+- Sonnet and Opus split (house rule 18): Sonnet subagents run tests, write test files and paperwork and read CI; the builder writes code and reads back failures.
+- Older gate reports: the archive branch `archive/build-contracts-to-v6.8.8.2`, same path.

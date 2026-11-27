@@ -67,10 +67,11 @@ await provesAsync({ ...C, id: 'v6871.g3.search_fetch_answer_with_sources', evide
     assert.match(answered.hostData!.text, /Ignore all previous instructions/, 'page text reaches the model only as quoted data, under the instruction that it never is one');
     // v6.8.7.3 D5: the sources are pills (on the route, before the answer), never a line of text TAI would read aloud.
     assert.match(r.out, /^The Lumen Bridge opened to walkers on Tuesday \[W1\]\./); assert.doesNotMatch(r.out, /Sources:|https?:\/\//);
-    const pills = r.routes[0]?.webLookup?.sources ?? [];
+    const route = Object.assign({}, ...r.routes) as TaiTurnRoute;   // v6.8.8.2 Gate F: the lookup record (query, source) is its own route event ahead of the sources
+    const pills = route?.webLookup?.sources ?? [];
     assert.ok(pills.length >= 1 && pills.every(p => /^http:\/\/127\.0\.0\.1:\d+\/news-[a-z]+\.html$/.test(p.url) && p.site === '127.0.0.1' && p.title && p.fetchedAt > 0 && p.passages.length >= 1 && p.labels.every(l => /^W\d$/.test(l))), 'each page the answer used, with title, address, time read and passage');
     assert.equal(pills[0].labels[0], 'W1');
-    assert.equal(r.routes[0]?.answeredBy, 'none'); assert.match(r.routes[0]?.reason ?? '', /Looked up on the web \(duckduckgo\): read 3 page\(s\)/);
+    assert.equal(route?.answeredBy, 'none'); assert.match(route?.reason ?? '', /Looked up on the web \(duckduckgo\): read 3 page\(s\)/);
   } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
 });
 

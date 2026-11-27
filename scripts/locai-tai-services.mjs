@@ -33,7 +33,8 @@ import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { createStandingService } from './tai-standing/service.mjs';
 import { createPocketService, isPocketVoiceId } from './locai-pocket-service.mjs';
-import { createNativeServices } from './tai-native/services.mjs';
+import { createPccService } from './locai-pcc-service.mjs';
+import { createNativeServices, lookReadyFor } from './tai-native/services.mjs';
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
@@ -41,6 +42,7 @@ import { createEvalsService } from './tai-native/evals.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue } from './tai-store/noticer.mjs';
+import { createSleepService, sleepDirFor } from './tai-store/sleep.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -169,11 +171,14 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const voicePath = pathSetting === 'legacy' ? 'legacy' : pathSetting === 'broker' ? 'broker' : fixture || platform !== 'darwin' ? 'legacy' : 'broker';
   // Tests only: fixture-twin behaviours (the supervisor passes them to the fixture broker alone, never to a native app).
   const fixtureBehave = String(envValue('LOCAI_TAI_NATIVE_FIXTURE_BEHAVE') ?? '').replace(/[^a-z0-9,-]/g, '');
-  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink: qwen?.vision ?? null, ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
+  /* v6.8.8.2 R1: a look is gated on the brain that receives the picture (lookReadyFor); the slot stays the Qwen
+     service's (its worker need not be running to hold, confirm or hand over a picture). `pcc` is read at call time. */
+  const lookSink = qwen?.vision ? { ...qwen.vision, ready: (brain) => lookReadyFor(brain, { qwenReady: () => qwen.vision.ready(), pccStatus: () => pcc.status() }) } : null;
+  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink, ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
   /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));
-  const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: telemetryDir(), selfRoot }));
+  const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: telemetryDir(), selfRoot, routerExtras: () => sleep?.routerExtras?.() ?? {} }));   // v6.8.8.2 D4/D7
   // v6.8.7.2 D5: TAI's check-ups. Apple's Evaluations through the LocAIEvals package on a Mac; the twin elsewhere and in
   // tests. A live voice session (not ambient listening) makes a running check-up yield, and none starts during one.
   let voiceLive = false;
@@ -243,7 +248,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const g = guardRequest(req, { mutating: !isGet }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (p === 'notice-status') { json(200, noticeQueue().status()); return true; }
     const { body, error } = await readBoundedJson(req, 2 * 1024 * 1024); if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
-    if (p === 'session-active') { noticeQueue().setActive(body?.active === true); json(200, noticeQueue().status()); return true; }
+    if (p === 'session-active') { noticeQueue().setActive(body?.active === true); if (body?.active === true) sleep?.conversationStarted(); else sleep?.conversationActivity(); json(200, noticeQueue().status()); return true; }
     if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
     const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true })) : [];
     if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
@@ -256,6 +261,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS, TAI's voice (LOCAI_POCKET_FIXTURE=1 in tests). v6.8.6.6 Gate 5d: Qwen3-TTS is
      removed; what remains of its service is the fallback log (locai-speech-fallbacks.mjs). */
+  /* v6.8.8.2 Gate A: Apple's private cloud through macOS 27's `fm serve` (supervised; started by the launcher on macOS).
+     Apple's quota state is read through LocAI Senses just after each call, for the usage log. */
+  const pcc = createPccService({ selfRoot, envValue, platform, log, ...(envValue('LOCAI_TAI_PCC_DIR') ? { dir: envValue('LOCAI_TAI_PCC_DIR') } : {}),
+    takeImage: (ref, sha256) => qwen?.vision?.take?.(ref, sha256) ?? { error: 'image-expired' },   // v6.8.8.2 B6
+    readQuota: async () => { await native.ready('senses'); return (await native.supervisor.invoke('senses', 'privateCloud', 'quota', {}, { deadlineMs: 4000 })).result; } });
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createSpeechFallbackLog({ now });
   /* v6.8.7.4 Gates 5–6: TAI's standing layer (the Mac sense, the memory governor, quitting an app; the heartbeat's state).
@@ -264,6 +274,20 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     try { const q = qwen?.pid?.(); if (Number.isInteger(q)) out.push(q); } catch { /* none */ } return out; };
   const standing = createStandingService({ prefsDir: envValue('LOCAI_TAI_PREFERENCES_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-standing-')) : appearanceDirFor(selfRoot)),
     health, pocket, guardRequest, readBoundedJson, ownPids: standingPids, platform, now });
+  /* v6.8.8.2 Gate D: the sleep pass. It yields to any conversation (voice, or a typed session the memory observer reports)
+     and waits only under critical memory pressure (the governor holds 'apple' work only then). Idle work off, or Ty's
+     Pause in Health, keeps it stopped. AFM screens with the noticer's own typed decide. Not in fixture mode. */
+  const sleep = native.mode === 'fixture' && !envValue('LOCAI_TAI_SLEEP_DIR') ? null : createSleepService({ dir: envValue('LOCAI_TAI_SLEEP_DIR') || sleepDirFor(selfRoot), memory: memoryStore, now, log,
+    turns: () => telemetryStore().turns({ limit: 1000 }), decide: (...a) => noticeDecide(...a),
+    conversationLive: () => voiceLive || noticeQueue().status().active === true, critical: () => standing.governor.heldNow('apple'),
+    idleWork: () => standing.prefs.load().idleWork !== false, autoTick: envValue('LOCAI_TAI_SLEEP_TICK') !== 'off',
+    // v6.8.8.2 D5–D7: pins (owner pins win), and the routing set the replay guards with (never a source of lessons).
+    rules: () => telemetryStore().rules({ changes: false }), setPin: (intent, pin, reason) => telemetryStore().setPin(intent, pin, reason, 'sleep'),
+    routingSet: () => { try { return JSON.parse(readFileSync(join(selfRoot, 'scripts', 'tai-native', 'evals', 'datasets', 'routing-accuracy.json'), 'utf8')); } catch { return null; } },
+    /* v6.8.8.2 Gate S (S3): Apple's private cloud writes while she sleeps (fm serve's own client, purpose `sleep`), when it
+       is running and Apple's quota is below the limit; the sleep pass counts its calls (PCC_CALLS_PER_NIGHT). */
+    pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false; }, quota: () => pcc.readAppleQuota(),
+      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }) } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });
@@ -591,7 +615,28 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const deadline = appleAllowed ? (job.at ?? dueAt) + f.firstAudioMs : dueAt + bound;
     const startReceipt = () => noteReceipt(job, { purpose: 'live', ...(reused ? { prefetched: true } : {}), dueAtMs: job.info?.receipt ? dueAt - job.info.receipt.enqueuedAt : null, deadlineMs: bound, firstOfReply, ...(!firstOfReply ? { replyHeardBefore: heardInQwen } : {}), whenNotReady: f.whenNotReady });
     startReceipt(); setTimeout(startReceipt, 0);   // the receipt exists once the job's plan resolved (one tick for a fresh job)
-    while (!job.chunks.length && !job.done) { const left = deadline - now(); if (left <= 0 || !(await waitFor(left))) break; }
+    /* v6.8.8.2 Gate C (C5). Cause (Ty's 11-24 Pocket receipt: the first reply fell back to the Apple voice, "queued 1.5 s",
+       slowPhase waiting-for-worker): the limit is counted from the job's start, and at a session start the Pocket worker is
+       busy with the acknowledgment lines' warm-up (ackWarmLoop), which yields to a reply only at its next audio chunk
+       (cancelGranularity "chunk"), the slowest chunk being the first after a load. So the first reply's first sentence
+       could spend its whole limit queued behind LocAI's own background work. For the session's first reply only, the
+       limit now counts from when the worker takes the sentence, while it waits in the queue, never beyond the first
+       reply's warm wait (FIRST_REPLY_WARM_WAIT_MS from when it was due). Later sentences keep the limit as it was. */
+    const firstOfSession = isPocket && appleAllowed && firstOfReply && sessionFirstReply?.rid === rid;
+    const limitAt = () => {
+      if (!firstOfSession) return deadline;
+      const r = job.info?.receipt, cap = dueAt + FIRST_REPLY_WARM_WAIT_MS;
+      if (r?.outcome === 'queued') return Math.max(deadline, Math.min(cap, now() + f.firstAudioMs));
+      if (Number.isFinite(r?.dispatchedAt)) return Math.max(deadline, Math.min(cap, r.dispatchedAt + f.firstAudioMs));
+      return deadline;
+    };
+    while (!job.chunks.length && !job.done) {
+      const left = limitAt() - now();
+      if (left <= 0) break;
+      const woke = await waitFor(firstOfSession ? Math.min(left, 100) : left);   // the first reply re-reads the queue every 100 ms
+      if (!woke && !firstOfSession) break;
+    }
+    if (firstOfSession && job.info?.receipt?.queueWaitMs > 0) noteReceipt(job, { firstReplyQueuedMs: job.info.receipt.queueWaitMs, deadlineFrom: 'worker-start' });
     if (job.ac.signal.aborted) return;
     if (!job.chunks.length) {
       if (job.error && job.error.code === 'cancelled') return;
@@ -840,7 +885,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
       // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
       const ambientStart = verb === 'start' && !!fields.ambient;
-      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); }
+      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); sleep?.conversationStarted(); }
       if (verb === 'stop') voiceLive = false;   // a live session's capture is never stopped by an ambient consent ending
       if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }   // LocAI Voice resets its barge-in counters at each capture
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
@@ -1017,8 +1062,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
+    if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
     if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
+    if (url.pathname.startsWith('/tai/sleep/')) { if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.' }); return true; } return sleep.handle(url, req, json); }
     // v6.8.7.2 D4/D10: one live hardware sample for the Health tab while it is visible (read when asked; not stored).
     if (url.pathname === '/tai/insights/health') {
       const g = guardRequest(req); if (!g.ok) { json(g.code, { error: g.error }); return true; }
@@ -1094,5 +1141,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

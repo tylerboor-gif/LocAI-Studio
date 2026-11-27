@@ -572,4 +572,33 @@ await provesAsync({ claim: undefined as never, id: 'v688.a7.the_decision_says_wh
   } finally { setNativeTransportForTests(null); }
 });
 
+/* v6.8.8.2 R3 (Ty's tai-mwwohvkt u4 "Steel", u5 "mention Th name"): her reply heard back whose final arrives after her NEXT
+   reply started is judged against the reply it overlaps, by its sound, and never interrupts the reply now playing. */
+await provesAsync({ claim: undefined as never, id: 'v6882.r3.an_echo_of_her_previous_reply_is_dropped_after_her_next_one_starts', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts pastHeard / judgeHer (every recent reply) → dropEcho; playback.started keeps the reply that was playing' }, async () => {
+  const STEELERS = 'The Steelers next play the Denver Broncos on Friday, November 27 at 3:00 PM ET.';
+  const c = await session({ micAt: 1_763_837_520_000, startAt: 0, endAt: 0 });
+  await exchange(c, 'apple-u1', 'When do the Steelers play next?', [5_000, 7_500], STEELERS, 10_000, 15_000);
+  // r2 starts playing and keeps playing; the echo of r1 (audio inside r1's playback) is finalised only now.
+  voice = { ...voice!, startAt: 18_000, endAt: 24_000 }; endPlayback = false; answers.push('You mentioned Ty as your name, boss.');
+  hearSound('apple-u2', 'What is my name?', [16_000, 17_200]);
+  await until(() => playing.size === 1 && replies(c).length === 2 && replies(c)[1]!.playbackStartedAt != null, 'r2 is playing');
+  const cmdsBefore = commands.length, recordsBefore = records.length;
+  skew += 5000;
+  hearSound('apple-u3', 'the Steelers next play the Denver Broncos on Friday', [10_400, 14_200]);
+  await sleep(80);
+  assert.equal(asked.length, 2, 'not answered'); assert.ok(!users(c).some(u => u.id === 'apple-u3'), 'not shown as his turn');
+  assert.equal(records.length - recordsBefore, 1); assert.equal(records.at(-1)!.kind, 'echo-dropped');
+  assert.ok(['sound', 'sound-tail'].includes(String(records.at(-1)!.rule)), String(records.at(-1)!.rule));
+  const after = commands.slice(cmdsBefore).map(x => String(x.cmd));
+  assert.ok(!after.includes('interrupt') && !after.includes('speak'), `r2 is not interrupted: ${after.join(',')}`);
+  assert.notEqual(replies(c)[1]!.delivery, 'interrupted');
+  // His own words after both replies (sound after hers ended) stay his.
+  endPlayback = true; for (const id of [...playing]) endUtterance(id, 'You mentioned Ty as your name, boss.');
+  await until(() => replies(c)[1]!.delivery === 'heard', 'r2 played');
+  answers.push('Okay.');
+  hearSound('apple-u4', 'Steelers tickets for that game?', [26_000, 27_500]);
+  await until(() => asked.length === 3, 'his turn answered');
+  await c.stop();
+});
+
 finishEvidenceSuite('v688 Gate A item 7: turn-taking');

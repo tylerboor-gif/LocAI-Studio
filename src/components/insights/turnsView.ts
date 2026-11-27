@@ -5,7 +5,17 @@ import type { ModelSawRecord } from '../../utils/knowing/modelSaw';
 import type { ContextManifest } from '../../utils/tai/sessionProtocol';
 
 export const WHO_LABEL: Record<string, string> = { apple: 'Apple', qwen: 'Qwen', 'apple-then-qwen': 'Apple then Qwen', cloud: 'TAI Cloud', none: 'Rules only' };
-export const whoLabel = (r: TaiTurnRecord) => WHO_LABEL[r.answeredBy] ?? 'Not recorded';
+/** v6.8.8.2 Gate B (B6): a deep turn names who sat in the deep seat: the private cloud, or Qwen. */
+const deepOf = (r: TaiTurnRecord) => (r.route as { deepBrain?: 'pcc' | 'qwen' | 'apple' } | null | undefined)?.deepBrain;
+export const whoLabel = (r: TaiTurnRecord) => {
+  const deep = deepOf(r);
+  // v6.8.8.2 B7: Apple on device answering in the deep seat (the private cloud's fallback, or a picture it looked at).
+  if (deep === 'apple' && r.answeredBy === 'qwen') return 'Apple on device (deep seat)';
+  if (deep === 'apple' && r.answeredBy === 'apple-then-qwen') return 'Apple, then Apple on device (deep seat)';
+  if (deep === 'pcc' && r.answeredBy === 'qwen') return 'Private cloud';
+  if (deep === 'pcc' && r.answeredBy === 'apple-then-qwen') return 'Apple then private cloud';
+  return WHO_LABEL[r.answeredBy] ?? 'Not recorded';
+};
 const TIER_LABEL: Record<string, string> = { rules: 'Rules', 'apple-model': "Apple's decision", 'keyword-fallback': 'Keyword fallback' };
 export const WEB_LABEL = 'Looked up on the web';
 
@@ -57,13 +67,14 @@ export const seconds = (ms: number | null) => (ms == null ? 'not recorded' : ms 
 export const MODE_LABEL: Record<string, string> = { 'qwen-apple': "Qwen with Apple's help", 'qwen-local': 'Qwen on its own', 'apple-local': 'Apple on its own', 'apple-intelligence': 'Apple on its own', text: 'Typed chat', 'qwen-text': 'Qwen, typed', macgpt: 'TAI Cloud', 'xai-realtime': 'Cloud voice', 'gemini-live-free': 'Cloud voice', 'gemini-live-paid': 'Cloud voice', fixture: 'Test voice' };
 export const modeLabel = (m: string) => MODE_LABEL[m] ?? m;
 
-export type ModelFilter = 'all' | 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud';
+export type ModelFilter = 'all' | 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'private-cloud';
 export type RouteFilter = 'all' | 'rules' | 'apple-model' | 'keyword-fallback' | 'web';
 export interface TurnFilters { model: ModelFilter; route: RouteFilter; slow: boolean; reasked: boolean; rated: boolean; sources: boolean }
 export const NO_FILTERS: TurnFilters = { model: 'all', route: 'all', slow: false, reasked: false, rated: false, sources: false };
 export function filterTurns(turns: TaiTurnRecord[], f: TurnFilters, isSlow: (r: TaiTurnRecord) => boolean, ratingOf: (r: TaiTurnRecord) => number | null): TaiTurnRecord[] {
   return turns.filter(r =>
-    (f.model === 'all' || r.answeredBy === f.model)
+    (f.model === 'all' || (f.model === 'private-cloud' ? deepOf(r) === 'pcc' && (r.answeredBy === 'qwen' || r.answeredBy === 'apple-then-qwen')
+      : f.model === 'qwen' || f.model === 'apple-then-qwen' ? r.answeredBy === f.model && deepOf(r) !== 'pcc' : r.answeredBy === f.model))
     && (f.route === 'all' || (f.route === 'web' ? usedWeb(r) : !usedWeb(r) && r.route?.tier === f.route))
     && (!f.slow || isSlow(r)) && (!f.reasked || r.outcome?.reaskedWithin30s === true)
     && (!f.rated || ratingOf(r) != null) && (!f.sources || usedWeb(r)));

@@ -342,6 +342,16 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6881-recheck.ts',           // v6.8.8.1 re-check: the 3D copy lands on its photo (shapeFit), the Mini ring's box morph, pinned tickers, the optional-package plugin, the scan's in-mask and trimmed numbers
   'tests/mounted-ui/v6881-gate-d-tickers.tsx',     // v6.8.8.1 Gate D: the three tickers mounted on the stage's state (keys, hands, pointing zones, shelf), and no Flip on a 3D copy's panel
   'tests/mounted-ui/v6881-recheck-ui.tsx',         // v6.8.8.1 re-check: the 3D copy's boundary (renders nothing, says why once) and the Desk Lab's Pin the controls switch
+  'tests/live-session/v6882-gate-a.ts',            // v6.8.8.2 Gate A: fm serve lines, Private cloud today, the shortcut lane's usage note
+  'tests/live-session/v6882-gate-b.ts',            // v6.8.8.2 Gate B: the private cloud in the deep seat, each fallback, no speculative call, Qwen on demand, MacGPT kept out
+  'tests/live-session/v6882-gate-c.ts',            // v6.8.8.2 Gate C: a late decision waited for, today's date everywhere, host text never history, bracketed asides caught, promises recorded not rewritten
+  'tests/live-session/v6882-verify-fixes.ts',      // v6.8.8.2 verification fixes R1–R7 (looks with Qwen stopped, Ask TIA, camera reader, offer answers, late join, bridge)
+  'tests/live-session/v6882-gate-d-learn.ts',      // v6.8.8.2 Gate D (D4–D7) page side: recall and note fit, lessons in the decision, deep pin, learned-change wording
+  'tests/live-session/v6882-gate-e-ask.ts',        // v6.8.8.2 Gate E (E2–E4) ask side: router v6 save, what's waiting opens the popover and says the label, Save this (typed read, governed dispatch, never "Saved" unless it ran), conversation as Markdown
+  'tests/live-session/v6882-after-b.ts',           // v6.8.8.2 after Gate B: echo, lost beginnings, router v5, hold, pointing ask, bridge line, picture on Apple, retired shortcut
+  'tests/mounted-ui/v6882-gate-e-delivery.tsx',    // v6.8.8.2 Gates D and E (page): the open-items pill, the Mini TIA drawer and ribbon, Later, the sleep pass's Undo, Health's Sleep line
+  'tests/mounted-ui/v6882-ui-notes.tsx',          // v6.8.8.2 Gate E UI notes U2-U5: the bubble opens the composer conversation, the ideas neuron bus, the hybrid card's deep seat, theme tokens
+  'tests/live-session/v6882-gate-f.ts',            // v6.8.8.2 Gate F: router v7 continues_topic and his yes to her offer, a line never said twice, her closing words heard back, a device named by sound and an empty frame taken again, the deep brain named as what sat in it
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

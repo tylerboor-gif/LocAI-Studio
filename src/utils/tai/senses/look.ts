@@ -23,7 +23,10 @@ import { dispatchCapability } from '../capabilities/dispatch';
 import { CAMERA_LOOK_PURPOSE } from '../cameraPolicy';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiSessionMode } from '../sessionProtocol';
 
-export type LookSource = 'camera' | 'screen';
+/** v6.8.8.2 R2: `given` is a picture Ty handed her (dropped or chosen with "+", then "Ask TIA"); nothing is captured. */
+export type LookSource = 'camera' | 'screen' | 'given';
+/** A source LocAI captures from (camera or screen); a given picture is never captured. */
+export type CaptureSource = Exclude<LookSource, 'given'>;
 /** v6.8.6.6 — what the owner asked TAI to look AT. A desk look is a camera look of the owner's desk ("TAI, look at my
  *  desk", "what's on my desk?"): Desk View first, else the owner's preferred desk camera; it has its own visual state. */
 export type LookSubject = 'desk' | null;
@@ -86,7 +89,7 @@ export async function ensureVisionReady(): Promise<VisionCheck> {
  *  treats the turn as the look it is; the responder that runs the look takes the order (once) and asks the model the
  *  ORIGINAL question. It expires unused after 15 s and is replaced by a newer one. It grants nothing: the look runs
  *  through directLook with the turn's own origin, permissions and camera rules. */
-export interface LookOrder { forText: string; source: LookSource; subject: LookSubject; question: string }
+export interface LookOrder { forText: string; source: CaptureSource; subject: LookSubject; question: string }
 const LOOK_ORDER_TTL_MS = 15_000;
 let order: (LookOrder & { until: number }) | null = null;
 export function orderLook(o: LookOrder): void { order = { ...o, until: now() + LOOK_ORDER_TTL_MS }; }
@@ -95,12 +98,12 @@ export function orderLook(o: LookOrder): void { order = { ...o, until: now() + L
  *  name a camera capture stay look.ts, lookDirect.ts and the Acceptance smoke. */
 export type OrderedLookKind = 'holding' | 'screen' | 'pointing';
 export function orderLookFor(kind: OrderedLookKind, forText: string, question: string): LookOrder {
-  const o: LookOrder = kind === 'screen' ? { forText, source: 'screen', subject: null, question } : { forText, source: 'camera' as LookSource, subject: kind === 'pointing' ? 'desk' : null, question };
+  const o: LookOrder = kind === 'screen' ? { forText, source: 'screen', subject: null, question } : { forText, source: 'camera' as CaptureSource, subject: kind === 'pointing' ? 'desk' : null, question };
   orderLook(o); return o;
 }
 const orderFor = (text: string) => (order && order.forText === text && now() < order.until ? order : null);
 export function takeLookOrder(text: string): LookOrder | null { const o = orderFor(text); if (o) order = null; return o; }
-export function lookRequest(text: string): LookSource | 'ask' | null {
+export function lookRequest(text: string): CaptureSource | 'ask' | null {
   const ordered = orderFor(text); if (ordered) return ordered.source;
   // v6.8.5.3 Gate B: words the owner QUOTES ("my friend wrote 'look at my screen'") are content, never an instruction.
   const t = unquoted(text).replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '');
@@ -152,11 +155,11 @@ export function lookQuestionFor(text: string, source: LookSource): string | null
   const t = text.replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim();
   if (source === 'camera' && /^\W*(?:(?:can you |please )?(?:look at|check|see|show me|inspect)|what(?:'s| is) on)\s+(?:my |the |this )?desk\W*$/i.test(t)) return "Describe what's on my desk.";
   if (/^\W*(?:a\s+)?(?:screen|screenshot|display|window|camera|webcam|visual|vision|image|sight)\s+(?:analysis|check|inspection)\W*$/i.test(t) || /^\W*(?:screen|camera|webcam|display|the screen|the camera|my screen|my camera)\W*$/i.test(t))
-    return source === 'camera' ? 'Describe what you can see in this camera still.' : 'Describe this screen and point out anything that looks wrong.';
+    return source === 'camera' ? 'Describe what you can see in this camera still.' : source === 'given' ? 'Describe this picture.' : 'Describe this screen and point out anything that looks wrong.';
   return text.trim() || null;
 }
 /** The owner's answer to "Screen or camera?": a source, a cancellation, or null (not an answer; the turn is ordinary). */
-export function lookClarificationAnswer(text: string): LookSource | 'cancel' | null {
+export function lookClarificationAnswer(text: string): CaptureSource | 'cancel' | null {
   const t = text.toLowerCase().replace(/^\s*(?:hey\s+)?tai\b[\s,.:!-]*/, '').trim();
   if (/^\W*(?:never ?mind|cancel|neither|no(?:pe| thanks)?|not now|forget it|stop)\W*$/.test(t)) return 'cancel';
   const screen = /\b(?:screen|display|window|monitor|desktop|screenshot)\b/.test(t), camera = /\b(?:camera|webcam|cam|holding|in my hands?)\b|^\W*me\W*$/.test(t);
@@ -167,7 +170,10 @@ export async function lookCameras(): Promise<Array<{ id: string; label: string; 
   return (await nativeInvoke<{ cameras: Array<{ id: string; label: string; kind: string }> }>('senses', 'imageSource', 'cameras', {}, { deadlineMs: 8000 })).result.cameras;
 }
 /** One capture on the owner's click: its own grant (purpose from the grant for the camera), then the launcher's look route. */
-export async function captureLook(opts: { source: LookSource; deviceId?: string; target?: string; signal?: AbortSignal }): Promise<LookCapture> {
+/** v6.8.8.2 R1: which brain will look at a capture: Apple's private cloud, Apple's on-device model, or Qwen. The
+ *  launcher gates the capture on that brain only (never on Qwen when Qwen will not see it). */
+export type LookBrain = 'qwen' | 'pcc' | 'apple';
+export async function captureLook(opts: { source: CaptureSource; deviceId?: string; target?: string; signal?: AbortSignal; for?: LookBrain; /** v6.8.8.2 Gate F (F3.2) */ warm?: boolean }): Promise<LookCapture> {
   // v6.8.6.2 Gate B — one capture is capability `sense.look` through the governed dispatcher. Its approval is the
   // owner's own look request (the native per-use grant below and the preview confirmation stay exactly as before).
   const run = await dispatchCapability<LookCapture>({ id: 'sense.look', args: { source: opts.source }, requestedBy: 'owner-intent', signal: opts.signal, readinessCheckedByBinding: true,
@@ -176,10 +182,50 @@ export async function captureLook(opts: { source: LookSource; deviceId?: string;
   if (run.status === 'cancelled' && !run.error) throw new DOMException('Look cancelled before capture', 'AbortError');
   throw run.error ?? new Error(run.reason);
 }
-async function captureLookNow(opts: { source: LookSource; deviceId?: string; target?: string; signal?: AbortSignal }): Promise<LookCapture> {
+async function captureLookNow(opts: { source: CaptureSource; deviceId?: string; target?: string; signal?: AbortSignal; for?: LookBrain; warm?: boolean }): Promise<LookCapture> {
   const grant = opts.source === 'camera' ? await nativeConsentGrant('camera-look', { purpose: CAMERA_LOOK_PURPOSE }) : await nativeConsentGrant('screen-look');
   if (opts.signal?.aborted) throw new DOMException('Look cancelled before capture', 'AbortError');
-  return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), consentRef: grant.consentRef }, opts.signal);
+  return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), ...(opts.for ? { for: opts.for } : {}), ...(opts.warm && opts.source === 'camera' ? { warm: true } : {}), consentRef: grant.consentRef }, opts.signal);
+}
+/* ── v6.8.8.2 R2 (Ty, 11-25): "Ask TIA" about a picture he gives her ─────────────────────────────────────────────────────
+   A dropped or chosen picture offered Radial Send-To and "read text", never a question to her. Now "Ask TIA" puts that
+   picture through the look's own path: his click mints a per-use grant (consent `given-image`), the launcher holds the
+   bytes in the same single-use slot, the page shows the exact preview and binds the slot to its hash (confirmLook), and
+   the picture is armed for his next turn, typed or spoken (or the text he typed with it). Retention follows his "save
+   look images" choice, as a look's does. Nothing is captured. The brain that looks is chosen when the turn takes it, as
+   for any look: the private cloud when it takes pictures and may be used, otherwise Apple on device; Qwen when chosen. */
+export const GIVEN_PICTURE_MAX_BYTES = 6 * 1024 * 1024;
+const GIVEN_PICTURE_MAX_SIDE = 2560;
+export interface GivenPicture { dataUri: string; width: number; height: number }
+const dataUriBytes = (uri: string) => { const b = uri.split(',')[1] ?? ''; return Math.floor(b.length * 3 / 4) - (b.endsWith('==') ? 2 : b.endsWith('=') ? 1 : 0); };
+/** A JPEG or PNG the slot accepts: kept as it is when it already fits, otherwise drawn again as a JPEG (WebP too). */
+export async function fitGivenPicture(dataUri: string): Promise<GivenPicture> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('The picture could not be read.')); i.src = dataUri; });
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (/^data:image\/(?:jpeg|png);base64,/.test(dataUri) && dataUriBytes(dataUri) <= GIVEN_PICTURE_MAX_BYTES && Math.max(w, h) <= GIVEN_PICTURE_MAX_SIDE) return { dataUri, width: w, height: h };
+  const scale = Math.min(1, GIVEN_PICTURE_MAX_SIDE / Math.max(w, h)), cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+  const canvas = document.createElement('canvas'); canvas.width = cw; canvas.height = ch;
+  const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('This page cannot prepare the picture.');
+  ctx.drawImage(img, 0, 0, cw, ch);
+  for (const q of [0.9, 0.8, 0.65]) { const out = canvas.toDataURL('image/jpeg', q); if (dataUriBytes(out) <= GIVEN_PICTURE_MAX_BYTES) return { dataUri: out, width: cw, height: ch }; }
+  throw new Error('That picture is too large to show TIA.');
+}
+export async function giveLook(o: { dataUri: string; name?: string; retain?: boolean; fit?: (dataUri: string) => Promise<GivenPicture>; post?: <T>(path: string, body: unknown) => Promise<T>; grant?: () => Promise<{ consentRef: string }> }): Promise<ArmedLook> {
+  const operationId = requestLook('given', null, { direct: true });
+  setLookPhase('capturing', { source: 'given' }, operationId);
+  try {
+    const pic = await (o.fit ?? fitGivenPicture)(o.dataUri);
+    if (!lookOperationCurrent(operationId)) throw new Error('That picture was replaced; nothing was shown to TIA.');
+    const grant = await (o.grant ?? (() => nativeConsentGrant('given-image')))();
+    const held = await (o.post ?? launcherPost)<{ imageRef: string; expiresAt: number; sha256: string; bytes: number; fixture?: boolean }>('/tai/native/give-image', { app: 'senses', dataUri: pic.dataUri, width: pic.width, height: pic.height, consentRef: grant.consentRef });
+    const capture: LookCapture = { imageRef: held.imageRef, expiresAt: held.expiresAt, sha256: held.sha256, preview: pic.dataUri, source: 'given', width: pic.width, height: pic.height, bytes: held.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: held.fixture === true };
+    if (!showCapture(capture, { operationId, ...(o.name ? { targetLabel: 'your picture' } : {}) })) throw new Error('That picture expired or was replaced; nothing was shown to TIA.');
+    const post = o.post;
+    return await (post ? confirmLook({ retain: o.retain === true }, (imageRef, sha256) => post<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })) : confirmLook({ retain: o.retain === true }));
+  } catch (e) {
+    if (lookOperationCurrent(operationId) && (state.phase === 'capturing' || state.phase === 'requested')) setLookPhase('failed', { source: 'given', detail: String((e as Error)?.message ?? e).slice(0, 200) }, operationId);
+    throw e;
+  }
 }
 /** v6.8.7.3 D7 — the look capture for a cut-out the owner lifted in the Desk Lab and then enlarged. Nothing is captured
  *  here: LocAI Senses made the cut-out at the lift, the launcher has just put its own copy in the model's single-use slot
@@ -419,7 +465,7 @@ export function resetLookForTests(clock?: () => number) {
 /** The instruction Qwen receives on a look turn only (appended to its one system message). */
 export function lookInstruction(look: ArmedLook): string {
   const desk = look.subject === 'desk' && look.capture.source === 'camera';
-  const what = desk ? `one still of Ty's desk${look.targetLabel ? ` from "${look.targetLabel}"` : ''}` : look.capture.source === 'camera' ? 'one camera still Ty just took for you' : `one capture of ${look.targetLabel ? `"${look.targetLabel}"` : 'the window or display Ty chose'}`;
+  const what = desk ? `one still of Ty's desk${look.targetLabel ? ` from "${look.targetLabel}"` : ''}` : look.capture.source === 'camera' ? 'one camera still Ty just took for you' : look.capture.source === 'given' ? 'one picture Ty gave you to look at' : `one capture of ${look.targetLabel ? `"${look.targetLabel}"` : 'the window or display Ty chose'}`;
   return [
     `LOOK (this reply only): Ty approved ${what}; it is attached to their latest message. You can see that single image now. You could not see before it, and it is discarded after this reply, so do not offer to keep watching.`,
     'Describe only what is actually visible. If something is unclear, small, cut off or ambiguous, say you are not sure rather than guess. Never invent objects, text or details.',
@@ -427,6 +473,8 @@ export function lookInstruction(look: ArmedLook): string {
       ? 'For a desk: list the objects, papers and devices you can actually see on the desk surface and roughly where they are (front, back, left, right). Read printed or handwritten text only where it is legible, and say when it is not. If Ty asked about something specific, answer that first. Do not identify people or guess personal traits from hands or reflections.'
       : look.capture.source === 'screen'
       ? 'For a screen: name concrete visible problems (text clipped or cut off, content overflowing its box or the window, overlapping elements, misalignment, uneven spacing, unreadable contrast) and where they are. Use two labelled parts: "What I can see" (visible evidence only) and "Possible causes" (your guesses, marked as guesses). If nothing looks wrong, say so.'
+      : look.capture.source === 'given'
+      ? 'For a picture Ty gave you: answer his question about it from what is visible. Read text in it only where it is legible. Do not identify people or guess their age, ethnicity, health or other personal traits.'
       : 'For a camera still: say what Ty appears to be holding or showing and how sure you are. Do not identify people or guess their age, ethnicity, health or other personal traits.',
     ...(look.note ? [look.note] : []),
   ].join('\n');

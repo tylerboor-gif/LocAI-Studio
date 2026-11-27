@@ -4,7 +4,8 @@
 // Anything else, TIA asks first. Built from the shared blocks, one column.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Field, PageColumns, Select, SettingRow, Surface, SurfaceHead, Toggle } from './ui';
-import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs } from '../utils/tai/cloudPrefs';
+import { subscribeCloudPrefs } from '../utils/tai/cloudPrefs';
+import { loadDeepBrain } from '../utils/tai/brains/deepSeat';
 import { DESK_SEE_LABEL, deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } from '../utils/tai/senses/deskSense';
 import { setIdleWorkAllowed, standingPrefsGet, standingPrefsSave, type SpeakUp, type StandingPrefs } from '../utils/tai/standing/client';
 import { forgetStandingPrefs } from '../utils/tai/standing/live';
@@ -22,7 +23,7 @@ type ConsentId = 'calendar-read' | 'reminders-read' | 'mail-read';
 const READ_IDS: readonly ConsentId[] = ['calendar-read', 'reminders-read', 'mail-read'];
 
 export function TaiAllowed({ onOpenReaders }: { onOpenReaders?: () => void }) {
-  const appleCloud = useSyncExternalStore(subscribeCloudPrefs, () => loadCloudPrefs().appleCloud, () => loadCloudPrefs().appleCloud);
+  const deep = useSyncExternalStore(subscribeCloudPrefs, () => loadDeepBrain(), () => loadDeepBrain());   // saving Deep brain notifies cloud prefs
   const deskSee = useSyncExternalStore(subscribeDeskSee, deskSeeAllowed, deskSeeAllowed);
   const [prefs, setPrefs] = useState<StandingPrefs | null>(null);
   const [ledger, setLedger] = useState<Partial<Record<ConsentId, NativeConsentCapability>>>({});
@@ -61,8 +62,10 @@ export function TaiAllowed({ onOpenReaders }: { onOpenReaders?: () => void }) {
     <Surface aria-labelledby="tai-allowed-h" data-tai-allowed>
       <SurfaceHead id="tai-allowed-h" title="What TIA may do without asking" help="TIA asks before doing anything else." />
       {error && <p className="ui-alert" role="alert" data-tai-allowed-error>{error}</p>}
-      <SettingRow data-tai-allowed-row="apple-cloud" label="Apple’s private cloud" help="Lets TIA hand a hard question to Apple’s private cloud when the one on this Mac can’t answer it."
-        control={<Toggle label="Apple’s private cloud" checked={appleCloud} onChange={on => { saveCloudPrefs({ appleCloud: on }); }} data-tai-allowed-toggle="apple-cloud" />} />
+      {/* v6.8.8.2 B9 (Ty, 11-25): one control for Apple's private cloud, Deep brain in Qwen + Apple Intelligence. This row
+          says where it is and what it is set to; it no longer switches anything itself (it was a second copy). */}
+      <SettingRow data-tai-allowed-row="apple-cloud" label="Apple’s private cloud" help="TIA’s deep brain. Choose Private cloud or Qwen in TIA’s settings › Qwen + Apple Intelligence › Deep brain."
+        control={<span className="tai-chip is-passive" data-tai-allowed-pointer="apple-cloud">{deep === 'pcc' ? 'Deep brain · Private cloud' : 'Deep brain · Qwen'}</span>} />
       <SettingRow data-tai-allowed-row="desk" label="Looking at the desk" help="TIA may look at your desk while the Desk Lab is on. Nothing is saved."
         control={<Toggle label={DESK_SEE_LABEL} checked={deskSee} onChange={on => setDeskSeeAllowed(on)} data-tai-allowed-toggle="desk" />} />
       <SettingRow data-tai-allowed-row="apps" label="Seeing running apps" help="TIA may see which apps are open and how much memory they use, so she can tell you what’s slowing the Mac."

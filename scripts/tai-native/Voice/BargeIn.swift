@@ -43,7 +43,15 @@ final class VoiceTurnEngine {
         // recognition check (two words, echo text) are unchanged.
         var dipToleranceMs: Double = 180        // up to two quieter buffers inside the hold do not restart it
         var ownerRelativeFraction: Float = 0.5  // the minimum may fall to half the owner's own measured speaking level…
-        var absoluteMinimum: Float = 0.006      // …never below this (about −44 dBFS)…
+        /* v6.8.8.2 Gate F (F2). Cause: Ty lowered his gain and moved the microphone; his voice now reads about 3.6
+           thousandths RMS, so half of it (1.8) was clamped up to this fixed 6 and he could no longer interrupt her. Every
+           reply now plays through the echo-cancelling engine, so what keeps her own voice from crossing the threshold is
+           measured instead (`echoLevel`, below: what the microphone hears of her while she plays and he is silent, times
+           `echoFloorMultiplier`). The fixed minimum is only a backstop now: 2 thousandths (about −54 dBFS). */
+        var absoluteMinimum: Float = 0.002      // …never below this (about −54 dBFS; it was 0.006)…
+        var echoFloorMultiplier: Float = 1.5    // …nor below her own measured echo times this (Gate F: the floor her echo cannot cross)
+        var echoRiseRate: Float = 0.3           // the echo level follows a louder echo within a few buffers…
+        var echoFallRate: Float = 0.02          // …and lets go of it over seconds
         var ownerSamplesNeeded = 6              // …and only after that level was measured from the owner's own speech
         var ownerLevelRate: Float = 0.05
         var diagnosticWindowMs: Double = 1500   // levels kept (scalars, during playback) to explain a refused decision
@@ -189,7 +197,7 @@ final class VoiceTurnEngine {
         Parameter(key: "startThresholdMilli", min: 4, max: 40, defaultValue: 20, integer: false, read: { (Double($0.thresholdMinimum) * 10000).rounded() / 10 }, write: { $0.thresholdMinimum = Float($1 / 1000) }),
         // The lowest the owner-relative threshold may go, in thousandths RMS (0.006 = 6). A quiet microphone may need it
         // lower; the noise-floor multiplier, the two-word rule and echo rejection still apply whatever it is.
-        Parameter(key: "minimumThresholdMilli", min: 2, max: 20, defaultValue: 6, integer: false, read: { (Double($0.absoluteMinimum) * 10000).rounded() / 10 }, write: { $0.absoluteMinimum = Float($1 / 1000) }),
+        Parameter(key: "minimumThresholdMilli", min: 1, max: 20, defaultValue: 2, integer: false, read: { (Double($0.absoluteMinimum) * 10000).rounded() / 10 }, write: { $0.absoluteMinimum = Float($1 / 1000) }),
         Parameter(key: "partialTurnDelayMs", min: 800, max: 4000, defaultValue: 1600, integer: true, read: { Double($0.partialCloseMs) }, write: { $0.partialCloseMs = Int($1) }),
         Parameter(key: "finalTurnDelayMs", min: 400, max: 3000, defaultValue: 900, integer: true, read: { Double($0.finalCloseMs) }, write: { $0.finalCloseMs = Int($1) }),
         Parameter(key: "sentenceGraceMs", min: 200, max: 1500, defaultValue: 600, integer: true, read: { $0.segmentGapGraceMs }, write: { $0.segmentGapGraceMs = $1 }),
@@ -326,6 +334,8 @@ final class VoiceTurnEngine {
     private var lastLoudAt: Double?
     /// The owner's own speaking level, learned while recognition hears them outside playback (not TAI, not the room).
     private(set) var ownerLevel: Float = 0
+    /// v6.8.8.2 Gate F (F2): her residual echo level during playback (see `echoFloor`).
+    private(set) var echoLevel: Float = 0
     private var ownerSamples = 0
     private var turnLevelSum: Float = 0, turnLevelN = 0
     /// Recent playback buffers (time, RMS) for the scalar explanation of an "energy-not-qualified" decision.
@@ -346,10 +356,13 @@ final class VoiceTurnEngine {
 
     /// The threshold in use: 3 × room floor, and a minimum that is 0.02 until the owner's level is known, then half the
     /// owner's level (bounded to 0.006…0.02).
+    /// v6.8.8.2 Gate F (F2): the floor her own voice cannot cross: what the microphone heard of her while she played and he
+    /// was not speaking (an upper envelope), times `echoFloorMultiplier`. Zero until she has played.
+    func echoFloor() -> Float { echoLevel * tuning.echoFloorMultiplier }
     func currentThreshold() -> Float {
         var minimum = tuning.thresholdMinimum
         if ownerSamples >= tuning.ownerSamplesNeeded { minimum = max(tuning.absoluteMinimum, min(tuning.thresholdMinimum, ownerLevel * tuning.ownerRelativeFraction)) }
-        return max(noiseFloor * tuning.thresholdMultiplier, minimum)
+        return max(noiseFloor * tuning.thresholdMultiplier, echoFloor(), minimum)
     }
 
     /// The owner is mid-utterance: recognition is reporting words now or very recently.
@@ -386,6 +399,11 @@ final class VoiceTurnEngine {
             return
         }
         peakPlaybackRms = max(peakPlaybackRms, rms)
+        // v6.8.8.2 Gate F (F2): her echo as the microphone hears it, learned only while he is not speaking (no words recognised
+        // now or just now) and the buffer has not qualified as his energy; it rises fast and falls slowly.
+        if !speechInProgress(t) && loudSince == nil {
+            echoLevel += (rms - echoLevel) * perBuffer(rms > echoLevel ? tuning.echoRiseRate : tuning.echoFallRate, durationMs)
+        }
         recentPlayback.append((t, rms, channels)); recentPlayback.removeAll { t - $0.t > tuning.diagnosticWindowMs }
         let threshold = currentThreshold()
         lastThreshold = threshold
@@ -744,6 +762,7 @@ final class VoiceTurnEngine {
             "levelMilli": milli(lastLevel), "levelPeakMilli": milli(peak),
             "channelsMilli": lastChannels.map(milli), "channelPeaksMilli": channelPeaks.map(milli), "channelDcMilli": lastChannelDc.map(milli),
             "noiseFloorMilli": milli(noiseFloor), "thresholdMilli": milli(currentThreshold()), "ownerLevelMilli": milli(ownerLevel), "ownerSamples": ownerSamples,
+            "echoLevelMilli": milli(echoLevel), "echoFloorMilli": milli(echoFloor()), "ownerRelativeMilli": milli(ownerLevel * tuning.ownerRelativeFraction), "minimumMilli": milli(tuning.absoluteMinimum),
             "ownerLevelKnown": ownerSamples >= tuning.ownerSamplesNeeded,
             "holdMs": loudSince.map { Int(max(0, t - $0)) } ?? 0, "holdNeededMs": Int(tuning.energyHoldMs),
             "playback": playbackActive(at: t), "ownerSpeaking": speechInProgress(t), "turnHeld": turnDuringPlayback && !turnBargeConfirmed && turnHeard,

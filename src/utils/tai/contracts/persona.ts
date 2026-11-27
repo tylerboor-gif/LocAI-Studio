@@ -25,7 +25,7 @@ export interface PersonaSpec {
 }
 
 export interface PersonaInputs {
-  brain: Pick<BrainManifest, 'id' | 'residency' | 'speech' | 'label'>;
+  brain: Pick<BrainManifest, 'id' | 'residency' | 'speech' | 'label'> & { /** v6.8.8.2 B10: the deep seat's private cloud says it runs through fm serve */ version?: string };
   /** The owner's style overlay (behaviorPrefs). Style only; it never adds authority. */
   behaviorText?: string;
   /** Facts from live capability manifests; only usable capabilities are passed. */

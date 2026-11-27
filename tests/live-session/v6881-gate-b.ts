@@ -103,7 +103,7 @@ function rig(o: { values: Values; apple: (n: number) => string; decideMs: number
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
     respond: async (_t: string, c: TaiResponderContext) => { asked.qwen.push({ ctx: c }); const a = 'Qwen answered it.'; c.onText?.(a); return a; } };
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
-    hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: o.holdMs });
+    hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: o.holdMs, lateDecisionCapMs: o.holdMs });   // v6.8.8.2 C1: no second wait here; v6882-gate-c covers it
   const ask = async (text: string) => { const routes: Array<Record<string, any>> = [];
     const out = await brain.respond(text, { turnIndex: 1, history: [], currentTurnId: 'u1', sessionId: 's', onRoute: (r: never) => routes.push(r), onText: () => {} } as never);
     await wait(o.decideMs + 20);   // let the decision settle before the next rig

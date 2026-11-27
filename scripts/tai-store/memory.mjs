@@ -54,7 +54,8 @@ const SCRIPTED_KEEP = 50;
 export const HANDOVER_KIND = 'handover';
 export const HANDOVER_ID = 'tai-handover-note';
 export const HANDOVER_SCHEMA = 'locai-tai-handover/1';
-export const HANDOVER_BY = Object.freeze(['apple-model', 'template', 'owner-edit']);
+// v6.8.8.2 Gate S (S3): 'private-cloud', the about-Ty lines the sleep pass had Apple's private cloud rewrite from the cleaned set.
+export const HANDOVER_BY = Object.freeze(['apple-model', 'template', 'owner-edit', 'private-cloud']);
 const HANDOVER_SECTIONS = Object.freeze(['about', 'inProgress', 'lately']);
 const HANDOVER_MAX_LINES = 12, HANDOVER_MAX_LINE = 300;
 /** The note as the store keeps it, or null when what was sent is not a note. Lines are plain text; nothing else is kept. */
@@ -247,7 +248,7 @@ export function memoryParts(m) {
 }
 /** A new memory this close to an existing one says the same thing again: it reinforces instead of adding a row. */
 export const NEAR_DUPLICATE = 0.72;
-const subjectKey = (s) => words(String(s ?? '')).sort().join(' ').slice(0, 80);
+export const subjectKey = (s) => words(String(s ?? '')).sort().join(' ').slice(0, 80);
 
 /** Entries of a browser memory file: paragraphs or bullets, without the app's header and signatures. */
 export function memoryFileEntries(body) {
@@ -391,6 +392,68 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     scrubJournal(oldId); journal('supersede', { id: oldId, by: newId });
   }
   const tx = (fn) => { db.exec('BEGIN'); try { fn(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } };
+
+  /* ── v6.8.8.2 Gate D (the sleep pass, D3): consolidation that can be undone ─────────────────────────────────────────
+     The sleep pass merges, supersedes, re-grounds and demotes on its own (Ty: "let her rip"), so every change keeps the
+     whole row it changed. `restore` puts that row back exactly. Each change and each undo is in the "TIA learned" log
+     with its reason. The snapshot holds the memory's text and lives only on this Mac (the sleep pass's change log). */
+  const COLUMNS = ['text', 'kind', 'source', 'created_at', 'updated_at', 'deleted_at', 'source_refs', 'import_key', 'tier', 'reinforced_count', 'last_used_at', 'expires_at', 'superseded_by', 'category', 'subject', 'why', 'confirmed_at'];
+  const rawRow = (id) => db.prepare('SELECT * FROM memories WHERE id = ?').get(String(id)) ?? null;
+  const snapshotOf = (r) => ({ id: r.id, ...Object.fromEntries(COLUMNS.map(c => [c, r[c] ?? null])) });
+  /** Retire one memory for a reason (a duplicate, outdated, not in Ty's words, a scripted run, LocAI's own text). Its row
+   *  stays, text blanked, as supersede leaves it; `keptId` names the memory that holds what it said, when one does. */
+  function sleepRetire(id, { reason, keptId = null, by = 'sleep' } = {}) {
+    const r = rawRow(id);
+    if (!r || r.deleted_at || r.kind === HANDOVER_KIND) return null;
+    const snapshot = snapshotOf(r);
+    tx(() => {
+      db.prepare("UPDATE memories SET text = '', deleted_at = ?, updated_at = ?, superseded_by = ? WHERE id = ?").run(now(), now(), keptId, r.id);
+      db.prepare('DELETE FROM vectors WHERE memory_id = ?').run(r.id);
+      logLearned('consolidated', r.id, r.text, String(reason ?? 'consolidated').slice(0, 300), by, null);
+    });
+    scrubJournal(r.id); journal('consolidate', { id: r.id, by: keptId });
+    return snapshot;
+  }
+  /** v6.8.8.2 Gate S (S3): a memory's text replaced by the one better sentence the private cloud wrote for it and a
+   *  duplicate (checked against both, and judged by Apple on device). The whole row is kept for Undo; indexed again. */
+  function sleepRewrite(id, text, { reason, by = 'sleep' } = {}) {
+    const r = rawRow(id), t = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (!r || r.deleted_at || r.kind === HANDOVER_KIND || !t || t.length > 300) return null;
+    const snapshot = snapshotOf(r);
+    tx(() => {
+      db.prepare('UPDATE memories SET text = ?, updated_at = ? WHERE id = ?').run(t, now(), r.id);
+      db.prepare('DELETE FROM vectors WHERE memory_id = ?').run(r.id);
+      logLearned('consolidated', r.id, r.text, String(reason ?? 'merged').slice(0, 300), by, null);
+    });
+    const memory = get(r.id);
+    journal('put', { memory }); scheduleIndex([memory]);
+    return snapshot;
+  }
+  /** Demote a known memory to noticed: it fades in 30 days unless used again uncorrected. Never one Ty asked for (core). */
+  function sleepDemote(id, { reason, by = 'sleep' } = {}) {
+    const r = rawRow(id);
+    if (!r || r.deleted_at || r.kind === HANDOVER_KIND || r.tier !== 'known') return null;
+    const snapshot = snapshotOf(r);
+    db.prepare("UPDATE memories SET tier = 'noticed', reinforced_count = 0, expires_at = ?, updated_at = ? WHERE id = ?").run(now() + NOTICED_TTL_MS, now(), r.id);
+    logLearned('demoted', r.id, null, String(reason ?? 'demoted').slice(0, 300), by, null);
+    journal('demote', { id: r.id });
+    return snapshot;
+  }
+  /** Undo: the row exactly as the snapshot holds it, indexed again. Refused when the memory was changed since by
+   *  something else (its updated_at moved past the change), so an undo never overwrites a newer edit. */
+  function sleepRestore(snapshot, { changedAt = null, by = 'owner', reason = 'Undone.' } = {}) {
+    if (!snapshot || typeof snapshot.id !== 'string') throw invalid('A snapshot to restore is needed.');
+    const r = rawRow(snapshot.id);
+    if (!r) throw invalid('That memory is no longer in the store.');
+    if (Number.isFinite(changedAt) && r.updated_at > changedAt + 1000) return { restored: false, reason: 'changed-since' };
+    tx(() => {
+      db.prepare(`UPDATE memories SET ${COLUMNS.map(c => `${c} = ?`).join(', ')} WHERE id = ?`).run(...COLUMNS.map(c => snapshot[c] ?? null), snapshot.id);
+      logLearned('restored', snapshot.id, null, String(reason).slice(0, 300), by, null);
+    });
+    const memory = get(snapshot.id);
+    if (!memory.deletedAt) { journal('put', { memory }); scheduleIndex([memory]); }
+    return { restored: true, memory };
+  }
   function scrubJournal(id) {
     if (!existsSync(store.jsonlPath)) return;
     const kept = readFileSync(store.jsonlPath, 'utf8').split('\n').filter(Boolean).filter(l => { try { return JSON.parse(l).memory?.id !== id; } catch { return true; } });
@@ -881,7 +944,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

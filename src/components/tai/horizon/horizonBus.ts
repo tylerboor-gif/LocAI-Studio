@@ -13,7 +13,7 @@ export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' 
 /** v6.8.5.1 (#59) — TIA's own vision response at her photon ring: the camera lens (v6.8.5.3: TIA is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
 /** v6.8.6.6 — `desk`: a camera still of the owner's desk, drawn as an amber tabletop scan (related to, but distinct from, the screen look). */
-export type HorizonVisionKind = 'camera' | 'screen' | 'desk' | null;
+export type HorizonVisionKind = 'camera' | 'screen' | 'desk' | /** v6.8.8.2 R2: a picture Ty gave her */ 'given' | null;
 export type HorizonVisionStage = 'none' | 'requested' | 'selecting' | 'capturing' | 'holding' | 'armed' | 'sending' | 'examining' | 'responding' | 'done' | 'refused' | 'cancelled' | 'failed';
 export type HorizonMode = 'full' | 'expanded' | 'minimized' | 'closed';
 export interface HorizonAnchor { x: number; y: number; radius: number }

@@ -152,7 +152,11 @@ export function overviewView(summary: InsightsSummary, live: HardwareSample | nu
 /** The Ty-readable share of who answered in the range (Routing tab and the Turns summary row). */
 export function routingShares(summary: InsightsSummary) {
   const r = summary.routing;
-  const rows = [['Apple directly', r.apple], ['Apple-assisted', r.appleAssisted], ['Qwen', r.qwen], ['Looked up on the web', r.web], ['Sent to TAI Cloud', r.cloud]] as const;
+  // v6.8.8.2 Gate B (B6): the deep seat's private-cloud turns are their own row (they were counted with Qwen's).
+  const pcc = Math.min(r.deepPcc ?? 0, r.qwen + r.appleAssisted);
+  const fromQwen = Math.min(pcc, r.qwen), fromAssisted = pcc - fromQwen;
+  const rows: ReadonlyArray<readonly [string, number]> = [['Apple directly', r.apple], ['Apple-assisted', r.appleAssisted - fromAssisted], ['Qwen', r.qwen - fromQwen],
+    ...(pcc ? [['Private cloud (deep seat)', pcc] as const] : []), ['Looked up on the web', r.web], ['Sent to TAI Cloud', r.cloud]];
   const total = rows.reduce((n, [, v]) => n + v, 0);
   return rows.map(([label, count]) => ({ label, count, share: total ? count / total : null }));
 }

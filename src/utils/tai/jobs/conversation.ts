@@ -28,23 +28,8 @@ export const NEVER_MIND = /^\s*(?:(?:oh|ok(?:ay)?|actually)[\s,]+)?(?:never\s*mi
 export const ASKS_ABOUT_JOB = /\b(?:is (?:it|that) (?:done|finished|ready)(?: yet)?|are you (?:done|finished|still (?:looking|working|on (?:it|that)))|(?:what|anything) did you find|did you find (?:it|anything|out)|have you (?:found|finished|got)|any (?:luck|news|update|progress)|how(?:['’]s| is) (?:it|that) (?:going|coming(?: along)?)|(?:are you )?still (?:looking|working on (?:it|that)))\b/i;
 /** A reply that says TAI will do something later ("I'll get back to you", "I'll let you know when…", "I'll remind you"). */
 export const PROMISE = /\b(?:I['’]ll|I will|I['’]m going to|I am going to|let me)\s+(?:get back to you|let you know|remind you|ping you|notify you|tell you (?:when|once|as soon as|later)|check (?:back|again|on (?:it|that)) (?:later|in|and|tomorrow|tonight)|follow up|keep (?:an eye|watch|track|looking|checking)|look into (?:it|that|this) (?:and|later|for you and)|have (?:it|that) (?:ready|for you) (?:later|soon|shortly|by)|work on (?:it|that|this) (?:in the background|and get back|later))\b/i;
-export const NO_PROMISE_LINE = 'I can’t do that by myself later: nothing is set up to run it. Ask me to set a reminder or an automation and I will, or ask again when you want it.';
 
-const OPENERS = ["i'll", 'i’ll', 'i will', "i'm going to", 'i’m going to', 'i am going to', 'let me'];
-/** Could this unfinished sentence still turn out to be a promise? (It opens, or may be about to open, the way one does.) */
-export function mayOpenPromise(sentenceSoFar: string): boolean {
-  const t = sentenceSoFar.trimStart().toLowerCase();
-  if (!t) return true;
-  return OPENERS.some(o => t.startsWith(o) || o.startsWith(t));
-}
 const lowerFirst = (s: string) => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
-const sentences = (s: string) => s.match(/[^.!?\n]+[.!?]*\s*/g) ?? [s];
-/** The reply with every promising sentence removed and the true line in its place (once). Pure. */
-export function replacePromise(reply: string): { text: string; caught: boolean } {
-  if (!PROMISE.test(reply)) return { text: reply, caught: false };
-  const kept = sentences(reply).filter(s => !PROMISE.test(s)).join('').trim();
-  return { text: kept ? `${kept} ${NO_PROMISE_LINE}` : NO_PROMISE_LINE, caught: true };
-}
 /** Did this turn make something that will really happen later: a job, or an action the dispatcher ran or is asking about? */
 export function turnMadeSomething(turnId: string | undefined, since: number, queue: Pick<JobQueue, 'jobs'> = taiJobs): boolean {
   if (turnId && actionStatesFor(turnId).length) return true;
@@ -72,45 +57,18 @@ export function withJobs<T extends TaiResponder>(responder: T, deps: JobsDeps = 
         return say(`I’m still ${lowerFirst(running.title)}${running.progress ? ` (${lowerFirst(running.progress).replace(/[.]$/, '')})` : ''}. I’ll tell you when it’s done.`, 'A question about a job that is still running: LocAI said so; no model.');
       }
       if (running) jobStats.busyTurns++;
-      // The reply streams as it is written, and a promise can only be judged as a whole sentence. So a sentence that opens
-      // the way a promise does ("I'll…", "Let me…") is held until it is complete; a complete promising sentence, and
-      // everything after it, is held until the reply ends and LocAI knows whether the turn made a job or an action.
-      const pass = context.onText;
-      let passed = '', cur = '', curPassed = false, held = '', holding = false;
-      const feed = (d: string) => {
-        if (holding) { held += d; return; }
-        cur += d;
-        for (;;) {
-          const end = /[.!?](?=\s)|\n/.exec(cur);
-          if (!end) break;
-          const s = cur.slice(0, end.index + 1); cur = cur.slice(end.index + 1);
-          if (!curPassed && PROMISE.test(s)) { held = s + cur; cur = ''; holding = true; return; }
-          const rest = curPassed ? s.slice(passedOfCur) : s;
-          if (rest) { passed += rest; pass?.(rest); }
-          curPassed = false; passedOfCur = 0;
-        }
-        if (!cur || curPassed && cur.length === passedOfCur) return;
-        if (!curPassed && mayOpenPromise(cur)) return;                 // wait for the sentence to finish
-        const rest = cur.slice(passedOfCur);
-        if (rest) { passed += rest; pass?.(rest); curPassed = true; passedOfCur = cur.length; }
-      };
-      let passedOfCur = 0;
-      const out = await responder.respond(text, { ...context, ...(running ? { heavyBusy: { title: running.title, jobId: running.id } } : {}), ...(pass ? { onText: feed } : {}) });
-      const tail = holding ? held : cur.slice(passedOfCur);          // what has not been passed along yet
+      /* v6.8.8.2 Gate C (C7): record only. v6.8.7.4 D4 held a promising sentence ("I'll get back to you…") until the reply
+         ended and, when the turn made no job or action, replaced it with NO_PROMISE_LINE. That rewrote her words from a
+         pattern match, against Ty's rule (11-24: never rewrite her words from a pattern; recording is fine), as v6.8.8.1
+         B5 was. Her reply now streams as written, unchanged; a promise the turn did not back is recorded on the route
+         (`promiseUnbacked`) and counted, as before, so the sleep pass and the labs can see it. */
+      const out = await responder.respond(text, { ...context, ...(running ? { heavyBusy: { title: running.title, jobId: running.id } } : {}) });
       if (context.signal?.aborted) return out;
-      const promised = PROMISE.test(out);
-      if (!promised || turnMadeSomething(context.currentTurnId, t0, queue)) {
-        if (promised) jobStats.promisesBacked++;
-        if (tail) pass?.(tail);
-        return out;
+      if (PROMISE.test(out)) {
+        if (turnMadeSomething(context.currentTurnId, t0, queue)) jobStats.promisesBacked++;
+        else { jobStats.promisesCaught++; context.onRoute?.({ promiseUnbacked: true } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]); }
       }
-      jobStats.promisesCaught++;
-      context.onRoute?.({ promiseReplaced: true } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
-      if (!pass) return replacePromise(out).text;
-      const rest = replacePromise(tail).text, fixedTail = PROMISE.test(tail) ? rest : `${tail} ${NO_PROMISE_LINE}`.trim();
-      const glue = passed && !/\s$/.test(passed) && fixedTail && !/^\s/.test(fixedTail) ? ' ' : '';
-      pass(glue + fixedTail);
-      return passed + glue + fixedTail;
+      return out;
     } finally { queue.turnEnded(token); }
   };
   return wrapped;

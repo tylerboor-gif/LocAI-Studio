@@ -73,7 +73,7 @@ await provesAsync({ claim: ['v688.a.she_says_who_she_is'], evidence: ['productio
   assert.equal(posted[0].appleLightInstructions, light, 'the run carries what a light turn really runs under');
   const evals = readFileSync('scripts/tai-native/evals.mjs', 'utf8'), skills = readFileSync('scripts/tai-native/evals/Sources/LocAIEvalsCore/Skills.swift', 'utf8');
   assert.match(evals, /LOCAI_EVALS_APPLE_LIGHT_FILE: lightFile/); assert.match(evals, /run\.appleLight = null;/, 'the text is not kept after the run');
-  assert.match(skills, /let instr = identity \? \(c\.appleLight \?\? /);
+  assert.match(skills, /let instr = deepSeat \?\? \(identity \? \(c\.appleLight \?\? /);   // v6.8.8.2 B10: the private cloud's identity cases use the deep seat's own system text
 });
 
 /* ── item 6: the hand-up offer is not kept in Apple's history ── */

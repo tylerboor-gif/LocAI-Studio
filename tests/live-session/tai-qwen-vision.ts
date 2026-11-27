@@ -386,7 +386,7 @@ await provesAsync({ claim: ['v6851.look_routing'], id: 'v6851.b.hybrid_sends_a_l
   await arm(fakeCapture({ source: 'screen' }));
   await hybrid.respond("inspect this LocAI screen. what's wrong?", { turnIndex: 1, onRoute: r => routes.push(r) });
   assert.equal(seen.length, 1, 'Qwen answered');
-  assert.equal(routes[0].answeredBy, 'qwen'); assert.equal(routes[0].intent, 'look'); assert.match(routes[0].reason ?? '', /only Qwen can see it/);
+  assert.equal(routes[0].answeredBy, 'qwen'); assert.equal(routes[0].intent, 'look'); assert.match(routes[0].reason ?? '', /the deep seat looks/);   // v6.8.8.2 B6: pictures go to the deep seat (private cloud or Apple on device; Qwen when chosen)
 });
 
 proves({ claim: ['v6851.look_routing'], id: 'v6851.b.looks_are_offered_only_where_a_local_model_can_see', evidence: 'production-behavior', sourceRef: 'look.ts LOOK_MODES / lookUnsupportedReason over host TRANSPORT_ORDER' }, () => {

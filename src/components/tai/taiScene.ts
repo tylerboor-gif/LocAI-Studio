@@ -30,6 +30,7 @@ import {
   easeInOutCubic, nextLowerQuality, FrameBudget, ENERGY_MAX,
   type TaiGraph, type TaiQuality, type TaiReaction, type TaiClusterId, type TaiRuntimeVisual,
 } from './taiModel';
+import { ideaNodeState, publishIdeaNode, clearIdeaNode } from './deliveryBus';
 
 export interface TaiHover { cluster: string; role: string; x: number; y: number }
 export interface TaiStats { frames: number; firstFrame: boolean; focus: string | null; volatility: number; reducedMotion: boolean; fps: number; quality: TaiQuality; energy: number; arcs: number; pulses: number; bloom: boolean; nodes: number }
@@ -92,6 +93,8 @@ export class TaiScene {
   private scale = 1; private zoom = 0; private flash = 0;
   private dragging = false; private moved = 0; private lx = 0; private ly = 0; private lt = 0; private vx = 0; private vy = 0;
   private idle = 0; private mx = -999; private my = -999; private hovered = -1; private lastHover = -2; private pointerIntent = false;
+  /** v6.8.8.2 U3: the one real neuron that stands for what is waiting for Ty (upper right), and the change it last signalled. */
+  private ideaIdx = -1; private ideaRev = 0;
   private acc = 0; private arcAcc = 0; private misAcc = 0; private time = 0;
   private frames = 0; private broken = false; private disposed = false;
   private raf = 0; private last = 0; private active = false; private dirty = true;
@@ -150,6 +153,9 @@ export class TaiScene {
     const cfg = this.cfg = TAI_QUALITY[quality];
     const g = this.g = buildTaiGraph(cfg.nodes, RADIUS);
     const N = g.n;
+    // U3: the ideas neuron is a real node of this network, upper right and towards the front at rest, with its own edges.
+    let best = -Infinity; this.ideaIdx = -1;
+    for (let i = 0; i < N; i++) { const s = g.pos[i * 3] + g.pos[i * 3 + 1] + 0.5 * g.pos[i * 3 + 2]; if (g.adj[i].length && s > best) { best = s; this.ideaIdx = i; } }
     this.dpos = new Float32Array(g.pos); this.hl = new Float32Array(N); this.fl = new Float32Array(N);
     this.depth = new Float32Array(N); this.sx = new Float32Array(N); this.sy = new Float32Array(N);
     if (cfg.dust) {
@@ -518,12 +524,29 @@ export class TaiScene {
       this.nodes.s[i] = (2 + 2.6 * dp + h * 2.4 + f2 * 6 + (i === this.hovered ? 5 : 0)) * boost * (this.opts.compact ? 0.8 : 1);
       this.nodes.a[i] = Math.min(1, 0.3 + 0.45 * dp + h * 0.4 + f2);
     }
+    /* v6.8.8.2 U3 (Ty, 11-25): what is waiting is part of the network, not a sticker on it. While something is open the
+       ideas neuron glows warm and larger, its pathways to its neighbours light up, and when the open items change, signal
+       travels out along them. Only on the big stage (never the Mini orb). Its screen place goes to the delivery layer. */
+    const ideas = !this.opts.compact && this.ideaIdx >= 0 ? ideaNodeState() : null, ideaOn = !!ideas && ideas.count > 0, IDEA = [1, 0.78, 0.42] as const;
+    if (ideaOn) {
+      const k = this.ideaIdx;
+      if (ideas!.rev !== this.ideaRev) {
+        this.ideaRev = ideas!.rev; this.fl[k] = 1;
+        if (!reduce) { this.ripple(k); for (const nb of g.adj[k]) if (this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a: k, b: nb, t: 0, sp: 1.5, hops: 5 }); this.kick(0.08); }
+      }
+      const glowOn = 0.85 + (reduce ? 0 : 0.15 * Math.sin(this.time * 2.6));
+      this.nodes.c.set([IDEA[0] * glowOn, IDEA[1] * glowOn, IDEA[2] * glowOn], k * 3);
+      this.nodes.s[k] = 9 + 3 * this.depth[k] + this.fl[k] * 6; this.nodes.a[k] = 1;
+      const r = this.host.getBoundingClientRect();
+      publishIdeaNode(r.left + this.sx[k], r.top + this.sy[k], this.depth[k]);
+    } else if (!this.opts.compact && this.ideaRev !== -1) { clearIdeaNode(); }
     const E = g.edges.length / 2;
     for (let k = 0; k < E; k++) {
       const ea = g.edges[k * 2], eb = g.edges[k * 2 + 1];
       for (let a = 0; a < 3; a++) { this.ePos[k * 6 + a] = this.dpos[ea * 3 + a]; this.ePos[k * 6 + 3 + a] = this.dpos[eb * 3 + a]; }
       const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2));
       for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = this.nodes.c[ea * 3 + a] * inten; this.eCol[k * 6 + 3 + a] = this.nodes.c[eb * 3 + a] * inten; }
+      if (ideaOn && (ea === this.ideaIdx || eb === this.ideaIdx)) { const pi = Math.max(0.45, inten * 2.4); for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = IDEA[a] * pi; this.eCol[k * 6 + 3 + a] = IDEA[a] * pi * 0.6; } }   // U3: its pathways
     }
     // Ambient pulses (rate rises with focus/handoff), hopping along edges.
     if (!reduce) {

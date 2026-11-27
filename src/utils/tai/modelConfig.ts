@@ -71,6 +71,19 @@ export interface TaiModelCard {
   /** The settings section(s) the card edits; the hybrid route uses both local sections. */
   sections: TaiConfigSection[]; facts: TaiFact[]; tools: TaiFact[]; note: string;
 }
+/** v6.8.8.2 U5 (Ty, 11-25): the hybrid card says who sits in its deep seat. Private cloud: "Apple + Private Cloud", and
+ *  it never says "On this Mac" while deep turns leave it. Qwen: "Qwen + Apple", on this Mac. Every other card unchanged. */
+export function modelCardFor(card: TaiModelCard, deep: 'pcc' | 'qwen'): TaiModelCard {
+  if (card.id !== 'qwen-apple') return card;
+  return deep === 'pcc'
+    ? { ...card, title: 'Apple + Private Cloud', residency: "This Mac and Apple's private cloud", egress: "Deep turns go to Apple's Private Cloud Compute (with your Apple sources and pictures)",
+        model: "Apple on this Mac answers quick turns; Apple's private cloud answers the rest",
+        note: 'Each turn records which one answered. If the private cloud is unavailable, Apple on this Mac answers; Qwen only when you choose him.',
+        facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Deep turns, looks and pictures go to the private cloud (Apple on this Mac if it cannot take them).' }] }
+    : { ...card, title: 'Qwen + Apple', residency: 'On this Mac', egress: 'Nothing leaves this Mac', model: 'Apple on this Mac answers quick turns; Qwen answers the rest',
+        note: 'A route between the two local models, not a third model. Each turn records which one answered.',
+        facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Deep turns, looks and pictures go to Qwen.' }] };
+}
 export const MODEL_CARDS: readonly TaiModelCard[] = [
   { id: 'apple-intelligence', title: 'Apple Intelligence', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice', model: "Apple's on-device model (macOS build)",
     sections: ['apple'], note: "Text conversation on this Mac. Selected-window image inspection is in Native capabilities.",
