@@ -120,20 +120,21 @@ export function sleepLearning({ journal = [], now = Date.now(), passes = 5 } = {
     for (const s of plan.steps ?? []) if (s.kind === 'learn' && done.get(s.id)?.verdict) bump(by, 'rules');
     return { at: plan.at, quiet: plan.summary?.quiet === true, steps: (plan.steps ?? []).length, finished: rows.some((r) => r.type === 'finished'), pcc, cand, by, retries, kept };
   });
+  // The 24-hour totals first (the figure the stage exists for), then the passes: 8 + 11 × 5 = 63, within a receipt's 64.
   const out = { passesN: per.length };
-  per.slice(-passes).reverse().forEach((p, i) => {
-    const k = `p${i + 1}`;
-    out[`${k}AgoH`] = Math.round(((now - p.at) / 3_600_000) * 10) / 10;
-    out[`${k}PccDraft`] = p.pcc.draft ?? 0; out[`${k}PccNote`] = p.pcc.note ?? 0; out[`${k}PccOther`] = (p.pcc.merge ?? 0) + (p.pcc.pair ?? 0) + (p.pcc.other ?? 0);
-    out[`${k}CandLesson`] = (p.cand.lesson ?? 0) + (p.cand.draft ?? 0); out[`${k}CandPin`] = p.cand.pin ?? 0;
-    out[`${k}ByPcc`] = p.by.pcc ?? 0; out[`${k}ByAfm`] = p.by.afm ?? 0; out[`${k}ByRules`] = p.by.rules ?? 0;
-    out[`${k}Retries`] = p.retries; out[`${k}Kept`] = p.kept; out[`${k}Quiet`] = p.quiet;
-  });
   const day = journal.filter((r) => r.type === 'pcc' && r.at > now - DAY), d = {};
   for (const r of day) bump(d, pccKind(r));
   for (const k of ['draft', 'note', 'merge', 'pair', 'other']) out[`pcc24h${pascal(k)}`] = d[k] ?? 0;
   out.pcc24hFailed = day.filter((r) => r.ok === false).length;
   out.retriesAll = per.reduce((n, p) => n + p.retries, 0);
+  per.slice(-passes).reverse().forEach((p, i) => {
+    const k = `p${i + 1}`;
+    out[`${k}AgoH`] = Math.round(((now - p.at) / 3_600_000) * 10) / 10;
+    out[`${k}PccDraft`] = p.pcc.draft ?? 0; out[`${k}PccNote`] = p.pcc.note ?? 0; out[`${k}PccOther`] = (p.pcc.merge ?? 0) + (p.pcc.pair ?? 0) + (p.pcc.other ?? 0);
+    out[`${k}CandLesson`] = (p.cand.lesson ?? 0) + (p.cand.draft ?? 0); out[`${k}CandPin`] = p.cand.pin ?? 0;
+    out[`${k}ByPcc`] = p.by.pcc ?? 0; out[`${k}ByAfm`] = p.by.afm ?? 0;   // the rest of the candidates were LocAI's own rules
+    out[`${k}Retries`] = p.retries; out[`${k}Kept`] = p.kept; out[`${k}Quiet`] = p.quiet;
+  });
   return out;
 }
 
@@ -179,6 +180,13 @@ export function cutoffs({ turns = [], now = Date.now(), days: n = 7 } = {}) {
   out.replyStarted = facts.filter((f) => f.replyStarted).length;
   const chars = facts.map((f) => f.replyChars);
   out.replyCharsMedian = median(chars); out.replyCharsP75 = q(chars, 0.75); out.replyCharsMax = chars.length ? Math.max(...chars) : -1;
+  /* A late revision that restarts or joins the turn leaves two reply records carrying the cut-off: the reply the late
+     words cut (unheardReason late-revision) and the answer that followed. The reply that was cut is the one the facts
+     are about; counted apart, so a restart's zeros never thin them. */
+  const cutReplies = cut.filter((r) => r.outcome.unheardReason === 'late-revision');
+  out.cutReplies = cutReplies.length; out.cutReplyPlaying = cutReplies.filter((r) => r.outcome.cutOffFacts?.playing).length;
+  out.cutReplyCharsMedian = median(cutReplies.map((r) => r.outcome.cutOffFacts?.replyChars));
+  out.cutReplyEchoDrop = cutReplies.filter((r) => r.outcome.cutOffFacts?.echo === 'drop').length;
   const finals = cut.map((r) => String(r?.text?.response ?? '').length);
   out.finalReplyCharsMedian = median(finals);
   const apple = cut.filter((r) => r.mode === 'qwen-apple' && r.route && !['qwen', 'apple-then-qwen', 'cloud'].includes(r.answeredBy) && r.route.deepBrain == null);
