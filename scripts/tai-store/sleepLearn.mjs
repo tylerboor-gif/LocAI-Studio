@@ -128,13 +128,36 @@ export function previousInSession(records) {
   }
   return prev;
 }
-/** S1: was a candidate tried already, with no new evidence since? `tried` maps candidate id → { at, keep }. */
-export const triedBefore = (c, tried) => { const t = tried?.[c.id]; return !!t && !(Number.isFinite(c.evidenceAt) && c.evidenceAt > t.at); };
+/* v6.8.8.3 Gate 0 (G0.2, bug 1). Cause (Ty's Mac, 11-26 16:59 to 11-27 09:23: five passes, each 6 steps, 3 candidates,
+   0 kept, and the private cloud at callsLeft 0, why nightly-cap, with one turn of Ty's in that time): a lesson the pass
+   drafts was never checked against `tried`. `draftable` (below) left out only the turns of this pass's own candidates, so
+   the same turns came back every pass; the draft step spent a private-cloud call before anything was checked; and the
+   drafted candidate's id (`lesson:<fields>:<text>`) named what the drafter chose, so even a check on it would have missed
+   a draft that chose another field. A rule lesson skipped as tried also left its turn draftable. Now every candidate has a
+   stable `key` for what it is about (the signal, the intent, the field where one is known, and the source turn ids), never
+   the wording or the drafter's choice; `tried` is keyed by it; a draft is checked BEFORE its call; and a turn any lesson
+   candidate claimed (kept, skipped or tried) is never draftable. A candidate is tried again only when evidence newer than
+   its last try arrives. */
+const sortedIds = (xs) => [...new Set((xs ?? []).map(String))].sort().join(',');
+/** The stable key of a candidate: what it is about, not how it is worded. Pure. */
+export function candidateKey(c) {
+  if (c?.kind === 'routing-pin') return `pin:${c.intent}:${c.pin ?? 'deep'}`;   // the pin's id since S1: already stable
+  if (c?.kind === 'draft') return `draft|${[...(c.signals ?? [])].sort().join('+')}|${c.intent ?? 'unknown'}|${sortedIds(c.sources)}`;
+  return `lesson|${c?.signal ?? ''}|${c?.intent ?? 'unknown'}|${Object.keys(c?.fields ?? {}).sort().join('+')}|${sortedIds(c?.sources)}`;
+}
+/** S1, G0.2: was a candidate tried already, with no new evidence since? `tried` maps a candidate's stable key → { at, keep }
+ *  (entries written before G0.2 are keyed by the old id, which is still read). */
+export const triedBefore = (c, tried) => { const t = tried?.[c.key ?? candidateKey(c)] ?? tried?.[c.id]; return !!t && !(Number.isFinite(c.evidenceAt) && c.evidenceAt > t.at); };
+/* G0.2 (item 3). A turn whose intent is truly unknown (none recorded, or the typed decision's own `unknown`) teaches a
+   lesson only when the replay can judge it: the replay asks the typed decision again, and a turn whose decision Apple
+   refused or that did not match the schema has no decision to ask again. Such a turn is counted as seen, never drafted. */
+export const intentKnown = (r) => typeof r?.route?.intent === 'string' && r.route.intent !== 'unknown';
+export const replayCanJudge = (r) => intentKnown(r) || (r?.route?.tier === 'apple-model' && r.route.refusal !== true && r.route.schemaValid !== false);
 
 /** D5, S1, S2. Candidates from the last MINE_WINDOW_DAYS of records (any order). `known` holds what is already pinned or
  *  taught, `dismissed` patterns Ty dismissed, `tried` candidates already replayed (skipped unless newer evidence arrived).
  *  `seen` counts the signals with no remedy in sleep's reach ("seen, nothing sleep can change"); `signals` counts every one. */
-export function mineFriction(records, { since = 0, known = { pins: {}, lessons: [] }, dismissed = [], tried = {} } = {}) {
+export function mineFriction(records, { since = 0, known = { pins: {}, lessons: [] }, dismissed = [], tried = {}, draftsLeft = LESSONS_PER_NIGHT } = {}) {
   const all = (records ?? []).filter((r) => r?.route && r?.mode === 'qwen-apple');
   const prevOf = previousInSession(all);
   const day = all.filter((r) => (r?.at ?? 0) >= since);
@@ -158,7 +181,7 @@ export function mineFriction(records, { since = 0, known = { pins: {}, lessons: 
     const bars = { turns: p.apple >= MINE.minTurns, rate: appleRate >= MINE.frictionRate, worse: appleRate > deepRate };
     if (!(bars.turns && bars.rate && bars.worse)) { if (p.appleFriction) misses.push({ intent, turns: p.turns, appleShare: p.turns ? r2(p.apple / p.turns) : 0, frictionRate: r2(appleRate), missed: Object.entries(bars).filter(([, v]) => !v).map(([k]) => k) }); continue; }
     const srcRecs = day.filter((r) => (r.route.intent ?? 'unknown') === intent && !isDeep(r) && fr.get(r).some((k) => REMEDY[k] === 'pin'));
-    const c = { id: key, kind: 'routing-pin', intent, pin: 'deep', sources: srcRecs.slice(0, MINE.sourceCap).map((r) => r.turnId), evidenceAt: Math.max(0, ...srcRecs.map((r) => r.at ?? 0)),
+    const c = { id: key, key, kind: 'routing-pin', intent, pin: 'deep', sources: srcRecs.slice(0, MINE.sourceCap).map((r) => r.turnId), evidenceAt: Math.max(0, ...srcRecs.map((r) => r.at ?? 0)),
       evidence: { light: { turns: p.apple, friction: p.appleFriction, rate: r2(appleRate) }, deep: { turns: p.deep, friction: p.deepFriction, rate: r2(deepRate) }, windowDays: MINE_WINDOW_DAYS },
       why: `${p.appleFriction} of ${p.apple} ${intent} turns Apple answered went wrong (${Object.entries(p.kinds).filter(([k]) => REMEDY[k] === 'pin').map(([k, n]) => `${k} ${n}`).join(', ')}); the deep seat's ${intent} turns: ${p.deepFriction} of ${p.deep}.` };
     if (known.pins?.[intent]) { skipped.pinned++; continue; }
@@ -166,11 +189,14 @@ export function mineFriction(records, { since = 0, known = { pins: {}, lessons: 
     if (triedBefore(c, tried)) { skipped.tried++; continue; }
     out.push(c);
   }
+  let unjudgeable = 0;
+  const claimed = new Set();   // G0.2: turns a lesson candidate claimed, kept or skipped: never drafted again
   // Lessons: a turn whose own record shows the decision's typed field was wrong. One lesson per field and message shape.
   const taught = new Set((known.lessons ?? []).map((l) => l.text));
   for (const r of [...day].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))) {
     const f = fr.get(r), text = String(r?.text?.prompt ?? '').replace(/\s+/g, ' ').trim();
     if (!text || text.length > LESSON_TEXT_CHARS || r.route.tier !== 'apple-model') continue;
+    if (!replayCanJudge(r)) { if (f.some((k) => REMEDY[k] === 'lesson')) unjudgeable++; claimed.add(r.turnId); continue; }
     let fields = null, why = '', signal = null;
     if (f.includes('fresh-without-lookup') && (f.includes('re-asked') || f.includes('corrected'))) { fields = { needs_fresh_information: true }; why = 'answered without a lookup, then re-asked or corrected'; signal = 'fresh-without-lookup'; }
     else if (r.route.needsFreshInformation === false && r.route.handUp && looked(r.route)) { fields = { needs_fresh_information: true }; why = 'the decision said not fresh, and the answer needed a lookup'; signal = 'hand-up'; }
@@ -183,19 +209,33 @@ export function mineFriction(records, { since = 0, known = { pins: {}, lessons: 
     else if (f.includes('offer-accepted-not-done') && r.route.continuesTopic === false) { fields = { continues_topic: true }; why = 'his answer to her offer was read as a new subject'; signal = 'offer-accepted-not-done'; }
     if (!fields) continue;
     const key = `lesson:${JSON.stringify(fields)}:${text.toLowerCase()}`;
+    claimed.add(r.turnId);
     if (out.some((x) => x.id === key)) continue;   // the same lesson from an older turn: counted once
     const c = { id: key, kind: 'decision-lesson', text, fields, intent: r.route.intent ?? 'unknown', sources: [r.turnId], evidenceAt: r.at ?? 0, why, signal };
+    c.key = candidateKey(c);
     if (taught.has(text)) { skipped.taught++; continue; }
-    if (skip.has(key)) { skipped.dismissed++; continue; }
+    if (skip.has(key) || skip.has(c.key)) { skipped.dismissed++; continue; }
     if (triedBefore(c, tried)) { skipped.tried++; continue; }
     out.push(c);
     if (out.filter((x) => x.kind === 'decision-lesson').length >= LESSONS_PER_NIGHT) break;
   }
   // Turns with a lesson signal that no rule above turned into a lesson: the private cloud may draft one (sleep.mjs), AFM's
   // replay decides. Their ids, newest first, a few.
-  const draftable = [...day].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).filter((r) => r.route.tier === 'apple-model' && fr.get(r).some((k) => REMEDY[k] === 'lesson') && !out.some((c) => c.sources.includes(r.turnId))
-    && String(r?.text?.prompt ?? '').trim() && String(r.text.prompt).length <= LESSON_TEXT_CHARS).slice(0, MINE.sourceCap).map((r) => ({ turnId: r.turnId, signals: fr.get(r).filter((k) => REMEDY[k] === 'lesson') }));
-  return { perIntent, candidates: out, turns: day.length, signals, seen, skipped, misses, draftable };
+  // G0.2: each draft carries its stable key; one tried already (with no newer evidence) or dismissed is skipped here,
+  // before any call, and a turn a lesson candidate claimed is not drafted. At most `draftsLeft` (the nightly cap's rest).
+  const draftable = [];
+  for (const r of [...day].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))) {
+    if (draftable.length >= Math.min(MINE.sourceCap, Math.max(0, draftsLeft))) break;
+    if (r.route.tier !== 'apple-model' || !fr.get(r).some((k) => REMEDY[k] === 'lesson') || claimed.has(r.turnId) || out.some((c) => c.sources.includes(r.turnId))) continue;
+    if (!String(r?.text?.prompt ?? '').trim() || String(r.text.prompt).length > LESSON_TEXT_CHARS) continue;
+    if (!replayCanJudge(r)) { unjudgeable++; continue; }
+    const d = { kind: 'draft', turnId: r.turnId, signals: fr.get(r).filter((k) => REMEDY[k] === 'lesson'), intent: r.route.intent ?? 'unknown', sources: [r.turnId], evidenceAt: r.at ?? 0 };
+    d.key = candidateKey(d);
+    if (skip.has(d.key)) { skipped.dismissed++; continue; }
+    if (triedBefore(d, tried)) { skipped.tried++; continue; }
+    draftable.push(d);
+  }
+  return { perIntent, candidates: out, turns: day.length, signals, seen, skipped, misses, draftable, unjudgeable };
 }
 
 /** One lesson line, as the decision is told it. */
@@ -260,7 +300,8 @@ export function replayPin({ candidate }) {
  *  it. 'revert' when worse, 'proven' after WATCH_TURNS turns that are not, else 'watching'. */
 export function watchdog({ change, records }) {
   const bad = (r) => { const f = frictionOf(r); return f.includes('re-asked') || f.includes('corrected') || f.includes('hand-up'); };
-  const mine = (records ?? []).filter((r) => (r?.route?.intent ?? 'unknown') === change.intent && r?.mode === 'qwen-apple');
+  // G0.2: a turn with no recorded intent is not one of the change's intent (before, it counted as `unknown`).
+  const mine = (records ?? []).filter((r) => r?.route?.intent === change.intent && r?.mode === 'qwen-apple');
   const after = mine.filter((r) => r.at > change.at).sort((a, b) => a.at - b.at).slice(0, WATCH_TURNS);
   const before = mine.filter((r) => r.at <= change.at && r.at > change.at - WATCH_BASE_DAYS * DAY);
   const rate = (xs) => (xs.length ? xs.filter(bad).length / xs.length : 0);
