@@ -125,7 +125,11 @@ export function noteVoiceStart(turnId: string | null | undefined, facts: Record<
 /** `early` (corrective round 2, R7): when LocAI Voice closed the turn itself, what the short-silence close saw: how many
  *  partial transcripts reached the page (and how many were held back as spoken over TIA), whether the last one already
  *  made a complete request, whether the final words did, and how long before the close the words last changed. */
-export interface TurnClose { finish?: { rule: 'complete-request' | 'default'; silenceMs: number; early?: { partials: number; held: number; qualified: boolean; finalQualified: boolean; sinceChangeMs: number | null; ambient?: true } }; cutOff?: true }
+/** v6.8.8.3 Gate 0 (G0.3, g0-cutoffs): at a cut-off, what the echo judge said of the late words (`drop`: her reply heard
+ *  back; `trim`: her words in front of his; `none`: his own), whether her playback was running, whether the reply to this
+ *  turn had begun, and the length of her reply then (characters). Numbers and codes only. */
+export interface CutOffFacts { echo: 'drop' | 'trim' | 'none'; playing: boolean; replyStarted: boolean; replyChars: number }
+export interface TurnClose { finish?: { rule: 'complete-request' | 'default'; silenceMs: number; early?: { partials: number; held: number; qualified: boolean; finalQualified: boolean; sinceChangeMs: number | null; ambient?: true } }; cutOff?: true; cutOffFacts?: CutOffFacts }
 const closes = new Map<string, TurnClose>();
 const close = (turnId: string): TurnClose => {
   let c = closes.get(turnId);
@@ -137,7 +141,12 @@ export function noteTurnFinish(turnId: string, finish: NonNullable<TurnClose['fi
   try { const c = close(turnId); if (!c.finish && Number.isFinite(finish.silenceMs)) c.finish = { rule: finish.rule, silenceMs: Math.max(0, Math.round(finish.silenceMs)) }; } catch { /* never breaks a turn */ }
 }
 /** The turn was closed, then its transcript was revised (a cut-off: TIA took the turn before Ty had finished). */
-export function noteTurnCutOff(turnId: string): void { try { close(turnId).cutOff = true; } catch { /* never breaks a turn */ } }
+export function noteTurnCutOff(turnId: string, facts?: CutOffFacts): void {
+  try {
+    const c = close(turnId); c.cutOff = true;
+    if (facts && !c.cutOffFacts) c.cutOffFacts = { echo: facts.echo, playing: facts.playing === true, replyStarted: facts.replyStarted === true, replyChars: Math.max(0, Math.round(Number(facts.replyChars) || 0)) };   // the first cut-off counts
+  } catch { /* never breaks a turn */ }
+}
 /** The recorder's read. Not removed: every reply to the turn carries it. */
 export const turnClose = (turnId: string): TurnClose | null => { const c = closes.get(turnId); return c ? { ...c } : null; };
 

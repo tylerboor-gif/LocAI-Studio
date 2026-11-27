@@ -42,7 +42,8 @@ import { createEvalsService } from './tai-native/evals.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue } from './tai-store/noticer.mjs';
-import { createSleepService, sleepDirFor } from './tai-store/sleep.mjs';
+import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
+import { memoryLife, sleepLearning, sleepWatch, cutoffs } from './tai-store/g0Diagnostics.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -1065,6 +1066,27 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
     if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
+    /* v6.8.8.3 Gate 0 (G0.3): probe stage g0's dry reads. GET only; numbers and flags, computed from the stores here
+       (g0Diagnostics.mjs); nothing is written. */
+    if (url.pathname === '/tai/diagnostics/g0') {
+      const g = guardRequest(req, { mutating: req.method !== 'GET' });
+      if (!g.ok) { json(g.code, { error: g.error }); return true; }
+      if (req.method !== 'GET') { json(405, { error: 'Read only.' }); return true; }
+      const part = url.searchParams.get('part'), t = now();
+      try {
+        const turns = () => telemetryStore().turns({ limit: 1000 });
+        if (part === 'memory-life') {
+          const store = memoryStore();
+          json(200, { part, metrics: memoryLife({ memories: store.list({ includeDeleted: true, limit: 10_000 }), rows: store.lifeRows(), reports: notice?.reports() ?? [], sleepReasons: SLEEP_REASON_STEPS, now: t }) });
+        } else if (part === 'sleep-learning' || part === 'sleep-watch') {
+          if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
+          const rows = sleep.diagnosticsRows();
+          json(200, { part, metrics: part === 'sleep-learning' ? sleepLearning({ journal: rows.journal, now: t }) : sleepWatch({ changes: rows.changes, turns: turns() }) });
+        } else if (part === 'cutoffs') json(200, { part, metrics: cutoffs({ turns: turns(), now: t }) });
+        else json(404, { error: 'Unknown part.', code: 'unknown-part' });
+      } catch (e) { json(503, { error: 'Diagnostics unavailable.', code: String(e?.code ?? 'unavailable').slice(0, 40) }); }
+      return true;
+    }
     if (url.pathname.startsWith('/tai/sleep/')) { if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.' }); return true; } return sleep.handle(url, req, json); }
     // v6.8.7.2 D4/D10: one live hardware sample for the Health tab while it is visible (read when asked; not stored).
     if (url.pathname === '/tai/insights/health') {

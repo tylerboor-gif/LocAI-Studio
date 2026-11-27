@@ -4,7 +4,7 @@ import { emitHandsEvent } from './events';
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
 import { inspectWindow, stopWindowInspections, invalidateWindowObservations, type ObservedControl, type WindowObservation } from './observation';
 import { actionRecords, beginAction, finishAction, paramsDigest } from '../capabilities/actionRecords';
-import { pendingBegin, pendingEnd, pendingClear, pendingSummary, pendingUnrecorded } from '../capabilities/pendingActivity';
+import { pendingBegin, pendingEnd, pendingClear, pendingSummary, pendingUnrecorded, failureCode } from '../capabilities/pendingActivity';
 import { activityEvent, activityAppend, type ActivityEntryInput } from '../activity/client';
 import { HANDS_FAILURES, HandsStepError, failureMetrics } from './diagnostics';
 /** v6.8.7 R3: shown in Native capabilities and the Mini while the executor waits for the owner's hands to be still. */
@@ -57,7 +57,7 @@ function verified(o: WindowObservation, index: number): boolean {
 async function append(entry: ActivityEntryInput) {
   pendingEnd(entry, null);
   try { await activityAppend(entry, AbortSignal.timeout(3000)); pendingClear(entry.id); }
-  catch (e) { pendingUnrecorded(entry, null, String((e as Error).message)); throw new Error('The native step receipt could not be saved. Execution is paused.'); }
+  catch (e) { pendingUnrecorded(entry, null, String((e as Error).message), failureCode(e)); throw new Error('The native step receipt could not be saved. Execution is paused.'); }
 }
 /** Called only by the owner's approval button for this exact displayed five-step plan. */
 export async function runNativeRehearsal(target: string, document: string, taskId = `native-${crypto.randomUUID()}`): Promise<void> {

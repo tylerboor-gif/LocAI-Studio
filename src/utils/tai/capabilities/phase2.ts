@@ -15,7 +15,7 @@ import type { TaiCapability } from '../contracts';
 import { onCapabilityPhase2, setDuplicateGuard, setPendingJournal, type Phase2Record } from './dispatch';
 import { policyEffect, recordsActivity } from './policy';
 import { verifyAfterAct, setVerificationChip, followUpLine, emitFollowUp, setRecordingIssue, clearRecordingIssue, type VerificationResult } from './verify';
-import { pendingBegin, pendingEnd, pendingUnrecorded, pendingClear, pendingSummary, recoverPendingActivity } from './pendingActivity';
+import { pendingBegin, pendingEnd, pendingUnrecorded, pendingClear, pendingSummary, recoverPendingActivity, failureCode } from './pendingActivity';
 import { putVerifiedMemory, verifiedMemoryOn } from './verifiedMemory';
 import { activityAppend, activityEvent, activityDuplicate, activityEntry, activityList, type ActivityEntryInput } from '../activity/client';
 import { normalizeText } from './verify';
@@ -138,13 +138,13 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
     if (!recordsActivity(c.effect)) return;   // reads: turn receipt only; configure: LocAI's own settings, not recorded
     const key = duplicateKeyOf(c, r.request.args ?? {});
     const entry = activityEntryFor(r, key);
-    let recorded = false, lastError = '';
+    let recorded = false, lastError = '', lastCode = 'unknown';
     for (let i = 0; i < 3 && !recorded; i++) {
       try { await append(entry); recorded = true; }
       catch (e) {
         // "Already exists" means an earlier attempt landed (its answer was lost): that is recorded.
         if (/already exists/i.test(String((e as Error)?.message ?? e))) { recorded = true; break; }
-        lastError = String((e as Error)?.message ?? e);
+        lastError = String((e as Error)?.message ?? e); lastCode = failureCode(e);
         if (i < 2) await (deps.sleep ?? (ms => new Promise(res => setTimeout(res, ms))))(500 * (i + 1));
       }
     }
@@ -152,7 +152,7 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
     if (recorded) pendingClear(r.activityId);
     else {
       // Never silent: kept durably for recovery, a chip on the turn, a banner in TAI Activity.
-      pendingUnrecorded(entry, turnId, lastError || 'TIA Activity did not answer.');
+      pendingUnrecorded(entry, turnId, lastError || 'TIA Activity did not answer.', lastError ? lastCode : 'no-answer');
       if (turnId) setRecordingIssue({ turnId, activityId: r.activityId, title: c.title, reason: `Not in TIA Activity yet: ${(lastError || 'TIA Activity did not answer').slice(0, 160)}. LocAI kept it on this Mac and will add it.` });
     }
     // A failed act is already said in TIA's reply; its chip says Failed (no second line).

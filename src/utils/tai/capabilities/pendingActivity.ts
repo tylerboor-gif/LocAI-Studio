@@ -20,13 +20,25 @@ const MAX = 200;
 const PAGE = `page-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export type PendingState = 'running' | 'ended' | 'unrecorded';
-export interface PendingRecord { activityId: string; state: PendingState; pageId: string; at: number; turnId: string | null; title: string; entry: ActivityEntryInput; attempts: number; lastError: string | null }
+export interface PendingRecord { activityId: string; state: PendingState; pageId: string; at: number; turnId: string | null; title: string; entry: ActivityEntryInput; attempts: number; lastError: string | null;
+  /** v6.8.8.3 Gate 0 (G0.3): the last failure's code (the activity client's own `code`, else the error's kind), for the
+   *  g0-activity-stuck probe. Never the message. */
+  lastCode?: string }
+/** The code of an append failure: the activity client's `code` (its server code or `http-<status>`), else what kind of
+ *  failure it was. Read from the error's structure, never its words. */
+export function failureCode(e: unknown): string {
+  const c = (e as { code?: unknown } | null)?.code, name = (e as { name?: unknown } | null)?.name;
+  if (typeof c === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(c)) return c.toLowerCase();
+  if (name === 'AbortError' || name === 'TimeoutError') return 'timeout';
+  if (name === 'TypeError') return 'network';
+  return 'unknown';
+}
 export interface PendingSummary { unrecorded: number; running: number; storageError: string | null; lastRecovered: { at: number; count: number } | null }
 
 let storageError: string | null = null, lastRecovered: PendingSummary['lastRecovered'] = null, revision = 0;
 let memoryFallback: PendingRecord[] | null = null;
 const listeners = new Set<() => void>();
-const changed = () => { revision++; for (const f of [...listeners]) { try { f(); } catch { /* a listener never breaks the journal */ } } };
+const changed = () => { revision++; for (const f of [...listeners]) { try { f(); } catch { /* a listener never breaks the journal */ } } scheduleRow(); };
 
 function read(): PendingRecord[] {
   if (memoryFallback) return memoryFallback;
@@ -74,9 +86,9 @@ export function pendingEnd(entry: ActivityEntryInput, turnId: string | null): vo
   upsert({ activityId: entry.id, state: 'ended', pageId: PAGE, at: prior?.at ?? Date.now(), turnId, title: entry.title, entry, attempts: prior?.attempts ?? 0, lastError: prior?.lastError ?? null });
 }
 /** Phase 2 could not record it (three attempts). Kept for recovery; the caller shows the chip. */
-export function pendingUnrecorded(entry: ActivityEntryInput, turnId: string | null, error: string): void {
+export function pendingUnrecorded(entry: ActivityEntryInput, turnId: string | null, error: string, code?: string): void {
   const prior = read().find(r => r.activityId === entry.id);
-  upsert({ activityId: entry.id, state: 'unrecorded', pageId: PAGE, at: prior?.at ?? Date.now(), turnId, title: entry.title, entry, attempts: (prior?.attempts ?? 0) + 3, lastError: error.slice(0, 300) });
+  upsert({ activityId: entry.id, state: 'unrecorded', pageId: PAGE, at: prior?.at ?? Date.now(), turnId, title: entry.title, entry, attempts: (prior?.attempts ?? 0) + 3, lastError: error.slice(0, 300), lastCode: code ?? 'unknown' });
 }
 /** Recorded in the ledger: nothing pending any more. */
 export function pendingClear(activityId: string): void {
@@ -98,7 +110,7 @@ export async function recoverPendingActivity(append: (entry: ActivityEntryInput)
     try { await append(entry); recorded.push(r.activityId); }
     catch (e) {
       if (alreadyRecorded(e)) { recorded.push(r.activityId); continue; }
-      upsert({ ...r, attempts: r.attempts + 1, lastError: String((e as Error)?.message ?? e).slice(0, 300) });
+      upsert({ ...r, attempts: r.attempts + 1, lastError: String((e as Error)?.message ?? e).slice(0, 300), lastCode: failureCode(e) });
       continue;
     }
     onRecorded?.(r);
@@ -107,6 +119,44 @@ export async function recoverPendingActivity(append: (entry: ActivityEntryInput)
   return recorded;
 }
 
-export function resetPendingActivityForTests(): void { memoryFallback = null; storageError = null; lastRecovered = null; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } changed(); }
+/* ── v6.8.8.3 Gate 0 (G0.3): the row probe step g0-activity-stuck reads ─────────────────────────────────────────────────
+   "N actions TIA ran are not in this list yet" (TaiActivityLedger) is this journal, kept in the page's storage where no
+   probe can read it. The page writes its counts to LocAI's local telemetry store (suite `activity-pending`) for this
+   exact commit when the journal changes and once at start: how many, in which state, how old, how many attempts, and the
+   failure codes. Counts and codes only: never a title, an id, an input or an error message (house rule 1). */
+export const ACTIVITY_PENDING_SUITE = 'activity-pending';
+const CODE_KEY = (c: string) => `code${c.split(/[^A-Za-z0-9]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join('') || 'None'}`.slice(0, 48);
+/** Pure. */
+export function pendingActivityRow(list: readonly PendingRecord[], page: string, now: number): Record<string, number | boolean> {
+  const ages = list.map(r => Math.max(0, now - r.at) / 60_000);
+  const row: Record<string, number | boolean> = {
+    pending: list.length,
+    shown: list.filter(r => r.state === 'unrecorded' || r.pageId !== page).length,   // what the ledger's line counts
+    unrecorded: list.filter(r => r.state === 'unrecorded').length,
+    staleRunning: list.filter(r => r.state === 'running' && r.pageId !== page).length,
+    staleEnded: list.filter(r => r.state === 'ended' && r.pageId !== page).length,
+    runningNow: list.filter(r => r.state === 'running' && r.pageId === page).length,
+    oldestMin: ages.length ? Math.round(Math.max(...ages)) : -1, newestMin: ages.length ? Math.round(Math.min(...ages)) : -1,
+    attemptsMax: list.reduce((n, r) => Math.max(n, r.attempts), 0), attemptsTotal: list.reduce((n, r) => n + r.attempts, 0),
+    neverRetried: list.filter(r => r.attempts === 0).length,
+    storageError: storageError != null,
+  };
+  for (const r of list) { const k = CODE_KEY(r.lastCode ?? (r.lastError ? 'uncoded' : 'none')); row[k] = Number(row[k] ?? 0) + 1; }
+  return row;
+}
+let rowTimer: ReturnType<typeof setTimeout> | null = null, rowsOn = true;
+const inApp = () => typeof __LOCAI_SOURCE__ !== 'undefined';   // only the running app writes rows (tests never reach the network)
+function scheduleRow(): void {
+  if (!rowsOn || rowTimer || !inApp()) return;
+  rowTimer = setTimeout(function activityPendingRowWrite() {
+    rowTimer = null;
+    const at = Date.now();
+    void import('../telemetry/client').then(({ putBenchRun }) => putBenchRun({ id: `${ACTIVITY_PENDING_SUITE}-${PAGE}-${at}`, kind: 'probe', suiteId: ACTIVITY_PENDING_SUITE, at, event: ACTIVITY_PENDING_SUITE, runId: `${ACTIVITY_PENDING_SUITE}-${PAGE}`,
+      source: __LOCAI_SOURCE__, metrics: pendingActivityRow(read(), PAGE, at) })).catch(() => null);
+  }, 2000);
+}
+scheduleRow();   // once at start: what an earlier page left behind
+
+export function resetPendingActivityForTests(): void { rowsOn = false; if (rowTimer) clearTimeout(rowTimer); rowTimer = null; memoryFallback = null; storageError = null; lastRecovered = null; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } changed(); }
 /** Tests: simulate a page reload (records from before become stale). */
 export const pendingPageIdForTests = () => PAGE;

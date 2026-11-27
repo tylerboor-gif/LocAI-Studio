@@ -953,10 +953,15 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       respond(id, t0); return;
     }
     if (!changed) return;
-    noteTurnCutOff(id);   // v6.8.7.4 D1.3: the turn was closed before Ty had finished (counted; it must not rise)
+    const j = reply;
+    /* v6.8.8.3 Gate 0 (G0.3): what the cut-off was, for g0-cutoffs (are cut-offs fair evidence for a pin?): the echo
+       judge's verdict on the late words against her recent replies, whether her playback was running, whether the reply
+       to this turn had begun, and her reply's length then. Judged and recorded only; nothing here changes the turn. */
+    { const late = wordsBeyond(answeredText, text) || text, judged = judgeHer(late, at, at, audio).judged;
+      noteTurnCutOff(id, { echo: judged?.kind ?? 'none', playing: heardReply?.sound?.playing === true, replyStarted: !!j && j.turnId === id && !!j.started,
+        replyChars: (heardReply?.saying ?? heardReply?.text ?? '').length }); }   // v6.8.7.4 D1.3: the turn was closed before Ty had finished
     // A revision after TAI already began answering: restart the reply with the full words only while nothing was heard
     // and no look ran for it (a second capture would be a second grant for one request). Otherwise keep the reply.
-    const j = reply;
     const lookRan = !!j && j.turnId === id && lookState().operationId !== j.lookOp;
     let outcome: TaiVoiceTiming['lateRevision'] = revising?.id === id ? 'restarted' : !j || j.turnId !== id ? 'kept-reply-audible' : j.started ? 'kept-reply-audible' : lookRan ? 'kept-look-in-progress' : 'restarted';
     // Round 3 (K1): words that arrive after TAI's reply has begun (or after a look ran) are never silently dropped. The words

@@ -292,6 +292,13 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       .map(r => ({ id: r.id, at: r.at, action: r.action, memoryId: r.memory_id, before: r.before, after: r.after, by: r.by, turnRef: r.turn_ref,
         tier: r.m_deleted ? null : r.m_tier ?? null, why: r.m_deleted ? null : r.m_why ?? null, expiresAt: r.m_deleted ? null : r.m_expires ?? null, category: r.m_category ?? null, kind: r.m_kind ?? null, reinforcedCount: r.m_reinforced ?? 0 }));
   }
+  /** v6.8.8.3 Gate 0 (G0.3, g0-memory-life): the learned log's retiring and noticing rows, newest last, for counts only.
+   *  `reason` is carried only for `consolidated` rows, where it is the sleep pass's own sentence (sleep.mjs REASONS),
+   *  never memory text; every other row's text columns stay unread. */
+  function lifeRows({ since = 0 } = {}) {
+    return db.prepare("SELECT at, action, memory_id, by, CASE WHEN action = 'consolidated' THEN after ELSE NULL END AS reason FROM learned WHERE at >= ? AND action IN ('expired', 'deleted', 'superseded', 'consolidated', 'noticed', 'learned', 'reinforced', 'promoted', 'restored') ORDER BY id")
+      .all(Math.max(0, Number(since) || 0)).map(r => ({ at: r.at, action: r.action, memoryId: r.memory_id, by: r.by, ...(r.reason != null ? { reason: r.reason } : {}) }));
+  }
   const logLearned = (action, memoryId, before, after, by, turnRef = null) => db.prepare('INSERT INTO learned (at, action, memory_id, before, after, by, turn_ref) VALUES (?, ?, ?, ?, ?, ?, ?)').run(now(), action, memoryId, before, after, by, turnRef);
 
   function validate(m) {
@@ -944,7 +951,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every
