@@ -1,15 +1,14 @@
-# v6.8.8.2 "Sleep" (CLOSED AS A CANDIDATE · NOT RELEASED)
+# v6.8.8.3 (Gate 0 built · NOT RELEASED)
 
-Branch `claude/gifted-mayer-yywhg7`, started from `main` at `90b04da1` (the v6.8.8.1 merge). Candidate: the branch tip (named in the pull request). PR: the one pull request from this branch to `main`. Plan: [PLAN](docs/build-contract/v6.8.8.2/PLAN.md). Close: [CLOSEOUT](docs/build-contract/v6.8.8.2/CLOSEOUT.md).
+Branch `claude/adoring-mccarthy-efele7`, from `main` at `7ada15d6` (v6.8.8.2 "Sleep", merged 11-27). Candidate: the branch tip (named in the builder's report). Gate 0: [GATE_0](docs/build-contract/v6.8.8.3/GATE_0.md). Inventory: [GATE_0_INVENTORY](docs/build-contract/v6.8.8.3/GATE_0_INVENTORY.md).
 
-**Status: v6.8.8.2 Sleep: closed, waiting for Ty's verification.** Version 6.8.8.2. Linux-checked; the sandbox Mac CI is the full check. Nothing is claimed on Ty's Mac until he runs the list at the top of CLOSEOUT. The milestone grid has not run.
+**Status: Gate 0 built; waiting for Ty's probes and check-up.** Linux-checked only. Nothing is claimed on Ty's Mac. The milestone grid has not run. The .3 plan has not been given; no .3 gate has started.
 
-- **A and C:** the private cloud measured through `fm serve` (A1b: Terminal session or window), and the leftovers.
-- **B:** Apple's private cloud is the deep brain (64K prompt); Qwen loads only when Ty picks him; pictures go to the private cloud or Apple on device; one Deep brain control; R1 to R7 fixes.
-- **D and S:** the sleep pass: consolidation with Undo, learning from his turns with replay, pins and lessons, a watchdog, two dreaming brains, Health's Sleep line, probe `sleep-1`. [GATE_S](docs/build-contract/v6.8.8.2/GATE_S.md)
-- **E:** the pill, Mini's conversation, "what's waiting?", "Save this", Help.
-- **F:** Ty's 11-26 pass: web follow-ups and offers, "I don't know", repeated lines, echo and barge-in, looks, brain names, the pill. [GATE_F](docs/build-contract/v6.8.8.2/GATE_F.md)
-- **Last merged build:** v6.8.8.1 "Scan", merged by Ty at `90b04da1` ([pull request 116](https://github.com/tylerboor-gif/LocAI-Studio/pull/116)).
+- **G0.1:** the `sleep-1` receipt: metric names fixed, five results. [GATE_0](docs/build-contract/v6.8.8.3/GATE_0.md)
+- **G0.2:** sleep efficiency: stable tried keys, quiet passes, a nightly draft cap, intent on late decisions. [GATE_0](docs/build-contract/v6.8.8.3/GATE_0.md)
+- **G0.3:** the Mac probe stage `g0` (memory life, sleep learning and watch, cut-offs, stuck activity, `hands-0`). [GATE_0](docs/build-contract/v6.8.8.3/GATE_0.md)
+- **G0.4:** the code inventory, items 1 to 9. [GATE_0](docs/build-contract/v6.8.8.3/GATE_0.md), [inventory](docs/build-contract/v6.8.8.3/GATE_0_INVENTORY.md)
+- **Last merged build:** v6.8.8.2 "Sleep" at `7ada15d6`. Its folder stays in `docs/build-contract/v6.8.8.2` for now.
 - **Known failing, not from this build:** `tests/hub-execution/v6875-gate8.ts` and `tests/hub-execution/v6821-contained-profile.ts` (in `KNOWN_FAILING`, for the later Hub build).
 
 ## History
