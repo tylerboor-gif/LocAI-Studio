@@ -64,7 +64,7 @@ A dry read each; counts and codes only.
 
 ## Checks
 
-Linux checks and the sandbox Mac CI run: filled in at the push.
+Linux, before the push: `npm run typecheck` clean; the touched script tests 133 pass, 0 fail (sleep-1, sleep-g0, sleepLearn, sleep-learn-pass, sleep, sleepDream, g0Diagnostics, g0-route, `scripts/probe/g0.test.mjs`); `v6883-g0-diagnostics`, `v6874-floor`, `v6882-gate-c` and `v6863-launcher-boundary` pass; `npm run check:artifacts` OK; `npm run test:quick -- --pre-push`: PRE-PUSH PASS (the boot check and 74 test files; 10 NOT RUN, need macOS). The rest of the selection (123 files) and the Swift checks are the sandbox Mac CI's, on the tip; its verdict is in the builder's report, not here (this file cannot carry its own run).
 
 ## Found, not changed (questions for Ty)
 
