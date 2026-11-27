@@ -68,6 +68,7 @@ export function learningMetrics(b) {
   counts('cand', b?.candidates?.byKind, out); counts('skipped', b?.candidates?.skipped, out);
   out.candDraftable = num(b?.candidates?.draftable) ?? 0; out.candUnjudgeable = num(b?.candidates?.unjudgeable) ?? 0;
   out.quiet = b?.candidates?.quiet === true;
+  out.draftsLeft = num(b?.candidates?.draftsLeft) ?? -1; out.draftsUsed24h = num(b?.candidates?.draftsUsed) ?? -1;   // G0.2: the nightly cap
   const misses = Array.isArray(b?.candidates?.misses) ? b.candidates.misses : [];
   out.missesN = misses.length;
   for (const x of [...misses].sort((p, q) => (q.turns ?? 0) - (p.turns ?? 0)).slice(0, 4)) {

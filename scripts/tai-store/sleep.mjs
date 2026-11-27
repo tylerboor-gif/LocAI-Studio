@@ -558,7 +558,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       } else if (c.removed) return { ok: false, code: 'not-undoable' };
       else writeLessons(readLessons().lessons.filter(l => l.id !== c.lesson?.id));
       changes.append({ type: 'undo', changeId, at: now(), by, ...(why ? { why } : {}) });
-      if (by === 'owner' && c.candidateId) writeState({ dismissed: [...(readState().dismissed ?? []), c.candidateId, ...(c.candidateKey ? [c.candidateKey] : [])].slice(-300) });
+      if (by === 'owner' && c.candidateId) writeState({ dismissed: [...(readState().dismissed ?? []), c.candidateId, ...(c.candidateKey && c.candidateKey !== c.candidateId ? [c.candidateKey] : [])].slice(-300) });
       return { ok: true };
     }
     if (c.kind === 'note-rewrite') {   // S3: the note as it was, unless it was written again since
