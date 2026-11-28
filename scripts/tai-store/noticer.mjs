@@ -57,23 +57,41 @@ const OBJECT_PHRASE = /^(?:(?:hey\s+)?tai[,\s]+)?(?:please\s+)?(?:(?:keep|save)\
 export const isObjectPhraseForMemory = (text) => OBJECT_PHRASE.test(String(text ?? '').replace(/\s+/g, ' ').trim());
 const FIRST_PERSON = /\b(i|i'm|i've|i'll|i'd|my|mine|me|we|we're|we've|our)\b/i;
 /** Owner turns worth showing the model at all: his own finished statements, in the first person, not questions,
- *  not commands for other features, not after a private-source read. Newest MAX_TURNS_READ. */
-export function candidateTurns(session) {
-  const out = [];
-  let restrictedSeen = false;
+ *  not commands for other features, not his direct answer to a private-source read. Newest MAX_TURNS_READ.
+ *
+ *  v6.8.8.3 Gate E1. Named from code (memory-1 confirms it on Ty's Mac): once any turn of a session carried a private
+ *  source, EVERY later turn of Ty's was dropped for the rest of the session ("restrictedSeen" never cleared). Restriction
+ *  spreads by lineage to every later local reply (sourcePolicy.ts), and a conversation carried on from the last one
+ *  brings its restrictions with it (memory/thread.ts), so after one Reminders or Mail read, or a carried thread, a whole
+ *  conversation's statements were never shown to the model, while its summary (made without those turns) was still
+ *  saved: summaries only, no facts. Now only the turn that carries a private source, and Ty's very next turn (which may
+ *  be about what was just read), are left out; what he says after that about himself is his own words again. The
+ *  explicit-only screen, the grounding check and the invented-specifics check are unchanged.
+ *  `screenTurns` also counts why each of his turns was left out (counts only), for the stored noticing row. */
+export function screenTurns(session) {
+  const out = [], dropped = {};
+  const drop = (why) => { dropped[why] = (dropped[why] ?? 0) + 1; };
+  let afterRestricted = false, userTurns = 0;
   for (const t of Array.isArray(session?.turns) ? session.turns : []) {
-    if (t?.restricted) { restrictedSeen = true; continue; }
-    if (t?.role !== 'user' || restrictedSeen) continue;
+    if (t?.role !== 'user') { if (t?.restricted) afterRestricted = true; continue; }
+    userTurns++;
+    if (t?.restricted) { afterRestricted = true; drop('restricted'); continue; }
+    if (afterRestricted) { afterRestricted = false; drop('afterRestricted'); continue; }
     const text = clean(t.text);
-    if (wordless(text)) continue;   // v6.8.8 close (F13): a turn with no words is never noticed
+    if (wordless(text)) { drop('wordless'); continue; }   // v6.8.8 close (F13): a turn with no words is never noticed
     const n = wordCount(text);
-    if (n < 4 || n > 80 || text.length > 600) continue;
-    if (/\?\s*$/.test(text) || /^(what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|did|will)\b/i.test(text)) continue;
-    if (REMEMBER.test(text) || OBJECT_PHRASE.test(text) || !FIRST_PERSON.test(text)) continue;
+    if (n < 4) { drop('tooShort'); continue; }
+    if (n > 80 || text.length > 600) { drop('tooLong'); continue; }
+    if (/\?\s*$/.test(text) || /^(what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|did|will)\b/i.test(text)) { drop('question'); continue; }
+    if (REMEMBER.test(text)) { drop('remember'); continue; }
+    if (OBJECT_PHRASE.test(text)) { drop('objectPhrase'); continue; }
+    if (!FIRST_PERSON.test(text)) { drop('notFirstPerson'); continue; }
     out.push({ id: String(t.id ?? '').slice(0, 120), text });
   }
-  return out.slice(-MAX_TURNS_READ);
+  if (out.length > MAX_TURNS_READ) dropped.overLimit = out.length - MAX_TURNS_READ;
+  return { turns: out.slice(-MAX_TURNS_READ), dropped, userTurns };
 }
+export const candidateTurns = (session) => screenTurns(session).turns;
 
 const STOP = new Set(['the', 'owner', 'owners', 'boss', 'ty', 'and', 'that', 'this', 'with', 'for', 'are', 'was', 'has', 'have', 'had', 'his', 'her', 'their', 'they', 'them', 'you', 'your', 'said', 'says', 'likes', 'prefers', 'uses', 'use', 'like', 'prefer', 'is', 'on', 'in', 'to', 'of', 'a', 'an', 'it', 'its', 'at', 'as', 'be', 'i', 'my', 'me', 'we', 'our', "i'm", "i've"]);
 const stem = (w) => w.replace(/(ing|ed|es|s)$/, '');
@@ -134,9 +152,10 @@ const WHY = { 'about-you': 'a fact about you', preference: 'a preference of your
  * @param deps { decide(prompt, instructions, schema, signal?) → Promise<{ values }>, store (memory.mjs), now?, signal? }
  */
 export async function noticeSession(session, { decide, store, now = () => Date.now(), signal = null }) {
-  const report = { sessionId: String(session?.sessionId ?? '').slice(0, 120), read: 0, proposed: 0, kept: [], reinforced: [], refused: [] };
+  const report = { sessionId: String(session?.sessionId ?? '').slice(0, 120), read: 0, proposed: 0, kept: [], reinforced: [], refused: [], userTurns: 0, candidates: 0, dropped: {} };
   if (!NOTICING_MODES.includes(session?.mode)) return { ...report, skipped: 'mode' };
-  const turns = candidateTurns(session);
+  const screened = screenTurns(session), turns = screened.turns;
+  report.userTurns = screened.userTurns; report.candidates = turns.length; report.dropped = screened.dropped;
   for (const turn of turns) {
     if (signal?.aborted) return { ...report, skipped: 'interrupted' };
     if (report.kept.length + report.reinforced.length >= MAX_PER_SESSION) break;
@@ -222,6 +241,8 @@ export function createNoticeQueue({ decide, store, now = () => Date.now(), idleM
       const episode = await saveEpisode(session, { decide, store, signal: abort.signal }).catch(() => ({ saved: false, reason: 'error' }));
       queue.shift();
       reports.push({ at: now(), ...noticed, episode }); if (reports.length > 20) reports.shift();
+      // v6.8.8.3 Gate E1: the decisions are stored (counts and reason codes), so they survive a restart and memory-1 can read them.
+      try { store.logNotice?.(noticed, { episode: episode?.saved ? 'saved' : episode?.reason ?? 'not-saved', mode: session?.mode }); } catch (e) { log(`[tai-memory] noticing row not stored: ${e?.message ?? e}`); }
     })().catch(e => { queue.shift(); log(`[tai-memory] noticing skipped: ${e?.message ?? e}`); }).finally(() => { running = null; abort = null; if (queue.length && !active) kick(1000); });
     await running;
   }

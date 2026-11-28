@@ -194,3 +194,40 @@ export function cutoffs({ turns = [], now = Date.now(), days: n = 7 } = {}) {
   out.pinEvidenceIntentMissing = apple.filter((r) => typeof r.route?.intent !== 'string').length;
   return out;
 }
+
+/* ── v6.8.8.3 Gate E1: probe stage memory-1 ──────────────────────────────────────────────────────────────────────────
+   The noticer's stored decisions (memory.mjs notice_sessions): for the last sessions, how many of Ty's turns there were,
+   how many were shown to the model and why the rest were not, what the model proposed, what was kept and why the rest
+   was refused. Counts and reason codes only. It names why no fact or preference has been noticed. Pure. */
+const cap = (s) => String(s).split(/[^A-Za-z0-9]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join('');
+const REFUSED_BUCKET = (reason) => reason.startsWith('explicit-only') ? 'ExplicitOnly' : reason.startsWith('category') ? 'Category' : cap(reason).slice(0, 30) || 'Other';
+export function noticeLogMetrics({ rows = [], queue = null, now = Date.now(), sessions = 20 } = {}) {
+  const recent = rows.slice(0, sessions), sum = (k) => recent.reduce((n, r) => n + (Number(r[k]) || 0), 0);
+  const m = {
+    sessionsStored: rows.length, sessionsRead: recent.length,
+    userTurns: sum('userTurns'), candidates: sum('candidates'), read: sum('read'), proposed: sum('proposed'), kept: sum('kept'), reinforced: sum('reinforced'),
+    sessionsNoCandidates: recent.filter(r => !r.skipped && r.candidates === 0).length,
+    sessionsNothingProposed: recent.filter(r => !r.skipped && r.candidates > 0 && r.proposed === 0).length,
+    sessionsKept: recent.filter(r => r.kept + r.reinforced > 0).length,
+    skippedMode: recent.filter(r => r.skipped === 'mode').length, skippedOther: recent.filter(r => r.skipped && r.skipped !== 'mode').length,
+    episodesSaved: recent.filter(r => r.episode === 'saved').length,
+    hoursSinceLastSession: rows[0] ? Math.round((now - rows[0].at) / 3_600_000) : -1,
+    hoursSinceLastKept: (() => { const k = rows.find(r => r.kept > 0); return k ? Math.round((now - k.at) / 3_600_000) : -1; })(),
+    ...(queue ? { queued: Number(queue.queued) || 0, running: queue.running === true, conversationActive: queue.active === true } : {}),
+  };
+  for (const r of recent) {
+    for (const [k, v] of Object.entries(r.dropped ?? {})) { const key = `dropped${cap(k)}`; m[key] = (m[key] ?? 0) + v; }
+    for (const [k, v] of Object.entries(r.refused ?? {})) { const key = `refused${REFUSED_BUCKET(k)}`; m[key] = (m[key] ?? 0) + v; }
+  }
+  const last = recent[0];
+  if (last) Object.assign(m, { lastUserTurns: last.userTurns, lastCandidates: last.candidates, lastProposed: last.proposed, lastKept: last.kept, lastReinforced: last.reinforced });
+  return m;
+}
+/** Retired memories by the reason on the row (v6.8.8.3 on), and what is live now, by tier and kind. Pure. */
+export function retiredMetrics({ byReason = {}, memories = [] } = {}) {
+  const live = memories.filter(x => !x.deletedAt && x.kind !== 'handover');
+  const m = { liveTotal: live.length, liveEpisodes: live.filter(x => x.kind === 'episode').length, liveFacts: live.filter(x => x.kind === 'fact').length, livePreferences: live.filter(x => x.kind === 'preference').length,
+    liveNoticed: live.filter(x => x.tier === 'noticed').length, liveKnown: live.filter(x => x.tier === 'known').length, liveCore: live.filter(x => x.tier === 'core').length };
+  for (const [k, v] of Object.entries(byReason)) m[`retired${cap(k)}`] = v;
+  return m;
+}

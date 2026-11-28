@@ -104,11 +104,14 @@ export interface RoutingRules {
   lessons?: { rev: number; text: string };
   /** v6.8.8.2 D4: the recall score below which a memory is not supplied (learned from Ty's own records; null: none yet). */
   fit?: { minScore: number | null };
+  /** v6.8.8.3 Gate E6: working habits the sleep pass learned and proved: the deep seat's lines and, only where the
+   *  evidence came from Apple-answered turns, Apple's light answers' lines. Never used by the routing decision. */
+  habits?: { rev: number; deep: string; apple: string };
 }
 export const routingRules = () => getJson<RoutingRules>('rules');
 /** v6.8.6.4 Gate 4 (TAI11): the router's light read (no change log). */
-let lastLearned: { lessons: RoutingRules['lessons'] | null; fit: RoutingRules['fit'] | null } = { lessons: null, fit: null };
-export const routingRulesForRouter = () => getJson<RoutingRules>('rules?changes=0').then(r => { lastLearned = { lessons: r?.lessons ?? null, fit: r?.fit ?? null }; return r; });
+let lastLearned: { lessons: RoutingRules['lessons'] | null; fit: RoutingRules['fit'] | null; habits?: RoutingRules['habits'] | null } = { lessons: null, fit: null, habits: null };
+export const routingRulesForRouter = () => getJson<RoutingRules>('rules?changes=0').then(r => { lastLearned = { lessons: r?.lessons ?? null, fit: r?.fit ?? null, habits: r?.habits ?? null }; return r; });
 /** v6.8.8.2 D4/D7: what the sleep pass learned, as of the router's last rules read (recall reads the fit from it). */
 export const learnedNow = () => lastLearned;
 export function setLearnedForTests(v: typeof lastLearned): void { lastLearned = v; }

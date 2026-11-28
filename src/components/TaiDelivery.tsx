@@ -71,6 +71,13 @@ export function ribbonLines(s: TaiSessionV1): { you: string | null; tia: string 
 }
 /** The sleep pass's change as one sentence and its Why. Pure. */
 export function changePitch(c: SleepChange): { pitch: string; why: string } {
+  // v6.8.8.3 Gate E6: a working habit she learned from Ty's steering, with its dream-test result; and one the watch undid.
+  if (c.kind === 'working-habit') {
+    const e = c.evidence as { conversations?: number; pairs?: number; withWins?: number; seat?: string } | undefined;
+    const what = `“${(c.habit?.text ?? c.text ?? '').slice(0, 140)}”`;
+    if (c.undoneBy === 'watchdog') return { pitch: `TIA dropped a working habit she had picked up: ${what}.`, why: c.undoneWhy ?? 'It made things worse.' };
+    return { pitch: `TIA picked up a working habit: ${what}.`, why: `${c.reason} Tried on the turns it came from: the answer with it was the better one ${e?.withWins ?? 0} of ${e?.pairs ?? 0} times. It applies to ${e?.seat === 'apple' ? 'her quick answers' : 'her deep answers'}; it changes how she works, never who she is. Undo takes it out.` };
+  }
   // v6.8.8.2 D5–D7: what the sleep pass learned about routing, with the replay's score; and a change the watchdog undid.
   if (c.kind === 'routing-pin' || c.kind === 'decision-lesson') {
     const field = c.lesson ? Object.entries(c.lesson.fields).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`).join(', ') : '';
@@ -209,7 +216,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, hands 
   const doIt = (p: Finding) => act(p.id, async () => { const a = DO_IT.find(x => p.actions.includes(x)); if (!a) return 'Nothing to run for this one.'; return (await actOnProposal(p, a, await liveActionHost())).text; });
   const dismiss = (p: Finding) => act(p.id, async () => (await actOnProposal(p, 'dismiss', await liveActionHost())).text);
   const later = (p: Finding) => act(p.id, async () => { await snoozeFinding(p.id); return 'It will be back at your next conversation.'; });
-  const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); rereadChanges(); const learned = c.kind === 'routing-pin' || c.kind === 'decision-lesson'; return r.ok ? (learned ? 'Undone: routing is back as it was, and TIA won’t learn that again.' : 'Undone: the memory is back as it was.') : r.code === 'changed-since' ? (learned ? 'Not undone: you pinned that yourself since.' : 'Not undone: that memory changed since.') : 'Not undone.'; });
+  const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); rereadChanges(); const learned = c.kind === 'routing-pin' || c.kind === 'decision-lesson'; if (c.kind === 'working-habit') return r.ok ? 'Undone: the habit is gone, and TIA won’t pick it up again.' : 'Not undone.'; return r.ok ? (learned ? 'Undone: routing is back as it was, and TIA won’t learn that again.' : 'Undone: the memory is back as it was.') : r.code === 'changed-since' ? (learned ? 'Not undone: you pinned that yourself since.' : 'Not undone: that memory changed since.') : 'Not undone.'; });
   const keep = (c: SleepChange) => act(c.id, async () => { await sleepSeen([c.id]); rereadChanges(); });
 
   if (typeof document === 'undefined' || !anchor) return null;

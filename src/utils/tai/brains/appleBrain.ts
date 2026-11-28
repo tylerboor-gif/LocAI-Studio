@@ -1,3 +1,4 @@
+import { learnedNow } from '../telemetry/client';
 import { loadHandoverNote } from '../memory/handoverNote';
 import { withHandsTaskContext, handsTaskState } from '../hands/taskContext';
 import { markTurn, timedWait, noteTurnWait } from '../telemetry/turnTimings';
@@ -566,11 +567,13 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     // v6.8.7.4 D2/D3: the compact handover note closes the slow layer. A session that has answered keeps the note it opened
     // with, so a note rewritten mid-conversation never reopens it (and never drops Apple's transcript).
     const note = s.id && s.answered ? s.note : wantedNote;
-    const persona = personaFor(manifest, behaviorText, s.kind === 'light' ? facts?.filter(f => f.id !== 'lc.tools') : facts, note);
+    // v6.8.8.3 Gate E6: Apple's LIGHT answers take the habits proven on Apple-answered turns (never the tool session, never the routing decision).
+    const appleHabits = learnedNow().habits?.apple || undefined;
+    const persona = personaFor(manifest, behaviorText, s.kind === 'light' ? facts?.filter(f => f.id !== 'lc.tools') : facts, note, s.kind === 'light' ? appleHabits : undefined);
     // P1b (item 1): the tool session is asked to open with the profiles; its light profile's fixed instructions are the
     // light persona (not told it may ask LocAI to look things up) and the no-tools sentence.
     const askProfiles = s.kind === 'tools' && wantProfiles();
-    const lightPersona = askProfiles ? personaFor(manifest, behaviorText, facts?.filter(f => f.id !== 'lc.tools'), note) : null;
+    const lightPersona = askProfiles ? personaFor(manifest, behaviorText, facts?.filter(f => f.id !== 'lc.tools'), note, appleHabits) : null;
     const lightInstructions = lightPersona ? appleLightInstructions(lightPersona.text) : undefined;
     const instructionText = appleInstructions(persona.text);
     const tools = s.kind === 'light' ? NO_TOOLS : currentTools(), wanted = `${persona.hash}|${tools.hash}${lightPersona ? `|profiles:${lightPersona.hash}` : ''}`;

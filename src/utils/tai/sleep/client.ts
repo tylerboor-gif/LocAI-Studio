@@ -19,12 +19,14 @@ export interface SleepStatus {
   window: { startHour: number; endHour: number; quietMinutes: number; everyHours: number };
 }
 export interface SleepChange {
-  id: string; at: number; passId: string; stepId: string; step: string; kind: 'memory-retire' | 'memory-demote' | 'memory-rewrite' | 'routing-pin' | 'decision-lesson' | 'note-rewrite';
+  id: string; at: number; passId: string; stepId: string; step: string; kind: 'memory-retire' | 'memory-demote' | 'memory-rewrite' | 'routing-pin' | 'decision-lesson' | 'note-rewrite' | 'working-habit' | 'playbook';
   /** v6.8.8.2 Gate S (S3): who proposed the change and who judged it. */
   brains?: { proposed: 'rules' | 'afm' | 'pcc'; judged: 'rules' | 'afm' };
   memoryId?: string; keptId?: string | null; reason: string; text: string | null; evidence?: Record<string, unknown>; undoneAt?: number; undoneBy?: string;
   /** v6.8.8.2 D5–D7: a learned pin or lesson: its intent, the lesson, the replay's scores, and why the watchdog undid it. */
   intent?: string; pin?: string; lesson?: { id: string; text: string; fields: Record<string, unknown> }; undoneWhy?: string; proven?: boolean;
+  /** v6.8.8.3 Gate E6: a working habit: its category, the sentence and the seat it applies to. */
+  habit?: { id: string; category: string; direction?: string; intent?: string | null; seat: 'deep' | 'apple'; text: string };
   replay?: { keep: boolean; sources: { n: number; before: number; after: number }; set: { n: number; before?: number; after?: number; lost: string[]; gained: string[] }; guardrail: string };
 }
 
@@ -36,6 +38,20 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 export const sleepStatus = () => call<SleepStatus>('status');
 export const sleepChanges = (o: { unseen?: boolean; limit?: number } = {}) => call<{ changes: SleepChange[] }>(`changes?${o.unseen ? 'unseen=1' : `limit=${o.limit ?? 100}`}`).then(r => (Array.isArray(r?.changes) ? r.changes : []));   // an older launcher, or a stand-in, may say nothing
+/** v6.8.8.3 Gate E4: one sleep pass, for Check-up › Health › Sleep. */
+export interface SleepPass {
+  passId: string; startedAt: number; finishedAt: number | null; durationMs: number | null; finished: boolean; quiet: boolean; steps: number; yields: number;
+  looked: { turns: number | null; memories: number | null };
+  found: { candidates: number; drafts: number; unjudgeable: number; signals: Record<string, number> };
+  privateCloud: { available: boolean; why: string | null; calls: number };
+  /** Each candidate the pass judged: its kind, and the bar it missed when it was not kept. */
+  verdicts: Array<{ kind: string; kept: boolean; why: string | null }>;
+  changes: Array<Pick<SleepChange, 'id' | 'at' | 'kind' | 'step' | 'reason' | 'text'> & { brains: SleepChange['brains'] | null; intent: string | null; pin: string | null; lesson: SleepChange['lesson'] | null;
+    habit: SleepChange['habit'] | null; replay: SleepChange['replay'] | null; evidence: Record<string, unknown> | null;
+    watch: { seen: number; of: number; verdict: string } | null; proven: boolean; undoneAt: number | null; undoneBy: string | null; undoneWhy: string | null }>;
+  practice: Array<{ scenario: string | null; passed: boolean; steps: number | null; retries: number | null; why: string | null }>;
+}
+export const sleepHistory = (days = 7) => call<{ days: number; watchTurns: number; passes: SleepPass[] }>(`history?days=${days}`).then(r => ({ days: r?.days ?? days, watchTurns: r?.watchTurns ?? 25, passes: Array.isArray(r?.passes) ? r.passes : [] }));
 export const sleepUndo = (changeId: string) => call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId });
 export const sleepSeen = (ids?: string[]) => call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {});
 export const sleepPause = (paused: boolean) => call<SleepStatus>('pause', { paused });

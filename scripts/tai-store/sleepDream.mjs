@@ -16,7 +16,8 @@
  *  Pure helpers here; the calls are made by sleep.mjs through the launcher's own fm serve client (purpose `sleep`). */
 import { grounding, GROUNDING, inventedSpecifics } from './noticer.mjs';
 
-export const PCC_CALLS_PER_NIGHT = 15;                                      // [default] D2
+// v6.8.8.3 Gate E2 (Ty): 40 calls in any 24 hours (it was 15). Sleep still stops at Apple's "approaching" (privateCloudFor).
+export const PCC_CALLS_PER_NIGHT = 40;
 export const PCC_NIGHT_MS = 24 * 3_600_000;
 export const MERGED_MAX_CHARS = 300;
 export const NOTE_ABOUT_MAX_LINES = 12;
@@ -78,6 +79,34 @@ export function checkNoteLines(reply, memories) {
 export function lessonMessages({ text, decided, signals, exchange, fields }) {
   const schema = fields.map((f) => `${f.name} (${f.kind === 'enum' ? (f.choices ?? []).join(' | ') : f.kind}): ${f.description}`).join('\n');
   return [{ role: 'system', content: SYSTEM }, { role: 'user', content: `Tia's routing decision classifies each message Ty says. This one went wrong (${signals.join(', ')}).\n${exchange ? `Before it: Ty said: ${exchange.said}\nTia replied: ${exchange.reply}\n` : ''}The message: ${text}\nThe decision said: ${JSON.stringify(decided)}\nThe decision's fields:\n${schema}\nWhich ONE field should have been different, and what should it have been? Reply as {"field": "<name>", "value": <value>} or {"field": null} if none.` }];
+}
+/* ── v6.8.8.3 Gate E5: practice on variations ────────────────────────────────────────────────────────────────────────
+   A lesson is an example sentence with the fields it should have had, so a lesson can pass its replay by fixing only that
+   one sentence. Before a lesson is kept, the source turn is said three other ways (the private cloud writes them; Apple
+   on device does when the private cloud is not available), and Apple's replay with the lesson must get the originals
+   right AND at least VARIATIONS_MUST_FIX of the VARIATIONS variations, losing nothing in the routing set. The variations
+   are kept only in the sleep journal. */
+export const VARIATIONS = 3, VARIATIONS_MUST_FIX = 2, VARIATION_MAX_CHARS = 280;
+export const VARIATION_INSTRUCTIONS = 'You rewrite one message Ty said to his assistant in other words. Keep exactly what it means and what it asks for. Change the wording and the shape of the sentence. Add no name, number, date or detail that is not in it.';
+export const VARIATION_SCHEMA = Object.freeze({ name: 'Variations', fields: [1, 2, 3].map((n) => ({ name: `v${n}`, kind: 'string', description: `Another way Ty might have said the same thing (${n} of 3).` })) });
+export function variationMessages({ text }) {
+  return [{ role: 'system', content: `${VARIATION_INSTRUCTIONS} Reply with JSON only.` }, { role: 'user', content: `The message: ${text}\nReply as {"variations": ["…", "…", "…"]} with exactly three.` }];
+}
+/** The usable variations of a reply (the private cloud's JSON, or Apple's typed values): distinct, not the original, each
+ *  within VARIATION_MAX_CHARS, and carrying no name or number the original does not (noticer's invented-specifics check).
+ *  At most VARIATIONS. Pure. */
+export function checkVariations(reply, { text }) {
+  const j = typeof reply === 'string' ? jsonIn(reply) : reply;
+  const list = Array.isArray(j?.variations) ? j.variations : [j?.v1, j?.v2, j?.v3];
+  const norm = (x) => String(x ?? '').replace(/\s+/g, ' ').trim(), key = (x) => norm(x).toLowerCase().replace(/[^a-z0-9 ]/g, '');
+  const seen = new Set([key(text)]), out = [];
+  for (const v of list) {
+    const t = norm(v);
+    if (!t || t.length > VARIATION_MAX_CHARS || seen.has(key(t)) || inventedSpecifics(t, text).length) continue;
+    seen.add(key(t)); out.push(t);
+    if (out.length === VARIATIONS) break;
+  }
+  return out;
 }
 /** The draft as lesson fields, only when it names one field of the schema with a valid value that differs from the
  *  decision's. Pure. */

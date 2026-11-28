@@ -78,16 +78,33 @@ export const REMEDY = Object.freeze({
 const sameLine = (a, b) => { const n = (x) => String(x ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[.!?…\s]+$/, '').trim(); return !!n(a) && n(a) === n(b); };
 const looked = (route) => Array.isArray(route?.webLookup?.sources) && route.webLookup.sources.length > 0;
 const toolMissed = (r, kind) => (Array.isArray(r?.apple?.tools) ? r.apple.tools : []).some((t) => String(t?.capability ?? '').includes(kind) && !['ok', 'repeat'].includes(String(t?.outcome)));
+/** v6.8.8.3 Gate E3.2. A cut-off is friction only when Ty really cut her off: he barged in or pressed Stop while her reply
+ *  was audibly playing, and the echo judge did not drop the words that did it. g0-cutoffs measured 19 in a week: no
+ *  barge-in, no Stop, and 12 a late transcript correction restarting her reply. A restart (the late revision restarted
+ *  or joined the turn, or this is the reply it replaced) is LocAI correcting its own hearing: not friction, never
+ *  learned from, never evidence for a pin or a habit. A cut-off with no recorded facts (before v6.8.8.3 Gate 0) is not
+ *  evidence either. Each cut-off counts once, because both records a restart leaves are excluded. From the record's
+ *  own fields only. */
+export function cutOffEvidence(r) {
+  const o = r?.outcome ?? {}, f = o.cutOffFacts;
+  if (o.cutOff !== true || !f) return false;
+  if (o.lateRevision === 'restarted' || o.lateRevision === 'joined' || o.unheardReason === 'late-revision') return false;
+  if (f.echo === 'drop' || f.playing !== true) return false;
+  return o.endedBy === 'barge-in' || o.endedBy === 'interrupt-control';
+}
+/** A restart: her reply was cut by LocAI's own late transcript correction. Never evidence of anything Ty wanted. */
+export const isRestart = (r) => { const o = r?.outcome ?? {}; return o.lateRevision === 'restarted' || o.lateRevision === 'joined' || o.unheardReason === 'late-revision'; };
 /** What went wrong on one turn, from its record (and the record before it in the conversation, when given). */
 export function frictionOf(r, prev = null) {
   const route = r?.route ?? {}, o = r?.outcome ?? {};
   const out = [];
   if (r?.answeredBy === 'apple-then-qwen') out.push('double-handled');
   if (route.handUp) out.push('hand-up');
-  if (route.lateDecision || (Array.isArray(r?.waits) && r.waits.some((w) => w?.name === 'late-decision'))) out.push('late-decision');
+  // v6.8.8.3 Gate E3.1: the record stores `decisionLate` (hybridBrain's held placeholder); `lateDecision` was never written.
+  if (route.decisionLate === true || route.lateDecision || (Array.isArray(r?.waits) && r.waits.some((w) => w?.name === 'late-decision'))) out.push('late-decision');
   if (o.reaskedWithin30s) out.push('re-asked');
   if (o.ownerCorrection) out.push('corrected');
-  if (o.cutOff) out.push('cut-off');
+  if (cutOffEvidence(r)) out.push('cut-off');
   // S2b (Ty's review): the record's own answeredBy (route has none: the recorder keeps it beside the route), so an
   // unanswered turn never trips this.
   if (route.needsFreshInformation === true && !looked(route) && r?.answeredBy !== 'none' && route.tier === 'apple-model') out.push('fresh-without-lookup');
@@ -152,6 +169,20 @@ export const triedBefore = (c, tried) => { const t = tried?.[c.key ?? candidateK
    lesson only when the replay can judge it: the replay asks the typed decision again, and a turn whose decision Apple
    refused or that did not match the schema has no decision to ask again. Such a turn is counted as seen, never drafted. */
 export const intentKnown = (r) => typeof r?.route?.intent === 'string' && r.route.intent !== 'unknown';
+/** v6.8.8.3 Gate E3.3: the intent a lesson is filed under. The intent the lesson itself teaches when it corrects the
+ *  intent; else the record's own intent when it has a real one; `unknown` only when the record truly has none. */
+export const lessonIntent = (r, fields) => (typeof fields?.intent === 'string' && fields.intent !== 'unknown' ? fields.intent : intentKnown(r) ? r.route.intent : 'unknown');
+/** The decision field a lesson corrects, as the turn record names it. */
+const FIELD_ON_ROUTE = Object.freeze({ needs_fresh_information: 'needsFreshInformation', continues_topic: 'continuesTopic', intent: 'intent' });
+/** v6.8.8.3 Gate E3.3: is this turn one a lesson is about? One of the two live lessons was filed under `unknown`, an
+ *  intent the router gave 18 turns in a week, so a watch by intent alone might never see a turn. A lesson is watched by
+ *  what it corrects: a turn whose decision gave the corrected field the lesson's value (the lesson at work), or a turn
+ *  that shows the lesson's own source signal (the fault it was made for, again), as well as its intent when it has one. */
+export function lessonTouches(change, r, friction = frictionOf(r)) {
+  if (change?.signal && friction.includes(change.signal)) return true;
+  for (const [k, v] of Object.entries(change?.fields ?? change?.lesson?.fields ?? {})) { const on = FIELD_ON_ROUTE[k]; if (on && r?.route?.[on] === v) return true; }
+  return false;
+}
 export const replayCanJudge = (r) => intentKnown(r) || (r?.route?.tier === 'apple-model' && r.route.refusal !== true && r.route.schemaValid !== false);
 
 /** D5, S1, S2. Candidates from the last MINE_WINDOW_DAYS of records (any order). `known` holds what is already pinned or
@@ -211,7 +242,7 @@ export function mineFriction(records, { since = 0, known = { pins: {}, lessons: 
     const key = `lesson:${JSON.stringify(fields)}:${text.toLowerCase()}`;
     claimed.add(r.turnId);
     if (out.some((x) => x.id === key)) continue;   // the same lesson from an older turn: counted once
-    const c = { id: key, kind: 'decision-lesson', text, fields, intent: r.route.intent ?? 'unknown', sources: [r.turnId], evidenceAt: r.at ?? 0, why, signal };
+    const c = { id: key, kind: 'decision-lesson', text, fields, intent: lessonIntent(r, fields), sources: [r.turnId], evidenceAt: r.at ?? 0, why, signal };
     c.key = candidateKey(c);
     if (taught.has(text)) { skipped.taught++; continue; }
     if (skip.has(key) || skip.has(c.key)) { skipped.dismissed++; continue; }
@@ -260,6 +291,21 @@ const caseOk = (c, v) => v && v.intent === c.intent && (c.fresh === undefined ||
 /* S2b (Ty's review): the routing set's "before" side depends only on the lessons live now, so it is computed once per pass
    and handed in (`baseline`: { key, ok: Map(caseId → right) }); a new one is made only when the live slice changed (a
    lesson was kept). Before, every lesson asked the 61 cases twice (122 calls, about 7 minutes for three lessons). */
+/* v6.8.8.3 Gate E5: a lesson that passed replayLesson is then asked the other ways its source turns were said
+   (sleepDream.mjs). `variations` = one list per source. Kept only when, with the lesson, the decision gets at least
+   `mustFix` of each source's variations right. Asked after the replay, so a lesson the replay rejects costs nothing more. */
+export async function replayVariations({ lesson, variations, decide, instructions, schema, live = [], signal, mustFix = 2 }) {
+  const after = lessonsSlice([...live, { ...lesson, proven: false, at: Number.MAX_SAFE_INTEGER }]).text;
+  const ins = after ? `${instructions}\n${after}` : instructions;
+  const want = (v) => Object.entries(lesson.fields).every(([k, x]) => v?.[k] === x);
+  let n = 0, fixed = 0, keep = variations.length > 0;
+  for (const group of variations) {
+    let got = 0;
+    for (const v of group) { n++; let values = null; try { values = (await decide(v.text, ins, schema, signal))?.values ?? null; } catch (e) { if (signal?.aborted) throw e; } if (want(values)) { got++; fixed++; } }
+    if (group.length < mustFix || got < mustFix) keep = false;
+  }
+  return { keep, n, fixed, mustFix };
+}
 export async function replayLesson({ lesson, sources, dataset, decide, instructions, schema, live = [], signal, baseline = null }) {
   const before = lessonsSlice(live).text, after = lessonsSlice([...live, { ...lesson, proven: false, at: Number.MAX_SAFE_INTEGER }]).text;
   const withL = (s) => (s ? `${instructions}\n${s}` : instructions);
@@ -299,9 +345,13 @@ export function replayPin({ candidate }) {
  *  corrections and hand-ups over the WATCH_TURNS real turns after it, against the same rate over the WATCH_BASE_DAYS before
  *  it. 'revert' when worse, 'proven' after WATCH_TURNS turns that are not, else 'watching'. */
 export function watchdog({ change, records }) {
-  const bad = (r) => { const f = frictionOf(r); return f.includes('re-asked') || f.includes('corrected') || f.includes('hand-up'); };
+  const lesson = change?.kind === 'decision-lesson', signal = change?.signal ?? change?.lesson?.signal ?? null;
+  const bad = (r) => { const f = frictionOf(r); return f.includes('re-asked') || f.includes('corrected') || f.includes('hand-up') || (lesson && !!signal && f.includes(signal)); };
   // G0.2: a turn with no recorded intent is not one of the change's intent (before, it counted as `unknown`).
-  const mine = (records ?? []).filter((r) => r?.route?.intent === change.intent && r?.mode === 'qwen-apple');
+  // E3.3: a lesson is also watched by the field it corrects and its source signal (lessonTouches), so one filed under
+  // `unknown` still sees turns. A restart is never a watched turn.
+  const real = change?.intent && change.intent !== 'unknown';
+  const mine = (records ?? []).filter((r) => r?.mode === 'qwen-apple' && !isRestart(r) && ((real && r?.route?.intent === change.intent) || (lesson && lessonTouches({ ...change, signal }, r)) || (!lesson && r?.route?.intent === change.intent)));
   const after = mine.filter((r) => r.at > change.at).sort((a, b) => a.at - b.at).slice(0, WATCH_TURNS);
   const before = mine.filter((r) => r.at <= change.at && r.at > change.at - WATCH_BASE_DAYS * DAY);
   const rate = (xs) => (xs.length ? xs.filter(bad).length / xs.length : 0);

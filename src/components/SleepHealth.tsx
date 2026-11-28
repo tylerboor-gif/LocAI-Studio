@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonRow, Surface, SurfaceHead } from './ui';
+import { SleepHistory } from './SleepHistory';
 import { sleepLine, sleepPause, sleepRunNow, sleepStatus, type SleepStatus } from '../utils/tai/sleep/client';
 
 const HELP = 'While the Mac is quiet (overnight, or after 30 minutes with no conversation) TIA tidies her memory: she merges repeats, lets an older memory give way to a newer one on the same subject, drops anything she picked up from a test run or from LocAI’s own reminders, and checks what she noticed against your own words. Every change is listed with its reason and can be undone. She stops the moment you start talking, and does nothing while Pause is on or “Idle work” is off.';
@@ -27,6 +28,7 @@ export function SleepHealth() {
           <Button size="sm" variant="quiet" onClick={() => void runNow()} disabled={s.state === 'running' || s.paused || !s.idleWork} data-sleep-run-now>Run sleep now</Button>
         </ButtonRow>
       )}
+      <SleepHistory />
     </Surface>
   );
 }

@@ -43,7 +43,7 @@ import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue } from './tai-store/noticer.mjs';
 import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
-import { memoryLife, sleepLearning, sleepWatch, cutoffs } from './tai-store/g0Diagnostics.mjs';
+import { memoryLife, sleepLearning, sleepWatch, cutoffs, noticeLogMetrics, retiredMetrics } from './tai-store/g0Diagnostics.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -1080,6 +1080,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         if (part === 'memory-life') {
           const store = memoryStore();
           json(200, { part, metrics: memoryLife({ memories: store.list({ includeDeleted: true, limit: 10_000 }), rows: store.lifeRows(), reports: notice?.reports() ?? [], sleepReasons: SLEEP_REASON_STEPS, now: t }) });
+        } else if (part === 'notice-log') {   // v6.8.8.3 Gate E1 (probe stage memory-1)
+          json(200, { part, metrics: noticeLogMetrics({ rows: memoryStore().noticeLog({ limit: 200 }), queue: notice?.status() ?? null, now: t }) });
+        } else if (part === 'retired') {
+          const store = memoryStore();
+          json(200, { part, metrics: retiredMetrics({ byReason: store.retiredByReason(), memories: store.list({ includeDeleted: true, limit: 10_000 }) }) });
         } else if (part === 'sleep-learning' || part === 'sleep-watch') {
           if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
           const rows = sleep.diagnosticsRows();

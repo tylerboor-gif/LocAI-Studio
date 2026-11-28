@@ -45,6 +45,7 @@ export function turnsMetrics(b) {
   const i = t.week?.intent ?? {};
   out.weekIntentMissing = num(i.missing) ?? 0; out.weekIntentUnknown = num(i.unknown) ?? 0; out.weekIntentMissingLate = num(i.missingLate) ?? 0;
   counts('weekNoIntentTier', i.missingByTier, out);
+  counts('weekUnknownTier', i.unknownByTier, out); counts('weekUnknownSignal', i.unknownBySignal, out);   // v6.8.8.3 Gate E3.3: what the typed-unknown turns were
   return out;
 }
 
