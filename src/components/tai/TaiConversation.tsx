@@ -293,6 +293,23 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     </div>
   );
 
+  const brainCard=(card:TaiModelCardView)=>{
+          const owns=(m:TaiSessionMode)=>card.modes.some(x=>x.mode===m), active=live&&owns(s.mode), chosen=owns(live?nextPick:picked);
+          const target=chosen?(live?nextPick:picked):card.modes[0].mode, t=p.transports.find(x=>x.mode===target);
+          return <div key={card.id} className={`taui-model-card${chosen?' on':''}${active?' active':''}`} data-provider={card.accent} data-tai-model-card={card.id}>
+            <button type="button" role="radio" aria-checked={chosen} {...(card.modes.length===1?optionAttrs(card.modes[0].mode):{'data-tai-card-pick':card.id})} className="taui-model-pick" onClick={()=>choose(owns(live?nextPick:picked)?(live?nextPick:picked):card.modes[0].mode)}>
+              <span className="taui-model-title">{card.title}{active&&<span className="taui-model-badge" data-tai-model-active>Active</span>}{live&&chosen&&!active&&<span className="taui-model-badge next" data-tai-model-next>Next session</span>}</span>
+              <span className="taui-model-sub">{card.residency} · {card.voice}{t?.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</span>
+              {chosen&&<span className="taui-model-sub taui-model-id">{card.model}</span>}
+            </button>
+            {card.modes.length>1&&<div className="locai-pill-group taui-model-modes" role="radiogroup" aria-label={`${card.title} speech`}>{card.modes.map(m=><button key={m.mode} type="button" role="radio" aria-checked={(live?nextPick:picked)===m.mode} {...optionAttrs(m.mode)} className={`locai-pill${(live?nextPick:picked)===m.mode?' on':''}`} onClick={()=>choose(m.mode)}>{m.label}</button>)}</div>}
+          </div>;
+  };
+  // v6.8.8.3 Gate C (the rail, in Ty's order): Conversation style and the parameters are their own parts, so the rail can
+  // put them first; the brain chooser and the session's own facts stay in sessionPanel.
+  const pickedCard=cards.find(c=>c.modes.some(m=>m.mode===(live?s.mode:picked)));
+  const stylePanel=p.behaviorEditor?<section className="taui-open-section taui-style-tint" data-provider={pickedCard?.accent} data-tai-behavior-fold aria-labelledby={`${consentHelp}-style`}><h4 className="taui-open-head" id={`${consentHelp}-style`}>Conversation style</h4>{p.behaviorEditor}</section>:null;
+  const parametersPanel=p.modelSettings?.(live ? s.mode : picked, live)??null;
   const sessionPanel = (
     <div className="taui-session" data-taui-session>
       {live && (s.spend.kind==='xai-realtime-minute' || s.spend.kind==='gemini-live-tokens') && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label={s.spend.kind==='gemini-live-tokens'?'Google session time':'Grok session time'}>
@@ -305,23 +322,14 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {/* v6.8.5.2 (#69) — curated model cards replace the dropdown. Choosing never starts, reconnects or switches a live session:
           while live the ACTIVE card stays marked and another choice is shown as the NEXT session. */}
       <div className="taui-models" role="radiogroup" aria-label="Intelligence & Voice" data-tai-mode-selector data-tai-picked={picked} data-tai-next={nextPick}>
-        <p className="field-label taui-models-label">Model</p>
-        {cards.map(card=>{
-          const owns=(m:TaiSessionMode)=>card.modes.some(x=>x.mode===m), active=live&&owns(s.mode), chosen=owns(live?nextPick:picked);
-          const target=chosen?(live?nextPick:picked):card.modes[0].mode, t=p.transports.find(x=>x.mode===target);
-          return <div key={card.id} className={`taui-model-card${chosen?' on':''}${active?' active':''}`} data-provider={card.accent} data-tai-model-card={card.id}>
-            <button type="button" role="radio" aria-checked={chosen} {...(card.modes.length===1?optionAttrs(card.modes[0].mode):{'data-tai-card-pick':card.id})} className="taui-model-pick" onClick={()=>choose(owns(live?nextPick:picked)?(live?nextPick:picked):card.modes[0].mode)}>
-              <span className="taui-model-title">{card.title}{active&&<span className="taui-model-badge" data-tai-model-active>Active</span>}{live&&chosen&&!active&&<span className="taui-model-badge next" data-tai-model-next>Next session</span>}</span>
-              <span className="taui-model-sub">{card.residency} · {card.voice}{t?.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</span>
-              {chosen&&<span className="taui-model-sub taui-model-id">{card.model}</span>}
-            </button>
-            {card.modes.length>1&&<div className="locai-pill-group taui-model-modes" role="radiogroup" aria-label={`${card.title} speech`}>{card.modes.map(m=><button key={m.mode} type="button" role="radio" aria-checked={(live?nextPick:picked)===m.mode} {...optionAttrs(m.mode)} className={`locai-pill${(live?nextPick:picked)===m.mode?' on':''}`} onClick={()=>choose(m.mode)}>{m.label}</button>)}</div>}
-          </div>;
-        })}
+        <p className="field-label taui-models-label">TIA’s local brain</p>
+        {/* v6.8.8.3 Gate C: one compact chooser. Her local brains first; the cloud voices (Grok Realtime, Gemini Live) sit
+            under "Other voices", still selectable. The fold is open while one of them is chosen or live. */}
+        {cards.filter(c=>c.family!=='cloud').map(brainCard)}
+        {cards.some(c=>c.family==='cloud')&&<Disclosure title="Other voices" hint="Grok Realtime and Gemini Live" defaultOpen={cards.some(c=>c.family==='cloud'&&c.modes.some(m=>m.mode===(live?s.mode:picked)||m.mode===nextPick))} data-tai-other-voices>{cards.filter(c=>c.family==='cloud').map(brainCard)}</Disclosure>}
         <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>choose(m)}>{m==='text'?'Notes only':m==='fixture'?'Fixture (diagnostics)':'Fixture · Apple voice (diagnostics)'}</button>)}</div>
       </div>
       {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
-      {p.modelSettings?.(live ? s.mode : picked, live)}
       {!p.composerOwnsControls&&<div className="taui-voices">
         {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','macgpt','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
           <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]} qwenOnlyVoices={p.qwenOnlyVoices}
@@ -341,13 +349,14 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               <div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Session limit">
                 {CAPS.map((c) => <button key={c} type="button" role="radio" aria-checked={capMin === c} className={`btn ${capMin === c ? 'btn-primary' : 'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} data-tai-cap={c} onClick={() => { setCapMin(c); clearApproval(); }}>{c} min</button>)}
               </div>
-              <label className={`taui-consent-row${approved ? ' on' : ''}`}>
-                <input type="checkbox" checked={approved} onChange={(e) => approve(e.target.checked)} data-tai-consent aria-describedby={consentHelp} />
+              {/* v6.8.8.3 Gate C: the consent is a switch (it was a checkbox). It approves this exact session: the limit and rate beside it. */}
+              <div className={`taui-consent-row${approved ? ' on' : ''}`}>
+                <Toggle label={`Approve one Grok voice session, up to ${capMin} minutes`} checked={approved} onChange={approve} data-tai-consent aria-describedby={consentHelp} />
                 <span>Approve one Grok voice session · up to {capMin} min · {fmtUsd(transport.ratePerMinuteUsd)}/min · about {fmtUsd(transport.ratePerMinuteUsd == null ? null : transport.ratePerMinuteUsd * capMin)} base · tools off</span>
-              </label>
+              </div>
               <p id={consentHelp} className="tai-fine">Changing the limit clears approval. LocAI stops the session at the limit; xAI's invoice is not capped by LocAI.</p>
               {/* v6.8.3.3 #29 — the long citation is a disclosure in the narrow rail; the rate itself stays in the consent row. */}
-              <details className="taui-rate-source" data-tai-rate-source><summary>Rate source{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}</summary><p className="tai-fine">{transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p></details>
+              <Disclosure title={`Rate source${transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}`} className="taui-rate-source" data-tai-rate-source><p className="tai-fine">{transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p></Disclosure>
             </fieldset>
           )}
           {google && <fieldset className="tai-consent taui-tier" data-tier={transport.tier} aria-label="Google Live session consent">
@@ -363,13 +372,13 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             </label>}
             {/* v6.8.8 Gate C: a setting, so the shared Toggle (it was a raw checkbox); the consent below stays as it is. */}
             {compatibleResume && <SettingRow className="taui-resume" label="Resume the last conversation state for this profile" control={<Toggle data-google-live-resume label="Resume the last conversation state for this profile" checked={resume} onChange={setResume} />} />}
-            <label className={`taui-consent-row${approved ? ' on' : ''}`}><input type="checkbox" data-google-live-consent checked={approved} disabled={!ready||!!p.busy||(googlePaid&&!budgetOk)} onChange={e=>approve(e.target.checked)}/>
+            <div className={`taui-consent-row${approved ? ' on' : ''}`}><Toggle label={googlePaid ? 'Approve one Paid Google Live session' : 'Send this session’s audio to Google under the Free terms'} data-google-live-consent checked={approved} disabled={!ready||!!p.busy||(googlePaid&&!budgetOk)} onChange={approve}/>
               {googlePaid
                 ? <span>Approve one Paid Google Live session · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}. Audio goes to Google under the Paid terms. Billing is <strong>Unknown until Google reports usage</strong>; I accept Advisory with a {fmtUsd(budgetUsd)} alert target, <strong>not a ceiling</strong>.</span>
                 : <span>Send this session's audio to Google under the Free terms above · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}.</span>}
-            </label>
+            </div>
             <p className="tai-fine taui-profile-id">{transport.profileId} · rev {transport.profileRevision} · tools off · no automatic reconnect or {googlePaid ? 'fallback' : 'Paid fallback'}</p>
-            {googlePaid && <details className="taui-rate-source"><summary>Pricing source · {transport.rateAsOf}</summary><p className="tai-fine">{transport.rateSource} Google's Tier 1 rolling limit is not your session ceiling.</p></details>}
+            {googlePaid && <Disclosure title={`Pricing source · ${transport.rateAsOf}`} className="taui-rate-source"><p className="tai-fine">{transport.rateSource} Google's Tier 1 rolling limit is not your session ceiling.</p></Disclosure>}
           </fieldset>}
           {railStart ? <button type="button" className="btn btn-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>
             {google ? resume&&compatibleResume ? 'Resume Google session' : googlePaid ? 'Start Paid session' : 'Start Free session' : paid ? 'Start paid session' : 'Start session'}
@@ -409,11 +418,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           <p className="tai-fine">Measured on this Mac by LocAI; not screen-paint or first-audible timing.</p>
         </div></Disclosure> : null;
       })()}
-      {p.usagePanel&&<details className="taui-fold"><summary>Session usage &amp; diagnostics</summary><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></details>}
+      {p.usagePanel&&<Disclosure title="Session usage & diagnostics" className="taui-fold"><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></Disclosure>}
 
-      {p.voiceEnginesPanel&&<details className="taui-fold" data-tai-voice-engines-fold><summary>Voice engines</summary>{p.voiceEnginesPanel}</details>}
-      {/* v6.8.8 Gate C: Conversation style is open in the rail, under its heading (it was a caret fold). */}
-      {p.behaviorEditor&&<section className="taui-open-section" data-tai-behavior-fold aria-labelledby={`${consentHelp}-style`}><h4 className="taui-open-head" id={`${consentHelp}-style`}>Conversation style</h4>{p.behaviorEditor}</section>}
+      {p.voiceEnginesPanel&&<Disclosure title="Voice engines" className="taui-fold" data-tai-voice-engines-fold>{p.voiceEnginesPanel}</Disclosure>}
     </div>
   );
 
@@ -456,7 +463,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     </details>
   );
 
-  return { status, interrupt, sessionPanel, transcript, streamer, tools, live, posture, inspector };
+  return { status, interrupt, sessionPanel, stylePanel, parametersPanel, transcript, streamer, tools, live, posture, inspector };
 }
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */
@@ -465,7 +472,7 @@ export function TaiConversation(p: TaiConversationProps) {
   return (
     <section className="tai-conversation" aria-label="TIA conversation">
       {parts.status}
-      {parts.sessionPanel}
+      {parts.stylePanel}{parts.parametersPanel}{parts.sessionPanel}
       {parts.transcript}
       {p.composer}
       {p.approvals}

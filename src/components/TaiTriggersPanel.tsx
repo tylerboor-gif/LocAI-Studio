@@ -1,3 +1,4 @@
+import { standingPrefsGet } from '../utils/tai/standing/client';
 import { TaiBoard } from './TaiWorkspaceFrame';
 // ── TaiTriggersPanel.tsx (v6.8.6.3 Stage 3 Gate G; v6.8.7.3 D4) — What TIA can do → Automations; TAI Activity ─────────
 // The owner's automations: create (when it starts, the conditions, what TIA does, how it reaches him, whether anything
@@ -96,7 +97,7 @@ export function TaiTriggersPanel() {
     {message && <p role="status">{message}</p>}
     <TaiBoard id="automations" panels={[
       { id: 'notifications', title: 'Notification health', span: 6, content: <Surface level={2}><SurfaceHead level={4} title="Mac notifications" help={<span data-trigger-notify>{notifyState()}</span>} actions={notifyState() === 'Not allowed yet' ? <Button variant="primary" size="sm" onClick={() => void (globalThis as { Notification?: { requestPermission?: () => Promise<string> } }).Notification?.requestPermission?.().then(() => setMessage(`Notifications: ${notifyState()}`)).catch(e => setError(String(e)))}>Enable notifications</Button> : undefined} /><p className="ui-surface-help">For visible banners, check this browser in macOS Notifications and Focus. Browser acceptance alone cannot confirm a banner appeared.</p></Surface> },
-      { id: 'execution', title: 'Execution & permissions', span: 6, content: <Surface level={2}><SurfaceHead level={4} title="Permissions & execution" help="LocAI and its window must be open. Calendar automations need your standing calendar read in Native capabilities." /><p className="ui-surface-help">Send and delete always wait for your approval. No microphone, screen, camera or spending. Runs missed while LocAI was closed are skipped; a Say is told to you at the start of your next conversation instead.</p></Surface> },
+      { id: 'execution', title: 'Execution & permissions', span: 6, content: <Surface level={2}><SurfaceHead level={4} title="Permissions & execution" help="LocAI and its window must be open. Calendar automations need your standing calendar read in TIA › This Mac." /><p className="ui-surface-help">Send and delete always wait for your approval. No microphone, screen, camera or spending. Runs missed while LocAI was closed are skipped; a Say is told to you at the start of your next conversation instead.</p></Surface> },
       { id: 'workflows', title: 'Automations & approvals', span: 12, content: (<>{!v ? <p role="status">Reading automations…</p> : <div className="tai-automation-workbench">
         <nav className="tai-automation-list" aria-label="Your automations">
           {v.triggers.map(t => <button type="button" key={t.id} data-trigger={t.id} data-trigger-enabled={t.enabled ? 'on' : 'off'} aria-pressed={current?.id === t.id} onClick={() => { setSelected(t.id); setDraft(null); setConfirmDelete(false); }}>
@@ -116,7 +117,7 @@ export function TaiTriggersPanel() {
                 ? <><Button variant="danger" disabled={busy} data-trigger-delete-confirm onClick={() => { setConfirmDelete(false); void act(() => api.deleteTrigger(current.id)); }}>Delete {current.name}</Button><Button variant="quiet" onClick={() => setConfirmDelete(false)}>Keep it</Button></>
                 : <Button variant="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete</Button>)}
             </ButtonRow>
-            <TaiTriggerApprovals triggerId={current.id} view={v} onChange={() => { changed(); void refresh(); }} />
+            {v.pending?.some?.(x => x.triggerId === current.id) ? <p className="ui-note" data-trigger-approvals-link>A run of this automation is waiting for your approval in Activity.</p> : null}
             <section aria-label="Run history"><h4>Recent runs</h4><RunList runs={v.runs.filter(r => r.triggerId === current.id).slice(0, 20)} />{!v.runs.some(r => r.triggerId === current.id) && <p>No runs yet. Run now uses the same permissions as a scheduled run.</p>}</section>
           </>}
         </Surface>
@@ -144,6 +145,8 @@ export function AutomationEditor({ initial, busy, onCancel, onSave }: { initial:
   const [d, setDraft] = useState(initial);
   const id = useId();
   const update = (v: Partial<Draft>) => setDraft(x => ({ ...x, ...v }));
+  const [standingQuiet, setStandingQuiet] = useState<{ start: string; end: string } | null>(null);
+  useEffect(() => { let live = true; void standingPrefsGet().then(p => { if (live) setStandingQuiet(p.quietHours ?? null); }).catch(() => undefined); return () => { live = false; }; }, []);
   const capability = declaredCapability(d.capabilityId), fields = capability && 'fields' in capability.inputs ? capability.inputs.fields : [];
   const choices = triggerChoices();
   const builtin = d.id === 'trg-morning-brief';
@@ -162,7 +165,7 @@ export function AutomationEditor({ initial, busy, onCancel, onSave }: { initial:
         <SettingRow label="Days" help="Tap a day to add or remove it." control={<ButtonRow aria-label="Days" className="tai-trigger-days">{DAYS.map((day, i) => <Button key={day} size="sm" variant={d.days.includes(i) ? 'primary' : 'quiet'} aria-pressed={d.days.includes(i)} data-day={i} onClick={() => update({ days: d.days.includes(i) ? d.days.filter(x => x !== i) : [...d.days, i] })}>{day}</Button>)}</ButtonRow>} />
       </>}
       {d.kind === 'calendar' && <>
-        <SettingRow label="Minutes before" htmlFor={`${id}-mins`} help="5 to 240 minutes. Needs your standing calendar read in Native capabilities." control={<Field id={`${id}-mins`} type="number" width="sm" min={5} max={240} value={d.minutesBefore} onChange={e => update({ minutesBefore: Number(e.target.value) })} />} />
+        <SettingRow label="Minutes before" htmlFor={`${id}-mins`} help="5 to 240 minutes. Needs your standing calendar read in TIA › This Mac." control={<Field id={`${id}-mins`} type="number" width="sm" min={5} max={240} value={d.minutesBefore} onChange={e => update({ minutesBefore: Number(e.target.value) })} />} />
         <SettingRow label="Event title contains" htmlFor={`${id}-match`} control={<Field id={`${id}-match`} width="md" value={d.match} maxLength={60} placeholder="Any event" onChange={e => update({ match: e.target.value })} />} />
       </>}
       {d.kind === 'external' && <p className="ui-surface-help">Your paired shortcut starts this automation by name through Remote TIA. It can’t change what’s saved here.</p>}
@@ -170,8 +173,9 @@ export function AutomationEditor({ initial, busy, onCancel, onSave }: { initial:
 
     <Surface level={2} as="section" aria-labelledby={`${id}-if`} data-trigger-section="if">
       <SurfaceHead level={4} id={`${id}-if`} title="If" />
-      <SettingRow label="Not during my quiet time" help="In your quiet time it doesn’t run. A Say waits for your next conversation instead." control={<Toggle label="Not during my quiet time" checked={d.quiet} onChange={quiet => update({ quiet })} />} />
-      {d.quiet && <SettingRow label="Quiet time" control={<span className="tai-trigger-times"><Field aria-label="Quiet from" type="time" width="sm" value={d.quietStart} onChange={e => update({ quietStart: e.target.value })} /> to <Field aria-label="Quiet until" type="time" width="sm" value={d.quietEnd} onChange={e => update({ quietEnd: e.target.value })} /></span>} />}
+      <SettingRow label="Not during my quiet time" help="In your quiet time it doesn’t run. A Say waits for your next conversation instead." control={<Toggle label="Not during my quiet time" checked={d.quiet} onChange={quiet => update(quiet && standingQuiet ? { quiet, quietStart: standingQuiet.start, quietEnd: standingQuiet.end } : { quiet })} />} />
+      {/* v6.8.8.3 Gate C (D2): quiet hours have one home (Abilities › On her own). An automation reads them when this is switched on. */}
+      {d.quiet && <p className="ui-note" data-trigger-quiet-note>{standingQuiet ? `Uses your quiet hours, ${d.quietStart} to ${d.quietEnd}. Change them in Abilities.` : `Your quiet hours are off in Abilities, so this uses ${d.quietStart} to ${d.quietEnd}.`}</p>}
       <SettingRow label="May use things that leave this Mac" help="Off by default. This never approves sends, deletes, paid models or new capabilities." control={<Toggle label="May use things that leave this Mac" checked={d.allowEgress} onChange={allowEgress => update({ allowEgress })} />} />
     </Surface>
 

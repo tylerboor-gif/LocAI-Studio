@@ -2,7 +2,7 @@ import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { hybridModeName } from '../../utils/tai/sessionProtocol';
 import { CapabilitySwitch } from '../CapabilitySwitch';
-import { IconButton, Surface } from '../ui';
+import { Disclosure, IconButton, Segmented, SettingRow, Surface } from '../ui';
 import { deskPresence, deskPresenceStage } from '../../utils/tai/senses/deskPresence';
 /**
  * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
@@ -692,9 +692,8 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
                     <output>{Math.round(hz[k] * 100)}%</output>
                   </label>
                 ))}
-                <details className="tai-horizon-advanced">
-                  <summary>Advanced horizon tuning</summary>
-                  <label className="tai-cadence">Resting cadence<select className="locai-select" aria-label="Resting horizon cadence" value={hz.restFps} onChange={e=>setHz({restFps:e.target.value==='30'?30:60})}><option value="60">60 FPS · smooth rest</option><option value="30">30 FPS · comparison</option></select></label>
+                <Disclosure title="Advanced horizon tuning" className="tai-horizon-advanced">
+                  <SettingRow className="tai-cadence" label="Resting cadence" control={<Segmented label="Resting horizon cadence" value={hz.restFps === 30 ? '30' : '60'} tabs={[{ id: '60', label: '60 FPS · smooth' }, { id: '30', label: '30 FPS · comparison' }]} onChange={v => setHz({ restFps: v === '30' ? 30 : 60 })} />} />
                   <p className="tai-fine">Same geometry and animation clock; adaptive performance and Calm/reduced-motion rules still apply. Compare on this Mac; cloud rendering is not GPU acceptance.</p>
                   {horizonFault && <p role="status" data-horizon-fallback>{horizonFault}</p>}
                   {([['opacity', 'Opacity', 0, 100], ['depth', 'Depth', 0, 100], ['speechRipples', 'Speech light ripples', 0, 100]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
@@ -711,14 +710,12 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
                     <div className="tai-tunnel-preview">
                       <button type="button" className="btn btn-ghost" data-tai-action="play-tunnel" disabled={!hz.enabled || reduced} onClick={() => horizon.tunnel(tunnelPreviewKind, { preview: true })}
                         title={reduced ? 'Reduced motion: navigation uses a short crossfade, no tunnel.' : 'Preview only: no navigation, nothing sent, spent or captured.'}>Play tunnel</button>
-                      <select className="locai-select" aria-label="Preview as" value={tunnelPreviewKind} onChange={e => setTunnelPreviewKind(e.target.value === 'ask' ? 'ask' : 'quick')}>
-                        <option value="quick">as menu navigation</option><option value="ask">as TIA-requested</option>
-                      </select>
+                      <Segmented label="Preview as" value={tunnelPreviewKind} tabs={[{ id: 'quick', label: 'as menu navigation' }, { id: 'ask', label: 'as TIA-requested' }]} onChange={setTunnelPreviewKind} />
                     </div>
                   </div>
                   {([['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
                   <button type="button" className="btn btn-ghost" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
-                </details>
+                </Disclosure>
               </fieldset>
               {appearance && <div className="tai-appearance-save" data-tai-appearance-save>
                 <button type="button" className="btn btn-primary" disabled={saveState.kind === 'saving'} onClick={() => void saveLook()}>{saveState.kind === 'saving' ? 'Saving…' : 'Save appearance'}</button>
@@ -800,14 +797,14 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
   const honesty = (
           <p className="tai-honesty">
             A product visualization language for TIA. Nodes, clusters and pulses are not model internals or neural activations;
-            clusters stand for LocAI destinations and motion follows real Test Lab events and your own interaction.
+            clusters stand for LocAI destinations and motion follows real LocAI events and your own interaction.
             TIA cannot open, send, spend or choose anything. The composer is LocAI's: it opens and prefills only when you act, and voice never acts.
           </p>
   );
 
   return (
     <>
-      {conversation && diagnosticsHost && portalTo(diagnosticsHost, <details className="taui-fold" data-tai-rehearsal><summary>Graphics reaction previews</summary>{rehearseNode}</details>)}
+      {conversation && diagnosticsHost && portalTo(diagnosticsHost, <Disclosure title="Graphics reaction previews" className="taui-fold" data-tai-rehearsal>{rehearseNode}</Disclosure>)}
       {/* v6.8.5 (TAI Tuning): the stage stays mounted, hidden, while another Test Lab view is open, so the live session
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
@@ -896,8 +893,7 @@ const portalTo = (el: HTMLElement | undefined, node: ReactNode) => el ? createPo
 /** v6.8.6.3 Gate C — saved appearances, moved here from the retired TAI Tuning → Appearance area. The file view mounts
  *  only while this fold is open, so it reads the saved file exactly when the owner looks, as it did before. */
 function SavedAppearanceFold({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return <details className="taui-fold" data-tai-saved-appearance onToggle={e => setOpen(e.currentTarget.open)}><summary>Saved appearance</summary>{open && children}</details>;
+  return <Disclosure lazy title="Saved appearance" className="taui-fold" data-tai-saved-appearance>{children}</Disclosure>;
 }
 
 function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, liveView, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode, setup }: {
@@ -906,20 +902,21 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
 }) {
   const parts = useTaiConversationParts(conversation);
   const settings=<section className="tai-contextual-settings" aria-label="TIA contextual settings" data-tai-contextual-settings>
-    <h3>TIA · intelligence &amp; session</h3>{setup}{workingMode}{parts.interrupt}{parts.sessionPanel}
+    {/* v6.8.8.3 Gate C, Ty's order: Conversation style, the parameters, How TIA is set up, TIA's local brain. */}
+    <h3>TIA · intelligence &amp; session</h3>{parts.stylePanel}{parts.parametersPanel}{workingMode}{setup}{parts.interrupt}{parts.sessionPanel}
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
   </section>;
   return (
     <section className="tai-panel" aria-label="TIA Companion experiment" data-tai-mode={mode} data-taui hidden={hidden} style={hidden ? { display: 'none' } : undefined} data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
       <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
         {context}
-        <details className="taui-fold taui-readout" data-taui-readout data-taui-visual-controls open><summary>Visualization &amp; advanced graphics</summary>{controls}</details>
+        <Disclosure title="Visualization & advanced graphics" className="taui-fold taui-readout" data-taui-readout data-taui-visual-controls defaultOpen>{controls}</Disclosure>
         {liveness}
         {parts.tools()}
         {/* v6.8.3.2 reissue — long copy and owner evaluation are disclosures, not permanent rail height. */}
-        <details className="taui-fold taui-about" data-taui-about><summary>About this visualization</summary>{honesty}</details>
-        <details className="taui-fold" open><summary>What TIA reacted to</summary>{reactions}</details>
-        {lifecycle && <details className="taui-fold taui-owner-eval" data-owner-eval><summary>Owner evaluation</summary>{lifecycle}</details>}
+        <Disclosure title="About this visualization" className="taui-fold taui-about" data-taui-about>{honesty}</Disclosure>
+        <Disclosure title="What TIA reacted to" className="taui-fold" defaultOpen>{reactions}</Disclosure>
+        {lifecycle && <Disclosure title="Owner evaluation" className="taui-fold taui-owner-eval" data-owner-eval>{lifecycle}</Disclosure>}
       </aside>
       <div className="taui-center">
         {/* v6.8.3.2 reissue — the renderer readout sits in the stage's upper right, sized by its content. */}

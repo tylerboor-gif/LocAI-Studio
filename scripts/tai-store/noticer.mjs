@@ -39,7 +39,9 @@ export const NOTICE_SCHEMA = Object.freeze({
   ],
 });
 export const EPISODE_INSTRUCTIONS = 'Summarize conversations faithfully and briefly. Keep what was asked, what was decided and anything left open. No commentary.';
-export const EPISODE_SCHEMA = Object.freeze({ name: 'Episode', fields: [{ name: 'summary', kind: 'string', description: 'The summary, under 90 words.' }] });
+// v6.8.8.3 Gate C: the same call also names the conversation (TIA › Activity › Conversations shows it), kept as the episode's subject.
+export const EPISODE_SCHEMA = Object.freeze({ name: 'Episode', fields: [{ name: 'summary', kind: 'string', description: 'The summary, under 90 words.' }, { name: 'title', kind: 'string', description: 'A title for this conversation, three to seven words, as Ty would name it. No quotation marks.' }] });
+export const EPISODE_TITLE_CHARS = 72;
 
 /* ── the deterministic screen (explicit-only categories): explicit-screen.mjs, shared with the handover note (v6.8.7.4 D3) ── */
 export { explicitOnly };
@@ -186,13 +188,13 @@ export async function saveEpisode(session, { decide, store, signal = null }) {
   // v6.8.7.3 Checkpoint A: a one-question conversation is still a conversation ("what did we talk about last time?"
   // found nothing after the owner's single-question sessions). It needs one owner turn and a reply of some length.
   if (t.ownerTurns < 1 || !t.hasReply || t.text.length < 80) return { saved: false, reason: 'too-short' };
-  let summary = clean(session?.summary);
+  let summary = clean(session?.summary), title = '';
   if (!summary) {
-    try { summary = clean((await decide(`Summarize this conversation in under 90 words. Keep what was asked, what was decided and what is still open.\n\n${t.text}`, EPISODE_INSTRUCTIONS, EPISODE_SCHEMA, signal)).values?.summary); }
+    try { const v = (await decide(`Summarize this conversation in under 90 words. Keep what was asked, what was decided and what is still open. Then give it a short title.\n\n${t.text}`, EPISODE_INSTRUCTIONS, EPISODE_SCHEMA, signal)).values; summary = clean(v?.summary); title = clean(v?.title).slice(0, EPISODE_TITLE_CHARS); }
     catch { return { saved: false, reason: 'model-unavailable' }; }
   }
   if (summary.length < 20) return { saved: false, reason: 'no-summary' };
-  const r = store.put({ text: summary.slice(0, 900), kind: 'episode', source: 'tai-noticed', createdAt: Number(session?.startedAt) || undefined, why: 'A summary of a past conversation.',
+  const r = store.put({ text: summary.slice(0, 900), kind: 'episode', source: 'tai-noticed', createdAt: Number(session?.startedAt) || undefined, why: 'A summary of a past conversation.', ...(title ? { subject: title } : {}),
     // v6.8.7.4 D3: whether any turn of the session was made from a private source (its lineage included). The summary is
     // made without those turns, but the handover note takes the safer reading and leaves such a conversation out.
     sourceRefs: [`transcript:${sessionId}`, (session?.turns ?? []).some(t => t?.restricted) ? 'restricted:session' : 'restricted:none'], importKey: `episode:${sessionId}`.slice(0, 80) }, { by: 'noticer' });

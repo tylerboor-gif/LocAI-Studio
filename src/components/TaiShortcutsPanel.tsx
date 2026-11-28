@@ -13,6 +13,7 @@
  * and asks every time until its card is complete. Shortcut contents are never read.
  */
 import { useState, useSyncExternalStore } from 'react';
+import { Disclosure, Segmented, Select } from './ui';
 import { loadShortcutPrefs, setShortcutApproval, removeShortcut, subscribeShortcutPrefs, shortcutPrefsRevision, setShortcutToolCard, type ShortcutApproval, type ShortcutToolCard, type KnownShortcut } from '../utils/tai/shortcutPrefs';
 import { discoverTaiShortcuts, type DiscoverySummary } from '../utils/tai/ownerShortcuts';
 import { LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, RESERVED_RECIPES, openShortcut } from '../utils/tai/senses/shortcuts';
@@ -51,15 +52,13 @@ export function TaiToolCardEditor({ shortcut, others, onDone }: { shortcut: Know
     {group('effect')}
     {d.effect === 'spend' && <p className="tai-toolcard-note" data-tai-toolcard-spend>{EFFECT_CHIP.spend.note}</p>}
     <label className="tai-toolcard-field"><span className="tai-toolcard-label">One line for TIA (optional)</span><input type="text" maxLength={200} value={d.description ?? ''} placeholder="What it does, in a few words" onChange={e => setD(x => ({ ...x, description: e.target.value || undefined }))} /></label>
-    {d.effect !== 'read' && d.effect !== 'spend' && <label className="tai-toolcard-field"><span className="tai-toolcard-label">Check it with (optional)</span>
-      <select value={d.verifyWith?.shortcut ?? ''} onChange={e => setD(x => ({ ...x, verifyWith: e.target.value ? { shortcut: e.target.value, expect: x.verifyWith?.expect ?? 'non-empty' } : undefined }))} disabled={!verifiers.length} title={verifiers.length ? undefined : 'Needs another approved shortcut whose tool details say it only looks something up'}>
-        <option value="">{verifiers.length ? 'No check' : 'No read shortcut to check with yet'}</option>
-        {verifiers.map(v => <option key={v.name} value={v.name}>{v.name}</option>)}
-      </select>
-      {d.verifyWith && <select aria-label="What the check expects" value={d.verifyWith.expect} onChange={e => setD(x => ({ ...x, verifyWith: { shortcut: x.verifyWith!.shortcut, expect: e.target.value as 'non-empty' } }))}>
-        <option value="non-empty">Returns something</option><option value="contains-input">Contains what was sent</option><option value="equals-input">Equals what was sent</option>
-      </select>}
-    </label>}
+    {d.effect !== 'read' && d.effect !== 'spend' && <div className="tai-toolcard-field"><span className="tai-toolcard-label">Check it with (optional)</span>
+      <Select label="Check it with" value={d.verifyWith?.shortcut ?? ''} disabled={!verifiers.length} title={verifiers.length ? undefined : 'Needs another approved shortcut whose tool details say it only looks something up'}
+        options={[{ value: '', label: verifiers.length ? 'No check' : 'No read shortcut to check with yet' }, ...verifiers.map(v => ({ value: v.name, label: v.name }))]}
+        onChange={v => setD(x => ({ ...x, verifyWith: v ? { shortcut: v, expect: x.verifyWith?.expect ?? 'non-empty' } : undefined }))} />
+      {d.verifyWith && <Segmented label="What the check expects" value={d.verifyWith.expect} tabs={[{ id: 'non-empty', label: 'Returns something' }, { id: 'contains-input', label: 'Contains what was sent' }, { id: 'equals-input', label: 'Equals what was sent' }]}
+        onChange={v => setD(x => ({ ...x, verifyWith: { shortcut: x.verifyWith!.shortcut, expect: v } }))} />}
+    </div>}
     <div className="tai-toolcard-actions"><button type="button" className="locai-pill tai-pill-primary" onClick={save}>Save tool details</button><button type="button" className="locai-pill tai-pill-tertiary" onClick={onDone}>Cancel</button></div>
   </div>;
 }
@@ -94,11 +93,11 @@ export function TaiShortcutsPanel() {
           <span className="tai-shortcut-name" title={r.name}>{r.name}</span>
           <span className="tai-shortcut-role tai-fine">{r.role}</span>
           <span className="tai-chip" data-state={st.state}>{st.label}</span>
-          {present === false && recipe && <details className="tai-shortcut-recipe" data-tai-shortcut-recipe={r.key}><summary>How to make it</summary>
+          {present === false && recipe && <Disclosure title="How to make it" className="tai-shortcut-recipe" data-tai-shortcut-recipe={r.key}>
             <p className="tai-fine">In the Shortcuts app, in your TAI folder, make a shortcut named exactly “{r.name}”:</p>
             <ol className="tai-fine">{recipe.map(x => <li key={x}>{x}</li>)}</ol>
             <p className="tai-fine">Then click Refresh here. LocAI does not create shortcuts for you, and nothing is saved until it is there.</p>
-            <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void open()}>Open Shortcuts</button></details>}
+            <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void open()}>Open Shortcuts</button></Disclosure>}
         </li>; })}
     </ul>
     {doc.shortcuts.length === 0 ? <p className="tai-fine">No other shortcuts in your TAI folder yet.</p> : <ul className="tai-shortcut-list" aria-label="Your shortcuts">

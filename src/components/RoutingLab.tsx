@@ -15,7 +15,6 @@ import { routingShares } from '../utils/tai/insights/view';
 import type { InsightsSummary } from '../utils/tai/insights/client';
 import { Button, ButtonRow, Disclosure, Field, Legend, PageColumns, Select, SettingRow, Surface, SurfaceHead, type LegendTone } from './ui';
 import { Gap, VerdictLine } from './insights/parts';
-import { PccQuotaLine } from './PccQuotaLine';
 import { loadLocalBrainPreference, routingRuleInWords } from '../utils/tai/localBrain';
 import { loadCloudPrefs } from '../utils/tai/cloudPrefs';
 
@@ -73,7 +72,6 @@ export function RoutingLab({ summary = null }: { summary?: InsightsSummary | nul
       <Surface data-routing-rule>
         <SurfaceHead title="The rule in force" />
         <p className="ui-setting-help">{routingRuleInWords(loadLocalBrainPreference(), loadCloudPrefs())}</p>
-        <PccQuotaLine />
       </Surface>
       <Surface data-routing-who>
         <SurfaceHead title="Who answered" help={summary ? `${summary.turns} turn${summary.turns === 1 ? '' : 's'} in this period` : undefined} />

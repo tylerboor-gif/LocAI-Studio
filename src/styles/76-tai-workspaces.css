@@ -179,3 +179,16 @@
 .tai-workspace .ttune-head{border:0;border-bottom:1px solid var(--border);border-radius:0;background:none}
 @container(min-width:1041px){.tai-workspace [data-ttune-view="voice"] .ttune-status{grid-column:auto}}
 @container(max-width:720px){.tai-workspace .ttune-status{gap:6px}.tai-workspace .ttune-status>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex:1 1 100%;padding:6px 8px}.tai-workspace .ttune-status dt{margin:0}.tai-workspace .ttune-status dd{font-size:12px}}
+/* v6.8.8.3 Gate C: Conversations, one row each; its actions show on hover or keyboard focus. Activity's filter chips. */
+.tai-history{display:grid;gap:10px;align-content:start}
+.tai-history .tai-history-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.tai-history-row{display:flex;align-items:center;gap:8px;border-radius:10px;padding:2px 4px 2px 0}
+.tai-history-row:hover,.tai-history-row:focus-within{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.tai-history-open{flex:1 1 auto;min-width:0;display:grid;gap:1px;text-align:left;background:none;border:0;padding:6px 8px;border-radius:10px;color:inherit;font:inherit;cursor:pointer}
+.tai-history-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tai-history-meta{color:var(--text-dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tai-history-actions{flex:none;display:flex;align-items:center;gap:4px;opacity:0;transition:opacity .12s}
+.tai-history-row:hover .tai-history-actions,.tai-history-row:focus-within .tai-history-actions{opacity:1}
+@media (hover:none){.tai-history-actions{opacity:1}}
+.tai-history-pager,.tai-activity-pager{justify-content:space-between;align-items:center}
+.tai-activity-controls[data-tai-activity-filters]{display:grid;gap:8px;justify-items:start}

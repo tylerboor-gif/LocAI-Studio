@@ -1,47 +1,64 @@
 import {ExportButton} from './ExportButton';
-import {CapabilitySwitch} from './CapabilitySwitch';
 import {HubSheet} from './HubMissionControlUI';
 import {useEffect,useState,useSyncExternalStore,type ReactNode} from 'react';
-import {taiHistoryIndex,subscribeTaiHistory,transcriptStoreVersion,loadTaiTranscript,setTaiHistoryPreferences,deleteTaiTranscripts,reviewTaiTranscript,taiTranscriptRecord,type TaiHistoryIndex,type TaiTranscriptRecord} from '../utils/tai/transcriptStore';
+import {taiHistoryIndex,subscribeTaiHistory,transcriptStoreVersion,loadTaiTranscript,annotateTaiHistory,deleteTaiTranscripts,reviewTaiTranscript,taiTranscriptRecord,type TaiHistoryIndex,type TaiTranscriptRecord} from '../utils/tai/transcriptStore';
 import {downloadTaiTranscript} from '../utils/tai/transcriptExport';
 import {transcriptLines,routeChip,speechLabel,CLOUD_DESTINATION_COPY,type TaiSessionV1,type TaiSessionMode,type TaiTurnV1} from '../utils/tai/sessionProtocol';
-import {Surface,Disclosure} from './ui';
+import {Surface,SurfaceHead,Disclosure,Button,ButtonRow,Field} from './ui';
+import {memoryList} from '../utils/tai/memory/client';
+import {titleFromSummary,brainOfTurn} from '../utils/tai/conversationBrains';
 import {TRANSPORT_LABEL} from '../utils/tai/host';
 import {TaiVisionInspect} from './TaiVisionEvidence';
 import {SourcePills} from './tai/TaiConversation';
-import {lookMediaUsage,deleteLookImages,subscribeLookMedia,lookMediaVersion,LOOK_MEDIA_LIMITS} from '../utils/tai/lookMedia';
-/** Selection is review-only. The existing store, retention and download engines remain authoritative. */
-export function TaiTranscriptHistory({session,saveStatus,flush,current}:{session:TaiSessionV1;saveStatus:string;flush:()=>Promise<void>;current?:(s:TaiSessionV1)=>Promise<TaiTranscriptRecord>}) {
+/** The label under a conversation's title: who answered (from its turns' records), else the session's own name. */
+export const conversationLabel=(e:{brains?:string[];mode:string})=>e.brains?.length?e.brains.join(' and '):TRANSPORT_LABEL[e.mode as TaiSessionMode]??e.mode;
+/** Rows on screen at once: a page, never a long scrolling list. */
+export const CONVERSATIONS_SHOWN=8;
+/** TIA › Activity › Conversations (v6.8.8.3 Gate C): one row each, with the title Apple's model gave the finished
+ *  conversation (the noticer's episode; before it exists, the first thing Ty said), who answered, and its actions (Open,
+ *  Export, Delete) on hover or focus. Selection is review-only; the store, retention and download engines are unchanged.
+ *  What is kept, and for how long, is in "What TIA keeps" (TaiKeepSettings). */
+export function TaiTranscriptHistory({session,flush,current}:{session:TaiSessionV1;saveStatus?:string;flush:()=>Promise<void>;current?:(s:TaiSessionV1)=>Promise<TaiTranscriptRecord>}) {
   const v=useSyncExternalStore(subscribeTaiHistory,transcriptStoreVersion);
-  const mv=useSyncExternalStore(subscribeLookMedia,lookMediaVersion),[media,setMedia]=useState<{images:number;bytes:number}|null>(null),[clearMedia,setClearMedia]=useState(false);
-  useEffect(()=>{let live=true;void lookMediaUsage().then(u=>{if(live)setMedia(u);}).catch(()=>{if(live)setMedia(null);});return()=>{live=false;};},[mv,v]);
-  const [index,setIndex]=useState<TaiHistoryIndex|null>(null),[record,setRecord]=useState<TaiTranscriptRecord|null>(null),[error,setError]=useState(''),[clear,setClear]=useState(false),[reviewOpen,setReviewOpen]=useState(false);
+  const [index,setIndex]=useState<TaiHistoryIndex|null>(null),[record,setRecord]=useState<TaiTranscriptRecord|null>(null),[error,setError]=useState(''),[reviewOpen,setReviewOpen]=useState(false);
+  const [query,setQuery]=useState(''),[page,setPage]=useState(0),[deleting,setDeleting]=useState<string|null>(null);
   useEffect(()=>{let live=true;void taiHistoryIndex().then(i=>{if(live)setIndex(i);}).catch(e=>{if(live)setError(String(e));});return()=>{live=false;};},[v]);
+  // Titles: the episode the noticer wrote for a conversation names it (its subject; an older one, its summary's first sentence).
+  useEffect(()=>{let live=true;void memoryList({limit:500}).then(async list=>{
+    const titles:Record<string,string>={};
+    for(const m of list){if(m.kind!=='episode')continue;const ref=m.sourceRefs.find(r=>r.startsWith('transcript:'));if(ref)titles[ref.slice('transcript:'.length)]=(m.subject&&m.subject.trim())||titleFromSummary(m.text);}
+    if(live)await annotateTaiHistory(titles);
+  }).catch(()=>undefined);return()=>{live=false;};},[v]);
   const act=async(f:()=>Promise<unknown>)=>{try{await f();setError('');}catch(e){setError(String(e));}};
   const selected=async(id:string)=>{const saved=await loadTaiTranscript(id);if(!saved)throw new Error('Transcript no longer retained');return saved;};
   const exportRecord=async(format:'md'|'json',saved:TaiTranscriptRecord|null=record)=>{if(!saved)await flush().catch(()=>undefined);downloadTaiTranscript(saved??(current?await current(session):taiTranscriptRecord(session)),format);};
   const target=record?.session??session;
   const exportChoice=<ExportButton label="Export conversation" formats={['markdown','json']} disabled={!target.turns.length} onExport={format=>exportRecord(format==='json'?'json':'md')} note="Retained text, delivery and diagnostics. No raw audio or captured images. Exporting never replays or reconnects."/>;
-  return <section className="tai-history" aria-label="Locally retained TIA transcripts" data-tai-history>
-    <header className="tai-history-heading"><strong>Conversations</strong><small>{index?.entries.length??'…'} retained locally</small></header>
-    <button type="button" className="locai-pill" onClick={()=>{setRecord(null);setReviewOpen(true);}}>View current conversation</button>
-    {!reviewOpen&&exportChoice}
-    {error&&<p role="alert">{error}</p>}
-    <ol className="tai-history-list" aria-label="Retained conversations">{index?.entries.map(e=><li key={e.id}>
-      <button type="button" className="locai-pill tai-history-view" aria-label={`View ${e.title||'TIA session'}`} onClick={()=>void act(async()=>{setRecord(await selected(e.id));setReviewOpen(true);})}><strong>View · {e.title||'TIA session'}</strong><small>{TRANSPORT_LABEL[e.mode as TaiSessionMode]??e.mode} · {new Date(e.updatedAt).toLocaleString()}</small></button>
-      <div className="tai-row-export tai-history-actions" role="group" aria-label={`Export ${e.title||'TIA session'}`}><ExportButton label="Export conversation" formats={['markdown','json']} onExport={async format=>exportRecord(format==='json'?'json':'md',await selected(e.id))} note="Saved conversation snapshot with its original evidence and provenance. No replay or connection."/></div>
-    </li>)}</ol>
+  const titleOf=(e:TaiHistoryIndex['entries'][number])=>e.summaryTitle||e.title||'TIA conversation';
+  const words=query.trim().toLowerCase();
+  const rows=(index?.entries??[]).filter(e=>!words||`${titleOf(e)} ${e.title}`.toLowerCase().includes(words));
+  const pages=Math.max(1,Math.ceil(rows.length/CONVERSATIONS_SHOWN)),at=Math.min(page,pages-1),shown=rows.slice(at*CONVERSATIONS_SHOWN,at*CONVERSATIONS_SHOWN+CONVERSATIONS_SHOWN);
+  useEffect(()=>{setPage(0);},[words]);
+  return <Surface className="tai-history" aria-label="Conversations" data-tai-history>
+    <SurfaceHead title="Conversations" help="What you and TIA said, kept in this browser. Open one to read it." actions={<><span className="tai-chip is-passive" data-tai-history-count>{index?`${index.entries.length} kept`:'Loading…'}</span><Button variant="quiet" size="sm" onClick={()=>{setRecord(null);setReviewOpen(true);}} data-tai-history-current>Current conversation</Button></>}/>
+    <Field width="md" type="search" aria-label="Search conversations" placeholder="Search conversations" value={query} onChange={e=>setQuery(e.target.value)} data-tai-history-search/>
+    {error&&<p role="alert" className="ui-alert">{error}</p>}
+    <ol className="tai-history-list" aria-label="Retained conversations">{shown.map(e=>{const title=titleOf(e);return <li key={e.id} className="tai-history-row" data-tai-history-row={e.id} data-titled={e.summaryTitle?'apple':'first-words'}>
+      <button type="button" className="tai-history-open" aria-label={`Open ${title}`} onClick={()=>void act(async()=>{setRecord(await selected(e.id));setReviewOpen(true);})}>
+        <strong className="tai-history-title">{title}</strong>
+        <small className="tai-history-meta" data-tai-history-brains>{conversationLabel(e)} · {new Date(e.updatedAt).toLocaleDateString(undefined,{month:'short',day:'numeric'})}, {new Date(e.updatedAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}</small>
+      </button>
+      <div className="tai-history-actions" role="group" aria-label={`Actions for ${title}`}>
+        {deleting===e.id
+          ?<><Button variant="danger" size="sm" onClick={()=>void act(async()=>{await deleteTaiTranscripts([e.id]);setDeleting(null);})}>Delete</Button><Button variant="quiet" size="sm" onClick={()=>setDeleting(null)}>Keep</Button></>
+          :<><ExportButton compact label="Export" formats={['markdown','json']} onExport={async format=>exportRecord(format==='json'?'json':'md',await selected(e.id))} note="The saved conversation with its evidence and provenance. No replay or connection."/>
+            <Button variant="quiet" size="sm" onClick={()=>setDeleting(e.id)} aria-label={`Delete ${title}`}>Delete</Button></>}
+      </div>
+    </li>;})}</ol>
+    {index&&!rows.length&&<p className="tai-fine">{index.entries.length?'No conversation matches.':'No conversation is kept yet.'}</p>}
+    {pages>1&&<ButtonRow className="tai-history-pager" data-tai-history-pager><Button variant="quiet" size="sm" disabled={at<=0} onClick={()=>setPage(at-1)}>Newer</Button><span className="tai-fine">{at+1} of {pages}</span><Button variant="quiet" size="sm" disabled={at>=pages-1} onClick={()=>setPage(at+1)}>Older</Button></ButtonRow>}
     {reviewOpen&&<TaiTranscriptSheet record={record} session={session} exportChoice={exportChoice} onClose={()=>setReviewOpen(false)} onDelete={record?()=>{if(window.confirm('Delete this local transcript? Financial records and provider originals are unchanged.'))void act(async()=>{await deleteTaiTranscripts([record.session.sessionId]);setRecord(null);setReviewOpen(false);});}:undefined}/>}
-    <details className="taui-fold"><summary>Retention &amp; local storage</summary><p className="tai-fine">Existing IndexedDB text/event records only; no raw audio, cloud sync or automatic replay. Financial/Governor originals are unaffected.</p>
-      {index&&<><CapabilitySwitch glyph="◫" label="Retain TIA text locally" blurb="Local text and session events" hint="No raw audio or cloud sync; existing retention limits apply." on={index.preferences.enabled} onToggle={enabled=>void act(()=>setTaiHistoryPreferences({enabled}))}/>
-      <label>Keep sessions<select className="locai-select" aria-label="TIA retained session limit" value={index.preferences.maxSessions} onChange={e=>void act(()=>setTaiHistoryPreferences({maxSessions:Number(e.target.value) as 10|20|50}))}>{[10,20,50].map(n=><option key={n}>{n}</option>)}</select></label>
-      <label>Keep days<select className="locai-select" aria-label="TIA transcript retention days" value={index.preferences.maxAgeDays} onChange={e=>void act(()=>setTaiHistoryPreferences({maxAgeDays:Number(e.target.value) as 0|7|30|90}))}>{[7,30,90,0].map(n=><option value={n} key={n}>{n||'No age expiry'}</option>)}</select></label></>}
-      <p className="tai-fine" data-tai-media-usage>Saved look images (only those you chose to save): {media?`${media.images} of ${LOOK_MEDIA_LIMITS.maxImages} · ${(media.bytes/1048576).toFixed(1)} of 128 MiB`:'Unknown'} · at most {LOOK_MEDIA_LIMITS.maxPerConversation} per conversation and 32 MiB each · they follow these session and day limits, and leave with their conversation.</p>
-      {clearMedia?<div className="locai-pill-group"><button type="button" className="locai-pill danger" onClick={()=>void act(async()=>{await deleteLookImages('all');setClearMedia(false);})}>Confirm delete all saved images</button><button type="button" className="locai-pill" onClick={()=>setClearMedia(false)}>Cancel</button></div>:<button type="button" className="locai-pill danger" data-tai-media-clear disabled={!media?.images} onClick={()=>setClearMedia(true)}>Delete all saved images</button>}
-      <p className="tai-fine">Default: 20 sessions / 30 days. 8 MB per complete record; 32 MB archive. Oversized/storage failures never claim a partial save. Local deletion cannot erase content already sent to a provider.</p><p className="tai-fine" role="status">{saveStatus||'No transcript checkpoint saved in this mount yet.'}</p>
-      {clear?<div className="locai-pill-group"><button type="button" className="locai-pill danger" onClick={()=>void act(async()=>{await deleteTaiTranscripts(index?.entries.map(e=>e.id)??[],session.sessionId);setRecord(null);setClear(false);})}>Confirm clear local TIA history</button><button type="button" className="locai-pill" onClick={()=>setClear(false)}>Cancel</button></div>:<button type="button" className="locai-pill danger" disabled={!index?.entries.length} onClick={()=>setClear(true)}>Clear local TIA history</button>}
-    </details>
-  </section>;
+  </Surface>;
 }
 
 /** Who answered, in plain words for Ty (no routing arrows or internal names). Empty when the turn does not say. */
@@ -51,8 +68,9 @@ function answeredByPhrase(t:TaiTurnV1):string{
   const cloud=t.route?.cloud;
   if(t.route?.answeredBy==='cloud'&&cloud?.state==='answered')return `answered by ${cloud.destination?CLOUD_DESTINATION_COPY[cloud.destination]:cloud.shortcut??'a cloud model'}`;
   if(t.source==='gemini-live')return `answered by ${t.model?.resolved??t.model?.requested??'Gemini Live'}`;
-  if(t.source==='qwen-local'||t.route?.answeredBy==='qwen'||t.route?.answeredBy==='apple-then-qwen')return 'answered by Qwen';
-  if(t.source==='qwen-apple')return `answered by Qwen and ${apple}`;
+  // v6.8.8.3 Gate C: the deep seat by the brain that sat in it (never "Qwen" on a private-cloud turn).
+  if(t.route?.answeredBy==='qwen'||t.route?.answeredBy==='apple-then-qwen'){const b=brainOfTurn(t);return b?`answered by ${b==='Private cloud'?'Apple\u2019s private cloud':b==='Apple on device'?apple:b}`:'';}
+  if(t.source==='qwen-local')return 'answered by Qwen';
   if(t.source==='apple-intelligence'||t.route?.answeredBy==='apple')return `answered by ${apple}`;
   if(t.source==='macgpt')return 'answered by MacGPT';
   return '';

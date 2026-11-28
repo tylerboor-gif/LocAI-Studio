@@ -1,6 +1,7 @@
+import { requestTestLabView } from '../utils/tai/hostBridge';
 import { HandsWindowInspection } from './HandsWindowInspection';
 import { TaiBoard } from './TaiWorkspaceFrame';
-import { Surface, SurfaceHead, Button, ButtonRow, Disclosure, Field, TextArea, Select, SettingRow } from './ui';
+import { Surface, SurfaceHead, Button, ButtonRow, Disclosure, Field, Select, SettingRow } from './ui';
 // ── NativeCapabilitiesLab.tsx (v6.8.5 M6/M8; v6.8.6.3 Gate C: moved from Decision Lab to Test Lab → Native capabilities) ──
 // One card per native sense: readiness, macOS permission, LocAI consent (turn on / off, or "asked each time"), last
 // smoke, recent receipts, and a smoke button. Reads once when opened and on Refresh; no polling. The camera card shows
@@ -46,11 +47,13 @@ const consentWords = (l: { armed: boolean | null; expiresAt: number | null; stan
   l.standing ? `on until you turn it off · since ${since(l.armedAt)}` : l.armed ? `${until(l.expiresAt)} (for today)` : 'off';
 const readinessText = (s: SenseState) => s.readiness.startsWith('app-') ? `LocAI Senses is ${s.readiness.slice(4)}` : s.readiness === 'built-not-enabled' ? 'Built, not enabled for TIA' : s.readiness;
 
-export function NativeCapabilitiesLab() {
+/** `only` (v6.8.8.3 Gate C, D7): This Mac shows the senses and permissions; the model and integration tests (the private
+ *  cloud's serve card, Apple's micro-bench, the compose test) are in TIA › Check-up › Health. One component, two views,
+ *  because the tests share this page's native status and run state. */
+export function NativeCapabilitiesLab({ only = 'senses' }: { only?: 'senses' | 'model-tests' } = {}) {
   const [states, setStates] = useState<SenseState[] | null>(null);
   const [receipts, setReceipts] = useState<NativeReceipt[]>([]);
   const [smoke, setSmoke] = useState<Record<string, SmokeOutcome | { running: true } | { error: string }>>({});
-  const [folders, setFolders] = useState('');
   const [bench, setBench] = useState<Record<string, MicroBench | { running: true } | { error: string }>>({});
   const [composeQ, setComposeQ] = useState('Does this show an error?'), [composeSrc, setComposeSrc] = useState<'fixture' | 'screen'>('fixture');
   const [compose, setCompose] = useState<ComposeResult | { running: true } | { error: string } | null>(null);
@@ -77,6 +80,23 @@ export function NativeCapabilitiesLab() {
     catch (e) { setSmoke(m => ({ ...m, [id]: { error: (e as Error).message } })); }
     void refresh();
   };
+  if (only === 'model-tests') return (
+      <section className="tai-native-group" aria-label="Model and integration tests"><h3 className="ui-surface-title" style={{ margin: '6px 0 10px' }}>Model &amp; integration tests</h3><div className="ui-grid-2">
+      <PccServeCard revision={revision} />
+      <Surface level={2} as="article" data-capability="apple-model">
+        <SurfaceHead level={4} title="Apple model" help={`${MICRO_BENCHES['apple-model'].label}.`} />
+        <ButtonRow><Button size="sm" variant="quiet" disabled={!!bench['apple-model'] && 'running' in bench['apple-model']} onClick={() => void runBench('apple-model')}>Run micro-bench</Button></ButtonRow>
+        {benchView('apple-model')}
+      </Surface>
+      <Surface level={2} as="article" data-compose-test>
+        <SurfaceHead level={4} title="Compose test" help="Vision reads an image, then Apple's model answers one typed question about its text. Both stages are timed and saved." />
+        <SettingRow label="Question" htmlFor="ncl-compose-q" control={<Field id="ncl-compose-q" width="md" value={composeQ} onChange={e => setComposeQ(e.target.value)} />} />
+        <SettingRow label="Image" control={<Select label="Image" width="md" value={composeSrc} onChange={setComposeSrc} options={[{ value: 'fixture', label: 'Bundled test image' }, { value: 'screen', label: 'My main display', hint: 'Asked each time' }]} />} />
+        <ButtonRow style={{ marginTop: 8 }}><Button size="sm" variant="quiet" disabled={!!compose && 'running' in compose} onClick={() => void runCompose()}>Run compose test</Button></ButtonRow>
+        {compose && 'answer' in compose && <p className="ncl-smoke" data-compose-answer={compose.answer}><strong>{compose.answer}</strong> — {compose.reason} · Vision {compose.visionMs} ms ({compose.lines} lines) · Apple {compose.appleMs} ms</p>}
+        {compose && 'error' in compose && <p className="ncl-smoke ui-alert" data-smoke-status="fail" role="alert">{compose.error}</p>}
+      </Surface>
+      </div></section>);
   return (
     <Surface data-native-capabilities aria-labelledby="ncl-h">
       <SurfaceHead id="ncl-h" level={2} title="Senses & permissions"
@@ -106,12 +126,9 @@ export function NativeCapabilitiesLab() {
                   </ButtonRow>
                 : s.id === 'spotlight'
                   ? <div className="ncl-folders" style={{ marginTop: 12 }}>
-                      <SettingRow label="Folders TIA may search" help="One per line." htmlFor="ncl-folders" control={null} />
-                      <TextArea id="ncl-folders" width="full" rows={2} value={folders} onChange={e => setFolders(e.target.value)} placeholder="/Users/you/Music/Projects" />
-                      <ButtonRow className="ncl-consent-actions" style={{ marginTop: 8 }}>
-                        <Button size="sm" variant="primary" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean), standing: true }))} data-consent-standing-on="spotlight">Keep on until I turn it off</Button>
-                        <Button size="sm" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean) }))}>Turn on for today</Button>
-                      </ButtonRow></div>
+                      {/* v6.8.8.3 Gate C (D1): the folders TIA may search are chosen in one place, Abilities (the Find files row). */}
+                      <p className="ui-note">Choose the folders TIA may search in Abilities; switching Find files on there turns this on.</p>
+                      <ButtonRow className="ncl-consent-actions" style={{ marginTop: 8 }}><Button size="sm" variant="quiet" onClick={() => requestTestLabView('tai-capabilities')} data-ncl-open-abilities>Open Abilities</Button></ButtonRow></div>
                   : <ButtonRow className="ncl-consent-actions" style={{ marginTop: 12 }}>
                       {ledger.canStand && <Button size="sm" variant="primary" onClick={() => void act(() => nativeConsentArm(ledger.id, { standing: true }))} data-consent-standing-on={ledger.id}>Keep on until I turn it off</Button>}
                       <Button size="sm" onClick={() => void act(() => nativeConsentArm(ledger.id))}>Turn on for today</Button>
@@ -124,8 +141,7 @@ export function NativeCapabilitiesLab() {
                 {MICRO_BENCHES[s.id] && <Button size="sm" variant="quiet" disabled={!!bench[s.id] && 'running' in bench[s.id]} onClick={() => void runBench(s.id)} title={MICRO_BENCHES[s.id].label}>Run micro-bench</Button>}
               </ButtonRow>}
               {benchView(s.id)}
-              {s.id === 'camera' && <p className="ui-note">The camera smoke runs from Test Lab → Acceptance (Mac loop C).</p>}
-              {out && 'status' in out && <div className="ncl-smoke" data-smoke-status={out.status}><strong>{out.status === 'needs-owner' ? 'Check this' : out.status}</strong> {out.detail}
+                            {out && 'status' in out && <div className="ncl-smoke" data-smoke-status={out.status}><strong>{out.status === 'needs-owner' ? 'Check this' : out.status}</strong> {out.detail}
                 {out.view?.events && <ul>{out.view.events.map((e, i) => <li key={i}>{new Date(e.start).toLocaleString()} · {e.title}</li>)}</ul>}
                 {out.view?.preview && <CalendarPreviewCard preview={out.view.preview} />}
                 {out.view?.text && <pre>{out.view.text}</pre>}</div>}
@@ -136,23 +152,7 @@ export function NativeCapabilitiesLab() {
         })}
         {/* v6.8.6.6: the desk look's camera and the other look sources, beside the camera and screen senses. */}
         {group === 'Vision & capture' && <LookSourcesSettings />}
-      </div></section>})), {id: 'window-inspection', title: 'Selected-window inspection', span: 12, content: <HandsWindowInspection />}, {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
-      <section className="tai-native-group" aria-label="Model and integration tests"><h3 className="ui-surface-title" style={{ margin: '6px 0 10px' }}>Model &amp; integration tests</h3><div className="ui-grid-2">
-      <PccServeCard revision={revision} />
-      <Surface level={2} as="article" data-capability="apple-model">
-        <SurfaceHead level={4} title="Apple model" help={`${MICRO_BENCHES['apple-model'].label}.`} />
-        <ButtonRow><Button size="sm" variant="quiet" disabled={!!bench['apple-model'] && 'running' in bench['apple-model']} onClick={() => void runBench('apple-model')}>Run micro-bench</Button></ButtonRow>
-        {benchView('apple-model')}
-      </Surface>
-      <Surface level={2} as="article" data-compose-test>
-        <SurfaceHead level={4} title="Compose test" help="Vision reads an image, then Apple's model answers one typed question about its text. Both stages are timed and saved." />
-        <SettingRow label="Question" htmlFor="ncl-compose-q" control={<Field id="ncl-compose-q" width="md" value={composeQ} onChange={e => setComposeQ(e.target.value)} />} />
-        <SettingRow label="Image" control={<Select label="Image" width="md" value={composeSrc} onChange={setComposeSrc} options={[{ value: 'fixture', label: 'Bundled test image' }, { value: 'screen', label: 'My main display', hint: 'Asked each time' }]} />} />
-        <ButtonRow style={{ marginTop: 8 }}><Button size="sm" variant="quiet" disabled={!!compose && 'running' in compose} onClick={() => void runCompose()}>Run compose test</Button></ButtonRow>
-        {compose && 'answer' in compose && <p className="ncl-smoke" data-compose-answer={compose.answer}><strong>{compose.answer}</strong> — {compose.reason} · Vision {compose.visionMs} ms ({compose.lines} lines) · Apple {compose.appleMs} ms</p>}
-        {compose && 'error' in compose && <p className="ncl-smoke ui-alert" data-smoke-status="fail" role="alert">{compose.error}</p>}
-      </Surface>
-      </div></section>)}]} />
+      </div></section>})), {id: 'window-inspection', title: 'Selected-window inspection', span: 12, content: <HandsWindowInspection />}]} />
     </Surface>
   );
 }

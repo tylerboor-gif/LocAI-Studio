@@ -3,6 +3,7 @@
 // Fails on, outside src/components/ui/ (the shared building blocks):
 //   · a raw checkbox for a setting       — `type="checkbox"` in a .tsx file   (use <Toggle>)
 //   · a native select                     — `<select` in a .tsx file            (use <Select>)
+//   · on TIA's pages (v6.8.8.3 Gate C): any raw checkbox, native select or opaque card at all (no allowlist)
 //   · a new ad-hoc card style             — a CSS class whose name contains "card" that is not already defined, or an
 //                                           inline style with both boxShadow and borderRadius     (use <Surface>)
 // Code written before this rule is grandfathered in scripts/design-rules-allowlist.json, per file and per count. The
@@ -43,6 +44,30 @@ export function cardClasses(css) {
   for (const block of clean.split('{')) {
     const sel = block.split('}').pop() ?? '';
     for (const m of sel.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) if (/card/i.test(m[1])) out.add(m[1]);
+  }
+  return out;
+}
+
+/* ── v6.8.8.3 Gate C: TIA's pages are held to zero, with no allowlist ────────────────────────────────────────────────
+   On her pages a raw checkbox, a native <select> or an opaque card fails, whatever the allowlist says. Her pages are the
+   files below (her components, her tab's pages, Check-up, the Desk Lab, This Mac). "Opaque card" = one of the card
+   classes her pages used before the blocks, on an element that does not also take the shared glass through
+   78-ui-blocks.css (every one of them does today, so the class may stay; a new such class may not appear). */
+export const TIA_FILES = [/^src\/components\/Tai[A-Z][^/]*\.tsx$/, /^src\/components\/tai\//, /^src\/components\/insights\//, /^src\/components\/desklab\//,
+  /^src\/pages\/(TestLab|TiaCheckup)\.tsx$/, /^src\/components\/(TestLabShell|TestLabGreeting|TiaQuotaChip|DeskLab|NativeCapabilitiesLab|LookSourcesSettings|CalendarPreviewCard|HandsWindowInspection|NativeHandsRehearsal|SleepHealth|PccQuotaLine|PrivateCloudToday|RoutingLab|ModelSawPanel|CapabilitySwitch)\.tsx$/];
+export const isTiaFile = (f) => TIA_FILES.some(re => re.test(f));
+/** The card classes her pages carried before the blocks; 78-ui-blocks.css gives each the shared glass. Any other class with "card" in its name on her pages is a new opaque card. */
+export const TIA_GLASS_CARDS = new Set(['ttune-card', 'ttune-card-head', 'ttune-diag-card', 'taui-minutes-card', 'taui-model-card', 'toolcard', 'toolcard-actions', 'toolcard-btn', 'tai-toolcard', 'tai-toolcard-q', 'tai-toolcard-actions', 'tai-toolcard-chip', 'tai-toolcard-field', 'tai-toolcard-label', 'tai-toolcard-note', 'tai-diag-cards']);
+export function tiaViolations(root = ROOT) {
+  const out = [];
+  for (const f of walk(join(root, 'src'), '.tsx')) {
+    if (!isTiaFile(f)) continue;
+    const src = stripComments(readFileSync(join(root, f), 'utf8'));
+    const c = count(src, CHECKBOX), s = count(src, SELECT), i = inlineCards(src);
+    if (c) out.push(`${f}: ${c} raw checkbox on TIA's pages (use <Toggle>)`);
+    if (s) out.push(`${f}: ${s} native <select> on TIA's pages (use <Segmented> or <Select>)`);
+    if (i) out.push(`${f}: ${i} inline card style on TIA's pages (use <Surface>)`);
+    for (const m of src.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) for (const cls of (m[1] ?? m[2] ?? '').split(/[\s${}?:'"]+/)) if (/card/i.test(cls) && /^[a-z][\w-]*$/.test(cls) && !TIA_GLASS_CARDS.has(cls) && !cls.startsWith('ui-')) out.push(`${f}: opaque card class .${cls} on TIA's pages (use <Surface>)`);
   }
   return out;
 }
@@ -93,6 +118,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log('design-rules allowlist shrunk to today’s counts (never raised).');
   }
   const { problems, shrinkable } = check(current, process.argv.includes('--update') ? shrink(current, allowed) : allowed);
+  problems.push(...tiaViolations());
   if (shrinkable.length) console.log(`NOTE ${shrinkable.length} grandfathered item(s) are gone; run \`node scripts/check-design-rules.mjs --update\` to shrink the allowlist.`);
   if (problems.length) {
     console.error(`Design rules (docs/DESIGN_RULES.md): ${problems.length} violation(s) outside ${UI_DIR}:`);

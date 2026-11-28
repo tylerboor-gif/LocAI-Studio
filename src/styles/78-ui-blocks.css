@@ -644,3 +644,29 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-pill { z-index: 81; 
 .tai-mini-convo-turns li[data-who="You"] { color: var(--text-dim); }
 .tai-mini-convo-action { margin: 0; padding-top: 6px; border-top: 1px solid var(--ui-glass-border); font-size: 11.5px; color: color-mix(in srgb, var(--accent) 60%, var(--text)); }
 @media (prefers-reduced-motion: reduce) { .tai-bubble { animation: none; } }
+
+/* ── v6.8.8.3 Gate C — TIA's pages: one glass, one "selected" ─────────────────────────────────────────────────────────
+   Her pages still carry cards and choices written before the blocks. Until each is rebuilt from Surface and Segmented,
+   they wear the blocks' own look here, in one place: the opaque fills become the level-1 or level-2 glass, and every
+   selected pill, chip, radio button and brain card uses the shared Segmented's selected style. No new card style. */
+:is(.test-lab, .tai-contextual-settings, .ins-lens) :is(.ttune-card, .ttune-diag-card, .tai-activity-col, .tai-vision-sheet, .tai-folders-sheet, .taui-minutes-card) {
+  background: var(--ui-glass-1); border: 1px solid var(--ui-glass-border); border-radius: var(--ui-radius);
+  box-shadow: inset 0 1px 0 var(--ui-glass-edge), var(--ui-glass-shadow); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur);
+}
+/* A card inside a card is a level-2 surface (no second blur, no second shadow). */
+:is(.test-lab, .tai-contextual-settings, .ins-lens) :is(.ttune-card, .ui-surface) :is(.ttune-card, .ttune-diag-card, .tai-activity-col),
+:is(.test-lab, .tai-contextual-settings, .ins-lens) :is(.ttune-status > div, .ttune-banner:not(.is-error), .ttune-count-grid > div, .ttune-questions li, .ncl-preview, .toolcard) {
+  background: var(--ui-glass-2); border: 1px solid var(--ui-glass-border); border-radius: var(--ui-radius-sm);
+  box-shadow: inset 0 1px 0 var(--ui-glass-edge); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:is(.test-lab, .tai-contextual-settings, .ins-lens) .tai-activity-col { padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:is(.test-lab, .tai-contextual-settings, .ins-lens) .ttune-tag:not(.is-experimental) { background: var(--ui-glass-2); }
+/* One selected style (the shared Segmented's, 78-ui-blocks `.ui-segmented.is-fill`). */
+:is(.test-lab, .tai-panel, .tai-contextual-settings, .ins-lens, .tai-whisper) :is(.locai-pill.on, .locai-pill[aria-pressed="true"], .locai-pill[aria-checked="true"], .ttune-chip.is-on, [role="radio"].btn.btn-primary, [role="tab"].ui-button--primary),
+.page-header-nav button.on,
+:is(.tai-panel, .tai-contextual-settings) .taui-model-card.on > .taui-model-pick {
+  color: var(--text); box-shadow: none;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+}
+/* A brain card keeps its provider colour as a marker, not as a fill. */
+:is(.tai-panel, .tai-contextual-settings) .taui-model-card.on > .taui-model-pick { border-inline-start: 3px solid var(--card-accent, var(--accent)); }

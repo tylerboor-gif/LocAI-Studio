@@ -15,8 +15,8 @@ import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
 import { SettingRow, Select, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
+import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
 import { DEEP_BRAIN_OPTIONS, loadDeepBrain, saveDeepBrain, subscribeDeepBrain, deepBrainRevision, type DeepBrain } from '../utils/tai/brains/deepSeat';
-import { PccQuotaLine } from './PccQuotaLine';
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 
 /** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
@@ -100,7 +100,6 @@ function DeepBrainSetting() {
   return <div data-tai-deep-brain>
     <SettingRow label="Deep brain" help={DEEP_BRAIN_HELP}
       control={<Select label="Deep brain" width="sm" value={value} options={DEEP_BRAIN_OPTIONS} onChange={v => { saveDeepBrain(v as DeepBrain); setValue(loadDeepBrain()); }} />} />
-    <PccQuotaLine className="tai-fine taui-control-note" />
   </div>;
 }
 
@@ -109,8 +108,10 @@ function LocalBrainSetting() {
   useSyncExternalStore(subscribeLocalBrain, localBrainRevision, localBrainRevision);
   const [error, setError] = useState('');
   const reported = appleContextBasis() === 'runtime-reported';
+  // v6.8.8.3 Gate C: the deep seat by the brain that holds it (the Deep brain setting), not "Qwen" whoever answers.
+  const deepName = DEEP_BRAIN_SENTENCE[loadDeepBrain()];
   return <div data-tai-local-brain>
-    <SettingRow label="TIA's local brain" help={`Automatic: Apple Intelligence answers quick things; Qwen answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. Qwen also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}
+    <SettingRow label="TIA's local brain" help={`Automatic: Apple Intelligence answers quick things; ${deepName} answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. ${deepName[0]!.toUpperCase()}${deepName.slice(1)} also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}
       control={<Select label="TIA's local brain" width="sm" value={loadLocalBrainPreference()} options={LOCAL_BRAIN_OPTIONS} onChange={value => { try { saveLocalBrainPreference(value); setError(''); } catch { setError("TIA's local brain could not be saved."); } }} />} />
     {error && <p className="ui-alert" role="alert">{error}</p>}
   </div>;

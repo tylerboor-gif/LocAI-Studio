@@ -11,7 +11,6 @@
  */
 import { useState, useSyncExternalStore } from 'react';
 import { SettingRow, Toggle } from './ui';
-import { PccQuotaLine } from './PccQuotaLine';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { laneReadiness, LANE_COST_COPY, DESTINATION_COPY, LANE_DESTINATION } from '../utils/tai/brains/cloudLane';
 import { LANE_SHORTCUTS } from '../utils/tai/senses/shortcuts';
@@ -46,7 +45,6 @@ export function AppleCloudSettings() {
   return <div className="taui-model-section tai-cloud-lane" data-tai-cloud-lane="apple-cloud">
     <p className="field-label">Apple’s private cloud</p>
     <p className="tai-fine taui-control-note" data-tai-cloud-pointer>{APPLE_CLOUD_POINTER}</p>
-    <PccQuotaLine className="tai-fine taui-control-note" />
   </div>;
 }
 

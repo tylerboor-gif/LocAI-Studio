@@ -5,7 +5,8 @@
 // Choosing a source is a default, never a permission: macOS access and each look's own capture grant still apply.
 // Listing cameras and displays captures nothing. A chosen device that is not connected is never silently replaced.
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Surface, SurfaceHead, Select, SettingRow, Button } from './ui';
+import { Surface, SurfaceHead, Select, SettingRow, Button, Toggle } from './ui';
+import { DESK_SEE_LABEL, deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } from '../utils/tai/senses/deskSense';
 import { cameraKindWords, cameraListState, refreshCameraList, subscribeCameraList, type CameraInfo } from '../utils/tai/senses/cameraList';
 import { screenTargets } from '../utils/tai/senses/vision';
 import { lookPreferredTarget, setLookPreferredTarget, subscribeLookPreferred, type LookPreferenceKind, type LookPreferredTarget } from '../utils/tai/senses/lookDirect';
@@ -40,11 +41,15 @@ export function LookSourcesSettings() {
     from ? <Select label={label} width="lg" value={current && !missing(current, from) ? current.id : ''} options={options} onChange={pick(kind, from)} data-look-source-select={kind} />
       : <span className="ui-note">{current ? current.label : options[0].label}</span>;
 
+  const deskSee = useSyncExternalStore(subscribeDeskSee, deskSeeAllowed, deskSeeAllowed);
   return (
     <Surface level={2} as="article" data-look-sources aria-labelledby="look-sources-h">
       <SurfaceHead id="look-sources-h" level={4} title="Where TIA looks"
         help="Which camera or display TIA uses when you ask her to look without naming one. Listing devices captures nothing."
         actions={<Button size="sm" variant="quiet" disabled={cams.loading} onClick={list}>{cams.loading ? 'Listing…' : 'List again'}</Button>} />
+      {/* v6.8.8.3 Gate C (D8): the one home of this switch (it was also on "may do without asking"; the Desk Lab keeps its own working copy). */}
+      <SettingRow label="Looking at the desk" data-look-source-row="desk-see" help="TIA may look at your desk while the Desk Lab is on. Nothing is saved."
+        control={<Toggle label={DESK_SEE_LABEL} checked={deskSee} onChange={on => setDeskSeeAllowed(on)} data-tai-allowed-toggle="desk" />} />
       <SettingRow label="Desk look camera" data-look-source-row="desk"
         help={<span data-look-desk-order>{deskOrderWords(desk, cams.cameras)}</span>}
         control={control('desk', desk, cams.cameras, cameraOptions('Desk View only'), 'Desk look camera')} />

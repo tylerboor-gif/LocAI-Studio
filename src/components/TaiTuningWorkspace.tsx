@@ -1,5 +1,5 @@
 import { TaiWorkspaceFrame } from './TaiWorkspaceFrame';
-import { PageColumns } from './ui';
+import { Disclosure, PageColumns } from './ui';
 /**
  * v6.8.5 voice closure — TAI Tuning · Voice Calibration (GitHub #60). A full-width Test Lab workspace beside TAI
  * Companion: the same TAI (one controller, one LocAI Voice capture, one companion canvas, docked while this view is
@@ -245,13 +245,12 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
               })}
             </fieldset>
           ))}
-          <details className="ttune-fold">
-            <summary>What tuning cannot change</summary>
+          <Disclosure title="What tuning cannot change" className="ttune-fold">
             <ul>
               <li>Needs a new capture, so not adjustable here: the microphone or input device, its sample rate and format, the buffer size. Change the device in macOS Sound settings; LocAI never changes it.</li>
               <li>Never adjustable: microphone consent, echo rejection, the two-word rule, “stop” commands, ambient privacy, tool approval and TIA’s authority. Talking over TIA is still decided by the same session controller.</li>
             </ul>
-          </details>
+          </Disclosure>
         </section>
         </>} />
     </section>
@@ -365,7 +364,7 @@ function InterruptionPolicyCard({ session, live, onChange }: { session: TaiSessi
     <p className="ttune-fine">{policy === 'conversational'
       ? 'Speech TIA cannot tell is for her (someone nearby, an aside) makes TIA finish her sentence and wait, then continue where she paused. Saying "TIA…", "wait", "no", "hold on", "actually…" or "stop" interrupts at once. If the other speech goes on for more than 8 seconds, TIA stops that answer.'
       : 'Any clear speech over TIA stops her answer, as in v6.8.5.'}</p>
-    <details><summary>Decisions on the latest reply</summary><p className="ttune-fine">Detection and a temporary pause do not mean an interruption was accepted. These decisions belong to this reply; no audio or recognized words are stored here.</p><ol>{session.turns.filter(t => t.role === 'assistant').slice(-1).flatMap(t => t.role === 'assistant' ? (t.interruptions ?? []).map((m, i) => <li key={i}>{m.kind}{m.cause ? ` · ${m.cause}` : ''}{m.ms != null ? ` · ${m.ms} ms` : ''} · {new Date(m.at).toLocaleTimeString()}</li>) : [])}</ol></details>
+    <Disclosure title="Decisions on the latest reply"><p className="ttune-fine">Detection and a temporary pause do not mean an interruption was accepted. These decisions belong to this reply; no audio or recognized words are stored here.</p><ol>{session.turns.filter(t => t.role === 'assistant').slice(-1).flatMap(t => t.role === 'assistant' ? (t.interruptions ?? []).map((m, i) => <li key={i}>{m.kind}{m.cause ? ` · ${m.cause}` : ''}{m.ms != null ? ` · ${m.ms} ms` : ''} · {new Date(m.at).toLocaleTimeString()}</li>) : [])}</ol></Disclosure>
     <p className="ttune-fine" data-ttune-policy-confirmed={confirmed ?? 'none'}>{live ? confirmed === 'unavailable' ? 'This LocAI Voice build has no conversational pause; it behaves as Immediate cutoff until rebuilt.' : confirmed ? `LocAI Voice confirmed: ${confirmed === 'conversational' ? 'Conversational' : 'Immediate cutoff'}.` : 'Sent when the session starts.' : 'Applies when a local voice session starts, and right away to one that is running.'}</p>
   </section>;
 }

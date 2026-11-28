@@ -8,6 +8,7 @@ import { SleepHealth } from '../SleepHealth';
 import { useWhatsRunning } from './WhatsRunning';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PccQuotaLine } from '../PccQuotaLine';
+import { NativeCapabilitiesLab } from '../NativeCapabilitiesLab';
 import { PrivateCloudToday } from '../PrivateCloudToday';
 import { Button, ButtonRow, Disclosure, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
@@ -288,6 +289,9 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
       <SleepHealth />
 
+      {/* v6.8.8.3 Gate C (D7): the model and integration tests, moved here from This Mac. */}
+      <Surface data-ins-health-model-tests><NativeCapabilitiesLab only="model-tests" /></Surface>
+
       <Surface data-ins-health-apple>
         <SurfaceHead title="Apple Intelligence" />
         <PccQuotaLine />
@@ -313,12 +317,12 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
         <SurfaceHead title="Senses" />
         <p className="ins-line-meaning" data-ins-senses-line>
           {sensesApp ? `LocAI Senses is ${sensesApp.state === 'ready' ? 'running' : 'not running'}${sensesApp.manifest ? `, ${sensesApp.manifest.filter(m => m.readiness === 'ready').length} of ${sensesApp.manifest.length} abilities ready` : ''}.` : 'LocAI Senses has not been read yet.'}
-          {' '}Smoke results for each sense are kept on the Native capabilities page, not here.
+          {' '}Smoke results for each sense are kept on the This Mac page, not here.
         </p>
         <ButtonRow>
-          <Button variant="secondary" size="sm" data-ins-open-senses onClick={() => { requestTestLabView('tai-native'); setOpenedSenses(true); }}>Open Native capabilities in Test Lab</Button>
+          <Button variant="secondary" size="sm" data-ins-open-senses onClick={() => { requestTestLabView('tai-native'); setOpenedSenses(true); }}>Open This Mac</Button>
         </ButtonRow>
-        {openedSenses && <p className="ins-fine" role="status" data-ins-senses-note>Test Lab will show Native capabilities when you open it.</p>}
+        {openedSenses && <p className="ins-fine" role="status" data-ins-senses-note>Opening This Mac.</p>}
       </Surface>
     </>
   );
