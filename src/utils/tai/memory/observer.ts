@@ -16,6 +16,13 @@ import { scheduleHandoverNote } from './handoverNote';
 import { summaryToSave, takeRollingSummary, leftOutTurns, wordless } from './rollingSummary';
 import { isEchoOfReply, lastReplyBefore, echoStats } from './echo';
 
+/** v6.8.8.3 corrective G3 (b): a turn LocAI's bound closed at a pause (voiceTiming settledBy 'browser-cap') may still have
+ *  the rest of the sentence joined to it (appleSpeechAdapter.ts JOIN_AFTER_CAP_MS: 4 s after her reply is audible, which
+ *  itself starts a second or two after the close). Its live lesson waits this long and reads the turn as it then stands,
+ *  so memory learns from the joined final, never the cut fragment ("I work pretty"). The noticer and the handover note
+ *  read the ended session's turns, which already hold the joined text. */
+export const CAPPED_TURN_SETTLE_MS = 9000;
+
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
 type EndedTurn = EndedSession['turns'][number];
@@ -48,9 +55,12 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
   const seen = new Set<string>(), sent = new Set<string>();
   /** Memories the last reply used, waiting for the owner's next turn. */
   let pending: { ids: string[]; target: string | null } | null = null;
+  /** G3 (b): the session as of the latest event (a capped turn's lesson reads its text from here once the join window ends). */
+  let latest: TaiSessionV1 | null = null;
   const later = (f: () => Promise<unknown>) => { setTimeout(() => { void f().catch(() => undefined); }, 0); };   // never on the event path; a failure loses only that lesson
   return {
     observe(e: TaiSessionEvent, s: TaiSessionV1): void {
+      latest = s;
       if (!LEARNING_MODES.has(s.mode)) return;
       if (e.type === 'session.connected') { later(() => active(true)); return; }
       if (e.type === 'session.stopped') {
@@ -85,6 +95,17 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
          reinforcement, and now a correction (sessionStartedAt) from a scripted conversation are refused there. */
       if ((e.type !== 'user.final' && e.type !== 'user.typed') || seen.has(e.turnId)) return;
       seen.add(e.turnId); if (seen.size > 500) seen.delete(seen.values().next().value!);
+      if (e.type === 'user.final' && e.voiceTiming?.settledBy === 'browser-cap' && !e.voiceTiming.joinedAfterCap) {
+        const turnId = e.turnId;
+        setTimeout(() => { const now = latest?.turns.find(t => t.id === turnId); heard(turnId, now?.role === 'user' ? now.text : e.text, latest ?? s); }, CAPPED_TURN_SETTLE_MS);
+        return;
+      }
+      heard(e.turnId, e.text, s);
+    },
+  };
+  /** One finished turn of his: an echo or a wordless turn is skipped; a used memory waiting on it is reinforced or corrected; then it is learned from. */
+  function heard(turnId: string, turnText: string, s: TaiSessionV1) {
+      const e = { turnId, text: turnText };
       /* v6.8.7.5 Gate A (item 5): her own reply heard back is not Ty's turn. Cause (Ty's check, echo cancellation off):
          the reply came back as his turn 1.6 s after it played and was noticed as his commitment. An echo of her last
          reply (echo.ts: measured word-order overlap, not a word list) is not learned from and does not decide a used
@@ -99,6 +120,5 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         later(() => used(was.ids, { reinforce: true, turnRef: e.turnId, sessionStartedAt: s.startedAt }));   // v6.8.8 Gate M: a scripted conversation reinforces nothing
       }
       later(() => learn(e.turnId, text));
-    },
-  };
+  }
 }

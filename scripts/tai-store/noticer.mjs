@@ -27,12 +27,12 @@ export const MODEL_CATEGORIES = Object.freeze([...NOTICE_CATEGORIES, 'health', '
 const KEEPABLE = new Set(NOTICE_CATEGORIES);
 const KINDS = Object.freeze(['fact', 'preference', 'event', 'note']);
 
-export const NOTICE_INSTRUCTIONS = "You read one thing Ty said to TIA, their assistant, and decide whether it states something lasting about Ty that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, one-off questions and passing remarks are not worth keeping. Use only what Ty's own words say; never add or guess anything. When unsure, set keep to false.";
+export const NOTICE_INSTRUCTIONS = "You read one thing Ty said to TIA, their assistant, and decide whether it states something lasting about Ty that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, one-off questions and passing remarks are not worth keeping. Use only what Ty's own words say; never add or guess anything. Write what is worth keeping as one distilled fact or preference in plain words, a sentence starting with \"Ty\" (for example: Ty works fast and chaotically and wants help with his computer.). Leave out filler and hesitations and never quote him. When his words stop mid-thought, set keep to false. When unsure, set keep to false.";
 export const NOTICE_SCHEMA = Object.freeze({
   name: 'NoticedMemory',
   fields: [
     { name: 'keep', kind: 'boolean', description: 'True only if this states something lasting about Ty worth remembering.' },
-    { name: 'text', kind: 'string', description: 'One short sentence starting with "Ty", restating only what they said. Empty when keep is false.' },
+    { name: 'text', kind: 'string', description: 'One plain sentence starting with "Ty" that distills the lasting fact or preference from what they said (not a quote, no filler). Empty when keep is false.' },
     { name: 'kind', kind: 'enum', choices: [...KINDS], description: 'fact, preference, event (a commitment or date), or note.' },
     { name: 'category', kind: 'enum', choices: [...MODEL_CATEGORIES], description: 'What it is about. Use health, money or other-person when it concerns those.' },
     { name: 'subject', kind: 'string', description: 'Two or three words naming the subject, e.g. "Mac memory" or "favourite DAW".' },
@@ -141,7 +141,13 @@ export function judgeProposal(turn, values) {
   if (explicitOnly(text)) return { refuse: `explicit-only:${explicitOnly(text)}` };
   if (grounding(text, turn.text) < GROUNDING) return { refuse: 'not-in-the-owners-words' };
   if (inventedSpecifics(text, turn.text).length) return { refuse: 'invented-specific' };   // C4 (n7): a name or number Ty never said
-  return { keep: { text: /^(?:ty|the (?:boss|owner))\b/i.test(text) ? text.replace(/^the (?:boss|owner)\b/i, 'Ty') : `Ty said: "${clean(turn.text).slice(0, 200)}"`, kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, turnId: turn.id } };
+  /* v6.8.8.3 corrective G3 (item 2). Cause: a proposal that did not open with "Ty" was stored as the turn itself,
+     `Ty said: "<his words>"` (it kept "Ty said: like work assistance and things like, you know, working on my computer…").
+     Only a distilled sentence about Ty is kept: one that opens with Ty (or "the owner"), quotes nothing, and states at
+     least two content words of its own; anything else is refused, with its reason, and nothing is stored. */
+  if (!/^(?:ty|the (?:boss|owner))\b/i.test(text) || /^ty said\b/i.test(text) || /["“”]/.test(text)) return { refuse: 'not-distilled' };
+  if (content(text).length < 2) return { refuse: 'fragment' };
+  return { keep: { text: text.replace(/^the (?:boss|owner)\b/i, 'Ty'), kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, turnId: turn.id } };
 }
 
 const WHY = { 'about-you': 'a fact about you', preference: 'a preference of yours', project: 'something you are working on', decision: 'a decision you made', commitment: 'something you committed to', date: 'a date that matters to you' };
