@@ -10,8 +10,10 @@ Branch `claude/adoring-mccarthy-efele7`, from `main` at `7ada15d6`. Candidate: t
 | C | Done on Linux. [GATE_C](GATE_C.md). One thing in one place, one look. G2b changes the rail's order. |
 | D | Done on Linux. [GATE_D](GATE_D.md). Account spine, reset layouts, the Hub chip. Waiting for Ty's steps. |
 | E | Done on Linux. [GATE_E](GATE_E.md). Memory health, the 40-call budget, sleep fixes, the history view, variations, working habits. Waiting for Ty's steps. |
-| Corrective | G1 (unblock) and G2 (content areas to the locked reference) done and pushed; sandbox CI on `b34c2d7c` green (run 46171912908). [GATE_G](GATE_G.md). G2b (Ty's seven notes) built and pushed (code `2a70387f`; tests and paperwork in the next commit), no probe needed. **G3 is next.** G4 and G5 not started. |
-| F | `practice-0` passed on Ty's Mac (3 of 3 runs, 20 steps, 2.1 s, 0 site posts; the receipt was INVALID only by the wrong SHA, the planner says use it). The rest of F is to be built. [GATE_F](GATE_F.md). |
-| Z | NOT started. |
+| Corrective | G1, G2 and G2b done and pushed (sandbox CI on `b34c2d7c` green, run 46171912908). G3 (voice joins a capped turn, memory, noticer), G4 (routing variant d, facts call) and G5 (CI plans from the last green run, deleted files, slowest files, rule 19) built and pushed. [GATE_G](GATE_G.md). Quick lane `--pre-push` passed on `e004bdee`. |
+| F | Built and pushed: stored playbooks, a model pick for a missing label, practice in sleep, held-out replay, change kind `playbook` with Undo and watch, probe `practice-1`. `practice-0` passed on Ty's Mac earlier. [GATE_F](GATE_F.md). |
+| Z | NOT started. Next: CI on the closing push, then Z. |
+
+**Question for Ty:** G4 asks `request` on every turn via the facts call (hold, waiting, save, deeper and qwen need it). Default: every turn.
 
 **Not verified by Ty:** all of it. Ty looked at G2 visually (11-28) and gave notes ("Much better"); nothing is accepted. Built on Linux; his receipts cover `practice-0` and `route-1` only. The milestone grid has not run.

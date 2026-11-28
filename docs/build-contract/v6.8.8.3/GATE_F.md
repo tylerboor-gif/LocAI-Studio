@@ -1,45 +1,54 @@
-# v6.8.8.3 Gate F - practice and playbooks: PROBE FIRST (the probe and the pieces it needs; the rest is not built)
+# v6.8.8.3 Gate F - practice and playbooks: built
 
-**Status: built on Linux, not proven on Ty's Mac.** Builder's commit `d165c856` (the probe and its pieces); tests and this report are on top of it. **Gate F is "probed, not built" beyond the first slice, on purpose (house rule 15):** the plan says to probe first and, if `practice-0` fails, to stop. It has not run on Ty's Mac, so what depends on its answer is not built.
+**Status: built on Linux, not proven on Ty's Mac.** The probe `practice-0` passed on his Mac, so the rest was built. Its on-device check on his Mac is `practice-1`.
 
-## Ty's step (about 5 min)
+## History (probe first)
 
-1. Pull and restart (no `npm install`).
-2. Run `npm run probe -- --stage practice-0 --sha <tip>`. No owner step and no spend: it builds LocAI Browser if needed, starts it with loopback pages allowed, serves the made-up practice parking site on `127.0.0.1`, and drives three randomised runs with the host's own playbook loop, never bringing the browser forward and never pressing the commit step. It reads which app is in front before and after.
-3. The receipt (posted to issue #101, read with `npm run probe:verify`) says `RUNS_UNATTENDED` (pass), `FOCUS_STOLEN` or `DID_NOT_COMPLETE`, with runs completed, steps, time, whether focus was stolen, whether the window became visible or active, and owner-input pauses. **That receipt decides whether the rest of Gate F is built.**
+The first slice (`d165c856`) was the practice site, the playbook format, the host loop and the probe `practice-0`. It stopped there on purpose (house rule 15).
 
-## What was built
+Ty's `practice-0` receipt on `b34c2d7c`: `RUNS_UNATTENDED`, 3 of 3 runs, 20 steps, 2.1 s, focus never stolen, the commit step never pressed, 0 site posts. It was INVALID only because the report gave him a wrong typed SHA. The planner said use it.
 
-- **The practice site** (`scripts/tai-native/practice-site.mjs`): a made-up airport parking site on a loopback port, every page headed "Practice only" (`PRACTICE_NOTE`). The three scenarios of the parking rehearsal (`hands/pilot.ts`): a standard booking, an owner hand-off (sign-in), and a lost confirmation. **Randomised from a seed** (`practiceRun`, deterministic: the same seed gives the same run): dates that cross a month end, the preferred lot sold out (the trip's lot is then the fallback), a price or a date on the review page that differs from the trip, buttons with other names, and an extra confirmation step. The trip is a synthetic `TripDraft` (the shape of `tripPreparation.ts`: a stand-in site, airport `PRC`, vehicle `PRACTICE-CAR`); none of Ty's data is used. The flow is plain GET forms, so every step before the last is an Interact step; "Pay and book" and the sign-in form are POSTs, and **the site answers any POST with 405**: it commits nothing, as `commitRules.ts` refuses it in code anyway. `practicePage` builds each page; `practiceHandler` serves GET only.
-- **The playbook format** (`PARKING_PLAYBOOK`, `playbookProblems`): steps are `{ intent, target: { role, label }, action: press | type | select | scroll, valueFrom: tripDraft.<field>, verify, tier: read | interact | commit }`. Intent checkpoints, not selectors (the dates match the trip, the right lot, the total before commit). `playbookProblems` refuses a step with no intent, a target without a role and a label, a label that is a selector, an action or tier outside the lists, a `valueFrom` that is not a TripDraft field, and **a commit step that is not the last step**. The stock playbook is valid. The path for a stored playbook (`.locai/tai/playbooks/<task>.json`) is named; nothing writes there yet.
-- **The host loop** (`scripts/tai-native/practice-run.mjs`, `followPlaybook`): observe, find each step's control by role and label (exactly one, enabled), act through LocAI Browser, verify the checkpoint, and **stop at the commit step: it is found but never pressed.** It reads the page's own text and checks the total, the dates and the lot against the TripDraft; on a run where the site shows a different price or date it must catch it (`STOPPED_MISMATCH_CAUGHT`). The hand-off scenario stops at the sign-in and hands it to Ty (`HANDED_TO_TY`); a password is never typed. LocAI Browser's `stale-observation` (the owner moved something) pauses it (`OWNER_INPUT`) with no retry. A missing label stops it (`LABEL_NOT_FOUND`).
-- **Probe stage `practice-0`** (`scripts/probe/probes/practice0.mjs`, `probe-list.json`: `kit-self-check`, `practice0`). **It passes on the Linux twin** (`createNativeSupervisor({ mode: 'fixture', browserLoopback: true, platform: 'linux' })`): `RUNS_UNATTENDED`, with `runs` 3, `completed` 3, `steps` 20, `commitPressed` false, `sitePosts` 0, `focusStolen` false, `appActive` false, `windowFocused` false, `ownerInputPauses` 0, and per run `run1Completed` to `run3Steps` (6, 7 and 7 steps) and the time (about 150 ms in all on the twin). Its 21 metrics fit the receipt (at most 64, valid names; the test builds the receipt and checks every metric survives). **That is a Linux twin: it says the loop and the site work, nothing about LocAI Browser's real window on Ty's Mac.** The twin reports `windowVisible: true` (the probe fails only on focus taken, not on visibility); the real answer for a window that is never brought forward is exactly what Ty's run shows.
+## Ty's step (about 5 minutes)
 
-## NOT built (waiting for `practice-0`'s receipt from Ty's Mac)
+Pull and restart (no `npm install`), then:
 
-- the launcher serving the practice site (`practiceHandler` exists; nothing mounts it at `/practice/` yet);
-- practice in sleep (one or two randomised scenarios a pass, yielding when a conversation starts, never in Ty's browser profile);
-- the model choosing a control when a label does not match (a typed choice, with the host validating each step through `validateTag`);
-- playbook changes proposed from a step trace, with replay on three held-out scenarios (kept only if the failing one now passes, the held-out ones stay green, and steps and retries do not grow);
-- the change kind `playbook` applied, with Undo, the announcement and the watch. **Only the kind's name is allowed** (`ALLOWED_CHANGES` in `sleep.mjs` has `playbook`); nothing writes one;
-- the practice pass rate in the sleep history. **The history already has a `practice` field on every pass; it is always empty**, and `SleepHistory` shows it only when it is not.
+```bash
+npm run probe -- --stage practice-1 --sha $(git rev-parse HEAD)
+```
 
-If `practice-0` fails on the Mac, Gate F stays "probed, not built" and the closing report says so (PLAN: stop Gate F, report, go to Gate Z).
+It runs on device only. There is no private-cloud call, and it makes about 16 on-device picks at most.
+
+## What was built (`a34af8ff`, `e004bdee`)
+
+- **Stored playbooks.** `.locai/tai/playbooks/<task>.json`. The stock playbook is used until practice changes it. A stored one is validated (`playbookProblems`). Steps may carry other labels.
+- **A model pick when a label is missing.** When a step's label is not on the page, Apple's on-device model picks among the page's controls of that role. It is a typed choice. The host validates it: the pick must be one of those controls, and for a row's button it must be the trip's own row. Each pick counts as a retry.
+- **Practice in sleep.** One or two randomised runs every pass.
+  - Each run uses a LocAI Browser instance of its own (`open -n`, never brought forward) on a loopback port the launcher serves. It never touches Ty's browser or a real site.
+  - Practice yields between runs when a conversation starts.
+- **A proposal from a failure.** When a run fails or needs more than 2 picks, the private cloud reads the step trace (made-up site names only). It may propose one more label for one step. The label must be grounded: a name that step saw. It never proposes one for the commit step.
+- **Replay.** The failing run plus 3 held-out runs. The change is kept only if the failing run passes, the held-out runs pass, and steps plus retries do not grow.
+- **The change.** Kind `playbook`, with Undo (it restores the playbook from before; refused if the playbook changed since), the announcement, and the watch. The watch is the pass rate over the next 6 runs; the watchdog undoes the change if the rate drops. A watch's reverted verdict is no longer overwritten.
+- **The history.** The practice pass rate shows in the Sleep history.
+- **Quiet passes** still practise but make no proposal. This keeps G0.2's rule of no private-cloud call on a quiet pass. It is deliberate.
+- **Probe `practice-1`** (`scripts/probe/probes/practice1.mjs`): on device only, no private cloud.
+- A step's default label counts as known, so a stock label is never proposed again.
 
 ## Tests
 
-New (behaviour only): `scripts/tai-native/practice.test.mjs` (9; script tests, run with `node --test`):
-- `practiceRun` is deterministic per seed and varies across 200 seeds (month ends, sold out, mismatch price and date, extra step, renamed buttons), and the trip is synthetic;
-- `practicePage`: "Practice only" on every page, plain GET forms with the run's own button names, a sold-out lot, a price and a date mismatch on the review page, POST forms only for sign-in and pay, and what a query carries is escaped;
-- the site serves GET and **refuses POST with 405** (and 404 elsewhere), the hits record it;
-- `playbookProblems`: `PARKING_PLAYBOOK` is valid; a commit step must be last; a label is not a selector; every other shape fault is named with its step number; and `stepValue` and `findControl` (not found, ambiguous, disabled, the right lot's button);
-- `followPlaybook` against the browser twin: standard runs (several seeds, including sold out and an extra step) **stop at the commit step with the numbers matched, the commit never pressed and the site's `hits` with no POST**; a mismatch run (price and date) is caught, and a run that claims no mismatch on a page that has one is `CHECKPOINT_WRONG`; the hand-off stops at the sign-in with no password typed; owner input (`stale-observation`) pauses it; and the other stop codes (`OPEN_…`, `OBSERVE_FAILED`, `ACT_…`, `LABEL_NOT_FOUND`, `PLAYBOOK_INVALID`, `PLAYBOOK_ENDED_WITHOUT_STOP`);
-- the probe returns `RUNS_UNATTENDED` on the twin, is `not-run` off the Mac and off the twin, its metrics fit the receipt (at most 64, valid names, all numbers or flags, every one survives `buildReceipt`), and `practice-0` is in `probe-list.json`.
+- `scripts/tai-native/practice.test.mjs` (extended): the playbook format, stored playbooks, the host loop with a missing label and the validated pick.
+- `scripts/tai-store/sleepPractice.test.mjs` (new): the practice pass, yielding, the proposal's grounding, replay, keep and refuse rules, Undo, the watch.
+- `tests/live-session/v6883-gate-f.ts` (new, 2 checks): the pill's words for a playbook change, and for one the watch undid.
+- Related: `v6882-gate-f.ts` and `v688-p1b-turns.ts` were updated for the new sleep path.
+- Run on `e004bdee`: `v6883-gate-f` 2 of 2; the quick lane passed (see [GATE_G](GATE_G.md), G5).
+
+## Not built, not in .3
+
+Real sites, watch-me capture, and mining takeovers (PLAN).
 
 ## Found, not changed
 
-- On a real Mac the probe's `BUILD_FAILED` path calls `buildNative`, which throws (not returns) for a root with no `package.json`; harmless on a real checkout. **Default:** leave.
+On a real Mac the probe's `BUILD_FAILED` path calls `buildNative`, which throws (not returns) for a root with no `package.json`. Harmless on a real checkout. Default: leave.
 
 ## Questions for Ty
 
-None new. Run `practice-0`, and the rest of Gate F is built or marked not built from its receipt.
+None new. See `RESUME.md` for the one open question (G4).

@@ -1,12 +1,18 @@
-# v6.8.8.3 Gate G - corrective: unblock the probes, and TIA's content areas to the locked reference
+# v6.8.8.3 Gate G - corrective: unblock the probes, TIA's content areas, voice, routing, CI
 
-**Status: built on Linux, not proven on Ty's Mac.** Nothing here is accepted until Ty has looked at the pages (G2b needs no probe). Screenshots are attached to the PR and are never committed (house rule 8).
+**Status: G1 to G5 built on Linux, not proven on Ty's Mac.** Nothing here is accepted until Ty has looked and tried it. Screenshots are attached to the PR and are never committed (house rule 8). Gate F (practice) is in [GATE_F](GATE_F.md).
 
-## Ty's steps for G2b (about 10 minutes)
+## Ty's steps for G2b through F (about 25 minutes)
 
-1. Pull and restart. No `npm install` (`package.json` and the lock did not change).
-2. No probe is needed for G2b. Your `practice-0` and `route-1` receipts are already in; do not re-run `route-1`.
-3. Look at these pages:
+1. Pull and restart. No `npm install`: `package.json` and the lock did not change since `7ada15d6` (`git diff 7ada15d6 HEAD --stat -- package.json package-lock.json` is empty).
+2. Run one new probe, `practice-1`. It runs on device only, with no private-cloud call, and makes about 16 on-device picks at most (about 5 minutes):
+
+   ```bash
+   npm run probe -- --stage practice-1 --sha $(git rev-parse HEAD)
+   ```
+
+3. Do not re-run `route-1` or `practice-0`. Their receipts are in.
+4. Look at these pages (G2b):
    - **the Companion:**
      - the rail is a little wider;
      - top to bottom: TIA (Working mode, Conversation style, the brain cards, the session), then Brains, How TIA is set up, Tools, Wake phrases, Shortcuts, Readiness, session usage;
@@ -24,6 +30,9 @@
      - the minutes card's settings open from "Settings";
      - clicking a card leaves no black outline.
    - **Companion, Activity, Memory, Abilities, Check-up:** no caret folds. Detail opens from a pill, in a popover.
+5. Try G3 by voice:
+   - Say one long sentence with a pause in the middle. She should answer the whole sentence once.
+   - Tell her one fact and one preference. After the conversation ends, Memory shows them in plain words.
 
 ## G1. Unblock
 
@@ -167,15 +176,84 @@ Ty looked at G2 (11-28 13:22): "Much better". He gave seven notes. Code is in `2
 
 ## G3. Voice turn-ending and memory quality
 
-Not started.
+Built in `a019a6be` and `0c1edf24`. Not proven on Ty's Mac.
+
+**Cause (Ty's session `tai-mx0jyg7v-a5np06`, turn u5):**
+- `settledBy` was `browser-cap` at 1,404 ms, with a shorter final. `playbackTurnsSuppressed` was 2 and `partialsHeldDuringPlayback` was 11.
+- The 1,400 ms bound closed his turn at a pause. LocAI Voice then dropped his continuation as playback, because her reply had started.
+
+**Fix (voice):**
+- A turn the bound closed stays joinable. The window is `JOIN_AFTER_CAP_MS`, 4,000 ms from when her reply was audible.
+- His held words (the suppressed path), or a new final before her reply is audible, are judged by the echo judge against her words, not by timing.
+- If they are not hers, her reply stops, the words join his turn, and it is answered once.
+- The turn's `voiceTiming` records `joinedAfterCap`, `lateRevision` is `joined`, and a `joined-after-cap` record is written. The later turn's shown partial is withdrawn, so he sees one turn.
+- A turn LocAI Voice confirmed as an interruption while she was audible stays its own turn. No word list decides that.
+- The 1,400 ms bound is not raised.
+
+**Fix (memory):**
+- Live memory waits `CAPPED_TURN_SETTLE_MS` (9 s) on a capped turn and learns the joined text, not the fragment.
+- The noticer and the handover note read the ended session's turns, so they see the joined text.
+
+**Noticer (item 2).**
+- Cause: `judgeProposal` stored `Ty said: "<turn>"` whenever the model's sentence did not open with "Ty".
+- Now only a distilled sentence that starts with "Ty" is kept. A quote or "Ty said" is refused as `not-distilled`. Under two content words is a `fragment`.
+- Grounding (0.6), the n7 invented-specifics check and the explicit-only rule are unchanged. The instructions ask for one distilled fact in plain words.
+- `memory-1` already reports refusals by reason.
+
+**Tests:** `tests/live-session/v6883-corrective-g3.ts` (8 checks, all pass), `scripts/tai-store/noticer-g3.test.mjs`. The first run had one deliberately red check, `a_before_audible_join_leaves_no_stray_partial_turn`. The builder fixed the product in `0c1edf24`, and it is green now.
+
+**Mac-only, not proven:** Ty's voice check (a long sentence with a mid-sentence pause).
 
 ## G4. Routing, from the numbers
 
-Not started.
+Built in `81ca98c1` and `7c99f288`. Not proven on Ty's Mac.
+
+**Ty's `route-1` table (61 cases, on device):**
+
+| Variant | Right | Unknown | Median |
+|---|---|---|---|
+| a | 43 | 16 | 1,497 ms |
+| b | 44 | 14 | 1,358 ms |
+| c | 45 | 16 | 1,396 ms |
+| d | 47 | 10 | about 1,255 ms |
+| e | 46 | 12 | about 1,200 ms |
+
+Missed in every variant: r18, r32, r33, r36, r37, r44, r45, r48, r49, r50, r51, r57, r60, r61. The choice is d.
+
+**What changed:**
+- `request` and `continues_topic` left the routing decision. `ROUTER_VERSION` is 8. The router's instructions and sleep's lessons are unchanged.
+- A small typed facts call runs beside the decision, on device, started together with it. It asks `request`. It asks `continues_topic` and the lessons only when there is an exchange.
+- A failed facts call leaves `request` at none, and the route still decides.
+- An `unknown` intent falls back to the keyword rules' intent when they have one, recorded as `intentFrom: 'fallback'`.
+- The eval datasets moved to version 8. `route-1` keeps variant a as measured and stays in the kit. It is dropped from CLOSEOUT's probe list: Ty is not asked to re-run it.
+
+**Why `request` is asked on every turn, not only on lookup turns:** hold, "what's waiting", save, "think harder" and "ask Qwen" all read it, on any turn. This is a question for Ty (RESUME.md).
+
+**Target at the close:** the full check-up at 47 of 61 or better, at a decision median of about 1.25 s.
+
+**Risk to watch:** if the Mac serialises the two on-device calls, a turn's routing wait grows by the facts call. The decision records `factsMs`.
+
+**Tests:** `tests/live-session/v6883-corrective-g4.ts` (8 checks, all pass). Stale router assertions in `v6882-after-b.ts` and related files were rewritten; `v6872-eval-datasets.ts` and `v6882-after-b.ts` pass.
 
 ## G5. CI: faster, and tests retire
 
-Not started.
+Built in `32ca66cd` and `0c1edf24`. Not proven on CI yet.
+
+- **A deleted code file** runs only the tests that imported it at the base (read from git), not the whole lane. The lane prints `DELETED_IMPORTERS` notes.
+- **Sandbox CI** plans from the branch's last green sandbox run. It reads that from the workflow's run history (read-only), then the push's `before`, then `origin/main`. This fixes `[skip ci]` commits being missed.
+- **Timing:** the lane times every file and prints "Slowest files" (`slow1` to `slow20`, `file:ms`) in its log. The receipt carries `slow1Ms` to `slow20Ms` as numbers. A passing receipt carries numbers only, so the file names are in the CI log. This is a deliberate reading of "in the receipt".
+- **Retirement sweep:** no test needed deleting. The 10 files .3 deleted had no importing test left. Five tests rewritten in their gates are listed in `TEST_DISPOSITION.md`.
+- **House rule 19** is added (a build that deletes or replaces code rewrites or deletes its pinned tests in the same gate). `AGENTS.md` points to it.
+- **Lane size on this branch:**
+  - from `origin/main`: 287 changed files, 25 always-on plus 573 change-impact tests (about 1,952 s estimated), 5 UNCOVERED;
+  - from `b34c2d7c` (the last green run): 84 changed files, 25 plus 275 (about 1,203 s estimated);
+  - no DELETED escalation either way.
+- **Known:** `scripts/boot-check.mjs` (changed in G2b) has no test reaching it, so it reads UNCOVERED. The lane then reports ESCALATED, which CI treats as not run, not failed. The other UNCOVERED files are `scripts/diagnostics/tai-lifecycle.mjs`, `scripts/qualification/fixtures/v6863-test-lab-acceptance.tsx`, `scripts/qualification/v687-desk-visual.mjs` and `tests/support/capability-rows-layout/entry.tsx`.
+- **Checks on `e004bdee`, run once each, alone:**
+  - `npx tsc -b`: clean.
+  - `v6883-corrective-g3` 8 of 8, `v6883-corrective-g4` 8 of 8, `v6883-gate-f` 2 of 2, `v6872-eval-datasets`, `v6882-after-b` and `tai-persona-registry` all pass.
+  - `node --test` on `noticer-g3` and `route-1`: 16 of 16.
+  - Quick lane `npm run test:quick -- --pre-push`: PRE-PUSH PASS, the boot check and 136 test files, 6 NOT RUN (need macOS, no Swift toolchain), 7m20s. 503 files are left to the push. The 8 lines printed as FAIL are the Swift-needing checks inside those NOT RUN files; neither pass nor fail.
 
 ### G2, found by the tests and fixed before the push
 - **Activity froze when opened on a receipt** (`focusId` set, e.g. from "Show me" or a hands receipt): `laterChecks` was a new `Map` every render, so the day list changed every render and the "open the focused day" effect set state each time ("Maximum update depth exceeded"). It is memoized, and the effect leaves the open days alone when that day is already open.

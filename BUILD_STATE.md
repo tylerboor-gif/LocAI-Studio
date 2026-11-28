@@ -1,10 +1,19 @@
-# v6.8.8.3 corrective under way (G1, G2 and G2b built; G3 next · NOT RELEASED)
+# v6.8.8.3 corrective under way (G1 to G5 and F built; CI, then Z · NOT RELEASED)
 
 Branch `claude/adoring-mccarthy-efele7`, from `main` at `7ada15d6` (v6.8.8.2 "Sleep", merged 11-27). Candidate: the branch tip (named in the builder's report, from `git rev-parse HEAD`). Plan: [PLAN](docs/build-contract/v6.8.8.3/PLAN.md). Corrective: [CORRECTIVE](docs/build-contract/v6.8.8.3/CORRECTIVE.md), then [RESUME_AFTER_G2](docs/build-contract/v6.8.8.3/RESUME_AFTER_G2.md), which wins over CORRECTIVE where they differ; CORRECTIVE wins over PLAN. Gates: [0](docs/build-contract/v6.8.8.3/GATE_0.md), [A](docs/build-contract/v6.8.8.3/GATE_A.md), [B](docs/build-contract/v6.8.8.3/GATE_B.md), [C](docs/build-contract/v6.8.8.3/GATE_C.md), [D](docs/build-contract/v6.8.8.3/GATE_D.md), [E](docs/build-contract/v6.8.8.3/GATE_E.md), [F](docs/build-contract/v6.8.8.3/GATE_F.md), [G (corrective G1, G2)](docs/build-contract/v6.8.8.3/GATE_G.md). Inventory: [GATE_0_INVENTORY](docs/build-contract/v6.8.8.3/GATE_0_INVENTORY.md).
 
-**Status:** Gates 0 and A to E are built on Linux with tests. Gate F was probe-first only; its `practice-0` has now passed on Ty's Mac, so the rest of F gets built. Corrective G1 and G2 are built and pushed; sandbox CI on `b34c2d7c` is green (run 46171912908). Ty checked G2 visually (11-28 13:22): "Much better", with seven notes. G2b (those notes) is built and pushed: code `2a70387f`, tests and paperwork in the next commit; Ty looks at it, no probe. G3, G4, G5, the rest of F and Z are NOT started. Nothing is claimed on Ty's Mac beyond the two receipts below. The milestone grid has not run.
+**Status:** Gates 0 and A to E are built on Linux with tests. Corrective G1, G2 and G2b are built and pushed (sandbox CI on `b34c2d7c` green, run 46171912908). G3, G4, G5 and Gate F are now built and pushed too. On `e004bdee` typecheck is clean, the touched tests pass and the quick lane `--pre-push` passed (136 files, 6 NOT RUN needing macOS, 7m20s). Nothing is claimed on Ty's Mac beyond the two receipts below. The milestone grid has not run.
 
-**Next, in order:** G3 (voice turn-ending, memory quality), G4 (routing: variant d, then the `unknown` to rules-intent fallback), G5 (CI faster, dead tests retire), F (the rest of practice), Z (close).
+**Next, in order:** read CI on the closing push, then Z (version, notes, CLOSEOUT, archive, PR).
+
+**Question for Ty (one):** G4 asks `request` on every turn via the facts call, because hold, waiting, save, deeper and qwen need it, not only on lookup turns as RESUME_AFTER_G2 worded it. Default: every turn. If he wants lookups only, those five stop working.
+
+**Built since G2b (details in [GATE_G](docs/build-contract/v6.8.8.3/GATE_G.md) and [GATE_F](docs/build-contract/v6.8.8.3/GATE_F.md)):**
+- **G3:** a turn the browser's 1,400 ms bound closed stays joinable for 4 s from when her reply was audible. His continuation is judged by her words, not timing, then joined and answered once. Live memory learns the joined text. The noticer keeps one distilled sentence, never a raw quote.
+- **G4:** variant d. `request` and `continues_topic` left the routing decision for a small on-device facts call beside it (router version 8); an unknown intent falls back to the keyword rules' intent. `route-1` stays in the kit and is not re-run.
+- **G5:** a deleted file runs only the tests that imported it at the base; sandbox CI plans from the last green sandbox run; the lane lists the 20 slowest files; house rule 19 added. No test needed deleting.
+- **F:** stored playbooks, a model pick when a label is missing (host-validated), practice in sleep in its own LocAI Browser on loopback, a private-cloud label proposal replayed on held-out runs, change kind `playbook` with Undo, announcement and watch, the pass rate in the Sleep history, probe `practice-1` (on device only).
+- **Not proven:** Ty's voice check (long sentence with a pause), `practice-1`, and the routing target (47 of 61 at about 1.25 s).
 
 **Ty's receipts on `b34c2d7c` (PR #101):** INVALID only because the builder's report gave him a wrong full SHA (first 8 characters right, the rest invented). The planner says use them.
 - `practice-0`: RUNS_UNATTENDED. 3 of 3 runs completed, 20 steps, 2.1 s, focus never stolen, commit step never pressed, 0 site posts.
@@ -32,7 +41,7 @@ Branch `claude/adoring-mccarthy-efele7`, from `main` at `7ada15d6` (v6.8.8.2 "Sl
 - **C:** duplicates removed, one look, Activity and Conversations rebuilt. D5 (the Hub job limits) is unchanged. G2b changes the rail's order. [GATE_C](docs/build-contract/v6.8.8.3/GATE_C.md)
 - **D:** one Account spine for every provider; saved layouts reset once; the Hub's chip shows its own spend. [GATE_D](docs/build-contract/v6.8.8.3/GATE_D.md)
 - **E:** memory health (the cause of six days without facts named from code, not confirmed on the Mac), sleep's budget 40, the sleep history view, lessons hold on variations, working habits. [GATE_E](docs/build-contract/v6.8.8.3/GATE_E.md)
-- **F (probe first):** the practice site, the playbook format, the host loop and `practice-0`. Still to build: the launcher serving the site, practice in sleep, the model choosing a control, playbook changes with held-out replay, change kind `playbook`, the pass rate in the history. [GATE_F](docs/build-contract/v6.8.8.3/GATE_F.md)
+- **F:** the practice site, the playbook format, the host loop and `practice-0` (passed on Ty's Mac), then practice in sleep and playbook changes (see Built since G2b). [GATE_F](docs/build-contract/v6.8.8.3/GATE_F.md)
 
 **Answered by Ty (CORRECTIVE, "Answers to your earlier questions"):** the noticer rule is accepted; the Hub job limits editor stays on TIA's page; screenshots go on the PR, not in git.
 

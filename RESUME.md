@@ -1,35 +1,29 @@
-# v6.8.8.3 corrective: G1, G2 and G2b built; G3 next
+# v6.8.8.3 corrective: G1 to G5 and F built; CI on the closing push, then Z
 
 **NOT RELEASED.** Branch `claude/adoring-mccarthy-efele7`, from `main` at `7ada15d6`. Candidate: the branch tip, named in the builder's report (`git rev-parse HEAD`). Plan: [PLAN](docs/build-contract/v6.8.8.3/PLAN.md). The corrective: [CORRECTIVE](docs/build-contract/v6.8.8.3/CORRECTIVE.md), then [RESUME_AFTER_G2](docs/build-contract/v6.8.8.3/RESUME_AFTER_G2.md), which wins over CORRECTIVE where they differ (CORRECTIVE wins over PLAN). G1 and G2: [GATE_G](docs/build-contract/v6.8.8.3/GATE_G.md).
 
 **State:**
-- Gates 0 and A to E were built earlier. Gate F was probe-first only.
-- Corrective G1 (unblock) and G2 (TIA's content areas to the locked reference) are built and pushed. Sandbox CI on `b34c2d7c` is green (run 46171912908).
-- Ty's receipts on `b34c2d7c` (PR #101) came back INVALID only because the builder's report gave him a wrong full SHA. The planner says use them:
-  - `practice-0`: RUNS_UNATTENDED. 3 of 3 runs completed, 20 steps, 2.1 s, focus never stolen, commit step never pressed, 0 site posts. So the rest of Gate F gets built.
-  - `route-1`: same numbers as his run on `b6b23d59`. Variant d is best (47 of 61 right, 10 unknown, about 1,255 ms). G4 takes variant d. Ty is not asked to re-run it.
-- Ty looked at G2 visually (11-28 13:22): "Much better". He gave seven notes. G2b is built and pushed (code `2a70387f`; tests and paperwork in the next commit). Ty looks at it with no probe. Nothing is accepted yet.
-- G3, G4, G5, the rest of F and Z are not started.
+- Gates 0 and A to E were built earlier. Corrective G1, G2 and G2b are built and pushed; sandbox CI on `b34c2d7c` was green (run 46171912908).
+- G3 (voice turn-ending, memory, noticer), G4 (routing variant d, facts call), G5 (CI plans from the last green run, deleted files run their importers, slowest files) and F (practice in sleep, stored playbooks) are built. Tip `e004bdee` when this was written; the quick lane passed on it (136 files, 6 NOT RUN needing macOS, 7m20s).
+- Ty's receipts on `b34c2d7c` (PR #101): `practice-0` RUNS_UNATTENDED (3 of 3, 20 steps, 2.1 s, 0 site posts) and `route-1` (variant d: 47 of 61, about 1,255 ms). He is not asked to re-run either.
+- New for Ty: the probe `practice-1`, then the G2b look list and a voice try for G3. Steps are in [GATE_G](docs/build-contract/v6.8.8.3/GATE_G.md).
 
 ## Next
 
-1. **G3:** voice turn-ending and memory quality.
-2. **G4:** routing, variant d, then the `unknown` to rules-intent fallback.
-3. **G5:** CI faster; dead tests retire.
-4. **F:** the rest of practice.
-5. **Z:** close (version, notes, CLOSEOUT, archive, PR).
+1. CI on the closing push: read its verdict before Ty pulls.
+2. **Z:** close (version, notes, CLOSEOUT, archive, PR).
 
 ## Questions for Ty
 
-None open. The earlier three (noticer rule, Hub job limits editor, screenshots) were answered in CORRECTIVE: accepted; the editor stays on TIA's page; screenshots go on the PR, not in git.
+1. G4 asks `request` on every turn, through the side call, not only on lookup turns as RESUME_AFTER_G2 worded it. Hold, "what's waiting", save, "think harder" and "ask Qwen" all need it on any turn. **Default: every turn.** If you want it only on lookups, those five stop working.
 
 ## Not verified by Ty
 
-Everything. He looked at G2 on his Mac and gave notes; he has not accepted any gate. Nothing here is claimed on his Mac. The milestone grid has not run.
+Everything. He looked at G2 on his Mac and gave notes; he has not accepted any gate. G3, G4, G5 and F are Linux-checked only. Nothing here is claimed on his Mac. The milestone grid has not run.
 
 ## Known failing
 
-Only the Hub tests in `KNOWN_FAILING` (`v6875-gate8`, `v6821-contained-profile`), for a later Hub build. The earlier failures (the two migration tests, tail-words, talk-1) were fixed in G1.
+Only the Hub tests in `KNOWN_FAILING` (`v6875-gate8`, `v6821-contained-profile`), for a later Hub build. The earlier failures (the two migration tests, tail-words, talk-1) were fixed in G1. `scripts/boot-check.mjs` has no test reaching it, so the lane reads UNCOVERED and reports ESCALATED (CI: not run, not failed).
 
 ## Continue here
 
