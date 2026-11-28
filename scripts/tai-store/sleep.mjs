@@ -675,6 +675,17 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     }
     return { days, watchTurns: WATCH_TURNS, passes: [...passes.values()].map(({ stepKinds, ...p }) => p).sort((a, b) => b.startedAt - a.startedAt) };
   }
+  /** v6.8.8.3 corrective G2: Ty's current working habits (habits.json), each with the change that made it: its evidence
+   *  (which conversations, when) and its watch (turns seen of HABIT_WATCH_TURNS). For Memory › Working habits. */
+  function habitsView() {
+    const h = readHabits(), all = changeList({ limit: 500 }), recs = (() => { try { return turns() ?? []; } catch { return []; } })();
+    return { rev: h.rev, watchTurns: HABIT_WATCH_TURNS, habits: h.habits.map(habit => {
+      const c = all.find(x => x.kind === 'working-habit' && !x.removed && !x.undoneAt && x.habit?.id === habit.id) ?? null;
+      const w = c && !habit.proven ? habitWatch({ change: c, records: recs }) : null;
+      return { id: habit.id, text: habit.text, category: habit.category ?? null, seat: habit.seat ?? null, at: habit.at ?? null, proven: habit.proven === true,
+        changeId: c?.id ?? null, reason: c?.reason ?? null, evidence: c?.evidence ? { conversations: c.evidence.conversations ?? null, turns: Array.isArray(c.evidence.turnIds) ? c.evidence.turnIds.length : 0 } : null, watch: { seen: habit.proven ? HABIT_WATCH_TURNS : w?.after?.n ?? 0, of: HABIT_WATCH_TURNS } };
+    }) };
+  }
   function undo(changeId, { by = 'owner', why = null } = {}) {
     const c = changeList({ limit: 500 }).find(x => x.id === changeId);
     if (!c) return { ok: false, code: 'not-found' };
@@ -786,6 +797,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (isGet && p === 'status') { json(200, status()); return true; }
     if (isGet && p === 'history') { json(200, history({ days: Number(url.searchParams.get('days')) || 7 })); return true; }   // E4
+    if (isGet && p === 'habits') { json(200, habitsView()); return true; }   // v6.8.8.3 corrective G2: Memory › Working habits
     if (isGet && p === 'dry-run') { json(200, await dryRun()); return true; }   // S0: counts only; changes nothing
     if (isGet && p === 'changes') { const unseenOnly = url.searchParams.get('unseen') === '1'; json(200, { changes: (unseenOnly ? unseen() : changeList({ limit: Number(url.searchParams.get('limit')) || 100 })).map(({ snapshot, ...c }) => ({ ...c, text: snapshot?.text ?? null })) }); return true; }
     if (isGet) { json(404, { error: 'Unknown sleep route.' }); return true; }
@@ -794,6 +806,9 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (p === 'run-now') { json(200, await run({ scheduled: false })); return true; }
     if (p === 'pause') { const paused = body?.paused === true; writeState({ paused }); if (paused) ctl?.abort(); json(200, status()); return true; }
     if (p === 'undo') { const r = undo(String(body?.changeId ?? '')); json(r.ok ? 200 : r.code === 'not-found' ? 404 : 409, r); return true; }
+    // v6.8.8.3 corrective G2: Delete a working habit from Memory. Like Undo it removes the habit; unlike Undo it does not
+    // mean "never this one again" (the same steering may form it again).
+    if (p === 'habit-delete') { const id = String(body?.changeId ?? ''), c = changeList({ limit: 500 }).find(x => x.id === id); if (!c || c.kind !== 'working-habit') { json(404, { ok: false, code: 'not-found' }); return true; } const r = undo(id, { by: 'owner-delete' }); json(r.ok ? 200 : 409, r); return true; }
     if (p === 'seen') {
       // One change kept ("Keep" in the drawer), or every change seen so far.
       const ids = Array.isArray(body?.ids) ? body.ids.filter(x => typeof x === 'string' && x.length <= 40).slice(0, 100) : null;

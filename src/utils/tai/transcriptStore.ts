@@ -12,7 +12,9 @@ export interface TaiHistoryEntry { id:string;title:string;mode:string;startedAt:
   /** v6.8.8.3 Gate C: who answered, from the turns' own records (conversationBrains.ts). Absent on entries saved before. */
   brains?:string[];
   /** v6.8.8.3 Gate C: the title Apple's model gave the finished conversation (the noticer's episode), kept with it. */
-  summaryTitle?:string }
+  summaryTitle?:string;
+  /** v6.8.8.3 corrective G2: one line of what the conversation was, from the same episode's summary. */
+  summaryGist?:string }
 export interface TaiHistoryIndex { version:1;preferences:TaiHistoryPreferences;entries:TaiHistoryEntry[];deletedIds:string[] }
 /** v6.8.5.1 #65 — `evidence` is optional and versioned on its own: records retained before it load unchanged. */
 export interface TaiTranscriptRecord { version:1;retainedAt:number;session:TaiSessionV1;rawAudioPersisted:false;evidence?:TaiSessionEvidenceV1;
@@ -76,23 +78,25 @@ export async function saveTaiTranscript(s:TaiSessionV1,at=Date.now(),evidence?:T
   await idbAtomicUpdate([INDEX,LOOK_MEDIA_INDEX],values=>{
     const index=decode(values[INDEX]);if(!index.preferences.enabled||index.deletedIds.includes(s.sessionId))return{};
     const first=s.turns.find(t=>t.role==='user');
-    const kept=index.entries.find(e=>e.id===s.sessionId)?.summaryTitle;
-    const entry:TaiHistoryEntry={id:s.sessionId,title:first?.role==='user'?first.text.slice(0,96):'TIA conversation',mode:s.mode,startedAt:s.startedAt,updatedAt:at,bytes,state:s.state,brains:conversationBrains(s.turns),...(kept?{summaryTitle:kept}:{})};
+    const was=index.entries.find(e=>e.id===s.sessionId),kept=was?.summaryTitle,gist=was?.summaryGist;
+    const entry:TaiHistoryEntry={id:s.sessionId,title:first?.role==='user'?first.text.slice(0,96):'TIA conversation',mode:s.mode,startedAt:s.startedAt,updatedAt:at,bytes,state:s.state,brains:conversationBrains(s.turns),...(kept?{summaryTitle:kept}:{}),...(gist?{summaryGist:gist}:{})};
     index.entries=[entry,...index.entries.filter(e=>e.id!==s.sessionId)];
     const writes:Record<string,IdbValue|null>={[key(s.sessionId)]:encoded};prune(index,at,writes);media=pruneMedia(values[LOOK_MEDIA_INDEX],index,at,writes);saved=index.entries.some(e=>e.id===s.sessionId);writes[INDEX]=JSON.stringify(index);return writes;
   });if(saved)changed();if(media)notifyLookMediaChanged();return saved;
 }
 /** v6.8.8.3 Gate C: keep the titles Apple's model gave finished conversations (id → title), and fill in who answered for
  *  entries saved before that was kept. Writes only when something changed. Never touches a transcript record. */
-export async function annotateTaiHistory(titles:Readonly<Record<string,string>>):Promise<boolean> {
+export async function annotateTaiHistory(titles:Readonly<Record<string,string>>,gists:Readonly<Record<string,string>>={}):Promise<boolean> {
   const index=await taiHistoryIndex();
-  const need=index.entries.filter(e=>(titles[e.id]&&titles[e.id]!==e.summaryTitle)||!e.brains);
+  const need=index.entries.filter(e=>(titles[e.id]&&titles[e.id]!==e.summaryTitle)||(gists[e.id]&&gists[e.id].slice(0,200)!==e.summaryGist)||!e.brains);
   if(!need.length)return false;
   const brains:Record<string,string[]>={};
   for(const e of need.filter(e=>!e.brains)){try{const r=await loadTaiTranscript(e.id);if(r)brains[e.id]=conversationBrains(r.session.turns);}catch{/* an unreadable record keeps its mode label */}}
   let wrote=false;
   await idbAtomicUpdate([INDEX],values=>{const now=decode(values[INDEX]);
-    for(const e of now.entries){const t=titles[e.id];if(t&&t!==e.summaryTitle){e.summaryTitle=t.slice(0,96);wrote=true;}if(!e.brains&&brains[e.id]){e.brains=brains[e.id];wrote=true;}}
+    for(const e of now.entries){const t=titles[e.id];if(t&&t!==e.summaryTitle){e.summaryTitle=t.slice(0,96);wrote=true;}
+      const g=gists[e.id]?.slice(0,200);if(g&&g!==e.summaryGist){e.summaryGist=g;wrote=true;}
+      if(!e.brains&&brains[e.id]){e.brains=brains[e.id];wrote=true;}}
     const writes:Record<string,IdbValue|null>={};if(wrote)writes[INDEX]=JSON.stringify(now);return writes;});
   if(wrote)changed();return wrote;
 }

@@ -3,7 +3,8 @@
 // verdict, pass rate, trend across runs, and the questions it got wrong so Ty can see why a skill dropped. "Understands
 // what you're asking" also shows LocAI's keyword rules, scored in this browser, beside Apple's decision.
 import { useMemo } from 'react';
-import { Button, ButtonRow, SettingRow, Surface, SurfaceHead, Toggle, Trend, Verdict as VerdictBlock } from '../ui';
+import { Button, ButtonRow, Surface, SurfaceHead, Toggle, Trend, Verdict as VerdictBlock } from '../ui';
+import { downloadTelemetryExport } from '../../utils/tai/telemetry/client';
 import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
@@ -29,7 +30,9 @@ function Column({ col, open }: { col: SkillColumn; open: InsightsTabProps['open'
         ? <p className="ins-line-value" data-sk-rate data-sk-seconds>{v.speed.seconds == null ? 'Not measured on a real turn yet' : `${v.speed.seconds} s to first words on your real turns`}{v.speed.wholeTurnSeconds != null ? ` · ${v.speed.wholeTurnSeconds} s for a whole turn` : ''}{v.speed.aloneSeconds != null ? ` · the model alone: ${v.speed.aloneSeconds} s` : ''}</p>
         : <p className="ins-line-value" data-sk-rate>{v.passRate == null ? 'Not measured' : `${v.passRate}% right · ${run!.passed} of ${run!.samples} questions`}</p>}
       <Trend label={`${col.name} across runs`} points={v.trend} summary={trendSummary(v.trend)} />
-      {run && <p className="ins-fine" data-sk-engine>Scored by {engine} · {ago(run.at)}{run.osBuild ? ` · macOS ${run.osBuild}` : ''}</p>}
+      {run && <p className="ins-fine" data-sk-engine>Scored by {engine} · {ago(run.at)}{run.osBuild ? ` · macOS ${run.osBuild}` : ''}
+        {/* v6.8.8.3 corrective G2: each finished run exports where it ran (its questions, scores and times as CSV). */}
+        {run.runId && run.runId !== 'locai-checker' && <> · <Button variant="quiet" size="sm" onClick={() => void downloadTelemetryExport('checkup', 'csv', `locai-tai-checkup-${run.runId}.csv`, run.runId)} data-sk-export-run={run.runId}>Export this run</Button></>}</p>}
       {fails.length > 0 && (
         <div className="sk-failures" data-sk-failures={col.id}>
           <h4 className="ins-sub">{`Why it missed (${fails.length})`}</h4>
@@ -78,10 +81,11 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
             title="Asks Apple's private cloud the quick questions of six skills, through macOS's fm serve. Each answer spends one call of Apple's daily allowance.">
             Check-up · Private cloud · about {checkup.privateCloud.calls} calls · {minutes(checkup.privateCloud.estimateMs)}</Button>}
           {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
+          <Button variant="quiet" disabled={!summary.lastCheckup} onClick={() => void downloadTelemetryExport('checkup', 'csv', `locai-tai-checkups-${new Date().toISOString().slice(0, 10)}.csv`)} data-sk-export-all>Export all</Button>
         </ButtonRow>
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
-        <SettingRow label="Also check Qwen" help={checkup.qwenLoaded ? 'Qwen is loaded now.' : 'Qwen is not loaded; switching this on loads him for the check-up.'}
-          control={<Toggle label="Also check Qwen" checked={checkup.withQwen} onChange={checkup.setWithQwen} disabled={!idle} data-sk-with-qwen />} />
+        <div className="sk-with-qwen"><span className="ui-setting-label">Also check Qwen</span><Toggle label="Also check Qwen" checked={checkup.withQwen} onChange={checkup.setWithQwen} disabled={!idle} data-sk-with-qwen />
+          <span className="ins-fine">{checkup.qwenLoaded ? 'Qwen is loaded now.' : 'Qwen is not loaded; switching this on loads him for the check-up.'}</span></div>
         {(checkup.stateLine || checkup.error) && <p className="ins-run-state" role="status" data-sk-state>{checkup.error ?? checkup.stateLine}</p>}
         {checkup.failed && <div className="sk-failed" role="alert" data-sk-failed={checkup.failed.runId}>
           <p className="ins-line-label">The last check-up had errors</p>

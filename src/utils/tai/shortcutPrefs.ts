@@ -41,6 +41,8 @@ export interface ShortcutPrefsDoc { version: 1; shortcuts: KnownShortcut[]; list
    *  store). `letTaiDecide` (default on) lets the Apple model call read capabilities itself; `capabilitiesOff` lists the
    *  code-declared capability ids the owner switched off. A shortcut's own switch is `enabled` on its row. */
   letTaiDecide?: boolean; capabilitiesOff?: string[];
+  /** v6.8.8.3 corrective G2: reads Ty set to "Asks first": TIA's model may not call them on her own (stricter only). */
+  capabilitiesAsk?: string[];
   /** v6.8.7.5 Gate 8 — capabilities that are off until the owner turns them on (the Hub): the ids switched ON. */
   capabilitiesOn?: string[];
   /** v6.8.6.2 Gate E — capabilities whose verified outcomes the owner does not want remembered. */
@@ -73,6 +75,7 @@ export function loadShortcutPrefs(): ShortcutPrefsDoc {
           ...(typeof v.letTaiDecide === 'boolean' ? { letTaiDecide: v.letTaiDecide } : {}),
           ...(Array.isArray(v.capabilitiesOn) ? { capabilitiesOn: v.capabilitiesOn.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(Array.isArray(v.capabilitiesOff) ? { capabilitiesOff: v.capabilitiesOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
+          ...(Array.isArray(v.capabilitiesAsk) ? { capabilitiesAsk: v.capabilitiesAsk.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
           ...(v.reservedPresent && typeof v.reservedPresent === 'object' ? { reservedPresent: Object.fromEntries(Object.entries(v.reservedPresent as Record<string, unknown>).filter(([k, x]) => k.length <= 100 && typeof x === 'boolean').slice(0, 10)) as Record<string, boolean> } : {}),
           ...(Array.isArray(v.verifiedMemoryOff) ? { verifiedMemoryOff: v.verifiedMemoryOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}) }
       : empty();
@@ -136,6 +139,16 @@ export function setCapabilitySwitch(id: string, on: boolean): void {
   const doc = loadShortcutPrefs(), off = new Set(doc.capabilitiesOff ?? []), onSet = new Set(doc.capabilitiesOn ?? []);
   if (on) { off.delete(id); onSet.add(id); } else { off.add(id); onSet.delete(id); }
   save({ ...doc, capabilitiesOff: [...off].slice(0, 200), capabilitiesOn: [...onSet].slice(0, 200) });
+}
+/* v6.8.8.3 corrective G2: "Asks first / On her own" on each ability's card. On her own (the default) means what it was:
+   a ready read with automatic approval is among the tools Apple's model may call itself while "Let TIA decide" is on.
+   Asks first takes it off that list: TIA uses it only when Ty asks for it. Stricter only: it never lets anything run that
+   would otherwise ask (sends, deletes and spending always ask; rule 2). */
+export const capabilityAsksFirst = (id: string) => (loadShortcutPrefs().capabilitiesAsk ?? []).includes(id);
+export function setCapabilityAsksFirst(id: string, ask: boolean): void {
+  const doc = loadShortcutPrefs(), set = new Set(doc.capabilitiesAsk ?? []);
+  if (ask) set.add(id); else set.delete(id);
+  save({ ...doc, capabilitiesAsk: [...set].slice(0, 200) });
 }
 /** A shortcut's own switch (absent = on). */
 export const shortcutSwitchOn = (name: string) => loadShortcutPrefs().shortcuts.find(s => s.name === name)?.enabled !== false;

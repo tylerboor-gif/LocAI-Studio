@@ -5,13 +5,13 @@
  * Model costs are in the Global Ledger; an entry links to its receipts and never copies amounts. Entries are never edited;
  * deleting them is an explicit owner action with a confirmation. Retention: forever by default (90 days · 1 year · forever).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { activityAppend, activityRevision, subscribeActivity, activityDelete, activityExport, activityList, type ActivityEntry } from '../utils/tai/activity/client';
 import { pendingSummary, recoverPendingActivity, subscribePendingActivity, pendingActivityRevision, pendingSetAside, pendingDismiss } from '../utils/tai/capabilities/pendingActivity';
 import { actionRecordIssues, actionRecords, actionRecordsRevision, actionState, subscribeActionRecords } from '../utils/tai/capabilities/actionRecords';
 import { groupHandsHistory } from '../utils/tai/hands/history';
 import type { ParkingTerms } from '../utils/tai/hands/pilot';
-import { Surface, SurfaceHead, Button, ButtonRow, Field, Segmented } from './ui';
+import { Surface, Button, ButtonRow, Field, IconButton, Stat, StatStrip, StackedBars, HueLegend, MiniBar, ChipFilter, Badge, Popover, type Tone } from './ui';
 import { BrowserEvidenceFrame } from './BrowserEvidenceFrame';
 import { clearRecordingIssue } from '../utils/tai/capabilities/verify';
 import { deleteCreatedEvent } from '../utils/tai/senses/calendar';
@@ -34,25 +34,49 @@ const stillChecking = (e: ActivityEntry, now: number) => now - e.createdAt < CHE
  *  outcome badge: not "Unverified · no verifier", and not "Uncertain" for a check that was never due. A read whose own
  *  status is uncertain or failed still says so. */
 export const quietRead = (e: Pick<ActivityEntry, 'effect' | 'status'>) => e.effect === 'read' && e.status === 'ran';
-const outcomeKey = (e: ActivityEntry, now = Date.now()) => { if (quietRead(e)) return 'read'; const k = e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status; return k === 'checking' && !stillChecking(e, now) ? 'uncertain' : k; };
+/* v6.8.8.3 corrective G2. Cause of "Scanned object 1 · Uncertain · check it" after a scan that worked (Ty, 11-28): the scan's
+   record (senses/deskScan.ts scanActivity) has no verifier (`verification.spec` null) and no outcome field, and outcomeKey
+   read a missing outcome as "checking" whenever spec was null, so after CHECKING_DEADLINE_MS it turned "Uncertain". An
+   outcome is only awaited when a verifier is due: with no verifier and no outcome written, a step that ran is "Unverified
+   · no verifier" (grey), and "Uncertain · check it" is kept for a verifier's outcome that was never written. */
+const outcomeKey = (e: ActivityEntry, now = Date.now()) => {
+  if (quietRead(e)) return 'read';
+  const k = e.status === 'ran' ? (e.verification.spec ? e.outcome ?? 'checking' : e.outcome && e.outcome !== 'checking' ? e.outcome : 'unverified') : e.status === 'failed' ? 'failed' : e.status;
+  return k === 'checking' && !stillChecking(e, now) ? 'uncertain' : k;
+};
 const outcomeLabel = (e: ActivityEntry) => { const k = outcomeKey(e); if (k === 'read') return 'Read'; return k === 'unverified' && !e.verification.spec ? 'Unverified · no verifier' : OUTCOME_CHIP[k]?.label ?? k; };
-const outcomeReasonOf = (e: ActivityEntry) => quietRead(e) ? null : e.outcomeReason ?? (outcomeKey(e) === 'uncertain' && (e.outcome ?? 'checking') === 'checking' ? 'No outcome was recorded within two minutes.' : null);
-/** Days on screen at once. */
+const outcomeReasonOf = (e: ActivityEntry) => quietRead(e) ? null : e.outcomeReason ?? (outcomeKey(e) === 'uncertain' && (e.outcome ?? 'checking') === 'checking' ? 'Its check was due, and no outcome was recorded within two minutes.' : null);
+/** Outcomes that need Ty's look (the amber card and the "Needs a look" chip). */
+export const NEEDS_LOOK = new Set(['needs-owner-look', 'uncertain', 'interrupted']);
+/** A badge is coloured only when it carries news: Failed red, Needs a look amber, Verified green; everything else grey. */
+export const outcomeTone = (k: string): Tone => (k === 'failed' ? 'bad' : NEEDS_LOOK.has(k) ? 'warn' : k === 'verified' ? 'good' : 'neutral');
+/** Days of activity on the page; older days open in the "All days" popover. */
 export const DAYS_SHOWN = 7;
-const KIND_CHIPS = [{ id: 'create', label: 'Created' }, { id: 'send', label: 'Sent' }, { id: 'delete', label: 'Deleted' }, { id: 'interact', label: 'Typed or pressed' }, { id: 'read', label: 'Read' }, { id: 'spend', label: 'Spent' }, { id: 'unknown', label: 'Other' }, { id: 'simulation', label: 'Practice' }];
-const OUTCOME_CHIPS = [{ id: 'verified', label: 'Verified' }, { id: 'needs-owner-look', label: 'Needs your look' }, { id: 'unverified', label: 'Unverified' }, { id: 'uncertain', label: 'Uncertain' }, { id: 'failed', label: 'Failed' }, { id: 'refused', label: 'Refused' }, { id: 'declined', label: 'Declined' }, { id: 'duplicate', label: 'Duplicate' }, { id: 'cancelled', label: 'Cancelled' }, { id: 'checking', label: 'Checking' }];
+const KIND_LABEL: Record<string, string> = { read: 'Reads', create: 'Creates', send: 'Sends', delete: 'Deletes', interact: 'Typed or pressed', spend: 'Spent', simulation: 'Practice', unknown: 'Other' };
+const KIND_ONE: Record<string, string> = { read: 'read', create: 'create', send: 'send', delete: 'delete', interact: 'typed or pressed', spend: 'spend', simulation: 'practice', unknown: 'other' };
+const kindCount = (k: string, n: number) => `${n} ${n === 1 ? KIND_ONE[k] : KIND_LABEL[k].toLowerCase()}`;
+const KIND_ORDER = ['read', 'create', 'send', 'delete', 'interact', 'spend', 'simulation', 'unknown'];
 const dayKey = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const startOfDay = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function download(name: string, text: string, type: string) {
   const blob = new Blob([text], { type }), url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string | null; onOpenMemory?: () => void }) {
+/** TIA › Activity (v6.8.8.3 corrective G2, to the locked reference docs/reference/tia-design/activity.dc.html): a visual
+ *  strip first (this week's actions by kind, what needs Ty in amber, what failed in red, what she worked on last), then
+ *  Conversations beside one row of kind chips with counts, a search and the days, each folded into one summary line (a
+ *  mini stacked bar and counts) and opened in place. Reads carry no badge; a badge is coloured only for Failed, Needs a
+ *  look and Verified. The inspector appears only when an action is picked (four fields; the full receipt on demand).
+ *  Retention ("Keep") lives in Abilities. */
+export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs }: { focusId?: string | null; onOpenMemory?: () => void; /** the Conversations card, beside the list */ conversations?: ReactNode; /** Hub jobs and trigger approvals, above the days */ jobs?: ReactNode }) {
   const [entries, setEntries] = useState<ActivityEntry[] | null>(null), [error, setError] = useState('');
-  const [kind, setKind] = useState<string>('all'), [outcome, setOutcome] = useState<string>('all'), [query, setQuery] = useState(''), [page, setPage] = useState(0);
-  const [open, setOpen] = useState<string | null>(focusId ?? null);
+  const [kind, setKind] = useState<string>('all'), [query, setQuery] = useState('');
+  const [open, setOpen] = useState<string | null>(focusId ?? null), [openDays, setOpenDays] = useState<ReadonlySet<string>>(() => new Set([dayKey(Date.now())]));
+  const [allDays, setAllDays] = useState(false), [receipt, setReceipt] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null), [undoing, setUndoing] = useState<string | null>(null), [note, setNote] = useState('');
   const loadSequence = useRef(0);
   const load = useCallback(async () => {
@@ -93,19 +117,34 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     }
   }, [focusId, entries]);
   const words = query.trim().toLowerCase();
-  const shown = useMemo(() => (entries ?? []).filter(e => (kind === 'all' || (kind === 'simulation' ? simulated(e) : !simulated(e) && e.effect === kind)) && (outcome === 'all' || keyFor(e) === outcome)
-    && (!words || `${e.title} ${e.why.paraphrase} ${e.inputs}`.toLowerCase().includes(words))), [entries, kind, outcome, words]);
-  // The chips offer only what is in the list, so neither row grows long.
-  const kinds = useMemo(() => { const have = new Set<string>((entries ?? []).map(e => simulated(e) ? 'simulation' : e.effect)); return [{ id: 'all', label: 'All' }, ...KIND_CHIPS.filter(k => have.has(k.id))]; }, [entries]);
-  const outcomes = useMemo(() => { const have = new Set<string>((entries ?? []).map(e => keyFor(e))); return [{ id: 'all', label: 'All' }, ...OUTCOME_CHIPS.filter(o => have.has(o.id))]; }, [entries, laterChecks]);
-  useEffect(() => { setPage(0); }, [kind, outcome, words]);
+  const kindOf = (e: ActivityEntry) => (simulated(e) ? 'simulation' : e.effect);
+  const looks = (e: ActivityEntry) => NEEDS_LOOK.has(keyFor(e));
+  const shown = useMemo(() => (entries ?? []).filter(e => (kind === 'all' || (kind === 'look' ? looks(e) : kindOf(e) === kind))
+    && (!words || `${e.title} ${e.why.paraphrase} ${e.inputs}`.toLowerCase().includes(words))), [entries, kind, words, laterChecks]);
+  // One row of chips with counts: All, Needs a look, and the kinds in the list.
+  const chips = useMemo(() => {
+    const all = entries ?? [], n = (f: (e: ActivityEntry) => boolean) => all.filter(f).length;
+    return [{ id: 'all', label: 'All', count: all.length }, ...(all.some(looks) ? [{ id: 'look', label: 'Needs a look', count: n(looks), hue: 'look' }] : []),
+      ...KIND_ORDER.filter(k => all.some(e => kindOf(e) === k)).map(k => ({ id: k, label: KIND_LABEL[k], count: n(e => kindOf(e) === k), hue: k }))];
+  }, [entries, laterChecks]);
   const groups = useMemo(() => groupHandsHistory(shown), [shown]);
-  const allDays = useMemo(() => { const m = new Map<string, typeof groups>(); for (const group of groups) { const k = dayKey(group.entries[0].createdAt); m.set(k, [...(m.get(k) ?? []), group]); } return [...m.entries()]; }, [groups]);
-  // A timeline, never a long scrolling list: DAYS_SHOWN days at a time, newest first, with Earlier and Later. The focused receipt's page is shown.
-  const pages = Math.max(1, Math.ceil(allDays.length / DAYS_SHOWN));
-  const focusPage = useMemo(() => { const i = focusId ? allDays.findIndex(([, list]) => list.some(g => g.id === focusId || g.entries.some(e => e.id === focusId))) : -1; return i < 0 ? null : Math.floor(i / DAYS_SHOWN); }, [focusId, allDays]);
-  useEffect(() => { if (focusPage != null) setPage(focusPage); }, [focusPage]);
-  const days = allDays.slice(Math.min(page, pages - 1) * DAYS_SHOWN, Math.min(page, pages - 1) * DAYS_SHOWN + DAYS_SHOWN);
+  const days = useMemo(() => { const m = new Map<string, typeof groups>(); for (const group of groups) { const k = dayKey(group.entries[0].createdAt); m.set(k, [...(m.get(k) ?? []), group]); } return [...m.entries()]; }, [groups]);
+  // The focused receipt's day opens.
+  useEffect(() => { if (!focusId) return; const d = days.find(([, list]) => list.some(g => g.id === focusId || g.entries.some(e => e.id === focusId))); if (d) setOpenDays(o => new Set([...o, d[0]])); }, [focusId, days]);
+  const toggleDay = (d: string, on?: boolean) => setOpenDays(o => { const n = new Set(o); if (on ?? !n.has(d)) n.add(d); else n.delete(d); return n; });
+  // The visual strip: this week's actions by kind, what needs Ty, what failed, and what she worked on last.
+  const now = Date.now(), weekStart = startOfDay(now) - 6 * 86_400_000;
+  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+    const from = weekStart + i * 86_400_000, list = (entries ?? []).filter(e => e.createdAt >= from && e.createdAt < from + 86_400_000);
+    return { id: dayKey(from), short: new Date(from).toLocaleDateString('en-US', { weekday: 'short' }), name: dayKey(from), segments: KIND_ORDER.map(k => ({ id: k, hue: k, value: list.filter(e => kindOf(e) === k).length })) };
+  }), [entries, weekStart]);
+  const weekTotal = (entries ?? []).filter(e => e.createdAt >= weekStart).length;
+  const needing = (entries ?? []).filter(looks), needCount = needing.length + pending.setAside + uncertain.length;
+  const failedWeek = (entries ?? []).filter(e => e.createdAt >= weekStart && keyFor(e) === 'failed');
+  const failedKinds = [...new Set(failedWeek.map(e => KIND_LABEL[kindOf(e)]?.toLowerCase() ?? 'actions'))];
+  const latest = (entries ?? []).slice().sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+  const stillChecks = (entries ?? []).filter(e => keyFor(e) === 'checking').length;
+  const showMe = () => { setKind('look'); const d = needing[0] ? dayKey(needing[0].createdAt) : null; if (d) toggleDay(d, true); };
   const undo = async (e: ActivityEntry) => {
     const eventId = String(e.undo?.args?.eventId ?? '');
     if (!eventId) return;
@@ -114,7 +153,8 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
   };
   const selectedGroup = groups.find(g => g.id === open || g.entries.some(e => e.id === open));
   const selectedEntry = selectedGroup?.entries.find(e => e.id === open) ?? selectedGroup?.entries.at(-1);
-  const inspector = (e: ActivityEntry) => {
+  /** The full receipt, on demand (the "Receipt" button): every field the record keeps. */
+  const detail = (e: ActivityEntry) => {
     const approved = simulated(e) && e.evidence?.approvedTerms ? e.evidence.approvedTerms as ParkingTerms : null;
     return (<dl className="tai-activity-detail" data-tai-activity-detail={e.id}>
           <dt>Why</dt><dd>{e.why.paraphrase || '—'}{e.why.turnId ? ` · turn ${e.why.turnId.slice(0, 24)}` : ''} · asked by {e.why.requestedBy === 'owner-intent' ? 'you' : e.why.requestedBy} · {e.why.origin?.startsWith('remote:') ? `from ${e.why.origin.slice(7)}` : e.why.origin?.startsWith('trigger:') ? 'by a trigger' : 'at this Mac'}</dd>
@@ -125,83 +165,115 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
               ? <BrowserEvidenceFrame taskId={String(e.evidence.taskId)} frameId={e.evidence.frameId} sha256={String(e.evidence.sha256 ?? '')} capturedAt={Number(e.evidence.capturedAt)} title={String(e.evidence.title ?? '')} />
               : `No frame was captured${e.evidence?.frameError ? `: ${String(e.evidence.frameError)}` : '.'}`}</dd>
             <dt>TIA’s summary</dt><dd data-tai-summary>{String(e.evidence?.taiSummary ?? '—')}</dd></>}
-          <dt>Approval</dt><dd>{e.approval ? `${e.approval.policy} · ${e.approval.by}${e.approval.at ? ` · ${time(e.approval.at)}` : ''}${e.approval.what ? ` · ${e.approval.what}` : ''}` : 'None needed'}</dd>
           <dt>Inputs</dt><dd>{e.inputs || '—'}{e.evidence?.recovered === true && !approved ? ' · Recovered earlier receipt; complete trip terms were not retained in that record.' : ''}</dd>
           {approved && <><dt>Approved booking</dt><dd>
             <p>{approved.airport} · {approved.lot}</p><p>{approved.arrival} / {approved.departure} · {approved.timezone}</p>
             <p>{approved.vehicle} · {approved.options.join(', ') || 'no options'}</p>
             <p>{(approved.amountMinor / 100).toFixed(2)} {approved.currency} total · {(approved.feesMinor / 100).toFixed(2)} fees included</p><p>{approved.materialTerms}</p>
           </dd></>}
-          <dt>Result</dt><dd>{simulated(e) && e.evidence?.stepKind === 'proposed' ? 'Proposed only; no action executed' : simulated(e) && e.evidence?.stepKind === 'observed' ? 'Observed; no action executed' : e.status === 'ran' ? 'Ran' : OUTCOME_CHIP[e.status]?.label ?? e.status}{e.reason ? ` · ${e.reason}` : ''}</dd>
-          <dt>Verification</dt><dd>{simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? `A later read-only simulation check matched confirmation ${laterChecks.get(String(e.evidence?.actionId))!.evidence!.confirmation}. The original attempt outcome is preserved.` : e.verification.spec ? `${outcomeLabel(e)}${outcomeReasonOf(e) ? ` · ${outcomeReasonOf(e)}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : outcomeReasonOf(e) ? `${outcomeLabel(e)} · ${outcomeReasonOf(e)}` : quietRead(e) ? 'A read: nothing was changed, so there is nothing to verify.' : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
+          <dt>Verification</dt><dd>{verification(e)}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
           <dt>Receipt</dt><dd>{e.id}{simulated(e) ? ` · simulated action ${e.evidence?.actionId ?? 'task step'}` : ''}</dd>
-          <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <button type="button" className="locai-pill tai-pill-tertiary" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TIA memory)</button></> : null}</dd>
-          <dt>Undo</dt><dd>{!e.undo || e.undo.kind === 'none' ? 'No undo.' : e.undo.kind === 'manual' ? e.undo.instructions : e.undo.args?.eventId
-            ? (undoing === e.id
-              ? <span className="tai-activity-confirm" role="alertdialog" aria-label={`Delete ${e.title}`} data-tai-activity-undo-confirm>Delete “{e.title}” from your calendar? <button type="button" className="locai-pill tai-pill-danger" onClick={() => void undo(e)}>Delete</button><button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setUndoing(null)}>Keep</button></span>
-              : <button type="button" className="locai-pill" onClick={() => setUndoing(e.id)} data-tai-activity-undo={e.id}>Undo (asks first)</button>)
-            : 'Undo needs the event id; delete it in Calendar.'}</dd>
+          <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <Button variant="quiet" size="sm" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TIA memory)</Button></> : null}</dd>
         </dl>); };
-  return <Surface className="tai-activity" aria-labelledby="tai-activity-h" data-tai-activity>
-    <SurfaceHead id="tai-activity-h" title="Activity history" help="What TIA did, by day, with each receipt." actions={<><span className="tai-chip is-passive" data-tai-activity-count>{entries ? groups.some(g => g.run) ? `${groups.length} items · ${entries.length} receipts` : `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}` : 'Loading…'}</span><Button variant="quiet" onClick={() => void load()}>Refresh</Button></>} />
-    <div className="tai-activity-controls" data-tai-activity-filters>
-      <Field width="md" type="search" aria-label="Search activity" placeholder="Search what TIA did" value={query} onChange={e => setQuery(e.target.value)} data-tai-activity-search />
-      {kinds.length > 1 && <Segmented label="Kind" tabs={kinds} value={kinds.some(k => k.id === kind) ? kind : 'all'} onChange={setKind} className="tai-activity-chips" />}
-      {outcomes.length > 1 && <Segmented label="Outcome" tabs={outcomes} value={outcomes.some(o => o.id === outcome) ? outcome : 'all'} onChange={setOutcome} className="tai-activity-chips" />}
+  const verification = (e: ActivityEntry) => simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? `A later read-only simulation check matched confirmation ${laterChecks.get(String(e.evidence?.actionId))!.evidence!.confirmation}. The original attempt outcome is preserved.` : e.verification.spec ? `${outcomeLabel(e)}${outcomeReasonOf(e) ? ` · ${outcomeReasonOf(e)}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : outcomeReasonOf(e) ? `${outcomeLabel(e)} · ${outcomeReasonOf(e)}` : quietRead(e) ? 'A read: nothing was changed, so there is nothing to verify.' : 'No verifier for this capability.';
+  /** The inspector: four fields, shown only when an action is picked. */
+  const inspector = (e: ActivityEntry) => <Surface as="aside" className="tai-activity-inspector" aria-label="Action inspector" data-tai-avoid data-tai-activity-inspector={e.id}>
+    <div className="tai-activity-inspector-head"><span className="ui-dot" data-hue={kindOf(e)} aria-hidden="true" /><h4>{e.title}</h4>
+      <Button variant="quiet" size="sm" onClick={() => setReceipt(true)} data-tai-activity-receipt>Receipt</Button><IconButton icon="close" label="Close the inspector" onClick={() => setOpen(null)} /></div>
+    <div className="tai-activity-fields">
+      <div><span className="ui-stat-label">Where it came from</span><p>{e.why.requestedBy === 'owner-intent' ? (e.why.paraphrase || 'You asked') : e.why.origin?.startsWith('trigger:') ? 'An automation' : 'TIA, on her own'}{e.why.origin?.startsWith('remote:') ? ` · from ${e.why.origin.slice(7)}` : ''}</p></div>
+      <div><span className="ui-stat-label">Approval</span><p>{e.approval ? `${e.approval.what || e.approval.policy}${e.approval.at ? ` · ${time(e.approval.at)}` : ''}` : quietRead(e) ? 'None needed: a read' : 'None needed'}</p></div>
+      <div><span className="ui-stat-label">Result</span><p>{simulated(e) && e.evidence?.stepKind === 'proposed' ? 'Proposed only; no action executed' : simulated(e) && e.evidence?.stepKind === 'observed' ? 'Observed; no action executed' : e.status === 'ran' ? (quietRead(e) ? 'Read' : labelFor(e)) : OUTCOME_CHIP[e.status]?.label ?? e.status}{e.reason ? ` · ${e.reason}` : ''}</p></div>
+      <div><span className="ui-stat-label">Undo</span><div>{!e.undo || e.undo.kind === 'none' ? <p>Nothing to undo</p> : e.undo.kind === 'manual' ? <p>{e.undo.instructions}</p> : e.undo.args?.eventId
+        ? (undoing === e.id
+          ? <span className="tai-activity-confirm" role="alertdialog" aria-label={`Delete ${e.title}`} data-tai-activity-undo-confirm>Delete “{e.title}” from your calendar? <Button variant="danger" size="sm" onClick={() => void undo(e)}>Delete</Button><Button variant="quiet" size="sm" onClick={() => setUndoing(null)}>Keep</Button></span>
+          : <Button size="sm" onClick={() => setUndoing(e.id)} data-tai-activity-undo={e.id}>Undo (asks first)</Button>)
+        : <p>Undo needs the event id; delete it in Calendar.</p>}</div></div>
     </div>
-    <ButtonRow>
-      <Button variant="quiet" onClick={async () => download('tai-activity.json', await activityExport('json'), 'application/json')} data-tai-activity-export="json">Export JSON</Button>
-      <Button variant="quiet" onClick={async () => download('tai-activity.csv', await activityExport('csv'), 'text/csv')} data-tai-activity-export="csv">Export CSV</Button>
-      <Button variant="quiet" disabled={!shown.length} onClick={() => setConfirmDelete(shown.map(e=>e.id))}>Delete shown…</Button>
-    </ButtonRow>
-    {confirmDelete && <div className="tai-activity-confirm" role="alertdialog" aria-label="Delete activity entries" data-tai-activity-confirm>
-      <span>Delete {confirmDelete.length} {confirmDelete.length === 1 ? 'entry' : 'entries'} from TIA Activity? This cannot be undone. Memories and Global Ledger receipts are not affected.</span>
-      <button type="button" className="locai-pill tai-pill-danger" onClick={async () => { await activityDelete(confirmDelete); setConfirmDelete(null); void load(); }}>Delete</button>
-      <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setConfirmDelete(null)}>Keep</button>
-    </div>}
+    {selectedGroup?.run && <ol className="tai-activity-steps" aria-label="Run steps" data-hands-timeline>{selectedGroup.entries.map(step => <li key={step.id}>
+      <Button variant="quiet" size="sm" data-hands-step-receipt={step.id} onClick={() => setOpen(step.id)}>{time(step.createdAt)} · {step.title} · {outcomeLabel(step)}</Button>
+    </li>)}</ol>}
+  </Surface>;
+  const dayLine = ([day, list]: [string, typeof groups]) => {
+    const flat = list.flatMap(g => g.entries), isOpen = openDays.has(day);
+    const counts = KIND_ORDER.map(k => ({ k, n: flat.filter(e => kindOf(e) === k).length })).filter(x => x.n);
+    return <Surface key={day} className="tai-activity-day" data-tai-activity-day={day} data-open={isOpen ? 'true' : 'false'}>
+      <button type="button" className="tai-activity-dayline" aria-expanded={isOpen} onClick={() => toggleDay(day)}>
+        <span className="tai-activity-dayname">{day}</span>
+        <MiniBar label={counts.map(c => kindCount(c.k, c.n)).join(', ')} segments={counts.map(c => ({ id: c.k, hue: c.k, value: c.n }))} />
+        <span className="tai-activity-daysum">{counts.map(c => kindCount(c.k, c.n)).join(' · ')}</span>
+        <span className="tai-activity-daycta">{isOpen ? 'Fold' : `Show ${list.length}`}</span>
+      </button>
+      {isOpen && <ul className="tai-activity-list">{list.map(group => {
+        const e = group.entries.at(-1)!, k = keyFor(e), picked = group.id === open || group.entries.some(step => step.id === open);
+        return <li key={group.id} className="tai-activity-row" data-tai-activity-entry={e.id} data-hands-run={group.run ?? undefined} data-open={picked ? 'true' : 'false'}>
+          <button type="button" className="tai-activity-summary" aria-pressed={picked} onClick={() => setOpen(picked ? null : group.id)}>
+            <span className="ui-dot" data-hue={kindOf(e)} aria-hidden="true" />
+            <span className="tai-activity-title">{group.run ? e.method === 'macos-accessibility' ? 'Native simulation run' : 'Parking simulation run' : e.title}</span>
+            {k !== 'read' && <Badge tone={outcomeTone(k)} data-state={OUTCOME_CHIP[k]?.state ?? 'unknown'} data-tai-activity-outcome={k}>{labelFor(e)}</Badge>}
+            <time className="tai-activity-time" dateTime={new Date(e.createdAt).toISOString()}>{time(e.createdAt)}</time>
+          </button>
+        </li>;
+      })}</ul>}
+    </Surface>;
+  };
+  return <div className="tai-activity" data-tai-activity>
+    <StatStrip className="tai-activity-strip" data-tai-activity-strip>
+      <Stat className="is-wide" label="This week" value={weekTotal} unit={weekTotal === 1 ? 'action' : 'actions'} data-tai-activity-week>
+        <StackedBars label="Actions by day this week" days={week} selected={[...openDays].find(d => week.some(w => w.id === d)) ?? null} onPick={d => toggleDay(d, true)} />
+        <HueLegend label="Kinds" items={KIND_ORDER.filter(k => week.some(d => d.segments.some(x => x.id === k && x.value))).map(k => ({ hue: k, label: KIND_LABEL[k] }))} />
+      </Stat>
+      <Stat label="Needs your look" value={needCount} tone={needCount ? 'warn' : 'neutral'} data-tai-activity-needs={needCount}
+        hint={needing[0] ? `“${needing[0].title}”: ${outcomeReasonOf(needing[0]) ?? labelFor(needing[0])}` : pending.setAside ? `${plural(pending.setAside, 'action')} ran but couldn’t be recorded` : uncertain.length ? `TIA can’t confirm whether “${uncertain[0].title}” happened` : 'Nothing waits for you'}
+        action={needing.length ? <Button size="sm" onClick={showMe} data-tai-activity-show-me>Show me</Button> : undefined} />
+      <Stat label="Failed this week" value={failedWeek.length} tone={failedWeek.length ? 'bad' : 'neutral'} data-tai-activity-failed={failedWeek.length}
+        hint={failedWeek.length ? `${failedWeek.length === 1 ? 'one' : failedWeek.length === 2 ? 'both' : 'all'} ${failedKinds.join(' and ')}` : 'Nothing failed'} />
+      <Stat label="Working on" value={<span className="tai-activity-latest">{latest ? latest.title : 'Nothing yet'}</span>} data-tai-activity-latest
+        hint={latest ? <span className="tai-activity-latest-line"><span className="ui-dot" data-hue={outcomeTone(keyFor(latest))} aria-hidden="true" />{keyFor(latest) === 'read' ? 'Read' : labelFor(latest)} · {time(latest.createdAt)}{stillChecks ? ` · ${plural(stillChecks, 'check')} running` : ' · nothing else running'}</span> : undefined} />
+    </StatStrip>
     {(pending.unrecorded > 0 || pending.storageError) && <div className="tai-activity-banner" role="alert" data-tai-activity-unrecorded={pending.unrecorded}>
       <p className="tai-fine">{pending.unrecorded > 0 ? `${pending.unrecorded} ${pending.unrecorded === 1 ? 'action TIA ran is' : 'actions TIA ran are'} not in this list yet. LocAI kept ${pending.unrecorded === 1 ? 'it' : 'them'} on this Mac and keeps trying to add ${pending.unrecorded === 1 ? 'it' : 'them'}; nothing is run again.` : ''}{pending.storageError ? ` ${pending.storageError}` : ''}</p>
-      {pending.unrecorded > 0 && <button type="button" className="locai-pill" disabled={recovering} onClick={() => void recover()} data-tai-activity-recover>{recovering ? 'Adding…' : 'Try again now'}</button>}
+      {pending.unrecorded > 0 && <Button size="sm" disabled={recovering} onClick={() => void recover()} data-tai-activity-recover>{recovering ? 'Adding…' : 'Try again now'}</Button>}
     </div>}
     {pending.setAside > 0 && <div className="tai-activity-banner" role="status" data-tai-activity-set-aside={pending.setAside}>
       <p className="tai-fine">{pending.setAside === 1 ? 'One action TIA ran couldn’t be recorded' : `${pending.setAside} actions TIA ran couldn’t be recorded`}. TIA Activity refused {pending.setAside === 1 ? 'its record' : 'their records'}, so LocAI has stopped trying. Nothing is run again.</p>
       <ul className="tai-activity-set-aside">{pendingSetAside().map(r => <li key={r.activityId} data-tai-activity-set-aside-row={r.activityId}>
         <span>{r.entry.title || r.title} · {new Date(r.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, {time(r.at)}{r.entry.status === 'uncertain' ? ' · outcome unknown' : ''}</span>
-        <Button variant="quiet" onClick={() => pendingDismiss(r.activityId)} data-tai-activity-dismiss={r.activityId}>Dismiss</Button>
+        <Button variant="quiet" size="sm" onClick={() => pendingDismiss(r.activityId)} data-tai-activity-dismiss={r.activityId}>Dismiss</Button>
       </li>)}</ul>
-      {pending.setAside > 1 && <Button variant="quiet" onClick={() => pendingDismiss()} data-tai-activity-dismiss-all>Dismiss all</Button>}
+      {pending.setAside > 1 && <Button variant="quiet" size="sm" onClick={() => pendingDismiss()} data-tai-activity-dismiss-all>Dismiss all</Button>}
     </div>}
     {(outcomeIssues.length > 0 || uncertain.length > 0) && <div className="tai-activity-banner" role="alert" data-tai-activity-uncertain={uncertain.length}>
       <p className="tai-fine">{uncertain.length > 0 ? `${uncertain.length === 1 ? `TIA can't confirm whether “${uncertain[0].title}” happened` : `TIA can't confirm whether ${uncertain.length} actions happened`}. Check ${uncertain.length === 1 ? 'it' : 'them'} before asking again; TIA won't retry on her own.` : ''}
         {outcomeIssues.length > 0 ? ` ${outcomeIssues[0].problem}` : ''}</p>
     </div>}
-    {error && <p className="tai-fine" role="status">{error}</p>}
-    {note && <p className="tai-fine" role="status">{note}</p>}
-    {entries && !shown.length && !error && <p className="tai-fine">{entries.length ? 'Nothing matches these filters.' : 'Nothing yet. What TIA does appears here as it happens.'}</p>}
-    <div className="tai-activity-browser"><div className="tai-activity-browser-list">
-    {days.map(([day, list]) => <div key={day} className="tai-activity-day" data-tai-activity-day={day}>
-      <h4>{day}</h4>
-      <ul className="tai-activity-list">{list.map(group => {
-        const e = group.entries.at(-1)!, k = keyFor(e), isOpen = group.id === open || group.entries.some(step => step.id === open);
-        return <li key={group.id} className="tai-activity-row" data-tai-activity-entry={e.id} data-hands-run={group.run ?? undefined} data-open={isOpen ? 'true' : 'false'}>
-          <button type="button" className="tai-activity-summary" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : group.id)}>
-            <span className="tai-activity-title">{group.run ? e.method === 'macos-accessibility' ? 'Native simulation run' : 'Parking simulation run' : e.title}</span>
-            <span className="tai-chip" data-effect={e.effect}>{simulated(e) ? 'Simulation' : EFFECT_LABEL[e.effect] ?? e.effect}</span>
-            {k !== 'read' && <span className="tai-chip" data-state={OUTCOME_CHIP[k]?.state ?? 'unknown'} data-tai-activity-outcome={k}>{labelFor(e)}</span>}
-            <time className="tai-activity-time" dateTime={new Date(e.createdAt).toISOString()}>{time(e.createdAt)}</time>
-          </button>
-          {isOpen && group.run && <ol aria-label="Run steps" data-hands-timeline>{group.entries.map(step => <li key={step.id}>
-            <Button variant="quiet" data-hands-step-receipt={step.id} onClick={() => setOpen(step.id)}>{time(step.createdAt)} · {step.title} · {outcomeLabel(step)}</Button>
-            <p className="ui-note"><span className="tai-summary-label">TIA’s summary:</span> {step.reason} {step.evidence?.source ? `Source: ${step.evidence.source} · observation ${step.evidence.observationId ?? 'none'}` : ''}</p>
-          </li>)}</ol>}
-        </li>;
-      })}</ul>
-    </div>)}
-    {pages > 1 && <ButtonRow className="tai-activity-pager" data-tai-activity-pager>
-      <Button variant="quiet" size="sm" disabled={page <= 0} onClick={() => setPage(n => Math.max(0, n - 1))}>Later</Button>
-      <span className="tai-fine">{days.length ? `${days[0][0]} to ${days[days.length - 1][0]}` : ''}</span>
-      <Button variant="quiet" size="sm" disabled={page >= pages - 1} onClick={() => setPage(n => Math.min(pages - 1, n + 1))}>Earlier</Button>
-    </ButtonRow>}
-    </div><Surface as="aside" level={2} className="tai-activity-inspector" data-tai-avoid aria-label="Action inspector"><h4>{selectedEntry?.title ?? 'Action inspector'}</h4>{selectedEntry ? inspector(selectedEntry) : <p>Select an action or simulation to inspect its origin, exact approval, result, verification and undo.</p>}</Surface></div>
-  </Surface>;
+    <div className="tai-activity-columns">
+      {conversations && <div className="tai-activity-conversations">{conversations}</div>}
+      <div className="tai-activity-main">
+        <div className="tai-activity-controls" data-tai-activity-filters>
+          {chips.length > 1 && <ChipFilter label="Show" chips={chips} value={chips.some(c => c.id === kind) ? kind : 'all'} onChange={setKind} />}
+          <Field width="md" type="search" aria-label="Search activity" placeholder="Search what TIA did" value={query} onChange={e => setQuery(e.target.value)} data-tai-activity-search />
+          <ButtonRow className="tai-activity-tools">
+            <Button variant="quiet" size="sm" onClick={async () => download('tai-activity.csv', await activityExport('csv'), 'text/csv')} data-tai-activity-export="csv">Export CSV</Button>
+            <Button variant="quiet" size="sm" onClick={async () => download('tai-activity.json', await activityExport('json'), 'application/json')} data-tai-activity-export="json">Export JSON</Button>
+            <Button variant="quiet" size="sm" disabled={!shown.length} onClick={() => setConfirmDelete(shown.map(e => e.id))} data-tai-activity-delete-shown>Delete shown…</Button>
+          </ButtonRow>
+        </div>
+        {confirmDelete && <div className="tai-activity-confirm" role="alertdialog" aria-label="Delete activity entries" data-tai-activity-confirm>
+          <span>Delete {confirmDelete.length} {confirmDelete.length === 1 ? 'entry' : 'entries'} from TIA Activity? This cannot be undone. Memories and Global Ledger receipts are not affected.</span>
+          <Button variant="danger" size="sm" onClick={async () => { await activityDelete(confirmDelete); setConfirmDelete(null); void load(); }}>Delete</Button>
+          <Button variant="quiet" size="sm" onClick={() => setConfirmDelete(null)}>Keep</Button>
+        </div>}
+        {jobs}
+        {error && <p className="tai-fine" role="status">{error}</p>}
+        {note && <p className="tai-fine" role="status">{note}</p>}
+        {entries && !shown.length && !error && <p className="tai-fine">{entries.length ? 'Nothing matches.' : 'Nothing yet. What TIA does appears here as it happens.'}</p>}
+        {days.slice(0, DAYS_SHOWN).map(dayLine)}
+        {days.length > DAYS_SHOWN && <Button variant="secondary" size="sm" className="tai-activity-all-days" onClick={() => setAllDays(true)} data-tai-activity-all-days>All {days.length} days</Button>}
+        {selectedEntry && inspector(selectedEntry)}
+      </div>
+    </div>
+    {allDays && <Popover title="All days" meta={plural(days.length, 'day')} label="All days of activity" onClose={() => setAllDays(false)} className="tai-activity-days-popover" data-tai-activity-days-popover>{days.map(dayLine)}</Popover>}
+    {receipt && selectedEntry && <Popover title={selectedEntry.title} meta="Receipt" label="Receipt" onClose={() => setReceipt(false)} className="tai-activity-receipt" data-tai-activity-receipt-popover>{detail(selectedEntry)}</Popover>}
+  </div>;
 }

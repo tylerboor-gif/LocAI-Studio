@@ -84,14 +84,15 @@ export const clearTelemetry = (kind: 'bench' | 'turns' | 'decisions' | 'all') =>
 };
 export const telemetryRetention = () => getJson<{ days: number }>('retention');
 export const setTelemetryRetention = (days: number) => postJson<{ days: number }>('retention', { days });
-export const telemetryExportUrl = (kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv') => `/launcher/tai/telemetry/export?kind=${kind}&format=${format}`;
-export async function fetchTelemetryExport(kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv'): Promise<string> {
-  const r = await fetchImpl(telemetryExportUrl(kind, format), { headers: { 'X-LocAI-Client': 'locai-app' } });
+/** v6.8.8.3 corrective G2: `runId` exports one check-up run (Check-up › Skills › "Export this run"). */
+export const telemetryExportUrl = (kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv', runId?: string | null) => `/launcher/tai/telemetry/export?kind=${kind}&format=${format}${runId ? `&run=${encodeURIComponent(runId)}` : ''}`;
+export async function fetchTelemetryExport(kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv', runId?: string | null): Promise<string> {
+  const r = await fetchImpl(telemetryExportUrl(kind, format, runId), { headers: { 'X-LocAI-Client': 'locai-app' } });
   if (!r.ok) throw new Error(`Export failed (HTTP ${r.status})`);
   return r.text();
 }
-export async function downloadTelemetryExport(kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv', fileName: string): Promise<void> {
-  const blob = new Blob([await fetchTelemetryExport(kind, format)], { type: format === 'csv' ? 'text/csv' : 'application/json' });
+export async function downloadTelemetryExport(kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv', fileName: string, runId?: string | null): Promise<void> {
+  const blob = new Blob([await fetchTelemetryExport(kind, format, runId)], { type: format === 'csv' ? 'text/csv' : 'application/json' });
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 

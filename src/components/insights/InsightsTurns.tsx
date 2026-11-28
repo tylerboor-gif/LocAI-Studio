@@ -158,10 +158,9 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
       <ModelSawPanel />
     </Disclosure>
   );
+  // v6.8.8.3 corrective G2: Turns keeps its own export and retention, on the page (no caret fold).
   const dataOnMac = (
-    <Disclosure title="Data on this Mac" hint="How long turns are kept, export, and delete" data-turns-data>
-      <TelemetryData />
-    </Disclosure>
+    <Surface data-turns-data><SurfaceHead title="Data on this Mac" help="How long turns are kept, export, and delete" /><TelemetryData /></Surface>
   );
 
   const sheet = convo ? <TaiTranscriptSheet record={convo.record} session={convo.record.session} focusTurnId={convo.turnId} onClose={() => setConvo(null)}

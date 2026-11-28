@@ -44,9 +44,10 @@ const endedQuietly = (j: Job) => !j.hub && ENDED.includes(j.state) && (!!j.inTur
 /** Whether a job still shows on TAI › Today › What TIA is working on. Pure. */
 export const onToday = (j: Job) => !endedHubRow(j) && !cancelledByTy(j) && !gotIt(j) && !endedQuietly(j);
 
-export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue; /** Activity history: every job, the ones that left Today too */ history?: boolean }) {
+export function TaiJobs({ queue = taiJobs, history = false, hideEmpty = false }: { queue?: JobQueue; /** Activity history: every job, the ones that left Today too */ history?: boolean; /** v6.8.8.3 corrective G2: Activity shows the panel only when there is a job */ hideEmpty?: boolean }) {
   const all = useJobs(queue), jobs = boardOrder(history ? all : all.filter(onToday));
   useEffect(() => { if (queue === taiJobs) void loadOpenJobs(); }, [queue]);   // the jobs a restart interrupted, read when the board is shown
+  if (hideEmpty && !jobs.length) return null;
   return <Surface className="tai-jobs" aria-labelledby="tai-jobs-h" data-tai-jobs>
     <SurfaceHead id="tai-jobs-h" title="What TIA is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />
     {!jobs.length ? <p className="ui-list-meta" data-tai-jobs-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>

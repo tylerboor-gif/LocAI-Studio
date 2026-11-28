@@ -52,6 +52,12 @@ export interface SleepPass {
   practice: Array<{ scenario: string | null; passed: boolean; steps: number | null; retries: number | null; why: string | null }>;
 }
 export const sleepHistory = (days = 7) => call<{ days: number; watchTurns: number; passes: SleepPass[] }>(`history?days=${days}`).then(r => ({ days: r?.days ?? days, watchTurns: r?.watchTurns ?? 25, passes: Array.isArray(r?.passes) ? r.passes : [] }));
+/** v6.8.8.3 corrective G2: Ty's current working habits, for Memory › Working habits. */
+export interface WorkingHabit { id: string; text: string; category: string | null; seat: string | null; at: number | null; proven: boolean; changeId: string | null; reason: string | null;
+  evidence: { conversations: number | null; turns: number } | null; watch: { seen: number; of: number } }
+export const sleepHabits = () => call<{ rev: number; watchTurns: number; habits: WorkingHabit[] }>('habits').then(r => (Array.isArray(r?.habits) ? r.habits : []));
+/** Delete a working habit (it may form again); Undo (sleepUndo) also means "not this one again". */
+export const sleepHabitDelete = (changeId: string) => call<{ ok: boolean; code?: string }>('habit-delete', { changeId });
 export const sleepUndo = (changeId: string) => call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId });
 export const sleepSeen = (ids?: string[]) => call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {});
 export const sleepPause = (paused: boolean) => call<SleepStatus>('pause', { paused });

@@ -8,8 +8,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TaiMemory } from '../utils/tai/contracts';
 import { handoverGet, learnedLog, memoryExport, memoryForgetNoticed, memoryPickedUpCounts, type PickedUpCounts, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
-import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, TextArea, Toggle, Verdict } from './ui';
-import { browserMemorySources, importBrowserMemory } from '../utils/tai/memory/importer';
+import { Button, ButtonRow, Card, CardGrid, ChipFilter, Field, Segmented, Stat, StatStrip, Surface, SurfaceHead, Tabs, TextArea, Toggle, Verdict } from './ui';
+import { sleepHabits, sleepHabitDelete, sleepUndo, type WorkingHabit } from '../utils/tai/sleep/client';
 import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
 
 const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped', consolidated: 'Tidied while asleep', demoted: 'Now fades', restored: 'Put back' };
@@ -20,9 +20,16 @@ export function forgetLine(c: PickedUpCounts): string {
 }
 type Tier = 'core' | 'known' | 'noticed';
 type TierFilter = 'all' | Tier;
-const FILTERS: ReadonlyArray<{ value: TierFilter; label: string }> = [
-  { value: 'all', label: 'Everything' }, { value: 'core', label: 'You told TIA' }, { value: 'known', label: 'Known' }, { value: 'noticed', label: 'Noticed' },
+const FILTERS: ReadonlyArray<{ id: TierFilter; label: string }> = [
+  { id: 'all', label: 'Everything' }, { id: 'core', label: 'You told TIA' }, { id: 'known', label: 'Known' }, { id: 'noticed', label: 'Noticed' },
 ];
+/* v6.8.8.3 corrective G2: Memory, to the reference's practices: a KPI strip, then group tabs, no caret folds. The browser
+   copy's one-build rollback period (macStore.ts) is long over, so its import view is retired here. */
+export type MemoryTab = 'about' | 'learned' | 'habits' | 'episodes' | 'storage';
+const TABS: ReadonlyArray<{ id: MemoryTab; label: string }> = [{ id: 'about', label: 'About Ty' }, { id: 'learned', label: 'What she learned' }, { id: 'habits', label: 'Working habits' }, { id: 'episodes', label: 'Past conversations' }, { id: 'storage', label: 'Storage' }];
+const WEEK_MS = 7 * 86_400_000;
+const RETIRED = new Set(['expired', 'deleted', 'superseded', 'consolidated']);
+export const HABITS_EMPTY = 'No habits yet. She forms one when you steer her the same way in two conversations.';
 
 /** The day a noticed memory fades, in plain words ("14 Dec 2026"). */
 export const fadeDate = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -40,7 +47,7 @@ export function TaiMemoryPanel() {
   const [memories, setMemories] = useState<TaiMemory[]>([]);
   const [log, setLog] = useState<LearnedEntry[]>([]);
   const [filter, setFilter] = useState<TierFilter>('all');
-  const [browser, setBrowser] = useState<Array<{ path: string; chars: number }> | null>(null);
+  const [tab, setTab] = useState<MemoryTab>('about'), [habits, setHabits] = useState<WorkingHabit[] | null>(null), [week, setWeek] = useState<LearnedEntry[]>([]);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [query, setQuery] = useState(''), [found, setFound] = useState<{ basis: string; ids: string[] } | null>(null);
   const [draft, setDraft] = useState(''), [note, setNote] = useState(''), [error, setError] = useState('');
@@ -49,12 +56,12 @@ export function TaiMemoryPanel() {
   const [handover, setHandover] = useState<import('../utils/tai/memory/handoverNote').HandoverNote | null | undefined>(undefined);
   const refresh = useCallback(async () => {
     try {
-      const [s, m, l, h, c] = await Promise.all([memoryStatus(), memoryList({ limit: 500 }), learnedLog(30, filter === 'all' ? undefined : filter), handoverGet().catch(() => null), memoryPickedUpCounts().catch(() => null)]);
+      const [s, m, l, h, c, wk, hb] = await Promise.all([memoryStatus(), memoryList({ limit: 500 }), learnedLog(30, filter === 'all' ? undefined : filter), handoverGet().catch(() => null), memoryPickedUpCounts().catch(() => null), learnedLog(200).catch(() => []), sleepHabits().catch(() => null)]);
+      setWeek(Array.isArray(wk) ? wk : []); setHabits(hb);
       setPickedUp(c && Number.isFinite(c.noticed) && Number.isFinite(c.known) && Number.isFinite(c.episodes) ? c : null);
       setHandover(h);   // v6.8.7.4 D3: TIA's note, read with everything else
       if (!s?.manifest) throw new Error('LocAI answered without a memory status');
       setStatus(s); setMemories(Array.isArray(m) ? m : []); setLog(Array.isArray(l) ? l : []); setError('');   // an unexpected reply never breaks TAI Activity
-      setBrowser(await browserMemorySources().catch(() => []));
     } catch (e) { setError(`TIA memory is not reachable: ${(e as Error).message}. Restart LocAI (npm run dev).`); }
   }, [filter]);
   useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
@@ -75,14 +82,27 @@ export function TaiMemoryPanel() {
   const pickedUpTotal = counts.noticed + counts.known + counts.episodes;
   const model = status.manifest.embedding?.model;
   const count = remembered.length;
+  const since = Date.now() - WEEK_MS, kinds = { fact: 0, preference: 0, episode: 0, other: 0 } as Record<string, number>;
+  for (const m of memories) kinds[m.kind in kinds ? m.kind : 'other']++;
+  const noticedWeek = week.filter(l => l.at >= since && l.action === 'noticed').length, retiredWeek = week.filter(l => l.at >= since && RETIRED.has(l.action)).length;
+  const habitAct = (f: () => Promise<{ ok: boolean; code?: string }>, done: string) => void act(async () => { const r = await f(); if (!r.ok) throw new Error(r.code === 'not-found' ? 'That habit is no longer there.' : `That did not work (${r.code ?? 'unknown'}).`); }, done);
   return (
     <div className="tmem" data-tai-memory>
-      {/* v6.8.8.3 Gate B: Memory is its own page, with her note to herself at the top. */}
+      <StatStrip className="tmem-kpis" data-tai-memory-kpis>
+        <Stat label="Remembered" value={count} hint={`${kinds.fact} facts · ${kinds.preference} preferences${kinds.other ? ` · ${kinds.other} other` : ''}`} data-tai-memory-kpi="live" />
+        <Stat label="Past conversations" value={episodes.length} hint="summaries she can recall" data-tai-memory-kpi="episodes" />
+        <Stat label="Noticed this week" value={noticedWeek} tone={noticedWeek ? 'good' : 'neutral'} hint="picked up from what you said" data-tai-memory-kpi="noticed" />
+        <Stat label="Retired this week" value={retiredWeek} hint="faded, replaced, tidied or deleted" data-tai-memory-kpi="retired" />
+        <Stat label="Working habits" value={habits?.length ?? 0} hint={habits?.length ? `${habits.filter(h => h.proven).length} proven` : 'none yet'} data-tai-memory-kpi="habits" />
+      </StatStrip>
+      <Tabs label="Memory" tabs={TABS} value={tab} onChange={setTab} className="tmem-tabs" />
+      {error && <p className="tn-error" role="alert">{error}</p>}
+      {note && <p className="tai-fine" role="status">{note}</p>}
+      {tab === 'about' && <>
+      {/* v6.8.8.3 Gate B: her note to herself at the top. */}
       <TaiHandoverNote note={handover ?? null} reload={refresh} />
       <Surface data-tai-memory-main>
         <SurfaceHead title="What TIA remembers" help={`${count} thing${count === 1 ? '' : 's'} remembered · kept by LocAI on this Mac, not in the browser`} actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
-        {error && <p className="tn-error" role="alert">{error}</p>}
-        {note && <p className="tai-fine" role="status">{note}</p>}
         <div className="tmem-row"><Field width="lg" aria-label="Search TIA memory" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} placeholder="Search what TIA remembers" />
           <Button disabled={!query.trim()} onClick={() => void search()}>Search</Button></div>
         {found && <p className="tai-fine">{found.ids.length} found by {found.basis === 'embedding' ? 'meaning' : 'keywords'}.</p>}
@@ -112,10 +132,10 @@ export function TaiMemoryPanel() {
         </ol>
         <div className="tmem-row"><Field width="lg" aria-label="Add a memory" value={draft} onChange={e => setDraft(e.target.value)} placeholder="Something TIA should remember" />
           <Button variant="primary" disabled={!draft.trim()} onClick={() => void act(async () => { await memoryPut({ text: draft, kind: 'fact', source: 'owner', sourceRefs: [] }); setDraft(''); }, 'Added. TIA keeps it until you delete it.')}>Add</Button></div>
-      </Surface>
+      </Surface></>}
 
-      <Disclosure title="Past conversations" hint={`${episodes.length} kept`} data-tai-episodes>
-        <p className="tai-fine">A short summary of each finished conversation, so TIA can answer "what did we decide last week?". Deleting one removes its summary for good; the conversation itself stays where it is.</p>
+      {tab === 'episodes' && <Surface data-tai-episodes>
+        <SurfaceHead title="Past conversations" help={`${episodes.length} kept · a short summary of each finished conversation, so TIA can answer "what did we decide last week?". Deleting one removes its summary for good; the conversation itself stays.`} />
         <ol className="tmem-list">
           {episodes.map(e => <li key={e.id} data-tai-episode={e.id}>
             <div className="tmem-item"><time className="tmem-date" dateTime={new Date(e.createdAt).toISOString()}>{new Date(e.createdAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</time><span className="tmem-text">{e.text}</span></div>
@@ -123,11 +143,11 @@ export function TaiMemoryPanel() {
           </li>)}
           {!episodes.length && <li><span>No past conversations kept yet.</span></li>}
         </ol>
-      </Disclosure>
+      </Surface>}
 
-      <Disclosure title="TIA learned" hint={`${log.length} recent`} data-tai-learned>
-        <p className="tai-fine">What TIA picked up, why she kept it, and when it fades. Things she noticed fade after 30 days unless they come up again; things you told her to remember never fade.</p>
-        <SettingRow label="Show" help="Filter by how sure TIA is." control={<Select label="Show" value={filter} options={FILTERS} onChange={v => setFilter(v)} data-tai-learned-filter />} />
+      {tab === 'learned' && <Surface data-tai-learned>
+        <SurfaceHead title="What she learned" help="What TIA picked up, why she kept it, and when it fades. Things she noticed fade after 30 days unless they come up again; things you told her to remember never fade." />
+        <ChipFilter label="Show" chips={FILTERS} value={filter} onChange={v => setFilter(v)} className="tmem-filter" />
         <ol className="tmem-list">{log.map(l => {
           const tier = tierLabel(l.tier, l.expiresAt);
           return <li key={l.id} data-tai-learned-entry={l.id} data-tier={l.tier ?? 'gone'}>
@@ -140,33 +160,41 @@ export function TaiMemoryPanel() {
           {!log.length && <li><span>{filter === 'all' ? 'Nothing learned yet.' : 'Nothing here for this filter.'}</span></li>}</ol>
         <ButtonRow><Button variant="danger" disabled={!pickedUpTotal || confirmForget} onClick={() => { setConfirmForget(true); void memoryPickedUpCounts().then(c => setPickedUp(c), () => undefined); }} data-tai-forget-noticed>Forget everything TIA picked up by herself</Button></ButtonRow>
         {confirmForget && (
-          <Surface level={2} role="alertdialog" aria-label="Confirm forgetting" data-tai-forget-confirm>
+          <div role="alertdialog" aria-label="Confirm forgetting" className="tai-activity-confirm" data-tai-forget-confirm>
             <p data-tai-forget-counts>{forgetLine(counts)}</p>
             <ButtonRow>
               <Button variant="danger" onClick={() => { setConfirmForget(false); void act(async () => { const r = await memoryForgetNoticed(); setNote(`Forgot ${plural(r.removed, 'thing', 'things')} TIA had picked up by herself.`); }); }} data-tai-forget-go>Forget them</Button>
               <Button variant="quiet" onClick={() => setConfirmForget(false)} data-tai-forget-cancel>Keep them</Button>
             </ButtonRow>
-          </Surface>
+          </div>
         )}
-      </Disclosure>
+      </Surface>}
 
-      <Disclosure title="Matching and storage" hint="How TIA finds what fits">
-        <SettingRow label="Match memories by" help={`${status.manifest.embedding?.backend === 'apple-nl' ? `Apple NaturalLanguage${model ? ` (${model})` : ''}` : status.manifest.embedding?.backend === 'keyword' ? 'Keywords only' : 'Browser embeddings'}${status.pending ? ` · ${status.pending} waiting to be indexed` : ''}. Every local TIA option recalls from this one memory.`}
-          control={<Select label="Match memories by" value={(status.manifest.embedding?.backend === 'apple-nl' ? 'apple-nl' : 'keyword') as 'apple-nl' | 'keyword'} width="lg"
-            options={[{ value: 'apple-nl', label: 'Apple NaturalLanguage (on this Mac)' }, { value: 'keyword', label: 'Keywords only' }]}
-            onChange={v => void act(() => memorySetBackend(v), 'Changed; memories are re-indexed.')} />} />
-        <SettingRow label="Let the memory probe age its own test memory" help="The probe makes one memory of its own fade early to prove fading works; it can never touch yours. Off: LocAI refuses, and that step is reported as not run."
-          control={<Toggle label="Let the memory probe age its own test memory" checked={status.probeAging !== false} data-tai-probe-aging
-            onChange={on => void act(() => memorySetProbeAging(on), on ? 'The memory probe may age its own test memory.' : 'LocAI now refuses to age a memory for the probe.')} />} />
-        <ButtonRow><Button onClick={() => void download()}>Export TIA memory</Button></ButtonRow>
-        <p className="tai-fine">Stored at {status.path}.</p>
-      </Disclosure>
+      {tab === 'habits' && <div data-tai-habits>
+        {!habits?.length ? <p className="tai-fine" data-tai-habits-empty>{habits === null ? 'The sleep pass is not reachable, so her habits can’t be read right now.' : HABITS_EMPTY}</p>
+          : <CardGrid>{habits.map(h => <Card key={h.id} data-tai-habit={h.id} title={h.text}
+              status={<span className="tai-chip" data-state={h.proven ? 'ready' : 'unknown'}>{h.proven ? 'Proven' : 'Watching'}</span>}
+              description={[h.reason, h.evidence?.conversations ? `From ${plural(h.evidence.conversations, 'conversation', 'conversations')}${h.evidence.turns ? `, ${plural(h.evidence.turns, 'turn', 'turns')}` : ''}` : null].filter(Boolean).join(' ')}
+              foot={`${h.at ? `Formed ${new Date(h.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ` : ''}${h.proven ? 'proven' : `watching: ${h.watch.seen} of ${h.watch.of} turns seen`}${h.seat ? ` · ${h.seat === 'deep' ? 'her deep answers' : 'her quick answers'}` : ''}`}>
+              <ButtonRow>
+                <Button size="sm" disabled={!h.changeId} onClick={() => habitAct(() => sleepUndo(h.changeId!), 'Undone. She won’t form that habit again.')} data-tai-habit-undo={h.id}>Undo</Button>
+                <Button size="sm" variant="danger" disabled={!h.changeId} onClick={() => habitAct(() => sleepHabitDelete(h.changeId!), 'Deleted. She may form it again if you steer her the same way.')} data-tai-habit-delete={h.id}>Delete</Button>
+              </ButtonRow>
+            </Card>)}</CardGrid>}
+      </div>}
 
-      <Disclosure title="Browser copy" hint="Read-only rollback view" data-memory-import>
-        <p className="tai-fine">{status.import ? `Imported ${status.import.imported} memor${status.import.imported === 1 ? 'y' : 'ies'} on ${new Date(status.import.at).toLocaleString()}.` : 'Not imported yet.'} The browser's copy is never changed by this; importing again adds only what is new and never brings back something you deleted.</p>
-        <ul className="tmem-list">{(browser ?? []).map(f => <li key={f.path}><div className="tmem-item"><span className="tmem-text">{f.path}</span><span className="tai-fine">{f.chars} characters</span></div></li>)}{browser && !browser.length && <li><span>No browser memory files to import.</span></li>}</ul>
-        <ButtonRow><Button disabled={!browser?.length} onClick={() => void act(async () => { const r = await importBrowserMemory(); setNote(`Imported ${r.imported} new, ${r.skipped} already present, from ${r.files} file(s).`); }, undefined)}>Import into TIA memory</Button></ButtonRow>
-      </Disclosure>
+      {tab === 'storage' && <CardGrid data-tai-memory-storage>
+        <Card title="Match memories by" description={`${status.manifest.embedding?.backend === 'apple-nl' ? `Apple NaturalLanguage${model ? ` (${model})` : ''}` : status.manifest.embedding?.backend === 'keyword' ? 'Keywords only' : 'Browser embeddings'}${status.pending ? ` · ${status.pending} waiting to be indexed` : ''}. Changing it re-indexes every memory on this Mac.`}>
+          <Segmented label="Match memories by" tabs={[{ id: 'apple-nl', label: 'Apple NaturalLanguage' }, { id: 'keyword', label: 'Keywords only' }]} value={(status.manifest.embedding?.backend === 'apple-nl' ? 'apple-nl' : 'keyword') as 'apple-nl' | 'keyword'}
+            onChange={v => void act(() => memorySetBackend(v), 'Changed; memories are re-indexed.')} />
+        </Card>
+        <Card title="Memory probe ageing" control={<Toggle label="Let the memory probe age its own test memory" checked={status.probeAging !== false} showState={false} data-tai-probe-aging
+            onChange={on => void act(() => memorySetProbeAging(on), on ? 'The memory probe may age its own test memory.' : 'LocAI now refuses to age a memory for the probe.')} />}
+          description="The probe makes one memory of its own fade early to prove fading works; it can never touch yours. Off: LocAI refuses, and that step is reported as not run." />
+        <Card title="Export" description="Everything TIA remembers, as one JSON file." foot={`Stored at ${status.path}.`}><ButtonRow><Button onClick={() => void download()}>Export TIA memory</Button></ButtonRow></Card>
+        <Card title="Browser copy" status={<span className="tai-chip is-passive">Retired</span>} data-memory-import
+          description={status.import ? `Imported ${status.import.imported} memor${status.import.imported === 1 ? 'y' : 'ies'} on ${new Date(status.import.at).toLocaleDateString()}. Its one-build rollback period is over; LocAI's own store on this Mac is the only memory.` : 'Its one-build rollback period is over; LocAI’s own store on this Mac is the only memory.'} />
+      </CardGrid>}
     </div>
   );
 }

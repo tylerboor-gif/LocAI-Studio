@@ -1,6 +1,6 @@
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { createContext, useContext, useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { Select } from './ui';
+import { Select, SettingLayout } from './ui';
 
 type Span = 4 | 6 | 8 | 12;
 type Arrangement = { order: string[]; spans: Record<string, Span> };
@@ -25,7 +25,8 @@ export function TaiWorkspaceFrame({ area, children, arrangeable = true }: { area
       <div className="tl-actions"><button type="button" className="btn btn-primary" onClick={() => { try { taiPrefSet(`locai.tai.workspace.${area}.v1`, JSON.stringify(layout)); setSaved(layout); setDraft(null); setNote('Layout saved for this workspace.'); } catch { setNote('This browser could not save the layout. Your preview is still here.'); } }}>Save layout</button><button type="button" className="btn btn-ghost" onClick={() => { setDraft(null); setNote('Layout changes cancelled.'); }}>Cancel</button><button type="button" className="btn btn-ghost" onClick={() => setDraft({ ...DEFAULT })}>Reset to default</button></div>
     </div>
     {note && <p className="tai-fine" role="status">{note}</p>}
-    <div className="tai-workspace-content">{children}</div>
+    {/* v6.8.8.3 corrective G2: on TIA's pages a setting's control sits beside its label (ui SettingLayout). */}
+    <div className="tai-workspace-content"><SettingLayout kind="beside">{children}</SettingLayout></div>
   </div></BoardContext.Provider>;
 }
 /** v6.8.6.4 Gate 5: a label beside its control (the frame's own settings), not a native select inside a label. */

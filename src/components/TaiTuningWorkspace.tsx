@@ -51,8 +51,9 @@ export function TaiTuningWorkspace({ session, tuningSession, today, memory, capa
   const area: TuningArea = requested && (requested === 'voice' || content[requested]) ? requested : content.today ? 'today' : 'voice';
   if (area === 'voice') return <TaiWorkspaceFrame key={area} area={area}><VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} voiceEngines={voiceEngines} voiceDelivery={voiceDelivery} onInterruptionPolicy={onInterruptionPolicy} /></TaiWorkspaceFrame>;
   const meta = AREAS.find(a => a.id === area)!;
+  // v6.8.8.3 corrective G2: "Customize" only where a page has panels to arrange (This Mac's senses, Abilities' automations).
   return (
-    <TaiWorkspaceFrame key={area} area={area} arrangeable={area !== 'desk-lab'}><section className="ttune" aria-label={meta.title} data-tai-tuning data-ttune-view={area}>
+    <TaiWorkspaceFrame key={area} area={area} arrangeable={area === 'native' || area === 'capabilities'}><section className="ttune" aria-label={meta.title} data-tai-tuning data-ttune-view={area}>
       <div className={`ttune-${area}`}>{content[area]}</div>
     </section></TaiWorkspaceFrame>
   );

@@ -10,7 +10,6 @@ import { noteUnheardCause } from '../utils/tai/telemetry/turnTimings';
 import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../utils/tai/floor/replySpeaking';
 import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
 import { nativeExecutionPresence, subscribeNativeExecution, stopNativeExecution } from '../utils/tai/hands/nativeExecution';
-import { TaiBoard } from './TaiWorkspaceFrame';
 import { TaiCapabilitiesWorkspace } from './TaiCapabilitiesWorkspace';
 import {taiSessionPresentation, replyInProgress} from './tai/sessionPresentation';
 /* ── TaiAppHost (v6.8.5.3 Gate A) — the one persistent TAI ─────────────────────────────────────────────────────────
@@ -797,11 +796,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={personaVoice() ?? effectiveVoiceFor(preferredMode)} onUse={chooseHerVoice} /></>}
         today={<TaiToday buildBrief={buildBriefNow} />}
         memory={<div className="tai-memory-page" data-tai-memory-page><TaiMemoryPanel /></div>}
-        capabilities={<TaiCapabilitiesWorkspace allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />} minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />} />}
-        activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiBoard id="activity" panels={[
-          { id: 'conversations', title: 'Conversations', span: 4, content: <TaiTranscriptHistory session={session} flush={recorder.flush} current={recorder.current} /> },
-          { id: 'actions', title: 'Activity', span: 8, content: <TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory} /> },
-        ]} /><TaiKeepSettings currentSessionId={session.sessionId} saveStatus={transcriptStatus} /></div>}
+        capabilities={<TaiCapabilitiesWorkspace allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />} minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />}
+          keep={<TaiKeepSettings currentSessionId={session.sessionId} saveStatus={transcriptStatus} />} />}
+        activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory}
+          conversations={<TaiTranscriptHistory session={session} flush={recorder.flush} current={recorder.current} />} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab />{<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><Disclosure lazy title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></Disclosure></section>}</>}
         deskLab={<DeskLab tai={deskTai} {...KEPT_OBJECT_SLOTS} />} />, facts.tuningEl)}

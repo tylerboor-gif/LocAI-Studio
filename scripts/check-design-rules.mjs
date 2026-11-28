@@ -74,13 +74,20 @@ export function tiaViolations(root = ROOT) {
   return out;
 }
 
+/* ── v6.8.8.3 corrective G2: no caret folds on TIA's pages (docs/DESIGN_RULES.md) ─────────────────────────────────────
+   Detail opens on demand in a popover, an inspector or a tab. A <Disclosure> or <details> on her pages is counted per file;
+   the count may only shrink (the allowlist's `tiaFolds`). Raw diagnostics behind an explicit "Diagnostics" view are the one
+   exception: a fold whose title or summary says "Diagnostics" is not counted. */
+export const FOLD = /<(?:Disclosure|details)\b/g;
+export const DIAGNOSTIC_FOLD = /<Disclosure\b[^>]*\btitle=(?:"[^"]*Diagnostic|\{[^}]*Diagnostic)|<details\b[^>]*>\s*<summary[^>]*>[^<]*Diagnostic/g;
+export const tiaFolds = (src) => Math.max(0, count(src, FOLD) - count(src, DIAGNOSTIC_FOLD));
 export function scan(root = ROOT) {
-  const files = { checkbox: {}, select: {}, inlineCard: {} };
+  const files = { checkbox: {}, select: {}, inlineCard: {}, tiaFolds: {} };
   for (const f of walk(join(root, 'src'), '.tsx')) {
     if (f.startsWith(UI_DIR)) continue;
     const src = stripComments(readFileSync(join(root, f), 'utf8'));
-    const c = count(src, CHECKBOX), s = count(src, SELECT), i = inlineCards(src);
-    if (c) files.checkbox[f] = c; if (s) files.select[f] = s; if (i) files.inlineCard[f] = i;
+    const c = count(src, CHECKBOX), s = count(src, SELECT), i = inlineCards(src), d = isTiaFile(f) ? tiaFolds(src) : 0;
+    if (c) files.checkbox[f] = c; if (s) files.select[f] = s; if (i) files.inlineCard[f] = i; if (d) files.tiaFolds[f] = d;
   }
   const classes = new Set();
   for (const f of walk(join(root, 'src'), '.css')) { if (f === BLOCKS_CSS) continue; for (const c of cardClasses(readFileSync(join(root, f), 'utf8'))) classes.add(c); }
@@ -89,8 +96,8 @@ export function scan(root = ROOT) {
 
 export function check(current, allowed) {
   const problems = [], shrinkable = [];
-  for (const kind of ['checkbox', 'select', 'inlineCard']) {
-    const what = { checkbox: 'raw checkbox (use <Toggle>)', select: 'native <select> (use <Select>)', inlineCard: 'inline card style (use <Surface>)' }[kind];
+  for (const kind of ['checkbox', 'select', 'inlineCard', 'tiaFolds']) {
+    const what = { checkbox: 'raw checkbox (use <Toggle>)', select: 'native <select> (use <Select>)', inlineCard: 'inline card style (use <Surface>)', tiaFolds: 'caret fold on TIA\'s pages (open detail in a popover, inspector or tab)' }[kind];
     for (const [f, n] of Object.entries(current[kind])) {
       const a = allowed[kind]?.[f] ?? 0;
       if (n > a) problems.push(`${f}: ${n} ${what}${a ? ` (allowed ${a} from before v6.8.6.4)` : ''}`);
@@ -106,8 +113,8 @@ export function check(current, allowed) {
 
 /** The allowlist rewritten down to what exists now (never up). */
 export function shrink(current, allowed) {
-  const out = { note: allowed.note, checkbox: {}, select: {}, inlineCard: {}, cardClasses: [] };
-  for (const kind of ['checkbox', 'select', 'inlineCard']) for (const [f, a] of Object.entries(allowed[kind] ?? {})) { const n = Math.min(a, current[kind][f] ?? 0); if (n) out[kind][f] = n; }
+  const out = { note: allowed.note, checkbox: {}, select: {}, inlineCard: {}, tiaFolds: {}, cardClasses: [] };
+  for (const kind of ['checkbox', 'select', 'inlineCard', 'tiaFolds']) for (const [f, a] of Object.entries(allowed[kind] ?? {})) { const n = Math.min(a, current[kind][f] ?? 0); if (n) out[kind][f] = n; }
   out.cardClasses = (allowed.cardClasses ?? []).filter(c => current.cardClasses.includes(c));
   return out;
 }
