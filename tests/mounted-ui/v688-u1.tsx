@@ -174,9 +174,9 @@ await provesAsync({ claim: 'v688.u1.said_in_automations', id: 'v688.u1.said_move
     assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'the main space: the Vision fold, once');
     await click(tab('Automations')); await settle();
     assert.ok(w.q('[data-tai-triggers]'), 'Automations is open'); assert.equal(w.q('[data-tai-vision-preferences]'), null, 'no second Vision fold under Automations');
-    await click(tab('Shelf')); await settle();
-    assert.equal(w.q('[data-tai-vision-preferences]'), null, 'nor under Shelf');
-    await click(tab('Discover capabilities')); await settle();
+    await click(tab('Files she can read')); await settle();
+    assert.equal(w.q('[data-tai-vision-preferences]'), null, 'nor under Files she can read');
+    await click(tab('What TIA can do')); await settle();
     assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'back on the main space: there it is');
   } finally { await w.unmount(); setDispatchInputsForTests(null); }
 });

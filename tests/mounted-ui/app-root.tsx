@@ -45,6 +45,8 @@ import { idbPut } from '../../src/utils/idb';
 import { MODEL_CATALOG_SOURCES, type CatalogSource } from '../../src/utils/hubRoster';
 import {learnAndIntegrate,packets,packetFor,PACKET_FIELDS, pendingDiscoveries, __reloadDiscoveriesForTests, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+import { requestTestLabView } from '../../src/utils/tai/hostBridge';
+import { requestLabView } from '../../src/utils/tai/insights/labNav';
 
 document.cookie = '';
 globalThis.fetch = async () => { throw new Error('No provider or network calls in app-root regression'); };
@@ -109,9 +111,9 @@ await provesAsync({claim:'roundtable.route_state',id:'v673.roundtable.legacy_rou
 });
 await provesAsync({claim:['roundtable.sacred_topbar','owner.08.11','owner.08.12'],id:'v673.roundtable.topbar_structure',evidence:['production-mount','production-behavior'],sourceRef:'App → StudioTopBar destination sequence and unchanged absolute search/ticket anchor geometry classes'},async()=>{
  const root=await mount(),bar=root.root.findByType(StudioTopBar);const tabs=bar.findByProps({className:'studio-dests'}).findAll(n=>n.type==='button').map(n=>n.props.title);
- assert.deepEqual(tabs.slice(0,6),['Provider-native image and video generation','Provider-native Chat and Code','Shared Projects and conversations','Compare configured providers','Collaborative tables and conversations','Multi-model jobs']);
- await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[5].props.onClick();await new Promise(r=>setTimeout(r,450));});assert.ok(root.root.findAllByType(HubWorkspace).length);
- await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[4].props.onClick();await new Promise(r=>setTimeout(r,450));});assert.ok(root.root.findAllByType(RoundtableWorkspace).length);assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');
+ assert.deepEqual(tabs.slice(0,7),['TIA: her companion, today, activity, memory, abilities and check-up','Provider-native image and video generation','Provider-native Chat and Code','Shared Projects and conversations','Compare configured providers','Collaborative tables and conversations','Multi-model jobs']);
+ await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[6].props.onClick();await new Promise(r=>setTimeout(r,450));});assert.ok(root.root.findAllByType(HubWorkspace).length);
+ await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[5].props.onClick();await new Promise(r=>setTimeout(r,450));});assert.ok(root.root.findAllByType(RoundtableWorkspace).length);assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');
  const region=bar.findByProps({className:'topbar-search-region'});assert.equal(region.children.length,1);const anchor=region.findByProps({className:'topbar-quick-anchor'});assert.equal(anchor.children.length,2);assert.equal((anchor.children[0] as TestRenderer.ReactTestInstance).props.className,'topbar-ticket-anchor');const tickets=anchor.findByProps({className:'topbar-ticket-anchor'});assert.equal(tickets.children.length,2);assert.equal((tickets.children[0] as TestRenderer.ReactTestInstance).type.name,'NewModelsIndicator');assert.equal((tickets.children[1] as TestRenderer.ReactTestInstance).type.name,'TicketPill');assert.equal((anchor.children[1] as TestRenderer.ReactTestInstance).type.name,'QuickAsk');assert.equal(bar.findAllByProps({className:'topbar-search-region'}).length,1);await close(root);
 });
 await provesAsync({claim:['owner.07.01','owner.07.02','owner.07.03','owner.07.04','owner.07.05','owner.07.06','owner.07.07','owner.07.08','owner.07.09'],id:'workspace.projects.parent_sidebar_live_store',evidence:['production-mount','production-behavior'],sourceRef:'App → ProjectWorkspace canonical Project store → StudioSidebar fixed parents/children → StudioPageHeader and local Home'},async()=>{
@@ -237,12 +239,12 @@ await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidenc
   localStorage.setItem('grok-studio-openai-key','fixture-only');
   globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){if(!String(input).startsWith('/launcher/'))posts++;throw new Error('No generation authorized');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-image-2',object:'model'},{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
   await idbPut('meta:radial-app-fixture',JSON.stringify({id:'radial-app-fixture',mode:'text-to-image',prompt:'App radial source',collections:[]}));await idbPut('out:radial-app-fixture',image);
-  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});
+  localStorage.setItem('test-lab:view:v1','tai-companion');sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});/* v6.8.8.3 Gate B: the saved Test Lab page opens TIA's Companion page */
   const text=(n:TestRenderer.ReactTestInstance|string):string=>typeof n==='string'?n:n.children.map(text).join('');
   const click=async(label:string)=>{const b=root!.root.findAll(n=>n.type==='button'&&text(n)===label)[0];assert.ok(b,label);await act(async()=>b.props.onClick());await act(async()=>{await new Promise(r=>setTimeout(r,35));});};
   assert.equal(root.root.findAll(n=>n.type==='button'&&text(n)==='Radial Send To').length,0,'graduated radial has no obsolete Lab tab');
   assert.ok(TEST_LAB_EXPERIMENTS.every(e=>e.id!=='radial-send-to'));
-  assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'hub-test-lab','no navigation to live Generate');assert.equal(posts,0);
+  assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'tia-companion','no navigation to live Generate');assert.equal(posts,0);
   await act(async()=>root!.root.findByType(StudioSidebar).props.onNavigate('gallery'));await act(async()=>{await new Promise(r=>setTimeout(r,100));});
   await act(async()=>root!.root.findByType(GalleryPage).props.onAttachToChat(image,'gpt',{model:'gpt-6.1-sol',prompt:'App radial source',sourceId:'radial-app-fixture'}));await act(async()=>{await new Promise(r=>setTimeout(r,100));});
   assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'gpt-chat');const chat=root.root.findByType(ChatPage);assert.equal(chat.props.config.model,'gpt-6.1-sol');assert.match(chat.props.input,/App radial source/);assert.ok(chat.findAll(n=>n.type==='img'&&n.props.src===image).length,'exact image present in real unsent composer');assert.equal(posts,0);
@@ -252,15 +254,15 @@ await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidenc
 
 await provesAsync({claim:['v682.surface_header.decision_lab.canonical','v682.surface_header.test_lab.canonical','v682.surface_header.about.canonical','v682.topbar.about.nav_pill','v682.workspace_shell.full_height','v682.workspace_shell.hub.full_height','v682.test_lab.layout.no_header_overlap'],id:'v682.app.canonical_headers_and_shell',evidence:'production-mount',sourceRef:'actual App → canonical page header slot → active KeepAlive mount → workspace/scroll root; no pixel-height claim'},async()=>{
  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub',space:'hub',welcome:false}));const root=await mount();
- try{for(const [page,surface] of [['hub','hub'],['hub-decision-lab','decision-lab'],['hub-test-lab','test-lab'],['about-locai','about']]){
+ try{for(const [page,surface,mountKey] of [['hub','hub','hub'],['hub-decision-lab','decision-lab','hub-decision-lab'],['tia-companion','test-lab','tia'],['about-locai','about','about-locai']]){/* v6.8.8.3 Gate B: TIA's pages share one mount, 'tia' */
    if(page==='about-locai'){const b=root.root.findByProps({'aria-label':'About LocAI'});assert.ok(b.props.className.includes('locai-pill'));await act(async()=>b.props.onClick());}
    else await act(async()=>root.root.findByType(StudioSidebar).props.onNavigate(page));
    await act(async()=>{await new Promise(r=>setTimeout(r,100));});
    assert.equal(root.root.findByProps({className:'app-shell'}).props['data-workspace'],'fill');
-   const mountNode=root.root.findByProps({'data-page-mount':page});assert.equal(mountNode.props['aria-hidden'],false);
+   const mountNode=root.root.findByProps({'data-page-mount':mountKey});assert.equal(mountNode.props['aria-hidden'],false);
    const workspace=mountNode.findByProps({'data-workspace-root':surface});assert.ok(workspace.findAll(n=>typeof n.type==='string'&&n.props['data-workspace-scroll']!==undefined).length || workspace.props['data-workspace-scroll']!==undefined);
    assert.equal(workspace.findAll(n=>typeof n.type==='string'&&['dl-header','tl-header','about-header'].includes(n.props.className)).length,0,'no duplicate body slab');
-   if(page!=='hub'){const nav=root.root.findByType(StudioPageHeader).findByProps({'data-page-header-nav':surface});/* v6.8.3 (owner-approved): the Composer tab merged into TAI, so Test Lab's nav is exactly its visible experiments. */ assert.ok(nav.findAll(n=>n.type==='button').length>=(surface==='test-lab'?TEST_LAB_EXPERIMENTS.length:3));assert.equal(workspace.findAll(n=>typeof n.type==='string'&&n.props['data-page-header-nav']).length,0,'nav belongs to header, not page body');}
+   if(page!=='hub'){const nav=root.root.findByType(StudioPageHeader).findByProps({'data-page-header-nav':surface});/* v6.8.3 (owner-approved): the Composer tab merged into TAI, so Test Lab's nav is exactly its visible experiments. */ assert.ok(nav.findAll(n=>n.type==='button').length>=(surface==='test-lab'?0:3));if(surface==='test-lab')assert.equal(nav.props.role,undefined,'her pages have no tab row: the sidebar is her navigation');assert.equal(workspace.findAll(n=>typeof n.type==='string'&&n.props['data-page-header-nav']).length,0,'nav belongs to header, not page body');}
  } }finally{await close(root);}
 });
 
@@ -307,7 +309,7 @@ await provesAsync({claim:undefined as never,id:'v6835.image.app_real_unsent_atta
  const source={uri,name:'actual.png',type:'image/png',origin:'local-file',bytes:68};
  const settle=async(ms=20)=>act(async()=>{await new Promise(r=>setTimeout(r,ms));});
  let posts=0;const prior=globalThis.fetch;globalThis.fetch=async(input,init)=>{if((init?.method??'GET')!=='GET'){if(!String(input).startsWith('/launcher/'))posts++;throw new Error('No send authorized');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol'},{id:'gpt-image-2'}]}));throw new Error('Network blocked');};
- localStorage.setItem('grok-studio-openai-key','fixture-only');sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));
+ localStorage.setItem('grok-studio-openai-key','fixture-only');localStorage.setItem('test-lab:view:v1','tai-companion');sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));
  let root!:TestRenderer.ReactTestRenderer;
  try{
   await act(async()=>{root=TestRenderer.create(<App/>);});await settle(150);
@@ -319,6 +321,36 @@ await provesAsync({claim:undefined as never,id:'v6835.image.app_real_unsent_atta
   await settle(450);await act(async()=>root.unmount());await settle(40);
   await act(async()=>{root=TestRenderer.create(<App/>);});await settle(150);chat=root.root.findByType(ChatPage);assert.ok(chat.findAll(n=>n.type==='img'&&n.props.src===uri).length,'unsent attachment recovered after remount');assert.equal(posts,0);
  }finally{if(root)await act(async()=>root.unmount());globalThis.fetch=prior;localStorage.removeItem('grok-studio-openai-key');}
+});
+
+await provesAsync({claim:undefined as never,id:'v6883.b.app_saved_and_retired_pages_redirect',evidence:['production-mount','production-callsite'],sourceRef:'App retiredLabNavigation / navigate(hub-test-lab) / subscribeTestLabRequests / subscribeLabView'},async()=>{
+ const pageOf=(r:Root)=>r.root.findByProps({className:'app-shell'}).props['data-page'];
+ const settle=async(ms=80)=>act(async()=>{await new Promise(r=>setTimeout(r,ms));});
+ const start=(page:string)=>sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page,space:'hub',welcome:false}));
+ const fresh=()=>{localStorage.clear();sessionStorage.clear();};
+ try{
+  // a saved Test Lab page opens the page for the saved view key (retired ids included)
+  for(const [saved,page] of [['tai-today','tia-today'],['tai-allowed','tia-abilities'],['tai-native','tia-mac'],['tai-tuning','tia-voice'],['tai-memory','tia-memory']] as const){
+   fresh();localStorage.setItem('test-lab:view:v1',saved);start('hub-test-lab');
+   const r=await mount();await settle();try{assert.equal(pageOf(r),page,`saved hub-test-lab with ${saved} -> ${page}`);}finally{await close(r);}
+  }
+  // a saved Decision Lab page on TIA's models opens Check-up; one on the Governor stays
+  fresh();start('hub-decision-lab');
+  let r=await mount();await settle();try{assert.equal(pageOf(r),'tia-checkup',"saved Decision Lab on TIA's models -> Check-up");}finally{await close(r);}
+  fresh();localStorage.setItem('locai:decision-lab:view:v1',JSON.stringify({lens:'governor',tab:'overview'}));start('hub-decision-lab');
+  r=await mount();await settle();try{assert.equal(pageOf(r),'hub-decision-lab','the Governor stays in the Decision Lab');}finally{await close(r);}
+  // the retired Hub page, and requests made from other pages
+  fresh();start('hub-bench');r=await mount();
+  try{
+   const side=()=>r.root.findByType(StudioSidebar);const away=async()=>{await act(async()=>side().props.onNavigate('hub-bench'));await settle(60);};
+   localStorage.setItem('test-lab:view:v1','tai-activity');await act(async()=>side().props.onNavigate('hub-test-lab'));await settle();
+   assert.equal(pageOf(r),'tia-activity','navigating to the retired Test Lab page opens her last page');
+   await away();await act(async()=>requestTestLabView('tai-allowed'));await settle();assert.equal(pageOf(r),'tia-abilities','a request for "What TIA may do without asking" opens Abilities');
+   await away();await act(async()=>requestLabView('skills'));await settle();assert.equal(pageOf(r),'tia-checkup','a request for one of her model tabs opens Check-up');
+   await away();await act(async()=>requestLabView('governor'));await settle();assert.equal(pageOf(r),'hub-decision-lab','a Governor request opens the Decision Lab');
+   await away();await act(async()=>requestTestLabView('tai-diagnostics'));await settle();assert.equal(pageOf(r),'tia-checkup','the retired diagnostics id opens Check-up');
+  }finally{await close(r);}
+ }finally{fresh();}
 });
 
 finishEvidenceSuite('Application root and permanent Roundtable shell composition');

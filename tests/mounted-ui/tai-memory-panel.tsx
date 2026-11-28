@@ -50,6 +50,19 @@ try {
     assert.equal(await readMemory(SHARED_MEMORY_FILE), browserBefore, 'the browser copy stays as it was');
     await act(async () => r.unmount());
   });
+  await provesAsync({ claim: ['v685.memory_learned'], id: 'v6883.b.memory_page_shows_her_note_to_herself_first', evidence: ['production-mount'], sourceRef: 'TaiMemoryPanel (TIA › Memory): TaiHandoverNote is the first block, before the memory list' }, async () => {
+    let r!: TestRenderer.ReactTestRenderer;
+    await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
+    await until(() => r.root.findAll(n => n.props['data-memory-list']).length === 1, 'panel read');
+    const panel = r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-memory'] !== undefined)[0]!;
+    const blocks = panel.children.filter((c): c is TestRenderer.ReactTestInstance => typeof c !== 'string');
+    assert.ok(blocks.length >= 2, 'the page has more than one block');
+    assert.ok(blocks[0]!.findAll(n => n.props['data-tai-handover'] !== undefined).length > 0, 'her note to herself is the first block');
+    assert.equal(blocks[0]!.findAll(n => n.props['data-memory-list'] !== undefined).length, 0, 'and it is not the memory list');
+    const index = (pred: (n: TestRenderer.ReactTestInstance) => boolean) => blocks.findIndex(b => pred(b) || b.findAll(pred).length > 0);
+    assert.ok(index(n => n.props['data-tai-handover'] !== undefined) < index(n => n.props['data-memory-list'] !== undefined), 'the note comes before the list');
+    await act(async () => r.unmount());
+  });
 } finally { setNativeTransportForTests(null); setMemoryTransportForTests(null); await tai.native.shutdown(); tai.shutdown(); await new Promise<void>(r => server.close(() => r())); }
 
 finishEvidenceSuite('v6.8.5 M7 TAI memory panel, mounted');

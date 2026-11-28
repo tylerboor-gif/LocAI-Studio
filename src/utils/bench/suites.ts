@@ -347,6 +347,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6882-gate-c.ts',            // v6.8.8.2 Gate C: a late decision waited for, today's date everywhere, host text never history, bracketed asides caught, promises recorded not rewritten
   'tests/live-session/v6883-g0-diagnostics.ts',   // v6.8.8.3 Gate 0 (G0.3) page side: Activity retry failure codes, the activity-pending row (counts and codes only), cut-off facts (first cut-off kept)
   'tests/live-session/v6883-gate-a.ts',           // v6.8.8.3 Gate A page side: an Activity record the store refuses as invalid is set aside after three tries (network faults keep retrying), a saved provider home page opens that provider's chat
+  'tests/mounted-ui/v6883-gate-b.tsx',            // v6.8.8.3 Gate B: the top-bar chip says the private cloud's quota in words and follows it; a header with no tabs is not a tablist
+  'tests/live-session/v6883-gate-c.ts',           // v6.8.8.3 Gate C page side: who answered a reply and a conversation (apple, deep seat by deepBrain, cloud, source fallbacks), titles from a summary, the history index keeps a title and fills in brains
+  'tests/mounted-ui/v6883-gate-c.tsx',            // v6.8.8.3 Gate C mounted: reads carry no outcome chip, the day timeline pages seven days, chips only for what is there, Conversation rows (title, brains, Export, Delete), What TIA keeps
   'tests/live-session/v6882-verify-fixes.ts',      // v6.8.8.2 verification fixes R1–R7 (looks with Qwen stopped, Ask TIA, camera reader, offer answers, late join, bridge)
   'tests/live-session/v6882-gate-d-learn.ts',      // v6.8.8.2 Gate D (D4–D7) page side: recall and note fit, lessons in the decision, deep pin, learned-change wording
   'tests/live-session/v6882-gate-e-ask.ts',        // v6.8.8.2 Gate E (E2–E4) ask side: router v6 save, what's waiting opens the popover and says the label, Save this (typed read, governed dispatch, never "Saved" unless it ran), conversation as Markdown

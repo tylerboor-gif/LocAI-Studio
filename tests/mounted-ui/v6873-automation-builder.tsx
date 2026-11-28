@@ -14,6 +14,7 @@ import { setTriggersTransportForTests, runTriggerNow, nextTriggerRun, postTrigge
 import { TaiTriggersPanel, TaiTriggerSaid } from '../../src/components/TaiTriggersPanel';
 import { TaiSayingNow } from '../../src/components/TaiSayingNow';
 import { sayAloud, resetSayForTests } from '../../src/utils/tai/triggers/sayAloud';
+import { setStandingTransportForTests } from '../../src/utils/tai/standing/client';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, HTMLInputElement: domWindow.HTMLInputElement });
@@ -130,6 +131,35 @@ await provesAsync({ ...C, id: 'v6873.d4.saying_banner_with_stop_on_every_page', 
   await act(async () => { await settle(); });
   assert.equal(h.querySelector('[data-tai-saying]'), null, 'gone once stopped');
   await act(async () => r.unmount()); h.remove(); resetSayForTests();
+});
+
+await provesAsync({ ...C, id: 'v6883.c.editor_copies_the_standing_quiet_hours_when_its_switch_is_turned_on', sourceRef: 'AutomationEditor (no quiet-time fields; standingPrefsGet → quietHours copied) — v6.8.8.3 Gate C D2' }, async () => {
+  const quietCases: Array<{ quiet: { start: string; end: string } | null; copied: { start: string; end: string }; note: RegExp }> = [
+    { quiet: { start: '23:15', end: '06:45' }, copied: { start: '23:15', end: '06:45' }, note: /^Uses your quiet hours, 23:15 to 06:45\. Change them in Abilities\.$/ },
+    { quiet: null, copied: { start: '22:00', end: '07:00' }, note: /^Your quiet hours are off in Abilities, so this uses 22:00 to 07:00\.$/ },
+  ];
+  for (const c of quietCases) {
+    setStandingTransportForTests((async (url: string) => ({ ok: true, status: 200, json: async () => (String(url).endsWith('prefs') ? { seeApps: true, speakUp: 'important', quietHours: c.quiet, idleWork: true } : {}) }) as Response) as typeof fetch);
+    const h = document.createElement('div'); document.body.append(h); const r = createRoot(h);
+    const sentBefore = saves.length;
+    try {
+      await act(async () => { r.render(<TaiTriggersPanel />); await settle(); await settle(); });
+      await click(button('New automation', h));
+      const f = h.querySelector('[data-trigger-form]')!, sec = (n: string) => f.querySelector(`[data-trigger-section="${n}"]`)!;
+      assert.equal(f.querySelector('[aria-label="Quiet from"], [aria-label="Quiet until"]'), null, 'the editor has no quiet-time fields of its own');
+      assert.equal(f.querySelector('[data-trigger-quiet-note]'), null, 'no note while the switch is off');
+      await click(sec('if').querySelector('[role="switch"][aria-label="Not during my quiet time"]'));
+      assert.match(f.querySelector('[data-trigger-quiet-note]')!.textContent ?? '', c.note);
+      assert.equal(f.querySelector('[aria-label="Quiet from"], [aria-label="Quiet until"]'), null, 'and still no fields to edit');
+      for (const d of [2, 4]) await click(sec('when').querySelector(`[data-day="${d}"]`));
+      await typeInto(sec('do').querySelector('[data-trigger-say]'), 'Quiet case');
+      await typeInto(sec('when').querySelector('input[type="time"]'), '09:30');
+      await act(async () => { f.dispatchEvent(new domWindow.Event('submit', { bubbles: true, cancelable: true })); await settle(); await settle(); });
+      assert.equal(saves.length, sentBefore + 1, 'saved once');
+      assert.deepEqual(saves.at(-1).quietHours, c.copied, c.quiet ? 'the standing quiet hours were copied into the automation' : 'with no standing quiet hours the old default applies');
+    } finally { await act(async () => r.unmount()); h.remove(); }
+  }
+  setStandingTransportForTests(null);
 });
 
 setTriggersTransportForTests(null);

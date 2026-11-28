@@ -265,10 +265,11 @@ await provesAsync({ ...C, id: 'v68711.activity_read_step_resolves', evidence: ['
       inputs: 'text', verification: { spec: 'notes.read · text-match', channel: 'independent' }, duplicateKey: null, undo: null, evidence: null, money: null, globalLedgerRefs: [] });
     await act(async () => root.render(<TaiActivityLedger />)); await settle(100);
     const chip = (id: string) => el.querySelector(`[data-tai-activity-entry="${id}"] [data-tai-activity-outcome]`)?.textContent;
-    assert.equal(chip(opened!), 'Verified', 'a Read step with LocAI\'s own frame resolves at once');
-    assert.notEqual(chip(opened!), 'Checking…');
+    // v6.8.8.3 Gate C: a read that ran carries no outcome chip at all (neither Checking… nor Verified); the record itself still resolved at once.
+    assert.equal(chip(opened!), undefined, 'a Read step shows no outcome chip');
     await act(async () => (el.querySelector(`[data-tai-activity-entry="${opened}"] .tai-activity-summary`) as HTMLButtonElement).click());
-    assert.match(el.querySelector(`[data-tai-activity-detail="${opened}"]`)!.textContent!, /LocAI captured the page itself \(frame frame-00aa11bb22cc33dd\)/, 'the reason names LocAI\'s frame, not TAI\'s words');
+    const readDetail = el.querySelector(`[data-tai-activity-detail="${opened}"]`)!.textContent!;
+    assert.match(readDetail, /evidence frame-00aa11bb22cc33dd/, 'the detail still names LocAI\'s own frame as the evidence'); assert.doesNotMatch(readDetail, /Unverified · no verifier/);
     assert.equal(chip(waiting.id), 'Checking…', 'a fresh check is still Checking…');
     // Two minutes later with nothing written, it is no longer "Checking…".
     Date.now = () => realNow() + 2 * 60_000 + 1000;
@@ -277,7 +278,7 @@ await provesAsync({ ...C, id: 'v68711.activity_read_step_resolves', evidence: ['
     assert.equal(chip(waiting.id), 'Uncertain · check it', 'no outcome stays Checking… past the deadline');
     await act(async () => (el.querySelector(`[data-tai-activity-entry="${waiting.id}"] .tai-activity-summary`) as HTMLButtonElement).click());
     assert.match(el.querySelector(`[data-tai-activity-detail="${waiting.id}"]`)!.textContent!, /No outcome was recorded within two minutes\./);
-    assert.equal(chip(opened!), 'Verified');
+    assert.equal(chip(opened!), undefined, 'and still none after the deadline: a read is never Uncertain');
   } finally { Date.now = realNow; await act(async () => root.unmount()); setActivityTransportForTests(null); services.shutdown(); await services.tai?.native.shutdown(); await new Promise<void>(r => server.close(() => r())); }
 });
 

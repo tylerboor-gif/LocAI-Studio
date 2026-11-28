@@ -101,9 +101,9 @@ await provesAsync({ claim: ['v6851.saved_appearance'], id: 'v6851.e.tuning_appea
     // v6.8.6.3 Gate C (R-14): saved appearances moved from TAI Tuning → Appearance into the TAI Companion's graphics fold.
     // The file view is not mounted (and reads nothing) until the owner opens "Saved appearance".
     assert.equal(host.querySelector('[data-tai-appearance-panel]'), null, 'closed fold: nothing read');
-    const fold = host.querySelector('[data-taui-visual-controls] [data-tai-saved-appearance]') as HTMLDetailsElement;
+    const fold = host.querySelector('[data-taui-visual-controls] [data-tai-saved-appearance]') as HTMLElement;   // v6.8.8.3 Gate C: a shared Disclosure (a button and a region), not a <details>
     assert.ok(fold, 'Saved appearance sits in the left pane\'s Visualization & advanced graphics');
-    await act(async () => { fold.open = true; fold.dispatchEvent(new (fold.ownerDocument.defaultView!.Event)('toggle')); }); await settle(200);
+    await act(async () => (fold.querySelector('.ui-disclosure-button') as HTMLButtonElement).click()); await settle(200);
     const panel = host.querySelector('[data-tai-appearance-panel]')!;
     assert.match(panel.querySelector('[data-appearance-file]')!.textContent!, /^Saved /);
     assert.equal(panel.querySelector('[data-appearance-copy]')!.getAttribute('data-appearance-copy'), 'copy', 'the copy was brought up to date');

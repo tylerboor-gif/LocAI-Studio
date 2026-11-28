@@ -100,10 +100,11 @@ await provesAsync({claim:undefined as never,id:'v6854.c.real_session_emergency_s
   assert.equal(emergency.defaultPrevented,true);assert.equal(taiStartAction().live,false,'keyboard emergency route ends the actual same controller session');
   assert.equal((host.querySelector('#tl-command') as HTMLTextAreaElement).value,'Keep this draft through emergency Stop');
   // v6.8.7.2 D9 (rewrite): rehearsal sessions live in TAI Voice, in their own fold.
-  await click('[data-tl-experiment=tai-voice]');
+  // v6.8.8.3 Gate B: her pages are the app's routes (no header tabs); the app hands TestLab the view.
+  await act(async()=>root.render(<><BannerSlot/><TestLab view="tai-voice" onNavigate={async()=>{}}/></>));await settle();await settle();
   await click('[data-ttune-fixtures] .ui-disclosure-button');
   const diagnostics=host.querySelector('[data-tai-rehearsal]');assert.ok(diagnostics,'unique reaction previews are retained in Rehearsal sessions');
-  assert.equal(diagnostics.querySelectorAll('button').length,6);
+  assert.equal(diagnostics.querySelectorAll('button').length,7,'the fold\'s own button and the six previews (v6.8.8.3 Gate C: a shared Disclosure, not a <details>)');
   const deliberate=[...diagnostics.querySelectorAll('button')].find(b=>b.textContent==='Deliberate')!;
   await act(async()=>deliberate.click());await settle();
   assert.match(host.querySelector('[data-reaction-source=rehearsal]')?.textContent??'',/Rehearsal: audition deliberating/,'preview remains labelled and logged');

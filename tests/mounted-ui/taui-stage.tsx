@@ -14,6 +14,7 @@ import { COMMANDS, type NavigationPlan } from "../../src/utils/testLab/commands"
 import { fixtureTransportsEnabled, setFixtureTransports } from "../../src/utils/tai/voicePrefs";
 import { provesAsync, finishEvidenceSuite } from "../support/evidence";
 import { publishExecution, clearExecution } from "../../src/utils/tai/hands/events";
+import { idbGetStrict, idbPutStrict } from "../../src/utils/idb";
 /* Gate E: one context-aware Start action lives in the composer mic; tests must exercise that published action. */
 const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['aria-disabled'] === true;
 const composerStart = () => r.root.findAll(n => n.props?.['data-composer-primary'] !== undefined && n.props?.['data-composer-action'] === 'start')[0];
@@ -43,7 +44,9 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.equal(r.root.findAll((n) => n.props?.className === "pane-glass tl-experiments").length, 0, "no boxed details aside competing with TAI");
   const panel = r.root.find((n) => n.props?.className === "tai-panel" && n.props["data-taui"] !== undefined);
   const ctx = panel.find((n) => n.props?.["aria-label"] === "About this experiment");
-  assert.match(txt(ctx), /home-screen prototype/i); assert.match(txt(ctx), /Lifecycle/, "the experiment's lifecycle fact stays"); assert.match(txt(ctx), /not model internals/, "honesty note stays with the experiment context");
+  /* v6.8.8.3 Gate B: TIA is not an experiment any more. Her context column names her page; the lifecycle fact and the "home-screen prototype" eyebrow are gone. */
+  assert.match(txt(ctx), /TIA Companion/); assert.match(txt(ctx), /Talk or type to TIA/); assert.match(txt(ctx), /Nothing sends, spends or acts on its own/);
+  assert.doesNotMatch(txt(ctx), /experiment|Lifecycle|prototype/i, "no experiment wording on TIA's page");
   const centre = panel.find((n) => n.props?.className === "taui-center");
   assert.doesNotMatch(txt(centre), /Good (morning|afternoon|evening|night)/, 'the floating greeting moved to the canonical header');
   const greeting = r.root.find(n => n.type === 'div' && n.props['data-test-lab-greeting'] !== undefined);
@@ -88,12 +91,19 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.ok(one("data-tl-immersive"));
   assert.equal(r.root.findAll(n => n.props?.id === "tl-command").length, 1);
   assert.equal(nav.length, 0);
-  // The surviving archive/restore lifecycle still exercises the boxed layout.
-  await act(async () => r.root.findAllByType('button').find(n => txt(n) === 'Archive')!.props.onClick()); await settle(40);
-  assert.equal(all("data-tl-immersive").length, 0);
-  assert.equal(r.root.findAll(n => n.props?.className === "pane-glass tl-experiments").length, 1);
-  await act(async () => r.root.findAllByType('button').find(n => txt(n) === 'Restore experiment')!.props.onClick()); await settle(40);
-  assert.ok(one("data-tl-immersive")); assert.equal(foreign, 0);
+  // v6.8.8.3 Gate B: the experiment lifecycle is out of the UI, and an archived tai-companion record no longer switches TIA off
+  // (nothing in the UI could switch her back on). The saved record stays exactly as it was.
+  await act(async () => r.unmount());
+  const archived = JSON.stringify([{ id: "tai-companion", status: "archived", note: "kept", updatedAt: 1, priorStatus: "experiment" }]);
+  await idbPutStrict("test-lab:experiments:v1", archived);
+  await act(async () => { r = TestRenderer.create(<><BannerSlot /><TestLab onNavigate={async p => { nav.push(p); }} /></>); }); await settle(80);
+  assert.ok(one("data-tl-immersive"), "an archived record leaves TIA's stage in place");
+  assert.equal(r.root.findAllByType(TaiCompanion).length, 1, "TIA is mounted");
+  assert.equal(r.root.findAll(n => n.props?.id === "tl-command").length, 1, "and her composer is there");
+  assert.equal(r.root.findAll(n => n.props?.className === "pane-glass tl-experiments").length, 0);
+  assert.equal(r.root.findAllByType('button').filter(n => /^(Archive|Restore experiment|Promote)/.test(txt(n))).length, 0, "no lifecycle buttons");
+  assert.equal(await idbGetStrict("test-lab:experiments:v1"), archived, "the saved record is untouched");
+  assert.equal(foreign, 0);
   await act(async () => r.unmount());
 
   // The Destinations menu is a real DOM portal; exercise it with the same DOM root used by the browser.
@@ -183,10 +193,10 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   assert.match(txt(one("data-tai-start-why")), /Approve the selected provider session above to enable Start/);
   const row = r.root.find((n) => typeof n.props?.className === "string" && n.props.className.startsWith("taui-consent-row"));
   assert.match(txt(row), /Approve one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base · tools off/);
-  await act(async () => one("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(5);
+  await act(async () => one("data-tai-consent").props.onClick()); await settle(5);
   assert.equal(startBlocked(composerStart().props), false, "explicit approval enables the canonical composer Start action");
   await act(async () => r.root.findAll((n) => typeof n.type === "string" && n.props["data-tai-cap"] === 5)[0].props.onClick()); await settle(5);
-  assert.equal(one("data-tai-consent").props.checked, false, "changing the limit is not consent; approval clears");
+  assert.equal(one("data-tai-consent").props['aria-checked'], false, "changing the limit is not consent; approval clears");
   assert.equal(startBlocked(one("data-tai-session", "start").props), true);
   // Voice: inspect the selected Apple transport; unrelated voice menus do not crowd another mode.
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);

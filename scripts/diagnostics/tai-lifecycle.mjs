@@ -24,7 +24,7 @@ try{
    (0,eval)(snippet);
    // Real React commits counted without retaining fibers or their state/content.
    window.__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,inject:()=>1,onCommitFiberRoot(){window.__locaiTaiTiming.record('react-root-commit');},onCommitFiberUnmount(){}};
-   sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'xai',welcome:false}));localStorage.setItem('locai-rail-pinned','1');
+   /* v6.8.8.3 Gate B: the saved Test Lab page opens the Companion page for the saved view. */localStorage.setItem('test-lab:view:v1','tai-companion');sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'tia-companion',space:'hub',welcome:false}));localStorage.setItem('locai-rail-pinned','1');
    window.__taiRcaAdapter=(original,mode)=>{
     const trace=window.__locaiTaiTiming;trace.record('adapter-create');let ctx=null,disposed=false;
     const emit=(type,fields={})=>{trace.record('adapter-'+type);ctx?.sink.emit({type,at:Date.now(),...fields});};

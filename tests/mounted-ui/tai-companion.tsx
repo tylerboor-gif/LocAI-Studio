@@ -169,29 +169,30 @@ await provesAsync({ claim: ['plan.35.18','v682.tai.controls.observable'], id: "v
 });
 
 // ── The mounted mode machine ────────────────────────────────────────────────
-const mount = async (props: { active: boolean; selected: boolean }, gl = stubRenderer()) => {
+const mount = async (props: { active: boolean; selected: boolean }, gl = stubRenderer(), onOpenCompanion?: () => void) => {
   await cleanup();
   const el = document.createElement("div"); document.body.append(el);
   const root = createRoot(el); mounted.push({ root, el });
-  const render = async (p: { active: boolean; selected: boolean }) => { await act(async () => root.render(<TaiCompanion {...p} webgl createRenderer={gl.make} />)); await settle(); };
+  const render = async (p: { active: boolean; selected: boolean }) => { await act(async () => root.render(<TaiCompanion {...p} webgl createRenderer={gl.make} onOpenCompanion={onOpenCompanion} />)); await settle(); };
   await render(props);
   return { el, root, gl, render };
 };
 const q = (s: string) => document.querySelector(s) as HTMLElement | null;
 const press = async (action: string) => { const b = q(`[data-tai-action="${action}"]`); assert.ok(b, `control ${action}`); await act(async () => b!.click()); await settle(); };
 
-await provesAsync({ claim: 'plan.35.18', id: "v681.tai.modes_single_canvas", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion full → expanded → Escape → minimized → restore → close → wake; one host, one scene" }, async () => {
+await provesAsync({ claim: 'plan.35.18', id: "v681.tai.modes_single_canvas", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion full → minimized → restore → close → wake; one host, one scene; no expanded overlay (v6.8.8.3 Gate B)" }, async () => {
   __resetTaiSessionForTests(); __resetTestLabEventsForTests();
   const m = await mount({ active: true, selected: true });
   const host = q(".tai-host")!;
   assert.ok(host && q(".tai-slot")!.contains(host), "full: the visualization lives in the experiment panel");
   const canvas = host.querySelector("canvas")!;
   assert.ok(canvas);
-  await press("expand");
-  assert.ok(q(".tai-overlay-frame")!.contains(host), "expanded: the SAME host moved into the overlay");
-  assert.equal(host.querySelector("canvas"), canvas, "same canvas — no remount, no new WebGL context");
+  // v6.8.8.3 Gate B: the expanded overlay is retired. There is no Expand control, no overlay, and Escape changes nothing.
+  assert.equal(q('[data-tai-action="expand"]'), null, "no Expand button");
+  assert.equal(q(".tai-overlay"), null, "no overlay");
   await act(async () => { window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })); }); await settle();
-  assert.ok(q(".tai-slot")!.contains(host), "Escape returns an expanded TAI to the panel");
+  assert.ok(q(".tai-slot")!.contains(host), "Escape leaves the panel as it was");
+  assert.equal(host.querySelector("canvas"), canvas, "same canvas — no remount, no new WebGL context");
   await press("minimize");
   assert.ok(q(".tai-dock-orb")!.contains(host), "minimized: docked in the corner");
   assert.ok(q("[data-tai-dock]"), "dock rendered");
@@ -211,15 +212,21 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.modes_single_canvas", evi
 
 await provesAsync({ claim: 'plan.35.18', id: "v681.tai.containment_and_pause", evidence: ["production-mount", "production-behavior"], sourceRef: "TaiCompanion active/selected props; visibilitychange; leaving the experiment docks" }, async () => {
   __resetTaiSessionForTests();
-  const m = await mount({ active: true, selected: true });
+  let opened = 0;
+  const m = await mount({ active: true, selected: true }, stubRenderer(), () => { opened++; });
   const host = q(".tai-host")!;
   await m.render({ active: true, selected: false });
   assert.ok(q(".tai-dock-orb")!.contains(host), "leaving the experiment while full docks TAI instead of dropping it");
   assert.equal(q(".tai-panel"), null, "no panel outside its experiment");
+  // v6.8.8.3 Gate B: Mini's restore, with the Companion page not showing, asks the host to open that page. No overlay.
   await press("restore");
-  assert.ok(q(".tai-overlay-frame")!.contains(host), "restore with no panel on screen expands");
-  await act(async () => { window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })); }); await settle();
-  assert.ok(q(".tai-dock-orb")!.contains(host), "Escape with no panel returns to the dock");
+  assert.equal(opened, 1, "Mini's restore opens the Companion page");
+  assert.equal(q(".tai-overlay"), null, "and nothing expands over the workspace"); assert.equal(q(".tai-overlay-frame"), null);
+  assert.ok(q(".tai-dock-orb")!.contains(host), "she stays docked until the page shows");
+  await m.render({ active: true, selected: true });
+  assert.ok(q(".tai-slot")!.contains(host), "when the Companion page shows she is back on her stage");
+  await m.render({ active: true, selected: false });
+  assert.ok(q(".tai-dock-orb")!.contains(host));
   const before = m.gl.calls.render; await settle(60);
   assert.ok(m.gl.calls.render > before, "docked orb keeps rendering while Test Lab is active");
   // Test Lab not the active page: nothing visible anywhere, loop paused.
@@ -276,7 +283,8 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.fallback_and_accessibilit
   assert.equal(host.getAttribute("role"), "application"); assert.equal(host.getAttribute("tabindex"), "0");
   assert.match(host.getAttribute("aria-label")!, /not model internals/);
   host.dispatchEvent(key("keydown", { key: "ArrowLeft", bubbles: true }));
-  for (const a of ["expand", "minimize", "close"]) assert.ok(q(`[data-tai-action="${a}"]`)?.tagName === "BUTTON", `${a} is a real keyboard-reachable button`);
+  for (const a of ["minimize", "close"]) assert.ok(q(`[data-tai-action="${a}"]`)?.tagName === "BUTTON", `${a} is a real keyboard-reachable button`);
+  assert.equal(q('[data-tai-action="expand"]'), null, "v6.8.8.3 Gate B: Expand is retired");
   const calm = q('[role="switch"][aria-label^="Calm motion:"]') as HTMLButtonElement;
   assert.ok(calm && calm.getAttribute("role") === "switch" && !calm.hasAttribute("disabled"), "Calm motion is an owner control (reduced-motion behaviour itself is proven in v681.tai.scene_lifecycle)");
   assert.match(calm.getAttribute("aria-label")!, /Calm motion/);
@@ -297,14 +305,11 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   const page = () => <><BannerSlot/><TestLab active={active} onNavigate={async (p) => { nav.push(p); }} /></>;
   await act(async () => { r = TestRenderer.create(page()); });
   await settle(80);
+  /* v6.8.8.3 Gate B: TestLab is TIA's pages, chosen by her sidebar (the app's route). The shell has no tabs and no experiment list;
+     which page shows is its `view`. TIA is the default, and she hosts the composer. */
   const select = r.root.findByType(TestLab).findAll(n => typeof n.type === 'function' && n.type.name === 'TestLabShell')[0];
-  /* v6.8.5 voice closure (owner-authorized, #60): the header also offered TAI Tuning, a second view of the same TAI (not an experiment record).
-     v6.8.6.3 Stage 2 Gate C (R-12): the header is TAI's settings home; TAI Tuning is retired into five settings views (still not experiment records).
-     v6.8.7.2 D9: TAI Diagnostics is retired; model health is in the Decision Lab (its links open Health there). */
-  assert.deepEqual(select.props.experiments.map((e: {id:string}) => e.id), [...EXPERIMENTS.map(e=>e.id), 'tai-today', 'tai-voice', 'tai-capabilities', 'tai-activity', 'tai-allowed', 'tai-native', 'tai-desk-lab']);   // v6.8.7.4 Gate 6: Today and What TAI may do without asking
-  /* v6.8.8 Gate A item 9 (Ty's ruling, 11-22): her spaces read TIA; it replaces Gate T's "places keep TAI". */ 
-  assert.deepEqual(select.props.experiments.map((e: {name:string}) => e.name), ['TIA Companion', 'Today', 'TIA Voice', 'What TIA can do', 'TIA Activity', 'What TIA may do without asking', 'Native capabilities', 'Desk Lab']);
-  /* v6.8.3 (owner-approved): the Composer merged into TAI, so TAI is the default experiment and hosts the composer. */
+  assert.equal(select.props.view, 'tai-companion'); assert.equal(select.props.experiments, undefined, "no experiment list"); assert.equal(select.props.onSelect, undefined, "no tab handler");
+  assert.equal(r.root.findAll(n => typeof n.props?.['data-tl-experiment'] === 'string').length, 0, "no tabs");
   assert.ok(!EXPERIMENTS.some((e) => e.id === "universal-composer"), "no duplicate Composer tab");
   const panel = r.root.findAll((n) => n.props?.className === "tai-panel");
   assert.equal(panel.length, 1, "TAI is the default experiment");
@@ -312,14 +317,12 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   const ta = panel[0].find((n) => n.type === "textarea" && n.props.id === "tl-command");
   await act(async () => ta.props.onChange({ target: { value: "/hub" } })); await settle();
   assert.ok(seen.includes("composer.route-resolved"), "resolving a command emits a Test Lab fact");
-  assert.equal(r.root.findAllByProps({"data-tl-experiment":"radial-send-to"}).length, 0, "retired radial is not navigation");
   active = false; await act(async () => r.update(page())); await settle(80);
   assert.equal(r.root.findAllByProps({className:"tai-panel"}).length, 0, "leaving hides the full stage (TAI continues as the Mini; v6.8.5.3 Gate A)");
   active = true; await act(async () => r.update(page())); await settle(80);
   panel.splice(0, panel.length, ...r.root.findAll((n) => n.props?.className === "tai-panel"));
   assert.equal(panel.length, 1, "TAI panel renders inside Test Lab");
-  assert.ok(panel[0].findAll((n) => n.props?.className === "tl-lifecycle").length === 1, "TAI has its own owner-evaluation lifecycle");
-  assert.equal(select.props.selected, "tai-companion", "canonical header selection follows the experiment");
+  assert.equal(panel[0].findAll((n) => n.props?.className === "tl-lifecycle").length, 0, "no owner-evaluation lifecycle on TIA's page");
   assert.equal(nav.length, 0, "TAI never navigates");
   // Leaving and returning keeps ONE TaiCompanion instance mounted; since v6.8.5.3 (Gate A) TAI stays present as the Mini.
   const instance = r.root.find((n) => n.type === TaiCompanion);

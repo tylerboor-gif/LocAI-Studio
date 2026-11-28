@@ -156,11 +156,11 @@ await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6
   const el = document.createElement('div'); document.body.append(el); const r = createRoot(el); const starts: unknown[] = [];
   const view = (t: TaiTransportOption) => <TaiConversation session={{ ...newTaiSession({ sessionId: 's1', mode: 'text', at: 1 }), state: 'stopped' }} transports={[t]} preferredMode="gemini-live-free" voices={{}} voiceIds={{}} onVoice={() => {}} onLoadVoices={() => {}} onStart={(...a) => starts.push(a)} onStop={() => {}} onInterrupt={() => {}} composer={null} />;
   await act(async () => r.render(view(base))); await settle();
-  const consent = () => el.querySelector('[data-google-live-consent]') as HTMLInputElement;
-  await act(async () => props(consent()).onChange!({ target: { checked: true } })); await settle();
-  assert.equal(consent().checked, true); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false);
+  const consent = () => el.querySelector('[data-google-live-consent]') as HTMLButtonElement;   // v6.8.8.3 Gate C: a switch, not a checkbox
+  await act(async () => props(consent()).onClick!()); await settle();
+  assert.equal(consent().getAttribute('aria-checked'), 'true'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false);
   await act(async () => r.render(view({ ...base, configId: 'tcfg-bbbbbbbbbbbbbbbb' }))); await settle();
-  assert.equal(consent().checked, false, 'changing the session settings clears the approval'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true);
+  assert.equal(consent().getAttribute('aria-checked'), 'false', 'changing the session settings clears the approval'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true);
   assert.equal(starts.length, 0, 'nothing started');
   await act(async () => r.unmount()); el.remove();
 });
@@ -171,12 +171,13 @@ provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_
   assert.ok(accentRules.length >= 6);
   // v6.8.8 D2 (Ty, 2026-11-20: a switch's "on" colour on TAI's panels follows the selected card): the same colours are also
   // set on the app shell by `data-tai-brain`, and only the switch track reads them there (91-v688-d2.css)
-  for (const r of accentRules) for (const sel of r.trim().replace(/^@media[^{]*\{/, '').split('{')[0]!.split(',')) assert.match(sel.trim(), /^(\.taui-model-(card|settings)|\.app-shell\[data-tai-brain="[a-z]+"\])/, `accent only on cards/settings and the shell's selected brain: ${sel.trim().slice(0, 80)}`);
+  for (const r of accentRules) for (const sel of r.trim().replace(/^@media[^{]*\{/, '').split('{')[0]!.split(',')) assert.match(sel.trim(), /^(\.taui-model-(card|settings)|\.taui-style-tint|\.app-shell\[data-tai-brain="[a-z]+"\])/, `accent only on cards/settings and the shell's selected brain: ${sel.trim().slice(0, 80)}`);
   const readers = readdirSync('src/styles').filter(f => f.endsWith('.css') && f !== '70-v6852-tai-models.css').flatMap(f => readFileSync(`src/styles/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('}').filter(r => r.includes('var(--card-accent')).map(r => `${f}: ${r.trim().split('{')[0]!.trim()}`));
   // v6.8.8 Gate A item 9 (Ty, 11-22): the working mode's chosen part in her settings rail wears the same tint as the
   // rail's switches. Exactly these two rules read it, both in 91-v688-d2.css; nothing else does.
-  assert.ok(readers.length === 2 && /91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[0]!) && readers[1] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
-    `outside the cards only the switch track and the rail's working-mode choice read it: ${readers.join(' | ')}`);
+  // v6.8.8.3 Gate C: the chosen brain card's own selected mark (78-ui-blocks.css, the one selected style) reads it too: three readers.
+  assert.ok(readers.length === 3 && /^78-ui-blocks\.css: .*\.taui-model-card\.on > \.taui-model-pick$/.test(readers[0]!) && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[1]!) && readers[2] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
+    `outside the cards only the chosen card's mark, the switch track and the rail's working-mode choice read it: ${readers.join(' | ')}`);
   assert.doesNotMatch(css, /tai-horizon|surface-field|tai-dock|tl-composer|taui-stage/, 'never TAI, horizon, backdrop, orb or composer');
 });
 

@@ -38,7 +38,7 @@ try {
     await act(async () => { r = TestRenderer.create(<Both ambient={off} />); }); await settle();
     // Disarmed: explains itself and the arming controls.
     assert.match(text(r.root), /Call TIA by name while you work\. Uses Qwen \+ Apple Intelligence/);
-    assert.match(text(r.root), /You switch it on each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes\./);
+    assert.match(text(r.root), /You switch it on each time; it turns off after its time, when you leave TIA’s pages, at the end of the day and when LocAI closes\./);
     const input = (label: string) => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === label)[0];
     await act(async () => { input('Wake phrases').props.onChange({ target: { value: 'Hey TAI, Computer ,  ' } }); input('Ambient minutes').props.onChange({ target: { value: '999' } }); });
     // v6.8.5.3 Gate E: ambient listening is a switch in the same style as background presence (on = arm, off = disarm).
@@ -68,7 +68,7 @@ try {
     assert.equal(disarmed, 1, 'switching it off disarms');
     // Why it ended.
     await act(async () => { r.update(<Both ambient={{ ...off, endedBy: 'test-lab-hidden' }} />); });
-    assert.match(text(r.root), /Ambient listening ended: Test Lab was hidden\./);
+    assert.match(text(r.root), /Ambient listening ended: you left TIA’s pages\./);
     assert.equal(calls.length, 0, 'the ambient setting reads nothing from the launcher');
     await act(async () => r.unmount());
   });

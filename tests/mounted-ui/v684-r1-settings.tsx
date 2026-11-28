@@ -9,7 +9,7 @@ import {newTaiSession} from '../../src/utils/tai/sessionProtocol';
 import {TaiTranscriptHistory} from '../../src/components/TaiTranscriptHistory';
 import {saveTaiTranscript} from '../../src/utils/tai/transcriptStore';
 import {reduceTaiSession} from '../../src/utils/tai/sessionProtocol';
-let network=0;globalThis.fetch=(async()=>{network++;throw Error('No live provider calls');}) as typeof fetch;
+let network=0;globalThis.fetch=(async(input:RequestInfo|URL)=>{if(String(input).startsWith('/launcher/'))throw Error('No launcher in this test (the Conversations list asks the local memory store for titles)');network++;throw Error('No live provider calls');}) as typeof fetch;   // v6.8.8.3 Gate C: only a call that leaves the launcher counts as network
 const text=(n:TestRenderer.ReactTestInstance):string=>n.children.map(c=>typeof c==='string'?c:text(c)).join(' ');
 await provesAsync({claim:['v684.d04','v684.d05','v684.d08','v684.e02'],id:'v684.r1.ui_profile_resume_approval_scope_reload',evidence:'production-mount',sourceRef:'Actual shared conversation presentation → explicit Start callback, no provider session'},async()=>{
  const future=Date.now()+60000;
@@ -20,22 +20,22 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d08','v684.e02'],id:'v684.
  // v6.8.8 Gate C: Resume is the shared Toggle (a switch button: onClick, aria-checked); the two consents stay checkboxes.
  const el=(prop:string)=>r.root.findAll(n=>typeof n.type==='string'&&n.props[prop]!==undefined)[0];
  const pick=async(mode:string)=>act(async()=>r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-option']===mode)[0].props.onClick());
- const consent=async()=>act(async()=>el('data-google-live-consent').props.onChange({target:{checked:true}}));
+ const consent=async()=>act(async()=>el('data-google-live-consent').props.onClick());
  try{
   await act(async()=>{r=TestRenderer.create(render());});assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-selector']).length,1);assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['data-tai-mode-selector']).length,0,'v6.8.5.2: cards, not a dropdown');
   for(const [from,to] of [['gemini-live-paid','gemini-live-free'],['gemini-live-free','gemini-live-paid']]){
    await pick(from);if(from==='gemini-live-paid')await act(async()=>el('data-google-live-resume').props.onClick());await consent();
-   await pick(to);assert.equal(el('data-google-live-consent').props.checked,false);assert.equal(el('data-tai-session').props.disabled,true);assert.equal(el('data-google-live-resume')?.props['aria-checked']??false,false);
+   await pick(to);assert.equal(el('data-google-live-consent').props['aria-checked'],false);assert.equal(el('data-tai-session').props.disabled,true);assert.equal(el('data-google-live-resume')?.props['aria-checked']??false,false);
    await consent();const start=r.root.findByProps({'data-tai-session':'start'});assert.equal(start.props.disabled,false);await act(async()=>start.props.onClick());assert.equal(starts.at(-1)[0],to);assert.equal(starts.at(-1)[1].resume,false,'profile switch always starts fresh');
   }
   await pick('gemini-live-paid');await act(async()=>el('data-google-live-resume').props.onClick());await consent();await act(async()=>r.root.findByProps({'data-tai-session':'start'}).props.onClick());assert.equal(starts.at(-1)[1].resume,true,'compatible same-profile resume remains explicit');
   for(const change of [{profileRevision:4},{privacy:'Revised exact terms'},{rateAsOf:'2026-10-15'},{tokenRatesLabel:'New published rates'}]){
-   await consent();transports=transports.map(t=>t.mode==='gemini-live-paid'?{...t,...change}:t);await act(async()=>r.update(render()));assert.equal(el('data-google-live-consent').props.checked,false,'identity/terms change invalidates consent');
+   await consent();transports=transports.map(t=>t.mode==='gemini-live-paid'?{...t,...change}:t);await act(async()=>r.update(render()));assert.equal(el('data-google-live-consent').props['aria-checked'],false,'identity/terms change invalidates consent');
   }
-  await consent();await act(async()=>r.root.findByProps({'aria-label':'Google advisory target'}).props.onChange({target:{value:'1'}}));assert.equal(el('data-google-live-consent').props.checked,false);
-  await consent();await act(async()=>r.root.findByProps({'aria-label':'Google session duration'}).findAllByType('button')[0].props.onClick());assert.equal(el('data-google-live-consent').props.checked,false);
+  await consent();await act(async()=>r.root.findByProps({'aria-label':'Google advisory target'}).props.onChange({target:{value:'1'}}));assert.equal(el('data-google-live-consent').props['aria-checked'],false);
+  await consent();await act(async()=>r.root.findByProps({'aria-label':'Google session duration'}).findAllByType('button')[0].props.onClick());assert.equal(el('data-google-live-consent').props['aria-checked'],false);
   transports=transports.map(t=>({...t,resumeExpiresAt:Date.now()-1}));await act(async()=>r.update(render()));assert.equal(el('data-google-live-resume'),undefined);
-  await act(async()=>r.unmount());await act(async()=>{r=TestRenderer.create(render());});await pick('gemini-live-free');assert.equal(el('data-google-live-consent').props.checked,false);assert.equal(el('data-google-live-resume'),undefined,'reload does not restore approval or opaque handles');assert.ok(probes>0);assert.equal(network,0);
+  await act(async()=>r.unmount());await act(async()=>{r=TestRenderer.create(render());});await pick('gemini-live-free');assert.equal(el('data-google-live-consent').props['aria-checked'],false);assert.equal(el('data-google-live-resume'),undefined,'reload does not restore approval or opaque handles');assert.ok(probes>0);assert.equal(network,0);
  }finally{await act(async()=>r.unmount());}
 });
 await provesAsync({claim:['v684.e03','v684.e04'],id:'v684.r1.history_export_selection_identity',evidence:'production-mount',sourceRef:'Actual host history selection → existing download function → local Markdown/JSON'},async()=>{
@@ -43,13 +43,13 @@ await provesAsync({claim:['v684.e03','v684.e04'],id:'v684.r1.history_export_sele
  const current=reduceTaiSession(newTaiSession({sessionId:'r1-current-free',mode:'gemini-live-free',at}),{type:'user.typed',epoch:0,at,turnId:'u',text:'Current Gemini specific text'});
  let blob:Blob|undefined;const oldCreate=URL.createObjectURL,oldRevoke=URL.revokeObjectURL;URL.createObjectURL=b=>{blob=b as Blob;return'blob:r1-test';};URL.revokeObjectURL=()=>{};
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);const flush=async()=>{};
- const change=async(value:string)=>{const scope=document.querySelector('[data-tai-export-session]')??host;const trigger=scope.querySelector('button[aria-label="Export conversation"]')!;await act(async()=>trigger.click());const menu=document.querySelector('[role="menu"]')!;assert.ok(menu,'format selection inside shared export menu');const items=[...menu.querySelectorAll('button[role="menuitem"]')];assert.equal(items.length,2,'TAI retains Markdown and JSON, no unsupported plain-text option');await act(async()=>(items.find(b=>b.textContent?.startsWith(value==='md'?'Markdown':'JSON')) as HTMLElement).click());};
+ const change=async(value:string,label='Export conversation',scope:ParentNode=document.querySelector('[data-tai-export-session]')??host)=>{const trigger=scope.querySelector(`button[aria-label="${label}"]`)!;assert.ok(trigger,label);await act(async()=>trigger.click());const menu=document.querySelector('[role="menu"]')!;assert.ok(menu,'format selection inside shared export menu');const items=[...menu.querySelectorAll('button[role="menuitem"]')];assert.equal(items.length,2,'TAI retains Markdown and JSON, no unsupported plain-text option');await act(async()=>(items.find(b=>b.textContent?.startsWith(value==='md'?'Markdown':'JSON')) as HTMLElement).click());await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});};
  try{
   await act(async()=>root.render(<TaiTranscriptHistory session={current} flush={flush} saveStatus="Fixture saved"/>));
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
-  assert.equal(document.querySelectorAll('select[aria-label="Export TAI conversation"]').length,0);assert.ok(host.querySelector('button[aria-label="Export conversation"]'));assert.equal(host.querySelectorAll('.tai-row-export button[aria-label="Export conversation"]').length,1,'saved and current share the same entry');
-  await change('md');assert.match(await blob!.text(),/Current Gemini specific text/);assert.doesNotMatch(await blob!.text(),/Historical Qwen specific text/);
-  const historical=[...host.querySelectorAll('button')].find(b=>b.textContent?.includes('Historical Qwen specific text'))!;assert.ok(historical);await act(async()=>historical.click());
+  assert.equal(document.querySelectorAll('select[aria-label="Export TAI conversation"]').length,0);/* v6.8.8.3 Gate C: one row per conversation, each with its own Export (the saved row exports that saved conversation, never the current one) */const row=host.querySelector('[data-tai-history-row="r1-retained-qwen"]')!;assert.ok(row,'the retained conversation is one row');assert.equal(row.querySelectorAll('button[aria-label="Export"]').length,1,'one Export on the row');
+  await change('md','Export',row);assert.match(await blob!.text(),/Historical Qwen specific text/);assert.doesNotMatch(await blob!.text(),/Current Gemini specific text/,'the row exports its own conversation');
+  const historical=row.querySelector('button.tai-history-open')!;assert.ok(historical);await act(async()=>historical.click());
   await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
   assert.equal(document.querySelectorAll('[data-tai-export-session="r1-retained-qwen"]').length,1);await change('json');assert.equal(JSON.parse(await blob!.text()).record.session.sessionId,'r1-retained-qwen');const reviewText=document.querySelector('[role=dialog]')!.textContent!;assert.match(reviewText,/Retained conversation/);assert.match(reviewText,/read-only · no connection or replay/);assert.match(reviewText,/Retained mid-session snapshot; delivery\/connection completion unconfirmed/);assert.match(reviewText,/No automatic resend or reconnect/);assert.equal(network,0);
  }finally{await act(async()=>root.unmount());host.remove();URL.createObjectURL=oldCreate;URL.revokeObjectURL=oldRevoke;}

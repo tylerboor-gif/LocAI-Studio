@@ -189,7 +189,7 @@ provesStatic(
     assert.match(css, /:focus-visible/);
     assert.match(css, /prefers-reduced-motion/);
     const product=readFileSync('src/styles/52-v681-product.css','utf8');
-    /* v6.8.2 Lane B — one shared workspace-shell contract replaces per-route selectors. */const app682=readFileSync('src/App.tsx','utf8'),shell682=readFileSync('src/styles/53-v682.css','utf8');for(const route of ['hub-decision-lab','hub-test-lab','about-locai','hub'])assert.ok(new RegExp(`WORKSPACE_FILL_PAGES[^\\n]*'${route}'`).test(app682),route);assert.match(shell682,/data-workspace="fill"\] > \.main-content/);assert.match(shell682,/min-height: 32px/);assert.match(shell682,/max-width: 260px/);
+    /* v6.8.2 Lane B — one shared workspace-shell contract replaces per-route selectors. */const app682=readFileSync('src/App.tsx','utf8'),shell682=readFileSync('src/styles/53-v682.css','utf8');for(const route of ['hub-decision-lab','about-locai','hub'])assert.ok(new RegExp(`WORKSPACE_FILL_PAGES[^\\n]*'${route}'`).test(app682),route);/* v6.8.8.3 Gate B: TIA's pages replace hub-test-lab; all of them fill the window. */assert.match(app682,/WORKSPACE_FILL_PAGES[^\n]*\.\.\.TIA_PAGES\.map\(p => p\.page\)/);assert.match(shell682,/data-workspace="fill"\] > \.main-content/);assert.match(shell682,/min-height: 32px/);assert.match(shell682,/max-width: 260px/);
     /* v6.8.2 Lane A: the body sticky headers were removed in favour of the canonical page header. */assert.ok(!readFileSync('src/pages/DecisionLab.tsx','utf8').includes('className="dl-header"'));assert.match(product,/prefers-reduced-motion/);assert.ok(readFileSync('src/index.css','utf8').includes('52-v681-product.css'));
     assert.match(css, /\.dl-table-scroll\s*\{[\s\S]*?overflow:\s*auto/);
   },

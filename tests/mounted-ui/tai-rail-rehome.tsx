@@ -66,17 +66,21 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
     assert.deepEqual(takePendingLabView(), { lens: 'tai', tab: 'overview' });
     assert.equal(host.querySelector('[data-tl-experiment="tai-diagnostics"]'), null, 'no TAI Diagnostics pill');
     assert.equal(host.querySelector('[data-tai-native-rail]'), null, 'no diagnostics stack anywhere in Test Lab');
-    // The Test Lab header pills choose the area; only the open area is mounted; switching to the Companion and back keeps it.
+    // v6.8.8.3 Gate B: the app's route (TIA's sidebar) chooses the page; only the open page is mounted; the Companion and back keeps it.
+    const show = async (view: string) => { await act(async () => root.render(<><BannerSlot /><TestLab view={view} active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle(); };
     assert.equal(host.querySelector('[data-ttune-area]'), null, 'no second row of area pills inside the view');
-    await click(host.querySelector('[data-tl-experiment="tai-voice"]'));
+    await show('tai-voice');
     assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'voice');
-    await click(host.querySelector('[data-tl-experiment="tai-activity"]'));
+    await show('tai-activity');
     assert.equal(host.querySelectorAll('[data-tai-tuning]').length, 1, 'only the open area is mounted');
-    await click(host.querySelector('[data-tl-experiment="tai-companion"]'));
+    await show('tai-companion');
     assert.equal(host.querySelector('[data-tai-tuning]'), null);
-    await click(host.querySelector('[data-tl-experiment="tai-activity"]'));
-    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'activity', 'the area is its pill');
-    assert.ok(host.querySelector('[data-tai-activity-memory]'), "TAI's memory is the third panel of TAI Activity");
+    await show('tai-activity');
+    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'activity', 'the area is its page');
+    assert.equal(host.querySelector('[data-tai-activity-memory]'), null, "TIA's memory is no longer a panel of Activity");
+    await show('tai-memory');
+    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'memory', "TIA's memory is its own page");
+    assert.ok(host.querySelector('[data-tai-memory-page]'), 'with the memory panel in it');
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), 'and the rail still holds the session settings');
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });

@@ -33,10 +33,10 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d06','v684.d10','v684.d12'
   await act(async()=>pick('gemini-live-free').props.onClick());assert.equal(probes,1);assert.equal(starts.length,0);assert.equal(network,0);
   let start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,true,'Free still requires explicit audio-egress approval');
   assert.match(text(r.root),/Eligible Free.*unverified/);assert.match(text(r.root),/audio and content to improve/);
-  await act(async()=>r.root.findAll(n=>n.type==='input'&&n.props['data-google-live-consent'])[0].props.onChange({target:{checked:true}}));
+  await act(async()=>r.root.findAll(n=>n.type==='button'&&n.props['data-google-live-consent'] !== undefined)[0].props.onClick());
   start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,false);
   await act(async()=>start.props.onClick());assert.equal(starts.length,1);assert.equal(starts[0][0],'gemini-live-free');assert.equal(starts[0][1].profileId,'gemini-live-free');assert.equal(starts[0][1].audioEgressConsent,true);assert.equal(starts[0][1].allowUnknownExposure,undefined,'v6.8.4.1 R3 — Free carries no spend authority');assert.equal(starts[0][1].budgetMode,undefined);assert.equal(starts[0][1].budgetUsd,undefined);assert.equal(starts[0][1].tools.length,0);
-  await act(async()=>pick('gemini-live-paid').props.onClick());assert.equal(r.root.findAll(n=>n.type==='input'&&n.props['data-google-live-consent'])[0].props.checked,false,'tier change clears prior privacy approval');
+  await act(async()=>pick('gemini-live-paid').props.onClick());assert.equal(r.root.findAll(n=>n.type==='button'&&n.props['data-google-live-consent'] !== undefined)[0].props['aria-checked'],false,'tier change clears prior privacy approval');
   assert.match(text(r.root),/Paid token session/);assert.equal(starts.length,1);assert.equal(network,0);await act(async()=>r.unmount());
 });
 finishEvidenceSuite('v6.8.4 Live account/stage deterministic mounted UI; no microphone, credential validation or provider call');

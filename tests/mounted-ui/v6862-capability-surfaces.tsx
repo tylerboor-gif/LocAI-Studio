@@ -89,9 +89,13 @@ try {
     assert.match(q('[data-tai-activity-undo-confirm]')!.textContent!, /Delete “Add a calendar event” from your calendar\?/, 'undo of a create asks first, every time');
     await act(async () => button('Keep', q('[data-tai-activity-undo-confirm]')!).click());
     assert.equal(q('[data-tai-activity-undo-confirm]'), null);
-    await choose('[data-tai-activity-filter="effect"]', 'spend');
-    assert.deepEqual(qa('[data-tai-activity-outcome]').map(e => e.textContent), ['Refused'], 'filter by effect');
-    await choose('[data-tai-activity-filter="effect"]', '');
+    // v6.8.8.3 Gate C: the filters are chips (Kind, Outcome), shown only for what is in the list.
+    const chip = (group: string, id: string) => q(`[role="radiogroup"][aria-label="${group}"] [data-segment="${id}"]`) as HTMLButtonElement | null;
+    assert.deepEqual(qa('[role="radiogroup"][aria-label="Kind"] [role="radio"]').map(e => e.dataset.segment), ['all', 'create', 'spend'], 'Kind offers only the kinds present');
+    assert.equal(chip('Kind', 'delete'), null);
+    await act(async () => chip('Kind', 'spend')!.click());
+    assert.deepEqual(qa('[data-tai-activity-outcome]').map(e => e.textContent), ['Refused'], 'filter by kind');
+    await act(async () => chip('Kind', 'all')!.click());
     await act(async () => button('Delete shown…').click());
     // v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA): the place is TIA Activity.
     assert.match(q('[data-tai-activity-confirm]')!.textContent!, /Delete 3 entries from TIA Activity\? This cannot be undone\. Memories and Global Ledger receipts are not affected\./);

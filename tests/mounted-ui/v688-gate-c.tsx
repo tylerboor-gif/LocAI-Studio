@@ -103,6 +103,43 @@ await provesAsync({ claim: ['v688.gatec.style_open', 'v688.gatec.minutes_in_disc
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
+/* ── v6.8.8.3 Gate C: the rail in Ty's order, and the cloud voices under "Other voices" ── */
+await provesAsync({ claim: 'v688.gatec.rail_order', id: 'v6883.c.rail_order_style_parameters_mode_setup_brain_and_other_voices', evidence: ['production-mount'], sourceRef: 'TaiCompanion settings (stylePanel, parametersPanel, workingMode, setup, sessionPanel) → TaiConversation brain chooser (Disclosure "Other voices")' }, async () => {
+  await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
+  const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
+  const root = createRoot(host);
+  try {
+    saveTaiTransportPreference('qwen-apple');
+    await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle(200);
+    const part = (sel: string, name: string) => { const el = rail.querySelector(sel); assert.ok(el, `${name} is in the rail`); return el as HTMLElement; };
+    const style = part('[data-tai-behavior-fold]', 'Conversation style'), params = part('[data-tai-config-id]', 'the parameters'), mode = part('[data-tai-working-mode]', 'working mode'), setup = part('[data-tai-setup]', 'How TIA is set up'), brain = part('[data-tai-mode-selector]', 'the brain chooser');
+    const all = [...rail.querySelectorAll('*')], before = (a: HTMLElement, b: HTMLElement) => all.indexOf(a) < all.indexOf(b);   // document order (the test DOM's compareDocumentPosition is not reliable)
+    assert.ok(before(style, params), 'Conversation style comes before the parameters');
+    assert.ok(before(params, mode), 'the parameters before the working mode');
+    assert.ok(before(mode, setup), 'the working mode before How TIA is set up');
+    assert.ok(before(setup, brain), 'How TIA is set up before the brain chooser');
+    assert.equal(style.getAttribute('data-provider'), (rail.querySelector('[data-tai-model-card].on') as HTMLElement).getAttribute('data-provider'), 'the style panel is tinted with the chosen brain\'s provider');
+    // One compact chooser: her local brains first; the cloud voices inside "Other voices"
+    const others = part('[data-tai-other-voices]', 'Other voices');
+    assert.ok(others.classList.contains('ui-disclosure'), 'a shared Disclosure, not a <details>');
+    assert.equal(others.querySelector('.ui-disclosure-title')?.textContent, 'Other voices');
+    assert.ok(!others.classList.contains('is-open'), 'closed while a local brain is the chosen one');
+    const idsIn = (el: Element) => [...el.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')!);
+    const cloudIds = idsIn(others);
+    assert.ok(cloudIds.includes('xai-realtime') && cloudIds.some(id => id.startsWith('gemini')), `Grok Realtime and Gemini Live are inside Other voices: ${cloudIds}`);
+    assert.ok(!cloudIds.some(id => ['apple-intelligence', 'qwen', 'qwen-apple'].includes(id)), 'no local brain is inside it');
+    const local = [...rail.querySelectorAll('[data-tai-model-card]')].filter(c => !others.contains(c));
+    assert.deepEqual(local.map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen', 'qwen-apple'].filter(id => idsIn(rail).includes(id)), 'the local brains are outside it, in their own order');
+    assert.ok(local.length >= 2);
+    assert.ok(brain.contains(others) && local.every(c => before(c as HTMLElement, others)), 'local brains first, then Other voices, all in the one chooser');
+    assert.equal(rail.querySelectorAll('[data-tai-other-voices]').length, 1);
+    // They stay selectable: choosing one is a pick, and the fold then opens
+    const grok = others.querySelector('[data-tai-model-card][data-provider="xai"] .taui-model-pick') as HTMLButtonElement;
+    assert.ok(grok, 'a Grok card'); await click(grok);
+    assert.equal(brain.getAttribute('data-tai-picked'), 'xai-realtime', 'selecting a cloud card picks it');
+  } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); saveTaiTransportPreference('qwen-apple'); }
+});
+
 /* ── item 3: Wake phrases and time, open, the shared Toggle and Fields; only while off; phrases reach onArm unchanged ── */
 await provesAsync({ claim: 'v688.gatec.wake_card', id: 'v688.gatec.wake_phrases_open_card_toggle_and_fields', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel.AmbientListeningSetting → CapabilityCard (Wake phrases and time) + ui Toggle + ui Field → onArm({ wakePhrases: armedPhrases(...), minutes })' }, async () => {
   localStorage.removeItem('locai.tai.ambientHeyTy');
@@ -150,7 +187,7 @@ await provesAsync({ claim: 'v688.gatec.minutes_in_discover', id: 'v688.gatec.lis
     assert.equal(w.qa('[data-tai-capability-group="minutes"]').length, 0, 'no second, standalone copy');
     await click(block.querySelector('[data-minutes-setting="retention"] [role="radio"]:not([aria-checked="true"])'));
     assert.notEqual(loadMinutesPrefs().transcriptRetentionDays, undefined, 'its settings save as before');
-    for (const tab of ['Automations', 'Shelf']) { await click(w.qa('.tai-workbench-tabs button').find(b => b.textContent === tab)); await settle(); assert.equal(w.q('[data-tai-minutes-settings]'), null, `not under ${tab}`); }
+    for (const tab of ['Automations', 'Files she can read']) { await click(w.qa('.tai-workbench-tabs button').find(b => b.textContent === tab)); await settle(); assert.equal(w.q('[data-tai-minutes-settings]'), null, `not under ${tab}`); }
   } finally { await w.unmount(); setDispatchInputsForTests(null); resetMinutesPrefsForTests(); resetShortcutPrefsForTests(); }
 });
 
@@ -187,12 +224,14 @@ await provesAsync({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.minutes_
 provesStatic({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.no_raw_setting_checkboxes_left_approvals_stay', sourceRef: 'TaiAlwaysOnPanel, TaiMicPill, TaiModelSettings, TaiMinutes, tai/TaiConversation, TaiRetrievalApprovals (source)' }, () => {
   const src = (f: string) => readFileSync(`src/components/${f}`, 'utf8');
   for (const f of ['TaiAlwaysOnPanel.tsx', 'TaiMicPill.tsx', 'TaiModelSettings.tsx', 'TaiMinutes.tsx']) assert.equal((src(f).match(/type="checkbox"/g) ?? []).length, 0, `${f}: no raw checkbox`);
+  // v6.8.8.3 Gate C: the two approvals are switches too (Toggle), same data attributes; no raw checkbox is left in TaiConversation.
   const conv = src('tai/TaiConversation.tsx'), boxes = conv.split('\n').filter(l => l.includes('type="checkbox"'));
-  assert.equal(boxes.length, 2, 'TaiConversation keeps exactly the two approvals');
-  assert.ok(boxes.some(l => l.includes('data-tai-consent')) && boxes.some(l => l.includes('data-google-live-consent')), 'the paid-session and Google Live consents');
+  assert.equal(boxes.length, 0, 'TaiConversation has no raw checkbox');
+  const switches = conv.split('\n').filter(l => l.includes('<Toggle') && (l.includes('data-tai-consent') || l.includes('data-google-live-consent')));
+  assert.ok(switches.some(l => l.includes('data-tai-consent')) && switches.some(l => l.includes('data-google-live-consent')), 'the paid-session and Google Live consents are Toggles');
   assert.match(conv, /<Toggle data-google-live-resume /, '"Resume the last conversation state" is the shared Toggle, same data attribute');
   assert.match(src('TaiMicPill.tsx'), /<Toggle label="Echo cancellation"/, 'Echo cancellation is the shared Toggle (mounted in v686-mic)');
-  assert.equal((src('TaiRetrievalApprovals.tsx').match(/type="checkbox"/g) ?? []).length, 1, 'the non-commercial statement stays as it is');
+  assert.equal((src('TaiRetrievalApprovals.tsx').match(/type="checkbox"/g) ?? []).length, 0, 'the non-commercial statement is a switch too (v6.8.8.3 Gate C)');
 });
 
 /* ── item 6: a job of TAI's own that Ty cancels leaves Today at once; history keeps it ── */
