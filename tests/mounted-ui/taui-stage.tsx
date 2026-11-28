@@ -57,8 +57,9 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.ok(centre.find((n) => n.props?.className === "taui-composer").find((n) => n.props?.id === "tl-command"), "one composer floats under the orb");
   const session = panel.find((n) => n.props?.["aria-label"] === "Voice and session");
   assert.ok(session.find((n) => n.props?.["aria-label"] === "Intelligence & Voice"), "transport choice lives in the session rail");
-  assert.equal(ctx.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,1);
-  assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,0);
+  /* v6.8.8.3 G2b: Tools moved from the left context rail to the right rail (a section, not a fold). */
+  assert.equal(ctx.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,0);
+  assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,1);
   assert.equal(one('data-tai-streamer').props['aria-live'],'polite','central streamer is now the accessible live presentation');
   assert.equal(session.findAllByProps({'aria-label':'Conversation transcript'}).length,0,'owner retired the redundant rail history');
   assert.equal(one('data-tai-streamer').props['aria-label'],'Live conversation','transcript text remains available centrally');

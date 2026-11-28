@@ -25,7 +25,8 @@ await provesAsync({claim:['v6842.r1.rail_transcripts','v6842.tai_controls','v684
     await act(async()=>root.render(page()));await settle();
     assert.ok(host.querySelector('[data-taui-settings="contextual"]'));
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'),'existing external rail receives settings');assert.equal(host.querySelector('.taui-rail-session'),null,'no duplicate internal session rail');
-    assert.ok(rail.querySelector('[data-tai-transport="qwen-text"]'));assert.ok(rail.querySelector('[data-tai-transport="qwen-local"]'));
+    /* v6.8.8.3 G2b: Qwen's two pills show only while its card is the chosen one. */assert.equal(rail.querySelector('[data-tai-transport="qwen-text"]'),null);assert.equal(rail.querySelector('[data-tai-transport="qwen-local"]'),null);assert.ok(rail.querySelector('[data-tai-card-pick="qwen"]'));
+    await act(async()=>(rail.querySelector('[data-tai-card-pick="qwen"]') as HTMLElement).click());await settle();assert.ok(rail.querySelector('[data-tai-transport="qwen-text"]'));assert.ok(rail.querySelector('[data-tai-transport="qwen-local"]'));
     assert.ok(rail.querySelector('[data-tai-transport="gemini-live-free"]'));assert.ok(rail.querySelector('[data-tai-transport="gemini-live-paid"]'));
     // v6.8.6.3 Stage 3 U.5 (rewrite R-21): the conversation library moved from this rail to TAI Activity; the rail keeps one link.
     assert.equal(rail.querySelector('[data-tai-history]'),null,'the library is not in the companion rail');assert.ok(rail.querySelector('[data-tai-history-link]'));assert.ok(usage.querySelector('[data-tai-usage-session]'));assert.match(usage.textContent!,/Idle \/ No current TIA usage/ /* v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA) */);

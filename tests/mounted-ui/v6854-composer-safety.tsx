@@ -102,9 +102,11 @@ await provesAsync({claim:undefined as never,id:'v6854.c.real_session_emergency_s
   // v6.8.7.2 D9 (rewrite): rehearsal sessions live in TAI Voice, in their own fold.
   // v6.8.8.3 Gate B: her pages are the app's routes (no header tabs); the app hands TestLab the view.
   await act(async()=>root.render(<><BannerSlot/><TestLab view="tai-voice" onNavigate={async()=>{}}/></>));await settle();await settle();
-  await click('[data-ttune-fixtures] .ui-disclosure-button');
-  const diagnostics=host.querySelector('[data-tai-rehearsal]');assert.ok(diagnostics,'unique reaction previews are retained in Rehearsal sessions');
-  assert.equal(diagnostics.querySelectorAll('button').length,7,'the fold\'s own button and the six previews (v6.8.8.3 Gate C: a shared Disclosure, not a <details>)');
+  // v6.8.8.3 G2b: the previews are a pill's popover (mounted only while open), not a fold.
+  assert.equal(document.querySelector('.ui-detail-popover'),null,'the previews are not mounted until the pill is pressed');
+  await click('[data-tai-rehearsal] .ui-detail-pill');
+  const diagnostics=document.querySelector('.ui-detail-popover');assert.ok(diagnostics,'unique reaction previews are retained in Rehearsal sessions');
+  assert.equal(diagnostics.querySelectorAll('.ui-popover-body button').length,6,'the six previews');
   const deliberate=[...diagnostics.querySelectorAll('button')].find(b=>b.textContent==='Deliberate')!;
   await act(async()=>deliberate.click());await settle();
   assert.match(host.querySelector('[data-reaction-source=rehearsal]')?.textContent??'',/Rehearsal: audition deliberating/,'preview remains labelled and logged');

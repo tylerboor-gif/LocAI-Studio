@@ -83,6 +83,7 @@ await provesAsync({ claim: ['v6852.vision_turn_evidence', 'v6852.look_media_rete
     await act(async () => root.render(page())); await settle();
     assert.equal(host.querySelector('[data-tai-vision] button'), null, 'no permanent Vision Evidence entry');
     assert.equal(byText(host, /Vision Evidence/), undefined);
+    await act(async () => { (rail.querySelector('[data-tai-card-pick="qwen"]') as HTMLElement).click(); }); await settle(40);   // v6.8.8.3 G2b: Qwen's speech pills show only once its card is chosen
     await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-text"]') as HTMLElement).click(); }); await settle(120);
     await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
     await click(document.querySelector('[data-tai-session="start"]'));

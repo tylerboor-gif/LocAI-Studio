@@ -109,6 +109,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await click(document.querySelector('[data-tai-session="stop"]'), 'stop the rehearsal'); await settle(120);
 
     // Local Qwen text: "TAI, visual analysis" → "Screen or camera?" (nothing selected or captured) → "camera" → the pane.
+    await act(async () => { (rail.querySelector('[data-tai-card-pick="qwen"]') as HTMLElement).click(); }); await settle(40);   // v6.8.8.3 G2b: Qwen's speech pills show only once its card is chosen
     await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-text"]') as HTMLElement).click(); }); await settle(120);
     await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
     await click(document.querySelector('[data-tai-session="start"]'));

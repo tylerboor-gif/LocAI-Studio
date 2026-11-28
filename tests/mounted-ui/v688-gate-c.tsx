@@ -87,56 +87,38 @@ await provesAsync({ claim: ['v688.gatec.style_open', 'v688.gatec.minutes_in_disc
     assert.equal(style.closest('details'), null, 'and not inside any fold');
     assert.equal(style.querySelector('h4')?.textContent, 'Conversation style', 'the same heading');
     assert.ok(style.querySelector('[data-tai-personality]'), 'the same control, shown without a tap');
-    assert.ok(!summaries(rail).includes('Conversation style'), 'no caret for it anywhere in the rail');
+    assert.equal(rail.querySelectorAll('summary, details').length, 0, 'no caret and no fold anywhere in the rail');
     // Listening & minutes is gone from the rail.
     assert.equal(rail.querySelector('[data-tai-minutes-fold]'), null, 'no Listening & minutes fold');
     assert.equal(rail.querySelector('[data-tai-minutes-settings]'), null, 'and none of its settings');
-    assert.ok(!summaries(rail).includes('Listening & minutes'));
-    // The cards: Deep brain (v6.8.8.2 B9: the one control for Apple's private cloud in Qwen + Apple), the Ambient listening
-    // card, then Wake phrases and time (open).
-    const cloud = rail.querySelector('[data-tai-deep-brain]'), ambient = rail.querySelector('[data-tai-ambient-setting]'), wake = rail.querySelector('[data-tai-ambient-setup]');
+    // The cards: Deep brain (v6.8.8.3 G2b: in the rail's Brains section, after the parameters), then Wake phrases and time (open, in Ambient listening's card).
+    const cloud = rail.querySelector('[data-tai-brain-settings] [data-tai-deep-brain]'), ambient = rail.querySelector('[data-tai-wake-phrases] [data-tai-ambient-setting]'), wake = rail.querySelector('[data-tai-ambient-setup]');
     assert.ok(cloud && ambient && wake, 'Deep brain, Ambient listening and Wake phrases and time are in the rail');
     assert.equal(rail.querySelector('[data-tai-cloud-use]'), null, 'no three-way Apple Cloud card');
     assert.ok(ambient.contains(wake) && wake.closest('details') === null && wake.tagName !== 'DETAILS', 'Wake phrases and time is open, inside Ambient listening’s section');
-    // The six other sections stay as they were (those present here keep their folds).
-    for (const kept of ['Tools']) assert.ok(summaries(rail).includes(kept) || summaries(host).includes(kept), `${kept} is unchanged`);
+    // Tools moved from the left context rail to this one, as an open section.
+    const tools = rail.querySelector('[data-tai-tools]'); assert.ok(tools, 'Tools is in the right rail'); assert.equal(tools!.tagName, 'SECTION');
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
-/* ── v6.8.8.3 Gate C: the rail in Ty's order, and the cloud voices under "Other voices" ── */
-await provesAsync({ claim: 'v688.gatec.rail_order', id: 'v6883.c.rail_order_style_parameters_mode_setup_brain_and_other_voices', evidence: ['production-mount'], sourceRef: 'TaiCompanion settings (stylePanel, parametersPanel, workingMode, setup, sessionPanel) → TaiConversation brain chooser (Disclosure "Other voices")' }, async () => {
+/* ── v6.8.8.3 G2b: the brain cards are all shown (no "Other voices"); the style panel wears the chosen brain's tint.
+   The rail's whole order is proved in v6883-corrective-g2b. ── */
+await provesAsync({ claim: 'v688.gatec.rail_order', id: 'v6883.c.every_brain_card_shown_and_the_style_panel_tinted', evidence: ['production-mount'], sourceRef: 'TaiConversation brain chooser (every card, no Disclosure) → TaiCompanion stylePanel tint' }, async () => {
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
   const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
   const root = createRoot(host);
   try {
     saveTaiTransportPreference('qwen-apple');
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle(200);
-    const part = (sel: string, name: string) => { const el = rail.querySelector(sel); assert.ok(el, `${name} is in the rail`); return el as HTMLElement; };
-    const style = part('[data-tai-behavior-fold]', 'Conversation style'), params = part('[data-tai-config-id]', 'the parameters'), mode = part('[data-tai-working-mode]', 'working mode'), setup = part('[data-tai-setup]', 'How TIA is set up'), brain = part('[data-tai-mode-selector]', 'the brain chooser');
-    const all = [...rail.querySelectorAll('*')], before = (a: HTMLElement, b: HTMLElement) => all.indexOf(a) < all.indexOf(b);   // document order (the test DOM's compareDocumentPosition is not reliable)
-    assert.ok(before(style, params), 'Conversation style comes before the parameters');
-    assert.ok(before(params, mode), 'the parameters before the working mode');
-    assert.ok(before(mode, setup), 'the working mode before How TIA is set up');
-    assert.ok(before(setup, brain), 'How TIA is set up before the brain chooser');
+    const style = rail.querySelector('[data-tai-behavior-fold]') as HTMLElement, brain = rail.querySelector('[data-tai-mode-selector]') as HTMLElement;
+    assert.ok(style && brain, 'the style panel and the brain chooser are in the rail');
     assert.equal(style.getAttribute('data-provider'), (rail.querySelector('[data-tai-model-card].on') as HTMLElement).getAttribute('data-provider'), 'the style panel is tinted with the chosen brain\'s provider');
-    // One compact chooser: her local brains first; the cloud voices inside "Other voices"
-    const others = part('[data-tai-other-voices]', 'Other voices');
-    assert.ok(others.classList.contains('ui-disclosure'), 'a shared Disclosure, not a <details>');
-    assert.equal(others.querySelector('.ui-disclosure-title')?.textContent, 'Other voices');
-    assert.ok(!others.classList.contains('is-open'), 'closed while a local brain is the chosen one');
-    const idsIn = (el: Element) => [...el.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')!);
-    const cloudIds = idsIn(others);
-    assert.ok(cloudIds.includes('xai-realtime') && cloudIds.some(id => id.startsWith('gemini')), `Grok Realtime and Gemini Live are inside Other voices: ${cloudIds}`);
-    assert.ok(!cloudIds.some(id => ['apple-intelligence', 'qwen', 'qwen-apple'].includes(id)), 'no local brain is inside it');
-    const local = [...rail.querySelectorAll('[data-tai-model-card]')].filter(c => !others.contains(c));
-    assert.deepEqual(local.map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen', 'qwen-apple'].filter(id => idsIn(rail).includes(id)), 'the local brains are outside it, in their own order');
-    assert.ok(local.length >= 2);
-    assert.ok(brain.contains(others) && local.every(c => before(c as HTMLElement, others)), 'local brains first, then Other voices, all in the one chooser');
-    assert.equal(rail.querySelectorAll('[data-tai-other-voices]').length, 1);
-    // They stay selectable: choosing one is a pick, and the fold then opens
-    const grok = others.querySelector('[data-tai-model-card][data-provider="xai"] .taui-model-pick') as HTMLButtonElement;
-    assert.ok(grok, 'a Grok card'); await click(grok);
-    assert.equal(brain.getAttribute('data-tai-picked'), 'xai-realtime', 'selecting a cloud card picks it');
+    assert.equal(rail.querySelector('[data-tai-other-voices]'), null, 'no Other voices fold');
+    const ids = [...brain.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')!);
+    assert.ok(['apple-intelligence', 'qwen', 'qwen-apple', 'xai-realtime'].every(id => ids.includes(id)) && ids.some(id => id.startsWith('gemini')), `every card is shown: ${ids}`);
+    assert.ok(ids.indexOf('xai-realtime') > ids.indexOf('qwen-apple'), 'the cloud cards follow the local ones, as ordinary cards');
+    const grok = brain.querySelector('[data-tai-model-card][data-provider="xai"] .taui-model-pick') as HTMLButtonElement;
+    await click(grok); assert.equal(brain.getAttribute('data-tai-picked'), 'xai-realtime', 'selecting a cloud card picks it');
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); saveTaiTransportPreference('qwen-apple'); }
 });
 
@@ -176,17 +158,22 @@ await provesAsync({ claim: 'v688.gatec.minutes_in_discover', id: 'v688.gatec.lis
   const w = await mount(<TaiCapabilitiesWorkspace minutes={<TaiMinutesSettings cloudAvailable />} />);
   try {
     await settle(150);
-    assert.equal(w.qa('[data-tai-minutes-settings]').length, 1, 'shown once');
+    assert.equal(w.qa('[data-tai-minutes-settings]').length, 0, 'v6.8.8.3 G2b: not mounted inline; the card keeps only the ability');
     const row = w.q('[data-tai-capability="scribe.start"]');
     assert.ok(row, 'Discover capabilities lists Take minutes as a capability row');
-    const block = row!.querySelector('[data-tai-minutes-capability]')!;
-    assert.ok(block?.querySelector('[data-tai-minutes-settings]'), 'its settings are with the Take minutes row');
-    assert.equal(block.querySelector('h5')?.textContent, 'Listening & minutes', 'titled Listening & minutes');
+    assert.equal(row!.querySelector('.tai-capability-settings'), null, 'no inline settings under the card');
+    const pill = row!.querySelector('[data-tai-minutes-settings-open]') as HTMLElement; assert.ok(pill && pill.textContent === 'Settings', 'a Settings pill opens them');
+    await click(pill);
+    const block = w.q('.tai-minutes-popover[data-tai-minutes-capability]')!; assert.ok(block, 'the settings open in a popover');
+    assert.equal(w.qa('[data-tai-minutes-settings]').length, 1, 'shown once');
+    assert.ok(block.querySelector('[data-tai-minutes-settings]'), 'its settings are in the popover');
+    assert.equal(block.querySelector('.ui-popover-title')?.textContent, 'Listening & minutes', 'titled Listening & minutes');
     const text = block.textContent ?? '';
     for (const s of ['Take minutes', 'Minutes project', 'Keep raw transcripts for', 'Polish minutes with Apple Cloud', 'Also send new minutes to Apple Notes automatically']) assert.ok(text.includes(s), `with ${s}`);
     assert.equal(w.qa('[data-tai-capability-group="minutes"]').length, 0, 'no second, standalone copy');
     await click(block.querySelector('[data-minutes-setting="retention"] [role="radio"]:not([aria-checked="true"])'));
     assert.notEqual(loadMinutesPrefs().transcriptRetentionDays, undefined, 'its settings save as before');
+    await click(block.querySelector('button[aria-label="Close"]')); assert.equal(w.q('.tai-minutes-popover'), null, 'closing it removes it');
     for (const tab of ['Automations', 'Files she can read']) { await click(w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === tab)); await settle(); assert.equal(w.q('[data-tai-minutes-settings]'), null, `not under ${tab}`); }
   } finally { await w.unmount(); setDispatchInputsForTests(null); resetMinutesPrefsForTests(); resetShortcutPrefsForTests(); }
 });

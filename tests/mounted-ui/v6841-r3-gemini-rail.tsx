@@ -50,7 +50,9 @@ await provesAsync({ claim: 'v6841.gemini_tier_consent', id: 'v6841r3.rail_free_p
     assert.equal(card().props['data-tier'], 'paid');
     assert.equal(r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Google advisory target').length, 1, 'Paid shows its alert target inline');
     assert.match(paid, /Unknown until Google reports usage/); assert.match(paid, /not a ceiling/);
-    assert.equal(card().findAll(n => n.type === 'div' && String(n.props.className ?? '').split(' ').includes('ui-disclosure')).length, 1, 'Paid has exactly one fold (pricing source)');
+    assert.equal(card().findAll(n => n.type === 'div' && String(n.props.className ?? '').split(' ').includes('ui-disclosure')).length, 0, 'Paid has no fold (v6.8.8.3 G2b: the rail has none)');
+    assert.equal(card().findAll(n => n.type === 'p' && String(n.props.className ?? '').split(' ').includes('taui-rate-source')).length, 1, 'the pricing source is one plain line');
+    assert.match(paid, /Pricing source/);
     assert.equal(el('data-google-live-consent').props['aria-checked'], false, 'tier switch clears approval');
     await act(async () => r.root.find(n => n.type === 'input' && n.props['aria-label'] === 'Google advisory target').props.onChange({ target: { value: '0' } }));
     assert.equal(el('data-google-live-consent').props.disabled, true, 'Paid cannot be approved without a positive target');

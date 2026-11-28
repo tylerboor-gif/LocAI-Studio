@@ -81,7 +81,8 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     assert.match(panel.querySelector('[data-tai-model-tools]')!.textContent!, /Eligible read tools only/, 'tool truth: Apple is offered validated read tools (v6.8.6.2 Gate D), nothing more is invented');
 
     // Qwen: sliders write validated values, the settings id changes, Restore Defaults returns to the baseline.
-    await click(rail.querySelector('[data-tai-mode-option="qwen-local"]'));
+    await click(rail.querySelector('[data-tai-card-pick="qwen"]'));   // v6.8.8.3 G2b: the Qwen card's speech pills (Apple voice / Text only) show only while it is chosen
+    assert.ok(rail.querySelector('.taui-model-modes [data-tai-mode-option="qwen-local"]'));
     panel = rail.querySelector('[data-tai-model-settings="qwen"]')!;
     const id0 = panel.querySelector('[data-tai-config-section="qwen"]')!.getAttribute('data-tai-config-id');
     await act(async () => props(panel.querySelector('[data-tai-control="qwen.temperature"] input[type=range]')!).onChange!({ target: { value: '0.3' } })); await settle();
@@ -118,6 +119,8 @@ await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_kee
   const root = createRoot(host);
   try {
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
+    assert.equal(rail.querySelector('.taui-model-modes'), null, 'no Qwen speech pills until the Qwen card is chosen');
+    await click(rail.querySelector('[data-tai-card-pick="qwen"]'));
     await click(rail.querySelector('[data-tai-mode-option="qwen-text"]'));
     await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
     await click(document.querySelector('[data-tai-session="start"]'));
@@ -175,9 +178,10 @@ provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_
   const readers = readdirSync('src/styles').filter(f => f.endsWith('.css') && f !== '70-v6852-tai-models.css').flatMap(f => readFileSync(`src/styles/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('}').filter(r => r.includes('var(--card-accent')).map(r => `${f}: ${r.trim().split('{')[0]!.trim()}`));
   // v6.8.8 Gate A item 9 (Ty, 11-22): the working mode's chosen part in her settings rail wears the same tint as the
   // rail's switches. Exactly these two rules read it, both in 91-v688-d2.css; nothing else does.
-  // v6.8.8.3 Gate C: the chosen brain card's own selected mark (78-ui-blocks.css, the one selected style) reads it too: three readers.
-  assert.ok(readers.length === 3 && /^78-ui-blocks\.css: .*\.taui-model-card\.on > \.taui-model-pick$/.test(readers[0]!) && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[1]!) && readers[2] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
-    `outside the cards only the chosen card's mark, the switch track and the rail's working-mode choice read it: ${readers.join(' | ')}`);
+  // v6.8.8.3 G2b: the brain cards are back to their pre-.3 look, so the card's own mark is in 70-v6852-tai-models.css (the file
+  // above) and no other stylesheet reads it for a card: two readers.
+  assert.ok(readers.length === 2 && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[0]!) && readers[1] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
+    `outside the cards only the switch track and the rail's working-mode choice read it: ${readers.join(' | ')}`);
   assert.doesNotMatch(css, /tai-horizon|surface-field|tai-dock|tl-composer|taui-stage/, 'never TAI, horizon, backdrop, orb or composer');
 });
 
