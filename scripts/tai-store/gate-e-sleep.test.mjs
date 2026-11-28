@@ -94,7 +94,7 @@ test('E5: replayVariations keeps a lesson only when at least 2 of 3 variations o
   const lesson = { id: 'l', text: 'who won last night', fields: { needs_fresh_information: true } };
   const ok = (set) => async (prompt) => ({ values: { needs_fresh_information: set.has(prompt) } });
   const g = (...t) => t.map((text) => ({ text }));
-  const base = { lesson, instructions: 'R', schema: {}, mustFix: 2 };
+  const base = { lesson, instructions: String('R'), schema: {}, mustFix: 2 };
   let r = await replayVariations({ ...base, variations: [g('a1', 'a2', 'a3'), g('b1', 'b2', 'b3')], decide: ok(new Set(['a1', 'a2', 'b1', 'b2', 'b3'])) });
   assert.deepEqual([r.keep, r.n, r.fixed], [true, 6, 5], '2 of 3 and 3 of 3');
   r = await replayVariations({ ...base, variations: [g('a1', 'a2', 'a3'), g('b1', 'b2', 'b3')], decide: ok(new Set(['a1', 'a2', 'a3', 'b1'])) });
@@ -253,7 +253,7 @@ function world({ pcc = null, decideFn = decider(), routing = true } = {}) {
   const store = createMemoryStore({ dir: tmp('ge-mem-'), now }), dir = tmp('ge-dir-');
   const state = { rules: [], pins: [] };
   const svc = createSleepService({ dir, memory: () => store, turns: () => turns, decide: decideFn, now, autoTick: false, pcc, conversationLive: () => false, critical: () => false, idleWork: () => true,
-    routingSet: () => (routing ? { samples: [{ id: 'r1', input: 'hello', intent: 'chat' }], router: { instructions: 'ROUTER', schema: {} } } : null),
+    routingSet: () => (routing ? { samples: [{ id: 'r1', input: 'hello', intent: 'chat' }], router: { instructions: String('ROUTER'), schema: {} } } : null),
     rules: () => ({ rules: state.rules }), setPin: (intent, pin) => { state.pins.push([intent, pin]); state.rules = state.rules.filter((r) => r.intent !== intent); if (pin !== 'auto') state.rules.push({ intent, pin }); } });
   return { svc, turns, dir, store, state, advance: (ms) => { t += ms; }, now };
 }
