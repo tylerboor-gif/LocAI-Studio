@@ -12,7 +12,7 @@
 //   · Everything here is the made-up site's page and control names and numbers. Nothing of Ty's is read or written.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PARKING_PLAYBOOK, PRACTICE_SCENARIOS, playbookProblems, practiceRun } from '../tai-native/practice-site.mjs';
+import { DEFAULT_LABELS, PARKING_PLAYBOOK, PRACTICE_SCENARIOS, playbookProblems, practiceRun } from '../tai-native/practice-site.mjs';
 import { followPlaybook } from '../tai-native/practice-run.mjs';
 
 export const PRACTICE_RUNS_PER_PASS = 2;
@@ -76,7 +76,7 @@ export function parseProposal(text, playbook, trace) {
   const seen = new Set(trace.filter((t) => t.step === n).flatMap((t) => t.names ?? []).map((x) => String(x).replace(/:\s.*$/, '').trim()));
   const label = String(v.label ?? '').replace(/:\s.*$/, '').trim();
   if (!label || !seen.has(label)) return { why: 'label-not-seen' };
-  const have = [step.target.label, ...(step.target.labels ?? [])].filter(Boolean);
+  const have = [step.target.label ?? DEFAULT_LABELS[step.target.labelKey], ...(step.target.labels ?? [])].filter(Boolean);
   if (have.includes(label)) return { why: 'already-known' };
   const next = { ...playbook, version: (Number(playbook.version) || 1) + 1, steps: playbook.steps.map((s, i) => (i === n - 1 ? { ...s, target: { ...s.target, labels: [...(s.target.labels ?? []), label].slice(-8) } } : s)) };
   if (playbookProblems(next).length) return { why: 'invalid' };

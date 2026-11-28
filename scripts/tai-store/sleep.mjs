@@ -430,18 +430,18 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       if (c.undoneAt || c.removed || c.proven || (c.kind !== 'routing-pin' && c.kind !== 'decision-lesson' && c.kind !== 'working-habit' && c.kind !== 'playbook')) continue;
       if (c.kind === 'playbook') {   // Gate F: the practice pass rate over the next runs, against before
         const w = playbookWatch({ change: c, runs: practiceRuns() });
-        if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `Practice passed less often since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} runs, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ changeId: c.id, verdict: 'reverted', ...w }); }
+        if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `Practice passed less often since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} runs, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ ...w, changeId: c.id, verdict: 'reverted' }); }
         else if (w.verdict === 'proven') { changes.append({ type: 'proven', changeId: c.id, at: now(), ...w }); out.push({ changeId: c.id, verdict: 'proven' }); }
         continue;
       }
       if (c.kind === 'working-habit') {   // E6: the same watch, on the habit's seat (and intent)
         const w = habitWatch({ change: c, records: all });
-        if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `More re-asks and corrections since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} turns, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ changeId: c.id, verdict: 'reverted', ...w }); }
+        if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `More re-asks and corrections since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} turns, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ ...w, changeId: c.id, verdict: 'reverted' }); }
         else if (w.verdict === 'proven') { changes.append({ type: 'proven', changeId: c.id, at: now(), ...w }); writeHabits(readHabits().habits.map(h => (h.id === c.habit?.id ? { ...h, proven: true } : h))); out.push({ changeId: c.id, verdict: 'proven' }); }
         continue;
       }
       const w = watchdog({ change: c, records: all });
-      if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `More re-asks, corrections or hand-ups for ${c.intent} since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} turns, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ changeId: c.id, verdict: 'reverted', ...w }); }
+      if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `More re-asks, corrections or hand-ups for ${c.intent} since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} turns, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ ...w, changeId: c.id, verdict: 'reverted' }); }
       else if (w.verdict === 'proven') { changes.append({ type: 'proven', changeId: c.id, at: now(), ...w }); if (c.kind === 'decision-lesson') { const ls = readLessons().lessons.map(l => (l.id === c.lesson?.id ? { ...l, proven: true } : l)); writeLessons(ls); } out.push({ changeId: c.id, verdict: 'proven' }); }
     }
     return out;

@@ -107,8 +107,9 @@ const ALL = Array.from({ length: 6000 }, (_, i) => i + 1);
 const seedWhere = (f, skip = []) => ALL.find((s) => !skip.includes(s) && f(practiceRun(s, 'standard')));
 const seedsWhere = (n, f) => ALL.filter((s) => f(practiceRun(s, 'standard'))).slice(0, n);
 /** `rand` values that draw these seeds (a scenario draw of 0 is 'standard'); held-out runs draw a seed only */
-const draw = (...seeds) => { const q = seeds.map((s) => (s - 1 + 0.5) / 2 ** 31); return () => { if (!q.length) throw new Error('rand exhausted'); return q.shift(); }; };
-const runsSeq = (...seeds) => seeds.flatMap((s) => [0, s]);
+const seedV = (s) => (s - 1 + 0.5) / 2 ** 31;
+const draw = (...seeds) => { const q = seeds.map((s) => (s === 'standard' ? 0 : seedV(s))); return () => { if (!q.length) throw new Error('rand exhausted'); return q.shift(); }; };
+const runsSeq = (...seeds) => seeds.flatMap((s) => ['standard', s]);
 const runsDraw = (...seeds) => draw(...runsSeq(...seeds));
 const json = (o) => ({ text: JSON.stringify(o) });
 const posts = (s) => s.site.hits.filter((h) => h.startsWith('POST')).length;
@@ -362,7 +363,7 @@ test('sleep watchdog: a kept playbook change is reverted when practice passes le
         assert.deepEqual([after.undoneBy, typeof after.undoneAt], ['watchdog', 'number']); assert.match(after.undoneWhy, /Practice passed less often since it \(33% of 6 runs, against 50% before\)/);
         assert.deepEqual(w.store.read().playbook, JSON.parse(JSON.stringify(PARKING_PLAYBOOK)), 'the playbook is back'); assert.equal(w.store.read().rev, 2);
         assert.ok(w.svc.unseen().some((u) => u.id === c.id && u.undoneBy === 'watchdog'), 'a watchdog revert is announced');
-        assert.ok(w.rows().some((x) => x.type === 'done' && x.stepId === 'watch' && JSON.stringify(x).includes('reverted')));
+        assert.ok(w.rows().some((x) => x.type === 'done' && x.stepId === 'watch' && x.watched?.some((y) => y.changeId === c.id)), 'the watch step says which change it acted on');
       } else {
         assert.equal(after.proven, true); assert.equal(after.undoneAt, undefined); assert.equal(w.store.read().rev, 1, 'the change stands');
         assert.equal(w.svc.history().passes.flatMap((p) => p.changes).find((x) => x.id === c.id).watch.verdict, 'proven');
