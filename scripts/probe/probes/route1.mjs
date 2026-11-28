@@ -26,7 +26,9 @@ export const appCode = (root) => bundleApp(root, "export { ROUTER_SCHEMA, ROUTER
 
 /** The five variants' schema and instructions. `lessons`: the sleep pass's lessons slice a turn sends today (or null). Pure. */
 export function route1Variants(m, lessons) {
-  const base = m.ROUTER_SCHEMA.fields, today = [...base, m.CONTINUES_TOPIC_FIELD];
+  /* v6.8.8.3 G4 took variant d: the live ROUTER_SCHEMA no longer has `request`. Variant a stays the decision as it was
+     measured (the 7 base fields with `request`, then `continues_topic`), so the stage still measures what it measured. */
+  const base = m.ROUTER_SCHEMA.fields.filter((f) => f.name !== m.REQUEST_FIELD.name), today = [...base, m.REQUEST_FIELD, m.CONTINUES_TOPIC_FIELD];
   const without = (names) => today.filter((f) => !names.includes(f.name));
   const live = `${m.ROUTER_INSTRUCTIONS}${lessons ? `\n${lessons}` : ''}`;
   const schema = (fields) => ({ name: m.ROUTER_SCHEMA.name, fields: fields.map((f) => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) });
