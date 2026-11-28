@@ -77,6 +77,8 @@ export function TaiMemoryPanel() {
   const count = remembered.length;
   return (
     <div className="tmem" data-tai-memory>
+      {/* v6.8.8.3 Gate B: Memory is its own page, with her note to herself at the top. */}
+      <TaiHandoverNote note={handover ?? null} reload={refresh} />
       <Surface data-tai-memory-main>
         <SurfaceHead title="What TIA remembers" help={`${count} thing${count === 1 ? '' : 's'} remembered · kept by LocAI on this Mac, not in the browser`} actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
         {error && <p className="tn-error" role="alert">{error}</p>}
@@ -111,8 +113,6 @@ export function TaiMemoryPanel() {
         <div className="tmem-row"><Field width="lg" aria-label="Add a memory" value={draft} onChange={e => setDraft(e.target.value)} placeholder="Something TIA should remember" />
           <Button variant="primary" disabled={!draft.trim()} onClick={() => void act(async () => { await memoryPut({ text: draft, kind: 'fact', source: 'owner', sourceRefs: [] }); setDraft(''); }, 'Added. TIA keeps it until you delete it.')}>Add</Button></div>
       </Surface>
-
-      <TaiHandoverNote note={handover ?? null} reload={refresh} />
 
       <Disclosure title="Past conversations" hint={`${episodes.length} kept`} data-tai-episodes>
         <p className="tai-fine">A short summary of each finished conversation, so TIA can answer "what did we decide last week?". Deleting one removes its summary for good; the conversation itself stays where it is.</p>

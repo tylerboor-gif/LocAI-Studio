@@ -51,7 +51,6 @@ import { horizon } from './tai/horizon/horizonBus';
 import { setTaiNavigator, type NavOutcome } from '../utils/tai/navIntent';
 import { destinationFor, type GlobalDestinationId } from '../globalNavigation';
 import type { SpaceId } from '../spaces';
-import { loadExperiments } from '../utils/testLab/experiments';
 import { useLabComposer, type ComposerSayOutcome } from '../utils/testLab/useLabComposer';
 import { LabComposer, LabComposerHelp } from './LabComposer';
 import { TaiThreadLine } from './TaiThreadLine';   // v6.8.7.4 D3: "Continuing from 2:14 pm" and Start fresh
@@ -111,7 +110,7 @@ import { setHubVoice } from '../utils/tai/controls/seam';
 import { buildMorningBrief, type MorningBrief } from '../utils/tai/triggers/brief';
 import { dispatchCapability } from '../utils/tai/capabilities/dispatch';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
-import { hostFacts, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
+import { hostFacts, requestTestLabView, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
 import { configureScribe, useScribeState, sayHostLine } from '../utils/tai/scribe/scribeSession';
 import { installCapabilityPhase2 } from '../utils/tai/capabilities/phase2';
 import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
@@ -212,18 +211,11 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const facts = embedded?.facts ?? published;
   const labActive = facts.active;
 
-  /* Whether TAI exists at all: the TAI experiment is not archived. Test Lab is the authority once it has loaded its
-     records; before Test Lab is first opened, the host reads the same local record itself. */
-  const [ownMounted, setOwnMounted] = useState<boolean | null>(null);
+  /* v6.8.8.3 Gate B: TIA is always there. Before, an archived Test Lab experiment record switched her off; Test Lab is
+     gone from the UI, so nothing could switch her back on. The saved records are untouched. */
   // v6.8.8 Gate A (item 2): the New models card asks TIA for a model's facts; her host runs it (never the Hub itself).
   useEffect(() => setPacketRunner(async target => { const { preparePacketFor } = await import('../utils/tai/analyst/live'); await preparePacketFor(target as never, { requestedBy: 'owner-intent' }); }), []);
-  useEffect(() => {
-    if (embedded) return;
-    let cancelled = false;
-    void loadExperiments().then(rs => { if (!cancelled) setOwnMounted(rs.some(r => r.id === 'tai-companion' && r.status !== 'archived')); }).catch(() => { if (!cancelled) setOwnMounted(false); });
-    return () => { cancelled = true; };
-  }, [embedded]);
-  const taiMounted = (facts.taiMounted ?? ownMounted) === true;
+  const taiMounted = true;
 
   const [error, setError] = useState('');
   const [transcriptStatus, setTranscriptStatus] = useState('');
@@ -501,9 +493,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => { keepReadyState.current.on = keepReadyOn; if (keepReadySeen.current === keepReadyOn) return; keepReadySeen.current = keepReadyOn; void syncKeepWarm(keepReadyOn); if (keepReadyOn) keepReadyRef.current?.kick('enabled'); }, [keepReadyOn]);
   // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
   const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
-  /* v6.8.7.2 D9: model health lives in the Decision Lab; TAI's memory is the third panel of TAI Activity. */
+  /* v6.8.8.3 Gate B: model health is TIA › Check-up; TIA's memory is its own page. */
   const openModelHealth = useCallback(() => { requestLabView('overview'); }, []);
-  const openMemory = useCallback(() => { facts.requestView?.('tai-activity'); }, [facts]);
+  const openMemory = useCallback(() => { facts.requestView?.('tai-memory'); }, [facts]);
 
   /* v6.8.5.3 Gate B — looks work from Mini TAI on any workspace. A look is bound to the workspace it was asked on: a
      route change before its capture cancels it (noteLookSurface). An unused capture still ends with the session. */
@@ -733,6 +725,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       <TaiLookConsent />
       <TaiCompanion
         micStartError={error || undefined}
+        onOpenCompanion={() => requestTestLabView('tai-companion')}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}
         {...companion}
@@ -768,7 +761,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
             ambient={AMBIENT_MODES.has(mode) ? <AmbientListeningSetting ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} /> : undefined} />,
           usagePanel: !facts.usageRailEl ? <TaiSessionUsage session={session} /> : undefined,
           // v6.8.6.3 Stage 3 U.5: the conversation library lives in TAI Activity; the companion keeps the live exchange and one link.
-          historyPanel: <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · TIA Activity</button>,
+          historyPanel: <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · Activity</button>,
           behaviorEditor: <TaiPersonalityPanel session={session} compact />,
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
           onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0,
@@ -802,8 +795,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           </Disclosure></section></>}
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={personaVoice() ?? effectiveVoiceFor(preferredMode)} onUse={chooseHerVoice} /></>}
         today={<TaiToday buildBrief={buildBriefNow} />}
-        allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />}
-        capabilities={<TaiCapabilitiesWorkspace minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />} vision={<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><Disclosure lazy title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></Disclosure></section>} />}
+        memory={<div className="tai-memory-page" data-tai-memory-page><TaiMemoryPanel /></div>}
+        capabilities={<TaiCapabilitiesWorkspace allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />} minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />} vision={<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><Disclosure lazy title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></Disclosure></section>} />}
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiBoard id="activity" panels={[
           { id: 'conversations', title: 'Conversations', span: 4, content: (<section className="tai-activity-col" data-tai-activity-conversations aria-labelledby="tai-activity-conv-h">
             <header className="ttune-card-head"><h3 id="tai-activity-conv-h">Conversations</h3><p>What you and TIA said, kept in this browser under your retention settings. Read, export or delete.</p></header>
@@ -812,7 +805,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           { id: 'actions', title: 'Actions & inspector', span: 8, content: (<section className="tai-activity-col" data-tai-activity-actions aria-label="Actions">
             <TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory} />
           </section>) },
-          { id: 'memory', title: 'TIA memory', span: 12, content: (<section className="tai-activity-col" data-tai-activity-memory aria-label="TIA memory"><TaiMemoryPanel /></section>) },
         ]} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>}

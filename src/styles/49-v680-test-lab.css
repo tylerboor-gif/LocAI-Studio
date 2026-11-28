@@ -1,12 +1,12 @@
 /* Phase 5 experiment workspace. Existing themes and glass surfaces are the authority. */
-.app-shell[data-page="hub-test-lab"] .main-content {
+.app-shell[data-page^="tia-"]:not([data-page="tia-checkup"]) .main-content {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
   padding-bottom: 0;
 }
-.app-shell[data-page="hub-test-lab"] [data-page-mount="hub-test-lab"] {
+.app-shell[data-page^="tia-"] [data-page-mount="tia"] {
   min-height: 0;
   overflow: hidden;
 }

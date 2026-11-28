@@ -1,9 +1,11 @@
 import type { SpaceId } from './spaces';
 
-export type GlobalDestinationId = 'generate' | 'interact' | 'projects' | 'compare' | 'roundtable' | 'hub' | 'gallery' | 'accounts' | 'forge' | 'comfy';
+export type GlobalDestinationId = 'tia' | 'generate' | 'interact' | 'projects' | 'compare' | 'roundtable' | 'hub' | 'gallery' | 'accounts' | 'forge' | 'comfy';
 export type CloudProviderId = 'xai' | 'openai' | 'gemini' | 'anthropic' | 'kimi' | 'deepseek' | 'zai' | 'alibaba';
 
 export const GLOBAL_DESTINATIONS: Array<{ id: GlobalDestinationId; label: string; title: string }> = [
+  // v6.8.8.3 Gate B: TIA's own tab, first in the row (her pages are the `tia-…` page ids, utils/tai/hostBridge.ts).
+  { id: 'tia', label: 'TIA', title: 'TIA: her companion, today, activity, memory, abilities and check-up' },
   { id: 'generate', label: 'Generate', title: 'Provider-native image and video generation' },
   { id: 'interact', label: 'Interact', title: 'Provider-native Chat and Code' },
   { id: 'projects', label: 'Projects', title: 'Shared Projects and conversations' },
@@ -38,6 +40,7 @@ export function destinationFor(page: string, space: SpaceId): GlobalDestinationI
   if (page === 'projects' || page === 'projects-account') return 'projects';
   if (page === 'roundtable' || page === 'roundtable-account' || page === 'compare-projects') return 'roundtable';
   if (page === 'compare' || page === 'compare-account') return 'compare';
+  if (page.startsWith('tia-')) return 'tia';
   if (page === 'hub' || page.startsWith('hub-')) return 'hub';
   if (space === 'forge') return 'forge';
   if (space === 'comfy') return 'comfy';

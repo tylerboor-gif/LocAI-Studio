@@ -12,6 +12,7 @@
 // disagree about which pages exist: both read from here.
 
 import type { SpaceId } from './spaces';
+import { TIA_PAGES } from './utils/tai/hostBridge';
 
 /** Compare renders one page and switches sub-mode, unlike every other space. */
 export type CompareMode = 't2i' | 'i2i' | 'chat' | 't2v' | 'i2v';
@@ -120,8 +121,7 @@ export const SPACE_NAV: Record<SpaceId, NavGroup[]> = {
     ] },
     { label: 'Labs', items: [
       { page: 'hub-bench', icon: '⌬', label: 'Test Bench', hint: 'Qualify a candidate against known contracts. $0 deterministic.' },
-      { page: 'hub-decision-lab', icon: '◈', label: 'Decision Lab', hint: 'The Governor\'s decisions, and how TIA\'s models are doing.' },
-      { page: 'hub-test-lab', icon: '⌁', label: 'Test Lab', hint: 'TIA\'s pages: Companion, Today, Activity and her settings.' },
+      { page: 'hub-decision-lab', icon: '◈', label: 'Decision Lab', hint: 'The Governor\'s decisions and their history.' },
     ] },
     { label: 'Global', items: [
       { page: 'hub-ledger', icon: '▥', label: 'Global Ledger' },
@@ -261,6 +261,13 @@ export const SPACE_NAV: Record<SpaceId, NavGroup[]> = {
     ] },
   ],
 };
+
+/** v6.8.8.3 Gate B: TIA's own sidebar, in Ty's order. Her pages live under the `tia` destination, not a provider space. */
+export const TIA_NAV: NavGroup[] = [
+  { label: 'TIA', items: TIA_PAGES.filter(p => ['tia-companion', 'tia-today', 'tia-activity', 'tia-memory'].includes(p.page)).map(p => ({ page: p.page, icon: p.icon, label: p.label, hint: p.hint })) },
+  { label: 'Settings', items: TIA_PAGES.filter(p => ['tia-abilities', 'tia-voice', 'tia-mac'].includes(p.page)).map(p => ({ page: p.page, icon: p.icon, label: p.label, hint: p.hint })) },
+  { label: 'Labs', items: TIA_PAGES.filter(p => ['tia-desk-lab', 'tia-checkup'].includes(p.page)).map(p => ({ page: p.page, icon: p.icon, label: p.label, hint: p.hint })) },
+];
 
 /** Throws rather than returning a default — see spaces.ts for why. */
 export function navFor(space: SpaceId): NavGroup[] {

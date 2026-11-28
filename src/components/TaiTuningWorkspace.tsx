@@ -33,39 +33,26 @@ const MODE_LABEL: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelli
  *  siderail (Conversation style), saved Appearance lives in the TAI Companion's graphics fold, and the "Senses" and
  *  "Intelligence" placeholder pills, which led nowhere, are gone. */
 export type TuningArea = TaiSettingsArea;
-const AREAS: Array<{ id: TuningArea; title: string; lede: string }> = [
-  // v6.8.7.4 Gate 6: Today is the first thing shown when TAI's area opens.
-  { id: 'today', title: 'Today', lede: 'Today’s brief, what is still open, suggestions, what TIA is working on, and what happened since last time.' },
-  { id: 'voice', title: 'TIA Voice', lede: '' },
-  // v6.8.6.2 — the capability switches and TAI's Activity Ledger.
-  { id: 'capabilities', title: 'What TIA can do', lede: 'Everything TIA can do for you, how each one runs, what leaves this Mac and how it is approved. Switch any of them off, or let TIA decide when to look things up herself.' },
-  { id: 'activity', title: 'TIA Activity', lede: 'Your conversations, what TIA did and the receipts. Model costs stay in the Global Ledger.' },
-  { id: 'allowed', title: 'What TIA may do without asking', lede: 'Everything TIA may do on her own, each with its own switch. She asks before doing anything else.' },
-  { id: 'native', title: 'Native capabilities', lede: "What TIA can sense on this Mac, what macOS allows, and what you've switched on. Remote access to TIA from your phone is here too." },
-  { id: 'desk-lab', title: 'Desk Lab', lede: 'Your workbench for hand tracking on the desk. Pick a camera, press Start, and watch exactly the frames Apple Vision analyzes with the joints it finds. Nothing is saved, nothing leaves this Mac, and TIA has no access.' },
+/** The pages' names (their titles and ledes are the page header's, from TIA_PAGES; nothing is repeated in the body). */
+const AREAS: Array<{ id: TuningArea; title: string }> = [
+  { id: 'today', title: 'Today' }, { id: 'voice', title: 'Voice' }, { id: 'capabilities', title: 'Abilities' }, { id: 'activity', title: 'Activity' },
+  { id: 'memory', title: 'Memory' }, { id: 'native', title: 'This Mac' }, { id: 'desk-lab', title: 'Desk Lab' },
 ];
 
 /** The settings area the Test Lab header pill selected. The host renders it into Test Lab's settings slot. */
-export function TaiTuningWorkspace({ session, tuningSession, today, allowed, capabilities, activity, native, deskLab, voiceStudio, voiceEngines, voiceDelivery, area: requested, onInterruptionPolicy }: {
-  session: TaiSessionV1; tuningSession: TuningSession; today?: ReactNode; allowed?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; deskLab?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode;
+export function TaiTuningWorkspace({ session, tuningSession, today, memory, capabilities, activity, native, deskLab, voiceStudio, voiceEngines, voiceDelivery, area: requested, onInterruptionPolicy }: {
+  session: TaiSessionV1; tuningSession: TuningSession; today?: ReactNode; memory?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; deskLab?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode;
   /** v6.8.6.4 Gate 5: "How TIA speaks", its own block in the side column (no longer inside Voice Studio). */
   voiceDelivery?: ReactNode; area?: TuningArea;
   /** v6.8.5.2 Gate D — the host re-sends the owner's interruption policy to a live local session. */
   onInterruptionPolicy?: () => void;
 }) {
-  const content: Partial<Record<TuningArea, ReactNode>> = { today, allowed, capabilities, activity, native, 'desk-lab': deskLab };
+  const content: Partial<Record<TuningArea, ReactNode>> = { today, memory, capabilities, activity, native, 'desk-lab': deskLab };
   const area: TuningArea = requested && (requested === 'voice' || content[requested]) ? requested : content.today ? 'today' : 'voice';
   if (area === 'voice') return <TaiWorkspaceFrame key={area} area={area}><VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} voiceEngines={voiceEngines} voiceDelivery={voiceDelivery} onInterruptionPolicy={onInterruptionPolicy} /></TaiWorkspaceFrame>;
   const meta = AREAS.find(a => a.id === area)!;
   return (
     <TaiWorkspaceFrame key={area} area={area} arrangeable={area !== 'desk-lab'}><section className="ttune" aria-label={meta.title} data-tai-tuning data-ttune-view={area}>
-      <header className="ttune-head">
-        <div className="ttune-title">
-          <p className="ttune-eyebrow">Test Lab · TIA settings</p>
-          <h2>{meta.title}</h2>
-          <p className="ttune-lede">{meta.lede}</p>
-        </div>
-      </header>
       <div className={`ttune-${area}`}>{content[area]}</div>
     </section></TaiWorkspaceFrame>
   );
@@ -164,19 +151,12 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
 
   return (
     <section className="ttune" aria-label="TIA Voice" data-tai-tuning data-ttune-view="voice">
-      <header className="ttune-head">
-        <div className="ttune-title">
-          <p className="ttune-eyebrow">Test Lab · TIA Voice</p>
-          <h2>TIA Voice</h2>
-          <p className="ttune-lede">Live signal, interruption, engines and voice creation. Calibration applies without restarting capture.</p>
-        </div>
-        {nav}
+      {nav}
         <dl className="ttune-status" aria-label="Status">
           <div><dt>TIA session</dt><dd data-ttune-session>{sessionLive ? `${MODE_LABEL[session.mode] ?? session.mode} · ${session.state}` : 'Not running'}</dd></div>
           <div><dt>LocAI Voice</dt><dd data-ttune-voice>{legacy ? 'Legacy helper (comparison path)' : voiceRunning ? (levels?.capturing ? 'Running · microphone on' : levels?.ambient ? 'Running · ambient listening' : 'Running · microphone off') : 'Not running'}</dd></div>
           <div><dt>Calibration</dt><dd><span className={`ttune-badge ${sourceBadge.cls}`} data-ttune-source={tuning?.source ?? 'loading'}>{sourceBadge.text}</span>{tuning?.activeHash && <code className="ttune-hash" title="Fingerprint of the values in use">{tuning.activeHash}</code>}</dd></div>
         </dl>
-      </header>
 
       {readError && <p className="ttune-banner is-error" role="alert">LocAI could not be read: {readError}</p>}
       {legacy && <p className="ttune-banner" role="status">LocAI is running the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy). It keeps its fixed v6.8.3 values for comparison, so nothing here can be adjusted.</p>}

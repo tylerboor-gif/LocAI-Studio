@@ -87,13 +87,15 @@ import { VideoEditPage } from './pages/VideoEdit';
    shift the whole layout. */
 const ReleasesPage = lazy(() => import('./pages/Releases').then(m => ({ default: m.ReleasesPage })));
 /** v6.8.2 Lane B — pages whose workspace fills the available window height (shared shell contract). */
-export const WORKSPACE_FILL_PAGES: ReadonlySet<string> = new Set(['hub', 'hub-queue', 'hub-decision-lab', 'hub-test-lab', 'about-locai']);
+export const WORKSPACE_FILL_PAGES: ReadonlySet<string> = new Set(['hub', 'hub-queue', 'hub-decision-lab', 'about-locai', ...TIA_PAGES.map(p => p.page)]);
 const AboutLocaiPage = lazy(() => import('./pages/AboutLocai').then(m=>({default:m.AboutLocai})));
 const TestLabPage = lazy(() => import('./pages/TestLab').then(m => ({default:m.TestLab})));
 /* v6.8.5.3 Gate A — the one persistent TAI (Mini everywhere, the full stage inside Test Lab). Lazy: its own chunk. */
 const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
-import { requestTestLabView, subscribeTestLabRequests } from './utils/tai/hostBridge';
-import { subscribeLabView } from './utils/tai/insights/labNav';
+import { requestTestLabView, subscribeTestLabRequests, peekRequestedTestLabView, loadTestLabView, TIA_PAGES, TIA_HOME, isTiaPage, tiaPageForView, viewForTiaPage, type TiaPageId } from './utils/tai/hostBridge';
+import { subscribeLabView, peekPendingLabView, labPageFor, loadLabView } from './utils/tai/insights/labNav';
+import { TiaQuotaChip } from './components/TiaQuotaChip';
+const TiaCheckupPage = lazy(() => import('./pages/TiaCheckup').then(m => ({default:m.TiaCheckup})));
 import { subscribeWorkQueueFocus } from './utils/tickets';
 import { onModelReplied } from './utils/modelReplies';
 import { recordProvenMessage } from './utils/modelIntake';
@@ -288,7 +290,8 @@ type Page = 'gemini-omni'
   | 'hub'
   | 'hub-ledger'
   | 'hub-decision-lab'
-  | 'hub-test-lab'
+  | 'hub-test-lab'   // retired: redirects to TIA's page for the saved view (navigate)
+  | TiaPageId
   | 'about-locai'
   | 'retired-local'
   | 'hub-bench'
@@ -373,7 +376,8 @@ const PANEL_TITLES: Record<Page, string> = {
   'hub-ledger':       'Global Ledger',
   'hub-bench':        'Test Bench',
   'hub-decision-lab': 'Decision Lab',
-  'hub-test-lab': 'Test Lab',
+  'hub-test-lab': 'TIA',
+  ...(Object.fromEntries(TIA_PAGES.map(t => [t.page, t.label])) as Record<TiaPageId, string>),
   'about-locai': 'About LocAI',
   'retired-local': 'Retired local spaces',
   'hub-account':      'Squad',
@@ -438,8 +442,15 @@ const PRESET_SETS = {
   claude: CLAUDE_PRESETS as never,
 };
 
+/** v6.8.8.3 Gate B: a saved Test Lab page opens TIA's page for the saved view; a saved Decision Lab page that was on
+ *  "TIA's models" opens TIA › Check-up. The Governor's Decision Lab stays where it is. */
+function retiredLabNavigation<T extends { page?: string; space?: string }>(saved: T): T {
+  if (saved.page === 'hub-test-lab') return { ...saved, page: tiaPageForView(loadTestLabView()), space: 'hub' };
+  if (saved.page === 'hub-decision-lab' && loadLabView().lens !== 'governor') return { ...saved, page: 'tia-checkup', space: 'hub' };
+  return saved;
+}
 function lastNavigation(): { page?: Page; space?: SpaceId | 'kimi'; welcome?: boolean } {
-  try { const saved = JSON.parse(sessionStorage.getItem('locai-navigation-v1') || '{}'); return saved && typeof saved === 'object' ? canonicalNavigation(saved) : {}; } catch { return {}; }
+  try { const saved = JSON.parse(sessionStorage.getItem('locai-navigation-v1') || '{}'); return saved && typeof saved === 'object' ? retiredLabNavigation(canonicalNavigation(saved)) : {}; } catch { return {}; }
 }
 export default function App() {
   const accountLedger=useSyncExternalStore(subscribeLedger,getLedger,getLedger);
@@ -1812,6 +1823,7 @@ export default function App() {
     if (target === 'projects') { runSpaceTransition('projects', 'projects'); return; }
     if (target === 'roundtable') { runSpaceTransition('roundtable', 'roundtable'); return; }
     if (target === 'compare') { runSpaceTransition('compare','compare'); return; }
+    if (target === 'tia') { const to = lastTiaPage.current ?? tiaPageForView(loadTestLabView()); if (activeSpace === 'hub') navigate(to); else runSpaceTransition('hub', to); return; }
     if (target === 'hub') { runSpaceTransition('hub', 'hub'); return; }
     if (target === 'gallery') { navigate('gallery'); return; }
     if (target === 'forge') { navigate('retired-local'); return; }
@@ -2729,8 +2741,12 @@ export default function App() {
     }
   }
 
+  /** TIA's tab reopens on the page it was left on (this app run); her saved view otherwise. */
+  const lastTiaPage = React.useRef<TiaPageId | null>(null);
   function navigate(p: Page) {
     if (/^(forge|comfy)-/.test(p)) { p = 'retired-local'; setActiveSpace('hub'); }
+    if (p === 'hub-test-lab') p = tiaPageForView(peekRequestedTestLabView() ?? loadTestLabView());   // the retired Test Lab page
+    if (isTiaPage(p)) { setActiveSpace('hub'); lastTiaPage.current = p; }
     if (p === 'compare-projects') p = 'roundtable';
     if (p === 'roundtable' || p === 'roundtable-account') setActiveSpace('roundtable');
     // Prevent bleed across tabs: clear ALL pending injections before switching.
@@ -3070,6 +3086,8 @@ export default function App() {
   ].includes(page)), [page]);
   /** Label + hint for the current page, straight from the nav registry. */
   const pageMeta = React.useMemo(() => {
+    const tia = TIA_PAGES.find(t => t.page === page);
+    if (tia) return { label: tia.label, hint: tia.page === TIA_HOME ? undefined : tia.hint as string | undefined };
     for (const g of navFor(activeSpace)) {
       for (const it of g.items) {
         const hit = it.compareMode
@@ -3218,10 +3236,10 @@ export default function App() {
   /* v6.8.7.2 D1/D9 — a request to open a Decision Lab lens/tab (e.g. "Model health is in the Decision Lab") or a Test Lab
      view from another page navigates there; the page takes the pending view when it shows. */
   const navigateRef = React.useRef(navigate); navigateRef.current = navigate;
-  React.useEffect(() => subscribeLabView(() => navigateRef.current('hub-decision-lab')), []);
+  React.useEffect(() => subscribeLabView(() => navigateRef.current(labPageFor(peekPendingLabView()))), []);
   // v6.8.8 Gate A (item 2): "Open in Work Queue" on one of TIA's proposals goes to Hub › Work Queue, where that issue is selected.
   React.useEffect(() => subscribeWorkQueueFocus(() => navigateRef.current('hub-queue')), []);
-  React.useEffect(() => subscribeTestLabRequests(() => navigateRef.current('hub-test-lab')), []);
+  React.useEffect(() => subscribeTestLabRequests(() => navigateRef.current(tiaPageForView(peekRequestedTestLabView() ?? loadTestLabView()))), []);
   React.useEffect(() => onModelReplied(r => recordProvenMessage(r.provider as IntakeReplyProvider, r.model)), []);   // D12: Proven after one real reply
   React.useEffect(() => { void migrateLegacyCore().then(() => cleanupOrphanProvenance()); }, []);
   /* v6.6.6.9 reissue I2 — repository freshness initializes INDEPENDENTLY at startup
@@ -3236,7 +3254,8 @@ export default function App() {
   React.useEffect(() => { clearAttention(activeSpace); }, [activeSpace]);
 
   const accountSurface = page === 'connections' || page === 'account' || ['gpt-account','gemini-account','claude-account','kimi-account','deepseek-account','zai-account','alibaba-account','compare-account','roundtable-account','projects-account'].includes(page);
-  const showRail = page !== 'hub-decision-lab' && page !== 'about-locai' && page !== 'retired-local' && (accountSurface || page === 'hub-test-lab' || (spaceConfig(activeSpace).hasRail || page === 'kimi-chat'
+  const tiaStagePage = isTiaPage(page) && page !== 'tia-checkup';
+  const showRail = page !== 'hub-decision-lab' && page !== 'tia-checkup' && page !== 'about-locai' && page !== 'retired-local' && (accountSurface || tiaStagePage || (spaceConfig(activeSpace).hasRail || page === 'kimi-chat'
     || page === 'gallery' || page === 'reference-builder' || page === 'roundtable'));
   // v3.8.1: the xAI welcome is an OVERLAY, and several routes render through it
   // rather than under it. That condition was duplicated in three places; the
@@ -3476,7 +3495,7 @@ export default function App() {
           <StudioTopBar
             mark={<div className="topbar-logo" onClick={goHome} style={{ cursor: 'pointer' }} title="Home">
               <span className="logo-grok" style={spaceConfig(activeSpace).logo.nameColor ? { color: spaceConfig(activeSpace).logo.nameColor } : undefined}>{spaceConfig(activeSpace).logo.name}</span>
-              {activeSpace !== 'comfy' && <span className="logo-studio">Studio</span>}
+              {activeSpace !== 'comfy' && <span className="logo-studio">{isTiaPage(page) ? 'TIA' : 'Studio'}</span>}
             </div>}
             version={APP_VERSION}
             onOpenReleases={() => { setStudioWelcome(false); navigate('releases'); }}
@@ -3609,7 +3628,7 @@ export default function App() {
                  every other spend readout carries its provider's tint. It now
                  names Claude and Kimi, and takes the space tint so the chrome
                  agrees with the space you are in. */
-              <>Session: <strong style={{ color: SPACE_TINT[activeSpace] }}>{formatCost(
+              activeDestination === 'tia' ? <TiaQuotaChip /> : <>Session: <strong style={{ color: SPACE_TINT[activeSpace] }}>{formatCost(
                 activeSpace === 'gpt' ? gptSessionSpend
                 : activeSpace === 'gemini' ? geminiSessionSpend
                 : activeSpace === 'kimi' ? kimiSessionSpend
@@ -3724,7 +3743,7 @@ export default function App() {
       {/* v6.8.2 Lane A — Decision Lab, Test Lab and About use the canonical page header like every other page. */}
       {!studioWelcome && page !== 'retired-local' && pageMeta.label && (
         <StudioPageHeader
-          space={`${spaceConfig(activeSpace).label} · ${page === 'compare' ? 'Side by side' : 'Studio'}`}
+          space={isTiaPage(page) ? 'TIA' : `${spaceConfig(activeSpace).label} · ${page === 'compare' ? 'Side by side' : 'Studio'}`}
           page={pageMeta.label}
           surfaceKey={page}
           hint={pageMeta.hint}
@@ -4362,18 +4381,24 @@ export default function App() {
             bundle free of the node-only half of the engine. */}
         <KeepAlive show={page === 'about-locai'} where="about-locai" fill><Suspense fallback={<div>Loading About LocAI…</div>}><AboutLocaiPage active={page === 'about-locai'} /></Suspense></KeepAlive>
         {page === 'retired-local' && <section className="pane-glass retired-local"><h1>Forge / unComfy are retired</h1><p>These local image-generation spaces left normal navigation in v6.8. Their code, adapters, settings and saved data are preserved for possible future revival. This saved route opens a notice instead of starting either backend.</p><button className="btn btn-primary" onClick={()=>switchGlobalDestination('generate')}>Open Generate</button><button className="btn btn-ghost" onClick={()=>switchGlobalDestination('gallery')}>Open Gallery</button></section>}
-        <KeepAlive show={page === 'hub-test-lab'} where="hub-test-lab" fill>
-          <Suspense fallback={<div className="hub-fine">Loading Test Lab…</div>}>
-            <TestLabPage usageRailEl={taiUsageRailEl} settingsRailEl={projectSettingsRailEl} active={page === 'hub-test-lab'} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
+        {/* v6.8.8.3 Gate B: TIA's pages. One mount for the eight that share her stage (so her canvas is never remounted
+            when Ty moves between them); Check-up is the models lens on its own mount. */}
+        <KeepAlive show={tiaStagePage} where="tia" fill>
+          <Suspense fallback={<div className="hub-fine">Opening TIA…</div>}>
+            <TestLabPage usageRailEl={taiUsageRailEl} settingsRailEl={projectSettingsRailEl} active={tiaStagePage} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
+              view={viewForTiaPage(page) ?? undefined} onView={id => navigate(tiaPageForView(id))}
               loadGalleryImage={id=>loadFull(history.find(h=>h.id===id)??{id} as HistoryEntry,'output')}
               onTaiImageDraft={onTaiImageDraft} hostedTai />
           </Suspense>
+        </KeepAlive>
+        <KeepAlive show={page === 'tia-checkup'} where="tia-checkup" fill>
+          <Suspense fallback={<div className="hub-fine">Opening Check-up…</div>}><TiaCheckupPage active={page === 'tia-checkup'} /></Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-decision-lab'} where="hub-decision-lab" fill>
           <Suspense fallback={<div className="hub-fine">Loading Decision Lab…</div>}>
             <DecisionLabPage active={page === 'hub-decision-lab'} apiKey={openaiKey}
               context={{catalogs:{openai:[...hubCatalogs.gpt,...gptModels.image],xai:[...hubCatalogs.xai,...IMAGE_MODELS,...VIDEO_MODELS],gemini:[...hubCatalogs.gemini,...(geminiModels.image.length?geminiModels.image:FALLBACK_IMAGE)],kimi:hubCatalogs.kimi,anthropic:hubCatalogs.anthropic,deepseek:hubCatalogs.deepseek,zai:hubCatalogs.zai,alibaba:hubCatalogs.alibaba},connections:providerConnections}}
-              onSpend={usd => addGptSpend(usd,{ledger:false})} onOpenTestLabView={view => { requestTestLabView(view); navigate('hub-test-lab'); }} />
+              onSpend={usd => addGptSpend(usd,{ledger:false})} onOpenTestLabView={view => { requestTestLabView(view); }} />
           </Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-bench'} where="hub-bench" fill>
@@ -4964,7 +4989,7 @@ export default function App() {
         pinned={railPinned}
         onTogglePin={setRailPinned}
         spend={studioSpend}
-        spendOverride={page==='hub-test-lab'?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:activeSpace==='hub'?<HubRailSpend/>:undefined}
+        spendOverride={tiaStagePage?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:activeSpace==='hub'?<HubRailSpend/>:undefined}
         queueCount={genQueue.length}
         onControlsSlot={dualControlPage ? setRailControlsSlot : undefined}
         history={(page === 'gallery' || page === 'reference-builder') ? undefined : (

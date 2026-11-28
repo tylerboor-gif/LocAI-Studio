@@ -2,7 +2,12 @@
 /* Test Lab's immersive grid bounds this pane to the viewport. Its old hidden
    overflow clipped every settings workspace; the pane is now the one scroll owner. */
 .test-lab .tl-workspace[data-tl-scroll]{overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scroll-padding:20px;min-width:0;outline-offset:-3px}
-.test-lab .tl-workspace[data-tl-scroll][data-tl-view="tai-companion"]>.tai-panel{min-height:560px}
+/* v6.8.8.3 Gate B (item 6): the Companion's stage fits the window; it is not a scrolling page. Measured cause: her
+   conversation hangs 8px below the stage on purpose (71-v6852-void.css, bottom:-8px), so this pane's content was always
+   8px taller than the pane and it showed a scrollbar at every window size. In the bounded layout (58-v6832.css) the
+   pane no longer scrolls; the rails and the conversation scroll inside themselves. The narrow and short layouts keep
+   this pane as their scroll owner. The old 560px floor is gone (it never applied through the stage slot). */
+@media (min-width:1181px) and (min-height:640px){.test-lab .tl-workspace[data-tl-scroll][data-tl-view="tai-companion"]{overflow:visible;scrollbar-gutter:auto}}
 .tai-workspace{--workspace-gap:20px;min-width:0;width:100%;color:var(--text);font-size:13px;line-height:1.55}
 .tai-workspace[data-layout-density="compact"]{--workspace-gap:12px}
 .tai-workspace-tools{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:0 0 16px;color:var(--text-dimmer);font-size:12px}
@@ -169,7 +174,7 @@
 .tai-workspace .tai-automations>.tai-board{margin-block:24px}
 .tai-board-panel{container-type:inline-size}
 /* Use the same bounded scroll boundary below the old desktop-only breakpoint. */
-.app-shell[data-page="hub-test-lab"] .test-lab:has([data-tl-scroll]){display:flex;flex-direction:column;overflow:hidden;padding:8px 16px 12px;min-height:0}
+.app-shell[data-page^="tia-"] .test-lab:has([data-tl-scroll]){display:flex;flex-direction:column;overflow:hidden;padding:8px 16px 12px;min-height:0}
 .test-lab .tl-layout:has(>[data-tl-scroll]){display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch}
 .tai-workspace .ttune-head{border:0;border-bottom:1px solid var(--border);border-radius:0;background:none}
 @container(min-width:1041px){.tai-workspace [data-ttune-view="voice"] .ttune-status{grid-column:auto}}

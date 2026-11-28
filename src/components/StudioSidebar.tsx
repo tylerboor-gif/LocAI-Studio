@@ -26,7 +26,7 @@ import { NavRow } from './NavRow';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SpaceId } from '../spaces';
-import { navFor, type CompareMode } from '../nav';
+import { navFor, TIA_NAV, type CompareMode } from '../nav';
 import {
   ConversationNavSiblings, isConversationSurface,
   activeConversationCountForProvider,
@@ -112,6 +112,7 @@ export function StudioSidebar({
           items: s.locked || !s.hasPages ? [] : s.items,
         })),
       ]
+    : destination === 'tia' ? TIA_NAV
     : navFor(space).map(group=>({...group,items:group.items.filter(item=>!workspaceNav||item.page!==page)})).filter(group=>group.items.length>0);
 
   return (

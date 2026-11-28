@@ -5,7 +5,7 @@
 // a space change) passed every test and the sandbox CI and were found on Ty's Mac, because nothing loaded the whole app
 // in a browser first. This does: it builds the app (unless --no-build), serves the build with `vite preview`, opens it
 // in headless Chromium, and visits every top-bar space, every page in each space's side list, and every TAI area in
-// Hub › Test Lab. No Mac, no provider key, no launcher: requests to the launcher fail, and that is expected.
+// TIA's tab. No Mac, no provider key, no launcher: requests to the launcher fail, and that is expected.
 //
 // It FAILS when, on any visit:
 //   · the "Something in this view failed to render" panel (CrashGuard) is on the page;
@@ -60,6 +60,9 @@ catch (e) {
   try { browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); }
   catch { console.log(`BOOT CHECK NOT RUN: Chromium could not start (${String(e?.message ?? e).split('\n')[0]}). This is not a pass.`); process.exit(2); }
 }
+/** Ty's sizes, as browser viewports: a 1440 × 900 screen and the Mac mini's displays, each less 130 px for the menu bar
+ *  and the browser's tabs and toolbar; and 1440 × 900 itself (a window with no browser bars). */
+const STAGE_SIZES = [['1440 × 900 screen', 1440, 770], ['1440 × 900 window', 1440, 900], ['1920 × 1080 screen', 1920, 950], ['2560 × 1440 screen', 2560, 1310]];
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const problems = [];          // { where, what }
 let where = 'launch';
@@ -112,15 +115,33 @@ try {
       try { if (!(await clickText('.nav-item', item))) continue; }
       catch { try { await reload(); await clickText('.studio-dest', dest); if (!(await clickText('.nav-item', item))) continue; } catch { continue; } }   // covered, or gone with the last click
       await check(`${dest} › ${item}`);
-      if (dest === 'Hub' && /Test Lab/.test(item)) {
-        /* TAI's areas load with TAI's host (a lazy chunk): wait for them; none at all is a failure, not a pass. */
-        const areas = await page.waitForSelector('[data-tl-experiment]', { timeout: 30_000 }).then(() => texts('[data-tl-experiment]'), () => []);
-        if (!areas.length) problems.push({ where: `${dest} › ${item}`, what: 'TAI\'s areas ([data-tl-experiment]) never appeared' });
-        for (const area of areas) {
-          try { if (!(await clickText('[data-tl-experiment]', area))) continue; }
-          catch (e) { problems.push({ where: `${dest} › ${item} › ${area}`, what: String(e?.message ?? e).split('\n')[0] }); await reload(); await clickText('.studio-dest', dest); await clickText('.nav-item', item); continue; }
-          await check(`${dest} › ${item} › ${area}`);
+      if (dest === 'TIA' && /Companion$/.test(item)) {
+        /* TIA's stage loads with her host (a lazy chunk): wait for it; none at all is a failure, not a pass. */
+        const stage = await page.waitForSelector('.tai-panel[data-taui]', { state: 'attached', timeout: 30_000 }).then(() => true, () => false);
+        if (!stage) { problems.push({ where: `${dest} › ${item}`, what: 'TIA\'s stage (.tai-panel[data-taui]) never appeared' }); continue; }
+        /* v6.8.8.3 Gate B (item 6): the stage fits the window at Ty's sizes without a page scrollbar. Each size is a
+           screen with the browser maximised (the viewport is the screen less the menu bar and the browser's own bars). */
+        for (const [label, width, height] of STAGE_SIZES) {
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(600);
+          /* "Scrolls" = the stage's pane, or anything around it up to the document, can be scrolled by Ty: its content is
+             taller than it and its overflow is auto or scroll. (Her rails and conversation scroll inside themselves.) */
+          const m = await answer(page.evaluate(() => {
+            const pane = document.querySelector('main.tl-workspace[data-tl-scroll]'), panel = document.querySelector('.tai-panel[data-taui]');
+            if (!pane || !panel) return null;
+            const scrollers = [];
+            for (let el = pane; el; el = el.parentElement) {
+              const o = getComputedStyle(el).overflowY, over = el.scrollHeight - el.clientHeight;
+              if (over > 1 && (o === 'auto' || o === 'scroll' || el === document.documentElement)) scrollers.push(`${el.tagName.toLowerCase()}${el.className ? '.' + String(el.className).trim().split(/\s+/)[0] : ''} +${over}px`);
+            }
+            const r = panel.getBoundingClientRect();
+            return { scrollers, pane: pane.clientHeight, panel: Math.round(r.height), below: Math.round(r.bottom - window.innerHeight) };
+          }), `measuring the stage at ${label}`).catch(() => null);
+          const ok = !!m && m.scrollers.length === 0 && m.below <= 0 && m.panel > 0;
+          console.log(`${ok ? 'ok  ' : 'FAIL'} ${dest} › ${item} · stage at ${label} (${width}×${height}): ${m ? `pane ${m.pane}px, stage ${m.panel}px, ${m.scrollers.length ? `scrolls: ${m.scrollers.join(', ')}` : 'no scrollbar'}` : 'not measured'}`);
+          if (!ok) problems.push({ where: `${dest} › ${item}`, what: m ? `the stage does not fit at ${label} (${width}×${height}): ${m.scrollers.length ? `scrolls (${m.scrollers.join(', ')})` : `ends ${m.below}px below the window`}` : `the stage could not be measured at ${label}` });
         }
+        await page.setViewportSize({ width: 1440, height: 900 });
       }
     }
   }
