@@ -5242,7 +5242,7 @@ export default function App() {
           // something to silently discard.
           onAppendPrompt={(t) => setCodeInput((codeInput.trim() ? codeInput.trimEnd() + '\n\n' : '') + t)}
         />
-      ) : (page === 'projects' || page === 'gpt-projects' || page === 'gemini-projects' || page === 'kimi-projects' || page === 'claude-projects' || page === 'compare' || page === 'gallery' || page === 'reference-builder' || page === 'roundtable' || page === 'hub' || page === 'hub-queue' || page === 'hub-ledger' || page === 'hub-account' || page === 'projects-account' || page === 'hub-test-lab') ? (
+      ) : (page === 'projects' || page === 'gpt-projects' || page === 'gemini-projects' || page === 'kimi-projects' || page === 'claude-projects' || page === 'compare' || page === 'gallery' || page === 'reference-builder' || page === 'roundtable' || page === 'hub' || page === 'hub-queue' || page === 'hub-ledger' || page === 'hub-account' || page === 'projects-account' || tiaStagePage) ? (
         /* v4.3.4.2: ProjectWorkspace portals model+tools into this node.
            v4.8.3.2: Compare chat/generate also portal settings here so StudioRail
            hasPanel is true (empty note was showing because studio mode fell through to null).

@@ -34,7 +34,7 @@ import { navigationRequest } from '../../src/utils/tai/navIntent';
 import { quitRequest } from '../../src/utils/tai/standing/macTurn';
 import { scribeStartRequest } from '../../src/utils/tai/scribe/scribeIntent';
 import { smallTalk } from '../../src/utils/tai/router/router';
-import { createMemoryStore, memoryParts, wordSimilarity } from '../../scripts/tai-store/memory.mjs';
+import { createMemoryStore, MIGRATIONS, migrateToTy, memoryParts, wordSimilarity } from '../../scripts/tai-store/memory.mjs';
 import { NOTICE_INSTRUCTIONS } from '../../scripts/tai-store/noticer.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -102,8 +102,8 @@ await provesAsync({ claim: ['v688.t.memory_frames_say_the_boss'], id: 'v688.t.fr
     mine: mk('The owner of the studio next door is Sam.', 'owner'), plain: mk('The ownership papers are in the blue folder.') };
   const path = store.path as string; store.close();
   // Put the store back to the version before the rewrite, as Ty's is today, and open it again.
-  const db = new DatabaseSync(path), v = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
-  db.exec(`PRAGMA user_version = ${v - 1}`); db.close();
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA user_version = ${MIGRATIONS.indexOf(migrateToTy)}`); db.close();
   store = createMemoryStore({ dir });
   const text = (id: string) => store.get(id).text as string;
   assert.equal(text(ids.said), 'Ty said: "my snare is a Ludwig Black Beauty"');

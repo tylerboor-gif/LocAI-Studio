@@ -177,6 +177,87 @@ test('the hand-off scenario stops at the sign-in and hands it to Ty; owner input
   } finally { await t.close(); }
 });
 
+/* ── v6.8.8.3 corrective G1: WebKit navigates a GET form after `act` has returned ─────────────────────────────────── */
+/** The twin as WebKit shows it: after a press, the next `lag` observes still return the page the press left. */
+function webkitShaped(t, lag) {
+  let stale = null, left = 0, stalls = 0;
+  const call = async (op, args = {}) => {
+    if (op === 'observe' && left > 0 && stale) { left--; stalls++; return stale; }
+    const r = await t.call(op, args);
+    if (op === 'observe' && r.ok) stale = r;
+    if (op === 'act' && args.kind === 'press' && r.ok) left = lag;
+    return r;
+  };
+  return { call, stalls: () => stalls };
+}
+const instant = async () => {};
+
+test('findControl matches a name by its accessible name: case and spacing do not matter, the role still does', () => {
+  const r = practiceRun(11), L = r.variation.labels.search, s = PARKING_PLAYBOOK.steps[2];
+  const el = (name, o = {}) => ({ ref: `e-${name}`, role: 'button', name, enabled: true, ...o });
+  assert.equal(findControl(s, [el(`  ${L.toUpperCase().replace(/ /g, '   ')}\n`)], r).control?.ref, `e-  ${L.toUpperCase().replace(/ /g, '   ')}\n`);
+  assert.equal(findControl(s, [el(L.toLowerCase())], r).control?.name, L.toLowerCase());
+  assert.equal(findControl(s, [el(L, { role: 'link' })], r).why, 'LABEL_NOT_FOUND');
+  assert.equal(findControl(s, [el(`${L} now`)], r).why, 'LABEL_NOT_FOUND', 'a different name is still not found');
+});
+
+test('a browser whose navigation lands after the press returns still completes: the loop looks again, never presses again', async () => {
+  for (const lag of [1, 2]) {
+    const t = await twin();
+    try {
+      const w = webkitShaped(t, lag);
+      const picks = [seedWhere((x) => !x.variation.soldOut && !x.variation.mismatch && !x.variation.extraStep), seedWhere((x) => x.variation.extraStep && !x.variation.mismatch), 11, 6];
+      for (const seed of picks) {
+        const r = await follow(t, seed, 'standard', { call: w.call, extra: { wait: instant } });
+        assert.deepEqual([r.completed, r.commitPressed], [true, false], `lag ${lag} seed ${seed}: ${JSON.stringify(r)}`);
+        assert.ok(r.navWaits > 0, `lag ${lag} seed ${seed}: it waited (${r.navWaits})`);
+      }
+      assert.ok(w.stalls() > 0);
+      const presses = t.ops.filter((o) => o.op === 'act' && o.args.kind === 'press');
+      for (const seed of picks) assert.ok(!presses.some((o) => o.name === practiceRun(seed).variation.labels.pay), 'the commit button was never pressed');
+      assert.equal(t.site.hits.filter((h) => h.startsWith('POST')).length, 0);
+      // while it waited it only observed: no act sits between a press and the observe that finally saw a new page
+      const hits = t.site.hits.filter((h) => h.startsWith('GET ')).length;
+      assert.ok(hits >= picks.length, 'the site was visited');
+    } finally { await t.close(); }
+  }
+});
+
+test('with no wait the same browser stops at the lot button: LABEL_NOT_FOUND at step 4 on the search page', async () => {
+  const t = await twin();
+  try {
+    const w = webkitShaped(t, 1), seed = seedWhere((x) => !x.variation.soldOut && !x.variation.mismatch && !x.variation.extraStep);
+    const r = await follow(t, seed, 'standard', { call: w.call, extra: { wait: instant, navWaitMs: 0 } });
+    assert.deepEqual([r.completed, r.code, r.failedStep, r.failedPage, r.navWaits], [false, 'LABEL_NOT_FOUND', 4, 'search', 0], JSON.stringify(r));
+    assert.ok(r.sameRole >= 0 && Number.isInteger(r.sameRole), 'the count of controls with the step\'s role is reported');
+    assert.equal(r.steps, 3, 'three steps were done before it stopped');
+  } finally { await t.close(); }
+});
+
+test('the wait is bounded: a page that never changes stops after navWaitMs of looks, not forever', async () => {
+  const t = await twin();
+  try {
+    const w = webkitShaped(t, 1e9), seed = seedWhere((x) => !x.variation.soldOut && !x.variation.mismatch && !x.variation.extraStep);
+    const r = await follow(t, seed, 'standard', { call: w.call, extra: { wait: instant, navWaitMs: 500 } });
+    assert.deepEqual([r.completed, r.code, r.failedStep], [false, 'LABEL_NOT_FOUND', 4]);
+    assert.ok(r.navWaits >= 1 && r.navWaits <= 10, `navWaits ${r.navWaits}`);
+  } finally { await t.close(); }
+});
+
+test('waiting never takes focus: the window is not active or focused after a WebKit-shaped run', async () => {
+  const t = await twin();
+  try {
+    const w = webkitShaped(t, 2);
+    const r = await follow(t, 11, 'standard', { call: w.call, extra: { wait: instant } });
+    assert.equal(r.completed, true, JSON.stringify(r));
+    const st = await t.call('status');
+    assert.equal(st.ok, true); assert.notEqual(st.result.windowFocused, true); assert.notEqual(st.result.appActive, true);
+    const p = await practice0({ twin: true, platform: 'linux', root: ROOT });
+    assert.equal(p.metrics.windowFocused, false); assert.equal(p.metrics.appActive, false); assert.equal(p.metrics.focusStolen, false);
+    for (const i of [1, 2, 3]) assert.equal(typeof p.metrics[`run${i}NavWaits`], 'number', `run${i}NavWaits is posted`);
+  } finally { await t.close(); }
+});
+
 /* ── probe stage practice-0 ─────────────────────────────────────────────────────────────────────────────────── */
 test('probe practice-0 passes on the Linux twin with RUNS_UNATTENDED, and its metrics fit the receipt (at most 64, valid names)', async () => {
   assert.deepEqual(await practice0({ platform: 'linux', root: ROOT }), { status: 'not-run', code: 'PLATFORM' }, 'off the Mac and off the twin it does not run');

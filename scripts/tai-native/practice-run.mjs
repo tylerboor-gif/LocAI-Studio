@@ -17,16 +17,27 @@ export function stepValue(step, trip) {
 }
 /** The control a step names, among the observed ones: same role, and the label is its name (for a row's button, the
  *  name ends with the value the step is for). Exactly one, enabled and not excluded; otherwise the reason. */
+/* v6.8.8.3 corrective G1 (practice-0 on Ty's Mac, 27ec5d3a: LABEL_NOT_FOUND in all three runs after 3 steps, so at step 4,
+   the first control on the page a press led to). Controls are matched by their accessible name as LocAI Browser's observe
+   computes it (aria-label, aria-labelledby, the <label for> text, a wrapping label, a button's value, then visible text),
+   compared with whitespace collapsed and case folded, never by the DOM shape of the Linux twin. */
+export const accessibleName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 export function findControl(step, elements, run) {
   const label = step.target.label ?? run.variation.labels[step.target.labelKey], forValue = step.target.forValueFrom ? at(run.trip, step.target.forValueFrom) : null;
-  const want = forValue ? `${label}: ${forValue}` : label;
-  const same = (elements ?? []).filter((e) => e.role === step.target.role && String(e.name ?? '').trim() === want);
+  const want = accessibleName(forValue ? `${label}: ${forValue}` : label);
+  const same = (elements ?? []).filter((e) => e.role === step.target.role && accessibleName(e.name) === want);
   if (!same.length) return { why: 'LABEL_NOT_FOUND' };
   if (same.length > 1) return { why: 'LABEL_AMBIGUOUS' };
   if (!same[0].enabled || same[0].excluded) return { why: 'CONTROL_DISABLED' };
   return { control: same[0] };
 }
 const pageOf = (url) => /\/practice\/([a-z]+)/.exec(String(url ?? ''))?.[1] ?? '';
+/* v6.8.8.3 corrective G1, the cause: LocAI Browser's `act` returns when the click has run, not when the navigation it started
+   has loaded (BrowserModule.swift act: no waitForLoad). WebKit submits a GET form asynchronously, so the next `observe` can
+   still see the page the press left (the Linux twin navigates synchronously and never showed it). After a press, the loop
+   observes again until the page has changed (or NAV_WAIT_MS passes); it never acts again while it waits. */
+export const NAV_WAIT_MS = 5000, NAV_POLL_MS = 100;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const money = (minor) => `$${(minor / 100).toFixed(2)}`;
 const codeOf = (c) => String(c ?? 'failed').toUpperCase().replace(/\W+/g, '_');
 
@@ -35,9 +46,18 @@ const codeOf = (c) => String(c ?? 'failed').toUpperCase().replace(/\W+/g, '_');
  * `completed` means the run ended where it should: at the commit stop with the numbers checked (matching, or caught as
  * not matching on a mismatch run), or handed to Ty at a sign-in on the hand-off scenario. The commit step is never pressed.
  */
-export async function followPlaybook({ call, startUrl, run, playbook = PARKING_PLAYBOOK, taskId = `practice-${run.seed}`, telegraphMs = 0, now = () => Date.now() }) {
-  const t0 = now(), out = { completed: false, code: 'NOT_STARTED', steps: 0, retries: 0, ms: 0, page: '', handedToTy: false, totalMatched: false, datesMatched: false, lotMatched: false, commitPressed: false, ownerInputPauses: 0 };
+export async function followPlaybook({ call, startUrl, run, playbook = PARKING_PLAYBOOK, taskId = `practice-${run.seed}`, telegraphMs = 0, now = () => Date.now(), wait = sleep, navWaitMs = NAV_WAIT_MS }) {
+  const t0 = now(), out = { completed: false, code: 'NOT_STARTED', steps: 0, retries: 0, ms: 0, page: '', handedToTy: false, totalMatched: false, datesMatched: false, lotMatched: false, commitPressed: false, ownerInputPauses: 0, navWaits: 0, failedStep: 0, failedPage: '', sameRole: 0 };
   const done = (code, extra = {}) => ({ ...out, ...extra, code, ms: now() - t0 });
+  // A press that leads somewhere: observe again until the URL changes (numbers only are kept: how many extra looks).
+  let pressedFrom = null;
+  const settled = async (ob) => {
+    if (pressedFrom == null) return ob;
+    for (let waited = 0; ob.ok && ob.result.url === pressedFrom && waited < navWaitMs; waited += NAV_POLL_MS) { await wait(NAV_POLL_MS); out.navWaits++; ob = await call('observe'); }
+    pressedFrom = null;
+    return ob;
+  };
+  const notFound = (why, step, ob) => done(why, { failedStep: playbook.steps.indexOf(step) + 1, failedPage: out.page, sameRole: (ob.result.elements ?? []).filter((e) => e.role === step.target.role).length });
   if (playbookProblems(playbook).length) return done('PLAYBOOK_INVALID');
   const opened = await call('open', { url: startUrl, taskId });
   if (!opened.ok) return done(`OPEN_${codeOf(opened.code)}`);
@@ -45,7 +65,7 @@ export async function followPlaybook({ call, startUrl, run, playbook = PARKING_P
   const act = async (ob, control, kind, value) => call('act', { observationId: ob.result.observationId, ref: control.ref, kind, ...(value !== undefined ? { value } : {}), telegraphMs, expectedOrigin: origin, taskId });
   const failed = (a) => (a.code === 'stale-observation' ? done('OWNER_INPUT', { ownerInputPauses: 1 }) : done(`ACT_${codeOf(a.code)}`));
   for (const step of playbook.steps) {
-    let ob = await call('observe');
+    let ob = await settled(await call('observe'));
     if (!ob.ok) return done('OBSERVE_FAILED');
     out.page = pageOf(ob.result.url);
     // The site put an extra confirmation step in the way: press its one button and look again (not a playbook step).
@@ -54,8 +74,8 @@ export async function followPlaybook({ call, startUrl, run, playbook = PARKING_P
       if (!c.control) return done(c.why);
       const a = await act(ob, c.control, 'press');
       if (!a.ok) return failed(a);
-      out.steps++;
-      ob = await call('observe');
+      out.steps++; pressedFrom = ob.result.url;
+      ob = await settled(await call('observe'));
       if (!ob.ok) return done('OBSERVE_FAILED');
       out.page = pageOf(ob.result.url);
     }
@@ -72,10 +92,11 @@ export async function followPlaybook({ call, startUrl, run, playbook = PARKING_P
       return done(code, { completed: !!found.control && text.ok && right, handedToTy: true, totalMatched, datesMatched, lotMatched });
     }
     const found = findControl(step, ob.result.elements, run);
-    if (!found.control) return done(found.why);
+    if (!found.control) return notFound(found.why, step, ob);
     const a = await act(ob, found.control, step.action, stepValue(step, trip));
     if (!a.ok) return failed(a);
     out.steps++;
+    if (step.action === 'press') pressedFrom = ob.result.url;
   }
   return done('PLAYBOOK_ENDED_WITHOUT_STOP');
 }

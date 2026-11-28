@@ -199,8 +199,10 @@ export function judgeHerTurn(text: string, beganAt: number, heard: HeardReply | 
   const m = echoMeasure(text, ref);
   const measured = { similarity: Math.round(m.similarity * 100) / 100, userWords: m.userWords, replyWords: m.replyWords, shared: m.shared, ...(m.numbers ? { numbers: m.numbers } : {}) };
   if ((sound ? inHer : ms <= ECHO_TAIL_MS) && isEchoOfReply(text, ref)) return { kind: 'drop', d: { ...base, ...measured }, rule: sound ? 'sound' : 'tail', clock };
-  // v6.8.8.2 Gate F (F2): her closing words, heard back as their own short turn (ECHO_TAIL_WORDS_MS).
-  if (sound && heard.endedAt != null && (inHer || (sound.afterEnd >= -VOICE_CLOCK_ERROR_MS && sound.afterEnd <= ECHO_TAIL_WORDS_MS)) && endsHerReply(text, ref)) return { kind: 'drop', d: { ...base, ...measured }, rule: 'tail-words', clock };
+  // v6.8.8.2 Gate F (F2): her closing words, heard back as their own short turn (ECHO_TAIL_WORDS_MS). v6.8.8.3 corrective G1:
+  // a short turn, so the short rule's test (above): its range BEGAN in her playback or just after her end. Overlap alone
+  // (inHer) is not enough: a range that began before her carries his own words ("add it to your notes" after she asked).
+  if (sound && heard.endedAt != null && (sound.began || (sound.afterEnd >= -VOICE_CLOCK_ERROR_MS && sound.afterEnd <= ECHO_TAIL_WORDS_MS)) && endsHerReply(text, ref)) return { kind: 'drop', d: { ...base, ...measured }, rule: 'tail-words', clock };
   if (!sound || !inHer) return null;
   /* v6.8.8.2 F1 (Ty's tai-mwwhxzon-sfv0w7 u6, "response also keeps the sound natural and clear."). Cause: eight words, every
      one hers in her order (similarity 1.0), the clipped tail of a 33-word reply, its audio overlapping her playback. The long

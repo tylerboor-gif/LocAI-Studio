@@ -10,7 +10,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createMemoryStore, tyFrame, tyInModelText, tyInSummary, tyInMemory } from '../../scripts/tai-store/memory.mjs';
+import { createMemoryStore, MIGRATIONS, migrateToTy, tyFrame, tyInModelText, tyInSummary, tyInMemory } from '../../scripts/tai-store/memory.mjs';
 import { NOTICE_INSTRUCTIONS, NOTICE_SCHEMA, EPISODE_INSTRUCTIONS, episodeTranscript, judgeProposal, candidateTurns } from '../../scripts/tai-store/noticer.mjs';
 import { learnFromOwnerText } from '../../src/utils/tai/memory/learner';
 import { OWNER_FRAME, MEMORY_HEADERS } from '../../src/utils/tai/memory/packer';
@@ -53,8 +53,8 @@ await provesAsync({ claim: ['v6875.a.stored_frames_and_summaries_name_ty'], evid
     lately: [{ text: 'Mon, Nov 16: The owner asked what he is building above his desk; the owner is still unsure about the build.', at: Date.UTC(2026, 10, 16) }] } });
   const path = store.path as string; store.close();
   // Back to the version before this build's rewrite, as Ty's store is today, and open it again.
-  const db = new DatabaseSync(path), v = Number((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
-  db.exec(`PRAGMA user_version = ${v - 1}`); db.close();
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA user_version = ${MIGRATIONS.indexOf(migrateToTy)}`); db.close();
   store = createMemoryStore({ dir });
   for (const [id, [before, after, why]] of Object.entries(rows)) assert.equal(store.get(id).text, after, `${why}: ${before}`);
   const note = store.handoverGet()!;

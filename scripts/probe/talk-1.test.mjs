@@ -3,7 +3,7 @@
 // with numbered one-line steps and full paths; the stage list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TALK, T1_FIRST, T1_REST, ASK, OWNER_TIME, WHERE_SWITCH, talkId, talkMetrics, talkVerdict, talkStep, sentenceWait, waitMetrics, waitVerdict, talkWaitsStep, setTalkSinceForTests } from './probes/talk-lib.mjs';
+import { TALK, T1_FIRST, T1_REST, ASK, OWNER_TIME, WHERE_SWITCH, talkId, talkMetrics, talkVerdict, talkStep, talkTurnsStep, sentenceWait, waitMetrics, waitVerdict, talkWaitsStep, setTalkSinceForTests } from './probes/talk-lib.mjs';
 import * as lightFacts from './probes/light-facts.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT } from './kit.mjs';
@@ -183,8 +183,34 @@ test('light-facts: four outcomes per line and kind, the verdict, and nothing but
 
 test('stage talk-1: the native build, the talk parts, Apple and the memory block, then the two desk routing parts', () => {
   const { list } = loadProbeList(KIT_ROOT);
-  assert.deepEqual(list.stages['talk-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-waits', 'light-facts', 'desk2-what-is-this']);   // v6.8.8 Gate M (item 4a)
+  assert.deepEqual(list.stages['talk-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'talk', 'talk-turns', 'talk-waits', 'light-facts', 'desk2-what-is-this']);   // v6.8.8 Gate M (item 4a); v6.8.8.3 G1: the later turns split off the talk part
   assert.equal(list.probes['talk-waits'].module, 'scripts/probe/probes/talk-waits.mjs'); assert.equal(list.probes['light-facts'].module, 'scripts/probe/probes/light-facts.mjs');
-  for (const id of ['talk-waits', 'light-facts']) assert.equal(list.probes[id].platform, 'darwin');
+  for (const id of ['talk-turns', 'talk-waits', 'light-facts']) assert.equal(list.probes[id].platform, 'darwin');
+  assert.equal(list.probes['talk-turns'].module, 'scripts/probe/probes/talk-turns.mjs');
   assert.equal(list.probes.talk.module, 'scripts/probe/probes/talk.mjs'); assert.equal(list.probes.talk.platform, 'darwin');
+});
+
+// v6.8.8.3 corrective G1: the talk part made 69 numbers for one result and the receipt dropped five. The talk part is now
+// two results; together they hold every number, and each fits the receipt whole.
+test('the talk part is two results of at most 64 numbers each, nothing dropped, nothing lost', async () => {
+  const records = [rec(T1_FIRST), rec(T1_REST, { turnId: 'apple-u1-l1', route: { ...follow, joined: true } }), ...rest()];
+  const fetchImpl = async (url) => (new URL(url).pathname === '/tai/telemetry/turns' ? Response.json({ turns: records }) : Response.json({ days: 30 }));
+  const ctx = { root: KIT_ROOT, fetchImpl, silent: true, out: { write() {} }, now: () => 1_000_000, ask: async () => 'y' };
+  setTalkSinceForTests(null);
+  assert.deepEqual(await talkTurnsStep(ctx), { status: 'not-run', code: 'TALK_PART_NOT_RUN' }, 'before the talk part ran');
+  const talk = await talkStep(ctx);
+  const turns = await talkTurnsStep({ ...ctx, ask: async () => { throw new Error('talk-turns must not ask'); } });
+  assert.deepEqual([turns.status, turns.code], ['pass', 'LATER_TURNS_FOUND']);
+  const all = { ...talkMetrics(records.filter((r) => r.at >= 1_000_000)), rereadLastRun: false };
+  for (const [id, out] of [['talk', talk], ['talk-turns', turns]]) {
+    assert.ok(Object.keys(out.metrics).length > 0 && Object.keys(out.metrics).length <= 64, `${id}: ${Object.keys(out.metrics).length} metrics`);
+    const clean = sanitizeResult(id, { ...out, durationMs: 1 });
+    assert.deepEqual(Object.keys(clean.metrics), Object.keys(out.metrics), `${id}: every metric survives the receipt`);
+    for (const [k, v] of Object.entries(out.metrics)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/); assert.ok(typeof v === 'number' || typeof v === 'boolean', k); }
+  }
+  const held = { ...talk.metrics, ...turns.metrics };
+  assert.deepEqual(Object.keys(held).sort(), Object.keys(all).sort(), 'together they hold every key');
+  assert.equal(Object.keys(talk.metrics).filter((k) => k in turns.metrics).length, 0, 'no key twice');
+  for (const k of Object.keys(all)) if (k !== 'rereadLastRun') assert.deepEqual(held[k], all[k], k);
+  setTalkSinceForTests(null);
 });

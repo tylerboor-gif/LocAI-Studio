@@ -46,7 +46,7 @@ import { idbPut } from '../../src/utils/idb';
 import { MODEL_CATALOG_SOURCES, type CatalogSource } from '../../src/utils/hubRoster';
 import {learnAndIntegrate,packets,packetFor,PACKET_FIELDS, pendingDiscoveries, __reloadDiscoveriesForTests, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
-import { requestTestLabView } from '../../src/utils/tai/hostBridge';
+import { requestTestLabView, TIA_PAGES } from '../../src/utils/tai/hostBridge';
 import { requestLabView } from '../../src/utils/tai/insights/labNav';
 
 document.cookie = '';
@@ -373,6 +373,24 @@ await provesAsync({claim:undefined as never,id:'v6883.d.the_hub_chip_counts_the_
   await act(async()=>{resetHubSessionSpend();await new Promise(r=>setTimeout(r,60));});
   assert.match(chips()[0].children.join(''),/0\.00|\$0\b/,'the reset clears it');
  }finally{resetHubSessionSpend();await close(root);}
+});
+
+// v6.8.8.3 corrective G1: the right rail host (the node TIA's settings are portaled into) is mounted on every page of her stage,
+// so the Companion never falls back to an in-stage settings column that pushed the orb and composer over the transcript.
+await provesAsync({claim:undefined as never,id:'v6883.g1.app_mounts_the_right_rail_host_on_every_tia_stage_page',evidence:['production-mount'],sourceRef:'App tiaStagePage → project-settings-rail-host (a stage page opened from its saved page id)'},async()=>{
+ const settle=async(ms=80)=>act(async()=>{await new Promise(r=>setTimeout(r,ms));});
+ const hostOf=(r:Root)=>r.root.findAll(n=>typeof n.type==='string'&&n.props.className==='project-settings-rail-host');
+ try{
+  for(const t of TIA_PAGES.filter(p=>p.page!=='tia-checkup')){
+   localStorage.clear();sessionStorage.clear();sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:t.page,space:'hub',welcome:false}));
+   const r=await mount();await settle();
+   try{
+    assert.equal(r.root.findByProps({className:'app-shell'}).props['data-page'],t.page,`${t.page} opened`);
+    assert.equal(hostOf(r).length,1,`${t.page}: one right rail host, where her settings go`);
+    assert.equal(r.root.findAll(n=>typeof n.type==='string'&&String(n.props.className??'').split(' ').includes('taui-rail-session')).length,0,`${t.page}: no settings column in her stage`);
+   }finally{await close(r);}
+  }
+ }finally{localStorage.clear();sessionStorage.clear();}
 });
 
 finishEvidenceSuite('Application root and permanent Roundtable shell composition');

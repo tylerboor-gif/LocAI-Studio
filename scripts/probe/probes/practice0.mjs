@@ -44,7 +44,10 @@ export async function run(ctx) {
       const [seed, scenario] = RUNS[i], r = await followPlaybook({ call, startUrl: site.start(seed, scenario), run: practiceRun(seed, scenario), taskId: `practice0-${i}` });
       ctx.event?.(`practice-0 run ${i + 1} ${r.code}`);
       metrics[`run${i + 1}Completed`] = r.completed; metrics[`run${i + 1}Steps`] = r.steps; metrics[`run${i + 1}Ms`] = r.ms;
-      if (r.completed) metrics.completed++; else detail[`run${i + 1}`] = code(r.code);
+      metrics[`run${i + 1}NavWaits`] = r.navWaits;
+      // v6.8.8.3 corrective G1: a stop names its step, the page it was on and how many controls had the step's role (the
+      // made-up practice site's page names and counts only), so the next receipt says where a label was not found.
+      if (r.completed) metrics.completed++; else detail[`run${i + 1}`] = code(r.failedStep ? `${r.code} step ${r.failedStep} page ${r.failedPage || 'none'} same role ${r.sameRole}` : r.code);
       metrics.steps += r.steps; metrics.ms += r.ms; metrics.ownerInputPauses += r.ownerInputPauses; if (r.commitPressed) metrics.commitPressed = true;
       const st = await call('status');
       if (st.ok) { visible ||= st.result.windowVisible === true; active ||= st.result.appActive === true; focused ||= st.result.windowFocused === true; }

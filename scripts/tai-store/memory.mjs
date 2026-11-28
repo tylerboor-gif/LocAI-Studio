@@ -69,32 +69,36 @@ export function sanitizeHandoverNote(n) {
   return { schema: HANDOVER_SCHEMA, writtenAt: Math.floor(n.writtenAt), by: n.by, sections };
 }
 
-const MIGRATIONS = [
+/* v6.8.8.3 corrective G1: every migration can run twice (a test rolls user_version back to re-run one, and an
+   interrupted run can leave a column behind). A column is added only when `PRAGMA table_info` lacks it; tables and
+   indexes are created IF NOT EXISTS; the rewrites are idempotent on their own output. */
+function addColumns(db, table, cols) {
+  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+  for (const [name, decl] of cols) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${decl}`);
+}
+
+export const MIGRATIONS = [
   (db) => db.exec(`
-    CREATE TABLE memories (id TEXT PRIMARY KEY, text TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL,
+    CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, text TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL, deleted_at INTEGER, source_refs TEXT NOT NULL DEFAULT '[]', import_key TEXT UNIQUE);
-    CREATE TABLE vectors (memory_id TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vector TEXT NOT NULL, text_hash TEXT NOT NULL, PRIMARY KEY (memory_id, model));
-    CREATE TABLE learned (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, memory_id TEXT NOT NULL, before TEXT, after TEXT, by TEXT NOT NULL, turn_ref TEXT);
-    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE INDEX memories_live ON memories(deleted_at, updated_at);`),
+    CREATE TABLE IF NOT EXISTS vectors (memory_id TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vector TEXT NOT NULL, text_hash TEXT NOT NULL, PRIMARY KEY (memory_id, model));
+    CREATE TABLE IF NOT EXISTS learned (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, memory_id TEXT NOT NULL, before TEXT, after TEXT, by TEXT NOT NULL, turn_ref TEXT);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS memories_live ON memories(deleted_at, updated_at);`),
   // v6.8.7.3 D2: tiers and fading. What the owner told TAI to remember (or wrote himself) becomes core; the rest known.
-  (db) => db.exec(`
-    ALTER TABLE memories ADD COLUMN tier TEXT NOT NULL DEFAULT 'known';
-    ALTER TABLE memories ADD COLUMN reinforced_count INTEGER NOT NULL DEFAULT 0;
-    ALTER TABLE memories ADD COLUMN last_used_at INTEGER;
-    ALTER TABLE memories ADD COLUMN expires_at INTEGER;
-    ALTER TABLE memories ADD COLUMN superseded_by TEXT;
-    ALTER TABLE memories ADD COLUMN category TEXT;
-    ALTER TABLE memories ADD COLUMN subject TEXT;
-    ALTER TABLE memories ADD COLUMN why TEXT;
-    ALTER TABLE memories ADD COLUMN confirmed_at INTEGER;
-    UPDATE memories SET tier = 'core' WHERE source IN ('owner', 'tai-learned');
-    CREATE INDEX memories_fading ON memories(tier, expires_at);`),
+  (db) => {
+    const fresh = !db.prepare('PRAGMA table_info(memories)').all().some(c => c.name === 'tier');
+    addColumns(db, 'memories', [['tier', "TEXT NOT NULL DEFAULT 'known'"], ['reinforced_count', 'INTEGER NOT NULL DEFAULT 0'], ['last_used_at', 'INTEGER'],
+      ['expires_at', 'INTEGER'], ['superseded_by', 'TEXT'], ['category', 'TEXT'], ['subject', 'TEXT'], ['why', 'TEXT'], ['confirmed_at', 'INTEGER']]);
+    // Only when the tier column is new: a second run must not lift a memory that has faded to `known` since.
+    if (fresh) db.exec(`UPDATE memories SET tier = 'core' WHERE source IN ('owner', 'tai-learned');`);
+    db.exec(`CREATE INDEX IF NOT EXISTS memories_fading ON memories(tier, expires_at);`);
+  },
   // v6.8.8 M2b: each memory's content words, from Apple's NaturalLanguage tagger (LocAI Senses), for the text they were
   // tagged from (text_hash: an edited memory is tagged again). `own`: the memory's own words; `frame`: the words of the
   // store's framing ("The owner said:"), which never count and tell recall which words name Ty or TAI.
   (db) => db.exec(`
-    CREATE TABLE words (memory_id TEXT PRIMARY KEY, text_hash TEXT NOT NULL, own TEXT NOT NULL, frame TEXT NOT NULL DEFAULT '[]', tagger TEXT);`),
+    CREATE TABLE IF NOT EXISTS words (memory_id TEXT PRIMARY KEY, text_hash TEXT NOT NULL, own TEXT NOT NULL, frame TEXT NOT NULL DEFAULT '[]', tagger TEXT);`),
   // v6.8.8 Gate T (item 4): Ty is "the boss" to her, never "the owner", and she is TIA. The frames the store wrote on what
   // she learned ("The owner said: …", "The owner's name is …", "The owner prefers …", the noticer's "The owner …" sentences,
   // "The owner corrected TAI: …") are rewritten once, here. Only the frame changes; Ty's own memories (source `owner`) and
@@ -113,17 +117,18 @@ const MIGRATIONS = [
   // only `tai-learned` rows, so noticed memories ("The boss said: …", "The owner …"), saved conversation summaries
   // ("the owner", "Owner:", "Boss:") and the stored note's lines kept the old role words, and Qwen answered "the owner is
   // still unsure about the build" from a Lately line. The rules are tyInMemory / tyInHandoverNote below.
-  (db) => migrateToTy(db),
+  migrateToTy,   // by reference: the Ty tests roll user_version back to this one's index
   // v6.8.8.3 Gate E1: why a memory was retired, kept on the row from now on (before, it could only be inferred from the
   // learned log: g0-memory-life `reasonColumn: false`), and the noticer's decisions per session (counts and reason
   // codes only: never a word Ty said), which were kept in memory for the last 20 sessions and lost at every restart.
-  (db) => db.exec(`
-    ALTER TABLE memories ADD COLUMN retired_reason TEXT;
-    ALTER TABLE memories ADD COLUMN retired_by TEXT;
-    CREATE TABLE notice_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, session_id TEXT NOT NULL, mode TEXT, user_turns INTEGER NOT NULL DEFAULT 0,
+  (db) => {
+    addColumns(db, 'memories', [['retired_reason', 'TEXT'], ['retired_by', 'TEXT']]);
+    db.exec(`
+    CREATE TABLE IF NOT EXISTS notice_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, session_id TEXT NOT NULL, mode TEXT, user_turns INTEGER NOT NULL DEFAULT 0,
       candidates INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, proposed INTEGER NOT NULL DEFAULT 0, kept INTEGER NOT NULL DEFAULT 0, reinforced INTEGER NOT NULL DEFAULT 0,
       refused TEXT NOT NULL DEFAULT '{}', dropped TEXT NOT NULL DEFAULT '{}', skipped TEXT, episode TEXT);
-    CREATE INDEX notice_sessions_at ON notice_sessions(at);`),
+    CREATE INDEX IF NOT EXISTS notice_sessions_at ON notice_sessions(at);`);
+  },
 ];
 
 /* ── v6.8.7.5 Gate A (item 5): the rewrite of what the system itself wrote about Ty, to "Ty" ─────────────────────────
@@ -206,7 +211,7 @@ export function tyInHandoverNote(note, memories) {
   }
   return { ...note, sections };
 }
-function migrateToTy(db) {
+export function migrateToTy(db) {
   const rows = db.prepare('SELECT id, text, kind, source FROM memories WHERE deleted_at IS NULL').all();
   const set = db.prepare('UPDATE memories SET text = ? WHERE id = ?');
   const memories = rows.filter(r => r.kind !== HANDOVER_KIND);
