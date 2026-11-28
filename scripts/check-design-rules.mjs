@@ -60,7 +60,9 @@ export const isTiaFile = (f) => TIA_FILES.some(re => re.test(f));
 export const TIA_GLASS_CARDS = new Set(['ttune-card', 'ttune-card-head', 'ttune-diag-card', 'taui-minutes-card', 'taui-model-card', 'toolcard', 'toolcard-actions', 'toolcard-btn', 'tai-toolcard', 'tai-toolcard-q', 'tai-toolcard-actions', 'tai-toolcard-chip', 'tai-toolcard-field', 'tai-toolcard-label', 'tai-toolcard-note', 'tai-diag-cards']);
 export function tiaViolations(root = ROOT) {
   const out = [];
-  for (const f of walk(join(root, 'src'), '.tsx')) {
+  for (const abs of walk(join(root, 'src'), '.tsx')) {
+    // `walk` gives paths relative to the repository; under another root (a test's folder) they are made relative to it.
+    const f = root === ROOT ? abs : relative(root, join(ROOT, abs)).replace(/\\/g, '/');
     if (!isTiaFile(f)) continue;
     const src = stripComments(readFileSync(join(root, f), 'utf8'));
     const c = count(src, CHECKBOX), s = count(src, SELECT), i = inlineCards(src);

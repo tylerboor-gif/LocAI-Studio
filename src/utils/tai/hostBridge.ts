@@ -57,7 +57,8 @@ export const viewForTiaPage = (page: string | null | undefined): string | null =
 export function tiaPageForView(id: string | null | undefined): TiaPageId {
   if (isRetiredDiagnostics(id)) return TIA_CHECKUP;
   const view = resolveTestLabView(id);
-  return TIA_PAGES.find(p => p.view === view)?.page ?? TIA_HOME;
+  // An unknown or empty id has no view: the Companion (never Check-up, whose own entry has no view).
+  return view == null ? TIA_HOME : TIA_PAGES.find(p => p.view === view)?.page ?? TIA_HOME;
 }
 export const settingsAreaFor = (id: string | null | undefined): TaiSettingsArea | null => TAI_SETTINGS_VIEWS.find(v => v.id === id)?.area ?? null;
 export const settingsViewFor = (area: TaiSettingsArea): TaiSettingsViewId => TAI_SETTINGS_VIEWS.find(v => v.area === area)!.id;
