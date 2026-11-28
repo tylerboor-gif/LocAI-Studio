@@ -3,7 +3,7 @@
 // verdict, pass rate, trend across runs, and the questions it got wrong so Ty can see why a skill dropped. "Understands
 // what you're asking" also shows LocAI's keyword rules, scored in this browser, beside Apple's decision.
 import { useMemo } from 'react';
-import { Button, ButtonRow, Surface, SurfaceHead, Trend, Verdict as VerdictBlock } from '../ui';
+import { Button, ButtonRow, SettingRow, Surface, SurfaceHead, Toggle, Trend, Verdict as VerdictBlock } from '../ui';
 import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
@@ -67,7 +67,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
   return (
     <div className="sk-page" data-ins-skills>
       <Surface data-sk-run>
-        <SurfaceHead title="Check-up" help="Asks Apple's on-device model and Qwen a fixed set of questions on this Mac and scores the answers. Nothing leaves the Mac, and nothing starts until you click." />
+        <SurfaceHead title="Check-up" help="Asks the brains TIA uses (Apple on this Mac, Apple's routing decision and Apple's private cloud) a fixed set of questions and scores the answers. Nothing starts until you click." />
         {due && <p className="sk-due" role="status" data-sk-due>{due} A new check-up would show whether anything changed.</p>}
         {!summary.lastCheckup && <p className="ins-fine">No check-up has run yet.</p>}
         <ButtonRow>
@@ -80,7 +80,17 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
           {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
         </ButtonRow>
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
+        <SettingRow label="Also check Qwen" help={checkup.qwenLoaded ? 'Qwen is loaded now.' : 'Qwen is not loaded; switching this on loads him for the check-up.'}
+          control={<Toggle label="Also check Qwen" checked={checkup.withQwen} onChange={checkup.setWithQwen} disabled={!idle} data-sk-with-qwen />} />
         {(checkup.stateLine || checkup.error) && <p className="ins-run-state" role="status" data-sk-state>{checkup.error ?? checkup.stateLine}</p>}
+        {checkup.failed && <div className="sk-failed" role="alert" data-sk-failed={checkup.failed.runId}>
+          <p className="ins-line-label">The last check-up had errors</p>
+          {(checkup.failed.failures?.length ?? 0) === 0 && <p className="ins-fine">{checkup.failed.reason ?? 'No reason was recorded.'}</p>}
+          <ul className="ins-fine">{(checkup.failed.failures ?? []).map(f => <li key={`${f.skillId}:${f.subject}`} data-sk-failure-step={`${f.skillId}:${f.subject}`}>
+            {checkup.list?.subjects?.[f.subject] ?? f.subject} · {checkup.list?.skills.find(k => k.id === f.skillId)?.name ?? f.skillId}: {f.reason}{f.detail ? <pre className="sk-failed-detail">{f.detail}</pre> : null}
+          </li>)}</ul>
+          <Button variant="quiet" size="sm" onClick={() => void checkup.dismissFailed()} data-sk-failed-dismiss>Dismiss</Button>
+        </div>}
         {!checkup.running && checkup.run?.pccCalls && checkup.run.results?.some(x => x.subject === 'pcc') && <ul className="ins-fine" data-sk-pcc-results>
           {checkup.run.results.filter(x => x.subject === 'pcc').map(x => <li key={x.skillId} data-sk-pcc-result={x.skillId}>{checkup.list?.skills.find(k => k.id === x.skillId)?.name ?? x.skillId} · private cloud {x.passed} of {x.samples}</li>)}
         </ul>}

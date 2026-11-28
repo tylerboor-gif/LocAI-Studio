@@ -227,10 +227,6 @@ div[style*="border-radius: 18"] {
     0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-.main-content.welcome-active .chat-composer-shell {
-  display: none;
-}
-
 .floating-command-bar > * {
   background: color-mix(in srgb, var(--bg2) 78%, transparent) !important;
   backdrop-filter: blur(16px) saturate(1.25) !important;

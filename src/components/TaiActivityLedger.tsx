@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { activityAppend, activityRevision, subscribeActivity, activityDelete, activityExport, activityList, activitySetRetention, activityStatus, type ActivityEffect, type ActivityEntry, type ActivityRetention } from '../utils/tai/activity/client';
-import { pendingSummary, recoverPendingActivity, subscribePendingActivity, pendingActivityRevision } from '../utils/tai/capabilities/pendingActivity';
+import { pendingSummary, recoverPendingActivity, subscribePendingActivity, pendingActivityRevision, pendingSetAside, pendingDismiss } from '../utils/tai/capabilities/pendingActivity';
 import { actionRecordIssues, actionRecords, actionRecordsRevision, actionState, subscribeActionRecords } from '../utils/tai/capabilities/actionRecords';
 import { groupHandsHistory } from '../utils/tai/hands/history';
 import type { ParkingTerms } from '../utils/tai/hands/pilot';
@@ -24,7 +24,7 @@ export const OUTCOME_CHIP: Record<string, { label: string; state: string }> = {
   // v6.8.6.6 Gate 2a: an attempt whose outcome LocAI cannot confirm (older builds wrote "interrupted" for the same truth).
   interrupted: { label: 'Uncertain · check it', state: 'ask' }, uncertain: { label: 'Uncertain · check it', state: 'ask' },
 };
-export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect', read: 'Reads' };
+export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect', read: 'Reads', interact: 'Types and presses' };
 const simulated = (e: ActivityEntry) => (e.method === 'simulation' || (e.method === 'macos-accessibility' && e.capabilityId.startsWith('hands.native.'))) && e.evidence?.simulation === true;
 /** v6.8.7.1.1: no outcome stays "Checking…" past this. A check takes seconds (retries included); after two minutes with
  *  no outcome written, the entry reads "Uncertain · check it" with that reason. The record itself is unchanged. */
@@ -128,7 +128,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     <SurfaceHead id="tai-activity-h" title="Activity history" help="Actions and their receipts. Simulations are clearly marked and never represent real bookings or charges." actions={<><span className="tai-chip is-passive" data-tai-activity-count>{entries ? groups.some(g => g.run) ? `${groups.length} items · ${entries.length} receipts` : `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}` : 'Loading…'}</span><Button variant="quiet" onClick={() => void load()}>Refresh</Button></>} />
     <div className="tai-activity-controls">
       <SettingRow label="Show" control={<Select label="Activity kind" value={kind} options={[{value:'all',label:'All activity'},{value:'simulation',label:'Simulations only'}]} onChange={setKind} data-tai-activity-kind />} />
-      <SettingRow label="Effect" control={<Select<ActivityEffect | ''> label="Activity effect" value={effect} options={[{value:'',label:'All'},...(['create','send','delete','spend','unknown'] as const).map(value=>({value,label:EFFECT_LABEL[value]}))]} onChange={setEffect} data-tai-activity-filter="effect" />} />
+      <SettingRow label="Effect" control={<Select<ActivityEffect | ''> label="Activity effect" value={effect} options={[{value:'',label:'All'},...(['create','send','delete','spend','interact','unknown'] as const).map(value=>({value,label:EFFECT_LABEL[value]}))]} onChange={setEffect} data-tai-activity-filter="effect" />} />
       <SettingRow label="Outcome" control={<Select label="Activity outcome" value={outcome} options={[{value:'',label:'All'},...['verified','unverified','failed','needs-owner-look','checking','refused','duplicate'].map(value=>({value,label:OUTCOME_CHIP[value].label}))]} onChange={setOutcome} data-tai-activity-filter="outcome" />} />
       <SettingRow label="Keep" control={<Select<ActivityRetention> label="Activity retention" value={retention} options={[{value:'forever',label:'Forever'},{value:'1-year',label:'1 year'},{value:'90-days',label:'90 days'}]} onChange={async v=>{try {await activitySetRetention(v);setRetention(v);void load();}catch(x){setNote(String((x as Error).message));}}} data-tai-activity-retention />} />
     </div>
@@ -145,6 +145,14 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     {(pending.unrecorded > 0 || pending.storageError) && <div className="tai-activity-banner" role="alert" data-tai-activity-unrecorded={pending.unrecorded}>
       <p className="tai-fine">{pending.unrecorded > 0 ? `${pending.unrecorded} ${pending.unrecorded === 1 ? 'action TIA ran is' : 'actions TIA ran are'} not in this list yet. LocAI kept ${pending.unrecorded === 1 ? 'it' : 'them'} on this Mac and keeps trying to add ${pending.unrecorded === 1 ? 'it' : 'them'}; nothing is run again.` : ''}{pending.storageError ? ` ${pending.storageError}` : ''}</p>
       {pending.unrecorded > 0 && <button type="button" className="locai-pill" disabled={recovering} onClick={() => void recover()} data-tai-activity-recover>{recovering ? 'Adding…' : 'Try again now'}</button>}
+    </div>}
+    {pending.setAside > 0 && <div className="tai-activity-banner" role="status" data-tai-activity-set-aside={pending.setAside}>
+      <p className="tai-fine">{pending.setAside === 1 ? 'One action TIA ran couldn’t be recorded' : `${pending.setAside} actions TIA ran couldn’t be recorded`}. TIA Activity refused {pending.setAside === 1 ? 'its record' : 'their records'}, so LocAI has stopped trying. Nothing is run again.</p>
+      <ul className="tai-activity-set-aside">{pendingSetAside().map(r => <li key={r.activityId} data-tai-activity-set-aside-row={r.activityId}>
+        <span>{r.entry.title || r.title} · {new Date(r.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, {time(r.at)}{r.entry.status === 'uncertain' ? ' · outcome unknown' : ''}</span>
+        <Button variant="quiet" onClick={() => pendingDismiss(r.activityId)} data-tai-activity-dismiss={r.activityId}>Dismiss</Button>
+      </li>)}</ul>
+      {pending.setAside > 1 && <Button variant="quiet" onClick={() => pendingDismiss()} data-tai-activity-dismiss-all>Dismiss all</Button>}
     </div>}
     {(outcomeIssues.length > 0 || uncertain.length > 0) && <div className="tai-activity-banner" role="alert" data-tai-activity-uncertain={uncertain.length}>
       <p className="tai-fine">{uncertain.length > 0 ? `${uncertain.length === 1 ? `TIA can't confirm whether “${uncertain[0].title}” happened` : `TIA can't confirm whether ${uncertain.length} actions happened`}. Check ${uncertain.length === 1 ? 'it' : 'them'} before asking again; TIA won't retry on her own.` : ''}

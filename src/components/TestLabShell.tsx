@@ -46,8 +46,6 @@ export function TestLabShell({
             <dl>
               <dt>Lifecycle</dt>
               <dd>{status}</dd>
-              <dt>Production authority</dt>
-              <dd>None · experiment only</dd>
             </dl>
             <p className="tl-aside-note">Separate from Test Bench qualification and Decision Lab auditions.</p>
             {actions}

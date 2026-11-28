@@ -39,7 +39,7 @@ const AREAS: Array<{ id: TuningArea; title: string; lede: string }> = [
   { id: 'voice', title: 'TIA Voice', lede: '' },
   // v6.8.6.2 — the capability switches and TAI's Activity Ledger.
   { id: 'capabilities', title: 'What TIA can do', lede: 'Everything TIA can do for you, how each one runs, what leaves this Mac and how it is approved. Switch any of them off, or let TIA decide when to look things up herself.' },
-  { id: 'activity', title: 'TIA Activity', lede: 'Your conversations, actions and their receipts. Practice a parking booking from the Actions panel; simulated activity is clearly marked. Model costs stay in the Global Ledger.' },
+  { id: 'activity', title: 'TIA Activity', lede: 'Your conversations, what TIA did and the receipts. Model costs stay in the Global Ledger.' },
   { id: 'allowed', title: 'What TIA may do without asking', lede: 'Everything TIA may do on her own, each with its own switch. She asks before doing anything else.' },
   { id: 'native', title: 'Native capabilities', lede: "What TIA can sense on this Mac, what macOS allows, and what you've switched on. Remote access to TIA from your phone is here too." },
   { id: 'desk-lab', title: 'Desk Lab', lede: 'Your workbench for hand tracking on the desk. Pick a camera, press Start, and watch exactly the frames Apple Vision analyzes with the joints it finds. Nothing is saved, nothing leaves this Mac, and TIA has no access.' },

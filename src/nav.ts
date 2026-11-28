@@ -74,7 +74,6 @@ export const SPACE_NAV: Record<SpaceId, NavGroup[]> = {
   ],
   gpt: [
     { label: 'Interact', items: [
-      { page: 'gpt-home', icon: '⌂', label: 'Welcome' },
       { page: 'gpt-chat', icon: '◇', label: 'Chat' },
     ] },
     { label: 'Generate', items: [
@@ -89,7 +88,6 @@ export const SPACE_NAV: Record<SpaceId, NavGroup[]> = {
   ],
   gemini: [
     { label: 'Interact', items: [
-      { page: 'gemini-home', icon: '⌂', label: 'Welcome' },
       { page: 'gemini-chat', icon: '◇', label: 'Chat' },
     ] },
     { label: 'Generate', items: [
@@ -122,8 +120,8 @@ export const SPACE_NAV: Record<SpaceId, NavGroup[]> = {
     ] },
     { label: 'Labs', items: [
       { page: 'hub-bench', icon: '⌬', label: 'Test Bench', hint: 'Qualify a candidate against known contracts. $0 deterministic.' },
-      { page: 'hub-decision-lab', icon: '◈', label: 'Decision Lab', hint: 'Audition governor judgments against retained evidence.' },
-      { page: 'hub-test-lab', icon: '⌁', label: 'Test Lab', hint: 'Try interaction experiments without production promotion.' },
+      { page: 'hub-decision-lab', icon: '◈', label: 'Decision Lab', hint: 'The Governor\'s decisions, and how TIA\'s models are doing.' },
+      { page: 'hub-test-lab', icon: '⌁', label: 'Test Lab', hint: 'TIA\'s pages: Companion, Today, Activity and her settings.' },
     ] },
     { label: 'Global', items: [
       { page: 'hub-ledger', icon: '▥', label: 'Global Ledger' },
@@ -136,7 +134,6 @@ export const SPACE_NAV: Record<SpaceId, NavGroup[]> = {
     // No Generate group: Moonshot has no image or video endpoint. An empty
     // section would imply a capability that does not exist.
     { label: 'Interact', items: [
-      { page: 'kimi-home', icon: '⌂', label: 'Welcome' },
       { page: 'kimi-chat', icon: '◇', label: 'Chat' },
     ] },
     { label: 'Manage', items: [
@@ -340,6 +337,5 @@ export function routeForIntent(intent: Intent, space: SpaceId): { page: string; 
 /** Pages that take a typed prompt. Used to decide whether Welcome hands text over. */
 export function acceptsPrompt(page: string): boolean {
   return !['gallery', 'files', 'releases', 'account', 'gpt-account', 'gemini-account',
-    'kimi-account', 'claude-account', 'forge-backend', 'comfy-backend', 'gpt-home', 'gemini-home',
-    'kimi-home'].includes(page);
+    'kimi-account', 'claude-account', 'forge-backend', 'comfy-backend'].includes(page);
 }

@@ -15,8 +15,6 @@ interface Props {
   onCheck: () => void;
   onRefresh: () => void;
   refreshing: boolean;
-  forgeConnected: boolean;
-  onUnloadForge?: () => void;
 }
 
 function Row({ label, value, ok }: { label: string; value: string; ok?: boolean }) {
@@ -33,7 +31,6 @@ function Row({ label, value, ok }: { label: string; value: string; ok?: boolean 
 
 export function ComfyBackendPage({
   connected, checking, catalog, state, onCheck, onRefresh, refreshing,
-  forgeConnected, onUnloadForge,
 }: Props) {
   const [unloading, setUnloading] = useState(false);
   const [unloadNote, setUnloadNote] = useState('');
@@ -141,22 +138,6 @@ export function ComfyBackendPage({
           </div>
         )}
       </div>
-
-      {forgeConnected && connected && (
-        <div className="card" style={{ borderLeft: '3px solid var(--red, #dc2626)' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Both backends are running</div>
-          <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 10 }}>
-            Forge and ComfyUI will each try to hold a full model in the same pool of unified memory.
-            On 16 GB that reliably ends with one of them being killed part-way through a render.
-            Unload whichever you are not using.
-          </div>
-          {onUnloadForge && (
-            <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={onUnloadForge}>
-              Unload Forge&apos;s model
-            </button>
-          )}
-        </div>
-      )}
 
       <div className="card">
         <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Where your files belong</div>

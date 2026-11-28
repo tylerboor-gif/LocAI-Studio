@@ -24,7 +24,7 @@ const GENERATE = new Set([
   // v6.4.2 — only providers with a real creative adapter. DeepSeek is absent by design.
   'zai-image', 'zai-video', 'alibaba-image', 'alibaba-image-edit', 'alibaba-video',
 ]);
-const INTERACT = new Set(['chat', 'code', 'gpt-home', 'gpt-chat', 'gpt-code', 'gemini-home', 'gemini-chat', 'gemini-code', 'kimi-home', 'kimi-chat', 'claude-chat', 'claude-code',
+const INTERACT = new Set(['chat', 'code', 'gpt-chat', 'gpt-code', 'gemini-chat', 'gemini-code', 'kimi-chat', 'claude-chat', 'claude-code',
   // v6.4.2
   'deepseek-chat', 'deepseek-code', 'zai-chat', 'zai-code', 'alibaba-chat', 'alibaba-code']);
 const ACCOUNTS = new Set(['connections', 'files', 'account', 'gpt-account', 'gemini-account', 'kimi-account', 'claude-account',
@@ -61,5 +61,8 @@ export function spaceForProvider(provider: CloudProviderId): SpaceId | null {
 /** Legacy route compatibility changes navigation only; table storage stays compare. */
 export function canonicalNavigation<T extends {page?: string; space?: string}>(saved:T):T {
   if (saved.space === 'forge' || saved.space === 'comfy' || /^(forge|comfy)-/.test(saved.page ?? '')) return {...saved,page:'retired-local',space:'hub'};
+  // The per-provider Welcome pages are gone; a saved one opens that provider's chat.
+  const home = /^(gpt|gemini|kimi)-home$/.exec(saved.page ?? '');
+  if (home) return {...saved,page:`${home[1]}-chat`};
   return saved.page === 'compare-projects' ? {...saved,page:'roundtable',space:'roundtable'} : saved;
 }

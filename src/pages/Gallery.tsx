@@ -386,8 +386,6 @@ interface Props {
   /** v3.9.4 B2: cross-provider send-to */
   onSendToGptEdit?: (dataUri: string) => void;
   onSendToGeminiEdit?: (dataUri: string) => void;
-  onSendToForgeI2I?: (dataUri: string) => void;
-  onSendToForgeInpaint?: (dataUri: string) => void;
   onSendToVeo?: (dataUri: string, slot: 'first' | 'last' | 'subject' | 'style') => void;
 }
 

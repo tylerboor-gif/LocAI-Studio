@@ -186,7 +186,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const evalsEngine = envValue('LOCAI_TAI_EVALS_ENGINE') === 'fixture' || native.mode === 'fixture' || platform !== 'darwin' ? 'fixture' : 'swift';
   const health = createHealthSampler({ supervisor: native.supervisor, qwen, telemetry: telemetryStore, platform });
   // v6.8.7.3 D2: the memory skills ask Apple's model the same way noticing does (noticeDecide, below; read at run time).
-  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x) });
+  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x),
+    // v6.8.8.3 Gate A: the check-up asks Qwen only while he is loaded (or when Ty switches him in).
+    qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid) });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;

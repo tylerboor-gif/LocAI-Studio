@@ -121,7 +121,7 @@ export function TestLab({
       <p className="taui-eyebrow">Test Lab · home-screen prototype</p>
       <h2 className="taui-title">{experiment.name}</h2>
       <p>Talk or type to TIA; “/” prepares a destination draft. Nothing sends, spends or acts on its own.</p>
-      <dl className="taui-facts"><dt>Lifecycle</dt><dd>{record?.status ?? "Loading…"}</dd><dt>Production authority</dt><dd>None · experiment only</dd></dl>
+      <dl className="taui-facts"><dt>Lifecycle</dt><dd>{record?.status ?? "Loading…"}</dd></dl>
     </div>
   );
   /* v6.8.3.1 G-01 — the TAI experiment owns the canvas as a prototype of the future home screen. */

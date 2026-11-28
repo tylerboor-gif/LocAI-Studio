@@ -1,9 +1,11 @@
 // v6.8.7.2 D5 — a check-up the owner starts: estimate first, progress only while a run he started is going, cancel.
 // Never starts by itself. The launcher yields a run to a live voice session and says so in its state.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { evalsCancel, evalsList, evalsProgress, evalsRun, evalsStatus, type EvalProgress, type EvalsList, type EvalsStatus } from '../../utils/tai/insights/client';
+import { evalsCancel, evalsDismiss, evalsList, evalsProgress, evalsRun, evalsStatus, type EvalProgress, type EvalsList, type EvalsStatus } from '../../utils/tai/insights/client';
 
 export const PROGRESS_EVERY_MS = 1500;
+/** The brains she uses (the launcher's own default, for an older launcher that does not send it). */
+export const CHECKUP_SUBJECTS = ['apple', 'router-apple', 'pcc'];
 export const minutes = (ms: number | undefined) => (ms == null ? 'unknown time' : ms < 90_000 ? `about ${Math.max(1, Math.round(ms / 60_000))} minute${Math.round(ms / 60_000) > 1 ? 's' : ''}` : `about ${Math.round(ms / 60_000)} minutes`);
 
 export function useCheckup(visible: boolean, onFinished?: () => void) {
@@ -11,12 +13,15 @@ export function useCheckup(visible: boolean, onFinished?: () => void) {
   const [list, setList] = useState<EvalsList | null>(null);
   const [run, setRun] = useState<EvalProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // v6.8.8.3 Gate A: a failed check-up stays (the launcher keeps it) until Ty dismisses it; Qwen is asked only when loaded or switched in.
+  const [failed, setFailed] = useState<EvalProgress | null>(null);
+  const [withQwen, setWithQwen] = useState<boolean | null>(null);
   const finished = useRef(onFinished); finished.current = onFinished;
 
   useEffect(() => {
     if (!visible) return;
     let live = true;
-    Promise.all([evalsStatus(), evalsList()]).then(([s, l]) => { if (!live) return; setStatus(s); setList(l); if (s.running) setRun(s.running); })
+    Promise.all([evalsStatus(), evalsList()]).then(([s, l]) => { if (!live) return; setStatus(s); setList(l); if (s.running) setRun(s.running); setFailed(s.failed ?? null); setWithQwen(q => q ?? l.qwenLoaded === true); })
       .catch(() => { if (live) setError("LocAI isn't answering, so a check-up can't start right now."); });
     return () => { live = false; };
   }, [visible]);
@@ -25,16 +30,18 @@ export function useCheckup(visible: boolean, onFinished?: () => void) {
   useEffect(() => {
     if (!runId) return;
     const t = setInterval(() => {
-      evalsProgress(runId).then(p => { setRun(p); if (p.state !== 'running') finished.current?.(); }).catch(() => undefined);
+      evalsProgress(runId).then(p => { setRun(p); if (p.state === 'failed') setFailed(p); if (p.state !== 'running') finished.current?.(); }).catch(() => undefined);
     }, PROGRESS_EVERY_MS);
     return () => clearInterval(t);
   }, [runId]);
 
   const start = useCallback(async (size: 'quick' | 'full', skillIds?: string[]) => {
     setError(null);
-    try { setRun(await evalsRun({ size, skillIds, subjects: ['apple', 'qwen'] })); } catch (e) { setError(String((e as Error)?.message ?? e)); }
-  }, []);
-  /** v6.8.8.2 Gate A: "Check-up · Private cloud": Apple's private cloud alone, quick size, never part of the default run. */
+    const subjects = [...(list?.defaultSubjects ?? CHECKUP_SUBJECTS), ...(withQwen ? ['qwen'] : [])];
+    try { setRun(await evalsRun({ size, skillIds, subjects })); } catch (e) { setError(String((e as Error)?.message ?? e)); }
+  }, [list, withQwen]);
+  const dismissFailed = useCallback(async () => { const id = failed?.runId; setFailed(null); setError(null); if (id) await evalsDismiss(id).catch(() => undefined); }, [failed]);
+  /** v6.8.8.2 Gate A: "Check-up · Private cloud": Apple's private cloud alone, quick size. */
   const startPrivateCloud = useCallback(async () => {
     setError(null);
     try { setRun(await evalsRun({ size: 'quick', subjects: ['pcc'] })); } catch (e) { setError(String((e as Error)?.message ?? e)); }
@@ -47,7 +54,7 @@ export function useCheckup(visible: boolean, onFinished?: () => void) {
     : run.state === 'done' ? 'Check-up finished.'
     : run.state === 'cancelled' ? 'Check-up stopped. Nothing more was run.'
     : run.state === 'yielded' ? 'Check-up paused for your voice conversation. Start it again when you are done.'
-    : `Check-up didn't finish: ${run.reason ?? 'unknown reason'}.`;
+    : `Check-up finished with errors: ${run.reason ?? 'unknown reason'}.`;
   const privateCloud = list?.privateCloud ?? null;
-  return { status, list, run, error, start, startPrivateCloud, privateCloud, cancel, estimate, stateLine, running: run?.state === 'running' };
+  return { status, list, run, error, failed, dismissFailed, withQwen: withQwen === true, setWithQwen, qwenLoaded: list?.qwenLoaded === true, start, startPrivateCloud, privateCloud, cancel, estimate, stateLine, running: run?.state === 'running' };
 }

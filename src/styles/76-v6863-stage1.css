@@ -2,6 +2,7 @@
    cloud-settings banner and Zero-egress (A04), standing read consents (Gate B). Tokens only; both themes. */
 .tai-activity-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--amber,#c98a1b) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--amber,#c98a1b) 8%,transparent)}
 .tai-activity-banner p{margin:0;flex:1 1 240px;text-wrap:pretty}
+.tai-activity-set-aside{list-style:none;margin:0;padding:0;flex:1 1 100%;display:grid;gap:4px}.tai-activity-set-aside li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
 .tai-cloud-unreadable{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--amber,#c98a1b) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--amber,#c98a1b) 8%,transparent)}
 .tai-cloud-unreadable p{margin:0;flex:1 1 240px;text-wrap:pretty}
 .tai-cloud-unreadable-actions{display:flex;flex-wrap:wrap;gap:6px}

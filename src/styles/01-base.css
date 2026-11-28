@@ -747,83 +747,6 @@ input[type="range"] {
   padding: 0;
 }
 
-/* ── Home welcome overlay ───────────────────────────────────────────────────── */
-.home-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  background: var(--bg);
-  opacity: 1;
-  transition: opacity 0.35s ease;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-}
-.home-overlay.fading {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* While the welcome overlay is up, hide the always-mounted generation pages'
-   floating command bars. They're position:fixed (z-index 50), so without this
-   they punch through the overlay — showing a second prompt field and a strip of
-   the last result pane at the bottom of the welcome screen. */
-.main-content.welcome-active .floating-command-bar {
-  display: none;
-}
-
-
-/* ── v2.0 welcome hero ─────────────────────────────────────────────────────── */
-.hero-orb {
-  position: absolute;
-  left: 50%; top: 50%;
-  width: 340px; height: 340px;
-  transform: translate(-50%, -55%);
-  background: radial-gradient(circle,
-    color-mix(in srgb, var(--accent) 22%, transparent) 0%,
-    color-mix(in srgb, var(--accent) 8%, transparent) 45%,
-    transparent 70%);
-  filter: blur(2px);
-  pointer-events: none;
-  animation: orbBreathe 7s ease-in-out infinite;
-  z-index: 0;
-}
-@keyframes orbBreathe {
-  0%, 100% { opacity: 0.75; transform: translate(-50%, -55%) scale(1); }
-  50%      { opacity: 1;    transform: translate(-50%, -55%) scale(1.08); }
-}
-.hero-wordmark {
-  position: relative; z-index: 1;
-  font-size: 34px; font-weight: 800; letter-spacing: -0.035em;
-  background: linear-gradient(100deg, var(--text) 20%, var(--accent) 55%, var(--text) 85%);
-  background-size: 220% 100%;
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: transparent;
-  animation: wordmarkSheen 9s ease-in-out infinite;
-}
-@keyframes wordmarkSheen {
-  0%, 100% { background-position: 0% 0; }
-  50%      { background-position: 100% 0; }
-}
-.hero-greeting {
-  position: relative; z-index: 1;
-  margin-top: 12px;
-  font-size: 14px; color: var(--text-dim);
-  animation: greetIn 0.6s ease both;
-  min-height: 20px;
-}
-@keyframes greetIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.welcome-card {
-  transition: transform 0.22s ease, box-shadow 0.22s ease;
-}
-.welcome-card:hover {
-  transform: translateY(-4px) scale(1.03);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
-}
-
 /* Queue chip failure flash */
 .queue-chip-fail {
   animation: chipBounce 0.55s ease 2;
@@ -856,13 +779,6 @@ input[type="range"] {
 [data-space="comfy"] .gallery-card:hover { box-shadow: 0 16px 44px rgba(109, 40, 217, 0.28); }
 [data-space="gemini"] .gallery-card:hover { box-shadow: 0 16px 44px rgba(59, 130, 246, 0.28); }
 [data-space="kimi"] .gallery-card:hover { box-shadow: 0 16px 44px rgba(255, 111, 97, 0.28); }
-
-/* v2.7 — welcome collage tile ripple */
-@keyframes tileIn {
-  from { opacity: 0; transform: scale(0.9); }
-  to   { opacity: 1; transform: scale(1); }
-}
-.collage-tile { animation: tileIn 0.9s ease; }
 
 /* ── v2.8: provider spaces ─────────────────────────────────────────────── */
 /* Folder tabs in the topbar */

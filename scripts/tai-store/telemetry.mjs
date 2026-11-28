@@ -48,7 +48,8 @@ const MIGRATIONS = [
   `),
 ];
 /** v6.8.7.2 D10: the bench table's kinds. `evaluation` is a check-up run (Apple's Evaluations or LocAI's own checker). */
-export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation']);
+// v6.8.8.3 Gate A: `evaluation-failure` = a check-up step that failed, kept with its error (before, a failed step left no record).
+export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation', 'evaluation-failure']);
 /** v6.8.8.2 Gate C (C8d): the Desk Lab's record suites, listed once per session in the unfiltered bench list. */
 export const DESK_SUITES = Object.freeze(['hands-workspace', 'hands-native']);
 export const DESK_SESSIONS_LISTED = 20;
@@ -438,7 +439,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   function exportData(kind, format) {
     if (kind === 'checkup') {
       if (format === 'csv') return [CHECKUP_COLS.join(','), ...checkupRows().map((r) => CHECKUP_COLS.map((c) => csvCell(r[c])).join(','))].join('\n') + '\n';
-      return { schema: 'locai-tai-checkup-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), rows: benchByKind({ kind: 'evaluation', limit: 1000 }) };
+      return { schema: 'locai-tai-checkup-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), rows: benchByKind({ kind: 'evaluation', limit: 1000 }), failures: benchByKind({ kind: 'evaluation-failure', limit: 200 }) };
     }
     const rows = kind === 'bench' ? bench({ limit: 500 }) : turns({ limit: 1000 });
     if (format === 'csv') {
