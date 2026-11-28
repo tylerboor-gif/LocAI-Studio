@@ -90,7 +90,8 @@ export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs }
   // v6.8.6.6 Gate 2a: outcomes that could not be written this session, and attempts whose outcome is uncertain.
   useSyncExternalStore(subscribeActionRecords, actionRecordsRevision, actionRecordsRevision);
   const outcomeIssues = actionRecordIssues();
-  const laterChecks = new Map((entries ?? []).filter(e => simulated(e) && e.status === 'ran' && e.evidence?.originalActionId && e.evidence?.confirmation).map(e => [String(e.evidence!.originalActionId), e]));
+  // v6.8.8.3 corrective G2: memoized (a new Map every render re-ran the memos below it and, with focusId set, looped).
+  const laterChecks = useMemo(() => new Map((entries ?? []).filter(e => simulated(e) && e.status === 'ran' && e.evidence?.originalActionId && e.evidence?.confirmation).map(e => [String(e.evidence!.originalActionId), e])), [entries]);
   const keyFor = (e: ActivityEntry) => simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? 'verified' : outcomeKey(e);
   const labelFor = (e: ActivityEntry) => simulated(e) ? laterChecks.has(String(e.evidence?.actionId)) ? 'Confirmed later' : e.status === 'ran' ? 'Recorded simulation' : outcomeLabel(e) : outcomeLabel(e);
   const uncertain = actionRecords().filter(r => actionState(r) === 'uncertain' && !laterChecks.has(r.actionId));
@@ -130,7 +131,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs }
   const groups = useMemo(() => groupHandsHistory(shown), [shown]);
   const days = useMemo(() => { const m = new Map<string, typeof groups>(); for (const group of groups) { const k = dayKey(group.entries[0].createdAt); m.set(k, [...(m.get(k) ?? []), group]); } return [...m.entries()]; }, [groups]);
   // The focused receipt's day opens.
-  useEffect(() => { if (!focusId) return; const d = days.find(([, list]) => list.some(g => g.id === focusId || g.entries.some(e => e.id === focusId))); if (d) setOpenDays(o => new Set([...o, d[0]])); }, [focusId, days]);
+  useEffect(() => { if (!focusId) return; const d = days.find(([, list]) => list.some(g => g.id === focusId || g.entries.some(e => e.id === focusId))); if (d) setOpenDays(o => o.has(d[0]) ? o : new Set([...o, d[0]])); }, [focusId, days]);
   const toggleDay = (d: string, on?: boolean) => setOpenDays(o => { const n = new Set(o); if (on ?? !n.has(d)) n.add(d); else n.delete(d); return n; });
   // The visual strip: this week's actions by kind, what needs Ty, what failed, and what she worked on last.
   const now = Date.now(), weekStart = startOfDay(now) - 6 * 86_400_000;

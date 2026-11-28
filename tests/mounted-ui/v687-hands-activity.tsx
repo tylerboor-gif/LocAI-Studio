@@ -52,6 +52,8 @@ const attachFrame = async () => {
   await act(async () => frame.dispatchEvent(new DOMEvent('load')));
   await settle();
 };
+// v6.8.8.3 corrective G2: a receipt opens the inspector; the full detail is the Receipt popover (opened on demand).
+const openReceipt=async()=>{await until(()=>!!host.querySelector('[data-tai-activity-inspector]'),'the picked receipt shows its inspector');if(!host.querySelector('[data-tai-activity-detail]'))await click('[data-tai-activity-receipt]');await until(()=>!!host.querySelector('[data-tai-activity-detail]'),'receipt detail opens');};
 const state=()=>host.querySelector('[data-hands-state]')?.getAttribute('data-hands-state');
 const readyButton=()=>!(host.querySelector('[data-hands-pilot] [data-hands-continue], [data-hands-pilot] [data-hands-approve], [data-hands-pilot] [data-hands-start], [data-hands-pilot] [data-hands-resume], [data-hands-pilot] [data-hands-reconcile], [data-hands-history]') as HTMLButtonElement|null)?.disabled;
 const E={claim:undefined as never,evidence:['production-mount','production-callsite','production-behavior'] as const,sourceRef:'HandsPilotLab + TaiActivityLedger (retired from the Activity page in v6.8.8.3 Gate B) → guided HandsPilot → actual Activity HTTP handler / SQLite store and durable pending journal'};
@@ -71,7 +73,7 @@ try {
     await click('[data-hands-pause]');await until(()=>state()==='paused','paused');await click('[data-hands-resume]');await until(()=>state()==='planning'&&readyButton(),'explicitly resumed');
     await click('[data-hands-approve]');await until(()=>state()==='confirmed'&&readyButton(),'fake confirmation');
     assert.match(host.querySelector('[data-hands-attempts]')!.textContent!,/1/);
-    await click('[data-hands-history]');await until(()=>!!host.querySelector('[data-tai-activity-detail]'),'receipt opens history');
+    await click('[data-hands-history]');await openReceipt();
     assert.ok(store.list({limit:100}).some((e:any)=>e.method==='simulation'&&e.evidence.actionId&&e.status==='ran'));
     assert.match(host.querySelector('[data-tai-activity]')!.textContent!,/Recorded simulation/);
     assert.match(host.querySelector('[data-tai-activity-detail]')!.textContent!,/DEMO-123/,'receipt includes the exact approved vehicle, options and price');
@@ -85,7 +87,7 @@ try {
     await until(()=>state()==='uncertain'&&readyButton(),'uncertainty restored');await click('#parking-simulation-tab');
     await click('[data-hands-reconcile], [data-hands-history]');await until(()=>state()==='confirmed'&&readyButton(),'read-only reconciliation');
     assert.equal(actionRecords().at(-1)!.outcome,'uncertain');assert.match(host.querySelector('[data-hands-attempts]')!.textContent!,/1/);
-    await click('[data-hands-history]');await until(()=>host.querySelector('[data-tai-activity-detail]')?.textContent?.includes('later read-only')??false,'later check appears beside original receipt');
+    await click('[data-hands-history]');await openReceipt();await until(()=>host.querySelector('[data-tai-activity-detail]')?.textContent?.includes('later read-only')??false,'later check appears beside original receipt');
     assert.match(host.querySelector('[data-tai-activity]')!.textContent!,/Confirmed later/);
     assert.equal(host.querySelectorAll('[data-hands-run]').length, 2, 'restart and reconciliation preserve one card per run');
   });

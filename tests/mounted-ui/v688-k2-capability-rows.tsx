@@ -74,24 +74,28 @@ try {
     try {
       const rows = qa('[data-tai-capability]');
       assert.ok(rows.length >= 15, `${rows.length} rows`);
-      for (const r of rows) assert.ok(r.classList.contains('ui-setting-row'), `${r.getAttribute('data-tai-capability')} is the shared SettingRow`);
+      // v6.8.8.3 corrective G2: every ability is the shared Card, its switch on the title line (inside .ui-card-head)
+      for (const r of rows) assert.ok(r.classList.contains('ui-card'), `${r.getAttribute('data-tai-capability')} is the shared Card`);
+      for (const r of rows) if (r.querySelector('[role="switch"]')) assert.ok(r.querySelector('.ui-card-head [role="switch"]'), `${r.getAttribute('data-tai-capability')}: its switch is on the title line, beside its label`);
       assert.equal(qa('li.tai-capability-row, .tai-capability-main').length, 0, 'no hand-built row');
       assert.equal(qa('[data-tai-capabilities] .locai-pill').length, 0, 'no raw pill button');
       assert.equal(qa('input[type="checkbox"], select').length, 0, 'no raw checkbox or native dropdown');
       assert.equal(qa('[data-tai-consent-revoke]').length + qa('.tai-capability-consent').length, 0, 'no separate Turn off and no consent line');
-      // chips on a line under the label; the help at the row's full width
+      // one status chip beside the label; the description on its own line; the facts at the foot
       const cal = q('[data-tai-capability="sense.calendar.read"]')!;
-      assert.ok(cal.querySelector('.ui-setting-text > .ui-setting-chips [data-effect="read"]'), 'chips under the label');
-      assert.ok(cal.querySelector(':scope > .ui-setting-wide.ui-setting-help'), 'the facts at the row\'s full width');
+      assert.equal(cal.querySelectorAll('.ui-card-head [data-tai-ability-status]').length, 1, 'one status chip on the title line');
+      assert.ok(cal.querySelector(':scope > .ui-card-text'), 'the description on its own line');
+      assert.ok(cal.querySelector(':scope > .ui-card-foot'), 'the facts at the foot');
       // one row per capability: the top list owns Reminders, Mail, Contacts and web pages
-      const below = qa('[data-tai-capability-group] [data-tai-capability]').map(r => r.getAttribute('data-tai-capability'));
-      for (const id of ['sense.reminders.read', 'sense.contacts.read', 'sense.mail.read', 'sense.mail.message', 'browser.open', 'web.search', 'web.fetch']) assert.ok(!below.includes(id), `${id} is not listed again below`);
-      assert.equal(new Set(below).size, below.length, 'no capability twice below');
-      for (const id of ['sense.reminders.read', 'sense.contacts.read', 'browser.open']) assert.equal(qa(`[data-tai-readers] [data-tai-capability="${id}"]`).length, 1, `${id}: one row, in the top list`);
+      const below = qa('[data-tai-capability]:not([data-tai-mail-account])').map(r => r.getAttribute('data-tai-capability'));
+      for (const id of ['sense.mail.message', 'web.search', 'web.fetch']) assert.ok(!below.includes(id), `${id} has no card of its own`);
+      for (const id of ['sense.reminders.read', 'sense.contacts.read', 'browser.open']) assert.equal(below.filter(x => x === id).length, 1, `${id} is listed once`);
+      assert.equal(new Set(below).size, below.length, 'no capability twice');
+      for (const id of ['sense.reminders.read', 'sense.contacts.read', 'browser.open']) assert.equal(qa(`[data-tai-ability-group="${id === "browser.open" ? "web" : "accounts"}"] [data-tai-capability="${id}"]`).length, 1, `${id}: one card, in its group`);
       assert.ok(below.includes('sense.calendar.read') && below.includes('sense.spotlight.search'));
       // one LocAI needs: Always on, no switch
       assert.match(rowText('memory.recall'), /Always on/); assert.equal(sw('memory.recall'), null);
-      // everything else: one "enabled" switch; its chip says how it asks
+      // everything else: one "enabled" switch; its card says how it asks
       assert.match(rowText('sense.calendar.create'), /Asks (first|every time)/); assert.ok(sw('sense.calendar.create'));
       assert.equal(writes().length, 0, 'opening the page changes no permission');
     } finally { await unmount(); }
@@ -107,7 +111,7 @@ try {
       assert.equal(checked('sense.reminders.read'), 'false'); assert.doesNotMatch(rowText('sense.reminders.read'), /Cannot run/);
       // "Cannot run" only where macOS has not granted access
       for (const r of qa('[data-tai-capability]')) if (/Cannot run/.test(r.textContent ?? '')) assert.fail(`${r.getAttribute('data-tai-capability')} says Cannot run while macOS has granted everything`);
-      assert.match(rowText('hub.escalate'), /Needs setting up[\s\S]*not loaded in this window/, 'any other refusal says what it needs');
+      assert.match(rowText('hub.escalate'), /Not ready[\s\S]*not loaded in this window/, 'any other refusal says what it needs');
       assert.equal(writes().length, 0, 'redrawn, nothing gained or lost');
     } finally { await unmount(); }
     // armed and switched on: On; armed but the capability switch cleared: Off (TAI could not use it before either)
@@ -115,7 +119,7 @@ try {
     setCapabilitySwitch('sense.contacts.read', false); ledger['contacts-read'] = { ...ledger['contacts-read']!, armed: true, standing: true };
     await mount();
     try {
-      assert.equal(checked('sense.calendar.read'), 'true'); assert.match(rowText('sense.calendar.read'), /Runs on its own[\s\S]*macOS: granted[\s\S]*last used not yet/);
+      assert.equal(checked('sense.calendar.read'), 'true'); assert.match(rowText('sense.calendar.read'), /On her own[\s\S]*macOS: granted[\s\S]*last used not yet/);
       assert.equal(checked('sense.contacts.read'), 'false', 'switch cleared: Off, though consent is armed');
       assert.equal(writes().length, 0);
     } finally { await unmount(); }
@@ -139,7 +143,7 @@ try {
       await click(sw('sense.contacts.read'));
       assert.deepEqual(writes().map(c => [c.path, c.body?.capability, c.body?.standing]), [['/tai/native/consent/arm', 'contacts-read', true]]);
       assert.equal(checked('sense.contacts.read'), 'true');
-      await click(q('[data-tai-readers] [data-tai-capability="browser.open"] [role="switch"]'));
+      await click(q('[data-tai-readers][data-tai-capability="browser.open"] [role="switch"]'));
       assert.equal(ledger['browser-read']!.armed, true); assert.equal(q('[data-tai-capability="browser.open"] [role="switch"]')!.getAttribute('aria-checked'), 'true');
       await click(q('[data-tai-capability="browser.open"] [role="switch"]'));
       for (const id of ['browser.open', 'web.search', 'web.fetch']) assert.ok((loadShortcutPrefs().capabilitiesOff ?? []).includes(id), `${id} cleared`);

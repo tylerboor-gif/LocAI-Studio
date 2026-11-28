@@ -77,25 +77,29 @@ try {
     const cal = await activityAppend(base({ capabilityId: 'sense.calendar.create', title: 'Add a calendar event', method: 'native-sense', where: { app: 'senses', shortcut: null, module: 'calendar' }, undo: { kind: 'capability', capabilityId: 'sense.calendar.delete-created', instructions: null, args: { eventId: 'fixture-event-9' } }, verification: { spec: 'sense.calendar.read · all', channel: 'independent' } }));
     await activityAppend(base({ capabilityId: 'shortcut:Buy Coffee', title: 'Buy Coffee', effect: 'spend', status: 'refused', reason: 'Spending arrives in a later build.', approval: null, verification: { spec: null, channel: null }, undo: null }));
     await act(async () => root.render(<TaiActivityLedger />)); await settle();
-    assert.match(q('[data-tai-activity-count]')!.textContent!, /^3 entries$/);
+    assert.equal(q('[data-chip="all"] .ui-chip-count')!.textContent, '3', 'the All chip counts every entry');
     assert.equal(qa('[data-tai-activity-day]').length, 1, 'grouped by day');
     const outcomes = qa('[data-tai-activity-outcome]').map(e => e.textContent);
     assert.deepEqual([...outcomes].sort(), ['Checking…', 'Refused', 'Verified']);
+    assert.equal(q('[data-tai-activity-inspector]'), null, 'no inspector until an action is picked');
     await act(async () => (q(`[data-tai-activity-entry="${notes.id}"] .tai-activity-summary`) as HTMLButtonElement).click());
+    const fields = q('[data-tai-activity-inspector] .tai-activity-fields')!.textContent!;
+    await act(async () => (q('[data-tai-activity-receipt]') as HTMLButtonElement).click());   // the full receipt opens on demand
     const detail = q(`[data-tai-activity-detail="${notes.id}"]`)!;
-    assert.match(detail.textContent!, /Save “Smoke” to Notes/); assert.match(detail.textContent!, /free · policy/); assert.match(detail.textContent!, /checked through notes\.read · text-match \(independent channel\)/); assert.match(detail.textContent!, /No model cost/);
+    assert.match(detail.textContent!, /Save “Smoke” to Notes/); assert.match(fields, /Approvaltext/, 'the inspector names the approval'); assert.match(detail.textContent!, /checked through notes\.read · text-match \(independent channel\)/); assert.match(detail.textContent!, /No model cost/);
+    await act(async () => (q('[data-tai-activity-receipt-popover] button[aria-label="Close"]') as HTMLButtonElement).click());
     await act(async () => (q(`[data-tai-activity-entry="${cal.id}"] .tai-activity-summary`) as HTMLButtonElement).click());
     await act(async () => (q(`[data-tai-activity-undo="${cal.id}"]`) as HTMLButtonElement).click());
     assert.match(q('[data-tai-activity-undo-confirm]')!.textContent!, /Delete “Add a calendar event” from your calendar\?/, 'undo of a create asks first, every time');
     await act(async () => button('Keep', q('[data-tai-activity-undo-confirm]')!).click());
     assert.equal(q('[data-tai-activity-undo-confirm]'), null);
-    // v6.8.8.3 Gate C: the filters are chips (Kind, Outcome), shown only for what is in the list.
-    const chip = (group: string, id: string) => q(`[role="radiogroup"][aria-label="${group}"] [data-segment="${id}"]`) as HTMLButtonElement | null;
-    assert.deepEqual(qa('[role="radiogroup"][aria-label="Kind"] [role="radio"]').map(e => e.dataset.segment), ['all', 'create', 'spend'], 'Kind offers only the kinds present');
-    assert.equal(chip('Kind', 'delete'), null);
-    await act(async () => chip('Kind', 'spend')!.click());
+    // v6.8.8.3 corrective G2: one chip row (with counts), shown only for what is in the list.
+    const chip = (id: string) => q(`[role="radiogroup"][aria-label="Show"] [data-chip="${id}"]`) as HTMLButtonElement | null;
+    assert.deepEqual(qa('[role="radiogroup"][aria-label="Show"] [data-chip]').map(e => e.dataset.chip), ['all', 'create', 'spend'], 'the chips are only the kinds present');
+    assert.equal(chip('delete'), null);
+    await act(async () => chip('spend')!.click());
     assert.deepEqual(qa('[data-tai-activity-outcome]').map(e => e.textContent), ['Refused'], 'filter by kind');
-    await act(async () => chip('Kind', 'all')!.click());
+    await act(async () => chip('all')!.click());
     await act(async () => button('Delete shown…').click());
     // v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA): the place is TIA Activity.
     assert.match(q('[data-tai-activity-confirm]')!.textContent!, /Delete 3 entries from TIA Activity\? This cannot be undone\. Memories and Global Ledger receipts are not affected\./);
@@ -127,16 +131,16 @@ await provesAsync({ claim: ['v6862.capability_contract'], id: 'v6862.h0.what_tai
   await act(async () => root.render(<TaiCapabilitiesView />)); await settle();
   const decide = q('[data-tai-let-tai-decide]')!;
   assert.equal(decide.getAttribute('data-tai-let-tai-decide'), 'on', 'Let TAI decide is on by default, at the top');
-  assert.ok(q('[data-tai-capability="sense.calendar.read"] [data-tai-capability-callable]'), 'calendar read: TAI can call it');
+  assert.ok(q('[data-tai-capability="sense.calendar.read"][data-tai-callable]'), 'calendar read: TAI can call it');
   await toggle('[data-tai-let-tai-decide] [role="switch"]'); await settle();
-  assert.equal(letTaiDecide(), false); assert.equal(q('[data-tai-let-tai-decide]')!.getAttribute('data-tai-let-tai-decide'), 'off'); assert.equal(qa('[data-tai-capability-callable]').length, 0, 'off: no tools at all');
+  assert.equal(letTaiDecide(), false); assert.equal(q('[data-tai-let-tai-decide]')!.getAttribute('data-tai-let-tai-decide'), 'off'); assert.equal(qa('[data-tai-callable]').length, 0, 'off: no tools at all');
   await toggle('[data-tai-let-tai-decide] [role="switch"]'); await settle();
   await toggle('[data-tai-capability="sense.calendar.read"] .tai-capability-switch'); await settle();
   assert.equal(q('[data-tai-capability="sense.calendar.read"]')!.getAttribute('data-enabled'), 'off'); assert.deepEqual(loadShortcutPrefs().capabilitiesOff, ['sense.calendar.read'], 'stored with TAI’s action approvals');
   await toggle('[data-tai-capability="cloud.apple-cloud"] .tai-capability-switch'); await settle();
   assert.equal(loadCloudPrefs().appleCloud, false, 'Apple Cloud’s switch is its existing setting');
   // v6.8.8 K2 (item 9f): "Cannot run" is kept for macOS refusing access; LocAI's own refusals say "Needs setting up".
-  assert.match(q('[data-tai-capability="hub.escalate"]')!.textContent!, /Needs setting up[\s\S]*not loaded in this window/, 'a refused row says why (v6.8.7.5 Gate 8: the Hub is real now, and off until switched on)');
+  assert.match(q('[data-tai-capability="hub.escalate"]')!.textContent!, /Not ready[\s\S]*not loaded in this window/, 'a refused row says why (v6.8.7.5 Gate 8: the Hub is real now, and off until switched on); its one status chip says Not ready, never Cannot run');
   assert.doesNotMatch(q('[data-tai-capability="hub.escalate"]')!.textContent!, /Cannot run/);
   assert.match(q('[data-tai-capability="notes.read"]')!.textContent!, /Not set up[\s\S]*TAI Read Note/, 'an unready row says why');
   assert.match(q('[data-tai-capability="memory.recall"]')!.textContent!, /Always on/, 'no switch where LocAI needs it');

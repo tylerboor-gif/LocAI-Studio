@@ -408,3 +408,53 @@ test('E4: GET /tai/sleep/history answers the same, with days; POST is not a hist
   assert.equal((await call('GET', '/tai/sleep/history')).b.days, 7, 'seven days by default');
   const post = await call('POST', '/tai/sleep/history'); assert.notEqual(post.code, 200, 'only GET reads the history');
 });
+
+
+/* ── v6.8.8.3 corrective G2: Memory › Working habits (GET /tai/sleep/habits, Undo, habit-delete) ─────────────────────── */
+const callSleep = async (w, method, path, body = {}) => {
+  let out = null;
+  const r = Object.assign(new EventEmitter(), { method, headers: { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' } });
+  const done = w.svc.handle(new URL(`http://127.0.0.1${path}`), r, (code, b) => { out = { code, b }; });
+  r.emit('data', Buffer.from(JSON.stringify(body))); r.emit('end'); const handled = await done; return { handled, ...out };
+};
+test('G2: GET /tai/sleep/habits is empty with no habit, and lists a formed habit with its text, evidence and watch', async () => {
+  const none = world(); const e = await callSleep(none, 'GET', '/tai/sleep/habits');
+  assert.equal(e.code, 200); assert.deepEqual(e.b.habits, [], 'no habit yet'); assert.equal(e.b.watchTurns, WATCH_TURNS);
+  const w = steerWorld(); await w.svc.run({ scheduled: false });
+  const c = habitChange(w); assert.ok(c);
+  const g = await callSleep(w, 'GET', '/tai/sleep/habits');
+  assert.equal(g.code, 200); assert.equal(g.b.habits.length, 1);
+  const h = g.b.habits[0];
+  assert.equal(h.text, c.habit.text); assert.equal(h.changeId, c.id); assert.equal(h.proven, false); assert.equal(typeof h.reason, 'string');
+  assert.equal(h.evidence.conversations, 2, 'which conversations: two'); assert.ok(h.evidence.turns >= 2, 'and how many turns');
+  assert.equal(h.watch.of, WATCH_TURNS, 'watch progress is turns seen of 25'); assert.equal(typeof h.watch.seen, 'number');
+  assert.equal(h.seat, 'apple');
+  assert.equal((await callSleep(w, 'POST', '/tai/sleep/habits')).code === 200, false, 'only GET reads the habits');
+});
+
+test('G2: Undo (POST undo) is "never this one again"; Delete (POST habit-delete) removes it but the same steering may form it again', async () => {
+  // Undo: the candidate is dismissed
+  const u = steerWorld(); await u.svc.run({ scheduled: false });
+  const cu = habitChange(u); assert.ok(cu);
+  const before = u.svc.routerExtras().habits.apple;
+  const undone = await callSleep(u, 'POST', '/tai/sleep/undo', { changeId: cu.id });
+  assert.equal(undone.code, 200); assert.ok(stateOf(u).dismissed.includes(cu.candidateKey), 'Undo dismisses it for good');
+  assert.deepEqual((await callSleep(u, 'GET', '/tai/sleep/habits')).b.habits, [], 'gone from the list');
+  // Delete: the habit goes, nothing is dismissed, and the same steering forms it again
+  const d = steerWorld(); await d.svc.run({ scheduled: false });
+  const cd = habitChange(d); assert.ok(cd);
+  assert.equal(d.svc.routerExtras().habits.apple, `- ${cd.habit.text}`);
+  const del = await callSleep(d, 'POST', '/tai/sleep/habit-delete', { changeId: cd.id });
+  assert.equal(del.code, 200); assert.equal(del.b.ok, true);
+  assert.deepEqual((await callSleep(d, 'GET', '/tai/sleep/habits')).b.habits, [], 'gone from the list');
+  assert.equal(d.svc.routerExtras().habits.apple, '', 'and out of her answers');
+  const rec = d.svc.changeList().find((x) => x.id === cd.id); assert.equal(rec.undoneBy, 'owner-delete', 'recorded as a delete, not an Undo');
+  assert.ok(!(stateOf(d).dismissed ?? []).includes(cd.candidateKey), 'a delete does not mean "never again"');
+  d.advance(5 * HOUR); d.turns.push(...pairOf(3, 'c3', { at: d.now() - HOUR }), ...pairOf(4, 'c4', { at: d.now() - 2 * HOUR }));
+  await d.svc.run({ scheduled: false });
+  assert.ok((await callSleep(d, 'GET', '/tai/sleep/habits')).b.habits.length >= 1, 'the same steering formed it again');
+  // not found: an unknown id, and a change that is not a habit
+  assert.equal((await callSleep(d, 'POST', '/tai/sleep/habit-delete', { changeId: 'nope' })).code, 404);
+  const other = d.svc.changeList().find((x) => x.kind !== 'working-habit');
+  if (other) assert.equal((await callSleep(d, 'POST', '/tai/sleep/habit-delete', { changeId: other.id })).code, 404, 'a non-habit change is not deleted through this route');
+});

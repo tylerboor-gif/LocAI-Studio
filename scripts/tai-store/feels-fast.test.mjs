@@ -158,3 +158,25 @@ test('replaced-before-sound replies: counted on their own with cost and delay to
   assert.deepEqual(u.reasons, { 'new-look': 1 }, 'a new look is a recorded reason, counted in the headline');
   assert.equal(u.n, 1);
 });
+
+// v6.8.8.3 corrective G2 — Check-up › Skills: "Export this run" (?run=<runId>) and "Export all" (no run).
+test('the check-up export keeps one run when asked (?run=), and all of them otherwise', async () => {
+  const tel = store();
+  const run = (runId, at, sampleId) => tel.putBench({ id: `${runId}:web-faithfulness:qwen`, kind: 'evaluation', suiteId: 'web-faithfulness', at, runId, subject: 'qwen', size: 'quick', engine: 'locai-checker', judge: 'apple-on-device',
+    summary: { samples: 1, passed: 1, graded: { good: 1 } }, timing: { totalMs: 1000 }, samples: [{ id: sampleId, pass: true, grade: 'good', ms: 100, scores: {}, timing: {} }] });
+  run('r1', T - 2000, 'a01'); run('r2', T - 1000, 'b01');
+  const ids = (csv) => csv.trim().split('\n').slice(1).map((l) => l.split(',')[0]);
+  assert.deepEqual(ids(tel.exportData('checkup', 'csv')).sort(), ['r1', 'r2'], 'Export all');
+  assert.deepEqual(ids(tel.exportData('checkup', 'csv', 'r2')), ['r2'], 'Export this run');
+  assert.deepEqual(ids(tel.exportData('checkup', 'csv', 'nope')), [], 'an unknown run is an empty export, never everything');
+  const json = tel.exportData('checkup', 'json', 'r1');
+  assert.deepEqual(json.rows.map((r) => r.runId), ['r1']); assert.equal(json.runId, 'r1');
+  assert.equal(tel.exportData('checkup', 'json').runId, undefined);
+  // the route: ?run= filters a check-up export, and is ignored for turns and benchmarks
+  const get = async (qs) => { let out = ''; const res = { statusCode: 0, setHeader() {}, end(s) { out = s; } };
+    const req = Object.assign(new (await import('node:events')).EventEmitter(), { method: 'GET', headers: { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' } });
+    await tel.handle(new URL(`http://127.0.0.1/tai/telemetry/export?${qs}`), req, (c, b) => { out = JSON.stringify(b); }, res); return out; };
+  assert.deepEqual(ids(await get('kind=checkup&format=csv&run=r1')), ['r1']);
+  assert.deepEqual(ids(await get('kind=checkup&format=csv')).sort(), ['r1', 'r2']);
+  assert.equal(ids(await get('kind=turns&format=csv&run=r1')).length, 0, 'turns have no runs; the filter does not apply to them (no turns here)');
+});

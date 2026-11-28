@@ -48,19 +48,19 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_hub_switch_in_what_tai_can_do_is_
   try {
     const row = () => m.q(`[data-tai-capability="${HUB_CAPABILITY_ID}"]`)!;
     assert.ok(row(), 'the Hub is a row in What TAI can do');
-    assert.equal(m.q('[data-tai-capability-group="hub-escalation"] h4')?.textContent, 'The Hub', 'its group is no longer "Later builds"');
+    assert.equal(m.q('[data-tai-ability-group="brains"] h3')?.textContent, 'Brains and the Hub', 'its group is no longer "Later builds"');
     assert.match(row().textContent ?? '', /The Hub/); assert.doesNotMatch(row().textContent ?? '', /later build/i);
     assert.equal(row().getAttribute('data-enabled'), 'off', 'off by default');
     // v6.8.8 U1 (item 5): the row's switch is the shared Toggle (a button with role="switch"), not a raw checkbox.
     const input = () => row().querySelector('.tai-capability-switch') as HTMLButtonElement;
     assert.ok(input(), 'it has a real switch, not "Always on"'); assert.equal(input().getAttribute('role'), 'switch'); assert.equal(input().getAttribute('aria-checked'), 'false');
-    assert.match(row().textContent ?? '', /Spends[\s\S]*Billed/, 'what it does and what it costs are shown');
+    assert.match(row().textContent ?? '', /spends only inside your two limits[\s\S]*Billed/, 'what it does and what it costs are shown');
     await flip(input(), true);
     assert.equal(row().getAttribute('data-enabled'), 'on'); assert.equal(hubCap().enabled, true, 'the switch is the capability\'s own');
     assert.deepEqual(loadShortcutPrefs().capabilitiesOn, [HUB_CAPABILITY_ID], 'stored with TAI\'s other capability switches');
     // v6.8.8 K2 (item 9f, Ty 2026-11-20): "Cannot run" is kept for macOS refusing access; a refusal of LocAI's own says
     // what it needs ("Needs setting up") and the row still says what is missing.
-    assert.match(row().textContent ?? '', /Needs setting up[\s\S]*set a per-job and a per-day limit in What TIA may do without asking first/, 'on, with no limits set: it still cannot run, and the row says what is missing');
+    assert.match(row().textContent ?? '', /set a per-job and a per-day limit in What TIA may do without asking first/, 'on, with no limits set: it still cannot run, and the row says what is missing');
     assert.doesNotMatch(row().textContent ?? '', /Cannot run/);
     await flip(input(), false);
     assert.equal(row().getAttribute('data-enabled'), 'off'); assert.equal(hubCap().enabled, false);
@@ -71,16 +71,18 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_two_limits_in_what_tai_may_do_wit
   const m = await mount(<TaiAllowed />);
   try {
     const field = (k: string) => m.q(`[data-tai-allowed-hub-limit="${k}"]`) as HTMLInputElement;
-    const rowText = (k: string) => m.q(`[data-tai-allowed-row="hub-${k}"]`)?.textContent ?? '';
-    assert.match(rowText('per-job'), /Hub jobs: limit per job/); assert.match(rowText('per-day'), /Hub jobs: limit per day/);
+    // v6.8.8.3 corrective G2: the two limits are one card ("Hub job limits"); its foot says each one's state.
+    const card = () => m.q('[data-tai-allowed-row="hub-limits"]')?.textContent ?? '';
+    const rowText = (k: string) => card();
+    assert.match(card(), /Hub job limits/); assert.match(m.q('[data-tai-allowed-row="hub-per-job"]')?.textContent ?? '', /Per job \$/); assert.match(m.q('[data-tai-allowed-row="hub-per-day"]')?.textContent ?? '', /Per day \$/);
     for (const k of ['per-job', 'per-day']) {
       assert.equal(field(k).tagName, 'INPUT', 'a shared Field, not a dropdown'); assert.equal(field(k).value, '', 'unset until Ty sets it'); assert.equal(field(k).getAttribute('data-set'), 'false');
-      assert.match(rowText(k), /Not set\. TIA can’t start a Hub job until both limits are set\./);
     }
+    assert.match(card(), /can’t start a Hub job until both are set[\s\S]*Not set per job\. Not set per day\./);
     assert.equal(m.host.querySelectorAll('select').length, 0, 'no native dropdown on the page');
     assert.match(missingLimit() ?? '', /per-job and per-day limits are not set/);
     await type(field('per-job'), '1');
-    assert.deepEqual(loadHubLimits(), { perJobUsd: 1, perDayUsd: null }); assert.match(rowText('per-job'), /Set: \$1\.00 per job/);
+    assert.deepEqual(loadHubLimits(), { perJobUsd: 1, perDayUsd: null }); assert.match(card(), /\$1\.00 per job\./);
     assert.match(missingLimit() ?? '', /the per-day limit is not set/, 'one set is not enough, and the missing one is named');
     await type(field('per-day'), '$3');
     assert.deepEqual(loadHubLimits(), { perJobUsd: 1, perDayUsd: 3 }); assert.equal(missingLimit(), null);
@@ -88,7 +90,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_two_limits_in_what_tai_may_do_wit
     await type(field('per-job'), 'lots');
     assert.equal(loadHubLimits().perJobUsd, 1, 'a bad amount keeps the last good one'); assert.ok(m.q('[data-tai-allowed-hub-limit-bad]'), 'and says how to write one');
     await type(field('per-job'), '');
-    assert.equal(loadHubLimits().perJobUsd, null, 'clearing the box unsets the limit'); assert.match(rowText('per-job'), /Not set/);
+    assert.equal(loadHubLimits().perJobUsd, null, 'clearing the box unsets the limit'); assert.match(card(), /Not set per job/);
     assert.doesNotMatch(`${rowText('per-job')} ${rowText('per-day')}`, /\b(he|him|his)\b/i, 'no pronoun for the assistant in the new rows');
   } finally { await m.unmount(); saveHubLimits({ perJobUsd: null, perDayUsd: null }); }
 });

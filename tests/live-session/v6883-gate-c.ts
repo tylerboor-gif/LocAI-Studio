@@ -44,8 +44,10 @@ proves({ claim: undefined as never, id: 'v6883.c.who_answered_a_conversation', e
   assert.equal(conversationLabel({ brains: ['Private cloud', 'Apple on device'], mode: 'qwen-apple' }), 'Private cloud and Apple on device');
   assert.equal(conversationLabel({ brains: ['Private cloud'], mode: 'qwen-apple' }), 'Private cloud');
   assert.doesNotMatch(conversationLabel({ brains: ['Private cloud'], mode: 'qwen-apple' }), /Qwen/, 'never the mode name when brains exist');
-  assert.equal(conversationLabel({ brains: [], mode: 'qwen-apple' }), TRANSPORT_LABEL['qwen-apple'], 'an old entry without brains keeps its mode label');
-  assert.equal(conversationLabel({ mode: 'qwen-apple' }), TRANSPORT_LABEL['qwen-apple']);
+  // v6.8.8.3 corrective G2: an old hybrid entry with no replies on record says "TIA", never the mode's "Qwen + Apple Intelligence".
+  assert.equal(conversationLabel({ brains: [], mode: 'qwen-apple' }), 'TIA', 'an old entry without brains is TIA, not the mode name');
+  assert.equal(conversationLabel({ mode: 'qwen-apple' }), 'TIA');
+  assert.equal(conversationLabel({ mode: 'text' }), TRANSPORT_LABEL['text'], 'other modes keep their label');
   assert.equal(conversationLabel({ mode: 'not-a-mode' }), 'not-a-mode', 'an unknown mode shows as it is');
 });
 

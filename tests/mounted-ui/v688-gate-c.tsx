@@ -187,7 +187,7 @@ await provesAsync({ claim: 'v688.gatec.minutes_in_discover', id: 'v688.gatec.lis
     assert.equal(w.qa('[data-tai-capability-group="minutes"]').length, 0, 'no second, standalone copy');
     await click(block.querySelector('[data-minutes-setting="retention"] [role="radio"]:not([aria-checked="true"])'));
     assert.notEqual(loadMinutesPrefs().transcriptRetentionDays, undefined, 'its settings save as before');
-    for (const tab of ['Automations', 'Files she can read']) { await click(w.qa('.tai-workbench-tabs button').find(b => b.textContent === tab)); await settle(); assert.equal(w.q('[data-tai-minutes-settings]'), null, `not under ${tab}`); }
+    for (const tab of ['Automations', 'Files she can read']) { await click(w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === tab)); await settle(); assert.equal(w.q('[data-tai-minutes-settings]'), null, `not under ${tab}`); }
   } finally { await w.unmount(); setDispatchInputsForTests(null); resetMinutesPrefsForTests(); resetShortcutPrefsForTests(); }
 });
 
