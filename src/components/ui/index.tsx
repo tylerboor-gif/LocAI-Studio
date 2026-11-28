@@ -4,6 +4,7 @@
 // style outside this folder. Every block takes `className` and passes `data-*` through, so tests and probes keep their
 // hooks. Accessibility is part of the contract: Toggle is a real switch, Select a real listbox, Disclosure a real
 // expanded/collapsed button.
+import { createPortal } from 'react-dom';
 import {
   Children, createContext, useContext, useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
@@ -478,7 +479,7 @@ export function Badge({ tone = 'neutral', className, children, ...rest }: { tone
   return <span className={cx('ui-badge', `is-${tone}`, className)} {...rest}>{children}</span>;
 }
 /** A long collection in a scrollable popover over the page (the page itself never grows). Escape or the backdrop closes it. */
-export function Popover({ title, meta, onClose, children, className, label, ...rest }: { title: ReactNode; meta?: ReactNode; onClose: () => void; label: string } & HTMLAttributes<HTMLDivElement>) {
+export function Popover({ title, meta, onClose, children, className, label, ...rest }: { title: ReactNode; meta?: ReactNode; onClose: () => void; label: string } & Omit<HTMLAttributes<HTMLDivElement>, 'title'>) {
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => { box.current?.focus(); }, []);
   return (
@@ -489,6 +490,24 @@ export function Popover({ title, meta, onClose, children, className, label, ...r
         <div className="ui-popover-head"><h2 className="ui-popover-title">{title}</h2>{meta && <span className="ui-popover-meta">{meta}</span>}<IconButton icon="close" label="Close" onClick={onClose} /></div>
         <div className="ui-popover-body">{children}</div>
       </div>
+    </div>
+  );
+}
+/** v6.8.8.3 G2b — detail on demand without a caret (docs/DESIGN_RULES.md: no caret folds on TIA's pages). A labelled pill
+ *  that opens its content in a Popover; the content mounts only while open, so nothing is read until Ty asks. It takes a
+ *  Disclosure's props (`defaultOpen` and `lazy` have no meaning here: a fold that should start open is shown instead).
+ *  The popover is placed on the app shell, out of any glass surface (a backdrop filter would trap a fixed layer). */
+export function DetailPill({ title, hint, children, className, defaultOpen: _open, lazy: _lazy, ...rest }: { title: ReactNode; hint?: ReactNode; children: ReactNode; className?: string; defaultOpen?: boolean; lazy?: boolean } & Omit<HTMLAttributes<HTMLDivElement>, 'title'>) {
+  const [open, setOpen] = useState(false), pill = useRef<HTMLButtonElement | null>(null);
+  const label = typeof title === 'string' ? title : 'Details';
+  const close = () => { setOpen(false); pill.current?.focus(); };
+  const layer = open ? <Popover title={title} meta={hint} label={label} onClose={close} className="ui-detail-popover">{children}</Popover> : null;
+  const host = typeof document !== 'undefined' ? document.querySelector('.app-shell') ?? document.body : null;
+  return (
+    <div className={cx('ui-detail', className)} {...rest}>
+      <button ref={pill} type="button" className="ui-detail-pill" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{title}</button>
+      {hint && <span className="ui-detail-hint">{hint}</span>}
+      {layer && (host ? createPortal(layer, host) : layer)}
     </div>
   );
 }

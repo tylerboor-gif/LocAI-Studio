@@ -936,6 +936,11 @@ input[type="range"] {
 @media (max-width: 1280px) {
   .app-shell[data-space="comfy"] { --sidebar-w: 176px; --settings-rail-w: 300px; }
 }
+/* v6.8.8.3 RESUME_AFTER_G2 G2b item 1 [T: "very slight adjustment"]: TIA's pages (they run in the hub space, so the
+   page id is the key) widen the rail a little, as UnComfy does, stepping down at the same breakpoints. */
+.app-shell[data-page^="tia-"] { --settings-rail-w: 304px; }
+@media (max-width: 1500px) { .app-shell[data-page^="tia-"] { --settings-rail-w: 296px; } }
+@media (max-width: 1280px) { .app-shell[data-page^="tia-"] { --settings-rail-w: 288px; } }
 
 /* Inpaint masking lives here too */
 [data-space="comfy"] canvas { touch-action: none; }

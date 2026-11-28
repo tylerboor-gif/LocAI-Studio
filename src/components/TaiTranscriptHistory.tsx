@@ -111,11 +111,11 @@ export function TaiTranscriptSheet({record,session,exportChoice,onClose,onDelete
         const ty=l.who==='You',detail=turn?(ty?l.note:[answeredByPhrase(turn),deliveryPhrase(turn)].filter(Boolean).join(' \u00b7 ')):l.note,timings=turn?timingLines(turn):[];
         return <li key={l.id} className={`tai-turn ${ty?'tai-turn--ty':'tai-turn--tai'}`} data-speaker={ty?'ty':'tai'} aria-current={here?'true':undefined} data-focus-turn={here?'true':undefined}>
           <Surface as="div" level={ty?2:1} className="tai-turn-bubble"><strong className="tai-review-speaker">{l.label}</strong><span className="tai-turn-text">{l.text||'(Nothing reported heard)'}</span>{detail&&<small className="tai-turn-detail">{detail}</small>}
-          {timings.length>0&&<Disclosure title="Timings" lazy className="tai-turn-timings">{timings.map((x,i)=><small key={i} className="tai-turn-detail">{x}</small>)}</Disclosure>}
+          {timings.length>0&&<Disclosure title="Diagnostics · timings" lazy className="tai-turn-timings">{timings.map((x,i)=><small key={i} className="tai-turn-detail">{x}</small>)}</Disclosure>}
           {turn?.role==='assistant'&&<SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId}/>}{turn?.role==='assistant'&&turn.generationReceipt?.image&&<button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={()=>setInspect(turn.responseId)}>\u25c9 View vision evidence</button>}</Surface>
         </li>;})}</ol>
       {inspect&&<TaiVisionInspect session={reviewed} responseId={inspect} onClose={()=>setInspect(null)}/>}
-      <Disclosure title="Generated text, delivery and full provenance" lazy><pre>{JSON.stringify(record??taiTranscriptRecord(session),null,2)}</pre></Disclosure>
+      <Disclosure title="Diagnostics · generated text, delivery and full provenance" lazy><pre>{JSON.stringify(record??taiTranscriptRecord(session),null,2)}</pre></Disclosure>
       {onDelete&&<button type="button" className="locai-pill danger" onClick={onDelete}>Delete this transcript</button>}
     </div></HubSheet>;
 }

@@ -13,7 +13,7 @@
  * and asks every time until its card is complete. Shortcut contents are never read.
  */
 import { useState, useSyncExternalStore } from 'react';
-import { Disclosure, Segmented, Select } from './ui';
+import { DetailPill, Segmented, Select } from './ui';
 import { loadShortcutPrefs, setShortcutApproval, removeShortcut, subscribeShortcutPrefs, shortcutPrefsRevision, setShortcutToolCard, type ShortcutApproval, type ShortcutToolCard, type KnownShortcut } from '../utils/tai/shortcutPrefs';
 import { discoverTaiShortcuts, type DiscoverySummary } from '../utils/tai/ownerShortcuts';
 import { LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, RESERVED_RECIPES, openShortcut } from '../utils/tai/senses/shortcuts';
@@ -93,11 +93,11 @@ export function TaiShortcutsPanel() {
           <span className="tai-shortcut-name" title={r.name}>{r.name}</span>
           <span className="tai-shortcut-role tai-fine">{r.role}</span>
           <span className="tai-chip" data-state={st.state}>{st.label}</span>
-          {present === false && recipe && <Disclosure title="How to make it" className="tai-shortcut-recipe" data-tai-shortcut-recipe={r.key}>
+          {present === false && recipe && <DetailPill title="How to make it" className="tai-shortcut-recipe" data-tai-shortcut-recipe={r.key}>
             <p className="tai-fine">In the Shortcuts app, in your TAI folder, make a shortcut named exactly “{r.name}”:</p>
             <ol className="tai-fine">{recipe.map(x => <li key={x}>{x}</li>)}</ol>
             <p className="tai-fine">Then click Refresh here. LocAI does not create shortcuts for you, and nothing is saved until it is there.</p>
-            <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void open()}>Open Shortcuts</button></Disclosure>}
+            <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void open()}>Open Shortcuts</button></DetailPill>}
         </li>; })}
     </ul>
     {doc.shortcuts.length === 0 ? <p className="tai-fine">No other shortcuts in your TAI folder yet.</p> : <ul className="tai-shortcut-list" aria-label="Your shortcuts">

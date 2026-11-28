@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls, stallReport } from '../utils/perf/stallMonitor';
 import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../utils/tai/nativeClient';
 import { getAppleActivity, subscribeAppleActivity } from '../utils/tai/telemetry/appleActivity';
-import { Button, ButtonRow, Disclosure, Select } from './ui';
+import { Button, ButtonRow, DetailPill, Select } from './ui';
 import { acceptanceFileName, applyOwnerAnswer, buildAcceptanceReport, checksForLoop, runCheck, type MacLoop } from '../utils/tai/acceptance';
 import { acceptanceSnapshot, setAcceptanceLoop, setAcceptanceRecord, subscribeAcceptance, updateAcceptanceRecord } from '../utils/tai/acceptanceStore';
 
@@ -95,7 +95,7 @@ export function NativeAppsPanel() {
         {status.platform === 'darwin' && status.mode === 'native' && <Button variant="secondary" disabled={status.building || requesting} onClick={() => void build()}>{status.building || requesting ? 'Building…' : 'Build if changed'}</Button>}
         <Button variant="quiet" onClick={() => void refresh()}>Refresh</Button>
       </ButtonRow>
-      {receipts.length > 0 && <Disclosure title="Recent receipts (not metered)"><ol className="tn-list">{receipts.map(r => <li key={r.callId}><strong>{r.module}.{r.op}</strong> {r.resultClass} · {r.ms} ms</li>)}</ol></Disclosure>}
+      {receipts.length > 0 && <DetailPill title="Recent receipts (not metered)"><ol className="tn-list">{receipts.map(r => <li key={r.callId}><strong>{r.module}.{r.op}</strong> {r.resultClass} · {r.ms} ms</li>)}</ol></DetailPill>}
     </div>
   );
 }

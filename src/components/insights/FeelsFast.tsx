@@ -3,7 +3,7 @@
 // and the planner set a target for, against that target in plain words (insights/targets.ts). Read once each time
 // Health is opened; numbers only, from the turn records on this Mac. Built from the shared blocks.
 import { useEffect, useRef, useState } from 'react';
-import { Button, ButtonRow, Disclosure, Readout, ReadoutGrid, Surface, SurfaceHead } from '../ui';
+import { Button, ButtonRow, DetailPill, Readout, ReadoutGrid, Surface, SurfaceHead } from '../ui';
 import { runSpeedScript, speedScriptPart, PART_ESTIMATE, type SpeedScriptPart, type SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
 import { feelsFast, type FeelsFast, type FeelsFastStat } from '../../utils/tai/telemetry/client';
 import { SPEED_TARGETS, TARGET_ROWS, UNHEARD_WORDS, WAIT_WORDS, type TargetRow } from '../../utils/tai/insights/targets';
@@ -113,14 +113,14 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
           </ReadoutGrid>
           <p className="ins-fine" data-ins-feels-unheard-why>{unheardLine(data)}</p>
           {silent && <p className="ins-fine" data-ins-feels-replaced-silently>{silent}</p>}
-          <Disclosure title="Where the time goes" hint="Each thing a turn waited for" lazy data-ins-feels-waits>
+          <DetailPill title="Where the time goes" hint="Each thing a turn waited for" lazy data-ins-feels-waits>
             {waits.length ? (
               <ul className="ins-feels-waits">
                 {waits.map(([name, s]) => <li key={name} data-ins-feels-wait={name}>{WAIT_WORDS[name] ?? name}: {secs(s.medianMs)} s typical, {secs(s.worstTenthMs)} s worst tenth ({s.n} turn{s.n === 1 ? '' : 's'})</li>)}
               </ul>
             ) : <Gap>No waits recorded yet. They are recorded from this version on.</Gap>}
             {data.qwen.turnsReported > 0 && <p className="ins-fine" data-ins-feels-qwen>Qwen read its prompt in {secs(data.qwen.promptRead.medianMs)} s typically; {data.qwen.turnsWithCache} of {data.qwen.turnsReported} turns reused part of an earlier prompt.</p>}
-          </Disclosure>
+          </DetailPill>
         </>
       )}
       {check}

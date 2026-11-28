@@ -28,7 +28,7 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
         <p>Search file <strong>names and details</strong> on this Mac, only in the folders you chose. File contents are never read, and nothing leaves this Mac.</p>
         <label>Name to look for<input aria-label="Name to look for" type="text" maxLength={100} value={String(args.query ?? '')} onChange={e => setArgs(a => ({ ...a, query: e.target.value }))}/></label>
         <p className="tai-fine">Folders (from your Spotlight setting, not editable here): {(Array.isArray(args.folders) ? args.folders as string[] : []).join(' · ') || 'None'}</p></>
-      : <details open><summary>Exact read-only scope / parameters</summary><pre>{JSON.stringify(args,null,2)}</pre></details>}
+      : <div className="tai-approval-scope"><p className="field-label">Exact read-only scope / parameters</p><pre>{JSON.stringify(args,null,2)}</pre></div>}
     <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id,{approved:false,args})}>Decline</button>
       <button className="toolcard-btn primary" disabled={(weather && (typeof args.latitude !== 'number' || typeof args.longitude !== 'number' || args.nonCommercial !== true)) || (spotlight && String(args.query ?? '').trim().length < 2)} onClick={() => settleApproval(r.id,{approved:true,args})}>Approve this read</button></div>
   </article>;

@@ -3,7 +3,7 @@
 // they stand for, what was left out and why, whether sizes were measured or estimated, where the request went, and a
 // digest of it. Nothing is read until the panel is shown; Refresh reads again. No polling.
 import { useCallback, useEffect, useState } from 'react';
-import { Button, ButtonRow, Disclosure, Select, Surface, SurfaceHead, Toggle } from './ui';
+import { Button, ButtonRow, DetailPill, Select, Surface, SurfaceHead, Toggle } from './ui';
 import { RecordedRequestTrace } from './RequestTracePanel';
 import { fullPayloadsEnabled, listModelSaw, setFullPayloads, MODEL_SAW_COVERAGE, type ModelSawRecord, type SawSurface } from '../utils/knowing/modelSaw';
 
@@ -27,7 +27,7 @@ export function ModelSawPanel() {
       <Button variant="quiet" onClick={() => void load()}>Refresh</Button>
     </ButtonRow>
     {rows && !rows.length && <p className="tai-fine">No model calls recorded here yet.</p>}
-    {rows?.map(r => <Disclosure key={r.id} data-model-saw-row={r.surface} title={`${when(r.at)} · ${r.label} · ${r.model}`}
+    {rows?.map(r => <DetailPill key={r.id} data-model-saw-row={r.surface} title={`${when(r.at)} · ${r.label} · ${r.model}`}
       hint={`${r.supplied.length} supplied · ${r.omitted.length} left out · ${r.destination.offDevice ? 'left this Mac' : 'stayed on this Mac'}`}>
       <ul className="tai-fine">
         {r.supplied.map((s, i) => <li key={`s${i}`}>Supplied {EXTENT[s.extent] ?? s.extent}: {s.kind} {s.id}{s.span ? ` (${s.span.unit} ${s.span.start}–${s.span.end})` : ''}{s.chars != null ? `, ${s.chars.toLocaleString()} characters` : ''}{s.revision !== 'unknown' ? `, revision ${s.revision.slice(0, 12)}` : ''}</li>)}
@@ -38,13 +38,13 @@ export function ModelSawPanel() {
         <li>Request fingerprint: {r.requestDigest ? r.requestDigest.slice(0, 16) : 'unknown'} · coverage {r.coverage === 'itemized' ? 'itemized' : r.coverage === 'kinds' ? 'by kind of source only' : 'unknown'}</li>
         <li>Request: {r.trace ? `${r.trace.economicRequestId ?? 'economic request not recorded'} · trace ${r.trace.traceId} · action ${r.trace.actionId}` : r.turnId ? `TIA turn ${r.turnId} (no provider receipt for this transport)` : 'no linked request'}</li>
       </ul>
-      {r.trace && <Disclosure data-model-saw-receipt={r.trace.traceId} title="Usage receipt for this request" hint="Whether the provider answered and what it cost are recorded there, not here">
+      {r.trace && <DetailPill data-model-saw-receipt={r.trace.traceId} title="Usage receipt for this request" hint="Whether the provider answered and what it cost are recorded there, not here">
         <RecordedRequestTrace requestId={r.trace.economicRequestId ?? r.trace.traceId} />
-      </Disclosure>}
-    </Disclosure>)}
-    <Disclosure title="What each part of LocAI records">
+      </DetailPill>}
+    </DetailPill>)}
+    <DetailPill title="What each part of LocAI records">
       <ul className="tai-fine">{Object.entries(MODEL_SAW_COVERAGE).map(([k, v]) => <li key={k}>{k}: {v}</li>)}</ul>
-    </Disclosure>
+    </DetailPill>
     <Toggle label="Also keep the full text sent (on this Mac only)" checked={payloads} onChange={on => { setFullPayloads(on); setPayloads(on); }} />
   </Surface>;
 }

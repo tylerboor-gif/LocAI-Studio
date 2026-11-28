@@ -192,3 +192,6 @@
 @media (hover:none){.tai-history-actions{opacity:1}}
 .tai-history-pager,.tai-activity-pager{justify-content:space-between;align-items:center}
 .tai-activity-controls[data-tai-activity-filters]{display:grid;gap:8px;justify-items:start}
+/* v6.8.8.3 G2b: "Customize" sits at the top right of the page; the first row of tabs keeps clear of it (it covered the
+   Automations tab on Abilities). */
+.tai-workspace:not([data-customizing="true"]):has(>.tai-workspace-tools) .ui-tabs { padding-right: 110px; }

@@ -3,7 +3,7 @@
 // Turn text is read from the local launcher only and stays on this Mac. Reads happen while this tab is visible (once, and on
 // Refresh); nothing polls. Ty's rating and "Add to test set" are his clicks.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Button, ButtonRow, Disclosure, PageColumns, Readout, ReadoutGrid, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle, Verdict as VerdictBlock } from '../ui';
+import { Button, ButtonRow, DetailPill, PageColumns, Readout, ReadoutGrid, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle, Verdict as VerdictBlock } from '../ui';
 import { flushTelemetry, queueTurnRecord, telemetrySummary, telemetryTurns, type IntelligenceSummary } from '../../utils/tai/telemetry/client';
 import type { TaiTurnRecord } from '../../utils/tai/telemetry/types';
 import { listModelSaw, type ModelSawRecord } from '../../utils/knowing/modelSaw';
@@ -154,9 +154,9 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
 
   // Every model call LocAI made, not only TAI's turns: Chat, Projects, Hub and Roundtable too (read when opened).
   const everyCall = (
-    <Disclosure lazy title="Every model call" hint="What each model was given, across TIA, Chat, Projects, Hub and Roundtable" data-turns-every-call>
+    <DetailPill lazy title="Every model call" hint="What each model was given, across TIA, Chat, Projects, Hub and Roundtable" data-turns-every-call>
       <ModelSawPanel />
-    </Disclosure>
+    </DetailPill>
   );
   // v6.8.8.3 corrective G2: Turns keeps its own export and retention, on the page (no caret fold).
   const dataOnMac = (
@@ -218,7 +218,7 @@ function Inspector({ r, v, rating, onRate, ratingNote, saw, expected, setExpecte
           <Readout label="Over the limit" value={budget.over ? 'Yes, some of it was cut' : 'No'} />
         </ReadoutGrid>
       ) : <Gap>The context budget was not recorded for this turn.</Gap>}
-      {budget && <Disclosure title="Where the room went"><ul className="ins-given">{budget.slices.map(s => <li key={s.label}>{s.label}: {s.text}</li>)}</ul></Disclosure>}
+      {budget && <DetailPill title="Where the room went"><ul className="ins-given">{budget.slices.map(s => <li key={s.label}>{s.label}: {s.text}</li>)}</ul></DetailPill>}
 
       {usedWeb(r) && (
         <>

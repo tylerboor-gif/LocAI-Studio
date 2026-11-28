@@ -2,7 +2,7 @@ import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { hybridModeName } from '../../utils/tai/sessionProtocol';
 import { CapabilitySwitch } from '../CapabilitySwitch';
-import { Disclosure, IconButton, Segmented, SettingRow, Surface } from '../ui';
+import { DetailPill, IconButton, Segmented, SettingRow, Surface } from '../ui';
 import { deskPresence, deskPresenceStage } from '../../utils/tai/senses/deskPresence';
 /**
  * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
@@ -692,7 +692,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
                     <output>{Math.round(hz[k] * 100)}%</output>
                   </label>
                 ))}
-                <Disclosure title="Advanced horizon tuning" className="tai-horizon-advanced">
+                <DetailPill title="Advanced horizon tuning" className="tai-horizon-advanced">
                   <SettingRow className="tai-cadence" label="Resting cadence" control={<Segmented label="Resting horizon cadence" value={hz.restFps === 30 ? '30' : '60'} tabs={[{ id: '60', label: '60 FPS · smooth' }, { id: '30', label: '30 FPS · comparison' }]} onChange={v => setHz({ restFps: v === '30' ? 30 : 60 })} />} />
                   <p className="tai-fine">Same geometry and animation clock; adaptive performance and Calm/reduced-motion rules still apply. Compare on this Mac; cloud rendering is not GPU acceptance.</p>
                   {horizonFault && <p role="status" data-horizon-fallback>{horizonFault}</p>}
@@ -715,7 +715,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
                   </div>
                   {([['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
                   <button type="button" className="btn btn-ghost" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
-                </Disclosure>
+                </DetailPill>
               </fieldset>
               {appearance && <div className="tai-appearance-save" data-tai-appearance-save>
                 <button type="button" className="btn btn-primary" disabled={saveState.kind === 'saving'} onClick={() => void saveLook()}>{saveState.kind === 'saving' ? 'Saving…' : 'Save appearance'}</button>
@@ -804,7 +804,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
 
   return (
     <>
-      {conversation && diagnosticsHost && portalTo(diagnosticsHost, <Disclosure title="Graphics reaction previews" className="taui-fold" data-tai-rehearsal>{rehearseNode}</Disclosure>)}
+      {conversation && diagnosticsHost && portalTo(diagnosticsHost, <DetailPill title="Graphics reaction previews" className="taui-fold" data-tai-rehearsal>{rehearseNode}</DetailPill>)}
       {/* v6.8.5 (TAI Tuning): the stage stays mounted, hidden, while another Test Lab view is open, so the live session
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
@@ -893,7 +893,7 @@ const portalTo = (el: HTMLElement | undefined, node: ReactNode) => el ? createPo
 /** v6.8.6.3 Gate C — saved appearances, moved here from the retired TAI Tuning → Appearance area. The file view mounts
  *  only while this fold is open, so it reads the saved file exactly when the owner looks, as it did before. */
 function SavedAppearanceFold({ children }: { children: ReactNode }) {
-  return <Disclosure lazy title="Saved appearance" className="taui-fold" data-tai-saved-appearance>{children}</Disclosure>;
+  return <DetailPill lazy title="Saved appearance" className="taui-fold" data-tai-saved-appearance>{children}</DetailPill>;
 }
 
 function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, liveView, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode, setup }: {
@@ -902,21 +902,28 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
 }) {
   const parts = useTaiConversationParts(conversation);
   const settings=<section className="tai-contextual-settings" aria-label="TIA contextual settings" data-tai-contextual-settings>
-    {/* v6.8.8.3 Gate C, Ty's order: Conversation style, the parameters, How TIA is set up, TIA's local brain. */}
-    <h3>TIA · intelligence &amp; session</h3>{parts.stylePanel}{parts.parametersPanel}{workingMode}{setup}{parts.interrupt}{parts.sessionPanel}
-    <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
+    {/* RESUME_AFTER_G2 G2b item 4, Ty's order (it replaces Gate C's): 1. TIA · intelligence & session (Working mode,
+        Conversation style, TIA's local brain with its own notes and the session, the selected brain's parameters);
+        2. the local brain setting and Deep brain; 3. How TIA is set up; 4. Tools, then Wake phrases. Shortcuts,
+        Readiness and the session's usage follow in the rail's usage slot (TaiAppHost), in that order. */}
+    <h3>TIA · intelligence &amp; session</h3>{workingMode}{parts.stylePanel}{parts.interrupt}{parts.sessionPanel}{parts.parametersPanel}
+    {parts.brainSettingsPanel}
+    {setup}
+    {parts.tools()}
+    {parts.wakePanel}
+    {parts.usage}
   </section>;
   return (
     <section className="tai-panel" aria-label="TIA Companion experiment" data-tai-mode={mode} data-taui hidden={hidden} style={hidden ? { display: 'none' } : undefined} data-taui-settings={renderSettings?'contextual':'inline'} data-taui-live={parts.live ? 'live' : 'idle'}>
       <aside className="taui-rail taui-rail-context" aria-label="About this experiment">
         {context}
-        <Disclosure title="Visualization & advanced graphics" className="taui-fold taui-readout" data-taui-readout data-taui-visual-controls defaultOpen>{controls}</Disclosure>
+        {/* G2b: no caret folds on TIA's pages. What started open is shown; the rest opens from a pill, in a popover. */}
+        <section className="taui-fold taui-readout ui-detail-section" data-taui-readout data-taui-visual-controls><h4 className="ui-detail-section-head">Visualization &amp; advanced graphics</h4>{controls}</section>
         {liveness}
-        {parts.tools()}
         {/* v6.8.3.2 reissue — long copy and owner evaluation are disclosures, not permanent rail height. */}
-        <Disclosure title="About this visualization" className="taui-fold taui-about" data-taui-about>{honesty}</Disclosure>
-        <Disclosure title="What TIA reacted to" className="taui-fold" defaultOpen>{reactions}</Disclosure>
-        {lifecycle && <Disclosure title="Owner evaluation" className="taui-fold taui-owner-eval" data-owner-eval>{lifecycle}</Disclosure>}
+        <DetailPill title="About this visualization" className="taui-fold taui-about" data-taui-about>{honesty}</DetailPill>
+        <section className="taui-fold ui-detail-section"><h4 className="ui-detail-section-head">What TIA reacted to</h4>{reactions}</section>
+        {lifecycle && <DetailPill title="Owner evaluation" className="taui-fold taui-owner-eval" data-owner-eval>{lifecycle}</DetailPill>}
       </aside>
       <div className="taui-center">
         {/* v6.8.3.2 reissue — the renderer readout sits in the stage's upper right, sized by its content. */}

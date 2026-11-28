@@ -2,7 +2,7 @@
 // Shared blocks only (docs/DESIGN_RULES.md). Nothing is read until Ty previews a folder; nothing is indexed until he adds it.
 // Each folder shows its indexing state, last scan, what was left out and what failed, with Pause and Remove.
 import { useCallback, useEffect, useState } from 'react';
-import { Button, ButtonRow, Disclosure, Field, Readout, ReadoutGrid, Surface, SurfaceHead } from './ui';
+import { Button, ButtonRow, DetailPill, Field, Readout, ReadoutGrid, Surface, SurfaceHead } from './ui';
 import {
   addShelfFolder, indexShelfFolder, onShelfChange, pauseShelfFolder, previewShelfFolder, recentShelfAnswers, reconcileShelfOnce, resolveShelfCitation, resumeShelfFolder, revokeShelfFolder,
   shelfIndexing, shelfSources, shelfStatus, type ShelfAnswerRecord, type ShelfCitation, type ShelfFolder, type ShelfIndexReport, type ShelfPreview, type ShelfSourceRecord, type ShelfStatus,
@@ -57,8 +57,8 @@ export function TaiShelfPanel() {
         </ReadoutGrid>
         <p className="tai-fine">{preview.path}{preview.truncated ? ' · the folder is very large; only part of it was looked at' : ''}</p>
         <ul className="tai-fine">{Object.entries(preview.summary.byReason).map(([r, n]) => <li key={r}>{REASONS[r] ?? r}: {n.toLocaleString()}</li>)}</ul>
-        <Disclosure title="Files that will be read" hint={`${preview.included.length.toLocaleString()} shown`}><ul className="tai-fine">{preview.included.map(f => <li key={f.rel}>{f.rel} · {TYPE[f.type]} · {mb(f.size)}</li>)}</ul></Disclosure>
-        <Disclosure title="Left out, and why" hint={`${preview.excluded.length.toLocaleString()} shown`}><ul className="tai-fine">{preview.excluded.map(f => <li key={f.rel}>{f.rel}{f.dir ? '/' : ''} · {REASONS[f.reason] ?? f.reason}</li>)}</ul></Disclosure>
+        <DetailPill title="Files that will be read" hint={`${preview.included.length.toLocaleString()} shown`}><ul className="tai-fine">{preview.included.map(f => <li key={f.rel}>{f.rel} · {TYPE[f.type]} · {mb(f.size)}</li>)}</ul></DetailPill>
+        <DetailPill title="Left out, and why" hint={`${preview.excluded.length.toLocaleString()} shown`}><ul className="tai-fine">{preview.excluded.map(f => <li key={f.rel}>{f.rel}{f.dir ? '/' : ''} · {REASONS[f.reason] ?? f.reason}</li>)}</ul></DetailPill>
         <p className="tai-fine">The Shelf skips credentials, hidden app data, version control, build and dependency folders, model files and links, but no list can catch every secret. Choose a folder that only holds documents you're happy for TIA to read.</p>
         <ButtonRow><Button variant="primary" onClick={() => void doAdd()} disabled={!!busy || !preview.summary.included}>{busy === 'add' ? 'Adding…' : 'Add to Shelf and index'}</Button><Button variant="quiet" onClick={() => setPreview(null)}>Cancel</Button></ButtonRow>
       </div>}
@@ -71,9 +71,9 @@ export function TaiShelfPanel() {
 
     {answers.length > 0 && <Surface aria-labelledby="shelf-citations">
       <SurfaceHead id="shelf-citations" title="Citations from recent answers" help="Opens the exact lines TIA was given. If the document changed or left the Shelf since, it says so." />
-      {answers.map(a => <Disclosure key={`${a.turnId}${a.at}`} title={when(a.at)} hint={`${a.citations.length} source(s)${a.dropped.length ? ` · ${a.dropped.length} left out` : ''}`}>
+      {answers.map(a => <DetailPill key={`${a.turnId}${a.at}`} title={when(a.at)} hint={`${a.citations.length} source(s)${a.dropped.length ? ` · ${a.dropped.length} left out` : ''}`}>
         <ButtonRow>{a.citations.map(c => <CitationButton key={c.label} c={c} />)}</ButtonRow>
-      </Disclosure>)}
+      </DetailPill>)}
     </Surface>}
   </div>;
 }
@@ -95,7 +95,7 @@ function FolderCard({ folder: f, sources, report, busy, onIndex, onPause, onResu
       <Readout label="Last scan" value={when(f.lastScanAt)} hint={`Consent ${when(f.consentedAt)} · ${f.policyRevision}`} />
     </ReadoutGrid>
     {report && <p className="tai-fine" role="status">{report.stopped ? STOPPED[report.stopped] : 'Up to date.'} {report.added} added · {report.updated} updated · {report.moved} moved · {report.removed} removed · {report.unchanged} unchanged{report.failed.length ? ` · ${report.failed.length} couldn’t be read` : ''}</p>}
-    {failed.length > 0 && <Disclosure title="Couldn’t read" hint={`${failed.length}`}><ul className="tai-fine">{failed.map(s => <li key={s.sourceId}>{s.rel} · {s.failure!.detail}</li>)}</ul></Disclosure>}
+    {failed.length > 0 && <DetailPill title="Couldn’t read" hint={`${failed.length}`}><ul className="tai-fine">{failed.map(s => <li key={s.sourceId}>{s.rel} · {s.failure!.detail}</li>)}</ul></DetailPill>}
   </Surface>;
 }
 

@@ -2,6 +2,7 @@ import type {TaiSessionV1} from '../utils/tai/sessionProtocol';
 import {geminiLiveRatesLabel} from '../utils/tai/geminiLiveProtocol';
 import {brainOfTurn} from '../utils/tai/conversationBrains';
 import {TRANSPORT_LABEL} from '../utils/tai/host';
+import {DetailPill} from './ui';
 const money=(n:number|null|undefined)=>n==null?'Unknown':`$${n.toFixed(n>0&&n<.01?6:2)}`;
 const elapsed=(ms:number)=>`${Math.floor(ms/60000)}:${String(Math.floor(ms%60000/1000)).padStart(2,'0')}`;
 /** Read-only projection of this controller session. No second ledger, inferred invoice or usage aggregation. */
@@ -24,7 +25,7 @@ export function TaiSessionUsage({session:s}:{session:TaiSessionV1}) {
         :<><strong>On this Mac · zero external inference API charge</strong><p className="srail-fine">Hardware energy/compute costs are not measured or claimed free.</p></>):
         s.mode==='xai-realtime'?<><strong>{money(s.spend.estimateUsd)} · derived base estimate</strong><p className="srail-fine">{elapsed(s.spend.elapsedMs)} elapsed · {money(s.spend.ratePerMinuteUsd)}/minute. Rate × elapsed time, not an actual invoice.</p><p className="srail-fine">Tools {s.spend.toolsEnabled.length?s.spend.toolsEnabled.join(', '):'off'} · separate tool charges: {money(s.spend.toolChargesUsd)}. Duration limit is not a billing ceiling.</p></>:
         google?<><strong>Session total: Unknown</strong><p className="srail-fine">{s.billing?.tier==='free'?'Dedicated Free profile · entitlement unverified':'Paid profile · invoice unreconciled'}. {geminiLiveRatesLabel(s.billing?.tier==='free'?'free':'paid')}</p><p className="srail-fine">{observations.length} provider-reported usage observations. Snapshots may be cumulative; no sum is presented as a session charge. Duration is a resource limit, not a billing ceiling.</p>
-          <details><summary>Provider usage &amp; receipt references</summary>{observations.map((u,i)=><div key={i}><p className="srail-fine">Observation {i+1} · {new Date(u.at).toLocaleTimeString()} · {u.responseId??'Session observation'} · per-observation estimate {money(u.estimatedUsd)} (not an invoice)</p><pre>{JSON.stringify(u.raw,null,2)}</pre><p className="srail-fine">{u.provenance}</p></div>)}{!observations.length&&<p className="srail-fine">No provider usage reported yet; missing values are Unknown.</p>}<p className="srail-fine">Canonical economic reference: {s.economicRequestId??'Not recorded yet'}. Actual reconciled invoice: Unknown.</p></details></>:
+          <DetailPill title="Provider usage and receipt references">{observations.map((u,i)=><div key={i}><p className="srail-fine">Observation {i+1} · {new Date(u.at).toLocaleTimeString()} · {u.responseId??'Session observation'} · per-observation estimate {money(u.estimatedUsd)} (not an invoice)</p><pre>{JSON.stringify(u.raw,null,2)}</pre><p className="srail-fine">{u.provenance}</p></div>)}{!observations.length&&<p className="srail-fine">No provider usage reported yet; missing values are Unknown.</p>}<p className="srail-fine">Canonical economic reference: {s.economicRequestId??'Not recorded yet'}. Actual reconciled invoice: Unknown.</p></DetailPill></>:
         <p className="srail-fine">Local/rehearsal speech · no external inference request. Hardware cost unmeasured.</p>}
     </>}
   </section>;

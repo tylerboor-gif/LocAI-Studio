@@ -4,7 +4,7 @@
  * settings are not TIA's personality and carry no LocAI authority. Turn settings apply from the next owner turn; session
  * settings show as pending while a session runs and apply only when a new session is started by the owner.
  */
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import {
   MODEL_CARDS, modelCardFor, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
   modelConfigValues, loadModelConfig, subscribeModelConfig, modelConfigVersion, appleGuardrailSupport, subscribeModelCapabilities, modelCapabilitiesVersion,
@@ -12,7 +12,7 @@ import {
 } from '../utils/tai/modelConfig';
 import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
 import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
-import { SettingRow, Select, Toggle } from './ui';
+import { Segmented, Toggle } from './ui';
 import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
 import { appleContextBasis } from '../utils/tai/appleContext';
 import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
@@ -24,9 +24,7 @@ const snap = (c: { min: number; step: number }, x: number) => Number((Math.round
 const STATE_LABEL: Record<TaiFact['state'], string> = { fixed: 'Fixed', unwired: 'Not wired here', unsupported: 'Unsupported', 'sdk-dependent': 'Depends on this Mac' };
 const fmt = (c: TaiControl, v: unknown) => v === null ? ('nullLabel' in c && c.nullLabel) || 'Default' : c.kind === 'choice' ? c.options.find(o => o.value === v)?.label ?? String(v) : `${v}${c.kind === 'number' && c.unit ? ` ${c.unit}` : ''}`;
 
-export function TaiModelSettings({ mode, live, startedWith, ambient }: { mode: TaiSessionMode; live: boolean; startedWith?: TaiConfigValues | null;
-  /** v6.8.6.3 Gate S round 2 (CORR-07): the Ambient listening card, shown directly beneath Apple Cloud on the local voice cards. */
-  ambient?: ReactNode }) {
+export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSessionMode; live: boolean; startedWith?: TaiConfigValues | null }) {
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
   useSyncExternalStore(subscribeModelCapabilities, modelCapabilitiesVersion);
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
@@ -34,22 +32,23 @@ export function TaiModelSettings({ mode, live, startedWith, ambient }: { mode: T
   const [error, setError] = useState('');
   if (!card) return <section className="taui-model-settings" data-tai-model-settings="none"><p className="tai-fine">{mode === 'text' ? 'Notes only: no model, nothing to configure.' : 'Rehearsal: fixture dialogue, nothing to configure.'}</p></section>;
   const values = modelConfigValues(), restored = loadModelConfig().restored;
+  /* RESUME_AFTER_G2 G2b item 4 [T]: Apple's parameters for Apple; Qwen's only while the Qwen card is the selected one. TIA
+     (Qwen + Apple) shows Apple's, and says where Qwen's are; the stored values are the same either way. */
+  const sections = card.id === 'qwen-apple' ? card.sections.filter(x => x !== 'qwen') : card.sections;
   const set = <S extends TaiConfigSection>(section: S, key: string, value: unknown) => {
     try { saveModelSection(section, { ...values[section], [key]: value } as TaiConfigValues[S]); setError(''); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={card.id === 'xai-realtime' ? 'xai' : card.id.startsWith('gemini') ? 'gemini' : card.id === 'qwen-apple' ? 'hybrid' : card.id === 'qwen' ? 'qwen' : 'apple'} aria-label={`${card.title} settings`}>
     <p className="tai-fine taui-model-facts"><strong>{card.residency}</strong> · {card.egress} · {card.model}. {card.note}</p>
-    {card.sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={card.sections.length > 1} />)}
+    {sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={sections.length > 1} />)}
+    {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>Qwen’s parameters are on the Qwen card; they apply here too when Qwen answers.</p>}
     {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here. The voice is chosen below.</p>}
     {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
-    {card.id === 'qwen-apple' && <LocalBrainSetting />}
-    {card.id === 'qwen-apple' && <DeepBrainSetting />}
-    <div className="taui-model-tools" data-tai-model-tools><p className="field-label">Tools</p>
+    <div className="taui-model-tools" data-tai-model-tools><p className="field-label">Model tools</p>
       {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
     </div>
     {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}
     {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && card.id !== 'qwen-apple' && <AppleCloudSettings />}
-    {ambient && card.id !== 'macgpt' && card.family !== 'cloud' && mode !== 'qwen-text' && ambient}
     {restored.length > 0 && <p className="tai-fine" role="status">Saved settings for {restored.join(', ')} were not valid and the defaults are in use.</p>}
     {error && <p className="tn-error" role="alert">{error}</p>}
   </section>;
@@ -94,13 +93,26 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
 /* v6.8.8.2 after Gate B (Ty, 11-25): B9 makes this the one control for Apple's private cloud (the three-way Apple Cloud
    switch is retired); B7 makes Apple on device its fallback and Qwen on demand; B6 sends pictures to it when it takes them. */
 export const DEEP_BRAIN_HELP = "Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is low, down or can't take a picture, Apple's on-device model answers. Qwen loads only when you pick him here, choose Qwen first, or ask for Qwen. Qwen: everything stays on this Mac. Zero egress keeps everything on this Mac either way.";
+/* RESUME_AFTER_G2 G2b item 4 [T]: a segmented control (Private cloud · Qwen), not a caret menu, with its explanation under it. */
 function DeepBrainSetting() {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
   const [value, setValue] = useState<DeepBrain>(() => loadDeepBrain());
-  return <div data-tai-deep-brain>
-    <SettingRow label="Deep brain" help={DEEP_BRAIN_HELP}
-      control={<Select label="Deep brain" width="sm" value={value} options={DEEP_BRAIN_OPTIONS} onChange={v => { saveDeepBrain(v as DeepBrain); setValue(loadDeepBrain()); }} />} />
+  return <div className="taui-control" data-tai-deep-brain>
+    <div className="taui-control-head"><span>Deep brain</span></div>
+    <Segmented label="Deep brain" fill columns={2} value={value} tabs={DEEP_BRAIN_OPTIONS.map(o => ({ id: o.value, label: o.label }))} onChange={v => { saveDeepBrain(v); setValue(loadDeepBrain()); }} />
+    <p className="tai-fine taui-control-note">{DEEP_BRAIN_HELP}</p>
   </div>;
+}
+
+/** RESUME_AFTER_G2 G2b item 4 [T]: the rail's second section, after the selected brain's parameters: who answers ordinary
+ *  turns (TIA's local brain setting) and who sits in the deep seat. Only TIA (Qwen + Apple Intelligence) has them, and
+ *  neither has another home (Abilities › Brains & Hub holds abilities, not these), so the rail is their one home. */
+export function TaiBrainSettings() {
+  return <section className="taui-model-section taui-brain-settings" data-tai-brain-settings aria-label="TIA's brains">
+    <h4 className="taui-open-head">Brains</h4>
+    <LocalBrainSetting />
+    <DeepBrainSetting />
+  </section>;
 }
 
 /** v6.8.7 decision 4 — who answers ordinary turns in Qwen + Apple. Read at each turn; grants no authority. */
@@ -110,9 +122,12 @@ function LocalBrainSetting() {
   const reported = appleContextBasis() === 'runtime-reported';
   // v6.8.8.3 Gate C: the deep seat by the brain that holds it (the Deep brain setting), not "Qwen" whoever answers.
   const deepName = DEEP_BRAIN_SENTENCE[loadDeepBrain()];
-  return <div data-tai-local-brain>
-    <SettingRow label="TIA's local brain" help={`Automatic: Apple Intelligence answers quick things; ${deepName} answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. ${deepName[0]!.toUpperCase()}${deepName.slice(1)} also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}
-      control={<Select label="TIA's local brain" width="sm" value={loadLocalBrainPreference()} options={LOCAL_BRAIN_OPTIONS} onChange={value => { try { saveLocalBrainPreference(value); setError(''); } catch { setError("TIA's local brain could not be saved."); } }} />} />
+  const value = loadLocalBrainPreference();
+  return <div className="taui-control" data-tai-local-brain>
+    <div className="taui-control-head"><span>Local brain</span></div>
+    <Segmented label="TIA's local brain" fill columns={3} value={value} tabs={LOCAL_BRAIN_OPTIONS.map(o => ({ id: o.value, label: o.label }))}
+      onChange={v => { try { saveLocalBrainPreference(v); setError(''); } catch { setError("TIA's local brain could not be saved."); } }} />
+    <p className="tai-fine taui-control-note">{`Automatic: Apple Intelligence answers quick things; ${deepName} answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. ${deepName[0]!.toUpperCase()}${deepName.slice(1)} also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}</p>
     {error && <p className="ui-alert" role="alert">{error}</p>}
   </div>;
 }

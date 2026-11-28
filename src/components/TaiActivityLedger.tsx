@@ -10,6 +10,9 @@ import { activityAppend, activityRevision, subscribeActivity, activityDelete, ac
 import { pendingSummary, recoverPendingActivity, subscribePendingActivity, pendingActivityRevision, pendingSetAside, pendingDismiss } from '../utils/tai/capabilities/pendingActivity';
 import { actionRecordIssues, actionRecords, actionRecordsRevision, actionState, subscribeActionRecords } from '../utils/tai/capabilities/actionRecords';
 import { groupHandsHistory } from '../utils/tai/hands/history';
+import { taiJobs } from '../utils/tai/jobs/client';
+import type { JobQueue } from '../utils/tai/jobs/queue';
+import { sleepStatus, type SleepStatus } from '../utils/tai/sleep/client';
 import type { ParkingTerms } from '../utils/tai/hands/pilot';
 import { Surface, Button, ButtonRow, Field, IconButton, Stat, StatStrip, StackedBars, HueLegend, MiniBar, ChipFilter, Badge, Popover, type Tone } from './ui';
 import { BrowserEvidenceFrame } from './BrowserEvidenceFrame';
@@ -58,6 +61,8 @@ const kindCount = (k: string, n: number) => `${n} ${n === 1 ? KIND_ONE[k] : KIND
 const KIND_ORDER = ['read', 'create', 'send', 'delete', 'interact', 'spend', 'simulation', 'unknown'];
 const dayKey = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+/** "Fri 3:12 PM", or just the time when it is today (G2b item 6: a past record never reads as current work). */
+const whenLast = (ms: number, now = Date.now()) => ms >= startOfDay(now) ? time(ms) : `${new Date(ms).toLocaleDateString('en-US', { weekday: 'short', ...(now - ms > 6 * 86_400_000 ? { month: 'short', day: 'numeric' } : {}) })}, ${time(ms)}`;
 const startOfDay = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -72,7 +77,9 @@ function download(name: string, text: string, type: string) {
  *  mini stacked bar and counts) and opened in place. Reads carry no badge; a badge is coloured only for Failed, Needs a
  *  look and Verified. The inspector appears only when an action is picked (four fields; the full receipt on demand).
  *  Retention ("Keep") lives in Abilities. */
-export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs }: { focusId?: string | null; onOpenMemory?: () => void; /** the Conversations card, beside the list */ conversations?: ReactNode; /** Hub jobs and trigger approvals, above the days */ jobs?: ReactNode }) {
+export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs, queue = taiJobs, readSleep = sleepStatus }: { focusId?: string | null; onOpenMemory?: () => void; /** the Conversations card, beside the list */ conversations?: ReactNode; /** Hub jobs and trigger approvals, above the days */ jobs?: ReactNode;
+  /** G2b item 6: what is running now (her jobs, the Hub's among them) and whether a sleep pass (practice runs inside one) is running. */
+  queue?: JobQueue; readSleep?: () => Promise<SleepStatus> }) {
   const [entries, setEntries] = useState<ActivityEntry[] | null>(null), [error, setError] = useState('');
   const [kind, setKind] = useState<string>('all'), [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(focusId ?? null), [openDays, setOpenDays] = useState<ReadonlySet<string>>(() => new Set([dayKey(Date.now())]));
@@ -89,6 +96,11 @@ export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs }
   const pending = pendingSummary();
   // v6.8.6.6 Gate 2a: outcomes that could not be written this session, and attempts whose outcome is uncertain.
   useSyncExternalStore(subscribeActionRecords, actionRecordsRevision, actionRecordsRevision);
+  useSyncExternalStore(queue.subscribe, () => queue.version, () => queue.version);
+  // A sleep pass (and the practice inside it) runs in the launcher; read its state while Activity is open, every 30 s.
+  const [sleepNow, setSleepNow] = useState<SleepStatus | null>(null);
+  useEffect(() => { let live = true; const read = () => { readSleep().then(st => { if (live) setSleepNow(st); }, () => { if (live) setSleepNow(null); }); };
+    read(); const t = setInterval(read, 30_000); return () => { live = false; clearInterval(t); }; }, [readSleep]);
   const outcomeIssues = actionRecordIssues();
   // v6.8.8.3 corrective G2: memoized (a new Map every render re-ran the memos below it and, with focusId set, looped).
   const laterChecks = useMemo(() => new Map((entries ?? []).filter(e => simulated(e) && e.status === 'ran' && e.evidence?.originalActionId && e.evidence?.confirmation).map(e => [String(e.evidence!.originalActionId), e])), [entries]);
@@ -144,6 +156,14 @@ export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs }
   const failedWeek = (entries ?? []).filter(e => e.createdAt >= weekStart && keyFor(e) === 'failed');
   const failedKinds = [...new Set(failedWeek.map(e => KIND_LABEL[kindOf(e)]?.toLowerCase() ?? 'actions'))];
   const latest = (entries ?? []).slice().sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+  /* G2b item 6 [T]: "Working on" is only work running now: an action in progress, a running job (a Hub job among them),
+     or a sleep pass (practice runs inside one). The newest record is never shown as current work. */
+  const running: Array<{ id: string; title: string; hue: string; line: string }> = [
+    ...actionRecords().filter(r => actionState(r) === 'in-progress').map(r => ({ id: `a:${r.actionId}`, title: r.title, hue: 'interact', line: 'Running now' })),
+    ...queue.jobs().filter(j => j.state === 'running').sort((a, b) => (b.startedAt ?? b.createdAt) - (a.startedAt ?? a.createdAt))
+      .map(j => ({ id: `j:${j.id}`, title: j.title, hue: j.hub ? 'cloud' : 'read', line: `${j.hub ? 'Hub job' : 'Job'} · ${j.progress.trim() || 'Working'}` })),
+    ...(sleepNow?.state === 'running' ? [{ id: 'sleep', title: 'Sleep pass', hue: 'simulation', line: sleepNow.open ? `Step ${sleepNow.open.done} of ${sleepNow.open.steps}` : 'Running now' }] : []),
+  ];
   const stillChecks = (entries ?? []).filter(e => keyFor(e) === 'checking').length;
   const showMe = () => { setKind('look'); const d = needing[0] ? dayKey(needing[0].createdAt) : null; if (d) toggleDay(d, true); };
   const undo = async (e: ActivityEntry) => {
@@ -229,8 +249,10 @@ export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs }
         action={needing.length ? <Button size="sm" onClick={showMe} data-tai-activity-show-me>Show me</Button> : undefined} />
       <Stat label="Failed this week" value={failedWeek.length} tone={failedWeek.length ? 'bad' : 'neutral'} data-tai-activity-failed={failedWeek.length}
         hint={failedWeek.length ? `${failedWeek.length === 1 ? 'one' : failedWeek.length === 2 ? 'both' : 'all'} ${failedKinds.join(' and ')}` : 'Nothing failed'} />
-      <Stat label="Working on" value={<span className="tai-activity-latest">{latest ? latest.title : 'Nothing yet'}</span>} data-tai-activity-latest
-        hint={latest ? <span className="tai-activity-latest-line"><span className="ui-dot" data-hue={outcomeTone(keyFor(latest))} aria-hidden="true" />{keyFor(latest) === 'read' ? 'Read' : labelFor(latest)} · {time(latest.createdAt)}{stillChecks ? ` · ${plural(stillChecks, 'check')} running` : ' · nothing else running'}</span> : undefined} />
+      <Stat label="Working on" value={<span className="tai-activity-latest">{running[0] ? running[0].title : 'Nothing running'}</span>} data-tai-activity-latest data-tai-activity-running={running.length}
+        hint={running[0]
+          ? <span className="tai-activity-latest-line"><span className="ui-dot" data-hue={running[0].hue} aria-hidden="true" />{running[0].line}{running.length > 1 ? ` · ${running.length - 1} more` : ''}</span>
+          : latest ? <span className="tai-activity-latest-line tai-fine" data-tai-activity-last>Last: {latest.title} · {whenLast(latest.createdAt, now)}{stillChecks ? ` · ${plural(stillChecks, 'check')} still checking` : ''}</span> : undefined} />
     </StatStrip>
     {(pending.unrecorded > 0 || pending.storageError) && <div className="tai-activity-banner" role="alert" data-tai-activity-unrecorded={pending.unrecorded}>
       <p className="tai-fine">{pending.unrecorded > 0 ? `${pending.unrecorded} ${pending.unrecorded === 1 ? 'action TIA ran is' : 'actions TIA ran are'} not in this list yet. LocAI kept ${pending.unrecorded === 1 ? 'it' : 'them'} on this Mac and keeps trying to add ${pending.unrecorded === 1 ? 'it' : 'them'}; nothing is run again.` : ''}{pending.storageError ? ` ${pending.storageError}` : ''}</p>

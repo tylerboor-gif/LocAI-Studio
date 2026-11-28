@@ -37,11 +37,13 @@ function flip(c: TaiCapability, on: boolean) {
 }
 
 /* v6.8.8 Gate C — Listening & minutes (its settings, from the host) belongs with the capability it configures: the Take
-   minutes row (`scribe.start`). It is shown under that row, open, titled "Listening & minutes". If the snapshot has no such
-   row it is shown once at the end instead, so it is never missing and never shown twice. */
+   minutes row (`scribe.start`). If the snapshot has no such row it is shown once at the end instead, so it is never
+   missing and never shown twice.
+   RESUME_AFTER_G2 G2b item 7 [T]: the card keeps only the ability; its settings open from a "Settings" pill, in a popover,
+   so they never push the next row of cards down. */
 const MINUTES_ROW = 'scribe.start';
-const minutesSettings = (minutes: ReactNode) => <div className="tai-capability-settings" data-tai-minutes-capability>
-  <h5 className="tai-capability-settings-head">Listening &amp; minutes</h5>{minutes}</div>;
+const minutesPill = (open: () => void) => <div className="tai-capability-settings-pill"><button type="button" className="locai-pill" aria-haspopup="dialog" onClick={open} data-tai-minutes-settings-open>Settings</button></div>;
+const minutesPopover = (minutes: ReactNode, close: () => void) => <Popover title="Listening & minutes" label="Listening and minutes settings" onClose={close} className="tai-minutes-popover" data-tai-minutes-capability>{minutes}</Popover>;
 
 /* v6.8.8.3 corrective G2: Abilities, to the locked reference (docs/reference/tia-design/abilities.dc.html): group tabs, a
    KPI strip, and a card per ability with its switch on the title line beside its status chip, the description on its own
@@ -87,6 +89,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
   const rev = useSyncExternalStore(subscribeShortcutPrefs, shortcutPrefsRevision) + useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
   const [snap, setSnap] = useState<CapabilitySnapshot | null>(null), [busy, setBusy] = useState(false);
   const [scopesOf, setScopesOf] = useState<Record<string, string[] | null>>({});   // Find files / Save to your folder: the folders LocAI's consent names
+  const [minutesOpen, setMinutesOpen] = useState(false);
   const [folders, setFolders] = useState<string | null>(null), [foldersFor, setFoldersFor] = useState<string | null>(null);   // the folder sheet, open (one folder per line)
   const [problem, setProblem] = useState(''), [pending, setPending] = useState<string | null>(null);
   const refresh = useCallback(async () => {
@@ -142,7 +145,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
           <Button variant="quiet" onClick={() => setFolders(null)} data-tai-folders-cancel>Cancel</Button>
         </ButtonRow>
       </Popover>}
-      {minutes && c.id === MINUTES_ROW && minutesSettings(minutes)}
+      {minutes && c.id === MINUTES_ROW && minutesPill(() => setMinutesOpen(true))}
     </Card>;
   };
 
@@ -155,6 +158,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
   const section = (g: AbilityGroup, body: ReactNode) => { const meta = ABILITY_GROUPS.find(x => x.id === g)!; return <section key={g} className="ui-card-section tai-ability-section" data-tai-ability-group={g}>
     <div className="ui-card-section-head"><h3>{meta.label === 'Decides' ? 'How she decides' : meta.label === 'Accounts' ? 'Your accounts' : meta.label === 'Web' ? 'The web' : meta.label === 'Brains & Hub' ? 'Brains and the Hub' : meta.label}</h3><span>{meta.help}</span></div>{body}</section>; };
   return <div className="tai-capabilities" data-tai-capabilities>
+    {minutes && minutesOpen && minutesPopover(minutes, () => setMinutesOpen(false))}
     {problem && <p className="ui-alert" role="alert" data-tai-capabilities-problem>{problem}</p>}
     {group === 'all' && <StatStrip className="tai-abilities-kpis" data-tai-abilities-kpis>
       <Stat label="Switched on" value={<>{switchable.filter(isOn).length}<span className="ui-stat-unit">of {switchable.length}</span></>} tone={switchable.some(isOn) ? 'good' : 'neutral'} hint="abilities she can use" data-tai-kpi="on" />
@@ -171,7 +175,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
       <ZeroEgressControls />
     </CardGrid>)}
     {showing('accounts') && section('accounts', <CardGrid><TaiReadersPanel entries={snap.entries} only="accounts" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('accounts').map(row)}</CardGrid>)}
-    {showing('mac') && section('mac', <CardGrid>{cardsOf('mac').map(row)}{minutes && !snap.entries.some(e => e.id === MINUTES_ROW) && minutesSettings(minutes)}</CardGrid>)}
+    {showing('mac') && section('mac', <CardGrid>{cardsOf('mac').map(row)}{minutes && !snap.entries.some(e => e.id === MINUTES_ROW) && <Card title="Listening & minutes" description="Take minutes, where they go, and how long scribing runs.">{minutesPill(() => setMinutesOpen(true))}</Card>}</CardGrid>)}
     {showing('web') && section('web', <CardGrid><TaiReadersPanel entries={snap.entries} only="web" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('web').map(row)}</CardGrid>)}
     {showing('brains') && section('brains', <CardGrid>{cardsOf('brains').map(row)}</CardGrid>)}
     {showing('own') && below && section('own', below('own'))}

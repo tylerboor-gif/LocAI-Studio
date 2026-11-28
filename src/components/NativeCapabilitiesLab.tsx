@@ -1,7 +1,7 @@
 import { requestTestLabView } from '../utils/tai/hostBridge';
 import { HandsWindowInspection } from './HandsWindowInspection';
 import { TaiBoard } from './TaiWorkspaceFrame';
-import { Surface, SurfaceHead, Button, ButtonRow, Disclosure, Field, Select, SettingRow } from './ui';
+import { Surface, SurfaceHead, Button, ButtonRow, DetailPill, Field, Select, SettingRow } from './ui';
 // ── NativeCapabilitiesLab.tsx (v6.8.5 M6/M8; v6.8.6.3 Gate C: moved from Decision Lab to Test Lab → Native capabilities) ──
 // One card per native sense: readiness, macOS permission, LocAI consent (turn on / off, or "asked each time"), last
 // smoke, recent receipts, and a smoke button. Reads once when opened and on Refresh; no polling. The camera card shows
@@ -146,7 +146,7 @@ export function NativeCapabilitiesLab({ only = 'senses' }: { only?: 'senses' | '
                 {out.view?.preview && <CalendarPreviewCard preview={out.view.preview} />}
                 {out.view?.text && <pre>{out.view.text}</pre>}</div>}
               {out && 'error' in out && <p className="ncl-smoke ui-alert" data-smoke-status="fail" role="alert">{out.error}</p>}
-              {recent.length > 0 && <Disclosure className="ncl-receipt-details" title={`Latest: ${recent[0].op} · ${recent[0].resultClass} · ${recent[0].ms} ms`}><ul className="ncl-receipts">{recent.map(r => <li key={r.callId}>{r.op} · {r.resultClass} · {r.ms} ms{r.consentRef ? ' · with consent' : ''}</li>)}</ul></Disclosure>}
+              {recent.length > 0 && <DetailPill className="ncl-receipt-details" title={`Latest: ${recent[0].op} · ${recent[0].resultClass} · ${recent[0].ms} ms`}><ul className="ncl-receipts">{recent.map(r => <li key={r.callId}>{r.op} · {r.resultClass} · {r.ms} ms{r.consentRef ? ' · with consent' : ''}</li>)}</ul></DetailPill>}
             </Surface>
           );
         })}

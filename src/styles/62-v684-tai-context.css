@@ -34,8 +34,9 @@
 .tai-conversation-pane :is(.tl-actions,.tai-composer-actions) .btn { border-radius:999px;padding:6px 12px;min-height:32px;font-size:12px; }
 .tai-history { display:grid;gap:10px;min-width:0; }
 .tai-history-list { margin:0;padding:0;list-style:none;display:grid;gap:7px;max-height:220px;overflow:auto; }
-.tai-history-list li,.tai-history-list button { display:grid;gap:5px;min-width:0; }
-.tai-history-list button { text-align:left;width:100%;border-radius:12px!important; }
+/* v6.8.8.3 G2b item 5: the rows' buttons are the shared pill buttons in one row (Open · Export · Delete); the old
+   full-width row-button rules made them three stacked full-width buttons. */
+.tai-history-list li { display:grid;gap:5px;min-width:0; }
 .tai-history small { color:var(--text-dim);font-size:11px;line-height:1.5; }
 .tai-history-review { display:grid;gap:8px;min-width:0; }
 .tai-history-review h4 { margin:4px 0;font-size:12px; }

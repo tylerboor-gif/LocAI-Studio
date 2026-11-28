@@ -1,7 +1,7 @@
 // v6.8.7.2 D2 — how every tab of the TAI's models lens shows a measured thing: a verdict word, one sentence of meaning,
 // then the number, with "What this means" behind a Disclosure. Verdicts come only from insights/verdicts.ts.
 import type { ReactNode } from 'react';
-import { Disclosure, Meter, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
+import { DetailPill, Meter, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { BANDS } from '../../utils/tai/insights/bands';
 import type { Verdict } from '../../utils/tai/insights/verdicts';
 
@@ -18,11 +18,11 @@ export function WhatThisMeans({ v, plain = false }: { v: Verdict; plain?: boolea
     </div>
   );
   return (
-    <Disclosure title="What this means" className="ins-why" data-ins-why={v.metricId}>
+    <DetailPill title="What this means" className="ins-why" data-ins-why={v.metricId}>
       <p>{v.explain.measured}</p>
       <p>Compared with {v.explain.comparedWith}.</p>
       <p>{v.explain.todo}</p>
-    </Disclosure>
+    </DetailPill>
   );
 }
 

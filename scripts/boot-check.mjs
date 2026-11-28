@@ -143,6 +143,27 @@ try {
         }
         await page.setViewportSize({ width: 1440, height: 900 });
       }
+      if (dest === 'TIA' && /Abilities$/.test(item)) {
+        /* v6.8.8.3 RESUME_AFTER_G2 G2b item 7 [T]: on every ability card the toggle (and its status chip) sits on the title
+           line; a long title wraps inside its own column. Measured at 1,440 and 1,100 px: each control's top is above the
+           bottom of the title's first line. */
+        await page.waitForSelector('.tai-capabilities .ui-card', { state: 'attached', timeout: 15_000 }).catch(() => undefined);
+        for (const width of [1440, 1100]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.waitForTimeout(500);
+          const m = await answer(page.evaluate(() => { const cards = [...document.querySelectorAll('.tai-capabilities .ui-card')]; return { n: cards.length, below: cards.flatMap(card => {
+            const title = card.querySelector('.ui-card-head > .ui-card-title'), head = card.querySelector('.ui-card-head');
+            if (!title || !head) return [];
+            const t = title.getBoundingClientRect(), line = parseFloat(getComputedStyle(title).lineHeight) || 20;
+            return [...head.children].filter(el => el !== title).filter(el => el.getBoundingClientRect().top >= t.top + line)
+              .map(() => (title.textContent ?? '').trim().slice(0, 40));
+          }) }; }), `measuring Abilities at ${width}px`).catch(() => null);
+          const ok = !!m && m.n > 0 && m.below.length === 0;
+          console.log(`${ok ? 'ok  ' : 'FAIL'} ${dest} › ${item} · toggles on the title line at ${width}px (${m?.n ?? 0} cards)${m?.below.length ? `: below in ${m.below.join(', ')}` : ''}`);
+          if (!ok) problems.push({ where: `${dest} › ${item}`, what: !m || !m.n ? `no ability cards to measure at ${width}px` : `at ${width}px a toggle or status sits below its title in: ${m.below.join(', ')}` });
+        }
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
     }
   }
 } catch (e) {

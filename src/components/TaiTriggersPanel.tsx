@@ -16,7 +16,7 @@ import { triggerChoices } from '../utils/tai/triggers/runner';
 import { declaredCapability } from '../utils/tai/capabilities/declared';
 import { approvalSummary } from '../utils/tai/origin/approvalSummary';
 import { decideTriggerPending } from '../utils/tai/triggers/approvals';
-import { Button, ButtonRow, Disclosure, Field, Segmented, Select, SettingRow, Surface, SurfaceHead, Toggle } from './ui';
+import { Button, ButtonRow, DetailPill, Field, Segmented, Select, SettingRow, Surface, SurfaceHead, Toggle } from './ui';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const when = (t: number | null | undefined) => (t ? new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -133,7 +133,7 @@ function RunList({ runs }: { runs: api.TriggerRun[] }) {
     <div><strong>{STATUS[r.status] ?? r.status}</strong> <time>{when(r.at)}</time></div><p>{r.summary}</p>
     <small>Scheduled: {when(r.scheduledFor)}{r.finishedAt ? ` · Finished: ${when(r.finishedAt)}` : ''}{r.by ? ` · ${r.by}` : ''}</small>
     {r.delivered?.mac && <p>Mac notification: {r.delivered.mac === 'shown' ? 'Legacy browser request accepted; visible delivery unconfirmed' : r.delivered.mac}</p>}
-    {r.actions.map((a, i) => <Disclosure key={`${a.capabilityId}-${i}`} title={`${a.title} · ${a.state}`}><p>{a.detail || 'See TIA Activity for the dispatcher receipt and verification.'}</p></Disclosure>)}
+    {r.actions.map((a, i) => <DetailPill key={`${a.capabilityId}-${i}`} title={`${a.title} · ${a.state}`}><p>{a.detail || 'See TIA Activity for the dispatcher receipt and verification.'}</p></DetailPill>)}
   </Surface></li>)}</ul>;
 }
 
@@ -220,7 +220,7 @@ export function TaiTriggerApprovals({ triggerId, view, onChange }: { triggerId?:
     {(msg || state.error) && <p role="status">{msg || state.error}</p>}
     <ul className="tai-automation-runs">{list.map(p => <li key={p.id} data-trigger-pending={p.id}><strong>{p.title}</strong><p>From {p.name} · expires {when(p.expiresAt)}</p><dl className="ncl-facts">{p.fields.flatMap((f, i) => [<dt key={`${i}-t`}>{f.label}</dt>, <dd key={`${i}-d`}>{f.value}</dd>])}</dl>
       <ButtonRow><Button variant="primary" disabled={!!busy} onClick={() => void decide(p.id, true)}>{busy === p.id ? 'Recording decision…' : 'Approve and run'}</Button><Button disabled={!!busy} onClick={() => void decide(p.id, false)}>Decline</Button></ButtonRow></li>)}</ul>
-    {history.length > 0 && <Disclosure title={`Approval history (${history.length})`}><ul>{history.slice(0, 10).map(p => <li key={p.id}>{p.title} · {STATUS[p.status] ?? p.status}{p.outcome ? ` · ${p.outcome}` : ''}</li>)}</ul></Disclosure>}
+    {history.length > 0 && <DetailPill title={`Approval history (${history.length})`}><ul>{history.slice(0, 10).map(p => <li key={p.id}>{p.title} · {STATUS[p.status] ?? p.status}{p.outcome ? ` · ${p.outcome}` : ''}</li>)}</ul></DetailPill>}
   </Surface>;
 }
 

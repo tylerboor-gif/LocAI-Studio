@@ -13,7 +13,7 @@ import { checkKeywordRouting } from '../utils/tai/insights/localChecker';
 import { verdictFor } from '../utils/tai/insights/verdicts';
 import { routingShares } from '../utils/tai/insights/view';
 import type { InsightsSummary } from '../utils/tai/insights/client';
-import { Button, ButtonRow, Disclosure, Field, Legend, PageColumns, Select, SettingRow, Surface, SurfaceHead, type LegendTone } from './ui';
+import { Button, ButtonRow, DetailPill, Field, Legend, PageColumns, Select, SettingRow, Surface, SurfaceHead, type LegendTone } from './ui';
 import { Gap, VerdictLine } from './insights/parts';
 import { loadLocalBrainPreference, routingRuleInWords } from '../utils/tai/localBrain';
 import { loadCloudPrefs } from '../utils/tai/cloudPrefs';
@@ -144,11 +144,11 @@ export function RoutingLab({ summary = null }: { summary?: InsightsSummary | nul
       </Surface>
       {thr && (
         <Surface data-routing-thresholds>
-          <Disclosure title="When results move a request to Qwen">
+          <DetailPill title="When results move a request to Qwen">
             <SettingRow label="Minimum turns" help="How many Apple answers are needed before results count." control={<Field width="sm" type="number" min={3} max={500} defaultValue={thr.minSamples} aria-label="Minimum turns" onBlur={e => void setAdaptationThresholds({ minSamples: Number(e.target.value) }).then(setRules)} />} />
             <SettingRow label="Move above (%)" help="Share re-asked, corrected or rated low." control={<Field width="sm" type="number" min={5} max={95} defaultValue={Math.round(thr.demoteRate * 100)} aria-label="Move above percent" onBlur={e => void setAdaptationThresholds({ demoteRate: Number(e.target.value) / 100 }).then(setRules)} />} />
             <SettingRow label="Look back (turns)" help="How many recent Apple answers are counted." control={<Field width="sm" type="number" min={10} max={500} defaultValue={thr.windowTurns} aria-label="Look back turns" onBlur={e => void setAdaptationThresholds({ windowTurns: Number(e.target.value) }).then(setRules)} />} />
-          </Disclosure>
+          </DetailPill>
         </Surface>
       )}
     </>

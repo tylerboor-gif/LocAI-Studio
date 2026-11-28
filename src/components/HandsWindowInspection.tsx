@@ -1,6 +1,6 @@
 import { NativeHandsRehearsal } from './NativeHandsRehearsal';
 import { useEffect, useRef, useState } from 'react';
-import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, Toggle } from './ui';
+import { Button, ButtonRow, DetailPill, Field, Select, SettingRow, Surface, SurfaceHead, Toggle } from './ui';
 import { nativeInvoke, nativeOpenPracticePage } from '../utils/tai/nativeClient';
 import { inspectWindow, invalidateWindowObservations, type WindowObservation } from '../utils/tai/hands/observation';
 
@@ -79,7 +79,7 @@ export function HandsWindowInspection() {
       <p className="ui-note">{observation.application.name} · {observation.window.title} · {observation.controls.length} controls · {observation.ocr.length} text lines. Captured {new Date(observation.capturedAt).toLocaleTimeString()}. This is a read-only snapshot; inspect again before any action.</p>
       {(observation.sensitiveOmitted || observation.truncated) && <p className="ui-note">{observation.sensitiveOmitted ? 'Sensitive controls were omitted. ' : ''}{observation.truncated ? 'The control tree exceeded the read limit. ' : ''}This view is incomplete.</p>}
       {observation.interpretation && <Surface level={2}><SurfaceHead level={4} title="TIA’s reading" help={`Apple on-device · ${(observation.interpretation.inferenceMs / 1000).toFixed(1)} s · image token usage unknown`} /><p>{observation.interpretation.text}</p></Surface>}
-      <Disclosure title="Controls and text"><ul>{observation.controls.filter(c => c.label || c.description || c.value).map(c => <li key={c.id}><strong>{c.label || c.description || c.role}</strong> · {c.role}{c.value !== undefined ? ` · ${c.value}` : ''}{!c.enabled ? ' · unavailable' : ''}</li>)}</ul>{observation.ocr.length > 0 && <ul aria-label="Recognized text">{observation.ocr.map((line, i) => <li key={i}>{line.text}</li>)}</ul>}</Disclosure>
+      <DetailPill title="Controls and text"><ul>{observation.controls.filter(c => c.label || c.description || c.value).map(c => <li key={c.id}><strong>{c.label || c.description || c.role}</strong> · {c.role}{c.value !== undefined ? ` · ${c.value}` : ''}{!c.enabled ? ' · unavailable' : ''}</li>)}</ul>{observation.ocr.length > 0 && <ul aria-label="Recognized text">{observation.ocr.map((line, i) => <li key={i}>{line.text}</li>)}</ul>}</DetailPill>
     </div>}
   </Surface>;
 }

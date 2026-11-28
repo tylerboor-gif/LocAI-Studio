@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import { PccQuotaLine } from '../PccQuotaLine';
 import { NativeCapabilitiesLab } from '../NativeCapabilitiesLab';
 import { PrivateCloudToday } from '../PrivateCloudToday';
-import { Button, ButtonRow, Disclosure, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
+import { Button, ButtonRow, DetailPill, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, type ProcessReading } from '../../utils/tai/insights/client';
 import { contextFlags, macNowView, MODEL_NAMES, speedView } from '../../utils/tai/insights/view';
@@ -52,8 +52,7 @@ const sum = (xs: number[], unit: string, noun: string) => {
 
 /** Content mounted only after it is first opened, so reading starts when Ty opens it. */
 function LazyDisclosure({ title, hint, children, ...rest }: { title: string; hint?: string; children: ReactNode; 'data-ins-acceptance'?: boolean; 'data-ins-speed-pass'?: boolean }) {
-  const [open, setOpen] = useState(false), [seen, setSeen] = useState(false);
-  return <Disclosure title={title} hint={hint} open={open} onOpenChange={o => { setOpen(o); if (o) setSeen(true); }} {...rest}>{seen ? children : null}</Disclosure>;
+  return <DetailPill title={title} hint={hint} {...rest}>{children}</DetailPill>;
 }
 
 // ── memory and heat over time, with model turns marked ──
@@ -263,7 +262,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
       <Surface data-ins-health-details>
         <SurfaceHead title="More detail" />
-        <Disclosure title="Stall details" data-ins-stalls><StallPanel /></Disclosure>
+        <DetailPill title="Stall details" data-ins-stalls><StallPanel /></DetailPill>
         <LazyDisclosure title="Speed pass" data-ins-speed-pass><TaiPerfPanel /></LazyDisclosure>
       </Surface>
     </>
