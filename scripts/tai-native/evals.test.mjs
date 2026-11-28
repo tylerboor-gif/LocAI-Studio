@@ -45,7 +45,7 @@ test('v6.8.7.4: every skill\'s quick check-up asks at least five questions', () 
   }
 });
 
-test('planRun: Apple and Qwen by default; routing runs on Apple\'s decision (the app scores the keyword rules)', () => {
+test('planRun: routing runs on Apple\'s decision (the app scores the keyword rules)', () => {
   const steps = planRun(loadSkills(), { size: 'quick' });
   assert.ok(steps.some(s => s.skillId === 'routing-accuracy' && s.subject === 'router-apple'));
   assert.ok(!steps.some(s => s.subject === 'router-keywords'));
@@ -115,7 +115,7 @@ test('the swift engine runs `swift test --filter` per skill and reads its result
   const m = await call(missing, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['apple'] });
   await missing.wait();
   const pm = await call(missing, 'GET', `/tai/evals/progress?runId=${m.body.runId}`);
-  assert.equal(pm.body.state, 'failed'); assert.equal(pm.body.reason, 'swift-missing');
+  assert.equal(pm.body.state, 'failed'); assert.match(pm.body.reason, /swift-missing/); assert.equal(pm.body.failures[0].reason, 'swift-missing', 'the failed step names its own error');
 });
 
 test('routes need the LocAI client header; samples keep LocAI processes only and follow retention', async () => {
@@ -357,7 +357,7 @@ test('picks up where you left off: five questions about the last conversation an
   assert.equal(pickUpVerdict('Morning! Did the FOCUSRITE refund land?', s01, d.forgot), 'brought up something stale');
   assert.equal(pickUpVerdict('', s01, d.forgot), 'no answer');
   // The twin runs it like any other skill, and with Qwen's real instructions the step records which ran.
-  assert.equal(planRun(loadSkills(), { skillIds: ['picks-up-where-left-off'], size: 'quick' }).map((s) => `${s.subject}:${s.samples}`).join(' '), 'apple:11 qwen:11');
+  assert.equal(planRun(loadSkills(), { skillIds: ['picks-up-where-left-off'], subjects: ['apple', 'qwen'], size: 'quick' }).map((s) => `${s.subject}:${s.samples}`).join(' '), 'apple:11 qwen:11');
   assert.equal(instructionsFor({ skillId: 'picks-up-where-left-off', subject: 'qwen' }, { label: 'production-new' }), 'production-new');
   assert.equal(instructionsFor({ skillId: 'picks-up-where-left-off', subject: 'apple' }, { label: 'production-new' }), 'stand-in');
   const seen = [];

@@ -346,6 +346,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6882-gate-b.ts',            // v6.8.8.2 Gate B: the private cloud in the deep seat, each fallback, no speculative call, Qwen on demand, MacGPT kept out
   'tests/live-session/v6882-gate-c.ts',            // v6.8.8.2 Gate C: a late decision waited for, today's date everywhere, host text never history, bracketed asides caught, promises recorded not rewritten
   'tests/live-session/v6883-g0-diagnostics.ts',   // v6.8.8.3 Gate 0 (G0.3) page side: Activity retry failure codes, the activity-pending row (counts and codes only), cut-off facts (first cut-off kept)
+  'tests/live-session/v6883-gate-a.ts',           // v6.8.8.3 Gate A page side: an Activity record the store refuses as invalid is set aside after three tries (network faults keep retrying), a saved provider home page opens that provider's chat
   'tests/live-session/v6882-verify-fixes.ts',      // v6.8.8.2 verification fixes R1–R7 (looks with Qwen stopped, Ask TIA, camera reader, offer answers, late join, bridge)
   'tests/live-session/v6882-gate-d-learn.ts',      // v6.8.8.2 Gate D (D4–D7) page side: recall and note fit, lessons in the decision, deep pin, learned-change wording
   'tests/live-session/v6882-gate-e-ask.ts',        // v6.8.8.2 Gate E (E2–E4) ask side: router v6 save, what's waiting opens the popover and says the label, Save this (typed read, governed dispatch, never "Saved" unless it ran), conversation as Markdown

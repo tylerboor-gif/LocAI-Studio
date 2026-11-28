@@ -43,7 +43,7 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.equal(r.root.findAll((n) => n.props?.className === "pane-glass tl-experiments").length, 0, "no boxed details aside competing with TAI");
   const panel = r.root.find((n) => n.props?.className === "tai-panel" && n.props["data-taui"] !== undefined);
   const ctx = panel.find((n) => n.props?.["aria-label"] === "About this experiment");
-  assert.match(txt(ctx), /home-screen prototype/i); assert.match(txt(ctx), /None · experiment only/); assert.match(txt(ctx), /not model internals/, "honesty note stays with the experiment context");
+  assert.match(txt(ctx), /home-screen prototype/i); assert.match(txt(ctx), /Lifecycle/, "the experiment's lifecycle fact stays"); assert.match(txt(ctx), /not model internals/, "honesty note stays with the experiment context");
   const centre = panel.find((n) => n.props?.className === "taui-center");
   assert.doesNotMatch(txt(centre), /Good (morning|afternoon|evening|night)/, 'the floating greeting moved to the canonical header');
   const greeting = r.root.find(n => n.type === 'div' && n.props['data-test-lab-greeting'] !== undefined);
