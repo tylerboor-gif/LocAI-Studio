@@ -26,6 +26,7 @@ import { grounding, GROUNDING, inventedSpecifics } from './noticer.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { FIT, recallFit, mineFriction, replayLesson, replayPin, lessonsSlice, watchdog, previousInSession, frictionOf, SIGNALS, SIGNALS_NEW_ONLY, REMEDY, MINE_WINDOW_DAYS, LESSON_TEXT_CHARS, LESSONS_PER_NIGHT, candidateKey, lessonIntent, WATCH_TURNS, replayVariations } from './sleepLearn.mjs';
 import { PCC_CALLS_PER_NIGHT, PCC_NIGHT_MS, privateCloudFor, brainsWords, mergeMessages, checkMerged, noteMessages, checkNoteLines, lessonMessages, checkLessonDraft, pairMessages, pairVerdict, afmUnsure, exchangePrompt, jsonIn, NOTE_MEMORIES_MAX, variationMessages, checkVariations, VARIATIONS, VARIATIONS_MUST_FIX, VARIATION_INSTRUCTIONS, VARIATION_SCHEMA } from './sleepDream.mjs';
+import { playbookStore, practiceStep, playbookWatch, PRACTICE_TASK, WATCH_RUNS as PLAYBOOK_WATCH_RUNS } from './sleepPractice.mjs';
 import { steeringPairs, steerPrompt, steerKey, habitCandidates, habitMessages, checkHabitDraft, habitsSlice, dreamTest, habitWatch, STEER_INSTRUCTIONS, STEER_SCHEMA, HABIT_DRAFT_INSTRUCTIONS, HABIT_DRAFT_SCHEMA, ABOUT_INSTRUCTIONS, ABOUT_SCHEMA, DREAM_ANSWER_SCHEMA, JUDGE_INSTRUCTIONS, JUDGE_SCHEMA, HABIT_FENCE, HABIT_WINDOW_DAYS, HABITS_PER_PASS, HABIT_LABELS_PER_PASS, HABIT_WATCH_TURNS } from './sleepHabits.mjs';
 export { PCC_CALLS_PER_NIGHT };
 
@@ -175,7 +176,7 @@ const REASONS = {
 export const SLEEP_REASON_STEPS = Object.freeze(Object.fromEntries(Object.entries(REASONS).map(([k, v]) => [v, k])));
 /** v6.8.8.2 Gate S (S3): who proposed a change and who judged it (rules: LocAI's own measure; afm: Apple on device; pcc:
  *  Apple's private cloud). */
-const BRAINS = Object.freeze({ rules: { proposed: 'rules', judged: 'rules' }, afm: { proposed: 'afm', judged: 'afm' }, rulesAfm: { proposed: 'rules', judged: 'afm' }, pccAfm: { proposed: 'pcc', judged: 'afm' }, pccRules: { proposed: 'pcc', judged: 'rules' }, afmAfm: { proposed: 'afm', judged: 'afm' } });
+const BRAINS = Object.freeze({ pccReplay: { proposed: 'pcc', judged: 'replay' }, rules: { proposed: 'rules', judged: 'rules' }, afm: { proposed: 'afm', judged: 'afm' }, rulesAfm: { proposed: 'rules', judged: 'afm' }, pccAfm: { proposed: 'pcc', judged: 'afm' }, pccRules: { proposed: 'pcc', judged: 'rules' }, afmAfm: { proposed: 'afm', judged: 'afm' } });
 
 /** The journal and the change log: append-only JSON lines, folded on read. */
 function jsonl(file) {
@@ -200,7 +201,10 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   rules = () => ({ rules: [] }), setPin = null, routingSet = () => null,
   /* v6.8.8.2 Gate S (S3): Apple's private cloud through the launcher's fm serve client: { ready(), quota() → {appleState},
      chat({messages, signal}) → {text, receipt} }. Null: on-device only. */
-  pcc = null } = {}) {
+  pcc = null,
+  /* v6.8.8.3 Gate F: practice. { dir (the playbooks folder), browser() → a LocAI Browser session on loopback with the
+     made-up practice site (sleepPractice.mjs) }. Null: no practice step. */
+  practice = null } = {}) {
   const journal = jsonl(join(dir, 'journal.jsonl')), changes = jsonl(join(dir, 'changes.jsonl'));
   const stateFile = join(dir, 'state.json'), lessonsFile = join(dir, 'lessons.json');
   /* D7: the learned-lessons slice the routing decision reads (its revision rises with every change). */
@@ -394,11 +398,42 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     }
     return out;
   }
+  /* v6.8.8.3 Gate F: CHOOSE (Apple on device, a typed choice): which of the page's controls a step means, when its label
+     is not on the page. The host validates the pick (practice-run.mjs). */
+  const CHOOSE_INSTRUCTIONS = 'You help follow a practice playbook on a made-up parking website. Pick the control on the page that does what the step says. Answer none when no listed control does.';
+  const choosePick = decide ? async ({ intent, wanted, role, names }) => {
+    const choices = [...new Set(names.filter(Boolean))].slice(0, 12);
+    if (!choices.length) return null;
+    const r = await decide(`Step: ${intent}. The playbook calls its ${role} "${wanted}". The ${role}s on the page: ${choices.map(n => `"${n}"`).join(', ')}.`, CHOOSE_INSTRUCTIONS,
+      { name: 'PracticeChoice', fields: [{ name: 'control', kind: 'enum', choices: [...choices, 'none'], description: 'The control the step means, or none.' }] }, ctl?.signal ?? null);
+    const v = r?.values?.control;
+    return typeof v === 'string' && v !== 'none' ? v : null;
+  } : null;
+  const practiceRuns = () => journalState().rows.filter(r => r.type === 'practice' && (r.task ?? PRACTICE_TASK) === PRACTICE_TASK && typeof r.passed === 'boolean').map(r => ({ at: r.at, passed: r.passed }));
+  async function practiceSleep(passId, stepId, signal) {
+    if (!practice) return [];
+    const store = playbookStore(practice.dir);
+    const r = await practiceStep({ store, browser: practice.browser, choose: choosePick, propose: (messages) => pccAsk(passId, 'playbook', messages, signal), signal });
+    if (r.unavailable) { journal.append({ type: 'practice-skipped', passId, at: now(), stepId, why: r.unavailable }); return []; }
+    for (const run of r.runs) journal.append({ type: 'practice', passId, at: now(), stepId, task: PRACTICE_TASK, scenario: run.scenario, passed: run.passed, steps: run.steps, retries: run.retries, why: run.why, ...(run.commitPressed ? { commitPressed: true } : {}) });
+    if (r.proposal) journal.append({ type: 'dream', passId, at: now(), stepId, what: 'playbook', proposed: 'pcc', verdict: r.change ? 'kept' : 'rejected', why: r.proposal.why ?? null });
+    if (!r.change) return [];
+    const written = store.write(r.change.playbook), rp = r.change.replay;
+    return [record({ kind: 'playbook', passId, stepId, step: 'practice', task: PRACTICE_TASK, playbookRev: written.rev, previous: r.change.previous, playbook: r.change.playbook, playbookStep: r.change.step, label: r.change.label,
+      replay: rp, brains: BRAINS.pccReplay, text: `Step ${r.change.step} also answers to "${r.change.label}"`,
+      reason: `Practice: step ${r.change.step} of the parking playbook also answers to "${r.change.label}". Replayed: the failing run passes, ${rp.heldOutPassed} of ${rp.heldOut} held-out runs pass, steps and retries ${rp.costAfter} (were ${rp.costBefore}).` })];
+  }
   /** D7 watchdog: each learned change still standing and not yet proven, over its intent's next real turns. */
   function watch() {
     const all = turns() ?? [], out = [];
     for (const c of changeList({ limit: 500 })) {
-      if (c.undoneAt || c.removed || c.proven || (c.kind !== 'routing-pin' && c.kind !== 'decision-lesson' && c.kind !== 'working-habit')) continue;
+      if (c.undoneAt || c.removed || c.proven || (c.kind !== 'routing-pin' && c.kind !== 'decision-lesson' && c.kind !== 'working-habit' && c.kind !== 'playbook')) continue;
+      if (c.kind === 'playbook') {   // Gate F: the practice pass rate over the next runs, against before
+        const w = playbookWatch({ change: c, runs: practiceRuns() });
+        if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `Practice passed less often since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} runs, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ changeId: c.id, verdict: 'reverted', ...w }); }
+        else if (w.verdict === 'proven') { changes.append({ type: 'proven', changeId: c.id, at: now(), ...w }); out.push({ changeId: c.id, verdict: 'proven' }); }
+        continue;
+      }
       if (c.kind === 'working-habit') {   // E6: the same watch, on the habit's seat (and intent)
         const w = habitWatch({ change: c, records: all });
         if (w.verdict === 'revert') { const u = undo(c.id, { by: 'watchdog', why: `More re-asks and corrections since it (${Math.round(w.after.rate * 100)}% of ${w.after.n} turns, against ${Math.round(w.before.rate * 100)}% before).` }); if (u.ok) out.push({ changeId: c.id, verdict: 'reverted', ...w }); }
@@ -548,6 +583,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         return changed || readState().noteDue ? writeNote(passId, step.id, signal) : [];
       }
       case 'habits': return learnHabits(passId, step.id, signal);
+      case 'practice': return practiceSleep(passId, step.id, signal);
       case 'watch': { step.watched = watch(); return []; }
       default: return [];
     }
@@ -577,6 +613,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       steps.push({ id: 'fit', kind: 'fit' }, ...(quiet ? [] : mined.candidates.map((c, i) => ({ id: `learn-${i}`, kind: 'learn', candidate: c }))),
         ...(quiet ? [] : mined.draftable.map((d, i) => ({ id: `draft-${i}`, kind: 'draft', turnId: d.turnId, signals: d.signals, intent: d.intent, key: d.key }))),
         ...(quiet ? [] : [{ id: 'habits', kind: 'habits' }]),   // E6: working habits, from this week's steering
+        ...(practice ? [{ id: 'practice', kind: 'practice' }] : []),   // Gate F: practice runs every pass (proposals only when the private cloud may write)
         { id: 'watch', kind: 'watch' }, { id: 'note', kind: 'note' });
       const looked = { turns: mined.turns, memories: mems.filter(m => !m.deletedAt && m.kind !== 'handover').length };
       if (!quiet) writeState({ minedUpTo: now(), lastMined: { turns: mined.turns, candidates: mined.candidates.length, at: now(), windowDays: MINE_WINDOW_DAYS, signals: mined.signals, seen: mined.seen, skipped: mined.skipped } });
@@ -669,6 +706,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       let watch = null;
       if (learned && !c.undoneAt && (c.kind === 'routing-pin' || c.kind === 'decision-lesson')) { const w = watchdog({ change: c, records: recs }); watch = { seen: w.after.n, of: WATCH_TURNS, verdict: c.proven ? 'proven' : w.verdict }; }
       else if (c.kind === 'working-habit' && !c.undoneAt && !c.removed) { const w = habitWatch({ change: c, records: recs }); watch = { seen: w.after.n, of: HABIT_WATCH_TURNS, verdict: c.proven ? 'proven' : w.verdict }; }
+      else if (c.kind === 'playbook' && !c.undoneAt) { const w = playbookWatch({ change: c, runs: practiceRuns() }); watch = { seen: w.after.n, of: PLAYBOOK_WATCH_RUNS, verdict: c.proven ? 'proven' : w.verdict, ...(w.after.rate != null ? { passRate: Math.round(w.after.rate * 100) } : {}) }; }
       else if (learned && c.watch) watch = c.watch;
       p.changes.push({ id: c.id, at: c.at, kind: c.kind, step: c.step, reason: c.reason, text: c.text ?? null, brains: c.brains ?? null, intent: c.intent ?? null, pin: c.pin ?? null, lesson: c.lesson ?? null, habit: c.habit ?? null,
         replay: c.replay ?? null, evidence: c.evidence ?? null, watch, proven: c.proven === true, undoneAt: c.undoneAt ?? null, undoneBy: c.undoneBy ?? null, undoneWhy: c.undoneWhy ?? null });
@@ -708,6 +746,14 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       writeHabits(readHabits().habits.filter(h => h.id !== c.habit?.id));
       changes.append({ type: 'undo', changeId, at: now(), by, ...(why ? { why } : {}) });
       if (by === 'owner' && c.candidateKey) writeState({ dismissed: [...(readState().dismissed ?? []), c.candidateKey].slice(-300) });
+      return { ok: true };
+    }
+    if (c.kind === 'playbook') {   // Gate F: the playbook as it was, unless practice changed it again since
+      if (!practice || !c.previous) return { ok: false, code: 'not-undoable' };
+      const store = playbookStore(practice.dir);
+      if (store.read(c.task ?? PRACTICE_TASK).rev !== c.playbookRev) return { ok: false, code: 'changed-since' };
+      try { store.write(c.previous); } catch { return { ok: false, code: 'playbook-store' }; }
+      changes.append({ type: 'undo', changeId, at: now(), by, ...(why ? { why } : {}) });
       return { ok: true };
     }
     if (c.kind === 'note-rewrite') {   // S3: the note as it was, unless it was written again since

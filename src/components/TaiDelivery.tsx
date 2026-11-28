@@ -78,6 +78,12 @@ export function changePitch(c: SleepChange): { pitch: string; why: string } {
     if (c.undoneBy === 'watchdog') return { pitch: `TIA dropped a working habit she had picked up: ${what}.`, why: c.undoneWhy ?? 'It made things worse.' };
     return { pitch: `TIA picked up a working habit: ${what}.`, why: `${c.reason} Tried on the turns it came from: the answer with it was the better one ${e?.withWins ?? 0} of ${e?.pairs ?? 0} times. It applies to ${e?.seat === 'apple' ? 'her quick answers' : 'her deep answers'}; it changes how she works, never who she is. Undo takes it out.` };
   }
+  // v6.8.8.3 Gate F: a playbook change from practice on the made-up parking site (its replay is in the reason); one the watch undid.
+  if (c.kind === 'playbook') {
+    const what = c.text ? `${c.text.slice(0, 120)}` : 'one step of her parking playbook';
+    if (c.undoneBy === 'watchdog') return { pitch: `TIA undid a practice change: ${what}.`, why: c.undoneWhy ?? 'Practice went worse with it.' };
+    return { pitch: `TIA practised on the made-up parking site and changed her playbook: ${what}.`, why: c.reason ?? 'From practice, replayed before it was kept.' };
+  }
   // v6.8.8.2 D5–D7: what the sleep pass learned about routing, with the replay's score; and a change the watchdog undid.
   if (c.kind === 'routing-pin' || c.kind === 'decision-lesson') {
     const field = c.lesson ? Object.entries(c.lesson.fields).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`).join(', ') : '';

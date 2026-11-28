@@ -432,6 +432,7 @@
       "timeoutSec": 900
     },
     "practice0": {"title": "Practice, probe first (v6.8.8.3 Gate F; no owner step): LocAI Browser, never brought forward, is driven through three randomised runs of the loopback practice parking site (a standard booking, the site's variations, the sign-in hand-off) by the host's own playbook loop; the commit step is never pressed. Metrics: runs completed, steps, time, focus stolen, window visible or active, owner-input pauses. Codes RUNS_UNATTENDED, FOCUS_STOLEN, DID_NOT_COMPLETE. Nothing leaves the Mac.", "kind": "module", "module": "scripts/probe/probes/practice0.mjs", "platform": "darwin", "requires": ["swiftc"], "timeoutSec": 600, "detail": true},
+    "practice1": {"title": "Practice as sleep runs it (v6.8.8.3 Gate F; no owner step; on device only, NO private-cloud call): LocAI Browser, never brought forward, follows the stored playbook through four runs of the loopback practice parking site whose buttons are renamed; when a label is not on the page, Apple's on-device model picks the control (about 16 picks at most) and the host validates it; the commit step is never pressed. Metrics: runs, completed, passed within the retry limit, steps, model picks, picks refused, focus stolen, site posts. Codes PRACTICE_PASSES, PICKS_FAIL, DID_NOT_COMPLETE, FOCUS_STOLEN, APPLE_NOT_READY. Nothing leaves the Mac.", "kind": "module", "module": "scripts/probe/probes/practice1.mjs", "platform": "darwin", "requires": ["swiftc"], "timeoutSec": 900, "detail": true},
     "browser-sim-mac": {
       "title": "LocAI Browser on this Mac: fixture pages, refusals, staleness, live and evidence frames (loopback only)",
       "kind": "module",
@@ -1175,6 +1176,7 @@
     "c1-decide": ["kit-self-check", "locai-launcher", "c1-decide-cost"],
     "memory-1": ["kit-self-check", "locai-launcher", "memory1-noticer", "memory1-retired"],
     "practice-0": ["kit-self-check", "practice0"],
+    "practice-1": ["kit-self-check", "practice1"],
     "g0": ["kit-self-check", "locai-launcher", "g0-memory-life", "g0-sleep-learning", "g0-sleep-watch", "g0-cutoffs", "g0-activity-stuck", "hands-0"],
     "sleep-1": ["kit-self-check", "locai-launcher", "sleep1-memories", "sleep1-turns", "sleep1-friction", "sleep1-learning", "sleep1-passes"],
     "pcc-1": ["kit-self-check", "locai-launcher", "pcc1-serve", "pcc1-speed", "pcc1-size", "pcc1-tools", "pcc1-image", "pcc1-system", "pcc1-qwen-cold", "pcc1-quota"],

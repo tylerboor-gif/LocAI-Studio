@@ -39,6 +39,8 @@ import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createEvalsService } from './tai-native/evals.mjs';
+import { createNativeSupervisor } from './tai-native/supervisor.mjs';
+import { startPracticeServer } from './tai-native/practice-site.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue } from './tai-store/noticer.mjs';
@@ -290,7 +292,19 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     /* v6.8.8.2 Gate S (S3): Apple's private cloud writes while she sleeps (fm serve's own client, purpose `sleep`), when it
        is running and Apple's quota is below the limit; the sleep pass counts its calls (PCC_CALLS_PER_NIGHT). */
     pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false; }, quota: () => pcc.readAppleQuota(),
-      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }) } });
+      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }) },
+    /* v6.8.8.3 Gate F: practice while she sleeps, as probe stage practice-0 proved on Ty's Mac (RUNS_UNATTENDED): the
+       launcher serves the made-up parking site on a loopback port of its own, and a LocAI Browser instance of its own
+       (open -n, never brought forward) is started with loopback pages allowed for it and shut down after. Never Ty's
+       browser and never a real site. LocAI Browser not built: the step is skipped and says so in the journal. */
+    practice: native.mode === 'fixture' ? null : { dir: join(selfRoot, '.locai', 'tai', 'playbooks'), browser: async () => {
+      const site = await startPracticeServer();
+      const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: true, platform, log: () => {} });
+      const close = async () => { await sup.shutdown().catch(() => {}); await site.close().catch(() => {}); };
+      try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
+      const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
+      return { call, start: site.start, close };
+    } } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });

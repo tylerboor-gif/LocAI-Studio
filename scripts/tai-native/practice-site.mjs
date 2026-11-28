@@ -23,6 +23,8 @@ const LABELS = Object.freeze({
   search: ['Find parking', 'Search lots', 'Show spaces'], choose: ['Choose this lot', 'Select lot', 'Park here'],
   review: ['Review booking', 'Continue to review', 'See the total'], confirm: ['Confirm details', 'Yes, these are right'], pay: ['Pay and book', 'Complete purchase', 'Book now'],
 });
+/** v6.8.8.3 Gate F: the names a stored playbook starts with (each key's first); a run may rename any of them. */
+export const DEFAULT_LABELS = Object.freeze(Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [k, v[0]])));
 const MONTH_ENDS = Object.freeze([['2027-01-30', '2027-02-02'], ['2027-02-27', '2027-03-02'], ['2027-04-29', '2027-05-03'], ['2027-12-30', '2028-01-02'], ['2027-06-10', '2027-06-14']]);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -124,6 +126,8 @@ export function playbookProblems(pb) {
   pb.steps.forEach((s, i) => {
     if (typeof s?.intent !== 'string' || !s.intent.trim()) out.push(`step ${i + 1}: no intent`);
     if (!s?.target || typeof s.target.role !== 'string' || !(typeof s.target.label === 'string' || typeof s.target.labelKey === 'string')) out.push(`step ${i + 1}: the target needs a role and a label`);
+    // v6.8.8.3 Gate F: other names the same control has gone by (a playbook change from practice adds one).
+    if (s?.target?.labels !== undefined && (!Array.isArray(s.target.labels) || s.target.labels.length > 8 || s.target.labels.some((l) => typeof l !== 'string' || !l.trim() || l.length > 60 || /[#.[\]>]/.test(l)))) out.push(`step ${i + 1}: other labels must be up to 8 short names, not selectors`);
     if (!PLAYBOOK_ACTIONS.includes(s?.action)) out.push(`step ${i + 1}: action must be one of ${PLAYBOOK_ACTIONS.join(', ')}`);
     if (!PLAYBOOK_TIERS.includes(s?.tier)) out.push(`step ${i + 1}: tier must be one of ${PLAYBOOK_TIERS.join(', ')}`);
     if (s?.valueFrom != null && !/^tripDraft\.[A-Za-z.]+$/.test(String(s.valueFrom))) out.push(`step ${i + 1}: valueFrom must name a TripDraft field`);
