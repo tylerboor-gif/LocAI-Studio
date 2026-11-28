@@ -75,6 +75,8 @@ export interface RouteDecision {
   request?: import('../router/intents').TurnRequest;
   /** v6.8.8.2 Gate F (F1, router v7): the decision's continues_topic, asked only when it was given an exchange. */
   continuesTopic?: boolean;
+  /** v6.8.8.3 G4: the intent came from the model, or (it answered unknown) from LocAI's keyword rules. */
+  intentFrom?: 'model' | 'fallback';
   schemaValid?: boolean;
   refusal?: boolean;
   /** v6.8.7.3 D1: the arrangement in force on macOS 27, and whether the decision arrived after Apple's words were released.

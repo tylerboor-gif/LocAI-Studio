@@ -14,7 +14,9 @@ import { PERSONA_RECORD } from '../personaRecord';
 /* v6.8.8.2 Gate F (F1, Ty's tai-mwwut7lo-6nmjpy): version 7. A decision asked with the exchange it continues gains one
    boolean, `continues_topic` (CONTINUES_TOPIC_FIELD, below); every other decision's schema and instructions are unchanged.
    Both routing datasets carry version 7. */
-export const ROUTER_VERSION = 7;
+/* v6.8.8.3 corrective G4: version 8. Variant d of Ty's route-1: `request` and `continues_topic` left the routing
+   decision for the turn's facts call beside it (TURN_FACTS_INSTRUCTIONS, turnFactsSchema); the instructions are unchanged. */
+export const ROUTER_VERSION = 8;
 export const INTENTS = Object.freeze([
   'small-talk', 'quick-fact', 'definition', 'math', 'unit-conversion', 'writing-help', 'summarize', 'advice', 'planning',
   'technical', 'music-studio', 'calendar', 'weather', 'news', 'locai-help', 'model-advice', 'memory', 'unknown',
@@ -67,10 +69,19 @@ export const ROUTER_SCHEMA = Object.freeze({
     { name: 'needs_frontier', kind: 'boolean', description: 'True if only a frontier cloud model could answer well.' },
     // Gate A2 (A2-3): last, as measured. The desk's and the Hub's fields come after it when those are live.
     ABOUT_TY_FIELD,
-    // v6.8.8.2: after about_ty; the desk's and the Hub's fields still come after these when live.
-    REQUEST_FIELD,
+    /* v6.8.8.3 corrective G4 (variant d, Ty's route-1 on b34c2d7c: 47 of 61 right and 10 unknown at about 1,255 ms,
+       against 43 and 16 at 1,497 ms with them): `request` and `continues_topic` are no longer in the routing decision.
+       They are asked by a small typed call of their own beside it (TURN_FACTS_INSTRUCTIONS, turnFactsSchema). */
   ],
 } as const);
+
+/** v6.8.8.3 G4: the turn's facts besides its routing, asked beside the routing decision (same model, its own small
+ *  schema): what Ty asks of her besides an answer, and (only when the message continues an exchange) whether it stays on
+ *  that exchange's subject. The routing decision no longer carries them. */
+export const TURN_FACTS_INSTRUCTIONS = `Read Ty's message to ${PERSONA_RECORD.spokenName} and fill in each field from what the message says. Use none when he asks for nothing besides an answer.`;
+export function turnFactsSchema(exchange: boolean): { name: string; fields: readonly unknown[] } {
+  return Object.freeze({ name: 'TaiTurnFacts', fields: exchange ? [REQUEST_FIELD, CONTINUES_TOPIC_FIELD] : [REQUEST_FIELD] });
+}
 
 /* v6.8.8 Gate A2 (A2-2). Where the decision's text names her it writes "Tia", her spoken name read from the persona record
    (a proper noun), not the abbreviation "TIA" (Ty, 11-22). Cause looked at: Ty's afm3-about-ty receipt on 45dc48a2 (issue
