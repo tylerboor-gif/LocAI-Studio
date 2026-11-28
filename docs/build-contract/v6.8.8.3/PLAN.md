@@ -5,7 +5,7 @@ For Ty: paste everything under "Kickoff" into a fresh session. It is the whole i
 Sources:
 - PART9 §49–74;
 - the space inventory's §7–8 (Ty's rulings);
-- Gate 0's results (`GATE_0.md`, `GATE_0_INVENTORY.md`, the `sleep-1` and `g0` receipts on #101 at `2cdbe35f`, the check-up CSV of 11-27);
+- Gate 0's results ([`GATE_0.md`](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.3/docs/build-contract/v6.8.8.3/GATE_0.md), [`GATE_0_INVENTORY.md`](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.3/docs/build-contract/v6.8.8.3/GATE_0_INVENTORY.md), the `sleep-1` and `g0` receipts on #101 at `2cdbe35f`, the check-up CSV of 11-27);
 - Ty's answers through 11-27 19:19.
 
 ---
@@ -36,7 +36,7 @@ You are building **LocAI v6.8.8.3 "Home"**.
 ### Read first
 1. `docs/HOUSE_RULES.md`
 2. `AGENTS.md` and `RESUME.md`
-3. `docs/build-contract/v6.8.8.3/GATE_0.md` and `GATE_0_INVENTORY.md` (your map of the code; every file:line below comes from it)
+3. [`GATE_0.md`](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.3/docs/build-contract/v6.8.8.3/GATE_0.md) and [`GATE_0_INVENTORY.md`](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.3/docs/build-contract/v6.8.8.3/GATE_0_INVENTORY.md) (your map of the code; every file:line below comes from it)
 4. This kickoff
 
 **Do not trust** `docs/LocAI_ARCHITECTURE.md`, `LocAI_CODEMAP.md` or `architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md`; they stop at v6.8.5.1.

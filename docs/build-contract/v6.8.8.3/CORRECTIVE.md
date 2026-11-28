@@ -56,7 +56,7 @@ Push at the end of every batch.
 
 ### Read first
 1. `docs/HOUSE_RULES.md`, `AGENTS.md`, `RESUME.md`
-2. `docs/build-contract/v6.8.8.3/BUILD_STATE.md`, `PLAN.md`, `GATE_0_INVENTORY.md`, `GATE_C.md`, `GATE_E.md`, `GATE_F.md`
+2. `docs/build-contract/v6.8.8.3/BUILD_STATE.md`, `PLAN.md`, [`GATE_0_INVENTORY.md`](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.3/docs/build-contract/v6.8.8.3/GATE_0_INVENTORY.md), [`GATE_C.md`](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.3/docs/build-contract/v6.8.8.3/GATE_C.md), [`GATE_E.md`](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.3/docs/build-contract/v6.8.8.3/GATE_E.md), `GATE_F.md`
 3. **`docs/reference/tia-design/README.md` and its two mockups** (`abilities.dc.html`, `activity.dc.html`)
 4. This kickoff
 
