@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { judgeHerTurn, ECHO_TAIL_WORDS_MS, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
 import { endsHerReply, isEchoOfReply } from '../../src/utils/tai/memory/echo';
 import { ROUTER_SCHEMA, ROUTER_VERSION, CONTINUES_TOPIC_FIELD, continuesTopicOf, validateTypedRoute } from '../../src/utils/tai/router/intents';
-import { createTypedRouter, decisionRequest, type Decide } from '../../src/utils/tai/router/router';
+import { createTypedRouter, decisionRequest, turnFactsRequest, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createReplyGate, nonAnswer, sameLine, CURRENT_FACTS_SENTINEL } from '../../src/utils/tai/router/conversation';
 import { withWebLookup, webAnswerBefore, forgetWebDocsForTests, setWebEmbedderForTests } from '../../src/utils/tai/browser/webLookup';
@@ -30,14 +30,16 @@ const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 setWebEmbedderForTests(null);
 
 /* ── F1.1: router v7, the decision's continues_topic ── */
-proves({ ...C, id: 'v6882.f1.continues_topic_is_asked_only_with_an_exchange', sourceRef: 'router.ts decisionRequest, intents.ts CONTINUES_TOPIC_FIELD / continuesTopicOf / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 7);
+proves({ ...C, id: 'v6882.f1.continues_topic_is_asked_only_with_an_exchange', sourceRef: 'router.ts decisionRequest / turnFactsRequest, intents.ts CONTINUES_TOPIC_FIELD / continuesTopicOf / validateTypedRoute' }, () => {
+  assert.equal(ROUTER_VERSION, 8);   // v6.8.8.3 G4: continues_topic left the decision for the turn's facts call
   const alone = decisionRequest(), withExchange = decisionRequest(undefined, undefined, null, true);
-  const names = (r: ReturnType<typeof decisionRequest>) => r.schema.fields.map(f => (f as { name: string }).name);
+  const names = (r: { schema: { fields: readonly unknown[] } }) => r.schema.fields.map(f => (f as { name: string }).name);
   assert.ok(!names(alone).includes(CONTINUES_TOPIC_FIELD.name), 'a decision on the message alone does not ask it');
-  assert.ok(names(withExchange).includes(CONTINUES_TOPIC_FIELD.name), 'a decision given the exchange asks it');
-  assert.deepEqual(names(withExchange).filter(n => n !== CONTINUES_TOPIC_FIELD.name), names(alone), 'nothing else in the schema changes');
+  assert.ok(!names(withExchange).includes(CONTINUES_TOPIC_FIELD.name), 'nor does a decision given the exchange (G4: the facts call asks it)');
+  assert.deepEqual(names(withExchange), names(alone), 'the decision schema is the same with or without the exchange');
   assert.deepEqual(names(alone), ROUTER_SCHEMA.fields.map(f => f.name));
+  assert.ok(!names(turnFactsRequest(false)).includes(CONTINUES_TOPIC_FIELD.name), 'the facts call on the message alone does not ask it');
+  assert.ok(names(turnFactsRequest(true)).includes(CONTINUES_TOPIC_FIELD.name), 'the facts call given the exchange asks it');
   assert.equal(continuesTopicOf({ continues_topic: true }), true); assert.equal(continuesTopicOf({ continues_topic: false }), false);
   assert.equal(continuesTopicOf({}), undefined); assert.equal(continuesTopicOf({ continues_topic: 'yes' }), undefined, 'only a real boolean counts');
   const base = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false };
@@ -54,8 +56,9 @@ proves({ ...C, evidence: 'source-static', id: 'v6882.f1.the_routing_set_carries_
 const BASE = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false };
 await provesAsync({ ...C, id: 'v6882.f1.the_decision_record_carries_continues_topic_only_with_an_exchange', sourceRef: 'router.ts createTypedRouter → decide(…, exchange) → decision.continuesTopic' }, async () => {
   const seen: Array<unknown> = [];
-  const decide: Decide = async (_p, _s, _d, _h, exchange) => { seen.push(exchange ?? null); return { values: { ...BASE, ...(exchange ? { continues_topic: true } : {}) }, ms: 3 } as never; };
-  const route = createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} });
+  const decide: Decide = async (_p, _s, _d, _h, exchange) => { seen.push(exchange ?? null); return { values: { ...BASE }, ms: 3 } as never; };
+  const facts: Facts = async (_p, _s, exchange) => ({ values: { request: 'none', ...(exchange ? { continues_topic: true } : {}) }, ms: 2 });
+  const route = createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} });
   const ctx = { turnIndex: 1 } as TaiResponderContext;
   const alone = await route('Explain how a compressor shapes a vocal take', ctx, { appleReady: true });
   assert.equal(alone.continuesTopic, undefined, 'no exchange given: the field was not asked, so not recorded');
@@ -72,12 +75,14 @@ const AUTO = () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }
 interface Rig { decide?: (text: string, exchange: unknown) => Vals; lookup?: (d: Record<string, unknown>) => string | null; apple?: (t: string, n: number) => string; qwen?: (t: string, n: number) => string }
 function rig(o: Rig = {}) {
   const lookups: Array<Record<string, unknown>> = [], asked = { apple: [] as string[], qwen: [] as string[] }, exchanges: unknown[] = [];
-  const decide: Decide = async (prompt, _s, _d, _h, exchange) => { exchanges.push(exchange ?? null); return { values: { ...(o.decide?.(prompt, exchange ?? null) ?? BASE) }, ms: 4 } as never; };
+  // v6.8.8.3 G4: continues_topic (and request) come from the turn's facts call, not the decision; the scripted values split here.
+  const decide: Decide = async (prompt, _s, _d, _h, exchange) => { exchanges.push(exchange ?? null); const { continues_topic: _c, request: _r, ...v } = (o.decide?.(prompt, exchange ?? null) ?? BASE) as Record<string, unknown>; return { values: v, ms: 4 } as never; };
+  const facts: Facts = async (prompt, _s, exchange) => { const v = (o.decide?.(prompt, exchange ?? null) ?? BASE) as Record<string, unknown>; return { values: { request: v.request ?? 'none', ...(exchange && v.continues_topic !== undefined ? { continues_topic: v.continues_topic } : {}) }, ms: 3 }; };
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => null, discardReply: () => {},
     respond: async (t: string, c: TaiResponderContext) => { asked.apple.push(t); const a = o.apple ? o.apple(t, asked.apple.length) : 'Apple answered it.'; c.onText?.(a); return a; } };
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {},
     respond: async (t: string, c: TaiResponderContext) => { asked.qwen.push(t); const a = o.qwen ? o.qwen(t, asked.qwen.length) : 'Qwen answered it.'; c.onText?.(a); return a; } };
-  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, rules: async () => ({ rules: [] }) as never, record: () => {} }),
+  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide, facts, rules: async () => ({ rules: [] }) as never, record: () => {} }),
     hub: null, localBrain: AUTO, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0 });
   const history: TaiTurnV1[] = []; let n = 0;
   const ask = async (text: string) => {
