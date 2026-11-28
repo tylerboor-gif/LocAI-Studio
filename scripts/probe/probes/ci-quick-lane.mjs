@@ -58,7 +58,8 @@ export async function run(ctx) {
     const { metrics, detail } = summarize(report); metrics.ms = r.ms; detail.base = base ? `${base.from === 'green' ? 'last green run' : 'push before'} ${base.sha.slice(0, 8)}` : 'origin/main';
     metrics.baseLastGreen = base?.from === 'green' ? 1 : 0;
     // G5 (item 4): the 20 slowest files' times (a passing receipt carries numbers only; their names are in the lane's log, "Slowest files").
-    (report.rows ?? []).filter(x => Number.isFinite(x.ms)).sort((a, b) => b.ms - a.ms).slice(0, 20).forEach((x, i) => { metrics[`slow${i + 1}Ms`] = x.ms; });
+    // The lane's own output is captured here, so the names are printed to this step's log (repository test paths and times only).
+    (report.rows ?? []).filter(x => Number.isFinite(x.ms)).sort((a, b) => b.ms - a.ms).slice(0, 20).forEach((x, i) => { metrics[`slow${i + 1}Ms`] = x.ms; (ctx.log ?? console.log)(`quick lane slow${i + 1} ${x.file}:${x.ms}`); });
     if (r.code === 0) return { status: 'pass', code: 'OK', metrics };
     if (r.code === 3 && metrics.failed === 0) return { status: 'not-run', code: 'ESCALATED', metrics, detail };
     return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : metrics.failed ? 'TESTS_FAILED' : `EXIT_${r.code}`, metrics, detail: { ...detail, ...commandDetail(r) } };
