@@ -1,3 +1,4 @@
+import {accountSpine,accountBoardKey} from '../components/accountSpine';
 import {AccountSection} from '../components/AccountSection';
 import {providerOperatorWidgets} from '../components/ProviderOperatorWidgets';
 import {BalancePresentation} from '../components/ProviderBalance';
@@ -84,8 +85,8 @@ export function GptAccountPage({ apiKey, totalSpend, lifetimeSpend, onResetLifet
        the right-justified column with dead space beside it. Every card is a
        widget now and the board IS the page. */
     <WidgetBoard
-      storageKey="locai-acct-layout-gpt-v2"
-      widgets={[
+      storageKey={accountBoardKey('gpt')}
+      widgets={accountSpine([
         ...providerOperatorWidgets('openai', apiKey, onOpenConnections),
         {id:'provider-balance',title:'Available balance',defaultSpan:6,node:<BalancePresentation source="OpenAI" unsupported="Balance is not exposed by the supported API"/>},   // v6.1 — the repository, on every account tab
         
@@ -120,7 +121,7 @@ export function GptAccountPage({ apiKey, totalSpend, lifetimeSpend, onResetLifet
           
           
           
-      ]}
+      ])}
     />
   );
 }

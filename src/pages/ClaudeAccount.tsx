@@ -1,3 +1,4 @@
+import {accountSpine,accountBoardKey} from '../components/accountSpine';
 import {AccountSection} from '../components/AccountSection';
 import {providerOperatorWidgets} from '../components/ProviderOperatorWidgets';
 import {BalancePresentation} from '../components/ProviderBalance';
@@ -30,8 +31,8 @@ export function ClaudeAccountPage({ apiKey, spend, sessionSpend, models, catalog
        the right-justified column with dead space beside it. Every card is a
        widget now and the board IS the page. */
     <WidgetBoard
-      storageKey="locai-acct-layout-claude-v2"
-      widgets={[
+      storageKey={accountBoardKey('claude')}
+      widgets={accountSpine([
         ...providerOperatorWidgets('anthropic', apiKey, onOpenConnections),
         {id:'provider-balance',title:'Available balance',defaultSpan:6,node:<BalancePresentation source="Anthropic" unsupported="Balance is not exposed by the supported API"/>},
         
@@ -46,7 +47,7 @@ export function ClaudeAccountPage({ apiKey, spend, sessionSpend, models, catalog
           
           
           
-      ]}
+      ])}
     />
   );
 }

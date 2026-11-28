@@ -95,6 +95,7 @@ const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
 import { requestTestLabView, subscribeTestLabRequests, peekRequestedTestLabView, loadTestLabView, TIA_PAGES, TIA_HOME, isTiaPage, tiaPageForView, viewForTiaPage, type TiaPageId } from './utils/tai/hostBridge';
 import { subscribeLabView, peekPendingLabView, labPageFor, loadLabView } from './utils/tai/insights/labNav';
 import { TiaQuotaChip } from './components/TiaQuotaChip';
+import { addHubSessionSpend, hubSessionSpend, resetHubSessionSpend, subscribeHubSessionSpend } from './utils/hubSessionSpend';
 const TiaCheckupPage = lazy(() => import('./pages/TiaCheckup').then(m => ({default:m.TiaCheckup})));
 import { subscribeWorkQueueFocus } from './utils/tickets';
 import { onModelReplied } from './utils/modelReplies';
@@ -2494,6 +2495,7 @@ export default function App() {
     return () => setRuntimeModelRunner(null);
   }, [runRoundtableSpeaker]);
 
+  const hubSpendNow = React.useSyncExternalStore(subscribeHubSessionSpend, hubSessionSpend, hubSessionSpend);
   const hubEngine = React.useMemo(() => ({
     runTurn: runRoundtableSpeaker,
     getConnections: () => providerConnections,
@@ -2512,6 +2514,7 @@ export default function App() {
          totals read from the ledger, so nothing is lost.
 
          A table, not an if-chain, so a ninth provider cannot fall through. */
+      addHubSessionSpend(usd);   // v6.8.8.3 Gate D: the Hub's own session total, every provider (the top-bar chip in the Hub)
       const table = { xai: onSpend, gpt: addGptSpend, gemini: addGeminiSpend, kimi: addKimiSpend, anthropic: addClaudeSpend } as const;
       (table as Partial<Record<Speaker, typeof onSpend>>)[provider]?.(usd, { ledger: false });
     },
@@ -3558,7 +3561,8 @@ export default function App() {
             )}
             <button
               onClick={() => {
-                if (activeSpace === 'gpt') setGptSessionSpend(0);
+                if (activeDestination === 'hub') resetHubSessionSpend();
+                else if (activeSpace === 'gpt') setGptSessionSpend(0);
                 else if (activeSpace === 'gemini') setGeminiSessionSpend(0);
                 else if (activeSpace === 'claude') setClaudeSessionSpend(0);
                 else if (activeSpace === 'kimi') setKimiSessionSpend(0);
@@ -3628,8 +3632,9 @@ export default function App() {
                  every other spend readout carries its provider's tint. It now
                  names Claude and Kimi, and takes the space tint so the chrome
                  agrees with the space you are in. */
-              activeDestination === 'tia' ? <TiaQuotaChip /> : <>Session: <strong style={{ color: SPACE_TINT[activeSpace] }}>{formatCost(
-                activeSpace === 'gpt' ? gptSessionSpend
+              activeDestination === 'tia' ? <TiaQuotaChip /> : <>{activeDestination === 'hub' ? 'Hub session' : 'Session'}: <strong style={{ color: SPACE_TINT[activeSpace] }} data-session-spend={activeDestination === 'hub' ? 'hub' : activeSpace}>{formatCost(
+                activeDestination === 'hub' ? hubSpendNow
+                : activeSpace === 'gpt' ? gptSessionSpend
                 : activeSpace === 'gemini' ? geminiSessionSpend
                 : activeSpace === 'kimi' ? kimiSessionSpend
                 : activeSpace === 'claude' ? claudeSessionSpend

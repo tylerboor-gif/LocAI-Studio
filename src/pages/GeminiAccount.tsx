@@ -1,3 +1,4 @@
+import {accountSpine,accountBoardKey} from '../components/accountSpine';
 import {providerOperatorWidgets} from '../components/ProviderOperatorWidgets';
 import {BalancePresentation} from '../components/ProviderBalance';
 import { WidgetBoard } from '../components/WidgetBoard';
@@ -28,8 +29,8 @@ export function GeminiAccount({ apiKey, spendTotal = 0, onResetSpend, onSetSpend
        the right-justified column with dead space beside it. Every card is a
        widget now and the board IS the page. */
     <WidgetBoard
-      storageKey="locai-acct-layout-gemini-v2"
-      widgets={[
+      storageKey={accountBoardKey('gemini')}
+      widgets={accountSpine([
         ...providerOperatorWidgets('gemini', apiKey, onOpenConnections),
         { id:'gemini-live-profiles', title:'TAI Live · Free / Paid accounts', defaultSpan:12, node:<GeminiLiveProfileManager onManagePaid={onOpenConnections}/> },
         {id:'spend-ledger',title:'Provider spend',defaultSpan:6,node:<SpendLedger session={[{label:'Gemini',value:sessionSpend,tint:'#3b82f6'}]} allTime={[{label:'Gemini',value:spendTotal,tint:'#3b82f6',onSet:onSetSpend}]} onReset={onResetSpend} subtitle="LocAI recorded usage; separate from provider balance."/>},
@@ -47,7 +48,7 @@ export function GeminiAccount({ apiKey, spendTotal = 0, onResetSpend, onSetSpend
           
           
           
-      ]}
+      ])}
     />
   );
 }

@@ -1,3 +1,4 @@
+import {accountSpine,accountBoardKey} from '../components/accountSpine';
 import {AccountSection,AccountDiagnostics} from '../components/AccountSection';
 import {providerOperatorWidgets} from '../components/ProviderOperatorWidgets';
 import {ApiConsole} from '../components/ApiConsole';
@@ -297,8 +298,8 @@ export function AccountPage({
        next to GPT's, which uses 6 / 6 / 12 throughout. Same component, same CSS
        — the difference was entirely in the numbers each page passed it. */
     <WidgetBoard
-      storageKey="locai-acct-layout-xai-v2"
-      widgets={[
+      storageKey={accountBoardKey('xai')}
+      widgets={accountSpine([
         ...providerOperatorWidgets('xai',apiKey,onOpenConnections),
         {id:'api-console',title:'API Console',defaultSpan:12,node:<ApiConsole provider="xai" apiKey={apiKey}/>},
         {id:'provider-balance',title:'Available prepaid credit',defaultSpan:6,node:<BalancePresentation provider="xai" source="xAI Management API · prepaid credit only" entries={balanceUsd!=null?[{currency:'USD',total:balanceUsd}]:[]} fetchedAt={balance?.fetchedAt} error={balanceError} missing={!mgmtKey||!teamId?'Saved Management key and team ID required':undefined} busy={mgmtLoading} onRefresh={()=>void refreshBalance()} description={<>{balance?.diagnosticFallback&&<p>Diagnostic transaction reconstruction · authoritative total absent.</p>}<p>Prepaid credit only; promotional/SuperGrok credits, usage and postpaid charges are separate account figures.</p></>}/>},
@@ -484,7 +485,7 @@ export function AccountPage({
         
         
         ...extraWidgets.map(w => ({ id: w.id, title: w.title, defaultSpan: w.defaultSpan ?? 6, node: w.node })),
-      ]}
+      ])}
     />
   );
 }
