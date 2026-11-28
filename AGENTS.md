@@ -7,7 +7,7 @@ for Ty to merge): see `docs/build-contract/v6.8.8.2/` (`CLOSEOUT.md`, `PLAN.md`,
 its plan, when Ty gives it, is the kickoff, and CLOSEOUT's carried list is its
 starting point. The testing rule (fix first, run only touched tests between
 fixes, never run the full selection in the container) and the Sonnet/Opus split
-(house rules 17 and 18) are binding. v6.8.8.1's folder and v6.8.8.2's superseded
+(house rules 17 and 18) are binding; rule 19: a build that deletes or replaces code retires the tests pinned to it in the same gate. v6.8.8.1's folder and v6.8.8.2's superseded
 gate reports are on the archive branch `archive/build-contracts-to-v6.8.8.2`;
 v6.8.8's build folder and v6.8.8.1's superseded gate reports are on
 `archive/build-contracts-to-v6.8.8.1`; older build folders are on

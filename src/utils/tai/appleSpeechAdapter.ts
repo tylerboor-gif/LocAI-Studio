@@ -369,6 +369,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     ack?: AckHandle; endedAt?: number; ackPlaying?: Promise<void>;
     /** Checkpoint A (C6): when the model's first words arrived, and whether it has finished writing. */
     firstTextAt?: number; textDone?: boolean; voiceAskedAt?: number;
+    /** v6.8.8.3 G3 (a): when this reply was first audible, on either speech path (a streamed reply's segments, or one
+     *  utterance); the join window after a capped turn runs from it. */
+    audibleAt?: number;
     /** C2 (the close): how the streamed reply's first piece was cut (a natural break, a sentence end, the size bound). */
     firstCut?: () => FirstCut | null };
   let reply: Reply | null = null;
@@ -1140,8 +1143,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     const [capId, t] = last, began = firstWordsAt.get(fromId) ?? at;
     if (t.cappedAt == null || !t.responded || t.joinedAfterCap || t.echo || began < t.cappedAt) return false;
     const j = reply && reply.turnId === capId ? reply : null;
-    if (how === 'before-audible' && j?.firstAudioAt != null && j.firstAudioAt <= began) return false;
-    if (j?.firstAudioAt != null && began > j.firstAudioAt + JOIN_AFTER_CAP_MS) return false;
+    const audible = j?.audibleAt ?? j?.firstAudioAt ?? null;
+    if (how === 'before-audible' && audible != null && audible <= began) return false;
+    if (audible != null && began > audible + JOIN_AFTER_CAP_MS) return false;
     if (j?.terminal && !j.started) return false;   // her reply to it already ended unheard: a turn of its own
     // Her reply heard back is never his continuation: the echo judge, against her recent replies, decides.
     const { judged } = judgeHer(words, began, at);
@@ -1150,6 +1154,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (!hasWords(more) || containedInAnswered(more, t.text)) return false;
     t.text = `${t.text.trimEnd()} ${more.trim()}`; t.revisions++; t.joinedAfterCap = true;
     finals.delete(fromId);
+    // The later turn's words, if shown as a partial, are withdrawn: they are now part of the joined turn (one turn of his).
+    if (open?.id === fromId) clearOpen();
+    if ((partialFacts.get(fromId)?.partials ?? 0) > 0) emit({ type: 'user.partial-withdrawn', at, turnId: fromId });
     emit({ type: 'user.final', at, turnId: capId, text: t.text, source: 'apple-transcribed', revision: true,
       voiceTiming: { closedOn: 'settled', settledBy: 'browser-cap', revisions: t.revisions, lateRevision: 'joined', joinedAfterCap: true } });
     if (j && !j.abort.signal.aborted) { noteUnheardCause('late-revision'); void interruptReply(j.id); }
@@ -1157,7 +1164,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     try {
       const sessionId = ctx?.sessionId;
       (opts.recordDecision ?? queueDecisionRecord)({ id: `join-${sessionId ?? 'none'}-${capId}-${fromId}`, kind: 'joined-after-cap', at, ...(sessionId ? { sessionId } : {}), turnId: capId, from: fromId, how,
-        sinceCapMs: Math.max(0, Math.round(began - t.cappedAt)), ...(j?.firstAudioAt != null ? { sinceAudibleMs: Math.round(began - j.firstAudioAt) } : {}), chars: more.length, trimmed: judged?.kind === 'trim' });
+        sinceCapMs: Math.max(0, Math.round(began - t.cappedAt)), ...(audible != null ? { sinceAudibleMs: Math.round(began - audible) } : {}), chars: more.length, trimmed: judged?.kind === 'trim' });
     } catch { /* a record never breaks a turn */ }
     return true;
   }
@@ -1349,8 +1356,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         }
         if(typeof e.voiceId==='string')emit({type:'voice.resolved',at,requestedId:voiceId,resolvedId:e.voiceId||null,label:typeof e.voiceLabel==='string'?e.voiceLabel:null});
         const segment = speech.get(String(e.utteranceId));
+        // G3 (a): a reply spoken as one utterance has no segment; its first sound still marks when it became audible.
+        if (!segment && reply && current(reply) && !reply.terminal) reply.audibleAt ??= now();
         if (segment) {   // v6.8.6.3: first audio and the silence since the previous sentence ended
           const r = segment.reply, t = now();
+          r.audibleAt ??= t;
           if (r.firstAudioAt == null && r.voiceAskedAt != null) noteVoiceStart(r.turnId, { requestToSoundMs: t - r.voiceAskedAt });   // Checkpoint A (C6)
           if (typeof e.playbackRoute === 'string') noteVoiceRoute(r.turnId, e.playbackRoute, typeof e.routeRefused === 'string' ? e.routeRefused : null);   // v6.8.8.2 R3
           r.firstAudioAt ??= t;

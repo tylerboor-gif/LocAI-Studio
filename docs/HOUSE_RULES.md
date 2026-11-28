@@ -1,6 +1,6 @@
 # LocAI house rules
 
-These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5, rule 15 in v6.8.7.1, rule 16 in v6.8.8, rules 17 and 18 in v6.8.8.2). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
+These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5, rule 15 in v6.8.7.1, rule 16 in v6.8.8, rules 17 and 18 in v6.8.8.2, rule 19 in v6.8.8.3). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
 
 1. **Nothing personal leaves the Mac without the owner's say-so.** That covers provider egress, GitHub posts and logs.
 2. **Actions with side effects need approval, and the approval is bound to the exact action shown.** If the action changes after approval, the approval no longer applies.
@@ -20,6 +20,7 @@ These are the permanent rules every build inherits, starting with v6.8.6.4 (rule
 16. **At each build's close, every older build folder and the closed build's superseded gate reports move to an archive branch named in the close report;** the build folder keeps its plan, its amendments, its last gate reports and its close report. A build folder stays under the hygiene limit. The allowlist only shrinks; nothing is added to it to fit a folder.
 17. **Every builder pushes at the end of each gate or batch.**
 18. **Sonnet subagents run tests, write test files and paperwork, and read CI; the builder writes code and reads back failures only.**
+19. **A build that deletes or replaces code deletes or rewrites the tests pinned to it in the same gate, and lists each in TEST_DISPOSITION.md.**
 
 ## How the rules are used
 
