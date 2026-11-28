@@ -1,19 +1,29 @@
 # v6.8.8.3 Gate G - corrective: unblock the probes, and TIA's content areas to the locked reference
 
-**Status: built on Linux, not proven on Ty's Mac.** Nothing here is accepted until Ty has run the probes and looked at the pages. Screenshots are attached to the PR and are never committed (house rule 8).
+**Status: built on Linux, not proven on Ty's Mac.** Nothing here is accepted until Ty has looked at the pages (G2b needs no probe). Screenshots are attached to the PR and are never committed (house rule 8).
 
-## Ty's steps (about 20 minutes)
+## Ty's steps for G2b (about 10 minutes)
 
-1. Pull and restart. No `npm install`.
-2. Run both probes with the branch tip (the full SHA):
-   - `npm run probe -- --stage practice-0 --sha <tip>`
-   - `npm run probe -- --stage route-1 --sha <tip>` (about 13 minutes, 610 on-device decisions, no spend)
+1. Pull and restart. No `npm install` (`package.json` and the lock did not change).
+2. No probe is needed for G2b. Your `practice-0` and `route-1` receipts are already in; do not re-run `route-1`.
 3. Look at these pages:
-   - **the Companion:** her settings are in the right rail, and the transcript is not covered;
-   - **Activity:** the strip, one row of chips, days folded, Conversations beside the list;
-   - **Abilities:** the group tabs, a card per ability, "Asks first / On her own";
-   - **Memory:** the tabs, Working habits;
-   - **Check-up › Skills:** "Export this run", "Export all", "Also check Qwen".
+   - **the Companion:**
+     - the rail is a little wider;
+     - top to bottom: TIA (Working mode, Conversation style, the brain cards, the session), then Brains, How TIA is set up, Tools, Wake phrases, Shortcuts, Readiness, session usage;
+     - no carets anywhere in it;
+     - the brain cards look as before .3, the selected card in its colour;
+     - Grok and Gemini are plain cards after the local brains;
+     - Qwen's two pills ("Apple voice", "Text only") show only when Qwen is picked;
+     - Deep brain is two pills, not a menu.
+   - **Activity:**
+     - Conversations is wider beside the list;
+     - Open · Export · Delete are in one row;
+     - "Working on" says "Nothing running", then "Last: ...", when idle.
+   - **Abilities:**
+     - every toggle is on its card's title line;
+     - the minutes card's settings open from "Settings";
+     - clicking a card leaves no black outline.
+   - **Companion, Activity, Memory, Abilities, Check-up:** no caret folds. Detail opens from a pill, in a popover.
 
 ## G1. Unblock
 
@@ -91,6 +101,69 @@ The new rule: a `<Disclosure>` or `<details>` in a TIA file counts toward a per-
 - Checkboxes (49), selects (157) and inline cards (20) outside TIA's pages stay grandfathered.
 - Screenshots of each changed page, light and dark, are for the PR.
 - Mac checks: the look of every changed page, and whether a long ability title wraps its toggle to a second line in a 280 px card.
+
+## G2b. Ty's G2 check: his seven notes
+
+Ty looked at G2 (11-28 13:22): "Much better". He gave seven notes. Code is in `2a70387f`. Tests and paperwork are in the next commit. Not proven on Ty's Mac.
+
+1. **Rail width.**
+   - TIA's pages run in the hub space, so the rule is keyed on `.app-shell[data-page^="tia-"]`: a 304 px rail, 296 px at 1,500 px and under, 288 px at 1,280 px and under (`src/styles/01-base.css`).
+   - Measured: the rail host's 13 px side padding is the shared Studio rail padding, the same on `main`. The extra squeeze was Gate C's tinted Conversation style card. Its padding is trimmed to 6/8 px.
+   - Boot check: the Companion stage still fits with no scrollbar at 1440×900 screen, 1440×900 window, 1920×1080 and 2560×1440.
+2. **Brain cards are back to `main`'s look** (the selected card filled with its provider colour).
+   - Cause: Gate C's "compact chooser" CSS (sub-lines hidden on unselected cards) and the shared "one selected style" rule in `78-ui-blocks.css`. They had taken over the brain cards and their parameter pills. Both are removed for `.taui-models` and `.taui-model-settings`.
+   - Every card is shown. The "Other voices" fold is gone. Grok Realtime and Gemini Live are ordinary cards after the local brains.
+3. **Qwen's "Apple voice / Text only" pills** show only while the Qwen card is selected.
+4. **The rail, in Ty's order.**
+   - **TIA · intelligence & session:** Working mode; Conversation style; the local brain cards, with the no-cost and privacy lines and "Notes only" directly under them; the session's facts; one row with the link to Conversations in Activity and a "Diagnostics" pill; the selected brain's parameters. On the hybrid card only Apple's show, with a line saying Qwen's are on the Qwen card.
+   - **Brains:** Local brain (Automatic / Apple first / Qwen first) and Deep brain (Private cloud / Qwen). Both are now segmented controls, not caret menus. Neither had a home on Abilities › Brains & Hub, so the rail is their one home. They show only with the hybrid card, the only one they affect.
+   - Then **How TIA is set up**, then **Tools** (moved from the left column, no fold), then **Wake phrases**.
+   - In the rail's lower slot: Shortcuts, Readiness (with the native status line), and TIA session usage last. Ty's list did not name session usage; the default is last.
+   - Deleted: "These controls reuse the Studio settings rail..." and "Retained session facts... Separate from the next selected transport."
+   - No caret folds in the rail. "Session usage & diagnostics", "Voice engines", "Apple response metrics", "Local response metrics" and the rate-source folds are gone. Raw metrics open from the "Diagnostics" pill in a popover. The rate source is one plain line.
+   - The inner "Tools" label in the parameters is now "Model tools" (it was a second "Tools" heading).
+5. **Activity › Conversations.**
+   - The pane is at least 420 px and at most about a third of the content (flex basis 420 px). The list's basis went from 520 to 360 px, so they sit side by side at 1,440 px.
+   - Open · Export · Delete are one row of pill buttons.
+   - Cause of the stacked full-width buttons: v6.8.4.2 rules in `src/styles/62-v684-tai-context.css` made every button in `.tai-history-list` a full-width grid block. Removed.
+6. **"Working on" shows only work running now:** an action in progress, a running job (a Hub job reads "Hub job · ..."), or a sleep pass (practice runs inside one; read from the launcher's sleep status every 30 s while Activity is open).
+   - When nothing runs: "Nothing running", then a quiet "Last: <title> · <time>", with the weekday when it is not today.
+   - The planner's mockup modelled it as the newest record, so this was partly the planner's miss.
+7. **Abilities.**
+   - The card head is a grid. The title wraps in its own column; the status chip and toggle stay on its line. Cards are at least 300 px (`minmax(min(300px,100%),1fr)`) and top-aligned.
+   - The minutes card keeps only the ability. Its settings (take minutes, project, raw transcripts, Apple Cloud polish, Apple Notes, rolling summary, maximum scribing) open from a "Settings" pill in a popover. No other ability card held nested settings (Reminders lists are chips and stay).
+   - The black outline: the page's scroll container takes focus on a click (`tabIndex` 0 so the keyboard can scroll it). Its outline now shows for keyboard focus only.
+   - Also fixed: the "Customize" button covered the Automations tab (it did before G2b). The first tab row now keeps clear of it.
+   - Browser check added to `scripts/boot-check.mjs`: on Abilities, at 1,440 and 1,100 px, no card's toggle or status sits below its title line, and zero cards is a failure. It bites: against the old CSS it failed on 9 cards at 1,440 px (e.g. "Look at your screen or camera", "Recognise language and names") and 6 at 1,100 px. With G2b it passes on 41 cards at both widths. jsdom has no layout, so this lives in the boot check, not a mounted test.
+
+**Folds (Ty's rule: no carets on TIA's pages).**
+- A new shared block, `DetailPill` (`src/components/ui`): a labelled pill that opens its content in the existing Popover, mounted only while open, placed on the app shell.
+- Every fold in the rail and on Ty's daily pages (Companion, Activity, Memory, Abilities, Check-up) became a `DetailPill`, or is shown outright when it held controls or started open (Visualization & advanced graphics, What TIA reacted to, the native rehearsal, the custom style editor, the exact scope of a read approval, minutes sections).
+- Two raw records inside the saved-conversation sheet are titled "Diagnostics · timings" and "Diagnostics · generated text, delivery and full provenance".
+- `tiaFolds` allowlist: 62 folds in 29 files to 13 in 7 files.
+- The 13 left are not on Ty's daily pages. Carried: `DeskLab` 3, `desklab/DeskReadouts` 1 and `desklab/KeptObjects` 1 (Desk Lab); `TaiAppHost` 3 (Voice reliability and Rehearsal sessions on Voice; Vision on This Mac); `TaiReliabilityCard` 2 (Voice); `TaiTuningWorkspace` 2 (Voice); `TaiRemoteAccessPanel` 1 (This Mac).
+
+**Tests.**
+- New: `tests/mounted-ui/v6883-corrective-g2b.tsx`, 9 proofs (rail order, no folds, every card, Qwen pills, hybrid parameters, the brain radiogroups save, Working on, the minutes popover, DetailPill). Registered in `src/utils/bench/suites.ts`.
+- 16 files rewritten from old layouts:
+  - `tests/live-session/v6863-r2-corrections.tsx`: Local brain and Deep brain are `TaiBrainSettings`; Ambient listening is the standalone `AmbientListeningSetting` (`TaiModelSettings` has no `ambient` prop).
+  - `tests/mounted-ui/tai-appearance-save.tsx`: "Advanced horizon tuning" and "Saved appearance" are pills; their content is in a popover.
+  - `tai-companion.tsx`: the shared blocks' purity check allows `react-dom` (`DetailPill` portals its popover).
+  - `tai-model-cards.tsx`: the Qwen card is picked before its pills; no pills before; the card mark is back in `70-v6852-tai-models.css`.
+  - `tai-provider-lifecycle.tsx`: "Previous session usage" is now `[data-tai-usage-context="previous-session"]`.
+  - `tai-vision-evidence.tsx` and `tai-vision-turn-evidence.tsx`: the Qwen card is picked before its `qwen-text` pill.
+  - `taui-stage.tsx`: Tools moved from the left column to the right rail.
+  - `v6835-r11-presentation.tsx`: only Volatility and Horizon intensity show; the other sliders mount when "Advanced horizon tuning" opens.
+  - `v684-r1-usage-pacing.tsx`: receipt references sit behind the "Provider usage and receipt references" pill.
+  - `v684-tai-stage.tsx`: Qwen's pills are absent until the Qwen card is picked.
+  - `v6841-r3-gemini-rail.tsx`: the Paid card's pricing source is one plain line, not a fold.
+  - `v6854-composer-safety.tsx`: "Graphics reaction previews" is a pill and popover.
+  - `v6872-insights-health.tsx` and `v6872-insights-workbench.tsx`: Check-up's folds (Mac acceptance, "Where the time goes", raw output) are pills with popovers.
+  - `v688-gate-c.tsx`: the rail test (no folds, Brains and Wake phrases sections, Tools a section), "every card shown" in place of "Other voices", and the minutes Settings pill.
+- Typecheck clean. The 20 touched and new files pass. Design lint PASS; `check-design-rules.test.mjs` 8/8. Boot check PASS (63 views).
+- Quick lane `--pre-push`: 7m19s, 138 files planned, 1 fail. That was `gallery-radial-preview`: the clone was shallow and lacked commit `94815e99`. After `git fetch --unshallow`, the file passes (4 of 4 checks).
+- `tests/hub-execution/v6875-gate8.ts` fails the same way before G2b. It is already in `KNOWN_FAILING`; not this batch.
+- Screenshots are for the PR, not committed.
 
 ## G3. Voice turn-ending and memory quality
 
