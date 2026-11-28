@@ -51,3 +51,22 @@ test('the sleep parts answer 503 when the sleep pass does not run; the others st
     assert.equal((await fetch(`${s.base}?part=memory-life`, { headers: H })).status, 200);
   } finally { s.done(); }
 });
+
+test('v6.8.8.3 Gate E1: part=notice-log and part=retired answer 200 { part, metrics } with numbers and flags only, in fixture mode too', async () => {
+  const s = await serve({ sleep: false });
+  try {
+    for (const part of ['notice-log', 'retired']) {
+      const res = await fetch(`${s.base}?part=${part}`, { headers: H });
+      assert.equal(res.status, 200, part);
+      const b = await res.json();
+      assert.equal(b.part, part); assert.ok(Object.keys(b.metrics).length > 0, part);
+      for (const [k, v] of Object.entries(b.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', `${part}.${k}`);
+      assert.equal((await fetch(`${s.base}?part=${part}`, { method: 'POST', headers: H })).status, 405, `${part}: POST refused`);
+      assert.ok((await fetch(`${s.base}?part=${part}`)).status >= 400, `${part}: the same guard as the other routes`);
+    }
+    const nl = (await (await fetch(`${s.base}?part=notice-log`, { headers: H })).json()).metrics;
+    assert.equal(nl.sessionsStored, 0); assert.equal(nl.hoursSinceLastSession, -1);
+    const rt = (await (await fetch(`${s.base}?part=retired`, { headers: H })).json()).metrics;
+    assert.equal(rt.liveTotal, 0); assert.equal(rt.retiredNotRecorded, 0);
+  } finally { s.done(); }
+});

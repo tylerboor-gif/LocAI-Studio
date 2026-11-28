@@ -85,7 +85,8 @@ await provesAsync({ ...C, id: 'v6882.r1.direct_look_skips_qwens_check_unless_qwe
     const asked: Array<string | undefined> = []; let readied = 0;
     const deps: DirectLookDeps = { cameras: async () => [{ id: 'cam-1', label: 'FaceTime HD Camera', kind: 'built-in' }], displays: async () => [],
       ready: async () => { readied++; throw new Error('Start Qwen first; nothing was captured.'); },
-      capture: async o => { asked.push(o.for); return { imageRef: 'img-000000000000000001', expiresAt: Date.now() + 60_000, sha256: createHash('sha256').update(Buffer.from(PNG, 'base64')).digest('hex'), preview: `data:image/png;base64,${PNG}`, source: 'camera', width: 1, height: 1, bytes: 68, captureMs: 5, meanLuminance: 0.5, luminanceSpread: 0.2, kept: false, fixture: true } as LookCapture; },
+      // (a picture with content: since v6.8.8.2 Gate F (F3.2) a camera frame with mean luminance under 8 or spread under 4 is taken again and then refused)
+      capture: async o => { asked.push(o.for); return { imageRef: 'img-000000000000000001', expiresAt: Date.now() + 60_000, sha256: createHash('sha256').update(Buffer.from(PNG, 'base64')).digest('hex'), preview: `data:image/png;base64,${PNG}`, source: 'camera', width: 1, height: 1, bytes: 68, captureMs: 5, meanLuminance: 120, luminanceSpread: 40, kept: false, fixture: true } as LookCapture; },
       bind: async () => ({ ok: true, confirmed: true }) };
     const r = await directLook({ source: 'camera', question: 'What am I holding?', origin: 'typed', heard: 'What am I holding?', deps, ...(brain ? { brain } : {}) });
     return { r, asked, readied };

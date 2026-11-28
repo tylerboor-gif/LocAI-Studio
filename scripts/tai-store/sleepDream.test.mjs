@@ -14,12 +14,12 @@ test('jsonIn: the first JSON object, fenced or bare; null when there is none or 
 });
 
 test('privateCloudFor: ready, Apple quota below the limit, and the nightly cap', () => {
-  assert.equal(PCC_CALLS_PER_NIGHT, 15); assert.equal(PCC_NIGHT_MS, 24 * 3_600_000);
-  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 0 }), { available: true, why: 'below-limit', left: 15 });
-  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 14 }), { available: true, why: 'below-limit', left: 1 });
-  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 15 }), { available: false, why: 'nightly-cap', left: 0 });
+  assert.equal(PCC_CALLS_PER_NIGHT, 40); assert.equal(PCC_NIGHT_MS, 24 * 3_600_000);
+  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 0 }), { available: true, why: 'below-limit', left: 40 });
+  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 39 }), { available: true, why: 'below-limit', left: 1 });
+  assert.deepEqual(privateCloudFor({ ready: true, appleState: 'below-limit', used: 40 }), { available: false, why: 'nightly-cap', left: 0 });
   assert.equal(privateCloudFor({ ready: true, appleState: 'below-limit', used: 99 }).left, 0);
-  assert.deepEqual(privateCloudFor({ ready: false, appleState: 'below-limit', used: 0 }), { available: false, why: 'fm-serve-not-ready', left: 15 });
+  assert.deepEqual(privateCloudFor({ ready: false, appleState: 'below-limit', used: 0 }), { available: false, why: 'fm-serve-not-ready', left: 40 });
   assert.equal(privateCloudFor({ ready: true, appleState: 'approaching-limit', used: 0 }).available, false);
   assert.equal(privateCloudFor({ ready: true, appleState: 'approaching-limit', used: 0 }).why, 'quota-approaching');
   assert.equal(privateCloudFor({ ready: true, appleState: 'limit-reached', used: 0 }).why, 'quota-reached');

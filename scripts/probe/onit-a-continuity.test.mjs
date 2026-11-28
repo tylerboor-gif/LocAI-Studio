@@ -128,7 +128,7 @@ test('recall follows the topic (report only): topic, pointing skips and the memo
 });
 
 test('the check-up receipts name "Picks up where you left off" for both models, within the receipt\'s 64 metrics', async () => {
-  const steps = planRun(loadSkills(), { size: 'quick' });
+  const steps = planRun(loadSkills(), { size: 'quick', subjects: ['apple', 'qwen'] });
   assert.ok(steps.some((s) => s.skillId === 'picks-up-where-left-off' && s.subject === 'apple') && steps.some((s) => s.skillId === 'picks-up-where-left-off' && s.subject === 'qwen'));
   const row = (s, instructions) => ({ skillId: s.skillId, subject: s.subject, summary: { passed: s.samples - 1, samples: s.samples }, engine: 'apple-evaluations', ...(instructions ? { instructions } : {}) });
   const label = (s, l) => (PERSONA_SKILLS.includes(s.skillId) ? (s.subject === 'qwen' ? l : 'stand-in') : null);

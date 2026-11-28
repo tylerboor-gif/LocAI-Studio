@@ -219,7 +219,8 @@ await provesAsync({ ...C, id: 'v6873.d1.apple_exit_and_non_answers_are_caught_be
   assert.equal(w.receipt.answeredBy, 'apple-then-qwen'); assert.deepEqual(w.receipt.nonAnswer, { by: 'apple', kind: 'wording' }); assert.deepEqual(w.appleAborted, [true], "Apple's generation was cancelled once caught");
   await word.close();
   // A request that truly lacks something may get one clarifying question; never two in a row.
-  const twice = await ready({ apple: () => 'Which reminder do you mean?' });
+  // (Since v6.8.8.2 the same line twice is caught as a 'repeat' first, so the second question is worded differently here.)
+  const twice = await ready({ apple: (p) => (/usual one/i.test(p) ? 'Which of your reminders is the usual one?' : 'Which reminder do you mean?') });
   const first = await twice.ask('Remind me');
   assert.equal(first.receipt.answeredBy, 'apple', 'an incomplete request may be asked about'); assert.equal(first.shown, 'Which reminder do you mean?');
   const second = await twice.ask('The usual one');

@@ -18,6 +18,7 @@ import {modelRoster} from '../../src/utils/hubRoster';
 import {BuildCrewPanel} from '../../src/components/HubBuildCrew';
 import {ConnectionsPage} from '../../src/pages/Connections';
 import {WidgetBoard} from '../../src/components/WidgetBoard';
+import {spineSlotOf} from '../../src/components/accountSpine';
 import {SystemPromptCard} from '../../src/components/SystemPromptCard';
 import {ModelSweepPanel} from '../../src/components/ModelSweepPanel';
 import {systemPromptDefs,systemPromptFor,setSystemPrompt,chatSystemFor,CHAT_DEFAULT,legacyChatPrompts} from '../../src/utils/systemPrompts';
@@ -180,7 +181,9 @@ await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.03','owner.05.06
  const aux=['connection-readiness','provider-spend','connection-diagnostics','models-and-pricing'];for(const provider of ['deepseek','zai','alibaba'])expectedPanes[`${provider}-account`]=[...(provider==='alibaba'?['regional-profiles']:[]),...aux,...(provider==='alibaba'?[]:['provider-balance']),'api-console','work-log'];
  for(const page of ['account','gpt-account','gemini-account','claude-account','kimi-account','deepseek-account','zai-account','alibaba-account']){await act(async()=>root.root.findByType(StudioSidebar).props.onNavigate(page));await act(async()=>{await new Promise(r=>setTimeout(r,40));});assert.equal(root.root.findAllByType(ModelSweepPanel).length,1,'only global sweep retained');assert.equal(root.root.findAllByType(SystemPromptCard).length,1,'only global prompt card retained');
  const mount=root.root.findByProps({'data-page-mount':page});assert.equal(mount.props.style.flex,1,page);assert.equal(root.root.findByType(StudioRailHost).props.quiet,true);
- const board=mount.findByType(WidgetBoard);assert.deepEqual(board.props.widgets.filter((w:any)=>w.id!=='billing-reconciliation').map((w:any)=>w.id),expectedPanes[page],'all original provider panes and relative order retained');assert.equal(board.props.widgets.filter((w:any)=>w.id==='billing-reconciliation').length,1);
+ const board=mount.findByType(WidgetBoard);{const got=board.props.widgets.filter((w:any)=>w.id!=='billing-reconciliation').map((w:any)=>w.id);assert.deepEqual([...got].sort(),[...expectedPanes[page]].sort(),'all original provider panes retained');
+  /* v6.8.8.3 Gate D: the order is now the one shared spine (connection, models, spend, work log, the provider's own, diagnostics, console), not each page's own; v6883-gate-d.tsx checks each page's order in detail. */
+  const slots=board.props.widgets.map((w:any)=>spineSlotOf(w.id));assert.deepEqual([...slots].sort((a:number,b:number)=>a-b),slots,page+': spine order');}assert.equal(board.props.widgets.filter((w:any)=>w.id==='billing-reconciliation').length,1);
  assert.equal(mount.findAllByType(ApiConsole).length,1);assert.equal(board.findAll(n=>n.type==='div'&&String(n.props.className).includes('wb-measure')&&n.props['data-account-surface']!==undefined).length,expectedPanes[page].length+1);for(const pane of board.findAll(n=>n.type==='div'&&String(n.props.className).includes('wb-measure')&&n.props['data-account-surface']!==undefined)){assert.equal(pane.props.style.background,undefined,'shared translucent CSS owns pane paint');assert.ok(String(pane.props.className).includes('account-pane'));assert.equal(pane.props.style.color,undefined,'theme owns text color');assert.equal(pane.props.style.borderRadius,undefined,'theme owns matching radius');assert.equal(pane.props.style.border,undefined,'theme owns the thin glass border');}
  const oldOrder=[...expectedPanes[page]].reverse();const first=oldOrder[0];await act(async()=>board.findAll(n=>n.type==='button'&&n.props.className?.includes('wb-arrange'))[0].props.onClick());
  const handle=board.findAll(n=>n.type==='div'&&n.props.className==='wb-handle')[0];await act(async()=>handle.props.onKeyDown({key:'ArrowRight',preventDefault(){}}));
@@ -351,6 +354,25 @@ await provesAsync({claim:undefined as never,id:'v6883.b.app_saved_and_retired_pa
    await away();await act(async()=>requestTestLabView('tai-diagnostics'));await settle();assert.equal(pageOf(r),'tia-checkup','the retired diagnostics id opens Check-up');
   }finally{await close(r);}
  }finally{fresh();}
+});
+
+// v6.8.8.3 Gate D: the Hub's top-bar chip is the Hub's own session spend (every provider the Hub's engine settled on), not xAI's counter.
+await provesAsync({claim:undefined as never,id:'v6883.d.the_hub_chip_counts_the_hubs_own_spend',evidence:['production-mount','production-behavior'],sourceRef:'App top-bar chip (activeDestination hub) ← hubSessionSpend; its reset button'},async()=>{
+ const { addHubSessionSpend, hubSessionSpend, resetHubSessionSpend } = await import('../../src/utils/hubSessionSpend');
+ resetHubSessionSpend();
+ const root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,40));});
+ try{
+  await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('hub');await new Promise(r=>setTimeout(r,450));});
+  assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'hub');
+  const chips=()=>root.root.findAll(n=>typeof n.type==='string'&&n.props['data-session-spend']!=null);
+  assert.equal(chips().length,1,'one session chip');assert.equal(chips()[0].props['data-session-spend'],'hub',"the Hub's chip, not a provider's");
+  assert.match(JSON.stringify(root.toJSON()),/Hub session/);
+  assert.match(chips()[0].children.join(''),/^\$?0(\.0+)?$|0\.00/,'it starts at nothing');
+  await act(async()=>{addHubSessionSpend(0.5);await new Promise(r=>setTimeout(r,60));});
+  assert.equal(hubSessionSpend(),0.5);assert.match(chips()[0].children.join(''),/0\.5/,'it follows what the Hub settled, with no reload');
+  await act(async()=>{resetHubSessionSpend();await new Promise(r=>setTimeout(r,60));});
+  assert.match(chips()[0].children.join(''),/0\.00|\$0\b/,'the reset clears it');
+ }finally{resetHubSessionSpend();await close(root);}
 });
 
 finishEvidenceSuite('Application root and permanent Roundtable shell composition');

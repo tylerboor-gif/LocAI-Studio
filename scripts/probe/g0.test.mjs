@@ -6,6 +6,8 @@ import { run as memoryLife } from './probes/g0-memory-life.mjs';
 import { run as sleepLearning } from './probes/g0-sleep-learning.mjs';
 import { run as sleepWatch } from './probes/g0-sleep-watch.mjs';
 import { run as cutoffs } from './probes/g0-cutoffs.mjs';
+import { run as memory1Noticer } from './probes/memory1-noticer.mjs';
+import { run as memory1Retired } from './probes/memory1-retired.mjs';
 import { run as stuck, ASK, SUITE } from './probes/g0-activity-stuck.mjs';
 import { run as hands0, runMetrics, STATES } from './probes/hands-0.mjs';
 import { receiptMetrics, runPart } from './probes/g0-lib.mjs';
@@ -17,6 +19,7 @@ import { loadProbeList, probeListProblems, KIT_ROOT } from './kit.mjs';
 const identity = { commit: 'c'.repeat(40), tree: 'd'.repeat(40), dirty: false };
 const refused = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
 const PARTS = [['memory-life', memoryLife, 'g0-memory-life'], ['sleep-learning', sleepLearning, 'g0-sleep-learning'], ['sleep-watch', sleepWatch, 'g0-sleep-watch'], ['cutoffs', cutoffs, 'g0-cutoffs']];
+const MEMORY1 = [['notice-log', memory1Noticer, 'memory1-noticer'], ['retired', memory1Retired, 'memory1-retired']];
 const METRICS = { live: 40, retired: 12, retiredFade: 5, reasonColumn: false, ageMedianDaysFade: 30.5, pcc24hDraft: 15 };
 const through = (id, r) => buildReceipt({ identity, stage: 'g0', probeListSha256: 'e'.repeat(64), mac: {}, startedAt: 1, finishedAt: 2, results: [{ id, durationMs: 5, ...r }] }).results[0];
 
@@ -177,4 +180,28 @@ test('the probe list is sound and stage g0 names the six steps after the kit sel
   assert.deepEqual(probeListProblems(list), []);
   assert.deepEqual(list.stages.g0, ['kit-self-check', 'locai-launcher', 'g0-memory-life', 'g0-sleep-learning', 'g0-sleep-watch', 'g0-cutoffs', 'g0-activity-stuck', 'hands-0']);
   for (const id of list.stages.g0) assert.ok(list.probes[id], id);
+});
+
+// v6.8.8.3 Gate E1, stage memory-1: the same dry reads of two more parts of the g0 route.
+for (const [part, run, id] of MEMORY1) {
+  test(`${id}: not-run off the Mac, not-run without LocAI, fail when the route is not served, pass MEASURED, metrics survive the receipt`, async () => {
+    assert.deepEqual(await run({ platform: 'linux', fetchImpl: async () => assert.fail('no call off the Mac') }), { status: 'not-run', code: 'PLATFORM' });
+    assert.deepEqual(await run({ platform: 'darwin', fetchImpl: async () => { throw refused(); } }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+    assert.equal((await run({ platform: 'darwin', fetchImpl: async () => Response.json({}, { status: 404 }) })).code, 'DIAGNOSTICS_NOT_SERVED');
+    const urls = [];
+    const m = { sessionsStored: 6, userTurns: 40, candidates: 12, droppedRestricted: 3, droppedAfterRestricted: 9, refusedInventedSpecific: 1, liveFacts: 2, retiredFade: 4, retiredNotRecorded: 7 };
+    const r = await run({ platform: 'darwin', fetchImpl: async (url, init) => { urls.push([url, init.method]); return Response.json({ part, metrics: m }); } });
+    assert.deepEqual(urls, [[`http://127.0.0.1:8890/tai/diagnostics/g0?part=${part}`, 'GET']]);
+    assert.equal(r.code, 'MEASURED'); assert.deepEqual(r.metrics, m);
+    const rec = buildReceipt({ identity, stage: 'memory-1', probeListSha256: 'e'.repeat(64), mac: {}, startedAt: 1, finishedAt: 2, results: [{ id, durationMs: 5, ...r }] }).results[0];
+    assert.deepEqual([rec.status, rec.code, rec.metrics], ['pass', 'MEASURED', m], 'every metric survives the receipt');
+  });
+}
+
+test('the probe list names stage memory-1: the kit self-check, the launcher, then the noticer and the retired reasons', () => {
+  const { list } = loadProbeList(KIT_ROOT);
+  assert.deepEqual(probeListProblems(list), []);
+  assert.deepEqual(list.stages['memory-1'], ['kit-self-check', 'locai-launcher', 'memory1-noticer', 'memory1-retired']);
+  for (const id of list.stages['memory-1']) assert.ok(list.probes[id], id);
+  for (const id of ['memory1-noticer', 'memory1-retired']) assert.deepEqual([list.probes[id].kind, list.probes[id].platform], ['module', 'darwin']);
 });

@@ -323,7 +323,9 @@ await provesAsync({ claim: undefined as never, id: 'v688.a2_6.tys_octopus_conver
 
 await provesAsync({ claim: undefined as never, id: 'v688.a2_6.his_short_answers_and_barge_in_are_kept', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts judgeHerTurn (ECHO_SHORT_OVERLAP_MS, bargedIn) at onFinal; bargeIn → heardReply.bargedIn' }, async () => {
   const ASK = 'Yes, they do. Want me to add it to your notes?';
-  for (const [text, audio, after] of [['yes', [12_600, 12_900], 1000], ['add it', [12_100, 12_500], 500], ['add it to your notes', [11_430, 12_800], 1200]] as const) {
+  for (const [text, audio, after] of [['yes', [12_600, 12_900], 1000], ['add it', [12_100, 12_500], 500], ['add it to your notes', [12_400, 13_800], 1200]] as const) {
+    // (v6.8.8.2 Gate F2: his words that are exactly her closing words are her tail when their sound began in her playback or within
+    // ECHO_TAIL_WORDS_MS (600 ms) after it, so this answer, her closing words said back, begins 800 ms after her playback ended.)
     const c = await session({ micAt: 1_763_837_520_000, startAt: 0, endAt: 0 });
     await exchange(c, 'apple-u1', 'Do octopuses have three hearts?', [5_000, 7_500], ASK, 10_000, 11_600);
     skew += after;

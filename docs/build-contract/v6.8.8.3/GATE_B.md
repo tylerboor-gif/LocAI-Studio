@@ -56,7 +56,7 @@ Nothing 404s. The existing maps were extended (`hostBridge.ts`, `insights/labNav
 | A request for one of her model tabs (`requestLabView`) | `tia-checkup`, on that tab |
 | A Governor request | `hub-decision-lab` (Check-up leaves it waiting) |
 | A request for a Test Lab view (`requestTestLabView`) | that view's page |
-| An unknown or empty id | meant to be `tia-companion`; see "Found, not changed" 1 |
+| An unknown or empty id | `tia-companion` (fixed in `eb83ea15`; see "Found, not changed" 1) |
 
 ## 5. Headers
 
@@ -109,7 +109,7 @@ All on Linux, in the container, from this branch's tip with the Gate B and C tes
 
 ## Found, not changed
 
-1. **An unknown, empty or unsaved id opens Check-up, not the Companion.** `src/utils/tai/hostBridge.ts:60` (`tiaPageForView`): `resolveTestLabView` returns `null` for an unknown id, and Check-up's entry in `TIA_PAGES` has `view: null`, so `find(p => p.view === view)` matches Check-up. Effect: a saved `hub-test-lab` page with no saved view (`test-lab:view:v1` empty, e.g. a fresh browser) and the first click on the TIA tab in a fresh browser (`App.tsx:1826`, `lastTiaPage.current ?? tiaPageForView(loadTestLabView())`) both open Check-up. Ty's own browser has the key saved, so he is unlikely to see it. The proof `v6883.b.an_unknown_or_empty_id_opens_the_companion` in `v6863-test-lab-nav.tsx` fails on it by design. **Default:** the builder fixes it in Gate D (a one-line guard: `view === null` returns `TIA_HOME`).
+1. **An unknown, empty or unsaved id opens Check-up, not the Companion.** `src/utils/tai/hostBridge.ts:60` (`tiaPageForView`): `resolveTestLabView` returns `null` for an unknown id, and Check-up's entry in `TIA_PAGES` has `view: null`, so `find(p => p.view === view)` matches Check-up. Effect: a saved `hub-test-lab` page with no saved view (`test-lab:view:v1` empty, e.g. a fresh browser) and the first click on the TIA tab in a fresh browser (`App.tsx:1826`, `lastTiaPage.current ?? tiaPageForView(loadTestLabView())`) both open Check-up. Ty's own browser has the key saved, so he is unlikely to see it. **FIXED in `eb83ea15`** (a one-line guard: `view === null` returns `TIA_HOME`). The proof `v6883.b.an_unknown_or_empty_id_opens_the_companion` in `v6863-test-lab-nav.tsx`, which failed on it by design, now passes (`node scripts/run-suites.mjs v6863-test-lab-nav`: 3 of 3).
 2. **`tests/hub-execution/v6875-gate8.ts` is not this gate's.** The Hub planning proof is in `KNOWN_FAILING` in `suites.ts` and fails here as it does on `main`.
 
 ## Questions for Ty

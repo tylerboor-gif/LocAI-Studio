@@ -99,10 +99,10 @@ All on Linux, in the container, from this branch's tip with the Gate B and C tes
 
 ## Found, not changed
 
-1. **An unknown, empty or unsaved id opens Check-up, not the Companion** (`src/utils/tai/hostBridge.ts:60`). See GATE_B.md, "Found, not changed" 1. **Default:** the builder fixes it in Gate D.
-2. **`tiaViolations(root)` ignores its `root` argument for path matching** (`scripts/check-design-rules.mjs`, `walk` makes paths relative to the real `ROOT`), so a temp-dir fixture cannot be checked; the test writes probe files into the real `src/` instead. **Default:** leave; harmless today.
-3. **"Other voices" also holds MacGPT**, a cloud-family card (accent Apple), and its hint names only Grok Realtime and Gemini Live (`TaiConversation.tsx`, the Disclosure's `hint`). **Default:** leave; say "and MacGPT" in the hint when the builder next touches it.
-4. **A read's expanded detail still says "No verifier for this capability."** in its Verification line (the badge is gone, the sentence is not). It is plain and not alarming, but it is the old wording. **Default:** leave.
+1. **An unknown, empty or unsaved id opens Check-up, not the Companion** (`src/utils/tai/hostBridge.ts:60`). **FIXED in `eb83ea15`**; `v6883.b.an_unknown_or_empty_id_opens_the_companion` passes (`node scripts/run-suites.mjs v6863-test-lab-nav`: 3 of 3). See GATE_B.md, "Found, not changed" 1.
+2. **FIXED in `eb83ea15` (paths are made relative to the given root).** Was: **`tiaViolations(root)` ignores its `root` argument for path matching** (`scripts/check-design-rules.mjs`, `walk` makes paths relative to the real `ROOT`), so a temp-dir fixture cannot be checked; the test writes probe files into the real `src/` instead. **Default:** leave; harmless today.
+3. **FIXED in `eb83ea15` (the hint reads "Cloud voices and models").** Was: **"Other voices" also holds MacGPT**, a cloud-family card (accent Apple), and its hint names only Grok Realtime and Gemini Live (`TaiConversation.tsx`, the Disclosure's `hint`). **Default:** leave; say "and MacGPT" in the hint when the builder next touches it.
+4. **FIXED in `eb83ea15` (`TaiActivityLedger.tsx`; a read's verification line says "A read: nothing was changed, so there is nothing to verify.").** Was: **A read's expanded detail still says "No verifier for this capability."** in its Verification line (the badge is gone, the sentence is not). It is plain and not alarming, but it is the old wording. **Default:** leave.
 5. **The chip rows show "All" plus a single kind** when only one kind is present (the plan's wording, "only when there is more than All", is met by "not on an empty list"). **Default:** leave.
 6. **`tests/hub-execution/v6875-gate8.ts` still fails** (it is in `KNOWN_FAILING`; the Hub planning wallet, unchanged here).
 

@@ -1,5 +1,5 @@
 // v6.8.8.3 Gate 0 (G0.2): the sleep pass spends what it has to. Ty's night reproduced (five passes, three draftable turns, a
-// private cloud whose drafts differ every call, 15 calls before), the stable candidate key, the quiet pass, the nightly
+// private cloud whose drafts differ every call, 15 calls a night then), the stable candidate key, the quiet pass, the nightly
 // draft cap, turns whose intent cannot be judged, the watchdog, Undo's dismissals and what the dry run reports.
 // Journal-shaped fixtures, a stub private cloud and a stub typed decision. No model, no network. $0.
 import test from 'node:test';
@@ -8,7 +8,8 @@ import { mkdtempSync, readFileSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMemoryStore } from './memory.mjs';
-import { createSleepService } from './sleep.mjs';
+import { createSleepService, PCC_CALLS_PER_NIGHT } from './sleep.mjs';
+import { VARIATION_INSTRUCTIONS } from './sleepDream.mjs';
 import { mineFriction, candidateKey, triedBefore, watchdog, replayCanJudge, intentKnown, lessonLine, LESSONS_PER_NIGHT } from './sleepLearn.mjs';
 
 // A stand-in for the router's instructions (test input, never sent to a model).
@@ -16,6 +17,14 @@ const BASE_RULES = 'ROUTER';
 const HOUR = 3_600_000;
 const START = new Date(2026, 10, 25, 2).getTime();
 const reasked = { reaskedWithin30s: true };
+// v6.8.8.3 Gate E5: a lesson the replay accepts is asked three other ways per source turn (the private cloud writes them, else Apple on
+// device through VARIATION_SCHEMA). These fakes write three plain rewordings.
+const rewordings = (t) => [`so, ${t}`, `${t}, quickly`, `tell me: ${t}`];
+const isVariationsAsk = (messages) => messages[0]?.content?.startsWith(VARIATION_INSTRUCTIONS.slice(0, 30));
+const variationsReply = (messages) => JSON.stringify({ variations: rewordings(String(messages[1].content).match(/^The message: (.*)\n/)?.[1] ?? '') });
+const withVariations = (fn) => async (prompt, ins, schema, sig) => schema?.name === 'Variations'
+  ? { values: Object.fromEntries(rewordings(prompt.replace(/^The message: /, '')).map((v, i) => [`v${i + 1}`, v])) }
+  : fn(prompt, ins, schema, sig);
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
 
 /** One turn record. `intent` undefined = the record carries no intent. Every reply differs (no repeated-own-line). */
@@ -42,7 +51,7 @@ const rejecting = async () => ({ values: { intent: 'chat', needs_fresh_informati
 function pccCycling({ reply = null, appleState = 'below-limit' } = {}) {
   const calls = [], drafts = [{ field: 'needs_fresh_information', value: true }, { field: 'intent', value: 'web' }, { field: 'continues_topic', value: true }, { field: 'intent', value: 'writing' }];
   return { calls, ready: () => true, quota: async () => ({ appleState }),
-    chat: async ({ messages }) => { calls.push(messages); return { text: reply ? reply(calls.length) : JSON.stringify(drafts[(calls.length - 1) % drafts.length]), receipt: { ok: true, totalMs: 3 } }; } };
+    chat: async ({ messages }) => { calls.push(messages); return { text: isVariationsAsk(messages) ? variationsReply(messages) : reply ? reply(calls.length) : JSON.stringify(drafts[(calls.length - 1) % drafts.length]), receipt: { ok: true, totalMs: 3 } }; } };
 }
 
 function world({ pcc = pccCycling(), decideFn = rejecting, rules = [] } = {}) {
@@ -124,16 +133,16 @@ test('a failed draft (malformed reply, no field) is not drafted again; a later t
 });
 
 test('a draft a replay kept and one it rejected are both remembered: neither turn is drafted again', async () => {
-  const helpfulFor = async (prompt, ins) => ({ values: { intent: 'chat', needs_fresh_information: /yes do that 1/.test(prompt) && ins.includes('Example: "yes do that 1"') } });
+  const helpfulFor = withVariations(async (prompt, ins) => ({ values: { intent: 'chat', needs_fresh_information: /yes do that 1/.test(prompt) && ins.includes('Example: "yes do that 1"') } }));
   const pcc = pccCycling({ reply: () => '{"field":"needs_fresh_information","value":true}' });
   const w = world({ pcc, decideFn: helpfulFor });
   w.turns.push(...draftPair(1, START - 3 * HOUR), ...draftPair(2, START - 2 * HOUR));
   await w.svc.run({ scheduled: false });
-  assert.equal(pcc.calls.length, 2);
+  assert.equal(pcc.calls.length, 3, 'two drafts, and the variations of the one lesson the replay kept (the rejected one is never asked for them)');
   assert.equal(w.svc.status().lessons.count, 1, 'one kept (its own prompt changed), one rejected');
   w.advance(4 * HOUR); w.turns.push(calm(1, w.now() - 100));
   await w.svc.run({ scheduled: false });
-  assert.equal(pcc.calls.length, 2);
+  assert.equal(pcc.calls.length, 3);
   assert.ok(journalOf(w).filter((r) => r.type === 'done' && /^draft-/.test(r.stepId)).every((r) => /^draft\|/.test(r.candidateKey)));
   const lc = w.svc.changeList().find((c) => c.kind === 'decision-lesson');
   assert.match(lc.candidateKey, /^lesson\|/);
@@ -334,7 +343,7 @@ test('watchdog: a turn with no recorded intent does not count toward a change wh
 
 /* ─────────────── Undo ─────────────── */
 test('owner Undo of a learned lesson dismisses both its id and its key; a pin\'s too', async () => {
-  const helpful = async (prompt, ins) => ({ values: { intent: 'chat', needs_fresh_information: prompt === 'who won the match' && ins.includes(lessonLine({ text: 'who won the match', fields: { needs_fresh_information: true } })) } });
+  const helpful = withVariations(async (prompt, ins) => ({ values: { intent: 'chat', needs_fresh_information: prompt.includes('who won the match') && ins.includes(lessonLine({ text: 'who won the match', fields: { needs_fresh_information: true } })) } }));
   const w = world({ pcc: null, decideFn: helpful });
   w.turns.push(lessonTurn(1, START - 2 * HOUR, 'who won the match'));
   await w.svc.run({ scheduled: false });
@@ -372,7 +381,7 @@ test('dryRun reports the intent counts, quiet, unjudgeable, draftsLeft and draft
     // unjudgeable: a lesson signal on a refused turn with no intent
     turn('unj', START - 4 * HOUR, undefined, { prompt: 'what is the news', outcome: reasked, route: { refusal: true, needsFreshInformation: true } }));
   const before = await w.svc.dryRun();
-  assert.deepEqual(before.turns.week.intent, { missing: 4, unknown: 1, missingLate: 2, missingByTier: { 'apple-model': 3, qwen: 1 } });
+  assert.deepEqual(before.turns.week.intent, { missing: 4, unknown: 1, missingLate: 2, missingByTier: { 'apple-model': 3, qwen: 1 }, unknownByTier: { 'apple-model': 1 }, unknownBySignal: {} });
   assert.equal(before.candidates.quiet, false); assert.equal(before.candidates.unjudgeable, 1);
   assert.equal(before.candidates.draftsUsed, 0); assert.equal(before.candidates.draftsLeft, 3);
   assert.equal(before.privateCloud.used, 0);
@@ -383,7 +392,7 @@ test('dryRun reports the intent counts, quiet, unjudgeable, draftsLeft and draft
   const b = await w.svc.dryRun();
   assert.equal(b.candidates.quiet, true, 'no turn since the pass that mined');
   assert.equal(b.candidates.draftsUsed, 1); assert.equal(b.candidates.draftsLeft, 2);
-  assert.equal(b.privateCloud.used, 1); assert.equal(b.privateCloud.callsLeft, 14);
+  assert.equal(b.privateCloud.used, 1); assert.equal(b.privateCloud.callsLeft, PCC_CALLS_PER_NIGHT - 1);
   assert.equal(b.passes.length, 1); assert.equal(b.passes[0].pccCalls, 1);
   assert.equal(pcc.calls.length, 1);
   assert.ok(!JSON.stringify(b).includes(SECRET));

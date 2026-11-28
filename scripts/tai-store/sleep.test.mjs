@@ -350,11 +350,11 @@ test('D1/S3: an interruption during a private-cloud step: finished steps are not
   assert.equal(rowsOf(w).filter((r) => r.type === 'finished').length, 1);
 });
 
-test('S3: the cap of 15 private-cloud calls per night holds across passes (counted from the journal)', async () => {
+test('S3: the cap of 40 private-cloud calls per night holds across passes (counted from the journal)', async () => {
   const pcc = pccWith(() => '{"merged": "' + MERGED + '"}');
   const w = worldP({ decide: SAME, pcc });
   const { appendFileSync } = await import('node:fs');
-  appendFileSync(join(w.dir, 'journal.jsonl'), Array.from({ length: 15 }, () => JSON.stringify({ type: 'pcc', passId: 'x', at: w.now() - 1000, what: 'merge', ok: true })).join('\n') + '\n');
+  appendFileSync(join(w.dir, 'journal.jsonl'), Array.from({ length: 40 }, () => JSON.stringify({ type: 'pcc', passId: 'x', at: w.now() - 1000, what: 'merge', ok: true })).join('\n') + '\n');
   const { keep } = dupes(w);
   await w.svc.run();
   assert.equal(pcc.calls.length, 0); assert.equal(w.store.get(keep.id).text, LOGIC_A);

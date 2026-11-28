@@ -39,7 +39,7 @@ function turnsFixture() {
   add('chat', { route: { lateDecision: true } });                                                              // late-decision
   add('chat', { outcome: { reaskedWithin30s: true } });                                                        // re-asked
   add('chat', { outcome: { ownerCorrection: true } });                                                         // corrected
-  add('chat', { outcome: { cutOff: true } });                                                                  // cut-off
+  add('chat', { outcome: { cutOff: true, cutOffFacts: { echo: 'keep', playing: true }, endedBy: 'barge-in' } });             // cut-off (v6.8.8.3 E3.2: Ty barged in on audible playback, echo not dropped)
   add('chat', { route: { needsFreshInformation: true } });                                                     // fresh-without-lookup
   add('calendar', {});                                                                                         // calendar-without-read
   rs.push(turn('offer', t + 50_000, 'chat', { sessionId: 'so', route: { offer: { kind: 'lookup' } } }));
@@ -94,7 +94,7 @@ function worstBody() {
     memories: { live: 12, retired: 3, liveByTier: { core: 2, known: 6, noticed: 4 }, liveBySource: { owner: 5, 'tai-learned': 2, imported: 1 }, liveByKind: map('kind', 6), retiredBySource: { owner: 1 }, text: PLANTED },
     turns: { day: { n: 20, withRoute: 20, withMemoryIds: 3, withMemoryIdsNonEmpty: 2, deepTurns: 4, deepWithMemory: 1, byMode: map('mode', 8) },
       week: { n: 90, withRoute: 90, withMemoryIds: 30, withMemoryIdsNonEmpty: 20, deepTurns: 25, deepWithMemory: 10, byMode: map('mode', 8), byTier: map('tier', 5), byAnsweredBy: map('by', 6), byDeepBrain: map('deep', 3),
-        intent: { missing: 7, unknown: 2, missingLate: 3, missingByTier: map('tier', 4) } } },
+        intent: { missing: 7, unknown: 2, missingLate: 3, missingByTier: map('tier', 4), unknownByTier: map('tier', 2), unknownBySignal: map('sig', 3) } } },
     friction: { signals: Object.fromEntries(SIGNALS.map((s, i) => [s, i + 1])), seen: { 'repeated-own-line': 2, 'tool-missed-files': 1 }, remedies: { a: PLANTED }, signalsNewOnly: [PLANTED], known: [PLANTED],
       newRecords: 10, oldRecords: 80, newSignals: Object.fromEntries(SIGNALS.map((s, i) => [s, i])), oldSignals: Object.fromEntries(SIGNALS.map((s, i) => [s, i + 2])) },
     consolidation: { steps: map('step', 10) },
@@ -128,7 +128,7 @@ function leaves(o, path = []) {
 const get = (o, p) => p.reduce((x, k) => x?.[k], o);
 /** The metric a body leaf is expected under, written here from the metric naming rule (prefix + PascalCase key), not taken from the library. */
 const MAPS = [['memories.liveByTier', 'liveTier'], ['memories.liveBySource', 'liveSource'], ['memories.liveByKind', 'liveKind'], ['memories.retiredBySource', 'retiredSource'],
-  ['turns.week.byMode', 'weekMode'], ['turns.week.byTier', 'weekTier'], ['turns.week.byAnsweredBy', 'weekBy'], ['turns.week.byDeepBrain', 'weekDeep'], ['turns.week.intent.missingByTier', 'weekNoIntentTier'],
+  ['turns.week.byMode', 'weekMode'], ['turns.week.byTier', 'weekTier'], ['turns.week.byAnsweredBy', 'weekBy'], ['turns.week.byDeepBrain', 'weekDeep'], ['turns.week.intent.missingByTier', 'weekNoIntentTier'], ['turns.week.intent.unknownByTier', 'weekUnknownTier'], ['turns.week.intent.unknownBySignal', 'weekUnknownSignal'],
   ['friction.signals', 'friction'], ['friction.seen', 'seen'], ['friction.newSignals', 'newSig'], ['friction.oldSignals', 'oldSig'],
   ['consolidation.steps', 'step'], ['candidates.byKind', 'cand'], ['candidates.skipped', 'skipped']];
 const SCALARS = { 'memories.live': 'memoriesLive', 'memories.retired': 'memoriesRetired', 'turns.week.intent.missing': 'weekIntentMissing', 'turns.week.intent.unknown': 'weekIntentUnknown', 'turns.week.intent.missingLate': 'weekIntentMissingLate',
