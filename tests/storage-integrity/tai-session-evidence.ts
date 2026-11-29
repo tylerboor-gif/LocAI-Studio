@@ -109,7 +109,7 @@ await provesAsync({ claim: ['v6851.session_evidence'], id: 'v6851.e.evidence_sur
   assert.equal(saved.evidence?.voice.status, 'ATTRIBUTION UNKNOWN'); assert.equal(saved.rawAudioPersisted, false);
   const json = JSON.parse(taiTranscriptJson(saved)); assert.equal(json.record.evidence.consent.actions.length, 2); assert.match(json.evidence, /ATTRIBUTION UNKNOWN/);
   const md = taiTranscriptMarkdown(saved);
-  for (const want of [/## What happened \/ Diagnostics/, /session\.stopped · owner pressed Stop/, /interruption\.detected · user-speech/, /LocAI Voice counters\*\* — ATTRIBUTION UNKNOWN · window-scoped/, /Wake: wakes 2 · reject\.no-wake-word 5/, /Active 1a2b3c4d \(saved\)/, /1 look\(s\): answered 1/, /r1 \(qwen\) · cut off by barge-in/, /\*\*Withheld\*\*/]) assert.match(md, want);
+  for (const want of [/## What happened \/ Diagnostics/, /session\.stopped · owner pressed Stop/, /interruption\.detected · user-speech/, /LocAI Voice counters\*\* — ATTRIBUTION UNKNOWN · window-scoped/, /Wake: wakes 2 · reject\.no-wake-word 5/, /Active 1a2b3c4d \(saved\)/, /1 look\(s\): answered 1/, /r1 · cut off by barge-in/, /\*\*Withheld\*\*/]) assert.match(md, want);
   assert.doesNotMatch(md + JSON.stringify(json), /data:image|PRIVATE|SECRET-HANDLE/, 'no pixels, telemetry text or handles');
   const current = await recorder.current(saved.session);
   assert.equal(current.evidence?.complete, true, 'exporting the current conversation collects evidence too');

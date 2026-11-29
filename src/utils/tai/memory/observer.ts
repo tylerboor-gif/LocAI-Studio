@@ -58,6 +58,8 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
   const d: MemoryObserverDeps = typeof learnOrDeps === 'function' ? { learn: learnOrDeps } : learnOrDeps;
   const learn = d.learn ?? learnFromTurn, used = d.used ?? memoryUsed, correct = d.correct ?? memoryCorrect, ended = d.ended ?? memorySessionEnded, active = d.active ?? memorySessionActive, handover = d.handover ?? (() => scheduleHandoverNote());
   const seen = new Set<string>(), sent = new Set<string>();
+  /** v6.8.8.4 A3: turns of his joined into the turn before them (user.joined): their words are learned with that turn. */
+  const joinedAway = new Set<string>();
   /** Memories the last reply used, waiting for the owner's next turn. */
   let pending: { ids: string[]; target: string | null } | null = null;
   /** G3 (b): the session as of the latest event (a capped turn's lesson reads its text from here once the join window ends). */
@@ -98,15 +100,17 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
          conversation typed (origin/turnOrigin.ts; it has no spoken path of its own), so they are handled the same.
          Scripted runs (the speed check types through the composer) stay skipped by the launcher's windows: TAI's own put,
          reinforcement, and now a correction (sessionStartedAt) from a scripted conversation are refused there. */
+      if (e.type === 'user.joined') { joinedAway.add(e.turnId); if (joinedAway.size > 200) joinedAway.delete(joinedAway.values().next().value!); return; }
       if ((e.type !== 'user.final' && e.type !== 'user.typed') || seen.has(e.turnId)) return;
       seen.add(e.turnId); if (seen.size > 500) seen.delete(seen.values().next().value!);
       if (e.type === 'user.final') {
         const turnId = e.turnId;
         setTimeout(() => {
+          if (joinedAway.has(turnId)) return;   // joined into the turn before it (user.joined): learned there
           const now = latest?.turns.find(t => t.id === turnId);
-          if (now?.role !== 'user') return;   // joined into the turn before it (user.joined): learned there
-          if (now.transcriptionReceipt?.voiceTiming?.unsure) return;
-          heard(turnId, now.text, latest ?? s);
+          const turn = now?.role === 'user' ? now : null;
+          if ((turn?.transcriptionReceipt?.voiceTiming ?? e.voiceTiming)?.unsure) return;
+          heard(turnId, turn?.text ?? e.text, latest ?? s);
         }, SPOKEN_TURN_SETTLE_MS);
         return;
       }

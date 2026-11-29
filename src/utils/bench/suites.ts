@@ -362,6 +362,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6884-host-waits.ts',        // v6.8.8.4 Gate A P4: waiting and save on an unsettled turn are a hold, deeper and qwen are ignored, a resumed hold is recorded on the route
   'tests/live-session/v6884-turn-memory.ts',       // v6.8.8.4 Gate A: user.joined leaves the session, memory waits SPOKEN_TURN_SETTLE_MS, learns the whole sentence, never an unsure turn
   'tests/live-session/v6884-turn-native.ts',       // v6.8.8.4 Gate A native (Swift sim): voiced input defers the close, quiet-mic fallback, the 6 s ceiling, ack is not a reply, a reopened turn carries the whole sentence, LocAI Voice settles a provisional close
+  'tests/live-session/v6884-gate-b-truth.ts',      // v6.8.8.4 Gate B: memory never learns an unsure turn (unsureOf, endedTurns), no seat recorded names no brain (whoLabel, the export's label), factsMs reaches the turn record
+  'tests/mounted-ui/v6884-gate-b-commands.tsx',    // v6.8.8.4 Gate B (6): the rail's commands are one line and a Commands pill opening a popover; picking fills the composer
+  'tests/mounted-ui/v6884-gate-b-preview.tsx',     // v6.8.8.4 Gate B (5): the transcript preview is the top of the Mini composer's stack, never placed from the orb
   'tests/live-session/v6882-verify-fixes.ts',      // v6.8.8.2 verification fixes R1–R7 (looks with Qwen stopped, Ask TIA, camera reader, offer answers, late join, bridge)
   'tests/live-session/v6882-gate-d-learn.ts',      // v6.8.8.2 Gate D (D4–D7) page side: recall and note fit, lessons in the decision, deep pin, learned-change wording
   'tests/live-session/v6882-gate-e-ask.ts',        // v6.8.8.2 Gate E (E2–E4) ask side: router v6 save, what's waiting opens the popover and says the label, Save this (typed read, governed dispatch, never "Saved" unless it ran), conversation as Markdown

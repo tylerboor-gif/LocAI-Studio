@@ -768,3 +768,21 @@ LocAI Voice now decides when a turn has closed; the page's `PROVISIONAL_SETTLE_C
 | `tests/live-session/v6884-turn-memory.ts` | **New** | `user.joined` reducer; `SPOKEN_TURN_SETTLE_MS`; unsure turns not learned. Change-impact. |
 | `tests/live-session/v6884-turn-native.ts` | **New** | LocAI Voice's turn engine TT1 to TT6 (Swift simulation; in `REQUIRES_SWIFT_TESTS`). Change-impact. |
 | `scripts/turn-trial.test.mjs` | **New** | The Smart Turn trial: pure functions, on/off, installer with a fake fetch, the Swift recorder (skipped without swiftc). Change-impact (script test, `node --test`). |
+
+## v6.8.8.4 Gate B (rule 19): tests pinned to the orb-side preview bubble, the retry limit, the old private-cloud words and the "Qwen" default, retired or rewritten
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/live-session/v6884-gate-b-truth.ts` | Keep (new), change-impact | Memory never learns a turn the voice layer was unsure of; a deep turn with no seat recorded names no brain; the export prints the brain's name; `factsMs` reaches the turn record. |
+| `tests/mounted-ui/v6884-gate-b-commands.tsx` | Keep (new), change-impact | The rail's commands block is one line and a Commands pill; the popover lists every command, picking fills the composer, Refresh calls the model's refresh. |
+| `tests/mounted-ui/v6884-gate-b-preview.tsx` | Keep (new), change-impact | In Mini, the transcript preview is inside the composer stack (`[data-tai-whisper]`), never a `.tai-bubble`; not shown while the composer is open; pressing it opens the conversation. |
+| `scripts/tai-store/noticer-unsure.test.mjs` | Keep (new), change-impact | The four unsure drops and near-duplicates, their `dropped<Key>` metrics, and the session-ended route keeping only a valid `unsure`. |
+| `tests/mounted-ui/v6882-gate-e-delivery.tsx` | Rewrite | `v6882.e2.the_bubble_takes_the_side…` retired → `v6884.b5.the_drawer_takes…` (miniPlacement returns pill and drawer); the bubble block of `v6882.e1` → "no bubble". |
+| `tests/mounted-ui/v6882-ui-notes.tsx` | Rewrite | `v6882.u4.the_bubble_opens…` retired → `v6884.b5.the_preview_in_the_composer_stack_opens_the_conversation_and_fades`; the theme-token case now covers the preview. |
+| `scripts/tai-store/sleepPractice.test.mjs` | Rewrite | `RETRY_LIMIT` and `too-many-retries` retired; passed = completed; a passed-with-picks run is learned from; `no-fewer-picks`. |
+| `scripts/tai-native/practice.test.mjs` | Rewrite | Picks counted by outcome; a single valid candidate is taken without the model; the twin cases "pick not on the page" and "wrong lot's row button" now use decoy controls; the old `PICKS_FAIL` twin case → all four renaming seeds pass. |
+| `tests/mounted-ui/v6883-gate-b.tsx`, `tests/live-session/v6882-gate-a.ts`, `tests/live-session/v6883-gate-e.ts`, `scripts/locai-pcc-service.test.mjs` | Rewrite | One wording for Apple's state (plenty left, running low, used up); three buckets for the day's calls; the plain sentence for unlearned limits; the start-up line gone once fm serve answers. |
+| `tests/live-session/v6882-gate-f.ts`, `tests/live-session/v6883-gate-c.ts`, `tests/storage-integrity/tai-session-evidence.ts` | Rewrite | No seat recorded → no brain named (`deepBrainOf({})` is null; Qwen only for a Qwen-only session). |
+| `tests/live-session/v6883-corrective-g4.ts`, `scripts/tai-store/feels-fast.test.mjs` | Rewrite (added cases) | `factsMs` on the decision and the route; the turns CSV carries `route.decideMs` and `route.factsMs`. |
+| `scripts/tai-store/gate-e-memory.test.mjs`, `tests/storage-integrity/v6873-memory-tiers.ts` | Rewrite (fixtures) | Near-identical "I own N guitars" fixtures collapse under the session near-duplicate rule; they now use distinct sentences. |
+

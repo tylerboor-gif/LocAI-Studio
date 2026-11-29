@@ -61,7 +61,7 @@ export async function practiceOnce({ b, playbook, seed, scenario, choose = null 
 export const PROPOSE_INSTRUCTIONS = 'You improve a practice playbook for a made-up parking website. Steps name controls by label. Given the step that went wrong and the names of the controls that step saw on the page, answer with JSON only: {"step": <step number>, "label": "<one of the names listed for that step, exactly>"} to add that name as another label for the step, or {"step": 0} when no listed name is the control the step means.';
 export function proposeMessages(trace, playbook) {
   const lines = trace.filter((t) => t.found !== 'label' && t.step > 0).slice(0, 6)
-    .map((t) => `Step ${t.step} (${t.intent}) wanted "${t.wanted}" on the ${t.page} page; ${t.found === 'chosen' ? `the model chose "${t.chosen}"` : 'nothing matched'}. Controls of that kind on the page: ${(t.names ?? []).map((n) => `"${n}"`).join(', ') || 'none'}.`);
+    .map((t) => `Step ${t.step} (${t.intent}) wanted "${t.wanted}" on the ${t.page} page; ${t.found === 'chosen' ? `the model chose "${t.chosen}"` : t.found === 'single' ? `the page's only such control, "${t.chosen}", was taken` : 'nothing matched'}. Controls of that kind on the page: ${(t.names ?? []).map((n) => `"${n}"`).join(', ') || 'none'}.`);
   const steps = playbook.steps.map((s, i) => `${i + 1}. ${s.intent} (${s.target.role} "${s.target.label ?? s.target.labelKey}"${s.target.labels?.length ? `, also ${s.target.labels.map((l) => `"${l}"`).join(', ')}` : ''})`);
   return [{ role: 'system', content: PROPOSE_INSTRUCTIONS }, { role: 'user', content: `The playbook:\n${steps.join('\n')}\n\nWhat happened:\n${lines.join('\n')}` }];
 }
