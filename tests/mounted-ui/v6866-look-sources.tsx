@@ -6,6 +6,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { deskSeeAllowed, setDeskSeeAllowed } from '../../src/utils/tai/senses/deskSense';
 import { LookSourcesSettings, deskOrderWords } from '../../src/components/LookSourcesSettings';
 import { lookPreferredTarget, setLookPreferredTarget } from '../../src/utils/tai/senses/lookDirect';
 import { __setCameraListerForTests, cameraListState, refreshCameraList } from '../../src/utils/tai/senses/cameraList';
@@ -39,7 +40,14 @@ await provesAsync({ claim: undefined as never, id: 'v6866.look_sources.picker_li
   await act(async () => root.render(<LookSourcesSettings />)); await settle();
   const card = host.querySelector('[data-look-sources]')!;
   assert.ok(card.classList.contains('ui-surface'), 'a shared Surface');
-  assert.equal(card.querySelectorAll('.ui-setting-row').length, 3, 'three SettingRows: desk look, other looks, display');
+  assert.equal(card.querySelectorAll('.ui-setting-row').length, 4, 'four SettingRows: desk look, other looks, display, and the desk switch (v6.8.8.3 Gate C D8: its one home)');
+  // v6.8.8.3 Gate C (D8): the desk switch has one home, here; it is the existing desk setting, never a copy.
+  const deskSwitch = () => card.querySelector('[data-look-source-row="desk-see"] [role="switch"]') as HTMLButtonElement;
+  setDeskSeeAllowed(true); await act(async () => { await settle(); });
+  assert.equal(deskSwitch().getAttribute('aria-checked'), 'true', 'follows the existing setting');
+  await act(async () => { deskSwitch().click(); }); await settle();
+  assert.equal(deskSeeAllowed(), false, 'saved in the existing desk setting'); assert.equal(deskSwitch().getAttribute('aria-checked'), 'false');
+  setDeskSeeAllowed(true);
   assert.match(card.querySelector('[data-look-camera-count]')!.textContent!, /3 cameras connected: FaceTime HD Camera, Logitech C960, Desk View \(iPhone\)/);
   const desk = card.querySelector('[data-look-source-select="desk"]')!;
   assert.equal(desk.querySelector('select, input[type="checkbox"]'), null, 'the shared Select, not a native one');

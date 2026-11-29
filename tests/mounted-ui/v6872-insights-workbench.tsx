@@ -104,8 +104,12 @@ await provesAsync({ ...C, id: 'v6872.g4.workbench.routing_decision_as_fields', s
     const fields = q(m.host, '[data-wb-route]')!; assert.equal(q(fields, '[data-wb-route-valid]')!.getAttribute('data-wb-route-valid'), 'valid');
     assert.match(fields.textContent ?? '', /What it thinks you want/); assert.match(fields.textContent ?? '', /weather/); assert.match(fields.textContent ?? '', /Needs today's information/);
     assert.equal(q(m.host, '[data-wb-text]'), null, 'never a raw JSON answer');
-    assert.match(text(m.host, '[data-wb-raw="apple"]'), /needs_fresh_information/, 'raw output is behind a Disclosure');
-    assert.ok(q(m.host, '[data-wb-raw="apple"] .ui-disclosure-button'));
+    // v6.8.8.3 G2b: the raw output is behind a pill's popover (mounted only while open), not a Disclosure.
+    assert.ok(q(m.host, '[data-wb-raw="apple"] .ui-detail-pill'));
+    assert.equal(q(document as unknown as Element, '.ui-detail-popover'), null, 'raw output is not mounted until asked');
+    await click(q(m.host, '[data-wb-raw="apple"] .ui-detail-pill'));
+    assert.match(text(document as unknown as Element, '.ui-detail-popover'), /needs_fresh_information/, 'raw output is in the popover');
+    await click(q(document as unknown as Element, '.ui-detail-popover button[aria-label="Close"]'));
     setWorkbenchRunnersForTests({ apple: runner('apple', { text: '', values: { intent: 'sing' }, valid: false, problems: ['intent "sing" is not a choice'], totalMs: 500 }) });
     await click(q(m.host, '[data-wb-ask-one]'));
     assert.equal(q(m.host, '[data-wb-route-valid]')!.getAttribute('data-wb-route-valid'), 'not-valid'); assert.match(text(m.host, '[data-wb-route]'), /Not a valid decision/);

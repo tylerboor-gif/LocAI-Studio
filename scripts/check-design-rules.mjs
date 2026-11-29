@@ -3,6 +3,7 @@
 // Fails on, outside src/components/ui/ (the shared building blocks):
 //   · a raw checkbox for a setting       — `type="checkbox"` in a .tsx file   (use <Toggle>)
 //   · a native select                     — `<select` in a .tsx file            (use <Select>)
+//   · on TIA's pages (v6.8.8.3 Gate C): any raw checkbox, native select or opaque card at all (no allowlist)
 //   · a new ad-hoc card style             — a CSS class whose name contains "card" that is not already defined, or an
 //                                           inline style with both boxShadow and borderRadius     (use <Surface>)
 // Code written before this rule is grandfathered in scripts/design-rules-allowlist.json, per file and per count. The
@@ -47,13 +48,46 @@ export function cardClasses(css) {
   return out;
 }
 
+/* ── v6.8.8.3 Gate C: TIA's pages are held to zero, with no allowlist ────────────────────────────────────────────────
+   On her pages a raw checkbox, a native <select> or an opaque card fails, whatever the allowlist says. Her pages are the
+   files below (her components, her tab's pages, Check-up, the Desk Lab, This Mac). "Opaque card" = one of the card
+   classes her pages used before the blocks, on an element that does not also take the shared glass through
+   78-ui-blocks.css (every one of them does today, so the class may stay; a new such class may not appear). */
+export const TIA_FILES = [/^src\/components\/Tai[A-Z][^/]*\.tsx$/, /^src\/components\/tai\//, /^src\/components\/insights\//, /^src\/components\/desklab\//,
+  /^src\/pages\/(TestLab|TiaCheckup)\.tsx$/, /^src\/components\/(TestLabShell|TestLabGreeting|TiaQuotaChip|DeskLab|NativeCapabilitiesLab|LookSourcesSettings|CalendarPreviewCard|HandsWindowInspection|NativeHandsRehearsal|SleepHealth|PccQuotaLine|PrivateCloudToday|RoutingLab|ModelSawPanel|CapabilitySwitch)\.tsx$/];
+export const isTiaFile = (f) => TIA_FILES.some(re => re.test(f));
+/** The card classes her pages carried before the blocks; 78-ui-blocks.css gives each the shared glass. Any other class with "card" in its name on her pages is a new opaque card. */
+export const TIA_GLASS_CARDS = new Set(['ttune-card', 'ttune-card-head', 'ttune-diag-card', 'taui-minutes-card', 'taui-model-card', 'toolcard', 'toolcard-actions', 'toolcard-btn', 'tai-toolcard', 'tai-toolcard-q', 'tai-toolcard-actions', 'tai-toolcard-chip', 'tai-toolcard-field', 'tai-toolcard-label', 'tai-toolcard-note', 'tai-diag-cards']);
+export function tiaViolations(root = ROOT) {
+  const out = [];
+  for (const abs of walk(join(root, 'src'), '.tsx')) {
+    // `walk` gives paths relative to the repository; under another root (a test's folder) they are made relative to it.
+    const f = root === ROOT ? abs : relative(root, join(ROOT, abs)).replace(/\\/g, '/');
+    if (!isTiaFile(f)) continue;
+    const src = stripComments(readFileSync(join(root, f), 'utf8'));
+    const c = count(src, CHECKBOX), s = count(src, SELECT), i = inlineCards(src);
+    if (c) out.push(`${f}: ${c} raw checkbox on TIA's pages (use <Toggle>)`);
+    if (s) out.push(`${f}: ${s} native <select> on TIA's pages (use <Segmented> or <Select>)`);
+    if (i) out.push(`${f}: ${i} inline card style on TIA's pages (use <Surface>)`);
+    for (const m of src.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) for (const cls of (m[1] ?? m[2] ?? '').split(/[\s${}?:'"]+/)) if (/card/i.test(cls) && /^[a-z][\w-]*$/.test(cls) && !TIA_GLASS_CARDS.has(cls) && !cls.startsWith('ui-')) out.push(`${f}: opaque card class .${cls} on TIA's pages (use <Surface>)`);
+  }
+  return out;
+}
+
+/* ── v6.8.8.3 corrective G2: no caret folds on TIA's pages (docs/DESIGN_RULES.md) ─────────────────────────────────────
+   Detail opens on demand in a popover, an inspector or a tab. A <Disclosure> or <details> on her pages is counted per file;
+   the count may only shrink (the allowlist's `tiaFolds`). Raw diagnostics behind an explicit "Diagnostics" view are the one
+   exception: a fold whose title or summary says "Diagnostics" is not counted. */
+export const FOLD = /<(?:Disclosure|details)\b/g;
+export const DIAGNOSTIC_FOLD = /<Disclosure\b[^>]*\btitle=(?:"[^"]*Diagnostic|\{[^}]*Diagnostic)|<details\b[^>]*>\s*<summary[^>]*>[^<]*Diagnostic/g;
+export const tiaFolds = (src) => Math.max(0, count(src, FOLD) - count(src, DIAGNOSTIC_FOLD));
 export function scan(root = ROOT) {
-  const files = { checkbox: {}, select: {}, inlineCard: {} };
+  const files = { checkbox: {}, select: {}, inlineCard: {}, tiaFolds: {} };
   for (const f of walk(join(root, 'src'), '.tsx')) {
     if (f.startsWith(UI_DIR)) continue;
     const src = stripComments(readFileSync(join(root, f), 'utf8'));
-    const c = count(src, CHECKBOX), s = count(src, SELECT), i = inlineCards(src);
-    if (c) files.checkbox[f] = c; if (s) files.select[f] = s; if (i) files.inlineCard[f] = i;
+    const c = count(src, CHECKBOX), s = count(src, SELECT), i = inlineCards(src), d = isTiaFile(f) ? tiaFolds(src) : 0;
+    if (c) files.checkbox[f] = c; if (s) files.select[f] = s; if (i) files.inlineCard[f] = i; if (d) files.tiaFolds[f] = d;
   }
   const classes = new Set();
   for (const f of walk(join(root, 'src'), '.css')) { if (f === BLOCKS_CSS) continue; for (const c of cardClasses(readFileSync(join(root, f), 'utf8'))) classes.add(c); }
@@ -62,8 +96,8 @@ export function scan(root = ROOT) {
 
 export function check(current, allowed) {
   const problems = [], shrinkable = [];
-  for (const kind of ['checkbox', 'select', 'inlineCard']) {
-    const what = { checkbox: 'raw checkbox (use <Toggle>)', select: 'native <select> (use <Select>)', inlineCard: 'inline card style (use <Surface>)' }[kind];
+  for (const kind of ['checkbox', 'select', 'inlineCard', 'tiaFolds']) {
+    const what = { checkbox: 'raw checkbox (use <Toggle>)', select: 'native <select> (use <Select>)', inlineCard: 'inline card style (use <Surface>)', tiaFolds: 'caret fold on TIA\'s pages (open detail in a popover, inspector or tab)' }[kind];
     for (const [f, n] of Object.entries(current[kind])) {
       const a = allowed[kind]?.[f] ?? 0;
       if (n > a) problems.push(`${f}: ${n} ${what}${a ? ` (allowed ${a} from before v6.8.6.4)` : ''}`);
@@ -79,8 +113,8 @@ export function check(current, allowed) {
 
 /** The allowlist rewritten down to what exists now (never up). */
 export function shrink(current, allowed) {
-  const out = { note: allowed.note, checkbox: {}, select: {}, inlineCard: {}, cardClasses: [] };
-  for (const kind of ['checkbox', 'select', 'inlineCard']) for (const [f, a] of Object.entries(allowed[kind] ?? {})) { const n = Math.min(a, current[kind][f] ?? 0); if (n) out[kind][f] = n; }
+  const out = { note: allowed.note, checkbox: {}, select: {}, inlineCard: {}, tiaFolds: {}, cardClasses: [] };
+  for (const kind of ['checkbox', 'select', 'inlineCard', 'tiaFolds']) for (const [f, a] of Object.entries(allowed[kind] ?? {})) { const n = Math.min(a, current[kind][f] ?? 0); if (n) out[kind][f] = n; }
   out.cardClasses = (allowed.cardClasses ?? []).filter(c => current.cardClasses.includes(c));
   return out;
 }
@@ -93,6 +127,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     console.log('design-rules allowlist shrunk to today’s counts (never raised).');
   }
   const { problems, shrinkable } = check(current, process.argv.includes('--update') ? shrink(current, allowed) : allowed);
+  problems.push(...tiaViolations());
   if (shrinkable.length) console.log(`NOTE ${shrinkable.length} grandfathered item(s) are gone; run \`node scripts/check-design-rules.mjs --update\` to shrink the allowlist.`);
   if (problems.length) {
     console.error(`Design rules (docs/DESIGN_RULES.md): ${problems.length} violation(s) outside ${UI_DIR}:`);

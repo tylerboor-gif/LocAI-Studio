@@ -265,19 +265,25 @@ await provesAsync({ ...C, id: 'v68711.activity_read_step_resolves', evidence: ['
       inputs: 'text', verification: { spec: 'notes.read · text-match', channel: 'independent' }, duplicateKey: null, undo: null, evidence: null, money: null, globalLedgerRefs: [] });
     await act(async () => root.render(<TaiActivityLedger />)); await settle(100);
     const chip = (id: string) => el.querySelector(`[data-tai-activity-entry="${id}"] [data-tai-activity-outcome]`)?.textContent;
-    assert.equal(chip(opened!), 'Verified', 'a Read step with LocAI\'s own frame resolves at once');
-    assert.notEqual(chip(opened!), 'Checking…');
-    await act(async () => (el.querySelector(`[data-tai-activity-entry="${opened}"] .tai-activity-summary`) as HTMLButtonElement).click());
-    assert.match(el.querySelector(`[data-tai-activity-detail="${opened}"]`)!.textContent!, /LocAI captured the page itself \(frame frame-00aa11bb22cc33dd\)/, 'the reason names LocAI\'s frame, not TAI\'s words');
+    // v6.8.8.3 Gate C: a read that ran carries no outcome chip at all (neither Checking… nor Verified); the record itself still resolved at once.
+    assert.equal(chip(opened!), undefined, 'a Read step shows no outcome chip');
+    // v6.8.8.3 corrective G2: a row opens the inspector; the full detail is the Receipt popover.
+    const receiptOf = async (id: string) => {
+      await act(async () => (el.querySelector(`[data-tai-activity-entry="${id}"] .tai-activity-summary`) as HTMLButtonElement).click());
+      await act(async () => (el.querySelector('[data-tai-activity-receipt]') as HTMLButtonElement).click());
+      return el.querySelector(`[data-tai-activity-detail="${id}"]`)!.textContent!;
+    };
+    const closeReceipt = () => act(async () => (el.querySelector('[data-tai-activity-receipt-popover] button[aria-label="Close"]') as HTMLButtonElement).click());
+    const readDetail = await receiptOf(opened!); await closeReceipt();
+    assert.match(readDetail, /evidence frame-00aa11bb22cc33dd/, 'the detail still names LocAI\'s own frame as the evidence'); assert.doesNotMatch(readDetail, /Unverified · no verifier/);
     assert.equal(chip(waiting.id), 'Checking…', 'a fresh check is still Checking…');
     // Two minutes later with nothing written, it is no longer "Checking…".
     Date.now = () => realNow() + 2 * 60_000 + 1000;
     await activityAppend({ id: 'act-nudge', capabilityId: 'shortcut:x', title: 'x', method: 'shortcut', effect: 'spend', status: 'refused', reason: 'r', why: { turnId: null, sessionId: null, paraphrase: 'x', requestedBy: 'owner-intent' }, where: { app: 'senses', shortcut: 'x', module: 'shortcuts' }, approval: null, inputs: '', verification: { spec: null, channel: null }, duplicateKey: null, undo: null, evidence: null, money: null, globalLedgerRefs: [] });
     await settle(100);
     assert.equal(chip(waiting.id), 'Uncertain · check it', 'no outcome stays Checking… past the deadline');
-    await act(async () => (el.querySelector(`[data-tai-activity-entry="${waiting.id}"] .tai-activity-summary`) as HTMLButtonElement).click());
-    assert.match(el.querySelector(`[data-tai-activity-detail="${waiting.id}"]`)!.textContent!, /No outcome was recorded within two minutes\./);
-    assert.equal(chip(opened!), 'Verified');
+    assert.match(await receiptOf(waiting.id), /no outcome was recorded within two minutes\./); await closeReceipt();
+    assert.equal(chip(opened!), undefined, 'and still none after the deadline: a read is never Uncertain');
   } finally { Date.now = realNow; await act(async () => root.unmount()); setActivityTransportForTests(null); services.shutdown(); await services.tai?.native.shutdown(); await new Promise<void>(r => server.close(() => r())); }
 });
 

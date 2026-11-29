@@ -61,10 +61,10 @@ setFixtureTransports(true);saveTaiTransportPreference('fixture');
 for(let i=0;i<3;i++){let session=newTaiSession({sessionId:`ui-conversation-${i}`,mode:'text',at:now-i*1000});session=reduceTaiSession(session,{type:'user.typed',turnId:`fixture-user-${i}`,text:['Review my automation settings','Plan the afternoon','Inspect voice readiness'][i],at:now-i*1000,epoch:0});await saveTaiTranscript(session);}
 await idbPutStrict('test-lab:experiments:v1' ,JSON.stringify([{id:'tai-companion',status:'experiment',note:'',updatedAt:0}]));
 localStorage.setItem('test-lab:view:v1',new URLSearchParams(location.search).get('view')||'tai-voice');
-function QualificationShell(){const [rail,setRail]=useState<HTMLElement|null>(null);return <TipsSlotProvider activePage="hub-test-lab"><div className="app-shell" data-ui="studio" data-page="hub-test-lab" data-workspace="fill" data-rail="on">
-<header className="topbar" style={{gridColumn:'1/-1'}}>LocAI Studio · production Test Lab / synthetic launcher facts</header>
-<aside className="sidebar" aria-label="Workspace navigation"><strong>LocAI</strong><p>Test Lab</p><p>Source qualification</p></aside>
-<main className="main-content"><StudioPageHeader space="LocAI" page="Test Lab"/><div data-page-mount="hub-test-lab" aria-hidden="false"><TestLab active hostedTai settingsRailEl={rail} onNavigate={async()=>{}}/></div></main>
+function QualificationShell(){const [rail,setRail]=useState<HTMLElement|null>(null);return <TipsSlotProvider activePage="tia-companion"><div className="app-shell" data-ui="studio" data-page="hub-test-lab" data-workspace="fill" data-rail="on">
+<header className="topbar" style={{gridColumn:'1/-1'}}>LocAI Studio · production TIA pages / synthetic launcher facts</header>
+<aside className="sidebar" aria-label="Workspace navigation"><strong>LocAI</strong><p>TIA</p><p>Source qualification</p></aside>
+<main className="main-content"><StudioPageHeader space="LocAI" page="Test Lab"/><div data-page-mount="tia" aria-hidden="false"><TestLab active hostedTai settingsRailEl={rail} onNavigate={async()=>{}}/></div></main>
 <aside ref={setRail} className="acceptance-inspector" data-tai-avoid aria-label="Right inspector" style={{padding:18,borderLeft:'1px solid var(--border)'}}><h3>TAI session</h3><p>Synthetic launcher data. No hardware or provider access.</p></aside>
-<TaiAppHost route="hub-test-lab" space="hub" companion={{webgl:false}} onNavigate={async()=>{}}/></div></TipsSlotProvider>;}
+<TaiAppHost route="tia-companion" space="hub" companion={{webgl:false}} onNavigate={async()=>{}}/></div></TipsSlotProvider>;}
 createRoot(document.getElementById('root')!).render(<QualificationShell/>);

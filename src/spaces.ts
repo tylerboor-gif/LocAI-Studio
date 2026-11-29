@@ -137,7 +137,7 @@ export const SPACES: Record<SpaceId, SpaceConfig> = {
        Forge and unComfy keep their generate landings deliberately: they have
        no chat, and their first useful screen really is txt2img. */
     landing: 'gpt-chat',
-    home: 'gpt-home',
+    home: 'gpt-chat',
     editPage: 'gpt-edit',
     hasRail: true,
     showsHistoryRail: true,
@@ -157,7 +157,7 @@ export const SPACES: Record<SpaceId, SpaceConfig> = {
        Forge and unComfy keep their generate landings deliberately: they have
        no chat, and their first useful screen really is txt2img. */
     landing: 'gemini-chat',
-    home: 'gemini-home',
+    home: 'gemini-chat',
     editPage: 'gemini-edit',
     hasRail: true,
     showsHistoryRail: true,
@@ -177,7 +177,7 @@ export const SPACES: Record<SpaceId, SpaceConfig> = {
        Forge and unComfy keep their generate landings deliberately: they have
        no chat, and their first useful screen really is txt2img. */
     landing: 'kimi-chat',
-    home: 'kimi-home',
+    home: 'kimi-chat',
     editPage: null,
     // Kimi produces no generations. The rail would be either empty or full of
     // other providers' work, and neither is worth the width on a space whose

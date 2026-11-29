@@ -4,7 +4,7 @@
 // one again (LocAI restarted before it finished; nothing re-runs by itself) or dismiss it. Reads the page's one queue;
 // starts nothing by itself. Built from the shared blocks.
 import { useEffect, useSyncExternalStore } from 'react';
-import { Button, ButtonRow, Disclosure, Surface, SurfaceHead } from './ui';
+import { Button, ButtonRow, DetailPill, Surface, SurfaceHead } from './ui';
 import { canRerun, dismissJob, loadOpenJobs, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import type { Job, JobQueue, JobState } from '../utils/tai/jobs/queue';
 import { hubRowActions } from '../utils/tai/controls/seam';   // v6.8.7.5 Gate 8: a Hub job TIA started is also a row here
@@ -44,9 +44,10 @@ const endedQuietly = (j: Job) => !j.hub && ENDED.includes(j.state) && (!!j.inTur
 /** Whether a job still shows on TAI › Today › What TIA is working on. Pure. */
 export const onToday = (j: Job) => !endedHubRow(j) && !cancelledByTy(j) && !gotIt(j) && !endedQuietly(j);
 
-export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue; /** Activity history: every job, the ones that left Today too */ history?: boolean }) {
+export function TaiJobs({ queue = taiJobs, history = false, hideEmpty = false }: { queue?: JobQueue; /** Activity history: every job, the ones that left Today too */ history?: boolean; /** v6.8.8.3 corrective G2: Activity shows the panel only when there is a job */ hideEmpty?: boolean }) {
   const all = useJobs(queue), jobs = boardOrder(history ? all : all.filter(onToday));
   useEffect(() => { if (queue === taiJobs) void loadOpenJobs(); }, [queue]);   // the jobs a restart interrupted, read when the board is shown
+  if (hideEmpty && !jobs.length) return null;
   return <Surface className="tai-jobs" aria-labelledby="tai-jobs-h" data-tai-jobs>
     <SurfaceHead id="tai-jobs-h" title="What TIA is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />
     {!jobs.length ? <p className="ui-list-meta" data-tai-jobs-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
@@ -55,9 +56,11 @@ export function TaiJobs({ queue = taiJobs, history = false }: { queue?: JobQueue
             <div className="ui-list-title">{j.title}</div>
             <div className="ui-list-meta">{JOB_STATE_WORD[j.state]}{j.progress ? ` · ${j.progress}` : ''} · {JOB_ORIGIN_WORD[j.origin]}{j.heavy ? ' · heavy' : ''} · {when(j.endedAt ?? j.startedAt ?? j.createdAt)}</div>
             {j.state === 'failed' && j.error ? <div className="ui-list-meta">{j.error}</div> : null}
-            {j.state === 'done' && j.result && !j.inTurn && !j.hub ? <Disclosure title="What she found" lazy defaultOpen={!j.seen}><p>{j.result}</p></Disclosure> : null}
+            {/* G2b: no caret folds on TIA's pages. A result he has not seen shows; a seen one opens from its pill. */}
+            {j.state === 'done' && j.result && !j.inTurn && !j.hub ? (j.seen ? <DetailPill title="What she found"><p>{j.result}</p></DetailPill> : <div className="tai-job-result"><strong>What she found</strong><p>{j.result}</p></div>) : null}
             {/* Gate 8 — a Hub job's result card: the crew's own summary. "Done" is only ever the Hub saying it was accepted. */}
-            {j.hub && j.result ? <Disclosure title={j.state === 'done' ? 'The result (accepted)' : 'The result (waiting for your decision)'} lazy defaultOpen={!j.seen} data-tai-job-hub-result><p>{j.result}</p></Disclosure> : null}
+            {j.hub && j.result ? (j.seen ? <DetailPill title={j.state === 'done' ? 'The result (accepted)' : 'The result (waiting for your decision)'} data-tai-job-hub-result><p>{j.result}</p></DetailPill>
+              : <div className="tai-job-result" data-tai-job-hub-result><strong>{j.state === 'done' ? 'The result (accepted)' : 'The result (waiting for your decision)'}</strong><p>{j.result}</p></div>) : null}
           </div>
           <ButtonRow>
             {/* Gate 8 — a Hub job: the link to it in the Hub, and the Hub's own Stop. The row is a view; the Hub keeps the job. */}

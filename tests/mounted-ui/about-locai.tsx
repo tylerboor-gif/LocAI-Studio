@@ -41,7 +41,7 @@ await provesAsync({claim:['governor.preferences','plan.35.14'],id:'v680.about.lo
 provesStatic({claim:'navigation.retired_forge_uncomfy',id:'v680.retirement.safe_saved_routes',sourceRef:'global/topbar/Home membership and preserved local adapters/data paths'},()=>{
  assert.ok(GLOBAL_DESTINATIONS.every(d=>!['forge','comfy'].includes(d.id)));assert.ok(!SPACE_ORDER.some(s=>s==='forge'||s==='comfy'));assert.equal(SPACES.forge.retired,true);assert.equal(SPACES.comfy.retired,true);
  for(const space of ['forge','comfy'])assert.deepEqual(canonicalNavigation({space,page:`${space}-txt2img`}),{space:'hub',page:'retired-local'});
- for(const path of ['src/pages/ComfyImage.tsx','src/pages/ForgeImage.tsx'])assert.ok(existsSync(path),path);
+ assert.ok(existsSync('src/pages/ComfyImage.tsx'));for(const path of ['src/pages/ForgeImage.tsx','src/utils/forge.ts'])assert.ok(!existsSync(path),path);
 });
 provesStatic({claim:'ux.v68_light_dark_shared_primitives',id:'v680.about.shared_composition',sourceRef:'About App utility order, scope tokens and responsive stylesheet (owner aesthetics pending)'},()=>{
  const app=readFileSync('src/App.tsx','utf8'),css=readFileSync('src/styles/50-v680-about.css','utf8');assert.ok(app.indexOf('locai-pill about-utility')>0&&app.indexOf('locai-pill about-utility')<app.indexOf('⛨ {archiveStale'));assert.ok(app.indexOf('⛨ {archiveStale')<app.indexOf('onClick={handleLogout}'));assert.match(css,/\.about-utility span\{display:none\}/);assert.match(css,/var\(--text\)/);assert.match(css,/max-width:650px/);assert.match(app,/onOpenAbout=\{\(\)=>navigate\('about-locai'\)\}/);

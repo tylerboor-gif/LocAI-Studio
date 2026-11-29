@@ -18,7 +18,7 @@ import { TRANSCRIPT_RETENTION_DAYS, loadTranscript, type ScribeSegment } from '.
 import { clockLabel, fmtDuration, minutesMarkdown, type MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { exportMinutesMarkdown, exportTranscriptMarkdown, transcriptMarkdown, loadMinutes, minutesTranscriptStatus, moveMinutes, notesReadiness, sendMinutesToNotes, transcriptLinkText, useMinutesRecords, type MinutesRecord } from '../utils/tai/scribe/minutesDelivery';
 import { NOTES_SHORTCUT } from '../utils/tai/senses/shortcuts';
-import { SettingRow, Toggle } from './ui';
+import { DetailPill, SettingRow, Toggle } from './ui';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const elapsedLabel = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`; };
@@ -100,10 +100,10 @@ export function ScribePreview({ onClose, segments: injected, title = 'Live trans
 
 /* ── the minutes card ── */
 function Section({ title, items, empty, render }: { title: string; items: unknown[]; empty: string; render?: (x: never, i: number) => ReactNode }) {
-  return <details className="taui-minutes-section" open={items.length > 0 && items.length <= 6}>
-    <summary>{title} <span className="tai-chip is-passive">{items.length || 'None'}</span></summary>
+  return <section className="taui-minutes-section">
+    <h4 className="taui-minutes-section-head">{title} <span className="tai-chip is-passive">{items.length || 'None'}</span></h4>
     {items.length ? <ul>{items.map((x, i) => <li key={i}>{render ? render(x as never, i) : String(x)}</li>)}</ul> : <p className="tai-fine">{empty}</p>}
-  </details>;
+  </section>;
 }
 export function MinutesCard({ record, minutes: injected, onOpen }: { record: MinutesRecord; minutes?: MeetingMinutes | null; onOpen?: (m: MeetingMinutes) => void }) {
   const [m, setM] = useState<MeetingMinutes | null>(injected ?? null);
@@ -159,11 +159,11 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
           <button type="button" className="locai-pill" onClick={() => void navigator.clipboard.writeText(transcriptMarkdown(m, full)).then(() => setNote('Transcript copied.'), () => setNote('Copy failed; use Export transcript .md.'))}>Copy transcript</button></div>
         <p className="tai-fine">{transcript}</p></div>}
       {note && <p className="tai-fine" role="status">{note}</p>}
-      <details className="taui-minutes-provenance"><summary>Provenance</summary>
+      <DetailPill title="Provenance" className="taui-minutes-provenance">
         <p className="tai-fine">Written by {m.provenance.brains.join(', then ') || 'no model'} · Apple Cloud polish: {m.provenance.cloudPolish}{m.provenance.ungrounded.who || m.provenance.ungrounded.when ? ` · removed ${m.provenance.ungrounded.who} unsaid owner(s), ${m.provenance.ungrounded.when} unsaid date(s)` : ''}.</p>
         {m.provenance.notes.map((n, i) => <p key={i} className="tai-fine">{n}</p>)}
         {m.gaps.length > 0 && <p className="tai-fine">Gaps: {m.gaps.map(g => `${clockLabel(g.start)}–${clockLabel(g.end)} ${g.note.toLowerCase()}`).join('; ')}.</p>}
-      </details>
+      </DetailPill>
     </article>
   );
 }

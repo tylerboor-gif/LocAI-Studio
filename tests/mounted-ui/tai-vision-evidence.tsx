@@ -79,8 +79,8 @@ const until = async (test: () => boolean, label: string) => { for (let i = 0; i 
 await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v6851.vision_states'], id: 'v6851.c.one_camera_look_inspected_confirmed_answered_and_graded', evidence: ['production-mount', 'production-callsite'], sourceRef: 'TestLab → TaiCompanion stage → TaiVisionEvidence (captureLook → showCapture → confirmLook) → controller.say → local text adapter → Qwen responder; horizon visionStage; Acceptance store' }, async () => {
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
   const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
-  const root = createRoot(host); let isActive = true;
-  const page = () => <><BannerSlot /><TestLab active={isActive} settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>;
+  const root = createRoot(host); let isActive = true; let view: string | undefined;   // v6.8.8.3 Gate B: the app's route (TIA's sidebar) gives TestLab its view
+  const page = () => <><BannerSlot /><TestLab view={view} active={isActive} settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>;
   try {
     await act(async () => root.render(page())); await settle();
     const entry = host.querySelector('[data-tai-vision]')!;
@@ -109,6 +109,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await click(document.querySelector('[data-tai-session="stop"]'), 'stop the rehearsal'); await settle(120);
 
     // Local Qwen text: "TAI, visual analysis" → "Screen or camera?" (nothing selected or captured) → "camera" → the pane.
+    await act(async () => { (rail.querySelector('[data-tai-card-pick="qwen"]') as HTMLElement).click(); }); await settle(40);   // v6.8.8.3 G2b: Qwen's speech pills show only once its card is chosen
     await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-text"]') as HTMLElement).click(); }); await settle(120);
     await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
     await click(document.querySelector('[data-tai-session="start"]'));
@@ -157,14 +158,14 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
 
     // The manual pane survives as diagnostics, never on the mainstage. Grid modernization (2026-11-17, Ty's answer 3):
     // v6.8.7.2 D9 retired TAI Diagnostics; the pane is under TAI Tuning › What TAI can do › Vision (a lazy fold).
-    await click(document.querySelector('[data-page-header-nav="test-lab"] [data-tl-experiment="tai-capabilities"]'), 'What TAI can do');
+    view = 'tai-native'; await act(async () => root.render(page())); await settle(80);   // v6.8.8.3 Gate C (D8): the Vision fold moved from Abilities to This Mac
     await until(() => !!document.querySelector('[data-tai-vision-preferences] .ui-disclosure-button'), 'the Vision fold');
     await click(document.querySelector('[data-tai-vision-preferences] .ui-disclosure-button'), 'open Vision');
     await until(() => !!document.querySelector('[data-tai-vision-preferences] [data-tai-vision-diagnostics] button'), 'diagnostics entry');
     // v6.8.6.6 — the look sources moved to Native capabilities › Where TAI looks (tests/mounted-ui/v6866-look-sources.tsx);
     // Diagnostics keeps a read-only line pointing there.
     const prefs = document.querySelector('[data-tai-look-preferred-sources]')!;
-    assert.match(prefs.textContent!, /desk look Desk View only · camera ask each time .*Native capabilities › Where TIA looks/);
+    assert.match(prefs.textContent!, /desk look Desk View only · camera ask each time .*TIA › This Mac › Where TIA looks/);
     assert.equal(prefs.querySelector('button, [role="listbox"], select'), null, 'read-only');
     assert.equal(lookPreferredTarget('camera'), null);
     await click(byText(document.querySelector('[data-tai-vision-diagnostics]')!, /Open manual Look diagnostics/));
@@ -191,7 +192,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     // Stop owns selection and a pending capture, not just an already visible preview.
     await click(byText(fold, /^Window \/ display$/));
     await click(byText(fold, /Choose window or display/));
-    assert.match(fold.querySelector('select[aria-label="Window or display"]')?.textContent ?? '', /LocAI window/);
+    assert.match(fold.querySelector('button[aria-haspopup="listbox"][aria-label^="Window or display: "]')?.getAttribute('aria-label') ?? '', /LocAI window/);   // v6.8.8.3 Gate C: the shared Select, not a native <select>
     assert.equal(lookState().phase, 'selecting');
     await click(document.querySelector('[data-tai-session="stop"]'));
     assert.equal(lookState().source, null); assert.equal(horizon.state.visionKind, null, 'Stop releases an uncompleted screen selection');

@@ -20,10 +20,11 @@ async function call(svc, method, path, body) {
 }
 const PCC_SKILLS = ['carries-conversation', 'picks-up-where-left-off', 'web-faithfulness', 'fast-lane-quality', 'context', 'guardrail-false-refusals'];
 
-test('the default run is Apple and Qwen only; pcc is asked for by name and gets exactly six skills', () => {
+test('the default run is Apple, the router and the private cloud (no Qwen); pcc gets exactly six skills', () => {
   assert.ok(SUBJECTS.includes('pcc'));
   const skills = loadSkills();
-  assert.ok(!planRun(skills, { size: 'quick' }).some(s => s.subject === 'pcc'));
+  const dflt = planRun(skills, { size: 'quick' });
+  assert.ok(dflt.some(s => s.subject === 'pcc') && dflt.some(s => s.subject === 'apple') && !dflt.some(s => s.subject === 'qwen'));
   const steps = planRun(skills, { subjects: ['pcc'], size: 'quick' });
   assert.ok(steps.every(s => s.subject === 'pcc'));
   assert.deepEqual(steps.map(s => s.skillId).sort(), [...PCC_SKILLS].sort());
@@ -37,10 +38,12 @@ test('the private cloud runs under Qwen\'s instructions label, like Qwen', () =>
   assert.equal(instructionsFor({ skillId: 'context', subject: 'pcc' }, null), 'stand-in');
 });
 
-test('the service refuses a non-quick pcc run, lists its cost, and runs a quick one on the fixture engine', async () => {
+test('the service asks pcc the quick set even when full is chosen, lists its cost, and runs a quick one on the fixture engine', async () => {
   const svc = createEvalsService({ engine: 'fixture' });
-  const refused = await call(svc, 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'full' });
-  assert.equal(refused.code, 422); assert.equal(refused.body.code, 'pcc-quick-only');
+  const full = await call(svc, 'POST', '/tai/evals/run', { subjects: ['pcc'], size: 'full' });
+  assert.equal(full.code, 202, 'a full run naming pcc is no longer refused');
+  await svc.wait();
+  assert.equal((await call(svc, 'GET', `/tai/evals/progress?runId=${full.body.runId}`)).body.state, 'done');
   const list = await call(svc, 'GET', '/tai/evals/list');
   assert.ok(list.body.privateCloud.calls > 0);
   assert.equal(list.body.privateCloud.skills.length, 6);

@@ -151,14 +151,50 @@ test('ci-quick-lane: the timed-out wait comes from the full output, past the cap
 });
 
 // Grid modernization (2026-11-17, Ty's answer 6a): the sandbox plans the quick lane against the push's "before".
-test('quick lane base: a known push "before" is used; zeros, unknown commits, junk and no variable keep origin/main', async () => {
+// v6.8.8.3 corrective G5: the branch's last green run (an ancestor of HEAD) comes first.
+test('quick lane base: green (ancestor of HEAD) first, then the push before, then origin/main (null); junk refused', async () => {
   const { quickLaneBase } = await import('./probes/ci-quick-lane.mjs');
   const { spawnSync } = await import('node:child_process');
-  const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: KIT_ROOT, encoding: 'utf8' }).stdout.trim();
-  assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: head }, KIT_ROOT), head);
-  assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: '0'.repeat(40) }, KIT_ROOT), null, 'first push of a branch');
-  assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: 'f'.repeat(40) }, KIT_ROOT), null, 'not in this checkout (a force push)');
-  assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: 'main; rm -rf /' }, KIT_ROOT), null);
+  const git = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }).stdout.trim();
+  const head = git(KIT_ROOT, 'rev-parse', 'HEAD'), parent = git(KIT_ROOT, 'rev-parse', 'HEAD~1');
+  assert.deepEqual(quickLaneBase({ LOCAI_QUICK_BASE: head }, KIT_ROOT), { sha: head, from: 'before' });
+  assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: parent, LOCAI_QUICK_BASE: head }, KIT_ROOT), { sha: parent, from: 'green' }, 'green wins over the before');
+  assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: parent }, KIT_ROOT), { sha: parent, from: 'green' }, 'green alone');
+  assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: ` ${head}\n`, LOCAI_QUICK_BASE: parent }, KIT_ROOT), { sha: head, from: 'green' }, 'trimmed');
+  for (const bad of ['0'.repeat(40), 'f'.repeat(40), 'abc123', parent.toUpperCase(), 'main; rm -rf /', '$(touch /tmp/x)', `${parent}; id`, '--help', '']) {
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: bad, LOCAI_QUICK_BASE: head }, KIT_ROOT), { sha: head, from: 'before' }, `bad green ${JSON.stringify(bad)} falls back to the before`);
+    assert.equal(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: bad }, KIT_ROOT), null, `bad green alone ${JSON.stringify(bad)}`);
+    assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: bad }, KIT_ROOT), null, `bad before ${JSON.stringify(bad)}`);
+  }
+  assert.equal(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: '0'.repeat(40), LOCAI_QUICK_BASE: '0'.repeat(40) }, KIT_ROOT), null, 'first push of a branch');
   assert.equal(quickLaneBase({}, KIT_ROOT), null);
+  // A green commit in the checkout but not an ancestor of HEAD (a sibling branch): the before is used. Throwaway repo.
+  const dir = mkdtempSync(join(tmpdir(), 'locai-base-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'main'); git(dir, 'commit', '-q', '--allow-empty', '-m', 'a');
+    const a = git(dir, 'rev-parse', 'HEAD');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'b');
+    git(dir, 'checkout', '-q', '-b', 'side', a); git(dir, 'commit', '-q', '--allow-empty', '-m', 'c'); const c = git(dir, 'rev-parse', 'HEAD');
+    git(dir, 'checkout', '-q', 'main');   // HEAD = b; c is not its ancestor
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: c, LOCAI_QUICK_BASE: a }, dir), { sha: a, from: 'before' }, 'not an ancestor of HEAD');
+    assert.equal(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: c }, dir), null, 'not an ancestor, no before');
+    assert.deepEqual(quickLaneBase({ LOCAI_QUICK_GREEN_BASE: a, LOCAI_QUICK_BASE: c }, dir), { sha: a, from: 'green' });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('ci-quick-lane metrics: baseLastGreen and slow1Ms..slow20Ms (slowest first, numbers only) survive the receipt', async () => {
+  const { summarize } = await import('./probes/ci-quick-lane.mjs');
+  const rows = Array.from({ length: 25 }, (_, i) => ({ file: `tests/t${i}.ts`, status: 'PASS', ms: (i * 37) % 101 + 1 })).concat([{ file: 'tests/noms.ts', status: 'PASS' }, { file: 'tests/nan.ts', status: 'PASS', ms: 'x' }]);
+  const s = summarize({ verdict: 'PASS', rows });
+  assert.equal(s.metrics.files, 27);
+  // run() adds these on top of summarize(); mirror its rule.
+  const metrics = { ...s.metrics, ms: 1234, baseLastGreen: 1 };
+  rows.filter(x => Number.isFinite(x.ms)).sort((a, b) => b.ms - a.ms).slice(0, 20).forEach((x, i) => { metrics[`slow${i + 1}Ms`] = x.ms; });
+  const slow = Array.from({ length: 20 }, (_, i) => metrics[`slow${i + 1}Ms`]);
+  assert.ok(!('slow21Ms' in metrics));
+  assert.deepEqual(slow, rows.map(r => r.ms).filter(Number.isFinite).sort((a, b) => b - a).slice(0, 20), 'slowest first');
+  assert.ok(Object.values(metrics).every(Number.isFinite) && Object.keys(metrics).length <= 64);
+  const r = receiptOf([{ id: 'ci-quick-lane', status: 'pass', code: 'OK', metrics }]);
+  assert.deepEqual(r.results[0].metrics, metrics, 'the receipt keeps every metric');
+  assert.deepEqual(receiptShapeProblems(r), []);
+});

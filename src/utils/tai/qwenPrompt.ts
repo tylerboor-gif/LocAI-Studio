@@ -2,6 +2,7 @@
 // The stable layers a TAI turn sends as its one system message (qwenResponder.ts sends them; the warm-up primes them), and
 // the check-up comparison of the old and new layouts. Import-light: the owner's probe bundles it in node with plain esbuild
 // (persona.ts qwenCheckupInstructions loads it lazily), so nothing here may pull a browser-only or Vite-only module.
+import { learnedNow } from './telemetry/client';
 import { personaFor, splitCapabilityFacts, PERSONA_PART_LIMIT, PERSONA_PARTS } from './persona';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest, CapabilityFact } from './contracts';
@@ -12,12 +13,13 @@ import type { CapabilitySnapshot } from './capabilities/resolve';
 import { legacyQwenSystem, LEGACY_STYLE, LEGACY_DEFAULT_STYLE, LEGACY_PERSONALITY } from './legacyQwenPrompt';
 import { getOverride } from '../instructions/store';
 
-export interface QwenPromptInputs { brain?: BrainManifest; behaviorText?: string; capabilityFacts?: readonly CapabilityFact[]; handoverNote?: string; systemPrompt?: string }
+export interface QwenPromptInputs { brain?: BrainManifest; behaviorText?: string; capabilityFacts?: readonly CapabilityFact[]; handoverNote?: string; systemPrompt?: string; /** E6: overrides the learned habits (tests, the check-up). */ habits?: string }
 /** The system message's two stable layers exactly as a turn sends them (a fixed `systemPrompt`, e.g. the Governor
  *  contract, is sent as it is: no persona, no note). */
 export function qwenSystemLayers(i: QwenPromptInputs): { fixed: string; slow: string; text: string } {
   if (i.systemPrompt !== undefined) return { fixed: i.systemPrompt, slow: '', text: i.systemPrompt };
-  const p = personaFor(i.brain ?? BRAIN_MANIFESTS.qwen, i.behaviorText, splitCapabilityFacts(i.capabilityFacts ?? []).fixed, i.handoverNote);
+  // v6.8.8.3 Gate E6: the deep seat's proven working habits (a SLOW layer after Ty's style), as of the last rules read.
+  const p = personaFor(i.brain ?? BRAIN_MANIFESTS.qwen, i.behaviorText, splitCapabilityFacts(i.capabilityFacts ?? []).fixed, i.handoverNote, i.habits ?? learnedNow().habits?.deep ?? undefined);
   return { fixed: p.fixed, slow: p.slow, text: p.text };
 }
 /** v6.8.7.4 D2: the exact fixed + slow system prefix a TAI turn sends (what the warm-up primes). */

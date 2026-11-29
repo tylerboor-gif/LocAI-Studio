@@ -6,6 +6,7 @@ import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import TestRenderer, { act } from 'react-test-renderer';
 import { NativeCapabilitiesLab } from '../../src/components/NativeCapabilitiesLab';
+import { peekRequestedTestLabView } from '../../src/utils/tai/hostBridge';
 import { CalendarPreviewCard } from '../../src/components/CalendarPreviewCard';
 import { TaiImageDrop } from '../../src/components/tai/TaiImageDrop';
 import { setNativeTransportForTests, nativeConsent } from '../../src/utils/tai/nativeClient';
@@ -35,7 +36,7 @@ try {
     const after = calls; await settle(300); assert.equal(calls, after, 'no polling after the first read');
     // v6.8.6.4 rewrite: one card per sense; the order is presentation (calendar moved first in v6.8.6.3; Gate 5 redesigns this page).
     // v6.8.6.4 Gate 5 rewrite: cards are the shared Surface, so count rendered elements only (not the component too).
-    assert.deepEqual(r.root.findAll(n => typeof n.type === 'string' && n.props['data-capability']).map(n => n.props['data-capability']).sort(), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight', 'apple-model', 'pcc-serve'].sort());   // v6.8.8.2 Gate A: the fm serve card
+    assert.deepEqual(r.root.findAll(n => typeof n.type === 'string' && n.props['data-capability']).map(n => n.props['data-capability']).sort(), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight'].sort());   // v6.8.8.3 Gate C (D7): the model and integration tests (Apple model, the private cloud's serve card, compose) are in Check-up › Health
     // Camera: status only, no smoke button, not available to TAI.
     assert.match(text(card('camera')), /Built, not enabled for TIA/); assert.match(text(card('camera')), /Not available to TIA/);
     assert.equal(card('camera').findAll(n => n.type === 'button' && /smoke/i.test(text(n))).length, 0);
@@ -55,9 +56,20 @@ try {
     // Vision smoke on the bundled image.
     const vs = card('vision-text').findAll(n => n.type === 'button' && text(n) === 'Run smoke')[0];
     await act(async () => { vs.props.onClick(); }); await until(() => card('vision-text').findAll(n => n.props['data-smoke-status'] === 'pass').length > 0, 'vision smoke passed');
-    // Spotlight needs folders before it can be turned on.
-    const spotOn = card('spotlight').findAll(n => n.type === 'button' && text(n) === 'Turn on for today')[0];
-    assert.equal(spotOn.props.disabled, true, 'no folders, no consent');
+    // v6.8.8.3 Gate C (D1): the folders TIA may search are chosen in Abilities; this card has no folder box and no turn-on of its own.
+    assert.equal(card('spotlight').findAll(n => typeof n.type === 'string' && (n.type === 'textarea' || n.props.id === 'ncl-folders')).length, 0, 'no second folder editor');
+    assert.equal(card('spotlight').findAll(n => n.type === 'button' && /Turn on/.test(text(n))).length, 0);
+    const open = card('spotlight').findAll(n => typeof n.type === 'string' && n.props['data-ncl-open-abilities'] !== undefined)[0];
+    assert.ok(open, 'a link to Abilities instead'); assert.match(text(open), /Open Abilities/);
+    await act(async () => { open.props.onClick(); });
+    assert.equal(peekRequestedTestLabView(), 'tai-capabilities', 'the link asks for the Abilities view');
+    await act(async () => r.unmount());
+    // The model and integration tests: the same component, shown in Check-up › Health.
+    await act(async () => { r = TestRenderer.create(<NativeCapabilitiesLab only="model-tests" />); });
+    const caps = r.root.findAll(n => typeof n.type === 'string' && n.props['data-capability']).map(n => n.props['data-capability']).sort();
+    assert.deepEqual(caps, ['apple-model', 'pcc-serve'].sort());
+    assert.equal(r.root.findAll(n => typeof n.type === 'string' && n.props['data-compose-test'] !== undefined).length, 1, 'the compose test is here');
+    assert.equal(r.root.findAll(n => typeof n.type === 'string' && n.props['data-native-capabilities'] !== undefined).length, 0, 'and not the senses');
     await act(async () => r.unmount());
   });
 

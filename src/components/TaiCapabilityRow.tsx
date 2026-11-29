@@ -62,6 +62,14 @@ export function CapabilityChips({ c, on, callable = false }: { c: TaiCapability;
   </>;
 }
 
+/** v6.8.8.3 corrective G2: the one status chip on an ability's card (the reference's "Ready", "Not set up", "Mail not
+ *  open"): Cannot run when macOS has not granted access, else its readiness. What it does and how it runs are on the card. */
+export function AbilityStatus({ c }: { c: TaiCapability }) {
+  // A ready ability that a rule refuses until it is set up (the Hub before both job limits are set) says so.
+  const blocked = macBlocked(c), setup = !blocked && c.readiness === 'ready' && !standingReadOf(c.id) && c.approval.policy === 'refused';
+  return <span className="tai-chip" data-tai-ability-status={blocked ? 'refused' : setup ? 'needs-setup' : c.readiness} data-state={blocked || setup ? 'missing' : c.readiness === 'ready' ? 'ready' : c.readiness === 'unknown' ? 'unknown' : 'missing'}
+    title={blocked ? undefined : setup ? c.approval.source : c.readinessReason}>{blocked ? 'Cannot run' : setup ? 'Needs setting up' : READINESS[c.readiness]}</span>;
+}
 const when = (t?: number | null) => t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null;
 const where = (c: TaiCapability) => c.egress ?? (c.residency === 'this-mac' ? 'Nothing leaves this Mac.' : c.residency);
 /** The facts line, at the row's full width: what leaves the Mac, cost, its check afterwards, why it is not ready, and for

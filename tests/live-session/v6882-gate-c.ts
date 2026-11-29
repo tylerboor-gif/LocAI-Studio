@@ -78,6 +78,24 @@ await provesAsync({ ...C, id: 'v6882.c1.a_decision_slower_than_the_cap_leaves_ap
   assert.equal(r.lookups.length, 0, 'no lookup on a decision that never landed in time');
   await wait(250);
 });
+await provesAsync({ ...C, id: 'v6883.g0.a_decision_that_lands_after_the_cap_records_its_intent_on_the_turn', sourceRef: 'hybridBrain.respond: decisionLate → the landed decision\'s intent via onRoute (v6.8.8.3 G0.2 item 3)' }, async () => {
+  const intents = (a: { routes: Array<Record<string, any>> }) => a.routes.map((x, i) => ({ x, i })).filter(({ x }) => x.intent === 'quick-fact');
+  // after the cap: the turn is answered from the held placeholder (no intent on it), then a route event carries the late intent
+  const r = rig({ holdMs: 20, capMs: 200, decideMs: 400, values: { ...FRESH, intent: 'quick-fact' } }); await r.ready();
+  const a = await r.ask('When do the Pittsburgh Steelers play next?');
+  assert.equal(a.out, APPLE_SAID); assert.equal(a.route.decisionLate, true);
+  const held = a.routes.findIndex(x => x.decisionLate === true);
+  assert.ok(held >= 0); assert.equal(a.routes[held]!.intent, undefined, 'the held placeholder carries no intent');
+  const late = intents(a);
+  assert.equal(late.length, 1, 'the landed decision\'s intent is emitted once'); assert.ok(late[0]!.i > held, 'after the held decision');
+  assert.deepEqual(Object.keys(late[0]!.x), ['intent'], 'only the intent: nothing else of the late decision rewrites the turn');
+  assert.equal(a.route.answeredBy, 'apple'); assert.equal(r.lookups.length, 0, 'the answer already given is not redone');
+  // a decision that lands inside the cap carries its own intent: no second event
+  const inside = rig({ holdMs: 20, capMs: 200, decideMs: 80, values: { ...FRESH, intent: 'quick-fact' } }); await inside.ready();
+  const b = await inside.ask('When do the Pittsburgh Steelers play next?');
+  assert.equal(intents(b).length, 1); assert.notEqual(b.route.decisionLate, true);
+  assert.ok(Object.keys(intents(b)[0]!.x).length > 1, 'that one is the whole decision\'s facts, not a lone intent');
+});
 
 /* ── C1: today's date on every answering path ── */
 proves({ ...C, id: 'v6882.c1.every_light_and_cloud_prompt_carries_the_date_line', sourceRef: 'appleBrain.lightDateLine; cloudPrompt.buildCloudPrompt dateLine' }, () => {

@@ -37,9 +37,9 @@ await provesAsync({ claim: ["v6833.tai.grok_terms_legible", "v6831.tai.paid_cons
   // Only the long citation is folded, and its text is still in the tree.
   const src = byData("data-tai-rate-source"); assert.ok(src, "rate source disclosure"); assert.match(txt(src), /Rate source/);
   assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start without explicit consent");
-  await act(async () => byData("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(10);
+  await act(async () => byData("data-tai-consent").props.onClick()); await settle(10);
   await act(async () => byData("data-tai-cap", "5").props.onClick()); await settle(10);
-  assert.equal(byData("data-tai-consent").props.checked, false, "changing the cap clears approval");
+  assert.equal(byData("data-tai-consent").props['aria-checked'], false, "changing the cap clears approval");
   assert.match(visibleText(byData("data-tai-disclosure", "xai-realtime")), /up to 5 min · \$0\.08\/min · about \$0\.40 base/);
   assert.equal(network, 0, "nothing was sent");
   await act(async () => r.unmount());

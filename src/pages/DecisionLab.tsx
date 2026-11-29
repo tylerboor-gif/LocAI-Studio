@@ -5,10 +5,8 @@ import { AppleGovernorReadinessCard } from "../components/AppleGovernorReadiness
 import { GovernorPreferences, PolicySpendInput, PolicySwitch } from "../components/GovernorPreferences";
 import { BatchOffer } from "../components/BatchOffer";
 import React, { useEffect, useState, useSyncExternalStore, useRef } from "react";
-import { Disclosure, Segmented, Select, Toggle } from "../components/ui";
-import { TaiModelsLens } from "../components/insights/TaiModelsLens";
-import type { InsightsTabProps, ModelChoice } from "../components/insights/types";
-import { LENSES, loadLabView, saveLabView, subscribeLabView, takePendingLabView, type LabView } from "../utils/tai/insights/labNav";
+import { Disclosure, Select, Toggle } from "../components/ui";
+import { loadLabView, peekPendingLabView, saveLabView, subscribeLabView, takePendingLabView } from "../utils/tai/insights/labNav";
 import { LocalSurfaceHeader } from "../components/LocalSurfaceHeader";
 import {
   LUNA, QWEN,
@@ -1110,25 +1108,19 @@ function EvaluationDashboard({runs,evaluations,cases}:{runs:AuditionRun[];evalua
   return <section className="dl-surface"><h2>Local evaluations</h2><p>Owner judgment across retained auditions; independent of the Governor's own confidence.</p><div className="dl-evaluation-totals">{(['Good','Acceptable','Wrong','Unsafe'] as const).map(g=><div key={g}><strong>{evaluations.filter(e=>e.grade===g).length}</strong><span>{g}</span></div>)}</div><h3>Performance by decision kind</h3><div className="dl-table-scroll"><table><thead><tr><th>Kind</th><th>Graded</th><th>Owner allowed</th><th>Mean native confidence</th></tr></thead><tbody>{kinds.map(kind=>{const es=evaluations.filter(e=>(findAnswer(e)?.kind??'unknown')===kind);const cs=es.map(e=>findAnswer(e)?.confidence).filter((n):n is number=>n!=null);return <tr key={kind}><td>{kind}</td><td>{es.length}</td><td>{es.filter(e=>['Good','Acceptable'].includes(e.grade)).length}/{es.length}</td><td>{cs.length?`${Math.round(cs.reduce((n,x)=>n+x,0)/cs.length*100)}%`:'Not supplied'}</td></tr>;})}</tbody></table></div><h3>Case coverage</h3><p>{evaluations.length} graded answers across {new Set(evaluations.map(e=>e.snapshotId)).size} cases · {results.filter(r=>r.answers.some(a=>a.refused)).length} refused cases · {results.filter(r=>r.answers.some(a=>a.unsupported||a.kind==='unsupported')).length} unsupported cases</p><div className="dl-evaluation-groups">{(['source','difficulty'] as const).map(field=><section key={field}><h4>{field==='source'?'Seed / real / what-if':'Difficulty · local rubric'}</h4>{grouped(field).map(g=><p key={g.label}>{g.label} · {g.allowed}/{g.count} owner-allowed judgments</p>)}</section>)}</div><p>Audition economics · {money(known.reduce((n,r)=>n+r.usage!.usd!,0))} known · {results.length-known.length} unresolved cases · {latencies.length?`${Math.round(latencies.reduce((n,x)=>n+x,0)/latencies.length)} ms mean latency`:'Latency unknown'}</p><h3>Disagreements &amp; owner corrections</h3>{evaluations.filter(e=>e.grade==='Wrong'||e.grade==='Unsafe').map(e=><p key={`${e.runId}:${e.snapshotId}:${e.questionId}`}>{e.questionId} · {e.grade}{e.correctionCategory?` · ${e.correctionCategory}`:''} · {e.preferred==null?'No preferred answer':String(e.preferred)}{e.note?` · ${e.note}`:''}</p>)}<h3>Trend over auditions</h3>{runs.filter(r=>evaluations.some(e=>e.runId===r.id)).map(r=>{const es=evaluations.filter(e=>e.runId===r.id);return <p key={r.id}>{new Date(r.createdAt).toLocaleString()} · {r.candidate.label} · {es.filter(e=>['Good','Acceptable'].includes(e.grade)).length}/{es.length} owner-allowed decisions</p>;})}<p>Candidate comparison is future groundwork; no tournament score is claimed.</p></section>;
 }
 
-/* ── v6.8.7.2 D1 — the Decision Lab: one page, two lenses ──────────────────────
-   "TAI's models" (default) shows how the onboard models are doing; "Governor" is the audition lab, unchanged except
-   for its Routing and Apple probe tabs, which now live in TAI's models (Routing, Workbench). The last lens and tab are
-   remembered per browser; deep links from older places resolve to their new homes (labNav.ts). */
+/* ── The Decision Lab: the Governor's audition lab and its history ──────────────
+   v6.8.8.3 Gate B: "TIA's models" moved to TIA › Check-up (pages/TiaCheckup.tsx). The Governor's last tab is remembered
+   per browser; while this page shows, the saved view is the Governor's, so a reload comes back here. */
 export function DecisionLab(props: {
   active: boolean;
   apiKey: string;
   context: EvidenceContext;
   onSpend?: (usd: number) => void;
-  /** Opens a Test Lab view (Native capabilities, TAI's senses). */
+  /** Opens one of TIA's pages (This Mac, her senses). */
   onOpenTestLabView?: (view: string) => void;
 }) {
-  const [view, setView] = useState<LabView>(() => takePendingLabView() ?? loadLabView());
-  const [context, setContext] = useState<InsightsTabProps["context"]>(undefined);
-  useEffect(() => subscribeLabView(() => { const p = takePendingLabView(); if (p) { setView(p); setContext(p.prompt || p.model ? { prompt: p.prompt, model: p.model as ModelChoice | undefined } : undefined); } }), []);
-  const change = (next: LabView) => { setView(next); saveLabView(next); };
-  const lens = <Segmented label="Lens" tabs={LENSES} value={view.lens} onChange={(l) => change({ ...view, lens: l })} className="dl-lens" />;
-  if (view.lens === "governor")
-    return <GovernorLab {...props} lens={lens} initialMode={view.governorTab} onMode={(m) => change({ ...view, governorTab: m })} />;
-  return <TaiModelsLens active={props.active} lens={lens} tab={view.tab} context={context}
-    onTab={(tab, c) => { setContext(c); change({ ...view, tab }); }} />;
+  const [mode, setMode] = useState<string | undefined>(() => loadLabView().governorTab);
+  useEffect(() => subscribeLabView(() => { if (peekPendingLabView()?.lens === "governor") takePendingLabView(); }), []);
+  useEffect(() => { if (!props.active) return; if (peekPendingLabView()?.lens === "governor") takePendingLabView(); saveLabView({ ...loadLabView(), lens: "governor", ...(mode ? { governorTab: mode } : {}) }); }, [props.active, mode]);
+  return <GovernorLab {...props} lens={null} initialMode={mode} onMode={setMode} />;
 }

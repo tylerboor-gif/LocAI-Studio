@@ -4,8 +4,9 @@
 // style outside this folder. Every block takes `className` and passes `data-*` through, so tests and probes keep their
 // hooks. Accessibility is part of the contract: Toggle is a real switch, Select a real listbox, Disclosure a real
 // expanded/collapsed button.
+import { createPortal } from 'react-dom';
 import {
-  Children, useEffect, useId, useRef, useState,
+  Children, createContext, useContext, useEffect, useId, useRef, useState,
   type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 
@@ -169,7 +170,23 @@ export function PillGroup({ label, items, className, ...rest }: { label: string;
 /** Label, one line of help, and the control, on one row (stacked on narrow screens). No orphan text.
  *  v6.8.8 K2 (item 9): `chips` go on a line under the label; `helpFull` puts the help at the row's full width, under the
  *  label and the control; `children` (a row's own notes or settings) follow at the full width too. */
+/* v6.8.8.3 corrective G2 (Ty: "I should not have to turn my head from reading a toggle's description to see the toggle").
+   On TIA's pages (`SettingLayout` 'beside', provided by TIA's page frames) the control sits on the label's own line, right
+   after it, and the help gets its own line under them at the full width of the card. Elsewhere the row is unchanged. */
+export type SettingLayoutKind = 'row' | 'beside';
+const SettingLayoutContext = createContext<SettingLayoutKind>('row');
+export function SettingLayout({ kind, children }: { kind: SettingLayoutKind; children: ReactNode }) { return <SettingLayoutContext.Provider value={kind}>{children}</SettingLayoutContext.Provider>; }
 export function SettingRow({ label, help, control, htmlFor, className, chips, helpFull = false, children, ...rest }: { label: ReactNode; help?: ReactNode; control: ReactNode; htmlFor?: string; className?: string; chips?: ReactNode; helpFull?: boolean } & HTMLAttributes<HTMLDivElement>) {
+  const layout = useContext(SettingLayoutContext);
+  if (layout === 'beside') return (
+    <div className={cx('ui-setting-row', 'is-beside', className)} data-setting-layout="beside" {...rest}>
+      <div className="ui-setting-head">{htmlFor ? <label htmlFor={htmlFor} className="ui-setting-label">{label}</label> : <span className="ui-setting-label">{label}</span>}
+        <div className="ui-setting-control">{control}</div></div>
+      {Children.toArray(chips).length > 0 && <div className="ui-setting-chips">{chips}</div>}
+      {help && <p className="ui-setting-help">{help}</p>}
+      {Children.toArray(children).length > 0 && <div className="ui-setting-more">{children}</div>}
+    </div>
+  );
   return (
     <div className={cx('ui-setting-row', className)} {...rest}>
       <div className="ui-setting-text">{htmlFor ? <label htmlFor={htmlFor} className="ui-setting-label">{label}</label> : <span className="ui-setting-label">{label}</span>}
@@ -399,4 +416,116 @@ export function Segmented<T extends string>({ label, tabs, value, onChange, clas
       })}
     </div>
   );
+}
+
+/* ── v6.8.8.3 corrective G2: the blocks of TIA's content areas (docs/reference/tia-design/README.md) ────────────────────
+   A visual first (Stat, StackedBars), one row of chips with counts (ChipFilter), coloured badges only where they carry
+   news (Badge), a long collection in a scrollable popover (Popover), and compact cards in an auto-fill grid (CardGrid,
+   Card). Colour means something: `bad` red (failed), `warn` amber (needs you), `good` green (verified or on); the rest grey. */
+export type Tone = 'bad' | 'warn' | 'good' | 'neutral';
+/** A KPI card: a quiet label, a big number (coloured by its tone), one line of context and an optional action. */
+export function Stat({ label, value, unit, hint, tone = 'neutral', action, className, children, ...rest }: { label: ReactNode; value: ReactNode; unit?: ReactNode; hint?: ReactNode; tone?: Tone; action?: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cx('ui-surface', 'ui-surface--1', 'ui-stat', `is-${tone}`, className)} {...rest}>
+      <span className="ui-stat-label">{label}</span>
+      <span className="ui-stat-value">{value}{unit && <span className="ui-stat-unit">{unit}</span>}</span>
+      {hint && <span className="ui-stat-hint">{hint}</span>}
+      {children}
+      {action && <div className="ui-stat-action">{action}</div>}
+    </div>
+  );
+}
+export function StatStrip({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) { return <div className={cx('ui-stat-strip', className)} {...rest}>{children}</div>; }
+/** A segment of a stacked bar: its value and its colour key (a CSS hue named by `hue`). */
+export type BarSegment = { id: string; value: number; hue: string; label?: string };
+/** One bar, horizontal: the segments side by side in proportion. */
+export function MiniBar({ segments, label, className }: { segments: ReadonlyArray<BarSegment>; label: string; className?: string }) {
+  const total = segments.reduce((a, s) => a + s.value, 0);
+  return <span className={cx('ui-minibar', className)} role="img" aria-label={label}>{total > 0 && segments.filter(s => s.value > 0).map(s => <span key={s.id} className="ui-minibar-seg" data-hue={s.hue} style={{ flexGrow: s.value }} />)}</span>;
+}
+/** Days as vertical stacked bars; a day is a button (pick it to open it). Heights are relative to the busiest day. */
+export function StackedBars({ days, selected, onPick, label, className }: { days: ReadonlyArray<{ id: string; short: string; name: string; segments: ReadonlyArray<BarSegment> }>; selected?: string | null; onPick?: (id: string) => void; label: string; className?: string }) {
+  const max = Math.max(1, ...days.map(d => d.segments.reduce((a, s) => a + s.value, 0)));
+  return (
+    <div className={cx('ui-stackbars', className)} role="group" aria-label={label}>
+      {days.map(d => {
+        const t = d.segments.reduce((a, s) => a + s.value, 0);
+        return <button key={d.id} type="button" className={cx('ui-stackbar', selected === d.id && 'is-selected')} aria-label={`${d.name}: ${t}`} aria-pressed={selected === d.id} data-day={d.id} onClick={() => onPick?.(d.id)}>
+          <span className="ui-stackbar-col" style={{ height: `${t ? Math.round((t / max) * 100) : 0}%` }}>{d.segments.filter(s => s.value > 0).map(s => <span key={s.id} className="ui-minibar-seg" data-hue={s.hue} style={{ flexGrow: s.value }} />)}</span>
+          <span className="ui-stackbar-day">{d.short}</span>
+        </button>;
+      })}
+    </div>
+  );
+}
+/** A legend of hues (dots and words). */
+export function HueLegend({ items, label, className }: { items: ReadonlyArray<{ hue: string; label: string }>; label: string; className?: string }) {
+  return <ul className={cx('ui-hue-legend', className)} aria-label={label}>{items.map(i => <li key={i.hue}><span className="ui-dot" data-hue={i.hue} aria-hidden="true" />{i.label}</li>)}</ul>;
+}
+/** One row of filter chips with counts; the selected one is the black pill. role="radiogroup" with the shared keys. */
+export function ChipFilter<T extends string>({ label, chips, value, onChange, className }: { label: string; chips: ReadonlyArray<{ id: T; label: string; count?: number; hue?: string }>; value: T; onChange: (id: T) => void; className?: string }) {
+  const { refs, current, onKeyDown } = useRoving(chips, value, onChange);
+  return (
+    <div role="radiogroup" aria-label={label} className={cx('ui-chipfilter', className)} onKeyDown={onKeyDown}>
+      {chips.map((c, i) => <button key={c.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" aria-checked={i === current} tabIndex={i === current ? 0 : -1}
+        data-chip={c.id} className={cx('ui-chip', i === current && 'is-selected')} onClick={() => onChange(c.id)}>
+        {c.hue && <span className="ui-dot" data-hue={c.hue} aria-hidden="true" />}{c.label}{c.count != null && <span className="ui-chip-count">{c.count}</span>}
+      </button>)}
+    </div>
+  );
+}
+/** An outcome or status badge. Coloured only when it carries news (bad, warn, good); otherwise grey. */
+export function Badge({ tone = 'neutral', className, children, ...rest }: { tone?: Tone } & HTMLAttributes<HTMLSpanElement>) {
+  return <span className={cx('ui-badge', `is-${tone}`, className)} {...rest}>{children}</span>;
+}
+/** A long collection in a scrollable popover over the page (the page itself never grows). Escape or the backdrop closes it. */
+export function Popover({ title, meta, onClose, children, className, label, ...rest }: { title: ReactNode; meta?: ReactNode; onClose: () => void; label: string } & Omit<HTMLAttributes<HTMLDivElement>, 'title'>) {
+  const box = useRef<HTMLDivElement | null>(null);
+  useEffect(() => { box.current?.focus(); }, []);
+  return (
+    <div className="ui-popover-layer">
+      <div className="ui-popover-backdrop" onClick={onClose} />
+      <div ref={box} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={cx('ui-surface', 'ui-surface--1', 'ui-popover', className)}
+        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }} {...rest}>
+        <div className="ui-popover-head"><h2 className="ui-popover-title">{title}</h2>{meta && <span className="ui-popover-meta">{meta}</span>}<IconButton icon="close" label="Close" onClick={onClose} /></div>
+        <div className="ui-popover-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+/** v6.8.8.3 G2b — detail on demand without a caret (docs/DESIGN_RULES.md: no caret folds on TIA's pages). A labelled pill
+ *  that opens its content in a Popover; the content mounts only while open, so nothing is read until Ty asks. It takes a
+ *  Disclosure's props (`defaultOpen` and `lazy` have no meaning here: a fold that should start open is shown instead).
+ *  The popover is placed on the app shell, out of any glass surface (a backdrop filter would trap a fixed layer). */
+export function DetailPill({ title, hint, children, className, defaultOpen: _open, lazy: _lazy, ...rest }: { title: ReactNode; hint?: ReactNode; children: ReactNode; className?: string; defaultOpen?: boolean; lazy?: boolean } & Omit<HTMLAttributes<HTMLDivElement>, 'title'>) {
+  const [open, setOpen] = useState(false), pill = useRef<HTMLButtonElement | null>(null);
+  const label = typeof title === 'string' ? title : 'Details';
+  const close = () => { setOpen(false); pill.current?.focus(); };
+  const layer = open ? <Popover title={title} meta={hint} label={label} onClose={close} className="ui-detail-popover">{children}</Popover> : null;
+  const host = typeof document !== 'undefined' ? document.querySelector('.app-shell') ?? document.body : null;
+  return (
+    <div className={cx('ui-detail', className)} {...rest}>
+      <button ref={pill} type="button" className="ui-detail-pill" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{title}</button>
+      {hint && <span className="ui-detail-hint">{hint}</span>}
+      {layer && (host ? createPortal(layer, host) : layer)}
+    </div>
+  );
+}
+/** Compact cards in an auto-fill grid (about 300 px each); each card sizes to its content. */
+export function CardGrid({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) { return <div className={cx('ui-card-grid', className)} {...rest}>{children}</div>; }
+/** A compact card: its title line (the name, a status chip and the control, side by side), then its description on its
+ *  own line at the card's width, then any sub-choices (chips or a segmented control) and a quiet foot line. */
+export function Card({ title, status, control, description, foot, className, children, ...rest }: { title: ReactNode; status?: ReactNode; control?: ReactNode; description?: ReactNode; foot?: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'title'>) {
+  return (
+    <div className={cx('ui-surface', 'ui-surface--1', 'ui-card', className)} {...rest}>
+      <div className="ui-card-head"><span className="ui-card-title">{title}</span>{status}{control && <span className="ui-card-control">{control}</span>}</div>
+      {description && <p className="ui-card-text">{description}</p>}
+      {children}
+      {foot && <p className="ui-card-foot">{foot}</p>}
+    </div>
+  );
+}
+/** A section of a page of cards: a heading and one line saying what the group is. */
+export function CardSection({ title, help, children, className, ...rest }: { title: ReactNode; help?: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'title'>) {
+  return <section className={cx('ui-card-section', className)} {...rest}><div className="ui-card-section-head"><h3>{title}</h3>{help && <span>{help}</span>}</div><CardGrid>{children}</CardGrid></section>;
 }

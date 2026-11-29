@@ -268,6 +268,30 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_3.cut_off_counted_a
   await c.stop();
 });
 
+await provesAsync({ claim: undefined as never, id: 'v6883.g0_3.cut_off_while_her_reply_plays_records_the_facts', evidence: 'production-behavior', sourceRef: 'appleSpeechAdapter.onFinal late revision → noteTurnCutOff(facts) → turnRecorder outcome.cutOffFacts (v6.8.8.3 G0.3, g0-cutoffs)' }, async () => {
+  const c = await session(); setEarlyClose(true);
+  replyText = 'Paris is lovely and mild today.'; speakMs = 1500;
+  try {
+  push({ type: 'micStarted', at: 1_000_000 });   // the audio clock's zero, so her sound is on the clock (this harness stamps nothing itself)
+  push({ type: 'partial', turnId: 'apple-u1', text: 'What is the weather like today', cumulative: true });
+  await until(() => asked.length === 1, 'closed early and asked');
+  await until(() => replies(c)[0]?.delivery === 'playing', 'her reply is playing');
+  push({ type: 'ttsStarted', utteranceId: cmds.filter(x => x.cmd === 'speak').at(-1)!.utteranceId, at: 1_000_400 });
+  // Ty was not finished: the late final carries more of his words while her reply sounds.
+  push({ type: 'final', turnId: 'apple-u1', text: 'What is the weather like today in Paris and Lyon', provisional: false, timing: { closedOn: 'final', partialTurnDelayMs: 1600, finalTurnDelayMs: 900 } });
+  await until(() => records.length >= 1 && records.every(r => r.outcome.cutOff === true), 'the cut-off is on the record', 6000);
+  const spoken = cmds.find(x => x.cmd === 'speak')!.text!;
+  const facts = records.find(r => r.outcome.unheardReason === 'late-revision')?.outcome.cutOffFacts;
+  assert.ok(facts, 'the cut-off reply\'s record carries the cut-off facts');
+  assert.equal(facts!.echo, 'none', 'his own late words are not her echo');
+  assert.equal(facts!.playing, true, 'her playback was running');
+  assert.equal(facts!.replyStarted, true);
+  assert.equal(facts!.replyChars, spoken.length, 'the length of her reply as it stood');
+  assert.deepEqual(Object.keys(facts!).sort(), ['echo', 'playing', 'replyChars', 'replyStarted'], 'numbers and flags: no words');
+  assert.doesNotMatch(JSON.stringify(records.map(r => r.outcome.cutOffFacts)), /Paris|Lyon|weather/);
+  } finally { await c.stop(); }
+});
+
 await provesAsync({ claim: undefined as never, id: 'v6874.d1_4.early_start_caller', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.onPartial → beginEarly after 300 ms unchanged; stop/interrupt → discardEarly; typed turns never' }, async () => {
   const c = await session();
   replyDelay = 3000; void c.submitTyped('a typed turn starts nothing early'); await sleep(20);   // a reply in progress, still thinking

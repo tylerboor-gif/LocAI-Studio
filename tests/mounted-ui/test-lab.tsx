@@ -346,42 +346,26 @@ await provesAsync(
 await provesAsync(
   {
     claim: 'test_lab.lifecycle',
-    id: "v680.lab.owner_tested_plan_archive_reload",
+    id: "v6883.b.archived_record_does_not_unmount_tia_and_no_lifecycle_ui",
     evidence: "production-mount",
-    sourceRef: "actual lifecycle buttons → strict existing IDB → reload; no production promotion",
+    sourceRef: "TestLab / TaiAppHost: TIA is always mounted; the experiment lifecycle (owner evaluation, promote, bundle, archive) is not in the UI; saved records untouched",
   },
   async () => {
+    // v6.8.8.3 Gate B: TIA is not an experiment any more. An archived tai-companion record used to unmount her, and with
+    // Test Lab gone from the Hub nothing could restore her. The saved record is left exactly as it is.
+    const saved = JSON.stringify([{ id: "tai-companion", status: "archived", note: "Owner test fixture note", updatedAt: 5 }]);
+    await idbPutStrict("test-lab:experiments:v1", saved);
     await act(async () => {
-      r = TestRenderer.create(
-        <TestLab
-          onNavigate={async () => {
-            throw new Error("No navigation during lifecycle");
-          }}
-        />,
-      );
+      r = TestRenderer.create(<TestLab onNavigate={async () => { throw new Error("No navigation here"); }} />);
     });
     await settle();
-    assert.equal(button("Promote — create plan").props.disabled, true);
-    await act(async () =>
-      r.root
-        .findByProps({ "aria-label": "Owner evaluation notes" })
-        .props.onChange({ target: { value: "Owner test fixture note" } }),
-    );
-    await click("Mark owner-tested");
-    await click("Promote — create plan");
-    assert.equal((await loadExperiments())[0].status, "promotion-plan");
-    assert.match((await loadExperiments())[0].plan!, /Owner test fixture note/);
-    assert.match(txt(r.root), /No production behavior changed/);
-    await click("Archive");
-    assert.equal(r.root.findAll((n) => n.props.id === "tl-command").length, 0);
-    await act(async () => r.unmount());
-    await act(async () => {
-      r = TestRenderer.create(<TestLab onNavigate={async () => {}} />);
-    });
-    await settle();
-    assert.match(txt(r.root), /experiment is archived/);
-    await click("Restore experiment");
-    assert.equal((await loadExperiments())[0].status, "promotion-plan");
+    assert.equal(r.root.findAll((n) => n.props.id === "tl-command").length, 1, "TIA's composer is there although her record says archived");
+    assert.doesNotMatch(txt(r.root), /experiment is archived/);
+    for (const label of ["Promote — create plan", "Mark owner-tested", "Archive", "Restore experiment", "Bundle experiments", "New Test Plan"]) assert.equal(button(label), undefined, `no "${label}" button`);
+    assert.equal(r.root.findAll((n) => n.props["aria-label"] === "Owner evaluation notes").length, 0, "no owner evaluation notes");
+    assert.doesNotMatch(txt(r.root), /Lifecycle|Production authority|None · experiment only/);
+    assert.equal(await idbGetStrict("test-lab:experiments:v1"), saved, "the saved record is untouched");
+    assert.equal((await loadExperiments())[0].status, "archived", "and still reads as it was saved");
     assert.equal(paid, 0);
     await act(async () => r.unmount());
   },
@@ -444,51 +428,43 @@ await provesAsync(
     id: "v680.lab.corrupt_record_preserved_retry",
     evidence: "production-mount",
     sourceRef:
-      "strict experiment storage failure does not publish lifecycle/navigation or overwrite corrupt data",
+      "a corrupt experiment record is left alone (never overwritten) and no longer blocks TIA's pages",
   },
   async () => {
+    // v6.8.8.3 Gate B: TIA's pages do not read the experiment records any more, so a corrupt record can neither block her
+    // nor be rewritten by opening her. (Before, it failed closed with a retry button.)
     const previous = await idbGetStrict("test-lab:experiments:v1");
     await idbPutStrict("test-lab:experiments:v1", "corrupt-fixture");
-    await act(async () => {
-      r = TestRenderer.create(
-        <TestLab
-          onNavigate={async () => {
-            paid++;
-          }}
-        />,
+    try {
+      await act(async () => {
+        r = TestRenderer.create(<TestLab onNavigate={async () => { paid++; }} />);
+      });
+      await settle();
+      assert.equal(r.root.findAll((n) => n.props.role === "alert").length, 0, "no storage alert on TIA's page");
+      assert.ok(r.root.findByProps({ id: "tl-command" }), "TIA's composer opens");
+      await act(async () =>
+        r.root.findByProps({ id: "tl-command" }).props.onChange({ target: { value: "/generate-xai retry draft" } }),
       );
-    });
-    await settle();
-    assert.ok(r.root.findByProps({ role: "alert" }));
-    assert.equal(r.root.findAll((n) => n.props.id === "tl-command").length, 0);
-    assert.equal(await idbGetStrict("test-lab:experiments:v1"), "corrupt-fixture");
-    await idbPutStrict("test-lab:experiments:v1", previous!);
-    await click("Retry local storage");
-    assert.ok(r.root.findByProps({ id: "tl-command" }));
-    await act(async () =>
-      r.root
-        .findByProps({ id: "tl-command" })
-        .props.onChange({ target: { value: "/generate-xai retry draft" } }),
-    );
-    const retryAction = destinationAction();
-    assert.ok(retryAction, "retry restores the valid destination action");
-    assert.equal(retryAction.props.disabled, false);
-    assert.equal(paid, 0);
-    await act(async () => r.unmount());
+      const action = destinationAction();
+      assert.ok(action, "the destination action works");
+      assert.equal(action.props.disabled, false);
+      assert.equal(await idbGetStrict("test-lab:experiments:v1"), "corrupt-fixture", "opening TIA never overwrites the corrupt record");
+      assert.equal(paid, 0);
+      await act(async () => r.unmount());
+    } finally { await idbPutStrict("test-lab:experiments:v1", previous!); }
   },
 );
 
-await provesAsync({claim:['plan.35.16','v682.test_lab.bundle_action.visible'],id:'v681.lab.test_plans',evidence:'production-mount',sourceRef:'mounted New/Save Test Plan controls → canonical local storage → remount, experiment lifecycle untouched'},async()=>{
+await provesAsync({claim:['plan.35.16','v682.test_lab.bundle_action.visible'],id:'v681.lab.test_plans',evidence:'production-mount',sourceRef:'TIA page has no Bundle experiments or Test Plan controls; the saved plan store still validates and its records are untouched'},async()=>{
+ // v6.8.8.3 Gate B: bundle experiments and Test Plans are out of the UI (their saved records stay). The store still refuses bad data.
  const before=await loadExperiments();await act(async()=>{r=TestRenderer.create(<TestLab onNavigate={async()=>{throw new Error('No navigation during planning');}}/>);});await settle();
- assert.equal(button('Bundle experiments').parent!.props.className,'tl-actions','bundling is visible beside lifecycle controls');
- await click('Bundle experiments');await click('New Test Plan');
- const change=async(label:string,value:string)=>act(async()=>r.root.findByProps({'aria-label':label}).props.onChange({target:{value}}));
- await change('Test Plan title','Image flow evaluation');await change('Test Plan purpose','Try composer and radial with owner');await change('Test Plan notes','Check narrow layout');
- assert.equal(r.root.findAllByProps({'aria-label':'Include Radial Send To'}).length,0,'graduated preview absent from new plans');await change('Test Plan status','testing');await click('Save Test Plan');
- const p=(await loadTestPlans()).at(-1)!;/* v6.8.3 (owner-approved): the Composer merged into TAI, so a new plan starts from the visible TAI experiment. */ assert.deepEqual(p.experimentIds,['tai-companion']);assert.equal(p.notes,'Check narrow layout');assert.equal(p.status,'testing');assert.ok(p.updatedAt>=p.createdAt);assert.deepEqual(await loadExperiments(),before);
- await act(async()=>r.unmount());await act(async()=>{r=TestRenderer.create(<TestLab onNavigate={async()=>{}}/>);});await settle();await click('Bundle experiments · 1');await click('Image flow evaluation · testing · 1 experiment');assert.equal(r.root.findByProps({'aria-label':'Test Plan purpose'}).props.value,p.purpose);await change('Test Plan status','archived');await click('Save Test Plan');assert.equal((await loadTestPlans()).at(-1)!.status,'archived');assert.deepEqual(await loadExperiments(),before);
- await assert.rejects(()=>saveTestPlan({...p,experimentIds:['fictional' as never]}),/Invalid/);
- await act(async()=>r.unmount());await act(async()=>{r=TestRenderer.create(<TestLabShell experiments={[EXPERIMENTS[0]]} selected="universal-composer" status="experiment" onSelect={()=>{}}><p>Only one experiment</p></TestLabShell>);});assert.match(txt(r.root),/Only one experiment/);assert.ok(r.root.findByProps({'aria-label':'Experiment details'}));await act(async()=>r.unmount());assert.equal(paid,0);
+ for(const label of ['Bundle experiments','New Test Plan','Save Test Plan'])assert.equal(button(label),undefined,`no "${label}" control`);
+ assert.ok(!/Bundle experiments|Test Plan/.test(txt(r.root)),'no test-plan wording on her page');
+ await act(async()=>r.unmount());
+ const planned=await saveTestPlan({id:'tp-keep',title:'Kept plan',purpose:'Saved before Gate B',experimentIds:['tai-companion'],notes:'',status:'testing',createdAt:1,updatedAt:1});void planned;
+ assert.equal((await loadTestPlans()).at(-1)!.title,'Kept plan','a saved plan is still readable');
+ await assert.rejects(()=>saveTestPlan({id:'tp-bad',title:'x',purpose:'',experimentIds:['fictional' as never],notes:'',status:'draft',createdAt:1,updatedAt:1}),/Invalid/);
+ assert.deepEqual(await loadExperiments(),before,'experiment records untouched');
 });
 /* v6.8.2.1 Lane D — Scenario T1. The v6.8.2 radial proofs asserted (a) providers with no usable route are HIDDEN and
    (b) choosing a destination NAVIGATES with the image. The v6.8.2.1 plan reverses both: every registered route is shown

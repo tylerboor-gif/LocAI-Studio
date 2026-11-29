@@ -51,13 +51,13 @@ await provesAsync({ ...C, id: 'v688.gatea.setup_card_four_plain_lines_one_jump',
     assert.match(m.line('style'), /^Casual\. Your choice, set below; it changes how she talks, nothing else\./);
     assert.equal(m.line('working'), 'Auto. It picks for each reply; no reply yet.');
     assert.match(m.line('apple-profile'), /^No reply yet\. LocAI picks light or tool for each of Apple’s turns; Qwen has none\./);
-    assert.match(m.line('tools'), /^Set only in What TIA can do\. LocAI approves every action\./);
+    assert.match(m.line('tools'), /^Set only in Abilities\. LocAI approves every action\./);
     // Nothing to set here: plain text and one jump.
     assert.equal(m.qa('select, input, textarea, details, summary, [role="radio"], [role="switch"], [role="listbox"], [aria-haspopup], [aria-expanded]').length, 0, 'no control beyond plain text');
     const buttons = m.qa('button');
     assert.deepEqual(buttons.map(b => b.getAttribute('data-tai-setup-jump')), ['tools'], 'one jump, on the tools line');
     await act(async () => { buttons[0]!.click(); await settle(); });
-    assert.deepEqual(opened, ['capabilities'], 'it opens What TIA can do');
+    assert.deepEqual(opened, ['capabilities'], 'it opens Abilities');
   } finally { await m.unmount(); fresh(); }
 });
 

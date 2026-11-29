@@ -69,32 +69,36 @@ export function sanitizeHandoverNote(n) {
   return { schema: HANDOVER_SCHEMA, writtenAt: Math.floor(n.writtenAt), by: n.by, sections };
 }
 
-const MIGRATIONS = [
+/* v6.8.8.3 corrective G1: every migration can run twice (a test rolls user_version back to re-run one, and an
+   interrupted run can leave a column behind). A column is added only when `PRAGMA table_info` lacks it; tables and
+   indexes are created IF NOT EXISTS; the rewrites are idempotent on their own output. */
+function addColumns(db, table, cols) {
+  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
+  for (const [name, decl] of cols) if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${decl}`);
+}
+
+export const MIGRATIONS = [
   (db) => db.exec(`
-    CREATE TABLE memories (id TEXT PRIMARY KEY, text TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL,
+    CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, text TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL, deleted_at INTEGER, source_refs TEXT NOT NULL DEFAULT '[]', import_key TEXT UNIQUE);
-    CREATE TABLE vectors (memory_id TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vector TEXT NOT NULL, text_hash TEXT NOT NULL, PRIMARY KEY (memory_id, model));
-    CREATE TABLE learned (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, memory_id TEXT NOT NULL, before TEXT, after TEXT, by TEXT NOT NULL, turn_ref TEXT);
-    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE INDEX memories_live ON memories(deleted_at, updated_at);`),
+    CREATE TABLE IF NOT EXISTS vectors (memory_id TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vector TEXT NOT NULL, text_hash TEXT NOT NULL, PRIMARY KEY (memory_id, model));
+    CREATE TABLE IF NOT EXISTS learned (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, action TEXT NOT NULL, memory_id TEXT NOT NULL, before TEXT, after TEXT, by TEXT NOT NULL, turn_ref TEXT);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS memories_live ON memories(deleted_at, updated_at);`),
   // v6.8.7.3 D2: tiers and fading. What the owner told TAI to remember (or wrote himself) becomes core; the rest known.
-  (db) => db.exec(`
-    ALTER TABLE memories ADD COLUMN tier TEXT NOT NULL DEFAULT 'known';
-    ALTER TABLE memories ADD COLUMN reinforced_count INTEGER NOT NULL DEFAULT 0;
-    ALTER TABLE memories ADD COLUMN last_used_at INTEGER;
-    ALTER TABLE memories ADD COLUMN expires_at INTEGER;
-    ALTER TABLE memories ADD COLUMN superseded_by TEXT;
-    ALTER TABLE memories ADD COLUMN category TEXT;
-    ALTER TABLE memories ADD COLUMN subject TEXT;
-    ALTER TABLE memories ADD COLUMN why TEXT;
-    ALTER TABLE memories ADD COLUMN confirmed_at INTEGER;
-    UPDATE memories SET tier = 'core' WHERE source IN ('owner', 'tai-learned');
-    CREATE INDEX memories_fading ON memories(tier, expires_at);`),
+  (db) => {
+    const fresh = !db.prepare('PRAGMA table_info(memories)').all().some(c => c.name === 'tier');
+    addColumns(db, 'memories', [['tier', "TEXT NOT NULL DEFAULT 'known'"], ['reinforced_count', 'INTEGER NOT NULL DEFAULT 0'], ['last_used_at', 'INTEGER'],
+      ['expires_at', 'INTEGER'], ['superseded_by', 'TEXT'], ['category', 'TEXT'], ['subject', 'TEXT'], ['why', 'TEXT'], ['confirmed_at', 'INTEGER']]);
+    // Only when the tier column is new: a second run must not lift a memory that has faded to `known` since.
+    if (fresh) db.exec(`UPDATE memories SET tier = 'core' WHERE source IN ('owner', 'tai-learned');`);
+    db.exec(`CREATE INDEX IF NOT EXISTS memories_fading ON memories(tier, expires_at);`);
+  },
   // v6.8.8 M2b: each memory's content words, from Apple's NaturalLanguage tagger (LocAI Senses), for the text they were
   // tagged from (text_hash: an edited memory is tagged again). `own`: the memory's own words; `frame`: the words of the
   // store's framing ("The owner said:"), which never count and tell recall which words name Ty or TAI.
   (db) => db.exec(`
-    CREATE TABLE words (memory_id TEXT PRIMARY KEY, text_hash TEXT NOT NULL, own TEXT NOT NULL, frame TEXT NOT NULL DEFAULT '[]', tagger TEXT);`),
+    CREATE TABLE IF NOT EXISTS words (memory_id TEXT PRIMARY KEY, text_hash TEXT NOT NULL, own TEXT NOT NULL, frame TEXT NOT NULL DEFAULT '[]', tagger TEXT);`),
   // v6.8.8 Gate T (item 4): Ty is "the boss" to her, never "the owner", and she is TIA. The frames the store wrote on what
   // she learned ("The owner said: …", "The owner's name is …", "The owner prefers …", the noticer's "The owner …" sentences,
   // "The owner corrected TAI: …") are rewritten once, here. Only the frame changes; Ty's own memories (source `owner`) and
@@ -113,7 +117,18 @@ const MIGRATIONS = [
   // only `tai-learned` rows, so noticed memories ("The boss said: …", "The owner …"), saved conversation summaries
   // ("the owner", "Owner:", "Boss:") and the stored note's lines kept the old role words, and Qwen answered "the owner is
   // still unsure about the build" from a Lately line. The rules are tyInMemory / tyInHandoverNote below.
-  (db) => migrateToTy(db),
+  migrateToTy,   // by reference: the Ty tests roll user_version back to this one's index
+  // v6.8.8.3 Gate E1: why a memory was retired, kept on the row from now on (before, it could only be inferred from the
+  // learned log: g0-memory-life `reasonColumn: false`), and the noticer's decisions per session (counts and reason
+  // codes only: never a word Ty said), which were kept in memory for the last 20 sessions and lost at every restart.
+  (db) => {
+    addColumns(db, 'memories', [['retired_reason', 'TEXT'], ['retired_by', 'TEXT']]);
+    db.exec(`
+    CREATE TABLE IF NOT EXISTS notice_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, session_id TEXT NOT NULL, mode TEXT, user_turns INTEGER NOT NULL DEFAULT 0,
+      candidates INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0, proposed INTEGER NOT NULL DEFAULT 0, kept INTEGER NOT NULL DEFAULT 0, reinforced INTEGER NOT NULL DEFAULT 0,
+      refused TEXT NOT NULL DEFAULT '{}', dropped TEXT NOT NULL DEFAULT '{}', skipped TEXT, episode TEXT);
+    CREATE INDEX IF NOT EXISTS notice_sessions_at ON notice_sessions(at);`);
+  },
 ];
 
 /* ── v6.8.7.5 Gate A (item 5): the rewrite of what the system itself wrote about Ty, to "Ty" ─────────────────────────
@@ -196,7 +211,7 @@ export function tyInHandoverNote(note, memories) {
   }
   return { ...note, sections };
 }
-function migrateToTy(db) {
+export function migrateToTy(db) {
   const rows = db.prepare('SELECT id, text, kind, source FROM memories WHERE deleted_at IS NULL').all();
   const set = db.prepare('UPDATE memories SET text = ? WHERE id = ?');
   const memories = rows.filter(r => r.kind !== HANDOVER_KIND);
@@ -292,7 +307,41 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       .map(r => ({ id: r.id, at: r.at, action: r.action, memoryId: r.memory_id, before: r.before, after: r.after, by: r.by, turnRef: r.turn_ref,
         tier: r.m_deleted ? null : r.m_tier ?? null, why: r.m_deleted ? null : r.m_why ?? null, expiresAt: r.m_deleted ? null : r.m_expires ?? null, category: r.m_category ?? null, kind: r.m_kind ?? null, reinforcedCount: r.m_reinforced ?? 0 }));
   }
+  /** v6.8.8.3 Gate 0 (G0.3, g0-memory-life): the learned log's retiring and noticing rows, newest last, for counts only.
+   *  `reason` is carried only for `consolidated` rows, where it is the sleep pass's own sentence (sleep.mjs REASONS),
+   *  never memory text; every other row's text columns stay unread. */
+  /** v6.8.8.3 Gate E1: retired memories by the reason on the row (rows retired before this build have none). */
+  function retiredByReason({ since = 0 } = {}) {
+    const out = { notRecorded: 0 };
+    for (const r of db.prepare('SELECT retired_reason AS reason, COUNT(*) AS n FROM memories WHERE deleted_at IS NOT NULL AND deleted_at >= ? GROUP BY retired_reason').all(since)) out[r.reason ?? 'notRecorded'] = r.n;
+    return out;
+  }
+  /** v6.8.8.3 Gate E1: one finished session's noticing, as counts and reason codes (noticer.mjs report). Bounded to 500 rows. */
+  function logNotice(report, { episode = null, mode = null } = {}) {
+    const tally = (list) => { const o = {}; for (const x of Array.isArray(list) ? list : []) { const k = String(x?.reason ?? 'unknown').replace(/[^a-z0-9:-]/gi, '').slice(0, 48) || 'unknown'; o[k] = (o[k] ?? 0) + 1; } return o; };
+    const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+    const dropped = {}; for (const [k, v] of Object.entries(report?.dropped ?? {})) if (/^[a-zA-Z]{1,32}$/.test(k) && n(v)) dropped[k] = n(v);
+    db.prepare('INSERT INTO notice_sessions (at, session_id, mode, user_turns, candidates, read, proposed, kept, reinforced, refused, dropped, skipped, episode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(now(), String(report?.sessionId ?? '').slice(0, 120), mode ? String(mode).slice(0, 40) : null, n(report?.userTurns), n(report?.candidates), n(report?.read), n(report?.proposed), (report?.kept ?? []).length, (report?.reinforced ?? []).length,
+        JSON.stringify(tally(report?.refused)), JSON.stringify(dropped), report?.skipped ? String(report.skipped).slice(0, 24) : null, episode ? String(episode).slice(0, 24) : null);
+    db.prepare('DELETE FROM notice_sessions WHERE id NOT IN (SELECT id FROM notice_sessions ORDER BY id DESC LIMIT 500)').run();
+  }
+  /** The stored noticing rows, newest first. No session id leaves here: counts and codes only. */
+  function noticeLog({ limit = 50, since = 0 } = {}) {
+    return db.prepare('SELECT at, mode, user_turns, candidates, read, proposed, kept, reinforced, refused, dropped, skipped, episode FROM notice_sessions WHERE at >= ? ORDER BY id DESC LIMIT ?').all(since, Math.max(1, Math.min(500, limit)))
+      .map(r => ({ at: r.at, mode: r.mode, userTurns: r.user_turns, candidates: r.candidates, read: r.read, proposed: r.proposed, kept: r.kept, reinforced: r.reinforced, refused: JSON.parse(r.refused), dropped: JSON.parse(r.dropped), skipped: r.skipped, episode: r.episode }));
+  }
+  function lifeRows({ since = 0 } = {}) {
+    return db.prepare("SELECT at, action, memory_id, by, CASE WHEN action = 'consolidated' THEN after ELSE NULL END AS reason FROM learned WHERE at >= ? AND action IN ('expired', 'deleted', 'superseded', 'consolidated', 'noticed', 'learned', 'reinforced', 'promoted', 'restored') ORDER BY id")
+      .all(Math.max(0, Number(since) || 0)).map(r => ({ at: r.at, action: r.action, memoryId: r.memory_id, by: r.by, ...(r.reason != null ? { reason: r.reason } : {}) }));
+  }
   const logLearned = (action, memoryId, before, after, by, turnRef = null) => db.prepare('INSERT INTO learned (at, action, memory_id, before, after, by, turn_ref) VALUES (?, ?, ?, ?, ?, ?, ?)').run(now(), action, memoryId, before, after, by, turnRef);
+  /** v6.8.8.3 Gate E1: the retirement reason, on the row. A code, never text: `fade` (a noticed memory's 30 days ran out),
+   *  `superseded` (the same subject said differently, or a correction), `consolidated` (the sleep pass merged or retired
+   *  it), `deleted` (the delete route: Ty's own Delete, or LocAI's verifier forgetting a verified event), `forgotten`
+   *  (the forget-everything-picked-up button). `by` says who. */
+  const RETIRED_REASONS = Object.freeze(['fade', 'superseded', 'consolidated', 'deleted', 'forgotten']);
+  const retire = (id, reason, by) => db.prepare('UPDATE memories SET retired_reason = ?, retired_by = ? WHERE id = ?').run(RETIRED_REASONS.includes(reason) ? reason : 'deleted', String(by ?? '').slice(0, 40) || null, id);
 
   function validate(m) {
     const text = String(m?.text ?? '').replace(/\s+/g, ' ').trim();
@@ -387,7 +436,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     tx(() => {
       db.prepare("UPDATE memories SET text = '', deleted_at = ?, updated_at = ?, superseded_by = ? WHERE id = ?").run(now(), now(), newId, oldId);
       db.prepare('DELETE FROM vectors WHERE memory_id = ?').run(oldId);
-      logLearned('superseded', oldId, old.text, newText, by, turnRef);
+      logLearned('superseded', oldId, old.text, newText, by, turnRef); retire(oldId, 'superseded', by);
     });
     scrubJournal(oldId); journal('supersede', { id: oldId, by: newId });
   }
@@ -409,7 +458,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     tx(() => {
       db.prepare("UPDATE memories SET text = '', deleted_at = ?, updated_at = ?, superseded_by = ? WHERE id = ?").run(now(), now(), keptId, r.id);
       db.prepare('DELETE FROM vectors WHERE memory_id = ?').run(r.id);
-      logLearned('consolidated', r.id, r.text, String(reason ?? 'consolidated').slice(0, 300), by, null);
+      logLearned('consolidated', r.id, r.text, String(reason ?? 'consolidated').slice(0, 300), by, null); retire(r.id, 'consolidated', by);
     });
     scrubJournal(r.id); journal('consolidate', { id: r.id, by: keptId });
     return snapshot;
@@ -482,7 +531,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const counts = pickedUpCounts();
     const all = db.prepare(`SELECT id FROM memories WHERE ${PICKED_UP}`).all();
     let removed = 0;
-    for (const r of all) if (remove(r.id, { by }).removed) removed++;
+    for (const r of all) if (remove(r.id, { by, reason: 'forgotten' }).removed) removed++;
     return { removed, ...counts };
   }
 
@@ -613,7 +662,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   }
 
   /** A delete is a delete: the text leaves the store, the vectors, the learned log and the journal. */
-  function remove(id, { by = 'owner', action = 'deleted' } = {}) {
+  function remove(id, { by = 'owner', action = 'deleted', reason = null } = {}) {
     const before = get(id);
     if (!before || before.deletedAt || before.kind === HANDOVER_KIND) return { removed: false };
     db.exec('BEGIN');
@@ -621,7 +670,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       db.prepare("UPDATE memories SET text = '', deleted_at = ?, updated_at = ? WHERE id = ?").run(now(), now(), id);   // import_key kept: re-importing never brings it back
       db.prepare('DELETE FROM vectors WHERE memory_id = ?').run(id);
       db.prepare('UPDATE learned SET before = NULL, after = NULL WHERE memory_id = ?').run(id);
-      logLearned(action, id, null, null, by);
+      logLearned(action, id, null, null, by); retire(id, reason ?? (action === 'expired' ? 'fade' : 'deleted'), by);
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
     if (existsSync(store.jsonlPath)) {
@@ -944,7 +993,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

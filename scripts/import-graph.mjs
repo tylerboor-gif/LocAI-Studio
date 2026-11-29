@@ -2,7 +2,7 @@
 // Moved verbatim out of scripts/quick-lane.mjs (which re-exports it) so the code map (scripts/heal/codeMap.mjs) and the
 // remote lane use the SAME graph without loading the quick lane's runner (and esbuild) into the launcher or a test bundle.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, posix, relative, resolve } from 'node:path';
 
 export const CODE = /\.(ts|tsx|mts|mjs|js|cjs|jsx|css)$/;
 export const SCAN_ROOTS = ['src', 'scripts', 'tests', 'server'];
@@ -20,15 +20,19 @@ export function listFiles(root, dirs = SCAN_ROOTS) {
 }
 
 export function buildGraph(root, files = listFiles(root)) {
+  return graphFromTexts(files, new Map(files.map(f => [f, readFileSync(join(root, f), 'utf8')])));
+}
+/** v6.8.8.3 G5: the same graph from texts already read (e.g. from git, at another commit). `files` is every file that
+ *  exists there (for resolving specifiers); `texts` holds the files whose imports are wanted. Root-relative paths only. */
+export function graphFromTexts(files, texts) {
   const set = new Set(files), edges = new Map(), text = new Map();
   const resolveSpec = (from, spec) => {
     if (!spec.startsWith('.')) return null;
-    const base = relative(root, resolve(root, dirname(from), spec)).replace(/\\/g, '/');
+    const base = posix.normalize(posix.join(posix.dirname(from), spec));
     for (const e of EXT) if (set.has(base + e)) return base + e;
     return null;
   };
-  for (const f of files) {
-    const src = readFileSync(join(root, f), 'utf8');
+  for (const [f, src] of texts) {
     text.set(f, src);
     edges.set(f, [...new Set([...src.matchAll(SPEC)].map(m => resolveSpec(f, m[1])).filter(Boolean))]);
   }

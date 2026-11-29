@@ -78,6 +78,17 @@ test('todayOf: calls today, answered, via, Apple\'s last state and the most rece
   assert.equal(empty.calls, 0); assert.equal(empty.appleState, null); assert.equal(empty.lastChangedAt, null);
 });
 
+test('v6.8.8.3 Gate E2: todayOf splits the day\'s calls into sleep\'s and the live turns\'; a row with no purpose is a live one', () => {
+  const now = new Date(2026, 10, 28, 15, 0, 0).getTime(), at = (h) => new Date(2026, 10, 28, h, 0, 0).getTime();
+  const rows = [{ at: at(1), ok: true, via: 'serve', purpose: 'sleep', appleState: 'below-limit' }, { at: at(2), ok: true, via: 'serve', purpose: 'sleep', appleState: 'below-limit' }, { at: at(3), ok: false, via: 'serve', purpose: 'sleep', appleState: 'approaching-limit' },
+    { at: at(9), ok: true, via: 'serve', purpose: 'turn', appleState: 'approaching-limit' }, { at: at(10), ok: true, via: 'shortcut', appleState: 'approaching-limit' },
+    { at: new Date(2026, 10, 27, 23, 0, 0).getTime(), ok: true, via: 'serve', purpose: 'sleep', appleState: 'below-limit' }];
+  const t = todayOf(rows, now);
+  assert.deepEqual([t.calls, t.sleepCalls, t.liveCalls], [5, 3, 2], 'yesterday\'s call is not today\'s');
+  assert.equal(t.sleepCalls + t.liveCalls, t.calls);
+  assert.deepEqual([todayOf([], now).sleepCalls, todayOf([], now).liveCalls], [0, 0]);
+});
+
 test('usage log: append keeps only the clean fields; via defaults to serve', () => {
   const dir = tmp('pcc-log-');
   const now = 1_760_000_000_000;

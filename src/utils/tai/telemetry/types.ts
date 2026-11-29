@@ -76,6 +76,9 @@ export interface TaiTurnRecord {
     unheardReason?: UnheardReason;
     /** v6.8.7.4 D1.3: Ty's turn was closed and then reopened by a late transcript revision (a cut-off). */
     cutOff?: true;
+    /** v6.8.8.3 Gate 0 (G0.3): at the cut-off, the echo judge's verdict on the late words, whether her playback ran, whether
+     *  the reply had begun, her reply's length (characters). */
+    cutOffFacts?: { echo: 'drop' | 'trim' | 'none'; playing: boolean; replyStarted: boolean; replyChars: number };
     /** Corrective round 3 (K1): what became of a late revision of Ty's turn (restarted, kept, or its new words a new turn). */
     lateRevision?: string };
   resources: { app: 'voice' | 'senses'; residentBytes: number; memoryPressure: string; thermalState: string } | null;

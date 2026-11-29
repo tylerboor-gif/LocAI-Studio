@@ -3,7 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildGraph, executableTests, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly } from './quick-lane.mjs';
+import { spawnSync } from 'node:child_process';
+import { graphFromTexts, buildGraph as buildGraphDirect, listFiles as listFilesDirect } from './import-graph.mjs';
+import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly } from './quick-lane.mjs';
 
 process.chdir(ROOT);
 const suites = await loadSuites();
@@ -183,4 +185,74 @@ test('pre-push keeps E1 and UNCOVERED listed for the milestone run; --no-budget 
   assert.ok(!all.escalations.some(e => e.code === 'E4'));
   assert.equal(all.deferred.filter(d => d.why.startsWith('over budget')).length, 0, 'nothing deferred for time');
   assert.ok(files(all).length > files(plan(['src/utils/hub.ts'])).length, 'the push runs more than the budgeted lane');
+});
+
+// ── v6.8.8.3 corrective G5: slowest rows, deleted-file importers, graphFromTexts ─────────────────────────────────
+test('slowestRows: slowest first, limited, rows without a numeric ms ignored', () => {
+  const rows = [{ file: 'a', ms: 5 }, { file: 'b' }, { file: 'c', ms: 50 }, { file: 'd', ms: 'x' }, { file: 'e', ms: 20 }, { file: 'f', ms: null }, { file: 'g', ms: 0 }];
+  assert.deepEqual(slowestRows(rows).map(r => r.file), ['c', 'e', 'a', 'g']);
+  assert.deepEqual(slowestRows(rows, 2).map(r => r.file), ['c', 'e']);
+  assert.deepEqual(slowestRows([]), []);
+  const many = Array.from({ length: 30 }, (_, i) => ({ file: `f${i}`, ms: i }));
+  assert.equal(slowestRows(many).length, 20); assert.equal(slowestRows(many)[0].file, 'f29');
+});
+
+test('planQuickLane: a deleted code file runs the tests that imported it at the base; no DELETED escalation', () => {
+  const victim = 'src/utils/forge.ts';
+  const t1 = tests.find(t => !suites.ALWAYS_ON_TESTS.includes(t) && !suites.MILESTONE_ONLY_TESTS.includes(t) && !suites.HELD_TESTS.some(h => h.file === t));
+  const p = plan([{ path: victim, deleted: true }], { deletedTests: new Map([[victim, [t1]]]) });
+  assert.ok(!p.escalations.some(e => e.code === 'DELETED'));
+  assert.deepEqual(p.escalations, []);
+  const sel = p.changeImpact.find(c => c.file === t1);
+  assert.ok(sel, 'the importer is selected'); assert.match(sel.why, /imported src\/utils\/forge\.ts at the base/);
+  const note = p.notes.find(n => n.code === 'DELETED_IMPORTERS'); assert.ok(note); assert.equal(note.path, victim); assert.match(note.detail, /1 test\(s\) imported it/);
+  assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
+});
+
+test('planQuickLane: a deleted code file nobody imported notes it and does not escalate; a null map escalates DELETED as before', () => {
+  const victim = 'src/utils/forge.ts';
+  const none = plan([{ path: victim, deleted: true }], { deletedTests: new Map([[victim, []]]) });
+  assert.deepEqual(none.escalations, []); assert.equal(none.changeImpact.length, 0);
+  assert.match(none.notes.find(n => n.code === 'DELETED_IMPORTERS').detail, /no test imported it/);
+  for (const deletedTests of [null, undefined, new Map()]) {
+    const p = plan([{ path: victim, deleted: true }], { deletedTests });
+    assert.deepEqual(p.escalations.map(e => e.code), ['DELETED']); assert.equal(p.verdictCap, 'ESCALATED');
+    assert.ok(!p.notes.some(n => n.code === 'DELETED_IMPORTERS'));
+  }
+});
+
+test('deletedImporters: reads the base commit from git (a Map for a real base, null for a bad one)', () => {
+  const base = '7ada15d6';
+  const exists = spawnSync('git', ['cat-file', '-e', `${base}^{commit}`], { cwd: ROOT }).status === 0;
+  const deleted = ['src/utils/forge.ts', 'src/pages/Home.tsx'];
+  assert.equal(deletedImporters(deleted, tests, 'not-a-commit-0000', ROOT), null);
+  assert.equal(deletedImporters(deleted, tests, 'f'.repeat(40), ROOT), null);
+  assert.deepEqual([...deletedImporters([], tests, 'not-a-commit', ROOT)], [], 'nothing deleted needs no git');
+  if (!exists) return;   // shallow checkout without the base
+  const m = deletedImporters(deleted, tests, base, ROOT);
+  assert.ok(m instanceof Map); assert.deepEqual([...m.keys()], deleted);
+  for (const [, list] of m) { assert.ok(Array.isArray(list)); for (const t of list) assert.ok(tests.includes(t), t); }
+});
+
+test('graphFromTexts: relative specifiers resolve against the given file list; non-relative and unknown ones do not', () => {
+  const files = ['src/a.ts', 'src/b.ts', 'src/dir/index.ts', 'src/dir/c.tsx', 'tests/t.ts', 'tests/support/h.ts', 'scripts/x.mjs'];
+  const texts = new Map([
+    ['tests/t.ts', "import { a } from '../src/a';\nimport d from '../src/dir';\nimport h from './support/h';\nimport 'vitest';\nimport z from '../src/missing';\n"],
+    ['src/a.ts', "import { b } from './b';\nexport * from './dir/c';\nconst m = await import('./dir/index');\n"],
+    ['tests/support/h.ts', "import x from '../../scripts/x.mjs';"],
+  ]);
+  const g = graphFromTexts(files, texts);
+  assert.deepEqual(g.edges.get('tests/t.ts').sort(), ['src/a.ts', 'src/dir/index.ts', 'tests/support/h.ts']);
+  assert.deepEqual(g.edges.get('src/a.ts').sort(), ['src/b.ts', 'src/dir/c.tsx', 'src/dir/index.ts']);
+  assert.deepEqual(g.edges.get('tests/support/h.ts'), ['scripts/x.mjs']);
+  assert.ok(!g.edges.has('src/b.ts'), 'only files in texts get edges');
+  assert.equal(g.text.get('src/a.ts'), texts.get('src/a.ts')); assert.equal(g.files.size, files.length);
+});
+
+test('buildGraph equals graphFromTexts over the same files', () => {
+  const fl = listFilesDirect(ROOT);
+  const a = buildGraphDirect(ROOT, fl);
+  const b = graphFromTexts(fl, new Map(fl.map(f => [f, readFileSync(f, 'utf8')])));
+  assert.deepEqual([...a.edges].sort(([x], [y]) => x < y ? -1 : 1), [...b.edges].sort(([x], [y]) => x < y ? -1 : 1));
+  assert.deepEqual(a.files, b.files); assert.equal(a.text.size, b.text.size);
 });

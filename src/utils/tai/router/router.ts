@@ -9,7 +9,7 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern } from '../personaRecord';
-import { CONTINUES_TOPIC_FIELD, continuesTopicOf, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
+import { continuesTopicOf, requestOf, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, type RoutingRules } from '../telemetry/client';
 import { modelConfigValues } from '../modelConfig';
 
@@ -49,15 +49,30 @@ export function decideParts(result: Record<string, unknown>): DecideParts | unde
 export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string, hub?: { fact: string; jobs: boolean }, exchange?: DecisionExchange | null) => Promise<DecideResult>;
 
 /** The schema and instructions one decision is asked with. Pure (tested): without the desk and the Hub, exactly the base ones. */
-/** `exchange` (v6.8.8.2 Gate F, F1): the decision is given the exchange the message continues; the schema then gains
- *  `continues_topic` (last). Without one the schema is exactly as before. */
+/** `exchange` (v6.8.8.2 Gate F, F1): the decision is given the exchange the message continues (its prompt carries it).
+ *  v6.8.8.3 G4: `continues_topic` is no longer added here; the turn's facts call asks it (turnFactsRequest). */
 export function decisionRequest(deskFact?: string, hub?: { fact: string; jobs: boolean }, lessons?: string | null, exchange = false): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
   // v6.8.8.2 D7: the sleep pass's learned-lessons slice (examples from Ty's own turns, capped) follows the instructions.
   const base = `${deskFact ? deskRouterInstructions(deskFact) : ROUTER_INSTRUCTIONS}${lessons ? `\n${lessons}` : ''}`;
-  const topic = (s: { name: string; fields: readonly unknown[] }) => (exchange ? { name: s.name, fields: [...s.fields, CONTINUES_TOPIC_FIELD] } : s);
-  if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: topic(hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs })) };
-  return { instructions: base, schema: topic(deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA) };
+  void exchange;
+  if (hub) return { instructions: hubRouterInstructions(base, hub.fact), schema: hubRouterSchema({ desk: !!deskFact, jobs: hub.jobs }) };
+  return { instructions: base, schema: deskFact ? DESK_ROUTER_SCHEMA : ROUTER_SCHEMA };
 }
+/** v6.8.8.3 G4: the turn's facts call (request; continues_topic only with an exchange). Pure (tested). */
+/** With an exchange, sleep's lessons follow (some correct continues_topic, which this call now asks); without one it is
+ *  the one-field call. */
+export function turnFactsRequest(exchange = false, lessons?: string | null): { instructions: string; schema: { name: string; fields: readonly unknown[] } } {
+  return { instructions: `${TURN_FACTS_INSTRUCTIONS}${exchange && lessons ? `\n${lessons}` : ''}`, schema: turnFactsSchema(exchange) };
+}
+/** v6.8.8.3 G4: asks the turn's facts beside the routing decision (on device, same guardrails; never the private cloud). */
+export type Facts = (prompt: string, signal?: AbortSignal, exchange?: DecisionExchange | null) => Promise<{ values: Record<string, unknown>; ms?: number }>;
+export const appleTurnFacts: Facts = async (prompt, signal, exchange) => {
+  let guardrails: string = 'default';
+  try { guardrails = modelConfigValues().apple.guardrails; } catch { /* no stored settings: Default */ }
+  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number }>('senses', 'appleModel', 'decide',
+    { prompt: decisionPrompt(prompt, exchange), ...turnFactsRequest(!!exchange, exchange ? learnedNow().lessons?.text ?? null : null), temperature: 0, ...(guardrails && guardrails !== 'default' ? { guardrails } : {}) }, { signal, deadlineMs: 8000, trace: false });
+  return { values: result.values, ms: result.ms };
+};
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
    Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;
@@ -153,8 +168,8 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
   return set;
 }
 
-export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number } = {}): TurnRouter {
-  const decide = deps.decide ?? appleDecide, getRules = deps.rules ?? routingRulesForRouter, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
+export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number } = {}): TurnRouter {
+  const decide = deps.decide ?? appleDecide, facts = deps.facts ?? appleTurnFacts, getRules = deps.rules ?? routingRulesForRouter, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
   let seq = 0;
   // v6.8.6.3 Gate A (§3.5): the fast path decides from the last routing rules read (pins, demotions) and refreshes them
   // in the background, so it never waits on the launcher either.
@@ -170,7 +185,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
       record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION, lessonsRev: learnedNow().lessons?.rev ?? 0,   // v6.8.8.2 D7
         inputs: { text, chars: text.length, appleReady: state.appleReady, ...(state.exchange ? { exchangeChars: state.exchange.said.length + state.exchange.reply.length } : {}) }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
-        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null, ...(out.continuesTopic !== undefined ? { continuesTopic: out.continuesTopic } : {}),
+        typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null, aboutTy: out.aboutTy ?? null, request: out.request ?? null, ...(out.continuesTopic !== undefined ? { continuesTopic: out.continuesTopic } : {}), ...(out.intentFrom ? { intentFrom: out.intentFrom } : {}),
           ...(out.workSize ? { workSize: out.workSize, hubRequest: out.hubRequest ?? 'none' } : {}) },
         schemaValid: out.schemaValid ?? null, refusal: out.refusal ?? false, timings: { routeMs: out.routeMs, ...extra }, outcome: null });
       return out;
@@ -193,7 +208,11 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     // v6.8.6.4 Gate 4 (TAI11): the rules read is bounded; a slow or stuck launcher read never holds the turn. The last
     // copy is used instead, and the read keeps refreshing that copy in the background.
     const bounded = Promise.race([refreshRules().then(() => cachedRules), new Promise<null>(res => { const t = setTimeout(() => res(null), RULES_READ_BOUND_MS) as unknown as { unref?: () => void }; t.unref?.(); })]);
-    const [d, r] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded]);
+    // v6.8.8.3 G4: the turn's facts (request, continues_topic) are asked beside the routing decision, not in it. A facts
+    // call that fails leaves request none and continues_topic unasked (a follow-up then stays a new question).
+    const [d, r, f] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null)]);
+    const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;
+    const turnRequest = requestOf(factValues), turnContinues = state.exchange ? continuesTopicOf(factValues) : undefined;
     const rules = (r.status === 'fulfilled' ? r.value : null) ?? cachedRules;
     if (d.status === 'rejected') {
       const e = d.reason as NativeCallError;
@@ -203,7 +222,12 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     }
     const v = validateTypedRoute(d.value.values);
     if (!v.ok) return finish({ answer: 'qwen', tier: 'apple-model', intent: 'unknown', schemaValid: false, reason: `Apple's decision did not match the schema (${v.problems[0]}); Qwen answers.` }, { decideMs: d.value.ms });
-    const t: TypedRoute = v.value;
+    const typed: TypedRoute = v.value;
+    /* v6.8.8.3 G4: when the model abstains (intent unknown), the keyword rules' intent stands in when they have one: LocAI's
+       existing typed fallback (57 of 60), not a phrase trigger, used only when the model gave no intent. Recorded. */
+    const fallbackIntent = typed.intent === 'unknown' ? keywordIntent(text) : null;
+    const intentFrom: 'model' | 'fallback' = fallbackIntent && fallbackIntent !== 'unknown' ? 'fallback' : 'model';
+    const t: TypedRoute = { ...typed, ...(intentFrom === 'fallback' ? { intent: fallbackIntent as TypedRoute['intent'] } : {}), request: turnRequest };
     const pin = rules?.rules.find(x => x.intent === t.intent)?.pin ?? null;
     const fast = effectiveFastSet(rules);
     const light = t.fast_lane_ok && !t.needs_fresh_information && !t.needs_frontier && t.reasoning_depth === 'light';
@@ -218,8 +242,8 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(state.exchange && continuesTopicOf(d.value.values) !== undefined ? { continuesTopic: continuesTopicOf(d.value.values) } : {}), schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
-      { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}) },
+      { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}), ...(factsMs != null ? { factsMs } : {}), ...(f.status === 'rejected' ? { factsFailed: true } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }
 

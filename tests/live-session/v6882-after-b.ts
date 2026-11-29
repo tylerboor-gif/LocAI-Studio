@@ -14,8 +14,8 @@ import { readFileSync } from 'node:fs';
 import { judgeHerTurn, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
 import { isTornEchoOfReply } from '../../src/utils/tai/memory/echo';
 import { keepLostBeginning, containedInAnswered } from '../../src/utils/tai/floor/finishRule';
-import { ROUTER_VERSION, ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, REQUESTS, validateTypedRoute } from '../../src/utils/tai/router/intents';
-import { createTypedRouter, sharedTurnRouter, type Decide, type TurnRouter } from '../../src/utils/tai/router/router';
+import { ROUTER_VERSION, ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, REQUEST_FIELD, REQUESTS, validateTypedRoute, turnFactsSchema } from '../../src/utils/tai/router/intents';
+import { createTypedRouter, sharedTurnRouter, type Decide, type Facts, type TurnRouter } from '../../src/utils/tai/router/router';
 import { createHybridBrain, type RouteDecision } from '../../src/utils/tai/brains/hybridBrain';
 import { withPointingAsk, POINTING_ASK_LINE, resetPointingAskForTests, pointsOutside } from '../../src/utils/tai/senses/pointingAsk';
 import { WEB_INSTRUCTION } from '../../src/utils/tai/browser/webLookup';
@@ -77,10 +77,11 @@ proves({ ...C, id: 'v6882.f2.words_already_in_the_answered_turn_are_no_turn_of_t
 });
 
 /* ── router v5: the `request` field ── */
-proves({ ...C, id: 'v6882.router5.the_decision_carries_request_after_about_ty', sourceRef: 'router/intents.ts ROUTER_SCHEMA / validateTypedRoute' }, () => {
-  assert.equal(ROUTER_VERSION, 7);   // v6.8.8.2 E3: the request field gained `save`
+proves({ ...C, id: 'v6882.router5.the_decision_carries_request_after_about_ty', sourceRef: 'router/intents.ts ROUTER_SCHEMA / turnFactsSchema / validateTypedRoute' }, () => {
+  assert.equal(ROUTER_VERSION, 8);   // v6.8.8.2 E3: the request field gained `save`; v6.8.8.3 G4: it moved to the turn's facts call
   const names = ROUTER_SCHEMA.fields.map(f => f.name);
-  assert.equal(names.indexOf('request'), names.indexOf('about_ty') + 1, 'request follows about_ty');
+  assert.ok(!names.includes('request'), 'G4: the routing decision no longer carries request');
+  assert.deepEqual(turnFactsSchema(false).fields.map(f => (f as { name: string }).name), ['request'], 'the facts call asks it');
   assert.deepEqual([...REQUEST_FIELD.choices], [...REQUESTS]);
   assert.ok(REQUESTS.includes('hold' as never) && REQUESTS.includes('deeper' as never) && REQUESTS.includes('qwen' as never) && REQUESTS.includes('none' as never));
   const ok = { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
@@ -96,8 +97,9 @@ proves({ ...C, id: 'v6882.router5.the_decision_carries_request_after_about_ty', 
   }
 });
 const BASE = { intent: 'small-talk', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
-const typedRoute = (values: Record<string, unknown>) => createTypedRouter({ decide: (async () => ({ values: { ...BASE, ...values }, ms: 3 })) as Decide, rules: async () => ({ rules: [] }) as never, record: () => {} });
-await provesAsync({ ...C, id: 'v6882.router5.deeper_or_qwen_sends_the_turn_to_the_deep_seat_even_in_the_fast_lane', sourceRef: 'router/router.ts createTypedRouter (request deeper | qwen)' }, async () => {
+// v6.8.8.3 G4: `request` is the turn's facts call's value, not the decision's.
+const typedRoute = (values: Record<string, unknown>) => createTypedRouter({ decide: (async () => ({ values: { ...BASE }, ms: 3 })) as Decide, facts: (async () => ({ values: { ...values }, ms: 2 })) as Facts, rules: async () => ({ rules: [] }) as never, record: () => {} });
+await provesAsync({ ...C, id: 'v6882.router5.deeper_or_qwen_sends_the_turn_to_the_deep_seat_even_in_the_fast_lane', sourceRef: 'router/router.ts createTypedRouter (facts request deeper | qwen)' }, async () => {
   const st = { appleReady: true };
   const fast = await typedRoute({ request: 'none' })('How was your weekend, did you get any rest at all', { turnIndex: 1 }, st);
   assert.equal(fast.answer, 'apple', 'a fast-lane small-talk turn stays with Apple'); assert.equal(fast.request, 'none');

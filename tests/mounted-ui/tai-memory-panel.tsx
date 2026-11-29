@@ -44,10 +44,28 @@ try {
     await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
     await until(() => !/drummer is called Alex/.test(text(r.root.findAll(n => n.props['data-memory-list'])[0])), 'deleted');
     assert.ok(!(await memoryList()).some(m => /drummer/.test(m.text)));
-    // Import from the browser copy; the copy itself is unchanged. (v6.8.8 Gate A item 9, Ty's ruling, 11-22: her spaces read TIA: "TIA memory".)
-    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Import into TIA memory')[0].props.onClick(); });
-    await until(() => /Imported 1 new/.test(panel()), 'imported');
+    // v6.8.8.3 corrective G2: the browser copy's one-build rollback period is over, so the import is retired: Storage says so and offers no import.
+    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && text(n) === 'Storage')[0].props.onClick(); });
+    await until(() => r.root.findAll(n => n.props['data-memory-import'] !== undefined).length > 0, 'Storage tab');
+    assert.match(text(r.root.findAll(n => n.props['data-memory-import'] !== undefined)[0]!), /Browser copy[\s\S]*Retired/);
+    assert.equal(r.root.findAll(n => n.type === 'button' && /Import into TIA memory/.test(text(n))).length, 0, 'no import button');
     assert.equal(await readMemory(SHARED_MEMORY_FILE), browserBefore, 'the browser copy stays as it was');
+    await act(async () => r.unmount());
+  });
+  await provesAsync({ claim: ['v685.memory_learned'], id: 'v6883.b.memory_page_shows_her_note_to_herself_first', evidence: ['production-mount'], sourceRef: 'TaiMemoryPanel (TIA › Memory): TaiHandoverNote is the first block, before the memory list' }, async () => {
+    let r!: TestRenderer.ReactTestRenderer;
+    await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
+    await until(() => r.root.findAll(n => n.props['data-memory-list']).length === 1, 'panel read');
+    const panel = r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-memory'] !== undefined)[0]!;
+    const blocks = panel.children.filter((c): c is TestRenderer.ReactTestInstance => typeof c !== 'string');
+    assert.ok(blocks.length >= 2, 'the page has more than one block');
+    // v6.8.8.3 corrective G2: the page opens with the KPI strip and the tabs; her note is the first block of the About tab.
+    assert.ok(blocks[0]!.findAll(n => n.props['data-tai-memory-kpis'] !== undefined).length > 0, 'the KPI strip is first');
+    const firstContent = blocks.find(b => b.findAll(n => n.props['data-tai-memory-kpis'] !== undefined).length === 0 && b.findAll(n => n.props.role === 'radiogroup' || n.props.role === 'tablist').length === 0)!;
+    assert.ok(firstContent.findAll(n => n.props['data-tai-handover'] !== undefined).length > 0, 'her note to herself is the first content block');
+    assert.equal(firstContent.findAll(n => n.props['data-memory-list'] !== undefined).length, 0, 'and it is not the memory list');
+    const index = (pred: (n: TestRenderer.ReactTestInstance) => boolean) => blocks.findIndex(b => pred(b) || b.findAll(pred).length > 0);
+    assert.ok(index(n => n.props['data-tai-handover'] !== undefined) < index(n => n.props['data-memory-list'] !== undefined), 'the note comes before the list');
     await act(async () => r.unmount());
   });
 } finally { setNativeTransportForTests(null); setMemoryTransportForTests(null); await tai.native.shutdown(); tai.shutdown(); await new Promise<void>(r => server.close(() => r())); }

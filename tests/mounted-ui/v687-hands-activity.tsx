@@ -6,10 +6,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createActivityStore } from '../../scripts/tai-store/activity.mjs';
-import { TaiActionsWorkspace } from '../../src/components/TaiActionsWorkspace';
+import { HandsPilotLab } from '../../src/components/HandsPilotLab';
+import { TaiActivityLedger } from '../../src/components/TaiActivityLedger';
 import { activityAppend, setActivityTransportForTests } from '../../src/utils/tai/activity/client';
 import { beginAction, finishAction, actionRecords, resetActionRecordsForTests } from '../../src/utils/tai/capabilities/actionRecords';
 import { pendingSummary, recoverPendingActivity, resetPendingActivityForTests } from '../../src/utils/tai/capabilities/pendingActivity';
@@ -17,6 +18,17 @@ import { createParkingRehearsal } from '../../src/utils/tai/hands/pilot';
 import { handsActivityId, recoverHandsActivity } from '../../src/utils/tai/hands/activity';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
+/* v6.8.8.3 Gate B: TIA's Activity page no longer shows the parking simulation (TaiActionsWorkspace lost its tab; the component and
+   the pilot stay in the code). This proof keeps the pilot's guided hand-offs, receipts and restart recovery honest by mounting the
+   same two components side by side, as the old workspace did: the simulation, and the ledger that its receipt opens. */
+function SimulationHarness() {
+  const [view, setView] = useState<'history' | 'simulation'>('history'), [receipt, setReceipt] = useState<string | null>(null);
+  return <div>
+    <button id="parking-simulation-tab" onClick={() => setView('simulation')}>Parking simulation</button>
+    <div hidden={view !== 'history'}><TaiActivityLedger focusId={receipt} /></div>
+    <div hidden={view !== 'simulation'}><HandsPilotLab active={view === 'simulation'} onShowHistory={id => { setReceipt(id); setView('history'); }} /></div>
+  </div>;
+}
 const dir = mkdtempSync(join(tmpdir(),'locai-hands-history-')), store = createActivityStore({dir});
 let offline=false;
 const originalFetch=globalThis.fetch;
@@ -40,13 +52,15 @@ const attachFrame = async () => {
   await act(async () => frame.dispatchEvent(new DOMEvent('load')));
   await settle();
 };
+// v6.8.8.3 corrective G2: a receipt opens the inspector; the full detail is the Receipt popover (opened on demand).
+const openReceipt=async()=>{await until(()=>!!host.querySelector('[data-tai-activity-inspector]'),'the picked receipt shows its inspector');if(!host.querySelector('[data-tai-activity-detail]'))await click('[data-tai-activity-receipt]');await until(()=>!!host.querySelector('[data-tai-activity-detail]'),'receipt detail opens');};
 const state=()=>host.querySelector('[data-hands-state]')?.getAttribute('data-hands-state');
 const readyButton=()=>!(host.querySelector('[data-hands-pilot] [data-hands-continue], [data-hands-pilot] [data-hands-approve], [data-hands-pilot] [data-hands-start], [data-hands-pilot] [data-hands-resume], [data-hands-pilot] [data-hands-reconcile], [data-hands-history]') as HTMLButtonElement|null)?.disabled;
-const E={claim:undefined as never,evidence:['production-mount','production-callsite','production-behavior'] as const,sourceRef:'TaiActionsWorkspace → guided HandsPilot → actual Activity HTTP handler / SQLite store and durable pending journal'};
+const E={claim:undefined as never,evidence:['production-mount','production-callsite','production-behavior'] as const,sourceRef:'HandsPilotLab + TaiActivityLedger (retired from the Activity page in v6.8.8.3 Gate B) → guided HandsPilot → actual Activity HTTP handler / SQLite store and durable pending journal'};
 try {
   await provesAsync({...E,id:'v687.hands.activity_guides_handoffs_records_and_recovers_after_restart'},async()=>{
     resetActionRecordsForTests();resetPendingActivityForTests();
-    await act(async()=>root.render(<TaiActionsWorkspace/>));await attachFrame();
+    await act(async()=>root.render(<SimulationHarness/>));await attachFrame();
     await until(()=>!!host.querySelector('[data-hands-start]')&&readyButton(),'Start Simulation is ready');
     assert.equal(host.textContent!.includes('Inspect fake page'),false);
     await click('#parking-simulation-tab');await choose('owner-handoff');await act(async()=>{(host.querySelector('[data-hands-start]') as HTMLElement).click();(host.querySelector('[data-hands-start]') as HTMLElement).click();});
@@ -59,7 +73,7 @@ try {
     await click('[data-hands-pause]');await until(()=>state()==='paused','paused');await click('[data-hands-resume]');await until(()=>state()==='planning'&&readyButton(),'explicitly resumed');
     await click('[data-hands-approve]');await until(()=>state()==='confirmed'&&readyButton(),'fake confirmation');
     assert.match(host.querySelector('[data-hands-attempts]')!.textContent!,/1/);
-    await click('[data-hands-history]');await until(()=>!!host.querySelector('[data-tai-activity-detail]'),'receipt opens history');
+    await click('[data-hands-history]');await openReceipt();
     assert.ok(store.list({limit:100}).some((e:any)=>e.method==='simulation'&&e.evidence.actionId&&e.status==='ran'));
     assert.match(host.querySelector('[data-tai-activity]')!.textContent!,/Recorded simulation/);
     assert.match(host.querySelector('[data-tai-activity-detail]')!.textContent!,/DEMO-123/,'receipt includes the exact approved vehicle, options and price');
@@ -69,11 +83,11 @@ try {
 
     await click('[data-hands-approve]');await until(()=>state()==='uncertain','lost confirmation remains uncertain');
     assert.equal(host.querySelector('[data-hands-approve]'),null);const attempted=actionRecords().at(-1)!;assert.equal(attempted.outcome,'uncertain');
-    await act(async()=>root.unmount());root=createRoot(host);await act(async()=>root.render(<TaiActionsWorkspace/>));await attachFrame();
+    await act(async()=>root.unmount());root=createRoot(host);await act(async()=>root.render(<SimulationHarness/>));await attachFrame();
     await until(()=>state()==='uncertain'&&readyButton(),'uncertainty restored');await click('#parking-simulation-tab');
     await click('[data-hands-reconcile], [data-hands-history]');await until(()=>state()==='confirmed'&&readyButton(),'read-only reconciliation');
     assert.equal(actionRecords().at(-1)!.outcome,'uncertain');assert.match(host.querySelector('[data-hands-attempts]')!.textContent!,/1/);
-    await click('[data-hands-history]');await until(()=>host.querySelector('[data-tai-activity-detail]')?.textContent?.includes('later read-only')??false,'later check appears beside original receipt');
+    await click('[data-hands-history]');await openReceipt();await until(()=>host.querySelector('[data-tai-activity-detail]')?.textContent?.includes('later read-only')??false,'later check appears beside original receipt');
     assert.match(host.querySelector('[data-tai-activity]')!.textContent!,/Confirmed later/);
     assert.equal(host.querySelectorAll('[data-hands-run]').length, 2, 'restart and reconciliation preserve one card per run');
   });

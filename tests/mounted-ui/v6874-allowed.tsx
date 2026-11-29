@@ -7,9 +7,6 @@ import { act } from 'react';
 import { TaiAllowed, applyIdleWorkPref } from '../../src/components/TaiAllowed';
 import { setStandingTransportForTests, heavyIdleAllowed, resetStandingClientForTests, type StandingPrefs } from '../../src/utils/tai/standing/client';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
-import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
-import { loadCloudPrefs, saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
-import { deskSeeAllowed, setDeskSeeAllowed } from '../../src/utils/tai/senses/deskSense';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const domWindow = document.defaultView!;
@@ -59,28 +56,16 @@ const type = async (el: Element | null, value: string) => {
 await provesAsync({ ...C, id: 'v6874.g6.allowed_every_row_and_the_ask_line', sourceRef: 'TaiAllowed (PageColumns, SettingRow)' }, async () => {
   const m = await mount();
   try {
-    assert.match(m.host.textContent ?? '', /TIA asks before doing anything else\./);
-    for (const id of ['apple-cloud', 'desk', 'apps', 'calendar', 'reminders', 'mail', 'speak-up', 'quiet-hours', 'idle-work']) assert.ok(row(m.host, id), `row ${id}`);
+    // v6.8.8.3 corrective G2: the "She asks before doing anything else." line is gone with the old list; the promise is on every
+    // ability's card in Abilities ("Asks first / On her own"; sends and deletes "Asks every time"), tested in v6883-corrective-g2.
+    for (const id of ['apps', 'hub-limits', 'hub-per-job', 'hub-per-day', 'speak-up', 'quiet-hours', 'idle-work']) assert.ok(row(m.host, id), `row ${id}`);
+    // v6.8.8.3 Gate C (D9): the rows that repeated a switch kept somewhere else are gone: the private cloud (the rail's Deep brain),
+    // the desk (This Mac › Where TIA looks), and reading the calendar, reminders and Mail (their ability rows in Abilities).
+    for (const id of ['apple-cloud', 'desk', 'calendar', 'reminders', 'mail']) assert.equal(row(m.host, id), null, `no "${id}" row here`);
+    assert.equal(m.host.querySelector('[data-tai-allowed-pointer]'), null, 'and no pointer row');
     assert.match(row(m.host, 'speak-up')!.textContent ?? '', /Important only: a reminder or Say you set, a job you asked for finishing while you’re at the Mac, and something due within ten minutes\./);
-    assert.match(row(m.host, 'idle-work')!.textContent ?? '', /away from the Mac for two minutes, memory is normal, and it’s on power or above 30% battery/);
+    assert.match(row(m.host, 'idle-work')!.textContent ?? '', /away for two minutes, memory is normal, and the Mac is on power or above 30% battery/);
     for (const t of m.host.querySelectorAll('[data-tai-allowed-toggle]')) assert.equal((t as HTMLElement).getAttribute('role'), 'switch');
-  } finally { await m.unmount(); }
-});
-
-await provesAsync({ ...C, id: 'v6874.g6.allowed_cloud_and_desk_bound_to_their_own_settings', sourceRef: 'cloudPrefs.loadCloudPrefs/saveCloudPrefs; deskSense.deskSeeAllowed/setDeskSeeAllowed' }, async () => {
-  saveCloudPrefs({ appleCloud: true }); setDeskSeeAllowed(true);
-  const m = await mount();
-  try {
-    // v6.8.8.2 B9 (Ty, 11-25): one control for Apple's private cloud (Deep brain). This row says where it is and what it is
-    // set to, and follows it; it switches nothing itself.
-    const pointer = () => m.host.querySelector('[data-tai-allowed-pointer="apple-cloud"]')?.textContent;
-    assert.equal(toggle(m.host, 'apple-cloud'), null, 'no second switch'); assert.equal(pointer(), 'Deep brain · Private cloud'); assert.equal(on(m.host, 'desk'), true);
-    await act(async () => { saveDeepBrain('qwen'); await settle(20); });   // changed in Deep brain: the row follows
-    assert.equal(pointer(), 'Deep brain · Qwen'); assert.equal(loadCloudPrefs().appleCloud, false, 'and the Apple Cloud consent with it');
-    await click(toggle(m.host, 'desk'));
-    assert.equal(deskSeeAllowed(), false, 'saved in the existing desk setting'); assert.equal(on(m.host, 'desk'), false);
-    await act(async () => { saveDeepBrain('pcc'); setDeskSeeAllowed(true); await settle(20); });   // changed elsewhere: the rows follow
-    assert.equal(pointer(), 'Deep brain · Private cloud'); assert.equal(on(m.host, 'desk'), true);
   } finally { await m.unmount(); }
 });
 
@@ -104,33 +89,17 @@ await provesAsync({ ...C, id: 'v6874.g6.allowed_apps_and_idle_work_saved_in_stan
   resetStandingClientForTests();
 });
 
-await provesAsync({ ...C, id: 'v6874.g6.allowed_calendar_reminders_toggle_mail_opens_readers', sourceRef: 'nativeClient.nativeConsent/nativeConsentArm/nativeConsentDisarm' }, async () => {
-  const m = await mount();
-  try {
-    assert.equal(on(m.host, 'calendar'), true); assert.equal(on(m.host, 'reminders'), false);
-    consentCalls.length = 0;
-    await click(toggle(m.host, 'calendar'));
-    assert.deepEqual(consentCalls.map(c => [c.path, c.body.capability]), [['/tai/native/consent/disarm', 'calendar-read']]); assert.equal(on(m.host, 'calendar'), false);
-    await click(toggle(m.host, 'reminders'));
-    assert.equal(consentCalls.at(-1)!.path, '/tai/native/consent/arm'); assert.equal(consentCalls.at(-1)!.body.standing, true); assert.equal(on(m.host, 'reminders'), true);
-    assert.equal(row(m.host, 'mail')!.querySelector('[role="switch"]'), null, 'Mail has no switch here: it needs accounts');
-    assert.match(row(m.host, 'mail')!.textContent ?? '', /^Counting your new email.*On/);
-    await click(m.host.querySelector('[data-tai-allowed-mail-open]'));
-    assert.equal(opened, 1, 'opens the existing readers settings');
-  } finally { await m.unmount(); }
-});
-
 await provesAsync({ ...C, id: 'v6874.g6.allowed_speak_up_and_quiet_hours_save_and_clear', sourceRef: 'standing/client.standingPrefsSave + live.forgetStandingPrefs' }, async () => {
   prefs = { seeApps: true, speakUp: 'important', quietHours: null, idleWork: true }; saved.length = 0;
   const m = await mount();
   try {
     const sel = attr(m.host, 'data-tai-allowed-select', 'speak-up')!;
-    assert.match(sel.querySelector('button')!.getAttribute('aria-label') ?? '', /Important only/);
-    await click(sel.querySelector('button'));
-    const opts = [...sel.querySelectorAll('[role="option"]')] as HTMLElement[];
-    assert.deepEqual(opts.map(o => o.textContent), ['Off (your own Say automations still speak)', 'Important only', 'Chatty'], 'Ty’s answer 4 (the close): Off says that his own Say automations still speak');
-    await click(opts.find(o => o.getAttribute('data-value') === 'chatty')!);
-    assert.equal(prefs.speakUp, 'chatty'); assert.match(sel.querySelector('button')!.getAttribute('aria-label') ?? '', /Chatty/);
+    // v6.8.8.3 corrective G2: a segmented choice (no dropdown): Off · Important only · Chatty
+    const opts = () => [...sel.querySelectorAll('[role="radio"]')] as HTMLElement[];
+    assert.deepEqual(opts().map(o => o.getAttribute('aria-label') ?? o.textContent), ['Off (your own Say automations still speak)', 'Important only', 'Chatty'], 'Ty’s answer 4 (the close): Off says that his own Say automations still speak');
+    assert.equal(opts().find(o => o.getAttribute('aria-checked') === 'true')!.textContent, 'Important only');
+    await click(opts().find(o => o.dataset.segment === 'chatty')!);
+    assert.equal(prefs.speakUp, 'chatty'); assert.equal(opts().find(o => o.getAttribute('aria-checked') === 'true')!.textContent, 'Chatty');
     assert.equal(attr(m.host, 'data-tai-allowed-quiet', 'start'), null, 'no times while quiet hours are off');
     await click(toggle(m.host, 'quiet-hours'));
     assert.deepEqual(prefs.quietHours, { start: '22:00', end: '07:00' }); assert.equal(on(m.host, 'quiet-hours'), true);

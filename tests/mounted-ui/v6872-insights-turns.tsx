@@ -197,7 +197,8 @@ await provesAsync({ ...C, id: 'v6872.d7.data_on_this_mac', sourceRef: 'src/compo
   const m = await mount(props());
   try {
     const data = m.host.querySelector('[data-turns-data]')!;
-    await click(data.querySelector('.ui-disclosure-button'));
+    // v6.8.8.3 corrective G2: the data section is a Surface, open: no caret fold, and no check-up export here (that is on Check-up › Skills)
+    assert.equal(data.querySelector('.ui-disclosure-button'), null); assert.equal(data.closest('details'), null);
     assert.equal(data.querySelectorAll('select').length, 0);
     await pickOption(data, 'Keep turn records for', '180 days');
     assert.equal(calls.posts.find(p => p.url.includes('/telemetry/retention'))?.body.days, 180);

@@ -100,7 +100,9 @@ async function exercise(page, app, outName) {
   await page.waitForTimeout(200); assert.equal(app.active(), 0, 'Stop closes the streaming camera transport');
 }
 async function rehearsal(page, name) {
-  await page.locator('[data-tl-experiment="tai-activity"]').click();
+  // v6.8.8.3 Gate B: her pages are her sidebar's (no header tabs). NOTE: the parking simulation left the UI in Gate C; this
+  // walk-through is kept for Gate F, which turns its scenarios into practice, and is not called now.
+  await page.locator('.nav-item', { hasText: 'Activity' }).click();
   await page.locator('[data-tai-actions-workspace]').waitFor();
   await page.waitForFunction(() => { const count = document.querySelector('[data-tai-activity-count]'); return count && !count.textContent.includes('Loading'); });
   const initialRuns = await page.locator('[data-hands-run]').count();
@@ -267,7 +269,8 @@ try {
       if (width < 1100) assert.equal(layout.columns.split(' ').length, 1, 'narrow page has one column');
       assert.deepEqual(errors, [], 'no browser page errors');
       await page.screenshot({ path: join(out, `${name}.png`), timeout: 30000, animations: 'disabled' });
-      if (name !== 'before') { await rehearsal(page, name); assert.deepEqual(errors, [], 'no errors through the guided Activity workflow'); }
+      // v6.8.8.3 Gate C: the parking simulation left the UI, so the guided Activity workflow (rehearsal) is not run until Gate F.
+      if (false) { await rehearsal(page, name); assert.deepEqual(errors, [], 'no errors through the guided Activity workflow'); }
       if (name !== 'before') { await tripForm(page, name); assert.deepEqual(errors, [], 'no errors through the trip form'); }
       if (name !== 'before') {
         const evidence = await page.evaluate(async () => (await (await fetch('/launcher/tai/telemetry/bench?suite=hands-workspace&limit=500', {headers:{'X-LocAI-Client':'locai-app'}})).json()).runs);

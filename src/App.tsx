@@ -17,8 +17,6 @@ import {SystemPromptCard} from './components/SystemPromptCard';
 import {DiagnosticsPanel,EmbeddingSettings,MemorySelfTest,ArchiveMaintenance} from './components/DiagnosticsPanel';
 import { canonicalNavigation } from './globalNavigation';
 import { billingReceiptFields } from './utils/billingReceipt';
-import { ConversationHeader } from './components/ConversationHeader';
-import { isConversationSurface } from './components/ConversationNavSiblings';
 import { subscribeAvailability, getAvailabilityRevision, syncConnectionAvailability, clearConnectionAvailability } from './utils/connectionAvailability';
 import { setRuntimeModelRunner } from './utils/runtimeDeps';
 import { modelRoster } from './utils/hubRoster';
@@ -78,7 +76,6 @@ import { ReferenceToVideoPage } from './pages/ReferenceToVideo';
 import { VideoComposerPage } from './pages/VideoComposer';
 import { VideoContinuePage } from './pages/VideoContinue';
 import { VideoToFramePage } from './pages/VideoToFrame';
-import { HomePage } from './pages/Home';
 import { VideoEditPage } from './pages/VideoEdit';
 /* ⚠️ v5.3.1 — LAZY, AND THE SUSPENSE GOES INSIDE THE KeepAlive.
    Releases is the largest page in the app (2,600 lines of release history) and
@@ -90,13 +87,16 @@ import { VideoEditPage } from './pages/VideoEdit';
    shift the whole layout. */
 const ReleasesPage = lazy(() => import('./pages/Releases').then(m => ({ default: m.ReleasesPage })));
 /** v6.8.2 Lane B — pages whose workspace fills the available window height (shared shell contract). */
-export const WORKSPACE_FILL_PAGES: ReadonlySet<string> = new Set(['hub', 'hub-queue', 'hub-decision-lab', 'hub-test-lab', 'about-locai']);
+export const WORKSPACE_FILL_PAGES: ReadonlySet<string> = new Set(['hub', 'hub-queue', 'hub-decision-lab', 'about-locai', ...TIA_PAGES.map(p => p.page)]);
 const AboutLocaiPage = lazy(() => import('./pages/AboutLocai').then(m=>({default:m.AboutLocai})));
 const TestLabPage = lazy(() => import('./pages/TestLab').then(m => ({default:m.TestLab})));
 /* v6.8.5.3 Gate A — the one persistent TAI (Mini everywhere, the full stage inside Test Lab). Lazy: its own chunk. */
 const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
-import { requestTestLabView, subscribeTestLabRequests } from './utils/tai/hostBridge';
-import { subscribeLabView } from './utils/tai/insights/labNav';
+import { requestTestLabView, subscribeTestLabRequests, peekRequestedTestLabView, loadTestLabView, TIA_PAGES, TIA_HOME, isTiaPage, tiaPageForView, viewForTiaPage, type TiaPageId } from './utils/tai/hostBridge';
+import { subscribeLabView, peekPendingLabView, labPageFor, loadLabView } from './utils/tai/insights/labNav';
+import { TiaQuotaChip } from './components/TiaQuotaChip';
+import { addHubSessionSpend, hubSessionSpend, resetHubSessionSpend, subscribeHubSessionSpend } from './utils/hubSessionSpend';
+const TiaCheckupPage = lazy(() => import('./pages/TiaCheckup').then(m => ({default:m.TiaCheckup})));
 import { subscribeWorkQueueFocus } from './utils/tickets';
 import { onModelReplied } from './utils/modelReplies';
 import { recordProvenMessage } from './utils/modelIntake';
@@ -143,7 +143,6 @@ import { attachPointerBus } from './surface/pointerBus';
 import { initTier } from './surface/tier';
 
 import { GptImagePage } from './pages/GptImage';
-import { GeminiHome } from './pages/GeminiHome';
 import { GeminiAccount } from './pages/GeminiAccount';
 import { GeminiImagePage } from './pages/GeminiImage';
 import { GeminiChatConfigPanel, type GeminiChatConfig } from './components/GeminiChatConfigPanel';
@@ -154,7 +153,6 @@ import { generateTextToVideo, generateVideo } from './utils/api';
 import { GptAccountPage } from './pages/GptAccount';
 import { GptVideoPage } from './pages/GptVideo';
 import { ComparePage } from './pages/Compare';
-import { ForgeImagePage } from './pages/ForgeImage';
 import { ComfyImagePage } from './pages/ComfyImage';
 import { ComfyBackendPage } from './pages/ComfyBackend';
 import { ComfySandboxPage } from './pages/ComfySandbox';
@@ -168,19 +166,11 @@ import { mcpForRequest } from './utils/mcp';
 /** Survives StrictMode's double mount so the catalog is fetched once. */
 let comfyStartupProbed = false;
 import {
-  pingComfy, fetchComfyCatalog, unloadComfyModels, ACTIVE_LOCAL_KEY, comfyStateFromInfotext,
+  pingComfy, fetchComfyCatalog, comfyStateFromInfotext,
   EMPTY_COMFY_CATALOG, DEFAULT_COMFY_STATE, COMFY_WORKFLOW_KEY,
   buildSaveFaceModel, runComfyJob, uploadImage, newClientId, explainComfyError,
   type ComfyUIState, type ComfyCatalog,
 } from './utils/comfy';
-import { ForgeBackendPage } from './pages/ForgeBackend';
-import { ForgeSettings } from './components/ForgeSettings';
-import {
-  pingForge, fetchCatalog, refreshCatalog, parseLoras, fetchModules, getActiveModules,
-  DEFAULT_FORGE_STATE, EMPTY_CATALOG, inferArch, ARCH_DEFAULTS, forgeStateFromInfotext,
-  type ForgeUIState, type ForgeCatalog,
-} from './utils/forge';
-import { GptHomePage } from './pages/GptHome';
 import { GptTips } from './components/GptTips';
 import { fetchOpenAIModels, catalogReadout as openAiCatalogReadout, OPENAI_CHAT_FALLBACK, OPENAI_IMAGE_FALLBACK, OPENAI_CODE_FALLBACK, OPENAI_SYSTEM_PRESETS, OPENAI_CODE_PRESETS, type OpenAIModelInfo } from './utils/openai';
 import { ChatPage } from './pages/Chat';
@@ -195,14 +185,12 @@ const NEW_PROVIDER_PAGES = {
   'alibaba-chat': 'alibaba', 'alibaba-code': 'alibaba',
 } as const;
 const ledgerExtra = (o?: SpendOpts) => ({ ...billingReceiptFields(o?.receipt), ...(o?.projectId ? { projectId: o.projectId } : {}), ...(o?.model ? { model: o.model } : {}), ...(o?.taskId ? { taskId: o.taskId } : {}), ...(o?.taskClass ? { taskClass: o.taskClass } : {}) });
-import { SPACES, SPACE_ORDER, spaceConfig, type SpaceId, SPACE_TINT } from './spaces';
+import { SPACES, spaceConfig, type SpaceId, SPACE_TINT } from './spaces';
 import { RoundtableWorkspace } from './components/RoundtableWorkspace';
 import { CompareVideoPage, type VideoRunArgs } from './pages/CompareVideo';
-import { ForgeSeedLabPage } from './pages/ForgeSeedLab';
 import { ComfySeedLabPage } from './pages/ComfySeedLab';
 import { KimiAccountPage } from './pages/KimiAccount';
 import { ConnectionsPage } from './pages/Connections';
-import { KimiHome } from './pages/KimiHome';
 import {
   getKimiKey, setKimiKey, clearKimiKey, fetchKimiCatalog,
   KIMI_SPEND_KEY, KIMI_API_BASE, FALLBACK_KIMI_CHAT, type KimiModel,
@@ -272,7 +260,6 @@ type Page = 'gemini-omni'
   | 'gpt-chat'
   | 'gpt-projects'
   | 'gemini-projects'
-  | 'kimi-home'
   | 'kimi-chat'
   | 'kimi-projects'
   | 'kimi-account'
@@ -304,7 +291,8 @@ type Page = 'gemini-omni'
   | 'hub'
   | 'hub-ledger'
   | 'hub-decision-lab'
-  | 'hub-test-lab'
+  | 'hub-test-lab'   // retired: redirects to TIA's page for the saved view (navigate)
+  | TiaPageId
   | 'about-locai'
   | 'retired-local'
   | 'hub-bench'
@@ -317,7 +305,6 @@ type Page = 'gemini-omni'
   | 'gpt-edit'
   | 'gpt-video'
   | 'gpt-code'
-  | 'gpt-home'
   | 'gpt-account'
   | 'forge-txt2img'
   | 'forge-img2img'
@@ -329,7 +316,6 @@ type Page = 'gemini-omni'
   | 'comfy-sandbox'
   | 'comfy-backend'
   | 'compare'
-  | 'gemini-home'
   | 'gemini-chat'
   | 'gemini-code'
   | 'gemini-image'
@@ -361,7 +347,6 @@ const PANEL_TITLES: Record<Page, string> = {
   'gpt-chat':         'GPT Chat',
   'gpt-projects':     'Projects',
   'gemini-projects':  'Projects',
-  'kimi-home':        'Kimi',
   'kimi-chat':        'Kimi Chat',
   'kimi-projects':    'Projects',
   'kimi-account':     'Kimi Account',
@@ -392,7 +377,8 @@ const PANEL_TITLES: Record<Page, string> = {
   'hub-ledger':       'Global Ledger',
   'hub-bench':        'Test Bench',
   'hub-decision-lab': 'Decision Lab',
-  'hub-test-lab': 'Test Lab',
+  'hub-test-lab': 'TIA',
+  ...(Object.fromEntries(TIA_PAGES.map(t => [t.page, t.label])) as Record<TiaPageId, string>),
   'about-locai': 'About LocAI',
   'retired-local': 'Retired local spaces',
   'hub-account':      'Squad',
@@ -403,7 +389,6 @@ const PANEL_TITLES: Record<Page, string> = {
   'gpt-edit':         'GPT generations',
   'gpt-video':        'GPT generations',
   'gpt-code':         'GPT Code',
-  'gpt-home':         'GPT generations',
   'compare':          'All generations',
   'forge-txt2img':    'Settings',
   'forge-img2img':    'Settings',
@@ -415,7 +400,6 @@ const PANEL_TITLES: Record<Page, string> = {
   'comfy-sandbox':    'Settings',
   'comfy-backend':    'Local generations',
   'gpt-account':      'GPT generations',
-  'gemini-home':      'Gemini generations',
   'gemini-chat':      'Chat',
   'gemini-code':      'Gemini Code',
   'gemini-image':     'Gemini generations',
@@ -459,8 +443,15 @@ const PRESET_SETS = {
   claude: CLAUDE_PRESETS as never,
 };
 
+/** v6.8.8.3 Gate B: a saved Test Lab page opens TIA's page for the saved view; a saved Decision Lab page that was on
+ *  "TIA's models" opens TIA › Check-up. The Governor's Decision Lab stays where it is. */
+function retiredLabNavigation<T extends { page?: string; space?: string }>(saved: T): T {
+  if (saved.page === 'hub-test-lab') return { ...saved, page: tiaPageForView(loadTestLabView()), space: 'hub' };
+  if (saved.page === 'hub-decision-lab' && loadLabView().lens !== 'governor') return { ...saved, page: 'tia-checkup', space: 'hub' };
+  return saved;
+}
 function lastNavigation(): { page?: Page; space?: SpaceId | 'kimi'; welcome?: boolean } {
-  try { const saved = JSON.parse(sessionStorage.getItem('locai-navigation-v1') || '{}'); return saved && typeof saved === 'object' ? canonicalNavigation(saved) : {}; } catch { return {}; }
+  try { const saved = JSON.parse(sessionStorage.getItem('locai-navigation-v1') || '{}'); return saved && typeof saved === 'object' ? retiredLabNavigation(canonicalNavigation(saved)) : {}; } catch { return {}; }
 }
 export default function App() {
   const accountLedger=useSyncExternalStore(subscribeLedger,getLedger,getLedger);
@@ -816,14 +807,6 @@ export default function App() {
     finally { setComfyRefreshing(false); }
   }, []);
 
-  // ── Forge (local backend) ────────────────────────────────────────────────
-  // No key, no cost, no account — just a process that either answers or doesn't.
-  const [forgeConnected, setForgeConnected] = useState(false);
-  const [forgeChecking, setForgeChecking] = useState(false);
-  const [forgeRefreshing, setForgeRefreshing] = useState(false);
-  const [forgeCatalog, setForgeCatalog] = useState<ForgeCatalog>(EMPTY_CATALOG);
-  const [forgeModules, setForgeModules] = useState<Array<{ name: string; label?: string }>>([]);
-  const [forgeState, setForgeState] = useState<ForgeUIState>(DEFAULT_FORGE_STATE);
   const [sourceNatural, setSourceNatural] = React.useState<{ w: number; h: number } | null>(null);
   React.useEffect(() => {
     const on = (e: Event) => {
@@ -834,73 +817,9 @@ export default function App() {
     return () => window.removeEventListener('locai-source-dims', on);
   }, []);
 
-  const [forgePrompt, setForgePrompt] = useState('');
   /* v5.4.1 — Compare opens on Chat. It defaulted to Text → Image, which is not
      what the space is for and is not what the nav lists first. */
   const [compareMode, setCompareMode] = useState<'t2i' | 'i2i' | 'chat' | 't2v' | 'i2v'>('chat');
-  const [forgeNegative, setForgeNegative] = useState('');
-  const forgeProbedRef = React.useRef(false);
-
-  const patchForge = React.useCallback((patch: Partial<ForgeUIState>) => {
-    setForgeState(prev => ({ ...prev, ...patch }));
-  }, []);
-
-  const checkForge = React.useCallback(async () => {
-    setForgeChecking(true);
-    try {
-      const up = await pingForge();
-      setForgeConnected(up);
-      if (up) {
-        const cat = await fetchCatalog();
-        setForgeCatalog(cat);
-        setForgeModules(await fetchModules());
-        // Adopt whatever Forge already has attached, so a selection made in its
-        // own UI carries over instead of being silently overwritten.
-        const active = await getActiveModules();
-        if (active.length) setForgeState(prev => (prev.modules.length ? prev : { ...prev, modules: active }));
-        // v3.1 hotfix: no silent auto-attach. The setting persists server-side
-        // and a bad path (or a corrupt download) poisons EVERY model, not just
-        // Flux. The rail's "Attach Flux set" button remains the explicit path.
-        // Adopt whatever the backend actually has, rather than assuming defaults.
-        setForgeState(prev => {
-          const chosen = prev.checkpoint || cat.models.find(m => m.title === cat.currentModel)?.title || cat.models[0]?.title || '';
-          const arch = inferArch(cat.models.find(m => m.title === chosen)?.name || chosen);
-          const ad = ARCH_DEFAULTS[arch];
-          return {
-          ...prev,
-          // Size follows the model's training resolution — see ARCH_DEFAULTS.
-          ...(prev.checkpoint ? {} : { width: ad.width, height: ad.height, steps: ad.steps, cfgScale: ad.cfgScale }),
-          checkpoint: chosen,
-          sampler: cat.samplers.some(s => s.name === prev.sampler) ? prev.sampler : (cat.samplers[0]?.name ?? prev.sampler),
-          scheduler: cat.schedulers.some(s => s.name === prev.scheduler) ? prev.scheduler : (cat.schedulers[0]?.name ?? prev.scheduler),
-          hrUpscaler: cat.upscalers.some(u => u.name === prev.hrUpscaler) ? prev.hrUpscaler : (cat.upscalers[0]?.name ?? prev.hrUpscaler),
-          };
-        });
-      }
-    } finally {
-      setForgeChecking(false);
-    }
-  }, []);
-
-  const refreshForge = React.useCallback(async () => {
-    setForgeRefreshing(true);
-    try { await refreshCatalog(); setForgeCatalog(await fetchCatalog()); setForgeModules(await fetchModules()); }
-    finally { setForgeRefreshing(false); }
-  }, []);
-
-  /** Pasting a prompt containing <lora:…> tags lifts them into the stack. */
-  const setForgePromptSmart = React.useCallback((text: string) => {
-    if (/<lora:/i.test(text)) {
-      const { clean, stack } = parseLoras(text);
-      setForgePrompt(clean);
-      setForgeState(prev => {
-        const names = new Set(prev.loras.map(l => l.name));
-        return { ...prev, loras: [...prev.loras, ...stack.filter(s => !names.has(s.name))] };
-      });
-      return;
-    }
-    setForgePrompt(text);
-  }, []);
   const [openaiKey, setOpenaiKey] = useState<string>(() => localStorage.getItem('grok-studio-openai-key') ?? '');
   const [geminiKey, setGeminiKeyState] = useState<string>(() => getGeminiKey() ?? '');
   const [geminiModels, setGeminiModels] = useState<{ chat: GeminiModel[]; image: GeminiModel[] }>({ chat: FALLBACK_CHAT, image: FALLBACK_IMAGE });
@@ -1662,37 +1581,6 @@ export default function App() {
   const geminiProjectSender = React.useMemo(() => makeGeminiProjectSender({ geminiKey }), [geminiKey]);
   // gptChatConfig now lives in useChatSession above (v4.0 Phase 0)
 
-  // ── Which local backend owns the GPU (v3.2.1) ────────────────────────────
-  // Forge and ComfyUI each load a full model into the same pool of unified
-  // memory; on 16 GB, running both reliably ends with one killed mid-render. So
-  // exactly one holds the lock, Flux/unComfy by default, and the other space is
-  // greyed out until its models are unloaded.
-  //
-  // The lock only bites while the holder is ACTUALLY CONNECTED. If ComfyUI is
-  // not running there is nothing occupying memory, so Forge stays reachable —
-  // otherwise a default would lock you out of a working backend.
-  const [activeLocal, setActiveLocal] = useState<'comfy' | 'forge'>(
-    () => (localStorage.getItem(ACTIVE_LOCAL_KEY) as 'comfy' | 'forge') || 'comfy',
-  );
-  const claimLocal = React.useCallback((who: 'comfy' | 'forge') => {
-    setActiveLocal(who);
-    try { localStorage.setItem(ACTIVE_LOCAL_KEY, who); } catch { /* quota */ }
-  }, []);
-  const localLockedOut = React.useCallback((target: 'comfy' | 'forge') => {
-    if (target === activeLocal) return false;
-    return activeLocal === 'comfy' ? comfyConnected : forgeConnected;
-  }, [activeLocal, comfyConnected, forgeConnected]);
-
-  /** Unloads whichever backend currently holds the lock, then hands it over. */
-  const releaseAndClaim = React.useCallback(async (target: 'comfy' | 'forge') => {
-    if (activeLocal === 'comfy') {
-      await unloadComfyModels();
-      setComfyConnected(await pingComfy());
-    } else {
-      await fetch('/forge/sdapi/v1/unload-checkpoint', { method: 'POST' }).catch(() => null);
-    }
-    claimLocal(target);
-  }, [activeLocal, claimLocal]);
 
   /** v6.8.5.3 Gate D2 — without TAI's tunnel, a space change crossfades the workspace for ~120 ms (never blanks it). */
   function spaceCrossfade() {
@@ -1747,19 +1635,13 @@ export default function App() {
       };
       const needsKey = target in KEY_PRESENT && !KEY_PRESENT[target];
       setPage((landing ?? (needsKey ? ACCOUNT_PAGE[target] : cfg.landing)) as Page);
-      // Only xAI uses the welcome OVERLAY; everywhere else home is a real route.
-      setShowWelcome(target === 'xai' ? !landing : false);
       // v4.3.6: always leave Studio Welcome when changing space — otherwise
       // data-welcome stays on and the sidebar never returns.
       setStudioWelcome(false);
 
       // Side effects stay explicit per space — these acquire locks and fire
       // network calls, so they are deliberately not data in the registry.
-      if (target === 'forge') {
-        claimLocal('forge');
-        if (!forgeProbedRef.current) { forgeProbedRef.current = true; void checkForge(); }
-      } else if (target === 'comfy') {
-        claimLocal('comfy');
+      if (target === 'comfy') {
         if (!comfyProbedRef.current) { comfyProbedRef.current = true; void checkComfy(); }
       } else if (target === 'gemini') {
         if (geminiKey) void fetchGeminiCatalog(geminiKey).then(applyGeminiCatalog);
@@ -1841,13 +1723,6 @@ export default function App() {
     }
     if (target === 'kimi' && !kimiKey) {
       runSpaceTransition('kimi', 'kimi-account');
-      return;
-    }
-    // Only one local backend at a time — see activeLocal above. Rather than
-    // silently refusing, land on the holder's Backend tab where the handover
-    // button is, so the way out is visible instead of guessable.
-    if ((target === 'forge' || target === 'comfy') && localLockedOut(target)) {
-      runSpaceTransition(activeLocal, activeLocal === 'comfy' ? 'comfy-backend' : 'forge-backend');
       return;
     }
     runSpaceTransition(target);
@@ -1949,9 +1824,10 @@ export default function App() {
     if (target === 'projects') { runSpaceTransition('projects', 'projects'); return; }
     if (target === 'roundtable') { runSpaceTransition('roundtable', 'roundtable'); return; }
     if (target === 'compare') { runSpaceTransition('compare','compare'); return; }
+    if (target === 'tia') { const to = lastTiaPage.current ?? tiaPageForView(loadTestLabView()); if (activeSpace === 'hub') navigate(to); else runSpaceTransition('hub', to); return; }
     if (target === 'hub') { runSpaceTransition('hub', 'hub'); return; }
-    if (target === 'gallery') { setShowWelcome(false); navigate('gallery'); return; }
-    if (target === 'forge') { switchSpace('forge'); return; }
+    if (target === 'gallery') { navigate('gallery'); return; }
+    if (target === 'forge') { navigate('retired-local'); return; }
     if (target === 'comfy') { switchSpace('comfy'); return; }
     if (target === 'accounts') { navigate('connections'); return; }
 
@@ -1980,15 +1856,6 @@ export default function App() {
   const [veoInject, setVeoInject] = React.useState<{ uri: string; slot: string; at: number } | null>(null);
   const archiveStale = isArchiveExportStale(lastArchiveAt);
   const { systemPrompts, saveSystemPrompt, deleteSystemPrompt } = useSavedSystemPrompts();
-  const [showWelcome, setShowWelcome] = React.useState(true);
-  // ── v4.1 Studio chrome state ───────────────────────────────────────────────
-  // uiMode is the whole overhaul's escape hatch: 'ty' renders the 4.0.3 chrome
-  // untouched, so a bad build is one toggle away from the shell that worked.
-  // v4.2: Ty Mode retired. The 4.0.3 chrome is preserved as a complete, buildable
-  // source tree at reference-v4.0.3/ in the package rather than as a live second
-  // code path — keeping two chromes in one file was making every page-level
-  // change cost twice and was quietly discouraging the real overhaul.
-  const uiMode: 'studio' | 'ty' = 'studio';
   const [railPinned, setRailPinned] = React.useState<boolean>(
     () => localStorage.getItem('locai-rail-pinned') === '1');
   // v4.3.4.2: ProjectWorkspace portals model+tools into the Settings rail.
@@ -2628,6 +2495,7 @@ export default function App() {
     return () => setRuntimeModelRunner(null);
   }, [runRoundtableSpeaker]);
 
+  const hubSpendNow = React.useSyncExternalStore(subscribeHubSessionSpend, hubSessionSpend, hubSessionSpend);
   const hubEngine = React.useMemo(() => ({
     runTurn: runRoundtableSpeaker,
     getConnections: () => providerConnections,
@@ -2646,6 +2514,7 @@ export default function App() {
          totals read from the ledger, so nothing is lost.
 
          A table, not an if-chain, so a ninth provider cannot fall through. */
+      addHubSessionSpend(usd);   // v6.8.8.3 Gate D: the Hub's own session total, every provider (the top-bar chip in the Hub)
       const table = { xai: onSpend, gpt: addGptSpend, gemini: addGeminiSpend, kimi: addKimiSpend, anthropic: addClaudeSpend } as const;
       (table as Partial<Record<Speaker, typeof onSpend>>)[provider]?.(usd, { ledger: false });
     },
@@ -2670,7 +2539,6 @@ export default function App() {
 
   const addEntryAndTrack = React.useCallback((entry: HistoryEntry) => {
     addEntry(entry);
-    setShowWelcome(false);
     genCountRef.current += 1;
   }, [addEntry]);
 
@@ -2866,13 +2734,8 @@ export default function App() {
    *  reuses them rather than adding a third way to read a settings string. */
   function handleOpenSettings(rec: { provider?: string; settings?: string; prompt: string; negativePrompt?: string }) {
     if (!rec.settings) return;
-    if (rec.provider === 'forge') {
-      patchForge(forgeStateFromInfotext(rec.settings));
-      setForgePromptSmart(rec.prompt);
-      setForgeNegative(rec.negativePrompt ?? '');
-      if (activeSpace !== 'forge') runSpaceTransition('forge', 'forge-txt2img');
-      else navigate('forge-txt2img');
-    } else if (rec.provider === 'comfy') {
+    if (rec.provider === 'forge') navigate('retired-local');
+    else if (rec.provider === 'comfy') {
       patchComfy(comfyStateFromInfotext(rec.settings));
       setComfyPrompt(rec.prompt);
       setComfyNegative(rec.negativePrompt ?? '');
@@ -2881,8 +2744,12 @@ export default function App() {
     }
   }
 
+  /** TIA's tab reopens on the page it was left on (this app run); her saved view otherwise. */
+  const lastTiaPage = React.useRef<TiaPageId | null>(null);
   function navigate(p: Page) {
     if (/^(forge|comfy)-/.test(p)) { p = 'retired-local'; setActiveSpace('hub'); }
+    if (p === 'hub-test-lab') p = tiaPageForView(peekRequestedTestLabView() ?? loadTestLabView());   // the retired Test Lab page
+    if (isTiaPage(p)) { setActiveSpace('hub'); lastTiaPage.current = p; }
     if (p === 'compare-projects') p = 'roundtable';
     if (p === 'roundtable' || p === 'roundtable-account') setActiveSpace('roundtable');
     // Prevent bleed across tabs: clear ALL pending injections before switching.
@@ -2896,7 +2763,6 @@ export default function App() {
     setVideoContinueSourceId('');
     // v3.3.2 B2: selecting a sidebar tab dismisses the xAI welcome screen, the
     // same way it already does on the GPT home. Any real page leaves the splash.
-    setShowWelcome(false);
     // v4.3.6: Studio Welcome must clear too — leaving studioWelcome true kept
     // data-welcome=on and hid the sidebar on every subsequent page (nav lock).
     setStudioWelcome(false);
@@ -2915,20 +2781,9 @@ export default function App() {
     }, 0);
   }
 
-  function navigateFromHome(p: Page, prompt?: string, imageUri?: string, imageUris?: string[]) {
-    // navigate() clears pending injections to prevent bleed across tabs, so we
-    // MUST call it BEFORE setting the ones we want the destination page to consume.
-    setShowWelcome(false);
-    navigate(p);
-    if (prompt) setInjectedPrompt(prompt);
-    if (imageUri) setInjectedImageUri(imageUri);
-    if (imageUris && imageUris.length) setInjectedImageUris(imageUris);
-  }
-
   function goHome() {
     const home = spaceConfig(activeSpace).home;
-    if (home) { setPage(home as Page); return; }
-    setShowWelcome(true); // xAI only — its welcome is an overlay, not a route
+    if (home) setPage(home as Page);
   }
 
   // Select: navigate to the page for this entry (for thumbnail clicks)
@@ -2936,7 +2791,6 @@ export default function App() {
   function handleGalleryUsePrompt(entry: Pick<HistoryEntry, 'mode' | 'prompt' | 'provider' | 'originSurface'>) {
     const target = historyTarget(entry) as Page;
     const space = historyTargetSpace(target) as SpaceId;
-    setShowWelcome(false);
     if (space !== activeSpace) runSpaceTransition(space, target); else navigate(target);
     setInjectedPrompt(entry.prompt);
   }
@@ -3022,11 +2876,8 @@ export default function App() {
         if (source) setInjectedImageUri(source);
         runSpaceTransition('comfy', needsSource ? 'comfy-img2img' : 'comfy-txt2img');
       } else {
-        setForgeNegative(entry.negativePrompt ?? '');
-        setForgePromptSmart(entry.prompt ?? '');
-        if (entry.settings) patchForge(forgeStateFromInfotext(entry.settings));
-        if (source) setInjectedImageUri(source);
-        runSpaceTransition('forge', needsSource ? 'forge-img2img' : 'forge-txt2img');
+        // Forge is gone; an old Forge generation opens the retired notice.
+        navigate('retired-local');
       }
       return;
     }
@@ -3069,7 +2920,6 @@ export default function App() {
     if (activeSpace !== 'xai') {
       spaceCrossfade();
       setActiveSpace('xai');
-      setShowWelcome(false);
     }
     if (entry.mode === 'video-extend') {
       navigate('video-continue');
@@ -3141,8 +2991,6 @@ export default function App() {
   // These all ride the one injectedImageUri channel, which is already routed per
   // page — no new plumbing, just new destinations.
   function handleSendToGeminiEdit(dataUri: string) { runSpaceTransition('gemini', 'gemini-edit'); setInjectedImageUri(dataUri); }
-  function handleSendToForgeI2I(dataUri: string) { runSpaceTransition('forge', 'forge-img2img'); setInjectedImageUri(dataUri); }
-  function handleSendToForgeInpaint(dataUri: string) { runSpaceTransition('forge', 'forge-inpaint'); setInjectedImageUri(dataUri); }
   /** Veo frames and asset references need their own channel because the target
    *  slot cannot be inferred from the image alone. `style` is retained as an
    *  internal compatibility alias and lands in the documented asset-ref pool. */
@@ -3198,7 +3046,7 @@ export default function App() {
   // lock only applies while the holder is CONNECTED, so an offline backend can
   // never lock you out of a working one.
   const gpuHolder: 'forge' | 'comfy' | null =
-    comfyConnected ? 'comfy' : forgeConnected ? 'forge' : null;
+    comfyConnected ? 'comfy' : null;
   /** The exact tab key prompts save under — one definition, was a 12-branch ternary. */
   /* v5.4.1.1 — the four preset lists this build actually has, handed to one
      resolver so no mount picks a provider's prompts by hand again. */
@@ -3241,6 +3089,8 @@ export default function App() {
   ].includes(page)), [page]);
   /** Label + hint for the current page, straight from the nav registry. */
   const pageMeta = React.useMemo(() => {
+    const tia = TIA_PAGES.find(t => t.page === page);
+    if (tia) return { label: tia.label, hint: tia.page === TIA_HOME ? undefined : tia.hint as string | undefined };
     for (const g of navFor(activeSpace)) {
       for (const it of g.items) {
         const hit = it.compareMode
@@ -3367,9 +3217,8 @@ export default function App() {
     ...((apiKey || openaiKey || geminiKey || kimiKey || claudeKey)
       ? {}
       : { compare: 'connect at least one cloud responder first.' }),
-    ...(forgeConnected ? {} : { forge: 'the Forge backend is not answering.' }),
     ...(comfyConnected ? {} : { comfy: 'the ComfyUI backend is not answering.' }),
-  }), [apiKey, openaiKey, geminiKey, kimiKey, claudeKey, providerConnections, forgeConnected, comfyConnected]);
+  }), [apiKey, openaiKey, geminiKey, kimiKey, claudeKey, providerConnections, comfyConnected]);
 
   /* ⚠️ v5.5.0.1 — THESE MOVED BACK ABOVE THE GATE, AND THE COMMENT BELOW SAYS
      WHY IT MATTERED THE FIRST TIME. Login returns early when there is no key,
@@ -3390,10 +3239,10 @@ export default function App() {
   /* v6.8.7.2 D1/D9 — a request to open a Decision Lab lens/tab (e.g. "Model health is in the Decision Lab") or a Test Lab
      view from another page navigates there; the page takes the pending view when it shows. */
   const navigateRef = React.useRef(navigate); navigateRef.current = navigate;
-  React.useEffect(() => subscribeLabView(() => navigateRef.current('hub-decision-lab')), []);
+  React.useEffect(() => subscribeLabView(() => navigateRef.current(labPageFor(peekPendingLabView()))), []);
   // v6.8.8 Gate A (item 2): "Open in Work Queue" on one of TIA's proposals goes to Hub › Work Queue, where that issue is selected.
   React.useEffect(() => subscribeWorkQueueFocus(() => navigateRef.current('hub-queue')), []);
-  React.useEffect(() => subscribeTestLabRequests(() => navigateRef.current('hub-test-lab')), []);
+  React.useEffect(() => subscribeTestLabRequests(() => navigateRef.current(tiaPageForView(peekRequestedTestLabView() ?? loadTestLabView()))), []);
   React.useEffect(() => onModelReplied(r => recordProvenMessage(r.provider as IntakeReplyProvider, r.model)), []);   // D12: Proven after one real reply
   React.useEffect(() => { void migrateLegacyCore().then(() => cleanupOrphanProvenance()); }, []);
   /* v6.6.6.9 reissue I2 — repository freshness initializes INDEPENDENTLY at startup
@@ -3408,15 +3257,14 @@ export default function App() {
   React.useEffect(() => { clearAttention(activeSpace); }, [activeSpace]);
 
   const accountSurface = page === 'connections' || page === 'account' || ['gpt-account','gemini-account','claude-account','kimi-account','deepseek-account','zai-account','alibaba-account','compare-account','roundtable-account','projects-account'].includes(page);
-  const showRail = page !== 'hub-decision-lab' && page !== 'about-locai' && page !== 'retired-local' && (accountSurface || page === 'hub-test-lab' || (spaceConfig(activeSpace).hasRail || page === 'kimi-chat'
+  const tiaStagePage = isTiaPage(page) && page !== 'tia-checkup';
+  const showRail = page !== 'hub-decision-lab' && page !== 'tia-checkup' && page !== 'about-locai' && page !== 'retired-local' && (accountSurface || tiaStagePage || (spaceConfig(activeSpace).hasRail || page === 'kimi-chat'
     || page === 'gallery' || page === 'reference-builder' || page === 'roundtable'));
   // v3.8.1: the xAI welcome is an OVERLAY, and several routes render through it
   // rather than under it. That condition was duplicated in three places; the
   // sidebar's new Welcome item made a fourth, so it is now one constant. Note
   // 'projects' is in the pass-through list, which is why the Welcome button has
   // to move the page as well as raise the flag.
-  // v4.2: the legacy xAI welcome overlay is gone — Studio's launcher replaces it.
-  const xaiWelcomeVisible = false;
   // v4.8.4 B5 — `historyBlank` / `filteredHistory` / `handleSendPrompt` fed the
   // unreachable second HistoryPanel only. The live rail panel does its own
   // per-tab filtering (`entryOnTab(h, scopeKey)`), so nothing visible changes.
@@ -3453,11 +3301,10 @@ export default function App() {
       'gemini-chat': setGeminiChatInput,
     };
     if (table[p]) return table[p];
-    if (p.startsWith('forge-')) return setForgePromptSmart;
     if (p.startsWith('comfy-')) return setComfyPrompt;
     return null;
   }, [setChatInput, setCodeInput, setGptChatInput, setGptCodeInput, setKimiChatInput,
-    setClaudeChatInput, setClaudeCodeInput, setGeminiChatInput, setForgePromptSmart,
+    setClaudeChatInput, setClaudeCodeInput, setGeminiChatInput,
     setComfyPrompt]);
 
   // v6.4.1 — there is no mandatory-provider gate. A fresh install enters the
@@ -3468,7 +3315,7 @@ export default function App() {
   // clears the legacy showWelcome, so every saved prompt vanished from the
   // drawer while the sidebar counts still showed them. Studio has its own
   // welcome state and must use it.
-  const onWelcome = uiMode === 'studio' ? studioWelcome : (showWelcome && activeSpace === 'xai') || page === 'gpt-home' || page === 'gemini-home' || page === 'kimi-home';
+  const onWelcome = studioWelcome;
   // v3.8.1: the third grid column is collapsed entirely in spaces that generate
   // nothing. Kimi's rail would be either empty or full of other providers' work,
   // and neither earns 272px on a space whose value is long context. Chat keeps
@@ -3508,11 +3355,9 @@ export default function App() {
   // the nav left a column of dead space with the list clipped at the viewport.
   const promptShelf = (
         <PromptLibrary
-          scopeFilter={uiMode === 'studio'
-            ? (m) => promptInScope(m, scopeKey, promptBreadth)
-            : undefined}
-          scopeLabelFor={uiMode === 'studio' ? scopeLabel : undefined}
-          scopeControls={uiMode === 'studio' ? (
+          scopeFilter={(m) => promptInScope(m, scopeKey, promptBreadth)}
+          scopeLabelFor={scopeLabel}
+          scopeControls={(
             <div className="prompt-scope" role="group" aria-label="Which prompts to show">
               {([['page', 'This page'], ['space', 'This tab'], ['all', 'Everywhere']] as const).map(([id, label]) => (
                 <button
@@ -3526,7 +3371,7 @@ export default function App() {
                 >{label}</button>
               ))}
             </div>
-          ) : undefined}
+          )}
           prompts={onWelcome ? [] : prompts.map(pr => (
             // v3.3.2 B4: prompts now save under their EXACT tab (comfy-txt2img,
             // forge-inpaint, …) and show only there. Legacy prompts saved under
@@ -3534,7 +3379,7 @@ export default function App() {
             // txt2img tab of their space so they are not lost — cross-tab reuse
             // is the job of the E1 send-to control, not of a shared shelf.
             (pr.mode as string) === LOCAL_PROMPT_MODE
-              ? { ...pr, mode: (page.startsWith('forge-') ? 'forge-txt2img' : 'comfy-txt2img') as never }
+              ? { ...pr, mode: 'comfy-txt2img' as never }
               : pr
           ))}
           onRestore={(p) => {
@@ -3545,7 +3390,7 @@ export default function App() {
             // common rather than writing nonsense into the other's fields.
             const onComfy = page.startsWith('comfy-');
             if (p.negativePrompt !== undefined) {
-              if (onComfy) setComfyNegative(p.negativePrompt); else setForgeNegative(p.negativePrompt);
+              if (onComfy) setComfyNegative(p.negativePrompt);
             }
             if (p.settings) {
               try {
@@ -3562,12 +3407,6 @@ export default function App() {
                   if (raw.cfg !== undefined) s.cfg = Number(raw.cfg);
                   else if (raw.cfgScale !== undefined) s.cfg = Number(raw.cfgScale);
                   patchComfy(s);
-                } else {
-                  const s = raw as Partial<ForgeUIState>;
-                  if (raw.cfgScale === undefined && raw.cfg !== undefined) {
-                    (s as { cfgScale?: number }).cfgScale = Number(raw.cfg);
-                  }
-                  patchForge(s);
                 }
               } catch { /* older prompts have no settings blob */ }
             }
@@ -3599,7 +3438,6 @@ export default function App() {
           onSendToTab={(text, dest) => {
             // Cross-space destinations need the space switched, not just the page.
             const space = dest.startsWith('comfy-') ? 'comfy'
-              : dest.startsWith('forge-') ? 'forge'
               : dest.startsWith('gpt-') ? 'gpt'
               : dest === 'compare' ? 'compare' : 'xai';
             if (space !== activeSpace) { runSpaceTransition(space, dest as Page); }
@@ -3612,8 +3450,6 @@ export default function App() {
             { id: 'gpt-image', label: 'GPT · Image' },
             { id: 'gpt-edit', label: 'GPT · Edit' },
             { id: 'compare', label: 'Compare' },
-            { id: 'forge-txt2img', label: 'Forge · Text→Image' },
-            { id: 'forge-img2img', label: 'Forge · Image→Image' },
             { id: 'comfy-txt2img', label: 'unComfy · Text→Image' },
             { id: 'comfy-img2img', label: 'unComfy · Image→Image' },
             { id: 'comfy-inpaint', label: 'unComfy · Inpaint' },
@@ -3630,7 +3466,7 @@ export default function App() {
     <ControlsSlotProvider slot={dualControlPage ? railControlsSlot : null} pageKey={`${page}:${compareMode}`}>
     <PromptDrawerProvider value={{
       count: promptCounts[scopeKey] ?? 0,
-      shelf: uiMode === 'studio' ? promptShelf : null,
+      shelf: promptShelf,
     }}>
     <CollectionProvider values={genCollections} onChange={setGenCollections} refreshKey={collRefresh}>
     <div
@@ -3641,7 +3477,7 @@ export default function App() {
       // v4.5: the topbar honeycomb reads this. One inline value beats seven
       // CSS rules, and it comes from the same registry as the chips.
       style={{ ['--space-tint' as string]: SPACE_TINT[activeSpace] } as React.CSSProperties}
-      data-ui={uiMode}
+      data-ui="studio"
       // v4.1: in Studio the rail is an overlay unless pinned, so the grid must
       // NOT reserve 272px for it — that was the whole point of retiring the
       // history shelf. Pinned puts it back in the column exactly as before.
@@ -3649,30 +3485,8 @@ export default function App() {
         // v4.3.6: never reserve the grid column on Welcome/home pages — pin stays
         // an overlay there so the layout cannot be squished (Kimi home was the
         // first visible case; same trap exists on GPT/Gemini/xAI home).
-        const onHome = studioWelcome
-          || page === 'kimi-home' || page === 'gpt-home' || page === 'gemini-home'
-         
-          /* ⚠️ v5.2.4.1 — WAS `showWelcome && activeSpace === 'xai'`, WHICH IS
-             NOT THE SAME QUESTION. `showWelcome` is a FLAG, not a fact about
-             the screen: `switchSpace` sets it true for any entry into xAI
-             without an explicit landing page (App.tsx ~1544), and the routes
-             that clear it are the three that go through their own handlers.
-             Arrive in xAI any other way — the space chip, a return from another
-             provider — and the flag stays true while the overlay is nowhere in
-             sight. `onHome` then forced `data-rail` to 'off' forever, so
-             pinning stopped shifting the page IN THE xAI SPACE ONLY, and only
-             after you had been somewhere else first. Exactly Ty's repro.
-
-             `xaiWelcomeVisible` is the value that decides whether the overlay
-             actually renders (used at the `<main>` className and at the mount
-             itself). Asking THAT means the guard is answering the question it
-             was written to ask: "is a welcome screen on this page right now".
-             The v4.3.6 intent is unchanged — a real welcome page still refuses
-             to reserve the column. */
-          || (xaiWelcomeVisible && activeSpace === 'xai');
-        if (onHome) return 'off';
-        if (uiMode === 'studio') return (railPinned && showRail ? 'on' : 'off');
-        return showRail ? 'on' : 'off';
+        if (studioWelcome) return 'off';
+        return railPinned && showRail ? 'on' : 'off';
       })()}
       data-welcome={studioWelcome ? 'on' : undefined}
       data-page={page}
@@ -3681,11 +3495,10 @@ export default function App() {
       data-workspace={WORKSPACE_FILL_PAGES.has(page) ? 'fill' : undefined}
     >
       <header className="topbar">
-        {uiMode === 'studio' ? (
           <StudioTopBar
             mark={<div className="topbar-logo" onClick={goHome} style={{ cursor: 'pointer' }} title="Home">
               <span className="logo-grok" style={spaceConfig(activeSpace).logo.nameColor ? { color: spaceConfig(activeSpace).logo.nameColor } : undefined}>{spaceConfig(activeSpace).logo.name}</span>
-              {activeSpace !== 'comfy' && <span className="logo-studio">Studio</span>}
+              {activeSpace !== 'comfy' && <span className="logo-studio">{isTiaPage(page) ? 'TIA' : 'Studio'}</span>}
             </div>}
             version={APP_VERSION}
             onOpenReleases={() => { setStudioWelcome(false); navigate('releases'); }}
@@ -3704,68 +3517,6 @@ export default function App() {
             quickAsk={<QuickAsk geminiKey={geminiKey} models={geminiModels.chat} onSpend={addGeminiSpend} />}
             ticketTrigger={<><NewModelsIndicator onOpen={openNewModels} /><TicketPill providers={intakeProviders} /></>}
           />
-        ) : (<>
-        <div className="space-tabs">
-          {SPACE_ORDER.map(id => {
-            const cfg = SPACES[id];
-            const locked = (id === 'forge' || id === 'comfy') && localLockedOut(id);
-            const holder = id === 'forge' ? 'unComfy' : 'Forge';
-            /* v5.2.5 — a space that is waiting on you says so from the topbar.
-               Ty missed two stalled turns because the only signal was on the
-               page he was not looking at. The ripple stops the moment the space
-               is opened, because arriving IS the acknowledgement. */
-            const waiting = attention.find(a => a.space === id);
-            return (
-              <button
-                key={id}
-                data-tab={id}
-                className={`space-tab ${activeSpace === id ? 'active' : ''}${waiting ? ' needs-you' : ''}`}
-                onClick={() => switchSpace(id)}
-                style={locked ? { opacity: 0.4 } : undefined}
-                aria-label={waiting ? `${cfg.label} — ${waiting.note}` : undefined}
-                title={locked
-                  ? `Locked — ${holder} is holding the models. Unload them first.`
-                  : waiting ? waiting.note : cfg.tabTitle}
-              >
-                {cfg.label}{locked ? ' 🔒' : ''}
-                {waiting && <span className="needs-dot" aria-hidden />}
-              </button>
-            );
-          })}
-        </div>
-        <div className="topbar-logo" onClick={goHome} style={{ cursor: 'pointer' }} title="Home">
-          {(() => {
-            // v3.8.1: logo comes from the registry, so a new space cannot end up
-            // wearing another provider's wordmark.
-            const lg = spaceConfig(activeSpace).logo;
-            if (lg.parts) {
-              return (
-                <>
-                  {lg.parts.map((pt, i) => pt.separator
-                    ? <span key={i} className="logo-studio" style={{ opacity: 0.5, margin: '0 2px' }}>{pt.text}</span>
-                    : <span key={i} className="logo-grok" style={pt.color ? { color: pt.color } : undefined}>{pt.text}</span>)}
-                  <span className="logo-slash">/</span>
-                </>
-              );
-            }
-            return (
-              <>
-                <span className="logo-grok" style={lg.nameColor ? { color: lg.nameColor } : undefined}>{lg.name}</span>
-                {activeSpace !== 'comfy' && <span className="logo-studio">Studio</span>}
-                <span className="logo-slash">/</span>
-                {lg.suffix && (
-                  <span className="logo-aurora" style={lg.suffixColor ? { color: lg.suffixColor } : undefined}>{lg.suffix}</span>
-                )}
-              </>
-            );
-          })()}
-          <span
-            onClick={() => { setShowWelcome(false); navigate('releases'); }}
-            title="View release notes"
-            style={{ fontSize: 10, color: 'var(--text-dimmer)', marginLeft: 8, fontFamily: 'var(--font-mono)', cursor: 'pointer' }}
-          >v{APP_VERSION}</span>
-        </div>
-        </>)}
         <div className="topbar-right">
           <div className="total-spend" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             {(genQueue.length > 0 || queueFlash) && (
@@ -3810,7 +3561,8 @@ export default function App() {
             )}
             <button
               onClick={() => {
-                if (activeSpace === 'gpt') setGptSessionSpend(0);
+                if (activeDestination === 'hub') resetHubSessionSpend();
+                else if (activeSpace === 'gpt') setGptSessionSpend(0);
                 else if (activeSpace === 'gemini') setGeminiSessionSpend(0);
                 else if (activeSpace === 'claude') setClaudeSessionSpend(0);
                 else if (activeSpace === 'kimi') setKimiSessionSpend(0);
@@ -3880,8 +3632,9 @@ export default function App() {
                  every other spend readout carries its provider's tint. It now
                  names Claude and Kimi, and takes the space tint so the chrome
                  agrees with the space you are in. */
-              <>Session: <strong style={{ color: SPACE_TINT[activeSpace] }}>{formatCost(
-                activeSpace === 'gpt' ? gptSessionSpend
+              activeDestination === 'tia' ? <TiaQuotaChip /> : <>{activeDestination === 'hub' ? 'Hub session' : 'Session'}: <strong style={{ color: SPACE_TINT[activeSpace] }} data-session-spend={activeDestination === 'hub' ? 'hub' : activeSpace}>{formatCost(
+                activeDestination === 'hub' ? hubSpendNow
+                : activeSpace === 'gpt' ? gptSessionSpend
                 : activeSpace === 'gemini' ? geminiSessionSpend
                 : activeSpace === 'kimi' ? kimiSessionSpend
                 : activeSpace === 'claude' ? claudeSessionSpend
@@ -3968,7 +3721,7 @@ export default function App() {
               const target = resolveProviderTarget(destinationMemory, activeDestination, provider, pages);
               runSpaceTransition(space, (target ?? pages[0]) as Page | undefined);
             }}
-            offline={{ forge: !forgeConnected, comfy: !comfyConnected }}
+            offline={{ forge: true, comfy: !comfyConnected }}
           />
         {/* v4.8.4 B5 — the 4.0.3 hand-rolled sidebar lived here as the `else` of
             `uiMode === 'studio' ? …`. `uiMode` has been the const 'studio' since
@@ -3984,7 +3737,7 @@ export default function App() {
 
       {/* ── Main content: all pages always mounted, CSS toggles visibility ── */}
       {/* This preserves React state (form values, results) when switching tabs */}
-      <main className={`main-content scrollbar-thin${accountSurface ? ' accounts-content' : ''}${xaiWelcomeVisible ? ' welcome-active' : ''}`} style={accountSurface?{display:'flex',flexDirection:'column',minHeight:0,overflow:'hidden'}:undefined}>
+      <main className={`main-content scrollbar-thin${accountSurface ? ' accounts-content' : ''}`} style={accountSurface?{display:'flex',flexDirection:'column',minHeight:0,overflow:'hidden'}:undefined}>
         {/* v5.1.7.2 — an INNER guard around the page area only.
             The root guard in main.tsx stops a blank page; this one keeps the
             top bar and sidebar alive when a single page throws, so you can
@@ -3993,15 +3746,14 @@ export default function App() {
             keep-alive children. `key={page}` was the thing that wiped drafts. */}
         <CrashGuard resetKey={page} where={`Page: ${page}`}>
       {/* v6.8.2 Lane A — Decision Lab, Test Lab and About use the canonical page header like every other page. */}
-      {uiMode === 'studio' && !studioWelcome && page !== 'retired-local' && pageMeta.label && (
+      {!studioWelcome && page !== 'retired-local' && pageMeta.label && (
         <StudioPageHeader
-          space={`${spaceConfig(activeSpace).label} · ${page === 'compare' ? 'Side by side' : 'Studio'}`}
+          space={isTiaPage(page) ? 'TIA' : `${spaceConfig(activeSpace).label} · ${page === 'compare' ? 'Side by side' : 'Studio'}`}
           page={pageMeta.label}
           surfaceKey={page}
           hint={pageMeta.hint}
         />
       )}
-      {uiMode !== 'studio' && isConversationSurface(page) && <div className="studio-pagehead"><ConversationHeader key={page} surfaceKey={page} fallback={pageMeta.label}/></div>}
       {qualificationRouteError&&qualificationRequested&&<div className="research-route-notice" role="alert"><ResearchTargetPill draft={{packet:qualificationRequested.packet,originalBrief:packetBrief(qualificationRequested.packet)}}/><span>{qualificationRouteError}</span><button type="button" onClick={()=>routeQualificationPacket(qualificationRequested.surface,qualificationRequested.packet)}>Retry research handoff</button></div>}
       {interactLinks[page] && (() => {
         const link = interactLinks[page];
@@ -4019,7 +3771,7 @@ export default function App() {
           />
         );
       })()}
-      {uiMode === 'studio' && studioWelcome && (
+      {studioWelcome && (
         <WelcomeLauncher
           onOpenAbout={()=>navigate('about-locai')}
           // §12 — the landing routes through the app's own destination switcher,
@@ -4100,7 +3852,6 @@ export default function App() {
               else if (target === 'code') setCodeInput(text);
               else if (target === 'gpt-chat') setGptChatInput(text);
               else if (target === 'gpt-code') setGptCodeInput(text);
-              else if (target.startsWith('forge-')) setForgePromptSmart(text);
               else if (target.startsWith('comfy-')) setComfyPrompt(text);
               else setInjectedPrompt(text);
             }
@@ -4135,7 +3886,7 @@ export default function App() {
                 { label: 'Claude', value: claudeSpend, tint: '#d97757', onSet: v => setLifetimeSpend('claude', v) },
                 ...(['deepseek','zai','alibaba'] as const).map(provider=>({label:PROVIDER_CONNECTIONS.find(d=>d.id===provider)!.name,value:accountLedger.filter(r=>r.provider===provider).reduce((sum,r)=>sum+r.usd,0),tint:PROVIDER_TINT[provider]})),
               ]}
-              footnote={`Session total ${formatCost(sessionSpend + gptSessionSpend + geminiSessionSpend + kimiSessionSpend + claudeSessionSpend + deepseekSessionSpend + zaiSessionSpend + alibabaSessionSpend)}. Forge and unComfy cost GPU time, not money, and are not counted.`}
+              footnote={`Session total ${formatCost(sessionSpend + gptSessionSpend + geminiSessionSpend + kimiSessionSpend + claudeSessionSpend + deepseekSessionSpend + zaiSessionSpend + alibabaSessionSpend)}. unComfy costs GPU time, not money, and is not counted.`}
             />)},
               repoWidget(),
               {id:'system-prompts',title:'Core System Prompts',defaultSpan:12,node:<SystemPromptCard provider="all" label="all providers"/>},
@@ -4300,47 +4051,9 @@ export default function App() {
             onSavePrompt={(text) => savePrompt(text, 'gpt-video' as never)}
           />
         </KeepAlive>
-        {(['forge-txt2img', 'forge-img2img', 'forge-inpaint'] as Page[]).map(p => (
-          <KeepAlive key={p} show={page === p} where={p} asFlex>
-            <ForgeImagePage
-              variant={p === 'forge-inpaint' ? 'inpaint' : p === 'forge-img2img' ? 'img2img' : 'txt2img'}
-              state={forgeState}
-              catalog={forgeCatalog}
-              connected={forgeConnected}
-              prompt={forgePrompt}
-              setPrompt={setForgePromptSmart}
-              negative={forgeNegative}
-              setNegative={setForgeNegative}
-              onStateChange={patchForge}
-              onGenerated={entry=>addEntryFiled({...entry,originSurface:p})}
-              onSavePrompt={(text, extras) => savePrompt(text, p as never, undefined, extras)}
-              enqueueGeneration={enqueueGeneration}
-              queueCounts={queueCounts}
-              injectedPrompt={page === p ? injectedPrompt : ''}
-              onPromptConsumed={() => setInjectedPrompt('')}
-              injectedImageUri={page === p ? injectedImageUri : ''}
-              onImageConsumed={() => setInjectedImageUri('')}
-              onOpenBackend={() => navigate('forge-backend')}
-            />
-          </KeepAlive>
-        ))}
         {/* Seed lab tabs stay mounted too — a twelve-cell grid is a ten-minute
             run, and conditional rendering would abandon it the moment you
             glanced at the Gallery. */}
-        <KeepAlive show={page === 'forge-seedlab'} where='forge-seedlab' asFlex>
-          <ForgeSeedLabPage
-            state={forgeState}
-            catalog={forgeCatalog}
-            connected={forgeConnected}
-            prompt={forgePrompt}
-            setPrompt={setForgePromptSmart}
-            negative={forgeNegative}
-            setNegative={setForgeNegative}
-            onStateChange={patchForge}
-            onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'forge-seedlab' })}
-            onOpenBackend={() => navigate('forge-backend')}
-          />
-        </KeepAlive>
         <KeepAlive show={page === 'comfy-seedlab'} where='comfy-seedlab' asFlex>
           <ComfySeedLabPage
             state={comfyState}
@@ -4380,37 +4093,9 @@ export default function App() {
               injectedImageUri={page === p ? injectedImageUri : ''}
               onImageConsumed={() => setInjectedImageUri('')}
               onOpenBackend={() => navigate('comfy-backend')}
-              forgeBusy={forgeConnected}
-              onOpenForge={() => runSpaceTransition('forge', 'forge-backend')}
             />
           </KeepAlive>
         ))}
-        {(page === 'comfy-backend' || page === 'forge-backend') && (() => {
-          const holder = activeLocal;
-          const other = holder === 'comfy' ? 'forge' : 'comfy';
-          const holderName = holder === 'comfy' ? 'unComfy' : 'Forge';
-          const otherName = other === 'comfy' ? 'unComfy' : 'Forge';
-          const holderLive = holder === 'comfy' ? comfyConnected : forgeConnected;
-          const onThisHoldersPage = (page === 'comfy-backend') === (holder === 'comfy');
-          if (!onThisHoldersPage) return null;
-          return (
-            <div className="card" style={{ borderLeft: '3px solid var(--accent)' }}>
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                {holderName} currently owns the GPU
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.65, marginBottom: 10 }}>
-                Only one local backend runs at a time — two models in the same pool of
-                unified memory ends with one of them killed mid-render. {otherName} is greyed
-                out until {holderName} gives the memory back.
-                {!holderLive && <> Nothing is loaded right now, so you can switch freely.</>}
-              </div>
-              <button className="btn btn-primary" style={{ fontSize: 12 }}
-                onClick={() => { void releaseAndClaim(other).then(() => runSpaceTransition(other)); }}>
-                ⏏ Unload {holderName} and switch to {otherName} →
-              </button>
-            </div>
-          );
-        })()}
         <KeepAlive show={page === 'comfy-sandbox'} where='comfy-sandbox'>
           <ComfySandboxPage state={comfyState} catalog={comfyCatalog} connected={comfyConnected} />
         </KeepAlive>
@@ -4423,20 +4108,6 @@ export default function App() {
             onCheck={() => void checkComfy()}
             onRefresh={() => void refreshComfy()}
             refreshing={comfyRefreshing}
-            forgeConnected={forgeConnected}
-            onUnloadForge={() => { void fetch('/forge/sdapi/v1/unload-checkpoint', { method: 'POST' }).catch(() => null); }}
-          />
-        </KeepAlive>
-        <KeepAlive show={page === 'forge-backend'} where='forge-backend'>
-          <ForgeBackendPage
-            connected={forgeConnected}
-            checking={forgeChecking}
-            catalog={forgeCatalog}
-            onCheck={() => void checkForge()}
-            onRefresh={() => void refreshForge()}
-            refreshing={forgeRefreshing}
-            checkpoint={forgeState.checkpoint}
-            modules={forgeState.modules}
           />
         </KeepAlive>
         <KeepAlive show={page === 'compare' && (compareMode === 't2v' || compareMode === 'i2v')} where="compare-video">
@@ -4517,13 +4188,6 @@ export default function App() {
             }
           />
         </KeepAlive>
-        <KeepAlive show={page === 'gpt-home'} where='gpt-home'>
-          <GptHomePage
-            onNavigate={(p, prm) => { if (prm) setInjectedPrompt(prm); navigate(p as never); }}
-            onImportHistory={triggerImportHistory}
-            onExport={handleManualExport}
-          />
-        </KeepAlive>
         <KeepAlive show={page === 'gpt-account'} where='gpt-account' fill>
           <GptAccountPage onOpenConnections={()=>navigate('connections')}
             apiKey={openaiKey}
@@ -4533,16 +4197,6 @@ export default function App() {
             lifetimeSpend={gptSpendTotal}
             onResetLifetime={() => { localStorage.removeItem('grok-studio-gpt-spend'); setGptSpendTotal(0); }}
             onSetLifetime={v => setLifetimeSpend('gpt', v)}
-          />
-        </KeepAlive>
-        <KeepAlive show={page === 'gemini-home'} where='gemini-home'>
-          <GeminiHome
-            onNavigate={(pg, prompt) => {
-              if (prompt) setInjectedPrompt(prompt);
-              navigate(pg as Page);
-            }}
-            onImportHistory={triggerImportHistory}
-            onExport={handleManualExport}
           />
         </KeepAlive>
         <KeepAlive show={page === 'gemini-account'} where='gemini-account' fill>
@@ -4732,18 +4386,24 @@ export default function App() {
             bundle free of the node-only half of the engine. */}
         <KeepAlive show={page === 'about-locai'} where="about-locai" fill><Suspense fallback={<div>Loading About LocAI…</div>}><AboutLocaiPage active={page === 'about-locai'} /></Suspense></KeepAlive>
         {page === 'retired-local' && <section className="pane-glass retired-local"><h1>Forge / unComfy are retired</h1><p>These local image-generation spaces left normal navigation in v6.8. Their code, adapters, settings and saved data are preserved for possible future revival. This saved route opens a notice instead of starting either backend.</p><button className="btn btn-primary" onClick={()=>switchGlobalDestination('generate')}>Open Generate</button><button className="btn btn-ghost" onClick={()=>switchGlobalDestination('gallery')}>Open Gallery</button></section>}
-        <KeepAlive show={page === 'hub-test-lab'} where="hub-test-lab" fill>
-          <Suspense fallback={<div className="hub-fine">Loading Test Lab…</div>}>
-            <TestLabPage usageRailEl={taiUsageRailEl} settingsRailEl={projectSettingsRailEl} active={page === 'hub-test-lab'} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
+        {/* v6.8.8.3 Gate B: TIA's pages. One mount for the eight that share her stage (so her canvas is never remounted
+            when Ty moves between them); Check-up is the models lens on its own mount. */}
+        <KeepAlive show={tiaStagePage} where="tia" fill>
+          <Suspense fallback={<div className="hub-fine">Opening TIA…</div>}>
+            <TestLabPage usageRailEl={taiUsageRailEl} settingsRailEl={projectSettingsRailEl} active={tiaStagePage} onNavigate={routeLabCommand} radialContext={radialContext} xaiApiKey={apiKey}
+              view={viewForTiaPage(page) ?? undefined} onView={id => navigate(tiaPageForView(id))}
               loadGalleryImage={id=>loadFull(history.find(h=>h.id===id)??{id} as HistoryEntry,'output')}
               onTaiImageDraft={onTaiImageDraft} hostedTai />
           </Suspense>
+        </KeepAlive>
+        <KeepAlive show={page === 'tia-checkup'} where="tia-checkup" fill>
+          <Suspense fallback={<div className="hub-fine">Opening Check-up…</div>}><TiaCheckupPage active={page === 'tia-checkup'} /></Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-decision-lab'} where="hub-decision-lab" fill>
           <Suspense fallback={<div className="hub-fine">Loading Decision Lab…</div>}>
             <DecisionLabPage active={page === 'hub-decision-lab'} apiKey={openaiKey}
               context={{catalogs:{openai:[...hubCatalogs.gpt,...gptModels.image],xai:[...hubCatalogs.xai,...IMAGE_MODELS,...VIDEO_MODELS],gemini:[...hubCatalogs.gemini,...(geminiModels.image.length?geminiModels.image:FALLBACK_IMAGE)],kimi:hubCatalogs.kimi,anthropic:hubCatalogs.anthropic,deepseek:hubCatalogs.deepseek,zai:hubCatalogs.zai,alibaba:hubCatalogs.alibaba},connections:providerConnections}}
-              onSpend={usd => addGptSpend(usd,{ledger:false})} onOpenTestLabView={view => { requestTestLabView(view); navigate('hub-test-lab'); }} />
+              onSpend={usd => addGptSpend(usd,{ledger:false})} onOpenTestLabView={view => { requestTestLabView(view); }} />
           </Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-bench'} where="hub-bench" fill>
@@ -5022,9 +4682,6 @@ export default function App() {
           />
         </KeepAlive>
 
-        <KeepAlive show={page === 'kimi-home'} where='kimi-home'>
-          <KimiHome apiKey={kimiKey} onNavigate={(p, prompt) => { navigate(p as Page); if (prompt) setKimiChatInput(prompt); }} />
-        </KeepAlive>
         <KeepAlive show={page === 'kimi-account'} where='kimi-account' fill>
           <KimiAccountPage onOpenConnections={()=>navigate('connections')}
             onSetSpend={v => setLifetimeSpend('kimi', v)}
@@ -5069,7 +4726,6 @@ export default function App() {
             attachToChat(uri,provider);
           }} onSendToComfyInpaint={handleSendToComfyInpaint} projects={projects.map(pr => ({ id: pr.id, name: pr.name, pinnedGenerations: pr.pinnedGenerations }))} onToggleProjectPin={togglePinGeneration} openaiKey={openaiKey} history={history} onRestoreState={handleRestoreState} onOpenSettings={handleOpenSettings}
           onSendToGptEdit={handleSendToGptEdit} onSendToGeminiEdit={handleSendToGeminiEdit}
-          onSendToForgeI2I={handleSendToForgeI2I} onSendToForgeInpaint={handleSendToForgeInpaint}
           onSendToVeo={handleSendToVeo}
           onStartEditSession={handleStartEditSession}
           onOpenEditSession={handleOpenEditSession}
@@ -5095,13 +4751,6 @@ export default function App() {
         />
         </KeepAlive>
 
-        {/* Welcome overlay — persists across gen tabs until first generation.
-            Hidden on account AND releases (they're full pages, not gen tabs). */}
-        {xaiWelcomeVisible && (
-          <div className="home-overlay">
-            <HomePage history={history} onNavigate={navigateFromHome} onImportHistory={triggerImportHistory} onExport={handleManualExport} />
-          </div>
-        )}
 
         {/* v4.0 Phase 0: keep-alive mounts — draft + in-flight work survive tab switches */}
         <KeepAlive show={page === 'chat'} where='chat'>
@@ -5339,14 +4988,13 @@ export default function App() {
       )}
 
       <StudioRailHost
-        studio={uiMode === 'studio'}
         quiet={accountSurface}
-        hide={uiMode === 'studio' && (studioWelcome || !showRail)}
+        hide={studioWelcome || !showRail}
         pageLabel={pageMeta.label || 'Settings'}
         pinned={railPinned}
         onTogglePin={setRailPinned}
         spend={studioSpend}
-        spendOverride={page==='hub-test-lab'?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:activeSpace==='hub'?<HubRailSpend/>:undefined}
+        spendOverride={tiaStagePage?<div ref={setTaiUsageRailEl} data-tai-usage-slot/>:activeSpace==='hub'?<HubRailSpend/>:undefined}
         queueCount={genQueue.length}
         onControlsSlot={dualControlPage ? setRailControlsSlot : undefined}
         history={(page === 'gallery' || page === 'reference-builder') ? undefined : (
@@ -5427,20 +5075,6 @@ export default function App() {
           onDiagnose={() => navigate('comfy-backend')}
           onSaveFaceModel={saveFaceModel}
           sourceNatural={page === 'comfy-inpaint' || page === 'comfy-img2img' ? sourceNatural : null}
-        />
-      ) : (page === 'forge-txt2img' || page === 'forge-img2img' || page === 'forge-inpaint') ? (
-        <ForgeSettings
-          state={forgeState}
-          onChange={patchForge}
-          catalog={forgeCatalog}
-          connected={forgeConnected}
-          mode={page === 'forge-inpaint' ? 'inpaint' : page === 'forge-img2img' ? 'img2img' : 'txt2img'}
-          modules={forgeModules}
-          onInsertEmbedding={(token) => setForgeNegative(n => (n ? `${n}, ${token}` : token))}
-          onRefresh={() => void refreshForge()}
-          refreshing={forgeRefreshing}
-          onDiagnose={() => navigate('forge-backend')}
-          sourceNatural={page === 'forge-inpaint' || page === 'forge-img2img' ? sourceNatural : null}
         />
       ) : page === 'gpt-code' ? (
         <ChatConfigPanel
@@ -5608,7 +5242,7 @@ export default function App() {
           // something to silently discard.
           onAppendPrompt={(t) => setCodeInput((codeInput.trim() ? codeInput.trimEnd() + '\n\n' : '') + t)}
         />
-      ) : (page === 'projects' || page === 'gpt-projects' || page === 'gemini-projects' || page === 'kimi-projects' || page === 'claude-projects' || page === 'compare' || page === 'gallery' || page === 'reference-builder' || page === 'roundtable' || page === 'hub' || page === 'hub-queue' || page === 'hub-ledger' || page === 'hub-account' || page === 'projects-account' || page === 'hub-test-lab') ? (
+      ) : (page === 'projects' || page === 'gpt-projects' || page === 'gemini-projects' || page === 'kimi-projects' || page === 'claude-projects' || page === 'compare' || page === 'gallery' || page === 'reference-builder' || page === 'roundtable' || page === 'hub' || page === 'hub-queue' || page === 'hub-ledger' || page === 'hub-account' || page === 'projects-account' || tiaStagePage) ? (
         /* v4.3.4.2: ProjectWorkspace portals model+tools into this node.
            v4.8.3.2: Compare chat/generate also portal settings here so StudioRail
            hasPanel is true (empty note was showing because studio mode fell through to null).

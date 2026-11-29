@@ -53,3 +53,15 @@
 .taui-state.is-unsupported{opacity:.8}
 .taui-model-tools .field-label{margin:0 0 4px}
 @media (max-width:600px){.taui-model-truth{grid-template-columns:minmax(0,1fr)}}
+/* v6.8.8.3 Gate C: Conversation style leads the rail, tinted with the selected brain's provider colour. */
+.taui-style-tint{--card-accent:var(--accent);border-inline-start:3px solid var(--card-accent);background:color-mix(in srgb,var(--card-accent) 9%,transparent);border-radius:10px;padding:6px 6px 6px 8px}
+.taui-style-tint[data-provider="apple"]{--card-accent:#d97757}.taui-style-tint[data-provider="qwen"]{--card-accent:#7c5cff}.taui-style-tint[data-provider="hybrid"]{--card-accent:#0e9384}
+.taui-style-tint[data-provider="xai"]{--card-accent:#6b7280}.taui-style-tint[data-provider="gemini"]{--card-accent:#3b82f6}
+/* v6.8.8.3 Gate C: the setup card's lines wrap inside the rail (they ran off its right edge). */
+.tai-contextual-settings .tai-setup-lines .taui-model-fact{min-width:0}
+.tai-contextual-settings .tai-setup-lines dd{min-width:0;white-space:normal;overflow-wrap:anywhere}
+/* RESUME_AFTER_G2 G2b item 4: the rail's sections in Ty's order, each with its own small heading; the session's links in one row. */
+.tai-contextual-settings > :is(.taui-brain-settings,.tai-tools,.taui-wake,.taui-usage){margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.taui-brain-settings .taui-control+.taui-control{margin-top:10px}
+.taui-session-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.taui-diagnostics .tai-tools-body{display:grid;gap:4px}

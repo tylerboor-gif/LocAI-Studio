@@ -21,7 +21,7 @@ const C = { claim: 'v6882.gate_e_ask' as never, evidence: 'production-behavior' 
 
 /* ── router v6 ── */
 proves({ ...C, id: 'v6882.e.router6_requests_include_save', sourceRef: 'router/intents.ts REQUESTS, ROUTER_VERSION' }, () => {
-  assert.equal(ROUTER_VERSION, 7);
+  assert.equal(ROUTER_VERSION, 8);   // v6.8.8.3 G4
   assert.ok((REQUESTS as readonly string[]).includes('save'));
   assert.ok((REQUESTS as readonly string[]).includes('waiting'), 'waiting is still a request');
 });

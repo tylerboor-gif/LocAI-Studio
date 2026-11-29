@@ -19,7 +19,7 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
   return out as T;
 }
 
-export type ActivityEffect = 'create' | 'send' | 'delete' | 'spend' | 'unknown' | 'read';
+export type ActivityEffect = 'create' | 'send' | 'delete' | 'spend' | 'unknown' | 'read' | 'interact';
 /** `interrupted` (v6.8.6.3 A03): LocAI stopped before the action finished; written only by recovery; outcome unknown. */
 export type ActivityStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled' | 'interrupted' | 'uncertain';
 export type VerificationOutcome = 'checking' | 'verified' | 'unverified' | 'failed' | 'needs-owner-look';

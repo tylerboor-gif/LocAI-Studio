@@ -204,6 +204,9 @@ export interface TaiVoiceTiming {
     | /** v6.8.8.2 R6: a continuation inside LocAI Voice's late-final window joined the turn; the reply to the half was stopped and the whole is answered once */ 'joined';
   /** v6.8.8.2 F2: the final dropped the partial's first words; they were put back in front of it. */
   keptBeginning?: true;
+  /** v6.8.8.3 G3 (a): the browser's bound closed this turn at a pause, and the rest of his sentence (heard after it, not her
+   *  words) was joined to it; the reply to the half was stopped and the whole answered once. */
+  joinedAfterCap?: true;
 }
 
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the

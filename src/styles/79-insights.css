@@ -36,3 +36,17 @@
 @media (prefers-reduced-motion: no-preference) {
   .ins-bar-fill { transition: width 600ms cubic-bezier(0.2, 0.7, 0.2, 1); }
 }
+/* v6.8.8.3 Gate A: the last check-up that had errors stays until dismissed. */
+.sk-failed { margin: 10px 0 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--red, #dc2626) 40%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--red, #dc2626) 7%, transparent); display: grid; gap: 6px; justify-items: start; }
+.sk-failed ul { margin: 0; padding-left: 18px; }
+.sk-failed-detail { margin: 4px 0 0; white-space: pre-wrap; font-size: 11px; max-height: 9em; overflow: auto; }
+/* v6.8.8.3 Gate E4: the sleep pass history. */
+.sleep-history { display: grid; gap: 10px; margin-top: 12px; }
+.sleep-history-day { display: grid; gap: 4px; }
+.sleep-pass-facts { display: grid; gap: 4px; margin: 6px 0; font-size: 12.5px; }
+.sleep-pass-facts > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
+.sleep-pass-facts dt { color: var(--text-dim); } .sleep-pass-facts dd { margin: 0; }
+.sleep-pass-missed, .sleep-pass-changes { margin: 4px 0 0; padding-left: 16px; }
+.sleep-pass-changes { list-style: none; padding: 0; display: grid; gap: 8px; }
+.sleep-pass-changes li { padding: 8px 10px; border-radius: var(--ui-radius-sm); background: var(--ui-glass-2); border: 1px solid var(--ui-glass-border); display: grid; gap: 2px; justify-items: start; }
+.sleep-pass-changes li[data-undone] { opacity: .65; }

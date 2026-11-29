@@ -53,8 +53,8 @@ export function TaiSetupCard({ session, local, onOpenCapabilities }: { session: 
     { id: 'style', label: 'Conversation style', line: `${style?.label ?? 'Not set'}. Your choice, set below; it changes how she talks, nothing else.` },
     { id: 'working', label: 'Working mode', line: workingModeLine(mode, last?.route?.workingState ?? lastWorkingStateRan(), local) },
     { id: 'apple-profile', label: 'Apple’s profile', line: appleProfileLine(last) },
-    { id: 'tools', label: 'Tools', line: 'Set only in What TIA can do. LocAI approves every action.',
-      ...(onOpenCapabilities ? { jump: { label: 'Open What TIA can do', onClick: onOpenCapabilities } } : {}) },
+    { id: 'tools', label: 'Tools', line: 'Set only in Abilities. LocAI approves every action.',
+      ...(onOpenCapabilities ? { jump: { label: 'Open Abilities', onClick: onOpenCapabilities } } : {}) },
   ];
   return <CapabilityCard label="How TIA is set up" data-tai-setup>
     <dl className="taui-model-truth tai-setup-lines">

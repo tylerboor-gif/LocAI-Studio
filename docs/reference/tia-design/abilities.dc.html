@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TIA Abilities</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,-apple-system,sans-serif;color:#0f0f0f}
+.card{background:rgba(255,255,255,.72);border:1px solid rgba(15,15,15,.08);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 12px rgba(0,0,0,.03)}
+button{font-family:inherit;cursor:pointer}
+p{text-wrap:pretty}
+</style>
+</helmet>
+<div style="min-height:1800px;background:linear-gradient(135deg,#eceaf6 0%,#f4f2f7 45%,#eef5f3 100%);padding:40px 48px 64px;box-sizing:border-box">
+<div style="max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:28px">
+<p style="margin:0;font-size:12px;color:#595959"><b style="color:#0f0f0f">Locked reference, 2026-11-28 [T].</b> Follow the practices, not the exact details: sample data and wording are approximate. Content area only; the page header stays as it is today.</p>
+
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<h1 style="margin:0;font-size:30px;font-weight:700;letter-spacing:-0.02em">Abilities</h1>
+<p style="margin:0;font-size:14px;color:#3d3d3d;max-width:620px">What TIA can do, whether she asks first, and what she does on her own.</p>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px;background:rgba(255,255,255,.6);border:1px solid rgba(15,15,15,.08);border-radius:999px;padding:4px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="6">
+<button onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="{{t.style}}">{{t.label}}</button>
+</sc-for>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#595959">Switched on</span>
+<span style="font-size:28px;font-weight:700;color:#16a34a">{{onCount}}<span style="font-size:15px;color:#595959;font-weight:500"> of {{total}}</span></span>
+<span style="font-size:12px;color:#595959">abilities she can use</span>
+</div>
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#595959">On her own</span>
+<span style="font-size:28px;font-weight:700">{{ownCount}}</span>
+<span style="font-size:12px;color:#595959">run without asking you first</span>
+</div>
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#595959">Needs you</span>
+<span style="font-size:28px;font-weight:700;color:#d97706">2</span>
+<span style="font-size:12px;color:#595959">Contacts not set up · Mail not open</span>
+</div>
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#595959">Can spend money</span>
+<span style="font-size:28px;font-weight:700">{{spendLabel}}</span>
+<span style="font-size:12px;color:#595959">only Hub jobs, within your limits</span>
+</div>
+</div>
+
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+<sc-if value="{{g.visible}}" hint-placeholder-val="{{true}}">
+<section style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+<h2 style="margin:0;font-size:17px;font-weight:700">{{g.title}}</h2>
+<span style="font-size:13px;color:#595959">{{g.blurb}}</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">
+<sc-for list="{{g.cards}}" as="c" hint-placeholder-count="3">
+<div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-height:132px;box-sizing:border-box">
+<div style="display:flex;align-items:center;gap:10px">
+<span style="font-size:15px;font-weight:600;flex:1 1 auto;min-width:0">{{c.name}}</span>
+<span style="{{c.chipStyle}}">{{c.status}}</span>
+<sc-if value="{{c.hasToggle}}" hint-placeholder-val="{{true}}">
+<button onClick="{{c.toggle}}" aria-pressed="{{c.on}}" aria-label="{{c.name}}" style="{{c.trackStyle}}"><span style="{{c.knobStyle}}"></span></button>
+</sc-if>
+<sc-if value="{{c.fixed}}" hint-placeholder-val="{{false}}">
+<span style="font-size:11px;font-weight:600;color:#595959;border:1px solid rgba(15,15,15,.12);border-radius:999px;padding:3px 8px">Always on</span>
+</sc-if>
+</div>
+<p style="margin:0;font-size:13px;line-height:1.45;color:#3d3d3d">{{c.desc}}</p>
+<sc-if value="{{c.hasLists}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{c.lists}}" as="l" hint-placeholder-count="5">
+<button onClick="{{l.toggle}}" aria-pressed="{{l.on}}" style="{{l.style}}">{{l.label}} <span style="opacity:.6">{{l.count}}</span></button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{c.hasAction}}" hint-placeholder-val="{{false}}">
+<div><button style="font-size:12px;font-weight:600;padding:7px 12px;border-radius:999px;border:1px solid #0a0a0a;background:#0a0a0a;color:#fff">{{c.action}}</button></div>
+</sc-if>
+<div style="margin-top:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+<sc-if value="{{c.hasMode}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;gap:2px;background:rgba(15,15,15,.05);border-radius:999px;padding:2px">
+<button onClick="{{c.ask}}" style="{{c.askStyle}}">Asks first</button>
+<button onClick="{{c.own}}" style="{{c.ownStyle}}">On her own</button>
+</div>
+</sc-if>
+<span style="font-size:11px;color:#595959">{{c.meta}}</span>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-if>
+</sc-for>
+
+<div class="card" style="padding:14px 18px;font-size:12px;color:#595959;display:flex;gap:18px;flex-wrap:wrap">
+<span><b style="color:#0f0f0f">Design notes</b></span>
+<span>Every toggle sits on its card's title line.</span>
+<span>No carets, no nested rows: sub-choices are chips inside the card.</span>
+<span>One "selected" style (black pill) for tabs and modes.</span>
+<span>"Asks first / On her own" replaces the separate "may do without asking" page.</span>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1800}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p);
+    this.state = { tab:'all', on:{decide:true,egress:false,rem:true,mail:false,contacts:true,web:true,cal:true,addcal:true,files:false,look:true,pcc:true,hub:false,apps:true,quiet:false}, mode:{rem:'own',web:'own',cal:'own',addcal:'ask',files:'own',look:'ask',pcc:'own',hub:'ask'}, lists:{Reminders:true,Groceries:true,'Improvement Week':true,Shopping:true,'Week of 10/13':true}, speak:'important' };
+  }
+  renderVals(){
+    const s=this.state, set=(k,v)=>this.setState({[k]:v});
+    const flip=id=>()=>set('on',{...s.on,[id]:!s.on[id]});
+    const pill=on=>'font-size:12px;font-weight:600;padding:7px 14px;border-radius:999px;border:0;'+(on?'background:#0a0a0a;color:#fff':'background:transparent;color:#3d3d3d');
+    const tone={ready:'color:#15803d;background:rgba(22,163,74,.10)',warn:'color:#b45309;background:rgba(217,119,6,.12)',off:'color:#595959;background:rgba(15,15,15,.06)'};
+    const card=(id,name,status,t,desc,meta,opt={})=>{
+      const on=!!s.on[id], m=s.mode[id];
+      return { name,status,desc,meta,on,
+        chipStyle:'font-size:11px;font-weight:600;border-radius:999px;padding:3px 8px;'+tone[t],
+        hasToggle:!opt.fixed, fixed:!!opt.fixed, toggle:flip(id),
+        trackStyle:'width:40px;height:24px;border-radius:999px;border:0;padding:2px;flex:none;display:flex;transition:all .15s;'+(on?'background:#16a34a;justify-content:flex-end':'background:#cfcfd4;justify-content:flex-start'),
+        knobStyle:'width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)',
+        hasMode:!!m && on, ask:()=>set('mode',{...s.mode,[id]:'ask'}), own:()=>set('mode',{...s.mode,[id]:'own'}),
+        askStyle:pill(m==='ask').replace('7px 14px','5px 11px'), ownStyle:pill(m==='own').replace('7px 14px','5px 11px'),
+        hasLists:!!opt.lists, lists:(opt.lists||[]).map(([l,c])=>({label:l,count:c,on:s.lists[l],toggle:()=>set('lists',{...s.lists,[l]:!s.lists[l]}),
+          style:'font-size:12px;font-weight:500;padding:5px 10px;border-radius:999px;'+(s.lists[l]?'border:1px solid #0a0a0a;background:#0a0a0a;color:#fff':'border:1px solid rgba(15,15,15,.15);background:transparent;color:#3d3d3d')})),
+        hasAction:!!opt.action, action:opt.action };
+    };
+    const groups=[
+      {id:'core',title:'How she decides',blurb:'The two switches that shape everything below.',cards:[
+        card('decide','Let TIA decide','On','ready','She may look things up herself: calendar, files, projects, read-only shortcuts. Sending and deleting always ask.','Nothing can spend'),
+        card('egress','Zero-egress','Off','off','When on, nothing leaves this Mac: no private cloud, no ChatGPT, no web.','Overrides every cloud switch')]},
+      {id:'accounts',title:'Your accounts',blurb:'Read on this Mac. She never adds, sends, moves or deletes.',cards:[
+        card('rem','Reminders','Ready','ready','Ask "what’s on my list?" or "anything due today?". Pick the lists she may read.','last used 11:02 AM',{lists:[['Reminders',9],['Groceries',4],['Improvement Week',0],['Shopping',2],['Week of 10/13',6]]}),
+        card('mail','Mail','Mail not open','warn','Open the Mail app and ask again. LocAI never opens it for you.','counts only in Activity'),
+        card('contacts','Contacts','Not set up','warn','"What’s Sam’s number?" Two people with the same name: she asks which.','macOS hasn’t been asked yet',{action:'Ask macOS for access'}),
+        card('cal','Read your calendar','Ready','ready','Upcoming 90 days. "What’s on this week?"','granted Nov 3 · last used 11:02 AM'),
+        card('addcal','Add a calendar event','Ready','ready','Shows you the event before it’s added; checked afterwards.','deleting one she added always asks')]},
+      {id:'mac',title:'This Mac',blurb:'Senses and files. Nothing leaves the Mac.',cards:[
+        card('files','Find files','Ready','ready','File names in the folders you chose.','last used: not yet · Files she can read →'),
+        card('look','Screen and camera','Ready','ready','A look at your screen or a camera when you ask.','pictures go to the private cloud'),
+        card('desk','Look at your desk','Ready','ready','The Desk Lab camera: point, hold, "what is this?".','asks every time',{fixed:true})]},
+      {id:'web',title:'The web',blurb:'LocAI Browser, read only.',cards:[
+        card('web','Open, search and read pages','Ready','ready','"Open apple.com." Your search words leave this Mac; nothing is clicked, typed, sent or bought.','up to 3 pages per question')]},
+      {id:'brains',title:'Brains and the Hub',blurb:'Where her thinking happens, and the one thing that can cost money.',cards:[
+        card('pcc','Apple’s private cloud','Plenty left','ready','Her deep brain. Reads your private sources inside Apple’s boundary.','$0 to LocAI · Apple’s daily limit'),
+        card('gpt','Ask ChatGPT (MacGPT)','Ready','ready','Only when you choose it. Never gets your private sources.','$0 to LocAI',{fixed:true}),
+        card('hub','Start Hub jobs','Off','off','Sends work to the Hub’s crew of cloud models. Billed per job.','limits: $2.00 a job · $3.00 a day')]},
+      {id:'own',title:'On her own',blurb:'What she does without being asked.',cards:[
+        card('apps','See running apps','On','ready','Names what’s slowing the Mac and offers to quit an app. Always asks first.','memory and processor only'),
+        card('quiet','Quiet hours','Off','off','She doesn’t speak up in these hours; it waits in Today.','10:00 PM – 7:00 AM when on')]}
+    ];
+    const tabsDef=[['all','All'],['core','Decides'],['accounts','Accounts'],['mac','This Mac'],['web','Web'],['brains','Brains & Hub'],['own','On her own']];
+    const all=groups.flatMap(g=>g.cards);
+    return {
+      tabs:tabsDef.map(([id,label])=>({label,on:s.tab===id,pick:()=>set('tab',id),style:pill(s.tab===id)})),
+      groups:groups.map(g=>({...g,visible:s.tab==='all'||s.tab===g.id})),
+      onCount:all.filter(c=>c.on||c.fixed).length, total:all.length,
+      ownCount:Object.entries(s.mode).filter(([k,v])=>v==='own'&&s.on[k]).length,
+      spendLabel:s.on.hub?'Hub jobs':'Nothing'
+    };
+  }
+}
+</script>
+</body>
+</html>

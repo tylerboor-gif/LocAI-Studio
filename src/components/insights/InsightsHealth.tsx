@@ -8,8 +8,9 @@ import { SleepHealth } from '../SleepHealth';
 import { useWhatsRunning } from './WhatsRunning';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PccQuotaLine } from '../PccQuotaLine';
+import { NativeCapabilitiesLab } from '../NativeCapabilitiesLab';
 import { PrivateCloudToday } from '../PrivateCloudToday';
-import { Button, ButtonRow, Disclosure, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
+import { Button, ButtonRow, DetailPill, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, type ProcessReading } from '../../utils/tai/insights/client';
 import { contextFlags, macNowView, MODEL_NAMES, speedView } from '../../utils/tai/insights/view';
@@ -51,8 +52,7 @@ const sum = (xs: number[], unit: string, noun: string) => {
 
 /** Content mounted only after it is first opened, so reading starts when Ty opens it. */
 function LazyDisclosure({ title, hint, children, ...rest }: { title: string; hint?: string; children: ReactNode; 'data-ins-acceptance'?: boolean; 'data-ins-speed-pass'?: boolean }) {
-  const [open, setOpen] = useState(false), [seen, setSeen] = useState(false);
-  return <Disclosure title={title} hint={hint} open={open} onOpenChange={o => { setOpen(o); if (o) setSeen(true); }} {...rest}>{seen ? children : null}</Disclosure>;
+  return <DetailPill title={title} hint={hint} {...rest}>{children}</DetailPill>;
 }
 
 // ── memory and heat over time, with model turns marked ──
@@ -262,7 +262,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
       <Surface data-ins-health-details>
         <SurfaceHead title="More detail" />
-        <Disclosure title="Stall details" data-ins-stalls><StallPanel /></Disclosure>
+        <DetailPill title="Stall details" data-ins-stalls><StallPanel /></DetailPill>
         <LazyDisclosure title="Speed pass" data-ins-speed-pass><TaiPerfPanel /></LazyDisclosure>
       </Surface>
     </>
@@ -287,6 +287,9 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
       </Surface>
 
       <SleepHealth />
+
+      {/* v6.8.8.3 Gate C (D7): the model and integration tests, moved here from This Mac. */}
+      <Surface data-ins-health-model-tests><NativeCapabilitiesLab only="model-tests" /></Surface>
 
       <Surface data-ins-health-apple>
         <SurfaceHead title="Apple Intelligence" />
@@ -313,12 +316,12 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
         <SurfaceHead title="Senses" />
         <p className="ins-line-meaning" data-ins-senses-line>
           {sensesApp ? `LocAI Senses is ${sensesApp.state === 'ready' ? 'running' : 'not running'}${sensesApp.manifest ? `, ${sensesApp.manifest.filter(m => m.readiness === 'ready').length} of ${sensesApp.manifest.length} abilities ready` : ''}.` : 'LocAI Senses has not been read yet.'}
-          {' '}Smoke results for each sense are kept on the Native capabilities page, not here.
+          {' '}Smoke results for each sense are kept on the This Mac page, not here.
         </p>
         <ButtonRow>
-          <Button variant="secondary" size="sm" data-ins-open-senses onClick={() => { requestTestLabView('tai-native'); setOpenedSenses(true); }}>Open Native capabilities in Test Lab</Button>
+          <Button variant="secondary" size="sm" data-ins-open-senses onClick={() => { requestTestLabView('tai-native'); setOpenedSenses(true); }}>Open This Mac</Button>
         </ButtonRow>
-        {openedSenses && <p className="ins-fine" role="status" data-ins-senses-note>Test Lab will show Native capabilities when you open it.</p>}
+        {openedSenses && <p className="ins-fine" role="status" data-ins-senses-note>Opening This Mac.</p>}
       </Surface>
     </>
   );

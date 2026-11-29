@@ -48,5 +48,9 @@ export function requestLabView(link: string | LabView): void {
   pending = v; saveLabView(v);
   for (const l of listeners) l();
 }
+/** v6.8.8.3 Gate B: "TIA's models" is TIA › Check-up; the Decision Lab keeps the Governor. Which page a view opens. */
+export const labPageFor = (v: Pick<LabView, 'lens'> | null | undefined): 'tia-checkup' | 'hub-decision-lab' => (v?.lens === 'governor' ? 'hub-decision-lab' : 'tia-checkup');
+/** The view a request is waiting to open, without taking it (App reads it to choose the page). */
+export const peekPendingLabView = (): LabView | null => pending;
 export function takePendingLabView(): LabView | null { const p = pending; pending = null; return p; }
 export function subscribeLabView(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }

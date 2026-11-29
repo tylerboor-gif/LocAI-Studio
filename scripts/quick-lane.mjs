@@ -34,7 +34,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BROAD_TRIGGERS, CRITICAL_TRIGGERS } from './test-impact.mjs';
-import { CODE, SCAN_ROOTS, stripComments, listFiles as listFilesIn, buildGraph as buildGraphIn, directInputs, transitiveInputs } from './import-graph.mjs';
+import { CODE, SCAN_ROOTS, stripComments, listFiles as listFilesIn, buildGraph as buildGraphIn, graphFromTexts, directInputs, transitiveInputs } from './import-graph.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BUDGET_MS = 240_000;
@@ -50,6 +50,34 @@ export const PROTECTED_MODULES = [
   /^src\/utils\/(durableBudget|budgetErrors|fullSendAuthority|hubSpendTruth|launcherCredential|pricing|spendPosture|creativeSpend|roundtableSpend|ledgerHistory)\.ts$/,
   /(^|\/)[^/]*(egress|consent|approval|credential|keychain|Consent|Approval|Credential|Egress)[^/]*$/,
 ];
+
+/** v6.8.8.3 G5 (item 4): the slowest timed rows, slowest first. */
+export const slowestRows = (rows, n = 20) => rows.filter(r => Number.isFinite(r.ms)).sort((a, b) => b.ms - a.ms).slice(0, n);
+
+/** v6.8.8.3 corrective G5 (item 1): for deleted code files, the tests that imported each one directly at the base commit
+ *  (their own imports, plus through tests/support helpers there), read from git. A deleted file then runs only those
+ *  tests (the code that imported it changed too, so it selects its own tests), instead of escalating the whole lane.
+ *  Returns Map<deleted path, test paths>; null when the base cannot be read (the caller escalates as before). */
+export function deletedImporters(deleted, tests, base, root = ROOT) {
+  if (!deleted.length) return new Map();
+  const ls = spawnSync('git', ['ls-tree', '-r', '--name-only', base, '--', ...SCAN_ROOTS], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (ls.status !== 0) return null;
+  const atBase = ls.stdout.split('\n').filter(f => f && CODE.test(f));
+  const readers = atBase.filter(f => f.startsWith('tests/support/') || tests.includes(f));
+  const text = new Map();
+  const batch = spawnSync('git', ['cat-file', '--batch'], { cwd: root, input: readers.map(f => `${base}:${f}`).join('\n') + '\n', maxBuffer: 256 * 1024 * 1024 });
+  if (batch.status !== 0) return null;
+  const buf = batch.stdout; let at = 0;
+  for (const f of readers) {
+    const nl = buf.indexOf(10, at); const head = buf.slice(at, nl).toString('utf8'); at = nl + 1;
+    const size = Number(head.split(' ')[2]); if (!Number.isFinite(size)) continue;
+    text.set(f, buf.slice(at, at + size).toString('utf8')); at += size + 1;
+  }
+  const graph = graphFromTexts(atBase, text);
+  const out = new Map();
+  for (const path of deleted) out.set(path, tests.filter(t => text.has(t) && directInputs(graph, t).has(path)));
+  return out;
+}
 
 // ── import graph: scripts/import-graph.mjs (one graph, shared with the code map); ROOT is the default root here ──
 export const listFiles = (root = ROOT, dirs = SCAN_ROOTS) => listFilesIn(root, dirs);
@@ -114,7 +142,7 @@ const PROBE_STEP = /^scripts\/probe\/probes\/[^/]+\.(mjs|d\.mts)$/;
  * @param tests    executable test files on disk
  * @param data     { timingsMs, protected }
  */
-export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = BUDGET_MS, suitesRegistered = null, prePush = false }) {
+export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = BUDGET_MS, suitesRegistered = null, prePush = false, deletedTests = null }) {
   const tier = f => suites.ALWAYS_ON_TESTS.includes(f) ? 'always-on' : suites.MILESTONE_ONLY_TESTS.includes(f) ? 'milestone' : 'change-impact';
   const held = new Set(suites.HELD_TESTS.map(h => h.file));
   const ms = f => data.timingsMs[f] ?? DEFAULT_TEST_MS;
@@ -143,7 +171,15 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
       continue;
     }
     if (broad) { escalations.push({ code: 'E1', path, detail: 'broad change: every test may be affected' }); continue; }
-    if (deleted && CODE_ROOTS.test(path) && CODE.test(path) && !path.startsWith('tests/')) { escalations.push({ code: 'DELETED', path, detail: 'deleted code file: rely on typecheck and the milestone lane' }); continue; }
+    if (deleted && CODE_ROOTS.test(path) && CODE.test(path) && !path.startsWith('tests/')) {
+      // v6.8.8.3 G5 (item 1): the tests that imported it at the base run (deletedTests, read from git); only when the base
+      // cannot be read does a deleted file escalate as before.
+      const importers = deletedTests?.get(path);
+      if (!importers) { escalations.push({ code: 'DELETED', path, detail: 'deleted code file: rely on typecheck and the milestone lane' }); continue; }
+      for (const t of importers) pick(t, `imported ${path} at the base`);
+      notes.push({ code: 'DELETED_IMPORTERS', path, detail: importers.length ? `deleted; ${importers.length} test(s) imported it at the base and run` : 'deleted; no test imported it at the base (typecheck covers the rest)' });
+      continue;
+    }
     // A changed test file always runs (held ones too, as information; milestone ones too, because they changed).
     if (tests.includes(path)) { if (held.has(path)) deferred.set(path, 'held test changed'); else selected.set(path, 'test file changed'); continue; }
     let hits = 0;   // tests that run in this lane (always-on or change-impact) and touch the file
@@ -236,7 +272,10 @@ async function main(argv = process.argv.slice(2)) {
   }
   const prePush = argv.includes('--pre-push');
   if (prePush && argv.includes('--no-budget')) { console.error('--pre-push and --no-budget cannot be combined.'); return 2; }
-  const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data, suitesRegistered, prePush, budgetMs: argv.includes('--no-budget') ? Infinity : BUDGET_MS });
+  const deletedCode = changed.filter(c => c.deleted && CODE_ROOTS.test(c.path) && CODE.test(c.path) && !c.path.startsWith('tests/')).map(c => c.path);
+  const mergeBase = deletedCode.length ? spawnSync('git', ['merge-base', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim() : '';
+  const deletedTests = deletedCode.length && mergeBase ? deletedImporters(deletedCode, tests, mergeBase) : null;
+  const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data, suitesRegistered, prePush, deletedTests, budgetMs: argv.includes('--no-budget') ? Infinity : BUDGET_MS });
   if (argv.includes('--json')) console.log(JSON.stringify({ base, changed, ...plan }, null, 2));
   else {
     console.log(`Quick lane vs ${base}: ${changed.length} changed file(s) · ${plan.alwaysOn.length} always-on · ${plan.changeImpact.length} change-impact · ~${Math.round(plan.estimateMs / 1000)} s`);
@@ -287,6 +326,7 @@ async function main(argv = process.argv.slice(2)) {
   }
   for (const f of [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)]) {
     console.log(`\n━━ ${f} ━━`);
+    const startedMs = Date.now();
     let r = await runOnce(f), status = statusOf(f, r);
     // v6.8.7.1 Gate 0: a failing file runs once more; a pass the second time is FLAKY (named, not a failure).
     if (status === 'FAILED' && !known.has(f)) {
@@ -294,7 +334,7 @@ async function main(argv = process.argv.slice(2)) {
       const r2 = await runOnce(f), s2 = statusOf(f, r2);
       if (s2 === 'PASS') status = 'FLAKY'; else { status = s2; r = { exitCode: r2.exitCode, output: r2.output || r.output }; }
     }
-    rows.push({ file: f, status: known.has(f) && status === 'FAILED' ? 'KNOWN' : status, message: status === 'FAILED' ? r.output : undefined, exitCode: r.exitCode, timedOut: !!r.timedOut });
+    rows.push({ file: f, status: known.has(f) && status === 'FAILED' ? 'KNOWN' : status, message: status === 'FAILED' ? r.output : undefined, exitCode: r.exitCode, timedOut: !!r.timedOut, ms: Date.now() - startedMs });
     if (status === NOT_RUN_MACOS) { notRunMac.push(f); continue; }
     if (status === 'FLAKY') { flaky.push(f); continue; }
     if (status !== 'PASS') (known.has(f) ? knownFailed : failed).push(f);
@@ -310,9 +350,12 @@ async function main(argv = process.argv.slice(2)) {
       schema: 'locai-quick-lane-report/1', sha, base, verdict, verdictCap: plan.verdictCap,
       escalations: plan.escalations.map(e => ({ code: e.code, path: e.path ?? null })),
       deferred: plan.deferred.length, onPush: plan.onPush.length, known: knownFailed, flaky, notRunMac,
-      rows: rows.map(r => ({ file: r.file, status: r.status, exitCode: r.exitCode, timedOut: r.timedOut, ...(r.message ? { firstAssertion: firstAssertion(r.message), lastLine: lastOutputLine(r.message), ...(tracebackLastLine(r.message) ? { traceback: tracebackLastLine(r.message) } : {}), ...(timedOutWait(r.message) ? { waiting: timedOutWait(r.message) } : {}) } : {}) })),
+      rows: rows.map(r => ({ file: r.file, status: r.status, exitCode: r.exitCode, timedOut: r.timedOut, ...(Number.isFinite(r.ms) ? { ms: r.ms } : {}), ...(r.message ? { firstAssertion: firstAssertion(r.message), lastLine: lastOutputLine(r.message), ...(tracebackLastLine(r.message) ? { traceback: tracebackLastLine(r.message) } : {}), ...(timedOutWait(r.message) ? { waiting: timedOutWait(r.message) } : {}) } : {}) })),
     }, null, 2));
   }
+  // v6.8.8.3 corrective G5 (item 4): the 20 slowest files, so the lane's time can be read and trimmed.
+  const slowest = slowestRows(rows);
+  if (slowest.length) { console.log('\nSlowest files:'); slowest.forEach((r, i) => console.log(`  slow${i + 1} ${r.file}:${r.ms}`)); }
   for (const f of flaky) console.log(`FLAKY ${f}: failed once, passed on its rerun.`);
   for (const f of notRunMac) console.log(`${NOT_RUN_MACOS_LABEL} ${f}: no Swift toolchain here; neither pass nor fail.`);
   console.log('\n══ Quick lane ══');

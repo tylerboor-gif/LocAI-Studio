@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { Children, type ReactNode } from 'react';
 import { usePublishBanner } from './TipsSlot';
 
 /* ── v6.6.6.8 UI-01/02 — PAGE-HEADER LOCAL NAVIGATION SLOT ───────────────────
@@ -10,7 +10,10 @@ import { usePublishBanner } from './TipsSlot';
    the body. Publishing happens in an effect (usePublishBanner), never during
    render, and only while the page is visible (`active`). */
 export function PageHeaderNav({ label, surface, children }: { label: string; surface: string; children: ReactNode }) {
-  return <nav className="page-header-nav" role="tablist" aria-label={label} data-page-header-nav={surface}>{children}</nav>;
+  // A page with no local tabs (v6.8.8.3 Gate B: TIA's pages, whose navigation is the sidebar) still publishes the slot,
+  // because the header's readout is placed against it; an empty slot is not a tab list.
+  const tabs = Children.toArray(children).length > 0;
+  return <nav className="page-header-nav" role={tabs ? 'tablist' : undefined} aria-label={label} aria-hidden={tabs ? undefined : true} data-page-header-nav={surface}>{children}</nav>;
 }
 
 /** Publishes the page's local nav into the canonical page-header row. Renders nothing in place. */

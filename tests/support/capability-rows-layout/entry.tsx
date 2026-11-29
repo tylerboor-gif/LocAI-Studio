@@ -1,4 +1,4 @@
-// v6.8.8 K2 (item 9) — the page the capability-rows layout test opens in headless Chrome (tests/mounted-ui/
+// v6.8.8 K2 (item 9; cards since v6.8.8.3 corrective G2) — the page the capability-rows layout test opens in headless Chrome (tests/mounted-ui/
 // v688-k2-capability-rows-layout.ts, run by ./run.mjs): TAI › What TAI can do (the real TaiCapabilitiesWorkspace) with the
 // app's own stylesheet, at the browser's full width. A stand-in launcher answers LocAI's consent list, the Reminders lists,
 // the Mail accounts and macOS's answers (Calendar not asked yet, so one row shows "Cannot run" and its one button); every
@@ -34,22 +34,22 @@ type Box = { left: number; top: number; right: number; bottom: number; width: nu
 const boxOf = (e: Element | null): Box | null => { if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-/** Every capability row's boxes, at the width the browser has now. */
+/** Every ability card's boxes, at the width the browser has now (v6.8.8.3 corrective G2: cards, not rows). */
 async function run() {
   await wait(300);
   const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-tai-capabilities] [data-tai-capability]')).filter(r => r.offsetParent !== null);
   return {
     width: window.innerWidth, scrollWidth: document.documentElement.scrollWidth,
     rows: rows.map(r => {
-      const text = r.querySelector(':scope > .ui-setting-text'), label = text?.querySelector('.ui-setting-label') ?? null, chips = text?.querySelector(':scope > .ui-setting-chips') ?? null;
-      const control = r.querySelector(':scope > .ui-setting-control'), help = r.querySelector(':scope > .ui-setting-help.ui-setting-wide');
+      const head = r.querySelector(':scope > .ui-card-head'), label = head?.querySelector('.ui-card-title') ?? null, status = head?.querySelector('[data-tai-ability-status]') ?? null;
+      const control = head?.querySelector(':scope > .ui-card-control') ?? null, text = r.querySelector(':scope > .ui-card-text');
       const children = Array.from(r.querySelectorAll<HTMLElement>('*')).filter(e => e.offsetParent !== null && e.getClientRects().length);
       const out = children.filter(e => { const b = e.getBoundingClientRect(), o = r.getBoundingClientRect(); return b.width > 0 && (b.left < o.left - 1 || b.right > o.right + 1); }).length;
-      const pills = Array.from(chips?.querySelectorAll('.tai-chip') ?? []).map(c => boxOf(c));
-      return { id: r.getAttribute('data-tai-capability'), cls: r.className, row: boxOf(r), label: boxOf(label), chips: boxOf(chips), pills, control: boxOf(control), help: boxOf(help),
-        switches: r.querySelectorAll(':scope > .ui-setting-control [role="switch"]').length, cannotRun: /Cannot run/.test(r.textContent ?? ''), out };
+      return { id: r.getAttribute('data-tai-capability'), cls: r.className, row: boxOf(r), head: boxOf(head), label: boxOf(label), status: boxOf(status), control: boxOf(control), text: boxOf(text),
+        switches: r.querySelectorAll(':scope > .ui-card-head [role="switch"]').length, allSwitches: r.querySelectorAll('[role="switch"]').length, cannotRun: /Cannot run/.test(r.textContent ?? ''), out };
     }),
     rawPills: document.querySelectorAll('[data-tai-capabilities] .locai-pill').length,
+    oldRows: document.querySelectorAll('[data-tai-capabilities] .ui-setting-row').length,
   };
 }
 (window as unknown as { capLayout: unknown }).capLayout = { run };

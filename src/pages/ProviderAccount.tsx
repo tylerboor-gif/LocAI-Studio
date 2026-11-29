@@ -1,3 +1,4 @@
+import {accountSpine,accountBoardKey} from '../components/accountSpine';
 import {AccountSection,AccountModelRow,AccountDiagnostics} from '../components/AccountSection';
 import {BillingReconciliation} from '../components/ProviderFinance';
 import {AlibabaProfileManager} from '../components/AlibabaProfileManager';
@@ -102,7 +103,7 @@ export function ProviderAccountPage({ provider, connection, spaceLabel, onOpenCo
         <span className="connections-count">{money(spend)} recorded</span>
       </header>
 
-      <WidgetBoard storageKey={`locai-acct-layout-${provider}-v1`} widgets={[
+      <WidgetBoard storageKey={accountBoardKey(provider)} widgets={accountSpine([
 {id:'billing-reconciliation',title:'Billing & reconciliation',defaultSpan:6,node:<BillingReconciliation provider={provider}/>},
 ...(provider === 'alibaba' ? [{id:'regional-profiles',title:'Regional profiles',defaultSpan:12,node:<AlibabaProfileManager/>}] : []),
 {id:'connection-readiness',title:'Connection & readiness',defaultSpan:6,node:(<AccountSection title="Connection & readiness" actions={<>
@@ -183,7 +184,7 @@ export function ProviderAccountPage({ provider, connection, spaceLabel, onOpenCo
         </AccountSection>)},
         ...(provider==='alibaba'?[]:[{id:'provider-balance',title:'Balance / Billing',defaultSpan:6,node:provider==='deepseek'?<DeepSeekBalance apiKey={apiKey}/>:<BalancePresentation source="Z.ai" unsupported="Balance is not exposed by a trusted supported API"/>}]),
         {id:'api-console',title:'API Console',defaultSpan:12,node:<ApiConsole provider={provider} apiKey={apiKey} proxyPrefix={provider==='alibaba'?requestBase.split(' ')[0]:`/${provider}`} hostLabel={spaceLabel}/>},
-        {id:'work-log',title:'Activity / Request Trace',defaultSpan:6,node:<WorkLogCard provider={provider}/>}]} />
+        {id:'work-log',title:'Activity / Request Trace',defaultSpan:6,node:<WorkLogCard provider={provider}/>}])} />
     </div>
   );
 }

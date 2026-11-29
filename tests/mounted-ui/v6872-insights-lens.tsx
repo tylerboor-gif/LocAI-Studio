@@ -6,10 +6,11 @@ import { strict as assert } from "node:assert";
 import { act } from "react";
 import TestRenderer from "react-test-renderer";
 import { DecisionLab } from "../../src/pages/DecisionLab";
+import { TiaCheckup } from "../../src/pages/TiaCheckup";
 import { BannerSlot } from "../../src/components/TipsSlot";
 import { governorContext } from "../support/governorFixtures";
 import { setInsightsTransportForTests } from "../../src/utils/tai/insights/client";
-import { loadLabView, requestLabView } from "../../src/utils/tai/insights/labNav";
+import { labPageFor, loadLabView, peekPendingLabView, requestLabView, takePendingLabView } from "../../src/utils/tai/insights/labNav";
 import { provesAsync, finishEvidenceSuite } from "../support/evidence";
 
 type N = TestRenderer.ReactTestInstance;
@@ -30,41 +31,66 @@ const transport = (async (input: RequestInfo | URL) => {
   return new Response(JSON.stringify({ error: "not in this fixture" }), { status: 404 });
 }) as typeof fetch;
 
-await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switch_remember_and_deep_link", evidence: "production-mount", sourceRef: "pages/DecisionLab → Segmented lens → TaiModelsLens / GovernorLab; insights/labNav" }, async () => {
+await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switch_remember_and_deep_link", evidence: "production-mount", sourceRef: "pages/TiaCheckup → TaiModelsLens (her six tabs); pages/DecisionLab (the Governor only); insights/labNav pending requests" }, async () => {
+  // v6.8.8.3 Gate B: "TIA's models" is TIA › Check-up; the Decision Lab is the Governor alone, with no lens control.
   localStorage.clear();
   setInsightsTransportForTests(transport);
   const prevFetch = globalThis.fetch; globalThis.fetch = transport;
   let r!: TestRenderer.ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<><BannerSlot /><DecisionLab active apiKey="fixture-only" context={governorContext} /></>); });
+  await act(async () => { r = TestRenderer.create(<><BannerSlot /><TiaCheckup active /></>); });
   await settle();
-  const lens = () => r.root.find((n) => n.props?.role === "radiogroup" && n.props?.["aria-label"] === "Lens");
   const tabs = () => r.root.findAll((n) => n.type === "button" && n.props?.role === "tab").map((b) => text(b));
-  // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
-  assert.equal(lens().findAll((n) => n.props?.["aria-checked"] === true).map(text)[0], "TIA's models", "TIA's models is the default lens");
+  const lensControls = () => r.root.findAll((n) => n.props?.role === "radiogroup" && n.props?.["aria-label"] === "Lens");
   assert.deepEqual(tabs(), ["Overview", "Health", "Skills", "Routing", "Turns", "Workbench"]);
+  assert.equal(lensControls().length, 0, "Check-up has no lens control");
   assert.ok(r.root.findAll((n) => n.props?.["data-ins-overview"] !== undefined).length, "the Overview shows");
   assert.match(text(r.root.find((n) => n.props?.["data-ins-overview"] !== undefined)), /How is TIA doing\?/, "before any data: one card explaining a check-up");
-  assert.ok(reads.some((u) => u.includes("/tai/insights/summary?range=7d")), "the summary is read when the lens opens");
+  assert.ok(reads.some((u) => u.includes("/tai/insights/summary?range=7d")), "the summary is read when the page opens");
+  assert.equal(loadLabView().lens, "tai", "while it shows, the saved view is hers (an old Decision Lab bookmark comes back here)");
 
-  // The lens control switches to the Governor: its own tabs, without Routing and Apple probe.
-  await act(async () => lens().findAll((n) => n.type === "button" && text(n) === "Governor")[0].props.onClick());
+  // A request for one of her tabs (the retired TAI Diagnostics view) is taken here, and the tab is remembered.
+  await act(async () => { requestLabView("tai-diagnostics"); });
+  await settle();
+  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "health").length, "Health is open");
+  assert.equal(peekPendingLabView(), null, "the request was taken");
+  assert.equal(loadLabView().tab, "health");
+  await act(async () => { requestLabView("workbench"); });
+  await settle();
+  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "workbench").length, "Workbench is open");
+
+  // A Governor request is not hers: it is left for the Decision Lab, and her tab does not change.
+  await act(async () => { requestLabView("governor"); });
+  await settle();
+  assert.equal(peekPendingLabView()?.lens, "governor", "the Governor request is left waiting");
+  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "workbench").length, "her tab did not move");
+  assert.equal(labPageFor(peekPendingLabView()), "hub-decision-lab");
+  takePendingLabView();
+  await act(async () => r.unmount());
+
+  // A request made before she mounts is taken on mount.
+  requestLabView({ lens: "tai", tab: "skills" });
+  await act(async () => { r = TestRenderer.create(<><BannerSlot /><TiaCheckup active /></>); });
+  await settle(); await settle();
+  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "skills").length, "a waiting request opens its tab on mount");
+  assert.equal(peekPendingLabView(), null);
+  await act(async () => r.unmount());
+
+  // The Decision Lab is the Governor alone: its own tabs, no lens control, no TIA's-models switch.
+  localStorage.clear();
+  await act(async () => { r = TestRenderer.create(<><BannerSlot /><DecisionLab active apiKey="fixture-only" context={governorContext} /></>); });
   await settle(); await settle();
   const governorTabs = tabs();
   assert.ok(governorTabs.includes("Cases") && governorTabs.includes("Preferences"), `Governor tabs: ${governorTabs.join(", ")}`);
-  assert.ok(!governorTabs.includes("Routing") && !governorTabs.includes("Apple probe"), "Routing and Apple probe moved to TAI's models");
-  assert.equal(loadLabView().lens, "governor", "the lens is remembered per browser");
-
-  // A deep link from elsewhere (the retired TAI Diagnostics view) opens TAI's models › Health.
-  await act(async () => { requestLabView("tai-diagnostics"); });
-  await settle();
-  assert.equal(lens().findAll((n) => n.props?.["aria-checked"] === true).map(text)[0], "TIA's models");
-  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "health").length, "Health is open");
+  assert.ok(!governorTabs.includes("Routing") && !governorTabs.includes("Apple probe") && !governorTabs.includes("Health"), "Routing, Apple probe and Health are in Check-up");
+  assert.equal(lensControls().length, 0, "the Decision Lab has no lens control");
+  assert.equal(r.root.findAll((n) => n.type === "button" && text(n) === "TIA's models").length, 0);
+  assert.equal(loadLabView().lens, "governor", "the Decision Lab remembers that it is the Governor (a saved Decision Lab page stays here)");
   await act(async () => r.unmount());
   setInsightsTransportForTests(null); globalThis.fetch = prevFetch;
 });
 
 // v6.8.7.3: the Routing tab's "Who answered" bar names every colour it draws: one legend entry per answerer, in words.
-await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6873.routing.who_answered_legend", evidence: "production-mount", sourceRef: "pages/DecisionLab → TAI's models › Routing → RoutingLab Who answered → Legend" }, async () => {
+await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6873.routing.who_answered_legend", evidence: "production-mount", sourceRef: "pages/TiaCheckup › Routing → RoutingLab Who answered → Legend" }, async () => {
   localStorage.clear();
   const routing = { ...summary.routing };
   Object.assign(summary.routing, { apple: 6, appleAssisted: 2, qwen: 3, web: 1, cloud: 1 }); summary.turns = 13;
@@ -72,7 +98,7 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6873.routing.who_answered_
   const prevFetch = globalThis.fetch; globalThis.fetch = transport;
   let r!: TestRenderer.ReactTestRenderer;
   try {
-    await act(async () => { r = TestRenderer.create(<><BannerSlot /><DecisionLab active apiKey="fixture-only" context={governorContext} /></>); });
+    await act(async () => { r = TestRenderer.create(<><BannerSlot /><TiaCheckup active /></>); });
     await settle();
     await act(async () => r.root.find((n) => n.type === "button" && n.props?.role === "tab" && text(n) === "Routing").props.onClick());
     await settle(); await settle();

@@ -33,7 +33,7 @@ import { loadCloudPrefs, saveCloudPrefs, setCloudPrefsIsolation } from '../../sr
 import { LANE_SHORTCUTS } from '../../src/utils/tai/senses/shortcuts';
 import { modelToolProof, type SmokeTurn } from '../support/v6863-claim-proofs';
 import { AmbientListeningSetting } from '../../src/components/TaiAlwaysOnPanel';
-import { TaiModelSettings } from '../../src/components/TaiModelSettings';
+import { TaiModelSettings, TaiBrainSettings } from '../../src/components/TaiModelSettings';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -317,13 +317,19 @@ try {
     const off = { armed: false, wakePhrases: ['Hey TAI', 'TAI'], until: null, endedBy: null };
     const card = (ambient: typeof off | { armed: true; wakePhrases: string[]; until: number; endedBy: null }, canArm = true) => <AmbientListeningSetting ambient={ambient as never} modeLabel="Qwen + Apple Intelligence" canArm={canArm} onArm={o => armed.push(o)} onDisarm={() => { disarmed++; }} />;
     let r!: TestRenderer.ReactTestRenderer;
-    await act(async () => { r = TestRenderer.create(<TaiModelSettings mode="qwen-apple" live={false} ambient={card(off)} />); });
-    // Order: the Apple Cloud section (with the private-cloud permission switch, v6.8.7.3 D1), then Ambient listening, in the same switch card.
+    await act(async () => { r = TestRenderer.create(card(off)); });
+    // v6.8.8.3 G2b: the rail's parts are separate. The brain parameters hold neither Deep brain nor Ambient listening; Deep brain and
+    // Local brain are TaiBrainSettings (Qwen + Apple only); Ambient listening and its wake phrases are the rail's own section.
+    const has = (root: TestRenderer.ReactTestRenderer, attr: string) => root.root.findAll(n => typeof n.type === 'string' && n.props[attr] !== undefined).length > 0;
+    let params!: TestRenderer.ReactTestRenderer, brains!: TestRenderer.ReactTestRenderer;
+    await act(async () => { params = TestRenderer.create(<TaiModelSettings mode="qwen-apple" live={false} />); brains = TestRenderer.create(<TaiBrainSettings />); });
     const order: string[] = [];
-    const walk = (n: TestRenderer.ReactTestInstance) => { if (typeof n.type === 'string') { if (n.props['data-tai-cloud-lane'] === 'apple-cloud') order.push('apple-cloud'); if (n.props['data-tai-ambient-setting'] !== undefined) order.push('ambient'); } for (const ch of n.children) if (typeof ch !== 'string') walk(ch); };
-    // v6.8.8.2 B9 (Ty, 11-25): in Qwen + Apple the one control is Deep brain (the Apple Cloud section is on the other local cards).
-    const walk2 = (n: TestRenderer.ReactTestInstance) => { if (typeof n.type === 'string' && n.props['data-tai-deep-brain'] !== undefined) order.push('deep-brain'); for (const ch of n.children) if (typeof ch !== 'string') walk2(ch); };
-    walk(r.root); walk2(r.root); assert.ok(order.includes('deep-brain') && order.includes('ambient'), 'Deep brain and Ambient listening are both on the Qwen + Apple card');
+    if (has(params, 'data-tai-deep-brain') || has(brains, 'data-tai-deep-brain')) order.push('deep-brain');
+    assert.equal(has(params, 'data-tai-deep-brain') || has(params, 'data-tai-ambient-setting'), false, 'the parameters hold neither Deep brain nor Ambient listening');
+    assert.ok(has(brains, 'data-tai-deep-brain') && has(brains, 'data-tai-local-brain'), 'Local brain and Deep brain are in the brain settings');
+    if (has(r, 'data-tai-ambient-setting')) order.push('ambient');
+    await act(async () => { params.unmount(); brains.unmount(); });
+    assert.ok(order.includes('deep-brain') && order.includes('ambient'), 'Deep brain and Ambient listening are both offered for the Qwen + Apple card');
     assert.equal(order.includes('apple-cloud'), false, 'no second Apple Cloud control on the Qwen + Apple card');
     /* v6.8.8 U1 (item 4): Apple Cloud's two switches are one three-way choice (Off; When I say "think harder"; When TAI
        decides) over the same stored settings. Ambient listening keeps its switch, beneath it. */
@@ -339,13 +345,11 @@ try {
     await act(async () => { r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Wake phrases')[0].props.onChange({ target: { value: 'Hey TAI, Computer' } }); });
     await act(async () => { amb().props.onClick(); });
     assert.deepEqual(armed, [{ wakePhrases: ['Hey TAI', 'Computer'], minutes: armed[0]?.minutes }], 'switching on arms with the owner’s phrases'); assert.ok(armed[0].minutes > 0);
-    await act(async () => { r.update(<TaiModelSettings mode="qwen-apple" live={false} ambient={card({ armed: true, wakePhrases: ['Hey TAI'], until: Date.now() + 60000, endedBy: null })} />); });
+    await act(async () => { r.update(card({ armed: true, wakePhrases: ['Hey TAI'], until: Date.now() + 60000, endedBy: null })); });
     assert.equal(amb().props['aria-checked'], true); await act(async () => { amb().props.onClick(); }); assert.equal(disarmed, 1, 'switching off disarms');
-    await act(async () => { r.update(<TaiModelSettings mode="qwen-apple" live={false} ambient={card(off, false)} />); });
+    await act(async () => { r.update(card(off, false)); });
     assert.equal(amb().props.disabled, true, 'not armable while a live session runs or a non-local option is chosen');
-    // Not on cloud cards.
-    await act(async () => { r.update(<TaiModelSettings mode="xai-realtime" live={false} ambient={card(off)} />); });
-    assert.equal(r.root.findAll(n => n.props['data-tai-ambient-setting'] !== undefined).length, 0);
+    // Which modes offer it is the host's wakePhrases(mode) (AMBIENT_MODES); the setting itself is mode-free.
     await act(async () => r.unmount());
   });
 } finally { setVoiceReadinessTransportForTests(null); resetTtsPrefsForTests(); setCloudPrefsIsolation(null); setCloudTransportIntercept(null); }

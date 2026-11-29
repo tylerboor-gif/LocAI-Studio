@@ -160,7 +160,9 @@ export function todayOf(rows, now) {
   const last = withState.at(-1) ?? null;
   let changedAt = null;
   for (let i = withState.length - 1; i > 0; i--) if (withState[i].appleState !== withState[i - 1].appleState) { changedAt = withState[i].at; break; }
-  return { calls: mine.length, answered: mine.filter(r => r.ok).length, viaServe: mine.filter(r => r.via === 'serve').length, viaShortcut: mine.filter(r => r.via === 'shortcut').length,
+  // v6.8.8.3 Gate E2: the day's drawdown by what the call was for (sleep's own calls apart from her live turns).
+  const sleepCalls = mine.filter(r => r.purpose === 'sleep').length;
+  return { calls: mine.length, sleepCalls, liveCalls: mine.length - sleepCalls, answered: mine.filter(r => r.ok).length, viaServe: mine.filter(r => r.via === 'serve').length, viaShortcut: mine.filter(r => r.via === 'shortcut').length,
     appleState: last?.appleState ?? null, appleStateAt: last?.at ?? null, lastChangedAt: changedAt, resetAt: last?.resetAt ?? null };
 }
 /** How many calls fit before Apple said "approaching" and "reached", learned per quota period. A period is the span up to

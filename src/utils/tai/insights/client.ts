@@ -66,11 +66,18 @@ export const recordDeskLabHealth = (reading: { runId: string; analysisPerSecond?
 export interface EvalSkill { id: string; name: string; subjects: string[]; judged: boolean; quickMs: number; fullMs: number }
 export interface EvalsList { skills: EvalSkill[]; subjects: Record<string, string>; estimates: Record<'quick' | 'full', number>;
   /** v6.8.8.2 Gate A: "Check-up · Private cloud": its time and the calls of Apple's allowance it spends (absent from an older launcher). */
-  privateCloud?: { estimateMs: number; calls: number; skills: string[] } }
-export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null }
+  privateCloud?: { estimateMs: number; calls: number; skills: string[] };
+  /** v6.8.8.3 Gate A: what a check-up asks by default, and whether Qwen is loaded now (absent from an older launcher). */
+  defaultSubjects?: string[]; qwenLoaded?: boolean }
+export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null;
+  /** v6.8.8.3 Gate A: the last check-up that failed, kept until Ty dismisses it. */
+  failed?: EvalProgress | null }
+/** One step of a check-up that failed: which, why, and the tool's own last error lines. */
+export interface EvalFailure { skillId: string; subject: string; reason: string; detail?: string; at: number }
 export interface EvalProgress { runId: string; state: 'running' | 'done' | 'cancelled' | 'failed' | 'yielded'; reason?: string | null; size: string; engine: string; preparing?: boolean; pccCalls?: number;
   done: number; total?: number; steps?: Array<{ skillId: string; subject: string; samples: number; estimateMs: number }>;
-  results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string }> }
+  results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string }>;
+  failures?: EvalFailure[] }
 export const evalsStatus = () => get<EvalsStatus>('/tai/evals/status');
 export const evalsList = () => get<EvalsList>('/tai/evals/list');
 /** v6.8.8 Gate A (item 4): a check-up carries Apple's light profile's real instructions, so the identity cases of "Carries
@@ -111,4 +118,5 @@ export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; si
   return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(appleLightInstructions ? { appleLightInstructions } : {}), ...(qwenInstructions ? { qwenInstructions } : {}), ...(pccTurn ? { pccTurn } : {}) });
 };
 export const evalsProgress = (runId: string) => get<EvalProgress>(`/tai/evals/progress?runId=${encodeURIComponent(runId)}`);
+export const evalsDismiss = (runId: string) => post<{ dismissed: boolean }>('/tai/evals/dismiss', { runId });
 export const evalsCancel = (runId: string) => post<{ cancelled: boolean }>('/tai/evals/cancel', { runId });

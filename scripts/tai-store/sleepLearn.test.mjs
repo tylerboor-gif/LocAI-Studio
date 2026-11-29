@@ -262,7 +262,7 @@ test('S2: signals with REMEDY none are counted in seen, not in the pin friction 
   assert.equal(m.seen['repeated-own-line'], 8); assert.equal(m.signals['repeated-own-line'], 8);
   assert.equal(m.perIntent.writing.appleFriction, 0, 'repeated-own-line is not a pin signal');
   assert.equal(m.candidates.length, 0);
-  assert.deepEqual(Object.keys(m).sort(), ['candidates', 'draftable', 'misses', 'perIntent', 'seen', 'signals', 'skipped', 'turns']);
+  assert.deepEqual(Object.keys(m).sort(), ['candidates', 'draftable', 'misses', 'perIntent', 'seen', 'signals', 'skipped', 'turns', 'unjudgeable']);
   const g = mineFriction(Array.from({ length: 6 }, (_, i) => rec(`g${i}`, { route: { intent: 'writing', refusal: true } })), { since: 0 });
   assert.equal(g.candidates[0]?.id, 'pin:writing:deep', 'a guardrail refusal is a pin signal');
 });

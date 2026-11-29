@@ -30,7 +30,6 @@ export function TelemetryData() {
         <Button onClick={() => void act(() => downloadTelemetryExport('turns', 'json', `locai-tai-turns-${stamp}.json`), 'Turn records saved (JSON).')}>Export turns (JSON)</Button>
         <Button onClick={() => void act(() => downloadTelemetryExport('turns', 'csv', `locai-tai-turns-${stamp}.csv`), 'Turn records saved (CSV).')}>Export turns (CSV)</Button>
         <Button onClick={() => void act(() => downloadTelemetryExport('bench', 'csv', `locai-tai-bench-${stamp}.csv`), 'Benchmark runs saved (CSV).')}>Export benchmarks (CSV)</Button>
-        <Button onClick={() => void act(() => downloadTelemetryExport('checkup', 'csv', `locai-tai-checkups-${stamp}.csv`), 'Check-up results saved (CSV).')} data-export-checkups>Export check-up results (CSV)</Button>
       </ButtonRow>
       <ButtonRow>
         <Button variant="danger" onClick={() => setPending('bench')} data-clear-bench>Clear benchmark data</Button>

@@ -50,7 +50,9 @@ async function launch() {
   await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
 }
 async function restart() { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); __resetTaiSessionForTests(); await launch(); }
-const range = (label: string) => [...host.querySelectorAll('.taui-rail-context label.tai-range')].find(n => n.querySelector('span')?.textContent === label)!.querySelector('input')!;
+// v6.8.8.3 G2b: Photon ring and the other advanced sliders sit in the "Advanced horizon tuning" pill's popover (on the app shell, mounted only while open).
+const openAdvanced = async () => { if (!document.querySelector('.ui-detail-popover label.tai-range')) await act(async () => (host.querySelector('.tai-horizon-advanced .ui-detail-pill') as HTMLButtonElement).click()); await settle(40); };
+const range = (label: string) => [...host.querySelectorAll('.taui-rail-context label.tai-range'), ...document.querySelectorAll('.ui-detail-popover label.tai-range')].find(n => n.querySelector('span')?.textContent === label)!.querySelector('input')!;
 const setRange = async (label: string, value: number) => { await act(async () => props(range(label)).onChange({ target: { value: String(value) } })); await settle(20); };
 const quality = (name: string) => [...host.querySelectorAll('[role="radiogroup"][aria-label="Render quality"] button')].find(b => b.textContent === name) as HTMLButtonElement;
 const state = () => host.querySelector('[data-appearance-state]')!;
@@ -65,7 +67,7 @@ await provesAsync({ claim: ['v6851.saved_appearance'], id: 'v6851.e.save_appeara
     assert.equal(appearanceCalls.length, 0, 'rendering Test Lab asks nothing');
     assert.equal(state().getAttribute('data-appearance-state'), 'none'); assert.match(state().textContent!, /Not saved yet/);
     await setRange('Volatility', 20); await save();
-    await setRange('Volatility', 37); await act(async () => quality('Low').click()); await setRange('Horizon intensity', 130); await setRange('Photon ring', 40);
+    await setRange('Volatility', 37); await act(async () => quality('Low').click()); await setRange('Horizon intensity', 130); await openAdvanced(); await setRange('Photon ring', 40);
     assert.equal(state().getAttribute('data-appearance-state'), 'unsaved');
     await save();
     assert.equal(state().getAttribute('data-appearance-state'), 'saved', state().textContent!);
@@ -81,7 +83,7 @@ await provesAsync({ claim: ['v6851.saved_appearance'], id: 'v6851.e.save_appeara
     await restart();
     assert.equal(appearanceCalls.length, before, 'restoring on launch asks nothing');
     assert.equal(range('Volatility').getAttribute('value'), '37'); assert.equal(quality('Low').getAttribute('aria-checked'), 'true');
-    assert.equal(range('Horizon intensity').getAttribute('value'), '130'); assert.equal(range('Photon ring').getAttribute('value'), '40');
+    await openAdvanced(); assert.equal(range('Horizon intensity').getAttribute('value'), '130'); assert.equal(range('Photon ring').getAttribute('value'), '40');
     assert.equal(state().getAttribute('data-appearance-state'), 'saved');
     // A failed save says so and changes nothing.
     failSaves = true; const copyBefore = copy(), fileBefore = readFileSync(join(dir, 'appearance.json'), 'utf8');
@@ -100,11 +102,11 @@ await provesAsync({ claim: ['v6851.saved_appearance'], id: 'v6851.e.tuning_appea
     assert.equal(range('Volatility').getAttribute('value'), '55', 'no browser copy: the default look');
     // v6.8.6.3 Gate C (R-14): saved appearances moved from TAI Tuning → Appearance into the TAI Companion's graphics fold.
     // The file view is not mounted (and reads nothing) until the owner opens "Saved appearance".
-    assert.equal(host.querySelector('[data-tai-appearance-panel]'), null, 'closed fold: nothing read');
-    const fold = host.querySelector('[data-taui-visual-controls] [data-tai-saved-appearance]') as HTMLDetailsElement;
+    assert.equal(document.querySelector('[data-tai-appearance-panel]'), null, 'closed pill: nothing read');
+    const fold = host.querySelector('[data-taui-visual-controls] [data-tai-saved-appearance]') as HTMLElement;   // v6.8.8.3 G2b: a DetailPill (a pill and a popover mounted only while open)
     assert.ok(fold, 'Saved appearance sits in the left pane\'s Visualization & advanced graphics');
-    await act(async () => { fold.open = true; fold.dispatchEvent(new (fold.ownerDocument.defaultView!.Event)('toggle')); }); await settle(200);
-    const panel = host.querySelector('[data-tai-appearance-panel]')!;
+    await act(async () => (fold.querySelector('.ui-detail-pill') as HTMLButtonElement).click()); await settle(200);
+    const panel = document.querySelector('[data-tai-appearance-panel]')!;
     assert.match(panel.querySelector('[data-appearance-file]')!.textContent!, /^Saved /);
     assert.equal(panel.querySelector('[data-appearance-copy]')!.getAttribute('data-appearance-copy'), 'copy', 'the copy was brought up to date');
     assert.equal(range('Volatility').getAttribute('value'), '37', 'and TAI uses the saved look again');

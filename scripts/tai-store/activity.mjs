@@ -14,7 +14,9 @@ import { createHash } from 'node:crypto';
 import { openStore } from './sqlite.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 
-export const ACTIVITY_EFFECTS = Object.freeze(['create', 'send', 'delete', 'spend', 'unknown']);
+// v6.8.8.3 Gate A: `interact` (LocAI Browser typing or pressing on a page, capability `browser.act`) is recorded too. The
+// page has journaled it since v6.8.7.1, but this list refused it with a 422, so each such record was retried for ever.
+export const ACTIVITY_EFFECTS = Object.freeze(['create', 'send', 'delete', 'spend', 'unknown', 'interact']);
 /** v6.8.7.1 D4: reads stay off the ledger, except a LocAI Browser step, recorded with the frame LocAI captured as proof. */
 export const BROWSER_STEP_METHOD = 'locai-browser';
 /** v6.8.8 U3: the reads the ledger records, by name. Every other read stays on the turn receipt. Before, only a LocAI

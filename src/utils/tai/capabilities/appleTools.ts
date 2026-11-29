@@ -8,6 +8,7 @@
 import type { CapabilitySnapshot } from './resolve';
 import type { TaiCapability } from '../contracts';
 import { dispatchCapability } from './dispatch';
+import { capabilityAsksFirst } from '../shortcutPrefs';
 import './bindings';
 import '../senses/calendar';
 import '../senses/spotlight';
@@ -38,7 +39,8 @@ function fieldsOf(c: TaiCapability): AppleToolField[] {
 }
 
 /** Is this capability offered to the Apple model now? */
-export const appleToolEligible = (c: TaiCapability) => c.modelCallable && c.effect === 'read' && c.readiness === 'ready' && c.enabled && c.approval.policy === 'auto';
+/** v6.8.8.3 corrective G2: a read Ty set to "Asks first" on its card is not offered to the model (shortcutPrefs.ts). */
+export const appleToolEligible = (c: TaiCapability) => c.modelCallable && c.effect === 'read' && c.readiness === 'ready' && c.enabled && c.approval.policy === 'auto' && !capabilityAsksFirst(c.id);
 
 export function appleToolList(snapshot: CapabilitySnapshot): AppleToolSet {
   if (!snapshot.letTaiDecide) return { decls: [], byName: new Map(), hash: 'off' };

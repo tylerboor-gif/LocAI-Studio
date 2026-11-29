@@ -1,9 +1,11 @@
 import type { SpaceId } from './spaces';
 
-export type GlobalDestinationId = 'generate' | 'interact' | 'projects' | 'compare' | 'roundtable' | 'hub' | 'gallery' | 'accounts' | 'forge' | 'comfy';
+export type GlobalDestinationId = 'tia' | 'generate' | 'interact' | 'projects' | 'compare' | 'roundtable' | 'hub' | 'gallery' | 'accounts' | 'forge' | 'comfy';
 export type CloudProviderId = 'xai' | 'openai' | 'gemini' | 'anthropic' | 'kimi' | 'deepseek' | 'zai' | 'alibaba';
 
 export const GLOBAL_DESTINATIONS: Array<{ id: GlobalDestinationId; label: string; title: string }> = [
+  // v6.8.8.3 Gate B: TIA's own tab, first in the row (her pages are the `tia-…` page ids, utils/tai/hostBridge.ts).
+  { id: 'tia', label: 'TIA', title: 'TIA: her companion, today, activity, memory, abilities and check-up' },
   { id: 'generate', label: 'Generate', title: 'Provider-native image and video generation' },
   { id: 'interact', label: 'Interact', title: 'Provider-native Chat and Code' },
   { id: 'projects', label: 'Projects', title: 'Shared Projects and conversations' },
@@ -24,7 +26,7 @@ const GENERATE = new Set([
   // v6.4.2 — only providers with a real creative adapter. DeepSeek is absent by design.
   'zai-image', 'zai-video', 'alibaba-image', 'alibaba-image-edit', 'alibaba-video',
 ]);
-const INTERACT = new Set(['chat', 'code', 'gpt-home', 'gpt-chat', 'gpt-code', 'gemini-home', 'gemini-chat', 'gemini-code', 'kimi-home', 'kimi-chat', 'claude-chat', 'claude-code',
+const INTERACT = new Set(['chat', 'code', 'gpt-chat', 'gpt-code', 'gemini-chat', 'gemini-code', 'kimi-chat', 'claude-chat', 'claude-code',
   // v6.4.2
   'deepseek-chat', 'deepseek-code', 'zai-chat', 'zai-code', 'alibaba-chat', 'alibaba-code']);
 const ACCOUNTS = new Set(['connections', 'files', 'account', 'gpt-account', 'gemini-account', 'kimi-account', 'claude-account',
@@ -38,6 +40,7 @@ export function destinationFor(page: string, space: SpaceId): GlobalDestinationI
   if (page === 'projects' || page === 'projects-account') return 'projects';
   if (page === 'roundtable' || page === 'roundtable-account' || page === 'compare-projects') return 'roundtable';
   if (page === 'compare' || page === 'compare-account') return 'compare';
+  if (page.startsWith('tia-')) return 'tia';
   if (page === 'hub' || page.startsWith('hub-')) return 'hub';
   if (space === 'forge') return 'forge';
   if (space === 'comfy') return 'comfy';
@@ -61,5 +64,8 @@ export function spaceForProvider(provider: CloudProviderId): SpaceId | null {
 /** Legacy route compatibility changes navigation only; table storage stays compare. */
 export function canonicalNavigation<T extends {page?: string; space?: string}>(saved:T):T {
   if (saved.space === 'forge' || saved.space === 'comfy' || /^(forge|comfy)-/.test(saved.page ?? '')) return {...saved,page:'retired-local',space:'hub'};
+  // The per-provider Welcome pages are gone; a saved one opens that provider's chat.
+  const home = /^(gpt|gemini|kimi)-home$/.exec(saved.page ?? '');
+  if (home) return {...saved,page:`${home[1]}-chat`};
   return saved.page === 'compare-projects' ? {...saved,page:'roundtable',space:'roundtable'} : saved;
 }

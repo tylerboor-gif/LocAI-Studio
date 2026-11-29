@@ -154,22 +154,12 @@ export function StudioPageHeader({
   );
 }
 
-/**
- * One rail, two chromes. Ty Mode gets the panel chain exactly as v4.0.3 renders
- * it; Studio gets the same chain inside the hover rail with spend beneath it.
- * The chain is written once, so a panel cannot exist in one mode and vanish in
- * the other — which is precisely how v4.1.0 lost the chat config panel.
- */
+/** The settings panel chain inside the hover rail, with spend beneath it. */
 export function StudioRailHost({
-  studio, hide, pageLabel, pinned, onTogglePin, spend, queueCount, emptyNote, onControlsSlot, noteWidget, history, quiet, spendOverride, children,
-}: Omit<Props, 'children'> & { studio: boolean; hide?: boolean; children?: React.ReactNode }) {
-  // v4.1.2: `hide` exists because the Welcome page has no settings, and the
-  // previous build expressed that by passing studio={false} — which fell
-  // straight through to the raw panel chain and painted an unstyled chat config
-  // panel across the page. "No rail here" and "not in Studio" are different
-  // questions and must not share a flag.
+  hide, pageLabel, pinned, onTogglePin, spend, queueCount, emptyNote, onControlsSlot, noteWidget, history, quiet, spendOverride, children,
+}: Omit<Props, 'children'> & { hide?: boolean; children?: React.ReactNode }) {
+  // The Welcome page has no settings, so it has no rail.
   if (hide) return null;
-  if (!studio) return <>{children}</>;
   return (
     <StudioRail
       pageLabel={pageLabel}

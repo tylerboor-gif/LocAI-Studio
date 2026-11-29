@@ -75,6 +75,8 @@ interface Props {
   projectsResponderTint?: string;
 }
 
+/** v6.8.8.3 Gate B: TIA's tab carries Apple Intelligence's tint (her thinking stays inside Apple's boundary). */
+const TIA_TINT = 'linear-gradient(135deg,#5ac8fa,#af52de 55%,#ff9f0a)';
 export function StudioTopBar({
   mark, version, onOpenReleases, activeDestination, activeProvider,
   destinationProviders,
@@ -113,7 +115,8 @@ export function StudioTopBar({
              next turn", which is one provider. Compare and Hub keep a composite,
              built from their ACTUAL participants rather than every provider LocAI
              knows about. */
-          const tint = id === 'compare' || id === 'roundtable' || id === 'hub' ? compareSplit(compareResponders)
+          const tint = id === 'tia' ? TIA_TINT
+            : id === 'compare' || id === 'roundtable' || id === 'hub' ? compareSplit(compareResponders)
             : id === 'gallery' ? gallerySplit()
             : id === 'projects' ? (projectsResponderTint ?? flatTint)
               : id === 'forge' ? SPACE_TINT.forge : id === 'comfy' ? SPACE_TINT.comfy
@@ -125,7 +128,7 @@ export function StudioTopBar({
               role="tab"
               aria-selected={active}
               className={`studio-dest ${active ? 'active' : ''} ${locked ? 'locked' : ''}${waiting ? ' needs-you' : ''}`}
-              style={{ ['--dest-tint' as string]: id === 'compare' || id === 'roundtable' || id === 'gallery' ? '#8b8f98' : id === 'projects' && projectsResponderTint ? projectsResponderTint : flatTint }}
+              style={{ ['--dest-tint' as string]: id === 'tia' ? '#8f7bff' : id === 'compare' || id === 'roundtable' || id === 'gallery' ? '#8b8f98' : id === 'projects' && projectsResponderTint ? projectsResponderTint : flatTint }}
               onClick={() => onSwitchDestination(id)}
               aria-label={waiting ? `${cfg.label} — ${waiting.note}` : undefined}
               title={locked

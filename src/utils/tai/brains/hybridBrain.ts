@@ -75,6 +75,8 @@ export interface RouteDecision {
   request?: import('../router/intents').TurnRequest;
   /** v6.8.8.2 Gate F (F1, router v7): the decision's continues_topic, asked only when it was given an exchange. */
   continuesTopic?: boolean;
+  /** v6.8.8.3 G4: the intent came from the model, or (it answered unknown) from LocAI's keyword rules. */
+  intentFrom?: 'model' | 'fallback';
   schemaValid?: boolean;
   refusal?: boolean;
   /** v6.8.7.3 D1: the arrangement in force on macOS 27, and whether the decision arrived after Apple's words were released.
@@ -636,6 +638,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer, path, ...(continuing ? { joined: true } : {}), ...(ownThings ? { ownThings: true } : {}) });
+      /* v6.8.8.3 Gate 0 (G0.2, item 3). Cause of sleep's `intent: unknown`: a turn answered while the decision was held
+         (`decisionLate`, the placeholder above) recorded no intent, and the decision's own intent was never written when
+         it landed, so the record read `unknown` everywhere it is counted. Now the landed decision's intent is recorded on
+         the turn (the reducer merges it; a reply already finished keeps its record as it was). */
+      const heldFor = decision.decisionLate ? lateDecision as Promise<RouteDecision> | null : null;   // set inside the decision's closure above
+      if (heldFor) void heldFor.then(late => { if (late?.intent) context.onRoute?.({ intent: late.intent } as import('../sessionProtocol').TaiTurnRoute); }, () => undefined);
       /* v6.8.8.2 F2 (Ty's tai-mwwhxzon-sfv0w7 u9, "Give me a second" heard as "me a second."): a hold was answered. The
          typed decision's `request` reads it (router v5); no phrase list. Only Apple's own typed decision holds a turn:
          nothing is said, nothing begun alongside is kept. */

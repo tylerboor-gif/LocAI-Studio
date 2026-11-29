@@ -48,7 +48,8 @@ const MIGRATIONS = [
   `),
 ];
 /** v6.8.7.2 D10: the bench table's kinds. `evaluation` is a check-up run (Apple's Evaluations or LocAI's own checker). */
-export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation']);
+// v6.8.8.3 Gate A: `evaluation-failure` = a check-up step that failed, kept with its error (before, a failed step left no record).
+export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation', 'evaluation-failure']);
 /** v6.8.8.2 Gate C (C8d): the Desk Lab's record suites, listed once per session in the unfiltered bench list. */
 export const DESK_SUITES = Object.freeze(['hands-workspace', 'hands-native']);
 export const DESK_SESSIONS_LISTED = 20;
@@ -422,9 +423,12 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
      and read the newest 500 rows of every kind, so a busy Desk Lab session pushed check-ups out of it. This reads
      check-up runs only: one CSV line per question (pass, grade, judge scores, milliseconds), under its run's totals. */
   const CHECKUP_COLS = ['runId', 'at', 'size', 'skillId', 'subject', 'engine', 'judge', 'runSamples', 'runPassed', 'runMs', 'sampleId', 'pass', 'grade', 'ms', 'scores', 'judgeMissing', 'firstWordsMs', 'judgeMs'];
-  function checkupRows() {
+  // v6.8.8.3 corrective G2: `runId` keeps one check-up run (Check-up › Skills › "Export this run").
+  const ofRun = (run, runId) => !runId || (run.runId ?? run.id) === runId;
+  function checkupRows(runId = null) {
     const out = [];
     for (const run of benchByKind({ kind: 'evaluation', limit: 1000 })) {
+      if (!ofRun(run, runId)) continue;
       const head = { runId: run.runId ?? run.id, at: run.at, size: run.size ?? null, skillId: run.suiteId, subject: run.subject ?? null, engine: run.engine ?? null, judge: run.judge ?? null,
         runSamples: run.summary?.samples ?? null, runPassed: run.summary?.passed ?? null, runMs: run.timing?.totalMs ?? run.timing?.ms ?? null };
       const samples = Array.isArray(run.samples) ? run.samples : [];
@@ -435,10 +439,10 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     }
     return out;
   }
-  function exportData(kind, format) {
+  function exportData(kind, format, runId = null) {
     if (kind === 'checkup') {
-      if (format === 'csv') return [CHECKUP_COLS.join(','), ...checkupRows().map((r) => CHECKUP_COLS.map((c) => csvCell(r[c])).join(','))].join('\n') + '\n';
-      return { schema: 'locai-tai-checkup-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), rows: benchByKind({ kind: 'evaluation', limit: 1000 }) };
+      if (format === 'csv') return [CHECKUP_COLS.join(','), ...checkupRows(runId).map((r) => CHECKUP_COLS.map((c) => csvCell(r[c])).join(','))].join('\n') + '\n';
+      return { schema: 'locai-tai-checkup-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), ...(runId ? { runId } : {}), rows: benchByKind({ kind: 'evaluation', limit: 1000 }).filter((r) => ofRun(r, runId)), failures: benchByKind({ kind: 'evaluation-failure', limit: 200 }).filter((r) => ofRun(r, runId)) };
     }
     const rows = kind === 'bench' ? bench({ limit: 500 }) : turns({ limit: 1000 });
     if (format === 'csv') {
@@ -467,7 +471,8 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         if (p === 'rules') { json(200, rules({ changes: url.searchParams.get('changes') !== '0' })); return true; }
         if (p === 'export') {
           const k = url.searchParams.get('kind'), kind = k === 'bench' || k === 'checkup' ? k : 'turns', format = url.searchParams.get('format') === 'csv' ? 'csv' : 'json';
-          const out = exportData(kind, format);
+          const run = String(url.searchParams.get('run') ?? '').slice(0, 120) || null;
+          const out = exportData(kind, format, kind === 'checkup' ? run : null);
           if (format === 'csv') { res.statusCode = 200; res.setHeader('Content-Type', 'text/csv'); res.end(out); return true; }
           json(200, out); return true;
         }

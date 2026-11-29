@@ -24,7 +24,7 @@ const SYSTEM_BROWSERS = [process.env.CHROME_PATH, '/Applications/Google Chrome.a
   '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/opt/pw-browsers/chromium'].filter(Boolean);
 const systemBrowser = () => SYSTEM_BROWSERS.find(p => existsSync(p)) ?? null;
 if (!chromium && !systemBrowser()) { say({ notRun: 'no Playwright and no Chrome, Chromium or Edge found here (set CHROME_PATH to one)' }); process.exit(0); }
-const READY = `(async () => { const end = Date.now() + 20000; while (!(window.capLayout && document.querySelector('[data-tai-capability-group] [data-tai-capability]') && document.querySelector('[data-tai-mail-account]'))) { if (Date.now() > end) throw new Error('What TAI can do did not mount'); await new Promise(r => setTimeout(r, 100)); } return JSON.stringify(await window.capLayout.run()); })()`;
+const READY = `(async () => { const end = Date.now() + 20000; while (!(window.capLayout && document.querySelector('[data-tai-ability-group] [data-tai-capability]') && document.querySelector('[data-tai-mail-account]'))) { if (Date.now() > end) throw new Error('What TAI can do did not mount'); await new Promise(r => setTimeout(r, 100)); } return JSON.stringify(await window.capLayout.run()); })()`;
 
 /** Without Playwright: the page in a headless browser at each width, `window.capLayout.run()` awaited. */
 async function overDevTools(exe, url, profile) {

@@ -26,7 +26,10 @@ await provesAsync({claim:undefined as never,id:'v6835.r11.controls_timer_and_lon
   const labels=root.root.findAllByType('label');const control=(text:string)=>labels.find(n=>n.findAllByType('span').some(s=>s.children.includes(text)))!;
   const black=control('Black point');assert.equal(black.findByType('input').props.value,0);
   await act(async()=>black.findByType('input').props.onChange({target:{value:'80'}}));const changed=root.root.findAllByType('label').find(n=>n.findAllByType('span').some(s=>s.children.includes('Black point')))!;assert.equal(changed.findByType('output').children.join(''),'80%');assert.equal(changed.findByType('input').props.value,80);
-  for(const setting of ['Volatility','Horizon intensity','Opacity','Depth','Speech light ripples','Minimize warp','External hex breath','Bend','Horizon size','Frame drag','Photon ring'])assert.ok(control(setting),setting+' retained');
+  for(const setting of ['Volatility','Horizon intensity'])assert.ok(control(setting),setting+' retained');
+  /* v6.8.8.3 G2b: the rest of the tuning sits behind the "Advanced horizon tuning" pill (mounted only while open; opened in v6883-corrective-g2b). */
+  for(const setting of ['Opacity','Depth','Speech light ripples','Minimize warp','External hex breath','Bend','Horizon size','Frame drag','Photon ring'])assert.equal(labels.find(n=>n.findAllByType('span').some(s=>s.children.includes(setting))),undefined,setting+' is not mounted until the pill opens');
+  assert.equal(root.root.findAll(n=>n.type==='button'&&String(n.props.className??'').includes('ui-detail-pill')&&n.children.includes('Advanced horizon tuning')).length,1,'one Advanced horizon tuning pill');
   const newer=reduceTaiSession(session,{type:'spend.updated',epoch:session.epoch,at:5,spend:{...session.spend,elapsedMs:90000}});await act(async()=>root.update(<TaiCompanion active selected webgl={false} conversation={props(newer)}/>));assert.match(JSON.stringify(root.root.findByProps({'data-tai-countdown':true}).findByType('strong').children),/0:30 remaining/);
  }finally{if(root)await act(async()=>root.unmount());__resetTaiSessionForTests();}
 });

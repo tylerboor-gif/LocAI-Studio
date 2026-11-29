@@ -39,10 +39,13 @@ import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createEvalsService } from './tai-native/evals.mjs';
+import { createNativeSupervisor } from './tai-native/supervisor.mjs';
+import { startPracticeServer } from './tai-native/practice-site.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue } from './tai-store/noticer.mjs';
-import { createSleepService, sleepDirFor } from './tai-store/sleep.mjs';
+import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
+import { memoryLife, sleepLearning, sleepWatch, cutoffs, noticeLogMetrics, retiredMetrics } from './tai-store/g0Diagnostics.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -185,7 +188,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const evalsEngine = envValue('LOCAI_TAI_EVALS_ENGINE') === 'fixture' || native.mode === 'fixture' || platform !== 'darwin' ? 'fixture' : 'swift';
   const health = createHealthSampler({ supervisor: native.supervisor, qwen, telemetry: telemetryStore, platform });
   // v6.8.7.3 D2: the memory skills ask Apple's model the same way noticing does (noticeDecide, below; read at run time).
-  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x) });
+  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x),
+    // v6.8.8.3 Gate A: the check-up asks Qwen only while he is loaded (or when Ty switches him in).
+    qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid) });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;
@@ -287,7 +292,19 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     /* v6.8.8.2 Gate S (S3): Apple's private cloud writes while she sleeps (fm serve's own client, purpose `sleep`), when it
        is running and Apple's quota is below the limit; the sleep pass counts its calls (PCC_CALLS_PER_NIGHT). */
     pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false; }, quota: () => pcc.readAppleQuota(),
-      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }) } });
+      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }) },
+    /* v6.8.8.3 Gate F: practice while she sleeps, as probe stage practice-0 proved on Ty's Mac (RUNS_UNATTENDED): the
+       launcher serves the made-up parking site on a loopback port of its own, and a LocAI Browser instance of its own
+       (open -n, never brought forward) is started with loopback pages allowed for it and shut down after. Never Ty's
+       browser and never a real site. LocAI Browser not built: the step is skipped and says so in the journal. */
+    practice: native.mode === 'fixture' ? null : { dir: join(selfRoot, '.locai', 'tai', 'playbooks'), browser: async () => {
+      const site = await startPracticeServer();
+      const sup = createNativeSupervisor({ selfRoot, mode: 'native', browserLoopback: true, platform, log: () => {} });
+      const close = async () => { await sup.shutdown().catch(() => {}); await site.close().catch(() => {}); };
+      try { await sup.ensure('browser'); } catch (e) { await close(); throw e; }
+      const call = async (op, args = {}) => { try { const o = await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 }); return { ok: true, result: o.result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } };
+      return { call, start: site.start, close };
+    } } });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });
@@ -1065,6 +1082,32 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
     if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
+    /* v6.8.8.3 Gate 0 (G0.3): probe stage g0's dry reads. GET only; numbers and flags, computed from the stores here
+       (g0Diagnostics.mjs); nothing is written. */
+    if (url.pathname === '/tai/diagnostics/g0') {
+      const g = guardRequest(req, { mutating: req.method !== 'GET' });
+      if (!g.ok) { json(g.code, { error: g.error }); return true; }
+      if (req.method !== 'GET') { json(405, { error: 'Read only.' }); return true; }
+      const part = url.searchParams.get('part'), t = now();
+      try {
+        const turns = () => telemetryStore().turns({ limit: 1000 });
+        if (part === 'memory-life') {
+          const store = memoryStore();
+          json(200, { part, metrics: memoryLife({ memories: store.list({ includeDeleted: true, limit: 10_000 }), rows: store.lifeRows(), reports: notice?.reports() ?? [], sleepReasons: SLEEP_REASON_STEPS, now: t }) });
+        } else if (part === 'notice-log') {   // v6.8.8.3 Gate E1 (probe stage memory-1)
+          json(200, { part, metrics: noticeLogMetrics({ rows: memoryStore().noticeLog({ limit: 200 }), queue: notice?.status() ?? null, now: t }) });
+        } else if (part === 'retired') {
+          const store = memoryStore();
+          json(200, { part, metrics: retiredMetrics({ byReason: store.retiredByReason(), memories: store.list({ includeDeleted: true, limit: 10_000 }) }) });
+        } else if (part === 'sleep-learning' || part === 'sleep-watch') {
+          if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
+          const rows = sleep.diagnosticsRows();
+          json(200, { part, metrics: part === 'sleep-learning' ? sleepLearning({ journal: rows.journal, now: t }) : sleepWatch({ changes: rows.changes, turns: turns() }) });
+        } else if (part === 'cutoffs') json(200, { part, metrics: cutoffs({ turns: turns(), now: t }) });
+        else json(404, { error: 'Unknown part.', code: 'unknown-part' });
+      } catch (e) { json(503, { error: 'Diagnostics unavailable.', code: String(e?.code ?? 'unavailable').slice(0, 40) }); }
+      return true;
+    }
     if (url.pathname.startsWith('/tai/sleep/')) { if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.' }); return true; } return sleep.handle(url, req, json); }
     // v6.8.7.2 D4/D10: one live hardware sample for the Health tab while it is visible (read when asked; not stored).
     if (url.pathname === '/tai/insights/health') {

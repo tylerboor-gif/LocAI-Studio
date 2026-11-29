@@ -45,9 +45,6 @@ interface Props {
   injectedImageUri?: string;
   onImageConsumed?: () => void;
   onOpenBackend?: () => void;
-  /** True when the Forge backend is also live — they fight over memory. */
-  forgeBusy?: boolean;
-  onOpenForge?: () => void;
 }
 
 export function ComfyImagePage({
@@ -57,7 +54,7 @@ export function ComfyImagePage({
   enqueueGeneration, queueCounts,
   injectedPrompt, onPromptConsumed,
   injectedImageUri, onImageConsumed,
-  onOpenBackend, forgeBusy, onOpenForge,
+  onOpenBackend,
 }: Props) {
   const [sourceUri, setSourceUri] = useState('');
   const [sourceName, setSourceName] = useState('');
@@ -356,21 +353,6 @@ export function ComfyImagePage({
             Apple Silicon has no Float8 dtype, so an fp8 checkpoint fails the moment sampling starts.
             Pick a <strong>.gguf</strong> build of the same model instead. This is the wall, not a setting you can change.
           </div>
-        </div>
-      )}
-
-      {connected && forgeBusy && (
-        <div className="card" style={{ borderLeft: '3px solid var(--accent)' }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Forge is also running</div>
-          <div style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.6, marginBottom: 10 }}>
-            Two backends holding models at once will exhaust unified memory and one of them will be
-            killed mid-render. Unload one before generating here.
-          </div>
-          {onOpenForge && (
-            <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={onOpenForge}>
-              Go to Forge Backend →
-            </button>
-          )}
         </div>
       )}
 

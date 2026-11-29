@@ -13,10 +13,15 @@ import { commandDetail, runCommand } from './ci-lib.mjs';
  * changed since main (which escalated every large build). A first push (all zeros), a commit this checkout does not have
  * (a force push), or no variable (Ty's Mac, a pull request) keeps origin/main. The milestone grid still covers the whole.
  */
+/* v6.8.8.3 corrective G5 (item 2): the branch's last commit with a green sandbox run (LOCAI_QUICK_GREEN_BASE, read by
+   sandbox-ci.yml from the workflow's own run history) comes first when it is an ancestor of HEAD: the push's "before"
+   misses commits pushed with [skip ci] since the last run. Then the push's "before", then origin/main. */
 export function quickLaneBase(env = process.env, root = process.cwd()) {
+  const usable = (sha) => /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha) && spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: root }).status === 0;
+  const green = String(env.LOCAI_QUICK_GREEN_BASE ?? '').trim();
+  if (usable(green) && spawnSync('git', ['merge-base', '--is-ancestor', green, 'HEAD'], { cwd: root }).status === 0) return { sha: green, from: 'green' };
   const before = String(env.LOCAI_QUICK_BASE ?? '').trim();
-  if (!/^[0-9a-f]{40}$/.test(before) || /^0+$/.test(before)) return null;
-  return spawnSync('git', ['cat-file', '-e', `${before}^{commit}`], { cwd: root }).status === 0 ? before : null;
+  return usable(before) ? { sha: before, from: 'before' } : null;
 }
 
 export function summarize(report) {
@@ -47,10 +52,14 @@ export async function run(ctx) {
   try {
     ctx.event?.('quick lane started');
     const base = quickLaneBase(process.env, ctx.root);
-    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base] : []), '--no-budget', '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); } });
+    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base.sha] : []), '--no-budget', '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); } });
     let report = null; try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { /* reported below */ }
     if (!report) return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : 'NO_REPORT', metrics: { ms: r.ms }, detail: commandDetail(r) };
-    const { metrics, detail } = summarize(report); metrics.ms = r.ms; detail.base = base ? `push before ${base.slice(0, 8)}` : 'origin/main';
+    const { metrics, detail } = summarize(report); metrics.ms = r.ms; detail.base = base ? `${base.from === 'green' ? 'last green run' : 'push before'} ${base.sha.slice(0, 8)}` : 'origin/main';
+    metrics.baseLastGreen = base?.from === 'green' ? 1 : 0;
+    // G5 (item 4): the 20 slowest files' times (a passing receipt carries numbers only; their names are in the lane's log, "Slowest files").
+    // The lane's own output is captured here, so the names are printed to this step's log (repository test paths and times only).
+    (report.rows ?? []).filter(x => Number.isFinite(x.ms)).sort((a, b) => b.ms - a.ms).slice(0, 20).forEach((x, i) => { metrics[`slow${i + 1}Ms`] = x.ms; (ctx.log ?? console.log)(`quick lane slow${i + 1} ${x.file}:${x.ms}`); });
     if (r.code === 0) return { status: 'pass', code: 'OK', metrics };
     if (r.code === 3 && metrics.failed === 0) return { status: 'not-run', code: 'ESCALATED', metrics, detail };
     return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : metrics.failed ? 'TESTS_FAILED' : `EXIT_${r.code}`, metrics, detail: { ...detail, ...commandDetail(r) } };

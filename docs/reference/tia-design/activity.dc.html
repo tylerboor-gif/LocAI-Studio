@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TIA Activity</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,-apple-system,sans-serif;color:#0f0f0f}
+.card{background:rgba(255,255,255,.74);border:1px solid rgba(15,15,15,.08);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 12px rgba(0,0,0,.03)}
+button{font-family:inherit;cursor:pointer}
+p{text-wrap:pretty}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#595959}
+</style>
+</helmet>
+<div style="position:relative;min-height:1100px;background:linear-gradient(135deg,#eceaf6 0%,#f4f2f7 45%,#eef5f3 100%);padding:32px 48px 64px;box-sizing:border-box">
+<div style="max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:20px">
+
+<p style="margin:0;font-size:12px;color:#595959"><b style="color:#0f0f0f">Locked reference, 2026-11-28 [T].</b> Follow the practices, not the exact details: sample data and wording are approximate. Content area only; the page header stays as it is today.</p>
+
+<div style="display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:14px">
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span class="lbl">This week</span><span style="font-size:12px;color:#595959"><b style="font-size:22px;color:#0f0f0f">186</b> actions</span></div>
+<div style="display:flex;align-items:flex-end;gap:10px;height:92px">
+<sc-for list="{{week}}" as="d" hint-placeholder-count="7">
+<button onClick="{{d.pick}}" aria-label="{{d.name}}" style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:transparent;padding:0;height:100%;justify-content:flex-end">
+<div style="{{d.barStyle}}">
+<sc-for list="{{d.segs}}" as="s" hint-placeholder-count="3"><div style="{{s.style}}"></div></sc-for>
+</div>
+<span style="{{d.dayStyle}}">{{d.short}}</span>
+</button>
+</sc-for>
+</div>
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<sc-for list="{{kinds}}" as="k" hint-placeholder-count="6"><span style="font-size:11px;color:#3d3d3d;display:flex;align-items:center;gap:5px"><span style="{{k.dot}}"></span>{{k.label}}</span></sc-for>
+</div>
+</div>
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:6px;border-color:rgba(217,119,6,.35);background:rgba(255,247,237,.85)">
+<span class="lbl" style="color:#b45309">Needs your look</span>
+<span style="font-size:34px;font-weight:700;color:#d97706;line-height:1">1</span>
+<span style="font-size:12px;color:#3d3d3d">"Scanned object 1" ran but couldn't be recorded</span>
+<button onClick="{{openFlag}}" style="align-self:flex-start;margin-top:auto;font-size:12px;font-weight:600;padding:6px 12px;border-radius:999px;border:1px solid #d97706;background:#fff;color:#b45309">Show me</button>
+</div>
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:6px">
+<span class="lbl">Failed this week</span>
+<span style="font-size:34px;font-weight:700;color:#dc2626;line-height:1">2</span>
+<span style="font-size:12px;color:#3d3d3d">both web reads that timed out</span>
+</div>
+<div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:6px">
+<span class="lbl">Working on</span>
+<span style="font-size:15px;font-weight:600">My note for next time</span>
+<span style="display:flex;align-items:center;gap:6px;font-size:12px;color:#15803d"><span style="width:8px;height:8px;border-radius:50%;background:#16a34a"></span>Done · 10:17 AM</span>
+<span style="font-size:12px;color:#595959">Nothing else running</span>
+</div>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+
+<div class="card" style="flex:1 1 360px;max-width:420px;padding:16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><h2 style="margin:0;font-size:17px;font-weight:700">Conversations</h2><span style="font-size:12px;color:#595959">20 kept</span></div>
+<label style="display:flex"><span style="position:absolute;left:-9999px">Search conversations</span><input placeholder="Search conversations" style="flex:1;font:inherit;font-size:13px;padding:9px 12px;border-radius:10px;border:1px solid rgba(15,15,15,.12);background:rgba(255,255,255,.8)"></label>
+<sc-for list="{{convos}}" as="c" hint-placeholder-count="6">
+<div style="{{c.rowStyle}}">
+<div style="display:flex;align-items:center;gap:8px">
+<span style="{{c.dot}}"></span>
+<span style="font-size:13px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{c.title}}</span>
+<span style="font-size:11px;color:#595959;white-space:nowrap">{{c.when}}</span>
+</div>
+<p style="margin:0 0 0 16px;font-size:12px;color:#3d3d3d;line-height:1.4">{{c.gist}}</p>
+<div style="margin-left:16px;display:flex;gap:6px">
+<button style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid #0a0a0a;background:#0a0a0a;color:#fff">Open</button>
+<button style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid rgba(15,15,15,.15);background:transparent;color:#3d3d3d">Export</button>
+<button style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid rgba(220,38,38,.3);background:transparent;color:#b91c1c">Delete</button>
+</div>
+</div>
+</sc-for>
+<button onClick="{{openAll}}" style="align-self:center;font-size:12px;font-weight:600;padding:7px 16px;border-radius:999px;border:1px solid rgba(15,15,15,.15);background:rgba(255,255,255,.8);color:#0f0f0f">Show all 20</button>
+</div>
+
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+<sc-for list="{{chips}}" as="k" hint-placeholder-count="7">
+<button onClick="{{k.pick}}" aria-pressed="{{k.on}}" style="{{k.style}}"><span style="{{k.dot}}"></span>{{k.label}} <span style="opacity:.65">{{k.count}}</span></button>
+</sc-for>
+<span style="flex:1"></span>
+<input placeholder="Search what TIA did" style="font:inherit;font-size:13px;padding:8px 12px;border-radius:10px;border:1px solid rgba(15,15,15,.12);background:rgba(255,255,255,.8);width:220px">
+</div>
+
+<sc-for list="{{days}}" as="d" hint-placeholder-count="4">
+<div class="card" style="padding:0;overflow:hidden">
+<button onClick="{{d.toggle}}" aria-expanded="{{d.open}}" style="width:100%;display:flex;align-items:center;gap:14px;padding:14px 18px;border:0;background:transparent;text-align:left">
+<span style="font-size:14px;font-weight:700;min-width:130px">{{d.name}}</span>
+<span style="display:flex;height:10px;flex:1;max-width:320px;border-radius:999px;overflow:hidden;background:rgba(15,15,15,.06)">
+<sc-for list="{{d.segs}}" as="s" hint-placeholder-count="3"><span style="{{s.style}}"></span></sc-for>
+</span>
+<span style="font-size:12px;color:#3d3d3d;flex:1">{{d.summary}}</span>
+<span style="font-size:12px;font-weight:600;color:#0f0f0f">{{d.cta}}</span>
+</button>
+<sc-if value="{{d.open}}" hint-placeholder-val="{{false}}">
+<div style="border-top:1px solid rgba(15,15,15,.07);display:flex;flex-direction:column">
+<sc-for list="{{d.items}}" as="i" hint-placeholder-count="3">
+<button onClick="{{i.pick}}" style="{{i.rowStyle}}">
+<span style="{{i.dot}}"></span>
+<span style="font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{i.title}}</span>
+<span style="{{i.badge}}">{{i.outcome}}</span>
+<span style="font-size:11px;color:#595959;width:64px;text-align:right">{{i.time}}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+
+<sc-if value="{{hasSel}}" hint-placeholder-val="{{false}}">
+<div class="card" style="padding:16px 18px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;border-color:rgba(15,15,15,.18)">
+<div style="grid-column:1 / -1;display:flex;align-items:center;gap:10px"><span style="{{sel.dot}}"></span><span style="font-size:15px;font-weight:700;flex:1">{{sel.title}}</span><button onClick="{{closeSel}}" aria-label="Close" style="border:0;background:transparent;font-size:18px;color:#595959">×</button></div>
+<div><div class="lbl">Where it came from</div><div style="font-size:13px;margin-top:4px">{{sel.origin}}</div></div>
+<div><div class="lbl">Approval</div><div style="font-size:13px;margin-top:4px">{{sel.approval}}</div></div>
+<div><div class="lbl">Result</div><div style="font-size:13px;margin-top:4px">{{sel.result}}</div></div>
+<div><div class="lbl">Undo</div><div style="font-size:13px;margin-top:4px">{{sel.undo}}</div></div>
+</div>
+</sc-if>
+</div>
+</div>
+
+<div class="card" style="padding:14px 18px;font-size:12px;color:#595959;display:flex;gap:18px;flex-wrap:wrap">
+<span><b style="color:#0f0f0f">Design notes</b></span>
+<span>A chart first, to pull the eye; then the numbers that need you, in colour.</span>
+<span>Days fold into one summary line each: no endless scroll.</span>
+<span>One row of kind chips; outcome is a badge on each line, and "Needs a look" is a chip.</span>
+<span>The inspector opens only when you pick an action.</span>
+<span>Keep settings move to Abilities.</span>
+<span>"Show all" opens every conversation in a scrollable popover, same rows, so the page never grows.</span>
+</div>
+
+</div>
+
+<sc-if value="{{allOpen}}" hint-placeholder-val="{{false}}">
+<div onClick="{{closeAll}}" style="position:absolute;inset:0;background:rgba(15,15,15,.28);z-index:10"></div>
+<div role="dialog" aria-label="All conversations" class="card" style="position:absolute;z-index:11;top:150px;left:50%;transform:translateX(-50%);width:460px;max-height:640px;display:flex;flex-direction:column;background:rgba(255,255,255,.97);box-shadow:0 12px 40px rgba(0,0,0,.18)">
+<div style="padding:16px 16px 10px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid rgba(15,15,15,.07)">
+<div style="display:flex;align-items:center;gap:10px"><h2 style="margin:0;font-size:17px;font-weight:700;flex:1">All conversations</h2><span style="font-size:12px;color:#595959">20 kept</span><button onClick="{{closeAll}}" aria-label="Close" style="border:0;background:transparent;font-size:20px;line-height:1;color:#595959">×</button></div>
+<label style="display:flex"><span style="position:absolute;left:-9999px">Search all conversations</span><input placeholder="Search all conversations" style="flex:1;font:inherit;font-size:13px;padding:9px 12px;border-radius:10px;border:1px solid rgba(15,15,15,.12);background:#fff"></label>
+</div>
+<div style="overflow-y:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:10px">
+<sc-for list="{{allConvos}}" as="c" hint-placeholder-count="8">
+<div style="{{c.rowStyle}}">
+<div style="display:flex;align-items:center;gap:8px">
+<span style="{{c.dot}}"></span>
+<span style="font-size:13px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{c.title}}</span>
+<span style="font-size:11px;color:#595959;white-space:nowrap">{{c.when}}</span>
+</div>
+<p style="margin:0 0 0 16px;font-size:12px;color:#3d3d3d;line-height:1.4">{{c.gist}}</p>
+<div style="margin-left:16px;display:flex;gap:6px">
+<button style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid #0a0a0a;background:#0a0a0a;color:#fff">Open</button>
+<button style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid rgba(15,15,15,.15);background:transparent;color:#3d3d3d">Export</button>
+<button style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid rgba(220,38,38,.3);background:transparent;color:#b91c1c">Delete</button>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state={ kind:'all', open:{fri:true}, sel:null, all:false }; }
+  renderVals(){
+    const s=this.state, set=(k,v)=>this.setState({[k]:v});
+    const K={read:['Reads','#2563eb'],create:['Creates','#16a34a'],delete:['Deletes','#dc2626'],press:['Typed or pressed','#7c3aed'],spend:['Spent','#d97706'],practice:['Practice','#0d9488']};
+    const dot=c=>'width:8px;height:8px;border-radius:50%;flex:none;background:'+c;
+    const weekData=[['Sat','sat',[['read',4]]],['Fri','fri',[['read',14],['create',2]]],['Thu','thu',[['read',22],['create',5],['press',2]]],['Wed','wed',[['read',31],['create',6],['delete',1]]],['Tue','tue',[['read',18],['create',3]]],['Mon','mon',[['read',27],['create',4],['spend',1]]],['Sun','sun',[['read',9],['practice',3]]]].reverse();
+    const max=Math.max(...weekData.map(([, ,x])=>x.reduce((a,[,n])=>a+n,0)));
+    const week=weekData.map(([short,id,x])=>{const t=x.reduce((a,[,n])=>a+n,0);return{short,name:short+': '+t+' actions',pick:()=>set('open',{...s.open,[id]:true}),
+      barStyle:'width:100%;max-width:34px;height:'+Math.round(t/max*72+4)+'px;display:flex;flex-direction:column-reverse;border-radius:6px;overflow:hidden',
+      dayStyle:'font-size:11px;'+(s.open[id]?'font-weight:700;color:#0f0f0f':'color:#595959'),
+      segs:x.map(([k,n])=>({style:'flex:'+n+';background:'+K[k][1]}))};});
+    const items={
+      fri:[['read','Read Pittsburgh Steelers Schedule 2026: Dates, Times & TV','Done','12:04 PM'],['read','Read Deep Dive into loss to Ravens…','Done','12:04 PM'],['create','Wrote her note for next time','Verified','10:17 AM'],['read','Web read: steelers.com','Failed','9:40 AM']],
+      thu:[['create','Scanned object 1','Needs a look','3:56 PM'],['read','Looked at object 1 (tyPhone camera)','Done','10:06 AM'],['press','Opened Check-up','Done','9:12 AM']],
+      wed:[['read','Calendar: this week','Done','8:13 PM'],['delete','Removed a duplicate reminder you approved','Verified','5:02 PM']],
+      tue:[['read','Mail count: 4 new','Done','7:30 AM']]};
+    const dayNames={fri:'Friday, Nov 27',thu:'Thursday, Nov 26',wed:'Wednesday, Nov 25',tue:'Tuesday, Nov 24'};
+    const badge=o=>'font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px;'+(o==='Failed'?'color:#b91c1c;background:rgba(220,38,38,.10)':o==='Needs a look'?'color:#b45309;background:rgba(217,119,6,.14)':o==='Verified'?'color:#15803d;background:rgba(22,163,74,.10)':'color:#595959;background:rgba(15,15,15,.05)');
+    const match=([k,,o])=>s.kind==='all'||k===s.kind||(s.kind==='look'&&o==='Needs a look');
+    const days=Object.keys(items).map(id=>{
+      const list=items[id].filter(match), open=!!s.open[id];
+      const cnt={}; items[id].forEach(([k])=>cnt[k]=(cnt[k]||0)+1);
+      return{name:dayNames[id],open,cta:open?'Fold':'Show '+list.length,toggle:()=>set('open',{...s.open,[id]:!open}),
+        summary:Object.entries(cnt).map(([k,n])=>n+' '+K[k][0].toLowerCase()).join(' · '),
+        segs:Object.entries(cnt).map(([k,n])=>({style:'flex:'+n+';background:'+K[k][1]})),
+        items:list.map(([k,title,outcome,time])=>({title,outcome,time,dot:dot(K[k][1]),badge:badge(outcome),
+          rowStyle:'display:flex;align-items:center;gap:12px;padding:10px 18px;border:0;border-bottom:1px solid rgba(15,15,15,.05);text-align:left;font-family:inherit;color:#0f0f0f;background:'+(s.sel&&s.sel.title===title?'rgba(10,10,10,.06)':'transparent'),
+          pick:()=>set('sel',{title,dot:dot(K[k][1]),origin:k==='read'?'You asked: "when do the Steelers play?"':'TIA, on her own',approval:k==='delete'?'You approved this exact item':'None needed: a read',result:outcome==='Failed'?'Timed out after 10 s':outcome==='Needs a look'?'Ran, but the record was rejected as invalid':'As expected',undo:k==='delete'?'Restore (7 days)':'Nothing to undo'})}))};});
+    const chipDefs=[['all','All',null,186],['look','Needs a look','#d97706',1],...Object.entries(K).map(([k,[l,c]])=>[k,l,c,{read:125,create:20,delete:1,press:2,spend:1,practice:3}[k]])];
+    const chips=chipDefs.map(([id,label,c,count])=>({label,count,on:s.kind===id,pick:()=>set('kind',id),dot:c?dot(c):'display:none',
+      style:'display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:7px 12px;border-radius:999px;'+(s.kind===id?'border:1px solid #0a0a0a;background:#0a0a0a;color:#fff':'border:1px solid rgba(15,15,15,.12);background:rgba(255,255,255,.7);color:#3d3d3d')}));
+    const allRaw=[['Work assistance and your habits','Today 10:16 AM','You asked her to learn how you work: fast and chaotic, help with the computer.','#1d4ed8'],['Steelers vs Broncos, today 3 PM','Nov 27','She looked up the game time and the stadium.','#1d4ed8'],['Steelers schedule (times TBD)','Nov 26','Times weren’t listed yet for most games.','#1d4ed8'],['A bottle and a thumb drive','Nov 26','She looked through the tyPhone camera twice.','#1d4ed8'],['Steelers and the SM7B mic','Nov 25','Game time, then a mic question she struggled with.','#7c3aed'],
+      ['Groceries for the weekend','Nov 24','She added six items to your Reminders list.','#1d4ed8'],['Why the check-up stalled','Nov 24','A Swift error stopped the run; she explained where.','#7c3aed'],['Mail from the landlord','Nov 23','She summarised two emails and drafted nothing.','#1d4ed8'],['Thanksgiving plans','Nov 23','Times and who is bringing what.','#1d4ed8'],['The Roundtable and her habits','Nov 22','You talked through how she should learn overnight.','#7c3aed'],['A cable on the desk','Nov 22','She read the label through the camera.','#1d4ed8'],['Calendar this week','Nov 21','Three events, one clash she pointed out.','#1d4ed8'],['Weather for the game','Nov 21','Cold and dry for Sunday.','#1d4ed8'],['Fixing the welcome screen','Nov 20','You described what felt off; she noted it.','#7c3aed'],['Mic levels on the SM7B','Nov 20','Gain settings, then a test.','#1d4ed8'],['A reminder you deleted','Nov 19','She confirmed it was gone.','#1d4ed8'],['How private cloud works','Nov 19','What leaves the Mac and what doesn\u2019t.','#7c3aed'],['Morning check-in','Nov 18','Mail count and the day\u2019s first event.','#1d4ed8'],['A package tracking number','Nov 18','She found it in Mail and read the status.','#1d4ed8'],['First chat on the new build','Nov 17','You said hello and tested her voice.','#1d4ed8']]
+      .map(([title,when,gist,c],i)=>({title,when,gist,dot:dot(c),rowStyle:'display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;'+(i===0?'background:rgba(10,10,10,.05)':'')}));
+    const convos=allRaw.slice(0,5);
+    return { week, kinds:Object.values(K).map(([label,c])=>({label,dot:dot(c)})), chips, days, convos, allConvos:allRaw, allOpen:s.all, openAll:()=>set('all',true), closeAll:()=>set('all',false),
+      hasSel:!!s.sel, sel:s.sel||{}, closeSel:()=>set('sel',null),
+      openFlag:()=>this.setState({kind:'look',open:{...s.open,thu:true}}) };
+  }
+}
+</script>
+</body>
+</html>

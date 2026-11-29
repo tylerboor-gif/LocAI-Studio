@@ -95,19 +95,19 @@ await provesAsync({ claim: ["v683.composer.paid_consent_ui", "v683.composer.no_s
   const disclosure = txt(byData("data-tai-disclosure", "xai-realtime"));
   assert.match(disclosure, /Paid session/); assert.match(disclosure, /\$0\.08 per session minute/); assert.match(disclosure, /tools are OFF/i);
   assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start without explicit consent");
-  await act(async () => byData("data-tai-consent").props.onChange({ target: { checked: true } })); await settle(10);
+  await act(async () => byData("data-tai-consent").props.onClick()); await settle(10);
   assert.equal(startBlocked(byData("data-tai-session", "start").props), false);
   assert.match(txt(r.root.findByProps({ "aria-label": "Paid session consent" })), /about \$0\.16 base/, "default 2-minute cap ≈ $0.16 base");
   assert.equal(network, 0, "choosing Grok and consenting opened nothing; only Start would");
   await act(async () => r.unmount());
 });
 
-await provesAsync({ claim: ["v683.composer.legacy_notes_preserved", "v683.composer.no_history_rewrite"], id: "v683.c.legacy_composer", evidence: ["production-mount", "production-behavior"], sourceRef: "experiments decode (visible + legacy) → TAI lifecycle read-only panel → saveExperiment" }, async () => {
+await provesAsync({ claim: ["v683.composer.legacy_notes_preserved", "v683.composer.no_history_rewrite"], id: "v683.c.legacy_composer", evidence: ["production-mount", "production-behavior"], sourceRef: "experiments decode (visible + legacy) → TIA page shows no lifecycle panel → saveExperiment keeps the legacy record" }, async () => {
   await act(async () => { r = TestRenderer.create(<TestLab onNavigate={async () => {}} />); });
   await settle(80);
-  const panel = byData("data-legacy-composer");
-  assert.ok(panel, "retired Composer evaluation is shown inside TAI");
-  assert.match(txt(panel), /Slash nav felt fast/); assert.match(txt(panel), /read-only/);
+  /* v6.8.8.3 Gate B: the retired Composer evaluation is out of the UI (no experiment lifecycle is shown). Its saved record is untouched. */
+  assert.equal(byData("data-legacy-composer"), undefined, "the retired Composer evaluation is no longer shown");
+  assert.doesNotMatch(txt(r.root), /Slash nav felt fast/);
   const tai = (await loadExperiments()).find((x) => x.id === "tai-companion")!;
   await saveExperiment({ ...tai, note: "TAI note" }, "owner-tested");
   const stored = JSON.parse(String(await idbGetStrict("test-lab:experiments:v1"))) as Array<{ id: string }>;

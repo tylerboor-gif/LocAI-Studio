@@ -63,11 +63,17 @@ proves({ ...C, id: 'v6882.d7.a_learned_change_and_a_revert_are_worded', sourceRe
   const pin = { id: 'c1', at: 1, passId: 'p', stepId: 's', step: 'learn-0', kind: 'routing-pin', intent: 'writing', pin: 'deep', reason: 'Sleep pass: 2 of 6 went wrong.', replay, evidence: { turnIds: ['a', 'b'] } } as unknown as SleepChange;
   const p = changePitch(pin);
   assert.match(p.pitch, /learned from your turns: writing questions go to her deep brain/);
-  assert.match(p.why, /3 of 4 of the turns it came from now right \(was 0\)/);
-  assert.match(p.why, /lost 0 of 61/);
+  // Since v6.8.8.2 Gate S (S2b) a pin shows its evidence (the quick lane's friction against the deep seat's), never a replay score.
+  assert.doesNotMatch(p.why, /Replayed|now right/);
   assert.match(p.why, /2 turns/);
+  const withRates = changePitch({ ...pin, evidence: { turnIds: ['a', 'b'], rates: { light: { turns: 6, rate: 0.33 }, deep: { turns: 4, rate: 0 }, windowDays: 7 } } } as unknown as SleepChange);
+  assert.match(withRates.why, /Evidence: 33% of 6 quick-lane turns went wrong, against 0% of 4 in the deep seat, over 7 days/);
   const lesson = { ...pin, kind: 'decision-lesson', lesson: { id: 'l', text: 'who won last night', fields: { needs_fresh_information: true } } } as unknown as SleepChange;
   assert.match(changePitch(lesson).pitch, /“who won last night” is read as needs fresh information: true/);
+  // A lesson shows the replay: how many of its source turns it fixed, and what the routing check-up lost.
+  assert.match(changePitch(lesson).why, /3 of 4 of the turns it came from now right \(was 0\)/);
+  assert.match(changePitch(lesson).why, /lost 0 of 61/);
+  assert.match(changePitch(lesson).why, /2 turns/);
   const reverted = changePitch({ ...pin, undoneAt: 2, undoneBy: 'watchdog', undoneWhy: 'More re-asks since it.' } as unknown as SleepChange);
   assert.match(reverted.pitch, /TIA undid a change she made: writing questions go to her deep brain/);
   assert.equal(reverted.why, 'More re-asks since it.');

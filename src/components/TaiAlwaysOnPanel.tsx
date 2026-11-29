@@ -26,7 +26,7 @@ import { DEFAULT_AMBIENT_MINUTES, armedPhrases, loadWakeSetup, saveWakeSetup } f
 import { PERSONA_RECORD } from '../utils/tai/personaRecord';
 import { backgroundPresenceWasOn, BACKGROUND_PRESENCE_RETIRED_NOTICE, dismissBackgroundPresenceNotice } from '../utils/tai/ambient/backgroundRetired';
 
-const ENDED: Record<string, string> = { owner: 'you disarmed it', 'test-lab-hidden': 'Test Lab was hidden', timeout: 'its time ran out', 'end-of-day': 'the day ended', 'launcher-closed': 'LocAI closed', 'session-ended': 'the session ended', disarmed: 'it was turned off' };
+const ENDED: Record<string, string> = { owner: 'you disarmed it', 'test-lab-hidden': 'you left TIA’s pages', timeout: 'its time ran out', 'end-of-day': 'the day ended', 'launcher-closed': 'LocAI closed', 'session-ended': 'the session ended', disarmed: 'it was turned off' };
 // v6.8.8 Gate T (item 10): the "Also answer to Hey Ty" switch is retired (ambient.ts armedPhrases says why).
 const HER = PERSONA_RECORD.writtenName;
 
@@ -41,7 +41,7 @@ export function AmbientListeningSetting({ ambient, modeLabel, canArm, onArm, onD
   const until = ambient.until ? new Date(ambient.until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '—';
   return <div className="taui-model-section" data-tai-ambient-setting data-ambient={ambient.armed ? 'armed' : 'off'}>
     <CapabilitySwitch glyph="◎" label="Ambient listening" blurb={ambient.armed ? `Listening for “${ambient.wakePhrases[0]}” until ${until}. Anything else is dropped inside LocAI Voice: never sent, stored or recorded.` : `Call ${HER} by name while you work. Uses ${modeLabel}.`}
-      hint={ambient.armed ? `${HER} answers only when you start with “${ambient.wakePhrases[0]}”. Music and ${HER}'s own voice wake nothing.` : canArm ? 'You switch it on each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes.' : 'Choose a local voice option (Qwen + Apple Intelligence, Apple Intelligence or the control) and stop any live session first.'}
+      hint={ambient.armed ? `${HER} answers only when you start with “${ambient.wakePhrases[0]}”. Music and ${HER}'s own voice wake nothing.` : canArm ? 'You switch it on each time; it turns off after its time, when you leave TIA’s pages, at the end of the day and when LocAI closes.' : 'Choose a local voice option (Qwen + Apple Intelligence, Apple Intelligence or the control) and stop any live session first.'}
       on={ambient.armed} disabled={!ambient.armed && !canArm} onToggle={on => { if (on) onArm({ wakePhrases: armedPhrases(phrases), minutes }); else onDisarm(); }} />
     {!ambient.armed && ambient.endedBy && <p className="tai-fine" role="status">Ambient listening ended: {ENDED[ambient.endedBy] ?? ambient.endedBy}.</p>}
     {!ambient.armed && <CapabilityCard glyph="✎" label="Wake phrases and time" data-tai-ambient-setup>

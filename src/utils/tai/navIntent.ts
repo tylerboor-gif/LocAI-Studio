@@ -17,6 +17,7 @@ export type NavRequest = { kind: 'go'; destination: GlobalDestinationId; label: 
 
 // Spoken/typed names for each destination (lower-case). Forge/Comfy are retired; they are not offered.
 const NAMES: Record<GlobalDestinationId, string[]> = {
+  tia: ['tia', 'companion'],
   generate: ['generate', 'generation', 'image generation', 'video generation'],
   interact: ['interact', 'chat', 'chats'],
   projects: ['projects', 'project', 'my projects'],

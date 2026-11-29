@@ -27,7 +27,9 @@ await provesAsync({ claim: undefined as never, id: 'v6854.header.canonical_publi
   };
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   function Sentinel() { useEffect(()=>{ mounts++; },[]); return <div data-persistent-tai/>; }
-  const render = async (selected = 'tai-companion', active = true) => { await act(async()=>root.render(<><StudioPageHeader space="Lab" page="Test Lab"/><TestLabShell experiments={[{ id: 'tai-companion', name: 'TAI Companion', description: '' },{ id: 'tai-tuning', name: 'TAI Tuning', description: '' }]} selected={selected} status="Idle" onSelect={()=>{}} active={active}><Sentinel/></TestLabShell></>)); };
+  /* v6.8.8.3 Gate B: the shell has no tabs (the sidebar is TIA's navigation); the greeting is the Companion page's header row only. */
+  const NAMES: Record<string,string> = { 'tai-companion': 'Companion', 'tai-today': 'Today' };
+  const render = async (selected = 'tai-companion', active = true) => { await act(async()=>root.render(<><StudioPageHeader space="Lab" page="Test Lab"/><TestLabShell view={selected} name={NAMES[selected]} companion={selected==='tai-companion'} active={active}><Sentinel/></TestLabShell></>)); };
   const hello = () => host.querySelector('.test-lab-hello')?.textContent;
   try {
     Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true});
@@ -35,13 +37,12 @@ await provesAsync({ claim: undefined as never, id: 'v6854.header.canonical_publi
     const row = host.querySelector('.studio-pagehead-row')!, nav = row.querySelector('[data-page-header-nav="test-lab"]')!, greeting = row.querySelector('[data-test-lab-greeting]')!;
     assert.ok(greeting, 'greeting lives in the real canonical header');
     assert.equal(greeting.parentElement, nav.parentElement, 'greeting and navigation are semantic siblings');
-    assert.equal(nav.contains(greeting),false); assert.equal(nav.querySelectorAll('[role="tab"]').length,2);
+    assert.equal(nav.contains(greeting),false); assert.equal(nav.querySelectorAll('[role="tab"]').length,0,'no tabs'); assert.equal(nav.getAttribute('role'),null,'an empty slot is not a tablist');
     assert.equal(greeting.getAttribute('aria-live'),'off');
     assert.equal(hello(),'Good morning');
     await advance(3000); assert.equal(hello(),'Good afternoon','daypart updates at noon without waiting for another cycle');
     await advance(11999); assert.equal(hello(),'Good afternoon');
     await advance(1); assert.equal(hello(),EYEBROW_LINES[0]);
-    await render('tai-tuning'); assert.equal(hello(),EYEBROW_LINES[0],'view switch does not restart rotation');
     for (const line of EYEBROW_LINES.slice(1)) { await advance(15000); assert.equal(hello(),line); }
     await advance(15000); assert.equal(hello(),'Good afternoon'); assert.equal(mounts,1);
     assert.equal(timers.size,1,'one header-local timer');
@@ -52,7 +53,8 @@ await provesAsync({ claim: undefined as never, id: 'v6854.header.canonical_publi
     await act(async()=>document.dispatchEvent(new document.defaultView!.Event('visibilitychange')));
     assert.equal(hello(),'Good evening'); await advance(3000); assert.equal(hello(),'Good night');
     assert.equal(host.querySelector('[data-test-lab-greeting] time')?.getAttribute('dateTime'),'2026-10-25');
-    await render('tai-tuning',false); assert.equal(host.querySelector('[data-test-lab-greeting]'),null); assert.equal(timers.size,0,'route-away cleans timer');
+    await render('tai-today'); assert.equal(host.querySelector('[data-test-lab-greeting]'),null,'only the Companion page carries the greeting'); assert.equal(timers.size,0,'no greeting, no timer'); assert.equal(mounts,1,'the stage subtree is not remounted by a page change');
+    await render('tai-companion',false); assert.equal(host.querySelector('[data-test-lab-greeting]'),null); assert.equal(timers.size,0,'route-away cleans timer');
     await render(); assert.equal(mounts,1,'the TAI subtree stays mounted');
     for (const [hour,line] of [[0,'Good night'],[5,'Good morning'],[12,'Good afternoon'],[18,'Good evening']] as const) assert.equal(greetingFor(new RealDate(2026,9,24,hour)),line);
     assert.equal(localDateKey(new RealDate(2026,9,24,23,59)),'2026-10-24');

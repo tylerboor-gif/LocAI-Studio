@@ -3,7 +3,7 @@ import { emitHandsEvent } from './events';
 // No fake success is a real purchase, a cost receipt, or a verified memory.
 import { activityAppend, type ActivityEntryInput } from '../activity/client';
 import { actionRecords, actionState, findAction, paramsDigest, type ActionRecord } from '../capabilities/actionRecords';
-import { pendingBegin, pendingEnd, pendingClear, pendingUnrecorded, pendingSummary } from '../capabilities/pendingActivity';
+import { pendingBegin, pendingEnd, pendingClear, pendingUnrecorded, pendingSummary, failureCode } from '../capabilities/pendingActivity';
 import type { HandsTask, PilotRecordKind } from './pilot';
 
 export const handsActivityId = (actionId: string, suffix = '') => `act-hands-${paramsDigest({ actionId, suffix }).slice(2)}`;
@@ -30,7 +30,7 @@ async function appendDurably(entry: ActivityEntryInput) {
   try { await activityAppend(entry, AbortSignal.timeout(3000)); pendingClear(entry.id); return true; }
   catch (e) {
     if (/already exists/i.test(String((e as Error).message))) { pendingClear(entry.id); return true; }
-    pendingUnrecorded(entry, null, String((e as Error).message)); return false;
+    pendingUnrecorded(entry, null, String((e as Error).message), failureCode(e)); return false;
   }
 }
 export async function recordHandsActivity(kind: PilotRecordKind, task: HandsTask) {

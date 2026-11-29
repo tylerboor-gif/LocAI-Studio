@@ -9,9 +9,16 @@ import { readFileSync } from 'node:fs';
 import { createMemoryStore } from './memory.mjs';
 import { createSleepService, assertAllowed, FORBIDDEN_CHANGES, ALLOWED_CHANGES, PCC_CALLS_PER_NIGHT } from './sleep.mjs';
 import { lessonLine, FIT } from './sleepLearn.mjs';
+import { VARIATION_INSTRUCTIONS } from './sleepDream.mjs';
 // A stand-in for the router's instructions (test input, never sent to a model).
 const BASE_RULES = 'ROUTER';
 
+// v6.8.8.3 Gate E5: a lesson the replay accepts is also asked three other ways per source turn. The private cloud answers {"variations":[...]};
+// Apple on device answers VARIATION_SCHEMA (v1..v3). These fakes write three plain rewordings of the message, and answer the lesson on them.
+const rewordings = (t) => [`so, ${t}`, `${t}, quickly`, `tell me: ${t}`];
+const withVariations = (fn) => async (prompt, ins, schema, sig) => schema?.name === 'Variations'
+  ? { values: Object.fromEntries(rewordings(prompt.replace(/^The message: /, '')).map((v, i) => [`v${i + 1}`, v])) }
+  : fn(prompt, ins, schema, sig);
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
 const HOUR = 3_600_000;
 const START = new Date(2026, 10, 25, 2).getTime();
@@ -27,7 +34,7 @@ const day = (at, tag = 0) => [
 ];
 const lessonOf = { id: 'x', text: LESSON_PROMPT, fields: { needs_fresh_information: true } };
 // The stub typed decision: the lesson line in the instructions makes the lesson's own prompt fresh; everything else keeps its answer.
-const decide = async (prompt, instructions) => ({ values: { intent: 'chat', needs_fresh_information: prompt === LESSON_PROMPT && instructions.includes(lessonLine(lessonOf)) } });
+const decide = withVariations(async (prompt, instructions) => ({ values: { intent: 'chat', needs_fresh_information: prompt.includes(LESSON_PROMPT) && instructions.includes(lessonLine(lessonOf)) } }));
 const routingSet = () => ({ samples: [{ id: 'r1', input: 'hello', intent: 'chat' }, { id: 'r2', input: 'draft a poem', intent: 'writing' }], router: { instructions: BASE_RULES, schema: {} } });
 
 function world({ ownerPinAfterPlan = false, rulesInit = [], pcc = null, decideFn = decide, routing = routingSet } = {}) {
@@ -177,8 +184,10 @@ test('S1: a dropped candidate is remembered (tried) and not replayed on the next
   w.turns.push(...day(START - 2 * HOUR));
   await w.svc.run({ scheduled: false });
   const first = asked;
-  assert.ok(first > 0); assert.ok(Object.keys(stateOf(w).tried).some((k) => k.startsWith('lesson:')));
+  assert.ok(first > 0); assert.ok(Object.keys(stateOf(w).tried).some((k) => k.startsWith('lesson|')));
   w.advance(5 * HOUR);
+  // G0.2: a turn of his with no friction arrives (so the pass mines, and is not a quiet one); the dropped candidate is skipped as tried
+  w.turns.push(turn('calm', w.now() - 10, 'chat', { prompt: 'thanks' }));
   await w.svc.run({ scheduled: false });
   assert.equal(asked, first, 'nothing new: not replayed');
   assert.equal(w.svc.status().lastMined.skipped.tried >= 1, true);
@@ -193,10 +202,10 @@ test('S2b: the routing set\'s "before" side is asked once per pass for two lesso
   let setBefore = 0, setWith = 0;
   const L2 = 'what is the latest on the election';
   const l1 = { text: LESSON_PROMPT, fields: { needs_fresh_information: true } }, l2 = { text: L2, fields: { needs_fresh_information: true } };
-  const decideC = async (prompt, ins) => {
+  const decideC = withVariations(async (prompt, ins) => {
     if (prompt === 'hello') { if (ins.includes('Example:')) setWith++; else setBefore++; }
-    return { values: { intent: 'chat', needs_fresh_information: (prompt === LESSON_PROMPT && ins.includes(lessonLine(l1))) || (prompt === L2 && ins.includes(lessonLine(l2))) } };
-  };
+    return { values: { intent: 'chat', needs_fresh_information: (prompt.includes(LESSON_PROMPT) && ins.includes(lessonLine(l1))) || (prompt.includes(L2) && ins.includes(lessonLine(l2))) } };
+  });
   const w = world({ decideFn: decideC });
   w.turns.push(
     turn('l1', START - HOUR, 'chat', { prompt: LESSON_PROMPT, outcome: reasked, route: { needsFreshInformation: true, webLookup: { sources: [] } } }),
@@ -230,25 +239,30 @@ const draftTurns = () => [
   turn('o', START - 3 * HOUR, 'chat', { prompt: 'any news on the match', route: { offer: { kind: 'lookup' } } }),
   turn('draft', START - 2 * HOUR, 'chat', { prompt: DRAFT_PROMPT, route: { offerAccepted: { ran: false } } }),   // a lesson signal no rule turns into a lesson
 ];
-const pccStub = ({ ready = true, appleState = 'below-limit', reply = () => '{"field":"needs_fresh_information","value":true}', ok = true } = {}) => {
+// The private cloud's default reply: a variations request (E5) gets three rewordings of the message, anything else the lesson draft.
+const pccReply = (messages) => messages[0]?.content?.startsWith(VARIATION_INSTRUCTIONS.slice(0, 30))
+  ? JSON.stringify({ variations: rewordings(String(messages[1].content).match(/^The message: (.*)\n/)?.[1] ?? '') })
+  : '{"field":"needs_fresh_information","value":true}';
+const pccStub = ({ ready = true, appleState = 'below-limit', reply = pccReply, ok = true } = {}) => {
   const calls = [];
   return { calls, ready: () => ready, quota: async () => ({ appleState }), chat: async ({ messages }) => { calls.push(messages); return { text: reply(messages), receipt: { ok, totalMs: 5 } }; } };
 };
-const helpful = async (prompt, ins) => ({ values: { intent: 'chat', needs_fresh_information: prompt === DRAFT_PROMPT && ins.includes(lessonLine({ text: DRAFT_PROMPT, fields: { needs_fresh_information: true } })) } });
+const helpful = withVariations(async (prompt, ins) => ({ values: { intent: 'chat', needs_fresh_information: prompt.includes(DRAFT_PROMPT) && ins.includes(lessonLine({ text: DRAFT_PROMPT, fields: { needs_fresh_information: true } })) } }));
 
 test('S3: a lesson drafted by the private cloud that AFM\'s replay accepts is kept, journalled with both brains', async () => {
   const pcc = pccStub();
   const w = world({ pcc, routing: routingFields, decideFn: helpful });
   w.turns.push(...draftTurns());
   await w.svc.run({ scheduled: false });
-  assert.equal(pcc.calls.length, 1);
+  assert.equal(pcc.calls.length, 2, 'the draft, then (E5) the variations of its one source turn, asked only after the replay accepted it');
   const c = w.svc.changeList().find((x) => x.kind === 'decision-lesson');
   assert.ok(c, 'kept'); assert.deepEqual(c.lesson.fields, { needs_fresh_information: true }); assert.deepEqual(c.brains, { proposed: 'pcc', judged: 'afm' });
   const rows = journalOf(w);
-  assert.equal(rows.filter((r) => r.type === 'pcc').length, 1);
+  assert.equal(rows.filter((r) => r.type === 'pcc').length, 2);
   assert.equal(rows.find((r) => r.type === 'dream' && r.what === 'lesson').verdict, 'drafted');
+  assert.deepEqual(rows.filter((r) => r.type === 'dream' && r.what === 'variations').map((r) => [r.proposed, r.variations.length]), [['pcc', 3]]);
   const fin = rows.find((r) => r.type === 'finished');
-  assert.equal(fin.brains, 'on-device + private cloud'); assert.equal(fin.pccCalls, 1); assert.equal(fin.kept, 1);
+  assert.equal(fin.brains, 'on-device + private cloud'); assert.equal(fin.pccCalls, 2); assert.equal(fin.kept, 1);
 });
 
 test('S3: a lesson the private cloud drafted that AFM\'s replay rejects is dropped, journalled, and remembered as tried', async () => {
@@ -261,7 +275,9 @@ test('S3: a lesson the private cloud drafted that AFM\'s replay rejects is dropp
   const done = journalOf(w).find((r) => r.type === 'done' && r.stepId === 'draft-0');
   assert.equal(done.verdict.keep, false); assert.deepEqual(done.changes, []);
   const tried = Object.entries(stateOf(w).tried ?? {});
-  assert.equal(tried.length, 1); assert.equal(tried[0][1].keep, false); assert.ok(tried[0][0].startsWith('lesson:'));
+  // G0.2: remembered under the lesson's stable key and under the draft's own key (the turn is not drafted again)
+  assert.equal(tried.length, 2); assert.ok(tried.every(([, v]) => v.keep === false));
+  assert.deepEqual(tried.map(([k]) => k.split('|')[0]).sort(), ['draft', 'lesson']);
   const fin = journalOf(w).find((r) => r.type === 'finished');
   assert.equal(fin.dropped, 1); assert.equal(fin.kept, 0);
 });
@@ -280,7 +296,7 @@ test('S3: a draft the private cloud writes badly (same value as decided, unknown
 test('S3: with no private cloud, Apple on device drafts the lesson (and decides it)', async () => {
   const draftDecide = async (prompt, ins, schema) => {
     if (schema?.name === 'LessonDraft') return { values: { field: 'needs_fresh_information', boolean_value: true } };
-    return helpful(prompt, ins);
+    return helpful(prompt, ins, schema);
   };
   const w = world({ pcc: null, routing: routingFields, decideFn: draftDecide });
   w.turns.push(...draftTurns());
@@ -313,7 +329,7 @@ test('S3: quota approaching the limit: the private cloud is never called', async
   assert.equal(w.svc.status().lastPass.brains, 'on-device only');
 });
 
-test('S3: the per-night private-cloud cap: 15 journalled calls within 24 h stop it; older ones do not count', async () => {
+test('S3: the per-night private-cloud cap: PCC_CALLS_PER_NIGHT (40) journalled calls within 24 h stop it; older ones do not count', async () => {
   const { appendFileSync } = await import('node:fs');
   const seed = (w, at) => appendFileSync(join(w.dir, 'journal.jsonl'), Array.from({ length: PCC_CALLS_PER_NIGHT }, () => JSON.stringify({ type: 'pcc', passId: 'old', at, what: 'merge', ok: true })).join('\n') + '\n');
   const capped = pccStub(), a = world({ pcc: capped, routing: routingFields, decideFn: helpful });
@@ -326,10 +342,10 @@ test('S3: the per-night private-cloud cap: 15 journalled calls within 24 h stop 
   seed(b, START - 25 * HOUR);
   b.turns.push(...draftTurns());
   await b.svc.run({ scheduled: false });
-  assert.equal(open.calls.length, 1, 'rows older than 24 h are not counted');
-  // within one pass the cap also holds: 14 used leaves exactly one call
+  assert.equal(open.calls.length, 2, 'rows older than 24 h are not counted (the draft and its variations)');
+  // within one pass the cap also holds: one call left is used by the draft, so the variations fall to Apple on device
   const one = pccStub(), c = world({ pcc: one, routing: routingFields, decideFn: helpful });
-  appendFileSync(join(c.dir, 'journal.jsonl'), Array.from({ length: 14 }, () => JSON.stringify({ type: 'pcc', passId: 'old', at: START - HOUR, what: 'x', ok: true })).join('\n') + '\n');
+  appendFileSync(join(c.dir, 'journal.jsonl'), Array.from({ length: PCC_CALLS_PER_NIGHT - 1 }, () => JSON.stringify({ type: 'pcc', passId: 'old', at: START - HOUR, what: 'x', ok: true })).join('\n') + '\n');
   c.turns.push(...draftTurns(), ...draftTurns().map((r) => ({ ...r, turnId: `${r.turnId}-b`, sessionId: 's2', at: r.at + 1 })));
   await c.svc.run({ scheduled: false });
   assert.equal(one.calls.length, 1);

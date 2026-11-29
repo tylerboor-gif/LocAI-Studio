@@ -1,4 +1,4 @@
-// ── TaiModelsLens (v6.8.7.2 D1) — the Decision Lab's default lens: how TAI's onboard models are doing ──
+// ── TaiModelsLens (v6.8.7.2 D1; v6.8.8.3 Gate B: TIA › Check-up) — how TIA's onboard models are doing ──
 //
 // Same look as the Governor lens: the page header row holds the lens control, then the pill tabs; the toolbar holds the
 // Model and time-range choices. The summary is read when the lens opens and when the range changes; nothing polls.
@@ -19,7 +19,7 @@ const InsightsWorkbench = lazy(() => import('./InsightsWorkbench').then(m => ({ 
 const MODELS: ReadonlyArray<{ value: ModelChoice; label: string }> = [{ value: 'both', label: 'Both' }, { value: 'apple', label: 'Apple on-device' }, { value: 'qwen', label: 'Qwen' }];
 const RANGES: ReadonlyArray<{ value: InsightsRange; label: string }> = [{ value: 'today', label: 'Today' }, { value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }];
 
-export function TaiModelsLens({ active, lens, tab, onTab, context }: { active: boolean; lens: ReactNode; tab: TaiTab; onTab: (tab: TaiTab, context?: InsightsTabProps['context']) => void; context?: InsightsTabProps['context'] }) {
+export function TaiModelsLens({ active, tab, onTab, context }: { active: boolean; tab: TaiTab; onTab: (tab: TaiTab, context?: InsightsTabProps['context']) => void; context?: InsightsTabProps['context'] }) {
   const [model, setModel] = useState<ModelChoice>('both');
   const [range, setRange] = useState<InsightsRange>('7d');
   const [summary, setSummary] = useState<InsightsSummary | null>(null);
@@ -45,8 +45,8 @@ export function TaiModelsLens({ active, lens, tab, onTab, context }: { active: b
     workbench: <InsightsWorkbench {...props} />,
   };
   return (
-    <section className="decision-lab ins-lens" aria-label="TIA's models" data-workspace-root="decision-lab" data-workspace-scroll data-ins-lens data-ins-tab={tab}>
-      <LocalSurfaceHeader title="Decision Lab" label="TIA's models views" surface="decision-lab" active={active} lead={lens}>
+    <section className="decision-lab ins-lens" aria-label="Check-up" data-workspace-root="decision-lab" data-workspace-scroll data-ins-lens data-ins-tab={tab}>
+      <LocalSurfaceHeader label="Check-up views" surface="tia-checkup" active={active}>
         {TAI_TABS.map(t => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} data-ins-tab-button={t.id} onClick={() => onTab(t.id)}>{t.label}</button>
         ))}

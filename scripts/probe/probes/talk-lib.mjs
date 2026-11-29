@@ -219,7 +219,26 @@ export async function talkStep(ctx) {
   const read = await readTurns(ctx, 300); if (read.notRun) return read.notRun;
   const m = talkMetrics(read.turns.filter((r) => r.at >= since));
   m.rereadLastRun = reread;
-  return { ...talkVerdict(m), metrics: m };
+  return { ...talkVerdict(m), metrics: talkPart(m).talk };
+}
+/* v6.8.8.3 corrective G1: the talk part made more than MAX_METRICS (64) numbers for one result, so the receipt dropped five
+   (`t1SecondHalfOnLightLane`, `unheardReplaced`, `routingWaitWorstMs`, `t4QuietBeforeSec`, `rereadLastRun`). Split as
+   sleep-1 was: `talk` posts the summary, t1 and t2 (and decides the verdict from all of them); `talk-turns` posts t3 and t4. */
+export const TALK_MAX_METRICS = 64;   // receipt.mjs MAX_METRICS
+const laterTurn = (k) => /^t[34][A-Z]/.test(k);
+/** Pure: the talk part's metrics, split into the `talk` result and the `talk-turns` result. */
+export function talkPart(m) {
+  const talk = {}, turns = {};
+  for (const [k, v] of Object.entries(m)) (laterTurn(k) ? turns : talk)[k] = v;
+  return { talk, turns };
+}
+/** Part `talk-turns`: no question. The talk part's t3 and t4 facts, from the records the talk part just read. */
+export async function talkTurnsStep(ctx) {
+  if (talkSince == null) return { status: 'not-run', code: 'TALK_PART_NOT_RUN' };
+  const read = await readTurns(ctx, 300); if (read.notRun) return read.notRun;
+  const m = talkMetrics(read.turns.filter((r) => r.at >= talkSince));
+  const turns = talkPart(m).turns;
+  return { status: m.t3Found && m.t4Found ? 'pass' : 'fail', code: m.t3Found && m.t4Found ? 'LATER_TURNS_FOUND' : 'SOME_SENTENCES_NOT_FOUND', metrics: turns };
 }
 /** When the talk part of this run began (null: it was skipped or not run). `talk-waits` reads the same records. */
 let talkSince = null;

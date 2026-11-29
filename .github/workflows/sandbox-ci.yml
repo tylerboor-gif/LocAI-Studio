@@ -12,6 +12,7 @@ on:
     branches: ['claude/**']
 permissions:
   contents: read
+  actions: read   # v6.8.8.3 G5: read this workflow's own run history (the branch's last green run), nothing else
 concurrency:
   group: locai-sandbox-${{ github.ref }}
   cancel-in-progress: true
@@ -116,6 +117,19 @@ jobs:
             echo "$py: no ready-made Pillow 11.3.0 for $("$py" --version 2>&1); trying the next Python"
           done
           echo '::error::No installed Python has a ready-made Pillow 11.3.0 (Qwen-fixture tests need it)'; exit 1
+      # v6.8.8.3 corrective G5 (item 2): the quick lane plans from the branch's last commit with a green sandbox run, so
+      # commits pushed with [skip ci] in between are covered too. Read-only (this workflow's run history); when it cannot
+      # be read, the push's "before" (then origin/main) is used as before. The probe checks it is an ancestor of HEAD.
+      - name: The branch's last green sandbox run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -uo pipefail
+          sha=$(node -e 'const [repo, branch, token, api] = process.argv.slice(1); fetch(`${api}/repos/${repo}/actions/workflows/sandbox-ci.yml/runs?branch=${encodeURIComponent(branch)}&status=success&per_page=1`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } }).then(r => r.ok ? r.json() : null).then(j => console.log(j?.workflow_runs?.[0]?.head_sha ?? "")).catch(() => console.log(""))' "$GITHUB_REPOSITORY" "$BRANCH" "$GH_TOKEN" "$GITHUB_API_URL")
+          echo "Last green sandbox run on $BRANCH: ${sha:-none}"
+          echo "LOCAI_QUICK_GREEN_BASE=$sha" >> "$GITHUB_ENV"
       - name: Probe stage sandbox-ci (no post)
         shell: bash
         env:

@@ -2,7 +2,7 @@
 // Nothing runs until Ty clicks Ask or Ask both. The answer streams into a Surface, then Readouts show Ready, First words,
 // Total time, Writing speed and Length. A routing decision shows as labelled fields with a valid / not valid verdict.
 import { useEffect, useRef, useState } from 'react';
-import { Button, ButtonRow, Disclosure, PageColumns, Readout, ReadoutGrid, Select, SettingRow, Surface, SurfaceHead, TextArea, Toggle, Verdict as VerdictBlock } from '../ui';
+import { Button, ButtonRow, DetailPill, PageColumns, Readout, ReadoutGrid, Select, SettingRow, Surface, SurfaceHead, TextArea, Toggle, Verdict as VerdictBlock } from '../ui';
 import { verdictFor, type Verdict } from '../../utils/tai/insights/verdicts';
 import { addToTestSet } from '../../utils/tai/insights/ownerSet';
 import { ask, DEFAULT_SETTINGS, LENGTH_TOKENS, ROUTE_FIELDS, STYLE_TEMPERATURE, seconds, writingSpeedWps, type AskModel, type AskOutcome, type AskSettings } from '../../utils/tai/insights/workbench';
@@ -55,7 +55,7 @@ function Answer({ model, o, stream, busy }: { model: AskModel; o: AskOutcome | n
       )}
       {o?.error && <p className="wb-error" role="status" data-wb-error={model}>{o.error}</p>}
       {o && <Readouts o={o} model={model} />}
-      {o && o.raw != null && <Disclosure title="Raw output" data-wb-raw={model}><pre className="wb-raw">{JSON.stringify(o.raw, null, 2)}</pre></Disclosure>}
+      {o && o.raw != null && <DetailPill title="Raw output" data-wb-raw={model}><pre className="wb-raw">{JSON.stringify(o.raw, null, 2)}</pre></DetailPill>}
     </Surface>
   );
 }
@@ -145,12 +145,12 @@ export function InsightsWorkbench({ model: lensModel, context }: InsightsTabProp
       <SettingRow label="Style" help="How adventurous the wording is." control={
         <div className="wb-control">
           <Select label="Style" value={settings.style} options={STYLE_OPTIONS} onChange={v => set('style', v)} width="sm" />
-          <Disclosure title="Exact value" data-wb-style-exact><p>Temperature {STYLE_TEMPERATURE[settings.style]}</p></Disclosure>
+          <DetailPill title="Exact value" data-wb-style-exact><p>Temperature {STYLE_TEMPERATURE[settings.style]}</p></DetailPill>
         </div>} />
       <SettingRow label="Length" help="How long an answer may be." control={
         <div className="wb-control">
           <Select label="Length" value={settings.length} options={LENGTH_OPTIONS} onChange={v => set('length', v)} width="sm" />
-          <Disclosure title="Exact value" data-wb-length-exact><p>Up to {LENGTH_TOKENS[settings.length]} tokens</p></Disclosure>
+          <DetailPill title="Exact value" data-wb-length-exact><p>Up to {LENGTH_TOKENS[settings.length]} tokens</p></DetailPill>
         </div>} />
     </Surface>
   );

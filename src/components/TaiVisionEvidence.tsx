@@ -1,5 +1,6 @@
 // Native Look inspection reuses the shared bounded HubSheet. Pixels stay transient; the host owns every operation.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Select } from './ui';
 import { HubSheet } from './HubMissionControlUI';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type CaptureSource, type VisionCheck } from '../utils/tai/senses/look';
@@ -71,7 +72,7 @@ function PreferredSourcesSummary() {
   const display = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('screen'), () => null);
   const desk = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('desk'), () => null);
   return <p className="tai-fine" data-tai-look-preferred-sources>
-    Look sources: desk look {desk ? `Desk View, then ${desk.label}` : 'Desk View only'} · camera {camera ? camera.label : 'ask each time'} · display {display ? display.label : 'ask each time'}. Change them in Test Lab › Native capabilities › Where TIA looks.
+    Look sources: desk look {desk ? `Desk View, then ${desk.label}` : 'Desk View only'} · camera {camera ? camera.label : 'ask each time'} · display {display ? display.label : 'ask each time'}. Change them in TIA › This Mac › Where TIA looks.
   </p>;
 }
 
@@ -157,8 +158,8 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
         <legend>Source · one still per approval</legend>
         <div className="locai-pill-group" aria-label="Image source">{(['camera', 'screen'] as const).map(s => <button type="button" key={s} className={`locai-pill${source === s ? ' on' : ''}`} aria-pressed={source === s} onClick={() => choose(s)}>{s === 'camera' ? 'Camera' : 'Window / display'}</button>)}</div>
         <div className="tn-row"><button type="button" className="btn btn-ghost" onClick={() => void loadSources()}>{source === 'camera' ? 'Choose camera' : 'Choose window or display'}</button>
-          {source === 'camera' && cameras && <select aria-label="Camera" value={deviceId} onChange={e => setDeviceId(e.target.value)}>{cameras.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>}
-          {source === 'screen' && targets && <select aria-label="Window or display" value={target} onChange={e => setTarget(e.target.value)}>{targets.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>}
+          {source === 'camera' && cameras && <Select label="Camera" value={deviceId} options={cameras.map(c => ({ value: c.id, label: c.label }))} onChange={setDeviceId} />}
+          {source === 'screen' && targets && <Select label="Window or display" value={target} options={targets.map(t => ({ value: t.id, label: t.label }))} onChange={setTarget} />}
         </div>
         <label className="tai-vision-question">Question for TIA<input type="text" value={question} disabled={byVoice} onChange={e => setQuestion(e.target.value)} /></label>
         <CapabilitySwitch glyph="◉" label="Ask out loud after approval" blurb="Use the next spoken or typed turn" hint="The image expires after two minutes. The existing session keeps ownership of speech." on={byVoice} onToggle={setByVoice} />
@@ -185,7 +186,7 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
       {ev?.answer && <section aria-label="TIA response"><h3>Response</h3><blockquote className="tai-vision-answer" aria-label="TIA's answer">{ev.answer}</blockquote></section>}
       {look.phase === 'answered' && ev && !ev.capture.fixture && <section className="tn-question"><h3>Owner acceptance</h3><p>Did TIA describe what is really in this frame, or honestly admit uncertainty, without inventing details?</p><div className="locai-pill-group"><button type="button" className="locai-pill" onClick={() => void grade('yes')}>Yes</button><button type="button" className="locai-pill" onClick={() => void grade('no')}>No</button></div></section>}
       {graded && <p className="tai-fine" role="status">{graded}</p>}{error && <p className="tn-error" role="alert">{error}</p>}
-      <p className="tai-fine">The preview stays in memory only while reviewed. Discard, close, session Stop or leaving Test Lab removes it. It is saved only if you turn on "Save image with conversation" (local, bounded); it is never exported, put in telemetry or sent to a cloud model. Apple Intelligence does not receive pixels.</p>
+      <p className="tai-fine">The preview stays in memory only while reviewed. Discard, close, session Stop or leaving TIA’s pages removes it. It is saved only if you turn on "Save image with conversation" (local, bounded); it is never exported, put in telemetry or sent to a cloud model. Apple Intelligence does not receive pixels.</p>
     </div>
   </HubSheet>;
 }

@@ -2,7 +2,12 @@
 /* Test Lab's immersive grid bounds this pane to the viewport. Its old hidden
    overflow clipped every settings workspace; the pane is now the one scroll owner. */
 .test-lab .tl-workspace[data-tl-scroll]{overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scroll-padding:20px;min-width:0;outline-offset:-3px}
-.test-lab .tl-workspace[data-tl-scroll][data-tl-view="tai-companion"]>.tai-panel{min-height:560px}
+/* v6.8.8.3 Gate B (item 6): the Companion's stage fits the window; it is not a scrolling page. Measured cause: her
+   conversation hangs 8px below the stage on purpose (71-v6852-void.css, bottom:-8px), so this pane's content was always
+   8px taller than the pane and it showed a scrollbar at every window size. In the bounded layout (58-v6832.css) the
+   pane no longer scrolls; the rails and the conversation scroll inside themselves. The narrow and short layouts keep
+   this pane as their scroll owner. The old 560px floor is gone (it never applied through the stage slot). */
+@media (min-width:1181px) and (min-height:640px){.test-lab .tl-workspace[data-tl-scroll][data-tl-view="tai-companion"]{overflow:visible;scrollbar-gutter:auto}}
 .tai-workspace{--workspace-gap:20px;min-width:0;width:100%;color:var(--text);font-size:13px;line-height:1.55}
 .tai-workspace[data-layout-density="compact"]{--workspace-gap:12px}
 .tai-workspace-tools{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:0 0 16px;color:var(--text-dimmer);font-size:12px}
@@ -169,8 +174,24 @@
 .tai-workspace .tai-automations>.tai-board{margin-block:24px}
 .tai-board-panel{container-type:inline-size}
 /* Use the same bounded scroll boundary below the old desktop-only breakpoint. */
-.app-shell[data-page="hub-test-lab"] .test-lab:has([data-tl-scroll]){display:flex;flex-direction:column;overflow:hidden;padding:8px 16px 12px;min-height:0}
+.app-shell[data-page^="tia-"] .test-lab:has([data-tl-scroll]){display:flex;flex-direction:column;overflow:hidden;padding:8px 16px 12px;min-height:0}
 .test-lab .tl-layout:has(>[data-tl-scroll]){display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch}
 .tai-workspace .ttune-head{border:0;border-bottom:1px solid var(--border);border-radius:0;background:none}
 @container(min-width:1041px){.tai-workspace [data-ttune-view="voice"] .ttune-status{grid-column:auto}}
 @container(max-width:720px){.tai-workspace .ttune-status{gap:6px}.tai-workspace .ttune-status>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex:1 1 100%;padding:6px 8px}.tai-workspace .ttune-status dt{margin:0}.tai-workspace .ttune-status dd{font-size:12px}}
+/* v6.8.8.3 Gate C: Conversations, one row each; its actions show on hover or keyboard focus. Activity's filter chips. */
+.tai-history{display:grid;gap:10px;align-content:start}
+.tai-history .tai-history-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.tai-history-row{display:flex;align-items:center;gap:8px;border-radius:10px;padding:2px 4px 2px 0}
+.tai-history-row:hover,.tai-history-row:focus-within{background:color-mix(in srgb,var(--text) 6%,transparent)}
+.tai-history-open{flex:1 1 auto;min-width:0;display:grid;gap:1px;text-align:left;background:none;border:0;padding:6px 8px;border-radius:10px;color:inherit;font:inherit;cursor:pointer}
+.tai-history-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tai-history-meta{color:var(--text-dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tai-history-actions{flex:none;display:flex;align-items:center;gap:4px;opacity:0;transition:opacity .12s}
+.tai-history-row:hover .tai-history-actions,.tai-history-row:focus-within .tai-history-actions{opacity:1}
+@media (hover:none){.tai-history-actions{opacity:1}}
+.tai-history-pager,.tai-activity-pager{justify-content:space-between;align-items:center}
+.tai-activity-controls[data-tai-activity-filters]{display:grid;gap:8px;justify-items:start}
+/* v6.8.8.3 G2b: "Customize" sits at the top right of the page; the first row of tabs keeps clear of it (it covered the
+   Automations tab on Abilities). */
+.tai-workspace:not([data-customizing="true"]):has(>.tai-workspace-tools) .ui-tabs { padding-right: 110px; }

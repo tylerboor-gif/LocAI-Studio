@@ -136,7 +136,8 @@ await provesAsync({ claim: 'v688.u1.ended_hub_jobs_leave_today', id: 'v688.u1.en
   } finally { await today.unmount(); await history.unmount(); }
   // Activity history (TAI Activity › Actions) is the history view.
   const a = await mount(<TaiActionsWorkspace />);
-  try { assert.ok(a.q('[data-tai-jobs]'), 'the jobs list is in Activity history'); } finally { await a.unmount(); }
+  // v6.8.8.3 corrective G2: the page's jobs list is TaiJobs history with hideEmpty, so with no jobs there is no empty "Jobs" card (tested with a job in v6883-corrective-g2).
+  try { assert.equal(a.q('[data-tai-jobs]'), null, 'no empty jobs card on the Activity page'); assert.ok(a.q('[data-tai-actions-workspace] [data-tai-activity]'), 'the Activity ledger is the page'); } finally { await a.unmount(); }
 });
 
 /* ── item 3: "Said by your automations" in Automations; the Vision fold on the main space only ── */
@@ -170,13 +171,13 @@ await provesAsync({ claim: 'v688.u1.said_in_automations', id: 'v688.u1.said_move
   setDispatchInputsForTests((): ResolverInputs => ({ asOf: Date.now(), native: null, consent: null, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: {}, navigator: true }));
   const w = await mount(<TaiCapabilitiesWorkspace vision={<section data-tai-vision-preferences>Vision</section>} />);
   try {
-    const tab = (label: string) => w.qa('.tai-workbench-tabs button').find(b => b.textContent === label);
+    const tab = (label: string) => w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === label);
     assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'the main space: the Vision fold, once');
     await click(tab('Automations')); await settle();
     assert.ok(w.q('[data-tai-triggers]'), 'Automations is open'); assert.equal(w.q('[data-tai-vision-preferences]'), null, 'no second Vision fold under Automations');
-    await click(tab('Shelf')); await settle();
-    assert.equal(w.q('[data-tai-vision-preferences]'), null, 'nor under Shelf');
-    await click(tab('Discover capabilities')); await settle();
+    await click(tab('Files she can read')); await settle();
+    assert.equal(w.q('[data-tai-vision-preferences]'), null, 'nor under Files she can read');
+    await click(tab('All')); await settle();
     assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'back on the main space: there it is');
   } finally { await w.unmount(); setDispatchInputsForTests(null); }
 });

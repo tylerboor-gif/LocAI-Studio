@@ -23,6 +23,8 @@ const toLauncher = ((input: string, init?: RequestInit) => { paths.push(String(i
 setNativeTransportForTests(toLauncher); setMemoryTransportForTests(toLauncher);
 const until = async (f: () => boolean, label: string) => { for (let i = 0; i < 200 && !f(); i++) await settle(25); assert.ok(f(), label); };
 const C = { claim: undefined as never, evidence: 'production-mount' as const };
+// v6.8.8.3 corrective G2: Memory is tabs (About Ty · What she learned · Working habits · Past conversations · Storage), no folds.
+const openTab = async (r: TestRenderer.ReactTestRenderer, label: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && text(n) === label)[0]!.props.onClick(); }); };
 
 try {
   await provesAsync({ ...C, id: 'v6873.d2.memory_screen_tiers_log_episodes_forget', sourceRef: 'TaiMemoryPanel → memory/client → /tai/memory/{list,learned,remove,forget-noticed} → createMemoryStore' }, async () => {
@@ -50,14 +52,16 @@ try {
     const mainList = () => text(r.root.findAll(n => typeof n.type === 'string' && n.props['data-memory-list'])[0]);
     assert.ok(!/projector/.test(mainList()), 'a past conversation is not mixed into the remembered list');
 
-    // Past conversations: their own fold, with the date and the summary, and a delete each.
+    // Past conversations: their own tab, with the date and the summary, and a delete each.
+    await openTab(r, 'Past conversations');
     const episodes = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-episode']);
     assert.equal(episodes().length, 1);
     assert.match(text(episodes()[0]), /short-throw model/);
     assert.match(text(episodes()[0]), new RegExp(String(new Date(startedAt).getDate())));
     assert.equal(episodes()[0].findAll(n => n.type === 'time')[0].props.dateTime, new Date(startedAt).toISOString());
 
-    // "TAI learned": the noticed entry shows its tier, why it was kept, and when it fades.
+    // "What she learned": the noticed entry shows its tier, why it was kept, and when it fades.
+    await openTab(r, 'What she learned');
     const learned = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-learned-entry']);
     const noticedEntry = learned().find(n => /16 GB/.test(text(n)))!;
     assert.ok(noticedEntry, 'the noticed memory is in the log');
@@ -66,13 +70,12 @@ try {
     assert.match(text(noticedEntry), new RegExp(`Noticed · fades ${fadeDate(noticed.expiresAt!)}`));
 
     // The filter asks the store for one tier and shows only that tier.
-    const filter = r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-learned-filter'])[0];
-    await act(async () => { filter.findAll(n => n.type === 'button')[0].props.onClick(); });
-    await act(async () => { filter.findAll(n => n.props.role === 'option' && n.props['data-value'] === 'noticed')[0].props.onClick(); });
+    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-chip'] === 'noticed')[0]!.props.onClick(); });
     await until(() => paths.some(p => /learned\?limit=30&tier=noticed/.test(p)), 'the log is read for one tier');
     await until(() => learned().length > 0 && learned().every(n => n.props['data-tier'] === 'noticed'), 'only noticed entries');
 
     // Deleting a past conversation removes it (a delete is a delete).
+    await openTab(r, 'Past conversations');
     await act(async () => { episodes()[0].findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
     await until(() => episodes().length === 0, 'episode deleted');
     assert.ok(!(await memoryList({ includeDeleted: true })).some(m => m.id === episode.id && m.text), 'its text is gone');
@@ -84,6 +87,7 @@ try {
     (tai.memory() as unknown as { noteUse: (ids: string[], o: Record<string, unknown>) => unknown }).noteUse([promoted.id], { reinforce: true, turnRef: 'u3' });
     (tai.memory() as unknown as { noteUse: (ids: string[], o: Record<string, unknown>) => unknown }).noteUse([promoted.id], { reinforce: true, turnRef: 'u4' });
     store.put({ text: 'Planned the shelf layout for the small synths: three shelves, the top one for the drum machine.', kind: 'episode', source: 'tai-noticed', createdAt: startedAt + 86_400_000, why: 'A summary of a past conversation.', sourceRefs: ['transcript:s-shelves'], importKey: 'episode:s-shelves' }, { by: 'noticer' });
+    await openTab(r, 'What she learned');
     const forgetButton = () => r.root.findAll(n => n.type === 'button' && n.props['data-tai-forget-noticed'])[0];
     assert.equal(text(forgetButton()), 'Forget everything TIA picked up by herself', 'the label says what it does');
     const click = async (attr: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props[attr])[0].props.onClick(); }); };
@@ -111,10 +115,12 @@ try {
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
     await until(() => r.root.findAll(n => n.props['data-memory-list']).length > 0, 'panel read');
+    await openTab(r, 'Storage');
     const toggle = () => r.root.findAll(n => n.type === 'button' && n.props['data-tai-probe-aging'])[0];
     assert.equal(toggle().props.role, 'switch'); assert.equal(toggle().props['aria-checked'], true, 'allowed until you turn it off');
-    const row = r.root.findAll(n => typeof n.type === 'string' && /ui-setting-row/.test(String(n.props.className ?? '')) && n.findAll(x => x === toggle()).length > 0)[0];
-    assert.equal(row.findAll(n => typeof n.type === 'string' && /ui-setting-help/.test(String(n.props.className ?? ''))).length, 1, 'one line of help');
+    const row = r.root.findAll(n => typeof n.type === 'string' && /(^|\s)ui-card(\s|$)/.test(String(n.props.className ?? '')) && n.findAll(x => x === toggle()).length > 0)[0];
+    assert.ok(row.findAll(n => typeof n.type === 'string' && /ui-card-head/.test(String(n.props.className ?? '')) && n.findAll(x => x === toggle()).length > 0).length > 0, 'the switch is on the card\'s title line, beside its label');
+    assert.equal(row.findAll(n => typeof n.type === 'string' && /ui-card-text/.test(String(n.props.className ?? ''))).length, 1, 'one line of help');
     assert.match(text(row), /never touch yours/);
     const mine = () => store.put({ text: `A probe line about the cobalt drawer ${Math.random()}.`, kind: 'fact', source: 'tai-noticed', category: 'about-you', sourceRefs: ['turn:locai-probe-memory-ui-u1', 'session:locai-probe-memory-ui'] }, { by: 'noticer' }).memory;
 
