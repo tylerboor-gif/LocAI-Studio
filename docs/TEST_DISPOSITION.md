@@ -768,6 +768,10 @@ LocAI Voice now decides when a turn has closed; the page's `PROVISIONAL_SETTLE_C
 | `tests/live-session/v6884-turn-memory.ts` | **New** | `user.joined` reducer; `SPOKEN_TURN_SETTLE_MS`; unsure turns not learned. Change-impact. |
 | `tests/live-session/v6884-turn-native.ts` | **New** | LocAI Voice's turn engine TT1 to TT6 (Swift simulation; in `REQUIRES_SWIFT_TESTS`). Change-impact. |
 | `scripts/turn-trial.test.mjs` | **New** | The Smart Turn trial: pure functions, on/off, installer with a fake fetch, the Swift recorder (skipped without swiftc). Change-impact (script test, `node --test`). |
+| `tests/live-session/tai-memory.ts` | **Rewrite** | a spoken turn's lesson waits SPOKEN_TURN_SETTLE_MS; the case shortens the wait |
+| `tests/live-session/v688-gate-m-memory.ts` | **Rewrite** | a spoken turn's lesson waits SPOKEN_TURN_SETTLE_MS; the case shortens the wait |
+| `tests/live-session/v6875-gate-a-ty-and-echo.ts` | **Rewrite** | a spoken turn's lesson waits SPOKEN_TURN_SETTLE_MS; the case shortens the wait |
+| `tests/storage-integrity/v6873-memory-tiers.ts` | **Rewrite** | a spoken turn's lesson waits SPOKEN_TURN_SETTLE_MS; the case shortens the wait |
 
 ## v6.8.8.4 Gate B (rule 19): tests pinned to the orb-side preview bubble, the retry limit, the old private-cloud words and the "Qwen" default, retired or rewritten
 

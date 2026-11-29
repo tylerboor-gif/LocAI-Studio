@@ -19,9 +19,14 @@ import { summaryToSave, leftOutTurns, wordless } from '../../src/utils/tai/memor
 import { carryThread } from '../../src/utils/tai/memory/thread';
 import type { TaiMemory } from '../../src/utils/tai/contracts';
 import { isEchoOfReply, echoMeasure, lastReplyBefore, echoStats, ECHO_MIN_WORDS, ECHO_SIMILARITY, allWordsHers, herLead } from '../../src/utils/tai/memory/echo';
-import { createMemoryObserver, endedSession } from '../../src/utils/tai/memory/observer';
+import { createMemoryObserver, endedSession, SPOKEN_TURN_SETTLE_MS } from '../../src/utils/tai/memory/observer';
 import type { TaiSessionV1, TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+
+// v6.8.8.4 Gate A3: a spoken turn's lesson waits SPOKEN_TURN_SETTLE_MS; the cases shorten that wait (keyed on its exact value) and then await it.
+const realSetTimeout = globalThis.setTimeout;
+(globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realSetTimeout(f, ms === SPOKEN_TURN_SETTLE_MS ? 5 : ms, ...a)) as typeof setTimeout;
+const afterSettle = () => new Promise<void>(r => realSetTimeout(r, 60));   // past the shortened wait and the lesson's own tick
 
 /* ── 1. one migration for every stored frame and summary ── */
 await provesAsync({ claim: ['v6875.a.stored_frames_and_summaries_name_ty'], evidence: ['production-behavior'], id: 'v6875.a.migration_rewrites_noticed_episodes_and_note', sourceRef: 'tai-store/memory.mjs MIGRATIONS[last] → migrateToTy: tyFrame, tyInModelText, tyInSummary, tyInHandoverNote' }, async () => {
@@ -156,7 +161,7 @@ await provesAsync({ claim: ['v6875.a.echo_is_not_his_turn'], evidence: ['product
   obs.observe({ type: 'user.final', at: 1, epoch: 1, turnId: 'u2', text: REPLY, source: 'apple-transcribed' } as never, s);
   obs.observe({ type: 'user.final', at: 2, epoch: 1, turnId: 'u3', text: 'I promise to finish the cedar rack this weekend.', source: 'apple-transcribed' } as never, s);
   obs.observe({ type: 'session.stopped', at: 3, epoch: 1 } as never, s);
-  await new Promise(r => setTimeout(r, 20));
+  await afterSettle();
   assert.deepEqual(learned, ['I promise to finish the cedar rack this weekend.'], 'the echo is not learned from; his own turn is');
   assert.equal(echoStats.live - before.live, 1); assert.equal(echoStats.ended - before.ended, 1, 'counted, never kept as text');
   assert.deepEqual(ended[0]!.turns.map(t => t.id), ['u1', 'a1', 'u3'], 'the noticer never sees the echo');
@@ -211,7 +216,7 @@ await provesAsync({ claim: undefined as never, evidence: ['production-behavior']
     ended: (async () => ({ queued: 1 })) as never, active: (async () => ({})) as never, handover: async () => null });
   const live = flat([u('u1', ASKED), r('r1', REPLY), u('u3', '.')]);
   obs.observe({ type: 'user.final', at: 1, epoch: 1, turnId: 'u3', text: '.', source: 'apple-transcribed' } as never, live);
-  await new Promise(res => setTimeout(res, 10));
+  await afterSettle();
   assert.deepEqual(learned, [], 'a turn with no words is never learned from');
 });
 

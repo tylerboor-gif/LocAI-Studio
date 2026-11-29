@@ -107,7 +107,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         const turnId = e.turnId;
         setTimeout(() => {
           if (joinedAway.has(turnId)) return;   // joined into the turn before it (user.joined): learned there
-          const now = latest?.turns.find(t => t.id === turnId);
+          const now = Array.isArray(latest?.turns) ? latest!.turns.find(t => t.id === turnId) : undefined;
           const turn = now?.role === 'user' ? now : null;
           if ((turn?.transcriptionReceipt?.voiceTiming ?? e.voiceTiming)?.unsure) return;
           heard(turnId, turn?.text ?? e.text, latest ?? s);

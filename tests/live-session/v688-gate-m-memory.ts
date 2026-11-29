@@ -15,12 +15,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMemoryStore, SCRIPTED_MAX_MS, SCRIPTED_SKIPPED, PROBE_MARKER } from '../../scripts/tai-store/memory.mjs';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
-import { createMemoryObserver } from '../../src/utils/tai/memory/observer';
+import { createMemoryObserver, SPOKEN_TURN_SETTLE_MS } from '../../src/utils/tai/memory/observer';
 import { noteRecall } from '../../src/utils/tai/memory/usage';
 import { withMemory, recallScores } from '../../src/utils/tai/memory/withMemory';
 import { registerSpeedScriptHost, runSpeedScript } from '../../src/utils/tai/telemetry/speedScript';
 import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiSessionV1, type TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+
+// v6.8.8.4 Gate A3: a spoken turn's lesson waits SPOKEN_TURN_SETTLE_MS; the cases shorten that wait (keyed on its exact value) and then await it.
+const realSetTimeout = globalThis.setTimeout;
+(globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realSetTimeout(f, ms === SPOKEN_TURN_SETTLE_MS ? 5 : ms, ...a)) as typeof setTimeout;
+const afterSettle = () => new Promise<void>(r => realSetTimeout(r, 60));   // past the shortened wait and the lesson's own tick
 
 const MIN = 60_000;
 type Store = ReturnType<typeof createMemoryStore>;
@@ -160,9 +165,9 @@ await provesAsync({ ...SCRIPTED, evidence: 'production-callsite', id: 'v688.m.th
     correct: (async () => ({ corrected: true })) as never, ended: (async () => ({ queued: 0 })) as never, active: (async () => ({})) as never, handover: async () => null });
   let s: TaiSessionV1 = newTaiSession({ sessionId: 'tai-m-obs', mode: 'qwen-apple', at: 1234 });
   const send = (e: Record<string, unknown>) => { const ev = { epoch: s.epoch, at: Date.now(), ...e } as TaiSessionEvent; s = reduceTaiSession(s, ev); obs.observe(ev, s); };
-  const flush = () => new Promise(r => setTimeout(r, 5));
+  const flush = afterSettle;
   send({ type: 'session.requested', mode: 'qwen-apple', egress: 'none' }); send({ type: 'session.connected' });
-  send({ type: 'user.final', turnId: 'u1', text: 'How big should my buffer be?', source: 'typed' });
+  send({ type: 'user.final', turnId: 'u1', text: 'How big should my buffer be?', source: 'typed' }); await afterSettle();   // his spoken turn is learned (and decides nothing) before her reply is heard
   noteRecall('u1', [{ id: 'n1', text: 'The owner works on a 16 GB Mac.', tier: 'noticed', confirm: true }]);
   send({ type: 'response.started', responseId: 'r1', source: 'qwen-apple' }); send({ type: 'response.generated', responseId: 'r1', text: "You're on the 16 GB Mac, right?", cumulative: true }); send({ type: 'response.completed', responseId: 'r1', audible: false });
   await flush();
