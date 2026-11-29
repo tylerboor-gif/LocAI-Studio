@@ -12,7 +12,7 @@ import { runSim } from '../../scripts/tai-native/bargein-sim.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
 type Ev = { type: string; atMs: number; turnId?: string; provisional?: boolean; settledBy?: string; revision?: number; held?: boolean; reason?: string; afterResponse?: boolean; final?: boolean; chars?: number; text?: string };
-type Log = { kind: string; at: number; turnId?: string; fallback?: string; outcome?: string; afterResponse?: boolean; reason?: string; voiced?: boolean; provisional?: boolean };
+type Log = { kind: string; at: number; ms?: number; turnId?: string; fallback?: string; outcome?: string; afterResponse?: boolean; reason?: string; voiced?: boolean; provisional?: boolean };
 type Row = { turnTakingScenario: string; lastResultAtMs: number; events: Ev[]; log: Log[]; counters: Record<string, number> };
 
 const WHOLE1 = 'so I was wondering if we could move the weekly planning meeting to thursday so everyone can go.';
@@ -43,6 +43,17 @@ check('tt1_a_voiced_input_defers_the_close', 'N1: no close while the input is st
   assert.ok(count(r, 'close.deferredVoiced') >= 1, 'counter close.deferredVoiced counts the deferral');
   const close = r.log.filter(l => l.kind === 'close');
   assert.equal(close[0]?.voiced, false, 'the close event says the input was not voiced when it closed');
+  assert.deepEqual(r.log.filter(l => l.kind === 'closeWaited'), [], 'the final arrived during the wait: no wait was recorded as a close');
+});
+
+check('tt6_a_voiced_input_that_never_pauses_closes_at_the_ceiling', 'N1: the 6,000 ms ceiling', 'TT6 (BargeIn.swift closeWhenQuiet: voicedCloseCeilingMs; close.voicedCeiling; fallback "voiced-ceiling")', () => {
+  const r = row('TT6');
+  const waited = r.log.filter(l => l.kind === 'closeWaited');
+  assert.equal(waited.length, 1, JSON.stringify(r.log.map(l => l.kind)));
+  assert.ok(Math.abs((waited[0].ms ?? 0) - 6000) <= 300, `waited to the ceiling: ${waited[0].ms} ms`);
+  assert.equal(count(r, 'close.voicedCeiling'), 1, 'counter close.voicedCeiling');
+  assert.equal(r.log.find(l => l.kind === 'close')?.fallback, 'voiced-ceiling', 'the close event names the ceiling');
+  assert.ok(count(r, 'close.deferredVoiced') >= 1);
 });
 
 check('tt2_a_quiet_input_closes_on_the_timer_and_says_so', 'N2: the quiet-microphone fallback', 'TT2 (BargeIn.swift: no buffer above 2 x floor → today\'s timer; close.quietInputFallback)', () => {
@@ -64,6 +75,8 @@ check('tt3_his_words_over_her_acknowledgment_are_his_turn', 'N3: an acknowledgme
   assert.equal(count(r, 'partialsHeldDuringPlayback'), 0, 'counter partialsHeldDuringPlayback stays 0');
   const suppressed = r.events.filter(e => e.type === 'echoSuppressed' && e.reason === 'playback-turn-without-confirmed-interruption');
   assert.deepEqual(suppressed.map(e => [e.turnId, e.atMs]), [], 'his turn is not suppressed at its close');
+  assert.equal(count(r, 'ackSegments'), 1, 'the ack segment is counted as an ack, not as a reply');
+  assert.equal(count(r, 'segments'), 0, 'no reply segment: responseStarted stays false');
   const second = finals(r).filter(e => e.turnId !== 'apple-u1' && e.provisional !== true);
   assert.equal(second.length, 1, `his continuation reaches a final: ${JSON.stringify(finals(r).map(e => [e.turnId, e.atMs, e.provisional]))}`);
   assert.equal(second[0].text, 'and also tomorrow');

@@ -10,11 +10,13 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import * as Adapter from '../../src/utils/tai/appleSpeechAdapter';
-import { createAppleSpeechAdapter, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, CONTINUATION_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiAssistantTurnV1, TaiUserTurnV1 } from '../../src/utils/tai/sessionProtocol';
-import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { repeatsTail, withoutFirstWords } from '../../src/utils/tai/floor/finishRule';
+import type { TaiSessionEvent } from '../../src/utils/tai/sessionProtocol';
+import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 // The constants the builder adds (read through a namespace object: today they are undefined, which is the failure).
 const NS: Record<string, unknown> = Adapter;
@@ -57,12 +59,14 @@ const speakReply: Behave = (_t, ctx) => { ctx.onText?.(REPLY); return REPLY; };
 let behave: Behave = speakReply;
 const responder: TaiResponder = { source: 'fixture', label: 'scripted', streaming: true, async respond(text, ctx) { asked.push(text); ctxs.push(ctx); return behave(text, ctx, asked.length); } };
 let skew = 0;
+const records: Array<Record<string, unknown>> = [];
+const events: TaiSessionEvent[] = [];
 const sleep = (ms: number) => new Promise(r => realSetTimeout(r, ms));
 const until = async (f: () => boolean, label: string, ms = 3000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await sleep(5); } };
 const timing = (closedOn: 'final' | 'provisional' | 'settled') => ({ closedOn, partialTurnDelayMs: 2200, finalTurnDelayMs: 1400, appliedRevision: 1, pending: false });
 async function session() {
-  commands.length = 0; asked.length = 0; ctxs.length = 0; playing.clear(); skew = 0; behave = speakReply; guardShort = false;
-  const c = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge, responder, now: () => Date.now() + skew, recordDecision: () => undefined, speechTimeoutMs: 3000 }) } });
+  commands.length = 0; asked.length = 0; ctxs.length = 0; records.length = 0; events.length = 0; playing.clear(); skew = 0; behave = speakReply; guardShort = false;
+  const c = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge, responder, now: () => Date.now() + skew, recordDecision: d => records.push(d), speechTimeoutMs: 3000 }) }, observe: e => events.push(e) });
   await c.start('apple-local'); await sleep(10);
   return c;
 }
@@ -229,6 +233,165 @@ await provesAsync({ ...C, id: 'v6884.a.p4_a_turn_settled_by_locai_voice_is_settl
   push(finalEv('apple-u1', FRAG1, { settledBy: 'final' }));
   await until(() => asked.length === 1, 'asked on the settling final');
   assert.equal((ctxs[0] as { turnSettled?: boolean }).turnSettled, true, 'a provisional close LocAI Voice settled: settled');
+  await c.stop();
+});
+
+
+/* ── v6.8.8.4 Gate A additions: ports of the v6.8.8.3 G3 promises (that file is retired: the page's 1,400 ms cap and JOIN_AFTER_CAP_MS are gone),
+      and the builder's later rules (a hold read from the merged route, the re-reported tail, overlapping audio, a 'next-turn' settle) ── */
+const HER_OPENING = 'sure I can look into that for you and tell you what';
+/** LocAI Voice heard speech over her playback: held partials, then it drops the turn (echoSuppressed). */
+function heldThenSuppressed(id: string, words: string) {
+  const w = words.split(' ');
+  push({ type: 'partial', turnId: id, text: w[0], held: true });
+  push({ type: 'partial', turnId: id, text: words, held: true });
+  push({ type: 'echoSuppressed', turnId: id, reason: 'playback-turn-without-confirmed-interruption' });
+}
+const joinedRecords = () => records.filter(r => r.kind === 'joined-continuation');
+
+await provesAsync({ ...C, id: 'v6884.a.g3port_words_heard_over_her_reply_join_the_turn_and_are_answered_once', sourceRef: 'appleSpeechAdapter.ts echoSuppressed → joinToAnswered(suppressed) → interruptReply + restartAfterRevision; user.joined; record joined-continuation (ported from v6883.g3 a_continuation_heard_over_her_reply_joins_the_capped_turn)' }, async () => {
+  const c = await session();
+  push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
+  push(finalEv('apple-u1', FRAG1));
+  await until(() => replies(c)[0]?.delivery === 'playing', 'her reply is audible');
+  skew += 800;
+  heldThenSuppressed('apple-u2', 'we could move the weekly meeting');
+  await until(() => asked.length === 2, 'the joined sentence is answered', 4000);
+  assert.deepEqual(asked, [FRAG1, `${FRAG1} we could move the weekly meeting`], 'answered once more, with the whole sentence');
+  await sleep(100);
+  assert.equal(users(c).length, 1, 'no second turn of his'); assert.equal(users(c)[0].id, 'apple-u1');
+  assert.equal(users(c)[0].text, `${FRAG1} we could move the weekly meeting`);
+  assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, 'joined');
+  assert.ok(commands.some(x => x.cmd === 'interrupt'), 'her first reply was interrupted');
+  assert.equal(commands.filter(x => x.cmd === 'speak').length, 2, 'exactly one further reply started');
+  const j = joinedRecords(); assert.equal(j.length, 1); assert.equal(j[0].turnId, 'apple-u1'); assert.equal(j[0].from, 'apple-u2'); assert.equal(j[0].how, 'suppressed');
+  assert.ok(!JSON.stringify(j[0]).includes('weekly'), 'the record is numbers and codes, not words');
+  await c.stop();
+});
+
+await provesAsync({ ...C, id: 'v6884.a.g3port_her_opening_words_heard_back_are_never_joined', sourceRef: 'appleSpeechAdapter.ts joinToAnswered: judgeHer drop → not joined (ported from v6883.g3 her_opening_words_heard_back_are_still_dropped)' }, async () => {
+  const c = await session();
+  push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
+  push(finalEv('apple-u1', FRAG1));
+  await until(() => replies(c)[0]?.delivery === 'playing', 'her reply is audible');
+  const before = commands.length;
+  skew += 800;
+  heldThenSuppressed('apple-u2', HER_OPENING);   // her echo after her reply started
+  await sleep(1000);
+  assert.deepEqual(asked, [FRAG1], 'no restart'); assert.equal(users(c).length, 1); assert.equal(users(c)[0].text, FRAG1, 'his turn is unchanged');
+  const after = commands.slice(before).map(x => String(x.cmd));
+  assert.ok(!after.includes('interrupt') && !after.includes('speak'), `nothing interrupted or spoken: ${after.join(',')}`);
+  assert.equal(joinedRecords().length, 0); assert.ok(!events.some(e => e.type === 'user.joined'));
+  await c.stop();
+});
+
+await provesAsync({ ...C, id: 'v6884.a.g3port_a_new_final_before_her_reply_sounds_joins_and_leaves_no_stray_partial', sourceRef: 'appleSpeechAdapter.ts onFinal → joinToAnswered(new-turn): user.joined withdraws the later turn (ported from v6883.g3 before_audible_* and a_before_audible_join_leaves_no_stray_partial_turn)' }, async () => {
+  const c = await session();
+  behave = async (_t, ctx) => { await sleep(600); ctx.onText?.(REPLY); return REPLY; };   // her reply is still being worked out
+  push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
+  push(finalEv('apple-u1', FRAG1));
+  await until(() => asked.length === 1, 'asked');
+  push({ type: 'partial', turnId: 'apple-u2', text: 'we could' });
+  push(finalEv('apple-u2', 'we could move the weekly meeting'));
+  await until(() => asked.length === 2, 'answered with the joined text', 4000);
+  await sleep(100);
+  assert.equal(asked[1], `${FRAG1} we could move the weekly meeting`);
+  assert.deepEqual(users(c).map(u => [u.id, u.status]), [['apple-u1', 'final']], 'one turn of his; no stray partial');
+  assert.ok(events.some(e => e.type === 'user.joined'));
+  await c.stop();
+});
+
+await provesAsync({ ...C, id: 'v6884.a.g3port_speech_after_the_window_is_not_joined_and_a_turn_joins_once_per_words', sourceRef: 'appleSpeechAdapter.ts continuesTurn: began >= audibleAt + CONTINUATION_MS → a new turn (ported from v6883.g3 speech_after_the_window_is_not_joined)' }, async () => {
+  const c = await session();
+  push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
+  push(finalEv('apple-u1', FRAG1));
+  await until(() => replies(c)[0]?.delivery === 'playing', 'her reply is audible');
+  skew += CONTINUATION_MS + 500;
+  push({ type: 'partial', turnId: 'apple-u2', text: 'we could move' });
+  push(finalEv('apple-u2', 'we could move the weekly meeting'));
+  await until(() => asked.length === 2, 'a new turn is answered');
+  assert.equal(asked[1], 'we could move the weekly meeting'); assert.equal(users(c).length, 2); assert.equal(users(c)[0].text, FRAG1, 'the answered turn is unchanged');
+  assert.ok(!events.some(e => e.type === 'user.joined')); assert.equal(joinedRecords().length, 0);
+  await c.stop();
+});
+
+await provesAsync({ ...C, id: 'v6884.a.p3c_a_hold_read_from_two_route_calls_still_resumes', sourceRef: 'appleSpeechAdapter.ts a hold is read from the reply\'s MERGED route: the real hybrid brain sends request hold and answeredBy none in two onRoute calls' }, async () => {
+  const c = await session();
+  behave = (_t, ctx, n) => { if (n === 1) { ctx.onRoute?.({ request: 'hold', tier: 'apple-model' } as never); ctx.onRoute?.({ answeredBy: 'none' } as never); return ''; } ctx.onText?.(REPLY); return REPLY; };
+  const part1 = 'could you add milk to the', part2 = 'shopping list for tomorrow';
+  push({ type: 'partial', turnId: 'apple-u1', text: part1 });
+  push(finalEv('apple-u1', part1));
+  await until(() => asked.length === 1, 'the first part was decided on (a hold)');
+  await sleep(1500);
+  assert.equal(acks().length, 0, 'no acknowledgment for the held turn');
+  push({ type: 'partial', turnId: 'apple-u2', text: part2 });
+  push(finalEv('apple-u2', part2));
+  await until(() => asked.length === 2, 'asked once more', 4000);
+  await sleep(200);
+  assert.deepEqual(asked, [part1, `${part1} ${part2}`]);
+  assert.equal((ctxs[1] as { resumedHold?: boolean }).resumedHold, true);
+  assert.equal(users(c).length, 1); assert.equal(speaks().length, 1, 'only the whole sentence was spoken');
+  await c.stop();
+});
+
+await provesAsync({ ...C, id: 'v6884.a.a3_a_re_reported_tail_is_not_said_twice_when_a_new_turn_joins', sourceRef: 'appleSpeechAdapter.ts joinToAnswered: repeatsTail → withoutFirstWords ("...oh is" + "oh is that..." → no repeat)' }, async () => {
+  const c = await session();
+  const first = 'so I was reading the notes and oh is', next = 'oh is that the final version of the plan';
+  behave = async (_t, ctx) => { await sleep(500); ctx.onText?.(REPLY); return REPLY; };
+  push({ type: 'partial', turnId: 'apple-u1', text: first }); push(finalEv('apple-u1', first));
+  await until(() => asked.length === 1, 'asked');
+  push({ type: 'partial', turnId: 'apple-u2', text: 'oh is that' }); push(finalEv('apple-u2', next));
+  await until(() => asked.length === 2, 'joined', 4000);
+  await sleep(100);
+  assert.equal(asked[1], 'so I was reading the notes and oh is that the final version of the plan', 'the re-reported "oh is" is not repeated');
+  assert.doesNotMatch(users(c)[0].text, /oh is.*oh is/); assert.equal(users(c).length, 1);
+  await c.stop();
+});
+
+/* Pure helpers (floor/finishRule.ts). */
+proves({ ...C, id: 'v6884.a.a3_repeatsTail_and_withoutFirstWords', sourceRef: 'floor/finishRule.ts repeatsTail, withoutFirstWords' }, () => {
+  assert.equal(repeatsTail('so I was reading and oh is', 'oh is that the plan'), 2);
+  assert.equal(repeatsTail('so I was reading and oh is', 'Oh, is that the plan'), 2, 'punctuation and case do not matter');
+  assert.equal(repeatsTail('the garden plan', 'plan for spring'), 1);
+  assert.equal(repeatsTail('the garden plan', 'for spring'), 0);
+  assert.equal(repeatsTail('', 'anything'), 0); assert.equal(repeatsTail('anything', ''), 0);
+  assert.equal(repeatsTail('what is that', 'what is that'), 3, 'the whole of it');
+  assert.equal(repeatsTail('go to the shop', 'to the market'), 0, 'only the tail counts, not the middle');
+  assert.equal(withoutFirstWords('oh is that the plan', 2), 'that the plan');
+  assert.equal(withoutFirstWords('oh is', 2), ''); assert.equal(withoutFirstWords('one two', 0), 'one two'); assert.equal(withoutFirstWords('  one   two  ', 1), 'two');
+});
+
+/** Two turns of his: u1 at audio [0, 3000], then (past the one rule's window) u2 with audio [from, from + 3000]. */
+async function overlapCase(second: string, from: number) {
+  const c = await session();
+  push({ type: 'partial', turnId: 'apple-u1', text: 'so what do you think about the red one' });
+  push({ ...finalEv('apple-u1', 'so what do you think about the red one'), audioMs: [0, 3000] } as HelperEvent);
+  await until(() => replies(c)[0]?.delivery === 'playing', 'her reply is audible');
+  skew += CONTINUATION_MS + 500;
+  push({ type: 'partial', turnId: 'apple-u2', text: second });
+  push({ ...finalEv('apple-u2', second), audioMs: [from, from + 3000] } as HelperEvent);
+  await until(() => asked.length === 2, 'the second turn is answered', 4000);
+  return c;
+}
+await provesAsync({ ...C, id: 'v6884.a.a3_a_new_turn_is_overlapping_audio_only_when_it_also_repeats_the_last_words', sourceRef: 'appleSpeechAdapter.ts onFinal unsure: audio starts inside the previous turn AND repeatsTail > 0 → overlapping-audio' }, async () => {
+  let c = await overlapCase('the red one and the blue one too', 2900);   // audio inside the last turn (cumulative ranges), and its first words repeat that turn's last words
+  assert.equal(users(c)[1].transcriptionReceipt?.voiceTiming?.unsure, 'overlapping-audio', 'inside its audio and repeats its tail');
+  await c.stop();
+  c = await overlapCase('and what about the garden', 2900);   // audio starts inside (cumulative ranges), but the words are new
+  assert.equal(users(c)[1].transcriptionReceipt?.voiceTiming?.unsure, undefined, 'cumulative ranges alone never mark it');
+  await c.stop();
+  c = await overlapCase('the red one and the blue one too', 3500);   // repeats the tail, but its audio starts after the previous turn
+  assert.equal(users(c)[1].transcriptionReceipt?.voiceTiming?.unsure, undefined, 'repeated words alone never mark it');
+  await c.stop();
+});
+
+await provesAsync({ ...C, id: 'v6884.a.a2_a_turn_settled_by_next_turn_is_not_settled', sourceRef: 'appleSpeechAdapter.ts settledBy next-turn → respond with turnSettled false (no host action; no ack before the decision)' }, async () => {
+  const c = await session();
+  push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
+  push(finalEv('apple-u1', FRAG1, { provisional: true }));
+  push(finalEv('apple-u1', FRAG1, { settledBy: 'next-turn' }));
+  await until(() => asked.length === 1, 'asked on the next-turn settle');
+  assert.equal((ctxs[0] as { turnSettled?: boolean }).turnSettled, false, 'settled only because he started another turn: not settled');
   await c.stop();
 });
 

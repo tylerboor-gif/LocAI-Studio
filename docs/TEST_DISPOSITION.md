@@ -749,3 +749,22 @@ PLAN D4: "Recall and the note reach a turn only when they fit its topic … This
 | Test | Was | Now |
 |---|---|---|
 | `tests/live-session/v6874-continuity.ts` (`v6874.d3.thread_within_four_hours_continues_with_restrictions`) | Every turn got the whole note; the first turn record's `noteChars` equalled what was sent. | **Rewritten (D4):** later turns get lines of the same stored note (those that fit the turn; `noteFit` on the route); `noteChars` is the note the conversation started with. |
+
+## v6.8.8.4 Gate A (rule 19): tests pinned to the page's 1,400 ms cap and the words-after-reply split, retired or rewritten (turn-taking)
+
+LocAI Voice now decides when a turn has closed; the page's `PROVISIONAL_SETTLE_CAP_MS`, `JOIN_AFTER_CAP_MS`, `maybeJoinAfterCap` and `plainAnswers`, and the observer's `CAPPED_TURN_SETTLE_MS`, are removed. One rule (`CONTINUATION_MS`) covers words after her reply starts. Every promise TIA still makes is kept in a new file; none is dropped.
+
+| Test | Disposition | Reason and what replaced it |
+|---|---|---|
+| `tests/live-session/v6883-corrective-g3.ts` | **Retired (file deleted)** | Pinned `JOIN_AFTER_CAP_MS`, `PROVISIONAL_SETTLE_CAP_MS`, `CAPPED_TURN_SETTLE_MS`, `browser-cap` and the `joined-after-cap` record, all removed. Replaced by `v6884-turn-taking.ts` (`g3port_*`: a continuation heard over her reply joins and is answered once; her opening words heard back are never joined; a new final before her reply sounds joins and leaves no stray partial; speech past `CONTINUATION_MS` is a new turn) and `v6884-turn-memory.ts` (memory learns the whole sentence after `SPOKEN_TURN_SETTLE_MS`, never the fragment). |
+| `tests/live-session/v6882-gate-c.ts` `v6882.c6.the_provisional_settle_cap_is_1400_ms` | **Retired (one case; file kept)** | Asserted the removed constant. LocAI Voice's 1,400 ms settle is `v6884-turn-native.ts` `tt5`; the page waits for it in `v6884-turn-taking.ts` `p1_a_provisional_close_waits_for_locai_voices_settling_final`. |
+| `tests/live-session/v688-gate-a-turn-taking.ts` (`v688.a7.a_reopened_turn_is_not_answered_half_way`) | **Rewritten** | The bound for a helper that goes silent is now `HELPER_SILENT_GUARD_MS` (settledBy `helper-silent`). The echo and genuine-answer cases run with her scripted reply audible past `CONTINUATION_MS` so they stay about echo, not the join; `v688.close.the_first_turns_settle_wait_is_named` keeps its provisional-settle record. |
+| `tests/live-session/v6853-speech-turn-integrity.ts` | **Rewritten** | `provisional_turns_settle_by_final_silence_or_helper_guard` (guard replaces the browser cap); the late revision with nothing heard is now `joined` (was `restarted`); `kept-look-in-progress` unchanged; her scripted reply is audible past `CONTINUATION_MS` in the repeat cases; the cancelled-request case asks the joined sentence. |
+| `tests/live-session/v6874-floor.ts` | **Rewritten** | `v688.u2…`: a first reply of any kind joins inside `CONTINUATION_MS`, a later barge-in is a new turn with `continues` always set; `v6882.r6…` joins at 500 ms; the complete-request record case waits past `CONTINUATION_MS` before the next turn. |
+| `tests/live-session/tai-voice-bargein.ts`, `tests/support/voice-bargein/scenarios.swift` | **Rewritten** | K1 is one turn reopened with the whole sentence (`v6874.k1.words_after_answered_turn_reopen_the_same_turn`); U3 settles by LocAI Voice ("silence" or "window"); the U3 control "words beyond the closed turn" now reopens the same turn. |
+| `tests/live-session/tai-voice-yield.ts` | **Kept** | Its K1 row passes against the rewritten scenario, no edit. |
+| `tests/live-session/v6884-host-waits.ts` | **New** | P4: waiting and save on an unsettled turn are a hold; deeper and qwen are ignored; a resumed hold is recorded on the route. Always-on: no. Change-impact. |
+| `tests/live-session/v6884-turn-taking.ts` | **New** | P1, P2, P3, P5, the ported G3 promises, the re-reported tail, overlapping audio, `next-turn` settle. Change-impact. |
+| `tests/live-session/v6884-turn-memory.ts` | **New** | `user.joined` reducer; `SPOKEN_TURN_SETTLE_MS`; unsure turns not learned. Change-impact. |
+| `tests/live-session/v6884-turn-native.ts` | **New** | LocAI Voice's turn engine TT1 to TT6 (Swift simulation; in `REQUIRES_SWIFT_TESTS`). Change-impact. |
+| `scripts/turn-trial.test.mjs` | **New** | The Smart Turn trial: pure functions, on/off, installer with a fake fetch, the Swift recorder (skipped without swiftc). Change-impact (script test, `node --test`). |

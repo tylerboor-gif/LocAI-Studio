@@ -356,9 +356,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6883-corrective-g1.tsx',     // v6.8.8.3 corrective G1 mounted: on every TIA stage page her settings are portaled into the right rail host, never an in-stage settings column (at 1,440 and 1,100 px)
   'tests/mounted-ui/v6883-corrective-g2.tsx',     // v6.8.8.3 corrective G2 mounted: Activity strip, chips, days and inspector; the scan is not Uncertain; Conversations five + Show all; Abilities cards and Asks first; Memory tabs and habits; session usage by brain; SettingRow beside
   'tests/mounted-ui/v6883-corrective-g2b.tsx',    // v6.8.8.3 corrective G2b mounted: the Companion rail in Ty's order with no fold, every brain card shown, Qwen's pills only with Qwen, the hybrid card's parameters and Local/Deep brain radiogroups, Working on is only running work, the minutes Settings pill and popover, DetailPill (mount on demand, Escape returns focus)
-  'tests/live-session/v6883-corrective-g3.ts',    // v6.8.8.3 corrective G3: a turn the browser's bound closed stays joinable (suppressed and before-audible joins, her words still dropped, 4 s window, once), memory learns the joined final
   'tests/live-session/v6883-corrective-g4.ts',    // v6.8.8.3 corrective G4: request and continues_topic leave the routing decision for the turn's facts call (schemas, lessons, deep seat, hold, continues_topic only with an exchange, failed facts, parallel), the unknown-intent keyword fallback (intentFrom)
   'tests/live-session/v6883-gate-f.ts',    // v6.8.8.3 Gate F: the playbook change's announcement (practice sentence, replay as the Why, the watchdog's wording)
+  'tests/live-session/v6884-turn-taking.ts',       // v6.8.8.4 Gate A page: LocAI Voice decides the close (HELPER_SILENT_GUARD_MS only guards a silent helper), one rule for words after her reply starts (CONTINUATION_MS: joined or a new turn that continues), a hold keeps the turn open, an unsettled turn gets no ack and no host action; the ported G3 promises (her echo never joined, suppressed and before-audible joins, once)
+  'tests/live-session/v6884-host-waits.ts',        // v6.8.8.4 Gate A P4: waiting and save on an unsettled turn are a hold, deeper and qwen are ignored, a resumed hold is recorded on the route
+  'tests/live-session/v6884-turn-memory.ts',       // v6.8.8.4 Gate A: user.joined leaves the session, memory waits SPOKEN_TURN_SETTLE_MS, learns the whole sentence, never an unsure turn
+  'tests/live-session/v6884-turn-native.ts',       // v6.8.8.4 Gate A native (Swift sim): voiced input defers the close, quiet-mic fallback, the 6 s ceiling, ack is not a reply, a reopened turn carries the whole sentence, LocAI Voice settles a provisional close
   'tests/live-session/v6882-verify-fixes.ts',      // v6.8.8.2 verification fixes R1–R7 (looks with Qwen stopped, Ask TIA, camera reader, offer answers, late join, bridge)
   'tests/live-session/v6882-gate-d-learn.ts',      // v6.8.8.2 Gate D (D4–D7) page side: recall and note fit, lessons in the decision, deep pin, learned-change wording
   'tests/live-session/v6882-gate-e-ask.ts',        // v6.8.8.2 Gate E (E2–E4) ask side: router v6 save, what's waiting opens the popover and says the label, Save this (typed read, governed dispatch, never "Saved" unless it ran), conversation as Markdown
@@ -573,6 +576,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/tai-voice-yield.ts',
   'tests/live-session/v687-hands-rules.ts',
   'tests/live-session/tai-voice-bargein.ts',
+  'tests/live-session/v6884-turn-native.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

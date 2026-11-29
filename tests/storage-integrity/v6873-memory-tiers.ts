@@ -150,7 +150,7 @@ await provesAsync({ ...C, id: 'v6873.d2.noticing_from_the_owners_words_only', so
   assert.deepEqual(candidateTurns(mail), []);
   assert.equal((await noticeSession({ ...session, mode: 'fixture' }, { decide, store: s })).skipped, 'mode');
   // At most five per session.
-  const many = { sessionId: 'tai-s3', mode: 'qwen-text', startedAt: Date.now(), turns: Array.from({ length: 9 }, (_, i) => turn(`k${i}`, `I always keep spare cable number ${i + 1} in drawer ${String.fromCharCode(65 + i)} of the rack.`)) };
+  const many = { sessionId: 'tai-s3', mode: 'qwen-text', startedAt: Date.now(), turns: ['spare cables inside the rack drawers', 'a tuner clipped to the guitar case', 'fresh batteries near the mixing desk', 'my headphones hung beside the window', 'pencils sharpened inside the notebook', 'tea bags tucked behind the speakers', 'spare strings wrapped in the gig bag', 'a metronome beside the old piano', 'cotton gloves with the vinyl records'].map((what, i) => turn(`k${i}`, `I always keep ${what}.`)) };   // v6.8.8.4 B1: near-identical sentences of one session are kept once, so the cap is shown on nine different ones
   const fresh = rig().s;
   const lots = await noticeSession(many, { store: fresh, decide: scripted(said => ({ keep: true, text: `The owner always keeps ${said.slice(14)}`, kind: 'fact', category: 'about-you', subject: said.slice(-22) })) });
   assert.equal(lots.kept.length + lots.reinforced.length, MAX_PER_SESSION);

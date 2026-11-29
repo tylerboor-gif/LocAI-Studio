@@ -73,4 +73,13 @@ await provesAsync({ ...C, id: 'v6884.a.p4_deeper_and_qwen_are_ignored_on_an_unse
   }
 });
 
+await provesAsync({ ...C, id: 'v6884.a.p3_a_resumed_hold_is_recorded_on_the_route', sourceRef: 'hybridBrain.ts context.resumedHold → onRoute resumedHold true' }, async () => {
+  const seen: TaiResponderContext[] = [];
+  const brain = () => hybridWith(async () => decision({}), seen);
+  const resumed = await ask(brain(), 'Could you add milk to the shopping list for tomorrow', { turnSettled: true, resumedHold: true });
+  assert.equal(resumed.route.resumedHold, true, 'the route says these words resumed a hold');
+  const plain = await ask(brain(), 'Could you add milk to the shopping list for tomorrow', { turnSettled: true });
+  assert.equal(plain.route.resumedHold, undefined, 'an ordinary turn does not');
+});
+
 finishEvidenceSuite('v6.8.8.4 Gate A (hybrid brain) — a host action waits for a settled turn');

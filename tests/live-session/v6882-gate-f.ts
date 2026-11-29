@@ -325,16 +325,20 @@ await provesAsync({ ...C, id: 'v6882.f3.a_blank_first_frame_is_taken_again_warme
 });
 
 /* ── F4: the deep brain named as what sat in it ── */
-proves({ ...C, id: 'v6882.f4.the_chip_names_the_deep_brain_and_an_old_record_still_says_qwen', sourceRef: 'sessionProtocol.ts routeChip → deepLabelOf; deepBrainNames.ts' }, () => {
+proves({ ...C, id: 'v6882.f4.the_chip_names_the_deep_brain_and_an_old_record_names_none', sourceRef: 'sessionProtocol.ts routeChip → deepLabelOf; deepBrainNames.ts' }, () => {
   const pcc = routeChip({ answeredBy: 'qwen', tier: 'rules', deepBrain: 'pcc' } as TaiTurnRoute);
   assert.match(pcc, /Private cloud/); assert.doesNotMatch(pcc, /Qwen/);
   const viaApple = routeChip({ answeredBy: 'qwen', tier: 'apple-model', routeMs: 400, deepBrain: 'pcc' } as TaiTurnRoute);
   assert.match(viaApple, /Private cloud/); assert.doesNotMatch(viaApple, /Qwen/);
   assert.match(routeChip({ answeredBy: 'apple-then-qwen', tier: 'apple-model', deepBrain: 'pcc' } as TaiTurnRoute), /Apple declined.*Private cloud/);
   assert.match(routeChip({ answeredBy: 'qwen', tier: 'rules', deepBrain: 'apple' } as TaiTurnRoute), /Apple on device/);
-  assert.match(routeChip({ answeredBy: 'qwen', tier: 'rules' } as TaiTurnRoute), /Qwen/, 'a record from before the private cloud held the seat says Qwen');
+  // v6.8.8.4 B3: a record with no seat recorded (before the private cloud held it, or a turn that ended before the seat reported) names no brain
+  const none = routeChip({ answeredBy: 'qwen', tier: 'rules' } as TaiTurnRoute);
+  assert.match(none, /the deep brain/); assert.doesNotMatch(none, /Qwen|Private cloud|Apple on device/, 'no seat recorded: no brain is named');
   assert.match(routeChip({ answeredBy: 'qwen', tier: 'rules', deepBrain: 'qwen' } as TaiTurnRoute), /Qwen/);
-  assert.equal(deepBrainOf({}), 'qwen'); assert.equal(deepBrainOf({ deepBrain: 'bogus' }, 'pcc'), 'pcc'); assert.equal(deepLabelOf({ deepBrain: 'pcc' }), 'Private cloud');
+  assert.equal(deepBrainOf({}), null, 'nothing recorded: no brain, never a default'); assert.equal(deepBrainOf({ deepBrain: 'bogus' }), null); assert.equal(deepBrainOf(null), null);
+  assert.equal(deepBrainOf({ deepBrain: 'bogus' }, 'pcc'), 'pcc', 'the setting stands in for a turn still deciding'); assert.equal(deepLabelOf({ deepBrain: 'pcc' }), 'Private cloud');
+  assert.equal(deepLabelOf({}), null); assert.equal(deepLabelOf({ deepBrain: 'bogus' }), null); assert.equal(deepLabelOf({ deepBrain: 'qwen' }), 'Qwen');
 });
 proves({ ...C, id: 'v6882.f4.reasons_receipts_and_the_hybrid_name_follow_the_brain', sourceRef: 'deepBrainNames.ts reasonInBrainTerms / deepReceiptRuntime / hybridLabel; sessionProtocol response.route merge; hybridModeName' }, () => {
   assert.equal(reasonInBrainTerms('Qwen answers from them.', { deepBrain: 'pcc' }), "Apple's private cloud answers from them.");

@@ -22,7 +22,12 @@ proves({ claim: undefined as never, id: 'v6883.c.who_answered_one_reply', eviden
   assert.equal(brainOfTurn(reply({ answeredBy: 'apple-then-qwen', deepBrain: 'pcc' })), 'Private cloud');
   assert.equal(brainOfTurn(reply({ answeredBy: 'qwen', deepBrain: 'qwen' })), 'Qwen');
   assert.equal(brainOfTurn(reply({ answeredBy: 'qwen', deepBrain: 'apple' })), 'Apple on device', 'the private cloud\'s fallback is Apple on device');
-  assert.equal(brainOfTurn(reply({ answeredBy: 'qwen' })), 'Qwen', 'a record from before the private cloud held the seat was always Qwen');
+  // v6.8.8.4 B3: no seat recorded names no brain on a hybrid turn (it ended before the seat reported); Qwen only where the turn's source can only be Qwen
+  assert.equal(brainOfTurn(reply({ answeredBy: 'qwen' }, 'apple-intelligence')), null, 'no seat recorded: no brain, never a guess');
+  assert.equal(brainOfTurn(reply({ answeredBy: 'apple-then-qwen' }, 'apple-intelligence')), null);
+  assert.equal(brainOfTurn(reply({ answeredBy: 'qwen' })), null, 'no seat and no source: none');
+  assert.equal(brainOfTurn(reply({ answeredBy: 'qwen' }, 'qwen-local')), 'Qwen', 'a Qwen-only session\'s turn is Qwen');
+  assert.equal(brainOfTurn(reply({ answeredBy: 'qwen', deepBrain: 'pcc' }, 'qwen-local')), 'Private cloud', 'a recorded seat wins over the source');
   // a cloud model counts only when it actually answered
   assert.equal(brainOfTurn(reply({ answeredBy: 'cloud', cloud: { state: 'answered' } })), 'A cloud model');
   assert.equal(brainOfTurn(reply({ answeredBy: 'cloud', cloud: { state: 'declined' } })), null);

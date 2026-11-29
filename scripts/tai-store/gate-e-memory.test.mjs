@@ -23,6 +23,8 @@ function assertPlain(out, { maxKeys = 64 } = {}) {
 }
 
 /* ── the noticer's screen ─────────────────────────────────────────────────────────────────────────────────────── */
+/** distinct first-person statements (v6.8.8.4 B1: near-identical sentences of one session are kept once, so a fixture that wants many kept turns needs different ones) */
+const MANY = ['I collect vintage typewriters from flea markets', 'My cat sleeps on the radiator every evening', 'I brew green tea before breakfast', 'I grow tomatoes on the balcony', 'I cycle across the bridge each morning', 'I repair old radios on weekends', 'I bake sourdough bread on Sundays', 'I paint tiny landscapes with watercolours', 'I volunteer at the community garden', 'I practise yoga before sunrise', 'I knit scarves during winter', 'I swim laps at the pool', 'I photograph churches while travelling', 'I read poetry before bed', 'I teach chess to my nephew', 'I hike the ridge trail monthly', 'I ferment kimchi in glass jars', 'I whittle spoons from birch', 'I stargaze from the rooftop', 'I restore wooden boats'];
 const OK1 = 'I usually drink my tea strong in the morning', OK2 = 'I keep my studio notes in plain text files', OK3 = 'I am learning to play the double bass this year';
 
 test('screenTurns counts every reason a turn of his was left out, and keeps the rest', () => {
@@ -54,7 +56,7 @@ test('a turn that carried a private source, and only his NEXT turn, are left out
   const own = screenTurns(session([user('x1', OK1, { restricted: true }), user('x2', OK2), user('x3', OK3)]));
   assert.deepEqual(own.turns.map(t => t.id), ['x3']); assert.deepEqual(own.dropped, { restricted: 1, afterRestricted: 1 });
   // the old rule dropped every later turn of the session: many turns after one restricted turn are all read now
-  const long = screenTurns(session([tia('a', 'read it', { restricted: true }), user('n1', OK1), ...Array.from({ length: 6 }, (_, i) => user(`m${i}`, `I own ${i + 2} different microphones at home`))]));
+  const long = screenTurns(session([tia('a', 'read it', { restricted: true }), user('n1', OK1), ...MANY.slice(0, 6).map((t, i) => user(`m${i}`, t))]));
   assert.equal(long.turns.length, 6); assert.deepEqual(long.dropped, { afterRestricted: 1 });
   // two private reads in a row: each takes only the turn after it
   const twice = screenTurns(session([tia('a', 'x', { restricted: true }), user('p1', OK1), tia('b', 'y', { restricted: true }), user('p2', OK2), user('p3', OK3)]));
@@ -64,7 +66,7 @@ test('a turn that carried a private source, and only his NEXT turn, are left out
 });
 
 test('only the newest MAX_TURNS_READ are read, and the rest are counted', () => {
-  const turns = Array.from({ length: MAX_TURNS_READ + 3 }, (_, i) => user(`t${i}`, `I own ${i + 2} different guitars at home`));
+  const turns = MANY.slice(0, MAX_TURNS_READ + 3).map((t, i) => user(`t${i}`, t));
   const r = screenTurns(session(turns));
   assert.equal(r.turns.length, MAX_TURNS_READ); assert.equal(r.turns[0].id, 't3'); assert.equal(r.dropped.overLimit, 3);
 });

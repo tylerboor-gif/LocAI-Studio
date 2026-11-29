@@ -3,7 +3,7 @@
 // launcher and the Shortcuts runner are stand-ins. $0, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { pccServeLine, privateCloudTodayLine, notePccShortcutCall, setPccServeTransportForTests, type PccServeStatus } from '../../src/utils/tai/brains/pccServe';
+import { pccServeLine, pccRouteLine, privateCloudTodayLine, notePccShortcutCall, setPccServeTransportForTests, type PccServeStatus } from '../../src/utils/tai/brains/pccServe';
 import { runCloudLane, resetCloudLaneReadinessForTests, CloudLaneError } from '../../src/utils/tai/brains/cloudLane';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { ShortcutRunError, LANE_SHORTCUTS, type ShortcutRunResult } from '../../src/utils/tai/senses/shortcuts';
@@ -29,6 +29,18 @@ proves({ ...C, id: 'v6882.a.fm_serve_line_for_ready_missing_and_port_clash', sou
   assert.ok(clash.includes('Port 8896 is already in use'), clash);
   assert.ok(!clash.includes('127.0.0.1:8896'), 'a clash is not reported as running');
   assert.ok(/last exit 1/.test(pccServeLine(status({ state: 'failed', reason: 'fm serve failed', lastExit: { at: 1_700_000_000_000, code: 1, signal: null } }))));
+});
+
+proves({ ...C, id: 'v6884.b4.the_start_up_check_line_is_dropped_once_fm_serve_answers', sourceRef: 'brains/pccServe.ts pccRouteLine (v6.8.8.4 B4)' }, () => {
+  const check = (o: Record<string, unknown> = {}) => ({ available: true, via: 'tty', checkedAt: 5, checking: false, tried: [], ...o }) as NonNullable<PccServeStatus['pccCheck']>;
+  const ready = pccRouteLine(status({ state: 'ready', routeLine: 'Apple answers through fm serve.', pccCheck: check() }));
+  assert.equal(ready, 'Apple answers through fm serve.', 'ready: the route line alone'); assert.ok(!/start-up check/.test(ready ?? ''));
+  assert.equal(pccRouteLine(status({ state: 'ready', routeLine: null, pccCheck: check() })), null, 'ready and nothing else to say: no line');
+  for (const state of ['starting', 'failed', 'missing', 'port-clash'] as const) assert.match(pccRouteLine(status({ state, routeLine: 'Route.', pccCheck: check() })) ?? '', /Route\. The start-up check answered\./, `${state}: the check's answer is still news`);
+  assert.doesNotMatch(pccRouteLine(status({ state: 'failed', routeLine: 'Route.', pccCheck: check({ available: false }) })) ?? '', /answered/, 'a check that did not answer says nothing of the kind');
+  // what did not work is still said once fm serve answers
+  assert.match(pccRouteLine(status({ state: 'ready', routeLine: 'Route.', pccCheck: check({ tried: [{ route: 'tty', ok: false, httpStatus: null, code: 'automation-refused' }] }) })) ?? '', /Route\. Tried: LocAI's Terminal: macOS did not allow LocAI to control Terminal\./);
+  assert.match(pccRouteLine(status({ state: 'ready', pccCheck: check({ checking: true }) })) ?? '', /^Checking Apple's private cloud/, 'a check under way is still said');
 });
 
 proves({ ...C, id: 'v6882.a.private_cloud_today_line', sourceRef: 'brains/pccServe.ts privateCloudTodayLine' }, () => {

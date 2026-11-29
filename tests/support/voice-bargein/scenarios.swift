@@ -114,13 +114,15 @@ for withRanges in [true, false] {
 }
 // K1 — v6.8.7.4 corrective round 3, Ty's session tai-mwjxxavm-p1504q: "What is that?" was answered (TAI asked what he
 // meant); the recognizer kept the same recognition going and reported his answer as more words of the answered turn
-// ("what is that the thing on my screen"). The engine reopened the answered turn and LocAI dropped the words. Once TAI's
-// reply to a turn has begun, words that extend it are the next turn, and the answered words in front are not repeated.
+// ("what is that the thing on my screen"). v6.8.8.4 Gate A (N4): a result whose audio starts inside the closed turn's audio is
+// that turn continued, whatever TAI has begun to say: the engine reopens the SAME turn (turnReopened, afterResponse true) and
+// reports one final with the whole sentence (revision >= 1). Never a new turn carrying the old words; the page decides
+// (appleSpeechAdapter.ts, the one rule, CONTINUATION_MS). tests/live-session/v6884-turn-native.ts TT4 asserts the events.
 for withRanges in [true, false] {
     var k = Scenario(id: withRanges ? "K1-words-after-answered-turn-with-audio-ranges" : "K1-words-after-answered-turn",
-                     summary: "Headphones. The owner's question closes and TAI answers; after the answer he says more, and the recognizer reports it with the answered words in front\(withRanges ? " (results carry audio ranges)" : "").",
-                     expectBargeIn: false, expectFinals: 2)
-    k.expectTexts = ["what is that", "the thing on my screen"]
+                     summary: "Headphones. The owner's question closes and TAI answers; after the answer he says more, and the recognizer reports it with the answered words in front\(withRanges ? " (results carry audio ranges)" : ""): one turn, reopened, with the whole sentence.",
+                     expectBargeIn: false, expectFinals: 1)
+    k.expectTexts = ["what is that the thing on my screen"]
     k.owner = [Burst(from: 0, to: 1200, rms: 0.06), Burst(from: 4600, to: 6500, rms: 0.06)]
     k.heard = [Heard(at: 900, text: "what is that", final: false, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 1.1 : nil),
                Heard(at: 1300, text: "what is that", final: true, audioStart: withRanges ? 0.1 : nil, audioEnd: withRanges ? 1.2 : nil),
@@ -523,10 +525,12 @@ for result in [
 
 // v6.8.8 U3 (Ty's Mac, session tai-mwpki6df): the recognizer's final for a turn that closed on provisional words, arriving
 // after TAI's reply began. It starts inside the closed turn's audio, says the same words (plus "?") and ends later.
-// It is that turn re-reported: absorbed, never a second turn. Words beyond the turn's, and a repeat that starts after
-// its audio, are still new turns. Drives the real VoiceTurnEngine; scripted, not acoustic evidence.
+// It is that turn re-reported: absorbed, never a second turn. v6.8.8.4 Gate A: words beyond the turn's whose audio starts
+// inside it reopen that same turn (one turn, the whole sentence; the page decides); only a repeat that starts after its audio
+// is a new turn. The turn is settled by LocAI Voice itself ("silence" or "window"). Drives the real VoiceTurnEngine; scripted,
+// not acoustic evidence.
 struct LateReport { var afterReplyMs: Double; var text: String; var isFinal: Bool; var start: Double; var end: Double }
-func reReportedTurn(_ id: String, said: String, audio: (Double, Double), replyMs: Int, late: [LateReport], expectedResponses: Int, expectAbsorbed: Bool) -> [String: Any] {
+func reReportedTurn(_ id: String, said: String, audio: (Double, Double), replyMs: Int, late: [LateReport], expectedResponses: Int, expectAbsorbed: Bool, expectReopened: Bool = false) -> [String: Any] {
     simClock = 0; simQueue = []; simSeq = 0; simEvents = []
     let engine = EngineTarget()
     var dispatched: [String] = []
@@ -551,18 +555,22 @@ func reReportedTurn(_ id: String, said: String, audio: (Double, Double), replyMs
     simOnEmit = nil
     let first = dispatched.first ?? ""
     let ownerEvents = Set(["partial", "speechStarted", "final", "bargeIn", "echoSuppressed", "turnReopened"])
-    var otherTurnEvents = 0, absorbed = 0, bargeIns = 0, settledByWindow = false
+    var otherTurnEvents = 0, absorbed = 0, bargeIns = 0, settledByVoice = false, reopened = 0, lastFinalText = ""
     for e in simEvents {
         let turn = e.fields["turnId"] as? String ?? ""
         if ownerEvents.contains(e.type) && !turn.isEmpty && turn != first { otherTurnEvents += 1 }
         if e.type == "lateResultAbsorbed" && turn == first { absorbed += 1 }
         if e.type == "bargeIn" { bargeIns += 1 }
-        if e.type == "final", let by = e.fields["settledBy"] as? String, by == "window" { settledByWindow = true }
+        if e.type == "final", let by = e.fields["settledBy"] as? String, by == "silence" || by == "window" { settledByVoice = true }
+        if e.type == "turnReopened" && turn == first { reopened += 1 }
+        if e.type == "final" && turn == first { lastFinalText = e.fields["text"] as? String ?? lastFinalText }
     }
-    let ok = settledByWindow && dispatched.count == expectedResponses
-        && (expectAbsorbed ? (absorbed == late.count && otherTurnEvents == 0 && bargeIns == 0) : (absorbed == 0 && otherTurnEvents > 0))
+    let ok = settledByVoice && dispatched.count == expectedResponses
+        && (expectAbsorbed ? (absorbed == late.count && otherTurnEvents == 0 && bargeIns == 0)
+            : expectReopened ? (absorbed == 0 && otherTurnEvents == 0 && bargeIns == 0 && reopened >= 1 && lastFinalText == late.last!.text)
+            : (absorbed == 0 && otherTurnEvents > 0))
     return ["reReportedScenario": id, "responseDispatches": dispatched.count, "expected": expectedResponses, "turnIds": dispatched, "absorbed": absorbed,
-            "otherTurnEvents": otherTurnEvents, "bargeIns": bargeIns, "settledByWindow": settledByWindow, "expectAbsorbed": expectAbsorbed, "correct": ok]
+            "otherTurnEvents": otherTurnEvents, "bargeIns": bargeIns, "settledByVoice": settledByVoice, "expectAbsorbed": expectAbsorbed, "expectReopened": expectReopened, "reopened": reopened, "lastFinalText": lastFinalText, "correct": ok]
 }
 let u3Said = "Has Apple released a new MacBook this month"
 for result in [
@@ -579,10 +587,10 @@ for result in [
     reReportedTurn("U3-real-repeat-starts-after-the-closed-audio", said: u3Said, audio: (0, 7.791), replyMs: 400,
                    late: [LateReport(afterReplyMs: 3000, text: u3Said + "?", isFinal: true, start: 16.2, end: 19.4)],
                    expectedResponses: 2, expectAbsorbed: false),
-    // More words than the closed turn's, after the reply ended: a new turn (the answered words are dropped from it).
-    reReportedTurn("U3-words-beyond-the-closed-turn-stay-a-new-turn", said: u3Said, audio: (0, 7.791), replyMs: 400,
+    // More words than the closed turn's, whose audio starts inside it: the same turn reopened with the whole sentence (v6.8.8.4 N4).
+    reReportedTurn("U3-words-beyond-the-closed-turn-reopen-the-same-turn", said: u3Said, audio: (0, 7.791), replyMs: 400,
                    late: [LateReport(afterReplyMs: 3000, text: u3Said + " and what does it cost", isFinal: true, start: 2.22, end: 19.4)],
-                   expectedResponses: 2, expectAbsorbed: false)
+                   expectedResponses: 1, expectAbsorbed: false, expectReopened: true)
 ] {
     if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
@@ -617,7 +625,7 @@ func turnTaking(_ id: String, summary: String, endAt: Double, ambient: Float = 0
         for k in ["turnId", "provisional", "settledBy", "revision", "held", "reason", "afterResponse", "final", "chars", "text"] { if let v = e.fields[k] { f[k] = v } }
         return f
     }
-    let logKinds = Set(["close", "settle", "late", "suppressed", "timerFired", "boundary"])
+    let logKinds = Set(["close", "settle", "late", "suppressed", "timerFired", "boundary", "closeWaited"])
     let log = ((engine.e.eventLogSnapshot(afterSeq: 0)["events"] as? [[String: Any]]) ?? []).filter { logKinds.contains(($0["kind"] as? String) ?? "") }
     return ["turnTakingScenario": id, "summary": summary, "lastResultAtMs": Int(results.map { $0.at }.max() ?? 0), "events": events, "log": log, "counters": engine.e.counters]
 }
@@ -638,6 +646,9 @@ let ttSentence1: [TTResult] = [
 let ttRows: [[String: Any]] = [
     turnTaking("TT1-voiced-input-while-results-stall", summary: "Voiced input, 3.7 s without a result, then the rest of the sentence as a final.", endAt: 14_000,
                voice: [ttBurst(1500, 8000)], results: ttSentence1),
+    // TT6 (N1 ceiling): voiced all the way to 13 s with the results stalled after 3.0 s: the close waits, then closes at the 6,000 ms ceiling.
+    turnTaking("TT6-voiced-input-reaches-the-ceiling", summary: "Voiced input that never pauses and a recognizer that stalls: the close waits up to the 6 s ceiling, then closes.", endAt: 16_000,
+               voice: [ttBurst(1500, 13_000)], results: Array(ttSentence1.prefix(3))),
     turnTaking("TT2-quiet-input-keeps-the-timer", summary: "Same results, input never above twice the floor: closes on the timer, says it was the quiet-input fallback.", endAt: 14_000,
                voice: [], results: ttSentence1),
     // TT3 (N3): a turn closes (final at 1.9 s, close 1.4 s later); the page plays her acknowledgment line r1-ack; he says more

@@ -87,6 +87,16 @@ test('the turns CSV carries the new stage times, the reason and the waits', () =
   assert.equal(col('waits'), 'memory-recall:300');
 });
 
+test('v6.8.8.4 B7: the turns CSV carries the routing model\'s own time and the facts call\'s (route.decideMs, route.factsMs); an older record leaves them empty', () => {
+  const tel = store(), withRoute = { ...turn('f1', T - 2000, 'apple', { sound: 2000 }), route: { tier: 'apple-model', intent: 'math', routeMs: 90, decideMs: 61, factsMs: 47 } };
+  tel.putTurns([withRoute, turn('f0', T - 3000, 'apple', { sound: 2000 })]);
+  const [head, ...rows] = tel.exportData('turns', 'csv').trim().split('\n'), cols = head.split(',');
+  assert.ok(cols.includes('route.decideMs') && cols.includes('route.factsMs'));
+  const by = Object.fromEntries(rows.map((r) => [r.split(',')[0], (n) => r.split(',')[cols.indexOf(n)]]));
+  assert.deepEqual([by.f1('route.routeMs'), by.f1('route.decideMs'), by.f1('route.factsMs')], ['90', '61', '47']);
+  assert.deepEqual([by.f0('route.decideMs'), by.f0('route.factsMs')], ['', ''], 'a record from before has no time here: empty, never 0');
+});
+
 test('the check-up export has one line per question with its score and time, and only check-up runs', () => {
   const tel = store();
   tel.putBench({ id: 'r1:web-faithfulness:qwen', kind: 'evaluation', suiteId: 'web-faithfulness', at: T - 1000, runId: 'r1', subject: 'qwen', size: 'quick', engine: 'locai-checker', judge: 'apple-on-device',
