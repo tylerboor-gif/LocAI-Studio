@@ -1,6 +1,6 @@
 Checkpoint 1 — Ty's steps (about 25 minutes, no money; private-cloud calls: about 12)
 
-1. In GitHub Desktop pull the branch `claude/tender-brahmagupta-9an06v`, run `npm install` (package.json changed), restart LocAI (`npm run dev`).
+1. In GitHub Desktop pull the branch `claude/tender-brahmagupta-9an06v` (its tip is the commit to test), run `npm install` (package.json changed), restart LocAI (`npm run dev`).
 
 ```bash
 npm install
@@ -115,12 +115,28 @@ Each was run on the old code and failed for the reason named.
 
 ## Retired tests (rule 19)
 
-Filled from the test owner's report.
-- TODO: list each retired test and what replaced it (K1, R6, G3 `v6883-corrective-g3.ts`, and whichever of `v688-gate-a-turn-taking.ts` and `v6853-speech-turn-integrity.ts` pinned the removed paths).
+From the test owner's report. Full list in `docs/TEST_DISPOSITION.md`.
+- **Deleted:** `tests/live-session/v6883-corrective-g3.ts` (G3's join after the browser's bound). Its promises moved to `v6884-turn-taking.ts` (`g3port_*`): continuation heard over her reply joins and is answered once; her opening words heard back are never joined; a join before she is audible leaves no stray partial; speech past `CONTINUATION_MS` is a new turn. "Memory learns the whole sentence, not the fragment" moved to `v6884-turn-memory.ts`.
+- **One case retired, file kept:** `v6882-gate-c.ts` `v6882.c6.the_provisional_settle_cap_is_1400_ms`. Replaced by native `tt5` and page `p1`.
+- **Rewritten:**
+  - `v688-gate-a-turn-taking.ts`: `v688.a7` now uses `HELPER_SILENT_GUARD_MS` (`settledBy` helper-silent). Echo, short-answer and octopus cases: her scripted reply sounds past `CONTINUATION_MS`. One wait-for-reply added in `v688.close.a_final_without_words_is_never_a_turn`.
+  - `v6853-speech-turn-integrity.ts`: the browser-cap case is now `provisional_turns_settle_by_final_silence_or_helper_guard`; a late revision with nothing heard expects joined (was restarted); the cancelled-request case asks the joined sentence.
+  - `v6874-floor.ts`: `v688.u2` expects a join inside `CONTINUATION_MS`, a new turn with `continues` past it; `v6882.r6` skew 1,500 to 500 ms; `d1_3` waits past `CONTINUATION_MS`.
+  - `tai-voice-bargein.ts` and `scenarios.swift`: K1 is one reopened turn with the whole sentence (renamed `v6874.k1.words_after_answered_turn_reopen_the_same_turn`); U3 settles by silence or window; U3 control renamed (one response, same turn reopened).
+- **Four memory rewrites** (`tai-memory.ts` `v685.m7`, `v688-gate-m-memory.ts`, `v6875-gate-a-ty-and-echo.ts`, `v6873-memory-tiers.ts` `d2`): a spoken turn's lesson now waits `SPOKEN_TURN_SETTLE_MS`; each case shortens the wait. They failed on that wait first and were rewritten after.
+- **New:** `v6884-turn-native.ts` (TT1 to TT6, including the 6 s ceiling), `v6884-turn-taking.ts`, `v6884-host-waits.ts`, `v6884-turn-memory.ts`, `scripts/turn-trial.test.mjs` (9 tests, including the Swift recorder), `scripts/probe/turn-1.test.mjs`.
+- All pass on Linux, the Swift simulations with a Linux toolchain. Typecheck passes.
+
+## Builder notes
+
+- The native rule reopens a turn after her reply only when the result's words carry the turn's (all of them with more, or their tail with more). Continuous capture reports cumulative ranges, so audio position alone cannot tell a continuation from a next question (scenario III).
+- A provisional close settled only by `next-turn` counts as unsettled for host actions.
+- A reply shown as text with no sound counts as heard.
+- Known effect of the one rule: a short answer within 1.5 s of her reply first sounding joins the turn before it. Ty can say if `CONTINUATION_MS` should change.
 
 ## CI
 
-- TODO: the run id and result.
+- Sandbox CI run 46325283682 for bb86c843: in progress (job `sandbox-ci`, at step 8 of 11 when read; no step has failed). https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46325283682. The earlier run for the A1 commit a0f19c28 (46319086053) passed.
 
 ## Questions for Ty
 

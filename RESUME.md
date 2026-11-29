@@ -1,36 +1,31 @@
-# v6.8.8.3 "Home" closed, waiting for Ty's verification (NOT RELEASED · candidate)
+# v6.8.8.4 "Turn" session 1 done, stopped for Checkpoint 1 (NOT RELEASED)
 
-**NOT RELEASED.** Branch `claude/adoring-mccarthy-efele7`, from `main` at `7ada15d6`. Candidate: the branch tip, named by its SHA in the pull request (house rule 14; nothing is pushed after it is named). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.3/CLOSEOUT.md), with Ty's verification list at the top. Authority order: [RESUME_AFTER_G2](docs/build-contract/v6.8.8.3/RESUME_AFTER_G2.md), then [CORRECTIVE](docs/build-contract/v6.8.8.3/CORRECTIVE.md), then [PLAN](docs/build-contract/v6.8.8.3/PLAN.md). Gates: [F](docs/build-contract/v6.8.8.3/GATE_F.md) and [G](docs/build-contract/v6.8.8.3/GATE_G.md).
+Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). State: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md).
 
-**State:**
-- Every gate is built on Linux with tests: 0, A to E, the corrective G1 to G5, and F (practice in sleep). Version 6.8.8.3.
-- Sandbox CI on `b787fdb5` was green (run 46187809294: 8 pass, 1 not run, NEEDS_FULL_XCODE; the quick lane passed 220 of 220 on the last green run).
-- Gate 0 and A to E reports, and v6.8.8.2's folder, are on the archive branch `archive/build-contracts-to-v6.8.8.3` (house rule 16).
-- Ty's earlier receipts: `practice-0` RUNS_UNATTENDED (3 of 3, 20 steps, 2.1 s, 0 site posts) and `route-1` (variant d, 47 of 61, about 1,255 ms). He is not asked to re-run either.
+**Status:**
+- Gate 0 done. Gate A done (A1 pushed alone at `a0f19c28`; A2 to A4 after). Gate B built. All on Linux with tests. [GATE_0](docs/build-contract/v6.8.8.4/GATE_0.md), [GATE_A](docs/build-contract/v6.8.8.4/GATE_A.md), [GATE_B](docs/build-contract/v6.8.8.4/GATE_B.md).
+- Stopped for Checkpoint 1. Ty's steps are at the top of GATE_A.md.
+- Sandbox CI run 46325283682 for bb86c843: in progress (job `sandbox-ci`, at step 8 of 11 when read; no step has failed). https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46325283682. The earlier run for the A1 commit a0f19c28 (46319086053) passed.
+- Not verified on Ty's Mac.
 
 ## Next
 
-1. Ty runs his list (CLOSEOUT, top): probes `memory-1`, `sleep-1`, `pcc-1`, `practice-0`, `practice-1`, then the Companion, Activity, Abilities, Memory, voice and the full check-up.
-2. Ty merges the one PR. No builder merges, and none dispatches the milestone grid.
-3. The next build is v6.8.8.4; CLOSEOUT's "Carried" list is its starting point.
+1. Ty runs Checkpoint 1 and sends the results to the planner.
+2. Session 2 fixes what Checkpoint 1 names, then builds Gate C (the plan's resume message), then stops for Checkpoint 2.
+3. No builder merges; none dispatches the grid.
 
 ## Questions for Ty
 
-1. G4 asks `request` on every turn, through the side facts call, not only on lookup turns. Hold, "what's waiting", save, "think harder" and "ask Qwen" all need it on any turn. **Default: every turn.** If you want it only on lookups, those five stop working.
-
-## Not verified by Ty
-
-Everything except the two receipts above. He looked at G2 on his Mac and said "Much better"; he has not accepted any gate. Nothing here is claimed on his Mac. The milestone grid has not run.
-
-## Known failing
-
-Only the Hub tests in `KNOWN_FAILING` (`v6875-gate8`, `v6821-contained-profile`), for a later Hub build. `scripts/boot-check.mjs` has no test reaching it, so the lane reads UNCOVERED and ESCALATED (CI: not run, not failed).
+1. The turn trial uses a switch on the command line (`npm run turn:trial -- on`), not a toggle in the app. It is a measurement on your Mac only and is off by default. If you want a toggle, I can add one in .5. (Gate A)
+2. A turn answered by the helper guard does not act on "what's waiting" or "save". If LocAI Voice ever stops answering, those two need a second ask. (Gate A)
+3. Should `CONTINUATION_MS` (1.5 s) change? A short answer within 1.5 s of her reply first sounding joins the turn before it. (Gate A)
+4. Please export the 11-29 check-up run's memory skill rows (Check-up > Skills > Export this run) and send them to the planner. They hold the `actual` strings for n1, n2, r4 and r5. No fix was made blind. (Gate B)
+5. Registration of Gate B's three new test files was done by the builder with your approval (11-29), after the permission classifier blocked a subagent's edit. (Gate B)
 
 ## Continue here
 
-- Read `docs/HOUSE_RULES.md`, this file, then in `docs/build-contract/v6.8.8.3/`: `CLOSEOUT.md` and `BUILD_STATE.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
-- `npm ci --ignore-scripts`. Ty pulls in GitHub Desktop; never ask him to check out a commit. Never merge; never dispatch the grid.
-- **Probe commands for Ty are always this form, never a typed SHA:** `npm run probe -- --stage <stage> --sha $(git rev-parse HEAD)`.
-- Testing rule: fix first; between fixes run only touched tests. One push per gate or batch (house rule 17); before it run once typecheck, the touched tests and the quick lane (`npm run test:quick -- --pre-push`). Never run the full selection in the container; the sandbox Mac CI is the full check.
-- Sonnet and Opus split (house rule 18): Sonnet subagents run tests, write test files and paperwork and read CI; the builder writes code and reads back failures.
-- Older reports: v6.8.8.2's folder and .3's superseded gate reports, `archive/build-contracts-to-v6.8.8.3`; earlier ones on `archive/build-contracts-to-v6.8.8.2` and before; same paths.
+- Read `docs/HOUSE_RULES.md`, this file, then `docs/build-contract/v6.8.8.4/PLAN.md` and `BUILD_STATE.md`. Never read `src/utils/hub.ts` whole.
+- Testing rule for this build: before each push, typecheck and the touched tests only; sandbox CI is the full check (the plan wins over TESTING.md's pre-push line).
+- Linux Swift trick: download a Swift 6.1 Linux toolchain into `/opt` to run the barge-in simulator (`LOCAI_SWIFTC`).
+- Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Probe commands use `$(git rev-parse HEAD)`, never a typed SHA.
+- Sonnet and Opus split (rule 18): Sonnet runs tests, writes test files and paperwork, reads CI; the builder writes code.

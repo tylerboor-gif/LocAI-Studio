@@ -40,6 +40,7 @@ The stored run's `actual` strings are on Ty's Mac. The noticer changes read only
 
 **What changed.**
 - **Single-candidate rule** (`practice-run.mjs`): when the page has exactly one valid control of the step's role (and, for a row's button, it is the trip's own row), the host takes it. No model call.
+- **Sleep's proposal prompt now names a single-candidate pick.** It says the page's only such control was taken, instead of "nothing matched".
 - **`RETRY_LIMIT` is removed** (`sleepPractice.mjs`). A host-validated pick is the loop working, not a failure.
 - **Passed means completed.** `passed = r.completed`. A fully renamed site can now pass.
 - A run that passed but needed picks is still offered to the private cloud for one playbook change. The change is kept only if it makes that run cheaper (fewer steps plus picks) and the held-out runs do not get worse.
@@ -72,7 +73,7 @@ The stored run's `actual` strings are on Ty's Mac. The noticer changes read only
 **What changed.** The preview is now the top of the Mini composer's own stack. It is placed with the composer and never from the orb.
 - New: `useFreshPreview` and `MiniPreview` (`TaiMiniConversation.tsx`); `TaiCompanion.tsx` places the stack. It fades 8 s after the last change, and stays while she speaks.
 - Removed: the orb-side `.tai-bubble`, its per-frame placement and its fade code in `TaiDelivery.tsx`. `BUBBLE_W` and `BUBBLE_GAP` became `DRAWER_W` and `DRAWER_GAP`; `miniPlacement` now returns only the pill and the drawer.
-- Tests retired with the orb-side code: TODO (builder fills from the test owner's report).
+- Tests retired with the orb-side code: see "Retired tests" below.
 
 **How Ty sees it.** The preview attached to the Mini composer, not drifting or overlapping (Checkpoint 1, step 8).
 
@@ -89,12 +90,25 @@ The stored run's `actual` strings are on Ty's Mac. The noticer changes read only
 
 ## Retired tests (rule 19)
 
-TODO (builder fills from the test owner's report): the orb-side preview test cases retired in item 5, and any pinned to the old wording, `RETRY_LIMIT`, or the "Qwen" default label.
+From the test owner's report. Full list in `docs/TEST_DISPOSITION.md`.
+- **Orb-side preview:** `v6882.e2.the_bubble_takes_the_side` is now `v6884.b5.the_drawer_takes…`; the bubble block of `v6882.e1` is now "no bubble" plus the preview tests; `v6882.u4.the_bubble_opens…` is now `v6884.b5.the_preview_in_the_composer_stack_opens_the_conversation_and_fades`.
+- **`RETRY_LIMIT`:** the `RETRY_LIMIT` and too-many-retries cases (`sleepPractice.test.mjs`) became picks and no-fewer-picks cases. The twin cases "pick not on the page" and "wrong lot's row button" became decoy controls and the single-pick case. The practice-1 `PICKS_FAIL` twin case became "all four renaming seeds pass, with picks counted".
+- **Old words:** quota words rewritten in `v6883-gate-b.tsx`, `v6882-gate-a.ts`, `v6883-gate-e.ts`, `locai-pcc-service.test.mjs`. The "Qwen" default label rewritten in `v6882-gate-f.ts`, `v6883-gate-c.ts` and `tai-session-evidence.ts` (now expects "r1 · cut off by barge-in"). `factsMs` cases added in `v6883-corrective-g4.ts` and `feels-fast.test.mjs`. Near-duplicate fixtures changed in `gate-e-memory.test.mjs` and `v6873-memory-tiers.ts`.
+- **New:** `v6884-gate-b-truth.ts`, `v6884-gate-b-commands.tsx`, `v6884-gate-b-preview.tsx`, `noticer-unsure.test.mjs`.
+- **Four memory tests** failed first on Gate A's spoken-turn settle wait and were rewritten (see GATE_A.md).
+- All other Gate B files pass. Typecheck and design lint pass. Preflight passes after registration.
+
+## Known limits (tests)
+
+- `runNFailedStep` and `runNFailedPageCode` have no automated test, because the twin never fails a run.
+- Focus returning after a command is picked is not testable in the DOM stand-in.
+- `NEAR_DUPLICATE` at 0.72 treats two sentences that differ only by a number as the same.
 
 ## CI
 
-TODO (read CI on the pushed commit and fill in).
+Sandbox CI run 46325283682 for bb86c843: in progress (job `sandbox-ci`, at step 8 of 11 when read; no step has failed). https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46325283682. The earlier run for the A1 commit a0f19c28 (46319086053) passed.
 
 ## Questions for Ty
 
 1. Please export the 11-29 check-up run's memory skill rows: Check-up > Skills > Export this run. Send them to the planner. They hold the `actual` strings for n1, n2, r4 and r5, so the planner can name the cause. No fix was made blind.
+2. Registration of Gate B's three new test files was done by the builder with your approval (11-29), after the permission classifier blocked a subagent's edit.
