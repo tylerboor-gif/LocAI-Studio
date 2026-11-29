@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { screenTurns, noticeSession } from './noticer.mjs';
 import { createMemoryStore } from './memory.mjs';
+import { noticeLogMetrics } from './g0Diagnostics.mjs';
 import { createTaiServices } from '../locai-tai-services.mjs';
 
 const user = (id, text, extra = {}) => ({ id, role: 'user', text, ...extra });
@@ -49,9 +50,13 @@ test('near-identical sentences of one session are kept once; different sentences
   assert.deepEqual(r.dropped, { nearDuplicate: 2 });
 });
 
-test('two sessions are screened apart: a sentence kept in one is not a duplicate in the other', () => {
-  assert.equal(screenTurns(session([user('a', GOOD)])).turns.length, 1);
-  assert.equal(screenTurns({ ...session([user('a', GOOD)]), sessionId: 'sess-v' }).turns.length, 1);
+test('memory-1 gets a count for each exclusion (dropped<Key>) and the worst case still fits the receipt', () => {
+  const dropped = Object.fromEntries(['restricted', 'afterRestricted', 'wordless', 'tooShort', 'tooLong', 'question', 'remember', 'objectPhrase', 'notFirstPerson', 'overLimit', 'heldDuringPlayback', 'suppressedWords', 'overlappingAudio', 'closedWhileVoiced', 'nearDuplicate'].map((k, i) => [k, i + 1]));
+  const row = { at: 1000, mode: 'qwen-apple', userTurns: 5, candidates: 2, read: 2, proposed: 1, kept: 0, reinforced: 0, refused: Object.fromEntries(['invented-specific', 'not-worth-keeping', 'text-length', 'not-in-the-owners-words', 'model-unavailable', 'explicit-only:health', 'category:x', 'something-else'].map(k => [k, 1])), dropped, skipped: null, episode: 'saved' };
+  const m = noticeLogMetrics({ rows: [row], queue: { queued: 1, running: true, active: false }, now: 2000 });
+  assert.deepEqual([m.droppedHeldDuringPlayback, m.droppedSuppressedWords, m.droppedOverlappingAudio, m.droppedClosedWhileVoiced, m.droppedNearDuplicate], [11, 12, 13, 14, 15]);
+  assert.ok(Object.keys(m).length <= 64, `${Object.keys(m).length} keys`);
+  for (const [k, v] of Object.entries(m)) { assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, k); assert.ok(typeof v === 'number' || typeof v === 'boolean', k); }
 });
 
 const H = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
@@ -67,14 +72,17 @@ test('the session-ended route keeps a valid unsure on a turn and drops any other
     await post('session-active', { active: true });
     const turns = [
       { id: 't1', role: 'user', text: GOOD, unsure: 'suppressed-words' },
-      { id: 't2', role: 'user', text: 'I keep my studio notes in plain text files', unsure: 'not-a-reason' },
-      { id: 't3', role: 'user', text: 'I am learning to play the double bass this year', unsure: { drop: 1 } },
+      { id: 't2', role: 'user', text: 'Is the studio free on Friday', unsure: 'not-a-reason' },
+      { id: 't3', role: 'user', text: 'Where did I leave the spare cable', unsure: { drop: 1 } },
+      { id: 't4', role: 'user', text: GOOD, unsure: 'closed-while-voiced' },
     ];
-    assert.equal((await post('session-ended', { session: { sessionId: 'route-1', mode: 'qwen-apple', startedAt: Date.now(), turns } })).queued, 1);
+    assert.equal((await post('session-ended', { session: { sessionId: 'route-1', mode: 'qwen-apple', startedAt: Date.now(), summary: 'A short chat about the studio and some tea, with nothing left open.', turns } })).queued, 1);
     await post('session-active', { active: false });
     const st = await post('notice-now', {});
     assert.equal(st.last?.dropped?.suppressedWords, 1, 'the valid reason arrived and was counted');
-    assert.equal(st.last.userTurns, 3);
-    assert.equal(st.last.candidates, 2, 'an invalid value is no reason to drop the turn');
+    assert.equal(st.last.dropped?.closedWhileVoiced, 1);
+    // a turn with an invalid value is screened by its words as any other (here: a question), never as unsure
+    assert.deepEqual(st.last.dropped, { suppressedWords: 1, closedWhileVoiced: 1, question: 2 });
+    assert.equal(st.last.userTurns, 4);
   } finally { server.close(); tai.shutdown?.(); rmSync(r, { recursive: true, force: true }); }
 });

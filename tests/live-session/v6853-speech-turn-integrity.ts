@@ -8,7 +8,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { createAppleSpeechAdapter, HELPER_SILENT_GUARD_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, HELPER_SILENT_GUARD_MS, CONTINUATION_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { createQwenResponder, qwenOwnerWords } from '../../src/utils/tai/qwenResponder';   // v6.8.7.4 D2: the owner's words follow LocAI's turn note
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -64,21 +64,21 @@ const bridge: SpeechBridge = {
     if (path === '/tai/speech/command' && b.cmd === 'start') setTimeout(() => push({ type: 'micStarted' }), 1);
     if (path === '/tai/speech/command' && b.cmd === 'speak') {
       spoken.push(String(b.text));
-      setTimeout(() => push({ type: 'ttsStarted', utteranceId: b.utteranceId }), playbackDelay);
+      setTimeout(() => { push({ type: 'ttsStarted', utteranceId: b.utteranceId }); skew += CONTINUATION_MS + 100; }, playbackDelay);   // v6.8.8.4: her scripted reply has been audible past CONTINUATION_MS (the one rule is proved in v6884-turn-taking.ts)
       setTimeout(() => push({ type: 'ttsEnded', utteranceId: b.utteranceId, completed: true, heardText: b.text, heardMs: 5 }), playbackDelay + 2);
     }
     return { ok: true, status: 200, body: { ok: true, running: true } };
   },
   events: async (onEvent, signal) => { push = onEvent; await new Promise<void>(r => signal.addEventListener('abort', () => r(), { once: true })); },
 };
-let playbackDelay = 2;
+let playbackDelay = 2, skew = 0;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const until = async (f: () => boolean, label: string, ms = 4000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await sleep(5); } };
 const timing = (pending = false) => ({ closedOn: 'provisional', partialTurnDelayMs: 1600, finalTurnDelayMs: 900, appliedRevision: 2, pending });
 async function session() {
   resetLookForTests(); __resetDirectLookForTests();
-  grants.length = 0; looks.length = 0; gens.length = 0; spoken.length = 0; busyFor = 0; maxActive = 0; active = 0; genDelay = 5; playbackDelay = 2;
-  const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder: createQwenResponder({ fetchImpl: launcher }), speechTimeoutMs: 3000 }) } });
+  skew = 0; grants.length = 0; looks.length = 0; gens.length = 0; spoken.length = 0; busyFor = 0; maxActive = 0; active = 0; genDelay = 5; playbackDelay = 2;
+  const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder: createQwenResponder({ fetchImpl: launcher }), now: () => Date.now() + skew, speechTimeoutMs: 3000 }) } });
   await c.start('qwen-local'); await sleep(10);
   return c;
 }
@@ -143,11 +143,14 @@ await provesAsync({ claim: undefined as never, id: 'v6853.eb.cancelled_request_d
   await until(() => ok().length === 1, 'first request running');
   busyFor = 2;   // the launcher still owns the cancelled request for a moment after the client lets go
   genDelay = 5;
+  // v6.8.8.4 A3: his words while her reply to the first is still being worked out extend that turn: the first request is
+  // cancelled and the whole sentence is asked once, as the same drained, retried request.
+  const JOINED = 'write me a long story actually, just say hi';
   push({ type: 'final', turnId: 'apple-u2', text: 'actually, just say hi', provisional: false, timing: { ...timing(), closedOn: 'final' } });
-  await until(() => replies(c).some(r => r.delivery === 'heard'), 'the new turn is answered');
+  await until(() => replies(c).some(r => r.delivery === 'heard'), 'the joined sentence is answered');
   assert.equal(maxActive, 1, 'never two Qwen requests at once');
   assert.equal(gens.filter(g => g.status === 409).length, 2, 'two busy refusals while it drained'); assert.equal(ok().length, 2);
-  assert.equal(new Set(gens.filter(g => g.last === 'actually, just say hi').map(g => g.requestId)).size, 1, 'retried as the SAME request, not a new one');
+  assert.equal(new Set(gens.filter(g => g.last === JOINED).map(g => g.requestId)).size, 1, 'retried as the SAME request, not a new one');
   const first = replies(c)[0];
   assert.equal(first.delivery, 'cancelled', 'the cancelled reply is recorded cancelled, never answered'); assert.notEqual(first.generatedText, 'Okay.');
   await c.stop();
@@ -160,7 +163,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.eb.late_revision_after
   await until(() => ok().length === 1, 'reply began'); genDelay = 5;
   push({ type: 'final', turnId: 'apple-u1', text: 'show me the three biggest files in downloads', provisional: false, revision: 1, timing: { ...timing(), closedOn: 'final' } });
   await until(() => replies(c).some(r => r.delivery === 'heard'), 'restarted reply');
-  assert.equal(users(c).length, 1); assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, 'restarted');
+  assert.equal(users(c).length, 1); assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, 'joined', 'v6.8.8.4: the one rule names it joined (it was `restarted`); the reply is stopped and the whole is answered once');
   assert.equal(ok().at(-1)!.last, 'show me the three biggest files in downloads'); assert.equal(maxActive, 1);
   await c.stop();
   // A look already captured for it → keep the reply (no second grant for one request).

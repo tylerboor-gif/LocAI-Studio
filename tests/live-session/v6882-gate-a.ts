@@ -37,14 +37,16 @@ proves({ ...C, id: 'v6882.a.private_cloud_today_line', sourceRef: 'brains/pccSer
   const now = 1_700_000_000_000;
   const plain = privateCloudTodayLine({ usage: usage({ calls: 3, answered: 2, appleState: 'approaching-limit', appleStateAt: now }) }, now);
   assert.ok(plain.includes('3 calls') && plain.includes('2 answered'), plain);
-  assert.ok(plain.includes('approaching the limit'), plain);
+  assert.ok(plain.includes('Apple: running low'), plain);   // v6.8.8.4 B4: the one wording for Apple's state
   assert.ok(!/learned from/.test(plain), 'nothing learned yet: no learned line');
-  assert.ok(/not learned yet/.test(plain));
+  assert.ok(/Apple has not changed its state on any day LocAI has counted/.test(plain), 'no learned limits: a plain sentence says why');
+  assert.ok(!/not learned yet|below the limit|approaching the limit/.test(plain));
   assert.ok(/1 call(?!s)/.test(privateCloudTodayLine({ usage: usage({ calls: 1, answered: 1 }) }, now)));
   assert.ok(/not read yet/.test(privateCloudTodayLine({ usage: usage({ calls: 0 }) }, now)), 'no Apple state yet says so');
   const learned = privateCloudTodayLine({ usage: usage({ calls: 4, answered: 4, appleState: 'below-limit', appleStateAt: now }, { learnedFrom: 2, beforeApproaching: 7, beforeReached: 12 }) }, now);
   assert.ok(learned.includes('about 7 calls before') && learned.includes('about 12 before') && learned.includes('learned from 2 days'), learned);
-  assert.ok(!/not learned yet/.test(learned));
+  assert.ok(!/has not changed its state/.test(learned));
+  assert.ok(learned.includes('Apple: plenty left'), learned);
 });
 
 /* ── the shortcut lane's usage note ── */

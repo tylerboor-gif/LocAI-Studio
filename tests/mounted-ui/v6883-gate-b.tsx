@@ -18,8 +18,8 @@ const q = (level: PccQuota['level'], countToday = 0, basis: PccQuota['basis'] = 
 proves({ claim: undefined as never, id: 'v6883.b.quota_words', evidence: 'production-behavior', sourceRef: 'TiaQuotaChip.tiaQuotaWords' }, () => {
   assert.equal(tiaQuotaWords(null), 'checking…');
   assert.equal(tiaQuotaWords(q('plenty')), 'plenty left');
-  assert.equal(tiaQuotaWords(q('low')), 'approaching the limit');
-  assert.equal(tiaQuotaWords(q('spent')), 'limit reached');
+  assert.equal(tiaQuotaWords(q('low')), 'running low');   // v6.8.8.4 B4: Apple's state has one wording (APPLE_STATE_WORDS)
+  assert.equal(tiaQuotaWords(q('spent')), 'used up');
   // Apple's figure unavailable: LocAI's own count, in words (never a made-up level)
   assert.equal(tiaQuotaWords(q('unknown', 1, 'locai-count')), 'used once today');
   assert.equal(tiaQuotaWords(q('unknown', 3, 'locai-count')), 'used 3 times today');
@@ -36,9 +36,9 @@ await provesAsync({ claim: undefined as never, id: 'v6883.b.chip_shows_the_priva
     assert.ok(chip(), 'the chip is there');
     assert.match(chip().textContent!, /^Private cloud: used 2 times today$/, 'it names the private cloud and what is known');
     assert.doesNotMatch(chip().textContent!, /\$|spend|session/i, 'she costs nothing in money: no dollar figure');
-    // the cloud answers "limit reached": the chip follows without a reload
+    // the cloud answers that its allowance is used up: the chip follows without a reload
     await act(async () => { notePccQuotaError(); }); await settle(120);
-    assert.match(chip().textContent!, /^Private cloud: limit reached$/);
+    assert.match(chip().textContent!, /^Private cloud: used up$/);
     assert.equal(chip().getAttribute('data-tia-quota-chip'), 'spent');
   } finally { await act(async () => root.unmount()); host.remove(); localStorage.clear(); resetPccQuotaForTests(); }
 });

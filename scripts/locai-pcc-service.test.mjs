@@ -89,6 +89,16 @@ test('v6.8.8.3 Gate E2: todayOf splits the day\'s calls into sleep\'s and the li
   assert.deepEqual([todayOf([], now).sleepCalls, todayOf([], now).liveCalls], [0, 0]);
 });
 
+test('v6.8.8.4 B4: todayOf counts check-ups, probes and tests apart; liveCalls is only her conversation', () => {
+  const now = new Date(2026, 10, 29, 15, 0, 0).getTime(), at = (h) => new Date(2026, 10, 29, h, 0, 0).getTime();
+  const rows = [{ at: at(1), ok: true, via: 'serve', purpose: 'sleep' }, { at: at(2), ok: true, via: 'serve', purpose: 'checkup' }, { at: at(3), ok: true, via: 'serve', purpose: 'probe' }, { at: at(4), ok: false, via: 'serve', purpose: 'test' },
+    { at: at(9), ok: true, via: 'serve', purpose: 'turn' }, { at: at(10), ok: true, via: 'shortcut' }, { at: at(11), ok: true, via: 'serve', purpose: 'escalation' }];
+  const t = todayOf(rows, now);
+  assert.deepEqual([t.calls, t.sleepCalls, t.checkCalls, t.liveCalls], [7, 1, 3, 3], 'check-up, probe and test are check calls; turn, escalation and a row with no purpose are conversation');
+  assert.equal(t.sleepCalls + t.checkCalls + t.liveCalls, t.calls, 'every call is in exactly one bucket');
+  const none = todayOf([], now); assert.deepEqual([none.checkCalls, none.liveCalls], [0, 0]);
+});
+
 test('usage log: append keeps only the clean fields; via defaults to serve', () => {
   const dir = tmp('pcc-log-');
   const now = 1_760_000_000_000;

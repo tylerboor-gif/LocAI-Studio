@@ -243,6 +243,7 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_3.complete_request_
   assert.deepEqual(records[0].waits?.find(w => w.name === 'end-of-speech-delay'), { name: 'end-of-speech-delay', ms: 350, phase: 'before-reply' });
   assert.equal(records[0].outcome.cutOff, undefined);
   // Not a complete request: LocAI waits for LocAI Voice, and its close is recorded as the default rule.
+  skew += CONTINUATION_MS + 100;   // v6.8.8.4: her first reply has been audible long enough that this is a new turn, not a continuation
   push({ type: 'partial', turnId: 'apple-u2', text: 'so I was thinking', cumulative: true });
   await sleep(700);
   assert.equal(users(c).find(u => u.id === 'apple-u2')?.status, 'partial', 'no early close');

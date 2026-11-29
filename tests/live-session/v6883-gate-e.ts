@@ -133,12 +133,17 @@ proves({ ...C, id: 'v6883.e6.the_pill_says_a_habit_in_its_own_words', sourceRef:
 proves({ ...C, id: 'v6883.e2.the_private_clouds_day_is_split_into_sleeps_calls_and_the_live_ones', sourceRef: 'pccServe.ts privateCloudTodayLine ← locai-pcc-service.mjs todayOf' }, () => {
   const now = new Date(2026, 10, 28, 15).getTime();
   const usage = (today: Record<string, unknown>) => ({ usage: { today: { calls: 0, answered: 0, viaServe: 0, viaShortcut: 0, appleState: 'below-limit', appleStateAt: now, lastChangedAt: null, resetAt: null, ...today }, learned: { learnedFrom: 0, beforeApproaching: null, beforeReached: null } } }) as unknown as Pick<PccServeStatus, 'usage'>;
+  // v6.8.8.4 B4: three buckets when the launcher sends checkCalls; the two-bucket line is what an older launcher gets.
   const split = privateCloudTodayLine(usage({ calls: 12, answered: 12, sleepCalls: 9, liveCalls: 3 }), now);
-  assert.match(split, /Private cloud today: 12 calls: 3 in conversation, 9 while she slept/);
+  assert.match(split, /Private cloud today: 12 calls: 3 in conversation, 9 while she slept/, 'no checkCalls: no check part');
+  assert.doesNotMatch(split, /check-ups and probes/);
+  assert.match(privateCloudTodayLine(usage({ calls: 12, answered: 12, sleepCalls: 6, checkCalls: 3, liveCalls: 3 }), now), /Private cloud today: 12 calls: 3 in conversation, 3 in check-ups and probes, 6 while she slept/);
+  assert.match(privateCloudTodayLine(usage({ calls: 4, answered: 4, sleepCalls: 0, checkCalls: 4, liveCalls: 0 }), now), /4 calls: 0 in conversation, 4 in check-ups and probes, 0 while she slept/, 'a day of check-ups only is not called conversation');
   assert.match(privateCloudTodayLine(usage({ calls: 1, answered: 1, sleepCalls: 1, liveCalls: 0 }), now), /1 call: 0 in conversation, 1 while she slept/);
   assert.doesNotMatch(privateCloudTodayLine(usage({ calls: 4, answered: 4 }), now), /while she slept/, 'an older launcher sends no split: none is made up');
   assert.doesNotMatch(privateCloudTodayLine(usage({ calls: 0, answered: 0, sleepCalls: 0, liveCalls: 0 }), now), /while she slept/, 'no calls, no split');
   assert.match(privateCloudTodayLine(usage({ calls: 5, answered: 5, sleepCalls: 2 }), now), /3 in conversation, 2 while she slept/, 'live calls are the rest when only the sleep count is sent');
+  assert.match(privateCloudTodayLine(usage({ calls: 7, answered: 7, sleepCalls: 2, checkCalls: 3 }), now), /2 in conversation, 3 in check-ups and probes, 2 while she slept/, 'live calls are what is left after sleep and check-ups');
   assert.equal(PCC_CALLS_PER_NIGHT, 40, 'sleep\'s budget is 40 calls in 24 hours');
 });
 
