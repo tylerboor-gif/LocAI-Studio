@@ -8,7 +8,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { createAppleSpeechAdapter, PROVISIONAL_SETTLE_CAP_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, HELPER_SILENT_GUARD_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { createQwenResponder, qwenOwnerWords } from '../../src/utils/tai/qwenResponder';   // v6.8.7.4 D2: the owner's words follow LocAI's turn note
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -105,7 +105,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.eb.owner_session_one_u
   await c.stop();
 });
 
-await provesAsync({ claim: undefined as never, id: 'v6853.eb.provisional_turns_settle_by_final_window_or_browser_cap', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.onFinal settledBy + PROVISIONAL_SETTLE_CAP_MS' }, async () => {
+await provesAsync({ claim: undefined as never, id: 'v6853.eb.provisional_turns_settle_by_final_silence_or_helper_guard', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.onFinal settledBy + HELPER_SILENT_GUARD_MS (LocAI Voice settles by final, silence or window; the page guards a silent helper)' }, async () => {
   let c = await session();
   push({ type: 'final', turnId: 'apple-u1', text: 'what is twelve times twelve', provisional: true, timing: timing() });
   await sleep(30); assert.equal(gens.length, 0);
@@ -113,15 +113,15 @@ await provesAsync({ claim: undefined as never, id: 'v6853.eb.provisional_turns_s
   await until(() => ok().length === 1, 'settled by the recognizer final → one reply');
   assert.equal(users(c).length, 1); assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.settledBy, 'final');
   await c.stop();
-  // A helper that never settles: the browser's own bound replies once, with what it has.
+  // A helper that never settles: LocAI Voice's own settle ('silence') is the rule; a helper that stops answering altogether gets the page's guard, once, with what it has.
   c = await session();
   const realSetTimeout = globalThis.setTimeout;
-  (globalThis as { setTimeout: unknown }).setTimeout = ((fn: () => void, ms?: number) => realSetTimeout(fn, ms === PROVISIONAL_SETTLE_CAP_MS ? 20 : ms)) as typeof setTimeout;
+  (globalThis as { setTimeout: unknown }).setTimeout = ((fn: () => void, ms?: number) => realSetTimeout(fn, ms === HELPER_SILENT_GUARD_MS ? 20 : ms)) as typeof setTimeout;
   try {
     push({ type: 'final', turnId: 'apple-u7', text: 'tell me a joke', provisional: true, timing: timing() });
-    await until(() => ok().length === 1, 'browser cap');
+    await until(() => ok().length === 1, 'helper guard');
   } finally { globalThis.setTimeout = realSetTimeout; }
-  assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.settledBy, 'browser-cap'); assert.equal(ok()[0].last, 'tell me a joke');
+  assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.settledBy, 'helper-silent'); assert.equal(ok()[0].last, 'tell me a joke');
   await c.stop();
 });
 

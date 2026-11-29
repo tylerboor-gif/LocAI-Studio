@@ -30,7 +30,7 @@ import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, 
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
-import { MiniConversation, useMiniConversation } from './TaiMiniConversation';
+import { MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
 import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
@@ -316,8 +316,13 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     setHeldHeight(box?.offsetHeight ?? 0); setWhisper(true);
   }, [host]);
   const closeWhisper = useCallback(() => { setWhisper(false); setMiniConversationOpen(false); requestAnimationFrame(() => summonRef.current?.focus({ preventScroll: true })); }, []);
-  /* v6.8.8.2 U4: the bubble asks for the composer; the conversation grows out of it (MiniConversation, inside it). */
+  /* v6.8.8.2 U4: the preview asks for the composer; the conversation grows out of it (MiniConversation, inside it). */
   const convoOpen = useMiniConversation();
+  // v6.8.8.4 Gate B (5): the transcript preview is the top of the composer's own stack, placed with it (never from the orb).
+  const previewAction: ReactNode = hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state) ? `Simulation · ${hands.state}` : doing ?? null;
+  const preview = useFreshPreview(conversation?.session, previewAction);
+  const previewOpen = canWhisper && !whisperOpen && !convoOpen && !!preview;
+  const stackOpen = whisperOpen || previewOpen;
   useEffect(() => {
     if (!canWhisper) return;
     const open = () => openWhisper();
@@ -331,7 +336,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     return () => window.removeEventListener('keydown', onKey);
   }, [canWhisper, whisper, openWhisper, closeWhisper]);
   useLayoutEffect(() => {
-    if (!whisperOpen) return;
+    if (!stackOpen) return;
     const place = () => {
       const dock = dockRef.current?.closest<HTMLElement>('.tai-dock'), pop = whisperRef.current;
       if (!dock || !pop) return;
@@ -362,7 +367,7 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
     };
     if (routeKey !== placedRoute.current) { placedRoute.current = routeKey; if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(settle); else settle(); }
     return () => { ro?.disconnect(); window.removeEventListener('resize', place); if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf); };
-  }, [whisperOpen, routeKey, dockEl]);
+  }, [stackOpen, routeKey, dockEl]);
 
   // Placing the Mini moves the composer without resizing it, which ResizeObserver cannot see: tell the Surface Field's void
   // (surface/useSurfaceVoid SURFACE_LAYOUT_EVENT) so the deformation follows the opening, not where it was first mounted.
@@ -838,8 +843,14 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
               {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
             </div>
           )}
-          {/* v6.8.8.2 E2 (Ty, 11-25): her action line (a simulation, a job, a lookup) is in Mini TIA's bubble now (TaiDelivery),
-              not floating text of its own under the orb. */}
+          {previewOpen && preview && (
+            <div ref={whisperRef} className="tai-whisper is-preview" data-tai-whisper data-tai-mini-stack="preview"
+              style={whisperPos ? { left: whisperPos.left, top: whisperPos.top, width: whisperPos.width } : { opacity: 0, pointerEvents: 'none' }}>
+              <MiniPreview lines={preview} onOpen={() => { setMiniConversationOpen(true); openWhisper(); }} />
+            </div>
+          )}
+          {/* v6.8.8.4 Gate B (5): her action line (a simulation, a job, a lookup) is in the composer stack's preview, placed
+              with the composer, not floating text of its own under the orb. */}
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>

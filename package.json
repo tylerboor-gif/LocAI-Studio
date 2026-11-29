@@ -14,6 +14,8 @@
     "dev:sandbox": "node scripts/with-app-env.mjs vite --host 0.0.0.0 --port 8080 --strictPort",
     "check:version": "node scripts/check-version.mjs",
     "sharp:setup": "node scripts/sharp-setup.mjs",
+    "turn:setup": "node scripts/turn-setup.mjs",
+    "turn:trial": "node scripts/turn-trial.mjs",
     "lint": "eslint src",
     "build": "node scripts/check-design-rules.mjs && node scripts/build-local.mjs",
     "preview": "node scripts/with-app-env.mjs vite preview",

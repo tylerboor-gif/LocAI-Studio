@@ -4,7 +4,7 @@
 // No microphone, recognizer, voice or Mac is claimed: real timings on the Mac are the probe kit's.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { LATE_JOIN_MS, createAppleSpeechAdapter, EARLY_START_STABLE_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { LATE_JOIN_MS, CONTINUATION_MS, createAppleSpeechAdapter, EARLY_START_STABLE_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { submitTypedTurn } from '../../src/utils/tai/typedTurn';
 import { createTurnRecorder } from '../../src/utils/tai/telemetry/turnRecorder';
@@ -582,14 +582,22 @@ await provesAsync({ claim: undefined as never, id: 'v688.u2.words_after_reply_be
   assert.equal(continued[0], null);
   const u = users(c); assert.equal(u[0].text, 'Have you heard anything about'); assert.equal(u[1].text, 'GPT 6.2 that came out this week', 'the transcript shows what was said, once');
   await c.stop();
-  // LocAI itself acted on the first words (a Hub job started, an object named, a look): judging the joined sentence
-  // could do it twice, so the later words stay a turn of their own, as before.
+  // v6.8.8.4 A3 (one rule): whatever her first reply was (a Hub job started, an object named, a look, a tool), more words
+  // while her reply has been audible less than CONTINUATION_MS extend the turn (joined: the whole sentence, once); after it
+  // they are a new turn that says what it continues, like every other barge-in split.
   for (const acted of [{ answeredBy: 'none', tier: 'rules', intent: 'hub' }, { answeredBy: 'qwen', tier: 'rules', intent: 'look' }, { answeredBy: 'apple', tools: [{ capability: 'sense.calendar.read', outcome: 'ok' }] }]) {
     c = await session(); speakMs = 400; routeAs = acted;
     final('Make me a web page'); await until(() => replies(c)[0]?.delivery === 'playing', 'answering');
-    skew += 200;   // inside the late-final window: still its own turn, because LocAI acted on the first words
+    skew += 200;   // inside CONTINUATION_MS: the same turn
+    final('Make me a web page with a countdown'); await until(() => asked.length === 2, 'the whole sentence is answered');
+    assert.equal(asked[1], 'Make me a web page with a countdown', `${JSON.stringify(acted)}: joined, answered once with the whole sentence`);
+    assert.equal(users(c).length, 1); assert.equal(continued[1], null);
+    await c.stop();
+    c = await session(); speakMs = 400; routeAs = acted;
+    final('Make me a web page'); await until(() => replies(c)[0]?.delivery === 'playing', 'answering');
+    skew += CONTINUATION_MS + 200;   // her reply has been audible long enough: a barge-in
     final('Make me a web page with a countdown'); await until(() => asked.length === 2, 'the later words are answered');
-    assert.equal(asked[1], 'with a countdown'); assert.equal(continued[1], null, `${JSON.stringify(acted)}: not joined`);
+    assert.equal(asked[1], 'with a countdown'); assert.deepEqual(continued[1], { turnId: 'apple-u1', joined: 'Make me a web page with a countdown' }, `${JSON.stringify(acted)}: a new turn that says what it continues`);
     await c.stop();
   }
 });
@@ -602,7 +610,7 @@ await provesAsync({ claim: undefined as never, id: 'v6882.r6.a_continuation_insi
   const final = (text: string) => push({ type: 'final', turnId: 'apple-u1', text, provisional: false, timing: { closedOn: 'final', partialTurnDelayMs: 2200, finalTurnDelayMs: 2200 } });
   final('Second option typh');
   await until(() => replies(c)[0]?.delivery === 'playing', 'TAI is answering the half');
-  skew += 1500;
+  skew += 500;   // inside CONTINUATION_MS
   final('Second option typhphone camera');
   await until(() => asked.length === 2, 'the whole is answered');
   assert.equal(asked[1], 'Second option typhphone camera', 'one turn, the whole sentence');

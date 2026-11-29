@@ -36,6 +36,14 @@ final class VoiceTurnEngine {
         var lateFinalWindowMs: Double = 4000    // new: how long a turn closed on a provisional result can absorb its final
         var partialCloseMs = 1600               // unchanged
         var finalCloseMs = 900                  // unchanged
+        /* v6.8.8.4 A2 (Ty's sessions tai-mx2bqb69 and tai-mx2bw3w7: both first sentences closed while he was still
+           speaking; the recognizer gave no new words for about 3.7 s while the audio was voiced throughout). A turn closes
+           on recognizer inactivity AND quiet input: while the input is still voiced the close waits, re-checking, at most
+           this long; a quiet microphone (no buffer of the turn above the voiced level) keeps the timer alone. */
+        var voicedCloseCeilingMs: Double = 6000
+        /// v6.8.8.4 A2: a turn closed on provisional words is settled here after this much quiet input (it was the page's
+        /// own 1,400 ms bound; LocAI Voice alone decides when a turn has closed). Re-checked while voiced, up to lateFinalWindowMs.
+        var provisionalSettleMs: Double = 1400
         var echoReferenceMaxChars = 8000        // the policy reads at most its last 1,024 words
         // v6.8.5 Gate D (owner loop C re-check: 0 of 70 decisions energy-qualified, headphones). Speech is not a
         // continuous tone: a single quieter ~85 ms buffer between syllables reset the 200 ms hold, and the fixed 0.02
@@ -66,6 +74,8 @@ final class VoiceTurnEngine {
     var stopSpeech: (String) -> Bool = { _ in false }
     /// Bounded scalar trace (no words), opt-in, same event as v6.8.3.
     var trace: (_ reason: String, _ playback: Bool, _ recognized: Bool, _ count: Int, _ echo: Bool, _ energyAge: Double?, _ emitted: Bool) -> Void = { _, _, _, _, _, _, _ in }
+    /// v6.8.8.4 A4: told of each turn LocAI Voice closes and sends (its id and the close time), for the Smart Turn trial.
+    var onClose: ((String, Double) -> Void)?
     var bargeEnabled = true
 
     // ── v6.8.5.2 Gate D: conversational interruption (local LocAI Voice only) ────────────────────────────
@@ -251,6 +261,7 @@ final class VoiceTurnEngine {
     }
     func tuningState() -> [String: Any] {
         var out: [String: Any] = ["effective": VoiceTurnEngine.values(of: tuning), "revision": tuningRevision, "appliedRevision": appliedRevision,
+                                  "fixed": ["lateFinalWindowMs": Int(tuning.lateFinalWindowMs), "provisionalSettleMs": Int(tuning.provisionalSettleMs), "voicedCloseCeilingMs": Int(tuning.voicedCloseCeilingMs)],
                                   "defaults": VoiceTurnEngine.values(of: Tuning()),
                                   "spec": VoiceTurnEngine.parameters.map { ["key": $0.key, "min": $0.min, "max": $0.max, "default": $0.defaultValue, "integer": $0.integer] },
                                   "basis": "LocAI Voice turn engine values in use; scalars only"]
@@ -268,6 +279,16 @@ final class VoiceTurnEngine {
     private var episodeComplete = false           // the browser said no more sentences follow
     private var bargedReplyId: String?            // later sentences of an interrupted reply are refused
     private var graceTimer: VoiceTimer?
+    /// v6.8.8.4 A2: her acknowledgment line sounding now (its text, for her words heard back), or when it last ended.
+    private var ackSegmentId: String?
+    private var ackText = ""
+    private var ackEndedAt: Double?
+    /// Her acknowledgment line is sounding (or just ended): not playback that holds his speech, but its words are hers.
+    func ackSounding(at t: Double) -> Bool {
+        if ackSegmentId != nil { return true }
+        if let ended = ackEndedAt { return t - ended <= tuning.segmentGapGraceMs }
+        return false
+    }
 
     /// Whether the owner speaking now would be talking over TAI.
     func playbackActive(at t: Double) -> Bool {
@@ -291,6 +312,16 @@ final class VoiceTurnEngine {
             return false
         }
         note("segmentStart", ["replyId": reply, "ack": VoiceTurnEngine.isAck(utteranceId), "final": final])
+        /* v6.8.8.4 A2 (Ty's 11-29 sessions: partialsHeldDuringPlayback 16 while her "one moment" line played). Her
+           acknowledgment is not a reply: it does not mark the turn answered and it does not open the playback window
+           that holds his speech, so his continuing sentence stays his turn. Its words heard back are still hers. */
+        if VoiceTurnEngine.isAck(utteranceId) {
+            ackSegmentId = utteranceId
+            ackText = text
+            ackEndedAt = nil
+            bump("ackSegments")
+            return true
+        }
         // Once a response starts, newly extending capture audio can belong to the next request.
         // Keep this boundary through a late same-audio revision of the answered turn.
         lastClosed?.responseStarted = true
@@ -310,6 +341,12 @@ final class VoiceTurnEngine {
 
     /// The sentence finished (completed) or was stopped.
     func segmentEnded(utteranceId: String, completed: Bool) {
+        if ackSegmentId == utteranceId {
+            ackSegmentId = nil
+            ackEndedAt = now()
+            note("segmentEnd", ["completed": completed, "ack": true])
+            return
+        }
         guard segmentId == utteranceId else { return }
         note("segmentEnd", ["completed": completed, "ack": VoiceTurnEngine.isAck(utteranceId)])
         segmentId = nil
@@ -401,8 +438,10 @@ final class VoiceTurnEngine {
         // then never counted as the owner's level and the threshold stayed at 0.02 (round 3: no owner level, 87/87 well
         // under the threshold). It still RISES only in quiet outside speech and playback, slowly.
         if rms < noiseFloor { noiseFloor = max(0.0005, noiseFloor + (rms - noiseFloor) * perBuffer(tuning.floorFall, durationMs)) }
+        // v6.8.8.4 A2: while her acknowledgment sounds, the microphone hears her: nothing of it is his voice or his level.
+        if ackSounding(at: t) && !playbackActive(at: t) { noteLevel(rms, at: t, voiced: false); return }
         let voicedNow = playbackActive(at: t) ? rms > currentThreshold() : rms > noiseFloor * 2
-        if voicedNow { lastVoicedAt = t }
+        if voicedNow { lastVoicedAt = t; turnVoicedBuffers += 1 }
         noteLevel(rms, at: t, voiced: voicedNow)
         guard playbackActive(at: t), let episode = episodeId else {
             loudSince = nil
@@ -586,12 +625,30 @@ final class VoiceTurnEngine {
     /// Checkpoint A: this turn's first words arrived while TAI was speaking (so they were spoken over him). A late or
     /// revised result for a request made before the reply began never carries a recognition-led interruption.
     private var turnBeganInPlayback = false
+    /// v6.8.8.4 A2: this turn was reopened over its own audio (his sentence continuing): not speech over her to hold.
+    private var turnContinues = false
+    /// v6.8.8.4 A2: buffers of this turn at the voiced level (0 = a quiet microphone: the close keeps the timer alone).
+    private var turnVoicedBuffers = 0
 
     private func cumulative() -> String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
+    /// v6.8.8.4 A2: how many of `heard`'s first words repeat the last words of `before` (the recognizer re-reporting the
+    /// tail of audio it already gave, in front of what is new). 0 when none do.
+    static func leadingOverlap(_ heard: [String], _ before: [String]) -> Int {
+        var k = min(heard.count, before.count)
+        while k > 0 { if Array(heard.prefix(k)) == Array(before.suffix(k)) { return k }; k -= 1 }
+        return 0
+    }
 
     /// v6.8.7.4 round 3 (K1, Ty's session tai-mwjxxavm-p1504q): the words of a turn TAI already answered that the recognizer
     /// still repeats at the start of its results. They are not part of the new turn; only what follows them is.
     private var carriedPrefix: [String] = []
+    /// `text` without its first `n` words (as `words` counts them; punctuation-only tokens are skipped).
+    private func withoutLeadingWords(_ text: String, _ n: Int) -> String {
+        let tokens = text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var left = n, i = 0
+        while i < tokens.count, left > 0 { left -= words(tokens[i]).count; i += 1 }
+        return i < tokens.count ? tokens[i...].joined(separator: " ") : ""
+    }
     private func withoutCarried(_ text: String) -> String {
         guard !carriedPrefix.isEmpty else { return text }
         let tokens = text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
@@ -630,6 +687,7 @@ final class VoiceTurnEngine {
         turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = ""; turnEpisodeId = nil; turnAudioEnd = nil
         turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false; turnBeganInPlayback = false
         carriedPrefix = []
+        turnContinues = false; turnVoicedBuffers = 0; closeFallback = nil; closeWaitSince = nil
     }
 
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
@@ -640,13 +698,28 @@ final class VoiceTurnEngine {
         let text = withoutCarried(text)
         if finalized.isEmpty && volatile.isEmpty && !turnHeard && turnRevision == 0 { turnBeganInPlayback = playbackActive(at: t) }
         lastResultAt = t
-        if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
+        if isFinal {
+            /* v6.8.8.4 A2: with the close waiting while he is still voiced, a final that re-reports this turn's own audio
+               can arrive while the turn is open. One that covers it from its start replaces it; one that starts inside
+               it loses the words it repeats. Before, it was appended ("…files show me the three biggest files…"). */
+            var add = text
+            if !finalized.isEmpty, let s = audioStart, let tEnd = turnAudioEnd, s < tEnd - 0.05 {
+                if let tStart = turnAudioStart, s <= tStart + 0.05 { finalized = "" }
+                else {
+                    let w = words(text), k = VoiceTurnEngine.leadingOverlap(w, words(finalized))
+                    if k > 0 { add = withoutLeadingWords(text, k) }
+                }
+            }
+            finalized = [finalized, add].filter { !$0.isEmpty }.joined(separator: " "); volatile = ""
+        } else { volatile = text }
         if let end = audioEnd { turnAudioEnd = max(turnAudioEnd ?? end, end) }
         if let start = audioStart { turnAudioStart = min(turnAudioStart ?? start, start) }
         let heard = cumulative()
         guard !heard.isEmpty else { return }
-        if playbackActive(at: t) { turnDuringPlayback = true; turnPlaybackText = episodeText; turnEpisodeId = episodeId }
-        let echo = turnDuringPlayback && !isStopCommand(heard) && looksLikeEcho(heard, spoken: turnPlaybackText)
+        // v6.8.8.4 A2: a turn reopened over its own audio is his sentence continuing, never speech over her to hold back.
+        if playbackActive(at: t) && !turnContinues { turnDuringPlayback = true; turnPlaybackText = episodeText; turnEpisodeId = episodeId }
+        let ackEcho = ackSounding(at: t) && !isStopCommand(heard) && looksLikeEcho(heard, spoken: ackText)
+        let echo = ackEcho || (turnDuringPlayback && !isStopCommand(heard) && looksLikeEcho(heard, spoken: turnPlaybackText))
         maybeBargeIn(text: heard, echo: echo)
         if echo {
             bump("echoSuppressed")
@@ -668,12 +741,35 @@ final class VoiceTurnEngine {
     /// The close timer: recognizer inactivity. Each result re-arms it.
     private func armCloseTimer(_ delayMs: Int, on: String) {
         turnTimer?.cancel()
+        closeWaitSince = nil
         note("timerArmed", ["turnId": turnId, "ms": delayMs, "on": on])
-        turnTimer = schedule(delayMs) { [weak self] in
-            guard let self else { return }
-            self.note("timerFired", ["turnId": self.turnId, "voiced": self.inputVoiced(at: self.now())])
-            self.closeTurn()
+        turnTimer = schedule(delayMs) { [weak self] in self?.closeWhenQuiet() }
+    }
+    /// How often a close (or a settle) waiting on voiced input looks again.
+    static let voicedRecheckMs = 200
+    private var closeWaitSince: Double?
+    private var closeFallback: String?
+    /// v6.8.8.4 A2: the recognizer has been quiet for Ty's delay. The turn closes now unless the input is still voiced, in
+    /// which case it waits (re-checking) up to `voicedCloseCeilingMs`. A turn whose input never rose to the voiced level
+    /// (a quiet microphone) closes on the timer alone, as before.
+    private func closeWhenQuiet() {
+        let t = now(), voiced = inputVoiced(at: t)
+        if closeWaitSince == nil { note("timerFired", ["turnId": turnId, "voiced": voiced]) }
+        if turnVoicedBuffers == 0 {
+            closeFallback = "quiet-input"
+            bump("close.quietInputFallback")
+        } else if voiced {
+            if closeWaitSince == nil { closeWaitSince = t; bump("close.deferredVoiced") }
+            if let since = closeWaitSince, t - since < tuning.voicedCloseCeilingMs {
+                turnTimer = schedule(VoiceTurnEngine.voicedRecheckMs) { [weak self] in self?.closeWhenQuiet() }
+                return
+            }
+            closeFallback = "voiced-ceiling"
+            bump("close.voicedCeiling")
         }
+        if let since = closeWaitSince { note("closeWaited", ["turnId": turnId, "ms": Int(t - since)]) }
+        closeWaitSince = nil
+        closeTurn()
     }
 
     /// A result that re-reports the audio of the last closed turn: identical words are absorbed (and settle a turn that
@@ -685,21 +781,29 @@ final class VoiceTurnEngine {
         let heard = words(text), closedWords = words(closed.text)
         let sameWords = !heard.isEmpty && (heard == closedWords || (isFinal && looksLikeEcho(text, spoken: closed.text) && heard.count >= closedWords.count - 1))
         let extends = heard.count > closedWords.count && Array(heard.prefix(closedWords.count)) == closedWords
+        let tail = VoiceTurnEngine.leadingOverlap(heard, closedWords)
+        let carries = extends || (tail > 0 && heard.count > tail)
         let sameAudio: Bool
         if let start = audioStart, let end = closed.audioEnd {
-            // A cumulative range may start inside old audio while containing a genuinely new question.
-            // Only a response boundary makes extension decisive: an unanswered paused request may still grow.
+            /* v6.8.8.4 A2 (Ty's tai-mx2bw3w7: "…Oh is Oh is thati…"). A result whose audio starts inside the closed turn's
+               audio is that turn, whether or not her reply has begun: before, once she had started, more of it became a
+               new turn carrying the old audio's tail. It reopens under its own id; whether her reply stops and the whole
+               sentence is answered, or his words become a turn of their own, is the page's one rule (CONTINUATION_MS). */
+            // Before her reply began, the start alone says so (an unanswered paused request may still grow). After it, a
+            // range that runs on past the closed audio is that turn only while its words carry the turn's own: all of them
+            // with more after (K1), or their tail with more after (the re-reported tail): continuous capture reports
+            // cumulative ranges, so a distinct next question also "starts inside" the old audio (III), and a repeat of
+            // the same words over new audio is a genuine repeat.
             let newAudioAfterResponse = closed.responseStarted && audioEnd.map { $0 > end + 0.05 } == true
-            // v6.8.8 U3 (Ty's session tai-mwpki6df): a turn closed on provisional words is still owed its final. A result
-            // that starts inside its audio with its words is that turn re-reported, whatever its end: before, the later
-            // end made it a second turn that cancelled the reply. More words stay a new turn (carriedPrefix, below).
             let reReported = closed.awaitingFinal && sameWords
-            sameAudio = (!newAudioAfterResponse || reReported) && t - closed.at <= closedAudioMemoryMs && start < end - 0.05
+            sameAudio = t - closed.at <= closedAudioMemoryMs && start < end - 0.05 && (!newAudioAfterResponse || reReported || carries)
         } else {
             // Without audio ranges: within the window, a final with the same words, or the same words followed by more.
             // Provisional words that only repeat the turn mean the owner is speaking again.
             // K1: once TAI's reply to the closed turn has begun, more words are the owner's next turn, not a revision.
-            sameAudio = t - closed.at <= tuning.lateFinalWindowMs && ((isFinal && sameWords) || (extends && !closed.responseStarted))
+            // v6.8.8.4 A2: once her reply has begun, the same: more words of the turn are that turn continued; the page's
+            // one rule decides whether they join it or become a turn of their own (before, K1 made them a new turn here).
+            sameAudio = t - closed.at <= tuning.lateFinalWindowMs && ((isFinal && sameWords) || extends)
         }
         guard sameAudio else {
             // K1: a new turn that the recognizer still reports with the answered words in front: those words are dropped.
@@ -719,15 +823,31 @@ final class VoiceTurnEngine {
         settleTimer?.cancel(); settleTimer = nil
         bump("turnsReopened")
         note("late", ["turnId": closed.turnId, "outcome": "reopened", "chars": text.count, "final": isFinal, "afterResponse": closed.responseStarted])
-        emit("turnReopened", ["turnId": closed.turnId, "chars": text.count, "final": isFinal, "audioRanges": audioStart != nil])
-        turnId = closed.turnId; turnRevision = closed.revision + 1; turnHeard = true
+        emit("turnReopened", ["turnId": closed.turnId, "chars": text.count, "final": isFinal, "audioRanges": audioStart != nil, "afterResponse": closed.responseStarted])
+        turnId = closed.turnId; turnRevision = closed.revision + 1; turnHeard = true; turnContinues = true
         turnResponseStarted = closed.responseStarted
         // A result covering the turn from its start replaces all of it; otherwise it replaces the provisional tail only.
         let fromStart = audioStart.map { s in closed.audioStart.map { s <= $0 + 0.05 } ?? true } ?? true
         finalized = fromStart ? "" : closed.finalizedPart
+        // v6.8.8.4 A2: a result that starts with the turn's last words re-reports them: they are not said twice.
+        if !fromStart && !extends && tail > 0 { finalized = closed.text; carriedPrefix = Array(heard.prefix(tail)) }
         turnAudioStart = closed.audioStart; turnAudioEnd = closed.audioEnd
         lastClosed = nil
         return false   // the caller assembles it into the reopened turn
+    }
+
+    /// v6.8.8.4 A2: a turn closed on provisional words is settled after `provisionalSettleMs` of quiet input ("silence");
+    /// while the input is voiced (he is still talking, the recognizer has not caught up) it waits, up to lateFinalWindowMs
+    /// from the close ("window"). A quiet microphone is never voiced, so it settles after provisionalSettleMs.
+    private func settleWhenQuiet(_ id: String, closedAt: Double) {
+        guard lastClosed?.turnId == id, finalized.isEmpty, volatile.isEmpty, !turnHeard else { return }
+        let t = now()
+        if t - closedAt >= tuning.lateFinalWindowMs { settleClosed("window"); return }
+        if inputVoiced(at: t) {
+            settleTimer = schedule(VoiceTurnEngine.voicedRecheckMs) { [weak self] in self?.settleWhenQuiet(id, closedAt: closedAt) }
+            return
+        }
+        settleClosed("silence")
     }
 
     /// The browser replies to a turn once it is settled. A turn closed on provisional words is settled by the
@@ -744,7 +864,8 @@ final class VoiceTurnEngine {
     /// The calibration a decision actually used (effective values and whether a newer proposal is still pending).
     func timingFacts(closedOn: String) -> [String: Any] {
         ["closedOn": closedOn, "partialTurnDelayMs": tuning.partialCloseMs, "finalTurnDelayMs": tuning.finalCloseMs,
-         "appliedRevision": appliedRevision, "pending": pendingTuning != nil]
+         "appliedRevision": appliedRevision, "pending": pendingTuning != nil,
+         "lateFinalWindowMs": Int(tuning.lateFinalWindowMs), "provisionalSettleMs": Int(tuning.provisionalSettleMs)]
     }
 
     func closeTurn() {
@@ -771,9 +892,14 @@ final class VoiceTurnEngine {
         var fields: [String: Any] = ["turnId": turnId, "text": text, "provisional": provisional, "revision": turnRevision,
                                      "timing": timingFacts(closedOn: provisional ? "provisional" : "final")]
         if let s = turnAudioStart, let e = turnAudioEnd { fields["audioMs"] = [Int(s * 1000), Int(e * 1000)] }
+        let voicedAtClose = inputVoiced(at: now())
+        if voicedAtClose { fields["closedWhileVoiced"] = true }   // v6.8.8.4 B1: memory does not learn from such a turn
         emit("final", fields)
-        note("close", ["turnId": turnId, "provisional": provisional, "revision": turnRevision, "chars": text.count,
-                       "audioStartMs": msOf(turnAudioStart), "audioEndMs": msOf(turnAudioEnd), "voiced": inputVoiced(at: now())])
+        var closeNote: [String: Any] = ["turnId": turnId, "provisional": provisional, "revision": turnRevision, "chars": text.count,
+                                        "audioStartMs": msOf(turnAudioStart), "audioEndMs": msOf(turnAudioEnd), "voiced": voicedAtClose]
+        if let f = closeFallback { closeNote["fallback"] = f }
+        note("close", closeNote)
+        onClose?(turnId, now())
         bump(turnRevision > 0 ? "revisedFinals" : "finals")
         if provisional { bump("provisionalCloses") }
         if turnLevelN > 0 && turnRevision == 0 { bump("owner.levelMilli.\(levelBucket(turnLevelSum / Float(turnLevelN)))") }   // the owner's speaking level, per turn
@@ -781,11 +907,8 @@ final class VoiceTurnEngine {
         if let previous = lastClosed, previous.turnId != turnId { lastClosed = previous; settleClosed("next-turn") }
         lastClosed = ClosedTurn(turnId: turnId, text: text, finalizedPart: finalized, at: now(), audioStart: turnAudioStart, audioEnd: turnAudioEnd, provisional: provisional, revision: turnRevision, responseStarted: turnResponseStarted, awaitingFinal: provisional)
         if provisional {
-            let id = turnId
-            settleTimer = schedule(Int(tuning.lateFinalWindowMs)) { [weak self] in
-                guard let self, self.lastClosed?.turnId == id, self.finalized.isEmpty, self.volatile.isEmpty, !self.turnHeard else { return }
-                self.settleClosed("window")
-            }
+            let id = turnId, closedAt = now()
+            settleTimer = schedule(Int(tuning.provisionalSettleMs)) { [weak self] in self?.settleWhenQuiet(id, closedAt: closedAt) }
         }
         newTurn()
     }

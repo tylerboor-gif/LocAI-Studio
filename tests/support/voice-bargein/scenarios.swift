@@ -586,3 +586,102 @@ for result in [
 ] {
     if let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
+
+// v6.8.8.4 Gate A (turn-taking, TT1-TT5). Ty's two sessions as shapes, with neutral sentences of similar length (house rule 1:
+// none of his words). Each scenario drives the real VoiceTurnEngine (tuned as on Ty's Mac: partialTurnDelayMs 2200,
+// finalTurnDelayMs 1400) with scripted microphone levels and recognizer results, and prints one row: the emitted events
+// (with times), the counters and the engine's own event log. tests/live-session/v6884-turn-native.ts asserts them.
+// Scripted, not acoustic evidence.
+struct TTVoice { let from: Double; let to: Double; let rms: Float }
+struct TTResult { let at: Double; let text: String; let final: Bool; let start: Double; let end: Double }
+func turnTaking(_ id: String, summary: String, endAt: Double, ambient: Float = 0.003, voice: [TTVoice], results: [TTResult] = [], script: (EngineTarget) -> Void = { _ in }) -> [String: Any] {
+    simClock = 0; simQueue = []; simSeq = 0; simEvents = []
+    let engine = EngineTarget()
+    precondition(engine.e.proposeTuning(["partialTurnDelayMs": 2200, "finalTurnDelayMs": 1400]).isEmpty)
+    var t = 0.0
+    while t <= endAt {
+        let at = t
+        simAt(at, SimWork {
+            var level = ambient
+            for v in voice where at >= v.from && at < v.to { level = max(level, v.rms) }
+            engine.e.energy(level, durationMs: 85.33)
+        })
+        t += 85.33
+    }
+    for r in results { simAt(r.at, SimWork { engine.e.result(text: r.text, isFinal: r.final, audioStart: r.start, audioEnd: r.end) }) }
+    script(engine)
+    simRun(until: endAt)
+    let keep = Set(["partial", "final", "turnReopened", "echoSuppressed", "bargeIn", "speechStarted", "lateResultAbsorbed"])
+    let events = simEvents.filter { keep.contains($0.type) }.map { e -> [String: Any] in
+        var f: [String: Any] = ["type": e.type, "atMs": Int(e.at)]
+        for k in ["turnId", "provisional", "settledBy", "revision", "held", "reason", "afterResponse", "final", "chars", "text"] { if let v = e.fields[k] { f[k] = v } }
+        return f
+    }
+    let logKinds = Set(["close", "settle", "late", "suppressed", "timerFired", "boundary"])
+    let log = ((engine.e.eventLogSnapshot(afterSeq: 0)["events"] as? [[String: Any]]) ?? []).filter { logKinds.contains(($0["kind"] as? String) ?? "") }
+    return ["turnTakingScenario": id, "summary": summary, "lastResultAtMs": Int(results.map { $0.at }.max() ?? 0), "events": events, "log": log, "counters": engine.e.counters]
+}
+func ttBurst(_ from: Double, _ to: Double, _ rms: Float = 0.03) -> TTVoice { TTVoice(from: from, to: to, rms: rms) }
+let ttWhole1 = "so I was wondering if we could move the weekly planning meeting to thursday so everyone can go."   // 95 characters
+let ttFirst1 = "so I was wondering if"                                                                          // 21 characters
+let ttSentence1: [TTResult] = [
+    // Ty's first sentence: 21 characters of partials, then 3.7 s with no result while he kept talking, then the rest.
+    TTResult(at: 2000, text: "so I", final: false, start: 1.5, end: 2.0),
+    TTResult(at: 2600, text: "so I was wondering", final: false, start: 1.5, end: 2.6),
+    TTResult(at: 3000, text: ttFirst1, final: false, start: 1.5, end: 3.0),
+    TTResult(at: 6700, text: "so I was wondering if we could move the weekly planning", final: false, start: 1.5, end: 6.7),
+    TTResult(at: 7300, text: "so I was wondering if we could move the weekly planning meeting to thursday so everyone", final: false, start: 1.5, end: 7.3),
+    TTResult(at: 7800, text: ttWhole1, final: true, start: 1.5, end: 7.8),
+]
+// TT1 (N1): voiced all the time (a quiet lead-in teaches the floor), no result for 3,700 ms, audio stays voiced; stops at 8.0 s.
+// TT2 (N2): the same results, input never above twice the floor: the close stays on the timer.
+let ttRows: [[String: Any]] = [
+    turnTaking("TT1-voiced-input-while-results-stall", summary: "Voiced input, 3.7 s without a result, then the rest of the sentence as a final.", endAt: 14_000,
+               voice: [ttBurst(1500, 8000)], results: ttSentence1),
+    turnTaking("TT2-quiet-input-keeps-the-timer", summary: "Same results, input never above twice the floor: closes on the timer, says it was the quiet-input fallback.", endAt: 14_000,
+               voice: [], results: ttSentence1),
+    // TT3 (N3): a turn closes (final at 1.9 s, close 1.4 s later); the page plays her acknowledgment line r1-ack; he says more
+    // while it sounds (a quiet continuation: below the barge-in threshold, three words, so no recognition-led interruption).
+    turnTaking("TT3-his-continuation-over-her-acknowledgment", summary: "Continuation spoken over the ack line r1-ack is his turn: not held, not suppressed.", endAt: 9000,
+               voice: [ttBurst(500, 1800), ttBurst(3700, 4500, 0.012)],
+               results: [TTResult(at: 900, text: "could you add", final: false, start: 0.5, end: 0.9),
+                         TTResult(at: 1900, text: "could you add milk to the list", final: true, start: 0.5, end: 1.8),
+                         TTResult(at: 4000, text: "and also tomorrow", final: false, start: 3.7, end: 4.0),
+                         TTResult(at: 4600, text: "and also tomorrow", final: true, start: 3.7, end: 4.5)],
+               script: { e in
+                   simAt(3400, SimWork { _ = e.e.segmentStarted(utteranceId: "r1-ack", replyId: "r1", text: "One moment, let me think about that.", final: false) })
+                   simAt(4900, SimWork { e.e.segmentEnded(utteranceId: "r1-ack", completed: true) })
+               }),
+    // TT3b: the words heard during the ack ARE the ack line (echo of her own line): dropped, never a turn.
+    turnTaking("TT3b-her-acknowledgment-heard-back-is-echo", summary: "The recognizer hears the ack line itself: dropped as echo.", endAt: 9000,
+               voice: [ttBurst(500, 1800)],
+               results: [TTResult(at: 900, text: "could you add", final: false, start: 0.5, end: 0.9),
+                         TTResult(at: 1900, text: "could you add milk to the list", final: true, start: 0.5, end: 1.8),
+                         TTResult(at: 4000, text: "one moment let me think", final: false, start: 3.7, end: 4.0),
+                         TTResult(at: 4600, text: "one moment let me think about that", final: true, start: 3.7, end: 4.6)],
+               script: { e in
+                   simAt(3400, SimWork { _ = e.e.segmentStarted(utteranceId: "r1-ack", replyId: "r1", text: "One moment, let me think about that.", final: false) })
+                   simAt(4900, SimWork { e.e.segmentEnded(utteranceId: "r1-ack", completed: true) })
+               }),
+    // TT4 (N4, Ty's second session shape: 66 of 137 characters): a turn closed on provisional words, her real reply starts and
+    // LocAI sends `answered`; then results whose audio starts at the closed turn's start and extends further, with more words.
+    turnTaking("TT4-reopen-after-her-reply-started", summary: "Closed turn answered; a later result from the same audio start carries the whole sentence: same turn id, revised.", endAt: 16_000,
+               voice: [ttBurst(500, 2000), ttBurst(4500, 6500, 0.012)],
+               results: [TTResult(at: 2000, text: "when you get a moment could you look over the draft for the garden", final: false, start: 0.5, end: 2.0),
+                         TTResult(at: 5000, text: "when you get a moment could you look over the draft for the garden plan and tell me if the budget part", final: false, start: 0.5, end: 4.8),
+                         TTResult(at: 6600, text: "when you get a moment could you look over the draft for the garden plan and tell me if the budget part still makes sense for next spring.", final: true, start: 0.5, end: 6.4)],
+               script: { e in
+                   simAt(4300, SimWork {
+                       _ = e.e.segmentStarted(utteranceId: "r1-s1", replyId: "r1", text: "Sure, I can take a look at the garden plan for you.", final: false)
+                       e.e.turnBoundary(turnId: "apple-u1", why: "answered")
+                   })
+                   simAt(12_000, SimWork { e.e.segmentEnded(utteranceId: "r1-s1", completed: true); e.e.replyEnded(replyId: "r1") })
+               }),
+    // TT5 (N5): a provisional close, then quiet input and no final: LocAI Voice settles it after 1,400 ms (settledBy silence).
+    turnTaking("TT5-provisional-close-settles-on-silence", summary: "Provisional close at 3.2 s, quiet input, no final: settled by silence about 1,400 ms later.", endAt: 12_000,
+               voice: [ttBurst(500, 1000)],
+               results: [TTResult(at: 1000, text: "could you add milk to the list", final: false, start: 0.5, end: 1.0)]),
+]
+for row in ttRows {
+    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}

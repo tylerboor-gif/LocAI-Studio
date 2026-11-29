@@ -6,7 +6,8 @@
    The mapping (the stored values stay: telemetry, `isDeep` and every lab filter rely on them):
    - `answeredBy: 'qwen'` (and 'apple-then-qwen') means THE DEEP SEAT answered; who sat in it is `deepBrain`:
        'pcc' → Apple's private cloud, 'qwen' → Qwen, 'apple' → Apple on device (the private cloud's fallback).
-     A record without `deepBrain` is from before Gate B, when the deep seat was always Qwen.
+     A record without `deepBrain` names no brain (v6.8.8.4 B3): a deep turn that ended before its seat reported was
+     shown as "Qwen" by default, which was wrong on every private-cloud turn cut short. No seat recorded, no brain shown.
    - session mode 'qwen-apple' is the hybrid (Apple decides and answers light turns; the deep seat answers the rest); its
      name follows the Deep brain setting: "Apple Intelligence + private cloud" or "Qwen + Apple Intelligence".
    - turn source 'qwen-local' and the internal names stay (out of scope: about 30 files).
@@ -16,19 +17,19 @@ export type DeepBrainValue = 'pcc' | 'qwen' | 'apple';
 export const DEEP_BRAIN_LABEL: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: 'Private cloud', qwen: 'Qwen', apple: 'Apple on device' });
 export const DEEP_BRAIN_SENTENCE: Readonly<Record<DeepBrainValue, string>> = Object.freeze({ pcc: "Apple's private cloud", qwen: 'Qwen', apple: "Apple's on-device model" });
 const valid = (v: unknown): v is DeepBrainValue => v === 'pcc' || v === 'qwen' || v === 'apple';
-/** Who sat in the deep seat for a route: its `deepBrain`, else `fallback` (the setting, for a turn still deciding), else Qwen
- *  (a record from before the private cloud held the seat). */
-export function deepBrainOf(route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null): DeepBrainValue {
-  return valid(route?.deepBrain) ? route!.deepBrain as DeepBrainValue : fallback ?? 'qwen';
+/** Who sat in the deep seat for a route: its `deepBrain`, else `fallback` (the setting, for a turn still deciding), else
+ *  null: nothing recorded says who (never a guess). */
+export function deepBrainOf(route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null): DeepBrainValue | null {
+  return valid(route?.deepBrain) ? route!.deepBrain as DeepBrainValue : fallback ?? null;
 }
-export const deepLabelOf = (route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null) => DEEP_BRAIN_LABEL[deepBrainOf(route, fallback)];
+export const deepLabelOf = (route: { deepBrain?: unknown } | null | undefined, fallback?: DeepBrainValue | null): string | null => { const b = deepBrainOf(route, fallback); return b ? DEEP_BRAIN_LABEL[b] : null; };
 /** The hybrid's name for the deep brain setting. */
 export function hybridLabel(setting: 'pcc' | 'qwen'): string { return setting === 'pcc' ? 'Apple Intelligence + private cloud' : 'Qwen + Apple Intelligence'; }
 /** LocAI's own reason text (never her words) in the brain's terms: "Qwen" names the deep seat in reasons written before
  *  the brain was known; on a turn the private cloud or Apple on device answered it is shown as that brain. Pure. */
 export function reasonInBrainTerms(reason: string, route: { deepBrain?: unknown } | null | undefined): string {
   const b = deepBrainOf(route);
-  if (b === 'qwen' || !reason) return reason;
+  if (!b || b === 'qwen' || !reason) return reason;
   const name = DEEP_BRAIN_SENTENCE[b];
   return reason.replace(/(^|[.:;]\s+)Qwen\b/g, (_m, lead: string) => `${lead}${name[0]!.toUpperCase()}${name.slice(1)}`).replace(/\bQwen\b/g, name);
 }

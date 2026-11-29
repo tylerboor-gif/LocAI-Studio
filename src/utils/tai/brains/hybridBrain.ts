@@ -64,6 +64,8 @@ export interface RouteDecision {
   routeMs?: number;
   /** Corrective round 2 (R6): the model's own time inside the typed decision (the rest of `routeMs` is the call reaching it). */
   decideMs?: number;
+  /** v6.8.8.4 B7: the turn facts call beside the decision (request, continues_topic), its own time. */
+  factsMs?: number;
   fastLaneOk?: boolean;
   needsFreshInformation?: boolean;
   reasoningDepth?: 'light' | 'moderate' | 'deep';
@@ -637,7 +639,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       markTurn(id, 'routeDecided');
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
-      context.onRoute?.({ ...facts, answeredBy: decision.answer, path, ...(continuing ? { joined: true } : {}), ...(ownThings ? { ownThings: true } : {}) });
+      context.onRoute?.({ ...facts, answeredBy: decision.answer, path, ...(continuing ? { joined: true } : {}), ...(ownThings ? { ownThings: true } : {}), ...(context.resumedHold ? { resumedHold: true } : {}) });
       /* v6.8.8.3 Gate 0 (G0.2, item 3). Cause of sleep's `intent: unknown`: a turn answered while the decision was held
          (`decisionLate`, the placeholder above) recorded no intent, and the decision's own intent was never written when
          it landed, so the record read `unknown` everywhere it is counted. Now the landed decision's intent is recorded on
@@ -660,6 +662,18 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       /* v6.8.8.2 E2: "what's waiting?" read by the typed decision (request waiting): the popover opens and she says what is
          open, as LocAI's own line (host-marked). E3: "save this" (request save): the save flow (save/saveThis.ts), which
          shows Ty exactly what goes where and saves only on his approval. Only Apple's own typed decision does either. */
+      /* v6.8.8.4 A3 (Ty's 11-29 sessions: three fragments of his sentences read as "what's waiting", and she opened the
+         drawer each time). A host action waits for a settled turn: on a turn LocAI Voice never settled (the page's
+         helper-silent guard answered it, `turnSettled: false`) "what's waiting" and "save" are not acted on; she holds,
+         saying nothing, and his next words join the turn. "Think harder" and "ask Qwen" are not taken from it. From the
+         turn's own field, never its words. */
+      const unsettled = context.turnSettled === false;
+      if (unsettled && (decision.request === 'waiting' || decision.request === 'save') && decision.tier === 'apple-model') {
+        spec?.drop(); dropHead(true);
+        context.onRoute?.({ answeredBy: 'none', request: 'hold', hostDeferred: decision.request, reason: `The routing decision read "${decision.request === 'waiting' ? "what's waiting" : 'save this'}" on a turn LocAI Voice had not settled: not acted on; she keeps listening.` } as import('../sessionProtocol').TaiTurnRoute);
+        brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
+        return settle('none', '');
+      }
       if (decision.request === 'waiting' && decision.tier === 'apple-model') {
         spec?.drop(); dropHead(true);
         const opened = openWaiting(), line = waitingLine(waitingLabel(), opened);
@@ -675,7 +689,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         return settle('none', line);
       }
       // v6.8.8.2 (B7, B9): "think harder" and Qwen by name reach the deep seat as the decision read them.
-      if (decision.request === 'deeper' || decision.request === 'qwen') context = { ...context, routeRequest: decision.request };
+      if ((decision.request === 'deeper' || decision.request === 'qwen') && !unsettled) context = { ...context, routeRequest: decision.request };
       /* v6.8.8 P1a (item 5): a remark answers the last reply, not long-term memory. Cause: on Ty's 11-21 transcript
          ("Yeah, sure, go ahead." after Qwen offered to search) the remark rule sent the turn to Apple with 7 recalled
          memories (scores 0.30 to 0.55), and Apple answered about one of them. Recall runs before this brain decides

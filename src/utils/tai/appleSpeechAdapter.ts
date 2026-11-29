@@ -16,7 +16,7 @@ import { beginTurnFloor, endTurnFloor } from './floor/turnFloor';
 import { ACK_DEADLINE_MS, ALL_ACK_LINES, noteAckSpoken, scheduleAcknowledgment, type AckChoice, type AckHandle } from './floor/acknowledgment';
 import { createAckVoiceBank } from './floor/ackVoice';
 import { holdOpen } from '../launcherPool';
-import { COMPLETE_REQUEST_SILENCE_MS, DEFAULT_CLOSE_DELAYS, closesEarly, earlyCloseEnabled, finishSilenceMs, wordsBeyond, containedInAnswered, keepLostBeginning, type CloseDelays } from './floor/finishRule';
+import { COMPLETE_REQUEST_SILENCE_MS, DEFAULT_CLOSE_DELAYS, closesEarly, earlyCloseEnabled, finishSilenceMs, wordsBeyond, containedInAnswered, keepLostBeginning, repeatsTail, withoutFirstWords, type CloseDelays } from './floor/finishRule';
 import { beginEarly, discardEarly, earlyKey } from './floor/earlyStart';
 import { noteOwnerActivity } from '../knowing/workPriority';
 import { bindSignalToTurn } from './origin/turnOrigin';
@@ -31,7 +31,7 @@ import { SpeechSegments, type FirstCut } from './speechSegments';
  *  characters, so the voice starts without waiting for a whole long first sentence. */
 export const FIRST_BREAK_MIN_CHARS = 24;
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
-import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
+import type { TaiInterruptionMark, TaiVoiceTiming, TaiVoiceUnsure } from './sessionProtocol';
 import { lookState } from './senses/look';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
@@ -42,25 +42,21 @@ import { tapSpeechEvent, releaseSpeechStreamHold } from './speechTap';
 import { ECHO_MIN_WORDS, ECHO_SIMILARITY, allWordsHers, echoMeasure, endsHerReply, herLead, isEchoOfReply, isTornEchoOfReply, letterEchoMeasure } from './memory/echo';
 import { queueDecisionRecord } from './telemetry/client';
 
-/** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
- *  words (LocAI Voice settles it itself within its 4 s late-final window; this only guards a helper that never does).
- *  v6.8.8 Gate A item 7 (B): measured from LocAI Voice's latest word of the turn, not from its first close. Cause (Ty's
- *  spoken check, settledBy "browser-cap" after 6,000 ms, lateRevision "restarted"): a long sentence with a pause closed on
- *  provisional words; the recognizer then re-reported that audio with more words, so LocAI Voice REOPENED the same turn
- *  (`turnReopened`, BargeIn.swift absorbLateResult) and cancelled its own 4 s settle window while Ty kept talking. The
- *  browser's cap still ran from the first close, answered the half sentence, and the reopened turn's close then revised
- *  a reply that had not sounded yet: restarted, the first reply cancelled. Now a reopen, a new word of the turn or a
- *  further provisional close starts the bound again: it fires only after this long with nothing new from LocAI Voice. */
-/* v6.8.8.2 Gate C (C6, F10). Named step (17 turns since 11-20, median 5.4 s): LocAI Voice closes a turn after 1,600 ms with
-   no new result (partialCloseMs) while the recognizer's words are still volatile, then holds it for the recognizer's own
-   final, up to lateFinalWindowMs (4,000) from its latest close, restarted by each reopen (BargeIn.swift closeTurn,
-   absorbLateResult, settleClosed). Nothing waits on that final but this page: the decision and recall already begin on
-   the stable partial (floor/earlyStart.ts), and a final with the same words changes nothing. The reopen it guards is
-   still needed (a sentence that goes on after a pause), but this bound restarts at every new word, reopen or close, so
-   it fires only after this long with nothing new from LocAI Voice. It is now 1,400 ms (was 6,000; not 1,500, which a test stand-in would confuse with the build poll): a turn whose words
-   have been still for 1.6 s and then 1.4 s more is answered. A later final with the same words is absorbed; more words
-   take the late-revision path (restarted while nothing was heard, else a turn of their own that continues this one). */
-export const PROVISIONAL_SETTLE_CAP_MS = 1400;
+/** v6.8.8.4 A2 — LocAI Voice alone decides when a turn has closed. Ty's sessions tai-mx2bqb69 and tai-mx2bw3w7 (11-29):
+ *  both first sentences were answered while he was still speaking, because this page answered a turn LocAI Voice had
+ *  closed on provisional words after its own 1,400 ms bound (PROVISIONAL_SETTLE_CAP_MS, removed), while LocAI Voice still
+ *  held the turn open. LocAI Voice now settles such a turn itself (BargeIn.swift settleWhenQuiet: 1,400 ms of quiet input,
+ *  at most its 4 s late window). This page waits for it. Its own timer is only a guard for a helper that has stopped
+ *  answering: it restarts at every event LocAI Voice sends for the turn (a word, a reopen, a close) and fires only after
+ *  this long with nothing at all; a turn answered by it is unsettled (`turnSettled: false`: no host action, no
+ *  acknowledgment before the decision). */
+export const HELPER_SILENT_GUARD_MS = 6000;
+/** v6.8.8.4 A3 — the one rule for speech after she starts, for a revision of the same turn and a new turn alike: until her
+ *  reply to his turn has been audible this long (or, with nothing of it heard, within LocAI Voice's late window
+ *  LATE_JOIN_MS of its end), more words from him extend that turn: her reply stops and the whole sentence is answered once.
+ *  After it, his words are a turn of their own (a barge-in) that says which turn it continues. Replaces the four
+ *  late-revision outcomes, the spoken-reply condition on a join (plainAnswers) and the G3 join after the browser's bound. */
+export const CONTINUATION_MS = 1500;
 /** v6.8.8 Gate A item 7 (A): how soon after her reply stops playing a turn may BEGIN and still be judged as that reply
  *  heard back (echo cancellation off). Judged on when the turn's first words reached LocAI (its first partial, held or
  *  not), never on its close: a long echo closes late. Ty's check: her reply came back as his turn 1.6 s after it ended;
@@ -240,7 +236,7 @@ export const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);
 export const wordlessFinalStats = { dropped: 0 };
 /** Counts only: turns dropped as her reply heard back since LocAI started (`shown`: dropped after it was on screen). */
 export const echoDropStats = { dropped: 0, shown: 0, /** A2-6: turns whose leading words were hers */ trimmed: 0 };
-const SETTLED_BY = new Set(['final', 'window', 'next-turn', 'stopped']);
+const SETTLED_BY = new Set(['final', 'window', 'next-turn', 'stopped', 'silence']);
 /** v6.8.7.4 D1.4: a partial transcript unchanged this long starts the turn's read-only work early (floor/earlyStart.ts). */
 export const EARLY_START_STABLE_MS = 300;
 /** v6.8.7.4 D1.2: the longest the answer waits for an acknowledgment whose end LocAI Voice never reports. */
@@ -255,17 +251,9 @@ export const ACK_SETTLE_MS = 150;
  *  answering again: the short silence when they now make a complete request, otherwise this. One reply per settled
  *  sentence, not one per revision ("What", "Whats", "What's this?" started and cancelled three). */
 export const REVISION_SETTLE_MS = 700;
-/** v6.8.8.2 R6: LocAI Voice's own late-final window (lateFinalWindowMs, 4,000 from its latest close). A revision of the
- *  same audio that adds words inside it continues the turn: it joins it before any answer stands. */
+/** v6.8.8.2 R6: LocAI Voice's own late-final window (lateFinalWindowMs, 4,000). v6.8.8.4 A3: with nothing of her answer
+ *  heard (a hold, an empty or cut reply), his next words continue his turn this long after it was answered. */
 export const LATE_JOIN_MS = 4000;
-/** v6.8.8.3 corrective G3 (a), Ty's tai-mx0jyg7v-a5np06 u5: "I work pretty fast and chaotically" was answered as "I work
- *  pretty". The browser's bound (PROVISIONAL_SETTLE_CAP_MS) closed his turn at a natural pause (settledBy browser-cap,
- *  shorterFinal), her reply began, and the rest of his sentence, heard over her reply's start, was dropped by LocAI Voice as
- *  playback (playbackTurnsSuppressed 2, partialsHeldDuringPlayback 11). A turn the bound closed (not a final) stays
- *  joinable: speech that began after that close and before her reply was 4 s audible is judged against her reply's words
- *  (the echo judge), not by its timing. Not hers: his continuation. Her reply stops, the words join his turn, and the
- *  whole is answered once. The bound is not raised: fast replies are kept. */
-export const JOIN_AFTER_CAP_MS = 4000;
 
 export interface HelperEvent { type: string; [k: string]: unknown }
 export interface SpeechBridge {
@@ -400,8 +388,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     /** v6.8.8 close (F10): closed on provisional words: how many provisional closes and reopens LocAI Voice sent for it, and
      *  when its latest close reached LocAI (the settle record says which of them the wait came from). */
     settle?: { closes: number; reopens: number; lastCloseAt: number };
-    /** v6.8.8.3 G3 (a): when the browser's bound closed it (no final had), and that a continuation was joined to it. */
-    cappedAt?: number; joinedAfterCap?: true };
+    /** v6.8.8.4 A2: false when the page's helper-silent guard answered it (LocAI Voice never settled it): no host action
+     *  and no acknowledgment before the decision. `cap` is that guard's timer. */
+    settledByVoice?: boolean;
+    /** v6.8.8.4 A3: when her reply to it first sounded; when a reply to it ended with nothing heard; when LocAI Voice last
+     *  reopened it (his continuation began); when the decision read it as a hold (she keeps listening). */
+    audibleAt?: number; quietSince?: number; reopenedAt?: number; heldAt?: number;
+    /** v6.8.8.4 B1: the voice layer was unsure of it (memory never learns from it). */
+    unsure?: TaiVoiceUnsure };
   const finals = new Map<string, SpokenTurn>();
   /** v6.8.8.3 G3 (a): the latest words of a turn LocAI Voice heard over her reply and held (it may drop the turn at its close). */
   const heldText = new Map<string, string>();
@@ -456,18 +450,13 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   /** The microphone's clock changed (a new start, a stop, a reopened input): her sound so far is not on the next one. */
   function micClockChanged(anchor: number | null) { micAnchor = anchor; for (const h of heardCandidates()) if (h.sound) h.sound.lost = true; }
   const bounded = (s: { size: number; keys(): IterableIterator<string>; delete(k: string): boolean }) => { if (s.size > 50) s.delete(s.keys().next().value!); };
-  /* v6.8.8 U2 (item 1): how each spoken turn is being answered, from its reply's own route facts. Later words are joined
-     to a turn only while a model's plain answer to it is all that happened: once LocAI itself acted or said something for
-     those words (a Hub job started, an object named, a refusal), looked, read the calendar or searched, judging the joined
-     sentence could do that a second time, so the later words stay a turn of their own, as before. */
-  const plainAnswers = new Map<string, boolean>();
-  const ACTED_INTENTS: ReadonlySet<string> = new Set(['hub', 'look', 'calendar', 'file-search', 'desk-name', 'job', 'web']);
-  function noteAnswerRoute(turnId: string, route: import('./sessionProtocol').TaiTurnRoute) {
-    const r = route as { answeredBy?: string; intent?: string; tools?: unknown[]; webLookup?: unknown; read?: unknown };
-    const acted = r.answeredBy === 'none' || (!!r.intent && ACTED_INTENTS.has(r.intent)) || !!r.tools?.length || !!r.webLookup || !!r.read;
-    if (acted) plainAnswers.set(turnId, false);
-    else if (r.answeredBy && !plainAnswers.has(turnId)) plainAnswers.set(turnId, true);
-    if (plainAnswers.size > 50) plainAnswers.delete(plainAnswers.keys().next().value!);
+  /** v6.8.8.4 A3: the decision read his turn as a hold (he had not finished): she says nothing and keeps listening, and
+   *  no acknowledgment plays; his next words join the turn (`continuesTurn`). From the route's typed fields only. */
+  function noteHold(turnId: string, j: Reply, route: import('./sessionProtocol').TaiTurnRoute) {
+    if (route.request !== 'hold' || route.answeredBy !== 'none') return;
+    const t = finals.get(turnId);
+    if (t) t.heldAt = now();
+    j.ack?.cancel();
   }
   const cancelledWaiters = new Set<() => void>();
   /* v6.8.7.4 D1.2: the acknowledgment lines in TAI's current voice (prepared at connect), and the lines playing now. */
@@ -750,7 +739,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (j.appleHeard) return 'apple-unannounced';
     return j.played ? 'unknown' : 'none';
   }
-  async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin, endedAt: number = now(), cause: UnheardReason = 'replaced', continues?: { turnId: string; joined: string }) {
+  /** v6.8.8.4 A3: what the brain is told about the turn it answers: which turn these words continue (a barge-in after her
+   *  reply was audible), whether LocAI Voice settled it (host actions wait for a settled turn), and that it resumes a hold. */
+  type TurnFacts = { continues?: { turnId: string; joined: string }; turnSettled?: boolean; resumedHold?: boolean };
+  const factsOf = (t: SpokenTurn): TurnFacts => ({ ...(t.continues ? { continues: t.continues } : {}), turnSettled: t.settledByVoice !== false });
+  async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin, endedAt: number = now(), cause: UnheardReason = 'replaced', facts: TurnFacts = {}) {
     const waitingContext = ctx;
     // v6.8.7.4 D0: both waits are named in the turn record (telemetry/turnTimings.ts); a newer turn replacing a reply says so.
     if (wakeAcknowledgment && !await timedWait(turnId, 'wake-acknowledgment', wakeAcknowledgment, { beforeReply: true })) return;
@@ -777,7 +770,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // reloads after an idle unload while the model thinks
     reply = j;
     taiJobs.turnBegan(j.id);   // v6.8.7.4 D4: a turn comes first, to the end of its speech: idle heavy work waits
-    try { await answer(j, c, userText, turnId, origin, turnIndex, continues); } finally {
+    try { await answer(j, c, userText, turnId, origin, turnIndex, facts); } finally {
       taiJobs.turnEnded(j.id);
       // v6.8.6.3 Gate A (§3.2b/§3.5): how this reply's speech played (smoke sections A3/A4 read it from the turn).
       if (ctx === c && (j.played || j.held)) {
@@ -792,6 +785,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // "interrupts" it (a stale interrupt reached LocAI Voice and marked a shown text-only reply cancelled). A reply still
       // spoken natively as one utterance (the Apple non-streaming path) is released by its own ttsEnded instead.
       if (reply === j && (j.terminal || j.abort.signal.aborted)) reply = null;
+      // v6.8.8.4 A3: how this reply ended for the one rule. Nothing sounded and nothing was said (a hold, an empty or cut
+      // reply): his next words may still continue his turn, for LocAI Voice's late window from now. A reply shown as text
+      // without sound was said: it counts as heard in full.
+      { const t = finals.get(turnId);
+        if (t && t.audibleAt == null && reply !== j) {
+          const said = (j.texts ?? []).some(x => x.trim()) || !!j.spoken?.text.trim();
+          if (said) t.audibleAt = now() - CONTINUATION_MS; else t.quietSince = now();
+        } }
       // Checkpoint A (C7): how the acknowledgment plan ended, on the record of the reply that is still this turn's.
       const mine = !reply || reply === j || reply.turnId !== turnId;
       // R6: a line that was due and not said records how many of the lines were held in this voice at that moment's end.
@@ -801,14 +802,19 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       done();
     }
   }
-  async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number, continues?: { turnId: string; joined: string }) {
+  async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number, facts: TurnFacts = {}) {
+    const continues = facts.continues;
+    // The route as the session's reducer merges it: a hold is `request: 'hold'` and `answeredBy: 'none'`, which the brain
+    // reports in two updates (the decision's facts, then who answered).
+    let routeSoFar = {} as import('./sessionProtocol').TaiTurnRoute;
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
     beginTurnTimings(turnId);   // v6.8.7.4 D0
     // v6.8.7.4 D1.2: what the turn is doing starts unknown; the acknowledgment is planned from when Ty's turn ended.
     beginTurnFloor(turnId);
     // Checkpoint A (C7): one acknowledgment per owner turn. A reply restarted for the same turn (a revised sentence) says none.
     // The line is chosen from what the turn is doing, so the turn gets a moment (ACK_SETTLE_MS) to say so before any line.
-    if (!ackSaid.has(turnId)) j.ack = scheduleAcknowledgment({ turnId, endedAt: Math.max(j.endedAt ?? now(), now() - ACK_DEADLINE_MS + ACK_SETTLE_MS), ready: line => ackBank.ready(line), speak: choice => playAck(j, turnId, choice),
+    // v6.8.8.4 A3: no acknowledgment before the decision on a turn LocAI Voice did not settle (it may not be finished).
+    if (!ackSaid.has(turnId) && facts.turnSettled !== false) j.ack = scheduleAcknowledgment({ turnId, endedAt: Math.max(j.endedAt ?? now(), now() - ACK_DEADLINE_MS + ACK_SETTLE_MS), ready: line => ackBank.ready(line), speak: choice => playAck(j, turnId, choice),
       clock: { now, set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) } });
     j.abort.signal.addEventListener('abort', () => j.ack?.cancel(), { once: true });   // Stop, talking over, a newer turn
     emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' || opts.mode === 'macgpt' ? { speechSource: 'apple-native' as const } : {}) });
@@ -825,11 +831,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     };
     try {
       bindSignalToTurn(j.abort.signal, turnId);   // v6.8.6.3 Stage 3 F0.2: this reply's signal belongs to this turn's origin
-      const text = await responder.respond(userText, { turnIndex, origin, spokenReply: true /* Gate A (item 8): this adapter speaks every reply, typed turns too */, signal: j.abort.signal, currentTurnId: turnId, sessionId: c.sessionId, ...(continues ? { continues } : {}), onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
+      const text = await responder.respond(userText, { turnIndex, origin, spokenReply: true /* Gate A (item 8): this adapter speaks every reply, typed turns too */, signal: j.abort.signal, currentTurnId: turnId, sessionId: c.sessionId, ...(continues ? { continues } : {}), ...(facts.turnSettled !== undefined ? { turnSettled: facts.turnSettled } : {}), ...(facts.resumedHold ? { resumedHold: true } : {}), onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; j.firstTextAt ??= now(); emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },
-        onRoute: route => { if (current(j)) { noteAnswerRoute(turnId, route); emit({ type: 'response.route', at: now(), responseId: j.id, route }); } },
+        onRoute: route => { if (current(j)) { routeSoFar = { ...routeSoFar, ...route }; noteHold(turnId, j, routeSoFar); emit({ type: 'response.route', at: now(), responseId: j.id, route }); } },
       });
       j.textDone = true; j.firstTextAt ??= now();
       if (!current(j)) return;
@@ -940,10 +946,6 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // his are removed here, before his part is shown, routed or answered.
       const { judged, heard: matched } = judgeHer(text, firstWordsAt.get(id) ?? at, at, audio);   // R3: every recent reply
       if (judged?.kind === 'drop') { dropEcho(id, text, at, judged, provisional ? 'provisional' : 'final', false, undefined, matched); return; }
-      // G3 (a): a new turn begun after the bound closed his last one, while her reply to it was not yet audible, is the rest
-      // of that sentence (he had heard no answer). Joined and answered once. (One LocAI Voice confirmed as an interruption of
-      // audible speech stays a turn of its own: no word list decides that here.)
-      if (!provisional && maybeJoinAfterCap(id, judged?.kind === 'trim' ? judged.kept : text, at, 'before-audible')) return;
       let cut: SpokenTurn['cut'];
       if (judged?.kind === 'trim') { cut = { reply: echoReference(matched) }; noteTrim(id, at, judged, provisional ? 'provisional' : 'final'); text = judged.kept; }
       // v6.8.7.4 D1.3: LocAI Voice's own close (Ty's delay), recorded as the rule that closed the turn.
@@ -952,7 +954,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (closeMs != null) noteTurnFinish(id, { rule: 'default', silenceMs: closeMs, early: { partials: seen?.partials ?? 0, held: seen?.held ?? 0, qualified: !!seen?.text && closesEarly(seen.text), finalQualified: closesEarly(text),
         sinceChangeMs: seen?.changedAt != null ? Math.max(0, at - seen.changedAt) : null, ...(captureAmbient ? { ambient: true as const } : {}) } });
       // v6.8.5.3 Gate B: the transport sets the origin — a turn heard while ambient listening was armed is ambient.
-      turn = { text, responded: false, origin: captureAmbient ? (e.engagedFollowUp === true ? 'ambient-follow-up' : 'ambient-wake') : 'active-speech', closedAt: at, cap: null, revisions: 0, ...(audio ? { audioStart: audio[0], audioEnd: audio[1] } : {}), ...(cut ? { cut } : {}), ...(provisional ? { settle: { closes: 1, reopens: 0, lastCloseAt: at } } : {}) };
+      // v6.8.8.4 B1: what the voice layer was unsure of, from its own fields: closed while the input was still voiced,
+      // heard as speech over her playback, or audio that starts inside the turn before it (a re-report).
+      const before = [...finals.values()].at(-1), unsure: TaiVoiceUnsure | undefined = e.closedWhileVoiced === true ? 'closed-while-voiced'
+        : (partialFacts.get(id)?.held ?? 0) > 0 ? 'held-during-playback'
+        // (Audio alone is not enough: continuous capture reports cumulative ranges, so a new question also starts inside.)
+        : audio && before?.audioEnd != null && audio[0] < before.audioEnd - 50 && repeatsTail(before.text, text) > 0 ? 'overlapping-audio' : undefined;
+      if (unsure && timing) timing.unsure = unsure;
+      turn = { text, responded: false, origin: captureAmbient ? (e.engagedFollowUp === true ? 'ambient-follow-up' : 'ambient-wake') : 'active-speech', closedAt: at, cap: null, revisions: 0, ...(unsure ? { unsure } : {}), ...(audio ? { audioStart: audio[0], audioEnd: audio[1] } : {}), ...(cut ? { cut } : {}), ...(provisional ? { settle: { closes: 1, reopens: 0, lastCloseAt: at } } : {}) };
       finals.set(id, turn); if (finals.size > 200) { const first = finals.keys().next().value!; const old = finals.get(first); if (old?.cap) clearTimeout(old.cap); finals.delete(first); }
       emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', origin: turn.origin, ...(captureAmbient && e.ambient === true ? { nativeAmbientAuthorized: true } : {}), ...(timing ? { voiceTiming: timing } : {}) });
     } else if (turn.early && earlyKey(text) === earlyKey(turn.text)) {
@@ -967,62 +976,107 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         // Closed on provisional words: the same audio may still grow. Reply once it settles, never twice. (Gate A item 7 B:
         // a further provisional close of the same turn starts the browser's bound again.)
         if (!created) { t0.settle ??= { closes: 0, reopens: 0, lastCloseAt: at }; t0.settle.closes++; t0.settle.lastCloseAt = at; }   // F10
-        armSettleCap(id, t0);
+        armHelperGuard(id, t0);
         return;
       }
       if (t0.settle) noteSettle(id, t0, timing?.settledBy ?? `closed-${timing?.closedOn ?? 'final'}`, at);   // F10: what the wait was
+      // v6.8.8.4 A3: a provisional close LocAI Voice settled only because his next turn began was never a finished turn
+      // (Ty's tai-mx2bqb69: that fragment got "Here's what's waiting"): no host action, no acknowledgment before the decision.
+      if (timing?.settledBy === 'next-turn') t0.settledByVoice = false;
       respond(id, t0); return;
     }
     if (!changed) return;
-    const j = reply;
-    /* v6.8.8.3 Gate 0 (G0.3): what the cut-off was, for g0-cutoffs (are cut-offs fair evidence for a pin?): the echo
-       judge's verdict on the late words against her recent replies, whether her playback was running, whether the reply
-       to this turn had begun, and her reply's length then. Judged and recorded only; nothing here changes the turn. */
+    const j = reply && reply.turnId === id ? reply : null;
+    /* v6.8.8.3 Gate 0 (G0.3): what the cut-off was, for g0-cutoffs: the echo judge's verdict on the late words against her
+       recent replies, whether her playback was running, whether the reply to this turn had begun, and her reply's length
+       then. Judged and recorded only; nothing here changes the turn. */
     { const late = wordsBeyond(answeredText, text) || text, judged = judgeHer(late, at, at, audio).judged;
-      noteTurnCutOff(id, { echo: judged?.kind ?? 'none', playing: heardReply?.sound?.playing === true, replyStarted: !!j && j.turnId === id && !!j.started,
-        replyChars: (heardReply?.saying ?? heardReply?.text ?? '').length }); }   // v6.8.7.4 D1.3: the turn was closed before Ty had finished
-    // A revision after TAI already began answering: restart the reply with the full words only while nothing was heard
-    // and no look ran for it (a second capture would be a second grant for one request). Otherwise keep the reply.
-    const lookRan = !!j && j.turnId === id && lookState().operationId !== j.lookOp;
-    let outcome: TaiVoiceTiming['lateRevision'] = revising?.id === id ? 'restarted' : !j || j.turnId !== id ? 'kept-reply-audible' : j.started ? 'kept-reply-audible' : lookRan ? 'kept-look-in-progress' : 'restarted';
-    // Round 3 (K1): words that arrive after TAI's reply has begun (or after a look ran) are never silently dropped. The words
-    // beyond what TAI was answering are a turn of their own and get their own reply; the answered turn stays as it was.
-    // v6.8.8 U2 (item 1): that turn used to carry only the new words, and nothing joined it to the sentence it continues
-    // (the second half of a question was answered as a remark of its own). It now says what it continues: the brain judges
-    // and answers the joined sentence (`continues`), while the turn's text stays the new words.
-    // Only once the reply has begun: a revision during a look stays one request (a second capture would be a second
-    // grant), and a revision whose audio ends where the answered turn's did re-reports the same speech (no new words).
-    const sameAudio = !!audio && turn.audioEnd != null && audio[1] <= turn.audioEnd + 50;
-    let extra = outcome !== 'kept-reply-audible' || sameAudio ? '' : wordsBeyond(answeredText, text);
-    if (audio && !sameAudio) turn.audioEnd = Math.max(turn.audioEnd ?? 0, audio[1]);
-    // v6.8.8.2 F2 (Ty's tai-mwwhxzon-sfv0w7 u1): words already in the answered turn, in its order, are no turn of their
-    // own (that late result became "sure SM7B for recording vocals?" and was answered again). Absorbed, recorded.
-    if (extra && containedInAnswered(extra, answeredText)) { extra = ''; outcome = 'absorbed'; }
-    /* v6.8.8.2 R6 (Ty's tai-mwwo7amn: "Second option typh" then "phone camera." were two turns, each answered, the first
-       failing). The same audio grew inside LocAI Voice's late-final window: it is one turn. The reply to the half (begun,
-       perhaps heard) stops and the joined words are answered once, as a restart. Not when a picture was captured for it
-       (a second capture would be a second grant for one request) or the reply acted on something; F2's absorb stays first. */
+      noteTurnCutOff(id, { echo: judged?.kind ?? 'none', playing: heardReply?.sound?.playing === true, replyStarted: !!j && !!j.started,
+        replyChars: (heardReply?.saying ?? heardReply?.text ?? '').length }); }
+    /* v6.8.8.4 A3 — one rule (CONTINUATION_MS; `continuesTurn`). Ty's tai-mx2bw3w7 (11-29): the rest of his sentence came
+       back as a revision of the same turn and was refused the join because her first reply was a host line, not a spoken
+       model reply; it became a turn of its own. Now: until her reply has been audible CONTINUATION_MS, his further words
+       extend the turn whatever she was doing (her reply stops; the whole sentence is answered once). After that they are a
+       turn of their own that says which turn it continues. A picture already captured for the turn is not taken again (a
+       second capture would be a second grant): the words are kept on the turn and its answer stands. Words already in the
+       answered turn are absorbed. */
+    const lookRan = !!j && lookState().operationId !== j.lookOp;
     const captured = lookRan && !['idle', 'failed', 'refused', 'clarifying'].includes(lookState().phase);
-    if (extra && j && j.turnId === id && !captured && plainAnswers.get(id) !== false && at - turn.closedAt <= LATE_JOIN_MS) { extra = ''; outcome = 'joined'; }
-    if (extra) outcome = 'new-turn';
+    const sameAudio = !!audio && turn.audioEnd != null && audio[1] <= turn.audioEnd + 50;
+    if (audio && !sameAudio) turn.audioEnd = Math.max(turn.audioEnd ?? 0, audio[1]);
+    let extra = '', outcome: TaiVoiceTiming['lateRevision'];
+    if (captured) outcome = 'kept-look-in-progress';
+    else if (continuesTurn(id, turn, turn.reopenedAt ?? at)) outcome = 'joined';
+    else {
+      extra = sameAudio ? '' : wordsBeyond(answeredText, text);
+      outcome = !extra || containedInAnswered(extra, answeredText) ? 'absorbed' : 'new-turn';
+    }
+    const resumedHold = outcome === 'joined' && turn.heldAt != null;
     emit({ type: 'user.final', at, turnId: id, text: outcome === 'new-turn' ? answeredText : text, source: 'apple-transcribed', revision: true, voiceTiming: { ...(timing ?? { closedOn: 'final' }), revisions: turn.revisions, lateRevision: outcome } });
-    if (outcome === 'restarted') restartAfterRevision(id, turn, at);
-    else if (outcome === 'joined') { if (j && !j.abort.signal.aborted) { noteUnheardCause('late-revision'); void interruptReply(j.id); } turn.text = text; restartAfterRevision(id, turn, at); }
-    else if (outcome === 'new-turn') {
+    if (outcome === 'joined') {
+      if (j && !j.abort.signal.aborted) { noteUnheardCause('late-revision'); void interruptReply(j.id); }
+      turn.text = text; turn.audibleAt = undefined; turn.quietSince = undefined; turn.heldAt = undefined;
+      restartAfterRevision(id, turn, at, resumedHold);
+    } else if (outcome === 'new-turn') {
       turn.text = text;   // a further revision is measured from everything said so far
       const n = turn.splits = (turn.splits ?? 0) + 1, newId = `${id}-l${n}`;
-      const next: SpokenTurn = { text: extra, responded: false, origin: turn.origin, closedAt: at, cap: null, revisions: 0, ...(plainAnswers.get(id) === true ? { continues: { turnId: id, joined: text } } : {}) };
+      // B1: these words came over audio already answered (a re-report): memory does not learn from them.
+      const next: SpokenTurn = { text: extra, responded: false, origin: turn.origin, closedAt: at, cap: null, revisions: 0, continues: { turnId: id, joined: text }, unsure: 'overlapping-audio' };
       finals.set(newId, next);
       lastPartialAt.set(newId, lastPartialAt.get(id) ?? at);
-      emit({ type: 'user.final', at, turnId: newId, text: extra, source: 'apple-transcribed', origin: turn.origin });
+      emit({ type: 'user.final', at, turnId: newId, text: extra, source: 'apple-transcribed', origin: turn.origin, voiceTiming: { closedOn: 'final', unsure: 'overlapping-audio' } });
       respond(newId, next);
-    }
+    } else if (outcome === 'absorbed') turn.text = answeredText;
+  }
+  /** v6.8.8.4 A3 — the one rule: do words of his that began at `began` extend turn `id`? Yes until her reply to it has been
+   *  audible CONTINUATION_MS; while it is still being worked out and nothing of it has sounded; and, when nothing of it
+   *  was heard (a hold, an empty or cut reply), within LATE_JOIN_MS of when that reply ended. Never a turn dropped as her echo. */
+  function continuesTurn(id: string, turn: SpokenTurn, began: number): boolean {
+    if (turn.echo || !turn.responded) return false;
+    if (turn.audibleAt != null) return began < turn.audibleAt + CONTINUATION_MS;
+    // Her reply to it is still being worked out or voiced, and nothing of it has sounded yet.
+    const working = !!reply && reply.turnId === id && !reply.terminal && !reply.abort.signal.aborted;
+    if (working) return true;
+    return began - (turn.quietSince ?? turn.closedAt) <= LATE_JOIN_MS;
+  }
+  /** v6.8.8.4 A3: a new turn of his (`fromId`, words `more`) that the one rule says continues the turn before it: her reply
+   *  to that turn stops, the words join it, the later turn is withdrawn, and the whole sentence is answered once. `how`:
+   *  a new turn LocAI Voice closed, or words it heard over her reply and suppressed (B1: memory does not learn from those). */
+  function joinToAnswered(fromId: string, more: string, began: number, at: number, how: 'new-turn' | 'suppressed'): boolean {
+    let prev: [string, SpokenTurn] | undefined;
+    for (const entry of finals) { if (entry[0] === fromId) break; prev = entry; }
+    if (!prev || !hasWords(more)) return false;
+    const [pid, p] = prev;
+    if (!continuesTurn(pid, p, began)) return false;
+    const { judged } = judgeHer(more, began, at);
+    if (judged?.kind === 'drop') return false;   // her reply heard back is never his continuation
+    const kept = judged?.kind === 'trim' ? judged.kept : more;
+    // The words of his turn the recognizer re-reported in front of the new ones are not said twice ("Oh is Oh is…").
+    const overlap = repeatsTail(p.text, kept), words = overlap ? withoutFirstWords(kept, overlap) : kept;
+    const j = reply && reply.turnId === pid ? reply : null;
+    finals.delete(fromId);
+    if (open?.id === fromId) clearOpen();
+    emit({ type: 'user.joined', at, turnId: fromId, into: pid });
+    if (!hasWords(words) || containedInAnswered(words, p.text)) return true;   // nothing new: absorbed, the answer stands
+    const resumedHold = p.heldAt != null, sinceAudibleMs = p.audibleAt != null ? Math.round(began - p.audibleAt) : null;
+    p.text = `${p.text.trimEnd()} ${words.trim()}`; p.revisions++;
+    if (how === 'suppressed') p.unsure = 'suppressed-words';
+    p.audibleAt = undefined; p.quietSince = undefined; p.heldAt = undefined;
+    emit({ type: 'user.final', at, turnId: pid, text: p.text, source: 'apple-transcribed', revision: true, voiceTiming: { closedOn: 'settled', revisions: p.revisions, lateRevision: 'joined', ...(p.unsure ? { unsure: p.unsure } : {}) } });
+    if (j && !j.abort.signal.aborted) { noteUnheardCause('late-revision'); void interruptReply(j.id); }
+    restartAfterRevision(pid, p, at, resumedHold);
+    try {
+      const sessionId = ctx?.sessionId;
+      (opts.recordDecision ?? queueDecisionRecord)({ id: `join-${sessionId ?? 'none'}-${pid}-${fromId}`, kind: 'joined-continuation', at, ...(sessionId ? { sessionId } : {}), turnId: pid, from: fromId, how,
+        ...(resumedHold ? { resumedHold: true } : {}), ...(sinceAudibleMs != null ? { sinceAudibleMs } : {}), chars: words.length, trimmed: judged?.kind === 'trim' });
+    } catch { /* a record never breaks a turn */ }
+    return true;
   }
   /** Checkpoint A (C2): the recogniser revised a turn TAI had begun answering and nothing of the answer was heard. The
    *  reply to the old words stops now; the reply to the new words starts once they have stopped changing (the short
    *  silence when they make a complete request, REVISION_SETTLE_MS otherwise). A further revision only moves that
    *  moment: one restart, however many revisions. */
-  function restartAfterRevision(id: string, turn: SpokenTurn, at: number) {
+  function restartAfterRevision(id: string, turn: SpokenTurn, at: number, resumedHold = false) {
     const j = reply;
     if (j && j.turnId === id && !j.started && !j.abort.signal.aborted) { noteUnheardCause('late-revision'); void interruptReply(j.id); }
     clearRevising();
@@ -1032,7 +1086,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       revising = null;
       if (!ctx || ctx.signal.aborted) return;
       noteTurnWait(id, 'revision-settle', now() - startedAt, { beforeReply: true });
-      void speakReply(turn.text, id, turn.origin, lastPartialAt.get(id) ?? startedAt, 'late-revision');
+      void speakReply(turn.text, id, turn.origin, lastPartialAt.get(id) ?? startedAt, 'late-revision', { ...factsOf(turn), ...(resumedHold ? { resumedHold: true } : {}) });
     }, wait) };
   }
   /* v6.8.8 close (F10). Ty's run b (tai-mwsls4u3-syrr7i) and run c (tai-mwtcq341-9oqqji): the first spoken turn waited
@@ -1072,21 +1126,22 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         chars: text.length, closedOn: provisional ? 'provisional' : 'final', ...(audio ? { audioMs: Math.max(0, Math.round(audio[1] - audio[0])) } : {}) });
     } catch { /* a record never breaks a turn */ }
   }
-  /** v6.8.8 Gate A item 7 (B): the browser's bound on a turn closed on provisional words, (re)started from now: at its first
-   *  close, at a further provisional close, when LocAI Voice reopens it, and at each new word of it. */
-  function armSettleCap(id: string, t: SpokenTurn) {
+  /** v6.8.8.4 A2: the page's guard on a turn LocAI Voice closed on provisional words and has not settled. Restarted by
+   *  every event LocAI Voice sends for the turn (its first close, a further provisional close, a reopen, a new word); it
+   *  fires only after HELPER_SILENT_GUARD_MS with nothing at all from LocAI Voice, and the turn it answers is unsettled. */
+  function armHelperGuard(id: string, t: SpokenTurn) {
     if (t.responded) return;
     if (t.cap) clearTimeout(t.cap);
     t.cap = setTimeout(() => {
       t.cap = null;
       if (t.responded || finals.get(id) !== t) return;
       if (t.heardSince && t.heardSince !== t.text) { t.text = t.heardSince; t.revisions++; }   // answered with what it has heard
-      t.cappedAt = now();   // G3 (a): closed by the bound, not by a final: joinable
-      // settleWaitMs: the real wait from the turn's first close (the record's `provisional-settle`), not the bound.
-      emit({ type: 'user.final', at: now(), turnId: id, text: t.text, source: 'apple-transcribed', revision: true, voiceTiming: { closedOn: 'settled', settledBy: 'browser-cap', settleWaitMs: Math.max(0, now() - t.closedAt), revisions: t.revisions } });
-      noteSettle(id, t, 'browser-cap', now());   // F10
+      t.settledByVoice = false;
+      // settleWaitMs: the real wait from the turn's first close (the record's `provisional-settle`), not the guard.
+      emit({ type: 'user.final', at: now(), turnId: id, text: t.text, source: 'apple-transcribed', revision: true, voiceTiming: { closedOn: 'settled', settledBy: 'helper-silent', settleWaitMs: Math.max(0, now() - t.closedAt), revisions: t.revisions } });
+      noteSettle(id, t, 'helper-silent', now());   // F10
       respond(id, t);
-    }, PROVISIONAL_SETTLE_CAP_MS);
+    }, HELPER_SILENT_GUARD_MS);
   }
   /** v6.8.8.2 Gate F (F2): a partial's words with any lead of her recent replies taken off (her words in her order at its
    *  front), or nothing when every word is hers. Only for putting lost words back; the echo judge still decides the turn. */
@@ -1133,41 +1188,6 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         ...(began != null ? { msToClose: Math.max(0, Math.round(at - began)) } : {}), shown });
     } catch { /* a record never breaks a turn */ }
   }
-  /** v6.8.8.3 G3 (a): join `words` (a later turn, `fromId`) to the turn the browser's bound closed, when it is still
-   *  joinable and the words are not her reply heard back. `before-audible`: only while her reply has not been heard yet. */
-  function maybeJoinAfterCap(fromId: string, words: string, at: number, how: 'suppressed' | 'before-audible'): boolean {
-    if (!hasWords(words)) return false;
-    let last: [string, SpokenTurn] | undefined;
-    for (const entry of finals) if (entry[0] !== fromId) last = entry;   // the latest turn before this one
-    if (!last) return false;
-    const [capId, t] = last, began = firstWordsAt.get(fromId) ?? at;
-    if (t.cappedAt == null || !t.responded || t.joinedAfterCap || t.echo || began < t.cappedAt) return false;
-    const j = reply && reply.turnId === capId ? reply : null;
-    const audible = j?.audibleAt ?? j?.firstAudioAt ?? null;
-    if (how === 'before-audible' && audible != null && audible <= began) return false;
-    if (audible != null && began > audible + JOIN_AFTER_CAP_MS) return false;
-    if (j?.terminal && !j.started) return false;   // her reply to it already ended unheard: a turn of its own
-    // Her reply heard back is never his continuation: the echo judge, against her recent replies, decides.
-    const { judged } = judgeHer(words, began, at);
-    if (judged?.kind === 'drop') return false;
-    const more = judged?.kind === 'trim' ? judged.kept : words;
-    if (!hasWords(more) || containedInAnswered(more, t.text)) return false;
-    t.text = `${t.text.trimEnd()} ${more.trim()}`; t.revisions++; t.joinedAfterCap = true;
-    finals.delete(fromId);
-    // The later turn's words, if shown as a partial, are withdrawn: they are now part of the joined turn (one turn of his).
-    if (open?.id === fromId) clearOpen();
-    if ((partialFacts.get(fromId)?.partials ?? 0) > 0) emit({ type: 'user.partial-withdrawn', at, turnId: fromId });
-    emit({ type: 'user.final', at, turnId: capId, text: t.text, source: 'apple-transcribed', revision: true,
-      voiceTiming: { closedOn: 'settled', settledBy: 'browser-cap', revisions: t.revisions, lateRevision: 'joined', joinedAfterCap: true } });
-    if (j && !j.abort.signal.aborted) { noteUnheardCause('late-revision'); void interruptReply(j.id); }
-    restartAfterRevision(capId, t, at);
-    try {
-      const sessionId = ctx?.sessionId;
-      (opts.recordDecision ?? queueDecisionRecord)({ id: `join-${sessionId ?? 'none'}-${capId}-${fromId}`, kind: 'joined-after-cap', at, ...(sessionId ? { sessionId } : {}), turnId: capId, from: fromId, how,
-        sinceCapMs: Math.max(0, Math.round(began - t.cappedAt)), ...(audible != null ? { sinceAudibleMs: Math.round(began - audible) } : {}), chars: more.length, trimmed: judged?.kind === 'trim' });
-    } catch { /* a record never breaks a turn */ }
-    return true;
-  }
   function respond(id: string, turn: SpokenTurn) {
     if (turn.responded) return;
     // v6.8.8 Gate A item 7 (A): words that settled into her reply heard back (its first close did not show it) are not answered.
@@ -1181,9 +1201,12 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         emit({ type: 'user.final', at: now(), turnId: id, text: turn.text, source: 'apple-transcribed', revision: true, voiceTiming: { closedOn: 'settled', revisions: turn.revisions } });
       }
     }
+    // v6.8.8.4 A3: a new turn of his while her answer to the turn before has not been audible CONTINUATION_MS (or, heard
+    // not at all, within the late window) is the rest of that sentence: joined to it and answered once.
+    if (!turn.early && !turn.continues && joinToAnswered(id, turn.text, firstWordsAt.get(id) ?? turn.closedAt, now(), 'new-turn')) { if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; } return; }
     if (revising && revising.id !== id) clearRevising();   // a new turn: the old turn's pending restart is dropped
     turn.responded = true; if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; }
-    void speakReply(turn.text, id, turn.origin, lastPartialAt.get(id) ?? turn.closedAt, 'replaced', turn.continues);
+    void speakReply(turn.text, id, turn.origin, lastPartialAt.get(id) ?? turn.closedAt, 'replaced', factsOf(turn));
   }
   /** v6.8.7.4 D1.3/D1.4: Ty's words so far, as LocAI Voice reports them. Unchanged for 300 ms: the turn's read-only work
    *  starts early (nothing is spoken or done on a partial). A complete request: LocAI closes the turn after a short
@@ -1320,7 +1343,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         if (!hasWords(text)) break;   // v6.8.8 close (F13): no words: nothing to show, hold or start on
         if (!firstWordsAt.has(id)) { firstWordsAt.set(id, at); bounded(firstWordsAt); }   // Gate A item 7 (A): when the turn began
         const pending = finals.get(id);
-        if (pending?.cap && !pending.responded && e.held !== true) { pending.heardSince = pending.cut ? herLead(text, pending.cut.reply)?.kept ?? text : text; armSettleCap(id, pending); }   // Gate A item 7 (B): still hearing it (A2-6: his part only)
+        if (pending?.cap && !pending.responded && e.held !== true) { pending.heardSince = pending.cut ? herLead(text, pending.cut.reply)?.kept ?? text : text; armHelperGuard(id, pending); }   // still hearing it (A2-6: his part only)
         if (e.held === true) { notePartialSeen(id, null, at); heldText.set(id, text); if (heldText.size > 50) heldText.delete(heldText.keys().next().value!); break; }
         noteOwnerActivity();
         // Gate A item 7 (A): words that so far are her reply heard back are not shown (or started on early) until they stop being.
@@ -1329,13 +1352,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       }
       // Gate A item 7 (B): LocAI Voice reopened a turn it had closed on provisional words (the recognizer re-reported its
       // audio with more words); it settles it again itself, so the browser's bound starts again.
-      case 'turnReopened': { const id = String(e.turnId), t = finals.get(id); if (t?.cap && !t.responded) { if (t.settle) t.settle.reopens++; armSettleCap(id, t); } break; }   // F10: counted
+      case 'turnReopened': { const id = String(e.turnId), t = finals.get(id); if (t) t.reopenedAt = at; if (t?.cap && !t.responded) { if (t.settle) t.settle.reopens++; armHelperGuard(id, t); } break; }   // F10: counted; A3: when his continuation began
       // v6.8.7.4 D1.4: LocAI Voice dropped a turn heard over TAI that was never an interruption: nothing begun on it is kept.
       case 'echoSuppressed': if (e.reason === 'playback-turn-without-confirmed-interruption') {
         if (open?.id === e.turnId) clearOpen(); discardEarly();
-        // G3 (a): a turn of his dropped as playback may be the rest of the sentence the bound closed: judged by her words.
+        // v6.8.8.4 A3: words of his LocAI Voice heard over her reply and dropped may be the rest of his sentence: the one
+        // rule decides (by when they began against when her reply became audible), and the echo judge keeps hers out.
         const id = String(e.turnId), words = heldText.get(id); heldText.delete(id);
-        if (words) maybeJoinAfterCap(id, words, at, 'suppressed');
+        if (words) joinToAnswered(id, words, firstWordsAt.get(id) ?? at, at, 'suppressed');
       } break;
       // Checkpoint A (C6): the launcher's own numbers for a generated sentence (how long it queued for the voice worker, how
       // long until the audio was ready, whether Qwen was still writing). Kept for the reply's first sentence only.
@@ -1357,10 +1381,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         if(typeof e.voiceId==='string')emit({type:'voice.resolved',at,requestedId:voiceId,resolvedId:e.voiceId||null,label:typeof e.voiceLabel==='string'?e.voiceLabel:null});
         const segment = speech.get(String(e.utteranceId));
         // G3 (a): a reply spoken as one utterance has no segment; its first sound still marks when it became audible.
-        if (!segment && reply && current(reply) && !reply.terminal) reply.audibleAt ??= now();
+        if (!segment && reply && current(reply) && !reply.terminal) { reply.audibleAt ??= now(); const ft = reply.turnId ? finals.get(reply.turnId) : undefined; if (ft) ft.audibleAt ??= reply.audibleAt; }
         if (segment) {   // v6.8.6.3: first audio and the silence since the previous sentence ended
           const r = segment.reply, t = now();
           r.audibleAt ??= t;
+          { const ft = r.turnId ? finals.get(r.turnId) : undefined; if (ft && current(r)) ft.audibleAt ??= r.audibleAt; }   // A3: the one rule's clock
           if (r.firstAudioAt == null && r.voiceAskedAt != null) noteVoiceStart(r.turnId, { requestToSoundMs: t - r.voiceAskedAt });   // Checkpoint A (C6)
           if (typeof e.playbackRoute === 'string') noteVoiceRoute(r.turnId, e.playbackRoute, typeof e.routeRefused === 'string' ? e.routeRefused : null);   // v6.8.8.2 R3
           r.firstAudioAt ??= t;

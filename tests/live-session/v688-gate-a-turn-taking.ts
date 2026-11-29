@@ -18,7 +18,7 @@
 //      question) keeps his part; u14 (his, overlapping her by about 170 ms) and short answers after she stops are kept.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { createAppleSpeechAdapter, echoOfHerReply, judgeHerTurn, hasWords, ECHO_TAIL_MS, ECHO_SHORT_OVERLAP_MS, ECHO_HOLD_MS, VOICE_CLOCK_ERROR_MS, PROVISIONAL_SETTLE_CAP_MS, echoDropStats, type HelperEvent, type SpeechBridge, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, echoOfHerReply, judgeHerTurn, hasWords, ECHO_TAIL_MS, ECHO_SHORT_OVERLAP_MS, ECHO_HOLD_MS, VOICE_CLOCK_ERROR_MS, HELPER_SILENT_GUARD_MS, echoDropStats, type HelperEvent, type SpeechBridge, type HeardReply } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import type { TaiAssistantTurnV1, TaiUserTurnV1 } from '../../src/utils/tai/sessionProtocol';
@@ -474,10 +474,10 @@ await provesAsync({ claim: undefined as never, id: 'v688.close.a_final_without_w
 });
 
 /* ── B: the settle wait ── */
-await provesAsync({ claim: undefined as never, id: 'v688.a7.a_reopened_turn_is_not_answered_half_way', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts armSettleCap (provisional close, turnReopened, partial); BargeIn.swift absorbLateResult turnReopened' }, async () => {
+await provesAsync({ claim: undefined as never, id: 'v688.a7.a_reopened_turn_is_not_answered_half_way', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.ts HELPER_SILENT_GUARD_MS (provisional close, turnReopened, partial); BargeIn.swift absorbLateResult turnReopened' }, async () => {
   const realSetTimeout = globalThis.setTimeout;
   const CAP = 80;
-  (globalThis as { setTimeout: unknown }).setTimeout = ((fn: () => void, ms?: number) => realSetTimeout(fn, ms === PROVISIONAL_SETTLE_CAP_MS ? CAP : ms)) as typeof setTimeout;
+  (globalThis as { setTimeout: unknown }).setTimeout = ((fn: () => void, ms?: number) => realSetTimeout(fn, ms === HELPER_SILENT_GUARD_MS ? CAP : ms)) as typeof setTimeout;
   try {
     let c = await session();
     // A long sentence with a pause: LocAI Voice closes it on provisional words, then reopens it as the recognizer re-reports
@@ -497,17 +497,17 @@ await provesAsync({ claim: undefined as never, id: 'v688.a7.a_reopened_turn_is_n
     assert.deepEqual(asked, [FULL], 'answered once, with the whole sentence'); assert.equal(replies(c).length, 1, 'no first reply cancelled');
     assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, undefined, 'no late revision');
     await c.stop();
-    // A helper that goes silent after reopening still gets the browser's bound, measured from its last word.
+    // A helper that goes silent after reopening still gets the page's guard (HELPER_SILENT_GUARD_MS), measured from its last event.
     c = await session();
     push({ type: 'final', turnId: 'apple-u7', text: 'tell me a joke about', provisional: true, timing: timing('provisional') });
     push({ type: 'turnReopened', turnId: 'apple-u7', chars: 20, final: false, audioRanges: true });
     const t1 = Date.now();
     await sleep(CAP / 2); push({ type: 'partial', turnId: 'apple-u7', text: 'tell me a joke about cats' });
-    await until(() => asked.length === 1, 'browser cap');
-    assert.ok(Date.now() - t1 >= CAP / 2 + CAP - 10, 'the bound ran from the last word');
+    await until(() => asked.length === 1, 'helper guard');
+    assert.ok(Date.now() - t1 >= CAP / 2 + CAP - 10, 'the guard ran from the last helper event');
     assert.equal(asked[0], 'tell me a joke about cats');
     const vt = users(c)[0].transcriptionReceipt?.voiceTiming;
-    assert.equal(vt?.settledBy, 'browser-cap'); assert.ok((vt?.settleWaitMs ?? 0) >= CAP + CAP / 2 - 10, `settleWaitMs is the real wait (${vt?.settleWaitMs})`);
+    assert.equal(vt?.settledBy, 'helper-silent'); assert.ok((vt?.settleWaitMs ?? 0) >= CAP + CAP / 2 - 10, `settleWaitMs is the real wait (${vt?.settleWaitMs})`);
     await c.stop();
   } finally { globalThis.setTimeout = realSetTimeout; }
 });

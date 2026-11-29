@@ -413,7 +413,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (kind === 'decisions' || kind === 'all') setSetting('clearedAt:decisions', at);
     return { cleared: kind, clearedAt: at };
   }
-  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
+  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'route.decideMs', 'route.factsMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
     // v6.8.7.4 D0: the stage times, the named waits and why a reply was not heard.
     'outcome.delivery', 'outcome.unheardReason', 'stages.speechEnd', 'stages.transcriptFinal', 'stages.routeStart', 'stages.routeEnd', 'stages.ackOut', 'stages.pictureCaptured', 'stages.brainRequestStart',
     'stages.brainFirstToken', 'stages.voiceRequest', 'stages.firstAudioOut', 'stages.turnEnd', 'qwen.promptTokens', 'qwen.cachedPromptTokens', 'qwen.promptReadMs', 'waits'];

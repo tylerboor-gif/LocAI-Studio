@@ -4,6 +4,7 @@
 // the usage log counts every private-cloud call, whichever way it went), and the plain lines both pages show. Nothing
 // here sends a prompt; Gate A changes nothing about how TIA answers.
 
+import { APPLE_STATE_WORDS } from './pccQuota';
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setPccServeTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
@@ -16,7 +17,7 @@ export interface PccRouteCheck { route: PccRoute; ok: boolean; httpStatus: numbe
 export type AppleQuotaState = 'below-limit' | 'approaching-limit' | 'limit-reached';
 export interface PccReceipt { id: string; at: number; model: 'pcc' | 'system'; purpose: string; ok: boolean; httpStatus: number | null; firstTextMs: number | null; totalMs: number | null;
   promptChars: number; outputChars: number; finishReason: string | null; toolCalls: number; error: { code: string; body: string } | null }
-export interface PccToday { sleepCalls?: number; liveCalls?: number; calls: number; answered: number; viaServe: number; viaShortcut: number; appleState: AppleQuotaState | null; appleStateAt: number | null; lastChangedAt: number | null; resetAt: number | null }
+export interface PccToday { sleepCalls?: number; liveCalls?: number; /** v6.8.8.4 B4: check-ups, probes and tests (absent from an older launcher). */ checkCalls?: number; calls: number; answered: number; viaServe: number; viaShortcut: number; appleState: AppleQuotaState | null; appleStateAt: number | null; lastChangedAt: number | null; resetAt: number | null }
 export interface PccLearned { learnedFrom: number; periods: number; beforeApproaching: number | null; beforeReached: number | null; approachingSamples: number; reachedSamples: number }
 export interface PccServeStatus {
   state: PccServeState; reason: string | null; fm: string | null; flags: { port: boolean; host: boolean } | null; port: number | null; pid: number | null; owned: boolean;
@@ -50,7 +51,8 @@ export function notePccShortcutCall(ok: boolean): void {
 /** Shortcut outcomes where the shortcut ran (so Apple's private cloud may have been asked); the others never left LocAI. */
 export const SHORTCUT_REACHED_CLOUD = Object.freeze(['ok', 'failed', 'timed-out', 'runner-lost', 'non-text']);
 
-const STATE_WORDS: Record<AppleQuotaState, string> = { 'below-limit': 'below the limit', 'approaching-limit': 'approaching the limit', 'limit-reached': 'limit reached' };
+/** Apple's state in the one wording LocAI uses everywhere (pccQuota.ts APPLE_STATE_WORDS). */
+const STATE_WORDS: Record<AppleQuotaState, string> = { 'below-limit': APPLE_STATE_WORDS.plenty, 'approaching-limit': APPLE_STATE_WORDS.low, 'limit-reached': APPLE_STATE_WORDS.spent };
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const when = (t: number, now: number) => (new Date(t).toDateString() === new Date(now).toDateString() ? time(t) : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + time(t));
 
@@ -59,7 +61,8 @@ export function pccRouteLine(s: PccServeStatus): string | null {
   const c = s.pccCheck;
   if (c?.checking) return "Checking Apple's private cloud with one short call…";
   const tried = (c?.tried ?? []).filter(t => t.code !== 'ok').map(t => `${t.route === 'tty' ? "LocAI's Terminal" : t.route === 'window' ? 'its own Terminal window' : t.route}: ${t.code === 'not-in-this-context' ? 'Apple said “not available in this context”' : t.code === 'automation-refused' ? 'macOS did not allow LocAI to control Terminal' : t.code === 'no-terminal' ? 'LocAI was not started from a Terminal' : t.code}`);
-  const parts = [s.routeLine ?? null, c?.available === true ? 'The start-up check answered.' : null, tried.length ? `Tried: ${tried.join('; ')}.` : null].filter(Boolean);
+  // v6.8.8.4 B4: once fm serve answers, the start-up check's line is history, not news: it is not shown.
+  const parts = [s.routeLine ?? null, c?.available === true && s.state !== 'ready' ? 'The start-up check answered.' : null, tried.length ? `Tried: ${tried.join('; ')}.` : null].filter(Boolean);
   return parts.length ? parts.join(' ') : null;
 }
 
@@ -78,14 +81,16 @@ export function privateCloudTodayLine(s: Pick<PccServeStatus, 'usage'> | null, n
   const u = s?.usage;
   if (!u) return 'Private cloud today: not known (LocAI is not answering).';
   const t = u.today, calls = t.calls === 1 ? '1 call' : `${t.calls} calls`;
-  // v6.8.8.3 Gate E2: the day's drawdown says how many of the calls were sleep's (absent from an older launcher).
-  const split = t.calls && t.sleepCalls != null ? `: ${t.liveCalls ?? t.calls - t.sleepCalls} in conversation, ${t.sleepCalls} while she slept` : '';
+  // v6.8.8.3 Gate E2 / v6.8.8.4 B4: the day's calls by what they were for: conversation, check-ups and probes, sleep
+  // (each part absent from an older launcher; none is made up).
+  const check = t.checkCalls, talk = t.liveCalls ?? (t.sleepCalls != null ? t.calls - t.sleepCalls - (check ?? 0) : null);
+  const split = t.calls && t.sleepCalls != null ? `: ${talk} in conversation${check != null ? `, ${check} in check-ups and probes` : ''}, ${t.sleepCalls} while she slept` : '';
   const parts = [`Private cloud today: ${calls}${split}${t.calls && t.answered !== t.calls ? ` (${t.answered} answered)` : ''}`];
   parts.push(t.appleState ? `Apple: ${STATE_WORDS[t.appleState]}${t.lastChangedAt ? `, changed ${when(t.lastChangedAt, now)}` : ''}` : "Apple's state not read yet");
   const l = u.learned;
   if (l.learnedFrom > 0) {
     const fit = [l.beforeApproaching != null ? `about ${l.beforeApproaching} calls before "approaching"` : null, l.beforeReached != null ? `about ${l.beforeReached} before "reached"` : null].filter(Boolean).join(', ');
     parts.push(`${fit} (learned from ${l.learnedFrom} day${l.learnedFrom === 1 ? '' : 's'}; LocAI's own calls only)`);
-  } else parts.push('limits not learned yet');
+  } else parts.push("Apple has not changed its state on any day LocAI has counted, so how many calls fit is not known yet");
   return parts.join(' · ');
 }

@@ -3,6 +3,7 @@
 // calls the loopback launcher; nothing here touches IndexedDB except the one-time import (importer.ts), which reads.
 import type { MemoryContract, MemoryHit, MemoryQuery, MemoryStoreManifest, TaiMemory } from '../contracts';
 import { personaSelfNames } from '../personaRecord';
+import type { TaiVoiceUnsure } from '../sessionProtocol';
 
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
@@ -51,7 +52,7 @@ export interface ScriptedWindow { id: string; by: 'probe-kit' | 'speed-check'; s
 export const memoryScriptedOpen = (by: ScriptedWindow['by']) => call<{ window: ScriptedWindow }>('scripted', { action: 'open', by }).then(r => r.window);
 export const memoryScriptedClose = (id: string) => call<{ window: ScriptedWindow | null }>('scripted', { action: 'close', id }).then(r => r.window);
 /** A session ended: its owner turns are read on the Mac once it is idle (noticing), and its summary kept as an episode. */
-export interface EndedSession { sessionId: string; mode: string; startedAt: number; summary?: string; turns: Array<{ id: string; role: 'user' | 'assistant'; text: string; restricted?: boolean }> }
+export interface EndedSession { sessionId: string; mode: string; startedAt: number; summary?: string; turns: Array<{ id: string; role: 'user' | 'assistant'; text: string; restricted?: boolean; /** v6.8.8.4 B1: why the voice layer was unsure of this turn (never noticed). */ unsure?: TaiVoiceUnsure }> }
 export const memorySessionEnded = (session: EndedSession) => call<{ queued: number }>('session-ended', { session });
 export const memorySessionActive = (active: boolean) => call<Record<string, unknown>>('session-active', { active });
 export const memoryNoticeStatus = () => call<{ queued: number; running: boolean; active: boolean; last: Record<string, unknown> | null }>('notice-status');

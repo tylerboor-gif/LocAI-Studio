@@ -486,8 +486,11 @@ final class Listener: @unchecked Sendable {
     var scribeWarning: DispatchWorkItem?
     var scribeLocale: Locale?
     var soundGate: SoundGate?
+    /// v6.8.8.4 A4: the Smart Turn trial's recorder while the trial is on (TurnTrial.swift); nil otherwise (the default).
+    var turnTrial: TurnTrialRecorder?
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
+        t.onClose = { [weak self] id, at in self?.turnTrial?.writeClip(turnId: id, at: at) }
         t.trace = { [weak self] reason, playback, recognized, count, echo, age, emitted in
             self?.traceInterruption(reason, playback: playback, recognized: recognized, count: count, echo: echo, energyAge: age, emitted: emitted)
         }
@@ -959,6 +962,11 @@ final class Listener: @unchecked Sendable {
         let outFrameCount = Int(out.frameLength)
         withDiag { d in d.noteConvertStatus(statusRaw); d.noteConverted(frames: outFrameCount, peak: outPeak, rms: outRms, inputRms: rawRms) }
         guard out.frameLength > 0 else { return }
+        // v6.8.8.4 A4: the trial keeps the last eight seconds of exactly what the recognizer hears (16 kHz mono only).
+        if let trial = turnTrial, Int(out.format.sampleRate) == trial.rate, out.format.channelCount == 1 {
+            let n = Int(out.frameLength)
+            if let p = out.int16ChannelData?[0] { trial.append(int16: p, count: n) } else if let p = out.floatChannelData?[0] { trial.append(float: p, count: n) }
+        }
         let heard = combinedLevel(outLevels)
         let channels = device.map { $0.rms }, dc = device.map { $0.dc }
         let outFrames = Double(out.frameLength), outRate = out.format.sampleRate
@@ -1101,7 +1109,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -1200,6 +1208,12 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                                                                       "basis": "scalar counts from LocAI Voice ambient listening; no words or audio"]
             call.finish(stats); return
         // v6.8.8.4 A1: the turn engine's own event log after the reader's last seq (times and counts; no words, no audio).
+        // v6.8.8.4 A4: the Smart Turn trial on (a folder under .locai/tai/turn-trial only) or off. Off by default.
+        case "turnTrial":
+            if (cmd["enabled"] as? Bool) == true, let d = cmd["dir"] as? String, d.hasSuffix("/.locai/tai/turn-trial") {
+                listener.turnTrial = TurnTrialRecorder(dir: URL(fileURLWithPath: d))
+            } else { listener.turnTrial = nil }
+            call.finish(["enabled": listener.turnTrial != nil]); return
         case "voiceLog":
             call.finish(listener.turns.eventLogSnapshot(afterSeq: (cmd["afterSeq"] as? Int) ?? 0)); return
         case "bargeInStats":

@@ -25,7 +25,7 @@ export function SurfaceHead({ title, help, actions, id, level = 3 }: { title: Re
 
 /* ── Button set ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
-export function Button({ variant = 'secondary', size = 'md', className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md' }) {
+export function Button({ variant = 'secondary', size = 'md', className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md'; ref?: import('react').Ref<HTMLButtonElement> }) {
   return <button type={type} className={cx('ui-button', `ui-button--${variant}`, size === 'sm' && 'ui-button--sm', className)} {...rest} />;
 }
 export function ButtonRow({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {

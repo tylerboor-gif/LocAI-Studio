@@ -13,6 +13,7 @@ import { speechRetainedStats, speechVoiceLog, voiceTuning, nativeConsent, type R
 import { telemetryEnvironment } from './telemetry/client';
 import { LOOK_MODES } from './senses/look';
 import { voiceDiagnostics, type VoiceDiagnostic } from './voiceReadiness';
+import { brainOfTurn } from './conversationBrains';
 
 export const SESSION_EVIDENCE_SCHEMA = 'locai-tai-session-evidence/1';
 export type EvidenceStatus = 'OBSERVED' | 'NOT RUN' | 'UNSUPPORTED' | 'UNAVAILABLE' | 'WITHHELD' | 'ATTRIBUTION UNKNOWN';
@@ -40,7 +41,7 @@ export interface TaiSessionEvidenceV1 {
   calibration: EvidenceSection & { activeHash?: string | null; source?: string | null; savedHash?: string | null; changedAt?: number | null; appliedRevision?: number | null };
   consent: EvidenceSection & { actions: Array<Record<string, string | number | null>> };
   looks: EvidenceSection & { count: number; outcomes: Record<string, number>; responseIds: string[] };
-  telemetry: EvidenceSection & { turnRefs: Array<{ turnId: string; at: number; answeredBy: string | null; cancelledByBargeIn: boolean; endedBy: string | null; delivery: string }> };
+  telemetry: EvidenceSection & { turnRefs: Array<{ turnId: string; at: number; answeredBy: string | null; /** v6.8.8.4 B3: the brain's name, as Conversations shows it (absent before). */ brain?: string | null; cancelledByBargeIn: boolean; endedBy: string | null; delivery: string }> };
   withheld: string[];
 }
 
@@ -134,7 +135,7 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
       telemetry: NO_TELEMETRY_MODES.includes(s.mode)
         ? { status: 'UNSUPPORTED', scope: 'none', note: 'Turn telemetry is not recorded in this mode.', turnRefs: [] }
         : !records ? { status: 'NOT RUN', scope: 'none', note: 'No telemetry recorder was attached to this session.', turnRefs: [] }
-        : { status: 'OBSERVED', scope: 'session', note: 'References to this session\'s turn telemetry records (locai-tai-turn/1, kept locally); join on turnId = reply responseId.', turnRefs: records.slice(-MAX_REFS).map(r => ({ turnId: r.turnId, at: r.at, answeredBy: r.answeredBy ?? null, cancelledByBargeIn: r.outcome.cancelledByBargeIn, endedBy: r.outcome.endedBy, delivery: r.outcome.delivery })) },
+        : { status: 'OBSERVED', scope: 'session', note: 'References to this session\'s turn telemetry records (locai-tai-turn/1, kept locally); join on turnId = reply responseId.', turnRefs: records.slice(-MAX_REFS).map(r => ({ turnId: r.turnId, at: r.at, answeredBy: r.answeredBy ?? null, brain: brainOfTurn({ role: 'assistant', source: r.mode, route: { answeredBy: r.answeredBy ?? undefined, deepBrain: (r.route as { deepBrain?: unknown } | null)?.deepBrain } }) ?? (r.answeredBy === 'none' ? 'Rules only' : null), cancelledByBargeIn: r.outcome.cancelledByBargeIn, endedBy: r.outcome.endedBy, delivery: r.outcome.delivery })) },
       withheld: WITHHELD.slice(),
     };
   }
@@ -221,7 +222,7 @@ export function evidenceMarkdown(e: unknown): string[] {
     head('Voice calibration', ev.calibration), ...(ev.calibration.activeHash ? [`Active ${ev.calibration.activeHash} (${ev.calibration.source}) · saved ${ev.calibration.savedHash ?? 'none'} · applied revision ${ev.calibration.appliedRevision ?? 'Unknown'}`] : []),
     head('Consent', ev.consent), ...ev.consent.actions.map(a => `- ${typeof a.at === 'number' ? when(a.at) : '?'} · ${a.action}${a.capability ? ` · ${a.capability}` : ''}${a.purpose ? ` · ${a.purpose}` : ''}${a.reason ? ` · ${a.reason}` : ''}`),
     head('Looks', ev.looks), ...(ev.looks.count ? [`${ev.looks.count} look(s): ${map(ev.looks.outcomes)}`] : []),
-    head('Turn telemetry', ev.telemetry), ...(ev.telemetry.turnRefs.length ? [ev.telemetry.turnRefs.map(r => `${r.turnId}${r.answeredBy ? ` (${r.answeredBy})` : ''}${r.cancelledByBargeIn ? ' · cut off by barge-in' : ''}`).join(' · ')] : []),
+    head('Turn telemetry', ev.telemetry), ...(ev.telemetry.turnRefs.length ? [ev.telemetry.turnRefs.map(r => `${r.turnId}${r.brain !== undefined ? (r.brain ? ` (${r.brain})` : '') : r.answeredBy ? ` (${r.answeredBy})` : ''}${r.cancelledByBargeIn ? ' · cut off by barge-in' : ''}`).join(' · ')] : []),
     '**Withheld** — ' + ev.withheld.join(' '),
   ];
   return out;

@@ -51,11 +51,13 @@ const codeOf = (c) => String(c ?? 'failed').toUpperCase().replace(/\W+/g, '_');
  */
 /* v6.8.8.3 Gate F: `choose({ intent, wanted, role, names })` → a name or null. When no control has the step's label, the
    model picks among the page's enabled controls of the step's role (a typed choice); the host validates the pick: it must
-   be one of those controls, and for a row's button it must be the trip's own row. Each pick is a retry. `trace` gets one
+   be one of those controls, and for a row's button it must be the trip's own row. `retries` counts the picks the run
+   used (v6.8.8.4 B2: a host-validated pick is the loop working, not a failure; `picks` says how each ended: accepted,
+   single (the page had one valid control of that role, taken without asking), none, errored, refused). `trace` gets one
    line per step (the made-up site's page and control names only), for a playbook change proposed from practice. */
 export async function followPlaybook({ call, startUrl, run, playbook = PARKING_PLAYBOOK, taskId = `practice-${run.seed}`, telegraphMs = 0, now = () => Date.now(), wait = sleep, navWaitMs = NAV_WAIT_MS,
   choose = null, knownLabels = true, trace = null }) {
-  const t0 = now(), out = { completed: false, code: 'NOT_STARTED', steps: 0, retries: 0, ms: 0, page: '', handedToTy: false, totalMatched: false, datesMatched: false, lotMatched: false, commitPressed: false, ownerInputPauses: 0, navWaits: 0, failedStep: 0, failedPage: '', sameRole: 0 };
+  const t0 = now(), out = { completed: false, code: 'NOT_STARTED', steps: 0, retries: 0, picks: { accepted: 0, single: 0, none: 0, errored: 0, refused: 0 }, ms: 0, page: '', handedToTy: false, totalMatched: false, datesMatched: false, lotMatched: false, commitPressed: false, ownerInputPauses: 0, navWaits: 0, failedStep: 0, failedPage: '', sameRole: 0 };
   const done = (code, extra = {}) => ({ ...out, ...extra, code, ms: now() - t0 });
   // A press that leads somewhere: observe again until the URL changes (numbers only are kept: how many extra looks).
   let pressedFrom = null;
@@ -76,14 +78,23 @@ export async function followPlaybook({ call, startUrl, run, playbook = PARKING_P
       note({ step: n, page: out.page, intent: step.intent, wanted: stepLabels(step, run, knownLabels)[0] ?? '', found: found.control ? 'label' : 'none', ...(found.control ? {} : { why: found.why, names }) });
       return found;
     }
-    let pick = null;
-    try { pick = await choose({ intent: step.intent, wanted: stepLabels(step, run, knownLabels)[0] ?? '', role: step.target.role, names }); } catch { pick = null; }
     const forValue = step.target.forValueFrom ? at(run.trip, step.target.forValueFrom) : null;
+    const fits = (e) => !forValue || accessibleName(e.name).endsWith(accessibleName(`: ${forValue}`));
+    // v6.8.8.4 B2 (practice-1 on Ty's Mac, 11-29: two runs stopped on a page with exactly one button, where the model did
+    // not pick it): one valid control of the step's role is that control. The host takes it; no model call.
+    const candidates = pool.filter(fits);
+    if (candidates.length === 1) {
+      out.picks.single++; out.retries++;
+      note({ step: n, page: out.page, intent: step.intent, wanted: stepLabels(step, run, knownLabels)[0] ?? '', found: 'single', names, chosen: String(candidates[0].name).slice(0, 60) });
+      return { control: candidates[0] };
+    }
+    let pick = null, errored = false;
+    try { pick = await choose({ intent: step.intent, wanted: stepLabels(step, run, knownLabels)[0] ?? '', role: step.target.role, names }); } catch { pick = null; errored = true; }
     const control = pool.find((e) => accessibleName(e.name) === accessibleName(pick));
-    const valid = !!control && (!forValue || accessibleName(control.name).endsWith(accessibleName(`: ${forValue}`)));
+    const valid = !!control && fits(control);
     note({ step: n, page: out.page, intent: step.intent, wanted: stepLabels(step, run, knownLabels)[0] ?? '', found: valid ? 'chosen' : 'none', names, ...(valid ? { chosen: String(control.name).slice(0, 60) } : { why: pick ? 'CHOICE_INVALID' : 'LABEL_NOT_FOUND' }) });
-    if (!valid) return { why: pick ? 'CHOICE_INVALID' : 'LABEL_NOT_FOUND' };
-    out.retries++;
+    if (!valid) { out.picks[errored ? 'errored' : pick ? 'refused' : 'none']++; return { why: pick ? 'CHOICE_INVALID' : 'LABEL_NOT_FOUND' }; }
+    out.picks.accepted++; out.retries++;
     return { control };
   };
   if (playbookProblems(playbook).length) return done('PLAYBOOK_INVALID');

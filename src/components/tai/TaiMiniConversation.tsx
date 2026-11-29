@@ -4,11 +4,42 @@
  * collapses back into the composer when the conversation ends or has been idle for MINI_CONVO_IDLE_MS. A pure view of the
  * session it is given: it reads nothing, sends nothing and acts on nothing (the TAI module's containment).
  */
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { transcriptLines, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import { miniConversationOpen, setMiniConversationOpen, subscribeMiniConversation } from './deliveryBus';
 
 export const MINI_CONVO_IDLE_MS = 120_000;
+/** v6.8.8.4 Gate B (5): how long the preview stays after the last change while she is not speaking. */
+export const PREVIEW_FADE_MS = 8000;
+export type MiniPreviewLines = { you: string | null; tia: string | null; action: ReactNode };
+/** v6.8.8.4 Gate B (5): Ty's last line, her last line and her action line, while fresh (shown until PREVIEW_FADE_MS after
+ *  the last change, and all the while she speaks); null otherwise. Read from the session it is given. */
+export function useFreshPreview(session: TaiSessionV1 | null | undefined, action: ReactNode): MiniPreviewLines | null {
+  const actionKey = typeof action === 'string' ? action : action ? 'shown' : '';
+  const lines = Array.isArray(session?.turns) ? transcriptLines(session!).filter(l => (l.text ?? '').trim()) : [];
+  const you = [...lines].reverse().find(l => l.who === 'You')?.text ?? null, tia = [...lines].reverse().find(l => l.who === 'TAI')?.text ?? null;
+  const speaking = !!session?.activeResponseId, ended = ['idle', 'stopped', 'error'].includes(session?.state as string);
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!you && !tia && !action) return;
+    const on = setTimeout(() => setFresh(true), 0);
+    const off = speaking ? undefined : setTimeout(() => setFresh(false), PREVIEW_FADE_MS);
+    return () => { clearTimeout(on); if (off) clearTimeout(off); };
+  }, [you, tia, actionKey, speaking]);
+  return fresh && !ended && (you || tia || action) ? { you, tia, action } : null;
+}
+/** v6.8.8.4 Gate B (5): the transcript preview, the top of Mini TIA's composer stack (TaiCompanion places the stack; it is
+ *  never placed from the orb). Ty's last line and hers; pressing it opens the conversation in the composer. Before, a
+ *  bubble placed from the orb each frame and the composer placed on its own drifted apart or overlapped. */
+export function MiniPreview({ lines, onOpen }: { lines: MiniPreviewLines; onOpen: () => void }) {
+  return (
+    <button type="button" className="tai-mini-preview" data-tai-mini-preview onClick={onOpen} aria-label="Open this conversation in Mini TIA's composer">
+      {lines.you && <span className="tai-mini-preview-you">{lines.you}</span>}
+      {lines.tia && <span className={`tai-mini-preview-tia${lines.action ? '' : ' is-two'}`}>{lines.tia}</span>}
+      {lines.action && <span className="tai-mini-preview-action" data-tai-mini-preview-action>{lines.action}</span>}
+    </button>
+  );
+}
 export function useMiniConversation(): boolean { return useSyncExternalStore(subscribeMiniConversation, miniConversationOpen, miniConversationOpen); }
 export function MiniConversation({ session, action = null, liveView = null, now = () => Date.now() }: { session: TaiSessionV1; /** her action line (host-built) */ action?: ReactNode; liveView?: ReactNode; /** tests only */ now?: () => number }) {
   const lines = Array.isArray(session?.turns) ? transcriptLines(session).filter(l => (l.text ?? '').trim()) : [];

@@ -60,6 +60,18 @@ export function wordsBeyond(answered: string, revised: string): string {
   return cut < tokens.length ? tokens.slice(cut).join(' ') : '';
 }
 
+/** v6.8.8.4 A3 (Ty's tai-mx2bw3w7: "…Oh is Oh is thati…"): how many of `next`'s first words repeat the last words of
+ *  `before` (the recognizer re-reporting the tail it already gave, in front of what is new); 0 when none do. Pure. */
+export function repeatsTail(before: string, next: string): number {
+  const b = before.split(/\s+/).map(normWord).filter(Boolean), n = next.split(/\s+/).map(normWord).filter(Boolean);
+  for (let k = Math.min(b.length, n.length); k > 0; k--) if (b.slice(-k).every((w, i) => w === n[i])) return k;
+  return 0;
+}
+/** `text` without its first `k` words (as written). Pure. */
+export function withoutFirstWords(text: string, k: number): string {
+  const tokens = text.trim().split(/\s+/).filter(t => normWord(t));
+  return tokens.slice(k).join(' ');
+}
 /** v6.8.8.2 F2 (Ty's tai-mwwhxzon-sfv0w7 u1): a late result whose words are all in the turn already answered, in the same
  *  order ("sure SM7B for recording vocals?" after "What do you think about the sure SM7B for recording vocals?"), says
  *  nothing new: it is absorbed, never a turn of its own. Pure. */

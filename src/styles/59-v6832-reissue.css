@@ -22,7 +22,6 @@
 .taui-context .taui-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 0; font-size: 12px; }
 .taui-context .taui-facts dt { color: var(--text-dim); white-space: nowrap; }
 .taui-context .taui-facts dd { margin: 0; min-width: 0; }
-.tai-panel[data-taui] .taui-rail .tl-command-help button { display: grid; justify-items: start; gap: 1px; text-align: left; white-space: normal; }
 .tai-panel[data-taui] .taui-rail code { white-space: nowrap; overflow-wrap: normal; }
 .taui-about .tai-honesty { margin: 6px 0 2px; font-size: 12px; color: var(--text-dim); }
 .taui-owner-eval .tl-lifecycle { margin-top: 6px; padding: 0; border: 0; background: none; }

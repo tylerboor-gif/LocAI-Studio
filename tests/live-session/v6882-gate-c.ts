@@ -11,7 +11,6 @@ import { qwenHistory } from '../../src/utils/tai/qwenResponder';
 import { carryThread } from '../../src/utils/tai/memory/thread';
 import { withTriggerNotices } from '../../src/utils/tai/triggers/nextConversation';
 import { isAside, nonAnswer, createReplyGate } from '../../src/utils/tai/router/conversation';
-import { PROVISIONAL_SETTLE_CAP_MS } from '../../src/utils/tai/appleSpeechAdapter';
 import { withJobs, jobStats, resetJobStatsForTests } from '../../src/utils/tai/jobs/conversation';
 import { createJobQueue } from '../../src/utils/tai/jobs/queue';
 import { evalsRun, setInsightsTransportForTests } from '../../src/utils/tai/insights/client';
@@ -171,10 +170,7 @@ proves({ ...C, id: 'v6882.c3.the_reply_gate_holds_an_opening_bracket_and_catches
   assert.equal(out2.join(''), '(Sure.) Here it is.', 'a reply with more than the bracket is released');
 });
 
-/* ── C6 ── */
-proves({ ...C, id: 'v6882.c6.the_provisional_settle_cap_is_1400_ms', sourceRef: 'appleSpeechAdapter.ts PROVISIONAL_SETTLE_CAP_MS' }, () => {
-  assert.equal(PROVISIONAL_SETTLE_CAP_MS, 1400);
-});
+/* ── C6: retired in v6.8.8.4 Gate A (the page's 1,400 ms provisional cap is gone; LocAI Voice settles: v6884-turn-native tt5, v6884-turn-taking p1) ── */
 
 /* ── C7: a promise is recorded, never rewritten ── */
 await provesAsync({ ...C, id: 'v6882.c7.an_unbacked_promise_streams_unchanged_and_is_recorded', sourceRef: 'jobs/conversation.withJobs → promiseUnbacked' }, async () => {

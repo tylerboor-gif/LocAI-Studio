@@ -56,6 +56,8 @@ import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.
 import { createGalleryPinStore, galleryPinFileFor } from './tai-store/gallery-pin.mjs';
 import { createSpeechFallbackLog } from './locai-speech-fallbacks.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, sameVoiceTuning, validateVoiceTuning, voiceTuningHash } from './tai-native/voice-tuning.mjs';
+/** v6.8.8.4 B1: why the voice layer was unsure of a turn of Ty's (memory/observer.ts); such a turn is never noticed. */
+const UNSURE_TURNS = new Set(['held-during-playback', 'suppressed-words', 'overlapping-audio', 'closed-while-voiced']);
 
 const VERBS = {
   hello: () => ({}),
@@ -255,7 +257,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const { body, error } = await readBoundedJson(req, 2 * 1024 * 1024); if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (p === 'session-active') { noticeQueue().setActive(body?.active === true); if (body?.active === true) sleep?.conversationStarted(); else sleep?.conversationActivity(); json(200, noticeQueue().status()); return true; }
     if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
-    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true })) : [];
+    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}) })) : [];
     if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
     const startedAt = Number(s.startedAt) || now();
     // v6.8.8 Gate M (item 1): a conversation that started inside a scripted window (the probe kit, the speed check) is
@@ -930,7 +932,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       const ambientStart = verb === 'start' && !!fields.ambient;
       if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); sleep?.conversationStarted(); }
       if (verb === 'stop') voiceLive = false;   // a live session's capture is never stopped by an ambient consent ending
-      if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }   // LocAI Voice resets its barge-in counters at each capture
+      if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }
+      // v6.8.8.4 A4: the Smart Turn trial (off by default) is on only while Ty's switch file exists (npm run turn:trial -- on).
+      if (verb === 'start' && !ambientStart) { const dir = join(selfRoot, '.locai', 'tai', 'turn-trial'); await native.supervisor.invoke('voice', 'voice', 'turnTrial', existsSync(join(dir, 'enabled')) ? { enabled: true, dir } : { enabled: false }, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); }   // LocAI Voice resets its barge-in counters at each capture
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
       if (ambientStart) {
         const a = native.consent.authorize('voice', 'start', fields, null);

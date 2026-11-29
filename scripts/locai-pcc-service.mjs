@@ -153,6 +153,7 @@ export const backoffFor = (attempt) => RESTART_BACKOFF_MS[Math.min(Math.max(0, a
 export const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 
+const CHECK_PURPOSES = new Set(['checkup', 'probe', 'test']);
 /** "Private cloud today" from the log's rows: calls today, Apple's last state and when it last changed. Pure. */
 export function todayOf(rows, now) {
   const today = dayOf(now), mine = rows.filter(r => dayOf(r.at) === today);
@@ -160,9 +161,10 @@ export function todayOf(rows, now) {
   const last = withState.at(-1) ?? null;
   let changedAt = null;
   for (let i = withState.length - 1; i > 0; i--) if (withState[i].appleState !== withState[i - 1].appleState) { changedAt = withState[i].at; break; }
-  // v6.8.8.3 Gate E2: the day's drawdown by what the call was for (sleep's own calls apart from her live turns).
-  const sleepCalls = mine.filter(r => r.purpose === 'sleep').length;
-  return { calls: mine.length, sleepCalls, liveCalls: mine.length - sleepCalls, answered: mine.filter(r => r.ok).length, viaServe: mine.filter(r => r.via === 'serve').length, viaShortcut: mine.filter(r => r.via === 'shortcut').length,
+  // v6.8.8.3 Gate E2 / v6.8.8.4 B4: the day's drawdown by what the call was for: sleep's own calls, check-ups, probes and
+  // tests, and the rest (her conversation: a turn, an escalation, or a row from before purposes were kept).
+  const sleepCalls = mine.filter(r => r.purpose === 'sleep').length, checkCalls = mine.filter(r => CHECK_PURPOSES.has(r.purpose)).length;
+  return { calls: mine.length, sleepCalls, checkCalls, liveCalls: mine.length - sleepCalls - checkCalls, answered: mine.filter(r => r.ok).length, viaServe: mine.filter(r => r.via === 'serve').length, viaShortcut: mine.filter(r => r.via === 'shortcut').length,
     appleState: last?.appleState ?? null, appleStateAt: last?.at ?? null, lastChangedAt: changedAt, resetAt: last?.resetAt ?? null };
 }
 /** How many calls fit before Apple said "approaching" and "reached", learned per quota period. A period is the span up to

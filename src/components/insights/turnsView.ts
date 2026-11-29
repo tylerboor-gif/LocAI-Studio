@@ -14,6 +14,8 @@ export const whoLabel = (r: TaiTurnRecord) => {
   if (deep === 'apple' && r.answeredBy === 'apple-then-qwen') return 'Apple, then Apple on device (deep seat)';
   if (deep === 'pcc' && r.answeredBy === 'qwen') return 'Private cloud';
   if (deep === 'pcc' && r.answeredBy === 'apple-then-qwen') return 'Apple then private cloud';
+  // v6.8.8.4 B3: a hybrid deep turn with no seat recorded (it ended before the seat reported) names no brain.
+  if (!deep && (r.answeredBy === 'qwen' || r.answeredBy === 'apple-then-qwen') && r.mode !== 'qwen-local' && r.mode !== 'qwen-text') return r.answeredBy === 'qwen' ? 'Deep brain (not recorded)' : 'Apple, then the deep brain (not recorded)';
   return WHO_LABEL[r.answeredBy] ?? 'Not recorded';
 };
 const TIER_LABEL: Record<string, string> = { rules: 'Rules', 'apple-model': "Apple's decision", 'keyword-fallback': 'Keyword fallback' };

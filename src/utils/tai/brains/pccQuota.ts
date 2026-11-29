@@ -92,10 +92,14 @@ export function resetDay(resetAt: number, now: number): string {
   if (days === 1) return 'tomorrow';
   return days < 7 ? d.toLocaleDateString(undefined, { weekday: 'long' }) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+/** v6.8.8.4 Gate B (4): the one wording for Apple's own state, wherever LocAI shows it (the top-bar chip, Health, the
+ *  Routing tab, "Private cloud today"). Before, the chip said "approaching the limit", Health "running low" and the
+ *  day's line "below the limit" for the same reading. */
+export const APPLE_STATE_WORDS: Readonly<Record<'plenty' | 'low' | 'spent', string>> = Object.freeze({ plenty: 'plenty left', low: 'running low', spent: 'used up' });
 /** One plain line for Health and the Routing tab. */
 export function pccQuotaLine(q: PccQuota): string {
   if (q.basis === 'apple') {
-    const left = q.level === 'plenty' ? 'plenty left' : q.level === 'low' ? 'running low' : 'used up';
+    const left = APPLE_STATE_WORDS[q.level === 'plenty' || q.level === 'low' ? q.level : 'spent'];
     return `Apple's private cloud: ${left}${q.resetAt ? `, resets ${resetDay(q.resetAt, q.at)}` : ''}`;
   }
   const n = q.countToday === 1 ? '1 time' : `${q.countToday} times`;
