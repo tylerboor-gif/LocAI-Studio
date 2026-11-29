@@ -146,6 +146,7 @@ final class VoiceTurnEngine {
         guard let reply = episodeId else { return }
         yieldReplyId = reply; yieldStartedAt = t; heldSegments = 0
         bump("yield.started")
+        note("yield", ["phase": "start", "replyId": reply])
         emit("interruptionCandidate", ["replyId": reply, "attribution": "unknown", "detectedAt": Int(t)])
         emit("yield", ["replyId": reply, "utteranceId": segmentId ?? lastSegmentId ?? "", "betweenSentences": segmentId == nil, "maxMs": VoiceTurnEngine.maxYieldMs])
         yieldTimer?.cancel()
@@ -157,6 +158,7 @@ final class VoiceTurnEngine {
         let heldMs = yieldStartedAt.map { Int(max(0, now() - $0)) } ?? 0
         yieldReplyId = nil; yieldStartedAt = nil; yieldTimer?.cancel(); yieldTimer = nil
         bump("yield.\(outcome)")
+        note("yield", ["phase": outcome, "replyId": reply, "heldMs": heldMs])
         emit("yieldEnded", ["replyId": reply, "outcome": outcome, "heldMs": heldMs, "heldSegments": heldSegments])
         if outcome == "resumed" { resumeHeld() } else { dropHeld(outcome) }
     }
@@ -276,10 +278,19 @@ final class VoiceTurnEngine {
         return false
     }
 
+    /// v6.8.8.4 A1: LocAI speaks her acknowledgment line ("one moment…") as a sentence of the reply whose id it names with
+    /// "-ack" after the reply's own (appleSpeechAdapter playAck; the launcher's ackSpeak keeps the same id).
+    static func isAck(_ utteranceId: String) -> Bool { utteranceId.hasSuffix("-ack") }
+
     /// A sentence is about to be spoken. Returns false when it belongs to a reply the owner already interrupted.
     func segmentStarted(utteranceId: String, replyId: String?, text: String, final: Bool) -> Bool {
         let reply = replyId ?? utteranceId
-        if reply == bargedReplyId { bump("segmentsRefusedAfterBargeIn"); return false }
+        if reply == bargedReplyId {
+            bump("segmentsRefusedAfterBargeIn")
+            note("segmentStart", ["replyId": reply, "refused": true])
+            return false
+        }
+        note("segmentStart", ["replyId": reply, "ack": VoiceTurnEngine.isAck(utteranceId), "final": final])
         // Once a response starts, newly extending capture audio can belong to the next request.
         // Keep this boundary through a late same-audio revision of the answered turn.
         lastClosed?.responseStarted = true
@@ -300,6 +311,7 @@ final class VoiceTurnEngine {
     /// The sentence finished (completed) or was stopped.
     func segmentEnded(utteranceId: String, completed: Bool) {
         guard segmentId == utteranceId else { return }
+        note("segmentEnd", ["completed": completed, "ack": VoiceTurnEngine.isAck(utteranceId)])
         segmentId = nil
         if !completed || episodeComplete { closeEpisode(); return }
         segmentEndedAt = now()
@@ -312,6 +324,7 @@ final class VoiceTurnEngine {
     /// The browser has no more sentences for this reply.
     func replyEnded(replyId: String) {
         guard episodeId == replyId else { return }
+        note("replyEnd", ["replyId": replyId])
         if segmentId == nil { closeEpisode() } else { episodeComplete = true }
     }
 
@@ -365,6 +378,13 @@ final class VoiceTurnEngine {
         return max(noiseFloor * tuning.thresholdMultiplier, echoFloor(), minimum)
     }
 
+    /// v6.8.8.4 A1: when the input last sounded like a voice, by the gate's own measures: above twice the room floor outside
+    /// her playback (the rule that teaches the owner's level), above the threshold in use during it. A scalar time only.
+    private var lastVoicedAt: Double = -1_000_000_000
+    /// How long after a voiced buffer the input still counts as voiced (the gaps between syllables and short words).
+    static let voicedHoldMs: Double = 400
+    func inputVoiced(at t: Double) -> Bool { t - lastVoicedAt <= VoiceTurnEngine.voicedHoldMs }
+
     /// The owner is mid-utterance: recognition is reporting words now or very recently.
     private func speechInProgress(_ t: Double) -> Bool { turnHeard || t - lastResultAt <= interruptionRecognitionWindowMs }
 
@@ -381,6 +401,9 @@ final class VoiceTurnEngine {
         // then never counted as the owner's level and the threshold stayed at 0.02 (round 3: no owner level, 87/87 well
         // under the threshold). It still RISES only in quiet outside speech and playback, slowly.
         if rms < noiseFloor { noiseFloor = max(0.0005, noiseFloor + (rms - noiseFloor) * perBuffer(tuning.floorFall, durationMs)) }
+        let voicedNow = playbackActive(at: t) ? rms > currentThreshold() : rms > noiseFloor * 2
+        if voicedNow { lastVoicedAt = t }
+        noteLevel(rms, at: t, voiced: voicedNow)
         guard playbackActive(at: t), let episode = episodeId else {
             loudSince = nil
             if !speechInProgress(t) {
@@ -481,6 +504,7 @@ final class VoiceTurnEngine {
                                      "replyId": episodeId ?? "", "betweenSentences": gap, "afterYield": afterYield]
         if let onset = voiceOnsetAt { fields["voiceOnsetAt"] = Int(onset) }   // v6.8.7.3 D9: voice → silence on the Mac
         emit("bargeIn", fields)
+        note("bargeIn", ["cause": cause, "betweenSentences": gap, "afterYield": afterYield])
         if afterYield { endYield("barge-in") }   // then the held sentence is dropped: the owner is redirecting TAI
         stopAskedAt = t                                        // set first: the synthesizer may report the stop synchronously
         if stopSpeech(cause) { bump("stop.requested") } else if stopAskedAt == t { stopAskedAt = nil }
@@ -591,6 +615,7 @@ final class VoiceTurnEngine {
     func turnBoundary(turnId id: String, why: String) {
         guard !id.isEmpty else { return }
         bump("turnBoundary.\(why == "closed" ? "closed" : "answered")")
+        note("boundary", ["turnId": id, "why": why == "closed" ? "closed" : "answered"])
         if id == turnId && !cumulative().trimmingCharacters(in: .whitespaces).isEmpty {
             turnTimer?.cancel(); turnTimer = nil
             bump("turnBoundary.closedOpenTurn")
@@ -610,6 +635,7 @@ final class VoiceTurnEngine {
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
     func result(text: String, isFinal: Bool, audioStart: Double? = nil, audioEnd: Double? = nil) {
         let t = now()
+        note("result", ["final": isFinal, "chars": text.count, "audioStartMs": msOf(audioStart), "audioEndMs": msOf(audioEnd), "voiced": inputVoiced(at: t)])
         if absorbLateResult(text: text, isFinal: isFinal, audioStart: audioStart, audioEnd: audioEnd, at: t) { return }
         let text = withoutCarried(text)
         if finalized.isEmpty && volatile.isEmpty && !turnHeard && turnRevision == 0 { turnBeganInPlayback = playbackActive(at: t) }
@@ -622,7 +648,12 @@ final class VoiceTurnEngine {
         if playbackActive(at: t) { turnDuringPlayback = true; turnPlaybackText = episodeText; turnEpisodeId = episodeId }
         let echo = turnDuringPlayback && !isStopCommand(heard) && looksLikeEcho(heard, spoken: turnPlaybackText)
         maybeBargeIn(text: heard, echo: echo)
-        if echo { bump("echoSuppressed"); emit("echoSuppressed", ["turnId": turnId, "chars": heard.count]); return }
+        if echo {
+            bump("echoSuppressed")
+            note("suppressed", ["turnId": turnId, "reason": "echo", "chars": heard.count])
+            emit("echoSuppressed", ["turnId": turnId, "chars": heard.count])
+            return
+        }
         if !turnHeard { turnHeard = true; emit("speechStarted", ["turnId": turnId]) }
         if turnDuringPlayback && !turnBargeConfirmed {
             // Heard while TAI talks, not (yet) an authorized interruption: provisional words are held back from the
@@ -631,8 +662,18 @@ final class VoiceTurnEngine {
             bump("partialsHeldDuringPlayback")
             emit("partial", ["turnId": turnId, "text": heard, "cumulative": true, "held": true])
         } else { emit("partial", ["turnId": turnId, "text": heard, "cumulative": true]) }
+        armCloseTimer(isFinal ? tuning.finalCloseMs : tuning.partialCloseMs, on: isFinal ? "final" : "partial")
+    }
+
+    /// The close timer: recognizer inactivity. Each result re-arms it.
+    private func armCloseTimer(_ delayMs: Int, on: String) {
         turnTimer?.cancel()
-        turnTimer = schedule(isFinal ? tuning.finalCloseMs : tuning.partialCloseMs) { [weak self] in self?.closeTurn() }
+        note("timerArmed", ["turnId": turnId, "ms": delayMs, "on": on])
+        turnTimer = schedule(delayMs) { [weak self] in
+            guard let self else { return }
+            self.note("timerFired", ["turnId": self.turnId, "voiced": self.inputVoiced(at: self.now())])
+            self.closeTurn()
+        }
     }
 
     /// A result that re-reports the audio of the last closed turn: identical words are absorbed (and settle a turn that
@@ -663,11 +704,13 @@ final class VoiceTurnEngine {
         guard sameAudio else {
             // K1: a new turn that the recognizer still reports with the answered words in front: those words are dropped.
             if closed.responseStarted && extends { carriedPrefix = closedWords; bump("answeredWordsDropped") }
+            note("late", ["turnId": closed.turnId, "outcome": "newTurn", "chars": text.count, "afterResponse": closed.responseStarted, "carried": !carriedPrefix.isEmpty])
             settleClosed("next-turn"); lastClosed = nil; return false
         }
         lastClosed?.at = t
         if sameWords || (!extends && heard.count <= closedWords.count && looksLikeEcho(text, spoken: closed.text)) {
             bump("lateResultsAbsorbed")
+            note("late", ["turnId": closed.turnId, "outcome": "absorbed", "chars": text.count, "final": isFinal])
             emit("lateResultAbsorbed", ["turnId": closed.turnId, "chars": text.count, "final": isFinal])
             if isFinal { settleClosed("final"); lastClosed?.awaitingFinal = false }
             return true
@@ -675,6 +718,7 @@ final class VoiceTurnEngine {
         // The same request, still being spoken or re-recognized: continue it under its own id.
         settleTimer?.cancel(); settleTimer = nil
         bump("turnsReopened")
+        note("late", ["turnId": closed.turnId, "outcome": "reopened", "chars": text.count, "final": isFinal, "afterResponse": closed.responseStarted])
         emit("turnReopened", ["turnId": closed.turnId, "chars": text.count, "final": isFinal, "audioRanges": audioStart != nil])
         turnId = closed.turnId; turnRevision = closed.revision + 1; turnHeard = true
         turnResponseStarted = closed.responseStarted
@@ -693,6 +737,7 @@ final class VoiceTurnEngine {
         guard let c = lastClosed, c.provisional else { return }
         lastClosed?.provisional = false
         bump("provisionalSettled.\(reason)")
+        note("settle", ["turnId": c.turnId, "reason": reason])
         emit("final", ["turnId": c.turnId, "text": c.text, "provisional": false, "settledBy": reason, "revision": c.revision, "timing": timingFacts(closedOn: "settled")])
     }
 
@@ -717,6 +762,7 @@ final class VoiceTurnEngine {
             if !turnBargeConfirmed {
                 if yieldReplyId != nil && turnEpisodeId == yieldReplyId { endYield("resumed") }
                 bump("playbackTurnsSuppressed")
+                note("suppressed", ["turnId": turnId, "reason": "playback-turn", "chars": text.count])
                 emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": "playback-turn-without-confirmed-interruption"])
                 newTurn(); return
             }
@@ -726,6 +772,8 @@ final class VoiceTurnEngine {
                                      "timing": timingFacts(closedOn: provisional ? "provisional" : "final")]
         if let s = turnAudioStart, let e = turnAudioEnd { fields["audioMs"] = [Int(s * 1000), Int(e * 1000)] }
         emit("final", fields)
+        note("close", ["turnId": turnId, "provisional": provisional, "revision": turnRevision, "chars": text.count,
+                       "audioStartMs": msOf(turnAudioStart), "audioEndMs": msOf(turnAudioEnd), "voiced": inputVoiced(at: now())])
         bump(turnRevision > 0 ? "revisedFinals" : "finals")
         if provisional { bump("provisionalCloses") }
         if turnLevelN > 0 && turnRevision == 0 { bump("owner.levelMilli.\(levelBucket(turnLevelSum / Float(turnLevelN)))") }   // the owner's speaking level, per turn
@@ -780,6 +828,47 @@ final class VoiceTurnEngine {
         settleClosed("stopped"); lastClosed = nil
         loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; voiceOnsetAt = nil; recentPlayback = []; recentLevels = []
         lastLevel = 0; lastChannels = []; lastChannelDc = []
+    }
+
+    // ── v6.8.8.4 A1: the engine's own event log (scalars only: no words, no audio) ─────────────────────────
+    /// A bounded ring of what the turn engine saw and did, with its own times: each recognizer result (volatile or final,
+    /// character count, audio range), each close timer armed and fired, each close (provisional or not), settle, reopen,
+    /// late result and what was done with it, playback sentences starting and ending, yields, barge-ins and the input
+    /// level's bucket. Ty's sessions showed a sentence closed while he was still talking with no way to say whether the
+    /// recognizer stalled or its events were late; this is the record that says which. It is read by the launcher, kept
+    /// with the session export on the Mac and never posted. It survives captures (counters reset; this does not).
+    static let eventLogCapacity = 4000
+    private(set) var eventSeq = 0
+    private var eventLog: [[String: Any]] = []
+    private var eventsDropped = 0
+    private var loggedLevelBucket = ""
+    private var loggedLevelAt: Double = -1_000_000_000
+    private func note(_ kind: String, _ fields: [String: Any] = [:]) {
+        eventSeq += 1
+        var e = fields
+        e["seq"] = eventSeq
+        e["at"] = Int(now())
+        e["kind"] = kind
+        if eventLog.count >= VoiceTurnEngine.eventLogCapacity {
+            eventLog.removeFirst()
+            eventsDropped += 1
+        }
+        eventLog.append(e)
+    }
+    private func msOf(_ seconds: Double?) -> Any { if let s = seconds { return Int((s * 1000).rounded()) } else { return NSNull() } }
+    /// The input level's bucket, logged when it changes (at most every 400 ms) so a stall can be read against the
+    /// sound that was there. `voiced` is the close rule's own reading (A2).
+    private func noteLevel(_ rms: Float, at t: Double, voiced: Bool) {
+        let bucket = levelBucket(rms) + (voiced ? "+" : "")
+        guard bucket != loggedLevelBucket, t - loggedLevelAt >= 400 else { return }
+        loggedLevelBucket = bucket
+        loggedLevelAt = t
+        note("level", ["milli": levelBucket(rms), "voiced": voiced])
+    }
+    /// Events after `afterSeq` (the reader keeps the last seq it saw). `seq` resets to 0 only when LocAI Voice restarts.
+    func eventLogSnapshot(afterSeq: Int) -> [String: Any] {
+        ["events": eventLog.filter { (($0["seq"] as? Int) ?? 0) > afterSeq }, "seq": eventSeq, "capacity": VoiceTurnEngine.eventLogCapacity,
+         "dropped": eventsDropped, "basis": "LocAI Voice's turn events with times and counts; no words or audio"]
     }
 
     // ── counters (scalars only: no words, no audio) ─────────────────────────────────────────────────────

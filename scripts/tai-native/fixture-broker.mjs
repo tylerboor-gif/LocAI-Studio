@@ -208,7 +208,7 @@ function scribeSpeech(text) {
   scribeTail('');
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -301,6 +301,7 @@ const voice = {
       case 'replyEnd': break;
       case 'turnBoundary': bump(`turnBoundary.${c.why === 'closed' ? 'closed' : 'answered'}`); break;   // K1: the twin of VoiceTurnEngine.turnBoundary (no recognizer here)
       case 'bargeInStats': { const stats = { counters: { ...bargeCounters }, noiseFloorMilli: 5, lastThresholdMilli: 20, peakPlaybackRmsMilli: 0, tuningRevision: voiceTuning.appliedRevision, basis: 'scalar counts from LocAI Voice; no words or audio', fixture: true }; voiceEvent('bargeInStats', stats); return call.finish(stats); }
+      case 'voiceLog': return call.finish({ events: [], seq: 0, capacity: 4000, dropped: 0, basis: "LocAI Voice's turn events with times and counts; no words or audio", fixture: true });   // v6.8.8.4 A1: no recognizer here, so no turn events
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;
       case 'tuning': {
         if (c.values !== undefined) {

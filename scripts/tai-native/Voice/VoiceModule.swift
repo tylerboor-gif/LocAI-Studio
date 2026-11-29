@@ -1101,7 +1101,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -1199,6 +1199,9 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let stats: [String: Any] = listener.ambient?.stats() ?? ["counters": [String: Int](), "sinceVoiceStarted": listener.ambientTotals.counts, "armed": false,
                                                                       "basis": "scalar counts from LocAI Voice ambient listening; no words or audio"]
             call.finish(stats); return
+        // v6.8.8.4 A1: the turn engine's own event log after the reader's last seq (times and counts; no words, no audio).
+        case "voiceLog":
+            call.finish(listener.turns.eventLogSnapshot(afterSeq: (cmd["afterSeq"] as? Int) ?? 0)); return
         case "bargeInStats":
             let stats = listener.turns.stats()
             emit("bargeInStats", stats)

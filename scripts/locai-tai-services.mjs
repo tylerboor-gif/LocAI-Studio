@@ -756,7 +756,33 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (r.outcome === 'queued') return `queued behind ${r.jobsAhead} job${r.jobsAhead === 1 ? '' : 's'} for ${now() - r.enqueuedAt} ms`;
     return `waited ${r.queueWaitMs ?? 0} ms in the queue, running ${now() - (r.dispatchedAt ?? now())} ms${r.qwenChatActiveAtStart ? ', Qwen chat generating' : ''}`;
   }
+  /* v6.8.8.4 A1 — LocAI Voice's turn event log (times and counts, no words or audio). Its ring ends with its process,
+     so the launcher pulls it before each capture and before LocAI Voice stops, and keeps its own bounded copy; a session
+     export reads its window from here. It is never posted. `seq` restarts at 0 when LocAI Voice restarts. */
+  const VOICE_LOG_MAX = 4000;
+  const voiceLog = { rows: [], lastSeq: 0, dropped: 0, nativeDropped: 0 };
+  async function pullVoiceLog() {
+    if (native.status().apps.voice.state !== 'ready') return false;
+    const r = await native.supervisor.invoke('voice', 'voice', 'voiceLog', { afterSeq: voiceLog.lastSeq }, { deadlineMs: 2000, launch: false, record: false }).then(x => x.result).catch(() => null);
+    if (!r || !Array.isArray(r.events)) return false;
+    if (Number.isFinite(r.seq) && r.seq < voiceLog.lastSeq) {   // LocAI Voice restarted: its numbering began again
+      voiceLog.lastSeq = 0;
+      return pullVoiceLog();
+    }
+    for (const e of r.events) if (e && typeof e === 'object' && Number.isFinite(e.at)) voiceLog.rows.push(e);
+    if (Number.isFinite(r.seq)) voiceLog.lastSeq = r.seq;
+    if (Number.isFinite(r.dropped)) voiceLog.nativeDropped = r.dropped;
+    if (voiceLog.rows.length > VOICE_LOG_MAX) { voiceLog.dropped += voiceLog.rows.length - VOICE_LOG_MAX; voiceLog.rows.splice(0, voiceLog.rows.length - VOICE_LOG_MAX); }
+    return true;
+  }
+  async function readVoiceLog(from, to) {
+    const live = await pullVoiceLog();
+    const rows = voiceLog.rows.filter(e => e.at >= from && e.at <= to);
+    return { voiceRunning: live, events: rows, kept: voiceLog.rows.length, dropped: voiceLog.dropped, keptFrom: voiceLog.rows[0]?.at ?? null,
+      basis: "LocAI Voice's turn events with times and counts, kept by the launcher since LocAI started; no words or audio" };
+  }
   async function retain({ ambient }) {
+    await pullVoiceLog();
     const l = await liveStats(); if (!l) return;
     addInto(retained.bargeIn, l.bargeIn); if (ambient) addInto(retained.ambient, l.ambient);
     addInto(retained.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn);
@@ -1142,13 +1168,18 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       return true;
     }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
-    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
+    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/speech/voice-log' || url.pathname === '/tai/xai/broker-status'
       || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') || (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
     if (url.pathname === '/tai/speech/retained-stats') { json(200, voicePath === 'broker' ? await retainedStats() : { since: null, voiceRunning: false, bargeIn: {}, ambient: {}, path: 'legacy', basis: 'the legacy helper keeps no counters' }); return true; }
     if (url.pathname === '/tai/speech/levels') { json(200, await readLevels()); return true; }
+    if (url.pathname === '/tai/speech/voice-log') {
+      const num = (k, d) => { const v = Number(url.searchParams.get(k)); return url.searchParams.has(k) && Number.isFinite(v) ? v : d; };
+      json(200, voicePath === 'broker' ? await readVoiceLog(num('from', 0), num('to', Number.MAX_SAFE_INTEGER)) : { voiceRunning: false, events: [], path: 'legacy', basis: 'the legacy helper keeps no event log' });
+      return true;
+    }
     if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TIA Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
