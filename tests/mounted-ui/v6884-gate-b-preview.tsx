@@ -125,4 +125,38 @@ await provesAsync({ claim: 'v6884.gate_b' as never, id: 'v6884.a5.the_pill_carri
   } finally { await act(async () => root.unmount()); el.remove(); __resetDeliveryBusForTests(); }
 });
 
+await provesAsync({ claim: 'v6884.gate_a6' as never, id: 'v6884.a6.the_open_conversation_has_a_show_less_button_that_closes_it_and_the_pill_says_it_is_collapsed', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiMiniConversation.tsx MiniConversation [data-tai-mini-convo-collapse] aria-expanded true → setMiniConversationOpen(false); MiniPreview aria-expanded false (Ty: no way to minimize the expanded transcript)' }, async () => {
+  __resetTaiSessionForTests(); __resetTaiDockForTests(); __resetHorizonForTests(); __resetDeliveryBusForTests();
+  const el = createElement('div'); document.body.append(el);
+  const root = createRoot(el);
+  const render = (node: ReactNode) => act(async () => root.render(node));
+  const q = (sel: string) => document.querySelector<HTMLElement>(sel);
+  try {
+    await render(<TaiCompanion active selected={false} webgl createRenderer={make} conversation={conversation(session())} />); await settle(160);
+    const pill = q('[data-tai-mini-preview]')!;
+    assert.ok(pill, 'the pill shows'); assert.equal(pill.getAttribute('aria-expanded'), 'false', 'the pill says the conversation is collapsed');
+    assert.ok(q('[data-tai-mini-convo-collapse]') === null, 'no collapse control while collapsed');
+    // The same control that expands it: pressing the pill opens the conversation, which then carries "Show less".
+    await act(async () => props(pill).onClick!()); await settle();
+    assert.equal(miniConversationOpen(), true);
+    const convo = q('[data-tai-mini-convo]')!; assert.ok(convo, 'the conversation is open');
+    const less = convo.querySelector<HTMLElement>('[data-tai-mini-convo-collapse]')!;
+    assert.ok(less, 'the open conversation has a Show less button (before: nothing collapsed it)');
+    assert.equal(less.tagName, 'BUTTON'); assert.match(less.textContent ?? '', /Show less/);
+    assert.equal(less.getAttribute('aria-expanded'), 'true', 'it says the conversation is expanded');
+    assert.match(less.getAttribute('aria-label') ?? '', /Show less/);
+    assert.equal(document.querySelectorAll('[data-tai-mini-convo-collapse]').length, 1);
+    // Pressing it sets the mini conversation closed: the conversation is gone, the composer stays, the pill is back, collapsed.
+    await act(async () => props(less).onClick!()); await settle(120);
+    assert.equal(miniConversationOpen(), false, 'the mini conversation is closed');
+    assert.ok(q('[data-tai-mini-convo]') === null && q('[data-tai-mini-convo-collapse]') === null, 'the conversation and its button are gone');
+    const back = q('[data-tai-mini-preview]');
+    assert.ok(back, 'the glass pill is back'); assert.equal(back!.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.querySelectorAll('[data-tai-whisper]').length, 1, 'still one stack element');
+    // And it opens again from the pill.
+    await act(async () => props(back!).onClick!()); await settle();
+    assert.equal(miniConversationOpen(), true); assert.ok(q('[data-tai-mini-convo-collapse]'), 'Show less is there again');
+  } finally { await act(async () => root.unmount()); el.remove(); __resetDeliveryBusForTests(); }
+});
+
 finishEvidenceSuite('v6.8.8.4 Gate B (5): the transcript preview is the top of Mini TIA\'s composer stack, opens the conversation, and is never a bubble placed from the orb (no pixels claimed)');

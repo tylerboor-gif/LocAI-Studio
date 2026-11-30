@@ -353,7 +353,9 @@ final class VoiceTurnEngine {
     }
     /// A turn judged hers (or dropped as speech over her): later results that begin inside its audio are hers too.
     private func rememberHerAudio(text: String) {
-        guard let s = turnAudioStart, let e = turnAudioEnd, e > s else { return }
+        // A final's range is the recognised speech; a partial's end is only where the recognizer's clock was. The window
+        // ends with her recognised speech, so his next result (which starts where her final ended) is never taken for it.
+        guard let s = turnAudioStart, let e = turnFinalAudioEnd ?? turnAudioEnd, e > s else { return }
         herSounds.append(HerSound(id: "heard-\(turnId)", start: s, end: e, text: text, heard: true))
         if herSounds.count > VoiceTurnEngine.herSoundsKept { herSounds.removeFirst(herSounds.count - VoiceTurnEngine.herSoundsKept) }
     }
@@ -705,6 +707,8 @@ final class VoiceTurnEngine {
     /// v6.8.8.4 A6 (item 6): the level of every buffer handed to the recognizer while this turn was open (mean and peak,
     /// per mille of RMS; numbers only, no audio): the baseline a trial of another recognizer is measured against.
     private var turnAsrSum: Float = 0, turnAsrN = 0, turnAsrPeak: Float = 0
+    /// v6.8.8.4 A6: the end of this turn's recognised speech (finals only).
+    private var turnFinalAudioEnd: Double?
     private func asrLevelFields() -> [String: Any] {
         turnAsrN > 0 ? ["asrLevelMilli": Int((turnAsrSum / Float(turnAsrN) * 1000).rounded()), "asrPeakMilli": Int((turnAsrPeak * 1000).rounded())] : [:]
     }
@@ -767,7 +771,7 @@ final class VoiceTurnEngine {
         turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false; turnBeganInPlayback = false
         carriedPrefix = []
         turnContinues = false; turnVoicedBuffers = 0; closeFallback = nil; closeWaitSince = nil
-        turnAsrSum = 0; turnAsrN = 0; turnAsrPeak = 0
+        turnAsrSum = 0; turnAsrN = 0; turnAsrPeak = 0; turnFinalAudioEnd = nil
     }
 
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
@@ -792,7 +796,7 @@ final class VoiceTurnEngine {
             }
             finalized = [finalized, add].filter { !$0.isEmpty }.joined(separator: " "); volatile = ""
         } else { volatile = text }
-        if let end = audioEnd { turnAudioEnd = max(turnAudioEnd ?? end, end) }
+        if let end = audioEnd { turnAudioEnd = max(turnAudioEnd ?? end, end); if isFinal { turnFinalAudioEnd = max(turnFinalAudioEnd ?? end, end) } }
         if let start = audioStart { turnAudioStart = min(turnAudioStart ?? start, start) }
         let heard = cumulative()
         guard !heard.isEmpty else { return }

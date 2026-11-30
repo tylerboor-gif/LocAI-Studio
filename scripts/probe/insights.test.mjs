@@ -34,10 +34,10 @@ test('evals-package-build: NOT RUN off macOS', async () => {
 });
 
 // Grid modernization (2026-11-17): a Mac with only the Command Line Tools (the sandbox VM) cannot build the package's
-// tests; that is NOT RUN with its reason, before any build is attempted. A Mac with Xcode still builds and is graded.
-test('evals-package-build: NOT RUN (needs full Xcode) with only the Command Line Tools', async () => {
+// tests; that is NOT APPLICABLE (v6.8.8.4 A6; was NOT RUN) with its reason, before any build is attempted. A Mac with Xcode still builds and is graded.
+test('evals-package-build: NOT APPLICABLE (needs full Xcode) with only the Command Line Tools', async () => {
   const r = await evalsBuild({ platform: 'darwin', root: '/nonexistent' }, { chooseToolchain: () => ({ developerDir: null, basis: 'command-line-tools-only', selected: '/Library/Developer/CommandLineTools' }) });
-  assert.equal(r.status, 'not-run'); assert.equal(r.code, 'NEEDS_FULL_XCODE');
+  assert.equal(r.status, 'not-applicable', 'by design on that machine, not left undone (v6.8.8.4 A6)'); assert.equal(r.code, 'NEEDS_FULL_XCODE');
   assert.equal(r.metrics.xcodeUsed, false); assert.match(r.detail.why, /full Xcode.*check-up probe/);
 });
 

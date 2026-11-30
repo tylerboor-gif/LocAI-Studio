@@ -163,6 +163,24 @@ await provesAsync({ claim: undefined as never, id: 'v6884.gate_c.ci_verify_red_f
     assert.match(r.detail, /^Sandbox CI failed for cccccccccc at: typecheck\./); assert.equal(r.run?.state, 'red');
   } finally { setGitHubTransportForTests(null); }
 });
+await provesAsync({ claim: undefined as never, id: 'v6884.a6.a_red_runs_detail_carries_the_failing_jobs_log_tail_and_a_green_or_unlogged_run_does_not', evidence: ['production-behavior'], sourceRef: 'hubCiLane.ts ciVerifyCodeChange: red + run.logTail → detail "The failing job\'s log, last N lines" (repair evidence)' }, async () => {
+  try {
+    ciLauncher([{ state: 'red', sha, failed: ['Unit tests'], url: 'https://github.com/x/y/actions/runs/8', logTail: ['line 1 of the log', 'Error: expected 3 got 4', 'npm ERR! code 1'] }]);
+    const r = await ciVerifyCodeChange('job1', 'g', undefined, fast);
+    assert.equal(r.passed, false); assert.equal(r.run?.state, 'red');
+    assert.match(r.detail, /^Sandbox CI failed for cccccccccc at: Unit tests\./, 'the run line is unchanged and first');
+    assert.match(r.detail, /\nThe failing job's log, last 3 lines:\nline 1 of the log\nError: expected 3 got 4\nnpm ERR! code 1$/, 'before: no tail in the detail');
+    // red with no tail (the log could not be read), a green run and a cancelled run: no tail text
+    ciLauncher([{ state: 'red', sha, failed: ['Unit tests'], url: 'https://github.com/x/y/actions/runs/8' }]);
+    assert.doesNotMatch((await ciVerifyCodeChange('job1', 'g', undefined, fast)).detail, /log, last/);
+    ciLauncher([{ state: 'red', sha, failed: ['Unit tests'], logTail: [] }]);
+    assert.doesNotMatch((await ciVerifyCodeChange('job1', 'g', undefined, fast)).detail, /log, last/);
+    ciLauncher([{ state: 'green', sha, logTail: ['should never be shown'] }]);
+    const g = await ciVerifyCodeChange('job1', 'g', undefined, fast); assert.equal(g.passed, true); assert.doesNotMatch(g.detail, /log, last|never be shown/);
+    ciLauncher([{ state: 'cancelled', sha, logTail: ['nor this'] }]);
+    assert.doesNotMatch((await ciVerifyCodeChange('job1', 'g', undefined, fast)).detail, /log, last|nor this/);
+  } finally { setGitHubTransportForTests(null); }
+});
 await provesAsync({ claim: undefined as never, id: 'v6884.gate_c.ci_verify_cancelled_none_and_a_wait_that_ends_are_inconclusive_never_a_pass', evidence: ['production-behavior'], sourceRef: 'hubCiLane.ts ciVerifyCodeChange (cancelled / none / timeout / wrong commit / push refused)' }, async () => {
   try {
     ciLauncher([{ state: 'cancelled', sha }]);

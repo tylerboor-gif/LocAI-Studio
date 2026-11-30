@@ -364,6 +364,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6884-turn-native.ts',       // v6.8.8.4 Gate A native (Swift sim): voiced input defers the close, quiet-mic fallback, the 6 s ceiling, ack is not a reply, a reopened turn carries the whole sentence, LocAI Voice settles a provisional close
   'tests/live-session/v6884-gate-b-truth.ts',      // v6.8.8.4 Gate B: memory never learns an unsure turn (unsureOf, endedTurns), no seat recorded names no brain (whoLabel, the export's label), factsMs reaches the turn record
   'tests/live-session/v6884-a5-echo.ts',           // v6.8.8.4 Gate A5: audio that began inside her playback (no confirmed barge-in) is hers whatever its words and however late its text (rule playback-start; her words in front are trimmed), a turn whose held words LocAI Voice never confirmed is not answered (unsure-not-answered), a confirmed barge-in and a genuine next question are answered
+  'tests/live-session/v6884-a6-native.ts',         // v6.8.8.4 Gate A6 native (Swift sim): one rule for her audio in LocAI Voice (fromHer on the recognizer's audio clock): her late words, held playback words and the late final are dropped (her-sound / her-words / her-audio-again), his own speech after hers is a clean turn, genuine answers, a barge-in and a reopened turn stay his, endsHerSpeech, the per-turn recognizer level
   'tests/live-session/v6884-a5-no-qwen.ts',        // v6.8.8.4 Gate A5: a private-cloud hybrid session never says Qwen in a route reason, transcript line, Markdown export or lifecycle detail (the seat from the setting when the route records none); Qwen in the seat still does
   'tests/live-session/v6884-a5-lookup.ts',         // v6.8.8.4 Gate A5: his earlier question is looked up only for a turn that answers her (offer, hand-up); a statement, a one-letter turn or her words heard back is not looked up (no-query)
   'tests/mounted-ui/v6884-gate-b-commands.tsx',    // v6.8.8.4 Gate B (6): the rail's commands are one line and a Commands pill opening a popover; picking fills the composer
@@ -587,6 +588,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v687-hands-rules.ts',
   'tests/live-session/tai-voice-bargein.ts',
   'tests/live-session/v6884-turn-native.ts',
+  'tests/live-session/v6884-a6-native.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

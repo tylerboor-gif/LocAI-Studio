@@ -97,9 +97,14 @@ for (const gain of ['his-gain', 'raised-gain']) {
     assert.equal(f.length, 1, JSON.stringify(f)); assert.equal(f[0].text, 'can you show me the cheaper ones first');
     assert.deepEqual(dropped(r), [], 'nothing dropped as hers');
     assert.deepEqual(r.events.filter(e => e.held === true), [], 'nothing held');
-    const close = r.log.find(l => l.kind === 'close')!;
+  });
+  check(`g_the_voice_log_carries_the_recognizer_input_level_per_turn_${gain.replace('-', '_')}`, `item 6 (${gain}): the close note and the suppressed note carry asrLevelMilli and asrPeakMilli (numbers only), the baseline for a recogniser trial`, 'A6e1 close note, A6a suppressed note (BargeIn.swift asrLevelFields)', () => {
+    const close = row(`A6e1-u12-shape-his-voiced-turn-over-her-old-audio-${gain}`).log.find(l => l.kind === 'close')!;
     assert.equal(close.asrPeakMilli, gain === 'his-gain' ? 6 : 17, 'the peak level of the audio handed to the recognizer in the turn');
     assert.ok((close.asrLevelMilli ?? -1) >= 0 && (close.asrLevelMilli ?? 99) <= (close.asrPeakMilli ?? 0), 'mean no higher than the peak');
+    const sup = row('A6a').log.find(l => l.kind === 'suppressed' && l.reason === 'her-sound')!;
+    assert.equal(typeof sup.asrLevelMilli, 'number'); assert.equal(typeof sup.asrPeakMilli, 'number');
+    assert.equal(Object.keys(close).filter(k => typeof (close as Record<string, unknown>)[k] === 'string' && /text|words/i.test(k)).length, 0, 'no words in the note');
   });
   check(`e2_a_short_genuine_answer_just_after_she_stops_is_his_${gain.replace('-', '_')}`, `keep (${gain}): his answer begins inside her tail with voiced buffers; its words are not the end of hers`, 'A6e2 (voiced buffers and endsHerSpeech false → his)', () => {
     const r = row(`A6e2-short-answer-just-after-she-stops-${gain}`);

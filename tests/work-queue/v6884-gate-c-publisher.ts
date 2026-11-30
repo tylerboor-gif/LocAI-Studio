@@ -225,6 +225,80 @@ await provesAsync({...C,id:'v6884.c4.the_lane_marker_is_read_as_a_lane_and_both_
  const plain=codeWorkspace(join(g.dir,'ws'),'job-plain')!;assert.equal(stage(plain,{kind:'root',path:g.root,rootId:'r',label:'r'}).ok,true);assert.equal(remoteLaneOf(plain.dir),null,'the old folder copy is not latched');
  assert.equal(JSON.parse(readFileSync(plain.source,'utf8')).copyOf,undefined);
 });
+// ── v6.8.8.4 A6 (item 10): the bounded tail of a red run's failing job log, read only ───────────────────────────────
+const stamp=(i:number)=>`2026-11-30T10:00:${String(i%60).padStart(2,'0')}.1234567Z `;
+const logOf=(n:number)=>Array.from({length:n},(_,i)=>`${stamp(i)}line ${i+1} \u001b[31;1mred text\u001b[0m ok`).join('\n')+'\n';
+await provesAsync({...C,id:'v6884.a6.a_red_run_brings_back_the_last_lines_of_its_failing_jobs_log_stripped_and_bounded',sourceRef:'service.jobLogTail (302 to an Actions storage host, one signed URL read without the token); publisher.ciRun logTail on red only'},async()=>{
+ const {f,head}=await pushedCi();const writesBefore=f.writes.length;
+ f.actions.runs.length=0;f.actions.runs.push(runOf(21,head,'completed','failure'));
+ f.actions.jobs['21']=[{id:7001,conclusion:'success',steps:[step('Typecheck','success')]},{id:7002,conclusion:'failure',steps:[step('Typecheck','success'),step('Unit tests','failure'),step('Boot check','skipped')]}];
+ f.actions.logs['7002']=logOf(300)+'\n\n'+stamp(1)+'x'.repeat(400)+'\n';   // a very long last line and blank lines at the end
+ const red=await f.call({action:'ci-run'});
+ assert.equal(red.state,'red');assert.deepEqual(red.failed,['Unit tests']);assert.deepEqual(red.notRun,['Boot check']);
+ assert.ok(Array.isArray(red.logTail),'a red run carries logTail (before: none)');
+ assert.equal(red.logTail.length,40,'the last 40 non-empty lines');
+ assert.equal(red.logTail[38],'line 300 red text ok','timestamps and colour codes are gone; the last real line is where it should be');
+ assert.equal(red.logTail[39],'x'.repeat(240),'a line is cut to 240 characters');
+ assert.equal(red.logTail[0],'line 262 red text ok');
+ assert.ok(red.logTail.every((l:string)=>l.length<=240&&!/\u001b/.test(l)&&!/^\d{4}-\d\d-\d\dT/.test(l)&&l.trim()!==''));
+ // the wire: one authenticated GET for the redirect (never followed), then one unauthenticated read of the one signed URL; reads only
+ assert.ok(f.actions.seen.includes('GET /actions/jobs/7002/logs'),f.actions.seen.join(' | '));
+ assert.ok(!f.actions.seen.some(x=>x.includes('/jobs/7001/logs')),'only the failing job\'s log is read');
+ assert.equal(f.actions.logRequests.length,1);assert.equal(f.actions.logRequests[0].authorization,null,'the token is never sent to the storage host');
+ assert.equal(f.actions.logRequests[0].redirect,'error','a redirect from the signed URL is an error, not followed');
+ assert.ok(new URL(f.actions.logRequests[0].url).hostname==='pipelines.actions.githubusercontent.com');
+ assert.equal(f.writes.length,writesBefore,'nothing was written to GitHub');assert.ok(f.actions.seen.every(x=>x.startsWith('GET ')));
+ assert.deepEqual(Object.keys(red).sort(),['conclusion','failed','logTail','notRun','runId','sha','state','url'].sort());
+ // a failing job whose log cannot be read leaves the rest of the run's facts alone
+ f.actions.logs['7002']=undefined as never;delete f.actions.logs['7002'];
+ const unread=await f.call({action:'ci-run'});assert.equal(unread.state,'red');assert.deepEqual(unread.failed,['Unit tests']);assert.ok(!('logTail' in unread),'no log: no logTail');
+});
+await provesAsync({...C,id:'v6884.a6.a_green_cancelled_or_running_run_has_no_log_tail_and_asks_for_no_log',sourceRef:'publisher.ciRun: logTail only when state is red'},async()=>{
+ const {f,head}=await pushedCi();
+ f.actions.logs['7002']=logOf(5);
+ for(const [id,status,conclusion,expected] of [[31,'completed','success','green'],[32,'completed','cancelled','cancelled'],[33,'in_progress',null,'running']] as const){
+  f.actions.runs.length=0;f.actions.runs.push(runOf(id,head,status,conclusion));f.actions.jobs[String(id)]=[{id:7002,conclusion:'failure',steps:[step('Unit tests','failure')]}];
+  const seenBefore=f.actions.seen.length;const r=await f.call({action:'ci-run'});
+  assert.equal(r.state,expected);assert.ok(!('logTail' in r),expected+' carries no logTail');
+  assert.ok(!f.actions.seen.slice(seenBefore).some(x=>x.includes('/logs')),expected+': no log was asked for');
+ }
+ assert.equal(f.actions.logRequests.length,0);
+});
+await provesAsync({...C,id:'v6884.a6.a_log_redirect_to_another_host_or_scheme_is_refused_and_the_read_is_bounded',sourceRef:'service.jobLogTail: redirect:manual, host allowlist (actions.githubusercontent.com, blob.core.windows.net), https only, last maxBytes kept'},async()=>{
+ // direct, with a substituted fetch
+ const calls:Array<{url:string;init:RequestInit}>=[];
+ const mk=(location:string|null,bodyOf:()=>Response|AsyncIterable<Uint8Array>|null=()=>null)=>createGitHubService({credentialStore:{read:async()=> 'tok'},fetchImpl:(async(url:string,init:RequestInit)=>{calls.push({url:String(url),init});
+  if(String(url).startsWith('https://api.github.com/'))return new Response(null,{status:location==null?200:302,headers:location==null?{}:{Location:location}});
+  const b=bodyOf();return b instanceof Response?b:new Response('should not be read');}) as never});
+ for(const [bad,why] of [['https://evil.example.com/signed/1','another host'],['https://actions.githubusercontent.com.evil.example.com/x','a lookalike host'],['http://pipelines.actions.githubusercontent.com/x','plain http'],['https://169.254.169.254/latest/meta-data','an address'],['','no location']] as const){
+  calls.length=0;await assert.rejects(()=>mk(bad).jobLogTail(7002),(e:unknown)=>e instanceof GitHubFault&&e.code==='invalid',why);
+  assert.equal(calls.length,1,why+': the second fetch never happened');assert.equal(calls[0].init.redirect,'manual');
+  assert.equal(new Headers(calls[0].init.headers).get('Authorization'),'Bearer tok');
+ }
+ // other first answers
+ for(const [status,code] of [[401,'auth'],[403,'forbidden'],[404,'private'],[410,'private'],[200,'offline'],[500,'offline']] as const){
+  const svc=createGitHubService({credentialStore:{read:async()=> 'tok'},fetchImpl:(async()=>new Response(null,{status}))as never});
+  await assert.rejects(()=>svc.jobLogTail(7002),(e:unknown)=>e instanceof GitHubFault&&e.code===code,'status '+status);
+ }
+ for(const bad of [0,-1,1.5,'7002; rm','abc',NaN])await assert.rejects(()=>mk('https://x.blob.core.windows.net/a').jobLogTail(bad as never),(e:unknown)=>e instanceof GitHubFault&&e.code==='invalid',String(bad));
+ // no token: not connected, nothing fetched
+ let fetched=0;await assert.rejects(()=>createGitHubService({credentialStore:{read:async()=>''},fetchImpl:(async()=>{fetched++;return new Response('');})as never}).jobLogTail(7002),(e:unknown)=>e instanceof GitHubFault&&e.code==='not_connected');assert.equal(fetched,0);
+ // bounded: a 3 MB log is read through, only its last 64 KiB kept, at most 40 lines of at most 240 characters
+ const big=Array.from({length:60000},(_,i)=>`${stamp(i)}row ${i+1} \u001b[32mgreen\u001b[0m`).join('\n');
+ assert.ok(big.length>1_500_000);
+ const chunked=new Response(new ReadableStream({start(c){const b=Buffer.from(big);for(let i=0;i<b.length;i+=65536)c.enqueue(new Uint8Array(b.subarray(i,i+65536)));c.close();}}),{status:200});
+ const tail=await mk('https://productionresultssa1.blob.core.windows.net/logs/1',()=>chunked).jobLogTail(7002);
+ assert.equal(tail.length,40);assert.equal(tail.at(-1),'row 60000 green');assert.equal(tail[0],'row 59961 green');
+ assert.ok(tail.every(l=>l.length<=240));
+ const few=await mk('https://a.actions.githubusercontent.com/z',()=>new Response(`${stamp(1)}only\n\n  \n${stamp(2)}two\r\n`,{status:200})).jobLogTail(7002,{lines:5} as never);
+ assert.deepEqual(few,['only','two'],'blank lines and CRLF handled; fewer lines than asked is fine');
+ assert.deepEqual(await mk('https://a.actions.githubusercontent.com/z',()=>new Response(logOf(10),{status:200})).jobLogTail(7002,{lines:3,maxBytes:65536}),['line 8 red text ok','line 9 red text ok','line 10 red text ok'],'the lines option bounds the tail');
+ // through the publisher: a redirect to another host leaves a red run red, with no tail and no second read
+ const {f,head}=await pushedCi();f.actions.runs.length=0;f.actions.runs.push(runOf(41,head,'completed','failure'));f.actions.jobs['41']=[{id:7002,conclusion:'failure',steps:[step('Unit tests','failure')]}];
+ f.actions.logs['7002']=logOf(50);f.actions.logHost='evil.example.com';
+ const red=await f.call({action:'ci-run'});assert.equal(red.state,'red');assert.deepEqual(red.failed,['Unit tests']);assert.ok(!('logTail' in red),'a redirect to another host is refused');
+ assert.equal(f.actions.logRequests.length,0,'the other host was never contacted');
+});
 // ── service.mjs · the read-only /actions boundary ──────────────────────────────────────────────────────────────
 await provesAsync({...C,id:'v6884.c4.the_service_allows_two_actions_reads_and_the_job_branch_and_nothing_else',sourceRef:'service.mjs request(): actionsPath, gitPath'},async()=>{
  const seen:string[]=[];const svc=createGitHubService({credentialStore:{read:async()=> 'tok'},fetchImpl:(async(url:string,init:RequestInit)=>{seen.push((init.method??'GET')+' '+url.replace('https://api.github.com/repos/tylerboor-gif/LocAI-Studio',''));return new Response('{}',{status:200});}) as never});

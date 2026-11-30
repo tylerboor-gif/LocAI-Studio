@@ -13,6 +13,9 @@ import { taiTranscriptMarkdown } from '../../src/utils/tai/transcriptExport';
 import { createSessionEvidence, projectEvidence } from '../../src/utils/tai/sessionEvidence';
 import { modeLabel } from '../../src/components/insights/turnsView';
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
+import { brainFacts, personaFor } from '../../src/utils/tai/persona';
+import { qwenSystemLayers } from '../../src/utils/tai/qwenPrompt';
+import { PCC_DEEP_MANIFEST, BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: 'v6884.gate_a5' as never, evidence: 'production-behavior' as const };
@@ -137,6 +140,28 @@ proves({ ...C, id: 'v6884.a5.the_turns_page_names_the_hybrid_by_its_seat', sourc
   withSeat('pcc', () => { assert.equal(modeLabel('qwen-apple'), 'Apple with the private cloud'); assert.doesNotMatch(modeLabel('qwen-apple'), /Qwen/); });
   withSeat('qwen', () => assert.equal(modeLabel('qwen-apple'), "Qwen with Apple's help"));
   assert.equal(modeLabel('qwen-local'), 'Qwen on its own', 'a Qwen-only session is Qwen on either setting'); assert.equal(modeLabel('unknown-mode'), 'unknown-mode');
+});
+
+proves({ ...C, id: 'v6884.a6.her_own_prompt_facts_name_no_qwen_when_the_deep_seat_is_the_private_cloud', sourceRef: 'persona.ts brainFacts (apple-cloud / fm-serve fact), personaFor, qwenSystemLayers with PCC_DEEP_MANIFEST (apple-r8: "…or pick Qwen or the on-device model?")' }, () => {
+  // Cause: the private cloud's fact said "Qwen, a local model, answers when Ty chooses him", so she offered Qwen as a choice to make in conversation.
+  const facts = brainFacts(PCC_DEEP_MANIFEST).join(' ');
+  assert.match(facts, /Private Cloud Compute/); assert.match(facts, /fm serve/);
+  assert.doesNotMatch(facts, /Qwen/i, facts);
+  assert.doesNotMatch(facts, /answers when Ty chooses/i, 'no choice offered in conversation');
+  assert.match(facts, /Deep brain setting/, 'the choice lives in Ty\'s setting, not in her talk');
+  for (const rendering of ['full', 'compact', 'realtime-voice'] as const) assert.doesNotMatch(brainFacts(PCC_DEEP_MANIFEST, rendering).join(' '), /Qwen/i, rendering);
+  // The persona text built for that seat (every rendering, the deep seat's system message included): not one Qwen.
+  for (const text of [personaFor(PCC_DEEP_MANIFEST).text, personaFor({ ...PCC_DEEP_MANIFEST, persona: 'compact' }).text, qwenSystemLayers({ brain: PCC_DEEP_MANIFEST }).text, qwenSystemLayers({ brain: PCC_DEEP_MANIFEST }).fixed])
+    assert.doesNotMatch(text, /Qwen/i, text.match(/.{40}Qwen.{40}/i)?.[0]);
+});
+
+proves({ ...C, id: 'v6884.a6.with_qwen_in_the_seat_her_prompt_facts_still_say_what_they_say', sourceRef: 'persona.ts brainFacts (on-device-launcher fact), qwenSystemLayers with the Qwen manifest' }, () => {
+  const qwen = brainFacts(BRAIN_MANIFESTS.qwen).join(' ');
+  assert.match(qwen, /You run on a local model on this Mac; this conversation does not leave it\./, qwen);
+  assert.match(qwenSystemLayers({ brain: BRAIN_MANIFESTS.qwen }).text, /You run on a local model on this Mac/);
+  // The other lanes keep their own sentences: the Shortcut lane its transport, Apple on device itself.
+  assert.match(brainFacts(BRAIN_MANIFESTS['apple-cloud']).join(' '), /TAI Cloud shortcut/);
+  assert.match(brainFacts(BRAIN_MANIFESTS['apple-intelligence']).join(' '), /Apple's on-device model/);
 });
 
 finishEvidenceSuite('v6.8.8.4 Gate A5: a private-cloud hybrid session never says Qwen in a reason, line, export or lifecycle detail; Qwen in the seat still does');

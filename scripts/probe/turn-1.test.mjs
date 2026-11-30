@@ -30,7 +30,7 @@ test('a clean run of six whole sentences passes', () => {
 
 test("Ty's failure shape: a fragment with a host line, then the rest as its own record", () => {
   const rs = clean();
-  rs[2] = rec(TURN_SENTENCES[2].parts[0], { route: { tier: 'apple-model', path: 'slow', host: 'waiting' } });
+  rs[2] = rec(TURN_SENTENCES[2].parts[0], { route: { tier: 'apple-model', path: 'slow', host: { kind: 'status', whole: true } } });
   const rest = rec(TURN_SENTENCES[2].parts[1]); rest.at = rs[2].at + 1; rs.push(rest);
   const m = turnMetrics(rs);
   assert.deepEqual([m.sentencesSplit, m.hostLineOnFragment, m.fragmentReplies, m.replies, m.repliesPerSentenceMilli], [1, 1, 2, 7, Math.round(7 / 6 * 1000)]);
@@ -108,6 +108,47 @@ test("her own voice answered as his turn is counted and fails the stage (HER_OWN
   assert.equal(turnMetrics([first, ...later]).echoTurnsAnswered, 0, 'a reply must come before it');
 });
 
+test("a reminder LocAI put in front of her whole answer to sentence 1 is a host lead, never a host line on a fragment (Checkpoint 2, item 8)", () => {
+  // apple-r1: "Boss, you set this reminder: ... " rode in front of her answer; the sentence was whole, the record is host {kind:'reminder', leadChars}.
+  const rs = clean();
+  rs[0] = rec(`${full(0)}?`, { route: { tier: 'apple-model', path: 'slow', host: { kind: 'reminder', leadChars: 63 } } });
+  const m = turnMetrics(rs);
+  assert.deepEqual([m.hostLeads, m.hostLines, m.hostLineOnFragment], [1, 0, 0], 'a lead is counted apart');
+  assert.deepEqual(turnVerdict(m), { status: 'pass', code: 'LETS_HIM_FINISH' });
+  // The same lead on a FRAGMENT is still not a host line: it answers nothing. (Before: host truthy -> hostLines 1.)
+  const frag = clean(); frag[2] = rec(TURN_SENTENCES[2].parts[0], { route: { tier: 'apple-model', path: 'slow', host: { kind: 'status', leadChars: 20 } } });
+  const rest = rec(TURN_SENTENCES[2].parts[1]); rest.at = frag[2].at + 1; frag.push(rest);
+  const f = turnMetrics(frag);
+  assert.deepEqual([f.hostLeads, f.hostLines, f.hostLineOnFragment], [1, 0, 0]);
+  // A reply that is LocAI's whole (host.whole) and the request kinds waiting and save are host lines; a whole reply on a fragment fails the stage.
+  const whole = clean(); whole[4] = rec(TURN_SENTENCES[4].parts[0], { route: { host: { kind: 'brief', whole: true } } });
+  const w = turnMetrics(whole);
+  assert.deepEqual([w.hostLines, w.hostLeads], [1, 0]);
+  const saved = turnMetrics([...clean(), rec('save that please', { route: { request: 'save' } })]);
+  assert.deepEqual([saved.hostLines, saved.hostLeads], [1, 0]);
+  const waiting = turnMetrics([...clean(), rec('hold on', { route: { request: 'waiting' } })]);
+  assert.equal(waiting.hostLines, 1);
+  // A lead without a number (a record that predates leadChars) is not counted as a lead either.
+  assert.equal(turnMetrics([...clean(), rec('x', { route: { host: { kind: 'reminder' } } })]).hostLeads, 0);
+});
+
+test("a turn that is not his and reached the router is counted (echoTurnsRouted) and fails the stage even with no answer to it", () => {
+  const REPLY = 'A spider has eight legs, four on each side of its body, and all of them are jointed.';
+  const rs = clean(); rs[5] = rec(`${full(5)}?`, { response: REPLY });
+  const routed = rec('eight legs four on each side of its body and all of them are', { route: { tier: 'rules', path: 'fast' } });
+  const m = turnMetrics([...rs, routed]);
+  assert.deepEqual([m.echoTurnsAnswered, m.echoTurnsRouted], [1, 1]);
+  // A record with no route decision was never routed: counted as answered (a record exists) but not routed.
+  const bare = rec('eight legs four on each side of its body and all of them are'); delete bare.route;
+  const b = turnMetrics([...rs, bare]);
+  assert.deepEqual([b.echoTurnsAnswered, b.echoTurnsRouted], [1, 0]);
+  // The verdict reads echoTurnsRouted on its own (a metric set from a receipt may carry it with answered 0).
+  assert.equal(turnVerdict({ ...turnMetrics(clean()), echoTurnsAnswered: 0, echoTurnsRouted: 1 }).code, 'HER_OWN_VOICE_ANSWERED');
+  assert.equal(turnVerdict({ ...turnMetrics(clean()), echoTurnsAnswered: 0, echoTurnsRouted: 0 }).code, 'LETS_HIM_FINISH');
+  assert.ok(Object.keys(m).length <= 64, `${Object.keys(m).length} metrics`);
+  assert.ok(Object.keys(turnMetrics(clean(), [])).length <= 64);
+});
+
 test("the result gap is measured inside a turn: Checkpoint 1's 42,155 ms between sentences is not counted", () => {
   const gap = (ev) => turnMetrics(clean(), ev).longestResultGapMs;
   // A late re-report after a close, then the silence before his next sentence: the late result ends the turn.
@@ -139,7 +180,7 @@ test('each fault has its own verdict code', () => {
   assert.equal(turnVerdict(turnMetrics(clean().slice(0, 5))).code, 'SOME_SENTENCES_NOT_FOUND');
   const split = clean(); split[3] = rec(TURN_SENTENCES[3].parts[0]); assert.equal(turnVerdict(turnMetrics(split)).code, 'SENTENCES_SPLIT');
   // (A5, rule 19: a split now needs a reply to the part that SOUNDED; the fragment that carries the host line here never sounded.)
-  const host = [...clean(), rec(TURN_SENTENCES[3].parts[0], { route: { host: 'waiting' }, stages: { speechEnd: at } })];
+  const host = [...clean(), rec(TURN_SENTENCES[3].parts[0], { route: { host: { kind: 'status', whole: true } }, stages: { speechEnd: at } })];
   assert.equal(turnVerdict(turnMetrics(host)).code, 'HOST_LINE_ON_FRAGMENT');
   assert.equal(turnVerdict(turnMetrics([...clean(), rec(`${full(1)}?`)])).code, 'MORE_THAN_ONE_REPLY_PER_SENTENCE');
 });
