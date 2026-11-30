@@ -140,7 +140,7 @@ export function gapSentence(gap: IntegrationGap, label = 'the model'): string {
     case 'price-restated-mismatch': return `The price table and the price log agree on ${of} ${arg} rate.`;
     case 'no-price-log-row': return `The price log has a row for each of ${of} rates, with its source.`;
     case 'contract-profile-disagree': return `${of} profile and its contract agree on ${arg}.`;
-    case 'not-selectable': return `${label} can be chosen in ${arg === 'squad' ? 'Squad' : arg === 'hub' ? 'the Hub' : arg[0].toUpperCase() + arg.slice(1)}.`;
+    case 'not-selectable': if (!arg) return gap; return `${label} can be chosen in ${arg === 'squad' ? 'Squad' : arg === 'hub' ? 'the Hub' : arg[0].toUpperCase() + arg.slice(1)}.`;
     case 'name-rule-missing': return `${rest} names ${label}.`;
     case 'no-request-shape-test': return `A test sends ${label} through its real request builder and checks the body, and is listed in REQUEST_SHAPE_TESTS (src/utils/modelIntegration.ts).`;
     case 'test-not-registered': return `${of} request-shape test is registered (a release manifest, its claims and TEST_DISPOSITION.md).`;
