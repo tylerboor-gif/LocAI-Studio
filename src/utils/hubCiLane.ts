@@ -10,6 +10,8 @@
 // pass. Red → the failing steps go back to the job as repair evidence (the Hub's own repair limit), then it waits for Ty.
 // Cancelled, not found or still running when the wait ends → inconclusive: nothing is claimed, the job waits for Ty.
 import { githubPublisherAction, GitHubClientError } from './githubClient';
+import { registryKeyFor } from './providerNames';
+import type { HubRole } from './hub';
 
 export const CI_LANE = 'ci-verified' as const;
 export const CI_LANE_LABEL = 'Checked on your CI Mac';
@@ -62,4 +64,19 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
   if (run.state === 'green') return { passed: true, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
   if (run.state === 'red') return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
   return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, inconclusive: 'unavailable', sha, run };
+}
+
+/* ── v6.8.8.4 Gate D (Checkpoint 2): who is on a repository job, and who reads its diff. One place for both: hubCommands.start
+   seats the crew with `repositoryCrew`, hub.ts's review batch asks `diffReviewer`, and the draft and the job card say the
+   same through crewLine. Before, the draft named "Gemini checks" from the whole picked crew while start dropped the
+   read-only seat, so the job showed a Lead and an Implementer: the draft was the one that was wrong. */
+/** A repository job's crew: the Lead and the members that write. Every worker task ends in a checkpoint the CI Mac (or a
+ *  provider sandbox) checks, and a read-only member cannot make one. */
+export const repositoryCrew = <R extends Pick<HubRole, 'kind' | 'canWrite'>>(roles: readonly R[]): R[] => roles.filter(r => r.kind === 'lead' || r.canWrite);
+/** The seat that reads a repository job's diff: on a DIFFERENT provider from the writer, so the same model never grades its
+ *  own change; a read-only seat first, else any seat (the Lead, usually). Undefined when no seat is on another provider. */
+export function diffReviewer<R extends Pick<HubRole, 'canWrite' | 'provider' | 'resource'>>(roles: readonly R[], writerProvider: string): R | undefined {
+  const writer = registryKeyFor(writerProvider ?? '');
+  const other = (r: R) => r.resource !== 'ollama' && registryKeyFor(r.provider) !== writer;
+  return roles.find(r => !r.canWrite && other(r)) ?? roles.find(other);
 }

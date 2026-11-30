@@ -53,7 +53,8 @@ export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null
   if (now.relation === 'local-ahead') return no(`Push this branch first: this Mac has commits on ${now.branch} that GitHub does not (GitHub Desktop › Push origin). Then press Go again.`);
   if (now.relation !== 'same') return no(`Pull first: GitHub has commits on ${now.branch} that this job's copy does not (GitHub Desktop › Pull origin). Then start a new job from the ticket so its copy matches.`);
   /* v6.8.8.4 Gate C (C2): what the job builds on, and what of the folder it leaves out, before anything is spent or latched. */
-  const left = now.leftOut, leftLine = left && (left.uncommitted || left.untracked) ? ` ${left.uncommitted} uncommitted and ${left.untracked} untracked file${left.uncommitted + left.untracked === 1 ? '' : 's'} in your folder are not part of it.` : '';
+  /* v6.8.8.4 Gate D (Checkpoint 2): the counts are stated when they are zero too, so a clean folder reads as clean. */
+  const left = now.leftOut, leftLine = left ? ` ${left.uncommitted} uncommitted and ${left.untracked} untracked file${left.uncommitted + left.untracked === 1 ? '' : 's'} in your folder ${left.uncommitted + left.untracked === 1 ? 'is' : 'are'} not part of it${left.ignored ? ` (nor ${left.ignored} ignored)` : ''}.` : '';
   const built = now.recorded?.sha ? ` It builds on commit ${short(now.recorded.sha)}${now.recorded.branch ? ` of ${now.recorded.branch}` : ''}.${leftLine}` : '';
   return { ok: true, branch: now.branch, head: now.head, line: `The draft pull request will target ${now.branch}, the branch this job's copy was made from (at ${short(now.head)}; GitHub has the same commit).${built}` };
 }
@@ -71,7 +72,8 @@ async function checkBase(jobId: string): Promise<BaseCheck> {
  *  has more, or HEAD is detached. Recorded in the conversation either way. */
 export async function checkBaseForPlan(jobId: string): Promise<BaseCheck> {
   const b = await checkBase(jobId);
-  if (jobOf(jobId)?.build) note(jobId, { kind: b.ok ? 'staged' : 'problem', text: b.ok ? b.line : `Not planned: ${b.line}`, ok: b.ok });
+  // v6.8.8.4 Gate D (Checkpoint 2): its own heading; "Repository copy staged" is the staging line alone.
+  if (jobOf(jobId)?.build) note(jobId, { kind: b.ok ? 'base' : 'problem', text: b.ok ? b.line : `Not planned: ${b.line}`, ok: b.ok });
   return b;
 }
 export const GRANT_HOURS = 8;
@@ -319,6 +321,12 @@ export function sheetLines(sheet: BuildSheet, pack?: Pack): { target: string; pr
 }
 
 /** Why Go must show the sheet first, or null. Asked only when a fresh approval is being given. */
+/* v6.8.8.4 Gate D (Checkpoint 2: both Go buttons read "Go · est $0.24" and Ty read the first press as spending). On a
+   repository job whose sheet is not approved yet, the first press opens the sheet and spends nothing (hubCommands.go
+   returns needsBuildConsent): the button says that. Its estimate is on the sheet, beside the limit you approve. */
+export const SHEET_FIRST_LABEL = 'Open the sheet · nothing is spent yet';
+export const SHEET_FIRST_TITLE = 'Opens the sheet: the commit it builds on, what leaves this Mac, who checks it and the limit. Nothing is sent, pushed or spent until you approve it there.';
+export const opensSheetFirst = (job: HubJob): boolean => !!job.build && !!job.codeJob?.staged && !!buildConsentNeeded(job);
 export function buildConsentNeeded(job: HubJob): string | null {
   if (!job.build) return null;
   if (!job.codeJob?.staged) return job.codeJob?.staging?.error ?? 'The repository copy is still being staged.';

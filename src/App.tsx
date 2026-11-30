@@ -4422,7 +4422,7 @@ export default function App() {
           <HubAccountPage
             active={page === 'hub-account'}
             viewRequest={squadViewRequest}
-            newModels={{ onRoute: routeQualificationPacket, onBatch: () => runSpaceTransition('hub', 'hub'), onSendTest: sendTestMessage }}
+            newModels={{ onRoute: routeQualificationPacket, onBatch: () => runSpaceTransition('hub', 'hub'), onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
             settingsRailEl={projectSettingsRailEl}
             connections={providerConnections}
             catalogs={hubCatalogs}

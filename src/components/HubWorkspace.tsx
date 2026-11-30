@@ -77,7 +77,7 @@ import {
 } from '../utils/hub';
 import { listJobFiles, putJobFile, appendJobMemory } from '../utils/jobFiles';
 import { fmtUsd, rateFor } from '../utils/hubCost';
-import { resolveRoster, rosterLabel, providerSelectable } from '../utils/rosters';
+import { SeatChooser } from './HubSeatChooser';
 import type { ProviderConnection } from '../utils/providerConnections';
 import { providerIdForSpeaker, registryKeyFor } from '../utils/providerNames';
 import { useSharedProjects, ensureProjectsLoaded } from '../utils/projectStore';
@@ -360,11 +360,12 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const goToDecision = () => { setOpenArtifactId(null); setView('job'); window.setTimeout(() => { const el = document.querySelector('[data-decision-card]') as HTMLElement | null; el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); el?.focus?.({ preventScroll: true }); }, 40); };
   /* v6.8.7.5 Gate 4 — the crew picks itself (Squad order and your own cost history); Start creates the job and begins planning. */
   const pickedCrew = useMemo(() => pickCrew({ presets: presets.roles, catalogs: catalogs as never, connections }), [presets.roles, catalogs, connections]);
-  const startFromBrief = (ask: string, acceptance: string, files: import('../utils/hubJobFiles').AttachedFile[] = [], target: 'job' | 'locai' = 'job') => {
+  const [boxPrefill, setBoxPrefill] = useState<import('./HubSayIt').BriefPrefill | null>(null);
+  const startFromBrief = (ask: string, acceptance: string, files: import('../utils/hubJobFiles').AttachedFile[] = [], target: 'job' | 'locai' = 'job', roles: HubRole[] = pickedCrew.roles) => {
     if (seed) onSeedConsumed?.();
     const boxDraft = boxDraftId ? jobs.find(j => j.id === boxDraftId) : undefined;
     // v6.8.8.4 Gate C (C6): "LocAI's code" on: the same start, with the registered root of LocAI itself.
-    const r = commands.start({ ask, acceptance, roles: pickedCrew.roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
+    const r = commands.start({ ask, acceptance, roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
     if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
     setBoxDraftId(null); setBoxSettingsOpen(false);
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
@@ -391,6 +392,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   useEffect(() => {
     const take = () => {
       const req = takeBriefJobRequest(); if (!req) return;
+      /* v6.8.8.4 Gate D2: "Integrate with the Hub" opens the one box prefilled (its crew, the estimate, Start); nothing starts
+         or is spent until Ty presses Start there. */
+      if (req.review) { setBoxPrefill({ key: Date.now(), ask: req.ask, acceptance: req.acceptance.join('\n'), locai: req.target === 'locai', files: req.files }); setComposing(false); setDraftId(null); setBriefing(true); return; }
       const r = commands.start({ name: req.name, ask: req.ask, acceptance: req.acceptance, open: req.open, ...(req.handoff ? { handoff: req.handoff } : {}), ...(req.files.length ? { files: req.files, filesFrom: 'roundtable' as const } : {}), roles: pickedCrew.roles, settings: boxDefaultSettings() });
       if (!r.ok || !r.jobId) { if (typeof window !== 'undefined') window.alert(r.reason ?? 'The job could not be started from that brief.'); return; }
       setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
@@ -489,7 +493,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const boxDraftJob = boxDraftId ? jobs.find(j => j.id === boxDraftId) ?? null : null;
   const closeBox = () => {
     if (boxDraftId) void clearDraft(boxDraftId);
-    setBoxDraftId(null); setBoxSettingsOpen(false); setBriefing(false);
+    setBoxDraftId(null); setBoxSettingsOpen(false); setBriefing(false); setBoxPrefill(null);
   };
   const openBoxSettings = () => {
     if (!boxDraftJob) {
@@ -936,7 +940,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           <div className="hub-loading" role="status" aria-live="polite" data-hub-loading>Loading your jobs…</div>
         ) : boxOpen ? (
           <>
-          <BriefBox crew={pickedCrew} onStart={startFromBrief} estimate={(ask, acceptance) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: pickedCrew.roles }).high)}`} onByHand={() => { closeBox(); beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
+          <BriefBox key={boxPrefill?.key ?? 'box'} prefill={boxPrefill ?? undefined} crew={pickedCrew} catalogs={catalogs} connections={connections} onStart={startFromBrief} estimate={(ask, acceptance, roles = pickedCrew.roles) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: [...roles] }).high)}`} onByHand={() => { closeBox(); beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
             defaults={boxDefaultsLine(boxDraftJob?.settings ?? boxDefaultSettings(), boxDraftJob?.projectId ? projects.find(p => p.id === boxDraftJob.projectId)?.name ?? null : null)}
             onChangeDefaults={openBoxSettings} />
           {boxSettingsOpen && boxDraftJob && <JobSettingsSheet job={boxDraftJob} project={projects.find(p => p.id === boxDraftJob.projectId) ?? null} allProjects={projects} engine={engine} catalogs={catalogs as unknown as Record<string, Array<{ id: string }>>} connections={connections} onClose={() => setBoxSettingsOpen(false)} />}
@@ -2454,31 +2458,9 @@ function ApprovalTray({ job, engine }: { job: HubJob; engine: HubEngineDeps }) {
 }
 
 function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob; catalogs: HubWorkspaceProps['catalogs']; presets: ReturnType<typeof usePresets>['roles']; connections: ProviderConnection[]; focusRole?:string|null }) {
-  /* ── v6.4.2 (§29/§30) — ELIGIBILITY COMES FROM ONE PLACE ────────────────────
-     `connectionFor` maps a Speaker to its connection record, and `roleRoster`
-     resolves that provider's catalogue through `resolveRoster`. Both are thin
-     on purpose: the rules live in utils/rosters.ts, and this component's job is
-     to render them, not to restate them. */
+  /* v6.4.2 (§29/§30) eligibility comes from one place: since v6.8.8.4 Gate D3 the seat's provider and model fields are
+     HubSeatChooser (shared with the one box's crew), which asks utils/rosters.ts. */
   useEffect(()=>{if(focusRole){const el=document.getElementById(`hub-role-${focusRole}`);el?.scrollIntoView?.({block:'nearest'});el?.focus?.();}},[focusRole]);
-  const connectionFor = useCallback(
-    (speaker: Speaker) => connections.find(c => c.id === providerIdForSpeaker(speaker)),
-    [connections],
-  );
-  const roleRoster = useCallback(
-    (speaker: Speaker, current: string) => {
-      const candidates = catalogs[speaker] ?? [];
-      // Keep whatever the role already holds in the list even if it is no
-      // longer offered, so an existing job renders its own configuration
-      // rather than appearing to have no model at all.
-      const withCurrent = current && !candidates.some(m => m.id === current)
-        ? [...candidates, { id: current, label: current }]
-        : candidates;
-      // §22 — a Hub role is crew work. A creative service offered here would be
-      // a wrong answer wearing the shape of a choice.
-      return resolveRoster(providerIdForSpeaker(speaker), withCurrent, connectionFor(speaker), { modelClass: 'crew' });
-    },
-    [catalogs, connectionFor],
-  );
   const [drag, setDrag] = useState<string | null>(null);
   const patchRole = (id: string, patch: Partial<HubRole>) => { editJob(job.id, j => ({ roles: j.roles.map(r => r.id === id ? { ...r, ...patch } : r), ...staleAfterEdit(j) })); refreshEstimate(job.id); };
   const reorder = (from: string, to: string) => editJob(job.id, j => {
@@ -2503,7 +2485,6 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
             ? 'Audio input ✓'
             : audioCapability === 'unknown' ? 'Audio input Unknown' : 'Audio input unavailable';
 
-          const { assumed } = r.resource === 'ollama' ? { assumed: false } : r.model ? rateFor(r.provider, r.model) : { assumed: true };
           return (
             <div key={r.id} id={`hub-role-${r.id}`} tabIndex={-1} data-crew-role={r.id} className={`hub-role ${drag === r.id ? 'dragging' : ''} ${r.kind === 'lead' ? 'is-lead' : ''} ${r.kind === 'lead' && isJobPlanning(job.id) ? 'is-planning' : ''}`}
               onDragOver={e => e.preventDefault()} onDrop={() => { if (drag && drag !== r.id) reorder(drag, r.id); setDrag(null); }}
@@ -2524,41 +2505,8 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
               {r.resource === 'ollama' ? <>
                 <div className="hub-fine">Local Scribe is retired. This seat is kept for the record and will not run. Remove it or assign a cloud worker.</div>
               </> : <>
-              <label className="hub-field" title="Which provider answers for this role."><span>Provider</span>
-                <select value={r.provider} onChange={e => { const p = e.target.value as Speaker; patchRole(r.id, { provider: p, model: defaultTextModel(p, catalogs[p]), tools: {}, requestedModelConfig: undefined, selectionBasis: 'owner-selection', selectionDetail: 'You changed the provider; its default model filled the seat.' }); }}>
-                  {/* v6.4.2 (§29/§30) — a provider with no usable connection is
-                      shown DISABLED with its reason, not omitted. A short list is
-                      how a user concludes a provider does not exist (C5.6). */}
-                  {SPEAKERS.map(s => {
-                    const sel = providerSelectable(connectionFor(s.id));
-                    return (
-                      <option key={s.id} value={s.id} disabled={!sel.ok && s.id !== r.provider} title={sel.detail}>
-                        {s.label}{sel.ok ? '' : ' — not connected'}
-                      </option>
-                    );
-                  })}
-                </select>
-                {(() => { const sel = providerSelectable(connectionFor(r.provider)); return sel.ok ? null : <span className="hub-fine">{sel.detail}</span>; })()}
-                </label>
-              <label className="hub-field" title={`The exact model this role spends on, from your live catalog.${assumed ? ' Rate for the estimate is assumed (not in the pricing table).' : ''}`}><span>Model</span>
-                <select value={r.model} onChange={e => patchRole(r.id, { model: e.target.value, requestedModelConfig: undefined, selectionBasis: 'owner-selection', selectionDetail: undefined })}>
-                  {!r.model && <option value="">pick a model</option>}
-                  {/* THE SINGLE ELIGIBILITY SEAM. This picker asks
-                      `resolveRoster` rather than re-deriving connection or
-                      region rules locally — those rules already disagreed once
-                      across five provider vocabularies, and a second copy here
-                      would be the sixth. */}
-                  {roleRoster(r.provider, r.model).map(m => (
-                    <option key={m.id} value={m.id} disabled={!m.eligible && m.id !== r.model} title={m.detail}>
-                      {rosterLabel(m)}{m.eligible ? '' : ` — ${m.reason === 'region-unavailable' ? 'not in this region' : 'unavailable'}`}
-                    </option>
-                  ))}
-                </select>
-                {(() => {
-                  const picked = roleRoster(r.provider, r.model).find(m => m.id === r.model);
-                  return picked && !picked.eligible ? <span className="hub-fine hub-warn">{picked.detail}</span> : null;
-                })()}
-                </label>
+              {/* v6.8.8.4 Gate D3: the provider and model fields are one component, shared with the one box's crew. */}
+              <SeatChooser role={r} catalogs={catalogs} connections={connections} onPatch={patch => patchRole(r.id, patch)} />
               <div className="hub-capability-facts" aria-label="Model capabilities" data-capability-facts={r.id}>
                 <span>{audioCapabilityLabel}</span><span>Files: {capabilityRows.some(row=>row.spec.requiresConfig)?'provider store available':'workspace context'}</span>
                 <span>Structured output: {String(capabilityState(providerIdForSpeaker(r.provider),r.model,'structuredOutput').state).replace('unknown','Unknown')}</span>

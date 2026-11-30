@@ -12,7 +12,7 @@ import {
 import { packetRunFor, packetRunsRevision, requestPacketRun, subscribePacketRuns } from '../utils/tai/analyst/runs';
 import { prepareIntegrationBatch, type IntegrationBatch } from '../utils/integrationBatch';
 import {
-  RECENTLY_ADDED, STAGES, STAGE_NAMES, essentialsMissing, factsChecklist, intakeKey, intakeKind, intakeStage, integrationBrief,
+  RECENTLY_ADDED, STAGES, STAGE_NAMES, essentialsMissing, factsChecklist, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
   markReady, primaryAction, shortDate, stageSentence, subscribeIntake, type IntakeKind, type IntakeModel, type IntakeStage,
 } from '../utils/modelIntake';
 import { providerName } from '../utils/providerNames';
@@ -43,6 +43,8 @@ export interface NewModelsSpaceProps {
   onBatch?: (batch: IntegrationBatch) => void;
   /** Open the model's provider chat so Ty can send it one real message. */
   onSendTest?: (model: IntakeModel) => void;
+  /** v6.8.8.4 Gate D2: open the Hub's one box with the integration job for this model (modelIntake integrationJob). */
+  onIntegrate?: (req: import('../utils/hubBrief').BriefJobRequest) => void;
 }
 
 /** Hands the brief to the builder: saved as a file and copied. Either can fail (no clipboard, no downloads); the text stays on screen. */
@@ -129,7 +131,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
     if (!action) return;
     if (action.id === 'gather') route('interact');
     else if (action.id === 'ready') markReady(model);
-    else if (action.id === 'builder') { const text = integrationBrief({ ...model, label }); deliverBrief(text, `wire-in-${model.model}.md`); setHanded(text); }
+    else if (action.id === 'integrate') props.onIntegrate?.(integrationJob({ ...model, label }));
     else props.onSendTest?.(model);
   };
   const saveFact = (known: boolean) => {
@@ -169,8 +171,11 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       </ul>
       <ButtonRow>
         {action
-          ? <Button variant="primary" data-primary={action.id} disabled={action.id === 'ready' && missing.length > 0} aria-describedby={`${idPrefix}-sentence`} onClick={run}>{action.label}</Button>
+          ? <Button variant="primary" data-primary={action.id} disabled={(action.id === 'ready' && missing.length > 0) || (action.id === 'integrate' && !props.onIntegrate)} aria-describedby={`${idPrefix}-sentence`}
+              title={action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start.' : undefined} onClick={run}>{action.label}</Button>
           : <span className="nm-sentence">Nothing more to do.</span>}
+        {/* v6.8.8.4 Gate D2: the brief download stays, as the secondary action. */}
+        {action?.id === 'integrate' && <Button variant="quiet" data-nm-brief onClick={() => { const text = integrationBrief({ ...model, label }); deliverBrief(text, `wire-in-${model.model}.md`); setHanded(text); }}>Download the brief</Button>}
       </ButtonRow>
       {handed !== null && <>
         <p className="nm-status" role="status" data-nm-handed>Saved as wire-in-{model.model}.md and copied. Wiring a model in changes LocAI&rsquo;s own code, so a builder has to do it; this app can&rsquo;t.</p>

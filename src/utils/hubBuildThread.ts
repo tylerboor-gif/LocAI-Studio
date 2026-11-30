@@ -40,7 +40,7 @@ export interface BuildSheet {
 export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: boolean; applied: boolean; scripts: string[]; checksPassed: number; checksFailed: number; changed: number; publication: string; sha?: string;
   /** v6.8.8.4 Gate C (C4): Ty's sandbox CI run for this commit (the CI lane): its state, id, link and the steps it did not run. */
   ci?: { state: string; runId?: number; url?: string; notRun?: string[] | null; failed?: string[] } }
-export type BuildEventKind = 'staged' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
+export type BuildEventKind = 'staged' | /** v6.8.8.4 Gate D: the base check (commit, branch, what is left out, the PR's target) */ 'base' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
 export interface BuildEvent { at: number; kind: BuildEventKind; text: string; gate?: string; ok?: boolean; url?: string }
 export interface HubBuildRecord {
   ticket: BuildTicketRef;
@@ -59,7 +59,7 @@ export interface HubBuildRecord {
 // ── The conversation entries ───────────────────────────────────────────────────────────────────────────────────────
 
 const ENTRY: Record<BuildEventKind, { kind: ThreadEntry['kind']; title: string }> = {
-  staged: { kind: 'build', title: 'Repository copy staged' }, problem: { kind: 'build', title: 'Not done' }, consent: { kind: 'approval', title: 'You approved what leaves this Mac' },
+  staged: { kind: 'build', title: 'Repository copy staged' }, base: { kind: 'build', title: 'What the job builds on' }, problem: { kind: 'build', title: 'Not done' }, consent: { kind: 'approval', title: 'You approved what leaves this Mac' },
   grant: { kind: 'approval', title: 'Publishing grant' }, 'grant-refused': { kind: 'build', title: 'Publishing grant not approved' }, receipt: { kind: 'receipt', title: 'Remote check receipt' },
   diff: { kind: 'diff', title: 'Diff summary' }, pr: { kind: 'pr', title: 'Draft pull request' }, 'pr-refused': { kind: 'build', title: 'Draft pull request not approved' }, review: { kind: 'build', title: 'Ticket' },
 };

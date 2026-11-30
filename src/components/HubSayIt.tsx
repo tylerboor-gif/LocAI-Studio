@@ -8,43 +8,72 @@
 // Every button that acts on a job calls hubCommands. Words and decisions come from utils/hubBrief.ts, hubSize.ts,
 // hubPlanCheck.ts and hubProof.ts; this file decides nothing.
 
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useEscape } from '../utils/hubUiHelpers';
-import type { HubJob } from '../utils/hub';
+import type { HubJob, HubRole } from '../utils/hub';
+import { SPEAKER_LABEL } from '../utils/hub';
+import { repositoryCrew } from '../utils/hubCiLane';
+import { PROVIDER_CONNECTIONS, type ProviderConnection } from '../utils/providerConnections';
+import { providerIdForSpeaker } from '../utils/providerNames';
+import type { Speaker } from '../utils/roundtable';
+import { SeatChooser } from './HubSeatChooser';
 import type { HubCommands } from '../utils/hubCommands';
 import { crewLine, type PickedCrew } from '../utils/hubBrief';
 import type { PlanCheck } from '../utils/hubPlanCheck';
 import type { JobSize } from '../utils/hubSize';
 import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
-import { buildConsentNeeded } from '../utils/hubBuild';
+import { buildConsentNeeded, opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
 import { showBuildSheet } from './HubBuildSheet';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
 import { AttachFiles, useFileDrop, usePendingFiles } from './HubAttach';
 import { ProceduresLine } from './HubProcedures';
 import type { AttachedFile } from '../utils/hubJobFiles';
 
-export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults, estimate }: {
-  /** Gate 7 corrective 2 — Start begins a paid planning turn, so the button carries its estimate for what is typed. */
-  estimate?: (ask: string, acceptance: string) => string;
+/** v6.8.8.4 Gate D3: a provider's accent (Settings › Providers), for the Start button's tint. */
+export const providerAccent = (provider: string): string | undefined => PROVIDER_CONNECTIONS.find(d => d.id === providerIdForSpeaker(provider as Speaker))?.accent;
+/** v6.8.8.4 Gate D2: what the box opens with when another screen hands it a job (a New models card's integration). */
+export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[] }
+const SEAT_WORD: Record<'leads' | 'builds' | 'checks', string> = { leads: 'Leads', builds: 'Builds', checks: 'Checks' };
+
+export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults, estimate, catalogs, connections, prefill }: {
+  prefill?: BriefPrefill;
+  /** Gate 7 corrective 2 — Start begins a paid planning turn, so the button carries its estimate for what is typed.
+   *  v6.8.8.4 Gate D3: for the crew as chosen here (and as a LocAI's-code job seats it). */
+  estimate?: (ask: string, acceptance: string, roles?: readonly HubRole[]) => string;
   crew: PickedCrew;
+  /** v6.8.8.4 Gate D3: what the seat chooser needs (the Team editor's own). Without them the crew is shown, not changed. */
+  catalogs?: Partial<Record<Speaker, ReadonlyArray<{ id: string; label?: string }>>>;
+  connections?: readonly ProviderConnection[];
   /** Gate 6a — what the job will use (Standalone, tasks at a time, spending), stated in one line; "change" opens the job settings. */
   defaults?: string;
   onChangeDefaults?: () => void;
   /** Starts the job; returns a reason when it could not. Gate 9 — with the files attached in the box (held until Go).
    *  v6.8.8.4 Gate C (C6): `locai` when the "LocAI's code" pill is on: a repository job on LocAI itself. */
-  onStart: (ask: string, acceptance: string, files: AttachedFile[], target?: 'job' | 'locai') => string | undefined;
+  onStart: (ask: string, acceptance: string, files: AttachedFile[], target?: 'job' | 'locai', roles?: HubRole[]) => string | undefined;
   onByHand: () => void;
   onCancel?: () => void;
 }) {
-  const [ask, setAsk] = useState('');
-  const [acceptance, setAcceptance] = useState('');
+  const [ask, setAsk] = useState(prefill?.ask ?? '');
+  const [acceptance, setAcceptance] = useState(prefill?.acceptance ?? '');
   const [problem, setProblem] = useState<string>();
   /* Gate 9 — attach or drop files; they travel with the job and stay on this Mac until Go. */
-  const attached = usePendingFiles();
+  const attached = usePendingFiles([], prefill?.files);
   const drop = useFileDrop(list => void attached.add(list));
-  const [locai, setLocai] = useState(false);
-  const start = () => setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job'));
-  const line = crewLine({ roles: crew.roles });
+  const [locai, setLocai] = useState(prefill?.locai ?? false);
+  /* v6.8.8.4 Gate D3 [T] ("I should be able to make crew selections here before starting a job"). The crew that picked
+     itself is shown seat by seat and each seat changes in place with the Team editor's own chooser, so the plan is made by
+     the Lead chosen here. A new pick (a provider connected meanwhile) replaces it only while nothing was changed. */
+  const [picked, setPicked] = useState(crew.roles), [roles, setRoles] = useState<HubRole[]>(crew.roles), [edited, setEdited] = useState(false);
+  if (picked !== crew.roles && !edited) { setPicked(crew.roles); setRoles(crew.roles); }
+  const [changing, setChanging] = useState<string | null>(null);
+  const patchSeat = (id: string, patch: Partial<HubRole>) => { setEdited(true); setRoles(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r))); };
+  /* A LocAI's-code job seats the Lead and the members that write (hubCiLane repositoryCrew), so that is what is shown. */
+  const seated = locai ? repositoryCrew(roles) : roles;
+  const seatOf = (r: HubRole) => crew.seats.find(x => x.roleId === r.id)?.seat ?? (r.kind === 'lead' ? 'leads' : r.canWrite ? 'builds' : 'checks');
+  const lead = seated.find(r => r.kind === 'lead') ?? seated[0];
+  const accent = lead ? providerAccent(lead.provider) : undefined;
+  const start = () => setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated));
+  const line = crewLine({ roles: seated }, { repository: locai });
   return (
     <Surface className={`hub-brief${drop.dragging ? ' is-drop-over' : ''}`} data-brief-box aria-labelledby="hub-brief-title" {...drop.dropProps}>
       <SurfaceHead id="hub-brief-title" title="What do you want?" help="Say it in a sentence. The Lead may ask up to two questions, then replies with a plan, its cost and one Go. Nothing is spent on work until you press Go." />
@@ -63,10 +92,28 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
         </button>
       </div>
       {locai && <p className="hub-brief-crew" data-brief-target-line>A change to LocAI's own code, made from its last commit and checked on your CI Mac. You read the sheet before anything is sent or pushed.</p>}
-      <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}. You can change the crew when the plan arrives.`}</p>
+      <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}.`}</p>
+      {!crew.problem && seated.length > 0 && (
+        <ul className="hub-brief-seats" data-brief-seats aria-label="The crew">
+          {seated.map(r => (
+            <li key={r.id} className="hub-brief-seat" data-brief-seat={r.id} style={{ '--provider-tint': providerAccent(r.provider) } as CSSProperties}>
+              <span className="hub-brief-seat-what"><strong>{SEAT_WORD[seatOf(r)]}</strong> {r.name} · {SPEAKER_LABEL[r.provider] ?? r.provider} · <span data-brief-seat-model>{r.model}</span></span>
+              {catalogs && connections && (
+                <Button variant="quiet" size="sm" data-brief-seat-change aria-expanded={changing === r.id}
+                  title="Choose this seat's provider and model, with the Team editor's own chooser." onClick={() => setChanging(c => (c === r.id ? null : r.id))}>
+                  {changing === r.id ? 'Done' : 'Change'}
+                </Button>)}
+              {changing === r.id && catalogs && connections && (
+                <div className="hub-brief-seat-chooser" data-brief-seat-chooser><SeatChooser role={r} catalogs={catalogs} connections={connections} onPatch={patch => patchSeat(r.id, patch)} /></div>)}
+            </li>
+          ))}
+        </ul>
+      )}
       {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
       <ButtonRow>
-        <Button variant="primary" data-brief-start disabled={!ask.trim() || !crew.roles.length} title={!crew.roles.length ? crew.problem : !ask.trim() ? 'Say what you want first.' : 'Create the job and ask the Lead for a plan. Planning is a small paid turn; no work runs until you press Go.'} onClick={start}>{estimate && ask.trim() && crew.roles.length ? `Start · plan ${estimate(ask, acceptance)}` : 'Start'}</Button>
+        {/* v6.8.8.4 Gate D3 [T]: Start wears the Lead's provider accent (--provider-accent); its estimate is for this crew. */}
+        <Button variant="primary" className="hub-brief-start" data-brief-start data-provider-accent={accent ? lead?.provider : undefined} style={accent ? { '--provider-accent': accent } as CSSProperties : undefined}
+          disabled={!ask.trim() || !seated.length} title={!seated.length ? crew.problem : !ask.trim() ? 'Say what you want first.' : 'Create the job and ask the Lead for a plan. Planning is a small paid turn; no work runs until you press Go.'} onClick={start}>{estimate && ask.trim() && seated.length ? `Start · plan ${estimate(ask, acceptance, seated)}` : 'Start'}</Button>
         <Button variant="quiet" data-brief-by-hand title="Choose the Project, files, crew and settings yourself before planning." onClick={onByHand}>Set it up by hand</Button>
         {onCancel && <Button variant="quiet" data-brief-cancel onClick={onCancel}>Cancel</Button>}
       </ButtonRow>
@@ -138,8 +185,8 @@ export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReas
       {check && <CheckLines check={check} />}
       {canGo && asking && offer ? <LiveProofAsk offer={offer} onAnswer={go} onBack={() => setAsking(false)} /> : (
         <ButtonRow>
-          {canGo && <Button variant="primary" size="sm" data-plan-go disabled={!goEnabled || (!!check && !check.ok)} title={check && !check.ok ? 'The plan check found a problem. Ask the Lead to fix it first.' : goReason ?? 'Approve this plan and run it.'}
-            onClick={() => (offer && !buildConsentNeeded(job) ? setAsking(true) : go())}>Go · {estimate}</Button>}
+          {canGo && <Button variant="primary" size="sm" data-plan-go disabled={!goEnabled || (!!check && !check.ok)} title={check && !check.ok ? 'The plan check found a problem. Ask the Lead to fix it first.' : goReason ?? (opensSheetFirst(job) ? SHEET_FIRST_TITLE : 'Approve this plan and run it.')}
+            onClick={() => (offer && !buildConsentNeeded(job) ? setAsking(true) : go())}>{opensSheetFirst(job) ? SHEET_FIRST_LABEL : `Go · ${estimate}`}</Button>}
           {canGo && check && !check.ok && <Button variant="secondary" size="sm" data-plan-fix disabled={fixing} title="A paid Lead turn: the failed lines are sent to the Lead, which returns a corrected plan." onClick={() => void fix()}>{fixing ? 'Asking the Lead…' : 'Ask the Lead to fix it'}</Button>}
           {size === 'medium' && <Button variant="quiet" size="sm" data-plan-board onClick={onOpenBoard}>Open the Board</Button>}
         </ButtonRow>

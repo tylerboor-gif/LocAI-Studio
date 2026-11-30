@@ -41,6 +41,7 @@ export function HubJobPanel({ rows, sentence, primary, blockers, money, onMember
 
       <div className="hub-jp-group" data-jp="crew">
         <div className="hub-jp-h">Crew</div>
+        {rows.crew.length > 0 && <p className="hub-fine" data-jp-crew-line>{rows.crewLine}</p>}
         {rows.crew.map(m => (
           <button key={m.roleId} type="button" className={`hub-jp-row${m.live ? ' is-live' : ''}${m.waiting ? ' is-waiting' : ''}`} data-jp-member={m.roleId}
             title={memberTitle ? memberTitle(m.name) : `Open ${m.name}’s conversation`} onClick={() => onMember(m.roleId)}>

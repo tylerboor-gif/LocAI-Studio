@@ -10,10 +10,10 @@ import { fmtBytes } from '../utils/hubJobExtras';
 import { Button } from './ui';
 
 /** Files chosen but not yet attached, with what was left out and why. */
-export function usePendingFiles(existing: ReadonlyArray<{ name: string; bytes: number }> = []) {
-  const [files, setFilesState] = useState<AttachedFile[]>([]);
+export function usePendingFiles(existing: ReadonlyArray<{ name: string; bytes: number }> = [], initial: readonly AttachedFile[] = []) {
+  const [files, setFilesState] = useState<AttachedFile[]>(() => [...initial]);   // v6.8.8.4 Gate D2: a prefilled box
   const [problems, setProblems] = useState<string[]>([]);
-  const current = useRef<AttachedFile[]>([]);
+  const current = useRef<AttachedFile[]>([...initial]);
   const setFiles = (next: AttachedFile[]) => { current.current = next; setFilesState(next); };
   const add = async (list: ArrayLike<File>) => {
     const read = await readAttachments(list);

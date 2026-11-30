@@ -25,6 +25,7 @@ import { estimateTurn, formatUsd } from './hubCost';
 import { archiveJob, unarchiveJob, savePlanEdits } from './hubMissionControl';
 import { requestScopedRepair } from './hubRepair';
 import { verificationDecision } from './hubNextStep';
+import { repositoryCrew } from './hubCiLane';
 import { makeBrief, briefGoal, answerBriefQuestion, jobNameFrom, type HubBrief } from './hubBrief';
 import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
@@ -142,7 +143,7 @@ export function hubCommands(deps: HubEngineDeps) {
     if (repo) {
       /* A repository job's crew is the Lead and the members that write: every worker task ends in a checkpoint the CI Mac
          (or a provider sandbox) checks, and a read-only checker cannot make one. */
-      job.roles = job.roles.filter(r => r.kind === 'lead' || r.canWrite);
+      job.roles = repositoryCrew(job.roles);
       /* The same state "Make contained code job" set by hand, on the repository; the copy (its commit) is staged below. */
       if (ticket) job.ticketIds = [ticket.id];
       job.codeJob = { mode: 'fix', source: { kind: 'root', rootId: repo.rootId }, staging: { startedAt: Date.now() } };

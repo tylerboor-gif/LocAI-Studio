@@ -15,6 +15,7 @@ import { HubSheet } from './HubMissionControlUI';
 import { MissionActionButton, ContextChip } from './MissionHeader';
 import { TextArea } from './ui';
 import { useEscape } from '../utils/hubUiHelpers';
+import { opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
 
 // ── The header's status sentence and settings summary ────────────────────────
 /* Gate 3b — the settings one-liner moved to the right rail's Job panel; the header keeps the status sentence. */
@@ -95,9 +96,10 @@ function primaryButton({ job, action, labels, commands, hooks }: { job: HubJob; 
         onClick={() => { hooks.onShowBoard?.(); alertIfRefused(commands.plan(job.id)); }}>◆ Plan with Lead</MissionActionButton>;
     case 'go':
       return <GoInPlace job={job} commands={commands} disabled={off}
-        title={action.reason ? `Approval blocked: ${action.reason}` : `Approve this plan and run it under standing consent. ${labels.jobEst} at list price.`}
-        /* Gate 3b — the button says what the status says: "Plan ready · waiting for your Go" → "Go · est $0.24". */
-        label={labels.approvalBlockers ? `Go · ${labels.approvalBlockers} blocker${labels.approvalBlockers === 1 ? '' : 's'} first` : `Go · ${labels.jobEst}${labels.fullSend}`} />;
+        title={action.reason ? `Approval blocked: ${action.reason}` : opensSheetFirst(job) ? SHEET_FIRST_TITLE : `Approve this plan and run it under standing consent. ${labels.jobEst} at list price.`}
+        /* Gate 3b — the button says what the status says: "Plan ready · waiting for your Go" → "Go · est $0.24".
+           v6.8.8.4 Gate D: on a repository job whose sheet is not approved yet, it says the press opens the sheet. */
+        label={labels.approvalBlockers ? `Go · ${labels.approvalBlockers} blocker${labels.approvalBlockers === 1 ? '' : 's'} first` : opensSheetFirst(job) ? SHEET_FIRST_LABEL : `Go · ${labels.jobEst}${labels.fullSend}`} />;
     case 'run':
       return <MissionActionButton className="btn btn-primary" data-run-job data-primary-action="go" disabled={off}
         title={action.reason ?? `Continue under the existing consent: ${labels.runnable.count} runnable task${labels.runnable.count === 1 ? '' : 's'}, est ${labels.runnable.label}.`}

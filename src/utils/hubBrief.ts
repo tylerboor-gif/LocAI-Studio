@@ -17,6 +17,7 @@ import { providerIdForSpeaker } from './providerNames';
 import { parseStructuredObject } from './hubStructuredProtocol';
 import { clearAttention, requestAttention } from './attention';
 import { fmtUsd } from './hubCost';
+import { repositoryCrew, diffReviewer } from './hubCiLane';
 import { procedureIndexBlock } from './hubProcedures';
 import { fmtBytes } from './hubJobExtras';
 
@@ -231,9 +232,19 @@ export function pickCrew(inputs: CrewInputs): PickedCrew {
   };
 }
 
-/** "Claude leads, GPT builds, Gemini checks" — from the crew as it stands on the job. */
-export function crewLine(job: Pick<HubJob, 'roles'>): string {
+/** "Claude leads, GPT builds, Gemini checks" — from the crew as it stands on the job.
+ *  v6.8.8.4 Gate D: a repository job (`build` on the job, or `repository` on a draft) says who checks it: the CI Mac checks
+ *  each change, and the seat on another provider from the writer reads the diff (hubCiLane diffReviewer). */
+export function crewLine(job: Pick<HubJob, 'roles'> & { build?: unknown; codeJob?: { lane?: string } }, opts: { repository?: boolean } = {}): string {
   const label = (r: HubRole) => SPEAKER_LABEL[r.provider] ?? r.provider;
+  if (opts.repository || job.build) {
+    const roles = repositoryCrew(job.roles), lead = roles.find(r => r.kind === 'lead'), writers = roles.filter(r => r !== lead);
+    if (!roles.length) return 'No crew yet';
+    const writer = writers[0] ?? lead!, reviewer = diffReviewer(roles, writer.provider);
+    const who = writers.length ? [lead ? `${label(lead)} leads` : '', `${[...new Set(writers.map(label))].join(' and ')} builds`].filter(Boolean).join(', ') : `${label(writer)} plans and builds`;
+    const checks = job.codeJob?.lane === 'remote-verified' ? 'the provider sandbox checks each change' : 'your CI Mac checks each change';
+    return `${who}; ${checks}${reviewer ? ` and ${label(reviewer)} reads the diff` : ', and no seat on another provider reads the diff yet'}`;
+  }
   const lead = job.roles.find(r => r.kind === 'lead');
   const workers = job.roles.filter(r => r !== lead);
   const builders = workers.filter(r => r.canWrite), checkers = workers.filter(r => !r.canWrite);
@@ -248,6 +259,10 @@ export function crewLine(job: Pick<HubJob, 'roles'>): string {
 /* The Roundtable asks; the Hub page, which holds the engine and the crew, starts the job through hubCommands.start, the
    same as the one box. */
 export interface BriefJobRequest { name?: string; ask: string; acceptance: string[]; open: string[]; files: Array<{ name: string; text: string; bytes: number }>;
+  /** v6.8.8.4 Gate D2: a job on LocAI's own code (the one box's "LocAI's code" pill). */
+  target?: 'locai';
+  /** v6.8.8.4 Gate D2: open the one box with it (crew, estimate, Start) instead of starting at once. */
+  review?: boolean;
   /** The room's structured hand-off: the real source evidence behind its latest answers (never the transcript). */
   handoff?: import('./handoffEnvelope').RoundtableHandoff }
 let pendingBriefJob: BriefJobRequest | null = null;
