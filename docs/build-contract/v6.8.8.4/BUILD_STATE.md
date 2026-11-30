@@ -8,7 +8,7 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 | A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`; CI fixes in `6e245872` (sandbox CI green). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
 | B | Built on Linux with tests. [GATE_B](GATE_B.md). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
 | A5 | Built on Linux with tests. [GATE_A5](GATE_A5.md). Sandbox CI run 46457589445 on 3302e43a green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1 from the lock change; 292 of 292 passed). |
-| C | Built on Linux with tests. [GATE_C](GATE_C.md). Sandbox CI run 46465972452 on ff45ab4d failed on one stale probe-kit test (open-1: talk-1 without talk-turns); fixed under rule 19 in the next commit; its CI to read. Stopped for Checkpoint 2. |
+| C | Built on Linux with tests. [GATE_C](GATE_C.md). Sandbox CI run 46465972452 on ff45ab4d failed on one stale probe-kit test (open-1: talk-1 without talk-turns), fixed under rule 19; run 46470632142 on 9c1c6295 green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1; 385 of 385 passed). Stopped for Checkpoint 2. |
 | D, Z | Not started. |
 
 **Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).

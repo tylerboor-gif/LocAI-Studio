@@ -165,7 +165,7 @@ All touched files pass on Linux (final run before push).
 
 - Sandbox CI run 46465972452 on ff45ab4d: failed on one quick-lane file. Receipt VALID: 7 pass, 1 fail, 1 not run (evals-package-build, NEEDS_FULL_XCODE). Typecheck, build, native build, browser-sim (32 of 32), Swift tests (15 of 15) and design lint passed. Quick lane: 385 files, 384 passed, 1 failed, 1 escalation (E1), 17 deferred.
 - The one failure: `scripts/probe/open-1.test.mjs` pinned stage `talk-1` without `talk-turns`, which v6.8.8.3 corrective G1 added. It was not selected before; Gate C changed the probe list, so the quick lane ran it. Rewritten under rule 19 (the expectation includes `talk-turns`); listed in TEST_DISPOSITION.md. Not a product fault.
-- The rerun on the fix commit: to read after push.
+- Sandbox CI run 46470632142 on 9c1c6295 (the fix): success. Receipt VALID: 7 pass, 0 fail, 2 not run: evals-package-build (NEEDS_FULL_XCODE, runs in Ty's check-up probe) and the quick lane's verdict, ESCALATED (code E1, one escalation, base the last green run 3302e43a): 385 files, 385 passed, 0 failed, 17 deferred. Swift tests 15 of 15; browser-sim 32 of 32. https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46470632142
 
 ## Questions for Ty
 

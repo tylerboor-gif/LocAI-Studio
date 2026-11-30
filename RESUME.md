@@ -4,7 +4,7 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate:
 
 **Status:**
 - Gate A5 built; sandbox CI run 46457589445 on `3302e43a` green ([GATE_A5](docs/build-contract/v6.8.8.4/GATE_A5.md)).
-- Gate C built on Linux with tests; CI to read ([GATE_C](docs/build-contract/v6.8.8.4/GATE_C.md)).
+- Gate C built on Linux with tests; sandbox CI run 46470632142 on 9c1c6295 green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's expected ESCALATED E1) ([GATE_C](docs/build-contract/v6.8.8.4/GATE_C.md)).
 - Not verified on Ty's Mac or the CI VM beyond Checkpoint 1.
 
 ## Next
