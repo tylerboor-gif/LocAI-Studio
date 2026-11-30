@@ -1,11 +1,11 @@
-# v6.8.8.4 "Turn" session 1 done, stopped for Checkpoint 1 (NOT RELEASED)
+# v6.8.8.4 "Turn" session 1 done, sandbox CI green on 6e245872, stopped for Checkpoint 1 (NOT RELEASED)
 
 Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). State: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md).
 
 **Status:**
 - Gate 0 done. Gate A done (A1 pushed alone at `a0f19c28`; A2 to A4 after). Gate B built. All on Linux with tests. [GATE_0](docs/build-contract/v6.8.8.4/GATE_0.md), [GATE_A](docs/build-contract/v6.8.8.4/GATE_A.md), [GATE_B](docs/build-contract/v6.8.8.4/GATE_B.md).
 - Stopped for Checkpoint 1. Ty's steps are at the top of GATE_A.md.
-- Sandbox CI run 46325283682 for bb86c843: in progress (job `sandbox-ci`, at step 8 of 11 when read; no step has failed). https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46325283682. The earlier run for the A1 commit a0f19c28 (46319086053) passed.
+- Sandbox CI run 46325283682 on bb86c843 failed (9 quick-lane files and `tai-ambient.ts`); fixed in 6e245872 (production fixes to the one rule's window and the Insights label, tests rewritten under rule 19). Run 46333369971 on 6e245872: green. 7 pass, 0 fail, 2 not run; quick lane 322 of 322 passed, 2 escalations (E1); `evals-package-build` NEEDS_FULL_XCODE. Details in GATE_A.md.
 - Not verified on Ty's Mac.
 
 ## Next

@@ -1,18 +1,23 @@
 # v6.8.8.4 "Turn" build state
 
-Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `bb86c843`; the paperwork commit after it carries [skip ci]. Not released. Never merged by a builder; the milestone grid has not been dispatched.
+Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `6e245872`; the paperwork commit after it carries [skip ci]. Not released. Never merged by a builder; the milestone grid has not been dispatched.
 
 | Gate | State |
 |---|---|
 | 0 | Done (paperwork only). [GATE_0](GATE_0.md). Baseline from Ty's run on `main`. |
-| A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`. Waiting for Checkpoint 1. |
+| A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`; CI fixes in `6e245872` (sandbox CI green). Waiting for Checkpoint 1. |
 | B | Built on Linux with tests. [GATE_B](GATE_B.md). Waiting for Checkpoint 1. |
 | C | Not started. Session 2, after Checkpoint 1's fixes. |
 | D, Z | Not started. |
 
 **Stopped for Checkpoint 1.** Ty's steps are at the top of GATE_A.md.
 
-**CI:** Sandbox CI run 46325283682 for bb86c843: in progress (job `sandbox-ci`, at step 8 of 11 when read; no step has failed). https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46325283682. The earlier run for the A1 commit a0f19c28 (46319086053) passed.
+**CI:** Sandbox CI run 46325283682 on bb86c843 failed: 9 quick-lane files and `tai-ambient.ts` in the Swift step. Causes and fixes:
+  - (a) Production: the one rule's window did not end when her reply finished sounding. Her short question "Which camera?" had his answer joined to his previous turn. Ambient wake-word turns were also joined to each other. Now her finished reply ends the window, and only conversation turns join.
+  - (b) Production: the Insights "Asked again within 30 seconds" tile now names the deep seat "Deep brain".
+  - (c) Tests pinned to the old behaviour were rewritten under rule 19. The voice picker and the Apple bridge wait past `CONTINUATION_MS` before a second sentence, and the bridge adds a joined-redirect case. The label fixtures record the deep seat. The host-lifecycle test allows the preview stack; its old failure message dumped the whole tree and the process was OOM-killed.
+  - Run 46333369971 on 6e245872: green (job `sandbox-ci` success). Receipt VALID: 7 pass, 0 fail, 2 not run. Quick lane: 322 files, 322 passed, 0 failed, 2 escalations (verdict ESCALATED, code E1), 10 deferred. Swift step: 15 files, 15 passed. Not run: `evals-package-build` (NEEDS_FULL_XCODE, runs in Ty's check-up probe) and the quick lane's ESCALATED verdict. https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46333369971.
+  - The earlier run for the A1 commit a0f19c28 (46319086053) passed.
 
 **Not verified on Ty's Mac:** all of it. The fixtures are scripted inputs, not acoustic evidence. The Smart Turn model could not be loaded in the container (its CDN is blocked), so the trial's scoring is unchecked against the real model.
 
