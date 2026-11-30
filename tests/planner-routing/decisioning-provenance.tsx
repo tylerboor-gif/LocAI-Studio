@@ -106,8 +106,10 @@ await provesAsync({ claim: 'decisioning.provenance', id: 'v6666.j.mounted_team',
   assert.deepEqual(chips.map(c => c.props['data-role-basis']), ['no-evidence-default', 'evidence-recommendation'], 'each seat says why it is there (both reasons were stored)');
   assert.equal(textOf(chips[0]), 'Default · no evidence', 'the default does not look like a recommendation');
   // Owner edits the lead model → owner-selection.
-  const select = r.root.findAll(n => n.type === 'select' && n.props.value === 'claude-sonnet-5')[0];
-  await act(async () => { select.props.onChange({ target: { value: 'claude-opus-5-5' } }); });
+  // v6.8.8.4 Gate D3 (rule 19): the Team seat's model is the shared Select (HubSeatChooser), not a native select; call its onChange(value).
+  const select = r.root.findAll(n => typeof n.type !== 'string' && n.props?.label === 'Model' && n.props.value === 'claude-sonnet-5' && typeof n.props.onChange === 'function')[0];
+  assert.ok(select, "the Lead's Model Select is mounted");
+  await act(async () => { select.props.onChange('claude-opus-5-5'); });
   const L = getJobs().find(x => x.id === j.id)!.roles.find(x => x.id === 'L')!;
   assert.equal(L.selectionBasis, 'owner-selection', 'changing the model stamps your choice');
   r.unmount();

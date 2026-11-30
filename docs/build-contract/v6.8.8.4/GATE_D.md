@@ -131,7 +131,11 @@ Full dispositions are in `docs/TEST_DISPOSITION.md` ("v6.8.8.4 Gate D").
 
 ## CI
 
-pending (the gate's push)
+- Sandbox CI run 46523424712 on `2167ac19` (Gates A6, D and D3 together): failed. Receipt VALID: 5 pass, 3 fail, 0 not run, 1 not applicable (`evals-package-build`, NEEDS_FULL_XCODE, the new status).
+  - Typecheck (`tsc -b`) and, from it, the production build: `src/utils/modelIntegration.ts` line 143, `arg` possibly undefined. The builder's pre-push typecheck was `tsc --noEmit -p .`, which does not catch it; fixed in `acb4ac1d` and the pre-push check is now `npx tsc -b` (RESUME).
+  - Quick lane (FAIL, E1, base 9c1c6295): two tests pinned to replaced code, rewritten under rule 19 (TEST_DISPOSITION): `tests/mounted-ui/tai-companion.tsx` (the Mini conversation may import the shared UI blocks, already asserted a pure view, for Show less) and `tests/planner-routing/decisioning-provenance.tsx` (Team's model field is the shared Select).
+  - Swift-only tests, the native build, browser-sim and design lint passed.
+- The re-run: pending.
 
 ## Questions for Ty
 
