@@ -5,12 +5,24 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 | Gate | State |
 |---|---|
 | 0 | Done (paperwork only). [GATE_0](GATE_0.md). Baseline from Ty's run on `main`. |
-| A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`; CI fixes in `6e245872` (sandbox CI green). Waiting for Checkpoint 1. |
-| B | Built on Linux with tests. [GATE_B](GATE_B.md). Waiting for Checkpoint 1. |
-| C | Not started. Session 2, after Checkpoint 1's fixes. |
+| A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`; CI fixes in `6e245872` (sandbox CI green). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
+| B | Built on Linux with tests. [GATE_B](GATE_B.md). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
+| A5 | In progress (session 2). [SESSION_2](SESSION_2.md) |
+| C | Next, after A5. |
 | D, Z | Not started. |
 
-**Stopped for Checkpoint 1.** Ty's steps are at the top of GATE_A.md.
+**Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).
+
+| Check | Result |
+|---|---|
+| turn-1 | Fail, SENTENCES_SPLIT: 6 of 6 found, 1 split, 7 replies, hostLineOnFragment 0, closesWhileVoiced 0, median first sound 3,238 ms |
+| Before (a0f19c28) | 5 of 6 found, 1 split, 8 replies, 3 fragment replies, 1 host line on a fragment, 2 closes while voiced |
+| practice-1 | Pass, PRACTICE_PASSES: 4 of 4, 15 single-candidate picks |
+| TV conversation | One 236-character sentence with pauses, heard whole, answered once; the preference was kept in Memory, nothing from the TV |
+| Smart Turn trial | 13 closes scored; he kept talking after 6; the model would have held 2 of those; 1 wrong delay; 47 ms median |
+| Ty | "This convo went waaaay better in terms of allowing me to finish." |
+
+**Session 2:** Gate A5, then Gate C, then stop for Checkpoint 2.
 
 **CI:** Sandbox CI run 46325283682 on bb86c843 failed: 9 quick-lane files and `tai-ambient.ts` in the Swift step. Causes and fixes:
   - (a) Production: the one rule's window did not end when her reply finished sounding. Her short question "Which camera?" had his answer joined to his previous turn. Ambient wake-word turns were also joined to each other. Now her finished reply ends the window, and only conversation turns join.
@@ -29,5 +41,3 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 1. The turn trial uses a switch on the command line (`npm run turn:trial -- on`), not a toggle in the app. It is a measurement on your Mac only and is off by default. If you want a toggle, I can add one in .5. (Gate A)
 2. A turn answered by the helper guard does not act on "what's waiting" or "save". If LocAI Voice ever stops answering, those two need a second ask. (Gate A)
 3. Should `CONTINUATION_MS` (1.5 s) change? A short answer within 1.5 s of her reply first sounding joins the turn before it. (Gate A)
-4. Please export the 11-29 check-up run's memory skill rows (Check-up > Skills > Export this run) and send them to the planner. They hold the `actual` strings for n1, n2, r4 and r5. No fix was made blind. (Gate B)
-5. Registration of Gate B's three new test files was done by the builder with your approval (11-29), after the permission classifier blocked a subagent's edit. (Gate B)
