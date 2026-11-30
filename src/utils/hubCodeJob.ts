@@ -101,7 +101,8 @@ export function codeJobRunProblems(job: HubJob): string[] {
   if (!c) return [];
   const out: string[] = [];
   if (!c.staged) out.push('Stage a fixed copy of the repository first (Code workspace panel).');
-  if (c.mode === 'fix' && !c.profile?.required.length) out.push('Approve a verification profile (the scripts that decide whether the change passes).');
+  // v6.8.8.4 Gate C (C4): a CI-lane job has no local profile: Ty's sandbox CI run on its pushed commit is its check.
+  if (c.mode === 'fix' && c.lane !== 'ci-verified' && !c.profile?.required.length) out.push('Approve a verification profile (the scripts that decide whether the change passes).');
   if (c.mode === 'fix' && c.dependencies && c.dependencies.status !== 'ready' && c.dependencies.status !== 'no-package') out.push(`Dependencies are not ready offline: ${c.dependencies.detail}`);
   return out;
 }

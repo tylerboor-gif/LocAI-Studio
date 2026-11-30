@@ -97,7 +97,7 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
     assert.equal(facts.ok, true, facts.reason);
     assert.deepEqual(facts.lanes.map(l => [l.id, l.enabled]), [['ci-mac', true], ['openai-shell', true], ['anthropic-managed', true]]);
     assert.equal(facts.sheet!.environmentId, 'ci-mac', 'the CI lane is the default');
-    assert.deepEqual([facts.sheet!.checks, facts.scripts], [[], []], 'no scripts to choose on the CI lane');
+    assert.deepEqual(facts.sheet!.checks, [], 'no script is switched on for the CI lane (the CI VM runs its own steps); the scripts are only offered when a provider lane is chosen');
     assert.equal(facts.sheet!.writer.model, 'gpt-6-sol');
     assert.equal(sheetLines(facts.sheet!, facts.pack).provider, "Checked on your CI Mac · gpt-6-sol writes in this job's contained copy");
     assert.equal(facts.base?.ok, true, facts.base?.line);

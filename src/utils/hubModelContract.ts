@@ -295,7 +295,8 @@ export function resolveHubRequest(provider: Provider, model: string, requested: 
   }
   let maxTokens:number|undefined;
   const cap=classOutputCap(shape?.taskClass,shape?.requiredOutputTokens);
-  if(Number.isFinite(cap)) maxTokens=Math.min(cap,c.limits.maxOutput??Infinity);
+  // The class only ever LOWERS a reservation: where the production default is already below the cap, it is left as it is.
+  if(Number.isFinite(cap)){const def=resolveProductionRequest(provider,model,admitted,'hub').maxTokens??c.limits.maxOutput??Infinity;if(def>cap)maxTokens=Math.min(cap,c.limits.maxOutput??Infinity);}
   if(allowance && Number.isFinite(allowance.remainingUsd)) {
     const exact=canonicalTextRates(provider,model,allowance.inputTokenUpperBound,{fast:admitted.speed==='fast'});
     if(exact && exact.rates.output>0) {

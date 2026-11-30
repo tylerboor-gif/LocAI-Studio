@@ -53,6 +53,15 @@ try {
     try {
       await act(async () => { root.render(<HubBuildSheet job={getJobs()[0]} commands={commands} inputs={inputs} onClose={() => { closed++; }} />); });
       await until(() => !!host.querySelector('[data-build-provider-line]'), 'the sheet shows');
+      /* v6.8.8.4 Gate C (rule 19): the sheet opens on the CI lane ("Checked on your CI Mac", first and the default): no script switches,
+         no provider retention, nothing one-way. Choosing OpenAI's Hosted Shell brings its words and its checks back. */
+      assert.equal(text('[data-build-provider-line]'), "Checked on your CI Mac · gpt-6-sol writes in this job's contained copy");
+      assert.deepEqual([...host.querySelectorAll('[data-build-provider] [role="radio"]')].map(r => r.textContent), ['Checked on your CI Mac', 'OpenAI Hosted Shell', 'Claude Managed Agent']);
+      assert.equal(host.querySelector('[data-build-provider] [role="radio"][aria-checked="true"]')?.textContent, 'Checked on your CI Mac');
+      assert.match(text('[data-build-checks-line]'), /^Your sandbox CI VM checks the pushed commit with its own steps\. The draft pull request is offered only when that run is green/);
+      assert.equal(host.querySelectorAll('[data-build-checks] [role="switch"]').length, 0, 'no script to choose on the CI lane');
+      assert.match(text('[data-build-spend-line]'), /^Spend limit \$2\.00, recorded on the grant, which ends after 8 hours\.$/);
+      await press(host.querySelector('[data-build-provider] [data-segment="openai-shell"]'));
       /* What Ty should see: provider, pack count and size, retention line, spend limit. */
       assert.equal(text('[data-build-provider-line]'), 'OpenAI Hosted Shell runs it · gpt-6-sol writes');
       assert.match(text('[data-build-base-line]'), /^The draft pull request will target claude\/ecstatic-hopper-n3rktv, the branch this job's copy was made from \(at aaaaaaa; GitHub has the same commit\)\.$/);
@@ -64,7 +73,7 @@ try {
       assert.match(text('[data-build-paths-line]'), /^A checkpoint may change files under: README\.md docs\/ src\/utils\/\. Dependency and build files .* are refused\.$/);
       assert.match(text('[data-build-dialogs]'), /macOS shows the publishing grant .* macOS shows the draft pull request/);
       assert.equal(host.querySelectorAll('select, input[type="checkbox"]').length, 0, 'no native dropdown and no raw checkbox');
-      assert.equal(host.querySelectorAll('[data-build-provider] [role="radio"]').length, 2, 'the lanes admission admits, as segments');
+      assert.equal(host.querySelectorAll('[data-build-provider] [role="radio"]').length, 3, 'the CI lane and the lanes admission admits, as segments');
 
       /* Approve is off until the switch is on. */
       assert.equal(approve().disabled, true); assert.equal(agree().getAttribute('aria-checked'), 'false');

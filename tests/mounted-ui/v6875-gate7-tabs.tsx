@@ -13,6 +13,7 @@ import { ensureJobsLoaded, setJobs, getJobs, newJob, isJobPlanning, type HubJob 
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { makeBrief } from '../../src/utils/hubBrief';
 import { setHealTransport } from '../../src/utils/healClient';
+import { setGitHubTransportForTests } from '../../src/utils/githubClient';
 import { newDefaultPosture } from '../../src/utils/spendPosture';
 import { heldEngine, role, until, connections, openMoreDom } from '../support/fixtures';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -23,6 +24,10 @@ let focused: Element | null = null;
 (Object.getPrototypeOf(document.createElement('div')) as { focus: (this: Element) => void }).focus = function () { focused = this; };
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
 setHealTransport(async () => ({ ok: true, body: { ok: true, staged: true } }));
+/* v6.8.8.4 Gate C (rule 19): Plan on a repository job first reads the job's base (the launcher's `base`: commit, branch, GitHub's tip); here the
+   branch is on GitHub at the copy's commit, so Plan plans. (A refusal before any planning call is v6884-gate-c-drive.) */
+setGitHubTransportForTests((async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith('/session') ? { ok: true, value: { capability: 'c', expiresAt: Date.now() + 60000 } }
+  : { ok: true, value: { branch: 'main', detached: false, head: 'a'.repeat(40), remoteTip: 'a'.repeat(40), relation: 'same' } }), { headers: { 'content-type': 'application/json' } })) as typeof fetch);
 
 const settle = async (ms = 40) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'reachable control'); assert.equal((el as HTMLButtonElement).disabled, false, `${el!.textContent} is enabled`); await act(async () => (el as HTMLButtonElement).click()); await settle(); };
@@ -118,4 +123,4 @@ try {
       }
     } finally { await m.close(); }
   });
-} finally { setHealTransport(null); finishEvidenceSuite('v6.8.7.5 Gate 7 · tabs answer after Plan; the Team sheet on a code job is the crew · $0'); }
+} finally { setHealTransport(null); setGitHubTransportForTests(null); finishEvidenceSuite('v6.8.7.5 Gate 7 · tabs answer after Plan; the Team sheet on a code job is the crew · $0'); }

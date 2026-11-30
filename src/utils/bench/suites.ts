@@ -369,6 +369,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6884-gate-b-commands.tsx',    // v6.8.8.4 Gate B (6): the rail's commands are one line and a Commands pill opening a popover; picking fills the composer
   'tests/mounted-ui/v6884-gate-b-preview.tsx',     // v6.8.8.4 Gate B (5): the transcript preview is the top of the Mini composer's stack, never placed from the orb
   'tests/work-queue/v6884-gate-c-publisher.ts',    // v6.8.8.4 Gate C (launcher): the copy is the commit even when the folder is dirty, named refusals (reason) through the publisher and routes, the CI lane (latched at staging, wip checkpoint on locai/job-<id>, the draft PR only on a green run for that commit), the read-only /actions boundary
+  'tests/hub-execution/v6884-gate-c-hub.ts',       // v6.8.8.4 Gate C (page): named refusals (refusalSentence, GitHubClientError.reason), the base line (commit, what the folder leaves out), the CI lane (buildLanes, sheetLines, codeJobToolsFor, ciRunLine, ciVerifyCodeChange, draftPrOffer), leadSheet for a repository job, output reservations by task class, remoteCallPreview input/output
+  'tests/hub-execution/v6884-gate-c-drive.ts',     // v6.8.8.4 Gate C (page): a ticket-less repository job through hubCommands alone (start plans, base refusal before any planning call, Go, the sheet, the grant on locai/job-<id>, the wip push, the CI run, the checker on another provider), a role's limit never above the job's
+  'tests/mounted-ui/v6884-gate-c-box.tsx',         // v6.8.8.4 Gate C (C6): the one box's "LocAI's code" pill, and Start makes a repository job on the root 'self'
   'tests/live-session/v6882-verify-fixes.ts',      // v6.8.8.2 verification fixes R1–R7 (looks with Qwen stopped, Ask TIA, camera reader, offer answers, late join, bridge)
   'tests/live-session/v6882-gate-d-learn.ts',      // v6.8.8.2 Gate D (D4–D7) page side: recall and note fit, lessons in the decision, deep pin, learned-change wording
   'tests/live-session/v6882-gate-e-ask.ts',        // v6.8.8.2 Gate E (E2–E4) ask side: router v6 save, what's waiting opens the popover and says the label, Save this (typed read, governed dispatch, never "Saved" unless it ran), conversation as Markdown
@@ -598,8 +601,7 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
   /* v6.8.6.4 Gate 4 fixed v6834-behavior-runtime (speaking held through a detected barge-in). */
   /* v6.8.8 U2 (item 3) fixed v6873-desk-routing: with the Desk Lab live every unrecognised turn takes the desk decision (hybridBrain.ts). */
   /* v6.8.8 Gate 0 item 17b — the two Hub files from the v6.8.7.5 grid (run 44570297618, docs/build-contract/v6.8.7.5/GRID_RESULT.md). Not fixed here (Ty: Hub work in v6.8.8 is cosmetic only). */
-  { file: 'tests/hub-execution/v6875-gate8.ts', until: 'the later Hub build',
-    reason: 'proof v6875.gate8.planning_the_hub_refuses_is_said_in_the_hubs_own_words: "timed out waiting for the Hub stopped planning at its limit". Bisected to 1bc1a817 (Gate 7 corrective 3), which removed the hard $0.25 planning wallet for all planning, not only repository planning; a plain job\'s planning call is no longer held to a quarter of its ceiling. Carried by Ty to the later Hub build.' },
+  /* v6.8.8.4 Gate C (rule 19) rewrote the v6875-gate8 planning-limit proof around today's limit (twice the shown estimate, never above 25% of the job's ceiling); it passes and is no longer listed. */
   /* v6.8.8.4 Gate C (rule 19) rewrote v6821-contained-profile: it staged the whole LocAI working folder (the old copy); it now stages a small temporary repository from its commit and keeps the unchanged-copy promise. */
 ];
 
