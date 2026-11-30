@@ -1,24 +1,25 @@
-# v6.8.8.4 "Turn" session 3 in progress: Gate A6 (NOT RELEASED)
+# v6.8.8.4 "Turn" session 3: Gates A6, D and D3 built; stopped for Checkpoint 3 (NOT RELEASED)
 
 Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). Session 3 kickoff, which wins over PLAN and SESSION_2 where they differ: [SESSION_3](docs/build-contract/v6.8.8.4/SESSION_3.md). State: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md).
 
 **Status:**
-- Sessions 1 and 2 done: Gates 0, A, B, A5 and C built. Sandbox CI green on `9c1c6295` (run 46470632142).
-- Checkpoint 2 run by Ty on `cdfcc101`, on 11-30: build-0 passed; turn-1 failed at both gains (5 of 6 found); the typo job's Go button reads as spending. Table in BUILD_STATE.
-- Session 3 in progress: Gate A6 (the Checkpoint 2 corrective) is being built. [SESSION_3](docs/build-contract/v6.8.8.4/SESSION_3.md) has the items.
-- Not verified on Ty's Mac beyond the Checkpoint 2 results.
+- Gates 0, A, B, A5 and C done earlier. Sandbox CI green on `9c1c6295`.
+- Session 3: Gates A6 ([GATE_A6](docs/build-contract/v6.8.8.4/GATE_A6.md)), D and D3 ([GATE_D](docs/build-contract/v6.8.8.4/GATE_D.md)) built on Linux with tests. CI pending on the gate's push.
+- Stopped for Checkpoint 3. Not verified on Ty's Mac beyond the Checkpoint 2 results.
 
 ## Next
 
-1. Gate A6, then push.
-2. Gate D, then Gate D3, then push.
-3. Stop for Checkpoint 3. Ty's steps go at the top of GATE_D.md.
-4. Gate Z, after Ty's Checkpoint 3 results.
-5. No builder merges or dispatches the grid before Gate Z.
+1. Ty runs Checkpoint 3 from the top of [GATE_D](docs/build-contract/v6.8.8.4/GATE_D.md).
+2. Gate Z, after his results.
+3. No builder merges or dispatches the grid before Gate Z.
 
 ## Questions for Ty
 
-None open yet for session 3.
+1. (A6) Retire the page's older echo rules in .5? Default: yes, after Checkpoint 3's turn-1.
+2. (A6) Keep `herSoundTailMs` at 100 ms? Default: yes.
+3. (A6) A due reminder leads an unrelated answer by design; keep? Default: keep.
+4. (D) Carbon and Hydrogen read below Wired in until their profile matches their contract (.5); OK? Default: yes.
+5. (D) The Opus 5.5 and Grok 4.7 price mismatches are listed, not fixed; fix in .5? Default: yes.
 
 ## Continue here
 

@@ -9,8 +9,9 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 | B | Built on Linux with tests. [GATE_B](GATE_B.md). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 done in session 2. |
 | A5 | Built on Linux with tests. [GATE_A5](GATE_A5.md). Sandbox CI run 46457589445 on 3302e43a green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1 from the lock change; 292 of 292 passed). |
 | C | Built on Linux with tests. [GATE_C](GATE_C.md). Sandbox CI run 46465972452 on ff45ab4d failed on one stale probe-kit test (open-1: talk-1 without talk-turns), fixed under rule 19; run 46470632142 on 9c1c6295 green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1; 385 of 385 passed). Checkpoint 2 run by Ty on `cdfcc101` (below). |
-| A6 | In progress (session 3). Checkpoint 2 corrective; items in [SESSION_3](SESSION_3.md). |
-| D, D3 | Not started. D3 is the one box showing its crew. |
+| A6 | Built on Linux with tests. [GATE_A6](GATE_A6.md). Checkpoint 2 corrective: one native rule for "whose audio", Qwen fact, probe host lines, Mini "Show less", not-applicable, adm-zip/katex, CI log tail. Native simulator 16 of 16. CI pending (the gate's push). |
+| D | Built on Linux with tests. [GATE_D](GATE_D.md). `integrationGaps`, the 44-model grandfather file, "Integrate with the Hub", the base line's own heading, the Go label. CI pending (the gate's push). |
+| D3 | Built on Linux with tests. [GATE_D](GATE_D.md). The one box shows its crew on the shared chooser. CI pending (the gate's push). |
 | Z | Not started. After Checkpoint 3. |
 
 **Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).
@@ -36,7 +37,7 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 
 **Session 3 order:** Gate A6 -> push -> Gate D -> Gate D3 -> push -> stop for Checkpoint 3 -> Gate Z. [SESSION_3](SESSION_3.md) wins over PLAN.md and SESSION_2.md where they differ.
 
-**State: Session 3 in progress. Gate A6 is being built.**
+**State: Gates A6, D and D3 built on Linux with tests; Checkpoint 3 not run (Ty's steps are at the top of [GATE_D](GATE_D.md)); CI pending on the push. Gate Z waits for Checkpoint 3.**
 
 **Decisions (Ty, 11-30).** All session 1 and 2 questions were answered "default agreed":
 1. Turn trial stays a command-line switch (`npm run turn:trial -- on`); no app toggle in this build. (Gate A)
@@ -64,4 +65,9 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 
 **For builders:** to run the barge-in simulator on Linux, download a Swift 6.1 Linux toolchain into `/opt` and point `LOCAI_SWIFTC` at its `swiftc`.
 
-**Questions for Ty:** None open yet for session 3.
+**Questions for Ty (session 3, each with its default).**
+- A6-1: retire the page's older echo rules in .5? Default: yes, after Checkpoint 3's turn-1.
+- A6-2: keep `herSoundTailMs` at 100 ms? Default: yes.
+- A6-3: a due reminder leads an unrelated answer by design; keep? Default: keep.
+- D-1: Carbon and Hydrogen read below Wired in until their profile matches their contract (.5); OK? Default: yes.
+- D-2: the Opus 5.5 and Grok 4.7 price mismatches are listed, not fixed; fix in .5? Default: yes.

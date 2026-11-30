@@ -1,4 +1,4 @@
-# v6.8.8.4 "Turn" in progress, session 3 (NOT RELEASED)
+# v6.8.8.4 "Turn" in progress, stopped for Checkpoint 3 (NOT RELEASED)
 
 Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Never merged by a builder; the milestone grid has not been dispatched. Detailed state: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). Session 3 kickoff, which wins over PLAN and SESSION_2 where they differ: [SESSION_3](docs/build-contract/v6.8.8.4/SESSION_3.md).
 
@@ -15,7 +15,7 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate:
   | turn-1, gain back | Fail: 5 of 6 found, 1 split, first sound 1,682 ms median |
   | Dependencies | 2 advisories left; cleared by Ty |
 
-- Session 3 in progress. Order: Gate A6 (the Checkpoint 2 corrective, in progress) -> push -> Gate D -> Gate D3 -> push -> stop for Checkpoint 3 -> Gate Z.
+- Session 3: Gate A6 (the Checkpoint 2 corrective), Gate D and Gate D3 built on Linux with tests ([GATE_A6](docs/build-contract/v6.8.8.4/GATE_A6.md), [GATE_D](docs/build-contract/v6.8.8.4/GATE_D.md)). Checkpoint 3 not run. CI pending on the gate's push. Next: Ty's Checkpoint 3, then Gate Z.
 - Not verified on Ty's Mac beyond the Checkpoint 2 results above.
 
 **Last closed build:** v6.8.8.3 "Home", closed as a candidate on `claude/adoring-mccarthy-efele7` (one PR to `main` for Ty to merge). Folder: `docs/build-contract/v6.8.8.3/` ([CLOSEOUT](docs/build-contract/v6.8.8.3/CLOSEOUT.md)).
