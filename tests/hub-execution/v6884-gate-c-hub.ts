@@ -65,15 +65,19 @@ await provesAsync({ claim: undefined as never, id: 'v6884.gate_c.the_clients_err
 
 // ── C2 ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 proves({ claim: undefined as never, id: 'v6884.gate_c.the_base_line_names_the_commit_and_what_the_folder_leaves_out', evidence: 'production-behavior', sourceRef: 'hubBuild.ts baseCheck ← BaseRead.recorded / leftOut' }, () => {
+  /* v6.8.8.4 Gate D (rule 19): the counts are always stated (a clean folder reads as clean), with the ignored count when there is one. */
   const rec = { at: 1, branch: 'main', head: SHA };
   const same = (extra: Partial<BaseRead>): BaseRead => ({ branch: 'main', detached: false, head: SHA, remoteTip: SHA, relation: 'same', ...extra });
   const ok = baseCheck(rec, same({ recorded: { sha: SHA, branch: 'main' }, leftOut: { uncommitted: 3, untracked: 2, ignored: 40 } }));
   assert.equal(ok.ok, true);
-  assert.match(ok.line, /^The draft pull request will target main, the branch this job's copy was made from \(at aaaaaaa; GitHub has the same commit\)\. It builds on commit aaaaaaa of main\. 3 uncommitted and 2 untracked files in your folder are not part of it\.$/);
-  assert.match(baseCheck(rec, same({ recorded: { sha: SHA, branch: 'main' }, leftOut: { uncommitted: 1, untracked: 0, ignored: 0 } })).line, / 1 uncommitted and 0 untracked file in your folder are not part of it\.$/, 'one file is "file", not "files"');
-  const clean = baseCheck(rec, same({ recorded: { sha: SHA, branch: 'main' }, leftOut: { uncommitted: 0, untracked: 0, ignored: 9 } }));
-  assert.match(clean.line, /It builds on commit aaaaaaa of main\.$/, 'a clean folder says only the commit'); assert.doesNotMatch(clean.line, /not part of it/);
-  assert.doesNotMatch(baseCheck(rec, same({})).line, /It builds on/, 'with nothing recorded it says nothing it does not know');
+  assert.match(ok.line, /^The draft pull request will target main, the branch this job's copy was made from \(at aaaaaaa; GitHub has the same commit\)\. It builds on commit aaaaaaa of main\. 3 uncommitted and 2 untracked files in your folder are not part of it \(nor 40 ignored\)\.$/);
+  assert.match(baseCheck(rec, same({ recorded: { sha: SHA, branch: 'main' }, leftOut: { uncommitted: 1, untracked: 0, ignored: 0 } })).line, / 1 uncommitted and 0 untracked file in your folder is not part of it\.$/, 'one file is "file" and "is", not "files" and "are"');
+  const clean = baseCheck(rec, same({ recorded: { sha: SHA, branch: 'main' }, leftOut: { uncommitted: 0, untracked: 0, ignored: 0 } }));
+  assert.match(clean.line, /It builds on commit aaaaaaa of main\. 0 uncommitted and 0 untracked files in your folder are not part of it\.$/, 'a clean folder states the zero counts');
+  assert.doesNotMatch(clean.line, /nor \d+ ignored/, 'and no ignored count when there are none');
+  assert.match(baseCheck(rec, same({ recorded: { sha: SHA, branch: 'main' }, leftOut: { uncommitted: 0, untracked: 0, ignored: 9 } })).line, /0 uncommitted and 0 untracked files in your folder are not part of it \(nor 9 ignored\)\.$/, 'ignored files are named even on a clean folder');
+  assert.doesNotMatch(baseCheck(rec, same({})).line, /It builds on|not part of it/, 'with nothing recorded it says nothing it does not know');
+  assert.doesNotMatch(baseCheck(rec, same({ recorded: { sha: SHA, branch: 'main' } })).line, /not part of it/, 'and with the left-out counts unread it states none');
   /* The refusals still refuse, with their sentence, before anything is spent. */
   assert.equal(baseCheck(rec, same({ relation: 'not-on-github', remoteTip: null })).ok, false);
   assert.match(baseCheck(rec, same({ relation: 'not-on-github', remoteTip: null })).line, /^Push this branch first: main is not on GitHub yet/);

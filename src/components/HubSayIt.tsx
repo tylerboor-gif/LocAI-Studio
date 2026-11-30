@@ -63,13 +63,14 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   /* v6.8.8.4 Gate D3 [T] ("I should be able to make crew selections here before starting a job"). The crew that picked
      itself is shown seat by seat and each seat changes in place with the Team editor's own chooser, so the plan is made by
      the Lead chosen here. A new pick (a provider connected meanwhile) replaces it only while nothing was changed. */
-  const [picked, setPicked] = useState(crew.roles), [roles, setRoles] = useState<HubRole[]>(crew.roles), [edited, setEdited] = useState(false);
-  if (picked !== crew.roles && !edited) { setPicked(crew.roles); setRoles(crew.roles); }
+  const [picked, setPicked] = useState(crew.roles), [roles, setRoles] = useState<HubRole[]>(crew.roles), [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
+  // Per seat: a seat Ty changed keeps his choice; every other seat follows the new pick.
+  if (picked !== crew.roles) { setPicked(crew.roles); setRoles(crew.roles.map(r => (edited.has(r.id) ? roles.find(x => x.id === r.id) ?? r : r))); }
   const [changing, setChanging] = useState<string | null>(null);
-  const patchSeat = (id: string, patch: Partial<HubRole>) => { setEdited(true); setRoles(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r))); };
+  const patchSeat = (id: string, patch: Partial<HubRole>) => { setEdited(e => new Set(e).add(id)); setRoles(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r))); };
   /* A LocAI's-code job seats the Lead and the members that write (hubCiLane repositoryCrew), so that is what is shown. */
   const seated = locai ? repositoryCrew(roles) : roles;
-  const seatOf = (r: HubRole) => crew.seats.find(x => x.roleId === r.id)?.seat ?? (r.kind === 'lead' ? 'leads' : r.canWrite ? 'builds' : 'checks');
+  const seatOf = (r: HubRole) => crew.seats?.find(x => x.roleId === r.id)?.seat ?? (r.kind === 'lead' ? 'leads' : r.canWrite ? 'builds' : 'checks');
   const lead = seated.find(r => r.kind === 'lead') ?? seated[0];
   const accent = lead ? providerAccent(lead.provider) : undefined;
   const start = () => setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated));

@@ -47,7 +47,7 @@ try {
     const calls: Array<[string, string, number, string | undefined]> = [];
     const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
     try {
-      await act(async () => root.render(<BriefBox crew={{ roles: [role('lead', 'anthropic', 'claude-sonnet-5', { kind: 'lead', canWrite: false }), role('w', 'gpt', 'gpt-6.1-sol')] } as never} onStart={(ask, acc, files, target) => { calls.push([ask, acc, files.length, target]); return undefined; }} onByHand={() => {}} />));
+      await act(async () => root.render(<BriefBox crew={{ roles: [role('lead', 'anthropic', 'claude-sonnet-5', { kind: 'lead', canWrite: false }), role('w', 'gpt', 'gpt-6.1-sol')], seats: [] } as never} onStart={(ask, acc, files, target) => { calls.push([ask, acc, files.length, target]); return undefined; }} onByHand={() => {}} />));
       const pill = () => host.querySelector('[data-brief-target="locai"]') as HTMLButtonElement;
       assert.ok(pill(), 'the pill is in the box'); assert.equal(pill().textContent, "LocAI's code");
       assert.equal(pill().getAttribute('aria-pressed'), 'false'); assert.equal(host.querySelector('[data-brief-target-line]'), null);

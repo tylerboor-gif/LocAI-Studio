@@ -101,7 +101,7 @@ try {
       const rows = [...sheet().querySelectorAll('[data-crew-role]')];
       assert.deepEqual(rows.map(r => r.getAttribute('data-crew-role')), ['lead', 'impl']);
       /* Each member: name, model, ceiling, tools. */
-      const facts = (r: Element) => ({ name: (r.querySelector('.hub-role-name') as HTMLInputElement).value, ceiling: (r.querySelector('input[type="number"]') as HTMLInputElement).value, model: ([...r.querySelectorAll('.hub-field')].find(f => f.querySelector('span')?.textContent === 'Model')!.querySelector('[value]') as HTMLInputElement).value, text: r.textContent ?? '' });
+      const facts = (r: Element) => ({ name: (r.querySelector('.hub-role-name') as HTMLInputElement).value, ceiling: (r.querySelector('input[type="number"]') as HTMLInputElement).value, model: ([...r.querySelectorAll('.hub-field')].find(f => f.querySelector('span')?.textContent === 'Model')!.querySelector('.ui-select-value') as HTMLElement).textContent!.replace(/ — .*$/, ''), text: r.textContent ?? '' });   /* v6.8.8.4 Gate D3 (rule 19): the Model field is the shared Select; its shown value, not a native select's `value` */
       assert.equal(facts(rows[0]).name, 'Lead'); assert.equal(facts(rows[1]).name, 'Implementer');
       assert.equal(facts(rows[0]).ceiling, '1'); assert.equal(facts(rows[1]).ceiling, '1.5');
       assert.equal(facts(rows[0]).model, 'claude-sonnet-5-5'); assert.equal(facts(rows[1]).model, 'gpt-6-sol');

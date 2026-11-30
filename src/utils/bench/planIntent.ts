@@ -274,6 +274,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "v6862.batch_integration"
   ],
   "exact-models": [
+    "v6884.gate_d",
     "v6875.effort.gemini_wire_xhigh",
     "v6875.effort.levels_have_copy",
     "anthropic.family_rules.exact_precedence",

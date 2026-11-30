@@ -131,19 +131,19 @@ export const integrationGaps = (provider: Provider, id: string, now = Date.now()
 /** One gap in plain words: an acceptance line for the integration job and a line on the New models card. */
 export function gapSentence(gap: IntegrationGap, label = 'the model'): string {
   const [code, arg] = gap.split(':') as [string, string | undefined];
-  const rest = gap.slice(code.length + 1);
+  const rest = gap.slice(code.length + 1), of = label === 'it' ? 'its' : `${label}'s`;
   switch (code) {
     case 'no-exact-contract': return `${label} has an exact contract (its id, limits, settings, tools and sources with dates).`;
-    case 'control-on-family-rule': return `${label}'s ${arg} control comes from its own documented rule, not a family rule.`;
-    case 'control-on-fallthrough': return `${label}'s ${arg} control is stated for this model, not a pass-through default.`;
+    case 'control-on-family-rule': return `${of} ${arg} control comes from its own documented rule, not a family rule.`;
+    case 'control-on-fallthrough': return `${of} ${arg} control is stated for this model, not a pass-through default.`;
     case 'price-unresolved': return `${label} has an exact price with its source and date.`;
-    case 'price-restated-mismatch': return `The price table and the price log agree on ${label}'s ${arg} rate.`;
-    case 'no-price-log-row': return `The price log has a row for each of ${label}'s rates, with its source.`;
-    case 'contract-profile-disagree': return `${label}'s profile and its contract agree on ${arg}.`;
+    case 'price-restated-mismatch': return `The price table and the price log agree on ${of} ${arg} rate.`;
+    case 'no-price-log-row': return `The price log has a row for each of ${of} rates, with its source.`;
+    case 'contract-profile-disagree': return `${of} profile and its contract agree on ${arg}.`;
     case 'not-selectable': return `${label} can be chosen in ${arg === 'squad' ? 'Squad' : arg === 'hub' ? 'the Hub' : arg[0].toUpperCase() + arg.slice(1)}.`;
     case 'name-rule-missing': return `${rest} names ${label}.`;
     case 'no-request-shape-test': return `A test sends ${label} through its real request builder and checks the body, and is listed in REQUEST_SHAPE_TESTS (src/utils/modelIntegration.ts).`;
-    case 'test-not-registered': return `${label}'s request-shape test is registered (a release manifest, its claims and TEST_DISPOSITION.md).`;
+    case 'test-not-registered': return `${of} request-shape test is registered (a release manifest, its claims and TEST_DISPOSITION.md).`;
     default: return gap;
   }
 }

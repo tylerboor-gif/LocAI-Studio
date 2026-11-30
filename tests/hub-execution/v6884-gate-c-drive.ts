@@ -15,6 +15,7 @@ import { ensureJobsLoaded, getJobs, setJobs, isJobBusy, type HubJob } from '../.
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { agreeSheet, draftPrOffer, loadSheetFacts, openSheet, sheetLines } from '../../src/utils/hubBuild';
+import { buildThreadEntries } from '../../src/utils/hubBuildThread';
 import { role, scriptedEngine, until } from '../support/fixtures';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 console.warn = () => {};
@@ -81,7 +82,12 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
     assert.deepEqual(stageBodies.map(b => [b.repository, (b.source as { rootId?: string }).rootId]), [[true, 'fixture']], 'staged from the commit: the launcher was told it is a repository job');
     assert.equal(remoteLaneOf(f.ws.dir)?.lane, 'ci-verified', 'the latch is set at staging, before any dialog');
     assert.ok(actions.indexOf('base') >= 0 && engine.calls.some(c => c.kind === 'plan'), 'the base was read, then the Lead planned');
-    assert.ok(J(id).build!.events.some(e => e.kind === 'staged' && e.text.includes(`It builds on commit ${f.baseSHA.slice(0, 7)} of baseline. 0 uncommitted and 1 untracked file in your folder are not part of it.`)), `the commit it builds on, and what the folder leaves out, are in the conversation: ${J(id).build!.events.map(e => e.text).join(' | ')}`);
+    /* v6.8.8.4 Gate D (rule 19): the base line is its own conversation entry ('base', "What the job builds on"); "Repository copy staged" is the staging line alone. */
+    assert.ok(J(id).build!.events.some(e => e.kind === 'base' && e.text.includes(`It builds on commit ${f.baseSHA.slice(0, 7)} of baseline. 0 uncommitted and 1 untracked file in your folder is not part of it.`)), `the commit it builds on, and what the folder leaves out, are in the conversation: ${J(id).build!.events.map(e => e.text).join(' | ')}`);
+    assert.ok(J(id).build!.events.filter(e => e.kind === 'staged').every(e => !/It builds on|draft pull request will target/.test(e.text)), 'the staging line says nothing of the base');
+    const titles = buildThreadEntries(J(id)).map(e => e.title);
+    assert.equal(titles.filter(t => t === 'Repository copy staged').length, 1, 'one entry has the staging heading');
+    assert.equal(titles.filter(t => t === 'What the job builds on').length, 1, 'the base line has its own heading');
     assert.equal(J(id).build!.base?.head, f.baseSHA);
     assert.equal(engine.calls.filter(c => c.kind === 'plan').length, 1);
   const planCall = engine.calls.find(c => c.kind === 'plan')!;
@@ -205,7 +211,7 @@ try {
       assert.equal(commands.plan(id).ok, true);
       await until(() => J(id).status === 'planned' || !!J(id).planFailure, 'the plan', 20000);
       assert.equal(J(id).status, 'planned'); assert.equal(planningCalls(), 1);
-      assert.ok(J(id).build!.events.some(e => e.kind === 'staged' && /^The draft pull request will target baseline/.test(e.text)), 'and the base line is in the conversation');
+      assert.ok(J(id).build!.events.some(e => e.kind === 'base' && /^The draft pull request will target baseline/.test(e.text)), 'and the base line is in the conversation, under its own heading');
     } finally { setHealTransport(null); setGitHubTransportForTests(null); }
   });
 
