@@ -600,9 +600,8 @@ export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path
 export const KNOWN_FAILING: readonly { file: string; until: string; reason: string }[] = [
   /* v6.8.6.4 Gate 4 fixed v6834-behavior-runtime (speaking held through a detected barge-in). */
   /* v6.8.8 U2 (item 3) fixed v6873-desk-routing: with the Desk Lab live every unrecognised turn takes the desk decision (hybridBrain.ts). */
-  /* v6.8.8 Gate 0 item 17b — the two Hub files from the v6.8.7.5 grid (run 44570297618, docs/build-contract/v6.8.7.5/GRID_RESULT.md). Not fixed here (Ty: Hub work in v6.8.8 is cosmetic only). */
-  /* v6.8.8.4 Gate C (rule 19) rewrote the v6875-gate8 planning-limit proof around today's limit (twice the shown estimate, never above 25% of the job's ceiling); it passes and is no longer listed. */
-  /* v6.8.8.4 Gate C (rule 19) rewrote v6821-contained-profile: it staged the whole LocAI working folder (the old copy); it now stages a small temporary repository from its commit and keeps the unchanged-copy promise. */
+  /* v6.8.8.4 Gate C (rule 19): the list is empty. Its last two files were rewritten, not excused: v6875-gate8's planning-limit proof now pins today's limit
+     (twice the shown estimate, never above 25% of the job's ceiling), and v6821-contained-profile stages a small temporary repository from its commit. */
 ];
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [

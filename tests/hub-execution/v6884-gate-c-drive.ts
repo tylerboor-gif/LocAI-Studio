@@ -145,7 +145,11 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
     assert.equal(draftPrOffer(J(id)).enabled, true, `green for the pushed commit: the draft pull request is offered (${draftPrOffer(J(id)).reason})`);
     for (const e of J(id).build!.events) assert.ok(!CLOSING.test(e.text), `no closing keyword: ${e.text}`);
     assert.equal(jobIdOf, id);
-  } finally { setHealTransport(null); setGitHubTransportForTests(null); globalThis.fetch = oldFetch; }
+  } finally {
+    /* Isolation: a job still running would keep calling the heal transport, which maps to the NEXT proof's fixture. Stop it and wait. */
+    if (jobIdOf) { commands.stop(jobIdOf); await until(() => !isJobBusy(jobIdOf), 'the job stopped', 15000).catch(() => undefined); await new Promise(r => setTimeout(r, 100)); }
+    setHealTransport(null); setGitHubTransportForTests(null); globalThis.fetch = oldFetch;
+  }
 }
 
 try {
