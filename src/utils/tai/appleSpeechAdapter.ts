@@ -394,6 +394,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     /** v6.8.8.4 A3: when her reply to it first sounded; when a reply to it ended with nothing heard; when LocAI Voice last
      *  reopened it (his continuation began); when the decision read it as a hold (she keeps listening). */
     audibleAt?: number; quietSince?: number; reopenedAt?: number; heldAt?: number;
+    /** v6.8.8.4 A3: when her answer to it finished sounding (her whole reply heard). */
+    spokenEndAt?: number;
     /** v6.8.8.4 B1: the voice layer was unsure of it (memory never learns from it). */
     unsure?: TaiVoiceUnsure };
   const finals = new Map<string, SpokenTurn>();
@@ -541,6 +543,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   function finishReply(j: Reply) {
     if (!current(j) || j.terminal) return;
     j.terminal = true;
+    // v6.8.8.4 A3: her answer to his turn has finished sounding: words he says from now answer her, they do not continue it.
+    { const t = j.turnId ? finals.get(j.turnId) : undefined; if (t && j.started) t.spokenEndAt = now(); }
     reportDelivery(j, j.started ? 'spoken' : 'text-shown');
     if (j.started) emit({ type: 'playback.ended', at: now(), responseId: j.id, heardText: j.heard, heardMs: j.heardMs, completed: true, basis: j.basis ?? 'synthesizer-reported-range' });
     else emit({ type: 'response.text-only', at: now(), responseId: j.id, reason: j.held ?? 'no-audio' });
@@ -1033,7 +1037,13 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
    *  was heard (a hold, an empty or cut reply), within LATE_JOIN_MS of when that reply ended. Never a turn dropped as her echo. */
   function continuesTurn(id: string, turn: SpokenTurn, began: number): boolean {
     if (turn.echo || !turn.responded) return false;
-    if (turn.audibleAt != null) return began < turn.audibleAt + CONTINUATION_MS;
+    // Wake-word turns are each addressed to her on their own: ambient listening never joins one to the one before.
+    if (turn.origin !== 'active-speech') return false;
+    if (turn.audibleAt != null) {
+      // Her reply already finished (a short question of hers, "Which camera?"): his next words answer it.
+      if (turn.spokenEndAt != null && began >= turn.spokenEndAt) return false;
+      return began < turn.audibleAt + CONTINUATION_MS;
+    }
     // Her reply to it is still being worked out or voiced, and nothing of it has sounded yet.
     const working = !!reply && reply.turnId === id && !reply.terminal && !reply.abort.signal.aborted;
     if (working) return true;
@@ -1203,7 +1213,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     }
     // v6.8.8.4 A3: a new turn of his while her answer to the turn before has not been audible CONTINUATION_MS (or, heard
     // not at all, within the late window) is the rest of that sentence: joined to it and answered once.
-    if (!turn.early && !turn.continues && joinToAnswered(id, turn.text, firstWordsAt.get(id) ?? turn.closedAt, now(), 'new-turn')) { if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; } return; }
+    if (!turn.early && !turn.continues && turn.origin === 'active-speech' && joinToAnswered(id, turn.text, firstWordsAt.get(id) ?? turn.closedAt, now(), 'new-turn')) { if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; } return; }
     if (revising && revising.id !== id) clearRevising();   // a new turn: the old turn's pending restart is dropped
     turn.responded = true; if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; }
     void speakReply(turn.text, id, turn.origin, lastPartialAt.get(id) ?? turn.closedAt, 'replaced', factsOf(turn));
