@@ -8,6 +8,10 @@
 //   s5      a long question with two pauses;
 //   s6      said while she is answering s5 (a barge-in: she stops and answers it once).
 // Ty runs it before Gate A's fix (A1 alone) and after it (Checkpoint 1); the planner compares the two receipts.
+// v6.8.8.4 A5 (Checkpoint 1, 11-30): it scores what he heard. A sentence is split only when a reply to part of it SOUNDED;
+// replies cancelled before any sound, and acknowledgments that sounded on a turn that then reopened, are counted apart. A
+// record covering two scripted sentences counts each as found (sentencesMerged). The result gap is measured inside a
+// turn only. Each sentence's wait is broken down: last words to close, close to settle, the decision, first sound.
 import { launcher } from './launcher-client.mjs';
 import { readTurns } from './onit-lib.mjs';
 import { askOwner, readMarkers, saveMarker } from './onit-a-parts-lib.mjs';
@@ -24,20 +28,30 @@ export const TURN_SENTENCES = Object.freeze([
 export const OWNER_TIME = 'Expected owner time: about six minutes. No spend; about six private-cloud calls if the private cloud answers.';
 const said = (s) => s.parts.map((p) => `"${p}"`).join(', stop for about two seconds, then say ');
 export const ASK = [
-  'Turn part. Do these in order, out loud. Wait for TIA to finish each answer before the next, except step 8:',
-  '1. In LocAI › Hub › Test Lab, choose Qwen + Apple Intelligence and start a new voice conversation.',
+  'Turn part. Do these in order, out loud. Wait for TIA to finish each answer before you say the next sentence, except step 7:',
+  '1. In LocAI › TIA › Companion, choose Apple + Private Cloud and start a new voice conversation.',
   `2. Say: ${said(TURN_SENTENCES[0])}?`,
   `3. Say: ${said(TURN_SENTENCES[1])}?`,
   `4. Say ${said(TURN_SENTENCES[2])}?`,
   `5. Say ${said(TURN_SENTENCES[3])}?`,
   `6. Say ${said(TURN_SENTENCES[4])}?`,
-  `7. When she has been answering step 6 for about three seconds, say over her: ${said(TURN_SENTENCES[5])}.`,
+  `7. Do not wait for her to finish: when she has been answering step 6 for about three seconds, while she is still speaking, say over her: ${said(TURN_SENTENCES[5])}.`,
   '8. When TIA has answered, stop the conversation and come back here.',
 ].join('\n');
 
+const WHOLE = 0.8;
 const words = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/\bi'm\b/g, 'i am').replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
 const textOf = (s) => s.parts.join(' ');
 /** Pure: which scripted sentence a record answers (most of its words are that sentence's), and how much of it. */
+/** Pure (A5): the scripted sentences one record holds whole when it holds two or more of them (his sentences merged into
+ *  one turn): each covered at least WHOLE, and together most of the record's words. Otherwise null. */
+export function sentencesOf(prompt) {
+  const p = words(prompt); if (!p.length) return null;
+  const whole = TURN_SENTENCES.filter((s) => { const w = words(textOf(s)); return w.filter((x) => p.includes(x)).length / w.length >= WHOLE; });
+  if (whole.length < 2) return null;
+  const all = new Set(whole.flatMap((s) => words(textOf(s))));
+  return p.filter((x) => all.has(x)).length / p.length >= 0.7 ? whole.map((s) => s.id) : null;
+}
 export function sentenceOf(prompt) {
   const p = words(prompt); if (!p.length) return null;
   let best = null;
@@ -48,7 +62,7 @@ export function sentenceOf(prompt) {
   }
   return best;
 }
-const WHOLE = 0.8;
+
 const median = (xs) => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
 const put = (m, k, v) => { if (v != null && Number.isFinite(v)) m[k] = Math.round(v); };
 const hostLine = (r) => !!r?.route?.host || ['waiting', 'save'].includes(r?.route?.request);
@@ -59,14 +73,30 @@ const LATE = Object.freeze({ joined: 'lateJoined', restarted: 'lateRestarted', '
 export function turnMetrics(records, voiceEvents = null) {
   const rs = (Array.isArray(records) ? records : []).filter((r) => r && r.text?.prompt != null).sort((a, b) => a.at - b.at);
   const by = new Map(TURN_SENTENCES.map((s) => [s.id, []]));
-  let unmatched = 0;
-  for (const r of rs) { const hit = sentenceOf(r.text?.prompt); if (hit) by.get(hit.id).push({ r, cover: hit.cover }); else unmatched++; }
+  let unmatched = 0, merged = 0, echo = 0;
+  const matched = new Set(), prior = [];
+  for (const r of rs) {
+    const before = prior.slice(); prior.push(r);
+    const many = sentencesOf(r.text?.prompt);
+    if (many) { merged += many.length; matched.add(r); for (const id of many) by.get(id).push({ r, cover: 1 }); continue; }
+    const hit = sentenceOf(r.text?.prompt);
+    if (hit) { matched.add(r); by.get(hit.id).push({ r, cover: hit.cover }); continue; }
+    unmatched++;
+    // A5: her own reply heard back and answered as his turn: most of its words are a recent reply's of hers.
+    if (herWords(r.text?.prompt, before)) echo++;
+  }
   const found = TURN_SENTENCES.filter((s) => by.get(s.id).length);
-  const m = { sentences: found.length, unmatchedRecords: unmatched };
-  m.sentencesSplit = found.filter((s) => !by.get(s.id).some((x) => x.cover >= WHOLE)).length;
+  const m = { sentences: found.length, sentencesMerged: merged, unmatchedRecords: unmatched, echoTurnsAnswered: echo };
+  // A5: split only when a reply to part of the sentence SOUNDED (what he heard); a sentence with no whole record at all is
+  // counted apart (it was never answered whole).
+  m.sentencesSplit = found.filter((s) => by.get(s.id).some((x) => x.cover < WHOLE && sounded(x.r))).length;
+  m.sentencesNeverWhole = found.filter((s) => !by.get(s.id).some((x) => x.cover >= WHOLE)).length;
   // A reply to a piece: a record for less than the whole sentence (whatever then happened to it).
   m.fragmentReplies = found.reduce((n, s) => n + by.get(s.id).filter((x) => x.cover < WHOLE).length, 0);
-  const replies = found.reduce((n, s) => n + by.get(s.id).length, 0);
+  m.fragmentRepliesSounded = found.reduce((n, s) => n + by.get(s.id).filter((x) => x.cover < WHOLE && sounded(x.r)).length, 0);
+  // Acknowledgments that sounded for a piece whose turn then reopened (his sentence went on), without a reply of their own.
+  m.acksOnReopenedTurns = found.reduce((n, s) => n + by.get(s.id).filter((x) => x.cover < WHOLE && Number.isFinite(x.r?.stages?.ackOut) && !sounded(x.r)).length, 0);
+  const replies = matched.size;
   m.replies = replies;
   put(m, 'repliesPerSentenceMilli', found.length ? (replies / found.length) * 1000 : null);
   m.hostLineOnFragment = found.reduce((n, s) => n + by.get(s.id).filter((x) => x.cover < WHOLE && hostLine(x.r)).length, 0);
@@ -75,18 +105,19 @@ export function turnMetrics(records, voiceEvents = null) {
   for (const r of rs) { const k = LATE[lateOf(r)]; if (k) m[k]++; }
   m.holds = rs.filter((r) => r?.route?.request === 'hold').length;
   m.holdsResumed = rs.filter((r) => r?.route?.resumedHold === true).length;
-  m.cancelledBeforeSound = 0;
-  const waits = [];
+  // Replies that started and were cancelled before any sound of theirs (an acknowledgment may have sounded).
+  m.repliesCancelledBeforeSound = rs.filter((r) => ['cancelled', 'interrupted'].includes(r?.outcome?.delivery) && !sounded(r)).length;
+  const waits = [], ev = Array.isArray(voiceEvents) ? voiceEvents.filter((e) => e && typeof e.kind === 'string') : null;
   for (const s of TURN_SENTENCES) {
-    const w = sentenceWait(by.get(s.id).map((x) => x.r));
-    m[`${s.id}Replies`] = w.records;
-    put(m, `${s.id}FirstSoundMs`, w.waitMs);
+    const xs = by.get(s.id), w = sentenceWait(xs.map((x) => x.r));
     if (w.waitMs != null) waits.push(w.waitMs);
-    m.cancelledBeforeSound += w.cancelledBeforeSound ?? 0;
+    // A5: the wait in parts, for the record that answered the whole sentence (else its last record).
+    const answer = [...xs].reverse().find((x) => x.cover >= WHOLE)?.r ?? xs.at(-1)?.r;
+    const parts = answer ? waitParts(answer, ev) : {};
+    put(m, `${s.id}CloseMs`, parts.closeMs); put(m, `${s.id}SettleMs`, parts.settleMs); put(m, `${s.id}DecideMs`, parts.decideMs); put(m, `${s.id}SoundMs`, parts.soundMs);
   }
   put(m, 'speechEndToFirstSoundMedianMs', median(waits));
-  if (Array.isArray(voiceEvents)) {
-    const ev = voiceEvents.filter((e) => e && typeof e.kind === 'string');
+  if (ev) {
     const closes = ev.filter((e) => e.kind === 'close');
     m.voiceLogEvents = ev.length;
     m.closes = closes.length;
@@ -100,24 +131,53 @@ export function turnMetrics(records, voiceEvents = null) {
     m.suppressedTurns = ev.filter((e) => e.kind === 'suppressed').length;
     m.ackSegments = ev.filter((e) => e.kind === 'segmentStart' && e.ack === true).length;
     m.bargeIns = ev.filter((e) => e.kind === 'bargeIn').length;
-    // The longest gap between two recognizer results inside one turn, and how often it came while the input was voiced:
-    // a stalled recognizer (results stop while he is still talking) reads as a long gap that ends voiced.
+    // The longest gap between two recognizer results inside one turn: a stalled recognizer (results stop while he is still
+    // talking) reads as a long gap. A5: Checkpoint 1 read 42,155 ms, the silence between two sentences: a result after a
+    // close (a late re-report) started the count again. A turn ends at its close, at a late result (LocAI Voice's `late`
+    // follows its `result`), at a suppressed turn, at a boundary and while she speaks; the next turn starts at its first result.
     let gap = 0, last = null;
     for (const e of ev) {
       if (e.kind === 'result') { if (last != null) gap = Math.max(gap, e.at - last); last = e.at; }
-      if (e.kind === 'close') last = null;
+      if (['close', 'late', 'suppressed', 'boundary', 'segmentStart'].includes(e.kind)) last = null;
     }
     put(m, 'longestResultGapMs', gap);
   }
   return m;
 }
 
+const sounded = (r) => Number.isFinite(r?.stages?.firstAudioOut);
+/** Pure (A5): are most of this turn's words her words in one of the replies just before it? */
+function herWords(prompt, earlier) {
+  const p = words(prompt); if (p.length < 3) return false;
+  return earlier.slice(-3).some((r) => { const w = words(r?.text?.response); return w.length > 0 && p.filter((x) => w.includes(x)).length / p.length >= 0.7; });
+}
+/** Pure (A5): one answered sentence's wait in parts, on LocAI Voice's clock and the record's: his last words to the close
+ *  (`closeMs`, the last result with words before the turn's first close), the close to the settle (`settleMs`, 0 when the
+ *  close was not provisional), the settle to the decision's end (`decideMs`, the record's routeEnd), and the decision's end
+ *  to her reply's first sound (`soundMs`). Absent when a moment is not on record. */
+export function waitParts(r, ev) {
+  const st = r?.stages ?? {}, out = {}, start = [st.turnStart, st.transcriptFinal, st.routeStart].find(Number.isFinite);
+  if (!Array.isArray(ev) || !Number.isFinite(start)) return out;
+  const lastClose = [...ev].reverse().find((e) => e.kind === 'close' && e.at <= start + 50);
+  if (!lastClose) return out;
+  const id = lastClose.turnId, closes = ev.filter((e) => e.kind === 'close' && e.turnId === id);
+  const first = closes[0] ?? lastClose;
+  const words = [...ev].reverse().find((e) => e.kind === 'result' && (e.chars ?? 0) > 0 && e.at <= first.at);
+  const settle = [...ev].reverse().find((e) => e.kind === 'settle' && e.turnId === id && e.at <= start + 50);
+  const ready = settle?.at ?? lastClose.at;
+  if (words) out.closeMs = first.at - words.at;
+  out.settleMs = Math.max(0, ready - first.at);
+  if (Number.isFinite(st.routeEnd)) out.decideMs = Math.max(0, st.routeEnd - ready);
+  if (Number.isFinite(st.firstAudioOut) && Number.isFinite(st.routeEnd)) out.soundMs = Math.max(0, st.firstAudioOut - st.routeEnd);
+  return out;
+}
 /** Pure: the verdict. FAIL names the fault Gate A is about; the rest is reported, never judged. */
 export function turnVerdict(m) {
   if (!m.sentences) return { status: 'not-run', code: 'NO_SCRIPTED_TURNS_FOUND' };
   if (m.sentences < TURN_SENTENCES.length) return { status: 'fail', code: 'SOME_SENTENCES_NOT_FOUND' };
   if (m.sentencesSplit > 0) return { status: 'fail', code: 'SENTENCES_SPLIT' };
   if (m.hostLineOnFragment > 0) return { status: 'fail', code: 'HOST_LINE_ON_FRAGMENT' };
+  if (m.echoTurnsAnswered > 0) return { status: 'fail', code: 'HER_OWN_VOICE_ANSWERED' };   // A5
   if ((m.repliesPerSentenceMilli ?? 0) > 1000) return { status: 'fail', code: 'MORE_THAN_ONE_REPLY_PER_SENTENCE' };
   return { status: 'pass', code: 'LETS_HIM_FINISH' };
 }

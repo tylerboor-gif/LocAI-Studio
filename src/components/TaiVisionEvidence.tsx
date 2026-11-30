@@ -16,8 +16,8 @@ import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
 const QUESTION: Record<LookSource, string> = { camera: 'TIA, look at me. What am I holding?', screen: "TIA, inspect this LocAI screen. What's wrong?", given: 'TIA, what is in this picture?' };
 const PHASE_LABEL: Record<LookPhase, string> = {
   idle: 'Ready for one Look', clarifying: 'Waiting for you to say screen or camera', requested: 'Choose and approve a source', selecting: 'Choosing a source', capturing: 'One-shot capture in progress…',
-  confirming: 'Inspect this exact image, then Show TIA or Discard', armed: 'Confirmed: waiting for your question', sending: 'Sending the approved image to local Qwen…',
-  examining: 'Local Qwen is examining the image', responding: 'TIA is answering', answered: 'TIA answered; the model discarded its image',
+  confirming: 'Inspect this exact image, then Show TIA or Discard', armed: 'Confirmed: waiting for your question', sending: 'Sending the approved image to the deep brain…',
+  examining: 'The deep brain is examining the image', responding: 'TIA is answering', answered: 'TIA answered; the model discarded its image',
   refused: 'The Look was refused', failed: 'The Look failed', cancelled: 'Cancelled', discarded: 'Look ended',
 };
 const BUSY: ReadonlySet<LookPhase> = new Set(['capturing', 'confirming', 'armed', 'sending', 'examining', 'responding']);

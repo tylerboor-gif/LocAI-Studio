@@ -28,9 +28,9 @@ export function useFreshPreview(session: TaiSessionV1 | null | undefined, action
   }, [you, tia, actionKey, speaking]);
   return fresh && !ended && (you || tia || action) ? { you, tia, action } : null;
 }
-/** v6.8.8.4 Gate B (5): the transcript preview, the top of Mini TIA's composer stack (TaiCompanion places the stack; it is
- *  never placed from the orb). Ty's last line and hers; pressing it opens the conversation in the composer. Before, a
- *  bubble placed from the orb each frame and the composer placed on its own drifted apart or overlapped. */
+/** v6.8.8.4 Gate B (5), A5: the glass transcript pill, the top of Mini TIA's composer stack (TaiCompanion places the stack;
+ *  it is never placed from the orb). Ty's last line, hers and her action line; pressing it opens the conversation in the
+ *  composer. Its look is the bubble's as it was before Gate B (A5 restored it: Gate B had left it bare text). */
 export function MiniPreview({ lines, onOpen }: { lines: MiniPreviewLines; onOpen: () => void }) {
   return (
     <button type="button" className="tai-mini-preview" data-tai-mini-preview onClick={onOpen} aria-label="Open this conversation in Mini TIA's composer">

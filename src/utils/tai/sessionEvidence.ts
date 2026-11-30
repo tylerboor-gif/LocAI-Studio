@@ -7,7 +7,7 @@
  *    · WITHHELD — kept out on purpose (raw audio, pixels, handles, duplicated text).
  *  The browser reads only loopback launcher endpoints that already exist; nothing is sent anywhere else. */
 import { APP_VERSION } from '../../types';
-import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from './sessionProtocol';
+import { hybridModeName, type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1 } from './sessionProtocol';
 import type { TaiTurnRecord } from './telemetry/types';
 import { speechRetainedStats, speechVoiceLog, voiceTuning, nativeConsent, type RetainedVoiceStats, type VoiceLogEvent, type VoiceLogReading } from './nativeClient';
 import { telemetryEnvironment } from './telemetry/client';
@@ -68,7 +68,8 @@ const diff = (end: Record<string, number> = {}, start: Record<string, number> = 
 
 function describe(e: TaiSessionEvent): EvidenceTimelineEvent | null {
   switch (e.type) {
-    case 'session.requested': return { at: e.at, type: e.type, detail: `${e.mode} · egress ${e.egress}` };
+    // v6.8.8.4 A5: the hybrid by its name (it follows the deep seat), never its internal id "qwen-apple".
+    case 'session.requested': return { at: e.at, type: e.type, detail: `${e.mode === 'qwen-apple' ? hybridModeName() : e.mode} · egress ${e.egress}` };
     case 'permission.result': return { at: e.at, type: e.type, detail: `microphone ${e.microphone}` };
     case 'session.connected': return { at: e.at, type: e.type, detail: [e.inputFormat && `in ${e.inputFormat.encoding} ${e.inputFormat.sampleRateHz} Hz`, e.outputFormat && `out ${e.outputFormat.encoding} ${e.outputFormat.sampleRateHz} Hz`, e.model && `model ${e.model.resolved ?? e.model.requested}`].filter(Boolean).join(' · ') || undefined };
     case 'voice.resolved': return { at: e.at, type: e.type, detail: e.label ?? e.resolvedId ?? 'system voice' };

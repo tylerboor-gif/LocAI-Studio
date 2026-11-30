@@ -440,10 +440,19 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
         if (!decision.needsFreshInformation) return null;
         /* v6.8.8 P1a (item 6): a hand-up's lookup asks the owner's real question (handUpQuestion). v6.8.8.2 Gate F (F1):
            Ty's yes to her offer asks the offered subject (his own question on that turn). Cause: after her offer Ty said
-           "Sure." and the decision's fresh call searched "sure", because handUpQuestion applied only to a hand-up. A turn
-           that is not a request by itself is now asked as his earlier question too, whoever called for the lookup. */
-        const question = decision.offered ? decision.offered.subject : decision.handUp || !completeRequest(asked) ? handUpQuestion(asked, context.history, context.currentTurnId) : asked;
-        const from: 'turn' | 'offer' | 'earlier-turn' = decision.offered ? 'offer' : question !== asked ? 'earlier-turn' : 'turn';
+           "Sure." and the decision's fresh call searched "sure", because handUpQuestion applied only to a hand-up.
+           v6.8.8.4 A5 (Ty's probe run 11-30, apple-r5 to r7; 11-29 "I am planning a short trip to the coast"). Cause: F1
+           went one step further than its case: every turn that was not a request by itself was asked as his earlier
+           question, whoever called for the lookup. So a statement, her own words heard back and a one-letter turn, each
+           of which the decision marked as needing fresh information after a web answer, re-ran the previous lookup and
+           read the same pages ("Checking baking ingredients online"). His earlier question is asked only for a turn that
+           answers her: his yes to what she offered (`offered`, the offered subject) or a hand-up (`handUp`). Any other
+           turn is looked up by its own words when they are a request, and otherwise is not looked up at all: it is
+           answered as said (`no-query`). */
+        const answersHer = !!decision.offered || !!decision.handUp;
+        const question = decision.offered ? decision.offered.subject : decision.handUp ? handUpQuestion(asked, context.history, context.currentTurnId) : completeRequest(asked) ? asked : '';
+        if (!question) { report?.('no-query'); return null; }
+        const from: 'turn' | 'offer' | 'earlier-turn' = decision.offered ? 'offer' : answersHer && question !== asked ? 'earlier-turn' : 'turn';
         /* v6.8.8.1 B7. Cause: only Apple's model could start a model-facts run (prepare.model-packet is one of its tools,
            capabilities/bindings.ts); a turn Qwen answered had no way to it, so "look up GPT-6.2 Astra's facts" became a
            plain web lookup. Now, from the decision's own field: a turn that needs fresh information and names one model

@@ -193,7 +193,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
       return out;
     };
     // (1) Deterministic rules: explicit owner commands, then readiness.
-    if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'Ty asked for Qwen.' });
+    if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'Ty asked for the deep brain by name: Qwen answers.' });
     if (/^\s*(ask|use)\s+apple\b/i.test(text) && state.appleReady) return finish({ answer: 'apple', tier: 'rules', reason: 'Ty asked for Apple Intelligence.' });
     if (!state.appleReady) return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: "Apple Intelligence is unavailable, so LocAI's keyword rules route this turn (fallback tier)." });
     // (1b) v6.8.6.3: recognized light turns skip the router model (Ty's pins and demotions still apply).
@@ -237,7 +237,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // fast lane or a pin would say (a per-turn override read by the typed decision).
     const deep = t.request === 'deeper' || t.request === 'qwen';
     const answer: 'apple' | 'qwen' = deep ? 'qwen' : pin === 'qwen' || pin === 'deep' ? 'qwen' : pin === 'apple' ? 'apple' : fast.has(t.intent) && light ? 'apple' : 'qwen';
-    const reason = deep ? (t.request === 'qwen' ? 'Ty asked for Qwen (the typed decision read it): the deep seat answers, on Qwen.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
+    const reason = deep ? (t.request === 'qwen' ? 'Ty asked for the deep brain by name (the typed decision read it): Qwen answers.' : 'Ty asked her to think harder (the typed decision read it): the deep seat answers this turn.')
       : pin === 'deep' ? `${t.intent} is pinned to the deep seat${/^Sleep pass/.test(rules?.rules.find(x => x.intent === t.intent)?.reason ?? '') ? ' by the sleep pass (it learned this from your turns; Undo is at the orb)' : ''}.`
       : pin ? `Owner pinned ${t.intent} to ${pin}.`
       : answer === 'apple' ? `${t.intent} is in the fast lane and this turn is light.`

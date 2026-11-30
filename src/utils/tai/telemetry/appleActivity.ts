@@ -26,7 +26,7 @@ export const appleActivity = {
   unavailable(reason: string): void { set('unavailable', reason); },
   routing(): void { set('routing', 'Deciding who answers this turn.'); },
   answering(): void { set('answering', 'Answering directly (fast lane).'); },
-  assisting(kind: string): void { set('assisting', `Preparing context for Qwen (${kind}).`); },
+  assisting(kind: string): void { set('assisting', `Preparing context for the deep brain (${kind}).`); },
   settle(): void { if (current.state === 'routing' || current.state === 'answering' || current.state === 'assisting') set('ready', "Apple's model is warm."); },
   resetForTests(): void { current = { state: 'idle', reason: 'The selected option does not use Apple Intelligence.', since: Date.now() }; },
 };

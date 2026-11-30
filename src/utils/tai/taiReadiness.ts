@@ -19,7 +19,7 @@
 // parts so startup and the UI stay responsive. The guarantees above are unchanged and stated in the report.
 import { loadDeepBrain } from './brains/deepSeat';
 import { loadCloudPrefs, cloudBlockedReason } from './cloudPrefs';
-import type { TaiSessionMode } from './sessionProtocol';
+import { hybridSeat, type TaiSessionMode } from './sessionProtocol';
 import { isQwenVoice, isPocketVoice } from './ttsPrefs';
 import { ensureVoiceWarm, checkVoiceReadiness, type VoiceReadiness } from './voiceReadiness';
 import { nativeConsent, nativeEnsure, nativeInvoke, nativeStatus, type NativeApp, type NativeAppStatus, type NativeStatus, type NativeConsentCapability } from './nativeClient';
@@ -152,7 +152,7 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
         return { id: 'apple', label: 'Apple Intelligence', state: 'ready', reason: w.ok ? 'Prepared.' : 'Available; its prewarm did not complete.' };
       }
       return a.value.available ? { id: 'apple', label: 'Apple Intelligence', state: 'ready' }
-        : { id: 'apple', label: 'Apple Intelligence', state: mode === 'qwen-apple' ? 'degraded' : 'unavailable', reason: a.value.reason, ...(mode === 'qwen-apple' ? { action: 'Qwen answers every turn until Apple Intelligence is available.' } : {}) };
+        : { id: 'apple', label: 'Apple Intelligence', state: mode === 'qwen-apple' ? 'degraded' : 'unavailable', reason: a.value.reason, ...(mode === 'qwen-apple' ? { action: hybridSeat() === 'qwen' ? 'Qwen answers every turn until Apple Intelligence is available.' : 'The deep brain answers every turn until Apple Intelligence is available.' } : {}) };
     })) : Promise.resolve(notNeeded('apple', 'Apple Intelligence', 'This option does not use it.')),
     pocketVoice ? staggered(slotVoice, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       // v6.8.6.5 close: Kyutai Pocket TTS reports its real state (it was shown as "an Apple voice is selected" before).

@@ -12,6 +12,7 @@ import { TAI_PROFILES } from '../utils/tai/communicationProfile';
 import { loadTaiProfile, subscribeTaiBehavior, taiBehaviorVersion } from '../utils/tai/behaviorPrefs';
 import { WORKING_MODES, lastWorkingStateRan, loadWorkingMode, subscribeWorkingMode, workingModeRevision, type WorkingProfile } from '../utils/tai/workingMode';
 import type { TaiSessionV1, TaiAssistantTurnV1 } from '../utils/tai/sessionProtocol';
+import { deepLabelOf } from '../utils/tai/brains/deepBrainNames';
 
 /** What each working state puts first, in Ty's words (the states are chosen in workingMode.ts). */
 export const WORKING_FOCUS: Readonly<Record<WorkingProfile, string>> = {
@@ -23,14 +24,16 @@ export const WORKING_FOCUS: Readonly<Record<WorkingProfile, string>> = {
   verification: 'checking a task that just finished',
 };
 const nameOf = (state: string) => WORKING_MODES.find(m => m.value === state)?.label ?? null;
-const ANSWERED: Record<string, string> = { qwen: 'Qwen', cloud: 'a cloud model', 'apple-then-qwen': 'Qwen' };
+const ANSWERED: Record<string, string> = { cloud: 'a cloud model' };
 
 /** The line for Apple's profile, from the last reply's turn record (route.appleProfile). */
 export function appleProfileLine(last: TaiAssistantTurnV1 | undefined): string {
-  const p = last?.route?.appleProfile, picks = 'LocAI picks light or tool for each of Apple’s turns; Qwen has none.';
-  if (p) return `${p.name === 'tool' ? 'Tool' : 'Light'} for the last turn. LocAI picks it; Qwen has none.`;
+  // v6.8.8.4 A5: the deep seat by the brain its record names ("Qwen" only when Qwen sat in it).
+  const p = last?.route?.appleProfile, picks = 'LocAI picks light or tool for each of Apple’s turns; the deep brain has none.';
+  if (p) return `${p.name === 'tool' ? 'Tool' : 'Light'} for the last turn. LocAI picks it; the deep brain has none.`;
   if (!last) return `No reply yet. ${picks}`;
-  const who = last.route ? ANSWERED[last.route.answeredBy] : undefined;
+  const deep = last.route?.answeredBy === 'qwen' || last.route?.answeredBy === 'apple-then-qwen';
+  const who = last.route ? (deep ? deepLabelOf(last.route) ?? 'the deep brain' : ANSWERED[last.route.answeredBy]) : undefined;
   if (who) return `None for the last turn: ${who} answered it. ${picks}`;
   return `Not recorded for the last turn. ${picks}`;
 }

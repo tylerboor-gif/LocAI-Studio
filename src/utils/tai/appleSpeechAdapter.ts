@@ -140,7 +140,8 @@ export interface EchoTrim { msAfterPlaybackEnd: number; beganDuringPlayback: boo
  *  reply torn by the recognizer, memory/echo.ts isTornEchoOfReply, its audio overlapping her playback by more than
  *  ECHO_SHORT_OVERLAP_MS); and the clock: `audio`, `voice` or `page` (THE CLOCK above). */
 export type EchoRule = 'tail' | 'sound' | 'short-sound' | 'sound-letters' | /** v6.8.8.2 F1: six or more words, all hers in her order, sound overlapping */ 'sound-tail'
-  | /** v6.8.8.2 Gate F (F2): a few words that are exactly her reply's closing words, their sound begun in her playback or just after it */ 'tail-words';
+  | /** v6.8.8.2 Gate F (F2): a few words that are exactly her reply's closing words, their sound begun in her playback or just after it */ 'tail-words'
+  | /** v6.8.8.4 A5: its audio began inside her playback (± VOICE_CLOCK_ERROR_MS) and no interruption of hers was confirmed: hers, whatever its words */ 'playback-start';
 export type EchoClock = 'audio' | 'voice' | 'page';
 export type EchoJudgement =
   | { kind: 'drop'; d: EchoDrop; rule: EchoRule; clock: EchoClock }
@@ -213,7 +214,15 @@ export function judgeHerTurn(text: string, beganAt: number, heard: HeardReply | 
     return { kind: 'drop', d: { ...base, ...measured, letters: l.letters, letterSimilarity: Math.round(l.similarity * 100) / 100, fragments: l.fragments }, rule: 'sound-letters', clock };
   }
   const lead = herLead(text, ref);
-  if (lead && (!lead.short || (sound.began && over))) return { kind: 'trim', kept: lead.kept, d: { ...base, removedWords: lead.removedWords, keptWords: lead.keptWords, shared: lead.shared, replyWords: m.replyWords }, rule: lead.short ? 'short-sound' : 'sound', clock };
+  if (lead && (!lead.short || sound.began)) return { kind: 'trim', kept: lead.kept, d: { ...base, removedWords: lead.removedWords, keptWords: lead.keptWords, shared: lead.shared, replyWords: m.replyWords }, rule: lead.short && !(sound.began && over) ? 'playback-start' : lead.short ? 'short-sound' : 'sound', clock };
+  /* v6.8.8.4 A5 (Ty's probe run tai-mx3dqwk9-9yq3cd, 11-30). Cause: 1.4 s after her 18-second reply apple-r4 ended, a result
+     arrived whose audio began inside her playback (audioStartMs 73,020); its 45 characters were her own words as the
+     recognizer tore them, close enough to match none of the word rules above, so it became apple-u8 and was answered
+     twice. LocAI Voice only suppresses a turn whose RESULTS arrive while she plays (BargeIn.swift playbackActive, arrival
+     time); this one arrived after. The one rule, from fields: audio that began inside her playback, with no interruption
+     of hers confirmed (the `bargedIn` guard above), is hers whenever its text arrives, whatever its words. Her words in
+     front of his are still cut off and his part kept (above). */
+  if (sound.began) return { kind: 'drop', d: { ...base, ...measured }, rule: 'playback-start', clock };
   return null;
 }
 /** v6.8.8 Gate A item 7 (A): the turn is her reply heard back, with the numbers that say so; otherwise null (a trim is not a
@@ -234,6 +243,12 @@ export function echoOfHerReply(text: string, beganAt: number, heard: HeardReply 
 export const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);
 /** Counts only: finals with no words dropped since LocAI started (F13). */
 export const wordlessFinalStats = { dropped: 0 };
+/** v6.8.8.4 A5: the voice layer's marks that say a turn may not be Ty's at all: such a turn is never answered. The other
+ *  marks (closed while the input was voiced, words over audio already answered, suppressed words the one rule joined)
+ *  say a turn's words may be incomplete or re-reported, not that they are hers: memory skips them, the reply path does not. */
+export const UNSURE_NOT_ANSWERED: ReadonlySet<TaiVoiceUnsure> = new Set<TaiVoiceUnsure>(['held-during-playback']);
+/** Counts only (A5): turns not answered because the voice layer was unsure they were his. */
+export const unsureWithheldStats = { withheld: 0 };
 /** Counts only: turns dropped as her reply heard back since LocAI started (`shown`: dropped after it was on screen). */
 export const echoDropStats = { dropped: 0, shown: 0, /** A2-6: turns whose leading words were hers */ trimmed: 0 };
 const SETTLED_BY = new Set(['final', 'window', 'next-turn', 'stopped', 'silence']);
@@ -401,6 +416,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   const finals = new Map<string, SpokenTurn>();
   /** v6.8.8.3 G3 (a): the latest words of a turn LocAI Voice heard over her reply and held (it may drop the turn at its close). */
   const heldText = new Map<string, string>();
+  /** v6.8.8.4 A5: turns whose held words LocAI Voice then confirmed as an interruption of hers (its `bargeIn`): his. */
+  const heldConfirmed = new Set<string>();
   /* v6.8.8 Gate A item 7 (A): her reply as it played (from the playback events this adapter emits), when each spoken turn's
      first words reached LocAI, and the turns whose words stopped looking like her reply (their partials are shown). */
   let heardReply: HeardReply | null = null;
@@ -961,7 +978,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.8.4 B1: what the voice layer was unsure of, from its own fields: closed while the input was still voiced,
       // heard as speech over her playback, or audio that starts inside the turn before it (a re-report).
       const before = [...finals.values()].at(-1), unsure: TaiVoiceUnsure | undefined = e.closedWhileVoiced === true ? 'closed-while-voiced'
-        : (partialFacts.get(id)?.held ?? 0) > 0 ? 'held-during-playback'
+        // A5: words held over her playback are in doubt until LocAI Voice confirms them as an interruption of hers.
+        : (partialFacts.get(id)?.held ?? 0) > 0 && !heldConfirmed.has(id) ? 'held-during-playback'
         // (Audio alone is not enough: continuous capture reports cumulative ranges, so a new question also starts inside.)
         : audio && before?.audioEnd != null && audio[0] < before.audioEnd - 50 && repeatsTail(before.text, text) > 0 ? 'overlapping-audio' : undefined;
       if (unsure && timing) timing.unsure = unsure;
@@ -1188,6 +1206,19 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         ...(began != null ? { msToClose: Math.max(0, Math.round(at - began)) } : {}), shown });
     } catch { /* a record never breaks a turn */ }
   }
+  /** v6.8.8.4 A5: a turn the voice layer was unsure was his is not answered: closed for good (later results for its audio
+   *  are absorbed while they are her words, as an echo's are), and recorded with numbers and its code only. */
+  function withholdUnsure(id: string, turn: SpokenTurn) {
+    const at = now();
+    if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; }
+    turn.responded = true; turn.echo = { reply: echoReference(heardReply) };
+    if (open?.id === id) clearOpen();
+    unsureWithheldStats.withheld++;
+    const sessionId = ctx?.sessionId;
+    try {
+      (opts.recordDecision ?? queueDecisionRecord)({ id: `unsure-${sessionId ?? 'none'}-${id}`, kind: 'unsure-not-answered', at, ...(sessionId ? { sessionId } : {}), turnId: id, unsure: turn.unsure, chars: turn.text.length });
+    } catch { /* a record never breaks a turn */ }
+  }
   /** v6.8.8 Gate A2 item 6: a turn that began with her reply's words keeps his part only. Recorded as numbers and codes:
    *  how many words were removed and kept (`echo-trimmed`); `shown` when her words had been on screen before the cut. */
   function noteTrim(id: string, at: number, j: Extract<EchoJudgement, { kind: 'trim' }>, closedOn: 'provisional' | 'final' | 'settled') {
@@ -1211,6 +1242,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         emit({ type: 'user.final', at: now(), turnId: id, text: turn.text, source: 'apple-transcribed', revision: true, voiceTiming: { closedOn: 'settled', revisions: turn.revisions } });
       }
     }
+    /* v6.8.8.4 A5 (Ty's probe run, apple-u11). Cause: a one-character turn whose words LocAI Voice had held as speech over
+       her playback (`unsure: "held-during-playback"`) was routed and answered; Gate B kept it out of memory, the reply path
+       never read the same mark. A turn the voice layer is unsure was his (its words were held over her playback and no
+       interruption was confirmed) is never answered, nor joined to the turn before. It stays on the record, with the mark. */
+    if (UNSURE_NOT_ANSWERED.has(turn.unsure!)) { withholdUnsure(id, turn); return; }
     // v6.8.8.4 A3: a new turn of his while her answer to the turn before has not been audible CONTINUATION_MS (or, heard
     // not at all, within the late window) is the rest of that sentence: joined to it and answered once.
     if (!turn.early && !turn.continues && turn.origin === 'active-speech' && joinToAnswered(id, turn.text, firstWordsAt.get(id) ?? turn.closedAt, now(), 'new-turn')) { if (turn.cap) { clearTimeout(turn.cap); turn.cap = null; } return; }
@@ -1329,6 +1365,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
       case 'speechStarted': noteOwnerActivity(); void responder.prewarm?.().catch(() => undefined); break;   // v6.8.6.6 Gate 1e: background work yields while Ty speaks // v6.8.5: warm Apple's model while the owner is still speaking
       case 'bargeIn':
+        // A5: LocAI Voice confirmed speech over her as Ty interrupting: the words it was holding are his.
+        for (const held of heldText.keys()) if (!finals.has(held)) { heldConfirmed.add(held); if (heldConfirmed.size > 50) heldConfirmed.delete(heldConfirmed.values().next().value!); }
         if (!reply || !current(reply) || reply.terminal || (typeof e.replyId === 'string' && e.replyId && e.replyId !== reply.id)) break;
         if (e.cause === 'yield-expired') markReply('hard-stop', { cause: 'yield-expired' });
         if (heardReply?.responseId === reply.id) heardReply.bargedIn = true;   // Gate A item 7 (A): speech over her is Ty's

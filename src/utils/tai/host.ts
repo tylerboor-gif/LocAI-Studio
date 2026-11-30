@@ -37,7 +37,7 @@ import { createLocalTextAdapter } from './localTextAdapter';
  */
 import { TaiSessionController } from './sessionController';
 import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from './sessionProtocol';
-import { setHybridModeName } from './sessionProtocol';
+import { setHybridSeat } from './sessionProtocol';
 import type { TaiVoiceAdapter } from './voiceAdapter';
 import { createFixtureAdapter } from './fixtureAdapter';
 import { createAppleSpeechAdapter } from './appleSpeechAdapter';
@@ -75,7 +75,7 @@ export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes on
 /* v6.8.8.2 Gate F (F4): the hybrid's name follows the Deep brain setting (brains/deepBrainNames.ts hybridLabel), so no
    screen says "Qwen + Apple Intelligence" while Apple's private cloud holds the deep seat. Read at each use. */
 Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain()), enumerable: true, configurable: true });
-setHybridModeName(() => hybridLabel(loadDeepBrain()));
+setHybridSeat(() => loadDeepBrain());
 
 /** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
 const zeroEgressBlocksSession = () => loadCloudPrefs().zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac: this cloud voice session was not connected. Turn Zero-egress off in What TIA can do to use it.' : null;
