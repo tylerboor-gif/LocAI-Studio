@@ -10,7 +10,9 @@ import { createHash } from 'node:crypto';
 export const RECEIPT_SCHEMA = 'locai.probe-receipt/1';
 export const KIT_VERSION = '1.1.0';
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
-export const STATUSES = Object.freeze(['pass', 'fail', 'not-run']);
+/* v6.8.8.4 A6 (item 10): 'not-applicable' is a step that cannot apply on this machine by design (the evals package on the
+   CI VM, which has the Command Line Tools only); it is neither a pass, a fail, nor something left undone. */
+export const STATUSES = Object.freeze(['pass', 'fail', 'not-run', 'not-applicable']);
 export const INVALID_REASONS = Object.freeze(['DIRTY_TREE', 'HEAD_MISMATCH', 'NOT_A_GIT_CHECKOUT']);
 
 const SHA40 = /^[0-9a-f]{40}$/;
@@ -153,7 +155,9 @@ export function sanitizeMac(raw = {}) {
 }
 
 export function countResults(results) {
-  return { pass: results.filter(r => r.status === 'pass').length, fail: results.filter(r => r.status === 'fail').length, notRun: results.filter(r => r.status === 'not-run').length };
+  const notApplicable = results.filter(r => r.status === 'not-applicable').length;
+  // Present only when there is one, so every receipt made before the status existed still validates (COUNTS).
+  return { pass: results.filter(r => r.status === 'pass').length, fail: results.filter(r => r.status === 'fail').length, notRun: results.filter(r => r.status === 'not-run').length, ...(notApplicable ? { notApplicable } : {}) };
 }
 
 /**
@@ -261,16 +265,16 @@ function freezeLines(results) {
 
 /** The GitHub comment: a short human summary, then the fenced JSON receipt between markers. */
 export function renderComment(receipt, { titles = {} } = {}) {
-  const icon = { pass: 'PASS', fail: 'FAIL', 'not-run': 'NOT RUN' };
+  const icon = { pass: 'PASS', fail: 'FAIL', 'not-run': 'NOT RUN', 'not-applicable': 'NOT APPLICABLE' };
   const head = receipt.validity === 'VALID'
     ? `### LocAI probe receipt · stage \`${receipt.stage}\` · \`${receipt.commit.slice(0, 12)}\``
     : `### INVALID LocAI probe receipt · stage \`${receipt.stage}\` · \`${receipt.commit.slice(0, 12)}\`\n\n**INVALID — not evidence of passing.** Reasons: ${receipt.invalidReasons.join(', ')}.`;
   const rows = receipt.results.map(r => `| ${titles[r.id] ? `${titles[r.id]} (\`${r.id}\`)` : `\`${r.id}\``} | ${icon[r.status]} | \`${r.code}\` | ${r.durationMs} ms |`);
-  const { pass, fail, notRun } = receipt.counts;
+  const { pass, fail, notRun, notApplicable = 0 } = receipt.counts;
   return [
     head,
     '',
-    `macOS ${receipt.mac.macos} (${receipt.mac.build}) · ${receipt.mac.chip} · LocAI ${receipt.mac.locaiVersion} · ${pass} pass · ${fail} fail · ${notRun} not run`,
+    `macOS ${receipt.mac.macos} (${receipt.mac.build}) · ${receipt.mac.chip} · LocAI ${receipt.mac.locaiVersion} · ${pass} pass · ${fail} fail · ${notRun} not run${notApplicable ? ` · ${notApplicable} not applicable` : ''}`,
     '',
     '| Probe | Result | Code | Time |',
     '|---|---|---|---|',

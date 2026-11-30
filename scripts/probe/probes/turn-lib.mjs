@@ -65,7 +65,11 @@ export function sentenceOf(prompt) {
 
 const median = (xs) => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
 const put = (m, k, v) => { if (v != null && Number.isFinite(v)) m[k] = Math.round(v); };
-const hostLine = (r) => !!r?.route?.host || ['waiting', 'save'].includes(r?.route?.request);
+/* A6 (Checkpoint 2, item 8): a host line is LocAI answering the turn itself (the whole reply is LocAI's, or the turn ran a
+   host action). A lead LocAI puts in front of her answer (a due reminder, a "checking" status) answers nothing: it rode on
+   sentence 1's whole answer and was counted as a host line on a fragment. Leads are counted apart (hostLeads). */
+const hostLine = (r) => r?.route?.host?.whole === true || ['waiting', 'save'].includes(r?.route?.request);
+const hostLead = (r) => !!r?.route?.host && r.route.host.whole !== true && Number.isFinite(r.route.host.leadChars);
 const lateOf = (r) => r?.outcome?.lateRevision ?? r?.transcriptionReceipt?.voiceTiming?.lateRevision ?? null;
 const LATE = Object.freeze({ joined: 'lateJoined', restarted: 'lateRestarted', 'new-turn': 'lateNewTurn', absorbed: 'lateAbsorbed' });
 
@@ -73,7 +77,7 @@ const LATE = Object.freeze({ joined: 'lateJoined', restarted: 'lateRestarted', '
 export function turnMetrics(records, voiceEvents = null) {
   const rs = (Array.isArray(records) ? records : []).filter((r) => r && r.text?.prompt != null).sort((a, b) => a.at - b.at);
   const by = new Map(TURN_SENTENCES.map((s) => [s.id, []]));
-  let unmatched = 0, merged = 0, echo = 0;
+  let unmatched = 0, merged = 0, echo = 0, echoRouted = 0;
   const matched = new Set(), prior = [];
   for (const r of rs) {
     const before = prior.slice(); prior.push(r);
@@ -83,10 +87,11 @@ export function turnMetrics(records, voiceEvents = null) {
     if (hit) { matched.add(r); by.get(hit.id).push({ r, cover: hit.cover }); continue; }
     unmatched++;
     // A5: her own reply heard back and answered as his turn: most of its words are a recent reply's of hers.
-    if (herWords(r.text?.prompt, before)) echo++;
+    // A6 (item 4): a turn that is not his reached the router (any decision recorded: a model, a lookup or a host rule).
+    if (herWords(r.text?.prompt, before)) { echo++; if (r.route) echoRouted++; }
   }
   const found = TURN_SENTENCES.filter((s) => by.get(s.id).length);
-  const m = { sentences: found.length, sentencesMerged: merged, unmatchedRecords: unmatched, echoTurnsAnswered: echo };
+  const m = { sentences: found.length, sentencesMerged: merged, unmatchedRecords: unmatched, echoTurnsAnswered: echo, echoTurnsRouted: echoRouted };
   // A5: split only when a reply to part of the sentence SOUNDED (what he heard); a sentence with no whole record at all is
   // counted apart (it was never answered whole).
   m.sentencesSplit = found.filter((s) => by.get(s.id).some((x) => x.cover < WHOLE && sounded(x.r))).length;
@@ -101,6 +106,7 @@ export function turnMetrics(records, voiceEvents = null) {
   put(m, 'repliesPerSentenceMilli', found.length ? (replies / found.length) * 1000 : null);
   m.hostLineOnFragment = found.reduce((n, s) => n + by.get(s.id).filter((x) => x.cover < WHOLE && hostLine(x.r)).length, 0);
   m.hostLines = rs.filter(hostLine).length;
+  m.hostLeads = rs.filter(hostLead).length;
   for (const key of Object.values(LATE)) m[key] = 0;
   for (const r of rs) { const k = LATE[lateOf(r)]; if (k) m[k]++; }
   m.holds = rs.filter((r) => r?.route?.request === 'hold').length;
@@ -177,7 +183,7 @@ export function turnVerdict(m) {
   if (m.sentences < TURN_SENTENCES.length) return { status: 'fail', code: 'SOME_SENTENCES_NOT_FOUND' };
   if (m.sentencesSplit > 0) return { status: 'fail', code: 'SENTENCES_SPLIT' };
   if (m.hostLineOnFragment > 0) return { status: 'fail', code: 'HOST_LINE_ON_FRAGMENT' };
-  if (m.echoTurnsAnswered > 0) return { status: 'fail', code: 'HER_OWN_VOICE_ANSWERED' };   // A5
+  if (m.echoTurnsAnswered > 0 || m.echoTurnsRouted > 0) return { status: 'fail', code: 'HER_OWN_VOICE_ANSWERED' };   // A5; A6: routed at all
   if ((m.repliesPerSentenceMilli ?? 0) > 1000) return { status: 'fail', code: 'MORE_THAN_ONE_REPLY_PER_SENTENCE' };
   return { status: 'pass', code: 'LETS_HIM_FINISH' };
 }

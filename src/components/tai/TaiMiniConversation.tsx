@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { transcriptLines, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import { miniConversationOpen, setMiniConversationOpen, subscribeMiniConversation } from './deliveryBus';
+import { Button } from '../ui';
 
 export const MINI_CONVO_IDLE_MS = 120_000;
 /** v6.8.8.4 Gate B (5): how long the preview stays after the last change while she is not speaking. */
@@ -33,7 +34,7 @@ export function useFreshPreview(session: TaiSessionV1 | null | undefined, action
  *  composer. Its look is the bubble's as it was before Gate B (A5 restored it: Gate B had left it bare text). */
 export function MiniPreview({ lines, onOpen }: { lines: MiniPreviewLines; onOpen: () => void }) {
   return (
-    <button type="button" className="tai-mini-preview" data-tai-mini-preview onClick={onOpen} aria-label="Open this conversation in Mini TIA's composer">
+    <button type="button" className="tai-mini-preview" data-tai-mini-preview onClick={onOpen} aria-expanded={false} aria-label="Open this conversation in Mini TIA's composer">
       {lines.you && <span className="tai-mini-preview-you">{lines.you}</span>}
       {lines.tia && <span className={`tai-mini-preview-tia${lines.action ? '' : ' is-two'}`}>{lines.tia}</span>}
       {lines.action && <span className="tai-mini-preview-action" data-tai-mini-preview-action>{lines.action}</span>}
@@ -57,6 +58,10 @@ export function MiniConversation({ session, action = null, liveView = null, now 
   if (ended) return null;
   return (
     <section className="tai-mini-convo" data-tai-mini-convo aria-label="This conversation">
+      {/* v6.8.8.4 A6 (item 9, Ty: "there doesn't seem to be a way to minimize the expanded transcript down to its normal"):
+          the pill expands the conversation and this collapses it again, the same toggle (aria-expanded) on both. */}
+      <Button variant="quiet" size="sm" className="tai-mini-convo-collapse" data-tai-mini-convo-collapse aria-expanded={true}
+        aria-label="Show less: back to the glass pill" onClick={() => setMiniConversationOpen(false)}>Show less</Button>
       {lines.length ? <ol ref={list} className="tai-mini-convo-turns">{lines.map(l => <li key={l.id} data-who={l.who}><span className="tai-drawer-who">{l.label}</span> {l.text}</li>)}</ol>
         : <p className="ui-note">No conversation yet.</p>}
       {liveView && <div className="tai-mini-convo-live" data-tai-mini-convo-live>{liveView}</div>}

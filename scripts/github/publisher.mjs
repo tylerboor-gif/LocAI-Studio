@@ -488,19 +488,31 @@ export function createPublisher({
     const conclusion = String(run.conclusion ?? '');
     const state = conclusion === 'success' ? 'green' : conclusion === 'cancelled' || conclusion === 'skipped' ? 'cancelled' : 'red';
     let notRun = [],
-      failed = [];
+      failed = [],
+      failedJob = null,
+      logTail = null;
     try {
       const jobs = (await service.request('GET', `/actions/runs/${id}/jobs`, { fresh: true }))?.jobs ?? [];
-      for (const j of jobs)
+      for (const j of jobs) {
+        if (j?.conclusion === 'failure' && failedJob == null && Number.isSafeInteger(Number(j.id))) failedJob = Number(j.id);
         for (const st of j.steps ?? []) {
           const name = String(st.name ?? '').slice(0, 80);
           if (st.conclusion === 'skipped') notRun.push(name);
           else if (st.conclusion === 'failure') failed.push(name);
         }
+      }
     } catch {
       notRun = null;
     }
-    return { state, sha, runId: id, conclusion, url: `https://github.com/${REPOSITORY}/actions/runs/${id}`, notRun, failed };
+    // v6.8.8.4 A6: a red run brings back the bounded tail of its failing job's log as repair evidence (read only).
+    if (state === 'red' && failedJob != null && typeof service.jobLogTail === 'function') {
+      try {
+        logTail = await service.jobLogTail(failedJob);
+      } catch {
+        logTail = null;
+      }
+    }
+    return { state, sha, runId: id, conclusion, url: `https://github.com/${REPOSITORY}/actions/runs/${id}`, notRun, failed, ...(logTail?.length ? { logTail } : {}) };
   }
   /* v6.8.7.5 Gate 7 corrective — READ ONLY. The branch the job's source folder is on, its HEAD, and that branch's tip on GitHub.
     A draft PR must target the branch the staged copy was made from, and only when GitHub's tip of it equals that HEAD;

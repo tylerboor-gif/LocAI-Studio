@@ -290,6 +290,74 @@ final class VoiceTurnEngine {
         return false
     }
 
+    // ── v6.8.8.4 A6: her sound on the analyzer's audio clock ────────────────────────────────────────
+    /// The live capture's audio clock in seconds (VoiceModule's liveAudioSec through micAudioClockMs); nil when not capturing.
+    /// The recognizer's audio ranges are on the same clock, so a result is placed against her sound by its audio, never by
+    /// when its text arrived.
+    var audioClock: () -> Double? = { nil }
+    /// One sentence of hers as the microphone could hear it (acknowledgment lines included), or a turn already judged hers
+    /// (`heard`: a later result that begins inside it re-reports that audio).
+    struct HerSound { let id: String; let start: Double; var end: Double?; let text: String; let heard: Bool }
+    private(set) var herSounds: [HerSound] = []
+    static let herSoundsKept = 12
+    /// Measured from Ty's two Checkpoint 2 voice logs (tai-mx3nawbc-9nm2ox at his own gain, tai-mx3mcjlr-trnvwa raised): on
+    /// the audio clock every recognised word of hers ended 23 to 259 ms BEFORE the logged end of her sentence, never after
+    /// it, and the two clocks agree within about ±35 ms. Her sound is taken to end this long after the logged end. What
+    /// comes late is the text, not the sound: those results reached LocAI 0.8 to 2.7 s after she stopped.
+    static let herSoundTailMs: Double = 100
+    /// The clocks' disagreement allowed at her sound's start (same measurement).
+    static let audioClockSlackMs: Double = 50
+    private func herSoundStarted(_ id: String, text: String) {
+        guard let a = audioClock() else { return }
+        if let last = herSounds.last, a + 1 < last.start { herSounds = [] }   // a new capture restarted the clock
+        herSounds.append(HerSound(id: id, start: a, end: nil, text: text, heard: false))
+        if herSounds.count > VoiceTurnEngine.herSoundsKept { herSounds.removeFirst(herSounds.count - VoiceTurnEngine.herSoundsKept) }
+    }
+    private func herSoundEnded(_ id: String) {
+        guard let i = herSounds.lastIndex(where: { $0.id == id && $0.end == nil }) else { return }
+        herSounds[i].end = max(herSounds[i].start, audioClock() ?? herSounds[i].start)
+    }
+    /// Whole words: does `heard` say, in her order, the end of what she just said? Every heard word among her last words
+    /// (twice as many, plus two), in order, and his last word one of her last two. No word lists: only her spoken text.
+    static func endsHerSpeech(_ heard: String, spoken: String) -> Bool {
+        let h = words(heard), s = words(spoken)
+        guard !h.isEmpty, !s.isEmpty, let lastHeard = h.last, s.suffix(2).contains(lastHeard) else { return false }
+        var i = h.startIndex
+        for w in s.suffix(h.count * 2 + 2) where i < h.endIndex && w == h[i] { i += 1 }
+        return i == h.endIndex
+    }
+
+    /// v6.8.8.4 A6, THE question (one place): did this turn's audio come from her? Its inputs: the turn's audio range (the
+    /// recognizer's clock), her sound (the measured window and the words she spoke), the live voice measured while the turn
+    /// was open, and a confirmed interruption. Hers when the audio overlaps her sound and either no live voice was measured
+    /// in the turn (the only sound in that audio was hers), or it began inside her sound and its words are the end of what
+    /// she said. A result that begins inside audio already judged hers is that audio re-reported. Never a turn he continued
+    /// (reopened over his own audio) or one confirmed as talking over her. Returns the deciding rule, or nil (his).
+    /// It replaces A5's page-side `playback-start` rule (appleSpeechAdapter judgeHerTurn) and the arrival-time window that
+    /// let late results of hers through (Checkpoint 2: apple-u9 "favorite mind?", apple-u11, trnvwa's merged sentence).
+    func fromHer(text: String) -> String? {
+        guard !turnBargeConfirmed, !turnContinues, turnRevision == 0, let s = turnAudioStart, let e = turnAudioEnd else { return nil }
+        if let a = audioClock(), let last = herSounds.last, a + 1 < last.start { herSounds = [] }
+        let tail = VoiceTurnEngine.herSoundTailMs / 1000, slack = VoiceTurnEngine.audioClockSlackMs / 1000, now = audioClock()
+        for h in herSounds.reversed() {
+            let end = h.end ?? now ?? h.start
+            if h.heard {
+                if s >= h.start - slack && s < end - slack { return "her-audio-again" }
+                continue
+            }
+            guard s <= end + tail, e >= h.start - slack else { continue }
+            if turnVoicedBuffers == 0 { return "her-sound" }
+            if s >= h.start - slack && VoiceTurnEngine.endsHerSpeech(text, spoken: h.text) { return "her-words" }
+        }
+        return nil
+    }
+    /// A turn judged hers (or dropped as speech over her): later results that begin inside its audio are hers too.
+    private func rememberHerAudio(text: String) {
+        guard let s = turnAudioStart, let e = turnAudioEnd, e > s else { return }
+        herSounds.append(HerSound(id: "heard-\(turnId)", start: s, end: e, text: text, heard: true))
+        if herSounds.count > VoiceTurnEngine.herSoundsKept { herSounds.removeFirst(herSounds.count - VoiceTurnEngine.herSoundsKept) }
+    }
+
     /// Whether the owner speaking now would be talking over TAI.
     func playbackActive(at t: Double) -> Bool {
         guard episodeId != nil else { return false }
@@ -319,6 +387,7 @@ final class VoiceTurnEngine {
             ackSegmentId = utteranceId
             ackText = text
             ackEndedAt = nil
+            herSoundStarted(utteranceId, text: text)
             bump("ackSegments")
             return true
         }
@@ -333,6 +402,7 @@ final class VoiceTurnEngine {
         }
         graceTimer?.cancel(); graceTimer = nil; segmentEndedAt = nil
         segmentId = utteranceId; lastSegmentId = utteranceId
+        herSoundStarted(utteranceId, text: text)
         if final { episodeComplete = true }
         episodeText = String((episodeText.isEmpty ? text : episodeText + " " + text).suffix(tuning.echoReferenceMaxChars))
         bump("segments")
@@ -344,10 +414,12 @@ final class VoiceTurnEngine {
         if ackSegmentId == utteranceId {
             ackSegmentId = nil
             ackEndedAt = now()
+            herSoundEnded(utteranceId)
             note("segmentEnd", ["completed": completed, "ack": true])
             return
         }
         guard segmentId == utteranceId else { return }
+        herSoundEnded(utteranceId)
         note("segmentEnd", ["completed": completed, "ack": VoiceTurnEngine.isAck(utteranceId)])
         segmentId = nil
         if !completed || episodeComplete { closeEpisode(); return }
@@ -431,6 +503,7 @@ final class VoiceTurnEngine {
         let t = now()
         applyPendingTuningIfSafe(at: t)
         lastLevel = rms; lastChannels = channels; lastChannelDc = channelDc
+        turnAsrSum += rms; turnAsrN += 1; turnAsrPeak = max(turnAsrPeak, rms)   // v6.8.8.4 A6: the recognizer's input, per turn
         recentLevels.append((t, rms, channels)); recentLevels.removeAll { t - $0.t > 1000 }
         // Learn the room, not the owner. The floor may always FALL toward a quieter buffer: the room between the owner's
         // words, or while TAI talks into headphones. Voice closure RCA: it used to move only outside both playback and
@@ -629,6 +702,12 @@ final class VoiceTurnEngine {
     private var turnContinues = false
     /// v6.8.8.4 A2: buffers of this turn at the voiced level (0 = a quiet microphone: the close keeps the timer alone).
     private var turnVoicedBuffers = 0
+    /// v6.8.8.4 A6 (item 6): the level of every buffer handed to the recognizer while this turn was open (mean and peak,
+    /// per mille of RMS; numbers only, no audio): the baseline a trial of another recognizer is measured against.
+    private var turnAsrSum: Float = 0, turnAsrN = 0, turnAsrPeak: Float = 0
+    private func asrLevelFields() -> [String: Any] {
+        turnAsrN > 0 ? ["asrLevelMilli": Int((turnAsrSum / Float(turnAsrN) * 1000).rounded()), "asrPeakMilli": Int((turnAsrPeak * 1000).rounded())] : [:]
+    }
 
     private func cumulative() -> String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
     /// v6.8.8.4 A2: how many of `heard`'s first words repeat the last words of `before` (the recognizer re-reporting the
@@ -688,6 +767,7 @@ final class VoiceTurnEngine {
         turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false; turnBeganInPlayback = false
         carriedPrefix = []
         turnContinues = false; turnVoicedBuffers = 0; closeFallback = nil; closeWaitSince = nil
+        turnAsrSum = 0; turnAsrN = 0; turnAsrPeak = 0
     }
 
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
@@ -725,6 +805,14 @@ final class VoiceTurnEngine {
             bump("echoSuppressed")
             note("suppressed", ["turnId": turnId, "reason": "echo", "chars": heard.count])
             emit("echoSuppressed", ["turnId": turnId, "chars": heard.count])
+            return
+        }
+        // v6.8.8.4 A6: audio of hers whose text arrived after she stopped is held like speech over her, and dropped at the
+        // close unless the turn turns out to be his (live voice, or words that are not hers). Never shown as his words.
+        if !turnDuringPlayback, let rule = fromHer(text: heard) {
+            bump("partialsHeldAsHers")
+            emit("partial", ["turnId": turnId, "text": heard, "cumulative": true, "held": true, "from": rule])
+            armCloseTimer(isFinal ? tuning.finalCloseMs : tuning.partialCloseMs, on: isFinal ? "final" : "partial")
             return
         }
         if !turnHeard { turnHeard = true; emit("speechStarted", ["turnId": turnId]) }
@@ -883,10 +971,20 @@ final class VoiceTurnEngine {
             if !turnBargeConfirmed {
                 if yieldReplyId != nil && turnEpisodeId == yieldReplyId { endYield("resumed") }
                 bump("playbackTurnsSuppressed")
-                note("suppressed", ["turnId": turnId, "reason": "playback-turn", "chars": text.count])
+                rememberHerAudio(text: turnPlaybackText)
+                note("suppressed", ["turnId": turnId, "reason": "playback-turn", "chars": text.count].merging(asrLevelFields()) { a, _ in a })
                 emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": "playback-turn-without-confirmed-interruption"])
                 newTurn(); return
             }
+        }
+        // v6.8.8.4 A6: the one question, asked last with everything the turn gathered. Her audio is dropped here: no final,
+        // so nothing of it reaches the page, the router, a model or a host action.
+        if !turnDuringPlayback, let rule = fromHer(text: text) {
+            bump("herTurnsDropped.\(rule)")
+            rememberHerAudio(text: text)
+            note("suppressed", ["turnId": turnId, "reason": rule, "chars": text.count, "voicedBuffers": turnVoicedBuffers].merging(asrLevelFields()) { a, _ in a })
+            emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": rule])
+            newTurn(); return
         }
         let provisional = !volatile.isEmpty
         var fields: [String: Any] = ["turnId": turnId, "text": text, "provisional": provisional, "revision": turnRevision,
@@ -898,6 +996,7 @@ final class VoiceTurnEngine {
         var closeNote: [String: Any] = ["turnId": turnId, "provisional": provisional, "revision": turnRevision, "chars": text.count,
                                         "audioStartMs": msOf(turnAudioStart), "audioEndMs": msOf(turnAudioEnd), "voiced": voicedAtClose]
         if let f = closeFallback { closeNote["fallback"] = f }
+        closeNote.merge(asrLevelFields()) { a, _ in a }
         note("close", closeNote)
         onClose?(turnId, now())
         bump(turnRevision > 0 ? "revisedFinals" : "finals")

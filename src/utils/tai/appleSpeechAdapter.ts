@@ -141,7 +141,7 @@ export interface EchoTrim { msAfterPlaybackEnd: number; beganDuringPlayback: boo
  *  ECHO_SHORT_OVERLAP_MS); and the clock: `audio`, `voice` or `page` (THE CLOCK above). */
 export type EchoRule = 'tail' | 'sound' | 'short-sound' | 'sound-letters' | /** v6.8.8.2 F1: six or more words, all hers in her order, sound overlapping */ 'sound-tail'
   | /** v6.8.8.2 Gate F (F2): a few words that are exactly her reply's closing words, their sound begun in her playback or just after it */ 'tail-words'
-  | /** v6.8.8.4 A5: its audio began inside her playback (± VOICE_CLOCK_ERROR_MS) and no interruption of hers was confirmed: hers, whatever its words */ 'playback-start';
+  | /** a trim of her short lead whose audio began at her playback's start (A5's drop under this name moved to LocAI Voice, A6) */ 'playback-start';
 export type EchoClock = 'audio' | 'voice' | 'page';
 export type EchoJudgement =
   | { kind: 'drop'; d: EchoDrop; rule: EchoRule; clock: EchoClock }
@@ -215,16 +215,10 @@ export function judgeHerTurn(text: string, beganAt: number, heard: HeardReply | 
   }
   const lead = herLead(text, ref);
   if (lead && (!lead.short || sound.began)) return { kind: 'trim', kept: lead.kept, d: { ...base, removedWords: lead.removedWords, keptWords: lead.keptWords, shared: lead.shared, replyWords: m.replyWords }, rule: lead.short && !(sound.began && over) ? 'playback-start' : lead.short ? 'short-sound' : 'sound', clock };
-  /* v6.8.8.4 A5 (Ty's probe run tai-mx3dqwk9-9yq3cd, 11-30). Cause: 1.4 s after her 18-second reply apple-r4 ended, a result
-     arrived whose audio began inside her playback (audioStartMs 73,020); its 45 characters were her own words as the
-     recognizer tore them, close enough to match none of the word rules above, so it became apple-u8 and was answered
-     twice. LocAI Voice only suppresses a turn whose RESULTS arrive while she plays (BargeIn.swift playbackActive, arrival
-     time); this one arrived after. The one rule, from fields: audio that began inside her playback, with no interruption
-     of hers confirmed (the `bargedIn` guard above), is hers whenever its text arrives, whatever its words. Her words in
-     front of his are still cut off and his part kept (above). */
-  // It must also have ended with her (within ECHO_TAIL_WORDS_MS of her end): audio that began in her last moments and runs
-  // on past her end is his own words started as she finished (Ty's u14, tai-mwtcq341; v6882-after-b), whatever they repeat.
-  if (sound.began && audio![1] <= span!.end + ECHO_TAIL_WORDS_MS) return { kind: 'drop', d: { ...base, ...measured }, rule: 'playback-start', clock };
+  /* v6.8.8.4 A6: A5's `playback-start` rule (audio that began inside her playback is hers, whatever its words) is retired
+     here. The question "did this audio come from her?" is asked once, in LocAI Voice (BargeIn.swift `fromHer`), on the
+     recognizer's own clock against her measured sound, with the live voice measured in the turn; a turn it judges hers
+     never reaches this page (Checkpoint 2: A5's rule let apple-u9 through on a range that ended 259 ms inside her end). */
   return null;
 }
 /** v6.8.8 Gate A item 7 (A): the turn is her reply heard back, with the numbers that say so; otherwise null (a trim is not a
@@ -1398,6 +1392,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         if (!firstWordsAt.has(id)) { firstWordsAt.set(id, at); bounded(firstWordsAt); }   // Gate A item 7 (A): when the turn began
         const pending = finals.get(id);
         if (pending?.cap && !pending.responded && e.held !== true) { pending.heardSince = pending.cut ? herLead(text, pending.cut.reply)?.kept ?? text : text; armHelperGuard(id, pending); }   // still hearing it (A2-6: his part only)
+        // v6.8.8.4 A6: `from` = LocAI Voice holds it as her audio (fromHer): not speech over her, never his continuation.
+        if (e.held === true && e.from) { notePartialSeen(id, null, at, false); break; }
         if (e.held === true) { notePartialSeen(id, null, at, true); heldText.set(id, text); if (heldText.size > 50) heldText.delete(heldText.keys().next().value!); break; }
         noteOwnerActivity();
         // Gate A item 7 (A): words that so far are her reply heard back are not shown (or started on early) until they stop being.
@@ -1408,7 +1404,10 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // audio with more words); it settles it again itself, so the browser's bound starts again.
       case 'turnReopened': { const id = String(e.turnId), t = finals.get(id); if (t) t.reopenedAt = at; if (t?.cap && !t.responded) { if (t.settle) t.settle.reopens++; armHelperGuard(id, t); } break; }   // F10: counted; A3: when his continuation began
       // v6.8.7.4 D1.4: LocAI Voice dropped a turn heard over TAI that was never an interruption: nothing begun on it is kept.
-      case 'echoSuppressed': if (e.reason === 'playback-turn-without-confirmed-interruption') {
+      // v6.8.8.4 A6: LocAI Voice judged the turn's audio hers (fromHer): nothing of it was shown or begun as his.
+      case 'echoSuppressed': if (e.reason === 'her-sound' || e.reason === 'her-words' || e.reason === 'her-audio-again') {
+        if (open?.id === e.turnId) clearOpen(); discardEarly(); heldText.delete(String(e.turnId));
+      } else if (e.reason === 'playback-turn-without-confirmed-interruption') {
         if (open?.id === e.turnId) clearOpen(); discardEarly();
         // v6.8.8.4 A3: words of his LocAI Voice heard over her reply and dropped may be the rest of his sentence: the one
         // rule decides (by when they began against when her reply became audible), and the echo judge keeps hers out.

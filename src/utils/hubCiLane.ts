@@ -18,7 +18,7 @@ export const isCiLaneJob = (job: { codeJob?: { lane?: string } }): boolean => jo
 export const CI_WAIT_MS = 40 * 60_000;
 export const CI_POLL_MS = 30_000;
 
-export interface CiRun { state: 'green' | 'red' | 'cancelled' | 'running' | 'none'; sha: string | null; runId?: number; url?: string; conclusion?: string; notRun?: string[] | null; failed?: string[] }
+export interface CiRun { state: 'green' | 'red' | 'cancelled' | 'running' | 'none'; sha: string | null; runId?: number; url?: string; conclusion?: string; notRun?: string[] | null; failed?: string[]; /** v6.8.8.4 A6: the failing job's log, its last lines (read only, bounded) */ logTail?: string[] }
 export interface CiCheck { passed: boolean; target: string; detail: string; inconclusive?: 'unavailable'; sha?: string; run?: CiRun }
 
 /** The sentence for one CI run, from its fields. Pure. */
@@ -56,7 +56,9 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
     if (run.state === 'green' || run.state === 'red' || run.state === 'cancelled' || now() >= until) break;
     await wait(opts.pollMs ?? CI_POLL_MS, signal);
   }
-  const detail = `${ciRunLine(run)}${run.url ? ` ${run.url}` : ''}`;
+  // v6.8.8.4 A6: on red, the failing job's last log lines go back to the job as repair evidence.
+  const tail = run.state === 'red' && run.logTail?.length ? `\nThe failing job's log, last ${run.logTail.length} lines:\n${run.logTail.join('\n')}` : '';
+  const detail = `${ciRunLine(run)}${run.url ? ` ${run.url}` : ''}${tail}`;
   if (run.state === 'green') return { passed: true, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
   if (run.state === 'red') return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
   return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, inconclusive: 'unavailable', sha, run };

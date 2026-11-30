@@ -490,6 +490,7 @@ final class Listener: @unchecked Sendable {
     var turnTrial: TurnTrialRecorder?
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
+        t.audioClock = { micAudioClockMs?().map { Double($0) / 1000 } }   // v6.8.8.4 A6: her sound on the recognizer's clock
         t.onClose = { [weak self] id, at in self?.turnTrial?.writeClip(turnId: id, at: at) }
         t.trace = { [weak self] reason, playback, recognized, count, echo, age, emitted in
             self?.traceInterruption(reason, playback: playback, recognized: recognized, count: count, echo: echo, energyAge: age, emitted: emitted)

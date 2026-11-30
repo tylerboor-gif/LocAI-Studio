@@ -16,7 +16,8 @@ export async function run(ctx, { chooseToolchain = chooseDeveloperDir } = {}) {
   // Apple's Evaluations framework); the Command Line Tools have neither. On a Mac with only the Command Line Tools (the
   // sandbox VM) this step is NOT RUN, never a pass or a fail, the way Swift-only tests are without Swift. It counts on
   // Ty's Mac, which has Xcode: the `ci` stage here and the check-up probe (onit-b-checkup).
-  if (tc.basis === 'command-line-tools-only') return { status: 'not-run', code: 'NEEDS_FULL_XCODE', metrics: { ms: Date.now() - t0, toolchainBasis: tc.basis, xcodeUsed: false }, detail: { why: "needs full Xcode; runs in Ty's check-up probe" } };
+  // v6.8.8.4 A6 (item 10): on that machine the step is NOT APPLICABLE (by design), not "not run" (left undone).
+  if (tc.basis === 'command-line-tools-only') return { status: 'not-applicable', code: 'NEEDS_FULL_XCODE', metrics: { ms: Date.now() - t0, toolchainBasis: tc.basis, xcodeUsed: false }, detail: { why: "needs full Xcode; runs in Ty's check-up probe" } };
   const r = await new Promise((resolve) => execFile('swift', ['build', '--build-tests', '--package-path', pkg], { timeout: 840_000, maxBuffer: 16 * 1024 * 1024, env: swiftEnv() }, (err, stdout, stderr) => resolve({ err, out: `${stdout}\n${stderr}` })));
   const ms = Date.now() - t0;
   const toolchain = { toolchainBasis: tc.basis, xcodeUsed: !!tc.developerDir || tc.basis === 'xcode-selected' };

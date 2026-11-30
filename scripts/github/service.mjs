@@ -48,6 +48,35 @@ export async function boundedJson(response,limit=2*1024*1024) {
 }
 export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.now,timeoutMs=10000,maxPages=20}={}) {
  const cache=new Map(),versions=new Map();let scope='',retryAt=0;
+ async function jobLogTail(jobId, { lines = 40, maxBytes = 65536 } = {}) {
+  const id = Number(jobId);
+  if (!Number.isSafeInteger(id) || id < 1) throw new GitHubFault('invalid', 400);
+  const token = await credentialStore.read();
+  if (typeof token !== 'string' || !token) throw new GitHubFault('not_connected', 401);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs * 3);
+  try {
+   const first = await fetchImpl(`${API_ROOT}/actions/jobs/${id}/logs`, { method: 'GET', redirect: 'manual', signal: controller.signal,
+    headers: { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Authorization': `Bearer ${token}` } });
+   if (first.status === 401) throw new GitHubFault('auth', 401);
+   if (first.status === 403) throw new GitHubFault('forbidden', 403);
+   if (first.status === 404 || first.status === 410) throw new GitHubFault('private', 404);
+   if (first.status !== 302) throw new GitHubFault('offline', 503);
+   let where;
+   try { where = new URL(first.headers.get('location') ?? ''); } catch { throw new GitHubFault('invalid', 502); }
+   if (where.protocol !== 'https:' || !/(^|\.)(actions\.githubusercontent\.com|blob\.core\.windows\.net)$/.test(where.hostname)) throw new GitHubFault('invalid', 502);
+   const log = await fetchImpl(where.href, { method: 'GET', redirect: 'error', signal: controller.signal });
+   if (!log.ok) throw new GitHubFault('offline', 503);
+   let kept = Buffer.alloc(0);
+   if (log.body) for await (const chunk of log.body) { kept = Buffer.concat([kept, Buffer.from(chunk)]); if (kept.length > maxBytes) kept = kept.subarray(kept.length - maxBytes); }
+   return kept.toString('utf8').split(/\r?\n/)
+    .map(l => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, '').replace(/\u001b\[[0-9;]*m/g, '').slice(0, 240))
+    .filter(l => l.trim()).slice(-lines);
+  } catch (e) {
+   if (e instanceof GitHubFault) throw e;
+   throw new GitHubFault('offline', 503);
+  } finally { clearTimeout(timer); }
+ }
  async function request(method,path,{body,fresh=false}={}) {
   if(!['GET','POST','PATCH'].includes(method))throw new GitHubFault('invalid',400);
   const issuePath=/^\/(?:issues(?:\/\d+(?:\/comments)?)?|issues\/comments\/\d+|labels|milestones|pulls(?:\/\d+)?)?(?:\?[a-zA-Z0-9_=&,-]+)?$/.test(path);
@@ -82,6 +111,12 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
   async list(state='all'){if(!['open','closed','all'].includes(state))throw new GitHubFault('invalid',400);return (await pages(`/issues?state=${state}&sort=updated&direction=desc`)).filter(x=>!x.pull_request).map(projectIssue);},
   async detail(number,{fresh=false}={}){number=issueNumber(number);const issue=projectIssue(await request('GET',`/issues/${number}`,{fresh}));const comments=(await pages(`/issues/${number}/comments`,{fresh})).map(c=>({id:issueNumber(c.id),body:text(c.body),author:text(c.user?.login,100),url:`https://github.com/${REPOSITORY}/issues/${number}#issuecomment-${issueNumber(c.id)}`,updatedAt:c.updated_at}));const detail={...issue,comments};return {...detail,version:issueVersion(detail)};},
   async metadata(){const labels=await pages('/labels'),milestones=await pages('/milestones?state=all');return {labels:labels.map(l=>({id:l.id,name:text(l.name,100)})),milestones:milestones.map(m=>({number:issueNumber(m.number),title:text(m.title,256),state:m.state}))};},
+  // v6.8.8.4 A6 (Ty agreed GATE_C question 1): the tail of one job's log in Ty's sandbox CI run, READ ONLY, as repair
+  // evidence for a red run. GitHub answers GET /actions/jobs/<id>/logs with a redirect to a short-lived signed URL for
+  // the log on its own storage; that one URL (https, GitHub's Actions storage hosts only) is read without the token. The
+  // body is read to the end keeping only its last `maxBytes`; the result is at most `lines` lines of at most 240 chars,
+  // timestamps and colour codes removed.
+  jobLogTail,
   // Internal transport stays launcher-only; mutation service adds owner authorization.
   request,pages,clearCache(){cache.clear();scope='';retryAt=0;},repository:REPOSITORY,
  };
