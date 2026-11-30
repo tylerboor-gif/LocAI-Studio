@@ -105,8 +105,8 @@ test('the check-up export has one line per question with its score and time, and
   for (let i = 0; i < 600; i++) tel.putBench({ id: `hands-${i}`, kind: 'probe', suiteId: 'hands-workspace', at: T - i, event: 'desk-object', metrics: {} });   // a busy Desk Lab session
   const lines = tel.exportData('checkup', 'csv').trim().split('\n');
   assert.equal(lines.length, 3, 'a flood of Desk Lab rows no longer pushes check-ups out of the export');
-  assert.equal(lines[1], 'r1,' + (T - 1000) + ',quick,web-faithfulness,qwen,locai-checker,apple-on-device,2,1,9000,w01,true,good,2100,faithful=5,,800,1200');
-  assert.match(lines[2], /,w03,false,wrong,1900,,rule-failed-not-judged,,$/);
+  assert.equal(lines[1], 'r1,' + (T - 1000) + ',quick,web-faithfulness,qwen,locai-checker,apple-on-device,2,1,9000,,w01,true,good,2100,faithful=5,,800,1200,,,');   // runMetrics, then the question's text, are empty when none was stored
+  assert.match(lines[2], /,w03,false,wrong,1900,,rule-failed-not-judged,{5}$/);
   const json = tel.exportData('checkup', 'json');
   assert.equal(json.rows.length, 1); assert.equal(json.schema, 'locai-tai-checkup-export/1');
 });
@@ -189,4 +189,34 @@ test('the check-up export keeps one run when asked (?run=), and all of them othe
   assert.deepEqual(ids(await get('kind=checkup&format=csv&run=r1')), ['r1']);
   assert.deepEqual(ids(await get('kind=checkup&format=csv')).sort(), ['r1', 'r2']);
   assert.equal(ids(await get('kind=turns&format=csv&run=r1')).length, 0, 'turns have no runs; the filter does not apply to them (no turns here)');
+});
+
+// v6.8.8.4 A5 — the check-up export carries what each question asked and what came back (Ty, 11-30: pass and fail alone could not say why n1, n2, r4, r5 failed).
+// A small RFC 4180 reader, so the test reads rows back the way a spreadsheet would.
+const readCsv = (text) => { const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) { const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c; }
+  if (cell || row.length) { row.push(cell); rows.push(row); } return rows; };
+test('the check-up export rows carry the question, expected and actual text, CSV-quoted safely, and a skill run\'s own counts', () => {
+  const tel = store();
+  const tricky = 'Say "hello", then\nanswer in two lines, please';
+  tel.putBench({ id: 'r9:memory:qwen', kind: 'evaluation', suiteId: 'memory', at: T - 1000, runId: 'r9', subject: 'qwen', size: 'quick', engine: 'locai-checker', judge: 'apple-on-device',
+    summary: { samples: 2, passed: 1, graded: { good: 1 }, metrics: { turnsRead: 12, kept: 3, refused: 1, label: 'ignored text', ratio: 0.5 } }, timing: { totalMs: 1000 },
+    samples: [{ id: 'n1', pass: false, grade: 'poor', ms: 100, scores: {}, timing: {}, input: tricky, expected: 'It says, "kept"', actual: 'It refused,\nand said so' },
+      { id: 'n2', pass: true, grade: 'good', ms: 90, scores: {}, timing: {}, input: 'x'.repeat(5000), expected: { shape: ['a', 'b'] }, actual: 'plain' },
+      { id: 'n3', pass: true, grade: 'good', ms: 80, scores: {}, timing: {} }] });
+  const csv = tel.exportData('checkup', 'csv', 'r9'), rows = readCsv(csv), head = rows[0], col = (r, name) => r[head.indexOf(name)];
+  for (const c of ['runMetrics', 'input', 'expected', 'actual']) assert.ok(head.includes(c), `the export has a ${c} column`);
+  assert.equal(rows.length, 4, 'one row per question under the header, embedded newlines kept inside their cell'); assert.ok(rows.every((r) => r.length === head.length), 'every row has every column: nothing split a cell');
+  const [n1, n2, n3] = rows.slice(1);
+  assert.deepEqual([col(n1, 'sampleId'), col(n1, 'input'), col(n1, 'expected'), col(n1, 'actual')], ['n1', tricky, 'It says, "kept"', 'It refused,\nand said so'], 'commas, quotes and newlines come back exactly');
+  assert.equal(col(n2, 'input').length, 2000, 'text is bounded to 2,000 characters'); assert.equal(col(n2, 'expected'), '{"shape":["a","b"]}', 'a structured value is its JSON, bounded'); assert.equal(col(n2, 'actual'), 'plain');
+  assert.deepEqual([col(n3, 'input'), col(n3, 'expected'), col(n3, 'actual')], ['', '', ''], 'a question stored without text exports empty cells');
+  for (const r of [n1, n2, n3]) assert.equal(col(r, 'runMetrics'), 'turnsRead=12 kept=3 refused=1 ratio=0.5', 'the run\'s own counts ride on every row, numbers only');
+  const json = tel.exportData('checkup', 'json', 'r9');
+  assert.equal(json.rows[0].samples[0].input, tricky, 'the JSON export keeps each run whole, text included');
+  // a run with no samples and no metrics keeps its one header row, with the new columns empty
+  tel.putBench({ id: 'r8:memory:qwen', kind: 'evaluation', suiteId: 'memory', at: T - 500, runId: 'r8', summary: { samples: 0, passed: 0 }, timing: { totalMs: 5 } });
+  const bare = readCsv(tel.exportData('checkup', 'csv', 'r8')); assert.deepEqual([bare[1][bare[0].indexOf('runMetrics')], bare[1][bare[0].indexOf('input')]], ['', '']);
 });

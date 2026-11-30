@@ -1,7 +1,7 @@
 // v6.8.8.4 Gate B (5): the transcript preview is the top of Mini TIA's composer stack, placed by the composer's own placement and
 // never from the orb. In Mini, with fresh lines and the composer closed, TaiCompanion shows the preview inside
-// [data-tai-whisper] (never a `.tai-bubble`); not when the composer is open; pressing it opens the conversation in the
-// composer. Real TaiCompanion with stub GL and a hand-built session (neutral lines, house rule 1). No pixels claimed. $0.
+// [data-tai-whisper] (never a `.tai-bubble`); v6.8.8.4 A5: while the composer is open (and the conversation is not) the pill is
+// in the SAME stack, above the composer; pressing it opens the conversation in the composer, and then it is gone. Real TaiCompanion with stub GL and a hand-built session (neutral lines, house rule 1). No pixels claimed. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act, type ReactNode } from 'react';
@@ -10,7 +10,7 @@ import type * as THREE from 'three';
 import { TaiCompanion, __resetTaiSessionForTests } from '../../src/components/tai/TaiCompanion';
 import { __resetTaiDockForTests } from '../../src/components/tai/useTaiDock';
 import { __resetHorizonForTests } from '../../src/components/tai/horizon/horizonBus';
-import { __resetDeliveryBusForTests, miniConversationOpen } from '../../src/components/tai/deliveryBus';
+import { __resetDeliveryBusForTests, miniConversationOpen, requestMiniComposer } from '../../src/components/tai/deliveryBus';
 import type { TaiConversationProps } from '../../src/components/tai/TaiConversation';
 import { newTaiSession, type TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -56,20 +56,33 @@ await provesAsync({ claim: 'v6884.gate_b' as never, id: 'v6884.b5.the_preview_is
     // it is placed by the composer's placement (left/top/width on the stack), beside the orb at 1300, never from the orb itself
     const left = parseFloat(stack!.style.left), top = parseFloat(stack!.style.top);
     assert.ok(Number.isFinite(left) && Number.isFinite(top) && left < 1300, `placed with the composer, beside the orb (left ${stack!.style.left})`);
-    assert.equal(document.querySelectorAll('[data-tai-whisper]').length, 1, 'one stack: the preview or the composer, never both');
+    assert.equal(document.querySelectorAll('[data-tai-whisper]').length, 1, 'one stack element');
+    assert.ok(['left', 'right', 'above', 'below'].includes(stack!.getAttribute('data-side') ?? ''), `the stack says which side of the orb it is on (${stack!.getAttribute('data-side')})`);
 
-    // pressing it opens the conversation in the composer: the stack becomes the composer, with the conversation above it
-    await act(async () => props(preview).onClick!()); await settle();
+    // v6.8.8.4 A5: the composer opens while the conversation is not open: the pill stays, in the SAME element, above the composer
+    await act(async () => requestMiniComposer()); await settle(120);
+    assert.equal(miniConversationOpen(), false, 'opening the composer does not open the conversation');
+    assert.equal(document.querySelectorAll('[data-tai-whisper]').length, 1, 'exactly one stack element with the composer open');
+    const open = q('[data-tai-whisper]')!;
+    assert.equal(open.getAttribute('data-tai-mini-stack'), 'composer', 'it is now the composer stack');
+    const pill = open.querySelector<HTMLElement>('[data-tai-mini-preview]'), field = open.querySelector<HTMLElement>('[data-fake-composer]');
+    assert.ok(pill && field, 'the pill and the composer are both in it');
+    assert.ok(pill!.compareDocumentPosition(field!) & 4 /* DOCUMENT_POSITION_FOLLOWING */, 'the pill comes before the composer: above it');
+    assert.equal(document.querySelectorAll('[data-tai-mini-preview]').length, 1); assert.ok(open.querySelector('[data-tai-mini-convo]') === null, 'no conversation yet');
+    assert.ok(q('.tai-bubble') === null);
+
+    // pressing the pill opens the conversation in the composer: the pill is gone, the conversation is above the composer
+    await act(async () => props(pill!).onClick!()); await settle();
     assert.equal(miniConversationOpen(), true, 'the conversation is open');
-    assert.ok(q('[data-tai-mini-stack="preview"]') === null && q('[data-tai-mini-preview]') === null, 'the preview gives way to the composer');
+    assert.ok(q('[data-tai-mini-preview]') === null, 'once the conversation is open there is no pill');
     const composer = q('[data-tai-whisper]');
     assert.ok(composer && !composer.classList.contains('is-preview'), 'the composer stack is open');
     assert.ok(composer!.querySelector('[data-fake-composer]'), 'it holds the composer'); assert.ok(composer!.querySelector('[data-tai-mini-convo]'), 'and the conversation grew out of it');
     assert.equal(document.querySelectorAll('[data-tai-whisper]').length, 1);
 
-    // with the composer open the preview is not shown again, even as the lines change
+    // with the conversation open the pill is not shown again, even as the lines change
     await render(<TaiCompanion active selected={false} webgl createRenderer={make} conversation={conversation({ ...session(), turns: [...session().turns, { id: 'u2', role: 'user', text: 'And the cups?', source: 'typed' }] as never })} />); await settle(80);
-    assert.ok(q('[data-tai-mini-preview]') === null, 'no preview over the open composer');
+    assert.ok(q('[data-tai-mini-preview]') === null, 'no pill over the open conversation');
   } finally { await act(async () => root.unmount()); el.remove(); __resetDeliveryBusForTests(); }
 });
 
@@ -88,6 +101,27 @@ await provesAsync({ claim: 'v6884.gate_b' as never, id: 'v6884.b5.no_preview_wit
     assert.ok(q('[data-tai-mini-preview]') === null && q('.tai-bubble') === null, 'not in the full stage: the preview is the Mini\'s');
     await render(<TaiCompanion active={false} selected={false} webgl createRenderer={make} conversation={conversation(session())} />); await settle(120);
     assert.ok(q('[data-tai-mini-preview]') === null, 'not while TAI is not active');
+  } finally { await act(async () => root.unmount()); el.remove(); __resetDeliveryBusForTests(); }
+});
+
+await provesAsync({ claim: 'v6884.gate_b' as never, id: 'v6884.a5.the_pill_carries_the_browser_tasks_step_and_a_press_with_the_composer_closed_opens_both', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiCompanion previewAction (browserStep prop from the host) / MiniPreview' }, async () => {
+  __resetTaiSessionForTests(); __resetTaiDockForTests(); __resetHorizonForTests(); __resetDeliveryBusForTests(); 
+  const el = createElement('div'); document.body.append(el);
+  const root = createRoot(el);
+  const render = (node: ReactNode) => act(async () => root.render(node));
+  const q = (sel: string) => document.querySelector<HTMLElement>(sel);
+  try {
+    await render(<TaiCompanion active selected={false} webgl createRenderer={make} conversation={conversation(session())} />); await settle(160);
+    assert.ok(q('[data-tai-mini-preview]'), 'the pill shows');
+    assert.doesNotMatch(q('[data-tai-mini-preview]')!.textContent ?? '', /step 3/, 'no browser task, no step');
+    // the host reads the browser task and passes its line (TaiAppHost: browserStep = actionLine({ execution })); containment keeps hands/events out of components/tai
+    await render(<TaiCompanion active selected={false} webgl createRenderer={make} browserStep="Reading · step 3" conversation={conversation(session())} />); await settle(120);
+    assert.match(q('[data-tai-mini-preview]')!.textContent ?? '', /step 3/, 'the browser task\'s step is in the pill\'s action line');
+    // composer closed: pressing the pill opens the conversation and the composer together
+    assert.ok(q('[data-tai-whisper] [data-fake-composer]') === null && q('[data-tai-mini-stack="preview"]'), 'the composer is closed: the stack is the preview alone');
+    await act(async () => props(q('[data-tai-mini-preview]')!).onClick!()); await settle();
+    assert.equal(miniConversationOpen(), true); assert.ok(q('[data-tai-whisper] [data-fake-composer]'), 'the composer opened'); assert.ok(q('[data-tai-mini-convo]'), 'with the conversation');
+    assert.equal(document.querySelectorAll('[data-tai-whisper]').length, 1);
   } finally { await act(async () => root.unmount()); el.remove(); __resetDeliveryBusForTests(); }
 });
 

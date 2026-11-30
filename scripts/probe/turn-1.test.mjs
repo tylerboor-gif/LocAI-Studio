@@ -5,14 +5,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TURN_SENTENCES, sentenceOf, turnMetrics, turnVerdict, turnStep } from './probes/turn-lib.mjs';
+import { TURN_SENTENCES, sentenceOf, sentencesOf, waitParts, turnMetrics, turnVerdict, turnStep } from './probes/turn-lib.mjs';
 import { sanitizeResult } from './receipt.mjs';
 import { loadProbeList, KIT_ROOT } from './kit.mjs';
 
 const full = (i) => TURN_SENTENCES[i].parts.join(' ');
 let at = 1_000_000;
-const rec = (prompt, o = {}) => { at += 20_000; return { turnId: `u${at}`, at, sessionId: 's', text: { prompt },
-  stages: { speechEnd: at, firstAudioOut: at + 1800, turnEnd: at + 4000 }, waits: [], outcome: o.outcome ?? { delivery: 'heard' }, route: o.route ?? { tier: 'apple-model', path: 'slow' } }; };
+const rec = (prompt, o = {}) => { at += 20_000; return { turnId: `u${at}`, at, sessionId: 's', text: { prompt, ...(o.response ? { response: o.response } : {}) },
+  stages: o.stages ?? { speechEnd: at, firstAudioOut: at + 1800, turnEnd: at + 4000 }, waits: [], outcome: o.outcome ?? { delivery: 'heard' }, route: o.route ?? { tier: 'apple-model', path: 'slow' } }; };
 const clean = () => TURN_SENTENCES.map((_, i) => rec(`${full(i)}?`));
 
 test('sentenceOf: whole sentences and pieces match, unrelated text does not', () => {
@@ -60,11 +60,86 @@ test('voice-log events give the native counts and the longest result gap', () =>
   assert.equal('closes' in turnMetrics(clean()), false, 'no log read: no native counts');
 });
 
+test("Checkpoint 1's sentence 5: an ack and a cancelled reply on the first part, then one whole heard reply, is not split", () => {
+  const rs = clean();
+  // The first part: an acknowledgment sounded (ackOut), the reply was cancelled before any sound of its own (no firstAudioOut).
+  const part = rec(TURN_SENTENCES[4].parts[0], { outcome: { delivery: 'cancelled' }, stages: { speechEnd: at + 1, ackOut: at + 900 } });
+  part.at = rs[4].at - 1;   // before the whole sentence's record
+  rs.push(part);
+  const m = turnMetrics(rs);
+  assert.deepEqual([m.sentencesSplit, m.sentencesNeverWhole, m.acksOnReopenedTurns, m.repliesCancelledBeforeSound, m.fragmentReplies, m.fragmentRepliesSounded], [0, 0, 1, 1, 1, 0]);
+  assert.equal(m.hostLineOnFragment, 0);
+  assert.notEqual(turnVerdict(m).code, 'SENTENCES_SPLIT', 'what he heard was one answer to the whole sentence');
+  // The same part with a reply that SOUNDED is a split.
+  const heard = clean(); const sounded = rec(TURN_SENTENCES[4].parts[0]); sounded.at = heard[4].at - 1; heard.push(sounded);
+  const h = turnMetrics(heard);
+  assert.deepEqual([h.sentencesSplit, h.fragmentRepliesSounded, h.acksOnReopenedTurns, h.repliesCancelledBeforeSound, h.sentencesNeverWhole], [1, 1, 0, 0, 0]);
+  assert.equal(turnVerdict(h).code, 'SENTENCES_SPLIT');
+  // A sentence answered only in pieces is never whole, and split only when a piece sounded.
+  const only = (stages) => { const r = clean(); r[2] = rec(TURN_SENTENCES[2].parts[0], stages ? { stages } : {}); return turnMetrics(r); };
+  assert.deepEqual([only().sentencesSplit, only().sentencesNeverWhole], [1, 1]);
+  assert.deepEqual([only({ speechEnd: at }).sentencesSplit, only({ speechEnd: at }).sentencesNeverWhole], [0, 1]);
+});
+
+test('two scripted sentences in one record each count as found (sentencesMerged)', () => {
+  const prompt = `${full(4)}. ${full(5)}.`;
+  assert.deepEqual(sentencesOf(prompt), ['s5', 's6']);
+  assert.equal(sentencesOf(`${full(4)}?`), null, 'one sentence is not a merge'); assert.equal(sentencesOf(''), null);
+  assert.equal(sentencesOf(`${full(4)} ${full(5)} and then a great deal of other words that are not either of those two sentences at all but go on and on about something quite different such as the weather in the mountains last winter and the price of bread in the market near the river`), null, 'mostly other words');
+  const rs = [...clean().slice(0, 4), rec(prompt)];
+  const m = turnMetrics(rs);
+  assert.deepEqual([m.sentences, m.sentencesMerged, m.unmatchedRecords, m.sentencesSplit, m.replies, m.repliesPerSentenceMilli], [6, 2, 0, 0, 5, Math.round(5 / 6 * 1000)]);
+  assert.notEqual(turnVerdict(m).code, 'SOME_SENTENCES_NOT_FOUND');
+});
+
+test("her own voice answered as his turn is counted and fails the stage (HER_OWN_VOICE_ANSWERED)", () => {
+  const REPLY = 'A spider has eight legs, four on each side of its body, and all of them are jointed.';
+  const rs = clean(); rs[5] = rec(`${full(5)}?`, { response: REPLY });   // her latest reply
+  const echo = rec('eight legs four on each side of its body and all of them are');
+  const m = turnMetrics([...rs, echo]);
+  assert.deepEqual([m.unmatchedRecords, m.echoTurnsAnswered, m.sentences], [1, 1, 6]);
+  assert.equal(turnVerdict(m).code, 'HER_OWN_VOICE_ANSWERED');
+  // An unmatched turn that is not her words (or comes before any reply of hers) is only unmatched.
+  const other = turnMetrics([...rs, rec('please open the garage door and play some jazz')]);
+  assert.deepEqual([other.unmatchedRecords, other.echoTurnsAnswered], [1, 0]);
+  assert.notEqual(turnVerdict(other).code, 'HER_OWN_VOICE_ANSWERED');
+  const first = rec('eight legs four on each side of its body and all of them are');
+  const later = clean(); later[5] = rec(`${full(5)}?`, { response: REPLY });
+  assert.equal(turnMetrics([first, ...later]).echoTurnsAnswered, 0, 'a reply must come before it');
+});
+
+test("the result gap is measured inside a turn: Checkpoint 1's 42,155 ms between sentences is not counted", () => {
+  const gap = (ev) => turnMetrics(clean(), ev).longestResultGapMs;
+  // A late re-report after a close, then the silence before his next sentence: the late result ends the turn.
+  assert.equal(gap([{ kind: 'result', at: 1000 }, { kind: 'close', at: 1100 }, { kind: 'result', at: 1200 }, { kind: 'late', at: 1250, outcome: 'absorbed' }, { kind: 'result', at: 43_405 }]), 0);
+  assert.equal(gap([{ kind: 'result', at: 1200 }, { kind: 'result', at: 43_405 }]), 42_205, 'without the late event ending the turn, that is the gap Checkpoint 1 read');
+  // Each other event that ends a turn.
+  for (const kind of ['close', 'suppressed', 'boundary', 'segmentStart']) assert.equal(gap([{ kind: 'result', at: 1000 }, { kind, at: 1500 }, { kind: 'result', at: 43_000 }]), 0, kind);
+  // A recognizer that stalls inside a turn still reads long.
+  assert.equal(gap([{ kind: 'result', at: 1000 }, { kind: 'result', at: 1300 }, { kind: 'result', at: 7300 }]), 6000);
+});
+
+test("each sentence's wait in parts from the voice log; the old per-sentence names are gone", () => {
+  const ev = [{ kind: 'result', at: 10_000, turnId: 'a1', chars: 38 }, { kind: 'close', at: 10_900, turnId: 'a1', provisional: true }, { kind: 'settle', at: 12_300, turnId: 'a1' }];
+  const rs = clean();
+  rs[0] = { ...rs[0], at: 12_300, stages: { speechEnd: 10_900, turnStart: 12_300, routeEnd: 12_800, firstAudioOut: 13_400, turnEnd: 15_000 } };
+  assert.deepEqual(waitParts(rs[0], ev), { closeMs: 900, settleMs: 1400, decideMs: 500, soundMs: 600 });
+  const m = turnMetrics(rs.sort((a, b) => a.at - b.at), ev);
+  assert.deepEqual([m.s1CloseMs, m.s1SettleMs, m.s1DecideMs, m.s1SoundMs], [900, 1400, 500, 600]);
+  assert.ok(!('s2CloseMs' in m) && !('s2SoundMs' in m), 'no moment on record: left out');
+  for (const old of ['s1Replies', 's1FirstSoundMs', 's5Replies', 'cancelledBeforeSound']) assert.ok(!(old in m), old);
+  // A close that was not provisional settles at once; without a voice log there are no parts.
+  assert.equal(waitParts(rs[0], [{ kind: 'result', at: 10_000, turnId: 'a1', chars: 3 }, { kind: 'close', at: 12_250, turnId: 'a1' }]).settleMs, 0);
+  assert.deepEqual(waitParts(rs[0], null), {}); assert.ok(!('s1CloseMs' in turnMetrics(rs)));
+  assert.ok(Object.keys(m).length <= 64, String(Object.keys(m).length));
+});
+
 test('each fault has its own verdict code', () => {
   assert.deepEqual(turnVerdict(turnMetrics([])), { status: 'not-run', code: 'NO_SCRIPTED_TURNS_FOUND' });
   assert.equal(turnVerdict(turnMetrics(clean().slice(0, 5))).code, 'SOME_SENTENCES_NOT_FOUND');
   const split = clean(); split[3] = rec(TURN_SENTENCES[3].parts[0]); assert.equal(turnVerdict(turnMetrics(split)).code, 'SENTENCES_SPLIT');
-  const host = [...clean(), rec(TURN_SENTENCES[3].parts[0], { route: { host: 'waiting' } })];
+  // (A5, rule 19: a split now needs a reply to the part that SOUNDED; the fragment that carries the host line here never sounded.)
+  const host = [...clean(), rec(TURN_SENTENCES[3].parts[0], { route: { host: 'waiting' }, stages: { speechEnd: at } })];
   assert.equal(turnVerdict(turnMetrics(host)).code, 'HOST_LINE_ON_FRAGMENT');
   assert.equal(turnVerdict(turnMetrics([...clean(), rec(`${full(1)}?`)])).code, 'MORE_THAN_ONE_REPLY_PER_SENTENCE');
 });

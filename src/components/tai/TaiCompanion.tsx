@@ -32,8 +32,6 @@ import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { MiniConversation, MiniPreview, useFreshPreview, useMiniConversation } from './TaiMiniConversation';
 import { OPEN_MINI_COMPOSER, setMiniConversationOpen } from './deliveryBus';
-import { actionLine } from '../TaiDelivery';
-import { currentExecution, subscribeExecution } from '../../utils/tai/hands/events';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
@@ -179,6 +177,8 @@ export interface TaiCompanionProps {
   /** v6.8.8 U1: one line for what TIA is doing now (host-built from her job board: a Hub job, a job of her own, a lookup).
    *  Shown in the status spot whenever no Hands simulation is running. */
   doing?: ReactNode;
+  /** v6.8.8.4 A5: the browser task's step line ("Reading · step 3"), built by the host, for Mini's glass pill. */
+  browserStep?: string | null;
   /** v6.8.7.1 D4: the live view of TIA's work in LocAI Browser, built by the host (no native imports here). */
   liveView?: ReactNode;
   /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
@@ -240,7 +240,7 @@ export function micStartLine(s: TaiConversationProps['session'] | undefined, hos
   return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
 }
 
-export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -328,9 +328,8 @@ export function TaiCompanion({ dockBadge, hands, doing, liveView, active, stageV
      last change and all the while she speaks; hidden once the conversation is open; pressing it opens the conversation in
      the composer), and it is the top of the composer's own stack: one element placed beside the orb, the pill above the
      composer when both show, so the two move together and never overlap. Nothing is placed from the orb each frame. */
-  const execution = useSyncExternalStore(subscribeExecution, currentExecution, currentExecution);
-  const previewAction: ReactNode = actionLine({ hands: hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state) ? `Simulation · ${hands.state}` : null,
-    doing: typeof doing === 'string' ? doing : null, execution }) ?? (typeof doing === 'string' ? null : doing ?? null);
+  const previewAction: ReactNode = (hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state) ? `Simulation · ${hands.state}` : null)
+    ?? (typeof doing === 'string' && doing ? doing : null) ?? browserStep ?? (typeof doing === 'string' ? null : doing ?? null);
   const preview = useFreshPreview(conversation?.session, previewAction);
   const previewOpen = canWhisper && !convoOpen && !!preview;
   const stackOpen = whisperOpen || previewOpen;

@@ -7,8 +7,8 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 | 0 | Done (paperwork only). [GATE_0](GATE_0.md). Baseline from Ty's run on `main`. |
 | A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`; CI fixes in `6e245872` (sandbox CI green). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
 | B | Built on Linux with tests. [GATE_B](GATE_B.md). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
-| A5 | In progress (session 2). [SESSION_2](SESSION_2.md) |
-| C | Next, after A5. |
+| A5 | Built on Linux with tests. [GATE_A5](GATE_A5.md). Pushed with this commit; CI to read. |
+| C | In progress (session 2), after A5. |
 | D, Z | Not started. |
 
 **Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).
@@ -41,3 +41,6 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 1. The turn trial uses a switch on the command line (`npm run turn:trial -- on`), not a toggle in the app. It is a measurement on your Mac only and is off by default. If you want a toggle, I can add one in .5. (Gate A)
 2. A turn answered by the helper guard does not act on "what's waiting" or "save". If LocAI Voice ever stops answering, those two need a second ask. (Gate A)
 3. Should `CONTINUATION_MS` (1.5 s) change? A short answer within 1.5 s of her reply first sounding joins the turn before it. (Gate A)
+4. Is the reading right that the reply path refuses only the `held-during-playback` unsure mark, not all four (the other three would break promises she makes today)? Memory still skips all four. (Gate A5)
+5. Should the memory check-up score "remembers correctly" in its own session run, without the cap of 5, so one wrong keep cannot fail up to three cases? (Gate A5)
+6. Take adm-zip 0.6.1 now, with a try/catch around `intake.mjs`'s `getData`, and katex 0.19.1 with a visual check of a math message on your Mac? (Gate A5)

@@ -98,4 +98,15 @@ proves({ claim: 'v6882.gate_e' as never, evidence: ['source-static'], id: 'v6882
   for (const m of rules) { assert.doesNotMatch(m[0], /--surface-2|--text-1/, `${m[1].trim()} uses theme tokens`); }
 });
 
+// v6.8.8.4 A5 (Ty: "the glass transcript pill has been removed"): Gate B left the preview as bare text, so it had no material of its own.
+proves({ claim: 'v6882.gate_e' as never, evidence: ['source-static'], id: 'v6884.a5.the_preview_pill_has_its_own_glass', sourceRef: 'src/styles/78-ui-blocks.css .tai-mini-preview' }, () => {
+  const css = readFileSync('src/styles/78-ui-blocks.css', 'utf8');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => m[1]!.trim() === '.tai-mini-preview');   // (a reduced-motion rule is another)
+  assert.ok(rules.length >= 1, 'the pill has a rule of its own');
+  const body = rules.map(m => m[2]).join('\n');
+  assert.match(body, /border:\s*1px solid var\(--ui-glass-border\)/, 'a glass border'); assert.match(body, /(?<!-webkit-)backdrop-filter:\s*var\(--ui-blur\)/, 'the blur');
+  assert.match(body, /background:\s*color-mix\(in srgb, var\(--bg-panel-strong\) 90%, transparent\)/, 'a panel-strong tint'); assert.doesNotMatch(body, /background:\s*transparent/, 'not bare text');
+  assert.match(body, /box-shadow:[^;]*--ui-glass-edge[^;]*--ui-glass-shadow/, 'the glass edge and shadow'); assert.match(body, /border-radius:\s*14px/); assert.match(body, /width:\s*260px/);
+});
+
 finishEvidenceSuite('v6.8.8.2 Gate E UI notes U2–U5: the preview opens the composer conversation, the ideas neuron bus, the hybrid card, theme tokens');

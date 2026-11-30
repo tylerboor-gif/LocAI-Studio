@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { clipOf, wavSamples, lastEightSeconds, keptTalking, closeFor, trialCounts, main, trialDir, KEPT_TALKING_MS } from './turn-trial.mjs';
@@ -95,13 +96,45 @@ test('setupTurnModel: a wrong size is refused, a right size is installed 0600, a
   assert.equal(http.code, 'HTTP_404');
   const down = await setupTurnModel({ root, fetchImpl: async () => { throw new Error('offline'); }, log: () => {} });
   assert.equal(down.code, 'DOWNLOAD_FAILED');
-  const ok = await setupTurnModel({ root, fetchImpl: fakeFetch(2_000_000), log: x => logs.push(x) });
+  // The fake bytes: 2,000,000 zeros. The install path pins their own sha256 (the real pin is checked below).
+  const FAKE = createHash('sha256').update(Buffer.alloc(2_000_000)).digest('hex');
+  const pinned = { ...TURN_MODEL, sha256: FAKE };
+  const ok = await setupTurnModel({ root, fetchImpl: fakeFetch(2_000_000), log: x => logs.push(x), model: pinned });
   assert.deepEqual([ok.ok, ok.code], [true, 'INSTALLED']); assert.match(ok.sha256, /^[0-9a-f]{64}$/);
   assert.equal(statSync(turnModelPath(root)).mode & 0o777, 0o600); assert.equal(statSync(join(root, '.locai', 'models', 'smart-turn')).mode & 0o777, 0o700);
   assert.ok(urls.every(u => u === turnModelUrl()), 'only the pinned URL is asked for');
   const n = urls.length;
-  const again = await setupTurnModel({ root, fetchImpl: fakeFetch(2_000_000), log: () => {} });
-  assert.equal(again.code, 'ALREADY_INSTALLED'); assert.equal(urls.length, n, 'no download when installed');
+  assert.equal(ok.sha256, FAKE);
+  const again = await setupTurnModel({ root, fetchImpl: fakeFetch(2_000_000), log: () => {}, model: pinned });
+  assert.equal(again.code, 'ALREADY_INSTALLED'); assert.equal(urls.length, n, 'no download when installed'); assert.equal(again.sha256, FAKE);
+});
+
+test('TURN_MODEL pins the sha256 of the model Ty installed', () => {
+  assert.equal(TURN_MODEL.sha256, '2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f');
+});
+
+test('setupTurnModel: a download whose sha256 differs from the pin is refused and nothing is installed', async () => {
+  const root = tmp(), logs = [];
+  const other = { ...TURN_MODEL, sha256: createHash('sha256').update('a different file').digest('hex') };
+  const fetchImpl = async () => ({ ok: true, status: 200, arrayBuffer: async () => new Uint8Array(2_000_000).buffer });
+  const r = await setupTurnModel({ root, fetchImpl, log: x => logs.push(x), model: other });
+  assert.deepEqual([r.ok, r.code], [false, 'HASH_MISMATCH']); assert.match(r.sha256, /^[0-9a-f]{64}$/); assert.notEqual(r.sha256, other.sha256);
+  assert.ok(!existsSync(turnModelPath(root)), 'the model file was not installed');
+  assert.deepEqual(readdirSync(join(root, '.locai', 'models', 'smart-turn')), [], 'no staging file left behind');
+  assert.ok(logs.some(l => /nothing was installed/.test(l)), 'the owner is told nothing was installed');
+});
+
+test('setupTurnModel: an installed file whose sha256 differs is reported HASH_MISMATCH and left in place, never downloaded over or deleted', async () => {
+  const root = tmp(), logs = [], urls = [];
+  const dir = join(root, '.locai', 'models', 'smart-turn');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const mine = Buffer.from('the owner\'s own file, not the pinned model');
+  writeFileSync(turnModelPath(root), mine);
+  const r = await setupTurnModel({ root, fetchImpl: async u => { urls.push(u); throw new Error('must not download'); }, log: x => logs.push(x) });
+  assert.deepEqual([r.ok, r.code], [false, 'HASH_MISMATCH']); assert.equal(r.sha256, createHash('sha256').update(mine).digest('hex'));
+  assert.ok(existsSync(turnModelPath(root)), 'left in place'); assert.deepEqual(readFileSync(turnModelPath(root)), mine, 'unchanged');
+  assert.equal(urls.length, 0, 'nothing was downloaded over it');
+  assert.ok(logs.some(l => /left as it is/.test(l)));
 });
 
 // The recorder (TurnTrial.swift): compiled with the Linux or macOS swiftc when there is one; NOT RUN (skipped) without it.

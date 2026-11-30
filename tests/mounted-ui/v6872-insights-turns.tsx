@@ -11,7 +11,7 @@ import { setTelemetryTransportForTests } from '../../src/utils/tai/telemetry/cli
 import { setOwnerSetTransportForTests } from '../../src/utils/tai/insights/ownerSet';
 import { recordModelSaw, useMemoryModelSawForTests } from '../../src/utils/knowing/modelSaw';
 import { saveTaiTranscript } from '../../src/utils/tai/transcriptStore';
-import { newTaiSession, reduceTaiSession } from '../../src/utils/tai/sessionProtocol';
+import { newTaiSession, reduceTaiSession, hybridSeat, setHybridSeat } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, HTMLTextAreaElement: domWindow.HTMLTextAreaElement });
@@ -79,6 +79,8 @@ Object.defineProperty(domWindow, 'confirm', { value: () => { throw new Error('th
 
 await provesAsync({ ...C, id: 'v6872.d7.log_and_summary', sourceRef: 'src/components/insights/InsightsTurns.tsx' }, async () => {
   const { f, calls } = stub(); setTelemetryTransportForTests(f); setOwnerSetTransportForTests(f);
+  // v6.8.8.4 A5: the hybrid's mode label follows the Deep brain setting (pinned to Qwen here; the private cloud's label is in v6884-a5-no-qwen.ts).
+  const seatWas = hybridSeat(); setHybridSeat(() => 'qwen');
   const m = await mount(props());
   try {
     assert.deepEqual(rowIds(m.host), ['t-web', 't-slow', 't-fast'], 'every stored turn, newest first');
@@ -97,7 +99,7 @@ await provesAsync({ ...C, id: 'v6872.d7.log_and_summary', sourceRef: 'src/compon
     assert.ok(lines.some(l => l.getAttribute('data-ins-verdict') === 'Good' && /Qwen with Apple's help/.test(textOf(l))));
     assert.ok(lines.some(l => l.getAttribute('data-ins-verdict') === 'Struggling' && /Qwen on its own/.test(textOf(l))));
     assert.ok(calls.gets.some(u => u.includes('/telemetry/turns')) && calls.gets.some(u => u.includes('/telemetry/summary')), 'read from the local launcher');
-  } finally { await m.done(); }
+  } finally { setHybridSeat(() => seatWas); await m.done(); }
 });
 
 await provesAsync({ ...C, id: 'v6872.d7.reads_only_while_visible', sourceRef: 'src/components/insights/InsightsTurns.tsx' }, async () => {

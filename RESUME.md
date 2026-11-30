@@ -4,12 +4,12 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate:
 
 **Status:**
 - Session 1 done (Gates 0, A, B). Checkpoint 1 was run by Ty on `ca59b344` on 11-30. turn-1 failed SENTENCES_SPLIT (6 of 6 found, 1 split, 7 replies); practice-1 passed (4 of 4). Ty says the TV conversation "went waaaay better" at letting him finish.
-- Session 2 in progress: Gate A5, the Checkpoint 1 corrective. Gate C is not started.
+- Session 2 in progress: Gate A5 (the Checkpoint 1 corrective) built and pushed, CI pending ([GATE_A5](docs/build-contract/v6.8.8.4/GATE_A5.md)). Gate C in progress.
 - Not verified on Ty's Mac beyond Checkpoint 1.
 
 ## Next
 
-1. Gate A5 -> push.
+1. Read A5's CI.
 2. Gate C, as PLAN.md has it -> push.
 3. Stop for Checkpoint 2. Its steps gain two: turn-1 with sentence 6 said over her, and a look at the Mini preview and a transcript export for "Qwen". They go at the top of GATE_C.md.
 4. No builder merges; none dispatches the grid.

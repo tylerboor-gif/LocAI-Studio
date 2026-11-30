@@ -222,7 +222,9 @@ export function judgeHerTurn(text: string, beganAt: number, heard: HeardReply | 
      time); this one arrived after. The one rule, from fields: audio that began inside her playback, with no interruption
      of hers confirmed (the `bargedIn` guard above), is hers whenever its text arrives, whatever its words. Her words in
      front of his are still cut off and his part kept (above). */
-  if (sound.began) return { kind: 'drop', d: { ...base, ...measured }, rule: 'playback-start', clock };
+  // It must also have ended with her (within ECHO_TAIL_WORDS_MS of her end): audio that began in her last moments and runs
+  // on past her end is his own words started as she finished (Ty's u14, tai-mwtcq341; v6882-after-b), whatever they repeat.
+  if (sound.began && audio![1] <= span!.end + ECHO_TAIL_WORDS_MS) return { kind: 'drop', d: { ...base, ...measured }, rule: 'playback-start', clock };
   return null;
 }
 /** v6.8.8 Gate A item 7 (A): the turn is her reply heard back, with the numbers that say so; otherwise null (a trim is not a
@@ -979,7 +981,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // heard as speech over her playback, or audio that starts inside the turn before it (a re-report).
       const before = [...finals.values()].at(-1), unsure: TaiVoiceUnsure | undefined = e.closedWhileVoiced === true ? 'closed-while-voiced'
         // A5: words held over her playback are in doubt until LocAI Voice confirms them as an interruption of hers.
-        : (partialFacts.get(id)?.held ?? 0) > 0 && !heldConfirmed.has(id) ? 'held-during-playback'
+        : (partialFacts.get(id)?.voiceHeld ?? 0) > 0 && !heldConfirmed.has(id) ? 'held-during-playback'
         // (Audio alone is not enough: continuous capture reports cumulative ranges, so a new question also starts inside.)
         : audio && before?.audioEnd != null && audio[0] < before.audioEnd - 50 && repeatsTail(before.text, text) > 0 ? 'overlapping-audio' : undefined;
       if (unsure && timing) timing.unsure = unsure;
@@ -1258,11 +1260,15 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
    *  starts early (nothing is spoken or done on a partial). A complete request: LocAI closes the turn after a short
    *  silence (never longer than Ty's own delays). Anything else waits for LocAI Voice's own close, as before. */
   /** R7: what the short-silence close saw of each turn (counts and times only), for the record of a turn it did not close. */
-  const partialFacts = new Map<string, { partials: number; held: number; text: string; changedAt: number | null }>();
-  function notePartialSeen(id: string, text: string | null, at: number) {
+  /* `held`: partials not shown (LocAI Voice held them over her playback, or this page held them as echo-like);
+     v6.8.8.4 A5 `voiceHeld`: only those LocAI Voice held. The unsure mark reads `voiceHeld`: this page's own echo hold
+     (words that so far match her reply, echoLike) also catches his genuine "Friday morning works", and is not the voice
+     layer saying it was speech over her playback. */
+  const partialFacts = new Map<string, { partials: number; held: number; voiceHeld: number; text: string; changedAt: number | null }>();
+  function notePartialSeen(id: string, text: string | null, at: number, byVoice = false) {
     let f = partialFacts.get(id);
-    if (!f) { f = { partials: 0, held: 0, text: '', changedAt: null }; partialFacts.set(id, f); if (partialFacts.size > 50) partialFacts.delete(partialFacts.keys().next().value!); }
-    if (text == null) { f.held++; return; }
+    if (!f) { f = { partials: 0, held: 0, voiceHeld: 0, text: '', changedAt: null }; partialFacts.set(id, f); if (partialFacts.size > 50) partialFacts.delete(partialFacts.keys().next().value!); }
+    if (text == null) { f.held++; if (byVoice) f.voiceHeld++; return; }
     f.partials++; if (text !== f.text) { f.text = text; f.changedAt = at; }
   }
   /** v6.8.8 Gate A item 7 (A): inside the echo window, are this turn's words so far her reply's words in her order (the
@@ -1392,7 +1398,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         if (!firstWordsAt.has(id)) { firstWordsAt.set(id, at); bounded(firstWordsAt); }   // Gate A item 7 (A): when the turn began
         const pending = finals.get(id);
         if (pending?.cap && !pending.responded && e.held !== true) { pending.heardSince = pending.cut ? herLead(text, pending.cut.reply)?.kept ?? text : text; armHelperGuard(id, pending); }   // still hearing it (A2-6: his part only)
-        if (e.held === true) { notePartialSeen(id, null, at); heldText.set(id, text); if (heldText.size > 50) heldText.delete(heldText.keys().next().value!); break; }
+        if (e.held === true) { notePartialSeen(id, null, at, true); heldText.set(id, text); if (heldText.size > 50) heldText.delete(heldText.keys().next().value!); break; }
         noteOwnerActivity();
         // Gate A item 7 (A): words that so far are her reply heard back are not shown (or started on early) until they stop being.
         if (echoLike(id, text, at)) { notePartialSeen(id, null, at); lastPartialAt.set(id, at); bounded(lastPartialAt); break; }

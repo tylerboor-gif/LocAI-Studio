@@ -41,23 +41,28 @@ proves({ claim: undefined as never, id: 'v6884.a5.audio_that_began_in_her_playba
   assert.equal(isEchoOfReply(GARBLED, R4), false); assert.equal(allWordsHers(GARBLED, R4), false);
   assert.equal(echoOfHerReply(GARBLED, 101_400, r4, 102_000), null, 'the page-clock rule alone does not catch it');
   // Audio began inside her playback (73,020 against her end 73,500), its text 1.4 s after she stopped: hers.
-  const j = judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, 75_000]);
+  const j = judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, 73_800]);
   assert.equal(j?.kind, 'drop'); assert.equal(j!.rule, 'playback-start'); assert.equal(j!.clock, 'voice');
   assert.ok(Object.values(j!.d).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers only');
   assert.equal(j!.d.beganDuringPlayback, true);
   // However late its text arrives.
-  assert.equal(judgeHerTurn(GARBLED, 109_000, r4, 112_000, [73_020, 75_000])?.rule, 'playback-start');
+  assert.equal(judgeHerTurn(GARBLED, 109_000, r4, 112_000, [73_020, 73_800])?.rule, 'playback-start');
   // The clock's error margin: begun within it of her end, still hers.
-  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END + VOICE_CLOCK_ERROR_MS, END + 3000])?.rule, 'playback-start');
+  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END + VOICE_CLOCK_ERROR_MS, END + 500])?.rule, 'playback-start');
+  // It must also END with her (within ECHO_TAIL_WORDS_MS of her end): audio that began in her last moments and runs on is his.
+  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END - 167, END + 2300]), null, 'u14 shape: began 167 ms before her end, ended 2,300 ms after');
+  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, END + 1000]), null, 'began in her playback, ended 1,000 ms after her end: his');
+  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, END + 600])?.rule, 'playback-start', 'at the edge: still hers');
+  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, END + 601]), null);
   // Her playback still running: the same.
   assert.equal(judgeHerTurn(GARBLED, 99_000, heardAt(R4, START, null), 99_500, [60_000, 62_000])?.rule, 'playback-start');
   // A confirmed interruption of hers: his, whatever its words.
-  assert.equal(judgeHerTurn(GARBLED, 101_400, heardAt(R4, START, END, true), 102_000, [73_020, 75_000]), null, 'bargedIn');
+  assert.equal(judgeHerTurn(GARBLED, 101_400, heardAt(R4, START, END, true), 102_000, [73_020, 73_800]), null, 'bargedIn');
   // Audio began after her end plus the margin: his.
   assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END + VOICE_CLOCK_ERROR_MS + 1, END + 3000]), null, 'after her end + margin');
   assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END + 150 + 1, END + 3000]), null);
   // Without her sound or the turn's audio range the rule has nothing to go on.
-  assert.equal(judgeHerTurn(GARBLED, 101_400, { ...r4, sound: undefined }, 102_000, [73_020, 75_000]), null);
+  assert.equal(judgeHerTurn(GARBLED, 101_400, { ...r4, sound: undefined }, 102_000, [73_020, 73_800]), null);
   assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000), null);
   // Her words in front, then his: his part is kept (a trim, not a drop), whether her lead is long or short.
   const LEAD = 'the slow trip to the far storeroom is saved for the rare ones';
@@ -148,7 +153,7 @@ for (const gain of ['raised gain', 'old gain'] as const) {
     records.length = 0;
     // 1.4 s after her last segment: a final whose audio began inside her playback (73,020 < 73,500), her words garbled.
     skew += 1400;
-    hearSound('apple-u8', GARBLED, [73_020, 75_000]);
+    hearSound('apple-u8', GARBLED, [73_020, 73_800]);
     await sleep(120);
     assert.equal(asked.length, 1, 'no second reply: the responder was not asked again');
     assert.equal(replies(c).length, 1, 'no second reply turn');
@@ -158,7 +163,7 @@ for (const gain of ['raised gain', 'old gain'] as const) {
     assert.ok(!JSON.stringify(dropped[0]).includes('ceash'), 'numbers and codes, not words');
     assert.equal(echoDropStats.dropped - dropsBefore, 1);
     // A later result for the same audio is absorbed, not made his turn.
-    push({ type: 'final', turnId: 'apple-u8', text: GARBLED, provisional: false, revision: 1, timing: timing('final'), audioMs: [73_020, 75_000] });
+    push({ type: 'final', turnId: 'apple-u8', text: GARBLED, provisional: false, revision: 1, timing: timing('final'), audioMs: [73_020, 73_800] });
     await sleep(40); assert.equal(asked.length, 1);
     await c.stop();
   });
@@ -205,6 +210,23 @@ await provesAsync({ ...C, id: 'v6884.a5.u11_control_a_sentence_said_over_her_wit
   assert.equal(users(c).at(-1)!.text, SAID);
   await c.stop();
 });
+
+/** His question begun in her last moments and running on past her end (u14's shape): answered, never dropped by sound. */
+async function runsOnPastHerEnd(text: string, audio: [number, number]) {
+  const c = await session();
+  await firstReply(c);
+  records.length = 0;
+  skew += 1400;
+  answers.push('Okay, here is the short version.');
+  hearSound('apple-u8', text, audio);
+  await until(() => asked.length === 2, `answered ${JSON.stringify(records)}`);
+  await sleep(100);
+  assert.equal(asked[1], text); assert.equal(asked.length, 2);
+  assert.equal(records.filter(x => x.kind === 'echo-dropped' || x.kind === 'unsure-not-answered').length, 0, JSON.stringify(records));
+  await c.stop();
+}
+await provesAsync({ ...C, id: 'v6884.a5.u14_shape_began_167_ms_before_her_end_and_ended_2300_ms_after_is_answered', sourceRef: 'appleSpeechAdapter.ts judgeHerTurn playback-start needs audio[1] <= her end + ECHO_TAIL_WORDS_MS' }, () => runsOnPastHerEnd(HIS_QUESTION, [END - 167, END + 2300]));
+await provesAsync({ ...C, id: 'v6884.a5.garbled_words_begun_in_her_playback_and_ended_1000_ms_after_her_end_are_his', sourceRef: 'appleSpeechAdapter.ts judgeHerTurn playback-start (audio end)' }, () => runsOnPastHerEnd(GARBLED, [73_020, END + 1000]));
 
 /** His next question, its audio begun after her playback ended: answered, nothing dropped or withheld. */
 async function nextQuestion(q: string) {

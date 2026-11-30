@@ -116,7 +116,7 @@ import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
 import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiKeepSettings } from './TaiKeepSettings';
-import { TaiDelivery } from './TaiDelivery';
+import { TaiDelivery, actionLine } from './TaiDelivery';
 import { HANDS_LIVE } from './tai/TaiCompanion';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
@@ -138,7 +138,7 @@ import { TaiWorkingMode } from './TaiWorkingMode';
 import { TaiSetupCard } from './TaiSetupCard';
 import { CARD_ACCENT } from '../utils/tai/brainAccent';
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
-import { emitHandsEvent } from '../utils/tai/hands/events';
+import { emitHandsEvent, currentExecution, subscribeExecution } from '../utils/tai/hands/events';
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
 export const DOCK_ROW_MS = 5000;
 import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
@@ -208,6 +208,9 @@ const destinationReady = () => {
 
 export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radialContext = { catalogs: {}, connections: [] }, onTaiImageDraft, embedded, companion }: TaiAppHostProps) {
   const published = useSyncExternalStore(testLabFacts.subscribe, testLabFacts.get, testLabFacts.get);
+  // v6.8.8.4 A5: the browser task's step for Mini's glass pill (read here: TaiCompanion stays inside its containment).
+  const execution = useSyncExternalStore(subscribeExecution, currentExecution, currentExecution);
+  const browserStep = actionLine({ execution });
   const facts = embedded?.facts ?? published;
   const labActive = facts.active;
 
@@ -729,6 +732,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         onOpenCompanion={() => requestTestLabView('tai-companion')}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}
+        browserStep={browserStep}
         {...companion}
         active
         routeKey={`${space ?? ''}:${route ?? ''}`}

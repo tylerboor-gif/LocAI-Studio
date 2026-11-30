@@ -50,7 +50,7 @@ await provesAsync({ ...C, id: 'v688.gatea.setup_card_four_plain_lines_one_jump',
     assert.deepEqual(m.qa('[data-tai-setup-row]').map(r => r.getAttribute('data-tai-setup-row')), ['style', 'working', 'apple-profile', 'tools']);
     assert.match(m.line('style'), /^Casual\. Your choice, set below; it changes how she talks, nothing else\./);
     assert.equal(m.line('working'), 'Auto. It picks for each reply; no reply yet.');
-    assert.match(m.line('apple-profile'), /^No reply yet\. LocAI picks light or tool for each of Apple’s turns; Qwen has none\./);
+    assert.match(m.line('apple-profile'), /^No reply yet\. LocAI picks light or tool for each of Apple’s turns; the deep brain has none\./);
     assert.match(m.line('tools'), /^Set only in Abilities\. LocAI approves every action\./);
     // Nothing to set here: plain text and one jump.
     assert.equal(m.qa('select, input, textarea, details, summary, [role="radio"], [role="switch"], [role="listbox"], [aria-haspopup], [aria-expanded]').length, 0, 'no control beyond plain text');
@@ -69,12 +69,17 @@ await provesAsync({ ...C, id: 'v688.gatea.setup_card_is_live', sourceRef: 'TaiSe
     assert.match(m.line('style'), /^Professional\./, 'a new style shows without remounting');
     await m.render(<TaiSetupCard session={sessionWith(reply('a1', { workingState: 'research', appleProfile: { session: 'profiles', name: 'light', switched: false, guardrails: 'default' } }))} local />);
     assert.equal(m.line('working'), 'Auto chose Review sources for the last reply: the sources you gave her or allowed.');
-    assert.match(m.line('apple-profile'), /^Light for the last turn\. LocAI picks it; Qwen has none\./);
+    assert.match(m.line('apple-profile'), /^Light for the last turn\. LocAI picks it; the deep brain has none\./);
     await m.render(<TaiSetupCard session={sessionWith(reply('a1', { workingState: 'research' }), reply('a2', { workingState: 'inspection', appleProfile: { session: 'profiles', name: 'tool', switched: true, guardrails: 'default' } }))} local />);
     assert.match(m.line('working'), /^Auto chose Inspection for the last reply: what you showed her\./, 'the newest reply, not the first');
     assert.match(m.line('apple-profile'), /^Tool for the last turn\./);
-    await m.render(<TaiSetupCard session={sessionWith(reply('a3', { answeredBy: 'qwen', workingState: 'conversation' }))} local />);
+    await m.render(<TaiSetupCard session={sessionWith(reply('a3', { answeredBy: 'qwen', deepBrain: 'qwen', workingState: 'conversation' } as never))} local />);
     assert.match(m.line('apple-profile'), /^None for the last turn: Qwen answered it\./, 'Qwen has no profile');
+    // v6.8.8.4 A5: the deep seat is named by the brain its record names; no seat recorded, no brain named
+    await m.render(<TaiSetupCard session={sessionWith(reply('a4', { answeredBy: 'qwen', deepBrain: 'pcc', workingState: 'conversation' } as never))} local />);
+    assert.match(m.line('apple-profile'), /^None for the last turn: Private cloud answered it\./);
+    await m.render(<TaiSetupCard session={sessionWith(reply('a5', { answeredBy: 'qwen', workingState: 'conversation' }))} local />);
+    assert.match(m.line('apple-profile'), /^None for the last turn: the deep brain answered it\./); assert.doesNotMatch(m.line('apple-profile'), /Qwen/);
     await act(async () => { saveWorkingMode('planning'); await settle(); });
     assert.equal(m.line('working'), 'Pinned to Planning: planning the steps with you.', 'the pin, with its one focus line');
     await act(async () => { saveWorkingMode('auto'); await settle(); });
