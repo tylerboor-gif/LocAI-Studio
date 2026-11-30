@@ -1,26 +1,28 @@
-# v6.8.8.4 "Turn" in progress, session 2 (NOT RELEASED)
+# v6.8.8.4 "Turn" in progress, session 3 (NOT RELEASED)
 
-Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Never merged by a builder; the milestone grid has not been dispatched. Detailed state: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). Session 2 kickoff, which wins over PLAN: [SESSION_2](docs/build-contract/v6.8.8.4/SESSION_2.md).
+Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Never merged by a builder; the milestone grid has not been dispatched. Detailed state: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). Session 3 kickoff, which wins over PLAN and SESSION_2 where they differ: [SESSION_3](docs/build-contract/v6.8.8.4/SESSION_3.md).
 
 **Status:**
-- Session 1 done: Gates 0, A and B built on Linux with tests. Sandbox CI green on `6e245872`.
-- Checkpoint 1 run by Ty on his Mac, on `ca59b344`, on 11-30:
+- Sessions 1 and 2 done: Gates 0, A, B, A5 and C built on Linux with tests. Sandbox CI green on `9c1c6295` (run 46470632142).
+- Checkpoint 1 (Ty's Mac, `ca59b344`, 11-30): turn-1 failed SENTENCES_SPLIT (6 of 6 found, 1 split); practice-1 passed. Corrective: Gate A5.
+- Checkpoint 2 (Ty's Mac, `cdfcc101`, 11-30):
 
   | Check | Result |
   |---|---|
-  | turn-1 | Fail, SENTENCES_SPLIT: 6 of 6 found, 1 split, 7 replies (before: 5 of 6, 1 split, 8 replies) |
-  | practice-1 | Pass, PRACTICE_PASSES: 4 of 4 |
-  | TV conversation | One long sentence heard whole and answered once |
-  | Smart Turn trial | 13 closes scored; the model would have held 2 of the 6 early closes; stays a trial |
+  | build-0 | Pass, REACHED_THE_GRANT_DIALOG |
+  | Typo job from the one box | Staged and planned for $0.05; both Go buttons say "Go · est $0.24" and read as spending when the first press only opens the sheet |
+  | turn-1, gain raised | Fail: 5 of 6 found, 2 split, first sound 5,473 ms median |
+  | turn-1, gain back | Fail: 5 of 6 found, 1 split, first sound 1,682 ms median |
+  | Dependencies | 2 advisories left; cleared by Ty |
 
-- Session 2 in progress: Gate A5 (the Checkpoint 1 corrective) first, then Gate C, then stop for Checkpoint 2.
-- Not verified on Ty's Mac beyond the Checkpoint 1 results above.
+- Session 3 in progress. Order: Gate A6 (the Checkpoint 2 corrective, in progress) -> push -> Gate D -> Gate D3 -> push -> stop for Checkpoint 3 -> Gate Z.
+- Not verified on Ty's Mac beyond the Checkpoint 2 results above.
 
 **Last closed build:** v6.8.8.3 "Home", closed as a candidate on `claude/adoring-mccarthy-efele7` (one PR to `main` for Ty to merge). Folder: `docs/build-contract/v6.8.8.3/` ([CLOSEOUT](docs/build-contract/v6.8.8.3/CLOSEOUT.md)).
 
 **Last merged build:** v6.8.8.2 "Sleep" at `7ada15d6`.
 
-**Known failing:** only the two Hub tests in `KNOWN_FAILING` (`tests/hub-execution/v6875-gate8.ts`, `tests/hub-execution/v6821-contained-profile.ts`). Gate C is due to rewrite or retire them. Nothing was added to `KNOWN_FAILING` or `HELD_TESTS`.
+**Known failing:** none. `KNOWN_FAILING` is empty (Gate C rewrote or retired its two Hub tests). Nothing was added to `KNOWN_FAILING` or `HELD_TESTS`.
 
 ## History
 

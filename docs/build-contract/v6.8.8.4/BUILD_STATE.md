@@ -1,15 +1,17 @@
 # v6.8.8.4 "Turn" build state
 
-Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `6e245872`; the paperwork commit after it carries [skip ci]. Not released. Never merged by a builder; the milestone grid has not been dispatched.
+Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint 2 ran on `cdfcc101`; sandbox CI green on `9c1c6295`. Not released. Never merged by a builder; the milestone grid has not been dispatched.
 
 | Gate | State |
 |---|---|
 | 0 | Done (paperwork only). [GATE_0](GATE_0.md). Baseline from Ty's run on `main`. |
-| A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`; CI fixes in `6e245872` (sandbox CI green). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
-| B | Built on Linux with tests. [GATE_B](GATE_B.md). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
+| A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`; CI fixes in `6e245872` (sandbox CI green). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 done in session 2. |
+| B | Built on Linux with tests. [GATE_B](GATE_B.md). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 done in session 2. |
 | A5 | Built on Linux with tests. [GATE_A5](GATE_A5.md). Sandbox CI run 46457589445 on 3302e43a green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1 from the lock change; 292 of 292 passed). |
-| C | Built on Linux with tests. [GATE_C](GATE_C.md). Sandbox CI run 46465972452 on ff45ab4d failed on one stale probe-kit test (open-1: talk-1 without talk-turns), fixed under rule 19; run 46470632142 on 9c1c6295 green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1; 385 of 385 passed). Stopped for Checkpoint 2. |
-| D, Z | Not started. |
+| C | Built on Linux with tests. [GATE_C](GATE_C.md). Sandbox CI run 46465972452 on ff45ab4d failed on one stale probe-kit test (open-1: talk-1 without talk-turns), fixed under rule 19; run 46470632142 on 9c1c6295 green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1; 385 of 385 passed). Checkpoint 2 run by Ty on `cdfcc101` (below). |
+| A6 | In progress (session 3). Checkpoint 2 corrective; items in [SESSION_3](SESSION_3.md). |
+| D, D3 | Not started. D3 is the one box showing its crew. |
+| Z | Not started. After Checkpoint 3. |
 
 **Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).
 
@@ -22,9 +24,32 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 | Smart Turn trial | 13 closes scored; he kept talking after 6; the model would have held 2 of those; 1 wrong delay; 47 ms median |
 | Ty | "This convo went waaaay better in terms of allowing me to finish." |
 
-**Session 2:** Gate A5, then Gate C, then stop for Checkpoint 2.
+**Checkpoint 2 results (Ty's Mac, `cdfcc101`, 11-30).** Details in [SESSION_3](SESSION_3.md).
 
-**State: Stopped for Checkpoint 2. Ty's steps are at the top of GATE_C.md.**
+| Check | Result |
+|---|---|
+| build-0 | Pass, REACHED_THE_GRANT_DIALOG. New copy equals the commit (2,617 files); the old folder copy had 2,425 extra files; canary outside refused |
+| The typo job from the one box | Staged from the branch at cdfcc10, base line shown, planned for $0.05, waiting at Go. Both Go buttons say "Go · est $0.24" and nothing says the first press opens the sheet and spends nothing. Ty read Go as spending |
+| turn-1, gain raised | Fail: 5 of 6 found, 2 split with a sounded part reply, median first sound 5,473 ms, 8 quiet-input closes, 19 suppressed turns |
+| turn-1, gain back to his original | Fail: 5 of 6 found, 1 split, 1 sounded part reply, median first sound 1,682 ms, 5 quiet-input closes, 4 suppressed turns |
+| Dependencies | 2 advisories left; cleared by Ty |
+
+**Session 3 order:** Gate A6 -> push -> Gate D -> Gate D3 -> push -> stop for Checkpoint 3 -> Gate Z. [SESSION_3](SESSION_3.md) wins over PLAN.md and SESSION_2.md where they differ.
+
+**State: Session 3 in progress. Gate A6 is being built.**
+
+**Decisions (Ty, 11-30).** All session 1 and 2 questions were answered "default agreed":
+1. Turn trial stays a command-line switch (`npm run turn:trial -- on`); no app toggle in this build. (Gate A)
+2. A helper-guard turn answers but takes no drawer or save action. (Gate A)
+3. `CONTINUATION_MS` stays 1,500 ms. (Gate A)
+4. The reply path refuses only the `held-during-playback` unsure mark; Memory still skips all four. (Gate A5)
+5. The memory check-up scores "remembers correctly" in its own run, without the cap of 5. (Gate A5)
+6. Take adm-zip 0.6.1 (with a try/catch in `intake.mjs`) and katex 0.19.1. (Gate A5)
+7. Add GET `/actions/jobs/<id>/logs` so a red CI run returns the log's tail. (Gate C)
+8. Ticket jobs plan on Start (one press); no separate Plan button. (Gate C)
+9. The checker must be on another provider; an all-one-provider crew is BLOCKED. (Gate C)
+10. The task check waits up to 40 minutes for the CI run, reading every 30 seconds. (Gate C)
+11. Keep the probe-list allowance (`stageAllowances`, DIRTY_TREE only). (Gate C)
 
 **CI:** Sandbox CI run 46325283682 on bb86c843 failed: 9 quick-lane files and `tai-ambient.ts` in the Swift step. Causes and fixes:
   - (a) Production: the one rule's window did not end when her reply finished sounding. Her short question "Which camera?" had his answer joined to his previous turn. Ambient wake-word turns were also joined to each other. Now her finished reply ends the window, and only conversation turns join.
@@ -39,15 +64,4 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 
 **For builders:** to run the barge-in simulator on Linux, download a Swift 6.1 Linux toolchain into `/opt` and point `LOCAI_SWIFTC` at its `swiftc`.
 
-**Questions for Ty:**
-1. The turn trial uses a switch on the command line (`npm run turn:trial -- on`), not a toggle in the app. It is a measurement on your Mac only and is off by default. If you want a toggle, I can add one in .5. (Gate A)
-2. A turn answered by the helper guard does not act on "what's waiting" or "save". If LocAI Voice ever stops answering, those two need a second ask. (Gate A)
-3. Should `CONTINUATION_MS` (1.5 s) change? A short answer within 1.5 s of her reply first sounding joins the turn before it. (Gate A)
-4. Is the reading right that the reply path refuses only the `held-during-playback` unsure mark, not all four (the other three would break promises she makes today)? Memory still skips all four. (Gate A5)
-5. Should the memory check-up score "remembers correctly" in its own session run, without the cap of 5, so one wrong keep cannot fail up to three cases? (Gate A5)
-6. Take adm-zip 0.6.1 now, with a try/catch around `intake.mjs`'s `getData`, and katex 0.19.1 with a visual check of a math message on your Mac? (Gate A5)
-7. A red CI run returns the failing steps' names and the run link, not the log's tail. Add GET `/actions/jobs/<id>/logs` to the publisher's allowlist in .5? (Gate C)
-8. Ticket jobs now plan on Start (one press, estimate first); the separate Plan button is gone. OK? (Gate C)
-9. The checker must be on a different provider from the writer; an all-one-provider crew is BLOCKED. OK, or fall back to the Lead with a warning? (Gate C)
-10. The task check waits up to 40 minutes for the CI run, reading it every 30 seconds. OK? (Gate C)
-11. The probe-list allowance mechanism (`stageAllowances`, DIRTY_TREE only) is new to the kit. Keep it? (Gate C)
+**Questions for Ty:** None open yet for session 3.
