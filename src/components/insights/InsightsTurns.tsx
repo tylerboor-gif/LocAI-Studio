@@ -16,7 +16,7 @@ import { TaiTranscriptSheet } from '../TaiTranscriptHistory';
 import { loadTaiTranscript, type TaiTranscriptRecord } from '../../utils/tai/transcriptStore';
 import { downloadTaiTranscript } from '../../utils/tai/transcriptExport';
 import { ExportButton } from '../ExportButton';
-import { NO_FILTERS, budgetView, filterTurns, firstWords, firstWordsSeconds, givenView, modeLabel, routeLabel, seconds, slowStage, stageSegments, usedWeb, webSources, whoLabel, type ModelFilter, type RouteFilter } from './turnsView';
+import { NO_FILTERS, budgetView, filterTurns, firstWords, firstWordsSeconds, givenView, modeLabel, routeLabel, seconds, slowStage, stageSegments, usedWeb, webSources, whoAggregateLabel, whoLabel, type ModelFilter, type RouteFilter } from './turnsView';
 import type { InsightsTabProps } from './types';
 
 const MODEL_OPTIONS: ReadonlyArray<{ value: ModelFilter; label: string }> = [
@@ -102,7 +102,7 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
         <ReadoutGrid>
           <Readout label="Answered by Apple" value={pct(intel.shareAnsweredByApple)} hint={`${intel.window} turns looked at`} data-turns-share-apple />
           <Readout label="Asked again within 30 seconds" data-turns-reask
-            value={Object.entries(intel.reaskRateByAnswerer).filter(([k]) => k !== 'none').map(([k, v]) => `${whoLabel({ answeredBy: k } as TaiTurnRecord)} ${pct(v.rate)}`).join(' · ') || 'Not measured yet'}
+            value={Object.entries(intel.reaskRateByAnswerer).filter(([k]) => k !== 'none').map(([k, v]) => `${whoAggregateLabel(k)} ${pct(v.rate)}`).join(' · ') || 'Not measured yet'}
             hint="Lower is better: asking again can mean the first answer missed." />
           <Readout label="Qwen time saved" data-turns-saved
             value={saved?.perTurnMs != null ? `About ${seconds(saved.perTurnMs)} per Apple answer` : 'Not measured yet'}

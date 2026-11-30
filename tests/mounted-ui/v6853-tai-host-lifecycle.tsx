@@ -117,7 +117,8 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
     const whisper = q('[data-tai-whisper]')!;
     const escape = (whisper as unknown as Record<string, { onKeyDownCapture?: (e: unknown) => void }>)[Object.keys(whisper).find(k => k.startsWith('__reactProps'))!].onKeyDownCapture!;
     await act(async () => { escape({ key: 'Escape', target: whisper, currentTarget: whisper, preventDefault() {}, stopPropagation() {} }); }); await settle(40);
-    assert.equal(q('[data-tai-whisper]'), null, 'Escape dismissed the Whisper Dock'); assert.ok(q('[data-tai-dock-live]'), 'dismissing never stops the session');
+    // v6.8.8.4 Gate B (5): once the composer closes, the recent transcript's preview may stand in the same stack (`.is-preview`); only the composer dialog must be gone.
+    assert.ok(!q('[data-tai-whisper]:not(.is-preview)'), 'Escape dismissed the Whisper Dock'); assert.ok(q('[data-tai-dock-live]'), 'dismissing never stops the session');
     assert.ok(document.activeElement === q('[data-tai-summon]'), 'focus returned to the orb');
 
     // Gate P sign-off — Move: Restore · Move · Close; the preview sphere refuses hard obstacles, Esc cancels, a valid

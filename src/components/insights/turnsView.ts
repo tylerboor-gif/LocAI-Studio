@@ -18,6 +18,9 @@ export const whoLabel = (r: TaiTurnRecord) => {
   if (!deep && (r.answeredBy === 'qwen' || r.answeredBy === 'apple-then-qwen') && r.mode !== 'qwen-local' && r.mode !== 'qwen-text') return r.answeredBy === 'qwen' ? 'Deep brain (not recorded)' : 'Apple, then the deep brain (not recorded)';
   return WHO_LABEL[r.answeredBy] ?? 'Not recorded';
 };
+/** v6.8.8.4 B3: a count over many turns by who answered (a tile, a chart key), not one record: the deep seat's turns are
+ *  "Deep brain", whoever sat in it on each. */
+export const whoAggregateLabel = (answeredBy: string) => answeredBy === 'qwen' ? 'Deep brain' : answeredBy === 'apple-then-qwen' ? 'Apple then the deep brain' : WHO_LABEL[answeredBy] ?? answeredBy;
 const TIER_LABEL: Record<string, string> = { rules: 'Rules', 'apple-model': "Apple's decision", 'keyword-fallback': 'Keyword fallback' };
 export const WEB_LABEL = 'Looked up on the web';
 
