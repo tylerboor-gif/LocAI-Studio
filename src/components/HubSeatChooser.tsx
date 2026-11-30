@@ -16,6 +16,7 @@ import { resolveRoster, rosterLabel, providerSelectable } from '../utils/rosters
 import type { ProviderConnection } from '../utils/providerConnections';
 import { providerIdForSpeaker } from '../utils/providerNames';
 import { SPEAKER_META, type Speaker } from '../utils/roundtable';
+import { Select } from './ui';
 
 const SPEAKERS = (Object.keys(SPEAKER_META) as Speaker[]).map(id => ({ id, label: SPEAKER_META[id].label }));
 
@@ -42,43 +43,29 @@ export function SeatChooser({ role: r, catalogs, connections, onPatch }: {
     [catalogs, connectionFor],
   );
   const { assumed } = r.model ? rateFor(r.provider, r.model) : { assumed: true };
+  // v6.8.8.4 Gate D3: the shared Select (DESIGN_RULES), not native <select>s. An option that cannot be chosen now stays in
+  // the list, disabled, with its reason (§29/§30: a short list is how a user concludes a provider does not exist, C5.6).
+  const providerOptions = SPEAKERS.map(s => {
+    const sel = providerSelectable(connectionFor(s.id));
+    return { value: s.id, label: `${s.label}${sel.ok ? '' : ' — not connected'}`, hint: sel.ok ? undefined : sel.detail, disabled: !sel.ok && s.id !== r.provider };
+  });
+  /* THE SINGLE ELIGIBILITY SEAM. This picker asks `resolveRoster` rather than re-deriving connection or region rules
+     locally — those rules already disagreed once across five provider vocabularies, and a second copy here would be the sixth. */
+  const roster = roleRoster(r.provider, r.model);
+  const modelOptions = [...(r.model ? [] : [{ value: '', label: 'pick a model', disabled: true }]), ...roster.map(m => ({
+    value: m.id, label: `${rosterLabel(m)}${m.eligible ? '' : ` — ${m.reason === 'region-unavailable' ? 'not in this region' : 'unavailable'}`}`, hint: m.eligible ? undefined : m.detail, disabled: !m.eligible && m.id !== r.model,
+  }))];
+  const providerProblem = providerSelectable(connectionFor(r.provider)), picked = roster.find(m => m.id === r.model);
   return (
     <>
-      <label className="hub-field" title="Which provider answers for this role."><span>Provider</span>
-        <select value={r.provider} onChange={e => { const p = e.target.value as Speaker; onPatch({ provider: p, model: defaultTextModel(p, catalogs[p]), tools: {}, requestedModelConfig: undefined, selectionBasis: 'owner-selection', selectionDetail: 'You changed the provider; its default model filled the seat.' }); }}>
-          {/* v6.4.2 (§29/§30) — a provider with no usable connection is
-              shown DISABLED with its reason, not omitted. A short list is
-              how a user concludes a provider does not exist (C5.6). */}
-          {SPEAKERS.map(s => {
-            const sel = providerSelectable(connectionFor(s.id));
-            return (
-              <option key={s.id} value={s.id} disabled={!sel.ok && s.id !== r.provider} title={sel.detail}>
-                {s.label}{sel.ok ? '' : ' — not connected'}
-              </option>
-            );
-          })}
-        </select>
-        {(() => { const sel = providerSelectable(connectionFor(r.provider)); return sel.ok ? null : <span className="hub-fine">{sel.detail}</span>; })()}
-        </label>
-      <label className="hub-field" title={`The exact model this role spends on, from your live catalog.${assumed ? ' Rate for the estimate is assumed (not in the pricing table).' : ''}`}><span>Model</span>
-        <select value={r.model} onChange={e => onPatch({ model: e.target.value, requestedModelConfig: undefined, selectionBasis: 'owner-selection', selectionDetail: undefined })}>
-          {!r.model && <option value="">pick a model</option>}
-          {/* THE SINGLE ELIGIBILITY SEAM. This picker asks
-              `resolveRoster` rather than re-deriving connection or
-              region rules locally — those rules already disagreed once
-              across five provider vocabularies, and a second copy here
-              would be the sixth. */}
-          {roleRoster(r.provider, r.model).map(m => (
-            <option key={m.id} value={m.id} disabled={!m.eligible && m.id !== r.model} title={m.detail}>
-              {rosterLabel(m)}{m.eligible ? '' : ` — ${m.reason === 'region-unavailable' ? 'not in this region' : 'unavailable'}`}
-            </option>
-          ))}
-        </select>
-        {(() => {
-          const picked = roleRoster(r.provider, r.model).find(m => m.id === r.model);
-          return picked && !picked.eligible ? <span className="hub-fine hub-warn">{picked.detail}</span> : null;
-        })()}
-        </label>
+      <div className="hub-field" title="Which provider answers for this role." data-seat-provider><span>Provider</span>
+        <Select label="Provider" value={r.provider} options={providerOptions} onChange={p => onPatch({ provider: p, model: defaultTextModel(p, catalogs[p] as never), tools: {}, requestedModelConfig: undefined, selectionBasis: 'owner-selection', selectionDetail: 'You changed the provider; its default model filled the seat.' })} />
+        {!providerProblem.ok && <span className="hub-fine">{providerProblem.detail}</span>}
+      </div>
+      <div className="hub-field" title={`The exact model this role spends on, from your live catalog.${assumed ? ' Rate for the estimate is assumed (not in the pricing table).' : ''}`} data-seat-model><span>Model</span>
+        <Select label="Model" width="lg" value={r.model} options={modelOptions} onChange={model => onPatch({ model, requestedModelConfig: undefined, selectionBasis: 'owner-selection', selectionDetail: undefined })} />
+        {picked && !picked.eligible && <span className="hub-fine hub-warn">{picked.detail}</span>}
+      </div>
     </>
   );
 }
