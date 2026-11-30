@@ -30,8 +30,9 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   /** Gate 6a — what the job will use (Standalone, tasks at a time, spending), stated in one line; "change" opens the job settings. */
   defaults?: string;
   onChangeDefaults?: () => void;
-  /** Starts the job; returns a reason when it could not. Gate 9 — with the files attached in the box (held until Go). */
-  onStart: (ask: string, acceptance: string, files: AttachedFile[]) => string | undefined;
+  /** Starts the job; returns a reason when it could not. Gate 9 — with the files attached in the box (held until Go).
+   *  v6.8.8.4 Gate C (C6): `locai` when the "LocAI's code" pill is on: a repository job on LocAI itself. */
+  onStart: (ask: string, acceptance: string, files: AttachedFile[], target?: 'job' | 'locai') => string | undefined;
   onByHand: () => void;
   onCancel?: () => void;
 }) {
@@ -41,7 +42,8 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   /* Gate 9 — attach or drop files; they travel with the job and stay on this Mac until Go. */
   const attached = usePendingFiles();
   const drop = useFileDrop(list => void attached.add(list));
-  const start = () => setProblem(onStart(ask, acceptance, attached.files));
+  const [locai, setLocai] = useState(false);
+  const start = () => setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job'));
   const line = crewLine({ roles: crew.roles });
   return (
     <Surface className={`hub-brief${drop.dragging ? ' is-drop-over' : ''}`} data-brief-box aria-labelledby="hub-brief-title" {...drop.dropProps}>
@@ -52,6 +54,15 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
       <TextArea id="hub-brief-acceptance" width="full" rows={2} data-brief-acceptance placeholder={'The opening hours are easy to find\nThe form says when a message was sent'} value={acceptance} onChange={e => setAcceptance(e.target.value)} />
       <AttachFiles where="box" files={attached.files} problems={attached.problems} onAdd={list => void attached.add(list)} onRemove={attached.remove}
         note="They travel with the job as job files. The Lead sees their names when it plans; their contents stay on this Mac until you press Go." />
+      {/* v6.8.8.4 Gate C (C6): the target pill. On, the ask is a change to LocAI's own code: its copy is the folder's commit,
+          it is checked on your CI Mac, and it ends in a draft pull request you review. */}
+      <div className="ui-pill-row" role="group" aria-label="What the job works on">
+        <button type="button" className={`ui-pill${locai ? ' is-open' : ''}`} aria-pressed={locai} data-brief-target="locai" onClick={() => setLocai(v => !v)}
+          title="A change to LocAI's own code: made from its last commit, checked on your CI Mac, ending in a draft pull request.">
+          <span className="ui-pill-label">LocAI's code</span>
+        </button>
+      </div>
+      {locai && <p className="hub-brief-crew" data-brief-target-line>A change to LocAI's own code, made from its last commit and checked on your CI Mac. You read the sheet before anything is sent or pushed.</p>}
       <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}. You can change the crew when the plan arrives.`}</p>
       {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
       <ButtonRow>

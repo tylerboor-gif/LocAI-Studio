@@ -1,0 +1,104 @@
+// ── scripts/github/gitCopy.mjs (v6.8.8.4 Gate C, C2) — the one way LocAI reads a commit out of Ty's folder ──
+//
+// Cause (attempt 3 of self-build, PLAN.md Gate C): the job's staged copy was Ty's working folder (session.mjs stage →
+// intake.mjs copyRoot), and the publisher compared it with a clean checkout of the commit (publisher.mjs authorization).
+// Any uncommitted edit, untracked or ignored-but-readable file made the two differ, so the grant was refused, and the exact
+// comparison is the only thing keeping such files (for example `.grok/app-env.json`) off a provider. The comparison stays
+// exact; the copy is now made from the commit, through this module, the same way the publisher checks it, so the two agree
+// by construction.
+//
+// Launcher only. Git runs with hooks off, no system or global config, no prompts, and a fixed identity. The scratch clone
+// copies objects (no hard links into Ty's .git) and is removed by the caller.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+export function git(cwd, args, input) {
+  return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'protocol.file.allow=always', ...args], {
+    cwd,
+    input,
+    encoding: 'utf8',
+    timeout: 30000,
+    maxBuffer: 16 * 1024 * 1024,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_AUTHOR_NAME: 'LocAI AI builder',
+      GIT_AUTHOR_EMAIL: 'locai@localhost',
+      GIT_COMMITTER_NAME: 'LocAI AI builder',
+      GIT_COMMITTER_EMAIL: 'locai@localhost'
+    }
+  }).trim();
+}
+
+const OID = /^[a-f0-9]{40}$/;
+
+/** A detached checkout of commit `sha` of the repository at `root`, in a fresh folder under `scratchRoot`. Returns the
+ *  checkout's path; the caller removes `dirname(path)` when done (`dropCheckout`). Throws when git refuses. */
+export function checkoutCommit(scratchRoot, root, sha) {
+  if (typeof sha !== 'string' || !OID.test(sha)) throw new Error('not a commit id');
+  mkdirSync(scratchRoot, { recursive: true, mode: 0o700 });
+  const dir = mkdtempSync(join(scratchRoot, 'job-'));
+  const repo = join(dir, 'repo');
+  try {
+    git(dir, ['clone', '--no-hardlinks', '--no-checkout', '--', realpathSync(root), repo]);
+    git(repo, ['checkout', '--detach', sha]);
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  return repo;
+}
+export const dropCheckout = repo => rmSync(dirname(repo), { recursive: true, force: true });
+
+/** Where Ty's folder is: its HEAD commit and branch (null when detached or not a git folder). Never throws. */
+export function headOf(root) {
+  let sha = null,
+    branch = null;
+  try {
+    const h = git(root, ['rev-parse', 'HEAD']);
+    sha = OID.test(h) ? h : null;
+  } catch {
+    return { sha: null, branch: null };
+  }
+  try {
+    branch = git(root, ['symbolic-ref', '--short', '-q', 'HEAD']) || null;
+  } catch {
+    branch = null;
+  }
+  return { sha, branch };
+}
+
+/** Counts only: what is in Ty's folder that is NOT part of its HEAD commit (and so never in the job's copy): files with
+ *  uncommitted changes (staged or not), untracked files, and ignored files. Null when git cannot say. */
+export function leftOut(root) {
+  try {
+    const out = git(root, ['status', '--porcelain=v1', '--untracked-files=all', '--ignored=matching']);
+    let uncommitted = 0,
+      untracked = 0,
+      ignored = 0;
+    for (const line of out ? out.split('\n') : []) {
+      const x = line.slice(0, 2);
+      if (x === '??') untracked++;
+      else if (x === '!!') ignored++;
+      else if (x.trim()) uncommitted++;
+    }
+    return { uncommitted, untracked, ignored };
+  } catch {
+    return null;
+  }
+}
+
+/** Paths of the commit checked out at `repo` that git records as executable (mode 100755). */
+export function executablePaths(repo) {
+  const out = git(repo, ['ls-files', '-s']);
+  const paths = new Set();
+  for (const line of out ? out.split('\n') : []) {
+    const m = /^100755 [a-f0-9]{40} \d+\t(.+)$/.exec(line);
+    if (m) paths.add(m[1]);
+  }
+  return paths;
+}

@@ -39,7 +39,7 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
 
   const head = (
     <header className="hub-sheet-head">
-      <div><strong>Before this job leaves your Mac</strong><div className="hub-fine">{job.name} · issue #{job.build?.ticket.number}</div></div>
+      <div><strong>Before this job leaves your Mac</strong><div className="hub-fine">{job.name}{job.build?.ticket.number ? ` · issue #${job.build.ticket.number}` : ' · LocAI\'s code, no ticket'}</div></div>
       <button type="button" className="btn btn-ghost hub-sheet-x" onClick={onClose} disabled={busy} aria-label="Close">✕</button>
     </header>
   );

@@ -2,11 +2,20 @@
 import {createHash} from 'node:crypto';
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 export const API_ROOT = `https://api.github.com/repos/${REPOSITORY}`;
+/** v6.8.8.4 Gate C (C1): the publisher's named refusals. 31 sites said one sentence ("Remote issue changed…"); each now
+ *  carries one of these codes, which the page turns into a sentence that says what Ty can do (hubBuild.ts REFUSAL_SENTENCE). */
+export const REFUSAL_REASONS = Object.freeze(['LOCAL_RUN_ACTIVE', 'PUBLISHER_BUSY', 'BASE_COPY_CHANGED', 'STAGED_COPY_NOT_COMMIT', 'ALREADY_GRANTED',
+  'JOB_BRANCH_EXISTS', 'GRANT_EXPIRED', 'RECEIPT_MISMATCH', 'CHECKS_NOT_PASSED', 'NO_RECEIPT', 'GATE_REUSED', 'BRANCH_MOVED', 'CANDIDATE_MOVING',
+  'GITHUB_OBJECT_MISMATCH', 'NOTHING_PUBLISHED', 'CANDIDATE_CHANGED_SINCE_PUSH', 'PR_READBACK_MISMATCH', 'PATH_OUTSIDE_ALLOWED',
+  'DEPENDENCY_PATH_NEEDS_GRANT', 'EXECUTABLE_FILE', 'ORIGIN_NOT_LOCAI', 'OWNER_DECLINED', 'NO_GRANT', 'LANE_NOT_ALLOWED', 'SECRET_IN_CANDIDATE',
+  'CI_NOT_GREEN', 'CI_NOT_FOUND']);
 export class GitHubFault extends Error {
- constructor(code, status=503, retryAt=null, detail=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
+ constructor(code, status=503, retryAt=null, detail=null, reason=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
   // v6.8.8.2 (Ty, 11-25): two probe posts ended as a bare "uncertain". `detail` names what actually happened (GitHub's
   // HTTP status and request id, or the network error's code, or the timeout), so a failed post can be diagnosed. No free text.
-  this.detail=typeof detail==='string'&&detail?detail.slice(0,300):null;if(this.detail)this.message+=` (${this.detail})`; }
+  this.detail=typeof detail==='string'&&detail?detail.slice(0,300):null;if(this.detail)this.message+=` (${this.detail})`;
+  // v6.8.8.4 Gate C (C1): which refusal it was, as a machine code (REFUSAL_REASONS); never appended to the message, never free text.
+  this.reason=typeof reason==='string'&&REFUSAL_REASONS.includes(reason)?reason:null; }
 }
 /** What GitHub answered: its status, status text and request id (GitHub support can trace it). Never its body's text,
  *  which could echo something we sent (the protected rule in tests/provider-wire/github-service.ts). */
@@ -42,8 +51,11 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
  async function request(method,path,{body,fresh=false}={}) {
   if(!['GET','POST','PATCH'].includes(method))throw new GitHubFault('invalid',400);
   const issuePath=/^\/(?:issues(?:\/\d+(?:\/comments)?)?|issues\/comments\/\d+|labels|milestones|pulls(?:\/\d+)?)?(?:\?[a-zA-Z0-9_=&,-]+)?$/.test(path);
-  const gitPath=/^\/git\/(?:blobs|trees|commits(?:\/[a-f0-9]{40})?|refs|refs\/heads\/locai\/issue-\d+-job-[A-Za-z0-9._-]+|ref\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,159})$/.test(path)&&!path.includes('..');
-  if(!issuePath&&!gitPath)throw new GitHubFault('invalid',400);
+  // v6.8.8.4 Gate C (C4): a job with no ticket writes `locai/job-<id>`; the CI lane READS Ty's sandbox CI runs for one exact
+  // commit and that run's jobs (GET only; nothing else under /actions).
+  const gitPath=/^\/git\/(?:blobs|trees|commits(?:\/[a-f0-9]{40})?|refs|refs\/heads\/locai\/(?:issue-\d+-)?job-[A-Za-z0-9._-]+|ref\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,159})$/.test(path)&&!path.includes('..');
+  const actionsPath=method==='GET'&&/^\/actions\/(?:workflows\/sandbox-ci\.yml\/runs\?head_sha=[a-f0-9]{40}|runs\/\d{1,20}\/jobs)$/.test(path);
+  if(!issuePath&&!gitPath&&!actionsPath)throw new GitHubFault('invalid',400);
   if(now()<retryAt)throw new GitHubFault('rate_limit',429,retryAt);
   const token=await credentialStore.read();if(typeof token!=='string'||!token)throw new GitHubFault('not_connected',401);
   const key=createHash('sha256').update(token).digest('hex');if(scope!==key){cache.clear();versions.clear();scope=key;}

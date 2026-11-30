@@ -56,8 +56,10 @@ export async function healDependencyReadiness(jobId:string):Promise<DependencyRe
  return response.body as unknown as DependencyReadiness;
 }
 
-export async function healStageRoot(jobId: string, rootId: string, replace = false): Promise<Record<string, unknown>> {
-  return (await post('stage', { jobId, replace, source: { kind: 'root', rootId } })).body;
+/** v6.8.8.4 Gate C (C2): `repository` — a repository job: the copy is the folder's HEAD commit (never its working files),
+ *  source.json records the commit and branch, and the job is latched so nothing model-written runs on this Mac. */
+export async function healStageRoot(jobId: string, rootId: string, replace = false, repository = false): Promise<Record<string, unknown>> {
+  return (await post('stage', { jobId, replace, ...(repository ? { repository: true } : {}), source: { kind: 'root', rootId } })).body;
 }
 export async function healStageZip(jobId: string, file: { name: string; base64: string }, replace = false): Promise<Record<string, unknown>> {
   return (await post('stage', { jobId, replace, source: { kind: 'zip', name: file.name, base64: file.base64 } })).body;

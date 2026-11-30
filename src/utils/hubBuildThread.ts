@@ -22,7 +22,8 @@ type RemoteLaneEnvironment = 'openai-shell' | 'anthropic-managed';
 export interface BuildTicketRef { id: string; number: number; title: string }
 /** Exactly what the consent sheet shows. */
 export interface BuildSheet {
-  environmentId: RemoteLaneEnvironment;
+  /** v6.8.8.4 Gate C (C4): `ci-mac` — checked on Ty's CI Mac (the default); else a provider sandbox. */
+  environmentId: RemoteLaneEnvironment | 'ci-mac';
   /** The model that does the writing on that provider. */
   writer: { provider: string; model: string };
   pack: { count: number; cap: number; bytes: number; omit: string[]; add: string[] };
@@ -36,7 +37,9 @@ export interface BuildSheet {
   /** The branch the draft pull request will target: the branch the staged copy was made from. */
   target: string;
 }
-export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: boolean; applied: boolean; scripts: string[]; checksPassed: number; checksFailed: number; changed: number; publication: string; sha?: string }
+export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: boolean; applied: boolean; scripts: string[]; checksPassed: number; checksFailed: number; changed: number; publication: string; sha?: string;
+  /** v6.8.8.4 Gate C (C4): Ty's sandbox CI run for this commit (the CI lane): its state, id, link and the steps it did not run. */
+  ci?: { state: string; runId?: number; url?: string; notRun?: string[] | null; failed?: string[] } }
 export type BuildEventKind = 'staged' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
 export interface BuildEvent { at: number; kind: BuildEventKind; text: string; gate?: string; ok?: boolean; url?: string }
 export interface HubBuildRecord {

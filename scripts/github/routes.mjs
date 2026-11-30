@@ -24,6 +24,6 @@ export function createGitHubRoutes({service,credentialStore,now=Date.now,mutatio
    else if(path==='publisher'&&req.method==='POST'&&publisher)value=await publisher.handle(await readGithubBody(req));
    else throw new GitHubFault('invalid',404);
    json(200,{ok:true,value});
-  }catch(e){const remoteCode=typeof e?.code==='string'&&/^(REMOTE_|TRANSFER_|CHECKPOINT_|LOCAL_EXECUTION_)[A-Z_]+$/.test(e.code)?e.code:null;const fault=e instanceof GitHubFault?e:new GitHubFault('offline');json(remoteCode?(/LIMIT/.test(remoteCode)?413:409):fault.status,{ok:false,code:remoteCode??fault.code,error:remoteCode?'Remote operation refused. Preserve the checkpoint and inspect its state; no unverified publication was accepted.':fault.message,retryAt:fault.retryAt,...(e?.measurement?{measurement:e.measurement}:{})});}return true;
+  }catch(e){const remoteCode=typeof e?.code==='string'&&/^(REMOTE_|TRANSFER_|CHECKPOINT_|LOCAL_EXECUTION_)[A-Z_]+$/.test(e.code)?e.code:null;const fault=e instanceof GitHubFault?e:new GitHubFault('offline');json(remoteCode?(/LIMIT/.test(remoteCode)?413:409):fault.status,{ok:false,code:remoteCode??fault.code,error:remoteCode?'Remote operation refused. Preserve the checkpoint and inspect its state; no unverified publication was accepted.':fault.message,retryAt:fault.retryAt,...(!remoteCode&&fault.reason?{reason:fault.reason}:{}),...(e?.measurement?{measurement:e.measurement}:{})});}return true;
  }};
 }

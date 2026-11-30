@@ -360,10 +360,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const goToDecision = () => { setOpenArtifactId(null); setView('job'); window.setTimeout(() => { const el = document.querySelector('[data-decision-card]') as HTMLElement | null; el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); el?.focus?.({ preventScroll: true }); }, 40); };
   /* v6.8.7.5 Gate 4 — the crew picks itself (Squad order and your own cost history); Start creates the job and begins planning. */
   const pickedCrew = useMemo(() => pickCrew({ presets: presets.roles, catalogs: catalogs as never, connections }), [presets.roles, catalogs, connections]);
-  const startFromBrief = (ask: string, acceptance: string, files: import('../utils/hubJobFiles').AttachedFile[] = []) => {
+  const startFromBrief = (ask: string, acceptance: string, files: import('../utils/hubJobFiles').AttachedFile[] = [], target: 'job' | 'locai' = 'job') => {
     if (seed) onSeedConsumed?.();
     const boxDraft = boxDraftId ? jobs.find(j => j.id === boxDraftId) : undefined;
-    const r = commands.start({ ask, acceptance, roles: pickedCrew.roles, ...(files.length ? { files } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
+    // v6.8.8.4 Gate C (C6): "LocAI's code" on: the same start, with the registered root of LocAI itself.
+    const r = commands.start({ ask, acceptance, roles: pickedCrew.roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
     if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
     setBoxDraftId(null); setBoxSettingsOpen(false);
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');

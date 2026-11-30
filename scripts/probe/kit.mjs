@@ -39,6 +39,12 @@ export function probeListProblems(list) {
     if ('freezes' in (d ?? {}) && typeof d.freezes !== 'boolean') p.push(`${id}: freezes must be true or false`);
     if ('setup' in (d ?? {}) && typeof d.setup !== 'boolean') p.push(`${id}: setup must be true or false`);
   }
+  /* v6.8.8.4 Gate C (C3): a stage may declare that a dirty folder is what it measures (build-0). Only DIRTY_TREE can be
+     declared, only for a listed stage, and it is in the probe list whose hash every receipt records. */
+  for (const [stage, allow] of Object.entries(list.stageAllowances ?? {})) {
+    if (!list.stages?.[stage]) p.push(`stageAllowances: unknown stage ${stage}`);
+    if (!Array.isArray(allow) || allow.some(a => a !== 'DIRTY_TREE')) p.push(`stageAllowances.${stage}: only DIRTY_TREE may be allowed`);
+  }
   for (const [stage, ids] of Object.entries(list.stages)) {
     if (!isStage(stage)) p.push(`bad stage name ${stage}`);
     if (!Array.isArray(ids) || !ids.length) p.push(`${stage}: needs at least one probe`);
@@ -55,6 +61,11 @@ export function gitIdentity(root, { exec = defaultExec } = {}) {
   // Untracked files count: they can change what a probe builds. .locai/ is git-ignored, so the outbox never dirties it.
   const status = commit ? git(['status', '--porcelain', '--untracked-files=normal']) : null;
   return { commit: isSha(commit) ? commit : null, tree: isSha(tree) ? tree : null, dirty: status === null ? true : status !== '' };
+}
+/** v6.8.8.4 C3: the folder's status lines, to tell a folder that was dirty before a stage from one the stage dirtied. */
+function gitStatusLines(root, exec) {
+  const r = exec('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: root });
+  return r.status === 0 ? String(r.stdout) : null;
 }
 
 /** Mac facts: macOS version and build, chip, LocAI version. Non-personal by construction. */
@@ -254,12 +265,15 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   if (problem) throw new Error(problem);
   const id = gitIdentity(root, { exec });
   const identity = { ...id, expectedCommit: expectedCommit ?? id.commit };
+  const allowDirty = (list.stageAllowances?.[stage] ?? []).includes('DIRTY_TREE'), statusBefore = allowDirty ? gitStatusLines(root, exec) : null;
   const startedAt = clock().toISOString();
   const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
   const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, ...(out ? { out } : {}) });
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
+  // v6.8.8.4 C3: a declared allowance excuses a folder that was dirty before the stage, never one the stage changed.
+  if (allowDirty && identity.dirty && after.commit === id.commit && statusBefore !== null && gitStatusLines(root, exec) === statusBefore) identity.dirty = false;
   const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true, freezesFor: pid => list.probes[pid]?.freezes === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });

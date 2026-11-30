@@ -12,7 +12,7 @@
 //
 // Separate from the v6.4.3 per-job file workspace (`.locai/job-workspaces`).
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildManifest, manifestFingerprintEntries, diffWorkspace } from './manifest.mjs';
 import { copyRoot, extractZip } from './intake.mjs';
 import { discoverScripts, validateProfile } from './profile.mjs';
@@ -21,7 +21,8 @@ import { loadIndex, refreshIndex, saveIndex, searchIndex } from './repoIndex.mjs
 import { wsDelete, wsEdit, wsList, wsMove, wsRead, wsWrite } from './tools.mjs';
 import { candidateName, exportCandidate, safeZipName } from './exportZip.mjs';
 import { sha256 } from './common.mjs';
-import { remoteLaneOf, dependencyPlan } from './remote-lane.mjs';
+import { remoteLaneOf, dependencyPlan, latchRepositoryJob } from './remote-lane.mjs';
+import { checkoutCommit, dropCheckout, headOf, leftOut } from '../github/gitCopy.mjs';
 export { packView, savePackChoice } from './remote-lane.mjs';
 import { planMap } from './codeMap.mjs';
 /** v6.8.7.5 Gate 7 corrective 2 — the planning map of a job's staged copy (codeMap.mjs planMap). */
@@ -50,7 +51,12 @@ export function codeWorkspace(baseDir, jobId) {
  * Stage a frozen copy. Refuses to restage a workspace that already has
  * changes unless `replace` is explicit (a restage would discard work).
  */
-export function stage(ws, source, { replace = false, readable } = {}) {
+/* v6.8.8.4 Gate C (C2, C4). `repository: true` (a repository job, hubBuild.ts stageBuildCopy): the copy is made from a
+   detached checkout of the folder's HEAD commit (github/gitCopy.mjs, the same checkout the publisher compares it with),
+   never from the working folder; source.json records that commit (`baseSHA`), the branch, and counts of what in the folder
+   is not part of it (`leftOut`). The job is latched before anything else (remote-lane.mjs latchRepositoryJob): nothing
+   model-written runs on this Mac from then on. A folder that is not a git checkout is refused for a repository job. */
+export function stage(ws, source, { replace = false, readable, repository = false } = {}) {
   if (existsSync(ws.manifest) && !replace) {
     const d = diffWorkspace(readJson(ws.manifest), ws.base, ws.repo);
     if (d.totals.files) return { ok: false, error: `This job's workspace already has ${d.totals.files} changed file(s). Restaging would discard them.` };
@@ -59,7 +65,19 @@ export function stage(ws, source, { replace = false, readable } = {}) {
   mkdirSync(ws.dir, { recursive: true });
   let r;
   let identity;
-  if (source.kind === 'root') {
+  if (source.kind === 'root' && repository) {
+    const head = headOf(source.path);
+    if (!head.sha) { rmSync(ws.dir, { recursive: true, force: true }); return { ok: false, error: 'This folder is not a git checkout with a commit, so a repository job cannot be made from it.', code: 'NOT_A_COMMIT' }; }
+    latchRepositoryJob(ws);
+    let checkout = null;
+    try {
+      checkout = checkoutCommit(join(dirname(ws.dir), '.commit-checkouts'), source.path, head.sha);
+      r = copyRoot(checkout, ws.base, { readable });
+    } catch {
+      r = { ok: false, error: 'LocAI could not read the commit out of this folder.', code: 'STAGE_FAILED' };
+    } finally { if (checkout) dropCheckout(checkout); }
+    identity = { kind: 'root', rootId: source.rootId, label: source.label, copyOf: 'commit', baseSHA: head.sha, branch: head.branch, leftOut: leftOut(source.path) };
+  } else if (source.kind === 'root') {
     r = copyRoot(source.path, ws.base, { readable });
     identity = { kind: 'root', rootId: source.rootId, label: source.label };
   } else if (source.kind === 'zip') {

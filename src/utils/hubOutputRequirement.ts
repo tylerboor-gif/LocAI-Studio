@@ -14,7 +14,8 @@ export function taskOutputRequirement(job:HubJob,role:HubRole,task:HubTask):Outp
  if(!role.canWrite||!(task.artifactExpectation||task.expectedArtifact?.kind==='file'||taskNeedsExecution(job,task)))return;
  const key=registryKeyFor(role.provider),native=hubModelContract(key,role.model).limits.maxOutput;
  const execution=taskNeedsExecution(job,task);
- const intended=execution?executionAllowance(hubExecutionContract(job,role,task).config?.allowance).maxAgentTokens:resolveHubRequest(key,role.model,role.requestedModelConfig).production.maxTokens??native;
+ // v6.8.8.4 Gate C (C7): the writer's minimum follows the task's class (a code edit is medium; a generation may use the model's whole allowance), not the model's whole allowance.
+ const intended=execution?executionAllowance(hubExecutionContract(job,role,task).config?.allowance).maxAgentTokens:resolveHubRequest(key,role.model,role.requestedModelConfig,undefined,{taskClass:job.codeJob?'code-edit':'generation'}).production.maxTokens??native;
  if(intended==null||!Number.isFinite(intended)||intended<1)return;
  return {minimumTokens:Math.min(intended,native??Infinity),channel:execution?'execution':'response',basis:execution?'Approved execution token allowance, capped by the exact model limit':'Selected model resolved response allowance before wallet shaping'};
 }

@@ -240,7 +240,18 @@ export interface HubRequestResolution {
  * request by hand. Unknown or unsupported fields are DROPPED with a reason, so a
  * receipt can never claim a parameter was used that was not sent.
  */
-export function resolveHubRequest(provider: Provider, model: string, requested: HubRequestedConfig | undefined, allowance?: {remainingUsd:number;inputTokenUpperBound:number}): HubRequestResolution {
+/* v6.8.8.4 Gate C (C7). Cause: every Hub call reserved money for the model's whole output allowance (65,536 tokens on many
+   models), so a planning call or a two-line review reserved what a whole code generation would, and jobs stopped on their
+   limit before writing anything. The output allowance now follows the task's class; a task that declares its own need
+   (`requiredOutputTokens`, the plan's outputRequirement) gets that instead. Hard Stop stays exact (the wallet still caps it). */
+export type HubTaskClass = 'planning' | 'check-script' | 'review' | 'code-edit' | 'generation';
+export const OUTPUT_CAP_BY_CLASS: Readonly<Record<HubTaskClass, number>> = Object.freeze({ planning: 16_384, 'check-script': 8_192, review: 8_192, 'code-edit': 32_768, generation: Number.POSITIVE_INFINITY });
+/** The output tokens a call of this class may reserve: the class's cap, or the task's own declared need, never above the model's. */
+export function classOutputCap(taskClass: HubTaskClass | undefined, requiredOutputTokens?: number): number {
+  if (requiredOutputTokens != null && Number.isFinite(requiredOutputTokens) && requiredOutputTokens > 0) return Math.ceil(requiredOutputTokens);
+  return taskClass ? OUTPUT_CAP_BY_CLASS[taskClass] : Number.POSITIVE_INFINITY;
+}
+export function resolveHubRequest(provider: Provider, model: string, requested: HubRequestedConfig | undefined, allowance?: {remainingUsd:number;inputTokenUpperBound:number}, shape?: { taskClass?: HubTaskClass; requiredOutputTokens?: number }): HubRequestResolution {
   const c = hubModelContract(provider, model);
   const req = requested ?? {};
   const admitted: HubRequestedConfig = {};
@@ -283,6 +294,8 @@ export function resolveHubRequest(provider: Provider, model: string, requested: 
     else dropped.push({ field: 'speed', value: req.speed, reason: f && f.status !== 'priced' ? `Fast Mode is ${f.status} for this model: ${f.reason}` : f && !f.request ? 'Fast Mode is priced for this model but LocAI\'s Hub transport has no request shape for it.' : 'No exact contract prices Fast Mode for this model.' });
   }
   let maxTokens:number|undefined;
+  const cap=classOutputCap(shape?.taskClass,shape?.requiredOutputTokens);
+  if(Number.isFinite(cap)) maxTokens=Math.min(cap,c.limits.maxOutput??Infinity);
   if(allowance && Number.isFinite(allowance.remainingUsd)) {
     const exact=canonicalTextRates(provider,model,allowance.inputTokenUpperBound,{fast:admitted.speed==='fast'});
     if(exact && exact.rates.output>0) {
@@ -291,7 +304,7 @@ export function resolveHubRequest(provider: Provider, model: string, requested: 
       const headroom=allowance.remainingUsd-allowance.inputTokenUpperBound*inputRate/1e6;
       const derived=Math.floor(Math.max(0,headroom)*1e6/rates.output);
       const native=c.limits.maxOutput;
-      maxTokens=Math.min(derived,native??Infinity);
+      maxTokens=Math.min(derived,native??Infinity,cap);
     }
   }
   const production=resolveProductionRequest(provider,model,maxTokens===undefined?admitted:{...admitted,maxTokens},'hub');
