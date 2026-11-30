@@ -1,24 +1,31 @@
-# v6.8.8.4 "Turn" session 2: Gate A5 then Gate C (NOT RELEASED)
+# v6.8.8.4 "Turn" session 2 done: Gate A5 and Gate C built, stopped for Checkpoint 2 (NOT RELEASED)
 
 Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). Session 2 kickoff, which wins over PLAN: [SESSION_2](docs/build-contract/v6.8.8.4/SESSION_2.md). State: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md).
 
 **Status:**
-- Session 1 done (Gates 0, A, B). Checkpoint 1 was run by Ty on `ca59b344` on 11-30. turn-1 failed SENTENCES_SPLIT (6 of 6 found, 1 split, 7 replies); practice-1 passed (4 of 4). Ty says the TV conversation "went waaaay better" at letting him finish.
-- Session 2 in progress: Gate A5 (the Checkpoint 1 corrective) built and pushed, CI pending ([GATE_A5](docs/build-contract/v6.8.8.4/GATE_A5.md)). Gate C in progress.
-- Not verified on Ty's Mac beyond Checkpoint 1.
+- Gate A5 built; sandbox CI run 46457589445 on `3302e43a` green ([GATE_A5](docs/build-contract/v6.8.8.4/GATE_A5.md)).
+- Gate C built on Linux with tests; CI to read ([GATE_C](docs/build-contract/v6.8.8.4/GATE_C.md)).
+- Not verified on Ty's Mac or the CI VM beyond Checkpoint 1.
 
 ## Next
 
-1. Read A5's CI.
-2. Gate C, as PLAN.md has it -> push.
-3. Stop for Checkpoint 2. Its steps gain two: turn-1 with sentence 6 said over her, and a look at the Mini preview and a transcript export for "Qwen". They go at the top of GATE_C.md.
-4. No builder merges; none dispatches the grid.
+1. Ty runs Checkpoint 2. The steps are at the top of GATE_C.md.
+2. Session 3 fixes what it names, then Gate D, then stops for Checkpoint 3.
+3. No builder merges or dispatches the grid.
 
 ## Questions for Ty
 
-1. The turn trial uses a switch on the command line (`npm run turn:trial -- on`), not a toggle in the app. It is a measurement on your Mac only and is off by default. If you want a toggle, I can add one in .5. (Gate A)
-2. A turn answered by the helper guard does not act on "what's waiting" or "save". If LocAI Voice ever stops answering, those two need a second ask. (Gate A)
-3. Should `CONTINUATION_MS` (1.5 s) change? A short answer within 1.5 s of her reply first sounding joins the turn before it. (Gate A)
+1. The turn trial uses a command-line switch, not an app toggle. Add a toggle in .5? [Gate A]
+2. A turn answered by the helper guard does not act on "what's waiting" or "save"; those need a second ask if LocAI Voice stops answering. [Gate A]
+3. Should `CONTINUATION_MS` (1.5 s) change? [Gate A]
+4. Should the reply path refuse only the `held-during-playback` unsure mark, not all four? [Gate A5]
+5. Score the memory check-up's "remembers correctly" in its own run, without the cap of 5? [Gate A5]
+6. Take adm-zip 0.6.1 (with a try/catch in `intake.mjs`) and katex 0.19.1 now? [Gate A5]
+7. Add GET `/actions/jobs/<id>/logs` so a red CI run returns the log's tail? [Gate C]
+8. Ticket jobs plan on Start (one press); the separate Plan button is gone. OK? [Gate C]
+9. The checker must be on another provider; an all-one-provider crew is BLOCKED. OK, or fall back to the Lead? [Gate C]
+10. The task check waits up to 40 minutes for the CI run, reading every 30 seconds. OK? [Gate C]
+11. Keep the probe-list allowance (`stageAllowances`, DIRTY_TREE only), new to the kit? [Gate C]
 
 ## Continue here
 

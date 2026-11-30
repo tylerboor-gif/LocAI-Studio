@@ -114,7 +114,7 @@ The chain: a statement, her own words heard back or a one-letter turn arrives af
 
 ## Tests
 
-All touched files pass on Linux (the builder confirms the final list). Full dispositions are in `docs/TEST_DISPOSITION.md`.
+All touched files pass on Linux. Full dispositions are in `docs/TEST_DISPOSITION.md`.
 
 **New files.**
 - `tests/live-session/v6884-a5-echo.ts`: 9 cases. On `f385ed94` the pure playback-start case failed (actual undefined, expected `'drop'`), both u8 sessions failed ("the responder was not asked again", 2 !== 1) and u11 failed (2 !== 1).
@@ -129,6 +129,10 @@ All touched files pass on Linux (the builder confirms the final list). Full disp
 - `scripts/tai-store/feels-fast.test.mjs`: 14 pass. The new columns test failed before.
 - `scripts/turn-trial.test.mjs`: 11 pass, 1 skipped (the Swift recorder needs `swiftc`).
 - `scripts/probe/turn-1.test.mjs`: 13 pass.
+
+## CI
+
+Sandbox CI run 46457589445 on 3302e43a: success. Receipt VALID: 7 pass, 0 fail, 2 not run. Typecheck, build, native build, browser-sim (32 of 32), Swift tests (15 of 15) and design lint passed. Not run: evals-package-build (NEEDS_FULL_XCODE; it runs in Ty's check-up probe) and the quick lane's verdict, ESCALATED (code E1, one escalation, expected from the lock change): 292 files, 292 passed, 0 failed, 7 deferred. https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46457589445
 
 ## Questions for Ty
 

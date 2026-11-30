@@ -7,8 +7,8 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 | 0 | Done (paperwork only). [GATE_0](GATE_0.md). Baseline from Ty's run on `main`. |
 | A | Built on Linux with tests. [GATE_A](GATE_A.md). A1 pushed alone as `a0f19c28` (sandbox CI run 46319086053 passed). A2 to A4 are in `bb86c843`; CI fixes in `6e245872` (sandbox CI green). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
 | B | Built on Linux with tests. [GATE_B](GATE_B.md). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 in session 2. |
-| A5 | Built on Linux with tests. [GATE_A5](GATE_A5.md). Pushed with this commit; CI to read. |
-| C | In progress (session 2), after A5. |
+| A5 | Built on Linux with tests. [GATE_A5](GATE_A5.md). Sandbox CI run 46457589445 on 3302e43a green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1 from the lock change; 292 of 292 passed). |
+| C | Built on Linux with tests. [GATE_C](GATE_C.md). Stopped for Checkpoint 2. |
 | D, Z | Not started. |
 
 **Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).
@@ -23,6 +23,8 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 | Ty | "This convo went waaaay better in terms of allowing me to finish." |
 
 **Session 2:** Gate A5, then Gate C, then stop for Checkpoint 2.
+
+**State: Stopped for Checkpoint 2. Ty's steps are at the top of GATE_C.md.**
 
 **CI:** Sandbox CI run 46325283682 on bb86c843 failed: 9 quick-lane files and `tai-ambient.ts` in the Swift step. Causes and fixes:
   - (a) Production: the one rule's window did not end when her reply finished sounding. Her short question "Which camera?" had his answer joined to his previous turn. Ambient wake-word turns were also joined to each other. Now her finished reply ends the window, and only conversation turns join.
@@ -44,3 +46,8 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Code tip `
 4. Is the reading right that the reply path refuses only the `held-during-playback` unsure mark, not all four (the other three would break promises she makes today)? Memory still skips all four. (Gate A5)
 5. Should the memory check-up score "remembers correctly" in its own session run, without the cap of 5, so one wrong keep cannot fail up to three cases? (Gate A5)
 6. Take adm-zip 0.6.1 now, with a try/catch around `intake.mjs`'s `getData`, and katex 0.19.1 with a visual check of a math message on your Mac? (Gate A5)
+7. A red CI run returns the failing steps' names and the run link, not the log's tail. Add GET `/actions/jobs/<id>/logs` to the publisher's allowlist in .5? (Gate C)
+8. Ticket jobs now plan on Start (one press, estimate first); the separate Plan button is gone. OK? (Gate C)
+9. The checker must be on a different provider from the writer; an all-one-provider crew is BLOCKED. OK, or fall back to the Lead with a warning? (Gate C)
+10. The task check waits up to 40 minutes for the CI run, reading it every 30 seconds. OK? (Gate C)
+11. The probe-list allowance mechanism (`stageAllowances`, DIRTY_TREE only) is new to the kit. Keep it? (Gate C)
