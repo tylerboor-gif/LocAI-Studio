@@ -135,7 +135,7 @@ Full dispositions are in `docs/TEST_DISPOSITION.md` ("v6.8.8.4 Gate D").
   - Typecheck (`tsc -b`) and, from it, the production build: `src/utils/modelIntegration.ts` line 143, `arg` possibly undefined. The builder's pre-push typecheck was `tsc --noEmit -p .`, which does not catch it; fixed in `acb4ac1d` and the pre-push check is now `npx tsc -b` (RESUME).
   - Quick lane (FAIL, E1, base 9c1c6295): two tests pinned to replaced code, rewritten under rule 19 (TEST_DISPOSITION): `tests/mounted-ui/tai-companion.tsx` (the Mini conversation may import the shared UI blocks, already asserted a pure view, for Show less) and `tests/planner-routing/decisioning-provenance.tsx` (Team's model field is the shared Select).
   - Swift-only tests, the native build, browser-sim and design lint passed.
-- The re-run: pending.
+- Sandbox CI run 46528411204 on `1d2655e6`: success. Receipt VALID: 7 pass, 0 fail, 1 not run (the quick lane's verdict, ESCALATED, code E1, three escalations; base 9c1c6295), 1 not applicable (`evals-package-build`, NEEDS_FULL_XCODE). Quick lane: 430 files, 430 passed, 0 failed, 13 deferred. Swift-only tests 16 of 16; browser-sim 32 of 32; typecheck, build, native build and design lint passed. https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46528411204
 
 ## Questions for Ty
 

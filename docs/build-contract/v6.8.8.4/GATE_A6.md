@@ -129,7 +129,7 @@ Full dispositions are in `docs/TEST_DISPOSITION.md` (v6.8.8.4 Gate A6). Native s
 
 ## CI
 
-pending (the gate's push)
+Gate A6 was pushed with Gates D and D3 and checked in the same runs. Run 46523424712 on `2167ac19` failed (a strict-build type error in Gate D's code and two tests pinned to replaced code, one of them A6's Mini import pin; see GATE_D.md). Sandbox CI run 46528411204 on `1d2655e6`: success. Receipt VALID: 7 pass, 0 fail, 1 not run (the quick lane's verdict, ESCALATED, code E1, three escalations; base 9c1c6295), 1 not applicable (`evals-package-build`, NEEDS_FULL_XCODE). Quick lane: 430 files, 430 passed, 0 failed, 13 deferred. Swift-only tests 16 of 16; browser-sim 32 of 32; typecheck, build, native build and design lint passed. https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/46528411204
 
 ## Questions for Ty
 

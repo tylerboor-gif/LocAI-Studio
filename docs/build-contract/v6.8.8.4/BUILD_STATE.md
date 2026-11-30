@@ -9,9 +9,9 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 | B | Built on Linux with tests. [GATE_B](GATE_B.md). Checkpoint 1 run: turn-1 failed SENTENCES_SPLIT (1 split; 6 of 6 found), practice-1 passed; corrective A5 done in session 2. |
 | A5 | Built on Linux with tests. [GATE_A5](GATE_A5.md). Sandbox CI run 46457589445 on 3302e43a green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1 from the lock change; 292 of 292 passed). |
 | C | Built on Linux with tests. [GATE_C](GATE_C.md). Sandbox CI run 46465972452 on ff45ab4d failed on one stale probe-kit test (open-1: talk-1 without talk-turns), fixed under rule 19; run 46470632142 on 9c1c6295 green (7 pass, 0 fail, 2 not run: NEEDS_FULL_XCODE and the quick lane's ESCALATED E1; 385 of 385 passed). Checkpoint 2 run by Ty on `cdfcc101` (below). |
-| A6 | Built on Linux with tests. [GATE_A6](GATE_A6.md). Checkpoint 2 corrective: one native rule for "whose audio", Qwen fact, probe host lines, Mini "Show less", not-applicable, adm-zip/katex, CI log tail. Native simulator 16 of 16. CI pending (the gate's push). |
-| D | Built on Linux with tests. [GATE_D](GATE_D.md). `integrationGaps`, the 44-model grandfather file, "Integrate with the Hub", the base line's own heading, the Go label. CI pending (the gate's push). |
-| D3 | Built on Linux with tests. [GATE_D](GATE_D.md). The one box shows its crew on the shared chooser. CI pending (the gate's push). |
+| A6 | Built on Linux with tests. [GATE_A6](GATE_A6.md). Checkpoint 2 corrective: one native rule for "whose audio", Qwen fact, probe host lines, Mini "Show less", not-applicable, adm-zip/katex, CI log tail. Native simulator 16 of 16. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
+| D | Built on Linux with tests. [GATE_D](GATE_D.md). `integrationGaps`, the 44-model grandfather file, "Integrate with the Hub", the base line's own heading, the Go label. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
+| D3 | Built on Linux with tests. [GATE_D](GATE_D.md). The one box shows its crew on the shared chooser. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
 | Z | Not started. After Checkpoint 3. |
 
 **Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).
@@ -37,7 +37,7 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 
 **Session 3 order:** Gate A6 -> push -> Gate D -> Gate D3 -> push -> stop for Checkpoint 3 -> Gate Z. [SESSION_3](SESSION_3.md) wins over PLAN.md and SESSION_2.md where they differ.
 
-**State: Gates A6, D and D3 built on Linux with tests; Checkpoint 3 not run (Ty's steps are at the top of [GATE_D](GATE_D.md)); CI pending on the push. Gate Z waits for Checkpoint 3.**
+**State: Gates A6, D and D3 built on Linux with tests; Checkpoint 3 not run (Ty's steps are at the top of [GATE_D](GATE_D.md)); Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). Gate Z waits for Checkpoint 3.**
 
 **Decisions (Ty, 11-30).** All session 1 and 2 questions were answered "default agreed":
 1. Turn trial stays a command-line switch (`npm run turn:trial -- on`); no app toggle in this build. (Gate A)

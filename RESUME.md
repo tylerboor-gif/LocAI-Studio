@@ -4,7 +4,7 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate:
 
 **Status:**
 - Gates 0, A, B, A5 and C done earlier. Sandbox CI green on `9c1c6295`.
-- Session 3: Gates A6 ([GATE_A6](docs/build-contract/v6.8.8.4/GATE_A6.md)), D and D3 ([GATE_D](docs/build-contract/v6.8.8.4/GATE_D.md)) built on Linux with tests. CI pending on the gate's push.
+- Session 3: Gates A6 ([GATE_A6](docs/build-contract/v6.8.8.4/GATE_A6.md)), D and D3 ([GATE_D](docs/build-contract/v6.8.8.4/GATE_D.md)) built on Linux with tests. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable).
 - Stopped for Checkpoint 3. Not verified on Ty's Mac beyond the Checkpoint 2 results.
 
 ## Next
