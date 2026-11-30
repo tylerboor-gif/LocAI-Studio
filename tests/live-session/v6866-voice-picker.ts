@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
-import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { createAppleSpeechAdapter, launcherSpeechBridge, CONTINUATION_MS } from '../../src/utils/tai/appleSpeechAdapter';
 
 const realFetch = globalThis.fetch;
 const services = createLocalServices({ selfRoot: process.cwd(), envValue: (k: string) => ({ LOCAI_TAI_SPEECH_FIXTURE: '1' } as Record<string, string>)[k] });
@@ -64,6 +64,9 @@ await provesAsync({ claim: ['v6866.voice_picker'], id: 'v6866.picker.hears_next_
   for (let i = 0; i < 2; i++) { const d = createAppleSpeechAdapter({ bridge }); await d.voices(); d.dispose(); }
   assert.equal(services.tai!.status().subscribed, true, 'the live session is still subscribed');
   const before = controller.getSnapshot().turns.filter((t) => t.role === 'user').length;
+  // v6.8.8.4 A3: words that begin while her reply has sounded < CONTINUATION_MS join that turn, so let her first reply
+  // be audible past the window: the next sentence is then a turn of its own (proves hearing, not a join).
+  await new Promise((r) => setTimeout(r, CONTINUATION_MS + 300));
   await simulate('and what about my projects');
   await until(() => controller.getSnapshot().turns.filter((t) => t.role === 'user').length > before, 'TAI heard another spoken turn without restarting');
   await controller.stop();
