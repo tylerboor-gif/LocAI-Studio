@@ -269,6 +269,26 @@ await provesAsync({ ...C, id: 'v6884.a.g3port_words_heard_over_her_reply_join_th
   await c.stop();
 });
 
+await provesAsync({ ...C, id: 'v6884.a6.words_held_as_her_audio_are_not_kept_and_never_join_the_answered_turn', sourceRef: 'appleSpeechAdapter.ts partial held+from (not heldText.set), echoSuppressed her-sound/her-words/her-audio-again → heldText.delete; a later playback-turn verdict for the id joins nothing' }, async () => {
+  for (const rule of ['her-sound', 'her-words', 'her-audio-again'] as const) {
+    const c = await session();
+    push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
+    push(finalEv('apple-u1', FRAG1));
+    await until(() => replies(c)[0]?.delivery === 'playing', 'her reply is audible');
+    skew += 800;
+    // LocAI Voice judged this audio hers: held with its rule, then dropped with it. Even a stale playback-turn verdict for the same id then has nothing to join.
+    push({ type: 'partial', turnId: 'apple-u2', text: 'we could move', held: true, from: rule });
+    push({ type: 'partial', turnId: 'apple-u2', text: 'we could move the weekly meeting', held: true, from: rule });
+    push({ type: 'echoSuppressed', turnId: 'apple-u2', reason: rule });
+    push({ type: 'echoSuppressed', turnId: 'apple-u2', reason: 'playback-turn-without-confirmed-interruption' });
+    await sleep(250);
+    assert.deepEqual(asked, [FRAG1], `${rule}: not answered again`);
+    assert.equal(users(c).length, 1); assert.equal(users(c)[0].text, FRAG1, `${rule}: nothing joined`);
+    assert.equal(joinedRecords().length, 0, JSON.stringify(records));
+    await c.stop();
+  }
+});
+
 await provesAsync({ ...C, id: 'v6884.a.g3port_her_opening_words_heard_back_are_never_joined', sourceRef: 'appleSpeechAdapter.ts joinToAnswered: judgeHer drop → not joined (ported from v6883.g3 her_opening_words_heard_back_are_still_dropped)' }, async () => {
   const c = await session();
   push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });

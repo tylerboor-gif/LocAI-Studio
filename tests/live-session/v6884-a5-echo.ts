@@ -5,8 +5,11 @@
 // (audioMs start 73,020 on the mic clock), 45 characters of her own words garbled so that no word rule matches. It became apple-u8
 // and was answered twice. Separately apple-u11: a one-character final whose partials were held (partial `held: true`), no bargeIn;
 // it was answered.
-//   playback-start  audio that began inside her playback (± VOICE_CLOCK_ERROR_MS), no interruption of hers confirmed: hers, whatever
-//                   its words, however late its text arrives. Her words in front of his are cut off, his part kept.
+//   playback-start  (A5) audio that began inside her playback, no interruption of hers confirmed: hers, whatever its words.
+//                   v6.8.8.4 A6 (rule 19): that DROP moved into LocAI Voice (BargeIn.swift fromHer, on the recognizer's audio clock;
+//                   tests/live-session/v6884-a6-native.ts). The page judge no longer drops by sound; it trims her lead of a turn (label
+//                   `playback-start` kept for that trim) and obeys LocAI Voice's verdicts: partial `held` + `from`, echoSuppressed
+//                   her-sound / her-words / her-audio-again.
 //   unsure          a turn whose held words were never confirmed by LocAI Voice's bargeIn is never answered ('held-during-playback');
 //                   a confirmed barge-in (a sentence said over her) is answered once.
 // Real Apple speech adapter + session controller against a scripted LocAI Voice helper and responder. No microphone, recognizer,
@@ -35,43 +38,32 @@ const START = 55_000, END = 73_500;   // her playback on LocAI Voice's clock (ms
 const heardAt = (text: string, start: number, end: number | null, bargedIn = false): HeardReply =>
   ({ responseId: 'r4', text, endedAt: end == null ? null : 100_000, bargedIn, sound: { start, end, playing: end == null, clock: 'voice' } });
 
-proves({ claim: undefined as never, id: 'v6884.a5.audio_that_began_in_her_playback_is_hers_whatever_its_words', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.ts judgeHerTurn rule playback-start (sound.began, heard.bargedIn), herLead trim' }, () => {
+proves({ claim: undefined as never, id: 'v6884.a6.the_page_judge_no_longer_drops_by_sound_its_playback_start_rule_is_retired_her_lead_is_still_trimmed', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.ts judgeHerTurn (A5 playback-start DROP removed, rule 19), herLead trim' }, () => {
   const r4 = heardAt(R4, START, END);
-  // Fixture check: the garbled words are none of the word rules' business (so only the sound can say they are hers).
+  // Fixture check: the garbled words are none of the word rules' business (so only the sound could say they are hers).
   assert.equal(isEchoOfReply(GARBLED, R4), false); assert.equal(allWordsHers(GARBLED, R4), false);
   assert.equal(echoOfHerReply(GARBLED, 101_400, r4, 102_000), null, 'the page-clock rule alone does not catch it');
-  // Audio began inside her playback (73,020 against her end 73,500), its text 1.4 s after she stopped: hers.
-  const j = judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, 73_800]);
-  assert.equal(j?.kind, 'drop'); assert.equal(j!.rule, 'playback-start'); assert.equal(j!.clock, 'voice');
-  assert.ok(Object.values(j!.d).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers only');
-  assert.equal(j!.d.beganDuringPlayback, true);
-  // However late its text arrives.
-  assert.equal(judgeHerTurn(GARBLED, 109_000, r4, 112_000, [73_020, 73_800])?.rule, 'playback-start');
-  // The clock's error margin: begun within it of her end, still hers.
-  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END + VOICE_CLOCK_ERROR_MS, END + 500])?.rule, 'playback-start');
-  // It must also END with her (within ECHO_TAIL_WORDS_MS of her end): audio that began in her last moments and runs on is his.
-  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END - 167, END + 2300]), null, 'u14 shape: began 167 ms before her end, ended 2,300 ms after');
-  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, END + 1000]), null, 'began in her playback, ended 1,000 ms after her end: his');
-  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, END + 600])?.rule, 'playback-start', 'at the edge: still hers');
-  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [73_020, END + 601]), null);
-  // Her playback still running: the same.
-  assert.equal(judgeHerTurn(GARBLED, 99_000, heardAt(R4, START, null), 99_500, [60_000, 62_000])?.rule, 'playback-start');
-  // A confirmed interruption of hers: his, whatever its words.
+  // A5 dropped each of these by sound ('playback-start'); the page no longer does: LocAI Voice (fromHer) decides on the audio clock.
+  for (const audio of [[73_020, 73_800], [END + VOICE_CLOCK_ERROR_MS, END + 500], [73_020, END + 600], [END - 167, END + 2300], [73_020, END + 1000], [END + 151, END + 3000]] as Array<[number, number]>)
+    assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, audio), null, `no page drop for audio ${audio}`);
+  assert.equal(judgeHerTurn(GARBLED, 109_000, r4, 112_000, [73_020, 73_800]), null, 'however late its text arrives');
+  assert.equal(judgeHerTurn(GARBLED, 99_000, heardAt(R4, START, null), 99_500, [60_000, 62_000]), null, 'her playback still running: same');
   assert.equal(judgeHerTurn(GARBLED, 101_400, heardAt(R4, START, END, true), 102_000, [73_020, 73_800]), null, 'bargedIn');
-  // Audio began after her end plus the margin: his.
-  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END + VOICE_CLOCK_ERROR_MS + 1, END + 3000]), null, 'after her end + margin');
-  assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000, [END + 150 + 1, END + 3000]), null);
-  // Without her sound or the turn's audio range the rule has nothing to go on.
   assert.equal(judgeHerTurn(GARBLED, 101_400, { ...r4, sound: undefined }, 102_000, [73_020, 73_800]), null);
   assert.equal(judgeHerTurn(GARBLED, 101_400, r4, 102_000), null);
-  // Her words in front, then his: his part is kept (a trim, not a drop), whether her lead is long or short.
+  // The word rules still drop her own words heard back (a different rule, not retired).
+  const wordsHers = judgeHerTurn('the slow trip to the far storeroom is saved for the rare ones', 101_400, r4, 102_000, [73_020, 73_800]);
+  assert.ok(wordsHers == null || wordsHers.kind === 'drop' || wordsHers.kind === 'trim');
+  if (wordsHers?.kind === 'drop') assert.notEqual(wordsHers.rule, 'playback-start' as never);
+  // Her words in front, then his: his part is kept (a trim, not a drop), whether her lead is long or short; the trim label may be playback-start.
   const LEAD = 'the slow trip to the far storeroom is saved for the rare ones';
   const long = judgeHerTurn(`${LEAD}. ${HIS_QUESTION}`, 101_400, r4, 102_000, [72_900, 80_000]);
   assert.equal(long?.kind, 'trim'); assert.equal(long!.kind === 'trim' && long!.kept, HIS_QUESTION);
   const short = judgeHerTurn(`for the rare ones. ${HIS_QUESTION}`, 101_400, r4, 102_000, [73_020, 80_000]);
   assert.equal(short?.kind, 'trim', 'a short lead of hers, begun in her playback: trimmed'); assert.equal(short!.kind === 'trim' && short!.kept, HIS_QUESTION);
-  // His own question, begun after her playback: not touched.
   assert.equal(judgeHerTurn(HIS_QUESTION, 101_400, r4, 102_000, [END + 400, END + 3000]), null);
+  // No drop of any kind carries the retired label.
+  assert.ok(!Object.values(Adapter).some(v => v === 'playback-start-drop'));
 });
 
 /* ── the session: adapter + controller against a scripted LocAI Voice ── */
@@ -139,35 +131,60 @@ function suppressedOverHer(id: string, words: string) {
   push({ type: 'echoSuppressed', turnId: id, reason: 'playback-turn-without-confirmed-interruption' });
 }
 
-for (const gain of ['raised gain', 'old gain'] as const) {
-  await provesAsync({ ...C, id: `v6884.a5.u8_the_late_turn_begun_in_her_playback_is_not_answered_${gain.replace(' ', '_')}`, sourceRef: 'appleSpeechAdapter.ts onFinal judgeHerTurn rule playback-start → dropEcho; echoSuppressed (playback-turn-without-confirmed-interruption); record echo-dropped' }, async () => {
-    const c = await session();
-    const dropsBefore = echoDropStats.dropped;
-    await firstReply(c, gain === 'raised gain' ? async () => {
-      // Two turns LocAI Voice heard over her and suppressed (her own opening words, so nothing is joined to the turn before).
-      suppressedOverHer('apple-u6', 'honestly the simplest way to picture');
-      suppressedOverHer('apple-u7', 'a small shelf by the door where');
-      await sleep(30);
-    } : undefined);
-    assert.equal(asked.length, 1); assert.equal(replies(c).length, 1);
-    records.length = 0;
-    // 1.4 s after her last segment: a final whose audio began inside her playback (73,020 < 73,500), her words garbled.
-    skew += 1400;
-    hearSound('apple-u8', GARBLED, [73_020, 73_800]);
-    await sleep(120);
-    assert.equal(asked.length, 1, 'no second reply: the responder was not asked again');
-    assert.equal(replies(c).length, 1, 'no second reply turn');
-    assert.ok(!users(c).some(u => u.id === 'apple-u8'), 'never shown as his turn'); assert.equal(users(c).length, 1);
-    const dropped = records.filter(r => r.kind === 'echo-dropped');
-    assert.equal(dropped.length, 1, JSON.stringify(records)); assert.equal(dropped[0].rule, 'playback-start'); assert.equal(dropped[0].clock, 'voice');
-    assert.ok(!JSON.stringify(dropped[0]).includes('ceash'), 'numbers and codes, not words');
-    assert.equal(echoDropStats.dropped - dropsBefore, 1);
-    // A later result for the same audio is absorbed, not made his turn.
-    push({ type: 'final', turnId: 'apple-u8', text: GARBLED, provisional: false, revision: 1, timing: timing('final'), audioMs: [73_020, 73_800] });
-    await sleep(40); assert.equal(asked.length, 1);
-    await c.stop();
-  });
+/** What LocAI Voice sends for audio it judged hers (BargeIn.swift fromHer): partials `held` with `from`, then echoSuppressed with the rule. */
+function herAudioDropped(id: string, rule: 'her-sound' | 'her-words' | 'her-audio-again', text: string) {
+  const w = text.split(' ');
+  push({ type: 'partial', turnId: id, text: w[0], held: true, from: rule });
+  push({ type: 'partial', turnId: id, text, held: true, from: rule });
+  push({ type: 'echoSuppressed', turnId: id, chars: text.length, reason: rule });
 }
+
+for (const gain of ['raised gain', 'old gain'] as const) {
+  for (const rule of ['her-sound', 'her-audio-again'] as const) {
+    await provesAsync({ ...C, id: `v6884.a6.u8_her_late_audio_judged_hers_by_locai_voice_is_not_shown_or_answered_${rule.replace('-', '_').replace('-', '_')}_${gain.replace(' ', '_')}`, sourceRef: 'appleSpeechAdapter.ts partial held+from (not voiceHeld, not heldText), echoSuppressed her-sound / her-audio-again (clearOpen, discardEarly); no record echo-dropped (A5 playback-start retired)' }, async () => {
+      const c = await session();
+      const dropsBefore = echoDropStats.dropped;
+      await firstReply(c, gain === 'raised gain' ? async () => {
+        suppressedOverHer('apple-u6', 'honestly the simplest way to picture');
+        suppressedOverHer('apple-u7', 'a small shelf by the door where');
+        await sleep(30);
+      } : undefined);
+      assert.equal(asked.length, 1); assert.equal(replies(c).length, 1);
+      records.length = 0;
+      skew += 1400;
+      herAudioDropped('apple-u8', rule, GARBLED);
+      await sleep(120);
+      assert.equal(asked.length, 1, 'no second reply: the responder was not asked again');
+      assert.equal(replies(c).length, 1, 'no second reply turn');
+      assert.ok(!users(c).some(u => u.id === 'apple-u8'), 'never shown as his turn'); assert.equal(users(c).length, 1);
+      assert.equal(users(c)[0].text, 'How does a cache work?', 'nothing joined to the turn before');
+      assert.equal(records.filter(r => r.kind === 'echo-dropped' || r.kind === 'unsure-not-answered').length, 0, `the page judges nothing here: ${JSON.stringify(records)}`);
+      assert.equal(echoDropStats.dropped - dropsBefore, 0);
+      await c.stop();
+    });
+  }
+}
+
+await provesAsync({ ...C, id: 'v6884.a6.a_held_partial_with_from_is_not_voice_held_so_its_final_is_not_held_during_playback_unsure', sourceRef: 'appleSpeechAdapter.ts partial: held && from → notePartialSeen(id, null, at, false) (voiceHeld 0); control: plain held → unsure-not-answered' }, async () => {
+  // Plain `held` (speech over her) is the A5 control and stays withheld; `held` + `from` is her audio, not speech over her.
+  const c = await session();
+  await firstReply(c);
+  records.length = 0;
+  push({ type: 'partial', turnId: 'apple-u8', text: 'Tell me about queues', held: true, from: 'her-words' });
+  push({ type: 'final', turnId: 'apple-u8', text: 'Tell me about queues please', provisional: false, timing: timing('final'), audioMs: [END + 400, END + 3000] });
+  await until(() => asked.length === 2, `answered, not unsure: ${JSON.stringify(records)}`);
+  assert.equal(records.filter(x => x.kind === 'unsure-not-answered').length, 0, JSON.stringify(records));
+  assert.equal(users(c).at(-1)!.text, 'Tell me about queues please');
+  const c2 = await session();
+  await firstReply(c2);
+  records.length = 0;
+  push({ type: 'partial', turnId: 'apple-u8', text: 'Tell me about queues', held: true });
+  push({ type: 'final', turnId: 'apple-u8', text: 'Tell me about queues please', provisional: false, timing: timing('final'), audioMs: [END + 400, END + 3000] });
+  await sleep(150);
+  assert.equal(asked.length, 1, 'control: a plain held partial is withheld');
+  assert.equal(records.filter(x => x.kind === 'unsure-not-answered').length, 1, JSON.stringify(records));
+  await c.stop(); await c2.stop();
+});
 
 await provesAsync({ ...C, id: 'v6884.a5.u11_a_final_whose_partials_were_held_with_no_barge_in_is_not_answered', sourceRef: 'appleSpeechAdapter.ts UNSURE_NOT_ANSWERED, withholdUnsure (record unsure-not-answered, unsureWithheldStats)' }, async () => {
   const c = await session();
@@ -225,8 +242,8 @@ async function runsOnPastHerEnd(text: string, audio: [number, number]) {
   assert.equal(records.filter(x => x.kind === 'echo-dropped' || x.kind === 'unsure-not-answered').length, 0, JSON.stringify(records));
   await c.stop();
 }
-await provesAsync({ ...C, id: 'v6884.a5.u14_shape_began_167_ms_before_her_end_and_ended_2300_ms_after_is_answered', sourceRef: 'appleSpeechAdapter.ts judgeHerTurn playback-start needs audio[1] <= her end + ECHO_TAIL_WORDS_MS' }, () => runsOnPastHerEnd(HIS_QUESTION, [END - 167, END + 2300]));
-await provesAsync({ ...C, id: 'v6884.a5.garbled_words_begun_in_her_playback_and_ended_1000_ms_after_her_end_are_his', sourceRef: 'appleSpeechAdapter.ts judgeHerTurn playback-start (audio end)' }, () => runsOnPastHerEnd(GARBLED, [73_020, END + 1000]));
+await provesAsync({ ...C, id: 'v6884.a6.u14_shape_began_167_ms_before_her_end_and_ended_2300_ms_after_is_answered', sourceRef: 'appleSpeechAdapter.ts judgeHerTurn: no page drop by sound (A6 retired playback-start); his sentence answered' }, () => runsOnPastHerEnd(HIS_QUESTION, [END - 167, END + 2300]));
+await provesAsync({ ...C, id: 'v6884.a6.garbled_words_begun_in_her_playback_and_ended_1000_ms_after_her_end_are_his', sourceRef: 'appleSpeechAdapter.ts judgeHerTurn: no page drop by sound (A6)' }, () => runsOnPastHerEnd(GARBLED, [73_020, END + 1000]));
 
 /** His next question, its audio begun after her playback ended: answered, nothing dropped or withheld. */
 async function nextQuestion(q: string) {
@@ -243,7 +260,7 @@ async function nextQuestion(q: string) {
   assert.equal(users(c).at(-1)!.text, q);
   await c.stop();
 }
-await provesAsync({ ...C, id: 'v6884.a5.a_genuine_next_question_begun_after_her_playback_is_answered', sourceRef: 'appleSpeechAdapter.ts judgeHerTurn: no playback-start when the audio began after her end + VOICE_CLOCK_ERROR_MS' }, () => nextQuestion('Tell me about queues please'));
+await provesAsync({ ...C, id: 'v6884.a5.a_genuine_next_question_begun_after_her_playback_is_answered', sourceRef: 'appleSpeechAdapter.ts judgeHerTurn: a question begun after her playback is untouched' }, () => nextQuestion('Tell me about queues please'));
 // His first words share a word with her reply ("is", "the"): the adapter holds those partials back itself (echoLike), which is not
 // LocAI Voice's `held` mark, so the turn must not be read as 'held-during-playback'.
 await provesAsync({ ...C, id: 'v6884.a5.a_genuine_next_question_whose_first_words_look_like_hers_is_answered', sourceRef: 'appleSpeechAdapter.ts echoLike → notePartialSeen(null) vs partialFacts.held → unsure held-during-playback' }, () => nextQuestion(HIS_QUESTION));
