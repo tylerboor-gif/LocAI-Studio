@@ -232,7 +232,7 @@ export function allowedPathsOf(pack: Pick<Pack, 'folders' | 'entries'>): string[
 }
 const packFacts = (view: PackView): BuildSheet['pack'] => ({ count: view.pack!.count, cap: view.pack!.cap.maxEntries, bytes: view.pack!.bytes, omit: [...(view.choice?.omit ?? [])].sort(), add: [...(view.choice?.add ?? [])].sort() });
 
-export interface SheetFacts { /** Gate 7 corrective — the target branch and whether GitHub's tip of it is the staged copy's commit; Approve is blocked while it is not. */ base?: BaseCheck; ok: boolean; reason?: string; lanes: LaneChoice[]; pack?: Pack; view?: PackView; sheet?: BuildSheet; /** The checks offered as switches: the launcher's proposal for this copy, and any already chosen. */ scripts: string[]; confirmOnly: boolean }
+export interface SheetFacts { /** Gate 7 corrective — the target branch and whether GitHub's tip of it is the staged copy's commit; Approve is blocked while it is not. */ base?: BaseCheck; ok: boolean; reason?: string; lanes: LaneChoice[]; pack?: Pack; view?: PackView; sheet?: BuildSheet; /** The checks offered as switches: the launcher's proposal for this copy, and any already chosen. */ scripts: string[]; /** v6.8.8.4 C4: the checks a provider-sandbox lane starts with when chosen on the sheet. */ proposedChecks?: string[]; confirmOnly: boolean }
 /** Read what the sheet shows from the launcher and the job. Nothing is sent, enrolled or approved here. */
 export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise<SheetFacts> {
   const job = jobOf(jobId);
@@ -248,18 +248,20 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   const base = await checkBase(jobId);
   const lane = lanes.find(l => l.id === (prior?.environmentId ?? job.codeJob?.remote?.environmentId ?? CI_MAC) && l.enabled) ?? lanes.find(l => l.enabled && l.writer && job.roles.some(r => r.canWrite && r.provider === l.writer!.provider)) ?? lanes.find(l => l.enabled);
   if (!lane?.writer) return { ...none(lanes.map(l => l.reason).filter(Boolean).join(' ') || 'No provider can run a remote check.'), pack: view.pack, view };
-  // The CI lane runs the CI VM's own checks on the pushed commit: no scripts are chosen here.
+  // The CI lane runs the CI VM's own checks on the pushed commit: no scripts are chosen for it. The provider-sandbox lanes
+  // keep their switches, so choosing one on the sheet offers its checks (proposedChecks) without reading the facts again.
   const ciLane = isCiMac(lane.id);
-  const checks = ciLane ? [] : (prior?.checks ?? job.codeJob.profile?.required ?? status.profile?.required ?? status.scripts?.proposal.required ?? []).filter(s => available.includes(s)).slice(0, 12);
+  const proposedChecks = (prior?.checks ?? job.codeJob.profile?.required ?? status.profile?.required ?? status.scripts?.proposal.required ?? []).filter(s => available.includes(s)).slice(0, 12);
+  const checks = ciLane ? [] : proposedChecks;
   /* Offered as switches: what is chosen, then the launcher's proposal for this copy, then its other scripts, twelve at most. */
-  const scripts = ciLane ? [] : [...new Set([...checks, ...(status.scripts?.proposal.required ?? []), ...(status.scripts?.proposal.advisory ?? []), ...available])].filter(s => available.includes(s)).slice(0, 12);
+  const scripts = [...new Set([...proposedChecks, ...(status.scripts?.proposal.required ?? []), ...(status.scripts?.proposal.advisory ?? []), ...available])].filter(s => available.includes(s)).slice(0, 12);
   const target = job.settings.jobCeilingUsd > 0 ? job.settings.jobCeilingUsd : 5;
   const sheet: BuildSheet = {
     environmentId: lane.id, writer: lane.writer, pack: packFacts(view), checks,
     allowedPaths: prior?.allowedPaths ?? allowedPathsOf(view.pack), spendLimitUsd: prior?.spendLimitUsd ?? target, hours: prior?.hours ?? GRANT_HOURS, dependencyChanges: prior?.dependencyChanges ?? false, target: base.branch ?? '',
   };
   /* A grant already exists (the plan changed, or the job was stopped and reopened): the grant is fixed, so the sheet restates it and only re-binds your approval to the plan now shown. */
-  return { ok: true, lanes, pack: view.pack, view, sheet, scripts, confirmOnly: !!job.build.grant, base };
+  return { ok: true, lanes, pack: view.pack, view, sheet, scripts, proposedChecks, confirmOnly: !!job.build.grant, base };
 }
 
 function fnv(text: string): string {
@@ -284,7 +286,9 @@ export const agreeSheet = (s: SheetState, job: HubJob): SheetState => ({ ...s, a
 export const disagreeSheet = (s: SheetState): SheetState => ({ ...s, agreed: null });
 /** Any change to what is shown clears the approval: the provider, the pack, the checks, the limit. */
 export const changeSheet = (s: SheetState, patch: Partial<BuildSheet>): SheetState => ({ sheet: { ...s.sheet, ...patch }, agreed: null });
-export const chooseLane = (s: SheetState, lane: LaneChoice): SheetState => (lane.enabled && lane.writer ? changeSheet(s, { environmentId: lane.id, writer: lane.writer }) : s);
+/** v6.8.8.4 C4: choosing the CI lane clears the scripts (the CI VM runs its own); choosing a provider sandbox starts from the proposal. */
+export const chooseLane = (s: SheetState, lane: LaneChoice, proposedChecks: readonly string[] = []): SheetState => (lane.enabled && lane.writer
+  ? changeSheet(s, { environmentId: lane.id, writer: lane.writer, checks: isCiMac(lane.id) ? [] : s.sheet.checks.length ? s.sheet.checks : [...proposedChecks] }) : s);
 export const sheetPack = (s: SheetState, view: PackView): SheetState => (view.ok && view.pack ? changeSheet(s, { pack: packFacts(view), allowedPaths: allowedPathsOf(view.pack) }) : s);
 export const isAgreed = (s: SheetState, job: HubJob): boolean => !!s.agreed && s.agreed === sheetFingerprint(s.sheet, sheetPlanFingerprint(job));
 

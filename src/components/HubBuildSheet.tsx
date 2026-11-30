@@ -12,7 +12,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { HubJob } from '../utils/hub';
 import type { HubCommands } from '../utils/hubCommands';
-import { agreeSheet, changeSheet, chooseLane, disagreeSheet, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, type LaneInputs, type SheetFacts, type SheetState } from '../utils/hubBuild';
+import { agreeSheet, changeSheet, chooseLane, isCiMac, disagreeSheet, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, type LaneInputs, type SheetFacts, type SheetState } from '../utils/hubBuild';
 import { useEscape } from '../utils/hubUiHelpers';
 import { HubPackList } from './HubPackList';
 import { Button, ButtonRow, Segmented, Toggle } from './ui';
@@ -71,7 +71,7 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
         <div className="hub-build-row" data-build-provider>
           <span className="hub-build-label">Who runs it</span>
           <Segmented label="Provider" tabs={facts.lanes.map(l => ({ id: l.id, label: l.label }))} value={sheet.environmentId}
-            onChange={id => { const lane = facts.lanes.find(l => l.id === id); if (lane && !busy && !fixed) set(chooseLane(state, lane)); }} />
+            onChange={id => { const lane = facts.lanes.find(l => l.id === id); if (lane && !busy && !fixed) set(chooseLane(state, lane, facts.proposedChecks)); }} />
           <p className="hub-fine" data-build-provider-line>{lines.provider}</p>
           {facts.lanes.filter(l => !l.enabled).map(l => <p key={l.id} className="hub-fine" data-build-lane-off={l.id}>{l.reason}</p>)}
         </div>
@@ -92,7 +92,7 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
           <span className="hub-build-label">Checks</span>
           <p className="hub-fine" data-build-checks-line>{lines.checks}</p>
           <ul className="hub-pack-folders">
-            {facts.scripts.map(name => (
+            {!isCiMac(sheet.environmentId) && facts.scripts.map(name => (
               <li key={name} className="hub-pack-folder">
                 <Toggle checked={sheet.checks.includes(name)} disabled={busy || fixed} label={`Run ${name} in each remote check`}
                   onChange={on => set(changeSheet(state, { checks: on ? [...sheet.checks, name] : sheet.checks.filter(c => c !== name) }))} />

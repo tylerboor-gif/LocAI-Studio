@@ -2,6 +2,7 @@
 //
 // Everything that touches git, the filesystem or child processes lives here, with each dependency injectable
 // so the Linux CI tests can drive it against a temporary repository.
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -62,10 +63,17 @@ export function gitIdentity(root, { exec = defaultExec } = {}) {
   const status = commit ? git(['status', '--porcelain', '--untracked-files=normal']) : null;
   return { commit: isSha(commit) ? commit : null, tree: isSha(tree) ? tree : null, dirty: status === null ? true : status !== '' };
 }
-/** v6.8.8.4 C3: the folder's status lines, to tell a folder that was dirty before a stage from one the stage dirtied. */
+/** v6.8.8.4 C3: the folder's dirty state as one value — its status lines, its uncommitted diff, and the contents of its
+ *  untracked files — to tell a folder that was dirty before a stage from one the stage changed (an untracked file edited in
+ *  place keeps the same status line). Null when git cannot say. */
 function gitStatusLines(root, exec) {
-  const r = exec('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: root });
-  return r.status === 0 ? String(r.stdout) : null;
+  const run = args => { const r = exec('git', args, { cwd: root, maxBuffer: 64 * 1024 * 1024 }); return r.status === 0 ? String(r.stdout) : null; };
+  const status = run(['status', '--porcelain', '--untracked-files=normal']);
+  const diff = run(['diff', 'HEAD', '--binary']);
+  const untracked = (run(['ls-files', '--others', '--exclude-standard']) ?? '').split('\n').filter(Boolean).slice(0, 2000);
+  const contents = untracked.length ? run(['hash-object', '--', ...untracked]) : '';
+  if (status === null || diff === null || contents === null) return null;
+  return createHash('sha256').update(status).update('\0').update(diff).update('\0').update(contents).digest('hex');
 }
 
 /** Mac facts: macOS version and build, chip, LocAI version. Non-personal by construction. */
