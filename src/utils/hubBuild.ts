@@ -166,7 +166,7 @@ export function newBuildRecord(ticket: Pick<Ticket, 'id' | 'title' | 'github'> |
 /** Stage the fixed copy of the ticket's repository as part of starting. The original is never written. */
 export async function stageBuildCopy(jobId: string): Promise<{ ok: boolean; reason?: string }> {
   const job = jobOf(jobId);
-  if (!job?.build || !job.codeJob) return { ok: false, reason: 'This job was not started from a ticket.' };
+  if (!job?.build || !job.codeJob) return { ok: false, reason: 'This is not a repository job (it has no repository copy or ticket).' };
   let r: Record<string, unknown>;
   try { r = await healStageRoot(jobId, job.build.rootId, true, true); } catch (e) { r = { ok: false, error: message(e) }; }
   if (r.ok === false) {
@@ -243,7 +243,7 @@ export async function loadSheetFacts(jobId: string, inputs: LaneInputs): Promise
   const job = jobOf(jobId);
   const lanes = buildLanes(inputs, job);
   const none = (reason: string): SheetFacts => ({ ok: false, reason, lanes, scripts: [], confirmOnly: false });
-  if (!job?.build) return none('This job was not started from a ticket.');
+  if (!job?.build) return none('This is not a repository job (it has no repository copy or ticket).');
   if (!job.codeJob?.staged) return none(job.codeJob?.staging?.error ?? 'The repository copy is still being staged.');
   let view: PackView, status: HealStatus;
   try { [view, status] = await Promise.all([loadPack(jobId), healStatus(jobId)]); } catch (e) { return none(`The local launcher is not reachable. ${message(e)}`); }
@@ -365,7 +365,7 @@ export function buildConsentNeeded(job: HubJob): string | null {
 export async function approveBuild(jobId: string, state: SheetState): Promise<{ ok: boolean; reason?: string }> {
   const job = jobOf(jobId);
   const refuse = (reason: string, kind: BuildEventKind = 'problem') => { if (jobOf(jobId)?.build) note(jobId, { kind, text: reason, ok: false }); return { ok: false, reason }; };
-  if (!job?.build) return { ok: false, reason: 'This job was not started from a ticket.' };
+  if (!job?.build) return { ok: false, reason: 'This is not a repository job (it has no repository copy or ticket).' };
   if (isJobBusy(jobId)) return { ok: false, reason: 'The job is already working.' };
   if (!job.codeJob?.staged) return { ok: false, reason: 'The repository copy is not staged yet.' };
   const sheet = state.sheet, planFp = sheetPlanFingerprint(job);
@@ -493,7 +493,7 @@ interface PrResult { number?: number; url?: string; html_url?: string; status?: 
 /** May a draft PR be opened now, and why not. */
 export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reason?: string } {
   const b = job?.build;
-  if (!b) return { enabled: false, reason: 'This job was not started from a ticket.' };
+  if (!b) return { enabled: false, reason: 'This is not a repository job (it has no repository copy or ticket).' };
   if (b.pr) return { enabled: false, reason: 'The draft pull request already exists.' };
   if (!b.grant) return { enabled: false, reason: 'There is no publishing grant for this job yet.' };
   if (isJobBusy(job!.id)) return { enabled: false, reason: 'The job is still working.' };
