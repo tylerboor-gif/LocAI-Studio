@@ -43,7 +43,7 @@ npm run probe -- --stage hub-build --sha $(git rev-parse HEAD)
 - G5 ([GATE_GH](docs/build-contract/v6.8.8.4/GATE_GH.md)): one summary of the candidate, in the thread, dialog 2 and the draft.
 - Gate H ([GATE_GH](docs/build-contract/v6.8.8.4/GATE_GH.md)): quick lane now runs in 3 shards plus a serial shard. 481 s on the VM (4 cores), against 1,217 s and 1,354 s on the last two full runs before. No test failed only beside others. Whole CI run 13m24s, against 22m25s to 27m26s.
 - Found and fixed: staging could fail when the folder is repacked meanwhile (git clone exit 128); see [GATE_GH](docs/build-contract/v6.8.8.4/GATE_GH.md).
-- CI: Sandbox CI on the tip: run PENDING_RUN on PENDING_SHA.
+- CI: sandbox run 46721946163 green on 6f173ed9 (the last code commit): 8 pass, 0 fail, 1 not applicable (evals-package-build, NEEDS_FULL_XCODE); quick lane 350 of 350 in 442 s; whole run 11m54s; the F1 over-cap case staged 2,014 files in 1,014 ms with the clone fix. The commits after it are paperwork only and have their own run.
 - Nothing here is verified on Ty's Mac.
 
 ## Next
