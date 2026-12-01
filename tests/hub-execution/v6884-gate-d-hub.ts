@@ -66,7 +66,7 @@ proves({ claim: undefined as never, id: 'v6884.gate_d.a_repository_crew_is_the_l
   assert.deepEqual(repositoryCrew(roles).map(r => r.id), ['lead', 'builder', 'checker'], 'the Lead, the members that write, and the read-only checker Ty seated');
   assert.deepEqual(repositoryCrew([]), []);
   /* the reader is a seat on ANOTHER provider from the writer: a read-only one first, else any */
-  assert.equal(diffReviewer(roles, 'gpt')!.id, 'lead', 'a read-only seat on another provider first, in crew order (the Lead is read-only)');
+  assert.equal(diffReviewer(roles, 'gpt')!.id, 'checker', 'G4 (rule 19): a read-only seat that is not the Lead reads before a read-only Lead');
   assert.equal(diffReviewer(roles.slice(1), 'gpt')!.id, 'checker', 'a read-only checker on another provider before any writer');
   assert.equal(diffReviewer([role('w1', 'gpt', 'gpt-6-sol'), role('w2', 'gemini', 'gemini-3.5-flash'), role('c', 'kimi', 'kimi-k2.6', { canWrite: false })], 'gpt')!.id, 'c', 'read-only beats a writer on another provider');
   assert.equal(diffReviewer([role('w1', 'gpt', 'gpt-6-sol'), role('w2', 'gemini', 'gemini-3.5-flash')], 'gpt')!.id, 'w2', 'else any seat on another provider');
@@ -84,15 +84,15 @@ proves({ claim: undefined as never, id: 'v6884.gate_d.the_crew_sentence_of_a_rep
   assert.equal(crewLine({ roles }), 'Claude leads, GPT builds, Gemini checks');
   /* a repository job's own crew (what start seats): CI Mac checks, and the seat on another provider reads the diff */
   const seated = repositoryCrew(roles);
-  assert.equal(crewLine({ roles: seated }, { repository: true }), 'Claude leads, GPT builds; your CI Mac checks each change and Claude reads the diff');
+  assert.equal(crewLine({ roles: seated }, { repository: true }), 'Claude leads, GPT builds; your CI Mac checks each change and Gemini reads the diff');
   const j = repoJob(seated);
-  assert.equal(crewLine(j), 'Claude leads, GPT builds; your CI Mac checks each change and Claude reads the diff', 'the job card (job.build present) says the same as the draft');
-  assert.doesNotMatch(crewLine(j), /Gemini/, 'the seat that was dropped is not named');
+  assert.equal(crewLine(j), 'Claude leads, GPT builds; your CI Mac checks each change and Gemini reads the diff', 'the job card (job.build present) says the same as the draft');
+  assert.match(crewLine(j), /Gemini reads/, 'the seated read-only checker is named (it was dropped)');
   /* the draft with the full picked crew says the same as the started job: one crew, one sentence */
   assert.equal(crewLine({ roles }, { repository: true }), crewLine(j));
   /* the provider sandbox lane */
   const sandbox = { ...j, codeJob: { ...j.codeJob!, lane: 'remote-verified' } } as HubJob;
-  assert.equal(crewLine(sandbox), 'Claude leads, GPT builds; the provider sandbox checks each change and Claude reads the diff');
+  assert.equal(crewLine(sandbox), 'Claude leads, GPT builds; the provider sandbox checks each change and Gemini reads the diff');
   /* no seat on another provider: it says so */
   const oneProvider = repoJob([lead('gpt', 'gpt-6-sol'), role('builder', 'gpt', 'gpt-6-luna')]);
   assert.equal(crewLine(oneProvider), 'GPT leads, GPT builds; your CI Mac checks each change, and no seat on another provider reads the diff yet');

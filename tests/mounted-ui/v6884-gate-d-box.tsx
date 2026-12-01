@@ -80,7 +80,7 @@ try {
       /* LocAI's code on: the Lead, the writers and the read-only seat Ty seated (v6.8.8.4 Gate G4, rule 19: it was dropped), and the sentence says who checks */
       await click(host.querySelector('[data-brief-target="locai"]'));
       assert.deepEqual(seatText(host).map(s => s[0]), ['lead', 'w', 'c'], 'a read-only checker Ty seated stays seated on a repository job');
-      assert.equal(host.querySelector('[data-brief-crew]')!.textContent, 'Claude leads, GPT builds; your CI Mac checks each change and Claude reads the diff.');
+      assert.equal(host.querySelector('[data-brief-crew]')!.textContent, 'Claude leads, GPT builds; your CI Mac checks each change and Gemini reads the diff.');
       assert.equal(host.querySelector('[data-brief-start]')!.textContent, 'Start · plan est $3', 'and the estimate follows the seated crew');
       assert.deepEqual(estimates.at(-1), ['lead', 'w', 'c']);
       await click(host.querySelector('[data-brief-target="locai"]'));

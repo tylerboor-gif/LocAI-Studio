@@ -12,6 +12,10 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 | A6 | Built on Linux with tests. [GATE_A6](GATE_A6.md). Checkpoint 2 corrective: one native rule for "whose audio", Qwen fact, probe host lines, Mini "Show less", not-applicable, adm-zip/katex, CI log tail. Native simulator 16 of 16. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
 | D | Built on Linux with tests. [GATE_D](GATE_D.md). `integrationGaps`, the 44-model grandfather file, "Integrate with the Hub", the base line's own heading, the Go label. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
 | D3 | Built on Linux with tests. [GATE_D](GATE_D.md). The one box shows its crew on the shared chooser. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
+| E | Built on Linux with tests. [GATE_E](GATE_E.md). The CI Mac lane sends no pack and Approve can be pressed; one completeness rule with a permanent unwired fixture; the closing probe judges a no-ticket job by its grant. Quick lane (test owner): 112 files passed. Sandbox CI on the session tip: pending. |
+| F | F1 built on Linux with tests (the no-ticket path, stand-ins). F2 (build-1) NOT built: stopped for Ty's design decision. [GATE_F](GATE_F.md). Checkpoint 3 not ready. |
+| G | Part built: G3, G4, G6. G1, G2, G5 carried to session 5. [GATE_GH](GATE_GH.md). Sandbox CI pending. |
+| H | Built: H1, H2, H3 (typecheck stops the sandbox stage), house rule 20. The quick lane's parallel run is not done (carried to .5). [GATE_GH](GATE_GH.md). Sandbox CI pending. |
 | Z | Not started. After Checkpoint 3. |
 
 **Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).
@@ -35,9 +39,17 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 | turn-1, gain back to his original | Fail: 5 of 6 found, 1 split, 1 sounded part reply, median first sound 1,682 ms, 5 quiet-input closes, 4 suppressed turns |
 | Dependencies | 2 advisories left; cleared by Ty |
 
-**Session 3 order:** Gate A6 -> push -> Gate D -> Gate D3 -> push -> stop for Checkpoint 3 -> Gate Z. [SESSION_3](SESSION_3.md) wins over PLAN.md and SESSION_2.md where they differ.
+**Session 4 kickoff results (Ty's Mac, `5f09d2ca`, 12-01).** Details in [SESSION_4](SESSION_4.md).
 
-**State: Gates A6, D and D3 built on Linux with tests; Checkpoint 3 not run (Ty's steps are at the top of [GATE_D](GATE_D.md)); Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). Gate Z waits for Checkpoint 3.**
+| Check | Result |
+|---|---|
+| turn-1 | 6 of 6 sentences matched, `echoTurnsAnswered` 0, `echoTurnsRouted` 0, 1 interruption stopped in 2 ms, median first sound 2,087 ms, one split (38 ms of a reply sounded in a two-second pause) |
+| The sheet | Button reads "Open the sheet · nothing is spent yet"; the crew line names the CI Mac as checker. It also read "2,086 of 2,000 entries ... over the limit" with the CI Mac chosen (Gate E1) |
+| Ty's answers to SESSION_3's questions | 1 yes, only after two clean turn-1 runs (this was the first); 2 yes; 3 keep in .4; 4 yes; 5 yes |
+
+**Session 4 order:** Gate E -> Gate F -> push -> Gate G (if room) -> Gate H -> push -> stop for Checkpoint 3 -> Gate Z. [SESSION_4](SESSION_4.md) wins over PLAN.md, GATE_C, GATE_D, SESSION_3 and this file where they differ.
+
+**State: Gates E, F1, G (G3, G4, G6) and H built on Linux with tests; F2 (build-1) not built, waiting for Ty's design decision; Checkpoint 3 not ready (steps at the top of [GATE_F](GATE_F.md)); sandbox CI on the session's tip pending. Nothing from this session is verified on Ty's Mac. Gate Z waits for Checkpoint 3.**
 
 **Decisions (Ty, 11-30).** All session 1 and 2 questions were answered "default agreed":
 1. Turn trial stays a command-line switch (`npm run turn:trial -- on`); no app toggle in this build. (Gate A)
@@ -65,7 +77,9 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 
 **For builders:** to run the barge-in simulator on Linux, download a Swift 6.1 Linux toolchain into `/opt` and point `LOCAI_SWIFTC` at its `swiftc`.
 
-**Questions for Ty (session 3, each with its default).**
+**Questions for Ty, session 4:** see RESUME.md (build-1's design; G1, G2, G5 in session 5; the echo-rule retirement waits for a second clean turn-1).
+
+**Questions for Ty (session 3; answered 12-01 as in the table above).**
 - A6-1: retire the page's older echo rules in .5? Default: yes, after Checkpoint 3's turn-1.
 - A6-2: keep `herSoundTailMs` at 100 ms? Default: yes.
 - A6-3: a due reminder leads an unrelated answer by design; keep? Default: keep.

@@ -1,5 +1,7 @@
 ## Checkpoint 3 — Ty's steps (about 45 minutes; at most $6 for the build, $2 a job; private-cloud calls: turn-1's about 6, plus TIA's fact gathering)
 
+**Superseded (session 4, 12-01):** do not follow these steps. Ty's steps are now at the top of [GATE_F](GATE_F.md): build-1 first, the Neon job only after it passes.
+
 1. Start the CI VM. Pull the branch in GitHub Desktop, then:
 
 ```bash
