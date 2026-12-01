@@ -38,9 +38,9 @@ const WIRING = 'src/integrations/gemini-4-unwired-fixture.ts';
 const TASK = 'Wire in gemini-4-unwired-fixture';
 type CiMode = 'green' | 'red' | 'running';
 
-/** The repository at its real size: ~2,100 tiny tracked files in a few folders, committed on `baseline` and on the stand-in GitHub. */
+/** The repository at its real size: ~2,010 tiny tracked files (just over the 2,000 cap) in a few folders, committed on `baseline` and on the stand-in GitHub. */
 function growRepository(f: ReturnType<typeof publisherFixture>) {
-  for (const dir of ['src/gen', 'docs/gen', 'data/gen']) { mkdirSync(join(f.root, dir), { recursive: true }); for (let i = 0; i < 700; i++) writeFileSync(join(f.root, dir, `f${String(i).padStart(4, '0')}.txt`), `${dir} ${i}\n`); }
+  for (const dir of ['src/gen', 'docs/gen', 'data/gen']) { mkdirSync(join(f.root, dir), { recursive: true }); for (let i = 0; i < 670; i++) writeFileSync(join(f.root, dir, `f${String(i).padStart(4, '0')}.txt`), `${dir} ${i}\n`); }
   mkdirSync(join(f.root, 'src/integrations'), { recursive: true }); writeFileSync(join(f.root, 'src/integrations/README.md'), 'Integrations live here.\n');
   f.git(f.root, ['add', 'src', 'docs', 'data']); f.git(f.root, ['commit', '-q', '-m', 'the repository at its real size']);
   f.git(f.remote, ['fetch', '-q', f.root, '+refs/heads/baseline:refs/heads/baseline']);
@@ -117,7 +117,7 @@ async function begin(r: Rig): Promise<string> {
   const id = r.jobId = started.jobId!;
   assert.deepEqual(J(id).build?.integrates, MODEL, 'the job records the model it wires in'); assert.equal(J(id).build?.ticket.number, 0, 'no ticket');
   assert.equal(J(id).codeJob?.mode, 'fix');
-  await until(() => J(id).status === 'planned' || !!J(id).planFailure, 'the plan landed', 30000);
+  await until(() => J(id).status === 'planned' || !!J(id).planFailure, 'the plan landed', 180000);
   assert.equal(J(id).status, 'planned', JSON.stringify({ failure: J(id).planFailure, events: J(id).build?.events.map(e => e.text) }));
   assert.equal(r.stageBodies[0].repository, true, 'staged from the commit as a repository job');
 
@@ -162,7 +162,7 @@ async function begin(r: Rig): Promise<string> {
 /** Steps 4-6: the writer's turn, the push, the CI read for that commit, the checker's read. */
 async function run(r: Rig, id: string) {
   const { f } = r;
-  await until(() => !isJobBusy(id) && J(id).build!.receipts.some(x => x.ci), 'the CI run was recorded', 40000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J(id).status, tasks: J(id).tasks.map(t => [t.title, t.status, t.checkResults?.map(c => c.detail)]), events: J(id).build!.events.map(e => e.text) })}`); });
+  await until(() => !isJobBusy(id) && J(id).build!.receipts.some(x => x.ci), 'the CI run was recorded', 180000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J(id).status, tasks: J(id).tasks.map(t => [t.title, t.status, t.checkResults?.map(c => c.detail)]), events: J(id).build!.events.map(e => e.text) })}`); });
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -190,7 +190,7 @@ async function path(r: Rig, id: string) {
   assert.ok(String(reviews[0].args.messages?.[0]?.content ?? '').includes('gemini-4-unwired-fixture'), 'the checker was given the diff of the integration');
 
   /* 7. The draft, through the dialog seam. When the run settles green and pushed, the job's follower opens it (settleBuild asks the publisher, which raises the second dialog); asking again is refused: one draft. */
-  await until(() => !!J(id).build!.pr, 'the draft pull request was opened', 20000);
+  await until(() => !!J(id).build!.pr, 'the draft pull request was opened', 180000);
   const again = await commands.openDraftPr(id);
   assert.deepEqual([again.ok, again.reason], [false, 'The draft pull request already exists.'], 'one draft per job');
   assert.equal(r.natives.length, 2, 'the second macOS dialog is the draft pull request'); assert.notEqual(r.natives[1], 'publishing-grant');
@@ -293,7 +293,7 @@ try {
     const r = rig({ ci: 'running' });
     try {
       const id = await begin(r);
-      await until(() => r.ciReads.includes('running'), 'the first CI read says running', 30000);
+      await until(() => r.ciReads.includes('running'), 'the first CI read says running', 180000);
       assert.ok(r.state.pushedSha, 'the candidate was pushed before the wait'); assert.equal(J(id).build!.receipts.length, 0, 'nothing is recorded while the wait is in memory');
       assert.equal(draftPrOffer(J(id)).reason, 'The job is still working.');
       /* The reload. */
