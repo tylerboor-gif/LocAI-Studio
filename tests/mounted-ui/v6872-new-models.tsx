@@ -154,7 +154,7 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.brief_names_squad_and_r
   assert.ok(!brief.includes('geminiPricing') && !brief.includes('geminiArgonContract'), 'an OpenAI id is never pointed at Gemini\'s files');
   assert.match(brief, /## What is missing right now/);
   assert.match(brief, /Interact, Projects, Roundtable, the Hub, Squad and Compare/, 'Compare is named');
-  assert.match(registriesToTouch({ provider: 'gemini', model: 'gemini-4-neon' }).join('\n'), /geminiArgonContract[\s\S]*geminiPricing/, 'a Gemini id is pointed at Gemini\'s files');
+  assert.match(registriesToTouch({ provider: 'gemini', model: 'gemini-4-unwired-fixture' }).join('\n'), /geminiArgonContract[\s\S]*geminiPricing/, 'a Gemini id is pointed at Gemini\'s files');
   assert.deepEqual(registriesToTouch({ provider: 'openai', model: 'gpt-6.1-terra' }), [], 'a model with zero gaps has nothing to touch');
   assert.match(integrationBrief({ provider: 'openai', model: 'gpt-6.1-terra' }), /None: it has no integration gaps/);
   assert.match(brief, /## Tests to add/); assert.match(brief, /fallback rosters stay in parity/i);
@@ -172,6 +172,7 @@ proves({ claim: 'models.new_models_space', id: 'v6884.d2.integration_job_is_a_re
   assert.match(job.ask, /wire-in-gpt-9-listed-only\.md/, 'the ask names the file that carries the facts');
   assert.deepEqual(job.open, []);
   assert.equal(job.target, 'locai'); assert.equal(job.review, true);
+  assert.deepEqual(job.integrates, { provider: 'openai', model: 'gpt-9-listed-only' }, 'v6.8.8.4 Gate E (E3): the job carries the model it wires in, for its evidence');
   assert.equal(job.files.length, 1);
   assert.equal(job.files[0].name, 'wire-in-gpt-9-listed-only.md');
   assert.equal(job.files[0].text, integrationBrief({ provider: 'openai', model: 'gpt-9-listed-only', label: 'GPT 9 Listed' }));

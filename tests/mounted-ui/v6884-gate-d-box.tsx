@@ -170,7 +170,7 @@ try {
     const m = await mountWorkspace([]);
     try {
       const text = '# Wire in gpt-9\n\nFacts.';
-      await act(async () => { requestBriefJob({ name: 'Integrate GPT 9', ask: 'Integrate GPT 9 (`gpt-9`, OpenAI) into LocAI so it has zero integration gaps.', acceptance: ['GPT 9 has an exact contract.', 'The completeness test passes.'], open: [], files: [{ name: 'wire-in-gpt-9.md', text, bytes: text.length }], target: 'locai', review: true }); });
+      await act(async () => { requestBriefJob({ name: 'Integrate GPT 9', ask: 'Integrate GPT 9 (`gpt-9`, OpenAI) into LocAI so it has zero integration gaps.', acceptance: ['GPT 9 has an exact contract.', 'The completeness test passes.'], open: [], files: [{ name: 'wire-in-gpt-9.md', text, bytes: text.length }], target: 'locai', review: true, integrates: { provider: 'openai', model: 'gpt-9' } }); });
       await settle(60);
       assert.ok(m.host.querySelector('[data-brief-box]'), 'the one box is open');
       assert.equal(shown(m.host.querySelector('[data-brief-ask]')), 'Integrate GPT 9 (`gpt-9`, OpenAI) into LocAI so it has zero integration gaps.', 'the ask, filled in');
@@ -187,6 +187,7 @@ try {
       const made = getJobs()[0];
       assert.equal(made.build?.rootId, 'self'); assert.deepEqual(made.codeJob?.source, { kind: 'root', rootId: 'self' });
       assert.match(made.goal, /zero integration gaps/);
+      assert.deepEqual(made.build?.integrates, { provider: 'openai', model: 'gpt-9' }, 'v6.8.8.4 Gate E (E3): the model travelled brief → box prefill → Start → the job\'s evidence');
       await until(() => stages.length === 1, 'staged on Start');
     } finally { setHealTransport(null); await m.close(); }
   });

@@ -9,7 +9,11 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { ensureJobsLoaded, setJobs, getJobs, newJob, BUILT_IN_ROLE_PRESETS, type HubJob } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { setGitHubTransportForTests, GitHubClientError } from '../../src/utils/githubClient';
-import { refusalSentence, REFUSAL_SENTENCE, baseCheck, buildLanes, sheetLines, newBuildRecord, draftPrOffer, laneLabel, type BaseRead } from '../../src/utils/hubBuild';
+import { refusalSentence, REFUSAL_SENTENCE, baseCheck, buildLanes, sheetLines, newBuildRecord, draftPrOffer, laneLabel, sheetApproveBlock, approveBuild, openSheet, agreeSheet, jobBranchFor, type BaseRead } from '../../src/utils/hubBuild';
+import { buildRow, branchKey } from '../../src/utils/hubProbeRows';
+import { receiptPassed, receiptRan, type BuildReceipt } from '../../src/utils/hubBuildThread';
+import { hubCommands } from '../../src/utils/hubCommands';
+import { heldEngine } from '../support/fixtures';
 import { ciRunLine, ciVerifyCodeChange, CI_LANE_LABEL, type CiRun } from '../../src/utils/hubCiLane';
 import { codeJobToolsFor } from '../../src/utils/hubCodeJob';
 import { leadSheet } from '../../src/utils/hubCapabilitySheet';
@@ -309,6 +313,135 @@ proves({ claim: undefined as never, id: 'v6884.gate_c.reservation_before_and_aft
     }
   }
   if (process.env.LOCAI_RESERVATION_OUT) appendFileSync(process.env.LOCAI_RESERVATION_OUT, rows.join('\n') + '\n');
+});
+
+// ── v6.8.8.4 Gate E (E1): the remote transfer limit gates the provider lanes only ──────────────────────────────────
+const ciSheet = (over: Partial<BuildSheet> = {}): BuildSheet => ({ environmentId: 'ci-mac', writer: { provider: 'gpt', model: 'gpt-6-sol' }, pack: { count: 2086, cap: 2000, bytes: 26_400_000, omit: [], add: [] }, checks: [], allowedPaths: ['src/', 'tests/'], dependencyChanges: false, spendLimitUsd: 2, hours: 8, target: 'main', branch: 'locai/job-j1', ...over });
+proves({ claim: undefined as never, id: 'v6884.gate_e.sheet_approve_block_one_rule_for_the_button_and_approve_build', evidence: 'production-behavior', sourceRef: 'hubBuild.ts sheetApproveBlock' }, () => {
+  const ci = ciSheet(), provider = ciSheet({ environmentId: 'openai-shell', checks: ['typecheck'] });
+  const ok = { agreed: true, baseOk: true };
+  assert.equal(sheetApproveBlock(ci, ok), null, 'the CI lane: zero checks is fine (the CI VM runs its own steps)');
+  assert.equal(sheetApproveBlock(ci, { ...ok, overCap: true }), null, 'the CI lane: the transfer limit is ignored');
+  assert.match(sheetApproveBlock({ ...provider, checks: [] }, ok)!, /Choose at least one check/, 'a provider lane: zero checks blocks');
+  assert.equal(sheetApproveBlock(provider, ok), null);
+  assert.match(sheetApproveBlock(provider, { ...ok, overCap: true })!, /over the limit/, 'a provider lane: an over-cap pack blocks');
+  /* Everything else applies on every lane. */
+  for (const s of [ci, provider]) {
+    assert.match(sheetApproveBlock({ ...s, allowedPaths: [] }, ok)!, /Nothing is ticked that a checkpoint could change/);
+    assert.match(sheetApproveBlock(s, { ...ok, agreed: false })!, /I approve exactly what this sheet shows/);
+    assert.equal(sheetApproveBlock(s, { ...ok, baseOk: false, baseLine: 'Push this branch first.' }), 'Push this branch first.');
+    assert.match(sheetApproveBlock(s, { ...ok, baseOk: false })!, /no branch a draft pull request could target/);
+  }
+});
+
+proves({ claim: undefined as never, id: 'v6884.gate_e.the_ci_lane_sheet_says_only_the_change_is_pushed_and_names_the_branch', evidence: 'production-behavior', sourceRef: 'hubBuild.ts sheetLines (CI lane pack / dialogs), jobBranchFor, baseCheck wording' }, () => {
+  const ci = sheetLines(ciSheet()), prov = sheetLines(ciSheet({ environmentId: 'openai-shell', checks: ['typecheck'] }), undefined);
+  assert.match(ci.pack, /Only the change is pushed: commits to locai\/job-j1 on GitHub/);
+  assert.match(ci.pack, /Nothing else of the copy leaves this Mac/); assert.match(ci.pack, /the remote transfer limit does not apply/);
+  assert.doesNotMatch(ci.pack, /2,086|2,000|over the limit|entries/, 'no pack count on the CI lane');
+  assert.match(sheetLines(ciSheet({ branch: undefined })).pack, /commits to this job's own branch on GitHub/, 'no branch known: said plainly');
+  assert.match(ci.dialogs, /macOS shows the publishing grant/); assert.match(ci.dialogs, /When sandbox CI is green for the pushed commit/); assert.match(ci.dialogs, /target \(main\)/);
+  assert.match(prov.dialogs, /When the job's last remote check passes/, 'the provider lane keeps its words'); assert.match(prov.pack, /^2,086 of 2,000 entries/);
+  assert.equal(jobBranchFor('j1', null), 'locai/job-j1'); assert.equal(jobBranchFor('j1', 63), 'locai/issue-63-job-j1'); assert.equal(jobBranchFor('j1', 0), 'locai/job-j1');
+  /* H2: the base check no longer sends a ticketless job back to "the ticket". */
+  const rec = { at: 1, branch: 'main', head: 'a'.repeat(40) }, now = (o: Partial<BaseRead>): BaseRead => ({ branch: 'main', detached: false, head: 'a'.repeat(40), remoteTip: 'a'.repeat(40), relation: 'same', ...o });
+  for (const read of [now({ head: 'b'.repeat(40) }), now({ branch: 'other' }), now({ relation: 'unusable' }), now({ relation: 'behind' })]) assert.doesNotMatch(baseCheck(rec, read).line, /from the ticket/, baseCheck(rec, read).line);
+});
+
+/** A ticketless repository job on the CI lane, and a fetch/transport that answers the launcher the way a repository of 2,086 entries does. */
+async function overCapFixture(environmentId: 'ci-mac' | 'openai-shell') {
+  const j = repoJob(); j.build = { ...newBuildRecord(null, 'self') };
+  j.codeJob = { ...j.codeJob!, staged: { at: 1, baseFingerprint: 'f', files: 2000, label: 'self' } } as never;
+  setJobs([j]);
+  const overCapPack = { schema: 1, kind: 'default', touches: [], tests: [], entries: [], files: 2078, count: 2086, bytes: 26_400_000, cap: { maxEntries: 2000, maxTotalBytes: 64 * 1048576 }, overCap: true, whole: { entries: 2628, bytes: 30_000_000 }, excluded: [], folders: [] };
+  const sheet = ciSheet({ environmentId, checks: environmentId === 'ci-mac' ? [] : ['typecheck'], branch: jobBranchFor(j.id, null) });
+  const authorize: Array<Record<string, unknown>> = [], packReads: string[] = [];
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => { packReads.push(String(input)); return json({ ok: true, choice: null, pack: overCapPack }); }) as typeof fetch;
+  setGitHubTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith('/session')) return json({ ok: true, value: { capability: 'c', expiresAt: Date.now() + 60000 } });
+    const b = JSON.parse(String(init?.body ?? '{}'));
+    if (b.action === 'authorize') { authorize.push(b); return json({ ok: true, value: { branch: jobBranchFor(j.id, null) } }); }
+    return json({ ok: true, value: { branch: 'main', detached: false, head: SHA, remoteTip: SHA, relation: 'same' } });
+  }) as typeof fetch);
+  const restore = () => { globalThis.fetch = oldFetch; setGitHubTransportForTests(null); setJobs([]); };
+  return { j, sheet, authorize, packReads, restore };
+}
+await provesAsync({ claim: undefined as never, id: 'v6884.gate_e.an_over_the_limit_pack_does_not_stop_the_ci_lane_and_still_stops_a_provider_lane', evidence: ['production-behavior', 'wire-request'], sourceRef: 'hubBuild.ts approveBuild (CI lane: no loadPack, checkBase, authorize egress github-source-only; provider lane: over the limit refused)' }, async () => {
+  const ci = await overCapFixture('ci-mac');
+  try {
+    const job = getJobs()[0], withBase = { ...job, build: { ...job.build!, base: { at: 1, branch: 'main', head: SHA } } };
+    setJobs([withBase]);
+    const state = agreeSheet(openSheet(ci.sheet), getJobs()[0]);
+    assert.equal(sheetApproveBlock(ci.sheet, { agreed: true, baseOk: true, overCap: true }), null, 'the sheet\'s Approve rule, over the limit on the CI lane');
+    const r = await approveBuild(job.id, state);
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(ci.packReads.length, 0, 'the CI lane never reads the pack');
+    assert.equal(ci.authorize.length, 1, 'it reached the grant'); assert.equal(ci.authorize[0].egress, 'github-source-only');
+    assert.equal(getJobs()[0].codeJob?.lane, 'ci-verified');
+  } finally { ci.restore(); }
+  const prov = await overCapFixture('openai-shell');
+  try {
+    const job = getJobs()[0]; setJobs([{ ...job, build: { ...job.build!, base: { at: 1, branch: 'main', head: SHA } } }]);
+    const r = await approveBuild(job.id, agreeSheet(openSheet(prov.sheet), getJobs()[0]));
+    assert.equal(r.ok, false); assert.match(r.reason!, /over the limit/, 'a provider lane still refuses the over-cap pack');
+    assert.ok(prov.packReads.length >= 1, 'it read the pack to find out'); assert.equal(prov.authorize.length, 0, 'and asked for no grant');
+  } finally { prov.restore(); }
+});
+
+// ── v6.8.8.4 Gate E (E3): the row the closing probe reads ───────────────────────────────────────────────────────────
+const receipt = (over: Partial<BuildReceipt> = {}): BuildReceipt => ({ gate: 'ci-1', at: 1, passed: false, wip: true, applied: true, scripts: ['sandbox-ci'], checksPassed: 0, checksFailed: 0, changed: 1, publication: 'pushed', sha: 'c'.repeat(40), ci: { state: 'green' }, ...over });
+proves({ claim: undefined as never, id: 'v6884.gate_e.the_build_row_counts_a_ci_lane_receipt_by_its_run_and_reports_the_lane_and_the_branches', evidence: 'production-behavior', sourceRef: 'hubProbeRows.ts buildRow ← hubBuildThread.receiptPassed / receiptRan' }, () => {
+  const ciJob = (receipts: BuildReceipt[], ticket = 0): HubJob => { const j = repoJob({ codeJob: { ...repoJob().codeJob!, lane: 'ci-verified' } as never }); j.build = { ...newBuildRecord(ticket ? { id: 'gh-1', title: 't', github: { number: ticket } } as never : null, 'self'), receipts, grant: { at: 1, branch: jobBranchFor(j.id, ticket || null), expiresAt: 9e12 }, consent: ciSheet({ pack: { count: 2086, cap: 2000, bytes: 1, omit: [], add: [] } }) as never }; return j; };
+  const green = buildRow(ciJob([receipt()]), null, null);
+  assert.deepEqual([green.repositoryJob, green.ciLane, green.fromTicket, green.issueNumber], [true, true, false, 0], 'a no-ticket CI-lane job');
+  assert.deepEqual([green.remoteChecksPassed, green.remoteChecksFailed, green.lastRemoteCheckPushed], [1, 0, true], 'a green CI receipt (wip) counts as passed');
+  assert.deepEqual([green.packEntries, green.packCap], [0, 0], 'no pack is reported on the CI lane');
+  const running = buildRow(ciJob([receipt({ ci: { state: 'running' } })]), null, null);
+  assert.deepEqual([running.remoteChecksPassed, running.remoteChecksFailed, running.lastRemoteCheckPushed], [0, 0, false], 'a running CI receipt is neither passed nor failed');
+  for (const state of ['none', 'cancelled']) { const r = buildRow(ciJob([receipt({ ci: { state } })]), null, null); assert.deepEqual([r.remoteChecksPassed, r.remoteChecksFailed], [0, 0], state); }
+  const red = buildRow(ciJob([receipt({ ci: { state: 'red', failed: ['typecheck'] } })]), null, null);
+  assert.deepEqual([red.remoteChecksPassed, red.remoteChecksFailed, red.lastRemoteCheckPushed], [0, 1, false]);
+  assert.equal(buildRow(ciJob([receipt({ publication: 'not-published' })]), null, null).remoteChecksPassed, 0, 'green but not pushed is not a pushed pass');
+  /* The two rules the row uses. */
+  assert.deepEqual([receiptPassed(receipt()), receiptRan(receipt()), receiptPassed(receipt({ ci: { state: 'running' } })), receiptRan(receipt({ ci: { state: 'running' } }))], [true, true, false, false]);
+  assert.equal(receiptPassed(receipt({ ci: undefined, passed: true, wip: false })), true, 'a provider receipt passes when verified, applied, finished and pushed');
+  assert.equal(receiptPassed(receipt({ ci: undefined, passed: true, wip: true })), false, 'a provider checkpoint still in progress does not');
+  /* A ticket job, a provider-lane job over the cap, and a job that is not a repository job. */
+  const tj = ciJob([receipt()], 63), ticket = buildRow(tj, null, null);
+  assert.deepEqual([ticket.fromTicket, ticket.issueNumber, ticket.grantBranchKey], [true, 63, branchKey(`locai/issue-63-job-${tj.id}`)]);
+  const nj = ciJob([receipt()]);
+  assert.equal(buildRow(nj, null, null).grantBranchKey, branchKey(`locai/job-${nj.id}`), 'the branch the grant names, as a number');
+  const providerJob = repoJob(); providerJob.build = { ...newBuildRecord(null, 'self'), consent: ciSheet({ environmentId: 'openai-shell', checks: ['typecheck'] }) as never };
+  const prov = buildRow(providerJob, null, null);
+  assert.deepEqual([prov.repositoryJob, prov.ciLane, prov.packEntries, prov.packCap], [true, false, 2086, 2000], 'the provider lane still reports its pack');
+  const plain = buildRow(newJob('Plain', '', 'x', {} as never), null, null);
+  assert.deepEqual([plain.repositoryJob, plain.ciLane, plain.fromTicket, plain.integratesModel, plain.modelGaps, plain.modelProven], [false, false, false, false, 0, false]);
+  assert.ok(Object.values(green).every(v => typeof v === 'number' || typeof v === 'boolean'), 'numbers and flags only');
+  /* The draft and the checked commit are recorded as numbers. */
+  const drafted = ciJob([receipt()]); drafted.build!.pr = { at: 1, number: 9, url: 'u', draft: true, target: 'main', branch: drafted.build!.grant!.branch, sha: 'c'.repeat(40) };
+  const d = buildRow(drafted, null, null);
+  assert.deepEqual([d.prHeadKey === d.grantBranchKey, d.prShaKey === d.checkedShaKey, d.prShaKey > 0], [true, true, true]);
+  /* An integration job reports its model's state, never its id. */
+  const integ = ciJob([receipt()]); integ.build!.integrates = { provider: 'gemini', model: 'gemini-4-unwired-fixture' };
+  const ir = buildRow(integ, null, null);
+  assert.deepEqual([ir.integratesModel, ir.modelGaps, ir.modelProven], [true, 15, false], 'the fixture model has its fifteen gaps and is not proven');
+});
+
+proves({ claim: undefined as never, id: 'v6884.gate_e.start_with_integrates_records_the_model_on_the_job', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'hubCommands.start({integrates}) → job.build.integrates' }, () => {
+  const commands = hubCommands(heldEngine().deps);
+  const roles = [role('lead', 'claude', 'claude-sonnet-5', { kind: 'lead', canWrite: false }), role('builder', 'gpt', 'gpt-6-sol')];
+  const settings = { output: 'job', maxParallel: 1, reviewPolicy: 'final-output', reviewGate: false, compactAtEnd: false, jobCeilingUsd: 2, maxRepairs: 2 } as never;
+  setJobs([]);
+  const input = { provider: 'gemini', model: 'gemini-4-unwired-fixture' };
+  const a = commands.start({ ask: 'Integrate it.', repository: { rootId: 'self' }, integrates: input, roles, settings });
+  assert.equal(a.ok, true, a.reason);
+  const made = getJobs()[0];
+  assert.deepEqual(made.build?.integrates, input); assert.notEqual(made.build?.integrates, input, 'a copy, not the caller\'s object');
+  const b = commands.start({ ask: 'Change the message.', repository: { rootId: 'self' }, roles, settings });
+  assert.equal(b.ok, true, b.reason);
+  assert.equal(getJobs().find(j => j.id !== made.id)?.build?.integrates, undefined, 'a job started without it records none');
+  setJobs([]);
 });
 
 void getJobs; void CI_LANE_LABEL;

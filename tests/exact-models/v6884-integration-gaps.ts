@@ -12,31 +12,27 @@ import { FALLBACK_CLAUDE_CHAT } from '../../src/utils/anthropic';
 import { FALLBACK_KIMI_CHAT } from '../../src/utils/kimi';
 import {
   integrationGaps, integrationReport, gapSentence, registriesFor, acceptanceLines, provenByTests, requestShapeTestFor,
-  REQUEST_SHAPE_TESTS, CHAT_SURFACES, COMPLETENESS_TEST, type IntegrationGap,
+  completenessProblems, registeredTest, REQUEST_SHAPE_TESTS, CHAT_SURFACES, COMPLETENESS_TEST, type IntegrationGap, type CompletenessWorld,
 } from '../../src/utils/modelIntegration';
+import { profileFor } from '../../src/utils/modelProfile';
+import { geminiExact } from '../../src/data/geminiArgonContract';
 import { INTEGRATION_GRANDFATHER } from '../../src/data/integrationGrandfather';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
 seedIncumbentProfiles(hubIncumbentCatalogs({ gpt: OPENAI_CHAT_FALLBACK, kimi: FALLBACK_KIMI_CHAT, gemini: FALLBACK_CHAT, anthropic: FALLBACK_CLAUDE_CHAT }));
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const roster = staticHubRoster();
+/* v6.8.8.4 Gate E (E2): a permanent unwired example no job will ever integrate. The real gemini-4-neon is Ty's integration job's model:
+   when that job is correct, nothing here may turn red. The fixture has the same fifteen gaps bare Neon had. */
+const FIXTURE = 'gemini-4-unwired-fixture';
+const FIXTURE_GAPS: IntegrationGap[] = ['no-exact-contract', 'control-on-fallthrough:temperature', 'control-on-fallthrough:effort', 'price-unresolved', 'no-price-log-row',
+  'not-selectable:interact', 'not-selectable:projects', 'not-selectable:roundtable', 'not-selectable:hub', 'not-selectable:squad', 'not-selectable:compare',
+  'name-rule-missing:src/utils/gemini.ts', 'name-rule-missing:src/utils/modelCapabilities.ts', 'name-rule-missing:src/utils/modelContract.ts', 'no-request-shape-test'];
+const REAL_WORLD: CompletenessWorld = { roster, gapsOf: (p, id) => integrationGaps(p, id, NOW), grandfather: INTEGRATION_GRANDFATHER, requestShapeTests: REQUEST_SHAPE_TESTS, registered: registeredTest };
 
-proves({ claim: 'v6884.gate_d', id: 'v6884.d1.every_model_complete_or_grandfathered', evidence: 'production-behavior', sourceRef: 'modelIntegration.integrationGaps over hubRoster.staticHubRoster, against integrationGrandfather' }, () => {
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.every_model_complete_or_grandfathered', evidence: 'production-behavior', sourceRef: 'modelIntegration.completenessProblems over hubRoster.staticHubRoster, real gaps, integrationGrandfather, REQUEST_SHAPE_TESTS and registeredTest' }, () => {
   assert.ok(roster.length >= 35, `the real roster (${roster.length})`);
-  const problems: string[] = [];
-  const seen = new Set<string>();
-  for (const r of roster) {
-    const key = `${r.provider}:${r.model}`; seen.add(key);
-    const gaps = integrationGaps(r.provider, r.model, NOW);
-    const listed = INTEGRATION_GRANDFATHER[key];
-    if (!gaps.length) { if (listed) problems.push(`${key}: has zero gaps now; remove it from the grandfather file (shrink-only)`); continue; }
-    if (!listed) { problems.push(`${key}: has gaps (${gaps.join(', ')}) and is not grandfathered; a new model must have zero gaps`); continue; }
-    const added = gaps.filter(g => !listed.includes(g));
-    const closed = listed.filter(g => !gaps.includes(g));
-    if (added.length) problems.push(`${key}: new gap ${added.join(', ')} (not in the grandfather file)`);
-    if (closed.length) problems.push(`${key}: ${closed.join(', ')} is closed now; remove it from the grandfather file (shrink-only)`);
-  }
-  for (const key of Object.keys(INTEGRATION_GRANDFATHER)) if (!seen.has(key)) problems.push(`${key}: grandfathered but not on the roster; remove it from the grandfather file (shrink-only)`);
+  const problems = completenessProblems(REAL_WORLD);
   assert.deepEqual(problems, [], problems.join('\n'));
 });
 
@@ -64,20 +60,45 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.request_shape_tests_exist_name_ids
   assert.equal(provenByTests('openai', 'gpt-9-unwired'), false, 'an id with no entry is not proven');
 });
 
-proves({ claim: 'v6884.gate_d', id: 'v6884.d1.carbon_and_hydrogen_disagree_listed_not_fixed', evidence: 'production-behavior', sourceRef: 'integrationGaps contract-profile-disagree:functionCalling for Carbon and Hydrogen, listed in the grandfather file' }, () => {
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.carbon_and_hydrogen_disagree_gap_tracks_the_disagreement', evidence: 'production-behavior', sourceRef: 'integrationGaps contract-profile-disagree:* for Carbon and Hydrogen, present exactly when profileFor and geminiExact disagree' }, () => {
+  const say = (t: true | false | 'unknown') => (t === true ? 'supported' : t === false ? 'unsupported' : 'unknown');
   for (const id of ['gemini-4-carbon', 'gemini-4-hydrogen']) {
+    const gem = geminiExact(id), profile = profileFor('gemini' as never, id);
+    assert.ok(gem && profile, `${id} has a contract and a profile`);
     const gaps = integrationGaps('gemini', id, NOW);
-    assert.ok(gaps.includes('contract-profile-disagree:functionCalling'), `${id}: ${gaps.join(', ')}`);
-    assert.ok(INTEGRATION_GRANDFATHER[`gemini:${id}`].includes('contract-profile-disagree:functionCalling'), `${id} is listed, not fixed`);
+    const fnDisagree = say(profile!.tools.functionCalling) !== (gem!.tools.includes('functions') ? 'supported' : 'unsupported');
+    const webDisagree = say(profile!.tools.hostedWebSearch) !== (gem!.tools.includes('googleSearch') ? 'supported' : 'unsupported');
+    assert.equal(gaps.includes('contract-profile-disagree:functionCalling'), fnDisagree, `${id} functionCalling gap iff disagreement: ${gaps.join(', ')}`);
+    assert.equal(gaps.includes('contract-profile-disagree:hostedWebSearch'), webDisagree, `${id} hostedWebSearch gap iff disagreement: ${gaps.join(', ')}`);
   }
 });
 
-proves({ claim: 'v6884.gate_d', id: 'v6884.d1.bare_neon_names_what_is_missing', evidence: 'production-behavior', sourceRef: 'integrationGaps for a bare gemini-4-neon (Ty\'s Hub job integrates it; never added here)' }, () => {
-  const gaps = integrationGaps('gemini', 'gemini-4-neon', NOW);
-  for (const g of ['no-exact-contract', 'control-on-fallthrough:temperature', 'price-unresolved', 'not-selectable:compare', 'name-rule-missing:src/utils/gemini.ts', 'no-request-shape-test'] as IntegrationGap[]) assert.ok(gaps.includes(g), `${g} in ${gaps.join(', ')}`);
-  assert.ok(!roster.some(r => r.model === 'gemini-4-neon'), 'Neon is on no roster');
-  assert.equal(INTEGRATION_GRANDFATHER['gemini:gemini-4-neon'], undefined, 'and is not grandfathered');
-  assert.ok(!REQUEST_SHAPE_TESTS.some(t => t.models.includes('gemini-4-neon')), 'and has no test entry');
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.unwired_fixture_names_what_is_missing', evidence: 'production-behavior', sourceRef: 'integrationGaps for the permanent unwired fixture gemini-4-unwired-fixture' }, () => {
+  assert.deepEqual(integrationGaps('gemini', FIXTURE, NOW), FIXTURE_GAPS, 'the fixture has the fifteen gaps');
+  assert.ok(!roster.some(r => r.model === FIXTURE), 'the fixture is on no roster');
+  assert.equal(INTEGRATION_GRANDFATHER[`gemini:${FIXTURE}`], undefined, 'and is not grandfathered');
+  assert.ok(!REQUEST_SHAPE_TESTS.some(t => t.models.includes(FIXTURE)), 'and has no test entry');
+  assert.equal(requestShapeTestFor('gemini', FIXTURE), undefined);
+});
+
+proves({ claim: 'v6884.gate_d', id: 'v6884.e2.completeness_proof_before_after_and_one_wire_left_out', evidence: 'production-behavior', sourceRef: 'modelIntegration.completenessProblems on before, after and after-with-one-wire-left-out worlds' }, () => {
+  const entry = { file: 'tests/provider-wire/gemini-argon-contract.ts', provider: 'gemini' as const, models: [FIXTURE] };
+  assert.equal(registeredTest(entry.file), true, 'the pointed-at file is registered');
+  assert.deepEqual(completenessProblems(REAL_WORLD), [], 'before: the real roster, the fixture not on it');
+  const fixtureRow = { provider: 'gemini' as const, model: FIXTURE };
+  const after = (left: IntegrationGap[]): CompletenessWorld => ({ ...REAL_WORLD, roster: [...roster, fixtureRow], gapsOf: (p, id) => (id === FIXTURE ? left : REAL_WORLD.gapsOf(p, id)), requestShapeTests: [...REQUEST_SHAPE_TESTS, entry] });
+  assert.deepEqual(completenessProblems(after([])), [], 'after: zero gaps, roster entry and request-shape test present');
+  for (const left of [['no-request-shape-test'], ['not-selectable:compare']] as IntegrationGap[][]) {
+    const problems = completenessProblems(after(left));
+    assert.equal(problems.length, 1, problems.join('\n'));
+    assert.ok(problems[0].includes(`gemini:${FIXTURE}`) && problems[0].includes(left[0]), problems[0]);
+  }
+  const unregistered = completenessProblems({ ...after([]), requestShapeTests: [...REQUEST_SHAPE_TESTS, { ...entry, file: 'tests/provider-wire/not-a-registered-file.ts' }] });
+  assert.ok(unregistered.some(p => p.includes('not-a-registered-file.ts')), 'an unregistered request-shape test is a problem');
+  // real evidence: without Terra's own entry, Terra's only gap is the missing request-shape test
+  const withoutTerra = REQUEST_SHAPE_TESTS.filter(t => !(t.provider === 'openai' && t.models.includes('gpt-6.1-terra')));
+  assert.ok(withoutTerra.length < REQUEST_SHAPE_TESTS.length, 'Terra has an entry to remove');
+  assert.deepEqual(integrationGaps('openai', 'gpt-6.1-terra', NOW, withoutTerra), ['no-request-shape-test']);
 });
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.the_two_finished_models_have_zero_gaps', evidence: 'production-behavior', sourceRef: 'integrationGaps for claude-fable-5-2 and gpt-6.1-terra' }, () => {
@@ -92,10 +113,9 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.compare_is_a_chat_surface', eviden
 });
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.acceptance_lines_are_bounded_and_end_on_the_test', evidence: 'production-behavior', sourceRef: 'modelIntegration.acceptanceLines' }, () => {
-  const gaps = integrationGaps('gemini', 'gemini-4-neon', NOW);
-  const lines = acceptanceLines(gaps, 'Gemini 4 Neon', 'gemini-4-neon');
+  const lines = acceptanceLines(FIXTURE_GAPS, 'Gemini 4 Unwired Fixture', FIXTURE);
   assert.ok(lines.length <= 12, `${lines.length} lines`);
-  assert.match(lines.at(-1)!, new RegExp(`${COMPLETENESS_TEST.replace(/[.]/g, '\\.')}.*gemini-4-neon.*zero integration gaps`));
+  assert.match(lines.at(-1)!, new RegExp(`${COMPLETENESS_TEST.replace(/[.]/g, '\\.')}.*${FIXTURE}.*zero integration gaps`));
   const surfaceLines = lines.filter(l => /can be chosen in/.test(l));
   assert.equal(surfaceLines.length, 1, 'the surfaces are one line');
   for (const word of ['Interact', 'Projects', 'Roundtable', 'the Hub', 'Squad', 'Compare']) assert.ok(surfaceLines[0].includes(word), `${word} in the surfaces line`);
@@ -109,7 +129,7 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.acceptance_lines_are_bounded_and_e
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.registries_are_derived_from_the_gaps', evidence: 'production-behavior', sourceRef: 'modelIntegration.registriesFor' }, () => {
   assert.deepEqual(registriesFor('openai', []), [], 'no gaps, nothing to touch');
-  const gem = registriesFor('gemini', integrationGaps('gemini', 'gemini-4-neon', NOW)).join('\n');
+  const gem = registriesFor('gemini', FIXTURE_GAPS).join('\n');
   for (const f of ['src/data/geminiArgonContract.ts', 'src/data/geminiPricing.ts', 'src/utils/modelCapabilities.ts', 'src/utils/gemini.ts', 'src/data/priceChangeLog.ts', 'src/utils/hubRoster.ts', 'tests/provider-wire/', 'src/utils/modelIntegration.ts']) assert.ok(gem.includes(`\`${f}\``), `Gemini: ${f}`);
   assert.ok(!gem.includes('exactModelContracts'), 'Gemini does not point at the other providers\' contract file');
   const oa = registriesFor('openai', ['no-exact-contract', 'price-unresolved']).join('\n');
@@ -135,7 +155,7 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.generative_ids_report_unchecked_no
 });
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.gap_sentences_are_plain_words', evidence: 'production-behavior', sourceRef: 'modelIntegration.gapSentence' }, () => {
-  for (const g of integrationGaps('gemini', 'gemini-4-neon', NOW)) {
+  for (const g of FIXTURE_GAPS) {
     const s = gapSentence(g, 'Gemini 4 Neon');
     assert.notEqual(s, g, `${g} has a sentence`);
     assert.ok(s.includes('Gemini 4 Neon') || /src\//.test(s), s);
