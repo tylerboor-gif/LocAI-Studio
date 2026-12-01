@@ -153,7 +153,7 @@ try {
       assert.deepEqual(J().ticketIds, [ticket.id]);
       assert.equal(J().codeJob?.mode, 'fix'); assert.ok(J().codeJob?.staged, 'the copy was staged as part of starting');
       assert.deepEqual(J().brief?.acceptance, brief.acceptance);
-      assert.deepEqual(J().roles.map(r => r.id), ['lead', 'builder'], 'a member that cannot write cannot run a remote gate');
+      assert.deepEqual(J().roles.map(r => r.id), ['lead', 'builder', 'checker'], 'v6.8.8.4 Gate G4 (rule 19): the read-only checker Ty seated is kept (it was dropped); it reads the diff and writes nothing');
       assert.deepEqual([J().build?.base?.branch, J().build?.base?.head], ['baseline', f.baseSHA], 'the branch the copy was made from is recorded when it is staged');
 
       /* 2 — Go opens the sheet. Nothing is enrolled, granted or sent by that press. */

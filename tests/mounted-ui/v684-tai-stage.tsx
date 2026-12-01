@@ -46,7 +46,7 @@ await provesAsync({claim:['v6842.r1.rail_transcripts','v6842.tai_controls','v684
     for(let i=0;i<8&&!lib.textContent?.includes('An actual retained user turn');i++)await settle();
     assert.match(lib.textContent!,/An actual retained user turn/);
     const row=lib.querySelector('[data-tai-history-row]')!;assert.ok(row,'one row for the retained conversation');
-    assert.equal(row.querySelectorAll('[data-tai-history-export]').length,1,'the row has its own Export pill (Markdown at once; JSON is in the opened conversation\'s export menu)');
+    assert.equal(row.querySelectorAll('[data-tai-history-export]').length,1,'the row has its own Export pill (JSON at once, v6.8.8.4 Gate H1; Markdown is in the opened conversation\'s export menu)');
     const view=row.querySelector('[data-tai-history-open]') as HTMLButtonElement;assert.ok(view,'opening it is explicit');await act(async()=>view.click());await settle();const dialog=document.querySelector('[role=dialog][aria-label="TIA transcript"]')!;assert.ok(dialog);assert.match(dialog.textContent!,/Generated|provenance/);assert.match(dialog.textContent!,/An actual retained user turn/);await act(async()=>{(dialog.querySelector('[aria-label="Close"]') as HTMLButtonElement).click();});
     assert.equal(host.querySelector('[data-tai-keep]'),null,'What TIA keeps is not on the Activity page (it is cards in Abilities › Keep; see v6883-gate-c)');assert.equal(lib.querySelector('[role=switch][aria-label^="Retain TIA"]'),null,'retention is not inside the Conversations list');
   }finally{await act(async()=>root.unmount());host.remove();rail.remove();usage.remove();}

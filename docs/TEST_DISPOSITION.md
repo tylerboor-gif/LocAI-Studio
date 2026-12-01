@@ -876,3 +876,26 @@ LocAI Voice now decides when a turn has closed; the page's `PROVISIONAL_SETTLE_C
 | `tests/mounted-ui/v6875-gate7.tsx` | Keep, extended | The mounted sheet with the pack over the limit: on the CI lane Approve is on (zero checks), the sheet shows `[data-build-push-line]` and the folder list as "What a checkpoint may change" (`purpose="change"`), no "What a remote check receives" and no "over the limit"; a lane that cannot be chosen is named ("Claude Managed Agent is not available: ..."); on a provider lane the send list reads "over the limit" and Approve stays off. |
 | `tests/mounted-ui/v6884-gate-d-box.tsx` | Keep, extended | The model an "Integrate with the Hub" request names travels brief to box prefill to Start to `job.build.integrates`. |
 | `scripts/probe/hub-build.test.mjs` | Rewrite | `JOB_NOT_FROM_A_TICKET` is `NOT_A_REPOSITORY_JOB` (any repository job counts; `fromTicket` is only a job with an issue); `PR_ALREADY_MERGED` is retired: a merged pull request that is the recorded draft (same head, target and `head.sha` equal to the checked commit) passes `MERGED_AS_RECORDED`, a different commit fails `PR_HEAD_NOT_THE_CHECKED_COMMIT`, an integration job also needs `modelGaps` 0 (`MODEL_STILL_HAS_GAPS`) and `modelProven` (`MODEL_NOT_PROVEN_IN_INTERACT`), then passes `MERGED_AS_RECORDED_MODEL_PROVEN`. New: a no-ticket CI-lane job passes `RESULT_REACHED` and is never `PACK_OVER_THE_CAP`, a provider lane over the cap still is; the expected head is the grant branch (`locai/job-<id>` for no ticket, `locai/issue-<n>-job-<id>` for a ticket), a wrong head fails `PR_NOT_FROM_THE_JOB_BRANCH`; the ASK path says "repository job". |
+
+## v6.8.8.4 Gate F: the whole no-ticket path, rehearsed
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/hub-execution/v6884-gate-f-path.ts` | New | F1: one sequence through `hubCommands` with stand-ins (real publisher and dialog seam, a local bare repository as GitHub, a stubbed Actions run): "Integrate with the Hub" brief, the sheet on the CI lane with 2,100+ tracked files (push line, no cap, Approve succeeds; a provider lane over the cap is refused), the grant on `locai/job-<id>`, the writer's integration file, the wip push, the CI read for that commit, the checker on another provider, the draft, the merge, `buildRow` into `classifyRun` and `classifyPr` (`MODEL_STILL_HAS_GAPS` while unwired). Extra cases: a red CI run, a merged pull request from another head, and a reload during the CI wait (today's behaviour, Gate G1 carried). |
+
+## v6.8.8.4 Gate G (rule 19): no access is not waiting, the checker against the writer that ran, zero repairs means zero
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/hub-execution/v6884-gate-g-hub.ts` | New | G3 (`ciReadFault`, `CI_READ_RETRIES`, `ciVerifyCodeChange`), G4 (`repositoryCrew`, `writerThatRan`, `independentChecks`, `crewLine`), G6 (`repairLimitOf`, `repairLimitLine`, `hubCommands.start`, the plan entry). |
+| `tests/hub-execution/v6884-gate-d-hub.ts` | Rewrite | `repositoryCrew` keeps the read-only checker Ty seated (it dropped it), so the crew is `lead, builder, checker`, and a Lead-written change is read by that seat. |
+| `tests/hub-execution/v6875-gate7.ts` | Rewrite | A ticket job's crew keeps the read-only checker (`lead, builder, checker`); it was dropped. |
+| `tests/mounted-ui/v6884-gate-d-box.tsx` | Rewrite | With "LocAI's code" on, the box seats the Lead, the writers and the read-only checker (three seats, estimate for three, Start hands over all three). |
+
+## v6.8.8.4 Gate H (rule 19): Export defaults to JSON, the sandbox stage stops on a failed typecheck
+
+| File | Disposition | What changed |
+|---|---|---|
+| `tests/mounted-ui/v684-r1-settings.tsx` | Rewrite | A conversation row's Export downloads JSON (it downloaded Markdown). |
+| `tests/mounted-ui/v684-tai-stage.tsx` | Rewrite | The row's Export pill comment names JSON. |
+| `scripts/probe/gate-m.test.mjs` | Keep, extended | H3: a failed `stopsStageOnFail` step makes every later step `not-run` / `STAGE_STOPPED` with `detail.after`; a pass, an unmarked failure and `false` do not; the shipped list marks only `ci-typecheck`. |

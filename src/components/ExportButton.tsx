@@ -26,6 +26,8 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
   disabled?: boolean;
   compact?: boolean;
 }) {
+  /* v6.8.8.4 Gate H (H1): the formats in the order the caller lists them; the first is the default. */
+  const shown = formats ? formats.flatMap(id => FORMATS.filter(f => f.id === id)) : FORMATS;
   const menuId = useId();
   const [open, setOpen] = useState(false);
   // v6.8.5.1 #61 — the outcome of the last press, shown beside the trigger. "Download started" is
@@ -117,7 +119,7 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
         aria-controls={open ? menuId : undefined}
         aria-haspopup="menu"
         aria-label={label}
-        title={disabled ? 'Nothing to export yet' : `${label} — ${FORMATS.filter(f => !formats || formats.includes(f.id)).map(f => f.label).join(', ')}`}
+        title={disabled ? 'Nothing to export yet' : `${label} — ${shown.map(f => f.label).join(', ')}`}
         className={compact ? 'btn btn-ghost btn-icon' : undefined}
         style={compact ? { fontSize: 13 } : {
           fontSize: 11, padding: '4px 9px', borderRadius: 999,
@@ -167,7 +169,7 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
             boxShadow: '0 18px 44px -16px rgba(0,0,0,.55)',
           }}
         >
-          {FORMATS.filter(f => !formats || formats.includes(f.id)).map(f => (
+          {shown.map(f => (
             <button
               key={f.id}
               type="button"

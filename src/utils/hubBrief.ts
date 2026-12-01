@@ -245,7 +245,8 @@ export function crewLine(job: Pick<HubJob, 'roles'> & { build?: unknown; codeJob
     const checks = job.codeJob?.lane === 'remote-verified' ? 'the provider sandbox checks each change' : 'your CI Mac checks each change';
     /* v6.8.8.4 Gate G (G4): said before anything is spent, per writing provider: who reads its diff, or that no one can. */
     const pairs = independentChecks(roles), missing = pairs.filter(p => !p.reviewer), readers = [...new Set(pairs.flatMap(p => (p.reviewer ? [label(p.reviewer)] : [])))];
-    if (missing.length) return `${who}; ${checks}, and no seat on another provider ${missing.length === pairs.length ? 'reads the diff yet' : `can read ${[...new Set(missing.map(p => label(p.writer)))].join(' and ')}'s changes yet`}`;
+    /* Two writers on different providers read each other's diffs, so either every writer has a reader or none has. */
+    if (missing.length) return `${who}; ${checks}, and no seat on another provider reads the diff yet`;
     return `${who}; ${checks} and ${readers.join(' and ')} ${readers.length > 1 ? 'read' : 'reads'} the diff`;
   }
   const lead = job.roles.find(r => r.kind === 'lead');

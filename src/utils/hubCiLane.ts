@@ -104,10 +104,11 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
 export const repositoryCrew = <R extends Pick<HubRole, 'kind' | 'canWrite'> & { resource?: string }>(roles: readonly R[]): R[] => roles.filter(r => r.kind === 'lead' || r.canWrite || r.resource !== 'ollama');
 /** The seat that reads a repository job's diff: on a DIFFERENT provider from the writer, so the same model never grades its
  *  own change; a read-only seat first, else any seat (the Lead, usually). Undefined when no seat is on another provider. */
-export function diffReviewer<R extends Pick<HubRole, 'canWrite' | 'provider' | 'resource'>>(roles: readonly R[], writerProvider: string): R | undefined {
+export function diffReviewer<R extends Pick<HubRole, 'canWrite' | 'provider' | 'resource'> & { kind?: HubRole['kind'] }>(roles: readonly R[], writerProvider: string): R | undefined {
   const writer = registryKeyFor(writerProvider ?? '');
   const other = (r: R) => r.resource !== 'ollama' && registryKeyFor(r.provider) !== writer;
-  return roles.find(r => !r.canWrite && other(r)) ?? roles.find(other);
+  /* v6.8.8.4 Gate G (G4): a reviewer Ty seated comes before a read-only Lead. */
+  return roles.find(r => !r.canWrite && r.kind !== 'lead' && other(r)) ?? roles.find(r => !r.canWrite && other(r)) ?? roles.find(other);
 }
 /** v6.8.8.4 Gate G (G4): the provider whose model wrote this task's change: the replacement recorded on the task when its
  *  writer was replaced, else the seat it was assigned. The checker is chosen against this, never against the plan alone. */

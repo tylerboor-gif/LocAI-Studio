@@ -77,12 +77,12 @@ try {
       assert.equal(host.querySelectorAll('[data-brief-seat-change]').length, 0);
       await type(host.querySelector('[data-brief-ask]'), 'Make a page.');
       assert.equal(host.querySelector('[data-brief-start]')!.textContent, 'Start · plan est $3', 'the estimate is for the whole crew');
-      /* LocAI's code on: the Lead and the writers only, and the sentence says who checks */
+      /* LocAI's code on: the Lead, the writers and the read-only seat Ty seated (v6.8.8.4 Gate G4, rule 19: it was dropped), and the sentence says who checks */
       await click(host.querySelector('[data-brief-target="locai"]'));
-      assert.deepEqual(seatText(host).map(s => s[0]), ['lead', 'w'], 'a read-only checker is not seated on a repository job');
+      assert.deepEqual(seatText(host).map(s => s[0]), ['lead', 'w', 'c'], 'a read-only checker Ty seated stays seated on a repository job');
       assert.equal(host.querySelector('[data-brief-crew]')!.textContent, 'Claude leads, GPT builds; your CI Mac checks each change and Claude reads the diff.');
-      assert.equal(host.querySelector('[data-brief-start]')!.textContent, 'Start · plan est $2', 'and the estimate follows the seated crew');
-      assert.deepEqual(estimates.at(-1), ['lead', 'w']);
+      assert.equal(host.querySelector('[data-brief-start]')!.textContent, 'Start · plan est $3', 'and the estimate follows the seated crew');
+      assert.deepEqual(estimates.at(-1), ['lead', 'w', 'c']);
       await click(host.querySelector('[data-brief-target="locai"]'));
       assert.deepEqual(seatText(host).map(s => s[0]), ['lead', 'w', 'c'], 'off again: the whole crew');
     } finally { await act(async () => root.unmount()); host.remove(); }
@@ -135,10 +135,10 @@ try {
       assert.equal(starts.length, 1);
       assert.deepEqual(starts[0].roles!.map(r => [r.id, r.provider, r.model]), [['lead', 'gemini', 'gemini-3.8-flash'], ['w', 'gpt', 'gpt-6-luna'], ['c', 'gemini', 'gemini-3.5-flash']]);
       assert.equal(starts[0].roles![0].selectionBasis, 'owner-selection', 'recorded as the owner\'s choice');
-      /* with the pill on, only the Lead and the writers go */
+      /* with the pill on, the Lead, the writers and the seated reviewer go */
       await click(host.querySelector('[data-brief-target="locai"]'));
       await click(start());
-      assert.equal(starts.at(-1)!.target, 'locai'); assert.deepEqual(starts.at(-1)!.roles!.map(r => r.id), ['lead', 'w']);
+      assert.equal(starts.at(-1)!.target, 'locai'); assert.deepEqual(starts.at(-1)!.roles!.map(r => r.id), ['lead', 'w', 'c']);
     } finally { await act(async () => root.unmount()); host.remove(); }
   });
 

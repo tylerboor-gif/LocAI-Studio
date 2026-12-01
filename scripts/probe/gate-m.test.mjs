@@ -21,9 +21,9 @@ const list = () => ({
   },
   stages: { mini: ['kit-self-check', 'step-a', 'step-b'] },
 });
-const stage = async ({ fetchImpl, overrides }) => {
+const stage = async ({ fetchImpl, overrides, listOf = list }) => {
   const logDir = mkdtempSync(join(tmpdir(), 'locai-gate-m-'));
-  try { return await runStage({ root: KIT_ROOT, stage: 'mini', list: list(), identity: {}, platform: 'linux', logDir, overrides, fetchImpl }); }
+  try { return await runStage({ root: KIT_ROOT, stage: 'mini', list: listOf(), identity: {}, platform: 'linux', logDir, overrides, fetchImpl }); }
   finally { rmSync(logDir, { recursive: true, force: true }); }
 };
 /** A launcher stand-in that records the scripted-window calls in order with the steps. */
@@ -95,4 +95,31 @@ test('produceReceipt writes the --only key into the outbox entry it posts from',
     const only = await produceReceipt({ root: dir, stage: 'fixture', platform: 'linux', fetchImpl: refused, overrides, only: ['notification-banner'] });
     assert.equal(only.entry.key, `probe:${head}:fixture:only.notification-banner`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* v6.8.8.4 Gate H (H3): a step marked stopsStageOnFail (the typecheck) that fails ends the stage; a pass does not. */
+const stopsList = (stops) => () => { const l = list(); l.probes['step-a'] = { ...l.probes['step-a'], ...(stops === undefined ? {} : { stopsStageOnFail: stops }) }; return l; };
+const ok = async () => ({ status: 'pass', code: 'OK' });
+test('a failed step marked stopsStageOnFail makes every later step not-run, STAGE_STOPPED after it', async () => {
+  const ran = [];
+  const mark = (id, r) => async () => { ran.push(id); return r; };
+  const rows = await stage({ listOf: stopsList(true), fetchImpl: async () => new Response('{}', { status: 500 }), overrides: { 'kit-self-check': mark('kit-self-check', { status: 'pass', code: 'OK' }), 'step-a': mark('step-a', { status: 'fail', code: 'TYPECHECK_FAILED' }), 'step-b': mark('step-b', { status: 'pass', code: 'OK' }) } });
+  assert.deepEqual(ran, ['kit-self-check', 'step-a'], 'the step after the failed one never ran');
+  assert.deepEqual(rows.map(r => [r.id, r.status, r.code]), [['kit-self-check', 'pass', 'OK'], ['step-a', 'fail', 'TYPECHECK_FAILED'], ['step-b', 'not-run', 'STAGE_STOPPED']]);
+  assert.deepEqual(rows[2].detail, { after: 'step-a' }, 'it names the step that stopped the stage');
+});
+test('a passing stopsStageOnFail step, an unmarked failure, and stopsStageOnFail false do not stop the stage', async () => {
+  const pass = await stage({ listOf: stopsList(true), fetchImpl: async () => new Response('{}', { status: 500 }), overrides: { 'kit-self-check': ok, 'step-a': ok, 'step-b': ok } });
+  assert.deepEqual(pass.map(r => r.status), ['pass', 'pass', 'pass']);
+  for (const stops of [undefined, false]) {
+    const rows = await stage({ listOf: stopsList(stops), fetchImpl: async () => new Response('{}', { status: 500 }), overrides: { 'kit-self-check': ok, 'step-a': async () => ({ status: 'fail', code: 'X' }), 'step-b': ok } });
+    assert.deepEqual(rows.map(r => r.status), ['pass', 'fail', 'pass'], `stopsStageOnFail ${stops}: the later step still runs`);
+  }
+});
+test('the shipped probe list marks only the typecheck, and the sandbox stage has steps after it', async () => {
+  const l = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.equal(l.probes['ci-typecheck'].stopsStageOnFail, true);
+  assert.deepEqual(Object.entries(l.probes).filter(([, d]) => d.stopsStageOnFail).map(([id]) => id), ['ci-typecheck']);
+  const ids = Object.values(l.stages).find(st => st.includes('ci-typecheck'));
+  assert.ok(ids.length > ids.indexOf('ci-typecheck') + 1, 'steps follow it, so the stop saves time');
 });
