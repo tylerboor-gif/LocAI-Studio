@@ -148,8 +148,10 @@ async function begin(r: Rig): Promise<string> {
     const j = J(id), ev = j.build?.events.at(-1)?.text ?? 'none';
     const healS = Object.entries(r.heal).map(([k, h]) => `${k}:${h.ok === h.n ? h.n : `${h.ok}/${h.n}`}/${h.ms}ms`).join(',') || 'none';
     const gh = r.actions.length, fp = [...new Set(r.fetches)].join('|');
-    const head = `plan not landed in 30 s: status=${j.status}; planFailure=${j.planFailure ? String(j.planFailure).slice(0, 40) : 'none'}; heal=${healS}; fetch=${r.fetches.length}; events=${String(ev).slice(0, 60)}`;
-    console.log(`TIMING v6884-gate-f-path plan-wait: ${head}; gh=${gh}; fetchPaths=${fp}`.slice(0, 400));
+    const evText = String(ev), refused = /could not be staged: ([\s\S]*)$/.exec(evText);
+    const rest = `status=${j.status}; planFailure=${j.planFailure ? String(j.planFailure).slice(0, 40) : 'none'}; heal=${healS}; fetch=${r.fetches.length}`;
+    const head = refused ? `plan not landed in 30 s: stage refused: ${refused[1]}; ${rest}; events=${evText.slice(0, 300)}` : `plan not landed in 30 s: ${rest}; events=${evText.slice(0, 300)}`;
+    console.log(`TIMING v6884-gate-f-path plan-wait: ${head}; gh=${gh}; fetchPaths=${fp}`.slice(0, 900));
     throw new Error(head);
   }
   assert.equal(J(id).status, 'planned', JSON.stringify({ failure: J(id).planFailure, events: J(id).build?.events.map(e => e.text) }));

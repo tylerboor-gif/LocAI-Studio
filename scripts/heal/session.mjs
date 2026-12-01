@@ -56,6 +56,15 @@ export function codeWorkspace(baseDir, jobId) {
    never from the working folder; source.json records that commit (`baseSHA`), the branch, and counts of what in the folder
    is not part of it (`leftOut`). The job is latched before anything else (remote-lane.mjs latchRepositoryJob): nothing
    model-written runs on this Mac from then on. A folder that is not a git checkout is refused for a repository job. */
+/** Why reading the commit failed, in a few words: the step (`git` clone/checkout, or the `copy` out of the checkout), the
+ *  error's code, git's exit status or signal, and the first line git printed with every path removed. Bounded. */
+export function stageFault(e, step) {
+  const msg = String(e?.message ?? '');
+  const where = step === 'git' ? (/\bclone\b/.test(msg) ? 'git clone' : /\bcheckout\b/.test(msg) ? 'git checkout' : 'git') : step;
+  const said = String(e?.stderr ?? '').split('\n').map(l => l.trim()).find(Boolean) ?? (step === 'copy' ? msg.split('\n')[0] : '');
+  const clean = said.replace(/(['"]?)(\/|[A-Za-z]:\\)[^\s'"]*\1/g, '[path]').replace(/\s+/g, ' ').slice(0, 160);
+  return [where, e?.code && typeof e.code === 'string' ? e.code : null, Number.isInteger(e?.status) ? `exit ${e.status}` : null, e?.signal ? String(e.signal) : null, clean || null].filter(Boolean).join('; ');
+}
 export function stage(ws, source, { replace = false, readable, repository = false } = {}) {
   if (existsSync(ws.manifest) && !replace) {
     const d = diffWorkspace(readJson(ws.manifest), ws.base, ws.repo);
@@ -73,8 +82,10 @@ export function stage(ws, source, { replace = false, readable, repository = fals
     try {
       checkout = checkoutCommit(join(dirname(ws.dir), '.commit-checkouts'), source.path, head.sha);
       r = copyRoot(checkout, ws.base, { readable });
-    } catch {
-      r = { ok: false, error: 'LocAI could not read the commit out of this folder.', code: 'STAGE_FAILED' };
+    } catch (e) {
+      /* v6.8.8.4 session 5: the refusal names its cause (the step, the error's code, git's exit status or signal and the
+         first line it printed, with paths removed), so a refusal on Ty's Mac or the CI VM can be diagnosed. */
+      r = { ok: false, error: `LocAI could not read the commit out of this folder (${stageFault(e, checkout ? 'copy' : 'git')}).`, code: 'STAGE_FAILED' };
     } finally { if (checkout) dropCheckout(checkout); }
     identity = { kind: 'root', rootId: source.rootId, label: source.label, copyOf: 'commit', baseSHA: head.sha, branch: head.branch, leftOut: leftOut(source.path) };
   } else if (source.kind === 'root') {
