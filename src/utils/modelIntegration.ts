@@ -58,8 +58,10 @@ export const REQUEST_SHAPE_TESTS: ReadonlyArray<{ file: string; provider: Provid
   { file: 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts', provider: 'gemini', models: ['gemini-4-carbon', 'gemini-4-hydrogen'] },
   { file: 'tests/provider-wire/gemini-argon-contract.ts', provider: 'gemini', models: ['gemini-4-argon'] },
 ];
-const registered = (file: string) => ALWAYS_ON_TESTS.includes(file) || MILESTONE_ONLY_TESTS.includes(file) || RELEASE_MANIFESTS.some(m => m.newRegressions.includes(file));
-export const requestShapeTestFor = (provider: Provider, id: string) => REQUEST_SHAPE_TESTS.find(t => t.provider === provider && t.models.includes(id));
+export type RequestShapeTests = typeof REQUEST_SHAPE_TESTS;
+export const registeredTest = (file: string) => ALWAYS_ON_TESTS.includes(file) || MILESTONE_ONLY_TESTS.includes(file) || RELEASE_MANIFESTS.some(m => m.newRegressions.includes(file));
+const registered = registeredTest;
+export const requestShapeTestFor = (provider: Provider, id: string, tests: RequestShapeTests = REQUEST_SHAPE_TESTS) => tests.find(t => t.provider === provider && t.models.includes(id));
 /** A model with a registered request-shape test: "proven by tests" on the New models page (was the hand-kept PROVEN_BY_TESTS). */
 export const provenByTests = (provider: Provider, id: string) => { const t = requestShapeTestFor(provider, id); return !!t && registered(t.file); };
 
@@ -87,8 +89,9 @@ export interface IntegrationReport {
   unchecked: string[];
 }
 
-/** Every gap for one model id, in a fixed order. Pure over LocAI's own registries (and `now` for the price log). */
-export function integrationReport(provider: Provider, id: string, now = Date.now()): IntegrationReport {
+/** Every gap for one model id, in a fixed order. Pure over LocAI's own registries (and `now` for the price log).
+ *  `tests` is the request-shape record to read (the real one unless a caller asks what a different record would say). */
+export function integrationReport(provider: Provider, id: string, now = Date.now(), tests: RequestShapeTests = REQUEST_SHAPE_TESTS): IntegrationReport {
   const gaps: IntegrationGap[] = [];
   const chat = isHubCandidate({ modelClass: modelClassOf(id) });
   if (!chat) {
@@ -121,12 +124,41 @@ export function integrationReport(provider: Provider, id: string, now = Date.now
   }
   for (const surface of CHAT_SURFACES) if (!modelSelectable(provider, id, surface)) gaps.push(`not-selectable:${surface}`);
   for (const [file, ok] of nameLists(provider, id)) if (!ok) gaps.push(`name-rule-missing:${file}`);
-  const test = requestShapeTestFor(provider, id);
+  const test = requestShapeTestFor(provider, id, tests);
   if (!test) gaps.push('no-request-shape-test');
   else if (!registered(test.file)) gaps.push('test-not-registered');
   return { gaps, unchecked: [] };
 }
-export const integrationGaps = (provider: Provider, id: string, now = Date.now()): IntegrationGap[] => integrationReport(provider, id, now).gaps;
+export const integrationGaps = (provider: Provider, id: string, now = Date.now(), tests: RequestShapeTests = REQUEST_SHAPE_TESTS): IntegrationGap[] => integrationReport(provider, id, now, tests).gaps;
+
+/** v6.8.8.4 Gate E (E2): what "complete" means, once, over any roster. Every model offered has zero gaps or exactly its
+ *  grandfathered ones; the grandfather list only shrinks (a closed gap, or a model no longer offered, must be removed);
+ *  every request-shape test is registered. The completeness test runs it on the real roster; the same function judges a
+ *  roster before and after an integration, so wiring a model in can never turn it red unless that model has a gap. */
+export interface CompletenessWorld {
+  roster: ReadonlyArray<{ provider: Provider; model: string }>;
+  gapsOf: (provider: Provider, id: string) => readonly IntegrationGap[];
+  grandfather: Readonly<Record<string, readonly string[]>>;
+  requestShapeTests: RequestShapeTests;
+  registered: (file: string) => boolean;
+}
+export function completenessProblems(w: CompletenessWorld): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const r of w.roster) {
+    const key = `${r.provider}:${r.model}`; seen.add(key);
+    const gaps = w.gapsOf(r.provider, r.model);
+    const listed = w.grandfather[key];
+    if (!gaps.length) { if (listed) problems.push(`${key}: has zero gaps now; remove it from the grandfather file (shrink-only)`); continue; }
+    if (!listed) { problems.push(`${key}: has gaps (${gaps.join(', ')}) and is not grandfathered; a new model must have zero gaps`); continue; }
+    const added = gaps.filter(g => !listed.includes(g)), closed = listed.filter(g => !gaps.includes(g as IntegrationGap));
+    if (added.length) problems.push(`${key}: new gap ${added.join(', ')} (not in the grandfather file)`);
+    if (closed.length) problems.push(`${key}: ${closed.join(', ')} is closed now; remove it from the grandfather file (shrink-only)`);
+  }
+  for (const key of Object.keys(w.grandfather)) if (!seen.has(key)) problems.push(`${key}: grandfathered but not on the roster; remove it from the grandfather file (shrink-only)`);
+  for (const t of w.requestShapeTests) if (!w.registered(t.file)) problems.push(`${t.file}: a request-shape test that is not registered`);
+  return problems;
+}
 
 /** One gap in plain words: an acceptance line for the integration job and a line on the New models card. */
 export function gapSentence(gap: IntegrationGap, label = 'the model'): string {

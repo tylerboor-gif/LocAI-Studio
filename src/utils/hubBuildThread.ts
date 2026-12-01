@@ -36,6 +36,8 @@ export interface BuildSheet {
   dependencyChanges: boolean;
   /** The branch the draft pull request will target: the branch the staged copy was made from. */
   target: string;
+  /** v6.8.8.4 Gate E (E1): the job's own branch, where its checkpoints are pushed (named again by the grant). */
+  branch?: string;
 }
 export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: boolean; applied: boolean; scripts: string[]; checksPassed: number; checksFailed: number; changed: number; publication: string; sha?: string;
   /** v6.8.8.4 Gate C (C4): Ty's sandbox CI run for this commit (the CI lane): its state, id, link and the steps it did not run. */
@@ -52,9 +54,19 @@ export interface HubBuildRecord {
   grant?: { at: number; branch: string; expiresAt: number };
   receipts: BuildReceipt[];
   diff?: { at: number; files: number; added: number; removed: number };
-  pr?: { at: number; number: number; url: string; draft: boolean; target: string; branch: string };
+  /** v6.8.8.4 Gate E (E3): `sha` is the commit the draft was opened at (the last pushed, checked commit), recorded then so
+   *  a merged pull request can be reconciled with the draft by number, head, target and that commit. */
+  pr?: { at: number; number: number; url: string; draft: boolean; target: string; branch: string; sha?: string };
+  /** v6.8.8.4 Gate E (E3): the model an "Integrate with the Hub" job wires in, kept with the job's evidence. */
+  integrates?: { provider: string; model: string };
   events: BuildEvent[];
 }
+
+/** v6.8.8.4 Gate E (E3): one rule for "this check passed and its commit is pushed". A CI-lane receipt is a work-in-progress
+ *  push by design (the CI VM checks it): it passed when its CI run is green. A provider-sandbox receipt passed when it was
+ *  verified, applied and pushed as a finished checkpoint. */
+export const receiptPassed = (r: BuildReceipt): boolean => (r.ci ? r.ci.state === 'green' && r.applied && r.publication === 'pushed' : r.passed && r.applied && !r.wip && r.publication === 'pushed');
+export const receiptRan = (r: BuildReceipt): boolean => (r.ci ? r.ci.state === 'green' || r.ci.state === 'red' : true);
 
 // ── The conversation entries ───────────────────────────────────────────────────────────────────────────────────────
 

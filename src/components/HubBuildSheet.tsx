@@ -12,7 +12,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { HubJob } from '../utils/hub';
 import type { HubCommands } from '../utils/hubCommands';
-import { agreeSheet, changeSheet, chooseLane, isCiMac, disagreeSheet, isAgreed, loadSheetFacts, openSheet, sheetLines, sheetPack, type LaneInputs, type SheetFacts, type SheetState } from '../utils/hubBuild';
+import { agreeSheet, changeSheet, chooseLane, isCiMac, disagreeSheet, isAgreed, loadSheetFacts, openSheet, sheetApproveBlock, sheetLines, sheetPack, type LaneInputs, type SheetFacts, type SheetState } from '../utils/hubBuild';
 import { useEscape } from '../utils/hubUiHelpers';
 import { HubPackList } from './HubPackList';
 import { Button, ButtonRow, Segmented, Toggle } from './ui';
@@ -47,7 +47,17 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
   if (!facts.ok || !state) return <section className="hub-sheet hub-build-sheet is-anchored" role="dialog" aria-label="Consent" data-build-sheet>{head}<div className="hub-sheet-body"><p role="alert" data-build-sheet-problem>{facts.reason ?? 'The sheet could not be read.'}</p></div></section>;
 
   const sheet = state.sheet, lines = sheetLines(sheet, facts.pack), agreed = isAgreed(state, job), fixed = facts.confirmOnly;
-  const baseOk = facts.base?.ok !== false && !!sheet.target;
+  const baseOk = facts.base?.ok !== false && !!sheet.target, ci = isCiMac(sheet.environmentId);
+  /* v6.8.8.4 Gate E (E1): one rule for the button and approveBuild; the CI lane needs no scripts and has no transfer cap. */
+  const blocked = sheetApproveBlock(sheet, { agreed, baseOk, baseLine: facts.base?.line, overCap: facts.pack?.overCap });
+  const packList = (purpose: 'send' | 'change') => (
+    <HubPackList jobId={job.id} purpose={purpose} disabled={busy || fixed} onChange={view => {
+      if (!view.ok || !view.pack) return;
+      /* The count line always shows the pack as it is now; a pack that differs from the one approved clears the approval. */
+      setFacts(f => (f ? { ...f, pack: view.pack, view } : f));
+      setState(s => (s && JSON.stringify(sheetPack(s, view).sheet.pack) !== JSON.stringify(s.sheet.pack) ? sheetPack(s, view) : s));
+    }} />
+  );
   const amounts = [...new Set([...AMOUNTS, sheet.spendLimitUsd])].sort((a, b) => a - b);
   const set = (next: SheetState) => { setState(next); setProblem(undefined); };
   const approve = async () => {
@@ -73,16 +83,12 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
           <Segmented label="Provider" tabs={facts.lanes.map(l => ({ id: l.id, label: l.label }))} value={sheet.environmentId}
             onChange={id => { const lane = facts.lanes.find(l => l.id === id); if (lane && !busy && !fixed) set(chooseLane(state, lane, facts.proposedChecks)); }} />
           <p className="hub-fine" data-build-provider-line>{lines.provider}</p>
-          {facts.lanes.filter(l => !l.enabled).map(l => <p key={l.id} className="hub-fine" data-build-lane-off={l.id}>{l.reason}</p>)}
+          {/* v6.8.8.4 Gate H (H2): a lane that cannot be chosen says so under its own name, not as if it were the chosen lane's. */}
+          {facts.lanes.filter(l => !l.enabled).map(l => <p key={l.id} className="hub-fine" data-build-lane-off={l.id}>{l.label} is not available: {l.reason}</p>)}
         </div>
         <div className="hub-build-row" data-build-pack>
           <span className="hub-build-label">What is sent</span>
-          <HubPackList jobId={job.id} disabled={busy || fixed} onChange={view => {
-            if (!view.ok || !view.pack) return;
-            /* The count line always shows the pack as it is now; a pack that differs from the one approved clears the approval. */
-            setFacts(f => (f ? { ...f, pack: view.pack, view } : f));
-            setState(s => (s && JSON.stringify(sheetPack(s, view).sheet.pack) !== JSON.stringify(s.sheet.pack) ? sheetPack(s, view) : s));
-          }} />
+          {ci ? <p className="hub-fine" data-build-push-line>{lines.pack}</p> : packList('send')}
         </div>
         <div className="hub-build-row">
           <span className="hub-build-label">What the provider keeps</span>
@@ -104,6 +110,7 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
         <div className="hub-build-row" data-build-paths>
           <span className="hub-build-label">What may change</span>
           <p className="hub-fine" data-build-paths-line>{lines.paths}</p>
+          {ci && packList('change')}
           <div className="hub-consent-row hub-fine">
             <Toggle checked={sheet.dependencyChanges} disabled={busy || fixed} label="Allow dependency and build file changes" onChange={on => set(changeSheet(state, { dependencyChanges: on }))} />{' '}
             Allow dependency and build file changes. These run on your Mac when you install or build, so review them before pulling.
@@ -118,13 +125,13 @@ export function HubBuildSheet({ job, commands, inputs, onClose }: { job: HubJob;
           <Toggle checked={agreed} disabled={busy || !baseOk} label="I approve exactly what this sheet shows" onChange={on => set(on ? agreeSheet(state, job) : disagreeSheet(state))} />{' '}
           {lines.send}
         </div>
-        {!fixed && <p className="hub-fine" data-build-dialogs>After you approve, macOS shows the publishing grant for your approval. When the job’s last remote check passes, macOS shows the draft pull request’s title, body and target{sheet.target ? ` (${sheet.target})` : ''}. LocAI opens drafts only: it never merges and never closes the issue.</p>}
+        {!fixed && <p className="hub-fine" data-build-dialogs>{lines.dialogs}</p>}
         {problem && <p role="alert" className="hub-thread-problem" data-build-sheet-problem>{problem}</p>}
       </div>
       <footer className="hub-sheet-foot">
         <Button variant="quiet" disabled={busy} onClick={onClose}>Not now</Button>
         <ButtonRow>
-          <Button variant="primary" data-build-approve disabled={busy || !agreed || !sheet.checks.length || !baseOk} title={!baseOk ? facts.base?.line : !agreed ? 'Switch on “I approve exactly what this sheet shows” first.' : !sheet.checks.length ? 'Choose at least one check.' : 'Record this approval, ask macOS for the publishing grant, then run the plan.'} onClick={() => void approve()}>{busy ? 'Waiting for the macOS dialog…' : 'Approve and Go'}</Button>
+          <Button variant="primary" data-build-approve disabled={busy || !!blocked} title={blocked ?? 'Record this approval, ask macOS for the publishing grant, then run the plan.'} onClick={() => void approve()}>{busy ? 'Waiting for the macOS dialog…' : 'Approve and Go'}</Button>
         </ButtonRow>
       </footer>
     </section>

@@ -316,5 +316,6 @@ export function integrationJob(m: IntakeModel & { label?: string }): BriefJobReq
     files: [{ name, text, bytes: new TextEncoder().encode(text).length }],
     target: 'locai',
     review: true,
+    integrates: { provider: p, model: m.model },
   };
 }
