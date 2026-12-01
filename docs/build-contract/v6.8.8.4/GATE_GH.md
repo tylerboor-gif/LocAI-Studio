@@ -17,16 +17,16 @@ Built on Linux with tests. Not verified on Ty's Mac. Code: `25ac30d8`, `e9dfa20b
   - The review-batch binding in `hub.ts` is tested through `writerThatRan` and `diffReviewer`, not end to end.
 - **G6, zero repairs means zero.** `hubRepairLimit.ts`: 0 means zero, unset means 2. The plan entry shows "Repair limit: ...". Five `|| 2` sites replaced.
 
-## Gate G: carried to session 5
+## Gate G: Ty: yes, session 5, before the Neon job
 
-G1 (reopen recovers the job), G2 (per-check results from the sandbox receipt; missing evidence is not green) and G5 (one summary for the thread, dialog and draft). Reason: session room. Also, build-1 needs Ty's decision first (RESUME, question 1). Nothing was half-built for these.
+G1 (reopen recovers the job), G2 (per-check results from the sandbox receipt; missing evidence is not green) and G5 (one summary for the thread, dialog and draft). Ty answered yes on 12-01 [T]: all three are built in session 5, before the Neon job. Reason they were not built in session 4: session room. Nothing was half-built for these.
 
 ## Gate H: built
 
 - **H1.** Export defaults to JSON (`TaiTranscriptHistory`: menu order and the row's Export). `ExportButton` now keeps the caller's order; it ignored it before.
 - **H2.** Base sentences no longer say "from the ticket". A disabled lane's reason starts with its name. "This job was not started from a ticket." is now "This is not a repository job (it has no repository copy or ticket)."
 - **H3.** The sandbox stage stops after a failed typecheck (`stopsStageOnFail` on `ci-typecheck` in `probe-list.json`; later steps read not-run `STAGE_STOPPED`).
-  - The quick lane running several files at once: NOT done. The runner (`run-bundled-test.mjs`, `quick-lane.mjs`) is synchronous (`spawnSync`) throughout. It needs a runner rewrite (an E1-broad change) and a measurement on the VM, which the container cannot make. Carried to .5.
+  - The quick lane running several files at once: NOT done (stays carried to .5). The runner (`run-bundled-test.mjs`, `quick-lane.mjs`) is synchronous (`spawnSync`) throughout. It needs a runner rewrite (an E1-broad change) and a measurement on the VM, which the container cannot make. Carried to .5.
   - Before: 1,217 s one at a time (Ty's VM). No after figure.
 - **House rule 20 added:** `npx tsc -b` and the quick lane's own computed list before each push.
 

@@ -13,8 +13,8 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 | D | Built on Linux with tests. [GATE_D](GATE_D.md). `integrationGaps`, the 44-model grandfather file, "Integrate with the Hub", the base line's own heading, the Go label. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
 | D3 | Built on Linux with tests. [GATE_D](GATE_D.md). The one box shows its crew on the shared chooser. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
 | E | Built on Linux with tests. [GATE_E](GATE_E.md). The CI Mac lane sends no pack and Approve can be pressed; one completeness rule with a permanent unwired fixture; the closing probe judges a no-ticket job by its grant. Quick lane (test owner): 112 files passed. Sandbox CI on the session tip: pending. |
-| F | F1 built on Linux with tests (the no-ticket path, stand-ins). F2 (build-1) NOT built: stopped for Ty's design decision. [GATE_F](GATE_F.md). Checkpoint 3 not ready. |
-| G | Part built: G3, G4, G6. G1, G2, G5 carried to session 5. [GATE_GH](GATE_GH.md). Sandbox CI pending. |
+| F | F1 built on Linux with tests (the no-ticket path, stand-ins). F2 (build-1, below the page, decided by Ty 12-01) NOT built: session 5. [GATE_F](GATE_F.md). Checkpoint 3 not ready. |
+| G | Part built: G3, G4, G6. G1, G2, G5: Ty yes, session 5, before the Neon job. [GATE_GH](GATE_GH.md). Sandbox CI pending. |
 | H | Built: H1, H2, H3 (typecheck stops the sandbox stage), house rule 20. The quick lane's parallel run is not done (carried to .5). [GATE_GH](GATE_GH.md). Sandbox CI pending. |
 | Z | Not started. After Checkpoint 3. |
 
@@ -49,7 +49,12 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 
 **Session 4 order:** Gate E -> Gate F -> push -> Gate G (if room) -> Gate H -> push -> stop for Checkpoint 3 -> Gate Z. [SESSION_4](SESSION_4.md) wins over PLAN.md, GATE_C, GATE_D, SESSION_3 and this file where they differ.
 
-**State: Gates E, F1, G (G3, G4, G6) and H built on Linux with tests; F2 (build-1) not built, waiting for Ty's design decision; Checkpoint 3 not ready (steps at the top of [GATE_F](GATE_F.md)); sandbox CI on the session's tip pending. Nothing from this session is verified on Ty's Mac. Gate Z waits for Checkpoint 3.**
+**State: session 4 built E, F1, G3/G4/G6 and H on Linux with tests; session 5 next (build-1 below the page, G1, G2, G5), then Checkpoint 3 (steps at the top of [GATE_F](GATE_F.md)); CI on the session's normal push pending (a subagent reads it). Nothing from this session is verified on Ty's Mac. Gate Z waits for Checkpoint 3.**
+
+**Decisions (Ty, 12-01) [T].**
+1. Do not build "Use my own change" now; it is a .5 idea to judge on its own merits (design text kept in GATE_F). Build the smaller build-1 below the page: the probe drives the launcher's publisher (stage, real grant dialog, wip push of a fixed harmless change, real CI run on the VM, real draft dialog; counts and codes only; names the first failing step; Ty closes the draft and deletes the branch). The product path is rehearsed by a real one-line typo job from the Hub's one box with "LocAI's code" on and a $0.50 limit. Checkpoint 3 is build-1, then the typo job, then the Neon job ($2 a job, $6 in all).
+2. G1, G2 and G5 are built before the Neon job (session 5).
+3. Retiring the older echo rules waits for a second clean turn-1.
 
 **Decisions (Ty, 11-30).** All session 1 and 2 questions were answered "default agreed":
 1. Turn trial stays a command-line switch (`npm run turn:trial -- on`); no app toggle in this build. (Gate A)
@@ -77,7 +82,7 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 
 **For builders:** to run the barge-in simulator on Linux, download a Swift 6.1 Linux toolchain into `/opt` and point `LOCAI_SWIFTC` at its `swiftc`.
 
-**Questions for Ty, session 4:** see RESUME.md (build-1's design; G1, G2, G5 in session 5; the echo-rule retirement waits for a second clean turn-1).
+**Questions for Ty, session 4:** all answered 12-01 (see Decisions above and RESUME.md). None open.
 
 **Questions for Ty (session 3; answered 12-01 as in the table above).**
 - A6-1: retire the page's older echo rules in .5? Default: yes, after Checkpoint 3's turn-1.
