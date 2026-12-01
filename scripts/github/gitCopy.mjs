@@ -44,7 +44,18 @@ export function checkoutCommit(scratchRoot, root, sha) {
   const dir = mkdtempSync(join(scratchRoot, 'job-'));
   const repo = join(dir, 'repo');
   try {
-    git(dir, ['clone', '--no-hardlinks', '--no-checkout', '--', realpathSync(root), repo]);
+    /* v6.8.8.4 session 5: through git's pack transfer (--no-local), not a file-by-file copy of the folder's object
+       directory. The copy fails with exit 128 ("failed to copy file … No such file or directory") when anything repacks
+       the folder meanwhile: GitHub Desktop or git's own background maintenance on Ty's Mac, an automatic gc on the CI VM
+       (runs 46714995987 and 46718518300: the F1 fixture's stage refused in about 100 ms, "git clone; exit 128"). Reproduced
+       in the container: a copying clone beside a repack failed 1 of 8; --no-local failed 0 of 12. A commit no branch
+       reaches (a reset branch) is fetched by its id. */
+    git(dir, ['clone', '--no-local', '--no-checkout', '--', realpathSync(root), repo]);
+    try {
+      git(repo, ['cat-file', '-e', sha + '^{commit}']);
+    } catch {
+      git(repo, ['fetch', '--no-tags', '-q', 'origin', sha]);
+    }
     git(repo, ['checkout', '--detach', sha]);
   } catch (e) {
     rmSync(dir, { recursive: true, force: true });

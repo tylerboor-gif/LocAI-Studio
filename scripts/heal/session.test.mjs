@@ -18,3 +18,7 @@ test('stageFault: a timeout names the code and the signal; output is bounded', (
   assert.match(out, /^git checkout; ETIMEDOUT; SIGTERM; /); assert.ok(out.length <= 220, String(out.length));
   assert.doesNotMatch(out, /\/Users\/|\/home\//);
 });
+test('stageFault: keeps git\'s fatal line, not the leading progress line', () => {
+  const e = Object.assign(new Error('Command failed: git clone --no-local /x /y'), { status: 128, stderr: "Cloning into '/var/x/repo'...\nfatal: failed to copy file to '/var/x/a': No such file or directory" });
+  assert.equal(stageFault(e, 'git'), 'git clone; exit 128; fatal: failed to copy file to [path]: No such file or directory');
+});

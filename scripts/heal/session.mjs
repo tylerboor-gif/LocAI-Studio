@@ -61,7 +61,9 @@ export function codeWorkspace(baseDir, jobId) {
 export function stageFault(e, step) {
   const msg = String(e?.message ?? '');
   const where = step === 'git' ? (/\bclone\b/.test(msg) ? 'git clone' : /\bcheckout\b/.test(msg) ? 'git checkout' : 'git') : step;
-  const said = String(e?.stderr ?? '').split('\n').map(l => l.trim()).find(Boolean) ?? (step === 'copy' ? msg.split('\n')[0] : '');
+  /* git prints progress first ("Cloning into …"); the reason is its fatal:/error: line, else its last line. */
+  const lines = String(e?.stderr ?? '').split('\n').map(l => l.trim()).filter(Boolean);
+  const said = lines.find(l => /^(fatal|error):/i.test(l)) ?? lines.at(-1) ?? (step === 'copy' ? msg.split('\n')[0] : '');
   const clean = said.replace(/(['"]?)(\/|[A-Za-z]:\\)[^\s'"]*\1/g, '[path]').replace(/\s+/g, ' ').slice(0, 160);
   return [where, e?.code && typeof e.code === 'string' ? e.code : null, Number.isInteger(e?.status) ? `exit ${e.status}` : null, e?.signal ? String(e.signal) : null, clean || null].filter(Boolean).join('; ');
 }
