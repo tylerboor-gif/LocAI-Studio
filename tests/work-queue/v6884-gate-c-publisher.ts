@@ -15,6 +15,7 @@ import {codeWorkspace,stage} from '../../scripts/heal/session.mjs';
 import {remoteLaneOf,latchRepositoryJob,enrollRemoteLane,assertLocalExecutionAllowed,buildSourceTransfer,CI_LANE,REMOTE_LANE,LATCHED_LANES} from '../../scripts/heal/remote-lane.mjs';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 import {publisherFixture,fixtures} from '../support/publisherFixture';
+import {stageSandboxRun,sandboxLog,sandboxLogOf,RUN_46470632142} from '../support/sandboxCi';
 
 const C={claim:'v6884.gate_c' as never,evidence:'production-behavior' as const};
 const reasonOf=(reason:string|null,code?:string)=>(e:unknown)=>e instanceof GitHubFault&&e.reason===reason&&(code===undefined||e.code===code);
@@ -185,8 +186,8 @@ await provesAsync({...C,id:'v6884.c4.ci_run_reads_the_run_for_exactly_that_commi
  f.actions.runs.length=0;f.actions.runs.push(runOf(7,head,'completed','cancelled'));assert.equal((await f.call({action:'ci-run'})).state,'cancelled','cancelled is not red');
  f.actions.runs.length=0;f.actions.runs.push(runOf(8,head,'completed','failure'));f.actions.jobs['8']=[{steps:[step('Typecheck','success'),step('Unit tests','failure'),step('Boot check','skipped')]}];
  const red=await f.call({action:'ci-run'});assert.equal(red.state,'red');assert.deepEqual(red.failed,['Unit tests']);assert.deepEqual(red.notRun,['Boot check']);assert.equal(red.runId,8);
- f.actions.runs.length=0;f.actions.runs.push(runOf(9,head,'completed','success'),runOf(10,head,'completed','failure','2026-11-30T09:00:00Z'));f.actions.jobs['9']=[{steps:[step('Typecheck','success')]}];
- const green=await f.call({action:'ci-run'});assert.equal(green.state,'green','the newest run for the commit decides');assert.equal(green.runId,9);assert.deepEqual(green.notRun,[]);
+ stageSandboxRun(f,{id:9,sha:head,steps:[step('Typecheck','success')]});f.actions.runs.push(runOf(10,head,'completed','failure','2026-11-30T09:00:00Z'));
+ const green=await f.call({action:'ci-run'});assert.equal(green.state,'green','the newest run for the commit decides');assert.equal(green.runId,9);assert.deepEqual(green.notRun,[]);assert.equal(green.evidence,'receipt','a green run is read with the receipt its sandbox job printed (v6.8.8.4 session 5, G2)');assert.equal(green.checks.length,9);
  assert.equal(f.writes.length,writesBefore,'ci-run wrote nothing to GitHub');assert.ok(f.actions.seen.every(s=>s.startsWith('GET ')));
  await assert.rejects(()=>publisherFixture({repository:true}).call({action:'ci-run'}),reasonOf('NO_GRANT'),'it needs a grant for the job');
 });
@@ -198,13 +199,15 @@ await provesAsync({...C,id:'v6884.c4.the_draft_pull_request_waits_for_a_green_ru
  f.actions.runs.length=0;f.actions.runs.push(runOf(2,head,'completed','failure'));await assert.rejects(preview,reasonOf('CI_NOT_GREEN','conflict'));
  f.actions.runs.length=0;f.actions.runs.push(runOf(3,head,'completed','cancelled'));await assert.rejects(preview,reasonOf('CI_NOT_GREEN','conflict'),'a cancelled run is not a pass');
  f.actions.runs.length=0;f.actions.runs.push(runOf(4,'2'.repeat(40),'completed','success'));await assert.rejects(preview,reasonOf('CI_NOT_FOUND','conflict'),'green for another commit');
- f.actions.runs.length=0;f.actions.runs.push(runOf(5,head,'completed','success'));f.actions.jobs['5']=[{steps:[step('Typecheck','success'),step('Boot check','skipped'),step('Milestone grid','skipped')]}];
- const p=await preview();assert.equal(p.head,head);assert.match(p.body,/CI Mac/);assert.match(p.body,/2 step\(s\) not run: Boot check, Milestone grid/);assert.match(p.body,/Not qualification/);assert.equal(/closes?\b/i.test(p.body),false);
+ stageSandboxRun(f,{id:5,sha:head,steps:[step('Typecheck','success'),step('Boot check','skipped'),step('Milestone grid','skipped')]});
+ const p=await preview();assert.equal(p.head,head);assert.match(p.body,/CI Mac/);assert.match(p.body,/7 passed, 2 not run: evals-package-build \(NEEDS_FULL_XCODE\), ci-quick-lane \(ESCALATED\)/,'the draft names the checks that ran and those that did not (receipt, not workflow steps)');assert.match(p.body,/Not qualification/);assert.equal(/closes?\b/i.test(p.body),false);
  // The run turned red between the preview and the approval: approving re-reads it.
  f.actions.runs.length=0;f.actions.runs.push(runOf(6,head,'completed','failure'));
  await assert.rejects(()=>f.call({action:'approve-pr',previewId:p.previewId,ownerApproved:true}),reasonOf('CI_NOT_GREEN','conflict'));assert.ok(!f.writes.some(w=>/\/pulls/.test(w)),'no pull request was opened');
- f.actions.runs.length=0;f.actions.runs.push(runOf(7,head,'completed','success'));f.actions.jobs['7']=[{steps:[step('Typecheck','success')]}];
- const q=await preview();assert.doesNotMatch(q.body,/not run/);
+ stageSandboxRun(f,{id:7,sha:head,log:sandboxLog(head,RUN_46470632142.filter(r=>r.status==='pass'))});
+ const q=await preview();assert.doesNotMatch(q.body,/not run/);assert.match(q.body,/7 passed\./);
+ // Green by the workflow but no readable receipt: not offered (evidence missing is neither green nor red).
+ stageSandboxRun(f,{id:8,sha:head,log:sandboxLogOf(null)});await assert.rejects(preview,reasonOf('CI_EVIDENCE_MISSING','conflict'));stageSandboxRun(f,{id:9,sha:head,log:sandboxLog(head,RUN_46470632142.filter(r=>r.status==='pass'))});
  const pr=await f.call({action:'approve-pr',previewId:q.previewId,ownerApproved:true});assert.equal(pr.status,'STOP FOR OWNER SMOKE');assert.ok(f.writes.includes('POST /pulls'));
 });
 await provesAsync({...C,id:'v6884.c4.the_lane_marker_is_read_as_a_lane_and_both_lanes_refuse_local_runs',sourceRef:'remote-lane.mjs remoteLaneOf, latchRepositoryJob, enrollRemoteLane, requireLane'},async()=>{
@@ -248,21 +251,22 @@ await provesAsync({...C,id:'v6884.a6.a_red_run_brings_back_the_last_lines_of_its
  assert.equal(f.actions.logRequests[0].redirect,'error','a redirect from the signed URL is an error, not followed');
  assert.ok(new URL(f.actions.logRequests[0].url).hostname==='pipelines.actions.githubusercontent.com');
  assert.equal(f.writes.length,writesBefore,'nothing was written to GitHub');assert.ok(f.actions.seen.every(x=>x.startsWith('GET ')));
- assert.deepEqual(Object.keys(red).sort(),['conclusion','failed','logTail','notRun','runId','sha','state','url'].sort());
+ assert.deepEqual(Object.keys(red).sort(),['conclusion','evidence','evidenceCode','failed','logTail','notRun','runId','sha','state','url'].sort());
  // a failing job whose log cannot be read leaves the rest of the run's facts alone
  f.actions.logs['7002']=undefined as never;delete f.actions.logs['7002'];
  const unread=await f.call({action:'ci-run'});assert.equal(unread.state,'red');assert.deepEqual(unread.failed,['Unit tests']);assert.ok(!('logTail' in unread),'no log: no logTail');
 });
-await provesAsync({...C,id:'v6884.a6.a_green_cancelled_or_running_run_has_no_log_tail_and_asks_for_no_log',sourceRef:'publisher.ciRun: logTail only when state is red'},async()=>{
+await provesAsync({...C,id:'v6884.a6.a_green_cancelled_or_running_run_has_no_log_tail_and_only_a_green_one_reads_its_sandbox_log_for_the_receipt',sourceRef:'publisher.ciRun: logTail only when state is red; the sandbox job log is read for the receipt on a finished, not cancelled, run (v6.8.8.4 session 5, G2)'},async()=>{
  const {f,head}=await pushedCi();
  f.actions.logs['7002']=logOf(5);
  for(const [id,status,conclusion,expected] of [[31,'completed','success','green'],[32,'completed','cancelled','cancelled'],[33,'in_progress',null,'running']] as const){
-  f.actions.runs.length=0;f.actions.runs.push(runOf(id,head,status,conclusion));f.actions.jobs[String(id)]=[{id:7002,conclusion:'failure',steps:[step('Unit tests','failure')]}];
+  f.actions.runs.length=0;f.actions.runs.push(runOf(id,head,status,conclusion));f.actions.jobs[String(id)]=[{id:7002,name:'sandbox-ci',conclusion:conclusion==='success'?'success':'failure',steps:[step('Unit tests',conclusion==='success'?'success':'failure')]}];
   const seenBefore=f.actions.seen.length;const r=await f.call({action:'ci-run'});
   assert.equal(r.state,expected);assert.ok(!('logTail' in r),expected+' carries no logTail');
-  assert.ok(!f.actions.seen.slice(seenBefore).some(x=>x.includes('/logs')),expected+': no log was asked for');
+  assert.equal(f.actions.seen.slice(seenBefore).some(x=>x.includes('/logs')),expected==='green',expected+(expected==='green'?': the log is read once, for the receipt':': no log was asked for'));
+  if(expected==='green'){assert.equal(r.evidenceCode,'NO_RECEIPT_IN_LOG','this log has no receipt');assert.equal(f.actions.logRequests.length,1);}else assert.equal(r.evidenceCode,expected==='cancelled'?'RUN_CANCELLED':undefined);
  }
- assert.equal(f.actions.logRequests.length,0);
+ assert.equal(f.actions.logRequests.length,1,'only the green run read a log');
 });
 await provesAsync({...C,id:'v6884.a6.a_log_redirect_to_another_host_or_scheme_is_refused_and_the_read_is_bounded',sourceRef:'service.jobLogTail: redirect:manual, host allowlist (actions.githubusercontent.com, blob.core.windows.net), https only, last maxBytes kept'},async()=>{
  // direct, with a substituted fetch

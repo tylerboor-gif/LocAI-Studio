@@ -6,8 +6,9 @@
 //   1. the publisher pushes the candidate to the job's own branch as a work-in-progress checkpoint (its `wip` path);
 //   2. sandbox-ci.yml runs on the VM for that commit (its trigger covers `locai/**`);
 //   3. a read-only publisher action reads the run for exactly that commit (`ci-run`: two GETs, nothing else).
-// Green → the check passes; a green run with steps that did not run says "green, N not run" with their names, never a plain
-// pass. Red → the failing steps go back to the job as repair evidence (the Hub's own repair limit), then it waits for Ty.
+// Green → the check passes only when the run's sandbox receipt was read and trusted and no check in it failed; it names each
+// check that did not run or does not apply (v6.8.8.4 session 5, G2). A green run whose receipt cannot be read is "evidence
+// missing": inconclusive, never a pass.
 // Cancelled, not found or still running when the wait ends → inconclusive: nothing is claimed, the job waits for Ty.
 import { githubPublisherAction, GitHubClientError } from './githubClient';
 import { registryKeyFor } from './providerNames';
@@ -20,7 +21,13 @@ export const isCiLaneJob = (job: { codeJob?: { lane?: string } }): boolean => jo
 export const CI_WAIT_MS = 40 * 60_000;
 export const CI_POLL_MS = 30_000;
 
-export interface CiRun { state: 'green' | 'red' | 'cancelled' | 'running' | 'none'; sha: string | null; runId?: number; url?: string; conclusion?: string; notRun?: string[] | null; failed?: string[]; /** v6.8.8.4 A6: the failing job's log, its last lines (read only, bounded) */ logTail?: string[] }
+/** v6.8.8.4 session 5 (G2): one check of the sandbox stage, as its receipt says it ended. */
+export type CiCheckResult = 'passed' | 'failed' | 'not run' | 'not applicable';
+export interface CiCheckRow { id: string; result: CiCheckResult; code: string }
+export interface CiRun { state: 'green' | 'red' | 'cancelled' | 'running' | 'none'; sha: string | null; runId?: number; url?: string; conclusion?: string; notRun?: string[] | null; failed?: string[]; /** v6.8.8.4 A6: the failing job's log, its last lines (read only, bounded) */ logTail?: string[];
+  /** v6.8.8.4 session 5 (G2): 'receipt' when the run's sandbox receipt was read and trusted (its commit, stage sandbox-ci,
+   *  VALID, its hash); 'missing' otherwise, with `evidenceCode` saying why. `checks` is each check's result from it. */
+  evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: CiCheckRow[] }
 export interface CiCheck { passed: boolean; target: string; detail: string; inconclusive?: 'unavailable'; sha?: string; run?: CiRun; /** v6.8.8.4 G3: why the run could not be read */ fault?: string }
 
 /* ── v6.8.8.4 Gate G (G3): no access is not "still waiting". Before, any error reading the run became "no run yet" for up
@@ -38,11 +45,37 @@ export function ciReadFault(e: unknown): CiReadFault {
   return { definite: false, code, line: `LocAI could not read the CI run (${code}): ${said}` };
 }
 
+/* ── v6.8.8.4 session 5 (G2): what ran, shown as what ran. A finished run is judged by its receipt's checks, not by the
+   workflow's one step: green only when the receipt was read and trusted and no check failed. A green workflow whose receipt
+   cannot be read is "evidence missing": not green and not red. */
+export type CiVerdict = 'green' | 'red' | 'evidence-missing' | 'cancelled' | 'running' | 'none';
+export function ciVerdict(run: Pick<CiRun, 'state' | 'evidence' | 'checks'>): CiVerdict {
+  if (run.state === 'red') return 'red';
+  if (run.state !== 'green') return run.state;
+  if (run.evidence !== 'receipt' || !run.checks?.length) return 'evidence-missing';
+  return run.checks.some(c => c.result === 'failed') ? 'red' : 'green';
+}
+/** Counts and names by result, for the thread, the checker and the draft's summary. Pure. */
+export function ciCoverage(run: Pick<CiRun, 'evidence' | 'evidenceCode' | 'checks'>): { evidence: 'receipt' | 'missing'; evidenceCode?: string; passed: string[]; failed: string[]; notRun: string[]; notApplicable: string[] } {
+  const of = (r: CiCheckResult) => (run.checks ?? []).filter(c => c.result === r).map(c => `${c.id} (${c.code})`);
+  const named = (r: CiCheckResult) => (run.checks ?? []).filter(c => c.result === r).map(c => c.id);
+  return { evidence: run.evidence === 'receipt' && run.checks?.length ? 'receipt' : 'missing', ...(run.evidenceCode ? { evidenceCode: run.evidenceCode } : {}), passed: named('passed'), failed: of('failed'), notRun: of('not run'), notApplicable: of('not applicable') };
+}
+/** "7 passed, 1 not run: ci-quick-lane (ESCALATED), 1 not applicable: evals-package-build (NEEDS_FULL_XCODE)". Pure. */
+export function ciCoverageLine(run: Pick<CiRun, 'evidence' | 'evidenceCode' | 'checks'>): string {
+  const c = ciCoverage(run);
+  if (c.evidence === 'missing') return `evidence missing: the run's receipt could not be read (${c.evidenceCode ?? 'NO_RECEIPT'})`;
+  return [`${c.passed.length} passed`, ...(c.failed.length ? [`${c.failed.length} failed: ${c.failed.join(', ')}`] : []), ...(c.notRun.length ? [`${c.notRun.length} not run: ${c.notRun.join(', ')}`] : []), ...(c.notApplicable.length ? [`${c.notApplicable.length} not applicable: ${c.notApplicable.join(', ')}`] : [])].join(', ');
+}
+
 /** The sentence for one CI run, from its fields. Pure. */
 export function ciRunLine(run: CiRun): string {
   const at = run.sha ? ` for ${run.sha.slice(0, 10)}` : '';
-  if (run.state === 'green') return run.notRun?.length ? `Sandbox CI green${at}, ${run.notRun.length} not run: ${run.notRun.join(', ')}.` : `Sandbox CI green${at}.`;
-  if (run.state === 'red') return `Sandbox CI failed${at}${run.failed?.length ? ` at: ${run.failed.join(', ')}` : ''}.`;
+  const verdict = ciVerdict(run);
+  if (verdict === 'evidence-missing') return `Sandbox CI finished green${at}, but ${ciCoverageLine(run)}. Not counted as green: open the run, then press Recheck.`;
+  if (verdict === 'green') return `Sandbox CI green${at}: ${ciCoverageLine(run)}.`;
+  if (run.state === 'green' && verdict === 'red') return `Sandbox CI finished${at} with a failed check: ${ciCoverageLine(run)}.`;
+  if (run.state === 'red') return `Sandbox CI failed${at}${run.failed?.length ? ` at: ${run.failed.join(', ')}` : ''}${run.evidence === 'receipt' && run.checks?.length ? ` (${ciCoverageLine(run)})` : ''}.`;
   if (run.state === 'cancelled') return `Sandbox CI was cancelled${at} (not a failure). Start the CI Mac, or push again, then press Recheck.`;
   if (run.state === 'running') return `Sandbox CI is still running${at}.`;
   return `No sandbox CI run has started${at} yet. Is the CI Mac on?`;
@@ -88,8 +121,9 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
   // v6.8.8.4 A6: on red, the failing job's last log lines go back to the job as repair evidence.
   const tail = run.state === 'red' && run.logTail?.length ? `\nThe failing job's log, last ${run.logTail.length} lines:\n${run.logTail.join('\n')}` : '';
   const detail = `${ciRunLine(run)}${run.url ? ` ${run.url}` : ''}${tail}`;
-  if (run.state === 'green') return { passed: true, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
-  if (run.state === 'red') return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
+  const verdict = ciVerdict(run);
+  if (verdict === 'green') return { passed: true, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
+  if (verdict === 'red') return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, sha, run };
   return { passed: false, target: `ci:${sha.slice(0, 10)}`, detail, inconclusive: 'unavailable', sha, run };
 }
 

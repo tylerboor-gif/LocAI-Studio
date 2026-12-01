@@ -6,6 +6,7 @@
 // opens the Hub screen. $0: no provider, no GitHub, nothing leaves the machine. The path runs on a small repository (12 tracked files: staging
 // a 2,000-file repository costs seconds, and the path does not need it); one case holds the repository over the 2,000-entry cap and checks
 // the cap's rules there (the CI lane pushes only the change and Approves; a provider lane is refused), and prints how long the staging took.
+import { sandboxLog } from '../support/sandboxCi';
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -20,7 +21,8 @@ import { ensureJobsLoaded, getJobs, setJobs, isJobBusy } from '../../src/utils/h
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { agreeSheet, chooseLane, draftPrOffer, loadSheetFacts, openSheet, sheetApproveBlock, sheetLines } from '../../src/utils/hubBuild';
-import { recordRemoteReceipts } from '../../src/utils/hubBuild';
+import { grantTermsDiffer } from '../../src/utils/hubBuild';
+import { CI_LANE } from '../../src/utils/hubCiLane';
 import { buildRow } from '../../src/utils/hubProbeRows';
 import { integrationJob } from '../../src/utils/modelIntake';
 import { makeBrief, briefLines } from '../../src/utils/hubBrief';
@@ -57,7 +59,7 @@ function growRepository(f: ReturnType<typeof publisherFixture>, files: number) {
 }
 
 /** Everything but the steps: the fixture, the transports, the scripted engine and the commands. */
-function rig(o: { ci: CiMode; size?: 'small' | 'over-cap' } = { ci: 'green' }) {
+function rig(o: { ci: CiMode; size?: 'small' | 'over-cap'; dropReplyTo?: string } = { ci: 'green' }) {
   const overCap = o.size === 'over-cap';
   const timing = { growMs: 0, stageMs: 0, planMs: 0 };
   const heal: Record<string, { n: number; ms: number; ok: number }> = {}, fetches: string[] = [];
@@ -65,7 +67,7 @@ function rig(o: { ci: CiMode; size?: 'small' | 'over-cap' } = { ci: 'green' }) {
   const f = publisherFixture({ production: true, native: (async (review: { kind?: string }) => { natives.push(String(review?.kind ?? 'grant')); }) as never });
   const grown = Date.now();
   const repo = growRepository(f, overCap ? 670 : 4); timing.growMs = Date.now() - grown;
-  const state = { ci: o.ci as CiMode, pushedSha: null as string | null };
+  const state = { ci: o.ci as CiMode, pushedSha: null as string | null }; let dropped = false;
   const swap = (b: Record<string, unknown>) => ({ ...b, ...(b.jobId ? { jobId: f.ws.jobId } : {}) });
   setGitHubTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -78,10 +80,14 @@ function rig(o: { ci: CiMode; size?: 'small' | 'over-cap' } = { ci: 'green' }) {
         ciReads.push(state.ci);
         const done = state.ci !== 'running';
         f.actions.runs.length = 0; if (state.pushedSha) f.actions.runs.push({ id: 11, head_sha: state.pushedSha, status: done ? 'completed' : 'in_progress', conclusion: done ? (state.ci === 'green' ? 'success' : 'failure') : null, created_at: '2026-11-30T10:00:00Z' });
-        f.actions.jobs['11'] = [{ steps: [{ name: 'Typecheck', conclusion: state.ci === 'red' ? 'failure' : 'success' }, { name: 'Unit tests', conclusion: state.ci === 'red' ? 'skipped' : 'success' }] }];
+        /* v6.8.8.4 session 5 (G2): a finished green run's sandbox-ci job printed its receipt for the pushed commit (7 passed, 2 not run) to its log; a red one has no readable log. */
+        f.actions.jobs['11'] = [{ id: 1101, name: 'sandbox-ci', conclusion: state.ci === 'red' ? 'failure' : 'success', steps: [{ name: 'Typecheck', conclusion: state.ci === 'red' ? 'failure' : 'success' }, { name: 'Unit tests', conclusion: state.ci === 'red' ? 'skipped' : 'success' }] }];
+        if (state.ci === 'green' && state.pushedSha) f.actions.logs['1101'] = sandboxLog(state.pushedSha); else delete f.actions.logs['1101'];
       }
       const value = await f.publisher.handle(b) as { sha?: string };
       if (b.action === 'checkpoint') state.pushedSha = value.sha ?? null;
+      /* G1 (a): the publisher did the work (the grant is on disk, the dialog ran once) and the reply never reached the page: a transport failure, no refusal reason. */
+      if (o.dropReplyTo === b.action && !dropped) { dropped = true; return json({ ok: false, error: 'service unavailable', code: 'offline' }, 503); }
       return json({ ok: true, value });
     } catch (e: any) { return json({ ok: false, error: String(e?.message ?? e), code: e?.code ?? 'refused', ...(e?.reason ? { reason: e.reason } : {}) }, 400); }
   }) as typeof fetch);
@@ -214,6 +220,8 @@ async function path(r: Rig, id: string) {
   /* 5. A CI result read for exactly that commit. */
   assert.ok(r.actions.indexOf('checkpoint') >= 0 && r.actions.indexOf('ci-run') > r.actions.indexOf('checkpoint'), 'the push comes first, then the run is read');
   assert.equal(receipt.ci?.state, 'green'); assert.equal(receipt.sha, state.pushedSha, 'the CI result is for the pushed commit');
+  assert.deepEqual([receipt.ci?.evidence, receipt.ci?.checks?.length, receipt.checksPassed], ['receipt', 9, 7], 'the receipt names what ran, from the run\'s sandbox receipt (v6.8.8.4 session 5, G2)');
+  assert.match(J(id).build!.events.filter(e => e.kind === 'receipt').at(-1)!.text, /^Sandbox CI green for [0-9a-f]{10}: 7 passed, 2 not run: evals-package-build \(NEEDS_FULL_XCODE\), ci-quick-lane \(ESCALATED\)\.$/, 'the CI line names the checks');
   /* 6. The checker's read: the scripted engine's review turn, on a different provider from the writer. */
   const reviews = r.engine.calls.filter(c => c.kind === 'criterion-review'), edits = r.engine.calls.filter(c => c.kind === 'task');
   assert.ok(reviews.length >= 1, 'the checker read the diff');
@@ -324,31 +332,68 @@ try {
     } finally { await r.cleanup(); }
   });
 
-  /* (c) A page reload during the CI wait. TODAY'S behaviour, named Gate G1, carried (not fixed in v6.8.8.4): the wait lives in memory.
-         After the reload no receipt is recorded for the CI lane (recordRemoteReceipts reads only the provider-sandbox lane's launcher
-         status, so it returns [] for a CI-lane job) and draftPrOffer says nothing has finished, even once CI turns green, until the job
-         runs its check again. The reload is simulated by ending the run's in-memory wait (the wait is what a reload kills) and replacing
-         the jobs with a JSON copy of what is stored, so no in-memory follower or wait survives. */
-  await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.a_reload_during_the_ci_wait_records_no_receipt_and_offers_no_draft_today_gate_g1_carried', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
-    sourceRef: 'hubBuild.recordRemoteReceipts (returns [] unless lane remote-verified); hubBuild.draftPrOffer (CI lane needs a saved receipt)' }, async () => {
+  /* (c) G1 (a): the reply after the grant is dropped. The publisher handled `authorize` (grant on disk, dialog ran once) but the page got a
+         transport failure with no refusal reason. grantFor reads `status` and adopts the matching grant: no second authorize, no refusal. */
+  await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.a_reply_lost_after_the_grant_adopts_the_grant_and_the_job_runs_on_with_one_grant_and_one_push', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'hubBuild.grantFor catch → publisherRecord (status) → adoptGrant' }, async () => {
+    const r = rig({ ci: 'green', size: 'small', dropReplyTo: 'authorize' });
+    try {
+      const id = await begin(r); /* approveBuild ok, one authorize, the branch recorded, natives ['publishing-grant'], nothing pushed yet */
+      assert.ok(r.actions.includes('status'), 'the page read the publisher\'s status after the lost reply');
+      assert.ok(J(id).build!.events.some(e => e.kind === 'grant' && /reply was lost/.test(e.text)), 'a grant event says the reply was lost');
+      assert.equal(J(id).build!.events.filter(e => e.kind === 'grant-refused').length, 0, 'not reported as a refusal');
+      assert.equal(r.authorizeBodies.length, 1, 'a second authorize was never sent');
+      await path(r, id); /* one push, CI green, the checker, the draft */
+      assert.equal(r.authorizeBodies.length, 1); assert.equal(r.natives.length, 2, 'one grant dialog and one draft dialog');
+      assert.equal(r.f.writes.filter(w => w.includes('/git/refs')).length, 1, 'exactly one push');
+      assert.equal(r.engine.calls.filter(c => c.kind === 'task').length, 1, 'the writer\'s turn ran once');
+    } finally { await r.cleanup(); }
+  });
+
+  /* (d) G1 (b): the page closes after the push and before the first CI result. The copy the reloaded page sees is the jobs as they were stored
+         while the page was open (a snapshot taken before the wait is ended), not the copy `commands.stop` writes: stop marks the job owner-stopped
+         (status 'stopped', ownerStoppedAt, consentAt cleared, doing tasks back to todo, a disarmed full-send), which a closed page never does,
+         so that copy would be a different thing to recover. The in-memory wait is ended with stop (what a close kills), and ownerStoppedAt is
+         dropped from the copy as well, in case it was captured. */
+  await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.a_page_closed_after_the_push_recovers_the_ci_receipt_and_the_draft_with_one_grant_one_push_and_no_second_writer_call', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'hubCommands.recover → hubBuild.recoverBuild (status, ci-run, recordCiRun); hubCommands.continueBuild → recheckSavedOutput → settleBuild' }, async () => {
     const r = rig({ ci: 'running', size: 'small' });
     try {
       const id = await begin(r);
       await until(() => r.ciReads.includes('running'), 'the first CI read says running', 30000);
-      assert.ok(r.state.pushedSha, 'the candidate was pushed before the wait'); assert.equal(J(id).build!.receipts.length, 0, 'nothing is recorded while the wait is in memory');
-      assert.equal(draftPrOffer(J(id)).reason, 'The job is still working.');
-      /* The reload. */
+      const sha = r.state.pushedSha!; assert.ok(sha, 'the candidate was pushed before the wait');
+      assert.equal(J(id).build!.receipts.length, 0, 'nothing is recorded while the wait is in memory');
+      const stored = JSON.parse(JSON.stringify(getJobs())) as Array<Record<string, unknown>>;
       r.commands.stop(id); await until(() => !isJobBusy(id), 'the in-memory wait ended', 15000);
-      setJobs(JSON.parse(JSON.stringify(getJobs())));
-      assert.equal(J(id).codeJob?.lane, 'ci-verified'); assert.equal(J(id).build!.receipts.length, 0, 'no receipt for the CI lane after the reload');
-      assert.deepEqual(await recordRemoteReceipts(id), [], 'recordRemoteReceipts returns nothing for a CI-lane job');
+      for (const j of stored) { delete j.ownerStoppedAt; }
+      setJobs(stored as never);
+      assert.equal(J(id).ownerStoppedAt, undefined); assert.equal(J(id).build!.receipts.length, 0);
       assert.deepEqual(draftPrOffer(J(id)), { enabled: false, reason: 'No sandbox CI run has finished for this job yet.' });
-      /* CI finishes green for the pushed commit while nobody is waiting: still nothing is recorded, still no draft. */
       r.state.ci = 'green';
-      assert.deepEqual(await recordRemoteReceipts(id), [], 'a green run on GitHub is not picked up after the reload');
-      assert.equal(J(id).build!.receipts.length, 0);
-      assert.deepEqual(draftPrOffer(J(id)), { enabled: false, reason: 'No sandbox CI run has finished for this job yet.' }, 'the draft stays unoffered until the job runs its check again (Gate G1)');
-      assert.equal(J(id).build!.pr, undefined); assert.deepEqual(r.natives, ['publishing-grant']);
+      const refWrites = r.f.writes.filter(w => w.includes('/git/refs')).length;
+      const rec = await r.commands.recover(id);
+      assert.equal(rec.ok, true, rec.reason);
+      const v = rec.recovery!;
+      assert.deepEqual([v.grant, v.pushed, v.next, v.taskId], ['kept', sha, 'recheck', J(id).tasks.find(t => t.title === TASK)!.id], JSON.stringify(v));
+      const ci = J(id).build!.receipts.filter(x => x.ci && x.sha === sha).at(-1);
+      assert.deepEqual([ci?.ci?.state, ci?.ci?.evidence], ['green', 'receipt'], 'the CI run for the pushed commit is recorded');
+      const cont = await r.commands.continueBuild(id); assert.equal(cont.ok, true, cont.reason);
+      await until(() => !!J(id).build!.pr, 'the draft pull request was opened', 30000);
+      assert.equal(r.natives.length, 2, 'one grant dialog and one draft dialog'); assert.equal(r.authorizeBodies.length, 1);
+      assert.equal(r.f.writes.filter(w => w.includes('/git/refs')).length, refWrites, 'nothing was pushed again'); assert.equal(refWrites, 1, 'exactly one push');
+      assert.equal(r.engine.calls.filter(c => c.kind === 'task').length, 1, 'the writer\'s turn ran once in total');
+      assert.ok(r.engine.calls.some(c => c.kind === 'criterion-review'), 'the checker ran');
+      assert.equal(J(id).build!.pr!.sha, sha, 'the draft records the pushed commit');
     } finally { await r.cleanup(); }
+  });
+
+  /* (e) grantTermsDiffer names each differing term of a synthetic record. */
+  await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.grant_terms_differ_names_each_term_that_is_not_what_was_approved', evidence: ['production-behavior'],
+    sourceRef: 'hubBuild.grantTermsDiffer' }, async () => {
+    const want = { ci: true, baseHead: 'a'.repeat(40), sheet: { allowedPaths: ['src/'], spendLimitUsd: 2, dependencyChanges: false, environmentId: 'ci-mac' }, contract: 'plan text', issue: null as number | null };
+    const rec = { branch: 'locai/job-x', baseSHA: want.baseHead, lane: CI_LANE, issue: null, allowedPaths: ['src/'], spendLimitUSD: 2, dependencyChanges: false, expiresAt: Date.now() + 60000, contract: 'plan text' };
+    assert.deepEqual(grantTermsDiffer(rec, want), []);
+    const cases: Array<[string, Partial<typeof rec>]> = [['lane', { lane: 'remote-verified' }], ['base commit', { baseSHA: 'b'.repeat(40) }], ['paths', { allowedPaths: ['src/', 'docs/'] }], ['spend limit', { spendLimitUSD: 3 }], ['dependency changes', { dependencyChanges: true }], ['ticket', { issue: 7 }], ['plan', { contract: 'other plan' }], ['expired', { expiresAt: Date.now() - 1 }]];
+    for (const [name, change] of cases) assert.deepEqual(grantTermsDiffer({ ...rec, ...change }, want), [name], name);
   });
 } finally { for (const dir of fixtures) rmSync(dir, { recursive: true, force: true }); finishEvidenceSuite('v6884-gate-f-path'); }

@@ -41,7 +41,9 @@ export interface BuildSheet {
 }
 export interface BuildReceipt { gate: string; at: number; passed: boolean; wip: boolean; applied: boolean; scripts: string[]; checksPassed: number; checksFailed: number; changed: number; publication: string; sha?: string;
   /** v6.8.8.4 Gate C (C4): Ty's sandbox CI run for this commit (the CI lane): its state, id, link and the steps it did not run. */
-  ci?: { state: string; runId?: number; url?: string; notRun?: string[] | null; failed?: string[] } }
+  ci?: { state: string; runId?: number; url?: string; notRun?: string[] | null; failed?: string[];
+    /** v6.8.8.4 session 5 (G2): each check's result from the run's sandbox receipt, or why it is missing. */
+    evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: Array<{ id: string; result: 'passed' | 'failed' | 'not run' | 'not applicable'; code: string }> } }
 export type BuildEventKind = 'staged' | /** v6.8.8.4 Gate D: the base check (commit, branch, what is left out, the PR's target) */ 'base' | 'problem' | 'consent' | 'grant' | 'grant-refused' | 'receipt' | 'diff' | 'pr' | 'pr-refused' | 'review';
 export interface BuildEvent { at: number; kind: BuildEventKind; text: string; gate?: string; ok?: boolean; url?: string }
 export interface HubBuildRecord {
@@ -65,8 +67,10 @@ export interface HubBuildRecord {
 /** v6.8.8.4 Gate E (E3): one rule for "this check passed and its commit is pushed". A CI-lane receipt is a work-in-progress
  *  push by design (the CI VM checks it): it passed when its CI run is green. A provider-sandbox receipt passed when it was
  *  verified, applied and pushed as a finished checkpoint. */
-export const receiptPassed = (r: BuildReceipt): boolean => (r.ci ? r.ci.state === 'green' && r.applied && r.publication === 'pushed' : r.passed && r.applied && !r.wip && r.publication === 'pushed');
-export const receiptRan = (r: BuildReceipt): boolean => (r.ci ? r.ci.state === 'green' || r.ci.state === 'red' : true);
+/* v6.8.8.4 session 5 (G2): a CI receipt passed when its run was judged green on the sandbox receipt's own checks (recordCiRun
+   sets `passed` from ciVerdict); a green workflow whose receipt could not be read did not pass and is not counted as run. */
+export const receiptPassed = (r: BuildReceipt): boolean => (r.ci ? r.ci.state === 'green' && r.passed && r.applied && r.publication === 'pushed' : r.passed && r.applied && !r.wip && r.publication === 'pushed');
+export const receiptRan = (r: BuildReceipt): boolean => (r.ci ? r.ci.state === 'red' || (r.ci.state === 'green' && r.ci.evidence === 'receipt') : true);
 
 // ── The conversation entries ───────────────────────────────────────────────────────────────────────────────────────
 

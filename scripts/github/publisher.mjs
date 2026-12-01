@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { buildManifest, manifestFingerprintEntries } from '../heal/manifest.mjs';
 import { sha256, isExcludedRel, SECRET_FILE, EXCLUDED_DIRS } from '../heal/common.mjs';
 import { GitHubFault, REPOSITORY, issueNumber } from './service.mjs';
+import { payloadHash, receiptShapeProblems } from '../probe/receipt.mjs';
 import { git, checkoutCommit, dropCheckout, executablePaths, leftOut } from './gitCopy.mjs';
 /** v6.8.8.4 Gate C (C1): `reason` names the refusal (service.mjs REFUSAL_REASONS); the page says what Ty can do about it. */
 const fail = (code = 'invalid', reason = null) => {
@@ -403,7 +404,7 @@ export function createPublisher({
       const tree = oid(git(repo, ['write-tree']));
       const id = `${auth.jobId}:${gate}`,
         date = new Date(r.pending?.date ?? now()).toISOString().replace(/\.\d{3}Z$/, 'Z');
-      const message = `${wip ? 'WIP / INCOMPLETE' : 'Engineering gate'} ${gate}\n\nAI-authored LocAI builder. Model/cost: Unknown.\n${auth.issue ? `Issue #${auth.issue}` : 'No ticket'}; publication ${id}\nCandidate ${s.candidateHash}\nReceipt ${receipt.sha256 ?? 'NOT RUN'}\nSTOP FOR OWNER SMOKE; independently unqualified.`;
+      const message = `${wip ? 'WIP / INCOMPLETE' : 'Engineering gate'} ${gate}\n\nAI-authored LocAI builder. Model and spend: in the job's record and the draft pull request's summary.\n${auth.issue ? `Issue #${auth.issue}` : 'No ticket'}; publication ${id}\nCandidate ${s.candidateHash}\nReceipt ${receipt.sha256 ?? 'NOT RUN'}\nSTOP FOR OWNER SMOKE; independently unqualified.`;
       const identity = { name: 'LocAI AI builder', email: 'locai@localhost', date };
       const rawDate = `${Math.floor(Date.parse(date) / 1000)} +0000`;
       const raw = `tree ${tree}\nparent ${r.head}\nauthor ${identity.name} <${identity.email}> ${rawDate}\ncommitter ${identity.name} <${identity.email}> ${rawDate}\n\n${message}\n`;
@@ -490,11 +491,13 @@ export function createPublisher({
     let notRun = [],
       failed = [],
       failedJob = null,
+      sandboxJob = null,
       logTail = null;
     try {
       const jobs = (await service.request('GET', `/actions/runs/${id}/jobs`, { fresh: true }))?.jobs ?? [];
       for (const j of jobs) {
         if (j?.conclusion === 'failure' && failedJob == null && Number.isSafeInteger(Number(j.id))) failedJob = Number(j.id);
+        if (sandboxJob == null && Number.isSafeInteger(Number(j?.id)) && (j?.name === 'sandbox-ci' || jobs.length === 1)) sandboxJob = Number(j.id);
         for (const st of j.steps ?? []) {
           const name = String(st.name ?? '').slice(0, 80);
           if (st.conclusion === 'skipped') notRun.push(name);
@@ -512,7 +515,52 @@ export function createPublisher({
         logTail = null;
       }
     }
-    return { state, sha, runId: id, conclusion, url: `https://github.com/${REPOSITORY}/actions/runs/${id}`, notRun, failed, ...(logTail?.length ? { logTail } : {}) };
+    // v6.8.8.4 session 5 (G2): what each check did, from the sandbox receipt that run printed to its log.
+    const evidence = state === 'cancelled' ? { evidence: 'missing', evidenceCode: 'RUN_CANCELLED' } : await sandboxEvidence(sandboxJob, sha);
+    return { state, sha, runId: id, conclusion, url: `https://github.com/${REPOSITORY}/actions/runs/${id}`, notRun, failed, ...evidence, ...(logTail?.length ? { logTail } : {}) };
+  }
+  /* v6.8.8.4 session 5 (G2): a draft on the CI lane needs a green run whose receipt was read and trusted, with no failed
+     check. A green run with no readable receipt is refused as CI_EVIDENCE_MISSING (not green, not red). */
+  function ciChecksLine(checks = []) {
+    const by = result => checks.filter(c => c.result === result);
+    const part = (result, label) => (by(result).length ? [`${by(result).length} ${label}${result === 'passed' ? '' : `: ${by(result).map(c => `${c.id} (${c.code})`).join(', ')}`}`] : []);
+    return [...part('passed', 'passed'), ...part('failed', 'failed'), ...part('not run', 'not run'), ...part('not applicable', 'not applicable')].join(', ') || 'no checks reported';
+  }
+  function ciGate(run) {
+    if (run.state === 'none') fail('conflict', 'CI_NOT_FOUND');
+    if (run.state !== 'green' || (run.checks ?? []).some(c => c.result === 'failed')) fail('conflict', 'CI_NOT_GREEN');
+    if (run.evidence !== 'receipt' || !run.checks?.length) fail('conflict', 'CI_EVIDENCE_MISSING');
+  }
+  /* v6.8.8.4 session 5 (G2) — READ ONLY. The workflow runs the whole probe stage in one GitHub step, so the run's steps
+     cannot say which checks ran. The stage's receipt can: the job prints it to its log between two marker lines (read with
+     the same log GET as the red run's tail; the artifact would need a zip read and two more paths). It is trusted only when
+     it is well formed, its hash matches, its commit is this candidate, its stage is sandbox-ci and it is VALID. Each check's
+     result comes back as passed, failed, not run or not applicable, with its code. Anything else is "evidence missing"
+     with a code saying why: neither green nor red. */
+  async function sandboxEvidence(jobId, sha) {
+    const missing = evidenceCode => ({ evidence: 'missing', evidenceCode });
+    if (jobId == null) return missing('NO_SANDBOX_JOB');
+    if (typeof service.sandboxReceiptText !== 'function') return missing('NO_LOG_READER');
+    let text;
+    try {
+      text = await service.sandboxReceiptText(jobId);
+    } catch (e) {
+      return missing(e?.code === 'forbidden' || e?.code === 'private' ? 'LOG_NOT_READABLE' : e?.code === 'auth' || e?.code === 'not_connected' ? 'NOT_CONNECTED' : 'LOG_NOT_READ');
+    }
+    if (typeof text !== 'string' || !text.trim()) return missing('NO_RECEIPT_IN_LOG');
+    let receipt;
+    try {
+      receipt = JSON.parse(text);
+    } catch {
+      return missing('RECEIPT_NOT_JSON');
+    }
+    if (receiptShapeProblems(receipt).length) return missing('RECEIPT_MALFORMED');
+    if (payloadHash(receipt) !== receipt.payloadSha256) return missing('RECEIPT_HASH_MISMATCH');
+    if (receipt.commit !== sha) return missing('RECEIPT_OTHER_COMMIT');
+    if (receipt.stage !== 'sandbox-ci') return missing('RECEIPT_OTHER_STAGE');
+    if (receipt.validity !== 'VALID') return missing('RECEIPT_INVALID');
+    const RESULT = { pass: 'passed', fail: 'failed', 'not-run': 'not run', 'not-applicable': 'not applicable' };
+    return { evidence: 'receipt', checks: receipt.results.map(r => ({ id: r.id, result: RESULT[r.status], code: r.code })) };
   }
   /* v6.8.7.5 Gate 7 corrective — READ ONLY. The branch the job's source folder is on, its HEAD, and that branch's tip on GitHub.
     A draft PR must target the branch the staged copy was made from, and only when GitHub's tip of it equals that HEAD;
@@ -566,7 +614,7 @@ export function createPublisher({
     if (!targetSHA || (await remoteTip(a.branch)) !== r.head) fail('conflict', 'BRANCH_MOVED');
     // v6.8.8.4 Gate C (C4): on the CI lane the draft pull request is offered only when Ty's CI run is green for exactly this commit.
     const ciNow = a.lane === CI_LANE ? await ciRun(r.head) : null;
-    if (ciNow && ciNow.state !== 'green') fail('conflict', ciNow.state === 'none' ? 'CI_NOT_FOUND' : 'CI_NOT_GREEN');
+    if (ciNow) ciGate(ciNow);
     const ws = workspace(input.jobId),
       repo = scratch(ws, a.baseSHA);
     let mergeBase, conflicts;
@@ -598,13 +646,19 @@ export function createPublisher({
     }
     const title = String(input.title ?? '');
     if (!title.trim() || title.length > 200 || !noClose(title)) fail();
+    /* v6.8.8.4 session 5 (G5): the page's one summary of the candidate (head, writer, CI coverage, the checker's findings,
+       the recorded spend) goes into the body, so the draft dialog shows it. It is declared by the page, so it is bounded,
+       may not close an issue, and must name exactly the commit on the job branch. */
+    const summary = input.summary == null ? null : String(input.summary);
+    if (summary !== null && (!summary.trim() || summary.length > 6000 || !noClose(summary))) fail();
+    if (summary !== null && !summary.includes(`Head ${r.head}.`)) fail('conflict', 'SUMMARY_NOT_THIS_HEAD');
     const lane =
       a.lane === REMOTE_LANE
         ? `\nLane: remote-verified (${a.environmentId}). All build/verification ran provider-hosted; receipts are remote-environment evidence, not qualification.${a.dependencyChanges ? '\nDEPENDENCY/BUILD FILE CHANGES AUTHORIZED: review package/lock/scripts/config diffs before installing.' : ''}`
         : a.lane === CI_LANE
-          ? `\nLane: checked on the owner's CI Mac. Sandbox CI run ${ciNow.runId} was green for ${r.head}${ciNow.notRun?.length ? `, ${ciNow.notRun.length} step(s) not run: ${ciNow.notRun.join(', ')}` : ''}. Not qualification.${a.dependencyChanges ? '\nDEPENDENCY/BUILD FILE CHANGES AUTHORIZED: review package/lock/scripts/config diffs before installing.' : ''}`
+          ? `\nLane: checked on the owner's CI Mac. Sandbox CI run ${ciNow.runId} was green for ${r.head}: ${ciChecksLine(ciNow.checks)}. Not qualification.${a.dependencyChanges ? '\nDEPENDENCY/BUILD FILE CHANGES AUTHORIZED: review package/lock/scripts/config diffs before installing.' : ''}`
           : '';
-    const body = `AI-authored LocAI proposal. Model/cost: Unknown.${lane}\n\n${a.issue ? `Related issue #${a.issue}.` : 'No ticket.'}\nHead ${r.head}; accepted source ${a.baseSHA}.\nTarget ${input.target} at ${targetSHA}.\nExact candidate merge base ${mergeBase}. ${conflicts}\n\nENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN.\nNo baseline promotion, issue closure, tag or merge is authorized.\n\nPublications:\n${r.publications.map(p => `- ${p.gate}: ${p.sha}; ${p.wip ? 'WIP / INCOMPLETE' : 'focused engineering checks'}; receipt ${p.receipt.sha256 ?? 'Unknown'}`).join('\n')}`;
+    const body = `AI-authored LocAI proposal.${summary ? `\n\n${summary}\n` : ' Model and spend: not summarised by the page.'}${lane}\n\n${a.issue ? `Related issue #${a.issue}.` : 'No ticket.'}\nHead ${r.head}; accepted source ${a.baseSHA}.\nTarget ${input.target} at ${targetSHA}.\nExact candidate merge base ${mergeBase}. ${conflicts}\n\nENGINEERING CANDIDATE / OWNER SMOKE PENDING / INDEPENDENT QUALIFICATION NOT RUN.\nNo baseline promotion, issue closure, tag or merge is authorized.\n\nPublications:\n${r.publications.map(p => `- ${p.gate}: ${p.sha}; ${p.wip ? 'WIP / INCOMPLETE' : 'focused engineering checks'}; receipt ${p.receipt.sha256 ?? 'Unknown'}`).join('\n')}`;
     if (!noClose(body)) fail();
     const p = {
       previewId: randomUUID(),
@@ -643,7 +697,7 @@ export function createPublisher({
     quiet();
     active(p.jobId);
     if (r.head !== p.head || (await remoteTip(a.branch)) !== p.head || (await remoteTip(p.target)) !== p.targetSHA) fail('conflict', 'BRANCH_MOVED');
-    if (a.lane === CI_LANE && (await ciRun(p.head)).state !== 'green') fail('conflict', 'CI_NOT_GREEN');
+    if (a.lane === CI_LANE) ciGate(await ciRun(p.head));
     const existing = (await service.pages('/pulls?state=open', { fresh: true })).filter(
       x => x.head?.ref === a.branch && x.head?.repo?.full_name === REPOSITORY
     );

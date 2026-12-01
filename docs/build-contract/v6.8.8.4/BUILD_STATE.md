@@ -13,9 +13,9 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 | D | Built on Linux with tests. [GATE_D](GATE_D.md). `integrationGaps`, the 44-model grandfather file, "Integrate with the Hub", the base line's own heading, the Go label. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
 | D3 | Built on Linux with tests. [GATE_D](GATE_D.md). The one box shows its crew on the shared chooser. Sandbox CI green on `1d2655e6` (run 46528411204: 7 pass, 0 fail, quick lane 430 of 430 ESCALATED E1, evals-package-build not applicable). |
 | E | Built on Linux with tests. [GATE_E](GATE_E.md). The CI Mac lane sends no pack and Approve can be pressed; one completeness rule with a permanent unwired fixture; the closing probe judges a no-ticket job by its grant. Quick lane (test owner): 112 files passed. Sandbox CI on the session tip: pending. |
-| F | F1 built on Linux with tests (the no-ticket path, stand-ins). F2 (build-1, below the page, decided by Ty 12-01) NOT built: session 5. [GATE_F](GATE_F.md). Checkpoint 3 not ready. |
-| G | Part built: G3, G4, G6. G1, G2, G5: Ty yes, session 5, before the Neon job. [GATE_GH](GATE_GH.md). Sandbox CI pending. |
-| H | Built: H1, H2, H3 (typecheck stops the sandbox stage), house rule 20. The quick lane's parallel run is not done (carried to .5). [GATE_GH](GATE_GH.md). Sandbox CI pending. |
+| F | Built on Linux with tests. F1 (the no-ticket path, stand-ins; small repository plus an over-cap case). F2 build-1, below the page, built in session 5: `npm run probe -- --stage build-1`. [GATE_F](GATE_F.md). Checkpoint 3 ready. Sandbox CI: run 46711050891 green on a71ce919; the session tip: PENDING_RUN. |
+| G | Built on Linux with tests: G3, G4, G6 (session 4); G2 (receipt read from the job log), G1 (reopening recovers the job), G5 (one summary) in session 5. [GATE_GH](GATE_GH.md). Sandbox CI: run 46711050891 green on a71ce919; the session tip: PENDING_RUN. |
+| H | Built: H1, H2, H3 (typecheck stops the sandbox stage), house rule 20, and in session 5 the quick lane in parallel (3 shards plus a serial shard): 481 s on the VM, whole run 13m24s. [GATE_GH](GATE_GH.md). Sandbox CI: run 46711050891 green on a71ce919; the session tip: PENDING_RUN. |
 | Z | Not started. After Checkpoint 3. |
 
 **Checkpoint 1 results (Ty's Mac, `ca59b344`, 11-30).** Details in [SESSION_2](SESSION_2.md).
@@ -49,7 +49,9 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 
 **Session 4 order:** Gate E -> Gate F -> push -> Gate G (if room) -> Gate H -> push -> stop for Checkpoint 3 -> Gate Z. [SESSION_4](SESSION_4.md) wins over PLAN.md, GATE_C, GATE_D, SESSION_3 and this file where they differ.
 
-**State: session 4 built E, F1, G3/G4/G6 and H on Linux with tests; session 5 next (build-1 below the page, G1, G2, G5), then Checkpoint 3 (steps at the top of [GATE_F](GATE_F.md)); CI on the session's normal push pending (a subagent reads it). Nothing from this session is verified on Ty's Mac. Gate Z waits for Checkpoint 3.**
+**Session 5:** CI time (quick lane in shards, F1 on a small repository), G2, G1, G5 and build-1, each with tests; then stop for Checkpoint 3. [SESSION_5](SESSION_5.md) wins where it differs from SESSION_4.
+
+**State: session 5 built CI time, G2, G1, G5 and build-1 on Linux with tests; stopped for Checkpoint 3 (steps at the top of [GATE_F](GATE_F.md) and RESUME.md); CI on the session tip: PENDING_RUN. Nothing is verified on Ty's Mac. Gate Z waits for Checkpoint 3.**
 
 **Decisions (Ty, 12-01) [T].**
 1. Do not build "Use my own change" now; it is a .5 idea to judge on its own merits (design text kept in GATE_F). Build the smaller build-1 below the page: the probe drives the launcher's publisher (stage, real grant dialog, wip push of a fixed harmless change, real CI run on the VM, real draft dialog; counts and codes only; names the first failing step; Ty closes the draft and deletes the branch). The product path is rehearsed by a real one-line typo job from the Hub's one box with "LocAI's code" on and a $0.50 limit. Checkpoint 3 is build-1, then the typo job, then the Neon job ($2 a job, $6 in all).

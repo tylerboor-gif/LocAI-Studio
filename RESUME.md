@@ -1,32 +1,62 @@
-# v6.8.8.4 "Turn" session 4: Gates E, F1, G (part) and H built; session 5 builds build-1, G1, G2, G5 (NOT RELEASED)
+# v6.8.8.4 "Turn" session 5 done; stopped for Checkpoint 3 (NOT RELEASED)
 
-Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). Session 4 kickoff, which wins where they differ: [SESSION_4](docs/build-contract/v6.8.8.4/SESSION_4.md). State: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md).
+Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Candidate: the branch tip (house rule 14). Plan: [PLAN](docs/build-contract/v6.8.8.4/PLAN.md). Kickoff, which wins where they differ: [SESSION_5](docs/build-contract/v6.8.8.4/SESSION_5.md). State: [BUILD_STATE](docs/build-contract/v6.8.8.4/BUILD_STATE.md).
 
-**Status:**
-- Gate E ([GATE_E](docs/build-contract/v6.8.8.4/GATE_E.md)): the three blocks fixed (CI lane sends no pack and Approve can be pressed; the completeness suite no longer needs Neon unwired; the closing probe accepts a no-ticket job).
-- Gate F ([GATE_F](docs/build-contract/v6.8.8.4/GATE_F.md)): F1 built, the whole no-ticket path rehearsed with stand-ins. build-1 is decided (below the page) and not built. Checkpoint 3 is not ready.
-- Gates G and H ([GATE_GH](docs/build-contract/v6.8.8.4/GATE_GH.md)): G3, G4, G6 and H1 to H3 (part) built. G1, G2 and G5 go to session 5. The quick lane's parallel run is carried to .5.
-- Sandbox CI on this session's tip: pending (a normal push, then a subagent reads it). Nothing here is verified on Ty's Mac.
-- Ty's 12-01 results on `5f09d2ca`: turn-1 6 of 6, `echoTurnsAnswered` 0, `echoTurnsRouted` 0, 1 interruption stopped in 2 ms, median first sound 2,087 ms, one split.
+## Ty's Checkpoint 3 steps
 
-## Answered 12-01 (Ty's decisions)
+Detail, with both dialogs' text: [GATE_F](docs/build-contract/v6.8.8.4/GATE_F.md). If any step fails, stop and send the output or the export.
 
-1. build-1: do not build "Use my own change" now. It goes on the .5 list as an idea. Build the smaller build-1 below the page. The product path is rehearsed by a real one-line typo job ($0.50 limit).
-2. G1, G2 and G5 are built before the Neon job (session 5).
-3. Retiring the older echo rules waits for a second clean turn-1.
+**0. Set up.** Start the CI VM. Pull in GitHub Desktop. Then:
 
-No open questions.
+```bash
+npm install
+```
+
+Restart LocAI. One time, add **Actions: Read-only** to the "LocAI publisher" token: github.com > your avatar > Settings > Developer settings > Personal access tokens > Fine-grained tokens > LocAI publisher > Edit > Repository permissions > Actions > Read-only > Update. Nothing is removed.
+
+**1. build-1.**
+
+```bash
+npm run probe -- --stage build-1 --sha $(git rev-parse HEAD)
+```
+
+Two macOS dialogs, same title and buttons. Dialog 1 is the publishing grant: branch `locai/job-build1-...`, one rehearsal folder, spend limit 0, "Automatic checkpoint commits to this one branch only." Dialog 2 is the draft pull request: head `locai/job-build1-...`, the build branch as target, body starting "AI-authored LocAI proposal." and naming the checks, "Opens or updates a DRAFT pull request." Approve both. It then waits for CI (about 15 minutes now) and says how long it has waited. Afterwards on github.com close the draft pull request and delete its `locai/job-build1-...` branch. If it fails: stop, send the output.
+
+**2. The typo job, from the Hub's one box.** "LocAI's code" on. Type "Fix a typo in a code comment in src/utils/hubCost.ts". Press Start. Press "Open the sheet · nothing is spent yet". Set the limit to $0.50. Approve (dialog 1). Watch the thread: the push, CI, the checker. Close the page during the CI wait, then reopen the job. It should say "Reopened ..." and offer "Continue from the push" (G1). Press it. If it does not, stop and export the job's diagnostics. The draft's summary line says "Ready for your review" or "Offered as a draft, not ready: ..." (G5). Press Open draft PR (dialog 2: the body carries the summary and names the checks). On github.com merge it into the build branch (not `main`), or close it and delete the branch.
+
+**3. The Gemini 4 Neon job** ($2 a job, $6 in all, at most three attempts). Hub > Squad > New models > Gemini 4 Neon: check the facts, Confirm, Mark ready, Integrate with the Hub, Start, open the sheet, limit $2, Approve (dialog 1), watch the thread, Open draft PR (dialog 2), merge into the build branch. Every step is in GATE_F.
+
+**4. After the merge.** Pull in GitHub Desktop, restart LocAI, send Gemini 4 Neon one message in Interact (the card should read Proven). Then:
+
+```bash
+npm run probe -- --stage hub-build --sha $(git rev-parse HEAD)
+```
+
+**5. Export each job's diagnostics** (the typo job and the Neon job) and send them, pass or fail.
+
+## Status
+
+- Gate E ([GATE_E](docs/build-contract/v6.8.8.4/GATE_E.md)): built in session 4.
+- Gate F ([GATE_F](docs/build-contract/v6.8.8.4/GATE_F.md)): F1 built (12-file repository, plus an over-cap case); build-1 built below the page. Checkpoint 3 is ready.
+- G2 ([GATE_GH](docs/build-contract/v6.8.8.4/GATE_GH.md)): per-check results read from the sandbox receipt in the job log; a green run without a trusted receipt is not green.
+- G1 ([GATE_GH](docs/build-contract/v6.8.8.4/GATE_GH.md)): reopening a job restores the grant and offers "Continue from the push". The reload is simulated here; your typo job checks the real one.
+- G5 ([GATE_GH](docs/build-contract/v6.8.8.4/GATE_GH.md)): one summary of the candidate, in the thread, dialog 2 and the draft.
+- Gate H ([GATE_GH](docs/build-contract/v6.8.8.4/GATE_GH.md)): quick lane now runs in 3 shards plus a serial shard. 481 s on the VM (4 cores), against 1,217 s and 1,354 s on the last two full runs before. No test failed only beside others. Whole CI run 13m24s, against 22m25s to 27m26s.
+- CI: Sandbox CI on the tip: run PENDING_RUN on PENDING_SHA.
+- Nothing here is verified on Ty's Mac.
 
 ## Next
 
-1. Session 4 stops after a normal push with sandbox CI green on what exists.
-2. Session 5 builds build-1 (below the page), G1, G2, G5; then stops for Checkpoint 3.
-3. Checkpoint 3 from [GATE_F](docs/build-contract/v6.8.8.4/GATE_F.md): build-1, then the typo job, then the Neon job.
-4. Then Gate Z. No builder merges or dispatches the grid before Gate Z.
+1. Ty runs Checkpoint 3 (above).
+2. Then Gate Z. No builder merges or dispatches the grid before Gate Z.
+
+## Questions for Ty
+
+None. One note: G1's reload is simulated, so the real page close is checked only by your typo job (step 2).
 
 ## Continue here
 
-- Read `docs/HOUSE_RULES.md`, this file, then `docs/build-contract/v6.8.8.4/SESSION_4.md`, `GATE_F.md` and `BUILD_STATE.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
+- Read `docs/HOUSE_RULES.md`, this file, then `docs/build-contract/v6.8.8.4/SESSION_5.md`, `GATE_F.md` and `BUILD_STATE.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
 - Before each push (rule 20): `npx tsc -b`, and the quick lane's own computed list for the diff (`scripts/quick-lane.mjs --base <last green>`), not a hand-picked set. Sandbox CI is the full check. Never run the full selection in the container.
 - Linux Swift trick: download a Swift 6.1 Linux toolchain into `/opt` to run the barge-in simulator (`LOCAI_SWIFTC`).
 - Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Probe commands use `$(git rev-parse HEAD)`, never a typed SHA.

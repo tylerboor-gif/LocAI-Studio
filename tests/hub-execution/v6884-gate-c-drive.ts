@@ -3,6 +3,7 @@
 // file tools, and substituted transports (GitHub's Git Data API is a local bare repository; the CI run is a stub). Nothing here
 // opens the Hub screen: every step is a command, and the two macOS dialogs are the only owner steps (the publisher's seam).
 // $0: nothing leaves the machine.
+import { ciReceiptFields } from '../support/sandboxCi';
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { rmSync } from 'node:fs';
@@ -44,7 +45,7 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
     const b = swap(JSON.parse(String(init?.body))); actions.push(String(b.action));
     if (b.action === 'authorize') authorizeBodies.push(b);
     try {
-      if (b.action === 'ci-run') return json({ ok: true, value: { state: ciState, sha: pushedSha, runId: 11, url: 'https://github.com/x/y/actions/runs/11', ...(ciState === 'red' ? { failed: ['typecheck'] } : {}) } });
+      if (b.action === 'ci-run') return json({ ok: true, value: { state: ciState, sha: pushedSha, runId: 11, url: 'https://github.com/x/y/actions/runs/11', ...(ciState === 'red' ? { failed: ['typecheck'] } : ciReceiptFields()) } });
       const value = await f.publisher.handle(b) as { sha?: string };
       if (b.action === 'checkpoint') pushedSha = value.sha ?? null;
       return json({ ok: true, value });
@@ -136,6 +137,7 @@ async function drive(full: boolean, o: { sameProvider?: boolean } = {}) {
     await until(() => !isJobBusy(id) && J(id).build!.receipts.some(r => r.ci), 'the CI run was recorded', 30000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J(id).status, tasks: J(id).tasks.map(t => [t.title, t.status, t.checkResults?.map(c => c.detail)]), events: J(id).build!.events.map(e => e.text), log: (J(id).log ?? []).slice(-5).map(l => l.text) })}`); });
     const receipt = J(id).build!.receipts.at(-1)!;
     assert.deepEqual([receipt.ci?.state, receipt.passed, receipt.wip, receipt.publication, receipt.sha], ['green', true, true, 'pushed', pushedSha]);
+    assert.deepEqual([receipt.ci?.evidence, receipt.ci?.checks?.length, receipt.checksPassed], ['receipt', 9, 7], 'the receipt keeps what ran (v6.8.8.4 session 5, G2)');
     assert.deepEqual(actions.filter(x => x === 'checkpoint').length >= 1 && actions.includes('ci-run'), true);
     assert.equal(f.git(f.remote, ['rev-parse', `refs/heads/${J(id).build!.grant!.branch}^`]), f.baseSHA, 'the job branch is one commit on top of the commit the copy was made from');
     assert.equal(f.git(f.remote, ['show', `refs/heads/${J(id).build!.grant!.branch}:index.js`]), 'console.log("LocAI stopped checking");', 'the pushed commit holds the writer\'s change');

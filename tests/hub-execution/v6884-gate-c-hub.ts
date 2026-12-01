@@ -14,6 +14,7 @@ import { buildRow, branchKey } from '../../src/utils/hubProbeRows';
 import { receiptPassed, receiptRan, type BuildReceipt } from '../../src/utils/hubBuildThread';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { heldEngine } from '../support/fixtures';
+import { ciReceiptFields } from '../support/sandboxCi';
 import { ciRunLine, ciVerifyCodeChange, CI_LANE_LABEL, type CiRun } from '../../src/utils/hubCiLane';
 import { codeJobToolsFor } from '../../src/utils/hubCodeJob';
 import { leadSheet } from '../../src/utils/hubCapabilitySheet';
@@ -126,10 +127,13 @@ proves({ claim: undefined as never, id: 'v6884.gate_c.the_ci_lane_writer_has_the
   assert.ok(!codeJobToolsFor({ ...job, codeJob: { ...job.codeJob!, lane: 'ci-verified' } }, job.roles[2]).some(n => /write|run_check/.test(n.name)), 'a read-only seat still gets read tools only');
 });
 
-proves({ claim: undefined as never, id: 'v6884.gate_c.each_ci_run_is_one_sentence_green_with_unrun_steps_is_not_a_plain_pass', evidence: 'production-behavior', sourceRef: 'hubCiLane.ts ciRunLine' }, () => {
+proves({ claim: undefined as never, id: 'v6884.gate_c.each_ci_run_is_one_sentence_green_names_what_ran_and_what_did_not_and_never_a_plain_pass', evidence: 'production-behavior', sourceRef: 'hubCiLane.ts ciRunLine' }, () => {
   const sha = 'b'.repeat(40);
-  assert.equal(ciRunLine({ state: 'green', sha }), 'Sandbox CI green for bbbbbbbbbb.');
-  assert.equal(ciRunLine({ state: 'green', sha, notRun: ['swift', 'probe'] }), 'Sandbox CI green for bbbbbbbbbb, 2 not run: swift, probe.');
+  /* v6.8.8.4 session 5 (G2): green names the checks from the run's receipt; a green workflow with no trusted receipt is never a plain "green". */
+  assert.equal(ciRunLine({ state: 'green', sha, ...ciReceiptFields() }), 'Sandbox CI green for bbbbbbbbbb: 7 passed, 2 not run: evals-package-build (NEEDS_FULL_XCODE), ci-quick-lane (ESCALATED).');
+  assert.equal(ciRunLine({ state: 'green', sha, evidence: 'receipt', checks: [{ id: 'swift', result: 'not run', code: 'NEEDS_XCODE' }, { id: 'probe', result: 'not run', code: 'MAC_ONLY' }] }), 'Sandbox CI green for bbbbbbbbbb: 0 passed, 2 not run: swift (NEEDS_XCODE), probe (MAC_ONLY).');
+  assert.match(ciRunLine({ state: 'green', sha }), /^Sandbox CI finished green for bbbbbbbbbb, but evidence missing: .* Not counted as green: open the run, then press Recheck\.$/);
+  assert.doesNotMatch(ciRunLine({ state: 'green', sha, notRun: ['swift'] }), /^Sandbox CI green/, 'workflow steps that did not run never make it green');
   assert.equal(ciRunLine({ state: 'red', sha, failed: ['typecheck', 'test:quick'] }), 'Sandbox CI failed for bbbbbbbbbb at: typecheck, test:quick.');
   assert.match(ciRunLine({ state: 'cancelled', sha }), /^Sandbox CI was cancelled for bbbbbbbbbb \(not a failure\)\./);
   assert.match(ciRunLine({ state: 'running', sha }), /still running/);
@@ -152,15 +156,23 @@ const fast = { waitMs: 1000, pollMs: 1 };
 const sha = 'c'.repeat(40);
 await provesAsync({ claim: undefined as never, id: 'v6884.gate_c.ci_verify_green_passes_and_it_pushed_a_wip_checkpoint_first', evidence: ['production-behavior', 'wire-request'], sourceRef: 'hubCiLane.ts ciVerifyCodeChange → githubPublisherAction checkpoint (wip) then ci-run' }, async () => {
   try {
-    const calls = ciLauncher([{ state: 'running', sha }, { state: 'green', sha, runId: 7, url: 'https://github.com/x/y/actions/runs/7' }]);
+    const calls = ciLauncher([{ state: 'running', sha }, { state: 'green', sha, runId: 7, url: 'https://github.com/x/y/actions/runs/7', ...ciReceiptFields() }]);
     const r = await ciVerifyCodeChange('job1', 'ci-t1-a1', undefined, fast);
     assert.equal(r.passed, true); assert.equal(r.inconclusive, undefined); assert.equal(r.sha, sha); assert.equal(r.target, `ci:${sha.slice(0, 10)}`);
-    assert.match(r.detail, /^Sandbox CI green for cccccccccc\. https:\/\/github\.com\/x\/y\/actions\/runs\/7$/);
+    assert.match(r.detail, /^Sandbox CI green for cccccccccc: 7 passed, 2 not run: evals-package-build \(NEEDS_FULL_XCODE\), ci-quick-lane \(ESCALATED\)\. https:\/\/github\.com\/x\/y\/actions\/runs\/7$/);
     assert.deepEqual(calls.map(c => c.action), ['checkpoint', 'ci-run', 'ci-run'], 'the push comes first, then the run is read until it finishes');
     assert.deepEqual([calls[0].wip, calls[0].gate, calls[0].jobId], [true, 'ci-t1-a1', 'job1'], 'a work-in-progress checkpoint, never a passing one');
-    const notRun = ciLauncher([{ state: 'green', sha, notRun: ['swift'] }]);
+    ciLauncher([{ state: 'green', sha, evidence: 'receipt', checks: [{ id: 'a', result: 'passed', code: 'OK' }, { id: 'swift', result: 'not run', code: 'NEEDS_XCODE' }] }]);
     const g = await ciVerifyCodeChange('job1', 'g', undefined, fast);
-    assert.equal(g.passed, true); assert.match(g.detail, /green for cccccccccc, 1 not run: swift/, 'green with a step not run says which'); void notRun;
+    assert.equal(g.passed, true); assert.match(g.detail, /green for cccccccccc: 1 passed, 1 not run: swift \(NEEDS_XCODE\)/, 'green with a check not run says which');
+    /* Evidence missing is neither a pass nor a failure: inconclusive, and the run is kept. */
+    ciLauncher([{ state: 'green', sha, evidence: 'missing', evidenceCode: 'NO_RECEIPT_IN_LOG' }]);
+    const m = await ciVerifyCodeChange('job1', 'g', undefined, fast);
+    assert.deepEqual([m.passed, m.inconclusive], [false, 'unavailable']); assert.match(m.detail, /evidence missing.*NO_RECEIPT_IN_LOG.*Not counted as green/); assert.equal(m.run?.state, 'green');
+    /* A green workflow with a failed check in its receipt is red: a failure, not inconclusive. */
+    ciLauncher([{ state: 'green', sha, evidence: 'receipt', checks: [{ id: 'a', result: 'passed', code: 'OK' }, { id: 'b', result: 'failed', code: 'BOOM' }] }]);
+    const bad = await ciVerifyCodeChange('job1', 'g', undefined, fast);
+    assert.deepEqual([bad.passed, bad.inconclusive], [false, undefined]); assert.match(bad.detail, /with a failed check: 1 passed, 1 failed: b \(BOOM\)/);
   } finally { setGitHubTransportForTests(null); }
 });
 await provesAsync({ claim: undefined as never, id: 'v6884.gate_c.ci_verify_red_fails_with_the_failing_steps', evidence: ['production-behavior'], sourceRef: 'hubCiLane.ts ciVerifyCodeChange (red)' }, async () => {
@@ -183,7 +195,7 @@ await provesAsync({ claim: undefined as never, id: 'v6884.a6.a_red_runs_detail_c
     assert.doesNotMatch((await ciVerifyCodeChange('job1', 'g', undefined, fast)).detail, /log, last/);
     ciLauncher([{ state: 'red', sha, failed: ['Unit tests'], logTail: [] }]);
     assert.doesNotMatch((await ciVerifyCodeChange('job1', 'g', undefined, fast)).detail, /log, last/);
-    ciLauncher([{ state: 'green', sha, logTail: ['should never be shown'] }]);
+    ciLauncher([{ state: 'green', sha, ...ciReceiptFields(), logTail: ['should never be shown'] }]);
     const g = await ciVerifyCodeChange('job1', 'g', undefined, fast); assert.equal(g.passed, true); assert.doesNotMatch(g.detail, /log, last|never be shown/);
     ciLauncher([{ state: 'cancelled', sha, logTail: ['nor this'] }]);
     assert.doesNotMatch((await ciVerifyCodeChange('job1', 'g', undefined, fast)).detail, /log, last|nor this/);
@@ -219,16 +231,23 @@ await provesAsync({ claim: undefined as never, id: 'v6884.gate_c.ci_verify_cance
 
 proves({ claim: undefined as never, id: 'v6884.gate_c.the_draft_pr_on_the_ci_lane_waits_for_a_green_run_of_the_pushed_commit', evidence: 'production-behavior', sourceRef: 'hubBuild.ts draftPrOffer (CI lane)' }, () => {
   const base = repoJob(); const grant = { at: 1, branch: 'locai/job-x', expiresAt: Date.now() + 3600_000 };
-  const withReceipt = (ci: { state: string; notRun?: string[] | null; failed?: string[] } | undefined, publication = 'pushed'): HubJob => ({ ...base, codeJob: { ...base.codeJob!, lane: 'ci-verified' },
+  const withReceipt = (ci: { state: string; notRun?: string[] | null; failed?: string[]; evidence?: 'receipt' | 'missing'; evidenceCode?: string; checks?: Array<{ id: string; result: 'passed' | 'failed' | 'not run' | 'not applicable'; code: string }> } | undefined, publication = 'pushed'): HubJob => ({ ...base, codeJob: { ...base.codeJob!, lane: 'ci-verified' },
     build: { ...base.build!, grant, receipts: ci ? [{ gate: 'ci-1', at: 1, passed: ci.state === 'green', wip: true, applied: true, scripts: ['sandbox-ci'], checksPassed: 0, checksFailed: 0, changed: 1, publication, sha, ci }] : [] } });
   assert.equal(draftPrOffer({ ...withReceipt(undefined), build: { ...base.build! } }).enabled, false, 'no grant, no offer');
   const none = draftPrOffer(withReceipt(undefined)); assert.equal(none.enabled, false); assert.match(none.reason!, /No sandbox CI run has finished/);
-  assert.deepEqual(draftPrOffer(withReceipt({ state: 'green' })), { enabled: true }, 'green for the pushed commit: offered even though the receipt is a wip checkpoint');
+  const GREEN = { state: 'green', ...ciReceiptFields() };
+  const offered = draftPrOffer(withReceipt(GREEN));
+  assert.equal(offered.enabled, true, 'green for the pushed commit: offered even though the receipt is a wip checkpoint');
+  /* v6.8.8.4 session 5 (G5): no checker has read this job, so the offer carries the summary's headline as a caveat (not "ready"). */
+  assert.match(offered.summary!, /^Offered as a draft, not ready: no checker read the change/); assert.equal(offered.caveat, offered.summary);
+  const missing = draftPrOffer(withReceipt({ state: 'green', evidence: 'missing', evidenceCode: 'NO_RECEIPT_IN_LOG' })); assert.equal(missing.enabled, false); assert.match(missing.reason!, /evidence missing.*Not counted as green/, 'a green workflow with no trusted receipt is not an offer');
+  assert.equal(draftPrOffer(withReceipt({ state: 'green' })).enabled, false, 'green with no evidence field is not an offer');
+  const failedCheck = draftPrOffer(withReceipt({ state: 'green', evidence: 'receipt', checks: [{ id: 'b', result: 'failed', code: 'BOOM' }] })); assert.equal(failedCheck.enabled, false); assert.match(failedCheck.reason!, /failed check/);
   const red = draftPrOffer(withReceipt({ state: 'red', failed: ['typecheck'] })); assert.equal(red.enabled, false); assert.match(red.reason!, /^Sandbox CI failed for cccccccccc at: typecheck/);
   const cancelled = draftPrOffer(withReceipt({ state: 'cancelled' })); assert.equal(cancelled.enabled, false); assert.match(cancelled.reason!, /cancelled .*not a failure/);
-  assert.equal(draftPrOffer(withReceipt({ state: 'green' }, 'not-pushed')).enabled, false, 'a green run of something that was not pushed is not an offer');
+  assert.equal(draftPrOffer(withReceipt(GREEN, 'not-pushed')).enabled, false, 'a green run of something that was not pushed is not an offer');
   /* The provider-sandbox lane keeps its rule: a wip receipt is never enough. */
-  const remote = { ...withReceipt({ state: 'green' }), codeJob: { ...base.codeJob!, lane: 'remote-verified' as const } };
+  const remote = { ...withReceipt(GREEN), codeJob: { ...base.codeJob!, lane: 'remote-verified' as const } };
   assert.equal(draftPrOffer(remote).enabled, false);
 });
 
@@ -390,7 +409,7 @@ await provesAsync({ claim: undefined as never, id: 'v6884.gate_e.an_over_the_lim
 });
 
 // ── v6.8.8.4 Gate E (E3): the row the closing probe reads ───────────────────────────────────────────────────────────
-const receipt = (over: Partial<BuildReceipt> = {}): BuildReceipt => ({ gate: 'ci-1', at: 1, passed: false, wip: true, applied: true, scripts: ['sandbox-ci'], checksPassed: 0, checksFailed: 0, changed: 1, publication: 'pushed', sha: 'c'.repeat(40), ci: { state: 'green' }, ...over });
+const receipt = (over: Partial<BuildReceipt> = {}): BuildReceipt => ({ gate: 'ci-1', at: 1, passed: true, wip: true, applied: true, scripts: ['sandbox-ci'], checksPassed: 0, checksFailed: 0, changed: 1, publication: 'pushed', sha: 'c'.repeat(40), ci: { state: 'green', ...ciReceiptFields() }, ...over });
 proves({ claim: undefined as never, id: 'v6884.gate_e.the_build_row_counts_a_ci_lane_receipt_by_its_run_and_reports_the_lane_and_the_branches', evidence: 'production-behavior', sourceRef: 'hubProbeRows.ts buildRow ← hubBuildThread.receiptPassed / receiptRan' }, () => {
   const ciJob = (receipts: BuildReceipt[], ticket = 0): HubJob => { const j = repoJob({ codeJob: { ...repoJob().codeJob!, lane: 'ci-verified' } as never }); j.build = { ...newBuildRecord(ticket ? { id: 'gh-1', title: 't', github: { number: ticket } } as never : null, 'self'), receipts, grant: { at: 1, branch: jobBranchFor(j.id, ticket || null), expiresAt: 9e12 }, consent: ciSheet({ pack: { count: 2086, cap: 2000, bytes: 1, omit: [], add: [] } }) as never }; return j; };
   const green = buildRow(ciJob([receipt()]), null, null);
@@ -403,6 +422,10 @@ proves({ claim: undefined as never, id: 'v6884.gate_e.the_build_row_counts_a_ci_
   const red = buildRow(ciJob([receipt({ ci: { state: 'red', failed: ['typecheck'] } })]), null, null);
   assert.deepEqual([red.remoteChecksPassed, red.remoteChecksFailed, red.lastRemoteCheckPushed], [0, 1, false]);
   assert.equal(buildRow(ciJob([receipt({ publication: 'not-published' })]), null, null).remoteChecksPassed, 0, 'green but not pushed is not a pushed pass');
+  /* v6.8.8.4 session 5 (G2): a green run whose receipt could not be read neither passed nor ran (evidence missing). */
+  const unread = buildRow(ciJob([receipt({ passed: false, ci: { state: 'green', evidence: 'missing', evidenceCode: 'NO_RECEIPT_IN_LOG' } })]), null, null);
+  assert.deepEqual([unread.remoteChecksPassed, unread.remoteChecksFailed, unread.lastRemoteCheckPushed], [0, 0, false], 'evidence missing is not a pass');
+  assert.deepEqual([receiptPassed(receipt({ ci: { state: 'green' } })), receiptRan(receipt({ ci: { state: 'green' } })), receiptRan(receipt({ passed: false, ci: { state: 'green', evidence: 'missing' } }))], [true, false, false], 'ran needs the receipt; passed follows the recorded verdict');
   /* The two rules the row uses. */
   assert.deepEqual([receiptPassed(receipt()), receiptRan(receipt()), receiptPassed(receipt({ ci: { state: 'running' } })), receiptRan(receipt({ ci: { state: 'running' } }))], [true, true, false, false]);
   assert.equal(receiptPassed(receipt({ ci: undefined, passed: true, wip: false })), true, 'a provider receipt passes when verified, applied, finished and pushed');

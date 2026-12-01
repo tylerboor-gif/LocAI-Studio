@@ -8,7 +8,10 @@ export const REFUSAL_REASONS = Object.freeze(['LOCAL_RUN_ACTIVE', 'PUBLISHER_BUS
   'JOB_BRANCH_EXISTS', 'GRANT_EXPIRED', 'RECEIPT_MISMATCH', 'CHECKS_NOT_PASSED', 'NO_RECEIPT', 'GATE_REUSED', 'BRANCH_MOVED', 'CANDIDATE_MOVING',
   'GITHUB_OBJECT_MISMATCH', 'NOTHING_PUBLISHED', 'CANDIDATE_CHANGED_SINCE_PUSH', 'PR_READBACK_MISMATCH', 'PATH_OUTSIDE_ALLOWED',
   'DEPENDENCY_PATH_NEEDS_GRANT', 'EXECUTABLE_FILE', 'ORIGIN_NOT_LOCAI', 'OWNER_DECLINED', 'NO_GRANT', 'LANE_NOT_ALLOWED', 'SECRET_IN_CANDIDATE',
-  'CI_NOT_GREEN', 'CI_NOT_FOUND']);
+  'CI_NOT_GREEN', 'CI_NOT_FOUND', 'CI_EVIDENCE_MISSING', 'SUMMARY_NOT_THIS_HEAD']);
+/** v6.8.8.4 session 5 (G2): the lines .github/workflows/sandbox-ci.yml prints around the sandbox receipt's JSON. */
+export const SANDBOX_RECEIPT_BEGIN = '===== LOCAI SANDBOX RECEIPT JSON BEGIN =====';
+export const SANDBOX_RECEIPT_END = '===== LOCAI SANDBOX RECEIPT JSON END =====';
 export class GitHubFault extends Error {
  constructor(code, status=503, retryAt=null, detail=null, reason=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
   // v6.8.8.2 (Ty, 11-25): two probe posts ended as a bare "uncertain". `detail` names what actually happened (GitHub's
@@ -48,7 +51,10 @@ export async function boundedJson(response,limit=2*1024*1024) {
 }
 export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.now,timeoutMs=10000,maxPages=20}={}) {
  const cache=new Map(),versions=new Map();let scope='',retryAt=0;
- async function jobLogTail(jobId, { lines = 40, maxBytes = 65536 } = {}) {
+ /* One job's log, READ ONLY: GET /actions/jobs/<id>/logs answers with a redirect to a short-lived signed URL on GitHub's
+    Actions storage; that one URL (https, those hosts only) is read without the token. `each(line)` sees every line,
+    timestamps and colour codes removed; it returns true to stop reading. Reads at most `limitBytes`. */
+ async function readJobLog(jobId, each, { limitBytes = 64 * 1024 * 1024 } = {}) {
   const id = Number(jobId);
   if (!Number.isSafeInteger(id) || id < 1) throw new GitHubFault('invalid', 400);
   const token = await credentialStore.read();
@@ -67,15 +73,38 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
    if (where.protocol !== 'https:' || !/(^|\.)(actions\.githubusercontent\.com|blob\.core\.windows\.net)$/.test(where.hostname)) throw new GitHubFault('invalid', 502);
    const log = await fetchImpl(where.href, { method: 'GET', redirect: 'error', signal: controller.signal });
    if (!log.ok) throw new GitHubFault('offline', 503);
-   let kept = Buffer.alloc(0);
-   if (log.body) for await (const chunk of log.body) { kept = Buffer.concat([kept, Buffer.from(chunk)]); if (kept.length > maxBytes) kept = kept.subarray(kept.length - maxBytes); }
-   return kept.toString('utf8').split(/\r?\n/)
-    .map(l => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, '').replace(/\u001b\[[0-9;]*m/g, '').slice(0, 240))
-    .filter(l => l.trim()).slice(-lines);
+   const clean = l => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, '').replace(/\u001b\[[0-9;]*m/g, '');
+   let rest = '', read = 0;
+   if (log.body) for await (const chunk of log.body) {
+    const buf = Buffer.from(chunk); read += buf.length;
+    const lines = (rest + buf.toString('utf8')).split(/\r?\n/); rest = lines.pop() ?? '';
+    for (const l of lines) if (each(clean(l))) return;
+    if (read > limitBytes) return;
+   }
+   if (rest) each(clean(rest));
   } catch (e) {
    if (e instanceof GitHubFault) throw e;
    throw new GitHubFault('offline', 503);
   } finally { clearTimeout(timer); }
+ }
+ async function jobLogTail(jobId, { lines = 40, maxBytes = 65536 } = {}) {
+  let kept = [], size = 0;
+  await readJobLog(jobId, l => { const t = l.slice(0, 240); if (!t.trim()) return false; kept.push(t); size += t.length + 1; while (size > maxBytes && kept.length) size -= kept.shift().length + 1; if (kept.length > lines * 4) kept = kept.slice(-lines); return false; });
+  return kept.slice(-lines);
+ }
+ /* v6.8.8.4 session 5 (G2): the sandbox receipt the job printed to its own log, between the workflow's two marker lines
+    (.github/workflows/sandbox-ci.yml), as text; null when the log has no such block. A line that only quotes a marker (the
+    step's script, echoed by GitHub) does not count: the marker must be the whole line. At most `maxBytes` of receipt. */
+ async function sandboxReceiptText(jobId, { maxBytes = 1024 * 1024 } = {}) {
+  let inside = false, text = null, size = 0;
+  await readJobLog(jobId, l => {
+   const t = l.trim();
+   if (!inside) { if (t === SANDBOX_RECEIPT_BEGIN) { inside = true; text = ''; } return false; }
+   if (t === SANDBOX_RECEIPT_END) { inside = false; return true; }
+   size += l.length + 1; if (size > maxBytes) { text = null; return true; }
+   text += l + '\n'; return false;
+  });
+  return inside ? null : text;
  }
  async function request(method,path,{body,fresh=false}={}) {
   if(!['GET','POST','PATCH'].includes(method))throw new GitHubFault('invalid',400);
@@ -117,6 +146,8 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
   // body is read to the end keeping only its last `maxBytes`; the result is at most `lines` lines of at most 240 chars,
   // timestamps and colour codes removed.
   jobLogTail,
+  // v6.8.8.4 session 5 (G2): the sandbox receipt printed in a job's log (READ ONLY, the same log GET as jobLogTail).
+  sandboxReceiptText,
   // Internal transport stays launcher-only; mutation service adds owner authorization.
   request,pages,clearCache(){cache.clear();scope='';retryAt=0;},repository:REPOSITORY,
  };

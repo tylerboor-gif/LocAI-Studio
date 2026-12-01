@@ -29,9 +29,9 @@ import { repositoryCrew } from './hubCiLane';
 import { makeBrief, briefGoal, answerBriefQuestion, jobNameFrom, type HubBrief } from './hubBrief';
 import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
-import { runRecheck, stopRecheck } from './hubRecheck';
+import { runRecheck, stopRecheck, isRechecking } from './hubRecheck';
 import { repairLimitOf } from './hubRepairLimit';
-import { approveBuild as approveBuildSheet, checkBaseForPlan, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, stageBuildCopy, ticketBrief, type SheetState } from './hubBuild';
+import { approveBuild as approveBuildSheet, checkBaseForPlan, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, recoverBuild, settleBuild, stageBuildCopy, type BuildRecovery, ticketBrief, type SheetState } from './hubBuild';
 import { getTickets, linkTicketToJob } from './tickets';
 import { ensurePlanMap } from './hubPlanMap';
 import { attachToJob, attachmentRecords, briefAttached, recordOf, hasHeldFiles, mergeWithinLimits, releaseHeldFiles, removeHeldFile, type AttachedFile } from './hubJobFiles';
@@ -417,6 +417,25 @@ export function hubCommands(deps: HubEngineDeps) {
   }
 
   /** Ask again for the draft pull request (its macOS dialog was refused, or LocAI was restarted before it opened). */
+  /* ── v6.8.8.4 session 5 (G1): reopening a repository job reads what the publisher holds (the grant, the pushed commit, its
+        CI run) and brings the job back to it; `continueBuild` is the offered next step. One grant, one push, no writer call. */
+  async function recover(jobId: string): Promise<CommandResult & { recovery?: BuildRecovery }> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    if (isJobBusy(jobId) || isRechecking(jobId)) return { ok: true };   // working now: nothing to recover
+    const recovery = await recoverBuild(jobId);
+    return { ok: recovery.grant !== 'unread', ...(recovery.grant === 'unread' ? { reason: recovery.line } : {}), recovery };
+  }
+  async function continueBuild(jobId: string): Promise<CommandResult> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    if (isJobBusy(jobId) || isRechecking(jobId)) return refuse('The job is still working.');
+    const r = await recoverBuild(jobId);
+    if (r.next === 'draft') { await settleBuild(jobId); return { ok: true }; }
+    if (r.next !== 'recheck' || !r.taskId) return refuse(r.line || 'There is nothing to continue.');
+    const taskId = r.taskId;
+    void runRecheck(jobId, async signal => { await recheckSavedOutput(deps, jobId, taskId, signal); await settleBuild(jobId); });
+    return { ok: true };
+  }
+
   async function openDraftPr(jobId: string): Promise<CommandResult & { url?: string }> {
     if (!jobOf(jobId)) return refuse(GONE);
     /* Read the launcher's receipts first: after a restart the job's record may be behind what was checked and pushed. */
@@ -459,7 +478,7 @@ export function hubCommands(deps: HubEngineDeps) {
   const unarchive = (jobId: string): CommandResult => (unarchiveJob(jobId) ? { ok: true } : refuse('This job is not archived.'));
 
   return { state, start, go, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
-    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
+    plan, savePlan, acceptOne, verifySaved, repairAgain, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, recover, continueBuild, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
     attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
 }
 

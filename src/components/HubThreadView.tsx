@@ -19,7 +19,7 @@ import { defaultRecipient, foldPassingChecks, passedLine, sendReason, verificati
 import { NextRing } from './HubShell';
 import { PROOF_WORD, PROOF_MEANING } from '../utils/hubProof';
 import { Button, Surface, TextArea } from './ui';
-import { isFollowingBuild } from '../utils/hubBuild';
+import { draftPrOffer, isFollowingBuild } from '../utils/hubBuild';
 import { AttachFiles, HeldFiles, useFileDrop, usePendingFiles } from './HubAttach';
 import { attachWaitsForGo } from '../utils/hubJobFiles';
 import { SecondOpinionCard } from './HubSecondOpinion';
@@ -182,6 +182,16 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
   const commands = useMemo(() => hubCommands(engine), [engine]);
   const [prAsking, setPrAsking] = useState(false);
   const [prProblem, setPrProblem] = useState<string>();
+  /* v6.8.8.4 session 5 (G1): opening a repository job reads what the publisher holds and brings the job back to it. */
+  const [recovery, setRecovery] = useState<{ line: string; next: string }>();
+  const [continuing, setContinuing] = useState(false);
+  const hasBuild = !!job.build;
+  useEffect(() => {
+    if (size !== 'job' || !hasBuild) return;
+    let live = true;
+    void commands.recover(job.id).then(r => { if (live && r.recovery && (r.recovery.next !== 'none' || r.recovery.grant === 'unread')) setRecovery({ line: r.recovery.line, next: r.recovery.next }); });
+    return () => { live = false; };
+  }, [job.id, size, hasBuild, commands]);
   const midTurn = midTurnRoleIds(job.id);
   const all = jobThread(job, scope);
   const entries = size === 'peek' ? all.slice(-PEEK_ENTRIES) : all;
@@ -249,11 +259,26 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
         {/* Gate 9 — an optional second opinion before Go (advice only), and "Save how this was done" after you accept. */}
         {size === 'job' && secondOpinionChoices && <SecondOpinionCard job={job} commands={commands} choices={secondOpinionChoices} />}
         {size === 'job' && <SaveProcedureCard job={job} commands={commands} />}
+        {/* v6.8.8.4 session 5 (G1) — reopened during or after the CI wait: what the publisher holds, and the next valid step. */}
+        {size === 'job' && recovery && (recovery.next === 'recheck' || recovery.next === 'sheet' || recovery.next === 'none') && !isJobBusy(job.id) && (
+          <li className="hub-thread-entry k-build" data-thread-entry="build" data-build-recovery={recovery.next}>
+            <div className="hub-thread-line"><span className="hub-thread-who">LocAI</span><span className="hub-thread-title">Reopened</span></div>
+            <div className="hub-thread-answer">
+              <span>{recovery.line}</span>
+              {recovery.next === 'recheck' && (
+                <Button variant="secondary" size="sm" data-continue-build disabled={continuing} title="Runs the task's checks again on the commit already pushed: the CI run for it, then the checker's read (a paid turn), then the draft pull request. No new writing and nothing pushed again."
+                  onClick={() => { setContinuing(true); void commands.continueBuild(job.id).then(r => { setContinuing(false); setRecovery(r.ok ? undefined : { line: r.reason ?? '', next: 'none' }); }); }}>{continuing ? 'Continuing…' : 'Continue from the push'}</Button>
+              )}
+            </div>
+          </li>
+        )}
         {/* Gate 7 — LocAI was restarted, or the run ended unwatched: the draft pull request is asked for here, never opened unasked. */}
         {size === 'job' && job.build?.grant && !job.build.pr && !isJobBusy(job.id) && !isFollowingBuild(job.id) && job.tasks.some(t => t.status === 'done' || t.status === 'review') && !job.build.events.some(e => e.kind === 'pr-refused') && (
           <li className="hub-thread-entry k-build" data-thread-entry="build" data-build-pr-offer>
             <div className="hub-thread-line"><span className="hub-thread-who">LocAI</span><span className="hub-thread-title">Draft pull request</span></div>
             <div className="hub-thread-answer">
+              {/* v6.8.8.4 session 5 (G5): the summary's first line: "Ready for your review" only when every required check passed. */}
+              {(() => { const o = draftPrOffer(job); return o.enabled && o.summary ? <span data-draft-summary={o.caveat ? 'not-ready' : 'ready'}>{o.summary}</span> : null; })()}
               <Button variant="secondary" size="sm" data-open-draft-pr disabled={prAsking} title="Read the remote check receipts again and, if the last one passed and pushed, prepare the draft pull request. macOS shows its exact title and body for your approval; nothing is merged."
                 onClick={() => { setPrAsking(true); void commands.openDraftPr(job.id).then(r => { setPrProblem(r.ok ? undefined : r.reason); setPrAsking(false); }); }}>{prAsking ? 'Waiting…' : 'Open draft PR…'}</Button>
               {prProblem && <span className="hub-thread-problem" role="status">{prProblem}</span>}

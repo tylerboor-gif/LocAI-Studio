@@ -153,6 +153,6 @@ test('build-0 is a listed probe, in its own stage, with a declared dirty-folder 
   const def = list.probes['build-0'];
   assert.deepEqual([def.kind, def.module, def.platform], ['module', 'scripts/probe/probes/build-0.mjs', 'any']);
   assert.ok(def.timeoutSec >= 120 && def.timeoutSec <= 900);
-  assert.deepEqual(list.stageAllowances, { 'build-0': ['DIRTY_TREE'] }, 'the only stage excused from a clean folder');
+  assert.deepEqual(list.stageAllowances, { 'build-0': ['DIRTY_TREE'], 'build-1': ['DIRTY_TREE'] }, 'the only stages excused from a clean folder');
   assert.equal(typeof build0.run, 'function');
 });

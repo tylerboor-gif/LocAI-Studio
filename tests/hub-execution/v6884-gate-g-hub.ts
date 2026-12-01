@@ -1,6 +1,7 @@
 // v6.8.8.4 Gate G (page side) — truth during and after the CI wait: a CI read that cannot reach the run says why (G3), the
 // checker is chosen against the writer that ran and a read-only seat Ty seated is kept (G4), and zero repairs means zero (G6).
 // Production functions on a substituted GitHub transport; nothing sleeps (pollMs 0). $0: no provider, no network.
+import { ciReceiptFields } from '../support/sandboxCi';
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { role, heldEngine } from '../support/fixtures';
@@ -17,6 +18,7 @@ import { repairLimitOf, repairLimitLine, DEFAULT_MAX_REPAIRS } from '../../src/u
 
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
 console.warn = () => {};
+const GREEN = ciReceiptFields();
 const sha = 'c'.repeat(40), json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
 const opts = (waitMs = 60_000) => ({ waitMs, pollMs: 0, now: (() => { let t = 0; return () => (t += 1); })() });
 
@@ -38,7 +40,7 @@ function launcher(script: Read[]) {
 await provesAsync({ claim: undefined as never, id: 'v6884.gate_g.a_forbidden_or_private_ci_read_ends_the_wait_at_once_naming_the_actions_permission', evidence: ['production-behavior', 'wire-request'], sourceRef: 'hubCiLane.ciVerifyCodeChange / ciReadFault: code forbidden|private → one read, inconclusive, fault' }, async () => {
   try {
     for (const code of ['forbidden', 'private']) {
-      const l = launcher([{ error: 'GitHub says no', code, status: 403 }, { state: 'green', sha }]);
+      const l = launcher([{ error: 'GitHub says no', code, status: 403 }, { state: 'green', sha, ...GREEN }]);
       const r = await ciVerifyCodeChange('job1', 'g', undefined, opts());
       assert.equal(l.reads(), 1, `${code}: the wait ends at the first read, no retry`);
       assert.deepEqual([r.passed, r.inconclusive, r.fault], [false, 'unavailable', code]);
@@ -52,12 +54,12 @@ await provesAsync({ claim: undefined as never, id: 'v6884.gate_g.a_forbidden_or_
 await provesAsync({ claim: undefined as never, id: 'v6884.gate_g.auth_and_not_connected_say_connect_github_and_a_publisher_refusal_names_its_reason', evidence: ['production-behavior', 'wire-request'], sourceRef: 'hubCiLane.ciReadFault: auth | not_connected → connect; reason → definite' }, async () => {
   try {
     for (const code of ['auth', 'not_connected']) {
-      const l = launcher([{ error: 'no token', code, status: 401 }, { state: 'green', sha }]);
+      const l = launcher([{ error: 'no token', code, status: 401 }, { state: 'green', sha, ...GREEN }]);
       const r = await ciVerifyCodeChange('job1', 'g', undefined, opts());
       assert.equal(l.reads(), 1); assert.deepEqual([r.passed, r.inconclusive, r.fault], [false, 'unavailable', code]);
       assert.match(r.detail, /Connect GitHub in Settings/); assert.doesNotMatch(r.detail, /Actions: Read-only/);
     }
-    const l = launcher([{ error: 'This job has no grant.', code: 'refused', reason: 'NO_GRANT', status: 400 }, { state: 'green', sha }]);
+    const l = launcher([{ error: 'This job has no grant.', code: 'refused', reason: 'NO_GRANT', status: 400 }, { state: 'green', sha, ...GREEN }]);
     const r = await ciVerifyCodeChange('job1', 'g', undefined, opts());
     assert.equal(l.reads(), 1, 'a publisher refusal with a reason is definite');
     assert.deepEqual([r.passed, r.inconclusive, r.fault], [false, 'unavailable', 'NO_GRANT']);
@@ -68,11 +70,11 @@ await provesAsync({ claim: undefined as never, id: 'v6884.gate_g.a_passing_fault
   try {
     assert.equal(CI_READ_RETRIES, 3);
     /* offline twice, then green: passes */
-    let l = launcher([{ error: 'x', code: 'offline', status: 500 }, { error: 'x', code: 'offline', status: 500 }, { state: 'green', sha, runId: 9, url: 'https://github.com/x/y/actions/runs/9' }]);
+    let l = launcher([{ error: 'x', code: 'offline', status: 500 }, { error: 'x', code: 'offline', status: 500 }, { state: 'green', sha, runId: 9, url: 'https://github.com/x/y/actions/runs/9', ...GREEN }]);
     const ok = await ciVerifyCodeChange('job1', 'g', undefined, opts());
     assert.equal(l.reads(), 3); assert.equal(ok.passed, true); assert.equal(ok.inconclusive, undefined); assert.equal(ok.fault, undefined);
     /* the last state read is kept across a fault: running, offline, green (it is not reset to "no run yet") */
-    l = launcher([{ state: 'running', sha }, { error: 'x', code: 'offline', status: 500 }, { state: 'green', sha, runId: 9 }]);
+    l = launcher([{ state: 'running', sha }, { error: 'x', code: 'offline', status: 500 }, { state: 'green', sha, runId: 9, ...GREEN }]);
     assert.equal((await ciVerifyCodeChange('job1', 'g', undefined, opts())).passed, true);
     /* running, then three offline in a row: inconclusive with the reason, the count, and the kept state ("running", not "no run") */
     l = launcher([{ state: 'running', sha, url: 'https://github.com/x/y/actions/runs/9' }, { error: 'x', code: 'offline', status: 500 }]);
@@ -82,7 +84,7 @@ await provesAsync({ claim: undefined as never, id: 'v6884.gate_g.a_passing_fault
     assert.match(three.detail, /could not read the CI run \(offline\)/); assert.match(three.detail, /3 times in a row/);
     assert.match(three.detail, /last state read was: .*running/i, 'the last state is the running run, not "no run yet"');
     /* a good read in between resets the count: two faults, a running read, two faults, green */
-    l = launcher([{ error: 'x', code: 'offline', status: 500 }, { error: 'x', code: 'offline', status: 500 }, { state: 'running', sha }, { error: 'x', code: 'offline', status: 500 }, { error: 'x', code: 'offline', status: 500 }, { state: 'green', sha }]);
+    l = launcher([{ error: 'x', code: 'offline', status: 500 }, { error: 'x', code: 'offline', status: 500 }, { state: 'running', sha }, { error: 'x', code: 'offline', status: 500 }, { error: 'x', code: 'offline', status: 500 }, { state: 'green', sha, ...GREEN }]);
     assert.equal((await ciVerifyCodeChange('job1', 'g', undefined, opts())).passed, true, 'faults are counted in a row');
     assert.equal(l.reads(), 6);
   } finally { setGitHubTransportForTests(null); }

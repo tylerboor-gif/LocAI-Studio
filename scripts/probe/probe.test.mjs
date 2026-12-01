@@ -942,7 +942,7 @@ test('AFM native context probe requires real component counts and keeps model qu
   test('allowance: only DIRTY_TREE, only for a listed stage, only as a list', () => {
     const base = () => JSON.parse(String(LIST));
     assert.deepEqual(probeListProblems(base()), [], 'the real list, with its build-0 allowance, is well formed');
-    assert.deepEqual(base().stageAllowances, { 'build-0': ['DIRTY_TREE'] });
+    assert.deepEqual(base().stageAllowances, { 'build-0': ['DIRTY_TREE'], 'build-1': ['DIRTY_TREE'] });
     const bad = a => { const l = base(); l.stageAllowances = a; return probeListProblems(l); };
     assert.match(bad({ 'no-such-stage': ['DIRTY_TREE'] }).join('\n'), /unknown stage no-such-stage/);
     assert.match(bad({ fixture: ['HEAD_MISMATCH'] }).join('\n'), /only DIRTY_TREE may be allowed/);

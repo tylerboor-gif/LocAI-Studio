@@ -14,18 +14,20 @@
 // The Hub never merges, never marks a PR ready and never writes a closing keyword: this file calls only `authorize`,
 // `preview-pr` and `approve-pr` on the launcher's publisher, which opens DRAFT pull requests and refuses closing words.
 
-import { getJobs, patchJob, logJob, planFingerprint, setCodeJobRemoteLane, subscribeJobs, isJobBusy, type HubJob, type HubRole } from './hub';
+import { getJobs, patchJob, logJob, planFingerprint, setCodeJobRemoteLane, subscribeJobs, isJobBusy, recordCiRun, type HubJob, type HubRole } from './hub';
+import { isCodeChangeProducer } from './hubLifecycle';
+import { candidateSummary, candidateSummaryText } from './hubCandidate';
 import type { Ticket } from './tickets';
 import { markTicketReviewPr } from './tickets';
 import { healApproveProfile, healDiff, healRemoteStatus, healStageRoot, healStatus, type HealStatus, type RemoteLaneStatus } from './healClient';
-import { githubPublisherAction, GITHUB_REPOSITORY } from './githubClient';
+import { githubPublisherAction, GitHubClientError, GITHUB_REPOSITORY } from './githubClient';
 import { REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment } from './remoteCodeJob';
 import { laneRetentionLine, remoteLaneMissing } from './remoteLaneAdmission';
 import { executionEnvironmentSpec } from './executionEnvironment';
 import { loadPack, packCountLine, type Pack, type PackView } from './hubPacks';
 import { registryKeyFor } from './providerNames';
 import { defaultTextModel } from './modelDefaults';
-import { CI_LANE, CI_LANE_LABEL, ciRunLine, type CiRun } from './hubCiLane';
+import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, type CiRun, type CiVerdict } from './hubCiLane';
 
 export type { BuildTicketRef, BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
 import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
@@ -109,6 +111,9 @@ export const REFUSAL_SENTENCE: Readonly<Record<string, string>> = Object.freeze(
   SECRET_IN_CANDIDATE: 'The candidate contains what looks like a private key or a GitHub token. Nothing was pushed.',
   CI_NOT_GREEN: 'Sandbox CI is not green for the pushed commit, so the draft pull request is not offered.',
   CI_NOT_FOUND: 'No sandbox CI run was found for the pushed commit yet. Is the CI Mac on?',
+  /* v6.8.8.4 session 5 (G2, G5) */
+  CI_EVIDENCE_MISSING: 'Sandbox CI finished green, but its receipt could not be read, so what ran is not known: evidence missing. Open the run, then press Recheck.',
+  SUMMARY_NOT_THIS_HEAD: 'The summary was made for a different commit from the one on the job branch. Reopen the job, then try again.',
 });
 /** The sentence for a refusal: its code's sentence when it has one, else the launcher's own words. */
 export function refusalSentence(e: unknown): string {
@@ -436,15 +441,139 @@ async function grantFor(jobId: string, job: HubJob, sheet: BuildSheet, baseHead:
       action: 'authorize', jobId, repository: GITHUB_REPOSITORY, mode: 'checkpoints', ownerApproved: true, issue, baseSHA: baseHead,
       allowedPaths: sheet.allowedPaths, spendLimitUSD: sheet.spendLimitUsd, dependencyChanges: sheet.dependencyChanges, expiresAt,
       ...(ci ? { egress: 'github-source-only' } : { scripts: sheet.checks, egress: 'remote-provider-source', environmentId: sheet.environmentId }),
-      contract: `${current.name}\n\n${issue ? `Issue #${issue}: ${job.build!.ticket.title}` : 'No ticket'}\n\n${current.goal}\n\nPlan ${fnv(planFp)}\n${current.planText ?? ''}`.slice(0, 120000),
+      contract: grantContract({ ...current, build: job.build }, planFp),
     });
     const branch = grant?.branch ?? grant?.authorization?.branch ?? jobBranchFor(jobId, issue);
     note(jobId, { kind: 'grant', text: `Publishing grant approved in the macOS dialog. ${ci ? 'Work-in-progress checkpoints for the CI Mac push' : 'Passed remote checks push'} to ${branch} only, until ${new Date(expiresAt).toLocaleTimeString()}.`, ok: true }, { grant: { at: Date.now(), branch, expiresAt } });
   } catch (e) {
+    /* v6.8.8.4 session 5 (G1): a reply lost after the dialog is not a refusal. Unless the publisher said why it refused,
+       read what it holds: the grant Ty approved is adopted (nothing is asked again); anything else is reported as before. */
+    if (!(e instanceof GitHubClientError && (e.reason || e.code === 'forbidden'))) {
+      try {
+        const rec = await publisherRecord(jobId);
+        if (rec?.authorization) {
+          const found = adoptGrant(jobId, rec, 'The publisher\'s reply was lost after the dialog.');
+          if (found === 'restored' || found === 'kept') return { ok: true };
+          return { ok: false, reason: 'The publisher holds a grant for this job with different terms. It is not used: read the sheet again.' };
+        }
+      } catch { /* the publisher cannot be read either: reported as not approved, below */ }
+    }
     return refuse(`The publishing grant was not approved: ${refusalSentence(e)} Nothing was published: no branch and no pull request exist for this job, and no code was sent. Press Go to be asked again.`, 'grant-refused');
   }
   return { ok: true };
 }
+
+// ── v6.8.8.4 session 5 (G1): reopening recovers the job ────────────────────────────────────────────────────────────────
+//
+// The CI wait (about 25 minutes on Ty's VM) lives in the page's memory, and so does the reply to the grant. Closing the
+// page, or losing the reply after the macOS dialog, used to strand the job: no CI receipt was ever recorded for it, and a
+// second Approve met ALREADY_GRANTED. The publisher keeps the truth on disk and answers a read-only `status`: the grant
+// (its terms), the commits it pushed and the head. On reopening a job, and after an uncertain reply, the page reads it:
+//   · the grant is matched to what Ty approved on the sheet (lane, base commit, paths, spend limit, dependency changes, the
+//     contract with the plan, not expired, not revoked). A match restores it; different terms send the job back to the
+//     sheet, said as such, with nothing published under it here;
+//   · the push and the CI run are matched by commit: the publisher's head is the last commit it pushed, and its CI run is
+//     read for exactly that commit. A finished run is recorded on the job like any other;
+//   · the next valid step is offered: the task's checks run again (no writer call: the same gate returns the commit it
+//     already pushed, so nothing new is pushed), then the checker, then the draft.
+
+/** The publisher's journal for a job, as `status` returns it (read only). */
+export interface PublisherRecord {
+  authorization?: { jobId?: string; branch: string; baseSHA: string; lane?: string; issue?: number | null; allowedPaths: string[]; spendLimitUSD: number; dependencyChanges?: boolean; expiresAt: number; contract: string };
+  head?: string;
+  publications?: Array<{ gate: string; sha: string; wip?: boolean; state?: string }>;
+  pending?: { gate: string; sha?: string } | null;
+  revoked?: boolean;
+}
+
+/** The contract the grant carries: the job's name, its ticket, its goal and the plan Ty approved. One place for the grant
+ *  request and for matching a grant found on reopening. */
+export function grantContract(job: Pick<HubJob, 'name' | 'goal' | 'planText'> & { build?: { ticket: { number: number; title: string } } }, planFp: string): string {
+  const issue = job.build?.ticket.number || null;
+  return `${job.name}\n\n${issue ? `Issue #${issue}: ${job.build!.ticket.title}` : 'No ticket'}\n\n${job.goal}\n\nPlan ${fnv(planFp)}\n${job.planText ?? ''}`.slice(0, 120000);
+}
+
+/** The terms that differ between a grant on record and what Ty approved, by name. Empty: it is the grant he approved. */
+export function grantTermsDiffer(rec: NonNullable<PublisherRecord['authorization']>, want: { ci: boolean; baseHead: string; sheet: Pick<BuildSheet, 'allowedPaths' | 'spendLimitUsd' | 'dependencyChanges' | 'environmentId'>; contract: string; issue: number | null }, now = Date.now()): string[] {
+  const out: string[] = [];
+  if ((rec.lane ?? 'local') !== (want.ci ? CI_LANE : 'remote-verified')) out.push('lane');
+  if (rec.baseSHA !== want.baseHead) out.push('base commit');
+  if (JSON.stringify(rec.allowedPaths) !== JSON.stringify(want.sheet.allowedPaths)) out.push('paths');
+  if (rec.spendLimitUSD !== want.sheet.spendLimitUsd) out.push('spend limit');
+  if (!!rec.dependencyChanges !== !!want.sheet.dependencyChanges) out.push('dependency changes');
+  if ((rec.issue ?? null) !== want.issue) out.push('ticket');
+  if (rec.contract !== want.contract) out.push('plan');
+  if (!(rec.expiresAt > now)) out.push('expired');
+  return out;
+}
+
+/** Read the publisher's record for a job. `null` when it holds none; throws when it cannot be read. */
+export async function publisherRecord(jobId: string): Promise<PublisherRecord | null> {
+  return await githubPublisherAction<PublisherRecord | null>({ action: 'status', jobId });
+}
+
+/** What reopening found and what to do next. */
+export interface BuildRecovery { grant: 'none' | 'kept' | 'restored' | 'different' | 'unread'; pushed: string | null; ci?: CiVerdict; next: 'none' | 'recheck' | 'draft' | 'sheet'; taskId?: string; line: string }
+
+/** Match a grant on record to the approved sheet; restore it on the job when it matches. */
+function adoptGrant(jobId: string, rec: PublisherRecord, how: string): 'kept' | 'restored' | 'different' | 'none' {
+  const job = jobOf(jobId);
+  const a = rec.authorization;
+  if (!job?.build || !a) return 'none';
+  if (job.build.grant) return 'kept';
+  const consent = job.build.consent;
+  if (rec.revoked || !consent || !job.build.base) {
+    note(jobId, { kind: 'problem', ok: false, text: `The publisher holds a${rec.revoked ? ' revoked' : ''} grant for this job that this page has no approved sheet for. Nothing was published under it here. Read the sheet again.` });
+    return 'different';
+  }
+  const ci = isCiMac(consent.environmentId);
+  const differ = grantTermsDiffer(a, { ci, baseHead: job.build.base.head, sheet: consent, contract: grantContract(job, consent.planFingerprint), issue: job.build.ticket.number || null });
+  if (differ.length) {
+    note(jobId, { kind: 'problem', ok: false, text: `The publisher holds a grant for this job with different terms (${differ.join(', ')}). It is not used here: read the sheet again.` }, { consent: undefined });
+    return 'different';
+  }
+  if (ci) patchJob(jobId, j => ({ codeJob: { ...j.codeJob!, lane: CI_LANE } }));
+  note(jobId, { kind: 'grant', ok: true, text: `${how} The publisher holds the grant you approved in the macOS dialog: ${ci ? 'work-in-progress checkpoints for the CI Mac push' : 'passed remote checks push'} to ${a.branch} only, until ${new Date(a.expiresAt).toLocaleTimeString()}. Nothing was asked again.` }, { grant: { at: Date.now(), branch: a.branch, expiresAt: a.expiresAt } });
+  return 'restored';
+}
+
+/** Reopening a repository job: read what the publisher holds and bring the job back to it (see above). Read only, apart
+ *  from recording a grant that matches and a CI run that finished for the pushed commit. Never runs a writer or pushes. */
+export async function recoverBuild(jobId: string): Promise<BuildRecovery> {
+  const job = jobOf(jobId);
+  const none = (line = ''): BuildRecovery => ({ grant: jobOf(jobId)?.build?.grant ? 'kept' : 'none', pushed: null, next: 'none', line });
+  if (!job?.build || !job.codeJob?.staged) return none();
+  if (isJobBusy(jobId)) return none('The job is working.');
+  let rec: PublisherRecord | null;
+  try { rec = await publisherRecord(jobId); }
+  catch (e) { return { grant: 'unread', pushed: null, next: 'none', line: `What the publisher holds for this job could not be read: ${refusalSentence(e)}` }; }
+  if (!rec?.authorization) return none();
+  const grant = adoptGrant(jobId, rec, 'Reopened.');
+  if (grant === 'different') return { grant, pushed: null, next: 'sheet', line: 'The publisher holds a grant for this job with different terms. Read the sheet again.' };
+  if (grant === 'none') return none();
+  const a = rec.authorization, pushed = rec.head && rec.head !== a.baseSHA ? rec.head : null;
+  if (!pushed || jobOf(jobId)?.codeJob?.lane !== CI_LANE) return { grant, pushed, next: 'none', line: pushed ? `The publisher pushed ${pushed.slice(0, 10)} to ${a.branch}.` : 'Nothing has been pushed yet.' };
+  /* The CI run for exactly the pushed commit: recorded when it has finished, like any other. */
+  let verdict: CiVerdict | undefined;
+  const known = jobOf(jobId)!.build!.receipts.filter(r => r.ci && r.sha === pushed).at(-1);
+  if (known?.ci) verdict = ciVerdict({ state: known.ci.state as CiRun['state'], evidence: known.ci.evidence, checks: known.ci.checks });
+  else {
+    try {
+      const run = await githubPublisherAction<CiRun>({ action: 'ci-run', jobId });
+      if (run?.sha === pushed) { verdict = ciVerdict(run); if (run.state === 'green' || run.state === 'red' || run.state === 'cancelled') recordCiRun(jobId, run); }
+    } catch { /* not read now; the recheck reads it again */ }
+  }
+  const now = jobOf(jobId)!;
+  if (now.build!.pr) return { grant, pushed, ci: verdict, next: 'none', line: `The draft pull request #${now.build!.pr.number} exists.` };
+  /* The task whose check was cut off: its checks run again on the saved change. The same gate returns the commit already
+     pushed, so nothing is written or pushed again; the CI read, then the checker, then the draft follow as before. */
+  const task = now.tasks.find(t => isCodeChangeProducer(now, t) && t.status !== 'done' && (t.attempts ?? 0) > 0);
+  const ciLine = verdict === 'running' || verdict === 'none' || !verdict ? `Sandbox CI for ${pushed.slice(0, 10)} has not finished yet.` : `Sandbox CI for ${pushed.slice(0, 10)}: ${verdict}.`;
+  if (task) return { grant, pushed, ci: verdict, next: 'recheck', taskId: task.id, line: `Reopened at ${pushed.slice(0, 10)} on ${a.branch}. ${ciLine} Continue: the checks run again on the pushed commit (no new writing, nothing pushed again).` };
+  if (draftPrOffer(now).enabled) return { grant, pushed, ci: verdict, next: 'draft', line: `${ciLine} The draft pull request can be opened.` };
+  return { grant, pushed, ci: verdict, next: 'none', line: ciLine };
+}
+
 
 // ── 3. What happened, in order ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -491,7 +620,7 @@ export async function recordDiffSummary(jobId: string): Promise<HubBuildRecord['
 interface PrPreview { previewId: string; title: string; body: string; target: string }
 interface PrResult { number?: number; url?: string; html_url?: string; status?: string; draft?: boolean }
 /** May a draft PR be opened now, and why not. */
-export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reason?: string } {
+export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reason?: string; /** v6.8.8.4 G5: the summary's first line */ summary?: string; /** set when the draft is offered but not ready */ caveat?: string } {
   const b = job?.build;
   if (!b) return { enabled: false, reason: 'This is not a repository job (it has no repository copy or ticket).' };
   if (b.pr) return { enabled: false, reason: 'The draft pull request already exists.' };
@@ -501,8 +630,12 @@ export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reaso
   // v6.8.8.4 Gate C (C4): the CI lane — offered only when Ty's CI run is green for the pushed commit (the publisher reads it again).
   if (job!.codeJob?.lane === CI_LANE) {
     if (!last?.ci) return { enabled: false, reason: 'No sandbox CI run has finished for this job yet.' };
-    if (last.ci.state !== 'green' || last.publication !== 'pushed') return { enabled: false, reason: ciRunLine({ state: last.ci.state as CiRun['state'], sha: last.sha ?? null, notRun: last.ci.notRun, failed: last.ci.failed }) };
-    return { enabled: true };
+    const run: CiRun = { state: last.ci.state as CiRun['state'], sha: last.sha ?? null, notRun: last.ci.notRun, failed: last.ci.failed, evidence: last.ci.evidence, evidenceCode: last.ci.evidenceCode, checks: last.ci.checks };
+    if (ciVerdict(run) !== 'green' || last.publication !== 'pushed') return { enabled: false, reason: ciRunLine(run) };
+    /* v6.8.8.4 session 5 (G5): the checker's verdict is read here. A blocking or missing review may still be offered as a
+       draft, and says so; "ready" is only for a candidate whose required checks all passed. */
+    const s = candidateSummary(job!);
+    return s.ready ? { enabled: true, summary: s.headline } : { enabled: true, summary: s.headline, caveat: s.headline };
   }
   if (!last) return { enabled: false, reason: 'No remote check has returned yet.' };
   if (!(last.passed && last.applied && !last.wip && last.publication === 'pushed')) return { enabled: false, reason: 'The last remote check did not pass and push, so there is nothing to propose.' };
@@ -522,7 +655,11 @@ export async function openDraftPr(jobId: string): Promise<{ ok: boolean; reason?
   const base = await checkBase(jobId);
   if (!target || !base.ok || base.branch !== target) { const reason = `The draft pull request was not prepared. ${!target ? 'No target branch is recorded for this job.' : base.ok ? `The folder is on ${base.branch}, not ${target}.` : base.line}`; note(jobId, { kind: 'pr-refused', text: reason, ok: false }); return { ok: false, reason }; }
   let preview: PrPreview;
-  try { preview = await githubPublisherAction<PrPreview>({ action: 'preview-pr', jobId, target, title: b.ticket.title.slice(0, 200) }); }
+  /* v6.8.8.4 session 5 (G5): the one summary of the candidate, built once here; the publisher puts the same text in the pull
+     request body (and so in its macOS dialog), and refuses it unless it names the commit on the job branch. */
+  const summary = candidateSummaryText(candidateSummary(job));
+  note(jobId, { kind: 'review', ok: candidateSummary(job).ready, text: summary });
+  try { preview = await githubPublisherAction<PrPreview>({ action: 'preview-pr', jobId, target, title: b.ticket.title.slice(0, 200), summary }); }
   catch (e) { const reason = `The draft pull request could not be prepared: ${message(e)}. Nothing was opened.`; note(jobId, { kind: 'problem', text: reason, ok: false }); return { ok: false, reason }; }
   let pr: PrResult;
   try { pr = await githubPublisherAction<PrResult>({ action: 'approve-pr', previewId: preview.previewId, ownerApproved: true }); }
