@@ -94,7 +94,7 @@ Other cases:
 **Session 5.**
 - The path cases use a small repository (12 files). One case holds 2,014 files, over the cap: the sheet's cap rules, the provider lane refused, Approve on the CI lane, the grant. Waits are back to 30, 40, 20 and 30 s. A plan that does not land throws "plan not landed in 30 s: status=...; heal=...; events=...".
 - On the VM (run 46711050891): the over-cap case took 1,137 ms to grow the repository, 1,410 ms for the launcher to stage 2,014 files, and the plan landed after 1,607 ms. Each other case took 1.2 to 1.9 s. Staging 2,000 files is not slow in the product. No product finding.
-- Earlier on the VM the plan never landed (run 46692628513 at 30 s; run 46700969284 at 180 s, 1,455 s for F1 and still timed out). It did not recur after the lane was split and run in shards. Its cause was not identified: it was not staging (1.4 s), and nothing on the page branches on macOS. The test now names where planning stops if it recurs.
+- Earlier on the VM the plan never landed (run 46692628513 at 30 s; run 46700969284 at 180 s, 1,455 s for F1 and still timed out). It did not recur after the lane was split and run in shards. Staging was not slow (1.4 s when it worked, run 46711050891). The cause is very likely the product finding below (not proven for those two runs): the launcher's stage could not read the commit out of the folder when the folder was repacked meanwhile (`git clone` exit 128). Run 46714995987 on 27e541a6 (red) failed only the over-cap case, both tries, "plan not landed in 30 s ... The repository copy could not be staged" (stage refused in 113 to 201 ms). The test now names where planning stops. See "Product finding (session 5)" in [GATE_GH](GATE_GH.md).
 
 ## F2. build-1: built (session 5)
 

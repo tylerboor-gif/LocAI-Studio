@@ -52,6 +52,15 @@ A green workflow is not enough. The Hub reads the receipt and says which checks 
 - `draftPrOffer` returns the headline and a caveat when not ready. The draft is still offered for a blocking or missing review, said as such. The thread's draft offer shows the headline. The checkpoint commit text no longer says "Model/cost: Unknown".
 - **Tests:** `tests/hub-execution/v6884-session5-g5.ts`: the same commit with a passing, a blocking and a missing review, through the real publisher.
 
+## Product finding (session 5): the commit read out of the folder
+
+- **What failed.** Run 46714995987 on 27e541a6 (red): one file failed, the F1 fixture's over-cap case (2,014 files), both tries: "plan not landed in 30 s ... The repository copy could not be staged: LocAI could not read the commit out of this folder". The launcher's stage refused in 113 to 201 ms. 346 of 347 files passed; quick lane 499 s; 7 pass, 1 fail, 1 not applicable.
+- **The stage swallowed the error.** Commit 5acea8fa (probe first, house rule 15): the refusal names its cause (`stageFault` in `scripts/heal/session.mjs`: the step, the error code, git's exit status or signal, git's line, paths removed). Run 46718518300 on 5acea8fa: red, the same case, "git clone; exit 128" in 95 to 162 ms (git's first line was kept, not its fatal line; fixed in 6f173ed9).
+- **Cause, reproduced in the container.** `checkoutCommit` (`scripts/github/gitCopy.mjs`) cloned the folder by copying its object directory file by file (`git clone --no-hardlinks`). That fails with exit 128 "failed to copy file ... No such file or directory" when anything repacks the folder meanwhile. A copying clone beside a `git repack -a -d` failed 1 of 8; `git clone --no-local` (git's pack transfer) failed 0 of 12, and 5 of 5 in the new test `scripts/github/gitCopy.test.mjs`. On the VM the repack is most likely git's automatic gc in the fixture repository (it uses the runner's own git config). On Ty's Mac the same can come from GitHub Desktop or git's background maintenance while a job stages.
+- **A product finding, not a test one.** The stage, the publisher's scratch checkout and build-0 all use `checkoutCommit`. Fixed in 6f173ed9: clone with `--no-local`; a commit no branch reaches is fetched by id. Cost: 41 ms against 13 ms on a 6,810-file repository here.
+- **Not yet confirmed on the VM** except by the next run (the builder fills it). The plan never landing on runs 46692628513 and 46700969284 (every case, 2,100 files) is very likely the same cause; not proven.
+- Staging 2,014 files on the VM took 1,410 ms when it worked (run 46711050891): staging speed is not a product problem.
+
 ## Gate H: built
 
 - **H1.** Export defaults to JSON (`TaiTranscriptHistory`: menu order and the row's Export). `ExportButton` now keeps the caller's order; it ignored it before.
@@ -68,4 +77,6 @@ A green workflow is not enough. The Hub reads the receipt and says which checks 
 ## CI
 
 - Run 46711050891 on `a71ce919` (the CI-time push): green. Receipt 7 pass, 0 fail, 1 not applicable (`evals-package-build`, NEEDS_FULL_XCODE). Quick lane 382 of 382. Whole run 13m24s.
+- Run 46714995987 on `27e541a6` (the session's gates push): red. One file failed, the F1 over-cap case, both tries (plan not landed; the stage could not read the commit out of the folder). 346 of 347 files passed; quick lane 499 s; 7 pass, 1 fail, 1 not applicable.
+- Run 46718518300 on `5acea8fa` (the probe commit): red, the same case, now naming "git clone; exit 128". Cause and fix (6f173ed9) above.
 - The session's final tip: PENDING_RUN.

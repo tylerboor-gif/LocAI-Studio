@@ -49,7 +49,7 @@ Branch `claude/tender-brahmagupta-9an06v`, from `main` at `e5e1c1b8`. Checkpoint
 
 **Session 4 order:** Gate E -> Gate F -> push -> Gate G (if room) -> Gate H -> push -> stop for Checkpoint 3 -> Gate Z. [SESSION_4](SESSION_4.md) wins over PLAN.md, GATE_C, GATE_D, SESSION_3 and this file where they differ.
 
-**Session 5:** CI time (quick lane in shards, F1 on a small repository), G2, G1, G5 and build-1, each with tests; then stop for Checkpoint 3. [SESSION_5](SESSION_5.md) wins where it differs from SESSION_4.
+**Session 5:** CI time (quick lane in shards, F1 on a small repository), G2, G1, G5 and build-1, each with tests; then stop for Checkpoint 3. Product finding: staging could fail when the folder is repacked meanwhile (`git clone` exit 128 in `checkoutCommit`), fixed in 6f173ed9 with `--no-local` and not yet confirmed on the VM ([GATE_GH](GATE_GH.md)). [SESSION_5](SESSION_5.md) wins where it differs from SESSION_4.
 
 **State: session 5 built CI time, G2, G1, G5 and build-1 on Linux with tests; stopped for Checkpoint 3 (steps at the top of [GATE_F](GATE_F.md) and RESUME.md); CI on the session tip: PENDING_RUN. Nothing is verified on Ty's Mac. Gate Z waits for Checkpoint 3.**
 
