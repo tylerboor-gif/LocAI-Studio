@@ -256,3 +256,69 @@ test('buildGraph equals graphFromTexts over the same files', () => {
   assert.deepEqual([...a.edges].sort(([x], [y]) => x < y ? -1 : 1), [...b.edges].sort(([x], [y]) => x < y ? -1 : 1));
   assert.deepEqual(a.files, b.files); assert.equal(a.text.size, b.text.size);
 });
+
+// ── v6.8.8.4 session 5 (CI time): sharding the lane's files across lane processes ─────────────────────────────────
+test('shardFiles: every file once across shards and serial; Swift and the contained profile go serial with reasons', async () => {
+  const { shardFiles, SERIAL_TESTS } = await import('./quick-lane.mjs');
+  const profile = 'tests/hub-execution/v6821-contained-profile.ts';
+  assert.ok(SERIAL_TESTS[profile]);
+  const list = ['a.ts', 'b.ts', 'swift1.ts', profile, 'c.ts', 'd.ts', 'swift2.ts'];
+  const { shards, serial } = shardFiles(list, 3, { requiresSwift: f => f.startsWith('swift') });
+  assert.deepEqual([...shards.flat(), ...serial.map(s => s.file)].sort(), [...list].sort());
+  assert.deepEqual(serial.map(s => s.file).sort(), [profile, 'swift1.ts', 'swift2.ts'].sort());
+  for (const s of serial) assert.ok(s.why && s.why.length > 3);
+  assert.match(serial.find(s => s.file === 'swift1.ts').why, /Swift/);
+  assert.equal(serial.find(s => s.file === profile).why, SERIAL_TESTS[profile]);
+});
+
+test('shardFiles: longest first to the least loaded shard; n above the count gives no empty shard; n=1 gives one', async () => {
+  const { shardFiles } = await import('./quick-lane.mjs');
+  const t = { 'f100': 100, 'f90': 90, 'f50': 50, 'f40': 40, 'f10': 10 };
+  const files = Object.keys(t);
+  const { shards } = shardFiles(files, 3, { ms: f => t[f] });
+  assert.deepEqual(shards.map(s => s.reduce((a, f) => a + t[f], 0)).sort((a, b) => b - a), [100, 100, 90]);
+  const many = shardFiles(files, 50, { ms: f => t[f] });
+  assert.equal(many.shards.length, files.length);
+  assert.ok(many.shards.every(s => s.length > 0));
+  const one = shardFiles(files, 1, { ms: f => t[f] });
+  assert.equal(one.shards.length, 1);
+  assert.equal(one.shards[0].length, files.length);
+  assert.deepEqual(shardFiles([], 4).shards, []);
+});
+
+test('jobsFor: about three quarters of the cores, at least 1, at most 8', async () => {
+  const { jobsFor } = await import('./quick-lane.mjs');
+  assert.equal(jobsFor(4), 3); assert.equal(jobsFor(1), 1); assert.equal(jobsFor(16), 8);
+  assert.equal(jobsFor(0), 1); assert.equal(jobsFor(NaN), 1); assert.equal(jobsFor(undefined), 1);
+});
+
+test('budgetLine: names the five slowest files with seconds and the lane seconds', async () => {
+  const { budgetLine } = await import('./quick-lane.mjs');
+  const rows = [10, 20, 30, 40, 50, 60, 70].map(s => ({ file: `t${s}.ts`, ms: s * 1000 }));
+  const line = budgetLine(123_400, rows);
+  assert.match(line, /123 s/);
+  for (const s of [70, 60, 50, 40, 30]) assert.ok(line.includes(`t${s}.ts ${s} s`), line);
+  for (const s of [20, 10]) assert.ok(!line.includes(`t${s}.ts`), line);
+  assert.match(budgetLine(5000, []), /none timed/);
+});
+
+test('laneJobs: LOCAI_QUICK_JOBS wins; unset or junk falls back to the core rule', async () => {
+  const { laneJobs } = await import('./probe/probes/ci-quick-lane.mjs');
+  assert.equal(laneJobs({ LOCAI_QUICK_JOBS: '1' }, 8).jobs, 1);
+  assert.equal(laneJobs({}, 8).jobs, 6);
+  assert.equal(laneJobs({ LOCAI_QUICK_JOBS: 'lots' }, 8).jobs, 6);
+  assert.equal(laneJobs({ LOCAI_QUICK_JOBS: '0' }, 4).jobs, 3);
+  assert.equal(laneJobs({}, 8).cores, 8);
+});
+
+test('summarize: a FLAKY row that failed beside others is named, counted, and the lane time is carried', async () => {
+  const { summarize } = await import('./probe/probes/ci-quick-lane.mjs');
+  const s = summarize({ verdict: 'PASS', laneMs: 4321, rows: [{ file: 'tests/x.ts', status: 'FLAKY', besideOthers: true, ms: 10 }, { file: 'tests/y.ts', status: 'PASS', ms: 5 }] });
+  assert.match(s.detail.besideOthers, /tests\/x\.ts/);
+  assert.ok(!s.detail.besideOthers.includes('tests/y.ts'));
+  assert.equal(s.metrics.besideOthers, 1);
+  assert.equal(s.metrics.laneMs, 4321);
+  const none = summarize({ verdict: 'PASS', rows: [{ file: 'tests/y.ts', status: 'PASS', ms: 5 }] });
+  assert.equal(none.detail.besideOthers, undefined);
+  assert.equal(none.metrics.besideOthers, undefined);
+});

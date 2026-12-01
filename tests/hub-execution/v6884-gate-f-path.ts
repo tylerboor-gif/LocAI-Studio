@@ -1,9 +1,11 @@
 // v6.8.8.4 Gate F (F1) — the whole no-ticket path, rehearsed at no model cost: "Integrate with the Hub" → the sheet's Approve on the
-// CI Mac lane with the repository at its real size (more than 2,000 tracked files) → the grant → a writer turn that makes a fixture
+// CI Mac lane → the grant → a writer turn that makes a fixture
 // model's integration → the push → a CI result read for that commit → the checker's read → the draft → the merge → E3's classifier.
 // Everything is a command (hubCommands), on the real publisher with its native-dialog seam, the real launcher session code for the file
 // tools, a local bare repository standing in for GitHub (the Git Data API, the pull request and its merge) and a stubbed CI run. Nothing
-// opens the Hub screen. $0: no provider, no GitHub, nothing leaves the machine.
+// opens the Hub screen. $0: no provider, no GitHub, nothing leaves the machine. The path runs on a small repository (12 tracked files: staging
+// a 2,000-file repository costs seconds, and the path does not need it); one case holds the repository over the 2,000-entry cap and checks
+// the cap's rules there (the CI lane pushes only the change and Approves; a provider lane is refused), and prints how long the staging took.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -23,8 +25,14 @@ import { buildRow } from '../../src/utils/hubProbeRows';
 import { integrationJob } from '../../src/utils/modelIntake';
 import { makeBrief, briefLines } from '../../src/utils/hubBrief';
 import { role, scriptedEngine, until } from '../support/fixtures';
-import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { provesAsync as provesAsyncRaw, finishEvidenceSuite } from '../support/evidence';
 console.warn = () => {};
+/** provesAsync that prints the case's time, pass or fail. */
+const provesAsync: typeof provesAsyncRaw = (async (meta: { id: string }, fn: () => Promise<unknown>) => {
+  const t0 = Date.now();
+  try { return await (provesAsyncRaw as any)(meta, fn); }
+  finally { console.log(`TIMING v6884-gate-f-path case ${meta.id.replace(/^v6884\.gate_f\./, '').slice(0, 40)}: ${Date.now() - t0} ms`); }
+}) as never;
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
 
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
@@ -38,9 +46,9 @@ const WIRING = 'src/integrations/gemini-4-unwired-fixture.ts';
 const TASK = 'Wire in gemini-4-unwired-fixture';
 type CiMode = 'green' | 'red' | 'running';
 
-/** The repository at its real size: ~2,010 tiny tracked files (just over the 2,000 cap) in a few folders, committed on `baseline` and on the stand-in GitHub. */
-function growRepository(f: ReturnType<typeof publisherFixture>) {
-  for (const dir of ['src/gen', 'docs/gen', 'data/gen']) { mkdirSync(join(f.root, dir), { recursive: true }); for (let i = 0; i < 670; i++) writeFileSync(join(f.root, dir, `f${String(i).padStart(4, '0')}.txt`), `${dir} ${i}\n`); }
+/** A repository of `files` tiny files per folder in three folders, committed on `baseline` and on the stand-in GitHub: 4 each is small, 670 each is just over the 2,000 cap. */
+function growRepository(f: ReturnType<typeof publisherFixture>, files: number) {
+  for (const dir of ['src/gen', 'docs/gen', 'data/gen']) { mkdirSync(join(f.root, dir), { recursive: true }); for (let i = 0; i < files; i++) writeFileSync(join(f.root, dir, `f${String(i).padStart(4, '0')}.txt`), `${dir} ${i}\n`); }
   mkdirSync(join(f.root, 'src/integrations'), { recursive: true }); writeFileSync(join(f.root, 'src/integrations/README.md'), 'Integrations live here.\n');
   f.git(f.root, ['add', 'src', 'docs', 'data']); f.git(f.root, ['commit', '-q', '-m', 'the repository at its real size']);
   f.git(f.remote, ['fetch', '-q', f.root, '+refs/heads/baseline:refs/heads/baseline']);
@@ -49,10 +57,14 @@ function growRepository(f: ReturnType<typeof publisherFixture>) {
 }
 
 /** Everything but the steps: the fixture, the transports, the scripted engine and the commands. */
-function rig(o: { ci: CiMode } = { ci: 'green' }) {
+function rig(o: { ci: CiMode; size?: 'small' | 'over-cap' } = { ci: 'green' }) {
+  const overCap = o.size === 'over-cap';
+  const timing = { growMs: 0, stageMs: 0, planMs: 0 };
+  const heal: Record<string, { n: number; ms: number; ok: number }> = {}, fetches: string[] = [];
   const natives: string[] = [], actions: string[] = [], authorizeBodies: Record<string, unknown>[] = [], ciReads: string[] = [];
   const f = publisherFixture({ production: true, native: (async (review: { kind?: string }) => { natives.push(String(review?.kind ?? 'grant')); }) as never });
-  const repo = growRepository(f);
+  const grown = Date.now();
+  const repo = growRepository(f, overCap ? 670 : 4); timing.growMs = Date.now() - grown;
   const state = { ci: o.ci as CiMode, pushedSha: null as string | null };
   const swap = (b: Record<string, unknown>) => ({ ...b, ...(b.jobId ? { jobId: f.ws.jobId } : {}) });
   setGitHubTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -74,20 +86,26 @@ function rig(o: { ci: CiMode } = { ci: 'green' }) {
     } catch (e: any) { return json({ ok: false, error: String(e?.message ?? e), code: e?.code ?? 'refused', ...(e?.reason ? { reason: e.reason } : {}) }, 400); }
   }) as typeof fetch);
   const stageBodies: Record<string, unknown>[] = [];
-  setHealTransport(async (path, init) => {
-    if (path === 'stage') { const body = JSON.parse(String(init?.body)); stageBodies.push(body); const r = stage(f.ws, { kind: 'root', path: f.root, rootId: 'fixture', label: 'fixture' }, { replace: true, repository: body.repository === true }) as { ok: boolean }; if (!r.ok) return { ok: true, body: r }; const st = healStatusOf(f.ws); return { ok: true, body: { ok: true, files: st.source.files, baseFingerprint: st.source.baseFingerprint } }; }
+  const healInner = async (path: string, init?: RequestInit) => {
+    if (path === 'stage') { const body = JSON.parse(String(init?.body)); stageBodies.push(body); const t0 = Date.now(); const r = stage(f.ws, { kind: 'root', path: f.root, rootId: 'fixture', label: 'fixture' }, { replace: true, repository: body.repository === true }) as { ok: boolean }; timing.stageMs += Date.now() - t0; if (!r.ok) return { ok: true, body: r }; const st = healStatusOf(f.ws); return { ok: true, body: { ok: true, files: st.source.files, baseFingerprint: st.source.baseFingerprint } }; }
     if (path.startsWith('status')) return { ok: true, body: healStatusOf(f.ws) };
     if (path === 'profile') { const p = JSON.parse(String(init?.body)); return { ok: true, body: approveProfile(f.ws, { required: p.required, advisory: p.advisory, networkPolicy: 'offline' }) }; }
     if (path.startsWith('diff?')) return { ok: true, body: diff(f.ws) };
     if (path === 'plan-map') return { ok: true, body: planMapFor(f.ws, { candidates: JSON.parse(String(init?.body)).candidates, text: JSON.parse(String(init?.body)).text }) };
     if (path === 'tool') { const p = JSON.parse(String(init?.body)); return { ok: true, body: await tool(f.ws, p.name, p.args, { canWrite: p.canWrite, taskId: p.taskId, signal: init?.signal }) }; }
     return { ok: false, body: { ok: false, error: `not in this fixture: ${path}` } };
+  };
+  /* Every heal transport call is recorded: its path's first word, how long it took and whether it returned ok. */
+  setHealTransport(async (path, init) => {
+    const word = String(path).split(/[?/\s]/)[0] || '(empty)'; const t0 = Date.now(); let ok = false;
+    try { const res = await healInner(path, init); ok = !!res.ok; return res; }
+    finally { const h = heal[word] ?? (heal[word] = { n: 0, ms: 0, ok: 0 }); h.n++; h.ms += Date.now() - t0; if (ok) h.ok++; }
   });
-  /* The pack as the launcher reads it: every tracked file, so it is over the 2,000-entry cap as Ty's 2,086 was. */
+  /* The pack as the launcher reads it: every tracked file, so it is over the 2,000-entry cap as Ty's 2,086 was when the rig is 'over-cap', and under it when 'small'. */
   const entries = repo.tracked.map((path, i) => ({ path, bytes: 12, hash: `h${i}`, purpose: null }));
   const folders = ['', 'docs', 'src', 'data'].map(p => { const own = entries.filter(e => (p ? e.path.startsWith(p + '/') : !e.path.includes('/'))).length; return { path: p, entries: own, bytes: own * 12, total: own, ticked: true, partial: false }; });
-  const pack = { schema: 1, kind: 'whole', touches: [], tests: [], entries, files: entries.length, count: entries.length + 4, bytes: entries.length * 12, cap: { maxEntries: 2000, maxTotalBytes: 50_000_000, maxFileBytes: 5_000_000 }, overCap: true, whole: { entries: entries.length, bytes: entries.length * 12 }, folders, excluded: [] };
-  globalThis.fetch = (async (input: RequestInfo | URL) => String(input).startsWith('/launcher/heal/pack') ? json({ ok: true, choice: null, pack }) : (() => { throw new Error(`Network forbidden: ${String(input)}`); })()) as typeof fetch;
+  const pack = { schema: 1, kind: 'whole', touches: [], tests: [], entries, files: entries.length, count: entries.length + 4, bytes: entries.length * 12, cap: { maxEntries: 2000, maxTotalBytes: 50_000_000, maxFileBytes: 5_000_000 }, overCap, whole: { entries: entries.length, bytes: entries.length * 12 }, folders, excluded: [] };
+  globalThis.fetch = (async (input: RequestInfo | URL) => { fetches.push(String(input).split('?')[0].slice(0, 60)); return String(input).startsWith('/launcher/heal/pack') ? json({ ok: true, choice: null, pack }) : (() => { throw new Error(`Network forbidden: ${String(input)}`); })(); }) as typeof fetch;
   /* The brief of "Integrate with the Hub", and the plan the Lead's scripted turn returns: one task that makes the integration, covering every acceptance line. */
   const brief = integrationJob(MODEL);
   const plan = { tasks: [{ title: TASK, detail: `Add ${WIRING} naming the model, as the integration brief says.`, role: 'builder', dependsOn: [] }],
@@ -102,7 +120,7 @@ function rig(o: { ci: CiMode } = { ci: 'green' }) {
     if (jobId) { commands.stop(jobId); await until(() => !isJobBusy(jobId), 'the job stopped', 15000).catch(() => undefined); await new Promise(r => setTimeout(r, 100)); }
     setHealTransport(null); setGitHubTransportForTests(null); globalThis.fetch = oldFetch;
   };
-  return { f, repo, state, natives, actions, authorizeBodies, ciReads, stageBodies, pack, brief, engine, commands, cleanup, get jobId() { return jobId; }, set jobId(v: string) { jobId = v; } };
+  return { f, repo, overCap, timing, heal, fetches, state, natives, actions, authorizeBodies, ciReads, stageBodies, pack, brief, engine, commands, cleanup, get jobId() { return jobId; }, set jobId(v: string) { jobId = v; } };
 }
 type Rig = ReturnType<typeof rig>;
 
@@ -112,37 +130,50 @@ async function begin(r: Rig): Promise<string> {
   /* 1. "Integrate with the Hub": the model's brief (ask, acceptance lines from its gaps, the brief file, target, integrates) starts a repository job. */
   assert.equal(brief.target, 'locai'); assert.deepEqual(brief.integrates, MODEL); assert.ok(brief.acceptance.length > 0, 'acceptance lines from the model\'s gaps');
   assert.match(brief.ask, /gemini-4-unwired-fixture/); assert.equal(brief.files?.length, 1, 'the brief file'); assert.equal(brief.files![0].name, 'wire-in-gemini-4-unwired-fixture.md');
+  const startedAt = Date.now();
   const started = commands.start({ ask: brief.ask, acceptance: brief.acceptance, repository: { rootId: 'fixture' }, integrates: brief.integrates, files: brief.files as never, settings: SETTINGS, roles: crew() });
   assert.equal(started.ok, true, started.reason); assert.equal(started.planning, true);
   const id = r.jobId = started.jobId!;
   assert.deepEqual(J(id).build?.integrates, MODEL, 'the job records the model it wires in'); assert.equal(J(id).build?.ticket.number, 0, 'no ticket');
   assert.equal(J(id).codeJob?.mode, 'fix');
-  await until(() => J(id).status === 'planned' || !!J(id).planFailure, 'the plan landed', 180000);
+  const landed = await new Promise<boolean>(res => { const tick = () => { if (J(id).status === 'planned' || !!J(id).planFailure) return res(true); if (Date.now() - startedAt > 30000) return res(false); setTimeout(tick, 25); }; tick(); });
+  r.timing.planMs = Date.now() - startedAt;
+  if (!landed) {
+    const j = J(id), ev = j.build?.events.at(-1)?.text ?? 'none';
+    const healS = Object.entries(r.heal).map(([k, h]) => `${k}:${h.ok === h.n ? h.n : `${h.ok}/${h.n}`}/${h.ms}ms`).join(',') || 'none';
+    const gh = r.actions.length, fp = [...new Set(r.fetches)].join('|');
+    const head = `plan not landed in 30 s: status=${j.status}; planFailure=${j.planFailure ? String(j.planFailure).slice(0, 40) : 'none'}; heal=${healS}; fetch=${r.fetches.length}; events=${String(ev).slice(0, 60)}`;
+    console.log(`TIMING v6884-gate-f-path plan-wait: ${head}; gh=${gh}; fetchPaths=${fp}`.slice(0, 400));
+    throw new Error(head);
+  }
   assert.equal(J(id).status, 'planned', JSON.stringify({ failure: J(id).planFailure, events: J(id).build?.events.map(e => e.text) }));
   assert.equal(r.stageBodies[0].repository, true, 'staged from the commit as a repository job');
 
-  /* 2. The repository at its real size. */
-  assert.ok(r.repo.tracked.length > 2000, `the fixture repository holds more than 2,000 tracked files: ${r.repo.tracked.length}`);
+  /* 2. The repository, small or over the cap. */
+  if (r.overCap) assert.ok(r.repo.tracked.length > 2000, `the fixture repository holds more than 2,000 tracked files: ${r.repo.tracked.length}`);
   const go = commands.go(id);
   assert.equal(go.ok, false); assert.equal(go.needsBuildConsent, true, go.reason);
   const inputs = { connections: [{ id: 'openai', connected: true }, { id: 'anthropic', connected: true }], catalogs: { gpt: [{ id: 'gpt-6-sol' }], claude: [{ id: 'claude-sonnet-5' }] } };
   const facts = await loadSheetFacts(id, inputs);
   assert.equal(facts.ok, true, facts.reason);
-  assert.equal(facts.pack!.overCap, true, 'the pack reads over the cap'); assert.ok(facts.pack!.count > 2000, `${facts.pack!.count} entries against a cap of ${facts.pack!.cap.maxEntries}`);
+  if (r.overCap) { assert.equal(facts.pack!.overCap, true, 'the pack reads over the cap'); assert.ok(facts.pack!.count > 2000, `${facts.pack!.count} entries against a cap of ${facts.pack!.cap.maxEntries}`); }
+  else assert.equal(facts.pack!.overCap, false, 'the small pack is under the cap');
   assert.equal(facts.sheet!.environmentId, 'ci-mac', 'the CI lane is the default');
   const lines = sheetLines(facts.sheet!, facts.pack);
   assert.match(lines.pack, /^Only the change is pushed: commits to locai\/job-/, 'the sheet on the CI lane shows the push line');
   assert.doesNotMatch(lines.pack, /entries|2,000|over the limit/, 'and not the cap');
   assert.equal(sheetApproveBlock(facts.sheet!, { agreed: true, baseOk: true, overCap: facts.pack!.overCap }), null, 'once agreed, nothing blocks Approve on the CI lane even over the cap');
   assert.match(sheetApproveBlock(facts.sheet!, { agreed: false, baseOk: true, overCap: facts.pack!.overCap })!, /Switch on/, 'before it is agreed, the only block is the agreement, never the cap');
-  /* A provider lane with the same pack is refused: the cap still holds there, and nothing is authorized. */
-  const providerLane = facts.lanes.find(l => l.id === 'openai-shell' && l.enabled)!;
-  assert.ok(providerLane, 'a provider lane is offered in the fixture');
-  const providerSheet = chooseLane(openSheet(facts.sheet!), providerLane, ['check']);
-  assert.equal(sheetApproveBlock(providerSheet.sheet, { agreed: true, baseOk: true, overCap: facts.pack!.overCap }), 'The pack is over the limit. Untick a folder first.', 'a provider lane with the same pack is blocked by the cap');
-  const refused = await commands.approveBuild(id, agreeSheet(providerSheet, J(id)));
-  assert.equal(refused.ok, false); assert.match(refused.reason ?? '', /over the limit/, 'approveBuild on the provider lane refuses over the cap');
-  assert.equal(r.authorizeBodies.length, 0, 'the refusal granted nothing'); assert.deepEqual(r.natives, [], 'and raised no dialog');
+  if (r.overCap) {
+    /* A provider lane with the same pack is refused: the cap still holds there, and nothing is authorized. */
+    const providerLane = facts.lanes.find(l => l.id === 'openai-shell' && l.enabled)!;
+    assert.ok(providerLane, 'a provider lane is offered in the fixture');
+    const providerSheet = chooseLane(openSheet(facts.sheet!), providerLane, ['check']);
+    assert.equal(sheetApproveBlock(providerSheet.sheet, { agreed: true, baseOk: true, overCap: facts.pack!.overCap }), 'The pack is over the limit. Untick a folder first.', 'a provider lane with the same pack is blocked by the cap');
+    const refused = await commands.approveBuild(id, agreeSheet(providerSheet, J(id)));
+    assert.equal(refused.ok, false); assert.match(refused.reason ?? '', /over the limit/, 'approveBuild on the provider lane refuses over the cap');
+    assert.equal(r.authorizeBodies.length, 0, 'the refusal granted nothing'); assert.deepEqual(r.natives, [], 'and raised no dialog');
+  }
   void pack;
 
   /* Approve on the CI lane: it succeeds at that size (it was refused before Gate E). */
@@ -162,7 +193,7 @@ async function begin(r: Rig): Promise<string> {
 /** Steps 4-6: the writer's turn, the push, the CI read for that commit, the checker's read. */
 async function run(r: Rig, id: string) {
   const { f } = r;
-  await until(() => !isJobBusy(id) && J(id).build!.receipts.some(x => x.ci), 'the CI run was recorded', 180000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J(id).status, tasks: J(id).tasks.map(t => [t.title, t.status, t.checkResults?.map(c => c.detail)]), events: J(id).build!.events.map(e => e.text) })}`); });
+  await until(() => !isJobBusy(id) && J(id).build!.receipts.some(x => x.ci), 'the CI run was recorded', 40000).catch(e => { throw new Error(`${e.message}: ${JSON.stringify({ status: J(id).status, tasks: J(id).tasks.map(t => [t.title, t.status, t.checkResults?.map(c => c.detail)]), events: J(id).build!.events.map(e => e.text) })}`); });
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -190,7 +221,7 @@ async function path(r: Rig, id: string) {
   assert.ok(String(reviews[0].args.messages?.[0]?.content ?? '').includes('gemini-4-unwired-fixture'), 'the checker was given the diff of the integration');
 
   /* 7. The draft, through the dialog seam. When the run settles green and pushed, the job's follower opens it (settleBuild asks the publisher, which raises the second dialog); asking again is refused: one draft. */
-  await until(() => !!J(id).build!.pr, 'the draft pull request was opened', 180000);
+  await until(() => !!J(id).build!.pr, 'the draft pull request was opened', 20000);
   const again = await commands.openDraftPr(id);
   assert.deepEqual([again.ok, again.reason], [false, 'The draft pull request already exists.'], 'one draft per job');
   assert.equal(r.natives.length, 2, 'the second macOS dialog is the draft pull request'); assert.notEqual(r.natives[1], 'publishing-grant');
@@ -210,8 +241,8 @@ async function path(r: Rig, id: string) {
 
 try {
   await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.the_whole_no_ticket_path_from_integrate_with_the_hub_to_the_reconciled_pull_request', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
-    sourceRef: 'integrationJob → hubCommands.start → plan → sheet (CI lane, 2,000+ files) → approveBuild → authorize → writer turn → wip checkpoint → ci-run → checker → openDraftPr → merge stand-in → buildRow → classifyRun / classifyPr' }, async () => {
-    const r = rig({ ci: 'green' });
+    sourceRef: 'integrationJob → hubCommands.start → plan → sheet (CI lane, small repository) → approveBuild → authorize → writer turn → wip checkpoint → ci-run → checker → openDraftPr → merge stand-in → buildRow → classifyRun / classifyPr' }, async () => {
+    const r = rig({ ci: 'green', size: 'small' });
     try {
       const id = await begin(r);
       const { f } = r;
@@ -233,10 +264,20 @@ try {
     } finally { await r.cleanup(); }
   });
 
+  /* (cap) The repository over the 2,000-entry cap: the CI lane pushes only the change and Approves; a provider lane is refused. Stops after the grant and prints the staging time. */
+  await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.the_sheet_approves_the_ci_lane_with_the_repository_over_the_cap_and_a_provider_lane_refuses', evidence: ['production-callsite', 'production-behavior'],
+    sourceRef: 'sheetLines / sheetApproveBlock / hubCommands.approveBuild with a pack over maxEntries 2000' }, async () => {
+    const r = rig({ ci: 'green', size: 'over-cap' });
+    try {
+      await begin(r);
+      console.log(`TIMING v6884-gate-f-path: ${r.repo.tracked.length} tracked files; growRepository ${r.timing.growMs} ms; launcher stage ${r.timing.stageMs} ms; plan landed after ${r.timing.planMs} ms`);
+    } finally { await r.cleanup(); }
+  });
+
   /* (a) A red CI run for the pushed commit: the check fails, the failing steps are the evidence, the job stops for Ty (maxRepairs 0), and no draft is offered. */
   await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.a_red_ci_run_for_the_pushed_commit_fails_the_check_stops_for_ty_and_offers_no_draft', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
     sourceRef: 'hub.ts runTaskChecks → ciVerifyCodeChange (red) → recordCiRun; draftPrOffer (CI lane: needs a green receipt)' }, async () => {
-    const r = rig({ ci: 'red' });
+    const r = rig({ ci: 'red', size: 'small' });
     try {
       const id = await begin(r);
       await run(r, id);
@@ -264,7 +305,7 @@ try {
   /* (b) A wrong head: GitHub merges a pull request whose head is not the job's grant branch, or not the commit CI checked. */
   await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.a_merged_pull_request_from_another_head_is_not_the_job_s_and_the_classifier_says_so', evidence: ['production-callsite', 'production-behavior'],
     sourceRef: 'classifyPr: ghHeadIsJobBranch (grantBranchKey) → PR_NOT_FROM_THE_JOB_BRANCH; ghHeadIsCheckedCommit → PR_HEAD_NOT_THE_CHECKED_COMMIT' }, async () => {
-    const r = rig({ ci: 'green' });
+    const r = rig({ ci: 'green', size: 'small' });
     try {
       const id = await begin(r);
       const { pr, merged, branch } = await path(r, id);
@@ -290,10 +331,10 @@ try {
          the jobs with a JSON copy of what is stored, so no in-memory follower or wait survives. */
   await provesAsync({ claim: undefined as never, id: 'v6884.gate_f.a_reload_during_the_ci_wait_records_no_receipt_and_offers_no_draft_today_gate_g1_carried', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
     sourceRef: 'hubBuild.recordRemoteReceipts (returns [] unless lane remote-verified); hubBuild.draftPrOffer (CI lane needs a saved receipt)' }, async () => {
-    const r = rig({ ci: 'running' });
+    const r = rig({ ci: 'running', size: 'small' });
     try {
       const id = await begin(r);
-      await until(() => r.ciReads.includes('running'), 'the first CI read says running', 180000);
+      await until(() => r.ciReads.includes('running'), 'the first CI read says running', 30000);
       assert.ok(r.state.pushedSha, 'the candidate was pushed before the wait'); assert.equal(J(id).build!.receipts.length, 0, 'nothing is recorded while the wait is in memory');
       assert.equal(draftPrOffer(J(id)).reason, 'The job is still working.');
       /* The reload. */
