@@ -458,7 +458,8 @@
       "module": "scripts/probe/probes/ci-typecheck.mjs",
       "platform": "any",
       "timeoutSec": 900,
-      "detail": true
+      "detail": true,
+      "stopsStageOnFail": true
     },
     "ci-build": {
       "title": "Production build (design rules, then the local build)",

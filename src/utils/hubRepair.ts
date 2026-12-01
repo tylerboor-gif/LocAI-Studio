@@ -20,7 +20,8 @@ import { benchmarkAdapterById } from './benchmarkAdapters';
 import { causalUpstreamFor, isSpecialistEvidenceTask, type CausalUpstream } from './specialistEvidence';
 export { classifyHubFailure };
 
-export const DEFAULT_MAX_REPAIRS = 2;
+export { DEFAULT_MAX_REPAIRS } from './hubRepairLimit';
+import { DEFAULT_MAX_REPAIRS } from './hubRepairLimit';
 
 export function repairRootId(task: HubTask): string {
   return task.repairRootTaskId ?? task.repairOfTaskId ?? task.id;

@@ -228,17 +228,22 @@ export async function runStage({ root, stage, list, identity, platform = process
   finally { await closeScriptedWindow(fetchImpl, windowId); }
   async function runSteps() {
   const results = [];
+  /* v6.8.8.4 Gate H (H3): a step marked `stopsStageOnFail` (the typecheck) that fails ends the stage: the steps after it
+     are not run and say so, instead of running 24 more minutes on code that does not compile. */
+  let stoppedBy = null;
   for (const id of ids) {
     const def = list.probes[id];
     const t = now();
     let r;
-    if (only?.length && !only.includes(id) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
+    if (stoppedBy) r = { status: 'not-run', code: 'STAGE_STOPPED', detail: { after: stoppedBy } };
+    else if (only?.length && !only.includes(id) && !isSetupStep(def)) r = { status: 'not-run', code: 'NOT_SELECTED' };
     else if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
     else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, results: results.map(x => ({ ...x })), ...(out ? { out } : {}) });   // `results`: the rows so far (os-diff compares them)
     const result = { ...r, id, durationMs: now() - t };
+    if (def.stopsStageOnFail === true && result.status === 'fail') stoppedBy = id;
     results.push(result);
     onResult(result, def);
   }

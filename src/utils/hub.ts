@@ -26,7 +26,7 @@ import { failoverReservation } from './failoverCost';
 import { budgetSnapshot, flushBudgetWrites } from './inferenceBroker';
 import {hydrateBudgets,subscribeBudgets,recoverOwnedBudgetRequests,recoverBudgetRequests,scopedEconomicRequests,scopedEconomicKnown} from './durableBudget';
 import { containedExecutionCopies,containedAcceptanceSnapshot } from './containedExecution';
-import { isCiLaneJob, ciVerifyCodeChange, ciRunLine, diffReviewer, type CiRun } from './hubCiLane';
+import { isCiLaneJob, ciVerifyCodeChange, ciRunLine, diffReviewer, writerThatRan, type CiRun } from './hubCiLane';
 import { isRemoteLaneJob, remoteExecutionCopies, remoteLaneProblem, isRemoteLaneEnvironment, REMOTE_LANE_ENVIRONMENTS, type RemoteLaneEnvironment, type RemoteExecutionCopies } from './remoteCodeJob';
 import { healRemoteEnroll, healRemoteStatus } from './healClient';
 import { writerMayStart } from './hubWriterLock';
@@ -5778,7 +5778,7 @@ export async function runTaskChecks(jobId: string, taskId: string, signal?: Abor
           if(zeroCostVerification.has(jobId))return all(id=>`${id}: needs a paid reviewer turn — not run during $0 verification of saved output.`);
           /* v6.8.8.4 Gate C (C5): on a repository job the checker reads the diff as a read-only seat on a DIFFERENT provider
              from the writer, so the same model never grades its own change. */
-          const role=job.build?diffReviewer(job.roles,job.roles.find(r=>r.id===task.roleId)?.provider??'')   // v6.8.8.4 Gate D: one place
+          const role=job.build?diffReviewer(job.roles,writerThatRan(task,job.roles))   // v6.8.8.4 Gate D: one place; Gate G (G4): against the writer that ran
             :job.roles.find(r=>r.kind==='lead')??job.roles.find(r=>r.id!==task.roleId&&r.resource!=='ollama')??job.roles.find(r=>r.id===task.roleId);
           if(job.build&&!role)return all(()=>'The checker must be a seat on a different provider from the writer. Add one to the crew, then recheck.');
           if(!engine||!role)return all(()=>'Approved criterion reviewer is unavailable.');

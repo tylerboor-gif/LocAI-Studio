@@ -12,6 +12,7 @@ import {WorkerInspector} from './HubWorkerInspector';
 import { HubThreadView, WaitingMark } from './HubThreadView';
 import { secondOpinionChoices } from '../utils/hubSecondOpinion';
 import { takeBriefJobRequest, subscribeBriefJobRequests } from '../utils/hubBrief';
+import { repairLimitOf } from '../utils/hubRepairLimit';
 import { JobHeadline, JobPrimary, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
 import { BriefBox, PlanReply, TeamSheet } from './HubSayIt';
 import { pickCrew } from '../utils/hubBrief';
@@ -730,14 +731,14 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         : seed.candidateSourcePath;
       if (lineagePath) {
         j.codeJob = { mode: 'fix', source: { kind: 'zip', name: seed.repairPacket.candidate.label } };
-        j.settings = { ...j.settings, output: 'job', maxRepairs: j.settings.maxRepairs || 2 };
+        j.settings = { ...j.settings, output: 'job', maxRepairs: repairLimitOf(j.settings) };
         pendingRepairStage = { jobId: j.id, path: lineagePath, label: seed.repairPacket.candidate.label };
       }
     }
     if (seed?.repoRootId || c.preset?.repoAudit) {
       const rootId = seed?.repoRootId ?? 'self';
       j.codeJob = { mode: c.preset?.repoAudit ? 'audit' : 'fix', source: { kind: 'root', rootId }, targetVersion: seed?.releaseBucket, staging: { startedAt: Date.now() } };
-      j.settings = { ...j.settings, output: 'job', maxRepairs: j.settings.maxRepairs || 2 };
+      j.settings = { ...j.settings, output: 'job', maxRepairs: repairLimitOf(j.settings) };
       pendingRootStage = { jobId: j.id, rootId };
     }
     if (c.settings.containedSource) {
@@ -752,7 +753,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           ? { at: Date.now(), baseFingerprint: source.fingerprint, files: source.files, label: source.label }
           : undefined,
       };
-      j.settings = { ...j.settings, maxRepairs: j.settings.maxRepairs || 2 };
+      j.settings = { ...j.settings, maxRepairs: repairLimitOf(j.settings) };
     }
     const seedCaptured = Array.isArray(seed?.files) ? (seed!.files as Array<string | { name: string; text: string; provenance?: SourceCapture }>).filter((f): f is { name: string; text: string; provenance: SourceCapture } => typeof f !== 'string' && !!f.provenance) : [];
     const captured = [...(c.sourceFiles ?? []), ...seedCaptured];

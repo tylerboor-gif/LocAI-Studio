@@ -1,5 +1,6 @@
 import {IssueJobPublishing} from './IssueJobPublishing';
 import { HubPackList } from './HubPackList';
+import { repairLimitOf } from '../utils/hubRepairLimit';
 // ── HubCodeJobUI.tsx (v6.6.3) — contained code job surfaces ──────────────────
 // · RoundtableSourcePicker — choose a Roundtable session and exact files (e.g. BUILD_PLAN.md) as job sources
 // · CodeWorkspacePanel     — source, staging, offline dependencies, verification profile, target version
@@ -112,7 +113,7 @@ export function CodeWorkspacePanel({ job, readOnly }: { job: HubJob; readOnly: b
         <button type="button" className="btn btn-ghost btn-sm hub-code-offer-btn" data-make-code-job
           title="Stage a FIXED COPY of a repository; workers change only the copy and LocAI verifies it with scripts you approve. The original is never modified."
           aria-label="Make contained code job — stage a fixed copy of a repository; the original is never modified"
-          onClick={() => patchJob(job.id, j => ({ codeJob: { mode: 'fix', source: { kind: 'root', rootId: 'self' } }, settings: { ...j.settings, output: 'job', maxRepairs: j.settings.maxRepairs || 2 } }))}>
+          onClick={() => patchJob(job.id, j => ({ codeJob: { mode: 'fix', source: { kind: 'root', rootId: 'self' } }, settings: { ...j.settings, output: 'job', maxRepairs: repairLimitOf(j.settings) } }))}>
           <span aria-hidden>⌥</span> Make contained code job
         </button>
       </div>

@@ -30,6 +30,7 @@ import { makeBrief, briefGoal, answerBriefQuestion, jobNameFrom, type HubBrief }
 import { planCheck, fixRequest } from './hubPlanCheck';
 import { liveProofOffer, liveProofConsent } from './hubProof';
 import { runRecheck, stopRecheck } from './hubRecheck';
+import { repairLimitOf } from './hubRepairLimit';
 import { approveBuild as approveBuildSheet, checkBaseForPlan, buildConsentNeeded, fixWithHubOffer, followBuild, newBuildRecord, openDraftPr as openBuildDraftPr, recordDiffSummary, recordRemoteReceipts, stageBuildCopy, ticketBrief, type SheetState } from './hubBuild';
 import { getTickets, linkTicketToJob } from './tickets';
 import { ensurePlanMap } from './hubPlanMap';
@@ -149,7 +150,7 @@ export function hubCommands(deps: HubEngineDeps) {
       /* The same state "Make contained code job" set by hand, on the repository; the copy (its commit) is staged below. */
       if (ticket) job.ticketIds = [ticket.id];
       job.codeJob = { mode: 'fix', source: { kind: 'root', rootId: repo.rootId }, staging: { startedAt: Date.now() } };
-      job.settings = { ...job.settings, output: 'job', maxRepairs: job.settings.maxRepairs || 2 };
+      job.settings = { ...job.settings, output: 'job', maxRepairs: repairLimitOf(job.settings) };
       job.build = { ...newBuildRecord(ticket ?? null, repo.rootId, name), ...(input.integrates ? { integrates: { ...input.integrates } } : {}) };
     }
     if (files?.accepted.length) job.attachments = files.accepted.map(f => recordOf(f, brief.filesFrom ?? 'box', job.createdAt));

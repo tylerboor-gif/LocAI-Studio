@@ -17,7 +17,7 @@ import { providerIdForSpeaker } from './providerNames';
 import { parseStructuredObject } from './hubStructuredProtocol';
 import { clearAttention, requestAttention } from './attention';
 import { fmtUsd } from './hubCost';
-import { repositoryCrew, diffReviewer } from './hubCiLane';
+import { repositoryCrew, independentChecks } from './hubCiLane';
 import { procedureIndexBlock } from './hubProcedures';
 import { fmtBytes } from './hubJobExtras';
 
@@ -238,12 +238,15 @@ export function pickCrew(inputs: CrewInputs): PickedCrew {
 export function crewLine(job: Pick<HubJob, 'roles'> & { build?: unknown; codeJob?: { lane?: string } }, opts: { repository?: boolean } = {}): string {
   const label = (r: HubRole) => SPEAKER_LABEL[r.provider] ?? r.provider;
   if (opts.repository || job.build) {
-    const roles = repositoryCrew(job.roles), lead = roles.find(r => r.kind === 'lead'), writers = roles.filter(r => r !== lead);
+    const roles = repositoryCrew(job.roles), lead = roles.find(r => r.kind === 'lead'), writers = roles.filter(r => r !== lead && r.canWrite);
     if (!roles.length) return 'No crew yet';
-    const writer = writers[0] ?? lead!, reviewer = diffReviewer(roles, writer.provider);
+    const writer = writers[0] ?? lead!;
     const who = writers.length ? [lead ? `${label(lead)} leads` : '', `${[...new Set(writers.map(label))].join(' and ')} builds`].filter(Boolean).join(', ') : `${label(writer)} plans and builds`;
     const checks = job.codeJob?.lane === 'remote-verified' ? 'the provider sandbox checks each change' : 'your CI Mac checks each change';
-    return `${who}; ${checks}${reviewer ? ` and ${label(reviewer)} reads the diff` : ', and no seat on another provider reads the diff yet'}`;
+    /* v6.8.8.4 Gate G (G4): said before anything is spent, per writing provider: who reads its diff, or that no one can. */
+    const pairs = independentChecks(roles), missing = pairs.filter(p => !p.reviewer), readers = [...new Set(pairs.flatMap(p => (p.reviewer ? [label(p.reviewer)] : [])))];
+    if (missing.length) return `${who}; ${checks}, and no seat on another provider ${missing.length === pairs.length ? 'reads the diff yet' : `can read ${[...new Set(missing.map(p => label(p.writer)))].join(' and ')}'s changes yet`}`;
+    return `${who}; ${checks} and ${readers.join(' and ')} ${readers.length > 1 ? 'read' : 'reads'} the diff`;
   }
   const lead = job.roles.find(r => r.kind === 'lead');
   const workers = job.roles.filter(r => r !== lead);
