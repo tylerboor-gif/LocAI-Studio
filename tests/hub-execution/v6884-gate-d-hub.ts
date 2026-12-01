@@ -70,7 +70,7 @@ proves({ claim: undefined as never, id: 'v6884.gate_d.a_repository_crew_is_the_l
   assert.equal(diffReviewer(roles.slice(1), 'gpt')!.id, 'checker', 'a read-only checker on another provider before any writer');
   assert.equal(diffReviewer([role('w1', 'gpt', 'gpt-6-sol'), role('w2', 'gemini', 'gemini-3.5-flash'), role('c', 'kimi', 'kimi-k2.6', { canWrite: false })], 'gpt')!.id, 'c', 'read-only beats a writer on another provider');
   assert.equal(diffReviewer([role('w1', 'gpt', 'gpt-6-sol'), role('w2', 'gemini', 'gemini-3.5-flash')], 'gpt')!.id, 'w2', 'else any seat on another provider');
-  assert.equal(diffReviewer(repositoryCrew(roles), 'gpt')!.id, 'lead', 'the Lead is the first read-only seat on another provider: it reads it');
+  assert.equal(diffReviewer(repositoryCrew(roles), 'gpt')!.id, 'checker', 'the seated read-only checker reads before the read-only Lead');
   assert.equal(diffReviewer(repositoryCrew(roles), 'anthropic')!.id, 'checker', 'the Lead wrote it: the read-only seat on another provider reads it (G4: the seated checker is kept)');
   assert.equal(diffReviewer([role('a', 'gpt', 'gpt-6-sol'), role('b', 'gpt', 'gpt-6-luna', { canWrite: false })], 'gpt'), undefined, 'every seat on the writer\'s provider: nobody');
   assert.equal(diffReviewer([role('a', 'gpt', 'gpt-6-sol'), role('local', 'ollama', 'llama', { resource: 'ollama' } as never)], 'gpt'), undefined, 'a local model is never the reader');

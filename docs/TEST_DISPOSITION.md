@@ -888,14 +888,14 @@ LocAI Voice now decides when a turn has closed; the page's `PROVISIONAL_SETTLE_C
 | File | Disposition | What changed |
 |---|---|---|
 | `tests/hub-execution/v6884-gate-g-hub.ts` | New | G3 (`ciReadFault`, `CI_READ_RETRIES`, `ciVerifyCodeChange`), G4 (`repositoryCrew`, `writerThatRan`, `independentChecks`, `crewLine`), G6 (`repairLimitOf`, `repairLimitLine`, `hubCommands.start`, the plan entry). |
-| `tests/hub-execution/v6884-gate-d-hub.ts` | Rewrite | `repositoryCrew` keeps the read-only checker Ty seated (it dropped it), so the crew is `lead, builder, checker`, and a Lead-written change is read by that seat. |
+| `tests/hub-execution/v6884-gate-d-hub.ts` | Rewrite | `repositoryCrew` keeps the read-only checker Ty seated (it dropped it), so the crew is `lead, builder, checker`; `diffReviewer` prefers a read-only seat that is not the Lead, so Gemini (not the Lead) reads GPT's diff and the crew sentence says "Gemini reads the diff". |
 | `tests/hub-execution/v6875-gate7.ts` | Rewrite | A ticket job's crew keeps the read-only checker (`lead, builder, checker`); it was dropped. |
-| `tests/mounted-ui/v6884-gate-d-box.tsx` | Rewrite | With "LocAI's code" on, the box seats the Lead, the writers and the read-only checker (three seats, estimate for three, Start hands over all three). |
+| `tests/mounted-ui/v6884-gate-d-box.tsx` | Rewrite | With "LocAI's code" on, the box seats the Lead, the writers and the read-only checker (three seats, estimate for three, Start hands over all three), and the sentence says Gemini reads the diff. |
 
 ## v6.8.8.4 Gate H (rule 19): Export defaults to JSON, the sandbox stage stops on a failed typecheck
 
 | File | Disposition | What changed |
 |---|---|---|
-| `tests/mounted-ui/v684-r1-settings.tsx` | Rewrite | A conversation row's Export downloads JSON (it downloaded Markdown). |
+| `tests/mounted-ui/v684-r1-settings.tsx` | Rewrite | A conversation row's Export downloads JSON (it downloaded Markdown) and the Export menu lists JSON first (`ExportButton` now keeps the caller's `formats` order). |
 | `tests/mounted-ui/v684-tai-stage.tsx` | Rewrite | The row's Export pill comment names JSON. |
 | `scripts/probe/gate-m.test.mjs` | Keep, extended | H3: a failed `stopsStageOnFail` step makes every later step `not-run` / `STAGE_STOPPED` with `detail.after`; a pass, an unmarked failure and `false` do not; the shipped list marks only `ci-typecheck`. |
