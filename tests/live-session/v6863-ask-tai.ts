@@ -110,8 +110,10 @@ try {
     await ask(shortcut, { text: 'one time only', requestId: 'zzz98765-xyz' }); assert.equal(submits, before + 2);
   });
 
+  // Relative to the run date (a fixed date expired on 2026-12-02): "Month D, YYYY" in local time, N days ahead, so 3 PM is always in the future.
+  const futureDay = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.toLocaleString('en-US', { month: 'long' })} ${d.getDate()}, ${d.getFullYear()}`; };
   await provesAsync({ claim: 'v6863.f_ask_tai', id: 'v6863.f.approval_is_pending_never_auto_approved_then_answered_on_the_page', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'ask → calendarIntent → dispatcher remote approval (turnId, anyDevice) → GET/POST /remote/api/approvals on the page device' }, async () => {
-    const r = await ask(shortcut, { text: 'Add Dentist to my calendar on December 2, 2026 at 3 PM for 30 minutes' });
+    const r = await ask(shortcut, { text: `Add Dentist to my calendar on ${futureDay(30)} at 3 PM for 30 minutes` });
     // Ty's 11-22 ruling (v6.8.8 decision 6): what she shows or says reads TIA.
     assert.equal(r.json.status, 'waiting-approval'); assert.match(r.json.reply, /^Waiting for your approval in TIA: Add a calendar event/); assert.match(r.json.approval.summary, /Dentist/);
     assert.equal(writes.length, 0, 'nothing written by asking');
@@ -125,7 +127,7 @@ try {
     const rec = phase2.filter(p => p.capability.id === 'sense.calendar.create').at(-1)!;
     assert.equal(rec.request.origin, 'remote:Ask TAI shortcut'); assert.equal(rec.approval?.by, 'owner on Ty iPhone', 'approved on the page device, recorded as such');
     // A declined one writes nothing.
-    const r2 = await ask(shortcut, { text: 'Add Dentist to my calendar on December 3, 2026 at 3 PM' });
+    const r2 = await ask(shortcut, { text: `Add Dentist to my calendar on ${futureDay(31)} at 3 PM` });
     const l2 = (await remote('/remote/api/approvals', { token: page })).json.approvals; await remote('/remote/api/approve', { token: page, body: { id: l2[0].id, approved: false } });
     assert.match((await remote(`/remote/api/turn?id=${r2.json.link.split('#turn=')[1]}&wait=10000`, { token: page })).json.reply, /didn’t add/); assert.equal(writes.length, 1);
   });

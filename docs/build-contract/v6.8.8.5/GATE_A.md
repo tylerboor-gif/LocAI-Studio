@@ -185,6 +185,8 @@ Do not rebuild. These are first seen on Ty's Mac in the steps above:
 
 Run `<RUN>` on `<TIP>`.
 
+The first Gate A push, `b1d5fc86`, ran as 46914450356 (17m54s; quick lane 666 s, 566 files, 10 deferred): every check passed (ci-preflight 628 tests; ci-model-integration 4 of 4 files; ci-native-bargein 149 scenarios, ambient 44, voice-input 26, shortcuts 22: the four native simulations' first run as named checks) but one quick-lane file, `tests/live-session/v6863-ask-tai.ts`. Its fixture asked for a calendar event "on December 2, 2026 at 3 PM"; on 12-02 after 15:00 that time had passed, and TIA answered "has already passed" instead of asking for approval. It fails the same way at `bad3468c`. The dates are now 30 and 31 days after the run date. `tests/mounted-ui/v6821-roundtable-conversation.tsx` failed beside other lane processes and passed alone (FLAKY), as before.
+
 Before the push (rule 20): `npx tsc -b` clean; `node scripts/preflight.mjs` PREFLIGHT_METADATA_PASS; the quick lane's own list since the last green commit (`scripts/quick-lane.mjs --base d9bd3369 --no-budget`, 565 files) passed but for three files that fail in this Linux container at `d9bd3369` too, which was green on the VM (run 46903751670): `tests/live-session/v6881-shape-math.ts` (no Swift toolchain here), `tests/live-session/v6863-ask-tai.ts` (fails here at `d9bd3369` as well), `tests/mounted-ui/gallery-radial-preview.tsx` (a commit this checkout's history does not hold). A fourth, `tests/hub-execution/v6875-gate9.ts`, pinned the attachment wording "read its text as …"; the wording was kept and it passes.
 
 ## Questions for Ty
