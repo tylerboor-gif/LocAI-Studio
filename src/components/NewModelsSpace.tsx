@@ -33,6 +33,8 @@ const FACT_FIELDS: ReadonlyArray<{ value: PacketField; label: string }> = [
   { value: 'limits.context', label: 'Context window (tokens)' },
   { value: 'limits.maxOutput', label: 'Longest reply (tokens)' },
   { value: 'reasoning.effortLevels', label: 'Thinking levels' },
+  /* v6.8.8.5 Gate L (L6): every fact the card shows can be added here, tools included (a yes-or-no fact). */
+  { value: 'tools.functionCalling', label: 'Tools (can it call tools? yes or no)' },
 ];
 const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 

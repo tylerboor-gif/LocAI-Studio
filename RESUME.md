@@ -1,21 +1,10 @@
-# v6.8.8.5 "Intake": session 1 done (Gate 0, Gate A); stop for Checkpoint 1 (NOT RELEASED)
+# v6.8.8.5 "Intake": session 1B done (Gate L); stop for Checkpoint 1 again (NOT RELEASED)
 
 ## Ty's steps
 
-Detail, costs and times: [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md). No private-cloud calls. Paid: the two jobs only, $2 each. Never type a SHA. If a step fails, stop and send the export.
+Detail and costs: [GATE_L](docs/build-contract/v6.8.8.5/GATE_L.md); kickoff: [SESSION_1B](docs/build-contract/v6.8.8.5/SESSION_1B.md). If a step fails, stop and send the export (step 3). No private-cloud calls. Never type a SHA. Do not close or reuse jobs `job_mx6cgjnh_e2i8` and `job_mx6e5hh4_xgr2`; leave them as they are. Paid: the one Neon job, expected up to about $5.20 (from the L7 rehearsal). The rehearsal's job cost $5.17 (every seat reading every file its task names, whole), over $2, so pick $10 (at $5 the rehearsal stopped at task 4, before the draft).
 
-0. Start the CI VM (runner `locai-sandbox`). Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop, then:
-
-```bash
-npm install
-```
-
-```bash
-npm run dev
-```
-
-1. The typo job from the Hub's one box: "LocAI's code" on; "Fix a typo in a code comment in src/utils/hubCost.ts"; Start ("Not ready to start: ..." means change the seat it names); the plan; Go opens the sheet (dialog 1); limit $2; reload during the CI wait and continue; the draft (dialog 2). Close the pull request and delete its branch on GitHub. At most $2.
-2. Only if step 1 reached the draft: Hub > Squad > New models > Gemini 4 Neon > "Integrate with the Hub" > Start ($2; $6 if run again). Merge its pull request into this branch (not `main`). Pull, then:
+0. Start the CI VM (runner `locai-sandbox`). Pull `claude/trusting-bardeen-2ywdhk` in GitHub Desktop, then ($0):
 
 ```bash
 npm install
@@ -25,19 +14,18 @@ npm install
 npm run dev
 ```
 
-Send one message to Neon in Interact, then:
+1. Hub > Squad > New models > gemini-4-neon. If the card asks for tools: in "Add what you found" choose "Tools (can it call tools? yes or no)", value "yes", where "vercel.com/ai-gateway/models/google/gemini-4-neon". "Integrate with the Hub"; Start. Read the plan and the limits shown (Mission Control > the job > Settings > Limits, and on the sheet). Go; on the sheet set the spend limit to $10 (at $5 the rehearsal stopped at task 4, before the draft); "Approve and Go". Reload the page once during the CI wait. Approve the draft dialog. Expected cost up to about $5.20.
+2. Send the planner the pull request link before merging anything. $0.
+3. Export the job's diagnostics, pass or fail: Hub > the job > Export diagnostics > Export safe diagnostics. $0.
 
-```bash
-npm run probe -- --stage hub-build --sha $(git rev-parse HEAD)
-```
-
-3. For each job, pass or fail: Hub > the job > Export diagnostics > Export safe diagnostics.
-4. Note any lag or stutter while a job runs with the VM on.
+New to look for: limits shown before Go and changeable; a task that reaches its tool calls continues in a new turn; "Needs you" says "stopped for you" with buttons when a limit you set is reached, "question waiting" only for a real question; planning shows Cancel at once; a no-change job offers "Close · nothing to change" and no draft; the sheet's spend limit is a real stop, and Mission Control's Spending row says the same.
 
 ## Status
 
 - Gate 0 green: run 46903751670 on d9bd3369. Quick lane 61 s. Preflight 625 tests. [GATE_0](docs/build-contract/v6.8.8.5/GATE_0.md).
 - Gate A: run 46918862246 (green, 16m48s: 15:47:20Z to 16:04:08Z) on `271955e3`. [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md). Built on Linux with tests; nothing verified on Ty's Mac.
+- Gate L: built, CI pending ({{CI_RUN}}). [GATE_L](docs/build-contract/v6.8.8.5/GATE_L.md).
+- Checkpoint 1 result (12-02): job 1 worked and found no typo ($0.07); job 2 stopped at the 12-round limit ($0.18). Gate L is the fix.
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
 - The four native simulations ran as named checks on run 46914450356 (`b1d5fc86`, which changed `scripts/tai-native/`: bargein 149 scenarios, ambient 44, voice-input 26, shortcuts 22, all passed) and also ran and passed with the same counts on 46918862246 (they compare against the branch's last green run, `d9bd3369`, the same base as the quick lane; `b1d5fc86` was red, so that span still holds the `scripts/tai-native/` change).
 
@@ -47,11 +35,13 @@ Session 2 is written by the planner after Checkpoint 1: several models in one jo
 
 ## Questions for Ty
 
-Each has the builder's default. Detail in [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md).
+Each has the builder's default. Detail in [GATE_L](docs/build-contract/v6.8.8.5/GATE_L.md).
 
-- Q1. Keep the per-request Keychain read of the publisher token (seconds each), or hold it in memory for one action? Default: keep as is.
+- Q1. Keep the per-request Keychain read of the publisher token, or hold it in memory for one action? Default: keep as is.
 - Q2. A checker FAIL or BLOCKED still opens a draft marked "Offered as a draft, not ready". Keep, or no draft? Default: keep.
 - Q3. Trim the Lead's web-page material on repository jobs in session 2? Default: yes.
+- Q4. Keep 16 tool calls a turn and 4 turns a task, or change them after Checkpoint 1's export? Default: keep, and re-size from the export.
+- Q5. Seat wallets now follow the job's spend limit set before Go. Keep a separate per-seat amount? Default: follow.
 
 ## Carried
 

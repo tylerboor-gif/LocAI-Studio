@@ -97,9 +97,11 @@ const count = (v: number) => v.toLocaleString('en-US');
 const by = (p: Provider | 'gpt', date?: string | number) => { const d = shortDate(date); return d ? `${sourceName(p)}, ${d}` : sourceName(p); };
 
 // ── The facts ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type EssentialId = 'id' | 'price' | 'context' | 'output' | 'thinking';
-export interface IntakeFact { id: EssentialId | 'tools'; label: string; known: boolean; /** "$1 in, $5 out · OpenAI, 12 Nov" when known. */ detail?: string }
-export const ESSENTIALS: readonly EssentialId[] = ['id', 'price', 'context', 'output', 'thinking'];
+/* v6.8.8.5 Gate L (L6) [T]: "tools are not optional, they are used on every surface the model is offered." Tools are an
+   essential fact: a model is not ready without it, and the integration brief carries it like the others. */
+export type EssentialId = 'id' | 'price' | 'context' | 'output' | 'thinking' | 'tools';
+export interface IntakeFact { id: EssentialId; label: string; known: boolean; /** "$1 in, $5 out · OpenAI, 12 Nov" when known. */ detail?: string }
+export const ESSENTIALS: readonly EssentialId[] = ['id', 'price', 'context', 'output', 'thinking', 'tools'];
 
 /* v6.8.8 close (F6). Cause: a fact TIA kept was shown here whatever it was, so a page heading read as "Tools: known (6.2 Sol
    vs 6.1 Sol, same prompt…)". A fact TIA read counts only when its value fits its field (modelDiscovery.fitsPacketField);

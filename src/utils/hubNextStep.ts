@@ -14,6 +14,7 @@
 // Availability still comes from jobActions (hubJobActions.ts) and the repair rules (hubRepair.ts); nothing here decides
 // what is allowed, it only reads it.
 
+import { spendLine, limitsSummary } from './hubJobLimits';
 import { crewLine } from './hubBrief';
 import type { HubJob, HubTask } from './hub';
 import { taskDeliveryState, jobArtifactRecords } from './hub';
@@ -25,7 +26,7 @@ import { waitingOnOwner } from './hubThread';
 import { repairRootId, repairCeiling } from './hubRepair';
 import { isCodeChangeProducer, reviewPolicyOf } from './hubLifecycle';
 import { fmtUsd } from './hubCost';
-import { CI_NO_CHANGE } from './hubCiLane';
+import { CI_NO_CHANGE, noChangeTask } from './hubCiLane';
 import { COPY_WRITE_TOOLS } from './hubJobWorkspace';
 import { jobSpendTruth, spendTruthLabel } from './hubSpendTruth';
 import { spendingAuthority } from './fullSendAuthority';
@@ -47,6 +48,8 @@ export interface VerificationDecision {
   artifactId?: string;
   /** v6.8.7.5 Gate 6a — present when a check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). */
   recheck?: RecheckOffer;
+  /** v6.8.8.5 Gate L (L5) — the writer made no change: closing as "nothing to change" is the first choice, at no cost. */
+  noChange?: boolean;
 }
 
 /** The task waiting for your decision because its checks failed or could not run, if any. */
@@ -88,6 +91,7 @@ export function verificationDecision(job: HubJob, opts: { busy?: boolean } = {})
       : opts.busy ? { enabled: false, reason: 'The job is still working.' } : { enabled: true },
     artifactId: t.producedArtifactIds?.[0] ?? t.verifiedArtifactIds?.[0],
     ...(recheck ? { recheck } : {}),
+    ...(noChange ? { noChange: true } : {}),
   };
 }
 
@@ -106,6 +110,8 @@ const PRIMARY_NEXT: Partial<Record<PrimaryAction['kind'], { kind: NextKind; need
   plan: { kind: 'plan' }, 'plan-again': { kind: 'plan' },
   go: { kind: 'go', need: 'plan' }, run: { kind: 'go' },
   decide: { kind: 'decide', need: 'decision' },
+  /* v6.8.8.5 Gate L (L4): a stop is a decision of yours; its pill is the stop's. */
+  'resolve-stop': { kind: 'decide', need: 'stop' },
   'review-task': { kind: 'review', need: 'result' }, 'review-result': { kind: 'review', need: 'result' },
   'accept-task': { kind: 'accept', need: 'result' }, 'accept-result': { kind: 'accept', need: 'result' },
   'open-result': { kind: 'open-artifact' },
@@ -120,7 +126,8 @@ export function nextStep(job: HubJob, primary: PrimaryAction | null): NextStep |
   if (q) return { kind: 'answer', target: 'answer', questionId: q.id, need: 'question' };
   if (!primary || !primary.enabled) return null;
   const m = PRIMARY_NEXT[primary.kind];
-  return m ? { kind: m.kind, target: 'primary', ...(m.need ? { need: m.need } : {}) } : null;
+  const need = m?.need === 'decision' && noChangeTask(job) ? 'no-change' as const : m?.need;
+  return m ? { kind: m.kind, target: 'primary', ...(need ? { need } : {}) } : null;
 }
 
 // ── The reply box ────────────────────────────────────────────────────────────
@@ -175,7 +182,7 @@ export interface JobPanelRows {
   crewLine: string;
   checks: { passed: number; total: number; label: string };
   money: { label: string; settled: string; limit: string };
-  settings: { runs: string; spending: string; crew: string };
+  settings: { runs: string; spending: string; limits: string; crew: string };
   files: Array<{ id: string; title: string; revision: number }>;
 }
 
@@ -225,7 +232,9 @@ export function jobPanel(job: HubJob, midTurn: readonly string[]): JobPanelRows 
     money: { settled, limit, label: limitUsd > 0 ? `${settled} of ${limit}` : `${settled} · no limit` },
     settings: {
       runs: `${parallel === 1 ? 'One at a time' : `${parallel} at once`} · ${REVIEW_WORDS[reviewPolicyOf(job.settings)]}`,
-      spending: `${authority.knownCeilingMode === 'hard' ? 'Hard stop' : 'Advisory'} · ${limitUsd > 0 ? `target ${fmtUsd(limitUsd)}` : 'no target'}`,
+      /* v6.8.8.5 Gate L (L1): the same true sentence as the sheet's spend limit (hubJobLimits.spendLine). */
+      spending: spendLine(job),
+      limits: limitsSummary(job),
       crew: `${plural(job.roles.length, 'member')} · ${policy === 'ask' ? 'asks you if a worker stops' : policy === 'resume-same' ? 'resumes the same worker' : 'cost-aware failover'}`,
     },
     files: jobArtifactRecords(job).map(r => ({ id: r.id, title: r.title, revision: r.revision })),

@@ -78,7 +78,15 @@ export interface TaskEstimateInput {
   thinkFactor?: number;
   /** Semantic audio duration for this task only. Encoded bytes are irrelevant. */
   audioInputSeconds?: number;
+  /** v6.8.8.5 Gate L — a tool-reading task's whole input across its rounds and turns (hubJobLimits taskInputChars): every
+   *  round re-sends the turn so far. When given it replaces the rounds model's input, and `requests` / `turns` its output. */
+  inputChars?: number;
+  requests?: number;
+  turns?: number;
 }
+
+/** Output of a tool-reading task: a full reply a turn, a short one a tool round (measured: 45 to 900 tokens, mostly thinking). */
+const toolTaskOutputTokens = (t: TaskEstimateInput, think: number) => Math.round((1500 * (t.turns ?? 1) + 400 * Math.max(0, (t.requests ?? 0) - (t.turns ?? 1))) * think);
 
 /**
  * v6.6.6.8 EST-02 — the TYPED task estimate. Priority: exact published rate →
@@ -116,7 +124,10 @@ export function estimateTaskTyped(t: TaskEstimateInput & { empirical?: Empirical
   }
   const snap: RateSnapshot = { input: rate[0], output: rate[1], source: assumed ? `registry (${reg?.sourceTable ?? 'exact'})` : 'canonical exact rate' };
   const rounds = Math.max(1, t.rounds ?? 2);
-  const usage = { textInputTokens: tokensOf((t.promptChars + t.fileChars) * rounds + (rounds - 1) * 2000), outputTokens: Math.round(1500 * rounds * (t.thinkFactor ?? reasoningFactor(t.provider, t.model))) };
+  const think = t.thinkFactor ?? reasoningFactor(t.provider, t.model);
+  const usage = t.inputChars != null
+    ? { textInputTokens: tokensOf(t.inputChars + t.fileChars), outputTokens: toolTaskOutputTokens(t, think) }
+    : { textInputTokens: tokensOf((t.promptChars + t.fileChars) * rounds + (rounds - 1) * 2000), outputTokens: Math.round(1500 * rounds * think) };
   const textOnly = estimateUsageTurnAt(rate, t.provider, t.model, { textInputTokens: usage.textInputTokens, textOutputTokens: usage.outputTokens });
   const provenance = ['exact published rate', 'known request quantities (prompt, files, output ceiling)'];
   const empirical = t.empirical && t.empirical.samples >= MIN_EMPIRICAL_SAMPLES ? t.empirical : undefined;

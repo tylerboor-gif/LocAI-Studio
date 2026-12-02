@@ -1,4 +1,6 @@
-import { openHubTurn, askOwnerOffer, DEFAULT_MAX_TOOL_ROUNDS } from './hubThread';
+import { openHubTurn, askOwnerOffer } from './hubThread';
+import { noChangeTask } from './hubCiLane';
+import { jobLimits, ENGINE_ROUND_MARGIN, TurnBudget, judgeTurn, carryText, storedCarry, turnEndOf, turnEndWords, TaskTurnsSpentError, setLimit, seatBudgetText, plannerLimitsText, taskFit, taskToolPlan, taskInputChars, type TurnCarry } from './hubJobLimits';
 import { briefPromptBlock, mayAskQuestions, readLeadQuestions, recordLeadQuestions, readBriefCoverage, briefLines } from './hubBrief';
 import { leadSheet, checkWriterSheet, hostSheet, readHostAbilities, manifestTextForAbilities, usesHost } from './hubCapabilitySheet';
 import { planCheckBlockers } from './hubPlanCheck';
@@ -204,6 +206,10 @@ export interface PendingMemoryApproval {
 export interface HubTask {
   /** v6.8.8.5 Gate A (A4): each writer turn of a code job, as it ran (hubJobWorkspace.ts WriterTurnRecord); newest last. */
   writerTurns?: import('./hubJobWorkspace').WriterTurnRecord[];
+  /** v6.8.8.5 Gate L (L3): what this task's earlier turns kept (notes, calls, results), so a new turn continues from it. */
+  turnCarry?: import('./hubJobLimits').TurnCarry;
+  /** v6.8.8.5 Gate L: the turn this task is on (1-based), against the job's turns per task. */
+  turnsUsed?: number;
   outputRequirement?:OutputRequirement;
   holdpoint?: {kind:'recovering'|'waiting-authority'|'waiting-owner'|'waiting-provider-setup'|'waiting-spend'|'paused-safely'|'blocked-product-defect';reason:string;at:number};
   executionError?: ExecutionErrorEvidence;
@@ -455,8 +461,10 @@ export function effectiveFailover(settings: Pick<JobSettings, 'buildCrew' | 'fai
 }
 
 export interface JobSettings {
-  /** v6.8.7.5 Gate 1 — tool rounds per worker turn (default 12). Set explicitly so no transport's own default decides; not an owner-facing limit. */
+  /** Retired in v6.8.8.5 Gate L: tool calls per turn are the owner's limit, in `limits` (hubJobLimits.ts). Ignored. */
   maxToolRounds?: number;
+  /** v6.8.8.5 Gate L — the owner's limits for this job (tool calls per turn, turns per task, CI wait). Read only through hubJobLimits.jobLimits. */
+  limits?: import('./hubJobLimits').JobLimitSettings;
   /** v6.8.7.5 Gate 1 — nobody is watching this job (TAI started it, or the owner chose "don't wait for me"): ask_owner gives up after `askOwnerWaitMinutes` (default 10). */
   ownerAway?: boolean;
   askOwnerWaitMinutes?: number;
@@ -1906,10 +1914,15 @@ export function jobEstimateDetail(job: HubJob): JobEstimateDetail {
     if (!role?.model || role.resource === 'ollama') continue;
     const named = files.filter(f => t.detail.includes(f.name) || t.title.includes(f.name));
     const fileChars = Math.min(40_000, named.length ? named.reduce((s, f) => s + f.bytes, 0) : Math.max(0, ...files.map(f => f.bytes)));
+    const promptChars = 1500 + job.goal.length + t.detail.length + t.dependsOn.length * 3000;
+    /* v6.8.8.5 Gate L (L3) — a repository job's task reads the copy with tool calls, and every round re-sends the turn so
+       far: the estimate counts the calls the task needs and the transcript re-sent on each, turn by turn (hubJobLimits). */
+    const toolTurns = job.codeJob ? taskInputChars({ promptChars: promptChars + 6_000, calls: taskToolPlan(t, role.canWrite).calls, perTurn: jobLimits(job).toolCallsPerTurn }) : undefined;
     const e = estimateTaskTyped({
       provider: role.provider, model: role.model,
-      promptChars: 1500 + job.goal.length + t.detail.length + t.dependsOn.length * 3000,
+      promptChars,
       fileChars, rounds: role.canWrite ? 3 : 2, thinkFactor: reasoningFactor(role.provider, role.model),
+      ...(toolTurns ? { inputChars: toolTurns.inputChars, requests: toolTurns.requests, turns: toolTurns.turns } : {}),
       audioInputSeconds: t.requiresAudio && job.settings.audioSource ? Math.max(0, job.settings.audioSource.endSeconds - job.settings.audioSource.startSeconds) : undefined,
       empirical: observedTaskCostRange(role.provider, role.model, {taskClass:role.kind,operation:isRepairHelper(t)?'artifact-repair':'worker'}),
     });
@@ -2116,6 +2129,7 @@ function releaseController(id:string,entry:JobController):void{
 }
 export function stopJob(id: string): void {
   const entry = controllers.get(id);
+  if (!entry && planRequests.delete(id)) { logJob(id, { kind: 'stop', text: 'Planning cancelled by you before the Lead started. Nothing was spent.' }); return; }
   entry?.ctrl.abort();
   // Keep durable ownership until the old worker unwinds; Stop cannot open a
   // second scheduler while late file/response callbacks are still arriving.
@@ -2132,7 +2146,13 @@ export function stopJob(id: string): void {
 /** True only while APPROVED WORKER EXECUTION is in flight. */
 export function isJobRunning(id: string): boolean { return controllers.get(id)?.kind === 'execution'; }
 /** True while the Lead is planning. */
-export function isJobPlanning(id: string): boolean { return controllers.get(id)?.kind === 'planning'; }
+export function isJobPlanning(id: string): boolean { return controllers.get(id)?.kind === 'planning' || planRequests.has(id); }
+/* v6.8.8.5 Gate L (L4) — planning is under way from the press, not from the moment the Lead's turn opens: a repository job
+   stages its copy and reads its map first. Without this the board showed the old "Plan · $x" button in between. */
+const planRequests = new Set<string>();
+export function requestPlanning(id: string): void { planRequests.add(id); patchJob(id, j => ({ name: j.name })); }
+/** The press's planning will not happen (staging or the base check refused, and said why). */
+export function dropPlanRequest(id: string): void { if (planRequests.delete(id)) patchJob(id, j => ({ name: j.name })); }
 /** Any provider activity (planning or execution). */
 export function isJobBusy(id: string): boolean { return controllers.has(id); }
 
@@ -2465,6 +2485,11 @@ export function planApprovalBlockers(job: HubJob): PlanApprovalBlocker[] {
   }
   /* v6.8.7.5 Gate 4 — the plan check's own lines (brief coverage, files written at the same time). */
   blockers.push(...planCheckBlockers(job));
+  /* v6.8.8.5 Gate L (L2) — a task that cannot fit the job's limits is caught before approval, with the reason. */
+  for (const task of job.tasks.filter(t => t.status !== 'done')) {
+    const fit = taskFit(job, task, !!job.roles.find(r => r.id === task.roleId)?.canWrite);
+    if (!fit.fits) blockers.push({ id: `limits:${task.id}`, kind: 'plan-check', message: fit.reason!, taskId: task.id, roleId: task.roleId, resolver: 'plan-check', resolverLabel: 'Split the task, or raise Turns per task', ownerResolvable: true });
+  }
   return blockers;
 }
 
@@ -2654,7 +2679,7 @@ export function reopenStoppedJob(jobId: string): { ok: boolean; reason?: string 
 
 /** These owner actions approve only their spend dimension. Do not snapshot
  * current tools/network here: that would bless unrelated unapproved edits. */
-function approvedSpendChange(job:HubJob,change:{allowUnknownSpend?:boolean;jobCeilingUsd?:number}):HubJob['authorityEnvelope'] {
+function approvedSpendChange(job:HubJob,change:{allowUnknownSpend?:boolean;jobCeilingUsd?:number;spendPosture?:JobSettings['spendPosture']}):HubJob['authorityEnvelope'] {
  const envelope=job.authorityEnvelope;if(!envelope)return undefined;
  let fingerprint=envelope.executionFingerprint;
  if(fingerprint){try{const recorded=JSON.parse(fingerprint);if(!recorded||typeof recorded!=='object'||Array.isArray(recorded))return envelope;fingerprint=JSON.stringify({...recorded,...change});}catch{return envelope;}}
@@ -2688,6 +2713,88 @@ export function updateJobUnknownSpend(jobId:string,allow:boolean):boolean {
  patchJob(jobId,j=>({settings:{...j.settings,allowUnknownSpend:allow},authorityEnvelope:approvedSpendChange(j,{allowUnknownSpend:allow}),tasks:j.tasks.map(t=>allow&&t.blockerClass==='spend-policy'&&t.spendPolicy?.kind==='unknown-pricing'?{...t,status:'todo' as const,blockerClass:undefined,blockedReason:undefined,spendPolicy:undefined,note:'Owner approved Unknown spend; known ceilings remain enforced.'}:t)}));
  logJob(jobId,{kind:'info',text:`Owner ${allow?'approved':'revoked'} Unknown spend authority. Known spend ceilings and execution approval remain separate.`});
  return true;
+}
+
+/** v6.8.8.5 Gate L (L5) — a repository job whose writer made no change closes as "nothing to change": no model call, no
+ *  push, nothing spent. The writer's last message stays on the record; the tasks after it did not run and are marked so. */
+export function closeAsNothingToChange(jobId: string): { ok: boolean; reason?: string } {
+  const job = jobs.find(j => j.id === jobId);
+  if (!job) return { ok: false, reason: 'That job no longer exists.' };
+  const t = noChangeTask(job);
+  if (!t) return { ok: false, reason: 'Only a job whose writer made no change can be closed as nothing to change.' };
+  if (isJobBusy(jobId)) return { ok: false, reason: 'The job is still working.' };
+  const at = Date.now();
+  patchJob(jobId, j => ({
+    tasks: j.tasks.map(x => x.id === t.id ? { ...x, status: 'done', finalOutcome: 'abandoned', activity: undefined, note: 'Closed by you: nothing to change.', finishedAt: at }
+      : x.status === 'todo' || x.status === 'review' ? { ...x, status: 'done', finalOutcome: 'abandoned', activity: undefined, note: 'Not run: the job closed with nothing to change.', finishedAt: at } : x),
+    status: 'done', finishedAt: at, finalReview: undefined, summary: j.summary ?? 'Nothing to change: the writer read the code and made no change. Nothing was pushed.',
+  }));
+  emitHubEvent(jobId, 'scheduler.complete', { reason: 'closed by the owner: nothing to change' });
+  logJob(jobId, { kind: 'info', text: 'Closed as nothing to change. No model was called and nothing was pushed; the writer\'s last message stays on the record.' });
+  settleTaskAttention();
+  return { ok: true };
+}
+
+/** v6.8.8.5 Gate L (L2) — change one of the owner's limits (hubJobLimits), the one way the sheet and Settings do it.
+ *  Like the spend ceiling, a limit change keeps the approved plan: it bounds the run, it does not change the work. */
+export function updateJobLimit(jobId: string, key: import('./hubJobLimits').OwnerLimitKey, value: number): { ok: boolean; error?: string } {
+  const job = jobs.find(j => j.id === jobId);
+  if (!job) return { ok: false, error: 'Job not found.' };
+  let patch: Partial<JobSettings>;
+  try { patch = setLimit(job.settings, key, value); } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+  if (key === 'jobCeilingUsd') { const r = updateJobSpendCeiling(jobId, value); if (!r.ok) return { ok: false, error: r.error }; }
+  /* The sheet's limit is a hard stop (setLimit writes the posture with it); the approval's record moves with the owner's own
+     change, as it does for the amount, so a raise in place does not read as changed authority. */
+  patchJob(jobId, j => ({ settings: { ...j.settings, ...patch }, ...('spendPosture' in patch ? { authorityEnvelope: approvedSpendChange(j, { spendPosture: patch.spendPosture }) } : {}) }));
+  /* A seat's wallet is the owner's limit too. The spend limit set before Go carries every wallet with it (a wallet below the
+     job's own limit would stop the job early, unseen); after Go a wallet only rises with it. Bound into the approval as the
+     spend ceiling is (approvedSeatChange), so a change in place does not read as drift. */
+  if (key === 'seatUsd' || key === 'jobCeilingUsd') {
+    const seat = (r: HubRole) => key === 'seatUsd' ? value : !job.consentAt ? value : Math.max(r.ceilingUsd, value);
+    patchJob(jobId, j => {
+      const roles = j.roles.map(r => r.ceilingUsd === seat(r) ? r : { ...r, ceilingUsd: seat(r) });
+      /* The wallets are part of the approved plan's fingerprint. An approval of the plan as it stood moves with the owner's
+         own change of a wallet, as the execution record does (approvedSeatChange); any other change still reads as drift. */
+      const rebased = j.approvedPlanFingerprint && j.approvedPlanFingerprint === planFingerprint(j) ? { approvedPlanFingerprint: planFingerprint({ ...j, roles }) } : {};
+      return { roles, authorityEnvelope: approvedSeatChange({ ...j, roles }), ...rebased };
+    });
+    clearSpendBlocks(jobId);
+  }
+  refreshEstimate(jobId);
+  return { ok: true };
+}
+
+/** v6.8.8.5 Gate L — the approval's record of the crew's wallets, moved with an owner's change in place (as approvedSpendChange does for the job's). */
+function approvedSeatChange(job: HubJob): HubJob['authorityEnvelope'] {
+  const envelope = job.authorityEnvelope; if (!envelope) return undefined;
+  const wallet = new Map(job.roles.map(r => [r.id, r.ceilingUsd]));
+  let fingerprint = envelope.executionFingerprint;
+  if (fingerprint) { try { const rec = JSON.parse(fingerprint); if (rec && Array.isArray(rec.crew)) fingerprint = JSON.stringify({ ...rec, crew: rec.crew.map((c: { id: string; ceilingUsd?: number }) => wallet.has(c.id) ? { ...c, ceilingUsd: wallet.get(c.id) } : c) }); } catch { return envelope; } }
+  const crew = (envelope as { crew?: Array<{ id: string; ceilingUsd?: number }> }).crew;
+  return { ...envelope, executionFingerprint: fingerprint, ...(Array.isArray(crew) ? { crew: crew.map(c => wallet.has(c.id) ? { ...c, ceilingUsd: wallet.get(c.id) } : c) } : {}) } as HubJob['authorityEnvelope'];
+}
+
+/** A task blocked before a request by a wallet that has since been raised returns to the queue (its turn's work is on turnCarry). */
+function clearSpendBlocks(jobId: string): void {
+  const job = jobs.find(j => j.id === jobId); if (!job) return;
+  const roomFor = (t: HubTask) => {
+    const p = t.spendPolicy; if (!p || p.kind !== 'ceiling-exceeded') return false;
+    const role = job.roles.find(r => p.budgetId === `hub:${job.id}:role:${r.id}`);
+    if (role) return role.ceilingUsd - (job.spendByRole[role.id] ?? 0) >= (p.estimatedUsd ?? Number.POSITIVE_INFINITY);
+    return false;
+  };
+  const cleared = job.tasks.filter(t => t.status === 'blocked' && t.blockerClass === 'spend-policy' && roomFor(t)).map(t => t.id);
+  if (!cleared.length) return;
+  patchJob(jobId, j => ({ tasks: j.tasks.map(t => cleared.includes(t.id) ? { ...t, status: 'todo' as const, blockerClass: undefined, blockedReason: undefined, spendPolicy: undefined, finalOutcome: undefined, finishedAt: undefined, note: 'Seat wallet raised; continues from what it kept.' } : t) }));
+  clearAttention('hub', 'blocked');
+}
+
+/** v6.8.8.5 Gate L (L4) — a held task continues: its stop is cleared; its kept notes (turnCarry) stay, so it does not restart. */
+export function releaseOwnerStop(jobId: string, taskId: string): boolean {
+  const t = jobs.find(j => j.id === jobId)?.tasks.find(x => x.id === taskId);
+  if (!t || t.status !== 'todo' || !t.holdpoint) return false;
+  patchJob(jobId, j => ({ tasks: j.tasks.map(x => x.id === taskId ? { ...x, holdpoint: undefined, note: undefined, recoveryNotBefore: undefined } : x) }));
+  return true;
 }
 
 export function updateJobSpendCeiling(jobId: string, ceilingUsd: number): { ok: boolean; clearedTaskIds: string[]; error?: string } {
@@ -3252,8 +3359,10 @@ const LIVE_KEEP = 12_000;
 /** v6.8.7.5 Gate 1 — the store hubThread.ts and hubCommands.ts act through. */
 export const hubThreadStore: import('./hubThread').ThreadStore = { get: id => jobs.find(j => j.id === id), all: () => jobs, patch: (id, fn) => patchJob(id, fn) };
 type HubTurnOptions = {sourceBlind?:boolean;/** v6.8.7.5 Gate 7 corrective 3: send no tool schemas at all (file tools, ask_owner, hosted tools). */noTools?:boolean;maxOutputTokens?:number;extraBudget?:import('./inferenceBroker').BudgetRef;economicTask?:HubTask;protocolJson?:boolean;
-    /** v6.8.7.5 Gate 1 — explicit tool-round bound for this turn; absent = the job's setting, else 12. */
+    /** v6.8.7.5 Gate 1 — explicit tool-round bound for this turn (a one-round side turn); absent = the job's limits (hubJobLimits). */
     maxToolRounds?:number;
+    /** v6.8.8.5 Gate L — the Hub's own count of this turn's tool calls (hubJobLimits TurnBudget); the engine's bound sits above it. */
+    budget?:import('./hubJobLimits').TurnBudget;
     /** v6.8 — the concrete paid operation (`planning`, `planning-repair`, `verifier`, `verifier-repair`): becomes the canonical EconomicRequest stage and ledger provenance. */
     operation?:{stage:string;parent?:string;reason?:string}};
 /** v6.8.7.5 Gate 1 — every Hub turn opens a conversation turn (hubThread.openHubTurn): queued owner notes open it,
@@ -3264,11 +3373,67 @@ export async function runHubWorkerTurn(
   options:HubTurnOptions={},
 ): Promise<{ text: string; usd: number; requests?: Array<{ id: string; providerRequestId?: string }> }> {
   const worker = !!task && traceKind === 'worker';
+  /* v6.8.8.5 Gate L (L3) — a task's work runs in turns under the job's limits; a turn that reaches one continues, it is never discarded. */
+  if (worker && options.maxToolRounds == null && !options.budget) return runTaskTurns(deps, job, role, task!, system, user, signal, options);
+  /* The Lead's planning turn has the same call budget and is told when it nears the end (it answers in one turn). */
+  if (traceKind === 'planning' && !task && options.maxToolRounds == null && !options.budget && !options.sourceBlind && !options.noTools)
+    options = { ...options, budget: new TurnBudget(jobLimits(job).toolCallsPerTurn, 1, 1) };
   const leadTalking = !task && (role.kind === 'lead' || job.roles.length === 1) && !options.operation?.stage.startsWith('verifier');
   const turn = openHubTurn(hubThreadStore, { jobId: job.id, role, task, conversational: !options.sourceBlind && (worker || leadTalking), offerAskOwner: askOwnerOffer({ worker, hostedShell: worker && taskNeedsExecution(job, task) }).offered });
   try { const r = await runHubWorkerTurnInner(deps, job, role, task, system, user + turn.prefix, signal, traceKind, options, turn); turn.close(true); return r; }
   catch (error) { turn.close(false); throw error; }
 }
+/**
+ * v6.8.8.5 Gate L (L3) — a task's work, in turns under the job's limits (hubJobLimits). Each turn has a call budget the
+ * Hub counts; the seat is told it, and told when it nears the end. A turn that reaches a per-turn limit (its calls, the
+ * engine's rounds, the output limit, a stall) ends with what it has: a usable report that names nothing remaining is the
+ * task's result; otherwise the task continues in a new turn from the report, or from what the turn read. Only the owner's
+ * limits stop it: money (the broker refuses the request), and turns per task (TaskTurnsSpentError: the owner decides).
+ */
+async function runTaskTurns(
+  deps: HubEngineDeps, job: HubJob, role: HubRole, task: HubTask, system: string, user: string, signal: AbortSignal, options: HubTurnOptions,
+): Promise<{ text: string; usd: number; requests?: Array<{ id: string; providerRequestId?: string }> }> {
+  const limits = jobLimits(jobs.find(j => j.id === job.id) ?? job);
+  const live = () => jobs.find(j => j.id === job.id)?.tasks.find(t => t.id === task.id);
+  const keep = (patch: Partial<HubTask>) => { if (!signal.aborted) patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, ...patch } : t) })); };
+  let carry: TurnCarry | undefined = live()?.turnCarry ?? task.turnCarry;
+  let usd = 0; const requests: Array<{ id: string; providerRequestId?: string }> = [];
+  for (;;) {
+    const turnNo = (carry?.turns ?? 0) + 1;
+    if (turnNo > limits.turnsPerTask) throw new TaskTurnsSpentError(carry?.turns ?? 0, carry?.calls.length ?? 0);
+    const budget = new TurnBudget(limits.toolCallsPerTurn, turnNo, limits.turnsPerTask);
+    keep({ turnsUsed: turnNo });
+    const jobNow = jobs.find(j => j.id === job.id) ?? job, taskNow = live() ?? task;
+    let text = '', ended: ReturnType<typeof turnEndOf> = null;
+    try {
+      const r = await runHubWorkerTurn(deps, jobNow, role, taskNow, system, user + (carry ? carryText(carry, limits) : ''), signal, 'worker', { ...options, budget });
+      text = r.text; usd += r.usd; requests.push(...(r.requests ?? []));
+    } catch (error) {
+      ended = signal.aborted ? null : turnEndOf(error);
+      if (!ended) {
+        /* Stopped for the owner mid-turn (a wallet or the spend limit refused the next request): what the turn read is kept,
+           so the task continues from it when he raises the limit. */
+        if (!signal.aborted && budget.used > 0) {
+          const kept = judgeTurn({ text: String((error as { partialText?: string }).partialText ?? ''), budget, ended: 'interrupted', prior: carry });
+          if (!kept.done) keep({ turnCarry: storedCarry(kept.carry) });
+        }
+        throw error;
+      }
+      text = String((error as { partialText?: string }).partialText ?? '');
+    }
+    const verdict = judgeTurn({ text, budget, ended: ended ?? undefined, prior: carry });
+    if (verdict.done) {
+      keep({ turnCarry: undefined });
+      return { text, usd, ...(requests.length ? { requests } : {}) };
+    }
+    carry = verdict.carry;
+    keep({ turnCarry: storedCarry(carry) });
+    const kept = usableNotes(text) ? 'its report' : 'what it read';
+    logJob(job.id, { kind: 'info', roleId: role.id, taskId: task.id, text: `${role.name}: turn ${turnNo} of ${limits.turnsPerTask} on "${task.title}" ${turnEndWords(carry.why)} after ${budget.used} tool call${budget.used === 1 ? '' : 's'}. LocAI kept ${kept} and continues the task in a new turn.` });
+  }
+}
+const usableNotes = (text: string) => text.replace(/\s+/g, ' ').trim().length >= 60;
+
 async function runHubWorkerTurnInner(
   deps: HubEngineDeps, job: HubJob, role: HubRole, task: HubTask | null, system: string, user: string, signal: AbortSignal,
   traceKind: 'planning' | 'worker' | 'review', options:HubTurnOptions, turn: import('./hubThread').HubTurnHandle,
@@ -3295,7 +3460,8 @@ async function runHubWorkerTurnInner(
   };
   patchTask({
     prompt: `── SYSTEM ──\n${system}\n\n── TASK ──\n${user}`.slice(0, PROMPT_KEEP),
-    live: '', activity: 'thinking', toolLog: [],
+    /* v6.8.8.5 Gate L: a continuation turn keeps the task's tool log; only a task's first turn starts it empty. */
+    live: '', activity: 'thinking', ...(options.budget && options.budget.turnNo > 1 ? {} : { toolLog: [] }),
   });
   let lastFlush = 0;
   const audio = job.settings.audioSource;
@@ -3463,11 +3629,16 @@ async function runHubWorkerTurnInner(
     tools: options.sourceBlind||options.noTools||consumesAudio && role.provider === 'gpt' ? {} : role.tools,
     fileTools: requestFileTools,
     /* v6.8.7.5 Gate 1 (C5) — explicit, so the transports' own 4 and 6 stop deciding. */
-    maxToolRounds: Math.max(1, options.maxToolRounds ?? job.settings.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS),
+    /* v6.8.8.5 Gate L (L2) — one description: the engine's bound sits ENGINE_ROUND_MARGIN above the Hub's call budget, so the
+       Hub's budget (which tells the seat, and keeps what it read) always decides first. */
+    maxToolRounds: Math.max(1, options.maxToolRounds ?? (options.budget ? options.budget.perTurn + ENGINE_ROUND_MARGIN : jobLimits(job).engineRounds)),
     onFileTool: async (name, args) => {
       signal.throwIfAborted();
       if(owner)await assertJobLease(owner.lease);
       signal.throwIfAborted();
+      /* v6.8.8.5 Gate L (L2) — the turn's budget: a call past it is not run, and the seat is told to write its report. */
+      const counted = !!options.budget && !turn.isAskOwner(name);
+      if (counted && options.budget!.spent) return options.budget!.refusal();
       patchTask({ activity: name });
       const checking = turn.isAskOwner(name) ? null : selfCheck?.(name) ?? null;
       const out = turn.isAskOwner(name) ? await turn.askOwner(String(args.question ?? ''), signal)
@@ -3483,11 +3654,17 @@ async function runHubWorkerTurnInner(
       });
       else patchJob(job.id, j => ({ planToolLog: [...(j.planToolLog ?? []), { ...record, stage: options.operation?.stage ?? traceKind, roleId: role.id }].slice(-60) }));
       if (capped.cut) logJob(job.id, { kind: 'info', roleId: role.id, taskId: task?.id, text: `${role.name}: ${name} returned ${record.chars.toLocaleString('en-US')} characters; LocAI cut it to ${TOOL_RESULT_CAP_CHARS.toLocaleString('en-US')} and told the model how to ask for a range.` });
-      /* Steer now — the owner's note rides this tool result, once. */
-      return turn.withSteer(capped.text);
+      /* Steer now — the owner's note rides this tool result, once. The budget's note (calls left) rides it too. */
+      return turn.withSteer(capped.text + (counted ? options.budget!.record(name, record.detail, capped.text) : ''));
     },
   };
-  await whileOpen('hub', () => deps.runTurn(turnArgs));
+  /* v6.8.8.5 Gate L (L3) — a turn that ends at a limit keeps what arrived: the text rides the error. */
+  try { await whileOpen('hub', () => deps.runTurn(turnArgs)); }
+  catch (error) {
+    if (signal.aborted || (error as { name?: string })?.name === 'AbortError' || error == null || typeof error !== 'object') throw error;
+    if ((error as { partialText?: string }).partialText == null) { try { Object.assign(error, { partialText: text.slice(prior.length) }); } catch { /* frozen error: no text kept */ } }
+    throw error;
+  }
   signal.throwIfAborted();
   if(owner)await assertJobLease(owner.lease);
   patchTask({ live: text.slice(-LIVE_KEEP), activity: undefined,
@@ -3579,7 +3756,7 @@ export function planRequestFor(job: HubJob, lead: HubRole) {
   const outputContract = planStructuredOutputFor(lead.provider, lead.model);
   const mayAsk = !job.pendingPlanRevision && mayAskQuestions(job.brief) && outputContract.strategy === 'strict-json-prompt';
   const briefBlock = job.brief ? `\n\n${briefPromptBlock(job.brief, { mayAsk })}` : '';
-  const user = `GOAL:\n${job.goal}${codeNote}${mapNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"${job.build ? 'content' : 'behavioral'}","verification":"how it is checked","required":true,"mechanism":"${job.build ? 'reviewer' : 'host-script'}"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
+  const user = `GOAL:\n${job.goal}${codeNote}${mapNote}\n\nProduce a plan as JSON ONLY, no prose, in this exact shape:\n{"tasks":[{"title":"short","detail":"what to do, which files, what done looks like","role":"<role id from the roster>","dependsOn":["<title of an earlier task>"],"requiresAudio":false${ticketShape}}],"acceptanceCriteria":[{"id":"c1","statement":"…","evidenceKind":"${job.build ? 'content' : 'behavioral'}","verification":"how it is checked","required":true,"mechanism":"${job.build ? 'reviewer' : 'host-script'}"${job.brief ? ',"covers":[1]' : ''}}]}\nRules: 1–12 tasks, proportional to the requested outcome. A tiny CSV/file plus summary normally needs one writing task; add separate research, review, or build phases only when the goal requires them. Do not add a ceremonial/final review task; LocAI runs one closing Lead review after the work completes.\n${plannerLimitsText(job)}${job.workContext?.repairBundle ? ` Every task MUST map only to one or more of these owner-selected tickets: ${job.workContext.repairBundle.selectedTicketIds.join(', ')}. Do not add unrelated work.` : ''}${audioPlanRule}\nOptionally add "tools":["<hosted tool id>"] when a task depends on a provider-hosted tool (for example webSearch), and "structuredOutput":true only when it needs provider-native structured output; LocAI validates both against the assigned model before approval. Artifact/code-writing tasks may also specify requiredOutputTokens and outputRequirementBasis derived from the deliverable complexity; if omitted, LocAI freezes the selected model's allowance.\n\n${leadSheet(job, { scripts: [...PLAN_RUNNABLE_SCRIPTS] })}${briefBlock}`;
 
   /* ── §7.3 — BUILD FROM PLAN: THE LEAD GETS THE PLAN, NOT A SUMMARY ───────
      When the job carries a frozen build plan, the Lead is handed the exact
@@ -3623,7 +3800,13 @@ export function planRequestFor(job: HubJob, lead: HubRole) {
   return { proj, system, user, planPrompt, outputContract, mayAsk, frozenPlan };
 }
 
+/** The Lead plans. A press that requested planning (requestPlanning) and was cancelled before the turn opened plans nothing. */
 export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void> {
+  const viaRequest = planRequests.has(jobId);
+  try { await planJobInner(deps, jobId, () => !viaRequest || planRequests.has(jobId)); }
+  finally { planRequests.delete(jobId); }
+}
+async function planJobInner(deps: HubEngineDeps, jobId: string, stillWanted: () => boolean = () => true): Promise<void> {
   await ensureProjectsLoaded();
   const found = jobs.find(j => j.id === jobId); if (!found) return;
   let job: HubJob = found;
@@ -3644,6 +3827,7 @@ export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void>
   }
   if (!lead.model) { logJob(jobId, { kind: 'error', text: 'The Lead has no model. Pick one on the Team tab.' }); return; }
   if (isJobBusy(jobId)) { logJob(jobId, { kind: 'info', text: 'This job is already busy; planning was not started twice.' }); return; }
+  if (!stillWanted()) return;
   const owned = await claimController(jobId, 'planning');if(!owned)return;
   const planSpentBefore = job.totalUsd;
   /* v6.8.7.5 Gate 7 corrective 2 — a repository job is planned from the code map. Read here too, so Retry planning on a job
@@ -4148,6 +4332,8 @@ export async function workerTurnFor(j: HubJob, task: HubTask, role: HubRole): Pr
   if (task.revisionRequest) {
     briefing.push(`OWNER REVISION REQUEST (the previous revision was sent back — address this):\n${task.revisionRequest}`);
   }
+  /* v6.8.8.5 Gate L (L2) — the seat is told its own budget for the turn, from the job's limits. */
+  briefing.push(seatBudgetText(j));
   if(j.acceptanceContract)briefing.push(`APPROVED SUCCESS CRITERIA AND FIXED VERIFIER INTERACTIONS:\n${JSON.stringify(j.acceptanceContract.criteria)}\nImplement the requested outcome, including these stable controls. Do not change success criteria or return a self-asserted pass flag. Exact failed criteria from previous revisions:\n${JSON.stringify(j.acceptanceEvidence?.filter(r=>r.status!=='PASS')??[])}`);
   const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nGoal of the job: ${j.goal}\n\n${filesIndex(j, proj(), role, readable)}\n\nProject instruction: ${proj()?.systemPrompt || '(none)'}\n\nWhen finished, end with a short report of what you did and anything the Lead should know.`;
   const user = `YOUR TASK: ${task.title}\n${task.detail}`
@@ -4500,6 +4686,17 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
         requestHaltedJobAttention(jobId, 'blocked', `${role.name}: spend policy blocked the request`);
         void saveLedger(jobId);
         return;
+      }
+      /* v6.8.8.5 Gate L (L3) — a task that used every turn the owner allowed: his limit, so he decides. Its notes stay on the
+         task (turnCarry) and it continues from them; the stop says so, with the choices (hubStops). Not a worker failure. */
+      if (e instanceof TaskTurnsSpentError && !ctrl.signal.aborted) {
+        checkpointTask(jobId, task.id, { spendDelta: Math.max(0, (currentTask(task.id)?.spendUsd ?? 0) - (task.spendUsd ?? 0)), checkpointSummary: e.message, nextAction: 'Owner: give the task more turns, or stop the job.' });
+        interruptLease(jobId, task.id, { reason: e.message, failureClass: 'owner-pause', summary: `${role.name} stopped at the job's turns per task.` });
+        patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? { ...t, status: 'todo', activity: undefined, holdpoint: { kind: 'waiting-owner', reason: e.message, at: Date.now() }, note: e.message } : t) }));
+        logJob(jobId, { kind: 'info', roleId: role.id, taskId: task.id, text: `${role.name}: ${e.message}` });
+        requestHaltedJobAttention(jobId, 'blocked', `${role.name}: "${task.title}" used its turns`);
+        emitHubEvent(jobId, 'scheduler.paused', { reason: 'turns per task' });
+        haltScheduler = true; await saveLedger(jobId); return;
       }
       const msg = e instanceof Error ? e.message : String(e);
       const cancelled = /abort/i.test(msg) || ctrl.signal.aborted;

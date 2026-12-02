@@ -14,7 +14,7 @@
 // The Hub never merges, never marks a PR ready and never writes a closing keyword: this file calls only `authorize`,
 // `preview-pr` and `approve-pr` on the launcher's publisher, which opens DRAFT pull requests and refuses closing words.
 
-import { getJobs, patchJob, logJob, planFingerprint, setCodeJobRemoteLane, subscribeJobs, isJobBusy, recordCiRun, type HubJob, type HubRole } from './hub';
+import { getJobs, patchJob, logJob, planFingerprint, setCodeJobRemoteLane, subscribeJobs, isJobBusy, recordCiRun, updateJobLimit, type HubJob, type HubRole } from './hub';
 import { isCodeChangeProducer } from './hubLifecycle';
 import { candidateSummary, candidateSummaryText } from './hubCandidate';
 import type { Ticket } from './tickets';
@@ -27,7 +27,7 @@ import { executionEnvironmentSpec } from './executionEnvironment';
 import { loadPack, packCountLine, type Pack, type PackView } from './hubPacks';
 import { registryKeyFor } from './providerNames';
 import { defaultTextModel } from './modelDefaults';
-import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, requiredChecksFor, type CiRun, type CiVerdict } from './hubCiLane';
+import { CI_LANE, CI_LANE_LABEL, ciRunLine, ciVerdict, noChangeTask, requiredChecksFor, type CiRun, type CiVerdict } from './hubCiLane';
 
 export type { BuildTicketRef, BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
 import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildRecord } from './hubBuildThread';
@@ -327,7 +327,7 @@ export function sheetLines(sheet: BuildSheet, pack?: Pack): { target: string; pr
     retention: "Nothing goes to a provider sandbox. The writer's provider sees the files it reads, as in any Hub job. The candidate goes to the job's own branch on GitHub, where your sandbox CI VM checks it.",
     checks: 'Your sandbox CI VM checks the pushed commit with its own steps. The draft pull request is offered only when that run is green for exactly that commit; a green run with steps that did not run says which.',
     paths,
-    spend: `Spend limit ${usd(sheet.spendLimitUsd)}, recorded on the grant, which ends after ${sheet.hours} hours.`,
+    spend: `Spend limit ${usd(sheet.spendLimitUsd)}: the job stops before passing it. Recorded on the grant, which ends after ${sheet.hours} hours.`,
     send: "I approve LocAI pushing this job's candidate to its own branch on GitHub, as work in progress, for the CI Mac to check. Nothing of this job runs on this Mac: it was latched when it was staged.",
     dialogs: `After you approve, macOS shows the publishing grant for your approval. When sandbox CI is green for the pushed commit, macOS shows the draft pull request's title, body and target${toTarget}. LocAI opens drafts only: it never merges and never closes an issue.`,
   };
@@ -406,7 +406,7 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
   const enrolled = job.codeJob.remote?.environmentId;
   if (enrolled && enrolled !== sheet.environmentId) return { ok: false, reason: `This job is already enrolled with ${laneLabel(enrolled)}; that choice is one-way.` };
   const lineSet = sheetLines(sheet, sent);
-  const consent = { ...sheet, fingerprint: state.agreed, planFingerprint: planFp, approvedAt: Date.now() };
+  let consent = { ...sheet, fingerprint: state.agreed, planFingerprint: planFp, approvedAt: Date.now() };
 
   if (job.build.grant) {
     /* The grant is fixed and already approved in its own dialog; only the plan it runs under is new. */
@@ -416,12 +416,20 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
     return { ok: true };
   }
 
+  /* v6.8.8.5 Gate L (L2): the sheet's spend limit is the job's spend limit, a stop, enforced as shown (before, it was only
+     recorded on the grant while the job ran on an Advisory target). */
+  const limitSet = updateJobLimit(jobId, 'jobCeilingUsd', sheet.spendLimitUsd);
+  if (!limitSet.ok) return refuse(`The spend limit could not be set: ${limitSet.error}. Nothing was sent.`);
+  /* Setting the limit sets each seat's wallet to it (what the sheet's Limits row says), and the wallets are part of the plan
+     the approval binds: the approval binds the plan as it now stands, which is exactly what the sheet showed. */
+  const boundFp = sheetPlanFingerprint(jobOf(jobId) ?? job);
+  consent = { ...consent, planFingerprint: boundFp };
   /* The provider shown is the provider that writes: seat the writer on it before the plan is approved. (The CI lane keeps
      the job's own writer, in the contained copy on this Mac's Hub, and needs no environment.) */
   if (ci) {
     note(jobId, { kind: 'consent', text: `You approved: ${lineSet.provider}. ${endStop(lineSet.pack)} ${lineSet.checks} Spend limit ${usd(sheet.spendLimitUsd)}.`, ok: true }, { consent });
     patchJob(jobId, j => ({ codeJob: { ...j.codeJob!, lane: 'ci-verified' } }));
-    return grantFor(jobId, job, sheet, base.head, planFp, ci, refuse);
+    return grantFor(jobId, jobOf(jobId) ?? job, sheet, base.head, boundFp, ci, refuse);
   }
   const provider = executionEnvironmentSpec(sheet.environmentId)!.provider;
   patchJob(jobId, j => ({
@@ -440,7 +448,7 @@ export async function approveBuild(jobId: string, state: SheetState): Promise<{ 
     const lane = await setCodeJobRemoteLane(jobId, { environmentId: sheet.environmentId as RemoteLaneEnvironment, scripts: sheet.checks, sourceEgressApproved: true, issue: job.build.ticket.number || null }).catch(e => ({ ok: false, error: message(e) }));
     if (!lane.ok) return refuse(`${laneLabel(sheet.environmentId)} could not be enrolled: ${lane.error ?? 'refused'}. Nothing was sent.`);
   }
-  return grantFor(jobId, job, sheet, base.head, planFp, ci, refuse);
+  return grantFor(jobId, jobOf(jobId) ?? job, sheet, base.head, boundFp, ci, refuse);
 }
 /** The publishing grant, raised by the launcher in its macOS dialog. A refused or cancelled grant changes nothing on the job. */
 async function grantFor(jobId: string, job: HubJob, sheet: BuildSheet, baseHead: string, planFp: string, ci: boolean, refuse: (reason: string, kind?: BuildEventKind) => { ok: boolean; reason?: string }): Promise<{ ok: boolean; reason?: string }> {
@@ -638,6 +646,8 @@ export function draftPrOffer(job: HubJob | undefined): { enabled: boolean; reaso
   if (b.pr) return { enabled: false, reason: 'The draft pull request already exists.' };
   if (!b.grant) return { enabled: false, reason: 'There is no publishing grant for this job yet.' };
   if (isJobBusy(job!.id)) return { enabled: false, reason: 'The job is still working.' };
+  /* v6.8.8.5 Gate L (L5): nothing was pushed, so there is no draft. */
+  if (noChangeTask(job)) return { enabled: false, reason: 'The writer made no change, so there is nothing to open. Close the job as nothing to change, or send it back to the writer.' };
   const last = b.receipts.at(-1);
   // v6.8.8.4 Gate C (C4): the CI lane — offered only when Ty's CI run is green for the pushed commit (the publisher reads it again).
   if (job!.codeJob?.lane === CI_LANE) {

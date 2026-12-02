@@ -13,12 +13,14 @@
 import { githubPublisherAction, GitHubClientError } from './githubClient';
 import { registryKeyFor } from './providerNames';
 import type { HubRole } from './hub';
+import { DEFAULT_CI_WAIT_MINUTES, jobLimits } from './hubJobLimits';
 
 export const CI_LANE = 'ci-verified' as const;
 export const CI_LANE_LABEL = 'Checked on your CI Mac';
 export const isCiLaneJob = (job: { codeJob?: { lane?: string } }): boolean => job.codeJob?.lane === CI_LANE;
 /** How long a task check waits for Ty's CI run, and how often it reads it. A run takes about 10 minutes when the VM is free. */
-export const CI_WAIT_MS = 40 * 60_000;
+/** The default CI wait; a job's own is its owner limit (hubJobLimits ciWaitMinutes). */
+export const CI_WAIT_MS = DEFAULT_CI_WAIT_MINUTES * 60_000;
 export const CI_POLL_MS = 30_000;
 
 /** v6.8.8.4 session 5 (G2): one check of the sandbox stage, as its receipt says it ended. */
@@ -133,6 +135,9 @@ export const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((res
    branch: Remote issue changed…". The candidate is read back before any push; an empty change is never pushed (the
    publisher refuses one too, EMPTY_CANDIDATE), and the check says what happened, quoting the writer's last message. */
 export const CI_NO_CHANGE = 'ci:no-change';
+/** v6.8.8.5 Gate L (L5): the task whose writer made no change (nothing was pushed), if the job is waiting on it. */
+export const noChangeTask = <T extends { status: string; checkResults?: ReadonlyArray<{ target?: string }> }>(job: { tasks: readonly T[] } | undefined): T | undefined =>
+  job?.tasks.find(t => t.status === 'review' && !!t.checkResults?.some(c => c.target === CI_NO_CHANGE));
 export function noChangeLine(lastMessage: string): string {
   const said = lastMessage.replace(/\s+/g, ' ').trim();
   return `The writer made no change to the copy, so nothing was pushed and nothing was checked.${said ? ` Its last message: “${said.length > 400 ? `${said.slice(0, 400)}…` : said}”` : ' It sent no message.'}`;
@@ -153,7 +158,9 @@ export async function ciVerifyCodeChange(jobId: string, gate: string, signal?: A
     if (e instanceof GitHubClientError && e.reason === 'EMPTY_CANDIDATE') return { passed: false, target: CI_NO_CHANGE, detail: noChangeLine(''), inconclusive: 'unavailable' };
     return { passed: false, target: 'ci:push', detail: `The candidate could not be pushed to the job branch${reason}: ${(e as Error).message.slice(0, 200)}`, inconclusive: 'unavailable' };
   }
-  const until = now() + (opts.waitMs ?? CI_WAIT_MS);
+  /* v6.8.8.5 Gate L (L2): the job's own CI wait, which the owner sees and sets before Go. */
+  const job = (await import('./hub')).getJobs().find(j => j.id === jobId);
+  const until = now() + (opts.waitMs ?? (job ? jobLimits(job).ciWaitMinutes * 60_000 : CI_WAIT_MS));
   let run: CiRun = { state: 'none', sha }, faults = 0;
   for (;;) {
     signal?.throwIfAborted();

@@ -15,6 +15,7 @@ import { HubSheet } from './HubMissionControlUI';
 import { MissionActionButton, ContextChip } from './MissionHeader';
 import { TextArea } from './ui';
 import { useEscape } from '../utils/hubUiHelpers';
+import { ownerStops } from '../utils/hubStops';
 import { opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
 
 // ── The header's status sentence and settings summary ────────────────────────
@@ -110,6 +111,8 @@ function primaryButton({ job, action, labels, commands, hooks }: { job: HubJob; 
       return <MissionActionButton className="btn btn-ghost" data-run-blocked data-primary-action="go" disabled title={action.reason}>
         {labels.blockers ? `Resolve ${labels.blockers} blocked task${labels.blockers === 1 ? '' : 's'}` : 'Nothing to run'}
       </MissionActionButton>;
+    case 'resolve-stop':
+      return <StopInPlace job={job} commands={commands} />;
     case 'decide':
       /* Gate 4 — Decide opens the three choices in place on this row; the thread's decision card has the same three. */
       if (hooks.decision) return <DecideInPlace job={job} commands={commands} decision={hooks.decision} onOpenArtifact={hooks.onOpenArtifact} />;
@@ -179,15 +182,17 @@ export function DecideInPlace({ job, commands, decision, warning, onOpenArtifact
   const act = (r: { ok: boolean; reason?: string }) => { setProblem(r.ok ? undefined : r.reason); if (r.ok) setOpen(false); };
   const artifactId = decision?.artifactId ?? warning?.artifactId;
   if (!open) return <MissionActionButton className="btn btn-primary" data-decide data-primary-action="decide" aria-expanded={false}
-    title={decision ? 'The checks failed and the job is paused on your call: repair again, accept anyway, or open the artifact.' : 'This result has a warning. Open your choices.'}
+    title={decision?.noChange ? `${decision.sentence}. Close it as nothing to change, or send it back to the writer.` : decision ? 'The checks failed and the job is paused on your call: repair again, accept anyway, or open the artifact.' : 'This result has a warning. Open your choices.'}
     onClick={() => setOpen(true)}>Decide</MissionActionButton>;
   return (
     <span className="hub-decide-row" role="group" aria-label="Your decision" data-decide-choices>
       {decision?.recheck && <MissionActionButton className="btn btn-primary" data-decision="recheck" disabled={!decision.recheck.enabled} title={decision.recheck.reason ?? 'A check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). Run the unjudged checks again on the saved output; paid.'}
         onClick={() => act(commands.recheck(job.id, decision.taskId))}>Run the checks again · {decision.recheck.estimate}</MissionActionButton>}
-      {decision && <MissionActionButton className={decision.recheck ? 'btn btn-ghost' : 'btn btn-primary'} data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
+      {decision?.noChange && <MissionActionButton className="btn btn-primary" data-decision="close-no-change" title="Close the job: there is nothing to change. No model is called and nothing is pushed."
+        onClick={() => act(commands.closeNoChange(job.id))}>Close · nothing to change</MissionActionButton>}
+      {decision && <MissionActionButton className={decision.recheck || decision.noChange ? 'btn btn-ghost' : 'btn btn-primary'} data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
         onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</MissionActionButton>}
-      {decision && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
+      {decision && !decision.noChange && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
         onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</MissionActionButton>}
       {!decision && warning && <MissionActionButton className="btn btn-ghost" data-decision="accept-anyway" title={`Accept despite: ${warning.reasons.join(' ')} The warning stays on the record.`}
         onClick={() => act(commands.accept(job.id, { artifactId: warning.artifactId, despiteWarning: true }))}>Accept anyway</MissionActionButton>}
@@ -195,6 +200,24 @@ export function DecideInPlace({ job, commands, decision, warning, onOpenArtifact
       <MissionActionButton className="btn btn-ghost" data-decide-close aria-label="Close the choices" title="Close the choices" onClick={() => setOpen(false)}>✕</MissionActionButton>
       {(decision ? [decision.sentence, !decision.repair.enabled ? decision.repair.reason : undefined, !decision.acceptAnyway.enabled ? decision.acceptAnyway.reason : undefined] : warning?.reasons ?? []).filter(Boolean).map((t, i) => <span key={i} className="hub-decide-why" data-decide-why>{t}</span>)}
       {problem && <span className="hub-decide-why" role="status" data-decide-problem>{problem}</span>}
+    </span>
+  );
+}
+
+/** v6.8.8.5 Gate L (L4) — a job stopped for you: why, in words, and its choices as buttons (hubStops). Shown where the
+ *  Next step is and where the "Needs you" pill lands. */
+export function StopInPlace({ job, commands }: { job: HubJob; commands: HubCommands }) {
+  const [problem, setProblem] = useState<string>();
+  const stop = ownerStops(job)[0];
+  if (!stop) return null;
+  return (
+    <span className="hub-decide-row" role="group" aria-label="The job stopped for you" data-owner-stop={stop.taskId}>
+      <span className="hub-decide-why" data-owner-stop-text>{stop.text}</span>
+      {stop.choices.map((c, i) => (
+        <MissionActionButton key={c.id} className={i === 0 ? 'btn btn-primary' : 'btn btn-ghost'} data-stop-choice={c.id} title={c.hint}
+          onClick={() => { const r = commands.resolveStop(job.id, stop.taskId, c.id); setProblem(r.ok ? undefined : r.reason); }}>{c.label}</MissionActionButton>
+      ))}
+      {problem && <span className="hub-decide-why" role="status" data-stop-problem>{problem}</span>}
     </span>
   );
 }
@@ -283,8 +306,10 @@ export function SendBackSheet({ job, commands, artifactId, onClose }: { job: Hub
 // ── "Needs you" ──────────────────────────────────────────────────────────────
 const NEED_WORDS: Record<NeedItem['kind'], (n: number) => string> = {
   question: n => `${n} question${n === 1 ? '' : 's'} waiting`,
+  stop: n => `stopped for you${n > 1 ? ` (${n} tasks)` : ''} · your call`,
   plan: () => 'plan waiting for Go',
   decision: () => 'checks failed · your call',
+  'no-change': () => 'the writer made no change · your call',
   result: n => `${n === 1 ? 'result' : `${n} results`} waiting for your judgement`,
 };
 

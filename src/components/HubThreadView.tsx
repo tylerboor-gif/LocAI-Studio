@@ -10,6 +10,7 @@
 // from the same place (hubJobActions via `commands.state`). This file decides
 // nothing about what is allowed.
 
+import { noChangeTask } from '../utils/hubCiLane';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { HubEngineDeps, HubJob, HubRole } from '../utils/hub';
 import { executionRoleForTask, isJobBusy } from '../utils/hub';
@@ -147,14 +148,17 @@ export function DecisionCard({ job, decision, commands, onOpenArtifact }: { job:
       <div className="hub-decision-actions" role="group" aria-label="Your decision">
         {decision.recheck && <Button variant="primary" size="sm" data-decision="recheck" disabled={!decision.recheck.enabled} title={decision.recheck.reason ?? 'A check was blocked for a reason outside the artifact (a refused call, a cut-off reviewer). Run the unjudged checks again on the saved output; paid.'}
           onClick={() => act(commands.recheck(job.id, decision.taskId))}>Run the checks again · {decision.recheck.estimate}</Button>}
-        <Button variant={decision.recheck ? 'secondary' : 'primary'} size="sm" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
+        {/* v6.8.8.5 Gate L (L5): a writer that changed nothing closes at no cost first; a paid repair is the second choice. */}
+        {decision.noChange && <Button variant="primary" size="sm" data-decision="close-no-change" title="Close the job: there is nothing to change. No model is called and nothing is pushed."
+          onClick={() => act(commands.closeNoChange(job.id))}>Close · nothing to change</Button>}
+        <Button variant={decision.recheck || decision.noChange ? 'secondary' : 'primary'} size="sm" data-decision="repair" disabled={!decision.repair.enabled} title={decision.repair.reason ?? 'Queue a scoped repair for the failing checks under the approved plan.'}
           onClick={() => act(commands.repairAgain(job.id, decision.taskId))}>Repair again · {decision.repair.estimate}</Button>
-        <Button variant="secondary" size="sm" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
-          onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</Button>
+        {!decision.noChange && <Button variant="secondary" size="sm" data-decision="accept-anyway" disabled={!decision.acceptAnyway.enabled} title={decision.acceptAnyway.reason ?? 'Accept the output as it is. The failed checks stay on the record.'}
+          onClick={() => act(commands.acceptAnyway(job.id, decision.taskId))}>Accept anyway</Button>}
         {decision.artifactId && onOpenArtifact && <Button variant="quiet" size="sm" data-decision="open" onClick={() => onOpenArtifact(decision.artifactId!)}>Open artifact</Button>}
       </div>
       {(!decision.repair.enabled && decision.repair.reason) && <p className="hub-thread-why" data-decision-why>{decision.repair.reason}</p>}
-      {(!decision.acceptAnyway.enabled && decision.acceptAnyway.reason) && <p className="hub-thread-why" data-decision-why>{decision.acceptAnyway.reason}</p>}
+      {(!decision.noChange && !decision.acceptAnyway.enabled && decision.acceptAnyway.reason) && <p className="hub-thread-why" data-decision-why>{decision.acceptAnyway.reason}</p>}
       {problem && <p className="hub-thread-problem" role="status">{problem}</p>}
       </Surface>
     </li>
@@ -273,7 +277,8 @@ export function HubThreadView({ job, engine, size, scope = {}, title, onPin, onU
           </li>
         )}
         {/* Gate 7 — LocAI was restarted, or the run ended unwatched: the draft pull request is asked for here, never opened unasked. */}
-        {size === 'job' && job.build?.grant && !job.build.pr && !isJobBusy(job.id) && !isFollowingBuild(job.id) && job.tasks.some(t => t.status === 'done' || t.status === 'review') && !job.build.events.some(e => e.kind === 'pr-refused') && (
+        {/* v6.8.8.5 Gate L (L5): a writer that made no change pushed nothing; there is no draft to open. */}
+        {size === 'job' && job.build?.grant && !job.build.pr && !noChangeTask(job) && !isJobBusy(job.id) && !isFollowingBuild(job.id) && job.tasks.some(t => t.status === 'done' || t.status === 'review') && !job.build.events.some(e => e.kind === 'pr-refused') && (
           <li className="hub-thread-entry k-build" data-thread-entry="build" data-build-pr-offer>
             <div className="hub-thread-line"><span className="hub-thread-who">LocAI</span><span className="hub-thread-title">Draft pull request</span></div>
             <div className="hub-thread-answer">

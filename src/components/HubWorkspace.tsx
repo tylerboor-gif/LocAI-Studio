@@ -463,7 +463,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       case 'unarchive': done(commands.unarchive(job.id)); break;
     }
   };
-  const openNeed = (n: NeedItem) => { selectJob(n.jobId); window.setTimeout(() => { setView(n.kind === 'question' || n.kind === 'decision' ? 'job' : 'board'); }, 0); };
+  const openNeed = (n: NeedItem) => { selectJob(n.jobId); window.setTimeout(() => { setView(n.kind === 'question' || n.kind === 'decision' || n.kind === 'no-change' ? 'job' : 'board'); }, 0); };
   const policy = job ? reviewPolicyOf(job.settings) : 'final-output';
   /* v6.6.3.1 Gate H — seal provable legacy artifact revisions once per project per session. */
   const sealedProjects = useRef(new Set<string>());

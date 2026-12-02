@@ -1,11 +1,12 @@
 # v6.8.8.5 "Intake" in progress on claude/trusting-bardeen-2ywdhk (not merged, NOT RELEASED)
 
-Session 1 (Gate 0, Gate A) is built; stopped for Checkpoint 1 (Ty's steps are at the top of [RESUME](RESUME.md)). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
+Session 1B (Gate L, after Checkpoint 1) is built; stopped for Checkpoint 1 again (Ty's steps are at the top of [RESUME](RESUME.md)). Plan: [PLAN](docs/build-contract/v6.8.8.5/PLAN.md). No builder merges.
 
 | Gate | State |
 |---|---|
 | Gate 0 | done, green run 46903751670 ([GATE_0](docs/build-contract/v6.8.8.5/GATE_0.md)) |
-| Gate A | built, CI green (run 46918862246 on `271955e3`), waiting for Checkpoint 1 ([GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md)) |
+| Gate A | built, CI green (run 46918862246 on `271955e3`); Checkpoint 1 run 12-02: job 1 passed (no change), job 2 stopped at the round limit → Gate L ([GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md)) |
+| Gate L (session 1B) | built, CI pending ({{CI_RUN}}) ([GATE_L](docs/build-contract/v6.8.8.5/GATE_L.md)) |
 | Sessions 2, 3, 4 | not started |
 | Z (close) | not started |
 

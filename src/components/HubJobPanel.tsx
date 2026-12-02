@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react';
 import type { JobPanelRows } from '../utils/hubNextStep';
 
-export type SettingsSection = 'runs' | 'spending' | 'crew';
+export type SettingsSection = 'runs' | 'spending' | 'limits' | 'crew';
 
 export function HubJobPanel({ rows, sentence, primary, blockers, money, onMember, memberTitle, onChecks, onMoney, onSettings, onApprovedSetup, fileControl }: {
   rows: JobPanelRows;
@@ -62,7 +62,7 @@ export function HubJobPanel({ rows, sentence, primary, blockers, money, onMember
 
       <div className="hub-jp-group" data-jp="settings">
         <div className="hub-jp-h">Settings</div>
-        {([['runs', 'How it runs', rows.settings.runs], ['spending', 'Spending', rows.settings.spending], ['crew', 'Crew and recovery', rows.settings.crew]] as const).map(([id, label, value]) => (
+        {([['runs', 'How it runs', rows.settings.runs], ['spending', 'Spending', rows.settings.spending], ['limits', 'Limits', rows.settings.limits], ['crew', 'Crew and recovery', rows.settings.crew]] as const).map(([id, label, value]) => (
           <button key={id} type="button" className="hub-jp-row" data-open-job-settings={id} title={`Job settings · ${label}. Opens a sheet.`} onClick={() => onSettings(id)}>
             <span className="hub-jp-k">{label}</span><span className="hub-jp-v">{value}</span>
           </button>

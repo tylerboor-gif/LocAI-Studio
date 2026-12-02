@@ -11,6 +11,8 @@
 // questions. It never mutates the store, so the engine, the UI, the diagnostic
 // checker and the tests all ask the same function the same question.
 
+/** hubCiLane CI_NO_CHANGE (said here without importing the lane). */
+const NO_CHANGE = 'ci:no-change';
 import type { HubJob, HubTask, HubRole, JobSettings, TaskCheck } from './hub';
 import { benchmarkForJob } from '../data/benchmarks';
 import { benchmarkAdapterById } from './benchmarkAdapters';
@@ -443,11 +445,14 @@ export function isCodeChangeProducer(job: Pick<HubJob, 'tasks'>, task: HubTask):
 export function taskOutcomeLabel(_job: HubJob, task: HubTask): string {
   if (task.finalOutcome === 'accepted') return 'Accepted';
   if (task.finalOutcome === 'rejected' && task.status === 'todo') return 'Returned for revision';
+  /* v6.8.8.5 Gate L (L5): a writer that changed nothing is said as that, and a job closed on it says so. */
+  if (task.finalOutcome === 'abandoned' && /nothing to change/.test(task.note ?? '')) return /^Closed by you/.test(task.note ?? '') ? 'Closed: nothing to change' : 'Not run: nothing to change';
   if (task.finalOutcome === 'abandoned') return 'Abandoned by cancellation';
   if (task.status === 'todo') return 'Not run yet';
   if (task.status === 'doing') return 'In progress';
   if (task.status === 'blocked') return 'Blocked';
   if (task.status === 'review') {
+    if (task.checkResults?.some(c => c.target === NO_CHANGE)) return 'The writer made no change';
     if (task.verification === 'failed') return 'Verification failed';
     if (task.verification === 'skipped') return 'Verification inconclusive';
     return 'Awaiting task review';

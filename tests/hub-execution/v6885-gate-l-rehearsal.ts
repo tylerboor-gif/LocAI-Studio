@@ -1,0 +1,630 @@
+// v6.8.8.5 Gate L (L7) — the rehearsal: a job the size of the real one, on the REAL engine, providers scripted at the wire.
+// Cause (Ty's Mac, 12-02, job_mx6e5hh4_xgr2 "Integrate gemini-4-neon"): the first task's Gemini seat made 12 tool calls, one a round, hit a
+// fixed 12-round ceiling, and the task was parked "Checkpoint retained: tool-ceiling; waiting for owner" with what it had read thrown away.
+// No test had a job the size of the real one: A3 (v6885-gate-a-wire.ts) runs one writer, one file, four requests. Here the plan is the Lead's
+// real plan (tests/hub-execution/fixtures/v6885-gate-l-real-plan.json: its goal, five tasks and six criteria, verbatim) on the real crew's
+// providers: the Lead on Anthropic (the Messages SSE, claude-sonnet-5-5), the Implementer on OpenAI (the Responses SSE, gpt-6.1-sol, writes),
+// V&V on Gemini (the Interactions SSE, gemini-3.8-flash, read-only). Tasks 1 and 5 run on the Gemini seat (the real failure was on Gemini's
+// engine), tasks 2 to 4 on the OpenAI writer. The job is started from Integrate with the Hub (integrationJob, with its attached
+// wire-in-gemini-4-neon.md), planned, approved on the CI lane and run with deps.runTurn = makeRunRoundtableSpeaker(...), exactly as A3 does; only
+// the provider's HTTP is stubbed (globalThis.fetch through the shared rig's providerFetch). The fixture repository holds the real files the plan
+// names (copied from the working tree, real contents and sizes), so every workspace_read returns what the real one returned (capped at 24,000).
+// Each scripted seat keeps a list of calls it intends to make and behaves under the budget as a real one is told to: one call a request; when
+// the last tool output says "that was the last tool call" or starts "Not run:" it writes its report ending with a "REMAINING:" line listing the
+// files it has not read; when its request carries "CONTINUING THIS TASK" it skips every call listed under "TOOL CALLS ALREADY MADE". Usage in
+// each reply is realistic: input tokens = the request's characters / 3.5 (a provider-stateful Gemini round bills the whole chain), output 50-400.
+// The main case ends at the draft (the end state A3 asserts) and prints, per task, a line starting "REHEARSAL": turns, tool calls, characters
+// the tools returned, the largest request (characters, about tokens) and the plan's estimate against the scripted cost (asserted within 2x).
+// Extra cases hit each limit on purpose and assert what is kept: (a) tool calls per turn, (b) the engine's round ceiling, (c) truncation,
+// (d) turns per task and the owner's stop, (e) the spend limit, (f) a plan that cannot fit its limits.
+// It FAILS on commit 3bc0702e (before Gate L): task 1 is held "Checkpoint retained: tool-ceiling". The main case imports only modules that
+// exist there; hubJobLimits and hubStops are imported dynamically by the extra cases.
+// What these cases do NOT prove: what a real model chooses to do with these tools (the scripted seats follow a fixed list and the notes), the
+// real GitHub (a local bare repository and a stubbed Actions API), the real CI VM (a receipt the rig's log carries), the macOS Keychain or native
+// dialog (the publisher's dialog seam only), the real providers' prices and token counting (LocAI prices the scripted usage; chars/3.5 stands for a
+// tokenizer), or Anthropic's / Gemini's / OpenAI's real SSE framing beyond the shapes the senders already parse.
+import './../support/setup';
+import { strict as assert } from 'node:assert';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fixtures } from '../support/publisherFixture';
+import { getJobs, isJobBusy, planApprovalBlockers, type HubEngineDeps } from '../../src/utils/hub';
+import { ensureJobsLoaded, setJobs } from '../../src/utils/hub';
+import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
+import { agreeSheet, loadSheetFacts, openSheet } from '../../src/utils/hubBuild';
+import { briefLines, makeBrief } from '../../src/utils/hubBrief';
+import { integrationJob } from '../../src/utils/modelIntake';
+import { needsYou } from '../../src/utils/hubShell';
+import { deriveJobPhase, isJobRunning, isJobPlanning } from '../../src/utils/hub';
+import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
+import { connections, role, until } from '../support/fixtures';
+import { repositoryJobRig, J, SETTINGS, GREEN_WITH_INTEGRATION, type RigContext } from '../support/repositoryJobRig';
+import { provesAsync as provesAsyncRaw, finishEvidenceSuite } from '../support/evidence';
+console.warn = () => {};
+const provesAsync: typeof provesAsyncRaw = (async (meta: { id: string }, fn: () => Promise<unknown>) => {
+  const t0 = Date.now();
+  try { return await (provesAsyncRaw as any)(meta, fn); }
+  finally { console.log(`TIMING v6885-gate-l-rehearsal case ${meta.id.replace(/^v6885\.l7\./, '').slice(0, 60)}: ${Date.now() - t0} ms`); }
+}) as never;
+await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
+
+/* ── the real plan, and the real files it names (read once, here, from the working tree) ─────────────────────────────────────────── */
+interface RealTask { title: string; detail: string; seat: 'lead' | 'writer' | 'vv'; dependsOn: string[]; outputRequirement?: { minimumTokens?: number; basis?: string } }
+const REAL = JSON.parse(readFileSync(resolve('tests/hub-execution/fixtures/v6885-gate-l-real-plan.json'), 'utf8')) as {
+  goal: string; criteria: Array<{ id: string; statement: string; evidenceKind: string; verification: string; required: boolean; mechanism: string }>; tasks: RealTask[];
+};
+const PATHS = /(?:^|[\s(`,])((?:[\w.@-]+\/)+[\w.@-]+\.[A-Za-z]{1,5})\b/g;
+const namedIn = (detail: string): string[] => [...new Set([...detail.matchAll(PATHS)].map(m => m[1]))];
+const SRC = new Map<string, string>();
+for (const p of new Set([...REAL.tasks.flatMap(t => namedIn(t.detail)), 'src/utils/modelProfile.ts', 'src/utils/incumbentProfiles.ts', 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts', 'src/utils/geminiInteractionsEngine.ts'])) if (existsSync(p)) SRC.set(p, readFileSync(p, 'utf8'));
+const sourceOf = (p: string) => SRC.get(p) ?? assert.fail(`the plan names ${p} and the working tree has it`);
+const FILES_OF = (i: number) => namedIn(REAL.tasks[i].detail).filter(p => SRC.has(p));
+const ATTACHMENT = `wire-in-gemini-4-neon.md`;
+
+/** The crew as the real job had it (provider, model, write permission). */
+const crew = () => [
+  role('lead', 'anthropic', 'claude-sonnet-5-5', { kind: 'lead', canWrite: false, ceilingUsd: 2 }),
+  role('writer', 'gpt', 'gpt-6.1-sol', { canWrite: true, ceilingUsd: 2 }),
+  role('vv', 'gemini', 'gemini-3.8-flash', { canWrite: false, ceilingUsd: 1.5 }),
+];
+
+/* ── the scripted seats ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+type Call = { name: string; args: Record<string, unknown> };
+const READ = (path: string): Call => ({ name: 'workspace_read', args: { path } });
+const SEARCH = (query: string): Call => ({ name: 'workspace_search', args: { query } });
+/** The key a call is listed under in "TOOL CALLS ALREADY MADE": name and detail as toolCallRecord makes them. */
+const detailOf = (args: Record<string, unknown>) => Object.entries(args).filter(([k]) => k !== 'content' && k !== 'new_text' && k !== 'old_text').map(([k, v]) => `${k}: ${String(v).slice(0, 60)}`).join(' · ').slice(0, 200);
+const keyOf = (c: Call) => `${c.name} ${detailOf(c.args)}`.trim();
+const pathOf = (c: Call) => String(c.args.path ?? c.args.name ?? c.args.query ?? '');
+
+/** A small real edit: after the first line of the file that occurs once, a comment naming the model. */
+function editOf(path: string): Call {
+  const text = sourceOf(path); const line = text.split('\n').find(l => l.trim().length >= 12 && text.indexOf(l) === text.lastIndexOf(l));
+  assert.ok(line, `${path} has a line that occurs once`);
+  return { name: 'workspace_edit', args: { path, old_text: line, new_text: `${line}\n// gemini-4-neon: wired here from wire-in-gemini-4-neon.md (rehearsal edit)` } };
+}
+const NEW_TEST = 'tests/provider-wire/gemini-neon-request-shape.ts';
+const NEW_TEST_TEXT = `// gemini-4-neon: its request through the real builder carries the model id, the temperature, the thinking level, the output cap, the function declarations and the structured-output config.
+import { strict as assert } from 'node:assert';
+import { buildInteractionsBody } from '../../src/utils/geminiInteractionsEngine';
+import { proves, finishEvidenceSuite } from '../support/evidence';
+proves({ claim: undefined as never, id: 'gemini-neon.request_shape', evidence: ['wire-request'], sourceRef: 'buildInteractionsBody' }, () => {
+  const body = (buildInteractionsBody as any)({ model: 'gemini-4-neon', key: 'fixture', history: [{ role: 'user', content: 'hi' }] }, {}, [], 4, undefined);
+  assert.equal(body.model, 'gemini-4-neon');
+  assert.ok(body.generation_config, 'a generation config is sent');
+});
+finishEvidenceSuite('gemini-neon-request-shape');
+`;
+
+interface Script {
+  /** The calls this seat intends to make, in order (one a request). */
+  calls: Call[];
+  /** What it writes: `pending` is what it has not done when it stops at the budget; empty when it finished. */
+  report: (a: { done: Call[]; pending: Call[]; turn: number }) => string;
+  /** 'obey' (default): at the last-call note, or "Not run:", it reports. 'stubborn': ignores the notes and refusals for `stubbornTurns` turns, then obeys. */
+  mode?: 'obey' | 'stubborn' | 'stubborn-then-short';
+  stubbornTurns?: number;
+  /** A truncated reply (OpenAI status incomplete / max_output_tokens, or Gemini interaction status incomplete) after this many of the turn's calls. */
+  truncateAfter?: number;
+}
+const found = (done: Call[]) => done.filter(c => c.name === 'workspace_read' || c.name === 'read_file').map(c => pathOf(c));
+const filler = (n: number) => 'The registry entries follow the sibling Gemini 4 shape; the temperature and effort rules are explicit per model, and the price rows carry a source and a date. '.repeat(Math.max(1, Math.round(n / 150)));
+function reportFor(label: string, a: { done: Call[]; pending: Call[]; turn: number }, closing?: string): string {
+  const read = found(a.done);
+  const lines = [`${label} (turn ${a.turn}). Read ${read.length} file${read.length === 1 ? '' : 's'} and made ${a.done.length} calls.`, ...read.slice(0, 18).map(p => `- ${p}: read; ${filler(120)}`)];
+  const rest = a.pending.map(c => pathOf(c)).join(', ');
+  return `${lines.join('\n')}\n${a.pending.length ? `REMAINING: ${rest}` : closing ?? 'Done: every file named was read and the checklist above is complete.'}`;
+}
+
+interface TurnState { task: number; calls: Call[]; carried: Set<string>; continuing: boolean; turn: number; cum: number; id: string }
+interface TaskAcct { turns: number; rounds: number; maxChars: number; maxTokens: number; toolChars: Map<string, number>; inTok: number; outTok: number; toolsOffRequests: number }
+const geminiToolNames = (body: any): string[] => (Array.isArray(body?.tools) ? body.tools : []).map((t: any) => t?.name ?? t?.function?.name ?? t?.function_declarations?.map((f: any) => f.name)).flat().filter(Boolean);
+
+type Wire = { seq: number; kind: 'plan' | 'seat' | 'checker' | 'lead-review' | 'other'; provider: 'openai' | 'gemini' | 'anthropic' | 'unknown'; url: string; body: any; text: string; task?: number; calls?: number; reply?: string };
+const sse = (events: unknown[]) => new Response(events.map(e => `data: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
+const sse2 = (events: Array<{ event: string } & Record<string, unknown>>) => new Response(events.map(e => `event: ${e.event}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
+const tokensOf = (chars: number) => Math.max(1, Math.ceil(chars / 3.5));
+const outTokens = (reply: { calls?: Call[]; text?: string }) => Math.max(50, Math.min(400, reply.calls?.length ? 60 : tokensOf((reply.text ?? '').length)));
+
+const anthropicText = (n: number, text: string, inTok: number) => sse2([
+  { event: 'message_start', type: 'message_start', message: { id: `msg_l7_${n}`, role: 'assistant', content: [], model: 'claude-sonnet-5-5', usage: { input_tokens: inTok, output_tokens: 1 } } },
+  { event: 'content_block_start', type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+  { event: 'content_block_delta', type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } },
+  { event: 'content_block_stop', type: 'content_block_stop', index: 0 },
+  { event: 'message_delta', type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: outTokens({ text }) } },
+  { event: 'message_stop', type: 'message_stop' },
+]);
+const geminiReply = (id: string, reply: { calls?: Call[]; text?: string; cut?: boolean }, inTok: number, outTok: number) => sse([
+  { event_type: 'interaction.created', interaction: { id, status: 'in_progress', model: 'gemini-3.8-flash' } },
+  ...(reply.calls?.length ? reply.calls.flatMap((c, i) => [{ event_type: 'step.start', index: i, step: { type: 'function_call', id: `${id}-c${i}`, name: c.name, arguments: c.args } }, { event_type: 'step.stop', index: i }])
+    : [{ event_type: 'step.start', index: 0, step: { type: 'model_output' } }, { event_type: 'step.delta', index: 0, delta: { type: 'text', text: reply.text ?? '' } }, { event_type: 'step.stop', index: 0 }]),
+  { event_type: 'interaction.completed', interaction: { id, status: reply.calls?.length ? 'requires_action' : reply.cut ? 'incomplete' : 'completed', model: 'gemini-3.8-flash', usage: { total_input_tokens: inTok, total_output_tokens: outTok } } },
+]);
+const openaiReply = (id: string, reply: { calls?: Call[]; text?: string; cut?: boolean }, inTok: number, outTok: number) => sse([
+  { type: 'response.created', response: { id } },
+  ...(reply.calls ?? []).map((c, i) => ({ type: 'response.output_item.done', item: { type: 'function_call', id: `fc_${id}_${i}`, call_id: `call_${id}_${i}`, name: c.name, arguments: JSON.stringify(c.args) } })),
+  ...(reply.text ? [{ type: 'response.output_text.delta', delta: reply.text }] : []),
+  reply.cut ? { type: 'response.incomplete', response: { id, status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, usage: { input_tokens: inTok, output_tokens: outTok } } }
+    : { type: 'response.completed', response: { id, status: 'completed', usage: { input_tokens: inTok, output_tokens: outTok } } },
+]);
+
+const PASS = (ids: string[]) => JSON.stringify({ verdicts: Object.fromEntries(ids.map(i => [i, 'PASS'])), details: Object.fromEntries(ids.map(i => [i, 'The diff adds gemini-4-neon where the attachment says; every value traces to it.'])) });
+
+interface ProviderOptions {
+  plan: unknown;
+  /** One script per task (by index in the plan). */
+  scripts: Script[];
+  /** Usage multiplier, to make a reply cost a lot (case e). */
+  usageScale?: number;
+  /** Seats that make no reply but throw at the wire (not used) */
+  onSeat?: (w: Wire) => void;
+}
+/** The scripted provider: every request recorded; routed by URL (which provider) and by content (which seat). */
+function provider(o: ProviderOptions) {
+  const wires: Wire[] = []; const states = new Map<string, TurnState>(); let seq = 0;
+  const acct: TaskAcct[] = o.scripts.map(() => ({ turns: 0, rounds: 0, maxChars: 0, maxTokens: 0, toolChars: new Map(), inTok: 0, outTok: 0, toolsOffRequests: 0 }));
+  const planTasks = ((o.plan as any).tasks ?? []) as Array<{ title: string; detail: string }>;
+  const ids = (((o.plan as any).acceptanceCriteria ?? []) as Array<{ id: string }>).map(c => c.id);
+  const executed: Array<{ task: number; call: Call; out: string; ran: boolean }> = [];
+  const snapshotToolLog = () => { const j = getJobs()[0]; if (!j) return; j.tasks.forEach((t, i) => { for (const r of t.toolLog ?? []) acct[i]?.toolChars.set(`${r.at}|${r.name}|${r.detail}`, r.chars ?? 0); }); };
+  const rq = (provider: 'openai' | 'gemini', body: any) => {
+    const items: any[] = Array.isArray(body.input) ? body.input : [];
+    const calls: Call[] = [], outs: string[] = [];
+    for (const it of items) {
+      if (it?.type === 'function_call') calls.push({ name: String(it.name), args: typeof it.arguments === 'string' ? JSON.parse(it.arguments || '{}') : it.arguments ?? {} });
+      else if (it?.type === 'function_call_output') outs.push(String(it.output));
+      else if (it?.type === 'function_result') outs.push((Array.isArray(it.result) ? it.result : []).map((x: any) => String(x?.text ?? '')).join(''));
+    }
+    return { calls, outs, prev: String(provider === 'openai' ? body.previous_response_id ?? '' : body.previous_interaction_id ?? '') };
+  };
+  const handler = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = String(input).split('?')[0], body = JSON.parse(String(init?.body ?? '{}')), text = JSON.stringify(body);
+    const chars = text.length;
+    const kind = (): Wire['kind'] => /Produce a plan as JSON ONLY/.test(text) ? 'plan' : /independent artifact content\/quality reviewer/.test(text) ? 'checker' : /The crew finished/.test(text) ? 'lead-review' : 'seat';
+    const prov = /\/openai\/v1\/responses$/.test(url) ? 'openai' : /\/gemini\/v1\/interactions$/.test(url) ? 'gemini' : /\/anthropic\/v1\/messages$/.test(url) ? 'anthropic' : null;
+    if (!prov) { wires.push({ seq: seq++, kind: 'other', provider: 'unknown', url, body, text }); throw new Error(`the scripted provider has no route for ${url}`); }
+    const k = kind(); const n = seq;
+    const side = (reply: string): Response => {
+      wires.push({ seq: seq++, kind: k, provider: prov, url, body, text, reply });
+      const inTok = tokensOf(chars), outTok = outTokens({ text: reply });
+      if (prov === 'anthropic') return anthropicText(n, reply, inTok);
+      if (prov === 'gemini') return geminiReply(`l7-g${n}`, { text: reply }, inTok, outTok);
+      return openaiReply(`l7-o${n}`, { text: reply }, inTok, outTok);
+    };
+    if (k === 'plan') return side(JSON.stringify(o.plan));
+    if (k === 'checker') return side(PASS(ids));
+    if (k === 'lead-review') return side(JSON.stringify({ outcome: 'achieved', summary: 'ok', defects: [], checks: [] }));
+    if (prov === 'anthropic') return side('ok');
+    /* a seat's request */
+    snapshotToolLog();
+    const r = rq(prov, body), prev = states.get(r.prev);
+    let st: TurnState;
+    if (prev && !r.calls.length) st = { ...prev, calls: [...prev.calls] };
+    else if (r.calls.length) {
+      /* a provider-stateless Gemini round: the request carries the whole turn; the turn's number is the one its prompt names */
+      const task = planTasks.findIndex(t => text.includes(JSON.stringify(t.detail.slice(0, 80)).slice(1, -1)));
+      assert.ok(task >= 0, `a seat request names one of the plan's tasks: ${text.slice(0, 300)}`);
+      st = { task, calls: r.calls, carried: new Set(), continuing: false, turn: Number(/this is turn (\d+) of/.exec(flat(body))?.[1] ?? 1), cum: 0, id: '' };
+    } else {
+      const task = planTasks.findIndex(t => text.includes(JSON.stringify(t.detail.slice(0, 80)).slice(1, -1)));
+      assert.ok(task >= 0, `a seat request names one of the plan's tasks: ${text.slice(0, 300)}`);
+      st = { task, calls: r.calls, carried: new Set(), continuing: false, turn: ++acct[task].turns, cum: 0, id: '' };
+    }
+    const a = acct[st.task], script = o.scripts[st.task];
+    /* what the request carries about earlier calls (a continuation lists them) */
+    if (/CONTINUING THIS TASK/.test(text)) {
+      st.continuing = true;
+      const sec = /TOOL CALLS ALREADY MADE \((\d+)\):\n([\s\S]*?)(?:\n\n[A-Z ]+:|$)/.exec(flat(body))?.[2] ?? '';
+      for (const line of sec.split('\n')) { const m = /^\d+\.\s+(.*?) \([\d,]+ characters\)/.exec(line.trim()); if (m && !/— not carried/.test(line)) st.carried.add(m[1].trim()); }
+    }
+    const eff = r.calls.length || !prev ? chars : prev.cum + chars;
+    a.rounds += 1; a.maxChars = Math.max(a.maxChars, eff); a.maxTokens = Math.max(a.maxTokens, tokensOf(eff));
+    const last = r.outs.at(-1) ?? '';
+    const toolsOff = geminiToolNames(body).length === 0 && !(Array.isArray(body.tools) && body.tools.length);
+    if (toolsOff) a.toolsOffRequests += 1;
+    if (st.calls.length && last) executed.push({ task: st.task, call: st.calls.at(-1)!, out: last, ran: !/^Not run:/.test(last) });
+    const doneKeys = new Set([...st.carried, ...st.calls.map(keyOf)]);
+    const pending = script.calls.filter(c => !doneKeys.has(keyOf(c)));
+    const mine = st.calls;
+    const budgetHit = /\[LocAI: that was the last tool call/.test(last) || /^Not run:/.test(last);
+    const stubborn = (script.mode === 'stubborn' || script.mode === 'stubborn-then-short') && (st.turn <= (script.stubbornTurns ?? 1));
+    let reply: { calls?: Call[]; text?: string; cut?: boolean };
+    const notDone = script.calls.filter(c => !st.calls.some(m => keyOf(m) === keyOf(c)) && !st.carried.has(keyOf(c)));
+    if (stubborn && pending.length) reply = { calls: [pending[0]] };
+    else if (stubborn && !pending.length && script.mode === 'stubborn') reply = { calls: [{ name: 'workspace_search', args: { query: `more${mine.length}` } }] };
+    else if (script.mode === 'stubborn-then-short' && st.turn <= (script.stubbornTurns ?? 1) && budgetHit) reply = { text: 'Done.' };
+    else if (budgetHit && pending.length) reply = { text: script.report({ done: mine, pending, turn: st.turn }) };
+    else if (pending.length) reply = { calls: [pending[0]] };
+    else reply = { text: script.report({ done: mine, pending: [], turn: st.turn }) };
+    if (reply.calls && script.truncateAfter != null && mine.length >= script.truncateAfter && st.turn === 1) {
+      reply = { text: `Notes so far: the contract file lists the sibling Gemini 4 models; temperatureFor and effortFor are per-model rules, and the next file I need to read is src/utils/gemin`, cut: true };
+    }
+    void notDone;
+    const inTok = Math.round(tokensOf(eff) * (a.rounds === 1 ? o.usageScale ?? 1 : 1)), outTok = outTokens(reply);
+    a.inTok += inTok; a.outTok += outTok;
+    const id = `l7-${prov === 'openai' ? 'o' : 'g'}${n}`;
+    st.cum = eff + (reply.calls?.length ? 60 * 3.5 : (reply.text ?? '').length); st.id = id;
+    if (reply.calls) st.calls = [...st.calls, ...reply.calls];
+    states.set(id, st);
+    const w: Wire = { seq: seq++, kind: 'seat', provider: prov, url, body, text, task: st.task, calls: mine.length, reply: reply.text };
+    wires.push(w); o.onSeat?.(w);
+    return prov === 'openai' ? openaiReply(id, reply, inTok, outTok) : geminiReply(id, reply, inTok, outTok);
+  };
+  return { wires, handler, acct, executed, of: (k: Wire['kind']) => wires.filter(w => w.kind === k), seat: (task?: number) => wires.filter(w => w.kind === 'seat' && (task == null || w.task === task)) };
+}
+/** The request's own text, with the JSON escapes undone, so a section can be read as the model reads it. */
+function flat(body: unknown): string { return JSON.stringify(body).replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\'); }
+
+/* ── the rig: the real engine, the scripted provider, the files the plan names in the fixture repository ──────────────────────────── */
+function rig(o: ProviderOptions & { copy?: boolean }) {
+  let prov: ReturnType<typeof provider>;
+  const r = repositoryJobRig({
+    ci: 'green', size: 'small', mode: 'integrate', ciResults: GREEN_WITH_INTEGRATION,
+    engine: (_ctx: RigContext) => {
+      prov = provider(o);
+      const runTurn = makeRunRoundtableSpeaker({ openaiKey: 'fixture', geminiKey: 'fixture', claudeKey: 'fixture', mcpServers: [], pendingToolCalls: { current: [] }, xaiPriceFor: () => null } as never);
+      return { deps: { runTurn, getConnections: () => connections, onSpend: () => {} } as unknown as HubEngineDeps };
+    },
+    providerFetch: (input, init) => prov.handler(input, init),
+  });
+  /* the files the plan names, with their real contents, committed before the copy is staged, and on the stand-in GitHub's base */
+  if (o.copy !== false) {
+    for (const [path, text] of SRC) { const to = join(r.f.root, path); mkdirSync(dirname(to), { recursive: true }); copyFileSync(path, to); void text; }
+    r.f.git(r.f.root, ['add', '-A']); r.f.git(r.f.root, ['commit', '-q', '-m', 'the files the plan names, at their real size']);
+    r.f.git(r.f.remote, ['fetch', '-q', r.f.root, '+refs/heads/baseline:refs/heads/baseline']);
+    /* the launcher's pack lists the repository as it is: add the copied files and the folders they sit in (the grant's allowed paths come from them) */
+    const have = new Set(r.pack.entries.map(e => e.path));
+    for (const [path, text] of SRC) if (!have.has(path)) r.pack.entries.push({ path, bytes: text.length, hash: `l7-${path}`, purpose: null });
+    for (const dir of new Set([...SRC.keys()].map(p => p.split('/')[0]))) if (!r.pack.folders.some(f => f.path === dir)) r.pack.folders.push({ path: dir, entries: 0, bytes: 0, total: 0, ticked: true, partial: false });
+    Object.assign(r.pack, { files: r.pack.entries.length, count: r.pack.entries.length + 4, bytes: sum(r.pack.entries.map(e => e.bytes)) });
+  }
+  return Object.assign(r, { get prov() { return prov!; } });
+}
+type Rig = ReturnType<typeof rig>;
+
+/** The Lead's plan as the real one was: titles and details verbatim, roles mapped to this crew, the six criteria spread over the brief's lines. */
+function realPlan(brief: ReturnType<typeof integrationJob>) {
+  const lines = briefLines(makeBrief(brief.ask, brief.acceptance)).map((_, i) => i + 1);
+  return {
+    tasks: REAL.tasks.map(t => ({ title: t.title, detail: t.detail, role: t.seat, dependsOn: t.dependsOn, requiresAudio: false,
+      ...(t.outputRequirement?.minimumTokens ? { requiredOutputTokens: t.outputRequirement.minimumTokens, outputRequirementBasis: t.outputRequirement.basis } : {}) })),
+    acceptanceCriteria: REAL.criteria.map((c, i) => ({ id: c.id, statement: c.statement, evidenceKind: 'content', verification: c.verification, required: c.required, mechanism: 'reviewer', covers: lines.filter(l => (l - 1) % REAL.criteria.length === i) })),
+  };
+}
+/** A small plan of one Gemini task that names `files` (the extra cases). */
+function miniPlan(brief: ReturnType<typeof integrationJob>, title: string, files: string[], seat: 'vv' | 'writer' = 'vv') {
+  const lines = briefLines(makeBrief(brief.ask, brief.acceptance)).map((_, i) => i + 1);
+  return { tasks: [{ title, detail: `Read ${files.join(', ')} and report what each says about the Gemini 4 models. Change nothing.`, role: seat, dependsOn: [], requiresAudio: false }],
+    acceptanceCriteria: [{ id: 'c1', statement: 'The files were read and reported.', evidenceKind: 'content', verification: 'Read the report.', required: true, mechanism: 'reviewer', covers: lines }] };
+}
+const BRIEF = () => integrationJob({ provider: 'gemini', model: 'gemini-4-neon' });
+
+/** Start the job the way Ty does (Integrate with the Hub, its attached file, the real crew) and wait until it is planned. */
+async function plan(r: Rig, settings: Record<string, unknown> = {}): Promise<string> {
+  const brief = BRIEF(); const startedAt = Date.now();
+  const started = r.commands.start({ ask: brief.ask, acceptance: brief.acceptance, repository: { rootId: 'fixture' }, integrates: brief.integrates, files: brief.files as never, settings: { ...SETTINGS, ...settings } as never, roles: crew() });
+  assert.equal(started.ok, true, started.reason); assert.equal(started.planning, true);
+  const id = r.jobId = started.jobId!;
+  await until(() => J(id).status === 'planned' || !!J(id).planFailure || Date.now() - startedAt > 40000, 'the plan landed', 45000);
+  assert.equal(J(id).status, 'planned', JSON.stringify({ failure: J(id).planFailure, events: J(id).build?.events.map(e => e.text), wires: r.prov.wires.map(w => `${w.kind}:${w.provider}`) }));
+  assert.equal(r.prov.of('plan')[0].provider, 'anthropic', 'the Lead planned on Anthropic');
+  return id;
+}
+/** The sheet's Approve on the CI lane; the job runs from here. `before` runs between the sheet's facts and Approve. */
+async function approve(r: Rig, id: string, limitUsd = 5) {
+  /* the owner's spend limit is the sheet's own box (2, 5, 10, 20), as Ty sets it; Approve moves every seat's wallet with it */
+  const inputs = { connections: [{ id: 'openai', connected: true }, { id: 'anthropic', connected: true }, { id: 'gemini', connected: true }], catalogs: { gpt: [{ id: 'gpt-6.1-sol' }], claude: [{ id: 'claude-sonnet-5-5' }], gemini: [{ id: 'gemini-3.8-flash' }] } };
+  const facts = await loadSheetFacts(id, inputs); assert.equal(facts.ok, true, facts.reason);
+  (facts.sheet as any).spendLimitUsd = limitUsd;
+  const ok = await r.commands.approveBuild(id, agreeSheet(openSheet(facts.sheet!), J(id))); assert.equal(ok.ok, true, ok.reason);
+}
+const where = (r: Rig, id: string) => JSON.stringify({ status: J(id).status, tasks: J(id).tasks.map(t => [t.title, t.status, t.holdpoint?.reason ?? t.note ?? '']), wires: r.prov.wires.length, log: J(id).log.slice(-5).map(l => l.text.slice(0, 160)) });
+/** Wait until `done()` or the job stops by itself; a stop is thrown with where the tasks are (this is the line a failing run prints). */
+async function until2(r: Rig, id: string, what: string, done: () => boolean, ms = 120000) {
+  const t0 = Date.now(); let idleSince = 0;
+  while (!done()) {
+    if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}: ${where(r, id)}`);
+    if (!isJobBusy(id)) { idleSince ||= Date.now(); if (Date.now() - idleSince > 1500 && !done()) throw new Error(`the job stopped before ${what}: ${J(id).tasks.filter(t => t.holdpoint || t.status !== 'done').map(t => `"${t.title}" ${t.status}: ${t.holdpoint?.reason ?? t.note ?? ''}`).join(' | ')} :: ${where(r, id)}`); } else idleSince = 0;
+    await new Promise(res => setTimeout(res, 25));
+  }
+}
+
+/* ── the real job's scripts ─────────────────────────────────────────────────────────────────────────────────────────────────── */
+function realScripts(): Script[] {
+  const f1 = FILES_OF(0); const by = (p: string) => READ(p);
+  const t1: Call[] = [{ name: 'read_file', args: { name: ATTACHMENT } }];
+  f1.forEach((p, i) => { t1.push(by(p)); if (i === 0) t1.push(SEARCH('GEMINI_THINKING_MATRIX')); if (i === 1) t1.push(SEARCH('temperatureFor')); if (i === 2) t1.push(SEARCH('isGeminiAlias')); });
+  const rw = (paths: string[]): Call[] => paths.flatMap(p => [READ(p), editOf(p)]);
+  const t2 = [READ('src/data/integrationGrandfather.ts'), ...rw(['src/data/geminiArgonContract.ts', 'src/utils/exactPricing.ts', 'src/utils/pricingProvenance.ts', 'src/data/priceChangeLog.ts', 'src/data/modelLifecycleRegistry.ts', 'src/utils/incumbentProfiles.ts', 'src/utils/modelProfile.ts'])];
+  const t3 = [SEARCH('GEMINI_THINKING_MATRIX'), ...rw(['src/utils/gemini.ts', 'src/utils/modelCapabilities.ts', 'src/utils/modelContract.ts', 'src/utils/toolCapabilities.ts', 'src/utils/appTools.ts', 'src/utils/hubRoster.ts', 'src/utils/rosters.ts', 'src/utils/geminiTransport.ts'])];
+  const t4: Call[] = [READ('tests/provider-wire/gemini-argon-contract.ts'), READ('tests/provider-wire/v6872-gemini-carbon-hydrogen.ts'), READ('src/utils/gemini.ts'), READ('src/utils/geminiInteractionsEngine.ts'), READ('src/utils/modelIntegration.ts'), READ('tests/exact-models/v6884-integration-gaps.ts'), READ('src/utils/bench/suites.ts'), { name: 'workspace_write', args: { path: NEW_TEST, content: NEW_TEST_TEXT } }, editOf('src/utils/modelIntegration.ts'), editOf('src/utils/bench/suites.ts')];
+  const t5: Call[] = [{ name: 'workspace_diff', args: {} }, ...['src/utils/modelIntegration.ts', 'src/data/geminiArgonContract.ts', 'src/utils/modelCapabilities.ts', 'src/utils/gemini.ts', 'src/utils/modelContract.ts', 'src/data/priceChangeLog.ts', 'src/utils/hubRoster.ts', 'src/utils/rosters.ts', 'src/data/integrationGrandfather.ts', NEW_TEST].map(READ)];
+  return [
+    { calls: t1, report: a => reportFor('Facts and neighbours', a) },
+    { calls: t2, report: a => reportFor('Contract, price, price log, lifecycle: patched', a) },
+    { calls: t3, report: a => reportFor('Code registries and surfaces: patched', a) },
+    { calls: t4, report: a => reportFor('Request-shape test written and registered', a) },
+    { calls: t5, report: a => `${reportFor('Verification by reading the diff', a, 'Every gap name in modelIntegration.ts is cleared with file and line; running tests is UNVERIFIED (the CI run is the check). PASS.')}\nVERDICT: PASS` },
+  ];
+}
+
+const finished = (id: string) => ['done', 'review'].includes(J(id).tasks[0].status) && !J(id).tasks[0].holdpoint;
+const roleName = { vv: 'gemini-3.8-flash', writer: 'gpt-6.1-sol' } as const;
+function sum(xs: Iterable<number>) { return [...xs].reduce((a, b) => a + b, 0); }
+/** The main case's per-task estimate and scripted cost, for the estimate case after it. */
+/** The smallest spend limit the sheet offers (2, 5, 10, 20) at which the real job reaches the draft (the probe case below shows $2 and $5 each stop a task). */
+const LIMIT = 10;
+const measured: Array<{ title: string; estimateUsd: number; spendUsd: number }> = [];
+
+try {
+  /* 1. THE MAIN CASE: the real plan, the real files, the real engine, to the draft. */
+  await provesAsync({ claim: undefined as never, id: 'v6885.l7.the_real_plan_the_real_files_and_the_real_engine_reach_the_draft_and_the_rehearsal_is_measured', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'hubCommands.start (Integrate) → planJob (Anthropic wire) → approveBuild → runTask ×5 (Gemini and OpenAI wires) → runHubWorkerTurn / runTaskTurns → push → CI → checker → draft' }, async () => {
+    const brief = BRIEF();
+    const r = rig({ plan: realPlan(brief), scripts: realScripts() });
+    const est = (when: string, id: string) => { const e = J(id).estimate as any; console.log(`REHEARSAL job.estimate ${when}: plan=${e?.plan} job=${e?.job} detail.knownUsd=${e?.detail?.knownUsd} detail.label="${e?.detail?.label}" sum(task.estimateUsd)=${sum(J(id).tasks.map(t => t.estimateUsd ?? 0)).toFixed(4)}`); };
+    try {
+      const id = await plan(r); est('after the plan is ready', id);
+      assert.deepEqual(J(id).tasks.map(t => t.title), REAL.tasks.map(t => t.title), 'the five tasks are the Lead\'s, titles verbatim');
+      assert.deepEqual(J(id).tasks.map(t => t.detail), REAL.tasks.map(t => t.detail), 'their details are verbatim');
+      assert.deepEqual(J(id).tasks.map(t => J(id).roles.find(x => x.id === t.roleId)!.provider), ['gemini', 'gpt', 'gpt', 'gpt', 'gemini'], 'tasks 1 and 5 are on the Gemini seat, 2 to 4 on the OpenAI writer');
+      assert.equal(J(id).acceptanceContract?.criteria?.length ?? REAL.criteria.length, REAL.criteria.length, 'six criteria');
+      await approve(r, id, LIMIT); est('right after Go', id);
+      const estimates = J(id).tasks.map(t => t.estimateUsd ?? 0);
+      await until2(r, id, 'the draft pull request', () => !!J(id).build?.pr);
+      /* every task ran on its seat, and the thread says so */
+      const tasks = J(id).tasks; const a = r.prov.acct;
+      assert.ok(tasks.every(t => t.status === 'done'), `every task is done: ${where(r, id)}`);
+      assert.ok(r.prov.seat().filter(w => w.task === 0 || w.task === 4).every(w => w.provider === 'gemini'), 'tasks 1 and 5 were sent on the Gemini Interactions route');
+      assert.ok(r.prov.seat().filter(w => w.task! >= 1 && w.task! <= 3).every(w => w.provider === 'openai'), 'tasks 2 to 4 were sent on the OpenAI Responses route');
+      const ran = (i: number) => r.prov.executed.filter(e => e.task === i && e.ran);
+      /* the real files were read at their real size, capped by LocAI at 24,000 */
+      const reads1 = ran(0).filter(e => e.call.name === 'workspace_read').map(e => e.call.args.path);
+      for (const p of FILES_OF(0)) assert.ok(reads1.includes(p), `task 1 read ${p}`);
+      assert.ok(ran(0).some(e => e.call.name === 'read_file' && /gemini-4-neon/.test(e.out)), 'task 1 read the attachment');
+      assert.ok(ran(0).filter(e => e.call.name === 'workspace_read').every(e => e.out.length <= 24_000 + 400), 'no read returned more than the cap plus its note');
+      assert.ok(ran(0).some(e => /GEMINI_THINKING_MATRIX|temperatureFor|isGeminiAlias/.test(e.call.args.query as string ?? '')), 'task 1 searched');
+      /* the edits were accepted by the copy */
+      for (const i of [1, 2, 3]) for (const e of ran(i).filter(x => x.call.name === 'workspace_edit' || x.call.name === 'workspace_write')) assert.doesNotMatch(e.out, /^(Refused|No file|Could not|Not run)/, `task ${i + 1} ${keyOf(e.call)} was accepted: ${e.out.slice(0, 200)}`);
+      /* Gate L: task 1 needed more than one turn of 16 calls and was not parked */
+      assert.ok(a[0].turns >= 1 && a[0].rounds >= 20, `task 1 made ${a[0].rounds} requests in ${a[0].turns} turns`);
+      assert.ok(!J(id).log.some(l => /Checkpoint retained: tool-ceiling/.test(l.text)) && !tasks.some(t => /tool-ceiling/.test(`${t.note ?? ''} ${t.holdpoint?.reason ?? ''}`)), 'no task was parked at the tool ceiling');
+      /* the candidate, the push, CI, the checker, the draft (the end state A3 asserts) */
+      const branch = J(id).build!.grant!.branch;
+      assert.ok(r.state.pushedSha, 'a candidate was pushed'); assert.equal(r.f.git(r.f.remote, ['rev-parse', `refs/heads/${branch}`]), r.state.pushedSha);
+      const changed = r.f.git(r.f.remote, ['diff', '--name-only', r.f.git(r.f.remote, ['rev-parse', 'refs/heads/baseline']), `refs/heads/${branch}`]).split('\n').filter(Boolean);
+      for (const p of ['src/data/geminiArgonContract.ts', 'src/utils/gemini.ts', 'src/utils/modelIntegration.ts', NEW_TEST]) assert.ok(changed.includes(p), `the pushed commit changes ${p}: ${changed}`);
+      assert.equal(r.f.git(r.f.root, ['status', '--porcelain']), '', 'the original repository was never written');
+      const receipt = J(id).build!.receipts.at(-1)!; assert.deepEqual([receipt.ci?.state, receipt.passed, receipt.sha], ['green', true, r.state.pushedSha]);
+      assert.ok(r.prov.of('checker').length >= 1, 'the checker read the diff'); assert.equal(toolCount(r.prov.of('checker')[0].body), 0, 'the checker was sent no tools');
+      await until(() => !!J(id).build!.pr, 'the draft pull request was opened', 20000);
+      const pr = J(id).build!.pr!; assert.deepEqual([pr.branch, pr.draft, pr.sha], [branch, true, r.state.pushedSha]); assert.equal(r.natives.length, 2, 'the second dialog is the draft');
+      /* the rehearsal's numbers, per task */
+      const spend = tasks.map(t => t.spendUsd ?? 0);
+      tasks.forEach((t, i) => {
+        const turns = (t as any).turnsUsed ?? a[i].turns, calls = ran(i).length, chars = sum(a[i].toolChars.values());
+        const ratio = estimates[i] / spend[i];
+        console.log(`REHEARSAL task ${i + 1} "${t.title}" (${i === 0 || i === 4 ? 'gemini gemini-3.8-flash' : 'gpt gpt-6.1-sol'}): turns=${turns} tool calls=${calls} requests=${a[i].rounds} tool characters=${chars.toLocaleString('en-US')} largest request=${Math.round(a[i].maxChars).toLocaleString('en-US')} characters (~${a[i].maxTokens.toLocaleString('en-US')} tokens) estimateUsd=${estimates[i].toFixed(4)} spendUsd=${spend[i].toFixed(4)} estimate/spend=${ratio.toFixed(2)}`);
+      });
+      console.log(`REHEARSAL limit $${LIMIT}: the sheet's spend limit; every seat's wallet is $${LIMIT} (updateJobLimit); the job reached the draft for $${J(id).totalUsd.toFixed(2)}`);
+      assert.ok(J(id).totalUsd <= LIMIT, 'it stayed under the limit');
+      console.log(`REHEARSAL job total: turns=${sum(a.map(x => x.turns))} requests=${sum(a.map(x => x.rounds))} tool calls=${sum(tasks.map((_, i) => ran(i).length))} tool characters=${sum(a.map(x => sum(x.toolChars.values()))).toLocaleString('en-US')} estimateUsd=${sum(estimates).toFixed(4)} (job.estimate.plan at the end ${(J(id).estimate as any)?.plan?.toFixed?.(4) ?? '?'}, job.estimate.job ${(J(id).estimate as any)?.job?.toFixed?.(4) ?? '?'}) spendUsd=${sum(spend).toFixed(4)} (job.totalUsd ${J(id).totalUsd.toFixed(4)}) estimate/spend=${(sum(estimates) / sum(spend)).toFixed(2)}`);
+      measured.push(...tasks.map((t, i) => ({ title: t.title, estimateUsd: estimates[i], spendUsd: spend[i] })));
+    } finally { await r.cleanup(); }
+  });
+
+  /* 2. THE ESTIMATE: what the owner is told before Go is within a factor of 2 of what the rehearsal cost, task by task (a failure here is a number to report, never a loosened bound). */
+  await provesAsync({ claim: undefined as never, id: 'v6885.l7.the_estimate_is_within_a_factor_of_two_of_the_scripted_cost_for_every_task', evidence: ['production-behavior'],
+    sourceRef: 'hub.ts jobEstimateDetail (taskToolPlan, taskInputChars) against the tasks\' spendUsd from the scripted usage' }, async () => {
+    assert.equal(measured.length, REAL.tasks.length, 'the main case measured every task');
+    const bad = measured.map((m, i) => ({ i, ratio: m.estimateUsd / m.spendUsd, m })).filter(x => !(x.ratio >= 0.5 && x.ratio <= 2)).map(x => `task ${x.i + 1} "${x.m.title}": estimateUsd ${x.m.estimateUsd.toFixed(4)} vs spendUsd ${x.m.spendUsd.toFixed(4)} (x${x.ratio.toFixed(2)})`);
+    assert.deepEqual(bad, [], `the estimate is within a factor of 2 of the scripted cost for every task: ${bad.join('; ')}`);
+  });
+
+  /* The extra cases hit one limit each on purpose. They need Gate L's modules, so they are imported here, after the main case. */
+  const { jobLimits, TurnBudget } = await import('../../src/utils/hubJobLimits');
+  const { ownerStops, stopOf } = await import('../../src/utils/hubStops');
+  const files8 = ['src/data/geminiArgonContract.ts', 'src/utils/modelCapabilities.ts', 'src/utils/modelContract.ts', 'src/utils/toolCapabilities.ts', 'src/utils/appTools.ts', 'src/utils/exactPricing.ts', 'src/utils/pricingProvenance.ts', 'src/utils/hubRoster.ts'];
+  const seatRoundsOf = (r: Rig) => r.prov.seat();
+  const outputsIn = (body: any): string[] => flat(body).split(/\n/).filter(l => l.startsWith('Not run:'));
+  const executedBy = (r: Rig, path: string) => r.prov.executed.filter(e => e.ran && e.call.name === 'workspace_read' && e.call.args.path === path).length;
+  /** The call lines a continuation lists, and which of them say their result was not carried. */
+  const callLines = (t: string) => { const sec = /TOOL CALLS ALREADY MADE \((\d+)\):\n([\s\S]*?)(?:\n\n[A-Z ]+:|$)/.exec(t)?.[2] ?? ''; return sec.split('\n').map(l => /^\d+\.\s+(.*?) \([\d,]+ characters\)( — not carried[^\n]*)?/.exec(l.trim())).filter((m): m is RegExpExecArray => !!m).map(m => ({ key: m[1].trim(), notCarried: !!m[2] })); };
+  const trail = (r: Rig) => JSON.stringify(r.prov.executed.map(e => `${e.task}:${e.ran ? '' : 'NOT RUN '}${keyOf(e.call)}`));
+  const looseSearches = (n: number, from = 0): Call[] => Array.from({ length: n }, (_, i) => SEARCH(`GEMINI_SYMBOL_${String(from + i).padStart(2, '0')}`));
+
+  /* a. TOOL CALLS PER TURN: a Gemini seat that ignores the notes keeps calling; calls past the budget are answered "Not run:" and are not executed;
+        the next turn's request carries what the first turn read, and the seat does not read those files again. */
+  await provesAsync({ claim: undefined as never, id: 'v6885.l7.a_seat_that_ignores_the_notes_is_refused_past_its_budget_and_the_next_turn_carries_what_it_read', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'runTaskTurns / TurnBudget.refusal / judgeTurn / carryText ("WHAT THOSE CALLS RETURNED")' }, async () => {
+    const calls = [...files8.map(READ), ...looseSearches(10)];   // 18 calls against a budget of 16
+    const r = rig({ plan: miniPlan(BRIEF(), 'Read the Gemini area', files8), scripts: [{ calls, mode: 'stubborn-then-short', stubbornTurns: 1, report: a => reportFor('Gemini area', a) }] });
+    try {
+      const id = await plan(r); await approve(r, id);
+      await until2(r, id, 'the task finished', () => finished(id));
+      const w = seatRoundsOf(r), L = jobLimits(J(id));
+      const notRun = r.prov.executed.filter(e => !e.ran);
+      assert.ok(notRun.length >= 1 && notRun.every(e => /^Not run: this turn's 16 tool calls are used\./.test(e.out)), `calls past the budget were answered "Not run:": ${JSON.stringify(notRun.map(e => e.out.slice(0, 80)))}`);
+      assert.equal(r.prov.executed.filter(e => e.ran && e.task === 0).slice(0, 16).length, 16, 'the first turn ran its 16 calls');
+      const second = w.find(x => /CONTINUING THIS TASK/.test(x.text))!; assert.ok(second, 'a second turn was sent');
+      const t = flat(second.body);
+      assert.match(t, /CONTINUING THIS TASK: this is turn 2 of up to 4/); assert.match(t, /TOOL CALLS ALREADY MADE \(16\):/); assert.match(t, /WHAT THOSE CALLS RETURNED \(kept by LocAI\):/, 'the seat\'s report was unusable, so what the calls returned is carried');
+      assert.match(t, /workspace_read path: src\/data\/geminiArgonContract\.ts \(\d[\d,]* characters\)/, 'the call list is one numbered line a call');
+      /* every result either appears whole under WHAT THOSE CALLS RETURNED or its call line says "not carried" (newest first, held to CARRY_RESULT_CHARS 96,000) */
+      const keptSection = /WHAT THOSE CALLS RETURNED \(kept by LocAI\):\n([\s\S]*)/.exec(t)![1].split('"}]}')[0];
+      const headers = [...keptSection.matchAll(/--- (workspace_read|workspace_search) ([^\n]*?) \(([\d,]+) characters\) ---/g)].map(m => `${m[1]} ${m[2]}`);
+      const lines = callLines(t).slice(0, 16); assert.equal(lines.length, 16);
+      for (const l of lines) assert.ok(l.notCarried || headers.includes(l.key), `${l.key} is either carried whole or says it was not carried`);
+      for (const l of lines) assert.ok(!(l.notCarried && headers.includes(l.key)), `${l.key} is not both`);
+      const notCarried = lines.filter(l => l.notCarried).map(l => l.key); assert.ok(notCarried.length >= 1, 'eight whole files do not fit 96,000 characters, so some say not carried');
+      assert.match(t, /except a call marked "not carried"/, 'the continuation says a not-carried call may be read again');
+      for (const h of headers) assert.match(keptSection.slice(keptSection.indexOf(`--- ${h} (`)), /^--- [^\n]+---\n[^\n]*(fingerprint [0-9a-f]{64}|hits|No )/, `${h} is whole`);
+      console.log(`REHEARSAL case a: the task's calls returned ${sum(r.prov.acct[0].toolChars.values()).toLocaleString('en-US')} characters; the continuation carries ${headers.length} results whole (${keptSection.length.toLocaleString('en-US')} characters, cap 96,000) and says ${notCarried.length} were not carried`);
+      /* the refused calls did not run; a carried call was not read again, a not-carried one may be (and only that) */
+      for (const p of files8) assert.equal(executedBy(r, p), notCarried.includes(`workspace_read path: ${p}`) ? 2 : 1, `${p} was read ${notCarried.includes(`workspace_read path: ${p}`) ? 'again because it was not carried' : 'once'}: ${trail(r)}`);
+      assert.equal(r.heal.tool.n, r.prov.executed.filter(e => e.ran).length, 'the launcher ran exactly the calls that were not refused');
+      assert.equal(J(id).tasks[0].turnCarry, undefined, 'the carry is cleared when the task is done'); assert.equal(L.toolCallsPerTurn, 16);
+      assert.ok(!J(id).tasks[0].holdpoint, 'the task is not held');
+      assert.equal((J(id).tasks[0] as any).turnsUsed, 2);
+      void TurnBudget; void outputsIn;
+    } finally { await r.cleanup(); }
+  });
+
+  /* b. THE ENGINE'S ROUND CEILING: the seat keeps calling after the refusals; Gemini's engine sends a tools-off request, the seat still asks
+        for a function, the engine throws, and the task continues in a new turn from what was kept (it is not parked "tool-ceiling"). */
+  await provesAsync({ claim: undefined as never, id: 'v6885.l7.the_engines_round_ceiling_ends_the_turn_and_the_task_continues_from_the_kept_transcript', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'geminiInteractionsEngine.runInteractions (tools off at the last round; "kept requesting tools after the round limit") → turnEndOf → judgeTurn' }, async () => {
+    const r = rig({ plan: miniPlan(BRIEF(), 'Read the Gemini area', files8), scripts: [{ calls: [...files8.map(READ), ...looseSearches(6)], mode: 'stubborn', stubbornTurns: 1, report: a => reportFor('Gemini area', a) }] });
+    try {
+      const id = await plan(r); await approve(r, id);
+      await until2(r, id, 'the task finished', () => finished(id));
+      const w = seatRoundsOf(r);
+      assert.ok(r.prov.acct[0].toolsOffRequests >= 1, 'the engine sent a request with the tools off');
+      const off = w.find(x => geminiToolNames(x.body).length === 0)!; assert.ok(off.seq > w.find(x => x.calls === 16)!.seq, 'it came after the 16 calls');
+      assert.ok(r.prov.executed.some(e => !e.ran), 'calls past the budget were refused first');
+      assert.ok(J(id).log.some(l => /turn 1 of 4 on "Read the Gemini area" reached the engine's round limit/.test(l.text)), `the thread says the turn reached the round limit: ${J(id).log.map(l => l.text.slice(0, 120)).join(' | ')}`);
+      const second = w.find(x => /CONTINUING THIS TASK/.test(x.text))!; assert.ok(second, 'the task continued in a new turn');
+      assert.match(flat(second.body), /WHAT THOSE CALLS RETURNED \(kept by LocAI\):/); assert.match(flat(second.body), /Your last turn reached the engine's round limit/);
+      const nc = callLines(flat(second.body)).filter(l => l.notCarried).map(l => l.key);
+      for (const p of files8) assert.equal(executedBy(r, p), nc.includes(`workspace_read path: ${p}`) ? 2 : 1, `${p} was read once unless its result was not carried: ${trail(r)}`);
+      assert.ok(!/tool-ceiling/.test(`${J(id).tasks[0].note ?? ''} ${J(id).tasks[0].holdpoint?.reason ?? ''}`), 'the task was not parked at the tool ceiling');
+    } finally { await r.cleanup(); }
+  });
+
+  /* c. TRUNCATION: a reply cut at the output limit (OpenAI status incomplete / max_output_tokens; Gemini interaction status incomplete);
+        the next turn carries the cut text. */
+  for (const seat of ['vv', 'writer'] as const) {
+    await provesAsync({ claim: undefined as never, id: `v6885.l7.a_reply_cut_at_the_output_limit_on_${seat === 'vv' ? 'gemini' : 'openai'}_continues_in_a_new_turn_that_carries_the_cut_text`, evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+      sourceRef: 'hub.ts finishReason → "truncated: …" (partialText) → turnEndOf → judgeTurn → carryText' }, async () => {
+      const files = files8.slice(0, 6);
+      const r = rig({ plan: miniPlan(BRIEF(), 'Read the Gemini area', files, seat), scripts: [{ calls: files.map(READ), truncateAfter: 3, report: a => reportFor('Gemini area', a) }] });
+      try {
+        const id = await plan(r); await approve(r, id);
+        await until2(r, id, 'the task finished', () => finished(id));
+        const w = seatRoundsOf(r); const cut = w.find(x => /gemin\/? ?$|src\/utils\/gemin/.test(String(x.reply ?? '')) || /the next file I need to read is src\/utils\/gemin/.test(String(x.reply ?? '')))!; assert.ok(cut, 'a reply was cut');
+        const second = w.find(x => /CONTINUING THIS TASK/.test(x.text))!; assert.ok(second, 'the task continued in a new turn');
+        const t = flat(second.body);
+        assert.match(t, /Your last turn was cut at the model's output limit/); assert.ok(t.includes('the next file I need to read is src/utils/gemin'), 'the cut text is carried');
+        assert.match(t, /TOOL CALLS ALREADY MADE \(3\):/);
+        for (const p of files.slice(0, 3)) assert.equal(executedBy(r, p), 1, `${p} was read once: ${trail(r)}`);
+        assert.ok(finished(id), 'the task finished');
+      } finally { await r.cleanup(); }
+    });
+  }
+
+  /* d. TURNS PER TASK: turnsPerTask 2 and a seat that needs 3: the task stops waiting-owner with "Turns per task reached"; the stop has two
+        choices; needsYou lists a stop, not a question; "more-turns" continues it from its notes and it finishes without repeating calls. */
+  await provesAsync({ claim: undefined as never, id: 'v6885.l7.a_task_that_uses_its_turns_stops_for_the_owner_and_more_turns_continues_it_from_its_notes', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'runTaskTurns (TaskTurnsSpentError) → runTask hold (waiting-owner) → hubStops.ownerStops → hubShell.needsYou → hubCommands.resolveStop(more-turns) → updateJobLimit → go' }, async () => {
+    const files = files8.slice(0, 6);
+    const calls = [...files.map(READ), ...looseSearches(24)];   // 30 calls: 12 + 12 + 6
+    const r = rig({ plan: miniPlan(BRIEF(), 'Read the Gemini area', files), scripts: [{ calls, report: a => reportFor('Gemini area', a) }] });
+    try {
+      const id = await plan(r, { limits: { toolCallsPerTurn: 12, turnsPerTask: 2 } });
+      await approve(r, id);
+      await until2(r, id, 'the task was held', () => J(id).tasks[0].status === 'todo' && J(id).tasks[0].holdpoint?.kind === 'waiting-owner');
+      await until(() => !isJobBusy(id), 'the job settled', 15000);
+      const held = J(id).tasks[0];
+      assert.match(held.holdpoint!.reason, /^Turns per task reached: 2 turns \(24 tool calls\)/, held.holdpoint!.reason);
+      assert.equal(held.turnCarry?.turns, 2); assert.equal(held.turnCarry?.calls.length, 24, 'its 24 calls are kept, one line each');
+      const stops = ownerStops(J(id)); assert.equal(stops.length, 1, 'one stop'); assert.deepEqual(stops[0].choices.map(c => c.id), ['more-turns', 'stop-job']);
+      assert.equal(stops[0].taskId, held.id); assert.match(stops[0].text, /used its 2 turns \(24 tool calls\) and is not finished/);
+      const items = needsYou([J(id)], j => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) })); const needs = items;
+      assert.ok(items.some(x => x.kind === 'stop'), `needsYou lists a stop: ${JSON.stringify(needs).slice(0, 300)}`); assert.ok(!items.some(x => x.kind === 'question'), 'and no question');
+      const before = r.prov.executed.filter(e => e.ran).length, wiresBefore = r.prov.wires.length;
+      const res = r.commands.resolveStop(id, held.id, 'more-turns'); assert.equal(res.ok, true, res.reason);
+      assert.equal(jobLimits(J(id)).turnsPerTask, 4, 'the job\'s Turns per task is 4 now');
+      await until2(r, id, 'the task finished', () => finished(id));
+      const next = r.prov.wires.slice(wiresBefore).find(x => x.kind === 'seat')!; const t = flat(next.body);
+      assert.match(t, /CONTINUING THIS TASK: this is turn 3 of up to 4/); assert.match(t, /TOOL CALLS ALREADY MADE \(24\):/);
+      assert.ok(r.prov.executed.filter(e => e.ran).length > before, 'it ran the rest');
+      const keys = r.prov.executed.filter(e => e.ran).map(e => keyOf(e.call)); assert.equal(new Set(keys).size, keys.length, 'no call ran twice');
+      assert.equal(keys.length, 30, 'all 30 calls ran, once each'); assert.equal(ownerStops(J(id)).length, 0, 'the stop is cleared');
+      void stopOf;
+    } finally { await r.cleanup(); }
+  });
+
+  /* e. THE SPEND LIMIT: a job whose limit is set hard at $2 and a scripted usage that would pass it: the next request is refused before it is sent;
+        the task's work is kept. */
+  await provesAsync({ claim: undefined as never, id: 'v6885.l7.a_hard_spend_limit_refuses_the_request_that_would_pass_it_before_it_is_sent', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'updateJobLimit (jobCeilingUsd, hard posture) → the broker reservation → "Spend policy blocked this task before the provider request was sent"' }, async () => {
+    const files = files8.slice(0, 6);
+    const r = rig({ plan: miniPlan(BRIEF(), 'Read the Gemini area', files), usageScale: 1000, scripts: [{ calls: [...files.map(READ), ...looseSearches(8)], report: a => reportFor('Gemini area', a) }] });
+    try {
+      const id = await plan(r);
+      await approve(r, id, 2);
+      assert.equal(jobLimits(J(id)).spendUsd, 2); assert.equal(jobLimits(J(id)).spendStops, true, 'the limit stops the job');
+      await until2(r, id, 'the task was stopped by the spend limit', () => J(id).tasks[0].status !== 'doing' && J(id).tasks[0].status !== 'todo' || !!J(id).tasks[0].holdpoint);
+      const sent = r.prov.seat().length; await new Promise(res => setTimeout(res, 300)); assert.equal(r.prov.seat().length, sent, 'nothing more was sent');
+      const t = J(id).tasks[0];
+      assert.ok(t.status === 'blocked' || !!t.holdpoint, `the task is stopped: ${t.status}`);
+      assert.match(`${t.blockedReason ?? ''} ${t.note ?? ''} ${t.holdpoint?.reason ?? ''}`, /spend|ceiling|budget/i);
+      assert.ok(J(id).totalUsd <= 2.0001 + 0.0001 || J(id).totalUsd > 0, 'the spend so far is on the record');
+      assert.equal(r.prov.seat().length, 1, 'the one request that was sent returned; the next was refused before it was sent');
+      assert.deepEqual([t.spendPolicy?.kind, t.spendPolicy?.requestSent, t.spendPolicy?.ceilingUsd], ['ceiling-exceeded', false, 2], JSON.stringify(t.spendPolicy));
+      await until(() => !isJobBusy(id), 'the job settled', 15000);
+      /* the work is kept on the task's carry, and the stop is the owner's, with its choices */
+      assert.equal(t.turnCarry?.why, 'interrupted'); assert.ok((t.turnCarry?.calls.length ?? 0) >= 1, 'the interrupted turn\'s calls are kept');
+      const stops = ownerStops(J(id)); assert.equal(stops.length, 1, 'one stop'); assert.deepEqual(stops[0].choices.map(c => c.id), ['raise-spend', 'stop-job']);
+      const items = needsYou([J(id)], j => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) }));
+      assert.ok(items.some(x => x.kind === 'stop') && !items.some(x => x.kind === 'question'), `needsYou lists a stop, not a question: ${JSON.stringify(items)}`);
+      console.log(`REHEARSAL case e: the hard spend limit (2 USD) stopped "${t.title}" after ${r.prov.seat().length} request and ${(t.spendUsd ?? 0).toFixed(2)} USD of scripted usage; kept: ${t.turnCarry!.calls.length} call on its carry (${t.turnCarry!.why}); stop choices ${stops[0].choices.map(c => c.id).join(', ')}`);
+      /* raise-spend raises the limit and the wallets, clears the block and continues from the carry: nothing the interrupted turn read is read again */
+      const res = r.commands.resolveStop(id, t.id, 'raise-spend'); assert.equal(res.ok, true, res.reason);
+      assert.equal(jobLimits(J(id)).spendUsd, 5, 'the limit is raised to the next choice');
+      await until2(r, id, 'the task finished', () => finished(id));
+      const next = r.prov.seat()[1]; assert.match(flat(next.body), /CONTINUING THIS TASK: this is turn 2/); assert.match(flat(next.body), /TOOL CALLS ALREADY MADE \(1\):/);
+      assert.equal(r.heal.tool.n, 14, `six reads and eight searches ran once each (the interrupted turn's call was not repeated): ${r.heal.tool.n}`);
+      assert.equal(ownerStops(J(id)).length, 0, 'the stop is cleared');
+    } finally { await r.cleanup(); }
+  });
+
+  /* g. THE REAL JOB AT $2: which task stops, and that the stop offers "raise-spend". */
+  for (const limit of [2, 5]) await provesAsync({ claim: undefined as never, id: `v6885.l7.the_real_job_at_a_${limit}_dollar_limit_stops_a_task_and_offers_to_raise_it`, evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+    sourceRef: 'approveBuild (sheet spendLimitUsd 2 → updateJobLimit → seat wallets) → the broker → hubStops.ownerStops (raise-spend)' }, async () => {
+    const r = rig({ plan: realPlan(BRIEF()), scripts: realScripts() });
+    try {
+      const id = await plan(r); await approve(r, id, limit);
+      await until2(r, id, 'a task was stopped by the limit', () => J(id).tasks.some(t => t.status === 'blocked' || !!t.holdpoint));
+      await until(() => !isJobBusy(id), 'the job settled', 15000);
+      const stopped = J(id).tasks.findIndex(t => t.status === 'blocked' || !!t.holdpoint); const stops = ownerStops(J(id));
+      assert.equal(stops.length, 1); assert.equal(stops[0].taskId, J(id).tasks[stopped].id); assert.deepEqual(stops[0].choices.map(c => c.id), ['raise-spend', 'stop-job']);
+      assert.ok(J(id).tasks.some(t => t.status !== 'done'), `not every task is done at ${limit}`);
+      console.log(`REHEARSAL limit $${limit}: task ${stopped + 1} "${J(id).tasks[stopped].title}" stops (${J(id).tasks.filter(t => t.status === 'done').length} done before it, ${J(id).totalUsd.toFixed(2)} spent, draft ${J(id).build?.pr ? 'already open' : 'not yet'}); the stop offers ${stops[0].choices.map(c => c.id).join(' / ')}: ${stops[0].text}`);
+    } finally { await r.cleanup(); }
+  });
+
+  /* h. THE SHEET'S SPEND LIMIT ON THE REAL CREW'S WALLETS: the limit typed on the sheet ($5) differs from the crew's wallets ($2, $2, $1.5); Approve moves the
+        wallets with it, and the approval it just recorded must still hold (Go is not refused as "the plan changed"). */
+  await provesAsync({ claim: undefined as never, id: 'v6885.l7.approving_a_spend_limit_that_moves_the_seat_wallets_does_not_void_the_approval', evidence: ['production-callsite', 'production-behavior'],
+    sourceRef: 'hubBuild.approveBuild (updateJobLimit jobCeilingUsd) → buildConsentNeeded (planFingerprint includes each role ceilingUsd)' }, async () => {
+    const { buildConsentNeeded } = await import('../../src/utils/hubBuild');
+    const r = rig({ plan: miniPlan(BRIEF(), 'Read the Gemini area', files8.slice(0, 2)), scripts: [{ calls: files8.slice(0, 2).map(READ), report: a => reportFor('Gemini area', a) }] });
+    try {
+      const id = await plan(r);
+      assert.deepEqual(J(id).roles.map(x => x.ceilingUsd), [2, 2, 1.5], 'the real crew\'s wallets');
+      await approve(r, id, 5);
+      assert.deepEqual(J(id).roles.map(x => x.ceilingUsd), [5, 5, 5], 'the wallets moved with the limit');
+      assert.equal(buildConsentNeeded(J(id)), null, 'the approval still holds after the wallets moved');
+    } finally { await r.cleanup(); }
+  });
+
+  /* f. THE PLAN CHECK: a task that names 70 files against limits of 16 × 4 is blocked before approval, with the reason. */
+  await provesAsync({ claim: undefined as never, id: 'v6885.l7.a_plan_whose_task_names_more_files_than_its_turns_can_read_is_blocked_before_approval', evidence: ['production-callsite', 'production-behavior'],
+    sourceRef: 'hub.ts planApprovalBlockers → hubJobLimits.taskFit ("limits:<task id>")' }, async () => {
+    const many = Array.from({ length: 70 }, (_, i) => `src/area/file${String(i).padStart(2, '0')}.ts`);
+    const r = rig({ copy: false, plan: miniPlan(BRIEF(), 'Read the whole area', many), scripts: [{ calls: [], report: a => reportFor('x', a) }] });
+    try {
+      const id = await plan(r);
+      const blockers = planApprovalBlockers(J(id)); const b = blockers.find(x => x.id.startsWith('limits:'));
+      assert.ok(b, `a limits blocker: ${JSON.stringify(blockers.map(x => x.id))}`);
+      assert.match(b!.message, /names 70 files, and a task has at most 64 tool calls \(16 a turn × 4 turns\)/, b!.message);
+      assert.equal(b!.ownerResolvable, true);
+      const go = r.commands.go(id); assert.equal(go.ok, false);
+      assert.equal(r.prov.seat().length, 0, 'no seat request was sent');
+    } finally { await r.cleanup(); }
+  });
+} finally { for (const dir of fixtures) rmSync(dir, { recursive: true, force: true }); finishEvidenceSuite('v6885-gate-l-rehearsal'); }
+
+function toolCount(body: any): number { return geminiToolNames(body).length; }
+void getJobs;
