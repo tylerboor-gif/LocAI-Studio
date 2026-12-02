@@ -10,7 +10,7 @@ Detail, minutes and private-cloud call counts (about 50 min, about 57 calls): [C
 4. One voice conversation with pauses; one typed.
 5. Hub > Squad > New models: on a model marked ready, the card and the "Integrate with the Hub" button's hover text say it cannot finish until v6.8.8.5. Do not press Start.
 6. Releases shows v6.8.8.4 with its label.
-7. Before the grid, answer Question 2 below (as things stand the grid fails at preflight). Then dispatch the milestone grid once, on the candidate SHA named in the PR ("LocAI milestone full grid (manual only, NOT release)", `AUTHORIZE_FULL_GRID`, runner `locai-sandbox`, VM on). If step 1 to 6 find a fault, the fix makes a new candidate and the grid runs on that one.
+7. Dispatch the milestone grid once, on the candidate SHA named in the PR ("LocAI milestone full grid (manual only, NOT release)", `AUTHORIZE_FULL_GRID`, runner `locai-sandbox`, VM on). If step 1 to 6 find a fault, the fix makes a new candidate and the grid runs on that one.
 8. Merge the one PR from `claude/tender-brahmagupta-9an06v` to `main`, pull `main`, quit LocAI, `npm install`, restart.
 
 ## Status
@@ -27,8 +27,12 @@ v6.8.8.5. Its first gate is a test that runs the real job engine and the real wr
 
 ## Questions for Ty
 
-1. **The three old master docs.** PLAN's Gate Z moves `docs/LocAI_ARCHITECTURE.md`, `docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md` and `docs/LocAI_CONTRACTS.md` to the archive branch. `scripts/plan-evidence-retirement.py` (run only by hand, workflow `evidence-retirement-plan.yml`) reads them as roots when it traces references, so the builder took the safer reading and left them in place, untrusted. Move them in .5 and retire or repoint that script's roots? (`LocAI_HISTORY.md` moved; nothing reads it.)
-2. **The grid will fail at preflight today.** `node scripts/preflight.mjs` reports `tests/work-queue/v6884-session5-build-1.ts: undeclared claim v6884.session5_build_1` and `tests/work-queue/v6884-session5-g2.ts: undeclared claim v6884.session5_g2`. It already failed this way at `ffe4fd42`; sandbox CI does not run it, the milestone grid does (`milestone-full-grid.yml:115`). The fix is registration only (the two claims in `src/utils/bench/planIntent.ts`, rows in `suites.ts` and `TEST_DISPOSITION.md`), but this session was limited to the one dependency, so it was not made. Register them as a new candidate before you dispatch the grid, or carry it to .5 and dispatch the grid after?
+None open.
+
+Answered (Ty, 12-02):
+
+1. The three old master docs stay. They move in the housekeeping after .4 is on main, with `scripts/plan-evidence-retirement.py`'s roots repointed.
+2. The two session-5 claims were registered (`src/utils/bench/planIntent.ts`, the build-1 row in `docs/TEST_DISPOSITION.md`) as a new candidate. Preflight passes and the grid can run.
 
 ## Continue here
 

@@ -27,7 +27,7 @@ PLAN's step "Gemini 4 Neon on Interact, Projects, Compare, Roundtable and as a H
 
 Ty merges the one PR from `claude/tender-brahmagupta-9an06v` to `main`. Nothing else.
 
-As things stand the grid fails at preflight (Question 2 below); answer that first. Then dispatch the grid once, on the candidate SHA named in the PR, after your verification list passes and before you merge. Workflow "LocAI milestone full grid (manual only, NOT release)": the 40-character SHA, `AUTHORIZE_FULL_GRID`, runner `locai-sandbox`, VM on (see `docs/TESTING.md`). If your list finds a fault, the fix makes a new candidate and the grid runs on that one instead.
+Dispatch the grid once, on the candidate SHA named in the PR, after your verification list passes and before you merge. Workflow "LocAI milestone full grid (manual only, NOT release)": the 40-character SHA, `AUTHORIZE_FULL_GRID`, runner `locai-sandbox`, VM on (see `docs/TESTING.md`). If your list finds a fault, the fix makes a new candidate and the grid runs on that one instead.
 
 Merge steps, one PR to `main`, opened at the close. Ty merges; no builder merges anything.
 
@@ -97,6 +97,7 @@ Nothing below is claimed beyond what his Mac showed. His verification list above
   - The "Integrate with the Hub" card and button text say it cannot finish until v6.8.8.5 (`src/utils/modelIntake.ts` `stageSentence`, `src/components/NewModelsSpace.tsx` title).
   - cross-spawn 7.0.6 to 7.1.2 in `package-lock.json`: the advisory of 12-01 (7.0.0 to 7.0.6, critical, Windows-only, a dev dependency of eslint). `npm audit` shows 0 vulnerabilities.
   - Master docs; the archive (below).
+  - Two session-5 test claims registered in `src/utils/bench/planIntent.ts` and the build-1 row added to `docs/TEST_DISPOSITION.md`, at Ty's word (12-02); preflight passes.
 
 ## The release notes say
 
@@ -108,8 +109,12 @@ Last green before the close: run 46724416494 on `ffe4fd42`. The close's own run 
 
 ## Questions for Ty
 
-1. The three old master docs (architecture, state and direction, contracts) did not move to the archive: `scripts/plan-evidence-retirement.py` reads them (see "The archive"). Move them in .5 and retire or repoint that script's roots?
-2. **The grid will fail at preflight today.** `node scripts/preflight.mjs` reports `tests/work-queue/v6884-session5-build-1.ts: undeclared claim v6884.session5_build_1` and `tests/work-queue/v6884-session5-g2.ts: undeclared claim v6884.session5_g2`. It already failed this way at `ffe4fd42`; sandbox CI does not run it, the milestone grid does (`milestone-full-grid.yml:115`). The fix is registration only (the two claims in `src/utils/bench/planIntent.ts`, rows in `suites.ts` and `TEST_DISPOSITION.md`), but this session was limited to the one dependency, so it was not made. Register them as a new candidate before you dispatch the grid, or carry it to .5 and dispatch the grid after?
+None open.
+
+Answered (Ty, 12-02):
+
+1. The three old master docs stay. They move in the housekeeping after .4 is on main, with `scripts/plan-evidence-retirement.py`'s roots repointed.
+2. The two session-5 claims were registered (`src/utils/bench/planIntent.ts`, the build-1 row in `docs/TEST_DISPOSITION.md`) as a new candidate. Preflight passes and the grid can run.
 
 ## Carried to v6.8.8.5
 
@@ -164,10 +169,12 @@ From GATE_F.md:
 - Carbon and Hydrogen read NOT "Wired in" (grandfathered, carried to .5).
 - ".5 idea: "Use my own change" (not built; judge on its own merits)": Ty, 12-01 [T]: do not build this now. The design text is in GATE_F. (Same as the SESSION_6 bullet above.)
 
+- Move the three old master docs to the archive branch and repoint `scripts/plan-evidence-retirement.py`'s roots, in the housekeeping after .4 is on main (Ty, 12-02).
+
 From GATE_GH.md, SESSION_4.md, SESSION_5.md and BUILD_STATE.md: no further carried lines. SESSION_5 records that the CI speed items Session 4 carried to .5 were reversed and built in .4. Open Questions in BUILD_STATE (A6-1 to A6-3, D-1, D-2) were answered 12-01 and are covered above.
 
 ## The archive
 
 Per house rule 16, v6.8.8.3's folder and this build's superseded gate reports (GATE_0, GATE_A, GATE_A5, GATE_A6, GATE_B, GATE_C, GATE_D, GATE_E) moved to `archive/build-contracts-to-v6.8.8.4` (at `c7fe87b4`), same paths: https://github.com/tylerboor-gif/LocAI-Studio/tree/archive/build-contracts-to-v6.8.8.4/docs/build-contract
 
-`docs/LocAI_HISTORY.md` also moved there and leaves a three-line pointer. `docs/LocAI_ARCHITECTURE.md`, `docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md` and `docs/LocAI_CONTRACTS.md` did not move: `scripts/plan-evidence-retirement.py` reads them as roots when it traces references, and pointers would shrink what it traces, so its plan could retire evidence they still name. They stay, untrusted, until Ty answers the question below. This folder keeps PLAN, SESSION_2 to SESSION_6, GATE_F, GATE_GH, BUILD_STATE and this file.
+`docs/LocAI_HISTORY.md` also moved there and leaves a three-line pointer. `docs/LocAI_ARCHITECTURE.md`, `docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md` and `docs/LocAI_CONTRACTS.md` did not move: `scripts/plan-evidence-retirement.py` reads them as roots when it traces references, and pointers would shrink what it traces, so its plan could retire evidence they still name. They stay, untrusted, and move in the housekeeping after .4 is on main, with the script's roots repointed (Ty, 12-02). This folder keeps PLAN, SESSION_2 to SESSION_6, GATE_F, GATE_GH, BUILD_STATE and this file.
