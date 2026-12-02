@@ -160,6 +160,22 @@ The job reached the draft at a $10 sheet limit (every seat's wallet set to $10 w
 
 On `3bc0702e` (the same test, run in a worktree): the main case fails with `the job stopped before the draft pull request: "Read facts and map neighbours" todo: tool-ceiling; checkpoint retained`, after task 1's 12 rounds.
 
+## CI
+
+**Run 46950412028 on `423084b9`: failed, one file.** Every check passed but the quick lane: 349 of 351 files passed; `tests/hub-execution/v688-gate0.ts` failed ("timed out waiting for the plan landed", case `start_in_flight_is_not_waiting_on_ty`), and `tests/mounted-ui/v6875-hub-thread.tsx` failed beside other lane processes and passed alone. A re-run of the failed job passed; that was not taken as the answer.
+
+**v688-gate0, the cause (named).** The proof guards the path Gate L changed (the planning request from the press), so it was instrumented rather than retried:
+- Every return in `planJob` between the press and the Lead's turn now logs a line to the job (not in the store; request withdrawn; ownership not taken), and a failure before the Lead's turn is logged instead of being lost in `void planJob(...)`.
+- The test's wait reports the job's status, planFailure, whether the planning request is held, the controller, ownerStoppedAt, consentAt and the full log on a timeout, and runs the start-to-plan path 25 times with fresh jobs.
+- Here it then failed in about one run in three, every time the same: the plan landed at +6 to +14 ms, TAI pressed Go at +10 to +20 ms, the writer finished and the run paused for a verification decision (status `stopped`, `ownerStoppedAt` null, no Stop in the log), and the wait, polling every 10 ms for the status `planned`, never saw it. The same loop fails the same way at `271955e3`, before any Gate L code.
+- Cause: the test waited on a transient status. When TAI's Go and the run follow the plan faster than the poll (a late timer on a loaded Mac), `planned` is gone before it is read. Not Gate L's planning request: in every failure the request had been consumed (`planRequestHeld=false`), the Lead's turn had opened and the plan had landed.
+- Fix where it is made: the wait reads the plan's own event (`plan.ready`) or a planning failure, which stays. The timeout is unchanged (4,000 ms). 75 iterations over three runs pass; start-to-plan 9 to 37 ms.
+- `commands.stop` while planning (hubCommands `stop` → `stopJob` when `isJobPlanning`, now true from the press): its callers are the owner's Stop and TIA's "stop" request (`stopHubJob`, on Ty's words) only. No failing run's log has "Planning cancelled", and `ownerStoppedAt` was null in each, so nothing called it in that window.
+
+**v6875-hub-thread (beside others).** Its "Ask now" case waited a fixed 20 ms for a scripted side reply, then asserted it. Under load the reply lands later (3 of 11 runs failed with 12 busy processes on 4 cores). It now waits for the side reply itself; the default timeout is unchanged. 6 of 6 runs under the same load passed.
+
+**Run 46961694983 on `46f7cfcc`: green** (pass 10, fail 0, not applicable 5): quick lane 343 of 343 files passed, 0 flaky, 9 deferred, 457 s; ci-preflight 630 tests; ci-model-integration 4 of 4; ci-typecheck 0 errors. The diagnostics were in it; v688-gate0 passed.
+
 ## Tests
 
 New: `tests/hub-execution/v6885-gate-l-rehearsal.ts` (L7), `tests/hub-execution/v6885-gate-l-limits.ts` (unit level, $0: limits, stops, budget, carry, fit, tools essential). Rewritten under rule 19 (each listed in `docs/TEST_DISPOSITION.md`, "v6.8.8.5 Gate L"): `v6875-conversation-engine.ts` (round bound 18, not 12), `output-coverage.tsx` (a truncated reply continues, then stops for the owner), `surface-parity/gemini-turn-identity.ts` (one-turn calls keep `maxToolRounds`), `v6875-hub-shell.ts` and `.tsx`, `v6875-hub-next-step.ts` and `.tsx` (the one spend sentence; a Limits row; a hold is a stop), `mounted-ui/v6875-gate7.tsx` (spend line; lane-off line), `mounted-ui/v6872-new-models.tsx` (tools essential).
