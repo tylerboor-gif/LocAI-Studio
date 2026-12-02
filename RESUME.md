@@ -33,6 +33,8 @@ Answered (Ty, 12-02): the two session-5 claims were registered (`src/utils/bench
 
 Housekeeping (this branch): the three old master docs moved to `archive/build-contracts-to-v6.8.8.4`; `docs/LocAI_CODEMAP.md` is the one orientation file; `AGENTS.md` and `docs/LocAI_START_HERE.md` are short pointers. Left on purpose: `src/pages/Releases.tsx` (v6.7-era release note, a shipped string) still names `LocAI_ARCHITECTURE`; changing it is a src/ behaviour edit, so it is carried to v6.8.8.5.
 
+`scripts/plan-evidence-retirement.py` (manual workflow `evidence-retirement-plan.yml`) did not run clean here: the container blocks its `gh release download` (GraphQL), and with the manifest fetched over REST it still stops at the exemption hash check for `src/utils/bench/report.ts`, the same on `main` at `bad3468c`. Not caused by this branch; carried to v6.8.8.5.
+
 ## Continue here
 
 - Read `docs/HOUSE_RULES.md`, this file, then `docs/LocAI_CODEMAP.md` and `docs/build-contract/v6.8.8.4/CLOSEOUT.md`. Never read `src/utils/hub.ts` or `HubWorkspace.tsx` whole.
