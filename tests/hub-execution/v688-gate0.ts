@@ -5,7 +5,7 @@
 // item 17). $0 — no network, no model.
 import { role, until, connections } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
-import { ensureJobsLoaded, setJobs, getJobs, subscribeJobs, deriveJobPhase, isJobRunning, isJobPlanning, type HubEngineDeps, type HubJob } from '../../src/utils/hub';
+import { ensureJobsLoaded, setJobs, getJobs, subscribeJobs, deriveJobPhase, isJobRunning, isJobPlanning, isJobBusy, planRequestHeld, type HubEngineDeps, type HubJob } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { needsYou } from '../../src/utils/hubShell';
@@ -96,7 +96,11 @@ await provesAsync({ claim: 'v688.gate0.no_untrue_line_at_start', id: 'v688.gate0
   try {
     const s = await startFromWords('Write me a short welcome note for new members and save it as a file.', { turnId: 't1', sessionId: 's1' });
     assert.ok(s.jobId, s.text);
-    await until(() => J(s.jobId!).status === 'planned' || !!J(s.jobId!).planFailure, 'the plan landed');
+    try { await until(() => J(s.jobId!).status === 'planned' || !!J(s.jobId!).planFailure, 'the plan landed'); }
+    catch (e) {
+      const id = s.jobId!, last = (J(id).log ?? []).slice(-10).map(l => `[${l.kind}] ${l.text}`).join(' / ');
+      throw new Error(`the plan landed: timed out (${(e as Error).message}); status=${J(id).status}; planFailure=${JSON.stringify(J(id).planFailure ?? null)}; planRequestHeld=${planRequestHeld(id)}; controller: busy=${isJobBusy(id)} planning=${isJobPlanning(id)}; last 10 log lines: ${last || '(none)'}`);
+    }
     await syncTaiHub(deps);
     assert.ok(seen.includes('Starting it in the Hub.'), `the in-flight moment was read (saw: ${[...new Set(seen)].join(' | ')})`);
     await until(() => !!J(s.jobId!).consentAt, 'TAI pressed Go inside the limits');

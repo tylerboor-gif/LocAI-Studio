@@ -3804,11 +3804,16 @@ export function planRequestFor(job: HubJob, lead: HubRole) {
 export async function planJob(deps: HubEngineDeps, jobId: string): Promise<void> {
   const viaRequest = planRequests.has(jobId);
   try { await planJobInner(deps, jobId, () => !viaRequest || planRequests.has(jobId)); }
+  /* v6.8.8.5 Gate L: a failure before the Lead's turn opens is said on the job, never swallowed by `void planJob(...)`. */
+  catch (error) { logJob(jobId, { kind: 'error', text: `Planning did not start: ${safeDiagnostic(error, 300)}` }); throw error; }
   finally { if (planRequests.delete(jobId)) patchJob(jobId, j => ({ name: j.name })); }
 }
+/** v6.8.8.5 Gate L — for a test's diagnostics: whether the press's planning request is still held. */
+export const planRequestHeld = (id: string): boolean => planRequests.has(id);
 async function planJobInner(deps: HubEngineDeps, jobId: string, stillWanted: () => boolean = () => true): Promise<void> {
   await ensureProjectsLoaded();
-  const found = jobs.find(j => j.id === jobId); if (!found) return;
+  /* v6.8.8.5 Gate L: every return between the press and the Lead's turn says why, on the job (or, with no job, in the console). */
+  const found = jobs.find(j => j.id === jobId); if (!found) { console.warn(`[hub] planning did not start: job ${jobId} is not in the store`); return; }
   let job: HubJob = found;
   const preflight = preflightHubJob(job, projectFor(job));
   if (preflight.length) {
@@ -3827,8 +3832,9 @@ async function planJobInner(deps: HubEngineDeps, jobId: string, stillWanted: () 
   }
   if (!lead.model) { logJob(jobId, { kind: 'error', text: 'The Lead has no model. Pick one on the Team tab.' }); return; }
   if (isJobBusy(jobId)) { logJob(jobId, { kind: 'info', text: 'This job is already busy; planning was not started twice.' }); return; }
-  if (!stillWanted()) return;
-  const owned = await claimController(jobId, 'planning');if(!owned)return;
+  if (!stillWanted()) { logJob(jobId, { kind: 'info', text: 'Planning did not start: its request was withdrawn before the Lead\'s turn opened (cancelled, or a refusal before planning).' }); return; }
+  const owned = await claimController(jobId, 'planning');
+  if (!owned) { logJob(jobId, { kind: 'info', text: 'Planning did not start: this page could not take ownership of the job (another scheduler holds it).' }); return; }
   const planSpentBefore = job.totalUsd;
   /* v6.8.7.5 Gate 7 corrective 2 — a repository job is planned from the code map. Read here too, so Retry planning on a job
      made before this change takes the same path. */
