@@ -27,7 +27,7 @@ PLAN's step "Gemini 4 Neon on Interact, Projects, Compare, Roundtable and as a H
 
 Ty merges the one PR from `claude/tender-brahmagupta-9an06v` to `main`. Nothing else.
 
-Dispatch the grid once, on the candidate SHA named in the PR, after your verification list passes and before you merge. Workflow "LocAI milestone full grid (manual only, NOT release)": the 40-character SHA, `AUTHORIZE_FULL_GRID`, runner `locai-sandbox`, VM on (see `docs/TESTING.md`). If your list finds a fault, the fix makes a new candidate and the grid runs on that one instead.
+As things stand the grid fails at preflight (Question 2 below); answer that first. Then dispatch the grid once, on the candidate SHA named in the PR, after your verification list passes and before you merge. Workflow "LocAI milestone full grid (manual only, NOT release)": the 40-character SHA, `AUTHORIZE_FULL_GRID`, runner `locai-sandbox`, VM on (see `docs/TESTING.md`). If your list finds a fault, the fix makes a new candidate and the grid runs on that one instead.
 
 Merge steps, one PR to `main`, opened at the close. Ty merges; no builder merges anything.
 
@@ -109,6 +109,7 @@ Last green before the close: run 46724416494 on `ffe4fd42`. The close's own run 
 ## Questions for Ty
 
 1. The three old master docs (architecture, state and direction, contracts) did not move to the archive: `scripts/plan-evidence-retirement.py` reads them (see "The archive"). Move them in .5 and retire or repoint that script's roots?
+2. **The grid will fail at preflight today.** `node scripts/preflight.mjs` reports `tests/work-queue/v6884-session5-build-1.ts: undeclared claim v6884.session5_build_1` and `tests/work-queue/v6884-session5-g2.ts: undeclared claim v6884.session5_g2`. It already failed this way at `ffe4fd42`; sandbox CI does not run it, the milestone grid does (`milestone-full-grid.yml:115`). The fix is registration only (the two claims in `src/utils/bench/planIntent.ts`, rows in `suites.ts` and `TEST_DISPOSITION.md`), but this session was limited to the one dependency, so it was not made. Register them as a new candidate before you dispatch the grid, or carry it to .5 and dispatch the grid after?
 
 ## Carried to v6.8.8.5
 
