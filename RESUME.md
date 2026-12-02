@@ -24,7 +24,7 @@ New to look for: limits shown before Go and changeable; a task that reaches its 
 
 - Gate 0 green: run 46903751670 on d9bd3369. Quick lane 61 s. Preflight 625 tests. [GATE_0](docs/build-contract/v6.8.8.5/GATE_0.md).
 - Gate A: run 46918862246 (green, 16m48s: 15:47:20Z to 16:04:08Z) on `271955e3`. [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md). Built on Linux with tests; nothing verified on Ty's Mac.
-- Gate L: built, CI pending ({{CI_RUN}}). [GATE_L](docs/build-contract/v6.8.8.5/GATE_L.md).
+- Gate L: built, CI green: run 46966228760 on `7812483e` (the done run; 46950412028 on `423084b9` failed one test, v688-gate0, whose cause is named and fixed in GATE_L). Nothing verified on Ty's Mac. [GATE_L](docs/build-contract/v6.8.8.5/GATE_L.md).
 - Checkpoint 1 result (12-02): job 1 worked and found no typo ($0.07); job 2 stopped at the 12-round limit ($0.18). Gate L is the fix.
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
 - The four native simulations ran as named checks on run 46914450356 (`b1d5fc86`, which changed `scripts/tai-native/`: bargein 149 scenarios, ambient 44, voice-input 26, shortcuts 22, all passed) and also ran and passed with the same counts on 46918862246 (they compare against the branch's last green run, `d9bd3369`, the same base as the quick lane; `b1d5fc86` was red, so that span still holds the `scripts/tai-native/` change).

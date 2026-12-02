@@ -43,7 +43,7 @@ npm run dev
 
 # Gate L: every limit a repository job can hit (session 1B)
 
-**Gate L: built, CI pending ({{CI_RUN}}).** Nothing here is verified on Ty's Mac. Kickoff: [SESSION_1B](SESSION_1B.md). Gate A: [GATE_A](GATE_A.md). Base: tip `3bc0702e` (code tip `271955e3`, green on run 46918862246).
+**Gate L: built, CI green: run 46966228760 on `7812483e`.** Nothing here is verified on Ty's Mac. Kickoff: [SESSION_1B](SESSION_1B.md). Gate A: [GATE_A](GATE_A.md). Base: tip `3bc0702e` (code tip `271955e3`, green on run 46918862246).
 
 **What happened (Checkpoint 1, 12-02).** Job 1 (`job_mx6cgjnh_e2i8`, typo in `hubCost.ts`): Gate A worked; the file had no typo, the writer made no change, nothing pushed, $0.07. Job 2 (`job_mx6e5hh4_xgr2`, Integrate gemini-4-neon): the first task's seat made 12 tool calls and stopped at a fixed 12 rounds per turn. $0.18, nothing kept. Ty did not set that number, could not see it, and the Lead did not know it, so it planned a task naming about 18 files. The class: a repository job had limits nobody could see, the planner did not know them, and hitting one threw the work away.
 
@@ -175,6 +175,10 @@ On `3bc0702e` (the same test, run in a worktree): the main case fails with `the 
 **v6875-hub-thread (beside others).** Its "Ask now" case waited a fixed 20 ms for a scripted side reply, then asserted it. Under load the reply lands later (3 of 11 runs failed with 12 busy processes on 4 cores). It now waits for the side reply itself; the default timeout is unchanged. 6 of 6 runs under the same load passed.
 
 **Run 46961694983 on `46f7cfcc`: green** (pass 10, fail 0, not applicable 5): quick lane 343 of 343 files passed, 0 flaky, 9 deferred, 457 s; ci-preflight 630 tests; ci-model-integration 4 of 4; ci-typecheck 0 errors. The diagnostics were in it; v688-gate0 passed.
+
+**Run 46966228760 on `7812483e`: green, the done run** (pass 10, fail 0, not applicable 5; 20:41:59Z to 20:46:51Z): quick lane 29 of 29 files passed, 0 flaky (v688-gate0 with its 25 start-to-plan runs among them); ci-preflight 630 tests; ci-model-integration 4 of 4; ci-typecheck 0 errors. Later pushes change only docs and state files (`[skip ci]`).
+
+Before each push (rule 20): `npx tsc -b` clean; `node scripts/preflight.mjs` PREFLIGHT_METADATA_PASS; the quick lane's own list (`--base 271955e3`, 351 files, then `--base 423084b9` and `--base 46f7cfcc` for the later deltas) passed but for `tests/mounted-ui/gallery-radial-preview.tsx`, which fails in this Linux container at the base too.
 
 ## Tests
 
