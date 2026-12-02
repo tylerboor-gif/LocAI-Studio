@@ -156,7 +156,7 @@ Per task, from the passing run:
 | 5 Verify zero gaps by reading code | gemini-3.8-flash | 1 | 11 | 12 | 148,595 | 172,427 ch (~49,265 tok) | $0.1794 | $0.2853 | 0.63 |
 | Job | | 7 | 73 | 80 | 889,571 | | $5.90 | $5.13 (job total $5.17) | 1.15 |
 
-The job reached the draft at a $10 sheet limit (every seat's wallet set to $10 with it). At $5, task 4 stops before the draft ($4.29 spent); at $2, task 2 stops ($1.26 spent). Each stop says why and offers "Raise the limit" and "Stop the job". The scripted seats read every file a task names, whole (up to 24,000 characters each); the real seat on 12-02 read about 3,970 tokens a round, so the real job should cost less. Before this gate the estimate counted no repository reads (task 1: $0.025 estimated, $0.104 spent).
+The job reached the draft at a $10 sheet limit (every seat's wallet set to $10 with it). At $5, task 4 stops before the draft ($4.29 spent); at $2, task 2 stops ($1.26 spent). Each stop says why and offers "Raise the limit" and "Stop the job". The scripted seats read every file a task names, whole (up to 24,000 characters each); the real seat on 12-02 read about 3,970 tokens a round, so the real job should cost less. The job's estimate shown before Go read "Est. $5.92" (planning alone $0.25). Before this gate the estimate counted no repository reads: the real job showed "Est. $0.78", and its task 1 was estimated at $0.025 and cost $0.104.
 
 On `3bc0702e` (the same test, run in a worktree): the main case fails with `the job stopped before the draft pull request: "Read facts and map neighbours" todo: tool-ceiling; checkpoint retained`, after task 1's 12 rounds.
 
