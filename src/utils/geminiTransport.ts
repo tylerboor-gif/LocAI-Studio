@@ -203,8 +203,12 @@ export function resolveGeminiTransport(req: GeminiTransportRequest): GeminiTrans
 
   // 4) Interactions — the modern default.
   const beta = needs.filter(n => !GEMINI_V1_CORE.has(n));
-  const apiVersion: GeminiApiVersion = exact ? exact.apiVersion : beta.length ? 'v1beta' : 'v1';
-  const versionReason = exact ? `Exact ${exact.label} official REST contract verified ${exact.verifiedOn} uses v1beta/interactions; stable-v1 availability is not inferred.` : beta.length
+  // Unknown provider availability is not a wire version. Use LocAI's existing
+  // unverified-capability beta route, without upgrading the model's evidence.
+  const apiVersion: GeminiApiVersion = exact ? exact.apiVersion === 'unknown' ? 'v1beta' : exact.apiVersion : beta.length ? 'v1beta' : 'v1';
+  const versionReason = exact?.apiVersion === 'unknown'
+    ? `${exact.label} API version is unconfirmed; LocAI attempts v1beta/interactions under its unverified-capability policy. Provider acceptance is not verified; no alternate transport is selected on failure.`
+    : exact ? `Exact ${exact.label} official REST contract verified ${exact.verifiedOn} uses v1beta/interactions; stable-v1 availability is not inferred.` : beta.length
     ? `v1beta because ${beta.map(n => NEEDS_LABEL[n] ?? n).join(', ')} ${beta.length === 1 ? 'has' : 'have'} no affirmative stable-v1 schema proof (the parent Interactions API being GA does not imply it).`
     : 'v1: every requested capability is core GA Interactions.';
   const state = stateful

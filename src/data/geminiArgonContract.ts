@@ -72,7 +72,8 @@ export const GEMINI_NEON: GeminiExactContract = {
   thinkingLevels: ['low', 'medium', 'high', 'xhigh'], defaultThinking: 'unknown',
   params: { temperature: 'unknown', topP: 'unknown', topK: 'unknown' },
   apiVersion: 'unknown', tier: 'unknown', cache: 'unknown',
-  supportedNeeds: ['thinking', 'function-calling'], tools: ['functions'],
+  // Basic text chat is the operation requested by the brief; no multimodal support is inferred.
+  supportedNeeds: ['text', 'thinking', 'function-calling'], tools: ['functions'],
   sources: [
     'wire-in-gemini-4-neon.md (Google reports id and limits, 2026-12-02; no URL supplied)',
     'https://vercel.com/ai-gateway/models/google/gemini-4-neon',

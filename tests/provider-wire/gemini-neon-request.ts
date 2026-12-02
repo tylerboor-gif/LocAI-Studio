@@ -3,6 +3,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { GEMINI_NEON } from '../../src/data/geminiArgonContract';
 import { runInteractions, type InteractionsRequest } from '../../src/utils/geminiInteractionsEngine';
+import { resolveGeminiTransport } from '../../src/utils/geminiTransport';
 
 const MODEL = 'gemini-4-neon';
 const KEY = 'neon-fixture-not-a-credential';
@@ -25,6 +26,11 @@ try {
   assert.deepEqual(GEMINI_NEON.thinkingLevels, ['low', 'medium', 'high', 'xhigh']);
   assert.equal(GEMINI_NEON.defaultThinking, 'unknown', 'do not borrow a neighbour default');
   assert.equal(GEMINI_NEON.params?.temperature, 'unknown');
+  assert.equal(GEMINI_NEON.apiVersion, 'unknown', 'a local route is not provider evidence');
+  const route = resolveGeminiTransport({ model: MODEL, needs: ['text', 'thinking'] });
+  assert.equal(route.supported, true, 'basic chat must reach the request builder');
+  assert.equal(route.apiVersion, 'v1beta');
+  assert.match(route.versionReason, /unconfirmed/);
 
   for (const level of ['low', 'medium', 'high', 'xhigh'] as const) {
     const before = sent.length;
