@@ -5,7 +5,7 @@ Session 1 (Gate 0, Gate A) is built; stopped for Checkpoint 1 (Ty's steps are at
 | Gate | State |
 |---|---|
 | Gate 0 | done, green run 46903751670 ([GATE_0](docs/build-contract/v6.8.8.5/GATE_0.md)) |
-| Gate A | built, CI `<RUN>` on `<TIP>`, waiting for Checkpoint 1 ([GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md)) |
+| Gate A | built, CI green (run 46918862246 on `271955e3`), waiting for Checkpoint 1 ([GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md)) |
 | Sessions 2, 3, 4 | not started |
 | Z (close) | not started |
 

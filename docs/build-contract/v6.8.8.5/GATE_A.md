@@ -65,7 +65,7 @@ npm run probe -- --stage hub-build --sha $(git rev-parse HEAD)
 
 # Gate A: one job, true (session 1)
 
-**Checkpoint 1: built, CI `<RUN>` on `<TIP>`.** Nothing here is verified on Ty's Mac. The steps above are the first time a Hub job runs there with these changes.
+**Gate A: built, CI green, waiting for Checkpoint 1 (run 46918862246 on `271955e3`).** Nothing here is verified on Ty's Mac. The steps above are the first time a Hub job runs there with these changes.
 
 Base: v6.8.8.4 "Turn" at `bad3468c` on `main`. Gate 0 is in [GATE_0](GATE_0.md).
 
@@ -183,7 +183,9 @@ Do not rebuild. These are first seen on Ty's Mac in the steps above:
 
 ## CI
 
-Run `<RUN>` on `<TIP>`.
+Run 46918862246 (green, 16m48s: 15:47:20Z to 16:04:08Z) on `271955e3`.
+
+Run 46918862246 receipt (sandbox-ci, VALID, 14 pass, 0 fail, 0 not run, 1 not applicable: `evals-package-build`, needs full Xcode): quick lane 566 of 566 files passed, 0 failed, 0 flaky, 10 deferred, 679 s; ci-preflight 628 tests passed; ci-model-integration 4 of 4 files passed; ci-typecheck 0 errors; ci-swift-tests 16 of 16; browser-sim-mac 32 of 32; the four native simulations also ran and passed (bargein 149, ambient 44, voice-input 26, shortcuts 22).
 
 The first Gate A push, `b1d5fc86`, ran as 46914450356 (17m54s; quick lane 666 s, 566 files, 10 deferred): every check passed (ci-preflight 628 tests; ci-model-integration 4 of 4 files; ci-native-bargein 149 scenarios, ambient 44, voice-input 26, shortcuts 22: the four native simulations' first run as named checks) but one quick-lane file, `tests/live-session/v6863-ask-tai.ts`. Its fixture asked for a calendar event "on December 2, 2026 at 3 PM"; on 12-02 after 15:00 that time had passed, and TIA answered "has already passed" instead of asking for approval. It fails the same way at `bad3468c`. The dates are now 30 and 31 days after the run date. `tests/mounted-ui/v6821-roundtable-conversation.tsx` failed beside other lane processes and passed alone (FLAKY), as before.
 

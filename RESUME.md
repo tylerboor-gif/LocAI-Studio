@@ -37,9 +37,9 @@ npm run probe -- --stage hub-build --sha $(git rev-parse HEAD)
 ## Status
 
 - Gate 0 green: run 46903751670 on d9bd3369. Quick lane 61 s. Preflight 625 tests. [GATE_0](docs/build-contract/v6.8.8.5/GATE_0.md).
-- Gate A: `<RUN>` on `<TIP>`. [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md). Built on Linux with tests; nothing verified on Ty's Mac.
+- Gate A: run 46918862246 (green, 16m48s: 15:47:20Z to 16:04:08Z) on `271955e3`. [GATE_A](docs/build-contract/v6.8.8.5/GATE_A.md). Built on Linux with tests; nothing verified on Ty's Mac.
 - v6.8.8.4 is merged to `main` at `bad3468c` and is the base.
-- `<NATIVE>` (the four native simulations ran as named checks on `<RUN>` because that push changed `scripts/tai-native/`; the builder confirms).
+- The four native simulations ran as named checks on run 46914450356 (`b1d5fc86`, which changed `scripts/tai-native/`: bargein 149 scenarios, ambient 44, voice-input 26, shortcuts 22, all passed) and also ran and passed with the same counts on 46918862246 (they compare against the branch's last green run, `d9bd3369`, the same base as the quick lane; `b1d5fc86` was red, so that span still holds the `scripts/tai-native/` change).
 
 ## Next
 
