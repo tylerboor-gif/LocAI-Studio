@@ -5,12 +5,11 @@ This maintained map clarifies scope within the existing constitution; it is not 
 | Authority | Current role |
 | --- | --- |
 | Current owner directive | Authorized task scope and stop gates; no owner-Mac access; no merge. |
-| docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md | Standing owner decisions, safety boundaries and rationale; dated checkpoints remain historical. |
-| docs/LocAI_CONTRACTS.md | Financial, execution, provider and implementation invariants; immutable historical wording does not silently override an approved successor. |
+| docs/HOUSE_RULES.md | The permanent rules; they win over any plan. The older owner-decision, contracts and architecture master docs stopped at v6.8.5.1 and live on `archive/build-contracts-to-v6.8.8.4`. |
 | docs/qualification/current.json | Machine-readable current work status and separately scoped qualified baseline. |
 | docs/qualification/v6.8.6/REQUALIFICATION_REPORT.md | Latest applicable automated baseline observation: 344/344 at e4627cc, integrated at 9b9152c with identical product/test fingerprint. |
 | BUILD_STATE.md and RESUME.md | Concise current branch handoff; cumulative historical snapshots are retrievable at the pinned archive source, not current work instructions. |
-| docs/LocAI_ARCHITECTURE.md and docs/LocAI_CODEMAP.md | Implemented structure and source/test navigation. |
+| docs/LocAI_CODEMAP.md | Implemented structure and source/test navigation. |
 | docs/build-contract/v6.8.6/OWNER_MAC_SMOKE.md | Separate owner/device obligations; not discharged by scripted simulation. |
 | Earlier qualification reports, plans and handoffs | Source/version-scoped history; retain original failures, decisions, exceptions and recovery knowledge. |
 

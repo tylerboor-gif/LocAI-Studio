@@ -57,7 +57,7 @@ def main():
                     if f.startswith(p.rstrip('/')+'/'):protected[f].add(source+' directory '+p)
                 patterns.append((source,p,sum(f.startswith(p.rstrip('/')+'/') for f in candidates)))
     roots=[p for p in live if p.startswith(('src/','tests/','scripts/','server/','migrations/')) and pathlib.Path(p).suffix in ('.ts','.tsx','.mjs','.cjs','.js','.py','.sh','.swift')]
-    roots += ['docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md','docs/LocAI_CONTRACTS.md','docs/LocAI_ARCHITECTURE.md','docs/LocAI_CODEMAP.md','docs/engineering/modernization/AUTHORITY.md','BUILD_STATE.md','RESUME.md','docs/LocAI_START_HERE.md','docs/qualification/current.json']
+    roots += ['docs/LocAI_CODEMAP.md','docs/engineering/modernization/AUTHORITY.md','BUILD_STATE.md','RESUME.md','docs/LocAI_START_HERE.md','docs/qualification/current.json']
     queue.extend(roots)
     while queue:
         p=queue.pop()

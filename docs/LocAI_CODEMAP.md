@@ -1,6 +1,6 @@
 # LocAI code map
 
-Written from the code at the v6.8.8.4 close (not from the older text, which stopped at v6.8.5.1 or earlier). One line per file or folder, no line numbers (they rot). When this and the code disagree, the code is right: fix this page. Build history is in `docs/build-contract/v6.8.8.4/` and the archive branches (see `AGENTS.md`).
+Written from the code at the v6.8.8.4 close (not from the older text, which stopped at v6.8.5.1 or earlier). One line per file or folder, no line numbers (they rot). When this and the code disagree, the code is right: fix this page. Build history is in `docs/build-contract/v6.8.8.4/` and the archive branches (section 8).
 
 Never read `src/utils/hub.ts` or `src/components/HubWorkspace.tsx` whole; grep for the function you need.
 
@@ -94,3 +94,12 @@ A Hub job takes a ticket or a "What do you want?" box, plans, stages a copy of t
 - `.github/workflows/`: `sandbox-ci.yml` (the VM; the full check), `lightweight-qualification.yml` (quick lane), `milestone-full-grid.yml` (manual only, Ty dispatches it), `probe-kit.yml`, `probe-receipt-verify.yml`, `native-preflight-macos.yml`, `screen-geometry-diagnostic.yml`, `v687-desk-visual.yml`, and the archive and modernization workflows.
 - `server/` and `migrations/auth/`: the optional hosted-preview auth middleware.
 - `docs/`: `HOUSE_RULES.md`, `TESTING.md`, `DESIGN_RULES.md`, `PROBE_KIT.md`, `TEST_DISPOSITION.md`, `OS_UPGRADE.md`, `architecture/TAI_BROKER_PROTOCOL.md`, `architecture/macos27-seams.md`, `build-contract/<version>/` (one folder per build).
+
+## 8. Status, reading order, archive branches
+
+- **State:** v6.8.8.4 "Turn" is merged to `main` at `bad3468c` (PR #120). NOT RELEASED, NOT QUALIFIED until Ty verifies it on his Mac. The next build is v6.8.8.5; its kickoff is its plan, and `docs/build-contract/v6.8.8.4/CLOSEOUT.md`'s Carried list is its starting point.
+- **The Hub:** its repository job is not finished. The path below the page was proven (probe `build-1`), but a Hub job has not yet changed LocAI's code; the first real one stopped at the writer. "Integrate with the Hub" cannot finish until v6.8.8.5.
+- **Always read:** `docs/HOUSE_RULES.md` (rules 1 to 20; they win over any plan), `RESUME.md` (status, next steps, questions for Ty), this page. `BUILD_STATE.md` is gate by gate.
+- **Read when the gate touches it:** `docs/TESTING.md` (pre-push rule, quick lane, closing a build; before writing or registering a test), `docs/DESIGN_RULES.md` (UI work), `docs/PROBE_KIT.md` (probes), `docs/TEST_DISPOSITION.md`.
+- **Older docs:** the old architecture, contracts, state-and-direction and history master docs stopped at v6.8.5.1 or earlier and live on `archive/build-contracts-to-v6.8.8.4` at the same paths. Do not trust them; this page replaces them.
+- **Archive branches** (same paths as in `docs/build-contract/`; a link into one works as `https://github.com/tylerboor-gif/LocAI-Studio/blob/<branch>/<path>`): `archive/build-contracts-to-v6.8.8.4` (v6.8.8.3's folder, v6.8.8.4's superseded gate reports, the four old master docs), `-to-v6.8.8.3`, `-to-v6.8.8.2`, `-to-v6.8.8.1` (each the folder before it plus that build's superseded gate reports), `-to-v6.8.8` (build folders v6.8.6 to v6.8.7.5 and older), `archive/evidence-pre-v6873` (evidence and contracts before v6.8.6), `archive/locai-pre-modernization-v6.8.6` (the original v6.8.6 tree).

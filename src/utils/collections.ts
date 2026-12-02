@@ -13,7 +13,7 @@
 //
 // v4.10 also adds the `reference` block: a Reference is a Collection with a
 // reference block attached, not a parallel object with its own store. See
-// utils/referenceSpec.ts for what lives inside it, and LocAI_CONTRACTS.md C12.
+// utils/referenceSpec.ts for what lives inside it, and C12 in the archived contracts notes.
 
 import { idbGetAll, idbPut, idbDelete } from './idb';
 
